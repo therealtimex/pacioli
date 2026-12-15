@@ -983,6 +983,8 @@ export async function listApprovalRecords(
     schemaName?: string;
     name?: string;
     status?: ApprovalStatus;
+    /** ga7 (#157): any of these statuses (the column, as rowToApproval reads it). */
+    statuses?: ApprovalStatus[];
     action?: ApprovalAction;
     /** #11: true lists self-approvals only, false everything else. */
     selfApproved?: boolean;
@@ -996,6 +998,7 @@ export async function listApprovalRecords(
   if (filters.schemaName) where.referenceType = filters.schemaName;
   if (filters.name) where.referenceName = filters.name;
   if (filters.status) where.status = filters.status;
+  else if (filters.statuses) where.status = ['in', filters.statuses];
   // Rows written before Spike 03 have no action; they are submit approvals,
   // so only `cancel` and (#53) `confirm` are filtered in SQL, `submit` below.
   if (filters.action === 'cancel' || filters.action === 'confirm') where.action = filters.action;

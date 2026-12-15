@@ -133,7 +133,7 @@ function next(i: number, e: KeyboardEvent) {
     </div>
 
     <div v-else class="overflow-x-auto">
-      <table class="tbl" :data-test="`${idPrefix}-count`">
+      <table class="tbl till-count-tbl" :data-test="`${idPrefix}-count`">
         <thead>
           <tr>
             <th>{{ t('till.count.denomination') }}</th>
@@ -191,5 +191,16 @@ function next(i: number, e: KeyboardEvent) {
 .till-count-total {
   width: 12rem;
   max-width: 100%;
+}
+/* Task ga5 (G3 area 4): at phone width the count fits the window in every
+   language (it scrolled 5-16 px at 320 in vi and pl): the headings wrap
+   between their words, the count field is narrower. */
+@media (max-width: 479px) {
+  .till-count-tbl th.num {
+    white-space: normal;
+  }
+  .till-count-tbl .till-count-input {
+    width: 4.5rem;
+  }
 }
 </style>

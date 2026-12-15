@@ -22021,7 +22021,8 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
   // r29's refusals in the till's words, on the till and closing pages
   // (#58; was: their handleError read as text): a till code refused
   // (SESSION_NOT_OPEN) says the till's words (ui r141: without the code), not the page's
-  // usual "CODE: message"; another refusal keeps the usual text.
+  // usual "CODE: message"; another refusal keeps the server's words, without
+  // the code too (task ga5: the G3 StateBlock's errorWords, as every G3 page).
   const refusing = (code: string) => ({
     ...api,
     view: async (
@@ -22061,7 +22062,7 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
           text.includes(
             code === 'SESSION_NOT_OPEN'
               ? `${translate('en', 'till.refusal.SESSION_NOT_OPEN')}`
-              : 'SOMETHING_ELSE: refused (test)'
+              : 'refused (test)'
           )
         ),
         String(text.includes(`${code}: refused (test)`)),
@@ -22073,10 +22074,10 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
     [
       ['Till.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
       ['TillClose.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
-      ['Till.vue', 'SOMETHING_ELSE', 'true', 'true'],
-      ['TillClose.vue', 'SOMETHING_ELSE', 'true', 'true'],
+      ['Till.vue', 'SOMETHING_ELSE', 'true', 'false'],
+      ['TillClose.vue', 'SOMETHING_ELSE', 'true', 'false'],
     ],
-    'the till and closing pages: a till refusal in the till’s words (ui r141: without its code); another as the page usually says it'
+    'the till and closing pages: a till refusal in the till’s words (ui r141: without its code); another in the server’s words, without its code too (task ga5, G3)'
   );
   // A session opened for the rest, on the suite's till.
   const tl = await import('../src/lib/till');
@@ -30222,21 +30223,28 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           : null
         : null,
       bracketed: /\((TILL_|SESSION_)[A-Z_]+\)/.test(flat(m.root)),
-      errors: nodes.filter((n) => n.props['data-tone'] === 'error').length,
+      // Any error besides the wait itself (task ga5: a wait can be its
+      // page's one stop, an error-tone box of its own).
+      errors: nodes.filter((n) => n !== box && n.props['data-tone'] === 'error')
+        .length,
     };
   };
   const waitIs = (
     k: string,
     action: 'retry' | 'to-till' | null = 'retry',
-    reason = 'TILL_SESSION_NOT_YOURS'
+    reason = 'TILL_SESSION_NOT_YOURS',
+    tone: 'warn' | 'error' = 'warn'
   ) => ({
-    tone: 'warn',
+    tone,
     reason,
     words: translate('en', k),
     action,
     bracketed: false,
     errors: 0,
   });
+  // Task ga5 (Product/UX ga5 Q5): the till page's wait is its one stop.
+  const tillStopIs = (k: string) =>
+    waitIs(k, 'retry', 'TILL_SESSION_NOT_YOURS', 'error');
   try {
     // A opens the suite's till (one of the smallest coin: counted at zero
     // it is short, so the closing has a batch). The name typed is ignored.
@@ -30363,10 +30371,10 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         0,
         translate('en', 'till.sessions.introCashier'),
         0,
-        waitIs('till.refusal.SESSION_NOT_YOURS'),
+        tillStopIs('till.refusal.SESSION_NOT_YOURS'),
         0,
       ],
-      'cashier B: no session of theirs, said as theirs; the till’s open session is another cashier’s, said in words (a wait in the warn tone with Try again, the reason a data attribute, no code in brackets, no error)'
+      'cashier B: no session of theirs, said as theirs; the till’s open session is another cashier’s, said in words (a wait, the page’s one stop since task ga5, with Try again, the reason a data attribute, no code in brackets, no error)'
     );
 
     // 5. A: their session; the till sells for them; closing goes to their
@@ -30682,8 +30690,8 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           ),
           tillO.where('id', 'till-scan').length,
         ],
-        [waitIs('till.refusal.SESSION_NOT_YOURS_OWNER'), false, 0],
-        `cashier B at the till while the owner’s session ${O} is open: the owner opened it, said in words (a wait in the warn tone with Try again, the reason a data attribute, no code in brackets); not “another cashier”; no scan`
+        [tillStopIs('till.refusal.SESSION_NOT_YOURS_OWNER'), false, 0],
+        `cashier B at the till while the owner’s session ${O} is open: the owner opened it, said in words (a wait, the page’s one stop since task ga5, with Try again, the reason a data attribute, no code in brackets); not “another cashier”; no scan`
       );
 
       // 8. #79 (lead r115, verifier-2 r83's note): a till view's refusal
@@ -30755,13 +30763,19 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           pushes.slice(),
         ],
         [
-          waitIs('till.refusal.SESSION_NOT_YOURS_OWNER_VIEW', 'to-till'),
+          // Task ga5 (Product/UX ga5 Q5): the session page's one stop.
+          waitIs(
+            'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW',
+            'to-till',
+            'TILL_SESSION_NOT_YOURS',
+            'error'
+          ),
           '/till',
           'till',
           true,
           [],
         ],
-        `#79 (lead r118): B opens the owner’s session ${O} by its address: a wait (warn tone, the reason a data attribute, no code) saying a cashier sees only the sessions they opened, with “Go to the till” (to the till page, not Try again); still signed in, not sent to sign-in`
+        `#79 (lead r118): B opens the owner’s session ${O} by its address: a wait (the page's one stop since task ga5, the reason a data attribute, no code) saying a cashier sees only the sessions they opened, with “Go to the till” (to the till page, not Try again); still signed in, not sent to sign-in`
       );
 
       // The receipt print page: B asks for the receipt of a sale that isn't
@@ -30853,7 +30867,7 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           ses.session.token === B.token,
           pushes.slice(),
         ],
-        [waitIs('till.refusal.SESSION_NOT_YOURS_OWNER'), 0, 1, 1, true, []],
+        [tillStopIs('till.refusal.SESSION_NOT_YOURS_OWNER'), 0, 1, 1, true, []],
         `#79: Try again after the owner closed ${O}: the wait goes, and B is shown the form to open their own session`
       );
 
