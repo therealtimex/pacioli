@@ -9,10 +9,9 @@ import type {
   PartyGstCorrectionView,
 } from '../../src/lib/partyGstCorrection';
 
+/** i days before 2026-12-28, as YYYY-MM-DD. */
 const day = (i: number) =>
-  `2026-${String(12 - Math.floor(i / 28)).padStart(2, '0')}-${String(
-    28 - (i % 28)
-  ).padStart(2, '0')}`;
+  new Date(Date.UTC(2026, 11, 28) - i * 86_400_000).toISOString().slice(0, 10);
 
 /** The i-th newest sale issued with the number. */
 const sale = (i: number, o: Partial<IssuedSale> = {}): IssuedSale => ({

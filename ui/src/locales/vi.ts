@@ -1957,6 +1957,7 @@ export default language({
     'partyGst.fixOne': 'Để sửa một hóa đơn, hãy nhờ trợ lý lập giấy báo có cho hóa đơn đó và một hóa đơn mới.',
     'partyGst.summary.correct': 'Lưu {to} thay cho {from} cho các chứng từ mới. Hóa đơn bán đã ghi sổ giữ số đã xuất.',
     'partyGst.summary.remove': 'Xóa {from}: chứng từ mới không ghi số. Hóa đơn bán đã ghi sổ giữ số đã xuất.',
+    'partyGst.confirm': 'Xác nhận',
     'partyGst.confirmCorrect': 'Sửa số này',
     'partyGst.confirmRemove': 'Xóa số này',
     'partyGst.done.headingCorrect': 'Đã sửa số',

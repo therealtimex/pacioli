@@ -2506,6 +2506,7 @@ export default language({
     'partyGst.fixOne': 'To fix one, ask your agent for a credit note against it and a new invoice.',
     'partyGst.summary.correct': 'Records {to} instead of {from} for new documents. Posted sales keep the number they were issued with.',
     'partyGst.summary.remove': 'Removes {from}: new documents show no number. Posted sales keep the number they were issued with.',
+    'partyGst.confirm': 'Confirm',
     'partyGst.confirmCorrect': 'Correct the number',
     'partyGst.confirmRemove': 'Remove the number',
     'partyGst.done.headingCorrect': 'Number corrected',

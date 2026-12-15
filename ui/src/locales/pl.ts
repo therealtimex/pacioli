@@ -2116,6 +2116,7 @@ export default language({
     'partyGst.fixOne': 'Aby poprawić którąś, poproś agenta o notę kredytową do niej i nową fakturę.',
     'partyGst.summary.correct': 'Zapisuje {to} zamiast {from} dla nowych dokumentów. Zaksięgowane sprzedaże zachowują numer, z którym je wystawiono.',
     'partyGst.summary.remove': 'Usuwa {from}: nowe dokumenty nie mają numeru. Zaksięgowane sprzedaże zachowują numer, z którym je wystawiono.',
+    'partyGst.confirm': 'Potwierdź',
     'partyGst.confirmCorrect': 'Popraw numer',
     'partyGst.confirmRemove': 'Usuń numer',
     'partyGst.done.headingCorrect': 'Numer poprawiony',

@@ -234,7 +234,8 @@ void view.load();
     >
       <div v-if="v" class="space-y-4">
         <!-- The "now" fact line. -->
-        <p class="break-words" data-test="pgc-now">
+        <!-- Hidden once done: the ok box says the number now (PUX-2 S3-1). -->
+        <p v-if="!done" class="break-words" data-test="pgc-now">
           {{
             now
               ? t('partyGst.now', { number: shownGst(now ?? '') })
@@ -529,7 +530,9 @@ void view.load();
                 t(
                   entries.choice === 'remove'
                     ? 'partyGst.confirmRemove'
-                    : 'partyGst.confirmCorrect'
+                    : entries.choice === 'correct'
+                    ? 'partyGst.confirmCorrect'
+                    : 'partyGst.confirm'
                 )
               }}</Button
             >

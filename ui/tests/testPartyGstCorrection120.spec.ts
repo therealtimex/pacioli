@@ -190,8 +190,8 @@ test('gn1 1: one read; the number on record; nothing more until a choice', async
     t.notOk(p.one('pgc-summary'), 'no line above Confirm yet');
     t.equal(
       p.text('pgc-confirm'),
-      en()['partyGst.confirmCorrect'],
-      'Confirm says what it does'
+      en()['partyGst.confirm'],
+      'Confirm, neutral until a choice (PUX-2 S4-1)'
     );
   } finally {
     p.unmount();
@@ -244,6 +244,7 @@ test('gn1 2: Correct: what this does, the kept sales (ten, then Show all), the l
     t.equal(p.byTest('pgc-sale').length, 12, 'Show all: twelve');
     t.notOk(p.one('pgc-show-all'), 'Show all gone');
     t.equal(p.text('pgc-fix-one'), en()['partyGst.fixOne'], 'the way out');
+    t.equal(p.text('pgc-confirm'), en()['partyGst.confirmCorrect']);
     t.equal(
       p.text('pgc-summary'),
       fill(en()['partyGst.summary.correct'], {
@@ -346,6 +347,7 @@ test('gn1 6: Correct: the owner’s call, then the done box with the next step',
     t.equal(posts[0].approverKind, 'human', 'the owner act');
     t.notOk(p.one('pgc-form'), 'the form gone');
     t.equal(p.text('pgc-done'), en()['partyGst.done.headingCorrect']);
+    t.notOk(p.one('pgc-now'), 'the old "now" line gone (PUX-2 S3-1)');
     t.equal(
       p.text('pgc-done-now'),
       fill(en()['partyGst.done.now'], { number: NB('M2-1234568-L') })
@@ -381,6 +383,7 @@ test('gn1 7: Remove sends null; done: no number now; a shape warning in the page
     await submit(p);
     t.equal(posts[0].partyGstRegistrationCorrection.to, null, 'to: null');
     t.equal(p.text('pgc-done'), en()['partyGst.done.headingRemove']);
+    t.notOk(p.one('pgc-now'), 'no old "now" line above the box');
     t.equal(
       p.text('pgc-done-now'),
       fill(en()['partyGst.done.nowNone'], { party: PARTY })
@@ -535,7 +538,7 @@ test('gn1 11: the owner’s only; the route maps ?party=; the words in en, vi an
   t.deepEqual(gstRouteProps({ query: {} }), { party: '' });
   t.deepEqual(gstRouteProps({ query: { party: ['a', 'b'] } }), { party: '' });
   const keys = Object.keys(en()).filter((k) => k.startsWith('partyGst.'));
-  t.equal(keys.length, 44, `${keys.length} keys`);
+  t.equal(keys.length, 45, `${keys.length} keys`);
   for (const lang of ['vi', 'pl'] as const) {
     const w = words(lang);
     t.deepEqual(
