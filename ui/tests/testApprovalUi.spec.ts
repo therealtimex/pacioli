@@ -21997,7 +21997,8 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
   // r29's refusals in the till's words, on the till and closing pages
   // (#58; was: their handleError read as text): a till code refused
   // (SESSION_NOT_OPEN) says the till's words (ui r141: without the code), not the page's
-  // usual "CODE: message"; another refusal keeps the usual text.
+  // usual "CODE: message"; another refusal keeps the server's words, without
+  // the code too (task ga5: the G3 StateBlock's errorWords, as every G3 page).
   const refusing = (code: string) => ({
     ...api,
     view: async (
@@ -22037,7 +22038,7 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
           text.includes(
             code === 'SESSION_NOT_OPEN'
               ? `${translate('en', 'till.refusal.SESSION_NOT_OPEN')}`
-              : 'SOMETHING_ELSE: refused (test)'
+              : 'refused (test)'
           )
         ),
         String(text.includes(`${code}: refused (test)`)),
@@ -22049,10 +22050,10 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
     [
       ['Till.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
       ['TillClose.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
-      ['Till.vue', 'SOMETHING_ELSE', 'true', 'true'],
-      ['TillClose.vue', 'SOMETHING_ELSE', 'true', 'true'],
+      ['Till.vue', 'SOMETHING_ELSE', 'true', 'false'],
+      ['TillClose.vue', 'SOMETHING_ELSE', 'true', 'false'],
     ],
-    'the till and closing pages: a till refusal in the till’s words (ui r141: without its code); another as the page usually says it'
+    'the till and closing pages: a till refusal in the till’s words (ui r141: without its code); another in the server’s words, without its code too (task ga5, G3)'
   );
   // A session opened for the rest, on the suite's till.
   const tl = await import('../src/lib/till');
