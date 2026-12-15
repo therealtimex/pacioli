@@ -454,11 +454,16 @@ test('91b item 1 (Product/UX S3 2, v2 S4 2): focus in the value form', async (t)
   page.unmount();
 });
 
-test('91b item 2 (Product/UX S3 4): Donors is for a US company only', async (t) => {
+test('91b item 2 (Product/UX S3 4): Donors is for a US nonprofit or private foundation only (task w1215b)', async (t) => {
   const { session: ses } = await import('../src/lib/session');
   const was = ses.companyView;
-  const navFor = async (country: string) => {
-    ses.companyView = { companyName: 'x', currency: 'USD', country } as never;
+  const navFor = async (country: string, more: Record<string, string> = {}) => {
+    ses.companyView = {
+      companyName: 'x',
+      currency: 'USD',
+      country,
+      ...more,
+    } as never;
     const n = await mountPage(
       path.join(__dirname, '../src/components/SectionPage.vue'),
       // G3 S6: Reports' links are on its own page.
@@ -472,12 +477,24 @@ test('91b item 2 (Product/UX S3 4): Donors is for a US company only', async (t) 
   };
   t.deepEqual(
     [
-      await navFor('United States'),
+      await navFor('United States', {
+        organizationType: 'nonprofit',
+        reportingPack: 'us-nonprofit',
+      }),
+      await navFor('United States', {
+        organizationType: 'private-foundation',
+        reportingPack: 'us-nonprofit',
+      }),
+      await navFor('United States', { organizationType: 'c-corp' }),
+      await navFor('United States', {
+        organizationType: 'hoa',
+        reportingPack: 'us-hoa',
+      }),
       await navFor('Vietnam'),
       await navFor('Poland'),
     ],
-    [true, false, false],
-    'in the nav for a US company only'
+    [true, true, false, false, false, false],
+    'listed for a US nonprofit and a private foundation; not a C corp, an HOA or another country'
   );
   ses.companyView = was;
   views.length = 0;
