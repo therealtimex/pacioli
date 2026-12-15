@@ -1,0 +1,3 @@
+### Fixed
+
+- **A loyalty redemption posted with discounting off keeps reading as posted** (Refs #167). Each invoice and bill now keeps the discounting it was posted with. Invoices posted before this release get it from their own ledger rows the first time the company is opened, which changes no posted figure. Before, a sale drafted with a discount, then redeeming points and posted after discounting was switched off, could read as discounted once the loyalty program's point value changed: a Singapore sale posted at 200.00 read 180.00 with 18.00 off. Its reports, GST return boxes and prints now show what it posted.

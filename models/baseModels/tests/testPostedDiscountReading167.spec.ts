@@ -628,11 +628,14 @@ for (const c of COUNTRIES) {
     await doc.submit();
     await settings({ enableDiscounting: false } as DocValueMap);
     // Its stored grand total a minor unit off both readings, written as old
-    // data is (a new `modified`: nothing read before stands for it).
+    // data is (a new `modified`: nothing read before stands for it). Old
+    // data has no stored discounting either (task pd1), and isn't read from
+    // its ledger here.
     await fyo.db.update(SI, {
       name: doc.name!,
       grandTotal: doc.grandTotal!.add(c.k === 1 ? 0.01 : 1),
       modified: new Date(Date.now() + 1000),
+      postedDiscounting: null,
     } as DocValueMap);
     const stored = await fresh(SI, doc.name!);
     // The caches of what stored totals tell are kept per company and per
