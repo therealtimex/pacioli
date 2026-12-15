@@ -1050,6 +1050,172 @@ for (const p of [
     }
   });
 
+// Verifier ga7 v4 must 1: a failed reread is said, with Try again, never
+// the old answer as if fresh (Refresh on the three pages; Month end's
+// reread after a lock change, which base showed as an error Alert).
+const busy = () => new ApiError(503, 'UNAVAILABLE', 'The server is busy.');
+const retryIn = (root: TestNode) =>
+  allNodes(root).find((n) => n.props['data-test'] === 'state-retry');
+
+for (const p of [
+  {
+    file: 'MonthEnd.vue',
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    answer: (_v: string, method: string) =>
+      method === 'periodLock' ? lockOf(3) : { periodClose: notReady },
+    shown: 'lock-state',
+  },
+  {
+    file: 'FixedAssets.vue',
+    route: '/assets',
+    answer: (v: string) => (v === 'fixed-assets' ? register(false) : {}),
+    shown: 'assets-table',
+  },
+  {
+    file: 'Schedules.vue',
+    route: '/schedules',
+    answer: (v: string) => (v === 'allocations' ? allocations(false) : {}),
+    shown: 'schedules-table',
+  },
+])
+  test(`task ga7: ${p.file}: a failed Refresh is said, in words with Try again, and Try again brings the page back`, async (t) => {
+    signIn();
+    let fail = false;
+    const s = stubApi((view, _q, method) => {
+      if (fail) throw busy();
+      return p.answer(view, method);
+    });
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      mocks: mocks(s.api),
+    });
+    try {
+      await waitFor(() => !!m.one(p.shown));
+      fail = true;
+      const reads = s.calls.length;
+      await click(m.one('refresh'));
+      await waitFor(() => stateOf(m.root).includes('error'));
+      t.deepEqual(
+        [
+          s.calls.length > reads,
+          !!m.one(p.shown),
+          flat(m.root).includes('UNAVAILABLE'),
+          !!retryIn(m.root),
+        ],
+        [true, false, false, true],
+        `${p.file}: the failure in words, with Try again, not the old answer`
+      );
+      fail = false;
+      await click(retryIn(m.root));
+      await waitFor(() => !!m.one(p.shown));
+      t.notOk(stateOf(m.root).includes('error'), `${p.file}: Try again: back`);
+    } finally {
+      m.unmount();
+    }
+  });
+
+test('task ga7: Month end: only the check’s reread fails: the lock stays, the check says it with its own Try again', async (t) => {
+  signIn();
+  let checkFails = false;
+  const s = stubApi((_view, _q, method) => {
+    if (method === 'periodLock') return lockOf(3);
+    if (checkFails) throw busy();
+    return { periodClose: notReady };
+  });
+  const m = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => !!m.one('check-ready'));
+    checkFails = true;
+    await click(m.one('refresh'));
+    await waitFor(() => stateOf(m.root).includes('error'));
+    t.deepEqual(
+      [
+        !!m.one('lock-state'),
+        !!m.one('check-ready'),
+        flat(m.root).includes('UNAVAILABLE'),
+        !!retryIn(m.root),
+      ],
+      [true, false, false, true],
+      'the lock kept; the old check not shown as fresh; words with Try again'
+    );
+    checkFails = false;
+    await click(retryIn(m.root));
+    await waitFor(() => !!m.one('check-ready'));
+    t.ok(m.one('check-ready'), 'Try again: the check back');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga7: Month end: a lock change whose reread fails says so (base’s error Alert), and Try again reads the lock', async (t) => {
+  signIn();
+  const ready = {
+    ...notReady,
+    ready: true,
+    drafts: { count: 0, documents: [] },
+    statementCompleteness: {
+      ...notReady.statementCompleteness,
+      complete: true,
+      warnings: [],
+    },
+  };
+  let lockFails = false;
+  const s = stubApi((_view, _q, method) => {
+    if (method === 'setPeriodLock') {
+      lockFails = true;
+      return {
+        changed: true,
+        action: 'lock',
+        before: '2026-10-31',
+        after: '2026-11-30',
+      };
+    }
+    if (method === 'periodLock') {
+      if (lockFails) throw busy();
+      return lockOf(3);
+    }
+    return { periodClose: ready };
+  });
+  const m = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => !!m.one('close-send-ask'));
+    // The reason box's input: the page's own listener and v-model's.
+    const onInput = m.one('close-reason')?.props.onInput;
+    for (const f of Array.isArray(onInput) ? onInput : [onInput])
+      if (typeof f === 'function')
+        (f as (e: unknown) => void)({
+          target: { value: 'Synthetic November close' },
+        });
+    await settle(4);
+    await click(m.one('close-send-ask'));
+    await waitFor(() => !!m.one('close-send'));
+    await click(m.one('close-send'));
+    await waitFor(() => stateOf(m.root).includes('error'));
+    t.deepEqual(
+      [
+        lockFails,
+        !!m.one('lock-state'),
+        flat(m.root).includes('UNAVAILABLE'),
+        !!retryIn(m.root),
+      ],
+      [true, false, false, true],
+      'the change made, the reread failed: said in words with Try again, not the old lock'
+    );
+    lockFails = false;
+    await click(retryIn(m.root));
+    await waitFor(() => !!m.one('lock-state'));
+    t.ok(m.one('lock-state'), 'Try again: the lock card back');
+  } finally {
+    m.unmount();
+  }
+});
+
 // Verifier ga7 v2 must 1: the Pager's Next and Prev change only ?page=;
 // the list turns its own page, with nothing read again and nothing
 // blanked (the verifier's probe, with page 2's first row and its count).

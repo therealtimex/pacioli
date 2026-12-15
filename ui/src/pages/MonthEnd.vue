@@ -75,9 +75,11 @@ async function loadLock() {
   }
 }
 
-/** The page's StateBlock: the lock read. */
+/** The page's StateBlock: the lock read. A failed reread (Refresh, or
+ *  after a lock change) is said too, not hidden behind the old lock
+ *  (verifier ga7 v4 must 1; base showed it as an error Alert). */
 const lockState = computed(() =>
-  lock.value ? 'ready' : lockError.value ? 'error' : 'loading'
+  lockError.value ? 'error' : lock.value ? 'ready' : 'loading'
 );
 
 /** The period in the query, else the month after the lock (or last month). */
@@ -99,10 +101,16 @@ const check = useLoad(async () => {
     })
   ).periodClose;
 });
+// A failed reread of the check is said, not the old check as if fresh
+// (verifier ga7 v4 must 1; master's DonorRestrictions pattern).
 const checkState = computed(() =>
-  reportState({ data: check.data.value, error: check.error.value })
+  reportState({
+    data: check.error.value ? null : check.data.value,
+    error: check.error.value,
+  })
 );
-/** Refresh: the lock and the check, read again, what is shown kept. */
+/** Refresh, and the page's Try again: the lock and the check, read
+ *  again, what is shown kept (a failed reread of either is said). */
 function refresh() {
   if (refreshing.value) return;
   refreshing.value = true;
@@ -296,7 +304,7 @@ const typeName = (
       :state="lockState"
       :rows="2"
       :error="errorWords(lockError)"
-      @retry="loadLock"
+      @retry="refresh"
     >
       <div class="space-y-4">
         <!-- The lock in force. -->

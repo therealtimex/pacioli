@@ -87,9 +87,14 @@ const status = (s: string) => {
   const x = assetStatus(s);
   return { text: x.labelKey ? t(x.label) : x.label, variant: x.variant };
 };
+// A failed Refresh is said, not the old answer as if fresh (verifier ga7
+// v4 must 1; master's DonorRestrictions pattern).
 const block = computed(() =>
   reportState(
-    { data: reg.data.value, error: reg.error.value },
+    {
+      data: reg.error.value ? null : reg.data.value,
+      error: reg.error.value,
+    },
     !reg.data.value?.assets.length
   )
 );

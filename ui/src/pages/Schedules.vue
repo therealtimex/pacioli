@@ -66,9 +66,14 @@ const kind = (k: string) => {
   const x = allocationKind(k);
   return x.labelKey ? t(x.label) : x.label;
 };
+// A failed Refresh is said, not the old answer as if fresh (verifier ga7
+// v4 must 1; master's DonorRestrictions pattern).
 const block = computed(() =>
   reportState(
-    { data: view.data.value, error: view.error.value },
+    {
+      data: view.error.value ? null : view.data.value,
+      error: view.error.value,
+    },
     !view.data.value?.schedules.length
   )
 );
