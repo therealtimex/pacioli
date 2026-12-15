@@ -1,3 +1,0 @@
-### Fixed
-
-- **Till receipts: a discount reads the same on screen as on paper, and a refund's discounts add up** (Refs #120). On the till's screen each discounted line now has its own Discount row, as on the printed receipt, and a discount applied after tax reads "Discount incl. tax" ("Discount incl. GST" for a GST-registered Singapore company). On a refund receipt the discounts no longer carry a minus, since they give part of the refund back, so its rows add up as read. A sale reprinted after discounting was switched off, and a refund of a sale discounted after tax, now show the Discount the sale was made with, where they showed none or a wrong figure.

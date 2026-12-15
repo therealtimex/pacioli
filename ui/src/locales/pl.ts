@@ -2827,6 +2827,7 @@ export default language({
     'settings.sgCit.inOther': 'Już na liście {list}',
     'settings.sgCit.stale': 'Zapisane, ale nie należą już do kont, które ta lista może zawierać (zmieniono nazwę, usunięto lub przeniesiono je w planie kont): {names}.',
     'settings.sgCit.quoted': '„{name}”',
+    'settings.sgCit.disabledMark': '{name} (wyłączone)',
     'settings.sgCit.leaveOut': 'Pomiń {names}',
     'settings.sgCit.unread': 'Nie udało się odczytać planu kont, więc nie można tu zaznaczyć kont. Anuluj i otwórz ponownie, aby spróbować jeszcze raz.',
     'settings.sgCit.noAccounts': 'W planie kont nie ma konta tego rodzaju.',
@@ -4275,6 +4276,7 @@ export default language({
     'credentials.agentNow':
       'Od teraz twój agent potrzebuje klucza agenta tej firmy także na tym komputerze: loguje się tu osoba z własnym loginem. Bez klucza jego wywołania są odrzucane.',
     'credentials.list': 'Kto ma login',
+    'credentials.group.you': 'Ty i twój agent',
     'credentials.none':
       'Nie ma jeszcze zatwierdzających z nazwiskiem ani przeglądających.',
     'credentials.col.name': 'Imię i nazwisko',
@@ -6384,6 +6386,7 @@ export default language({
     'companies.notOwner':
       'Tylko właściciel instalacji (klucz zatwierdzającego pierwszej firmy) widzi wszystkie firmy i zakłada nowe.',
     'companies.list': 'Wszystkie firmy',
+    'companies.group.current': 'Zalogowano do',
     'companies.col.name': 'Firma',
     'companies.col.id': 'Identyfikator',
     'companies.col.country': 'Kraj',

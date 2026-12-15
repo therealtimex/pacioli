@@ -27,12 +27,12 @@ import {
   AGENT_POLL_MS,
   keyedSince,
   openAlerts,
-  alertReasonKey,
   alertWordsKey,
   REPLACE_KEY_DOC,
   type AgentAccessView,
 } from '../lib/agentAccess';
 import { focusAfter } from '../lib/focusHeading';
+import { errorWords } from '../lib/pageState';
 import { ownerAct } from '../lib/companies';
 import { when } from '../lib/format';
 import { session, t } from '../lib/session';
@@ -41,12 +41,15 @@ import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
-import Card from '../components/ui/Card.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import SettingsGroup from '../components/ui/SettingsGroup.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('agentKey.title'));
@@ -92,7 +95,7 @@ onMounted(async () => {
   if (left) return;
   noteKey(access.data.value);
   // From Companies' "Where to put it" (lead r97, S4 11).
-  if (route.query.where) void focusAfter('#agent-key-where');
+  if (route.query.where) void focusAfter('#agent-key-where-title');
   poll = setInterval(() => void refresh(), AGENT_POLL_MS);
 });
 onBeforeUnmount(() => {
@@ -105,6 +108,10 @@ const companyName = computed(
 );
 const keyInUseAt = computed(
   () => access.data.value?.company.keyInUseAt ?? null
+);
+/** Task a5l: the access read's state (the in-use line). */
+const accessState = computed(() =>
+  access.data.value ? 'ready' : access.error.value ? 'error' : 'loading'
 );
 /** This company's alert only (the installation's is Home's, the owner's). */
 const alert = computed(
@@ -177,20 +184,19 @@ onBeforeUnmount(clear);
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="agent-key">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('agentKey.title') }}</h1>
-      <p class="text-text-muted">
-        {{ t('agentKey.intro', { name: companyName }) }}
-      </p>
-    </div>
+  <main class="p-3 sm:p-6 space-y-4" data-test="agent-key">
+    <!-- Task a5l (G3 area 5, issue 165): the Settings template. -->
+    <PageHeader
+      :title="t('agentKey.title')"
+      :intro="t('agentKey.intro', { name: companyName })"
+    />
 
-    <Alert v-if="access.error.value" tone="error">{{
-      access.error.value
-    }}</Alert>
-    <Alert
+    <!-- Product/UX a5l Q3: the agent's refused call is the page's one stop:
+         until it's dealt with the agent can't work, and with the approver
+         key the books are at risk. -->
+    <Notice
       v-if="alert"
-      tone="warn"
+      level="stop"
       data-test="agent-key-alert"
       :data-reason="alert.reason"
       ><p>
@@ -202,15 +208,18 @@ onBeforeUnmount(clear);
               })
         }}
       </p>
-      <a
+      <template
         v-if="alert.reason === 'approver_key' && !alert.askOwner"
-        :href="REPLACE_KEY_DOC"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="link"
-        data-test="agent-key-replace"
-        >{{ t('agentAccess.howReplace') }}</a
-      ></Alert
+        #action
+        ><a
+          :href="REPLACE_KEY_DOC"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="link"
+          data-test="agent-key-replace"
+          >{{ t('agentAccess.howReplace') }}</a
+        ></template
+      ></Notice
     >
     <Alert
       v-if="connectedAt"
@@ -228,85 +237,94 @@ onBeforeUnmount(clear);
         )
       }}</Alert
     >
-    <p
-      v-else-if="access.data.value"
-      class="text-sm"
-      data-test="agent-key-in-use"
-    >
-      {{
-        keyInUseAt
-          ? t('agentKey.inUse', { at: when(keyInUseAt) })
-          : t('agentKey.notSeen')
-      }}
-    </p>
 
-    <Card class="p-4 sm:p-6 space-y-3" data-test="agent-key-card">
-      <h2 class="font-semibold text-lg">{{ t('agentKey.key') }}</h2>
-      <p class="text-sm">{{ t('agentKey.keyWhat') }}</p>
-      <template v-if="shown">
-        <div class="space-y-1">
-          <Label for="agent-key-token">{{ t('agentKey.key') }}</Label>
-          <div class="flex flex-wrap items-center gap-2">
-            <Input
-              id="agent-key-token"
-              :model-value="shown"
-              readonly
-              spellcheck="false"
-              autocomplete="off"
-              class="font-mono min-w-0 flex-1"
-              data-test="agent-key-token"
-            />
-            <Button
-              variant="outline"
-              data-test="agent-key-copy"
-              @click="copy"
-              >{{ t('setup.claim.copy') }}</Button
-            >
+    <SettingsGroup id-base="agent-key-group" :title="t('agentKey.key')">
+      <div class="p-4 sm:p-6 space-y-3" data-test="agent-key-card">
+        <p class="text-sm">{{ t('agentKey.keyWhat') }}</p>
+        <!-- Whether the agent sends its key: about the key, so here. The
+           access read's own StateBlock: its failure never hides Show. -->
+        <StateBlock
+          v-if="!connectedAt"
+          :state="accessState"
+          :error="errorWords(access.error.value)"
+          :rows="1"
+          retry-focus="block"
+          @retry="access.load"
+        >
+          <p class="text-sm" data-test="agent-key-in-use">
+            {{
+              keyInUseAt
+                ? t('agentKey.inUse', { at: when(keyInUseAt) })
+                : t('agentKey.notSeen')
+            }}
+          </p>
+        </StateBlock>
+        <template v-if="shown">
+          <div class="space-y-1">
+            <Label for="agent-key-token">{{ t('agentKey.key') }}</Label>
+            <div class="flex flex-wrap items-center gap-2">
+              <Input
+                id="agent-key-token"
+                :model-value="shown"
+                readonly
+                spellcheck="false"
+                autocomplete="off"
+                class="font-mono min-w-0 flex-1"
+                data-test="agent-key-token"
+              />
+              <Button
+                variant="outline"
+                data-test="agent-key-copy"
+                @click="copy"
+                >{{ t('setup.claim.copy') }}</Button
+              >
+            </div>
+            <HelpText>{{ t('agentKey.shownAgain') }}</HelpText>
           </div>
-          <HelpText>{{ t('agentKey.shownAgain') }}</HelpText>
-        </div>
-        <p class="text-sm" role="status" data-test="agent-key-copied">
-          {{ copied }}
-        </p>
-        <Button variant="outline" data-test="agent-key-hide" @click="hide">{{
-          t('agentKey.hide')
+          <p class="text-sm" role="status" data-test="agent-key-copied">
+            {{ copied }}
+          </p>
+          <Button variant="outline" data-test="agent-key-hide" @click="hide">{{
+            t('agentKey.hide')
+          }}</Button>
+        </template>
+        <Button v-else data-test="agent-key-show" @click="ask">{{
+          t('agentKey.show')
         }}</Button>
-      </template>
-      <Button v-else data-test="agent-key-show" @click="ask">{{
-        t('agentKey.show')
-      }}</Button>
-    </Card>
+      </div>
+    </SettingsGroup>
 
     <!-- lead r97 (Product/UX S4 11): RealTimeX first, then an agent of
          your own; Companies links here (?where=1). -->
-    <Card class="p-4 sm:p-6 space-y-3" data-test="agent-key-where">
-      <h2 id="agent-key-where" class="font-semibold text-lg">
-        {{ t('agentKey.where') }}
-      </h2>
-      <p data-test="agent-key-realtimex">{{ t('agentKey.where.realtimex') }}</p>
-      <p>{{ t('agentKey.where.own') }}</p>
-      <code
-        class="
-          block
-          mono
-          text-sm
-          rounded-md
-          border border-border
-          bg-surface-subtle
-          px-3
-          py-2
-        "
-        data-test="agent-key-header"
-        >{{ AGENT_KEY_HEADER }}</code
-      >
-      <details class="text-sm text-text-muted">
-        <summary class="cursor-pointer">
-          {{ t('agentKey.where.fileQ') }}
-        </summary>
-        {{ t('agentKey.where.file') }}
-      </details>
-      <p class="text-sm font-semibold">{{ t('agentKey.never') }}</p>
-    </Card>
+    <SettingsGroup id-base="agent-key-where" :title="t('agentKey.where')">
+      <div class="p-4 sm:p-6 space-y-3" data-test="agent-key-where">
+        <p data-test="agent-key-realtimex">
+          {{ t('agentKey.where.realtimex') }}
+        </p>
+        <p>{{ t('agentKey.where.own') }}</p>
+        <code
+          class="
+            block
+            mono
+            text-sm
+            rounded-md
+            border border-border
+            bg-surface-subtle
+            px-3
+            py-2
+          "
+          data-test="agent-key-header"
+          >{{ AGENT_KEY_HEADER }}</code
+        >
+        <details class="text-sm text-text-muted">
+          <summary class="cursor-pointer">
+            {{ t('agentKey.where.fileQ') }}
+          </summary>
+          {{ t('agentKey.where.file') }}
+        </details>
+        <p class="text-sm font-semibold">{{ t('agentKey.never') }}</p>
+      </div>
+    </SettingsGroup>
 
     <Dialog
       id="agent-key-ask"

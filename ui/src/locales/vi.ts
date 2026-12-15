@@ -2494,6 +2494,7 @@ export default language({
     'settings.sgCit.inOther': 'Đã ở {list}',
     'settings.sgCit.stale': 'Đã lưu nhưng không còn là tài khoản danh sách này được chứa (đã đổi tên, xóa hoặc chuyển chỗ trong hệ thống tài khoản): {names}.',
     'settings.sgCit.quoted': '“{name}”',
+    'settings.sgCit.disabledMark': '{name} (đã tắt)',
     'settings.sgCit.leaveOut': 'Bỏ {names}',
     'settings.sgCit.unread': 'Không đọc được hệ thống tài khoản, nên không thể đánh dấu tài khoản ở đây. Bấm Hủy rồi mở lại để thử lại.',
     'settings.sgCit.noAccounts': 'Hệ thống tài khoản không có tài khoản loại này.',
@@ -3924,6 +3925,7 @@ export default language({
     'credentials.agentNow':
       'Từ nay agent của bạn cần mã agent của công ty này cả trên máy này: có người đăng nhập ở đây bằng mã riêng. Không có mã, các lệnh gọi của nó bị từ chối.',
     'credentials.list': 'Ai có mã đăng nhập',
+    'credentials.group.you': 'Bạn và agent của bạn',
     'credentials.none': 'Chưa có người duyệt có tên hay người xem nào.',
     'credentials.col.name': 'Tên',
     'credentials.col.kind': 'Loại',
@@ -5830,6 +5832,7 @@ export default language({
     'companies.notOwner':
       'Chỉ chủ cài đặt (mã người duyệt của công ty đầu tiên) mới xem được mọi công ty và tạo công ty mới.',
     'companies.list': 'Mọi công ty',
+    'companies.group.current': 'Đang đăng nhập vào',
     'companies.col.name': 'Công ty',
     'companies.col.id': 'Mã định danh',
     'companies.col.country': 'Quốc gia',

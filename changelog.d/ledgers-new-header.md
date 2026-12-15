@@ -1,3 +1,0 @@
-### Changed
-
-- **The general ledger, an account's ledger, the accounting books, budgets and projects compared have the new page header** (Refs #146). Each goes back to Reports (an account's ledger to where you came from), with Download CSV beside the title. The ledgers show 50 lines a page, carrying the balance from one page to the next; the general ledger shows a running balance only when you choose one account or group, and says so otherwise. A general ledger asked for an account that doesn't exist says so at the Account field (on a phone, above the list, since the filters are folded away). A ledger opened without an account says to choose one and offers the trial balance for the period. The accounting books keep their figures and layouts.

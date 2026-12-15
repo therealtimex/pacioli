@@ -39,6 +39,7 @@ import { session, signIn, t } from '../lib/session';
 import { day, today } from '../lib/format';
 import { api } from '../lib/useApi';
 import { setupFinished } from '../lib/setupGate';
+import { errorWords } from '../lib/pageState';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -48,7 +49,9 @@ import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import DateField from '../components/ui/DateField.vue';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
 import { checkZoneField, zoneWords } from '../lib/zone';
 import {
@@ -121,19 +124,29 @@ async function refresh() {
 }
 onBeforeUnmount(stopPolling);
 
-onMounted(async () => {
+/**
+ * The setup status, read when the page opens; task a5l (Product/UX ask 1):
+ * again with StateBlock's Try again, so a failed read isn't a dead end.
+ */
+async function load() {
+  loadError.value = '';
   try {
     status.value = await api.setupStatus();
     if (!status.value.setupNeeded) return await leave();
     const first =
       countries.value.find((c) => c.code === 'vn') ?? countries.value[0];
-    if (first) form.value = formFor(first, today());
-    poll = setInterval(refresh, 5000);
+    if (first && !form.value) form.value = formFor(first, today());
+    if (poll === undefined && !left) poll = setInterval(refresh, 5000);
   } catch (err) {
     loadError.value =
       err instanceof ApiError ? `${err.code}: ${err.message}` : String(err);
   }
-});
+}
+onMounted(load);
+/** Task a5l: StateBlock's state for the status read. */
+const statusState = computed(() =>
+  status.value ? 'ready' : loadError.value ? 'error' : 'loading'
+);
 
 // A new country brings its own currency, chart and fiscal year.
 watch(
@@ -324,355 +337,372 @@ const zoneShown = computed(() => {
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-2xl p-3 sm:p-6 space-y-4"
-    data-test="setup-company"
-  >
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('setup.title') }}</h1>
-      <p class="text-text-muted">{{ t('setup.intro') }}</p>
-    </div>
-    <Alert v-if="loadError" tone="error">{{ loadError }}</Alert>
-    <Skeleton
-      v-if="!status && !loadError"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-    <!-- Plugin mode: the approver token, shown once, kept in memory. -->
-    <Card
-      v-if="form && (claimPending || shown)"
-      class="p-4 sm:p-6 space-y-3"
-      data-test="setup-claim"
+  <main class="p-3 sm:p-6 space-y-4" data-test="setup-company">
+    <!-- Task a5l (G3 area 5, issue 165): a centred form, its title above
+         the Cards, as Sign in. -->
+    <PageHeader :title="t('setup.title')" :intro="t('setup.intro')" />
+    <StateBlock
+      :state="statusState"
+      :error="errorWords(loadError)"
+      :rows="4"
+      @retry="load"
     >
-      <h2 class="text-lg font-semibold">{{ t('setup.claim.title') }}</h2>
-      <template v-if="!shown">
-        <p>
-          <strong>{{ t('setup.claim.once') }}</strong
-          >{{ ' ' }}{{ t('setup.claim.save') }}
-        </p>
-        <ul class="list-disc pl-5 space-y-1 text-sm">
-          <li>{{ t('setup.claim.use') }}</li>
-          <li>{{ t('setup.claim.never') }}</li>
-        </ul>
-        <Alert v-if="claimError" tone="error" data-test="setup-claim-error">{{
-          claimError
-        }}</Alert>
-        <Button
-          :loading="claiming"
-          data-test="setup-show-token"
-          @click="showToken"
+      <div class="space-y-4">
+        <!-- Plugin mode: the approver token, shown once, kept in memory. -->
+        <Card
+          v-if="form && (claimPending || shown)"
+          class="p-4 sm:p-6 space-y-3"
+          data-test="setup-claim"
         >
-          {{ t('setup.claim.show') }}
-        </Button>
-      </template>
-      <template v-else>
-        <div class="space-y-1">
-          <Label for="setup-shown">{{ t('setup.token') }}</Label>
-          <div class="flex flex-wrap items-center gap-2">
-            <Input
-              id="setup-shown"
-              :model-value="shown.token"
-              readonly
-              spellcheck="false"
-              autocomplete="off"
-              class="font-mono min-w-0 flex-1"
-              data-test="setup-shown-token"
-            />
+          <h2 class="text-lg font-semibold">{{ t('setup.claim.title') }}</h2>
+          <template v-if="!shown">
+            <p>
+              <strong>{{ t('setup.claim.once') }}</strong
+              >{{ ' ' }}{{ t('setup.claim.save') }}
+            </p>
+            <ul class="list-disc pl-5 space-y-1 text-sm">
+              <li>{{ t('setup.claim.use') }}</li>
+              <li>{{ t('setup.claim.never') }}</li>
+            </ul>
+            <Alert
+              v-if="claimError"
+              tone="error"
+              data-test="setup-claim-error"
+              >{{ claimError }}</Alert
+            >
             <Button
-              variant="outline"
-              data-test="setup-copy"
-              @click="copyToken"
-              >{{ t('setup.claim.copy') }}</Button
+              :loading="claiming"
+              data-test="setup-show-token"
+              @click="showToken"
             >
-          </div>
-          <p class="text-sm" role="status" data-test="setup-copied">
-            {{ copied }}
-          </p>
-        </div>
-        <p class="text-sm">{{ t('setup.claim.notAgain') }}</p>
-        <div class="space-y-1" data-field="saved">
-          <label class="flex items-center gap-2 text-sm">
-            <input
-              :checked="saved"
-              type="checkbox"
-              :aria-invalid="!!issue('saved')"
-              data-test="setup-saved"
-              @change="saved = ($event.target as HTMLInputElement).checked"
-            />
-            {{ t('setup.claim.saved') }}
-          </label>
-          <FieldError v-if="issue('saved')" field="saved">{{
-            issue('saved')
-          }}</FieldError>
-        </div>
-      </template>
-    </Card>
-
-    <Card v-if="form" class="p-4 sm:p-6">
-      <form class="space-y-4" novalidate @submit.prevent="ask">
-        <div class="space-y-1" data-field="companyName">
-          <Label for="setup-name">{{ t('setup.companyName') }}</Label>
-          <Input
-            id="setup-name"
-            v-model="form.companyName"
-            maxlength="140"
-            :aria-invalid="!!issue('companyName')"
-            data-test="setup-company-name"
-          />
-          <FieldError v-if="issue('companyName')" field="companyName">{{
-            issue('companyName')
-          }}</FieldError>
-        </div>
-
-        <div class="space-y-1" data-field="country">
-          <Label for="setup-country">{{ t('setup.country') }}</Label>
-          <Select
-            id="setup-country"
-            v-model="form.country"
-            class="w-full max-w-full"
-            data-test="setup-country"
-          >
-            <option v-for="c in countries" :key="c.code" :value="c.name">
-              {{ c.name }}
-            </option>
-          </Select>
-          <FieldError v-if="issue('country')" field="country">{{
-            issue('country')
-          }}</FieldError>
-          <!-- ui r143 (Product/UX S4-2): with types, no chart to change. -->
-          <HelpText v-if="country?.currency" data-test="setup-country-help">{{
-            t(types.length ? 'setup.countryHelpTypes' : 'setup.countryHelp')
-          }}</HelpText>
-          <HelpText v-else-if="country">{{ t('setup.noCurrency') }}</HelpText>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="space-y-1" data-field="currency">
-            <Label for="setup-currency">{{ t('setup.currency') }}</Label>
-            <Input
-              id="setup-currency"
-              v-model="form.currency"
-              maxlength="3"
-              class="uppercase"
-              :aria-invalid="!!issue('currency')"
-              data-test="setup-currency"
-            />
-            <FieldError v-if="issue('currency')" field="currency">{{
-              issue('currency')
-            }}</FieldError>
-          </div>
-          <!-- issue 107/98 (core r95): a country with types: the type decides
-               the chart; one without a pack names its issue, disabled. -->
-          <div
-            v-if="types.length"
-            class="space-y-1 sm:col-span-2"
-            data-field="organizationType"
-          >
-            <Label for="setup-org-type">{{ t('setup.orgType') }}</Label>
-            <Select
-              id="setup-org-type"
-              :model-value="form.organizationType ?? ''"
-              class="w-full max-w-full"
-              :aria-invalid="!!issue('organizationType')"
-              :aria-describedby="typeHelpIds"
-              data-test="setup-org-type"
-              @update:model-value="(v) => chooseType(String(v))"
-            >
-              <option
-                v-for="o in types"
-                :key="o.value"
-                :value="o.value"
-                :disabled="!o.available"
-              >
-                {{ typeOptionText(o, t) }}
-              </option>
-            </Select>
-            <HelpText
-              id="setup-chart-of-type"
-              data-test="setup-chart-of-type"
-              >{{
-                chartHidden
-                  ? typeBrings(form.organizationType, t)
-                  : t('setup.chartOfType', { chart: form.chartOfAccounts })
-              }}</HelpText
-            >
-            <HelpText
-              v-if="!chartHidden && typeBrings(form.organizationType, t)"
-              id="setup-type-brings"
-              data-test="setup-type-brings"
-              >{{ typeBrings(form.organizationType, t) }}</HelpText
-            >
-            <!-- ui r181 (issue 105; Product/UX words-105 A5): the gap, once. -->
-            <HelpText
-              v-if="form.organizationType === PRIVATE_FOUNDATION"
-              id="setup-not-covered"
-              data-test="setup-not-covered"
-              >{{ t('orgType.foundationNotCovered') }}</HelpText
-            >
-            <!-- task k113 (issue 113 C7): a cooperative is a preview; what
-                 it covers, and where the charter and members go. -->
-            <HelpText
-              v-if="form.organizationType === 'cooperative'"
-              id="setup-coop-note"
-              data-test="setup-coop-note"
-              >{{ t('setup.coopNote') }}</HelpText
-            >
-            <!-- ui r149 (issue 116, 116-6): who is micro, a note, never a check. -->
-            <HelpText
-              v-if="form.organizationType === 'micro'"
-              id="setup-micro-eligibility"
-              data-test="setup-micro-eligibility"
-              >{{ t('setup.microEligibility') }}
-              <span class="block" data-test="setup-micro-basis">{{
-                t('setup.microEligibilityBasis')
-              }}</span></HelpText
-            >
-            <HelpText id="setup-chart-later" data-test="setup-chart-later">{{
-              t('setup.chartLater')
-            }}</HelpText>
-            <HelpText
-              v-if="typesLater(types, t)"
-              data-test="setup-types-later"
-              >{{ typesLater(types, t) }}</HelpText
-            >
-            <FieldError
-              v-if="issue('organizationType')"
-              field="organizationType"
-              >{{ issue('organizationType') }}</FieldError
-            >
-          </div>
-          <div v-else class="space-y-1" data-field="chartOfAccounts">
-            <Label for="setup-chart">{{ t('setup.chart') }}</Label>
-            <Select
-              id="setup-chart"
-              v-model="form.chartOfAccounts"
-              class="w-full max-w-full"
-              :aria-describedby="
-                offersNonprofitChart(country?.charts)
-                  ? 'setup-chart-help'
-                  : undefined
-              "
-              data-test="setup-chart"
-            >
-              <option v-for="c in country?.charts ?? []" :key="c" :value="c">
-                {{ c }}
-              </option>
-            </Select>
-            <HelpText
-              v-if="offersNonprofitChart(country?.charts)"
-              id="setup-chart-help"
-              >{{ t('setup.chartNonprofitHelp') }}</HelpText
-            >
-            <FieldError
-              v-if="issue('chartOfAccounts')"
-              field="chartOfAccounts"
-              >{{ issue('chartOfAccounts') }}</FieldError
-            >
-          </div>
-        </div>
-
-        <fieldset class="space-y-1">
-          <legend class="font-medium text-sm">
-            {{ t('setup.fiscalYear') }}
-          </legend>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div class="space-y-1" data-field="fiscalYearStart">
-              <Label for="setup-fy">{{ t('setup.fiscalYearStart') }}</Label>
-              <Input
-                id="setup-fy"
-                :model-value="form.fiscalYearStart"
-                type="date"
-                class="tnum"
-                :aria-invalid="!!issue('fiscalYearStart')"
-                data-test="setup-fy-start"
-                @update:model-value="setStart"
-              />
-              <FieldError
-                v-if="issue('fiscalYearStart')"
-                field="fiscalYearStart"
-                >{{ issue('fiscalYearStart') }}</FieldError
-              >
+              {{ t('setup.claim.show') }}
+            </Button>
+          </template>
+          <template v-else>
+            <div class="space-y-1">
+              <Label for="setup-shown">{{ t('setup.token') }}</Label>
+              <div class="flex flex-wrap items-center gap-2">
+                <Input
+                  id="setup-shown"
+                  :model-value="shown.token"
+                  readonly
+                  spellcheck="false"
+                  autocomplete="off"
+                  class="font-mono min-w-0 flex-1"
+                  data-test="setup-shown-token"
+                />
+                <Button
+                  variant="outline"
+                  data-test="setup-copy"
+                  @click="copyToken"
+                  >{{ t('setup.claim.copy') }}</Button
+                >
+              </div>
+              <p class="text-sm" role="status" data-test="setup-copied">
+                {{ copied }}
+              </p>
             </div>
-            <div class="space-y-1" data-field="fiscalYearEnd">
-              <Label for="setup-fy-end">{{ t('setup.fiscalYearEnd') }}</Label>
-              <Input
-                id="setup-fy-end"
-                :model-value="form.fiscalYearEnd"
-                type="date"
-                class="tnum"
-                :aria-invalid="!!issue('fiscalYearEnd')"
-                data-test="setup-fy-end"
-                @update:model-value="setEnd"
-              />
-              <FieldError v-if="issue('fiscalYearEnd')" field="fiscalYearEnd">{{
-                issue('fiscalYearEnd')
+            <p class="text-sm">{{ t('setup.claim.notAgain') }}</p>
+            <div class="space-y-1" data-field="saved">
+              <label class="flex items-center gap-2 text-sm">
+                <input
+                  :checked="saved"
+                  type="checkbox"
+                  :aria-invalid="!!issue('saved')"
+                  data-test="setup-saved"
+                  @change="saved = ($event.target as HTMLInputElement).checked"
+                />
+                {{ t('setup.claim.saved') }}
+              </label>
+              <FieldError v-if="issue('saved')" field="saved">{{
+                issue('saved')
               }}</FieldError>
             </div>
-          </div>
-          <HelpText>{{ t('setup.fiscalYearHelp') }}</HelpText>
-        </fieldset>
+          </template>
+        </Card>
 
-        <div class="space-y-1" data-field="dateFormat">
-          <span class="font-medium text-sm">{{ t('setup.dateFormat') }}</span>
-          <p class="text-sm tnum" data-test="setup-date-format">
-            {{ dateFormatShown }}
-          </p>
-          <HelpText>{{ t('setup.dateFormatHelp') }}</HelpText>
-        </div>
+        <Card v-if="form" class="p-4 sm:p-6">
+          <form class="space-y-4" novalidate @submit.prevent="ask">
+            <div class="space-y-1" data-field="companyName">
+              <Label for="setup-name">{{ t('setup.companyName') }}</Label>
+              <Input
+                id="setup-name"
+                v-model="form.companyName"
+                maxlength="140"
+                :aria-invalid="!!issue('companyName')"
+                data-test="setup-company-name"
+              />
+              <FieldError v-if="issue('companyName')" field="companyName">{{
+                issue('companyName')
+              }}</FieldError>
+            </div>
 
-        <SetupTimeZone
-          id="setup-zone"
-          v-model="form.timeZone"
-          :country="country"
-          :issue="issue('timeZone')"
-        />
+            <div class="space-y-1" data-field="country">
+              <Label for="setup-country">{{ t('setup.country') }}</Label>
+              <Select
+                id="setup-country"
+                v-model="form.country"
+                class="w-full max-w-full"
+                data-test="setup-country"
+              >
+                <option v-for="c in countries" :key="c.code" :value="c.name">
+                  {{ c.name }}
+                </option>
+              </Select>
+              <FieldError v-if="issue('country')" field="country">{{
+                issue('country')
+              }}</FieldError>
+              <!-- ui r143 (Product/UX S4-2): with types, no chart to change. -->
+              <HelpText
+                v-if="country?.currency"
+                data-test="setup-country-help"
+                >{{
+                  t(
+                    types.length
+                      ? 'setup.countryHelpTypes'
+                      : 'setup.countryHelp'
+                  )
+                }}</HelpText
+              >
+              <HelpText v-else-if="country">{{
+                t('setup.noCurrency')
+              }}</HelpText>
+            </div>
 
-        <fieldset class="space-y-4 border-t border-border pt-4">
-          <legend class="font-semibold">{{ t('setup.who') }}</legend>
-          <div class="space-y-1" data-field="name">
-            <Label for="setup-person">{{ t('signin.name') }}</Label>
-            <Input
-              id="setup-person"
-              v-model="name"
-              autocomplete="name"
-              :aria-invalid="!!issue('name')"
-              data-test="setup-person"
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="space-y-1" data-field="currency">
+                <Label for="setup-currency">{{ t('setup.currency') }}</Label>
+                <Input
+                  id="setup-currency"
+                  v-model="form.currency"
+                  maxlength="3"
+                  class="uppercase"
+                  :aria-invalid="!!issue('currency')"
+                  data-test="setup-currency"
+                />
+                <FieldError v-if="issue('currency')" field="currency">{{
+                  issue('currency')
+                }}</FieldError>
+              </div>
+              <!-- issue 107/98 (core r95): a country with types: the type decides
+               the chart; one without a pack names its issue, disabled. -->
+              <div
+                v-if="types.length"
+                class="space-y-1 sm:col-span-2"
+                data-field="organizationType"
+              >
+                <Label for="setup-org-type">{{ t('setup.orgType') }}</Label>
+                <Select
+                  id="setup-org-type"
+                  :model-value="form.organizationType ?? ''"
+                  class="w-full max-w-full"
+                  :aria-invalid="!!issue('organizationType')"
+                  :aria-describedby="typeHelpIds"
+                  data-test="setup-org-type"
+                  @update:model-value="(v) => chooseType(String(v))"
+                >
+                  <option
+                    v-for="o in types"
+                    :key="o.value"
+                    :value="o.value"
+                    :disabled="!o.available"
+                  >
+                    {{ typeOptionText(o, t) }}
+                  </option>
+                </Select>
+                <HelpText
+                  id="setup-chart-of-type"
+                  data-test="setup-chart-of-type"
+                  >{{
+                    chartHidden
+                      ? typeBrings(form.organizationType, t)
+                      : t('setup.chartOfType', { chart: form.chartOfAccounts })
+                  }}</HelpText
+                >
+                <HelpText
+                  v-if="!chartHidden && typeBrings(form.organizationType, t)"
+                  id="setup-type-brings"
+                  data-test="setup-type-brings"
+                  >{{ typeBrings(form.organizationType, t) }}</HelpText
+                >
+                <!-- ui r181 (issue 105; Product/UX words-105 A5): the gap, once. -->
+                <HelpText
+                  v-if="form.organizationType === PRIVATE_FOUNDATION"
+                  id="setup-not-covered"
+                  data-test="setup-not-covered"
+                  >{{ t('orgType.foundationNotCovered') }}</HelpText
+                >
+                <!-- task k113 (issue 113 C7): a cooperative is a preview; what
+                 it covers, and where the charter and members go. -->
+                <HelpText
+                  v-if="form.organizationType === 'cooperative'"
+                  id="setup-coop-note"
+                  data-test="setup-coop-note"
+                  >{{ t('setup.coopNote') }}</HelpText
+                >
+                <!-- ui r149 (issue 116, 116-6): who is micro, a note, never a check. -->
+                <HelpText
+                  v-if="form.organizationType === 'micro'"
+                  id="setup-micro-eligibility"
+                  data-test="setup-micro-eligibility"
+                  >{{ t('setup.microEligibility') }}
+                  <span class="block" data-test="setup-micro-basis">{{
+                    t('setup.microEligibilityBasis')
+                  }}</span></HelpText
+                >
+                <HelpText
+                  id="setup-chart-later"
+                  data-test="setup-chart-later"
+                  >{{ t('setup.chartLater') }}</HelpText
+                >
+                <HelpText
+                  v-if="typesLater(types, t)"
+                  data-test="setup-types-later"
+                  >{{ typesLater(types, t) }}</HelpText
+                >
+                <FieldError
+                  v-if="issue('organizationType')"
+                  field="organizationType"
+                  >{{ issue('organizationType') }}</FieldError
+                >
+              </div>
+              <div v-else class="space-y-1" data-field="chartOfAccounts">
+                <Label for="setup-chart">{{ t('setup.chart') }}</Label>
+                <Select
+                  id="setup-chart"
+                  v-model="form.chartOfAccounts"
+                  class="w-full max-w-full"
+                  :aria-describedby="
+                    offersNonprofitChart(country?.charts)
+                      ? 'setup-chart-help'
+                      : undefined
+                  "
+                  data-test="setup-chart"
+                >
+                  <option
+                    v-for="c in country?.charts ?? []"
+                    :key="c"
+                    :value="c"
+                  >
+                    {{ c }}
+                  </option>
+                </Select>
+                <HelpText
+                  v-if="offersNonprofitChart(country?.charts)"
+                  id="setup-chart-help"
+                  >{{ t('setup.chartNonprofitHelp') }}</HelpText
+                >
+                <FieldError
+                  v-if="issue('chartOfAccounts')"
+                  field="chartOfAccounts"
+                  >{{ issue('chartOfAccounts') }}</FieldError
+                >
+              </div>
+            </div>
+
+            <fieldset class="space-y-1">
+              <legend class="font-medium text-sm">
+                {{ t('setup.fiscalYear') }}
+              </legend>
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div class="space-y-1" data-field="fiscalYearStart">
+                  <Label for="setup-fy">{{ t('setup.fiscalYearStart') }}</Label>
+                  <!-- Product/UX a5l S3-1: YYYY-MM-DD in every language. -->
+                  <DateField
+                    id="setup-fy"
+                    :model-value="form.fiscalYearStart"
+                    blank-when-invalid
+                    :error="issue('fiscalYearStart') || null"
+                    data-test="setup-fy-start"
+                    @update:model-value="setStart"
+                  />
+                </div>
+                <div class="space-y-1" data-field="fiscalYearEnd">
+                  <Label for="setup-fy-end">{{
+                    t('setup.fiscalYearEnd')
+                  }}</Label>
+                  <DateField
+                    id="setup-fy-end"
+                    :model-value="form.fiscalYearEnd"
+                    blank-when-invalid
+                    :error="issue('fiscalYearEnd') || null"
+                    data-test="setup-fy-end"
+                    @update:model-value="setEnd"
+                  />
+                </div>
+              </div>
+              <HelpText>{{ t('setup.fiscalYearHelp') }}</HelpText>
+            </fieldset>
+
+            <div class="space-y-1" data-field="dateFormat">
+              <span class="font-medium text-sm">{{
+                t('setup.dateFormat')
+              }}</span>
+              <p class="text-sm tnum" data-test="setup-date-format">
+                {{ dateFormatShown }}
+              </p>
+              <HelpText>{{ t('setup.dateFormatHelp') }}</HelpText>
+            </div>
+
+            <SetupTimeZone
+              id="setup-zone"
+              v-model="form.timeZone"
+              :country="country"
+              :issue="issue('timeZone')"
             />
-            <FieldError v-if="issue('name')" field="name">{{
-              issue('name')
-            }}</FieldError>
-          </div>
-          <div class="space-y-1" data-field="token">
-            <Label for="setup-token">{{ t('setup.token') }}</Label>
-            <Input
-              id="setup-token"
-              v-model="approverToken"
-              type="password"
-              autocomplete="off"
-              :aria-invalid="!!issue('token')"
-              aria-describedby="setup-token-help"
-              data-test="setup-token"
-            />
-            <FieldError v-if="issue('token')" field="token">{{
-              issue('token')
-            }}</FieldError>
-            <HelpText id="setup-token-help">{{
-              t(
-                shown
-                  ? 'setup.tokenFromAbove'
-                  : shownElsewhere
-                  ? 'setup.tokenShownElsewhere'
-                  : 'setup.tokenHelp'
-              )
-            }}</HelpText>
-          </div>
-        </fieldset>
 
-        <Button type="submit" :disabled="claimPending" data-test="setup-ask">
-          {{ t('setup.create') }}
-        </Button>
-      </form>
-    </Card>
+            <fieldset class="space-y-4 border-t border-border pt-4">
+              <legend class="font-semibold">{{ t('setup.who') }}</legend>
+              <div class="space-y-1" data-field="name">
+                <Label for="setup-person">{{ t('signin.name') }}</Label>
+                <Input
+                  id="setup-person"
+                  v-model="name"
+                  autocomplete="name"
+                  :aria-invalid="!!issue('name')"
+                  data-test="setup-person"
+                />
+                <FieldError v-if="issue('name')" field="name">{{
+                  issue('name')
+                }}</FieldError>
+              </div>
+              <div class="space-y-1" data-field="token">
+                <Label for="setup-token">{{ t('setup.token') }}</Label>
+                <Input
+                  id="setup-token"
+                  v-model="approverToken"
+                  type="password"
+                  autocomplete="off"
+                  :aria-invalid="!!issue('token')"
+                  aria-describedby="setup-token-help"
+                  data-test="setup-token"
+                />
+                <FieldError v-if="issue('token')" field="token">{{
+                  issue('token')
+                }}</FieldError>
+                <HelpText id="setup-token-help">{{
+                  t(
+                    shown
+                      ? 'setup.tokenFromAbove'
+                      : shownElsewhere
+                      ? 'setup.tokenShownElsewhere'
+                      : 'setup.tokenHelp'
+                  )
+                }}</HelpText>
+              </div>
+            </fieldset>
+
+            <Button
+              type="submit"
+              :disabled="claimPending"
+              data-test="setup-ask"
+            >
+              {{ t('setup.create') }}
+            </Button>
+          </form>
+        </Card>
+      </div>
+    </StateBlock>
 
     <Dialog
       id="setup-confirm"

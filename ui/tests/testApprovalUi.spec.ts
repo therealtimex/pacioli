@@ -32702,7 +32702,8 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     await until(() => focused.length > 0);
     const where = [
       [...focused],
-      ak.where('id', 'agent-key-where').length,
+      // task a5l: "Where to put it" is a SettingsGroup; its heading's id.
+      ak.where('id', 'agent-key-where-title').length,
       indexOf(ak, 'agent-key-realtimex') < indexOf(ak, 'agent-key-header'),
     ];
     stamp = LATER;
@@ -32721,7 +32722,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     t.deepEqual(
       [where, already, akReason],
       [
-        [['#agent-key-where'], 1, true],
+        [['#agent-key-where-title'], 1, true],
         [0, ses.t('agentKey.inUse', { at: at(LATER) })],
         ['#agent-key-reason'],
       ],
