@@ -40,10 +40,26 @@ import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 import {
+  HOUSEHOLD_GAZETTE,
+  HOUSEHOLD_THRESHOLDS,
+  HOUSEHOLD_EINVOICE_REGISTRATION_DAYS,
+} from 'regional/vnHousehold';
+import {
+  HOUSEHOLD_INCOME_BANDS,
+  HOUSEHOLD_INCOME_METHOD_YEARS,
+  HOUSEHOLD_PIT_REDUCTION,
+  HOUSEHOLD_PIT_THRESHOLD,
+  HOUSEHOLD_REVENUE_METHOD_LIMIT,
   HOUSEHOLD_SECTOR_GROUP_ROWS,
+  HOUSEHOLD_SETTLEMENT_FORM,
   HOUSEHOLD_TAX_CHECKED,
   HOUSEHOLD_TAX_SOURCES,
 } from 'regional/vnHouseholdTax';
+import {
+  HOUSEHOLD_MONTHLY_ABOVE,
+  HOUSEHOLD_RETURN_DUE,
+} from 'regional/vnHouseholdReturns';
+import { HOUSEHOLD_OPENING_LIST_REVENUE } from 'regional/vnHouseholdOpeningList';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import {
@@ -289,6 +305,124 @@ test('the 2026 rate table: seven groups, each citing VAT48 12(2), TT69 Appendix 
       null,
     ],
     "a quarter's days and due date (Decree 68 Art. 8(3)(a): the next quarter's first month's last day)"
+  );
+  t.end();
+});
+
+test('task vs1: every figure as the signed texts give it (team/task/vs1/plan.md §1)', (t) => {
+  // Rows 1–16: the rates by group, VAT48 Art. 12(2)(b), TT69 App. I, PIT109 Art. 7(3).
+  t.deepEqual(
+    Object.fromEntries(
+      HOUSEHOLD_SECTOR_GROUP_ROWS.map((r) => [
+        r.key,
+        [r.vatPercent, r.pitPercent],
+      ])
+    ),
+    {
+      goods: ['1', '0.5'],
+      services: ['5', '2'],
+      leasing: ['5', '5'],
+      agents: ['5', '5'],
+      production: ['3', '1.5'],
+      digital: ['5', '5'],
+      other: ['2', '1'],
+    },
+    'rows 1–16: VAT and PIT % by group'
+  );
+  // Rows 17–28: the thresholds and limits.
+  t.deepEqual(
+    [
+      HOUSEHOLD_THRESHOLDS.map((r) => [r.amount, r.from, r.inForce]),
+      HOUSEHOLD_PIT_THRESHOLD,
+      HOUSEHOLD_REVENUE_METHOD_LIMIT,
+      HOUSEHOLD_INCOME_METHOD_YEARS,
+      HOUSEHOLD_INCOME_BANDS.map((b) => [b.above, b.percent]),
+      [
+        HOUSEHOLD_PIT_REDUCTION.percent,
+        HOUSEHOLD_PIT_REDUCTION.fromYear,
+        HOUSEHOLD_PIT_REDUCTION.throughYear,
+        HOUSEHOLD_PIT_REDUCTION.revenueLimit,
+      ],
+      HOUSEHOLD_SETTLEMENT_FORM.exemptUpTo,
+      HOUSEHOLD_MONTHLY_ABOVE,
+      HOUSEHOLD_OPENING_LIST_REVENUE,
+      HOUSEHOLD_EINVOICE_REGISTRATION_DAYS,
+      HOUSEHOLD_RETURN_DUE.bkstkUnder.date,
+    ],
+    [
+      [
+        [500_000_000, '2026-01-01', false],
+        [1_000_000_000, '2026-01-01', true],
+      ],
+      1_000_000_000,
+      3_000_000_000,
+      2,
+      [
+        [0, '15'],
+        [3_000_000_000, '17'],
+        [50_000_000_000, '20'],
+      ],
+      ['30', 2026, 2027, 10_000_000_000],
+      50_000,
+      50_000_000_000,
+      3_000_000_000,
+      30,
+      '2026-07-31',
+    ],
+    'rows 17–35: thresholds, bands, the reduction, the exemption, monthly, opening list, e-invoices, 01/BK-STK'
+  );
+  // The sources: Law 48/2024 found on the Gazette; the tax list all signed.
+  t.deepEqual(
+    [
+      HOUSEHOLD_TAX_SOURCES.vat.url,
+      HOUSEHOLD_TAX_SOURCES.vat.kind,
+      HOUSEHOLD_TAX_SOURCES.kind,
+      'notFound' in HOUSEHOLD_TAX_SOURCES,
+      HOUSEHOLD_TAX_SOURCES.agentsVat.url,
+    ],
+    [
+      HOUSEHOLD_GAZETTE.vat48,
+      'primary',
+      'primary',
+      false,
+      HOUSEHOLD_GAZETTE.nd181,
+    ],
+    'VAT48 and ND181 are the signed PDFs; nothing in the tax list is secondary'
+  );
+  t.ok(
+    /Công báo No\. 1527\+1528, 29\/12\/2024/.test(
+      HOUSEHOLD_TAX_SOURCES.vat.text
+    ) &&
+      /Art\. 12\(2\)/.test(HOUSEHOLD_TAX_SOURCES.vat.text) &&
+      /Art\. 9\(1\)\(a\)/.test(HOUSEHOLD_TAX_SOURCES.agentsVat.text),
+    'each source names its issue and article'
+  );
+  // L-2: the digital row's VAT basis names all three sub-rows.
+  t.equal(
+    HOUSEHOLD_SECTOR_GROUP_ROWS.find((r) => r.key === 'digital')?.vatBasis,
+    'Law 48/2024 Art. 12(2)(b2); Circular 69/2025 Appendix I.2(e), (h) and (m)',
+    "L-2: the digital row's VAT basis"
+  );
+  // L-1 (a): the agents keep no VAT figure; the note cites Decree 181.
+  const note = HOUSEHOLD_SECTOR_GROUP_ROWS.find(
+    (r) => r.key === 'agents'
+  )?.vatUnconfirmed;
+  t.ok(
+    note &&
+      /Decree 181\/2025 Art\. 9\(1\)\(a\)/.test(note.en) &&
+      /Nghị định 181\/2025 Điều 9 khoản 1 điểm a/.test(note.vi) &&
+      /dekret 181\/2025 art\. 9 ust\. 1 lit\. a/.test(note.pl) &&
+      [note.en, note.vi, note.pl].every((w) => /5 ?%/.test(w)),
+    "L-1: the agents' note cites Decree 181/2025 Art. 9(1)(a) in en, vi and pl"
+  );
+  // L-3: the 50,000 exemption's source.
+  t.deepEqual(
+    [
+      HOUSEHOLD_SETTLEMENT_FORM.exemptBasis,
+      HOUSEHOLD_SETTLEMENT_FORM.exemptUrl,
+    ],
+    ['Decree 252/2026/NĐ-CP Art. 32(2)(b)', HOUSEHOLD_GAZETTE.nd252],
+    'L-3: the exemption read on Decree 252/2026'
   );
   t.end();
 });
@@ -907,7 +1041,9 @@ test('an agent: VAT not confirmed (no figure), PIT on the excess at 5 %; over 3 
     'the form: no row for it, its amount apart'
   );
   t.ok(
-    /insurance and lottery agents/.test(q1.groups[0].vatUnconfirmed.en),
+    /Insurance and lottery agents .*Decree 181\/2025/.test(
+      q1.groups[0].vatUnconfirmed.en
+    ),
     'the group says why'
   );
   const book = await agent.read('get_accounting_book', {
@@ -916,7 +1052,7 @@ test('an agent: VAT not confirmed (no figure), PIT on the excess at 5 %; over 3 
     toDate: '2026-03-31',
   });
   t.ok(
-    /chưa được xác nhận/.test(
+    /Nghị định 181\/2025.*chưa đưa số thuế GTGT/.test(
       (book.sections as Any[])[0].rows.find((x: Any) => x.kind === 'groupVat')
         .cells.amount
     ),

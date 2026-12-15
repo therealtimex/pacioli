@@ -5,10 +5,12 @@
  * refused.
  *
  * Read on 2026-12-13 as reproduced on a private legal host (expertis.vn),
- * and on 2026-12-15 (task hh6) against the signed texts in the Official
- * Gazette: all the same (Law 48/2024 not found there; Circular 69's
- * Appendix I, signed, gives its rates). The 1 billion: Law 09/2026/QH16
- * Art. 1–2 lets the Government set it; Decree 141/2026 Art. 1(1) does:
+ * and on 2026-12-15 (tasks hh6 and vs1) against the signed texts in the
+ * Official Gazette: every rate and threshold the same
+ * (team/task/vs1/plan.md §1). Law 48/2024 is on the Gazette (Công báo
+ * No. 1527+1528); its Art. 12(2) is untouched by Laws 90/2025 and
+ * 149/2025. The 1 billion: Law 09/2026/QH16 Art. 1–2 lets the Government
+ * set it; Decree 141/2026 Art. 1(1) does:
  *
  * - Law 48/2024/QH15 on VAT, Art. 12(2): (a2) households use the direct
  *   method on revenue; (b1) goods 1 %, (b2) services and construction
@@ -81,14 +83,15 @@ const EXPERTIS = 'https://expertis.vn/van-ban';
 const G = HOUSEHOLD_GAZETTE;
 /**
  * task hh6 (item 2): each entry says its own `kind`; the signed texts are
- * the Official Gazette's (team/task/hh6/signed-reading.md); Law 48/2024
- * wasn't found there.
+ * the Official Gazette's (team/task/hh6/signed-reading.md). task vs1:
+ * Law 48/2024 found there too, so every entry is signed
+ * (team/task/vs1/plan.md).
  */
 export const HOUSEHOLD_TAX_SOURCES = {
   vat: {
-    text: 'Law 48/2024/QH15 on VAT, Art. 12(2)',
-    url: `${EXPERTIS}/luat-thue-gtgt-2024-so-48-2024-qh15-ap-dung-tu-01-07-2025/`,
-    kind: 'secondary' as const,
+    text: 'Law 48/2024/QH15 on VAT, Art. 12(2), unchanged by Laws 90/2025 and 149/2025 (Công báo No. 1527+1528, 29/12/2024)',
+    url: G.vat48,
+    kind: 'primary' as const,
   },
   vatGroups: {
     text: 'Circular 69/2025/TT-BTC, Art. 5 and Appendix I (Công báo No. 923+924, 18/07/2025)',
@@ -115,9 +118,13 @@ export const HOUSEHOLD_TAX_SOURCES = {
     url: G.nd141,
     kind: 'primary' as const,
   },
+  agentsVat: {
+    text: 'Decree 181/2025/NĐ-CP, Art. 9(1)(a): no VAT on the commission of agents selling lottery tickets or insurance at the set price (Công báo No. 899+900, 16/07/2025)',
+    url: G.nd181,
+    kind: 'primary' as const,
+  },
   readOn: HOUSEHOLD_GAZETTE_CHECKED_ON,
-  kind: 'mixed' as const,
-  notFound: householdNotFound('Law 48/2024/QH15'),
+  kind: 'primary' as const,
 };
 
 export const HOUSEHOLD_SECTOR_GROUP_ROWS: readonly HouseholdSectorGroupRow[] = [
@@ -198,10 +205,12 @@ export const HOUSEHOLD_SECTOR_GROUP_ROWS: readonly HouseholdSectorGroupRow[] = [
     },
     vatPercent: '5',
     pitPercent: '5',
+    // task vs1 (the lead's L-1 (a)): the signed Decree 181 settles two of
+    // the three; the split waits for the accountant (VN-Q4b).
     vatUnconfirmed: {
-      en: 'VAT for insurance and lottery agents isn’t confirmed (their commission may be outside VAT): no figure.',
-      vi: 'Thuế GTGT của đại lý bảo hiểm, xổ số chưa được xác nhận (hoa hồng có thể không chịu thuế GTGT): chưa có số.',
-      pl: 'VAT agentów ubezpieczeniowych i loteryjnych niepotwierdzony (prowizja może być poza VAT): brak kwoty.',
+      en: 'Insurance and lottery agents selling at the price the principal sets charge no VAT on their commission (Decree 181/2025 Art. 9(1)(a)); a multi-level sales agent’s commission is a service at 5 %. Pacioli shows no VAT figure for this group until an accountant confirms how to split it.',
+      vi: 'Đại lý bảo hiểm, đại lý xổ số bán đúng giá bên giao đại lý quy định không phải tính thuế GTGT trên hoa hồng (Nghị định 181/2025 Điều 9 khoản 1 điểm a); hoa hồng đại lý bán hàng đa cấp là dịch vụ, tỷ lệ 5%. Pacioli chưa đưa số thuế GTGT cho nhóm này cho đến khi kế toán xác nhận cách tách.',
+      pl: 'Agenci ubezpieczeniowi i loteryjni sprzedający po cenie ustalonej przez zleceniodawcę nie naliczają VAT od prowizji (dekret 181/2025 art. 9 ust. 1 lit. a); prowizja agenta sprzedaży wielopoziomowej to usługa, 5%. Pacioli nie podaje kwoty VAT dla tej grupy, dopóki księgowy nie potwierdzi podziału.',
     },
     words: {
       en: 'Insurance, lottery or multi-level sales agent',
@@ -264,7 +273,10 @@ export const HOUSEHOLD_SECTOR_GROUP_ROWS: readonly HouseholdSectorGroupRow[] = [
       vi: 'Nội dung thông tin số, giải trí, trò chơi điện tử, phim, ảnh, nhạc, quảng cáo số',
       pl: 'Cyfrowe treści informacyjne, rozrywka, gry, filmy, zdjęcia, muzyka i reklama cyfrowa',
     },
-    vatBasis: 'Law 48/2024 Art. 12(2)(b2); Circular 69/2025 Appendix I.2(e)',
+    // task vs1 (L-2): I.2(e) is digital advertising only; games are (h),
+    // other digital content (m).
+    vatBasis:
+      'Law 48/2024 Art. 12(2)(b2); Circular 69/2025 Appendix I.2(e), (h) and (m)',
     pitBasis: 'Law 109/2025 Art. 7(3)(đ)',
   },
   {
@@ -727,6 +739,9 @@ export const HOUSEHOLD_SETTLEMENT_FORM = {
   dueBasis: 'Decree 68/2026 Art. 8(3)(c)',
   /** At or below this, [17] is exempt ([18]). */
   exemptUpTo: 50_000,
+  /** task vs1 (L-3): read on the signed text (Công báo No. 401, 16/07/2026). */
+  exemptBasis: 'Decree 252/2026/NĐ-CP Art. 32(2)(b)',
+  exemptUrl: G.nd252,
   lines: [
     {
       code: '09',
