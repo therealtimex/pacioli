@@ -675,6 +675,19 @@ for (const lang of LANGS) {
         flat(m.one('lapsed')!).startsWith(T('lapsed.title')),
         'its own first line'
       );
+      // Product/UX os1 S4-2, after ga8's spans: the sentence's document
+      // number and dates each stay on one line.
+      const what = m.one('lapsed-what')!;
+      const whole = allNodes(what)
+        .filter((n) =>
+          String(n.props.class ?? '').includes('whitespace-nowrap')
+        )
+        .map((n) => flat(n));
+      const isoIn = flat(what).match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+      t.ok(
+        whole.includes('JV-3001') && isoIn.every((d) => whole.includes(d)),
+        `the document number and any ISO date whole: ${JSON.stringify(whole)}`
+      );
     } finally {
       m.unmount();
     }
