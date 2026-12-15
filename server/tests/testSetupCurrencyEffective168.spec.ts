@@ -426,6 +426,10 @@ test('an existing company in a withdrawn currency still starts, even with PACIOL
       })
       .sync();
     await fyo.db.update(ModelNameEnum.SystemSettings, { currency: 'BGN' });
+    // Made by an older Pacioli: the first open after an upgrade saves
+    // SystemSettings (setup/initialization.ts setVersion), which checks
+    // the currency against its list. cur1 took BGN out of that list.
+    await fyo.db.update(ModelNameEnum.SystemSettings, { version: '0.36.0' });
   } finally {
     await fyo.close();
   }
@@ -441,6 +445,15 @@ test('an existing company in a withdrawn currency still starts, even with PACIOL
     t.equal(said, null, `${JSON.stringify(vars)}: started`);
     t.equal(storedCurrency(), 'BGN', `${JSON.stringify(vars)}: still BGN`);
   }
+  // Its settings still save (the currency is checked on every save).
+  const settings = await getFyo().doc.getDoc(ModelNameEnum.SystemSettings);
+  let saved = 'saved';
+  try {
+    await settings.setAndSync('displayPrecision', 3);
+  } catch (e) {
+    saved = (e as Error).message;
+  }
+  t.equal(saved, 'saved', 'a setting saves in a BGN company');
   // Page mode with a company file opens it too: no setup, no check.
   await stop();
   running = await startServer({
