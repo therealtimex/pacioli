@@ -689,6 +689,45 @@ for (const c of COUNTRIES) {
       t.end();
     });
 
+    test('Singapore: where its ledger and its totals disagree, the ledger wins, and the dry run names it', async (t) => {
+      // Posted with discounting off (200.00, no discount row), then its
+      // stored grand total edited to what discounting on gives (as damaged
+      // data can): the totals say On, the ledger says Off.
+      const doc = sale([{ rate: 200, percent: 10 }]);
+      await doc.runFormulas();
+      await doc.sync();
+      await settings({ enableDiscounting: false } as DocValueMap);
+      const posted = await post(await fresh(SI, doc.name!), 'disagree');
+      await settings({ enableDiscounting: true } as DocValueMap);
+      const on = await fresh(SI, posted.name!);
+      on._postedDiscounting = true;
+      await on.loadTaxBase();
+      const onTotal = await on.getGrandTotal();
+      await fyo.db.update(SI, {
+        name: posted.name!,
+        grandTotal: onTotal,
+        postedDiscounting: null,
+      } as DocValueMap);
+      t.equal(
+        await (await fresh(SI, posted.name!)).postedWithDiscountingFromTotals(),
+        true,
+        'its totals now say On'
+      );
+      const dry = await backfillPostedDiscounting(fyo, { dryRun: true });
+      t.deepEqual(
+        dry.ledgerNotTotals,
+        [`${SI} ${posted.name!}`],
+        'the dry run names it'
+      );
+      await backfillPostedDiscounting(fyo);
+      t.equal(
+        await valueOf(SI, posted.name!),
+        'Off',
+        'stored Off: the ledger wins'
+      );
+      t.end();
+    });
+
     test('Singapore: a batch whose write fails is rolled back whole; the other batches are written; the next open finishes', async (t) => {
       await emptyAll();
       const names = (
@@ -700,11 +739,11 @@ for (const c of COUNTRIES) {
         })) as { name: string }[]
       ).map((r) => r.name);
       t.ok(names.length >= 6, `${names.length} posted sales`);
-      // Batches of 2: the third sale's write fails, so the second batch
-      // (the third and fourth sales) stays empty.
+      // Batches of 2: the fourth sale's write fails after the third's was
+      // made, so the second batch's transaction undoes the third's too.
       const update = fyo.db.update.bind(fyo.db);
       fyo.db.update = async (schema: string, map: DocValueMap) => {
-        if (schema === SI && map.name === names[2])
+        if (schema === SI && map.name === names[3])
           throw new Error('synthetic: disk full');
         return await update(schema, map);
       };
@@ -726,10 +765,11 @@ for (const c of COUNTRIES) {
       );
       t.notEqual(await valueOf(SI, names[1]), null, 'all of it');
       t.equal(
-        await valueOf(SI, names[3]),
+        await valueOf(SI, names[2]),
         null,
-        'the second batch is empty, the sale that wrote first too'
+        'the second batch is empty: the sale written first is rolled back'
       );
+      t.equal(await valueOf(SI, names[3]), null, 'and the one that failed');
       t.notEqual(
         await valueOf(SI, names[4]),
         null,
