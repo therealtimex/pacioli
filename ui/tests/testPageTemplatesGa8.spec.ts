@@ -77,3 +77,23 @@ test('task ga8 (§3c): Overdue’s party tables are cards up to 639 px: cards at
   );
   t.end();
 });
+
+test('task ga8 (verifier v1 S4): the income distribution’s rows keep their name as the row header (a figure is read with its fund or member), a block in the cards', (t) => {
+  const s = read('IncomeDistribution.vue');
+  const heads =
+    s.match(
+      /<th\s+scope="row"\s+role="rowheader"\s+class="th-row block text-left sm:table-cell[^"]*"/g
+    ) ?? [];
+  t.equal(
+    heads.length,
+    5,
+    'fund, funds total, member, members shown, all members'
+  );
+  t.notOk(
+    /<td role="cell">\s*(\{\{ t\('dist\.(fundsTotal|rowsTotal|allMembers)'\)|<span class="break-words font-medium)/.test(
+      s
+    ),
+    'no name cell left as a td'
+  );
+  t.end();
+});
