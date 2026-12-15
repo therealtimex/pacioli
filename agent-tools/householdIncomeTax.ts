@@ -81,6 +81,7 @@ export type HouseholdSettlementNote =
   | 'afterReduction'
   | 'overAfterReduction'
   | 'refundOwner'
+  | 'smallOverpaid'
   | 'settlementDue'
   | 'taxCodeMissing'
   | 'inProgress'
@@ -120,6 +121,30 @@ export function settleLines(
     l19: l17.sub(l18),
     l20: left.isNegative() ? left.neg() : zero,
   };
+}
+
+/**
+ * Task vn8 (Decree 252/2026 Art. 29(4)(b)): the year's overpayment when it
+ * is more than 0 and `upTo` or less, so offset against the next period's
+ * tax, not refunded; else null. `left` is [13] − [14] − [15] − [16]; `cut`
+ * Decree 398's 30 % (pitReduction). The year's overpayment is the one
+ * after the 30 % when the 30 % block shows one (it applies, isn't 0, and
+ * leaves an overpayment), else [20] (the lead's L-2). `on` says which.
+ */
+export function overpaidOffset(
+  left: Money,
+  cut: { applies: boolean; amount: Money } | null,
+  upTo: number
+) {
+  const shown = !!cut && cut.applies && !cut.amount.isZero();
+  // When the block shows, its figure is the year's: overpaid when negative
+  // (then [20] is 0 or less than it; still due means nothing overpaid).
+  const after = shown ? left.sub(cut.amount) : null;
+  const l20 = left.isNegative() ? left.neg() : left.mul(0);
+  const amount = after ? after.neg() : l20;
+  if (!amount.isPositive() || amount.gt(upTo)) return null;
+  const on: '20' | 'reduction' = after ? 'reduction' : '20';
+  return { amount, on };
 }
 
 /**
@@ -303,6 +328,16 @@ export async function householdIncomeSettlement(
     '19': line19,
     '20': line20,
   };
+  // Task vn8 (vs1 FU 6): [18]'s basis, on the line and on its own.
+  const exempt = {
+    upTo: money(zero.add(F.exemptUpTo)),
+    basis: F.exemptBasis,
+    basisWords: basisWords(F.exemptBasis),
+    url: F.exemptUrl,
+    words: fillReturnWords(HOUSEHOLD_SETTLEMENT_WORDS.exempt, {
+      basis: basisWords(F.exemptBasis),
+    }),
+  };
   const lines = F.lines.map((l) => {
     const v = figures[l.code];
     return {
@@ -311,6 +346,7 @@ export async function householdIncomeSettlement(
       words: l.words,
       amount: typeof v === 'string' ? null : money(v),
       ...(typeof v === 'string' ? { percent: v } : {}),
+      ...(l.code === '18' ? { basis: exempt.basisWords, url: exempt.url } : {}),
     };
   });
 
@@ -368,7 +404,29 @@ export async function householdIncomeSettlement(
         });
     }
   }
-  note('refundOwner', HOUSEHOLD_SETTLEMENT_WORDS.refundOwner);
+  // Task vn8: 50,000 or less overpaid is offset, not the owner's choice.
+  const small = overpaidOffset(left, cut, F.offsetUpTo);
+  const offset = small && {
+    amount: money(small.amount),
+    on: small.on,
+    upTo: money(zero.add(F.offsetUpTo)),
+    basis: F.offsetBasis,
+    basisWords: basisWords(F.offsetBasis),
+    url: F.offsetUrl,
+    /**
+     * Product/UX vn8 ask 2 S3-1: the note's words with {amount} left for
+     * the page to fill in the reader's number format.
+     */
+    template: fillReturnWords(HOUSEHOLD_SETTLEMENT_WORDS.smallOverpaid, {
+      basis: basisWords(F.offsetBasis),
+    }),
+  };
+  if (offset)
+    note('smallOverpaid', HOUSEHOLD_SETTLEMENT_WORDS.smallOverpaid, {
+      amount: amountText(small.amount),
+      basis: offset.basisWords,
+    });
+  else note('refundOwner', HOUSEHOLD_SETTLEMENT_WORDS.refundOwner);
   note('settlementDue', HOUSEHOLD_INCOME_WORDS.settlementDue, {
     date: ddmmyyyy(dueDate),
   });
@@ -539,6 +597,14 @@ export async function householdIncomeSettlement(
     outsideCosts: money(outside),
     refundCodes: F.refundCodes,
     reduction,
+    /** Task vn8 (vs1 FU 6): [18]'s 50,000 exemption and its basis. */
+    exempt,
+    /**
+     * Task vn8: the year overpaid by 50,000 or less: offset against the
+     * next period's tax, not refunded (Decree 252/2026 Art. 29(4)(b)); `on`
+     * '20' or 'reduction' (the 30 % block's overpaid). Null otherwise.
+     */
+    offset,
     sectionB: {
       words: F.sectionB.words,
       columns: F.sectionB.columns,
