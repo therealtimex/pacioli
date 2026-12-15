@@ -19,6 +19,7 @@
  * - the page: `?return=` in the address, read once more, F5 keeps it;
  * - the words in en, vi and pl.
  */
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
@@ -264,6 +265,40 @@ test('issue 135 2: the crossing quarter opened: codes in the heads, row number i
   );
   c.unmount();
   t.end();
+});
+
+test("issue 135 (hh6 item 7, Product/UX S2): 01/CNKD's group column keeps 7.5 rem from 768 px; cards below", async (t) => {
+  const c = await card(RETURNS_CROSSING);
+  const table = c.one('household-returns-cnkd')!;
+  const cls = (n: TestNode) => String(n.props.class ?? '');
+  t.ok(
+    /\btbl-cards-md\b/.test(cls(table)) && !/tbl-cards-wide/.test(cls(table)),
+    'cards up to 767 px (tbl-cards-md), not only up to 639'
+  );
+  const rows: TestNode[] = [];
+  const walk = (n: TestNode) => {
+    if (n.kind === 'element' && n.tag === 'tr') rows.push(n);
+    n.children.forEach(walk);
+  };
+  walk(table);
+  t.ok(rows.length >= 3, `rows: ${rows.length}`);
+  // A note row spans the table (colspan): not a column.
+  const firsts = rows
+    .map((r) => r.children.find((x) => x.kind === 'element')!)
+    .filter((cell) => cell.props.colspan === undefined);
+  t.ok(
+    firsts.length >= 3 &&
+      firsts.every((cell) => /\bhh-ret-group\b/.test(cls(cell))),
+    "every row's first cell (the head, each group, the totals) is the group column"
+  );
+  // The rule itself, so the crushed column can't come back unseen.
+  const sfc = fs.readFileSync(CARD, 'utf8');
+  t.ok(
+    /@media \(min-width: 768px\) \{\s*\.hh-ret-group \{\s*min-width: 7\.5rem;/.test(
+      sfc
+    ),
+    'from 768 px the group column is at least 7.5 rem (120 px)'
+  );
 });
 
 test('issue 135 3: a named approver or a viewer: the facts, no links; the tax code not set', async (t) => {
