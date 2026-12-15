@@ -167,12 +167,17 @@ onMounted(loadAll);
 watch(
   () =>
     JSON.stringify([party.value, period.value.from, period.value.to, q('side')]),
-  () => {
+  (now, before) => {
+    const [p, , , s] = JSON.parse(now) as string[];
+    const [pBefore, , , sBefore] = JSON.parse(before) as string[];
     // Another party, period or side: the PDF held is not this one.
     pdf.value = null;
     showPdf.value = false;
-    // ...and it starts at page 1 (PeriodPicker keeps the rest of the address).
-    if (route.query.page)
+    // Another party or side starts at page 1. Another period doesn't drop
+    // `page` here (task gp3, gp2 follow-up 1): PeriodPicker already did when
+    // the owner picked it, and Back brings back the old period with its
+    // own page.
+    if (route.query.page && (p !== pBefore || s !== sBefore))
       void router.replace({ query: withoutPage(route.query) });
     void loadAll();
   }

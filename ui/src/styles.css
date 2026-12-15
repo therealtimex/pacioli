@@ -257,6 +257,18 @@ body,
   .tbl-sticky > tbody > tr.bg-surface-subtle > td:first-child {
     background-color: var(--color-surface-subtle);
   }
+  /* Task gp3 (gp1 follow-up 1): a tinted footer row (the trial balance's
+     unbalanced Total) keeps its tint in its sticky cell too. */
+  .tbl-sticky > tfoot > tr[class*='bg-'] > td:first-child {
+    background-color: inherit;
+  }
+  /* Task gp3 (gp1 follow-ups 2 and 5): a band's name (Income, Expenses)
+     in a first cell as wide as the table stays in view while the figures
+     scroll sideways. */
+  .tbl-sticky .sticky-label {
+    position: sticky;
+    left: 0.75rem;
+  }
 }
 /* A short cell that wraps between its words (a bank line's match:
    "✓ JournalEntry" over "JV-1002"), so it does not force the table wider
@@ -296,6 +308,11 @@ body,
     min-width: 0;
     max-width: none;
   }
+  /* Task gp3: a card's Button wraps its words again (Button.vue keeps it
+     on one line in a table's cell). */
+  .tbl-cards td .ui-btn {
+    white-space: normal;
+  }
   .tbl-cards td.cell-none {
     display: none;
   }
@@ -333,6 +350,11 @@ body,
     min-width: 0;
     max-width: none;
   }
+  /* Task gp3: a card's Button wraps its words again (Button.vue keeps it
+     on one line in a table's cell). */
+  .tbl-cards-wide td .ui-btn {
+    white-space: normal;
+  }
   .tbl-cards-wide td.cell-none {
     display: none;
   }
@@ -369,6 +391,11 @@ body,
     @apply border-0 py-0.5 text-left;
     min-width: 0;
     max-width: none;
+  }
+  /* Task gp3: a card's Button wraps its words again (Button.vue keeps it
+     on one line in a table's cell). */
+  .tbl-cards-md td .ui-btn {
+    white-space: normal;
   }
   .tbl-cards-md td.cell-none {
     display: none;
@@ -408,6 +435,11 @@ body,
     @apply border-0 py-0.5 text-left;
     min-width: 0;
     max-width: none;
+  }
+  /* Task gp3: a card's Button wraps its words again (Button.vue keeps it
+     on one line in a table's cell). */
+  .tbl-cards-content td .ui-btn {
+    white-space: normal;
   }
   .tbl-cards-content td.cell-none {
     display: none;
@@ -451,6 +483,12 @@ body,
     > tr.bg-surface-subtle
     > td:first-child {
     background-color: var(--color-surface-subtle);
+  }
+  .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide)
+    > tfoot
+    > tr[class*='bg-']
+    > td:first-child {
+    background-color: inherit;
   }
 }
 @media (max-width: 479px) {

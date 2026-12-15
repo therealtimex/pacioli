@@ -1,0 +1,3 @@
+### Fixed
+
+- **Buttons, Back and the period's page** (Refs #157). A button whose words don't fit a narrow screen (a phone at 200% zoom) wraps them instead of pushing the page sideways; Back returns to the place you were on the page, such as halfway down Form 1120-S, Settings or a statement's second page; the ledger and the party statement keep their page when you go Back after changing the period; the trial balance's unbalanced total is tinted across the whole row; Budgets' Income and Expenses bands stay in view when the year scrolls sideways; and a failed Download CSV says what went wrong without a code in front.
