@@ -37,6 +37,14 @@
  *   return as before; and a United States company (no Singapore pack)
  *   pricing, selling and returning on a template it named "SRCA-S", as
  *   before.
+ * - Issue 120 (sweep 3, A): the GST line's base is the one the sale or
+ *   refund was taxed on, on a registered Singapore company of its own
+ *   whose sessions post through the approver's batch: a mixed sale after
+ *   tax refunded in full reads, as a draft, the base its posted copy
+ *   reads (-180.00, -181.65, not -200.00); a till sale made with 10% off
+ *   each line while discounting is off reads 200.00 (not 180.00), as a
+ *   draft, posted, and reprinted with discounting on; the posted refunds
+ *   read as their drafts with discounting off and on.
  *
  * The PDF's text is read as the receipt specs read it: the strings the
  * renderer drew, in order (`renderReceipt(…).texts`). The expected words are
@@ -60,12 +68,16 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
+import { postUiBatch } from '../approverPost';
+import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
 import { amountStyle } from '../print/numberFormat';
 import { ReceiptModel, renderReceipt } from '../print/receipt';
 import type { SgReceipt } from '../print/sgReceipt';
 import { tillReceiptModel } from '../print/tillReceiptModel';
 import {
+  closeSession,
   previewClose,
   priceSale,
   recordReturn,
@@ -2333,6 +2345,329 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
   });
 
   closeTestFyo(us, __filename);
+}
+
+/* ------------------------------------------------------------------ */
+/* Issue 120 (sweep 3, A): the GST base the sale or refund was taxed on */
+/* ------------------------------------------------------------------ */
+
+{
+  const gb: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const g: Record<string, string> = {};
+  let gbSeq = 0;
+  const gbKey = (s: string) => `sg-till-gst-base-${s}-${++gbSeq}`;
+  const TOKEN = 'test-approver-token-sg-gst-base-0123456789';
+  const BUYER = 'Sample Base Walk-in (synthetic)';
+  const SR_LINE = 'Sample Base Bagel (synthetic)';
+  const ZR_LINE = 'Sample Base Scone (synthetic)';
+  const CASHIER = 'Sample Cashier';
+  const ON = { en: 'on', vi: 'trên', pl: 'od' };
+
+  const discounting = (on: boolean) =>
+    invokeAgentTool(gb, 'update_accounting_settings', {
+      idempotencyKey: gbKey('settings'),
+      ...who,
+      enableDiscounting: on,
+    });
+
+  /**
+   * A till sale after tax, paid in cash: 2 × 100.00 on SR and 2 × 100.00
+   * on ZR, each line with its discount.
+   */
+  async function soldAfterTax(
+    sr: Record<string, unknown>,
+    zr: Record<string, unknown>
+  ) {
+    const inv = gb.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: BUYER,
+      date: parseCalendarDate(g.today),
+      tillSession: g.session,
+      isPOS: true,
+      discountAfterTax: true,
+    } as DocValueMap);
+    for (const [item, tax, off] of [
+      [SR_LINE, 'SR', sr],
+      [ZR_LINE, 'ZR', zr],
+    ] as [string, string, Record<string, unknown>][])
+      await inv.append('items', {
+        item,
+        quantity: 2,
+        rate: gb.pesa(100),
+        tax,
+        ...off,
+      });
+    await inv.runFormulas();
+    await inv.sync();
+    const total = (inv.grandTotal as Any).float as number;
+    const pay = gb.doc.getNewDoc('Payment', {
+      party: BUYER,
+      date: inv.date as Date,
+      paymentType: 'Receive',
+      paymentMethod: 'Cash',
+      account: inv.account as string,
+      paymentAccount: g.cash,
+      amount: gb.pesa(total),
+      tillSession: g.session,
+    });
+    await pay.append('for', {
+      referenceType: 'SalesInvoice',
+      referenceName: inv.name,
+      amount: gb.pesa(total),
+    });
+    await pay.sync();
+    return inv.name!;
+  }
+
+  /** The till's refund of the whole sale, a draft in the session. */
+  const refundedInFull = async (sale: string) =>
+    (
+      (await recordReturn(gb, g.session, {
+        idempotencyKey: gbKey('return'),
+        draftedBy: CASHIER,
+        returnAgainst: sale,
+        lines: [
+          { item: SR_LINE, quantity: 2 },
+          { item: ZR_LINE, quantity: 2 },
+        ],
+      })) as Any
+    ).sale.invoice as string;
+
+  /**
+   * The session's close, counted as expected, its batch approved by a
+   * Human and posted; then the next session is opened.
+   */
+  async function closeAndReopen() {
+    const body = {
+      closingCount: [{ denomination: '1', count: 0 }],
+      cashOut: null,
+      closedBy: CASHIER,
+    };
+    const { preview } = (await previewClose(gb, g.session, {
+      ...body,
+      idempotencyKey: gbKey('preview'),
+    })) as Any;
+    const cents = Math.round(
+      Number(
+        (preview.expected as Any[]).find((r) => r.type === 'Cash')?.expected
+      ) * 100
+    );
+    const closed = (await closeSession(gb, g.session, {
+      ...body,
+      closingCount: [
+        { denomination: '1', count: Math.floor(cents / 100) },
+        ...(cents % 100 ? [{ denomination: '0.01', count: cents % 100 }] : []),
+      ],
+      idempotencyKey: gbKey('close'),
+    })) as Any;
+    await decideBatch(
+      gb,
+      closed.batch.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      TOKEN
+    );
+    const posted = await postUiBatch(gb, closed.batch.id, CASHIER);
+    g.session = (
+      await openTillSession(gb, {
+        cashier: CASHIER,
+        openingCount: [{ denomination: 1, count: 1000 }],
+      })
+    ).session;
+    return posted.result.complete as boolean;
+  }
+
+  /**
+   * The receipt's status and GST rows, and on paper, in en, vi and pl,
+   * the GST line and the figure drawn after it.
+   */
+  async function gstRead(invoice: string) {
+    const m = await tillReceiptModel(gb, invoice);
+    const paper: string[][] = [];
+    for (const language of LANGS) {
+      const { texts } = await renderReceipt(
+        await tillReceiptModel(gb, invoice, { language })
+      );
+      const at = texts.findIndex((x) => x.startsWith('GST 9% '));
+      paper.push([texts[at], texts[at + 1]]);
+    }
+    return [m.status, m.sg?.gst, paper];
+  }
+  /** What gstRead gives for a receipt whose GST is `amount` on `base`. */
+  const reads = (status: string, base: string, amount: string) => [
+    status,
+    [{ rate: '9', base, amount }],
+    LANGS.map((l) => [`GST 9% ${ON[l]} ${base}`, amount]),
+  ];
+
+  test('the GST base (sweep 3, A), setup: a registered Singapore company whose sessions post through the approver’s batch, discounting on, SR and ZR items at 100.00, a till session', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    const year = new Date().getFullYear();
+    const options = await resolveSetupWizardOptions(gb, {
+      country: 'Singapore',
+      companyName: 'Sample Base Pte Ltd (synthetic)',
+      bankName: 'Sample Bank',
+      fiscalYearStart: `${year}-01-01`,
+      fiscalYearEnd: `${year}-12-31`,
+    });
+    await setupInstance(':memory:', options, gb);
+    const settings = await gb.doc.getDoc(ModelNameEnum.AccountingSettings);
+    await settings.setAndSync({
+      taxId: UEN,
+      gstRegistrationNumber: GST_NO,
+    } as DocValueMap);
+    await invokeAgentTool(gb, 'create_party', {
+      idempotencyKey: gbKey('party'),
+      ...who,
+      name: BUYER,
+      role: 'Customer',
+    });
+    const leaf = async (where: Record<string, unknown>) =>
+      (
+        (await gb.db.getAllRaw('Account', {
+          fields: ['name'],
+          filters: { ...where, isGroup: false },
+          orderBy: 'name',
+          order: 'asc',
+        })) as { name: string }[]
+      )[0].name;
+    g.cash = await leaf({ accountType: 'Cash' });
+    await (
+      await gb.doc.getDoc('PaymentMethod', 'Cash')
+    ).setAndSync('account', g.cash);
+    await invokeAgentTool(gb, 'update_accounting_settings', {
+      idempotencyKey: gbKey('settings'),
+      ...who,
+      enableDiscounting: true,
+      discountAccount: await leaf({ rootType: 'Expense' }),
+    });
+    for (const [name, tax] of [
+      [SR_LINE, 'SR'],
+      [ZR_LINE, 'ZR'],
+    ])
+      await gb.doc
+        .getNewDoc('Item', {
+          name,
+          rate: gb.pesa(100),
+          for: 'Both',
+          itemType: 'Service',
+          tax,
+          incomeAccount: 'Sales Income',
+        })
+        .sync();
+    g.today = await companyToday(gb);
+    g.session = (
+      await openTillSession(gb, {
+        cashier: CASHIER,
+        openingCount: [{ denomination: 1, count: 1000 }],
+      })
+    ).session;
+    t.ok(g.session, `session ${g.session} open`);
+    t.end();
+  });
+
+  // S3-3: a refund after tax that completes its sale was read on the full
+  // price while a draft (getTaxItems), though its stored GST, and its
+  // posted copy, are on the spread base.
+  test('the GST base (sweep 3, A1): a mixed sale after tax refunded in full: the draft refund’s GST line gives the base the refund is taxed on, as its posted copy will (not the full -200.00)', async (t) => {
+    // SR 10% off and ZR 10.00 off: the SR line 200.00 less 20.00 ex GST.
+    g.saleA = await soldAfterTax(
+      { itemDiscountPercent: 10 },
+      { setItemDiscountAmount: true, itemDiscountAmount: gb.pesa(10) }
+    );
+    // SR 10.00 off and ZR 10%: the SR line 200.00 less 20.00 / 1.09.
+    g.saleB = await soldAfterTax(
+      { setItemDiscountAmount: true, itemDiscountAmount: gb.pesa(10) },
+      { itemDiscountPercent: 10 }
+    );
+    t.ok(await closeAndReopen(), 'the sales posted through the close');
+    g.refundA = await refundedInFull(g.saleA);
+    g.refundB = await refundedInFull(g.saleB);
+    t.deepEqual(
+      [await gstRead(g.refundA), await gstRead(g.refundB)],
+      [
+        reads('draft', '-180.00', '-16.20'),
+        reads('draft', '-181.65', '-16.35'),
+      ],
+      'the drafts: GST 9% on -180.00, -16.20, and on -181.65, -16.35 (each its stored GST), in en, vi and pl'
+    );
+    t.end();
+  });
+
+  // S4-2: a line may carry a discount while discounting is off (the
+  // till's sale route sets it whatever the setting); the sale is taxed
+  // and posted with none, and its receipt says so, a draft and posted.
+  test('the GST base (sweep 3, A2): a till sale made with 10% off each line while discounting is off: GST 9% on 200.00, the base it is taxed on, as a draft, posted, and reprinted with discounting on', async (t) => {
+    await discounting(false);
+    const body = {
+      customer: BUYER,
+      lines: [
+        { item: SR_LINE, quantity: 2, discountPercent: 10 },
+        { item: ZR_LINE, quantity: 2, discountPercent: 10 },
+      ],
+    };
+    const { priced } = (await priceSale(gb, g.session, body)) as Any;
+    t.equal(priced.grandTotal, '418.00', 'priced at 400.00 + 18.00 GST');
+    g.offSale = (
+      (await recordSale(gb, g.session, {
+        ...body,
+        idempotencyKey: gbKey('sale'),
+        draftedBy: CASHIER,
+        payments: [{ method: 'Cash', amount: priced.grandTotal }],
+      })) as Any
+    ).sale.invoice;
+    t.deepEqual(
+      await gstRead(g.offSale),
+      reads('draft', '200.00', '18.00'),
+      'the draft: GST 9% on 200.00, 18.00'
+    );
+    t.ok(await closeAndReopen(), 'the session’s close posted it');
+    t.deepEqual(
+      await gstRead(g.offSale),
+      reads('submitted', '200.00', '18.00'),
+      'posted: GST 9% on 200.00, 18.00, as the draft (not 180.00)'
+    );
+    await discounting(true);
+    t.deepEqual(
+      await gstRead(g.offSale),
+      reads('submitted', '200.00', '18.00'),
+      'reprinted after discounting is back on: the same'
+    );
+    t.end();
+  });
+
+  // The refunds of A1 were posted by A2's close, while discounting was
+  // off. A posted refund after tax has no answer of its own about its
+  // discounting (Invoice.postedWithDiscounting), so it is read as on.
+  test('the GST base (sweep 3, A3): the posted refunds of A1 read the same bases as their drafts, reprinted with discounting off and on', async (t) => {
+    const expected = [
+      reads('submitted', '-180.00', '-16.20'),
+      reads('submitted', '-181.65', '-16.35'),
+    ];
+    await discounting(false);
+    t.deepEqual(
+      [await gstRead(g.refundA), await gstRead(g.refundB)],
+      expected,
+      'discounting off: GST 9% on -180.00 and on -181.65, as the drafts'
+    );
+    await discounting(true);
+    t.deepEqual(
+      [await gstRead(g.refundA), await gstRead(g.refundB)],
+      expected,
+      'discounting on: the same'
+    );
+    t.end();
+  });
+
+  test('the GST base (sweep 3, A), teardown: the approver token', (t) => {
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+    t.end();
+  });
+
+  closeTestFyo(gb, __filename);
 }
 
 closeTestFyo(fyo, __filename);
