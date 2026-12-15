@@ -1280,6 +1280,8 @@ export default language({
     'date.placeholder': 'YYYY-MM-DD',
     'date.pick': 'Chọn ngày',
     'date.format': 'Nhập ngày theo dạng {pattern}, ví dụ 2026-12-31.',
+    'date.noSuchDay':
+      'Không có ngày {date}. Hãy nhập một ngày có thật, ví dụ 2026-12-31.',
     'statement.columns': 'Cột',
     'statement.columns.none': 'Một cột',
     'statement.columns.monthly': 'Theo tháng',
@@ -5128,6 +5130,8 @@ export default language({
     'till.receipt.customer': 'Khách hàng: {customer}',
     'till.receipt.net': 'Trước thuế',
     'till.receipt.discount': 'Chiết khấu',
+    'till.receipt.discountInclTax': 'Chiết khấu đã gồm thuế',
+    'till.receipt.discountInclGst': 'Chiết khấu đã gồm GST',
     'till.receipt.tax': 'Thuế',
     'till.receipt.loyalty': 'Điểm thưởng ({points})',
     'till.receipt.total': 'Tổng cộng',
@@ -5363,6 +5367,12 @@ export default language({
       'Ca này đã được đếm với một số đếm khác. Số đếm đã ghi được giữ nguyên: hãy yêu cầu lại với số đếm đó.',
     'till.refusal.DIFFERENCE_CHANGED':
       'Chênh lệch đã thay đổi kể từ lúc kiểm tra (có giao dịch hoặc hàng trả lại mới được ghi). Hãy kiểm tra lại số đếm rồi đóng ca.',
+    'till.refusal.DRAFT_TOTAL_CHANGED':
+      'Tổng tiền của một bản nháp trong ca đã thay đổi sau khi lưu và thanh toán, nên khoản thanh toán không còn khớp. Hãy hủy bản nháp đó và ghi lại, rồi đóng ca. Chưa có gì được ghi sổ.',
+    'till.refusal.draftTotalChangedRefund':
+      'Phiếu hoàn tiền {document} được lưu với số {saved} nhưng nay tính ra {now}, nên số {paid} đã chi không còn khớp. Hãy hủy phiếu hoàn tiền nháp và ghi lại, rồi đóng ca. Chưa có gì được ghi sổ.',
+    'till.refusal.draftTotalChangedSale':
+      'Hóa đơn bán {document} được lưu với số {saved} nhưng nay tính ra {now}, nên số {paid} đã thu không còn khớp. Hãy hủy hóa đơn nháp và ghi lại, rồi đóng ca. Chưa có gì được ghi sổ.',
     'till.refusal.HUMAN_ONLY':
       'Lô của ca bán hàng do người quyết định, không bao giờ do Delegate.',
     'till.refusal.IDEMPOTENCY_CONFLICT':

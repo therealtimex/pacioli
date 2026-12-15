@@ -138,13 +138,11 @@ const CASES: PageCase[] = [
       message: 'is not a valid calendar date: 2026-02-30',
       rule: 'calendarDate',
     },
-    // Task ga7: a DateField now; 2026-02-30 is fully typed and not a date,
-    // so the field says the form it wants, once (Product/UX w1212 S2-1).
+    // Task ga7: a DateField now; 2026-02-30 has the form but no such day,
+    // so the field says that, once (Product/UX w1212 S2-1, w1215 sw2 FU 1).
     at: 'stock-from',
-    key: 'date.format',
-    values: (l) => ({
-      pattern: translate(l as 'vi' | 'pl', 'date.placeholder'),
-    }),
+    key: 'date.noSuchDay',
+    values: () => ({ date: '2026-02-30' }),
     focus: '#stock-from',
   },
   {
@@ -187,12 +185,10 @@ const CASES: PageCase[] = [
       rule: 'calendarDate',
     },
     // Task ga7: As at in StatementBar applies on change: no Apply; its
-    // DateField says the form it wants, once.
+    // DateField says there is no such day, once.
     at: 'tie-date',
-    key: 'date.format',
-    values: (l) => ({
-      pattern: translate(l as 'vi' | 'pl', 'date.placeholder'),
-    }),
+    key: 'date.noSuchDay',
+    values: () => ({ date: '2026-02-30' }),
   },
   {
     page: 'GeneralLedger',
@@ -224,6 +220,8 @@ const CASES: PageCase[] = [
     },
     at: 'period',
     key: 'fieldRefused.date',
+    // task w1215 (sw2 FU 5): Show (the party form) focuses it.
+    focus: '#period-from',
   },
   {
     page: 'ReceivedNotBilled',

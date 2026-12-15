@@ -371,6 +371,8 @@ export interface Receipt {
     unit: string;
     rate: string;
     discount: string;
+    /** Issue 120 (L43): after tax, the discount includes its tax. */
+    discountIncludesTax?: boolean;
     amount: string;
   }[];
   netTotal: string;
@@ -1195,6 +1197,7 @@ export const TILL_REFUSAL_CODES = [
   'CUSTOMER_REQUIRED',
   'CUSTOMER_UNKNOWN',
   'DIFFERENCE_CHANGED',
+  'DRAFT_TOTAL_CHANGED',
   'HUMAN_ONLY',
   'IDEMPOTENCY_CONFLICT',
   'IDEMPOTENCY_IN_PROGRESS',

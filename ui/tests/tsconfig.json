@@ -1,0 +1,6 @@
+{
+  "//": "Task w1215 (sw2 FU 4): ui/tests' helpers (sfc.ts, takeBack.ts, …) in a project, so eslint's type-aware rules can read them (they parsed as 'not in the project'). The root options and the .vue shim, as tsconfig.typecheck.json checks ui/tests; specs are eslint-ignored.",
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["*.ts", "fixtures/**/*.ts", "../src/env.d.ts"]
+}

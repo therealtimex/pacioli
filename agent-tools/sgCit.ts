@@ -211,6 +211,9 @@ export const SG_CIT_QUOTES = {
     'Net Rental Income',
     'Total Income/ Losses (before Donations)',
     'Total Income/ Losses (after Donations)',
+    'Unutilised Capital Allowances carried forward',
+    'Unutilised Losses carried forward',
+    'Unutilised Donations carried forward',
   ],
   /** IRAS FAQs on filing Form C-S, FAQ 18: the fields IRAS pre-fills. */
   prefilledFields:
@@ -492,7 +495,7 @@ export const dueDateOf = (ya: number) => `${ya}-11-30`;
 /**
  * What the revenue alone points to; the owner's answers decide the rest.
  * 'not-sgd': the books aren't in Singapore dollars, so the revenue isn't
- * compared with the limits, which are (issue 120).
+ * compared with the limits, which are in Singapore dollars (issue 120).
  */
 export type SgFormCsSummary =
   | 'lite-or-cs-if'
@@ -611,7 +614,7 @@ export const SG_CIT_DEFAULTS: Record<string, string> = {
   'CIT-2':
     'Net profit before tax (item 1) is the profit for the year with the accounts under Tax Expenses added back, on the view that they hold income tax and nothing else.',
   'CIT-3':
-    'Non-tax deductible expenses (item 4) always include depreciation, Donations and Loss on Disposal of FA, each account once, and the owner can add accounts but not take these out. Depreciation is the accounts under Depreciation, any other expense account of the Depreciation type, and the depreciation expense account of each fixed asset in the register, even one outside the Depreciation group. IRAS’s notes name depreciation and donations; they don’t name a loss on disposing of a fixed asset, which is added back as not revenue in nature.',
+    'Non-tax deductible expenses (item 4) always include depreciation, Donations and Loss on Disposal of FA, each account once, and the owner can add accounts but not take these out. Depreciation is the accounts under Depreciation, any other expense account of the Depreciation type, and the depreciation expense account of each fixed asset in the register, even one outside the Depreciation group. An account under Tax Expenses is added back in item 1 only, even when it is of the Depreciation type or a fixed asset’s depreciation expense account. IRAS’s notes name depreciation and donations; they don’t name a loss on disposing of a fixed asset, which is added back as not revenue in nature.',
   'CIT-4':
     'Government grants stay in the profit as booked: no adjustment is made unless the owner names their account as non-taxable or separate-source income.',
   'CIT-5':
@@ -650,7 +653,7 @@ export const SG_FORM_CS_NOT_FILLED = [
   {
     items: [21, 22, 23],
     about: 'Items 21 to 23.',
-    why: 'IRAS’s notes for YA 2026 don’t describe them, so Pacioli doesn’t know what they ask; the accountant fills them from the form.',
+    why: 'IRAS’s user guide lists the unutilised capital allowances, losses and donations carried forward among the lines myTax computes; Pacioli doesn’t work them out.',
   },
   {
     items: Array.from({ length: 16 }, (_, i) => i + 33),
@@ -710,7 +713,7 @@ export const SG_FORM_CS_NOT_IN_ADJUSTMENTS = [
   },
   {
     about: 'Items 21 to 23.',
-    why: 'IRAS’s notes for YA 2026 don’t describe them, so Pacioli doesn’t know what they ask; the accountant fills them from the form.',
+    why: 'IRAS’s user guide lists the unutilised capital allowances, losses and donations carried forward among the lines myTax computes; Pacioli doesn’t work them out.',
   },
   {
     about: 'Part C (items 24 to 48).',

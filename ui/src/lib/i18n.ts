@@ -47,18 +47,27 @@ const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 /**
  * A calendar date (YYYY-MM-DD) the language's way: unchanged where the
  * language keeps ISO dates (English, Vietnamese), else by its locale
- * ("28.11.2026" in Polish). Anything else is returned as it is.
+ * ("28.11.2026" in Polish). Anything else is returned as it is, a day that
+ * isn't on the calendar too: "2026-02-30" stays as typed, never rolled over
+ * to 2 March (task w1215, Product/UX ask 1).
  */
 export function formatDay(lang: string, iso: string): string {
   const m = ISO_DAY.exec(iso);
   const p = pack(lang);
   if (!m || p.dates === 'iso') return iso;
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (
+    day.getUTCFullYear() !== Number(m[1]) ||
+    day.getUTCMonth() !== Number(m[2]) - 1 ||
+    day.getUTCDate() !== Number(m[3])
+  )
+    return iso;
   return new Intl.DateTimeFormat(p.locale, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     timeZone: 'UTC',
-  }).format(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  }).format(day);
 }
 
 /** A label with its {placeholders} filled; a date parameter is written the

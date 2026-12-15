@@ -16,6 +16,7 @@ import {
 } from './till';
 import { tillWaitOf } from './tillWait';
 import { listNames } from './companies';
+import { amt } from './format';
 import { pack } from '../locales';
 import type { OnceSender } from './till';
 import { session, t } from './session';
@@ -29,6 +30,26 @@ function customerAccountingItems(err: ApiError): string[] | null {
     (i): i is string => typeof i === 'string' && i.trim() !== ''
   );
   return names.length ? names : null;
+}
+
+/**
+ * Task w1215 item 1c: DRAFT_TOTAL_CHANGED's particulars (a draft that works
+ * out at another total than it was saved and paid at), or null.
+ */
+function draftTotalChanged(err: ApiError): Record<string, string> | null {
+  if (err.code !== 'DRAFT_TOTAL_CHANGED') return null;
+  const d = (err.details ?? {}) as Record<string, unknown>;
+  const { document, saved, now, paid } = d;
+  if (![document, saved, now, paid].every((v) => typeof v === 'string'))
+    return null;
+  const abs = (v: unknown) => amt(String(v).replace(/^-/, ''));
+  return {
+    kind: d.isReturn ? 'refund' : 'sale',
+    document: document as string,
+    saved: abs(saved),
+    now: abs(now),
+    paid: abs(paid),
+  };
 }
 
 export type TillWhat = 'sale' | 'open' | 'close' | 'discard' | 'return';
@@ -67,6 +88,14 @@ export function tillRefusalText(
   if (customer) return customer;
   const k = tillRefusalKey(err.code);
   if (!k) return null;
+  const changed = draftTotalChanged(err);
+  if (changed)
+    return t(
+      changed.kind === 'refund'
+        ? 'till.refusal.draftTotalChangedRefund'
+        : 'till.refusal.draftTotalChangedSale',
+      changed
+    );
   // Issue 120 (sg L17 verifier S3-1): the SRCA-S items by name, in the
   // owner's language, not the server's English after the words.
   const items = customerAccountingItems(err);
