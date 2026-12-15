@@ -12,9 +12,10 @@
  *   out, by the Singapore chart's account names: the defaults (Interest
  *   Income for items 2 and 15, CIT-18; depreciation, Donations and Loss on
  *   Disposal of FA for item 4, CIT-3), which can't be switched off, plus
- *   the owner's three account lists, passed in the call for this answer
- *   only and never saved. A list names accounts; a group takes its leaves;
- *   each account counts once.
+ *   the owner's three account lists: passed in the call for this answer,
+ *   else the ones the owner saved (../sgCitChoices.ts, slice 2b), else
+ *   none. A list names accounts; a group takes its leaves; each account
+ *   counts once. The agent never saves a list: only the owner does.
  * - Items 6 to 8, 10 to 13, 14a, 14b, 16, 18, 19a and 19b are stated in the
  *   call (`stated`) or not filled. myTax shows 0 in every Part B field until
  *   one is entered, so a figure Pacioli doesn't know is null, never 0.
@@ -65,10 +66,16 @@ import {
   sgCitYearOf,
   SgCitChart,
   SgFormCsWarning,
-  TAX_GROUP,
   yearOut,
   yearWarningsOf,
 } from '../sgCitBooks';
+import {
+  LIST_WORDS,
+  LISTS,
+  ListKey,
+  SgCitChoiceReport,
+  sgCitListsFor,
+} from '../sgCitChoices';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { ModelNameEnum } from 'models/types';
@@ -83,7 +90,7 @@ const accountList = (what: string) =>
       }),
       {
         max: 50,
-        description: `${what} Account names (at most 50); a group takes the accounts under it. For this answer only: never saved. [] means none.`,
+        description: `${what} Account names (at most 50); a group takes the accounts under it. Given, it is used for this answer instead of the owner’s saved list; left out, the saved list is used. [] means none.`,
       }
     )
   );
@@ -144,27 +151,7 @@ const GRANTS = ['Government Grants'];
 const EXCHANGE = ['Currency Exchange Differences'];
 const OTHER_INCOME = ['Other Income', 'Service Charges'];
 
-type ListKey =
-  | 'nonDeductibleAccounts'
-  | 'nonTaxableAccounts'
-  | 'separateSourceAccounts';
-const LISTS: ListKey[] = [
-  'nonDeductibleAccounts',
-  'nonTaxableAccounts',
-  'separateSourceAccounts',
-];
-const LIST_WORDS: Record<ListKey, string> = {
-  nonDeductibleAccounts: 'the non-deductible accounts',
-  nonTaxableAccounts: 'the non-taxable accounts',
-  separateSourceAccounts: 'the separate-source accounts',
-};
-
-export interface SgCitChoiceReport {
-  value: string[] | null;
-  from: 'argument' | 'saved' | 'none';
-  savedOn?: string | null;
-  actionId?: string | null;
-}
+export type { SgCitChoiceReport };
 
 export interface SgPartBAccount {
   account: string;
@@ -210,100 +197,6 @@ const STATED_AMOUNT = /^\d{1,15}(\.\d{1,2})?$/;
 interface Figure {
   exact: Units;
   enter: Units;
-}
-
-/**
- * The owner's lists, checked: each name in the chart, of the right kind,
- * not Tax Expenses (non-deductible) or Direct Income (income lists), and
- * no account in two lists. Returns each list's leaves.
- */
-function checkedLists(
-  chart: SgCitChart,
-  args: SgFormCsTaxAdjustmentsArgs
-): Record<ListKey, { value: string[] | null; leaves: Map<string, string> }> {
-  const out = {} as Record<
-    ListKey,
-    { value: string[] | null; leaves: Map<string, string> }
-  >;
-  /** Each leaf already in a list: the list and the name that reached it. */
-  const taken = new Map<string, { list: ListKey; name: string }>();
-  const related = (a: string, b: string) =>
-    chart.ancestors(a).includes(b) || chart.ancestors(b).includes(a);
-  for (const list of LISTS) {
-    const given = args[list];
-    const leaves = new Map<string, string>();
-    if (given === undefined) {
-      out[list] = { value: null, leaves };
-      continue;
-    }
-    const value: string[] = [];
-    for (const [i, raw] of given.entries()) {
-      const name = String(raw ?? '').trim();
-      const field = `${list}[${i}]`;
-      if (!name || value.includes(name)) continue;
-      const acc = chart.get(name);
-      if (!acc)
-        throw fieldError(
-          field,
-          `"${name}" isn't in this company's chart of accounts. Check the name in the chart (it must match exactly), or leave it out. Nothing else was read.`,
-          'NOT_FOUND'
-        );
-      const income = list !== 'nonDeductibleAccounts';
-      const want = income ? 'Income' : 'Expense';
-      if (acc.rootType !== want)
-        throw fieldError(
-          field,
-          `"${name}" is ${
-            acc.rootType === 'Income' || acc.rootType === 'Expense'
-              ? `an ${acc.rootType.toLowerCase()}`
-              : `a ${acc.rootType.toLowerCase()}`
-          } account, and ${
-            LIST_WORDS[list]
-          } are ${want.toLowerCase()} accounts. Name ${want.toLowerCase()} accounts only.`
-        );
-      if (!income && chart.has(TAX_GROUP) && related(name, TAX_GROUP))
-        throw fieldError(
-          field,
-          `"${name}" ${
-            name === TAX_GROUP
-              ? 'is'
-              : chart.ancestors(name).includes(TAX_GROUP)
-              ? 'is under'
-              : 'takes in'
-          } Tax Expenses, which item 1 already adds back, so naming it here would count it twice. Name the other expense accounts that aren't deductible.`
-        );
-      if (income && chart.has(REVENUE_GROUP) && related(name, REVENUE_GROUP))
-        throw fieldError(
-          field,
-          `"${name}" ${
-            name === REVENUE_GROUP
-              ? 'is'
-              : chart.ancestors(name).includes(REVENUE_GROUP)
-              ? 'is under'
-              : 'takes in'
-          } Direct Income, the revenue from the company's trade, so it can't be ${
-            list === 'nonTaxableAccounts' ? 'non-taxable' : 'separate-source'
-          } income here. Name the income accounts outside it.`
-        );
-      for (const leaf of chart.under(name) ?? []) {
-        const other = taken.get(leaf.name);
-        if (other && other.list !== list)
-          throw fieldError(
-            field,
-            `"${name}" ${
-              leaf.name === name ? 'is' : `takes in "${leaf.name}", which is`
-            } also in ${LIST_WORDS[other.list]} (as "${
-              other.name
-            }"): an account can be in one list only. Take it out of one of them.`
-          );
-        if (!other) taken.set(leaf.name, { list, name });
-        if (!leaves.has(leaf.name)) leaves.set(leaf.name, name);
-      }
-      value.push(name);
-    }
-    out[list] = { value, leaves };
-  }
-  return out;
 }
 
 /** The stated items, checked: each a stated item, once, 0 or more, to the cent. */
@@ -390,7 +283,8 @@ export async function sgFormCsTaxAdjustmentsOf(
   const stated = checkedStated(args, currency);
   const books = await sgCitBooksOf(fyo, year);
   const { chart, pl, plAmount } = books;
-  const lists = checkedLists(chart, args);
+  // Issue 120 slice 2b: an argument, else the owner's saved list, else none.
+  const { lists, report } = await sgCitListsFor(fyo, chart, args);
 
   const warnings: SgFormCsWarning[] = [];
   const used = new Set<string>();
@@ -884,7 +778,7 @@ export async function sgFormCsTaxAdjustmentsOf(
   }
 
   // The lists the owner didn't give: what the defaults can't see.
-  const notGiven = LISTS.filter((l) => args[l] === undefined);
+  const notGiven = LISTS.filter((l) => report[l].from === 'none');
   if (notGiven.length) {
     const unseen: Record<ListKey, string> = {
       nonDeductibleAccounts:
@@ -898,15 +792,15 @@ export async function sgFormCsTaxAdjustmentsOf(
       code: 'NO_OWNER_CHOICES',
       message: `${
         notGiven.length === LISTS.length
-          ? 'None of the three account lists was given'
+          ? 'None of the three account lists was given or saved by the owner'
           : `The list of ${notGiven
               .map((l) => LIST_WORDS[l].replace(/^the /, ''))
-              .join(' or ')} wasn't given`
+              .join(' or ')} wasn't given or saved by the owner`
       }, so items 2 to 4 use the defaults only. The defaults can't see: ${notGiven
         .map((l) => unseen[l])
         .join(
           '; '
-        )}. Ask the owner which accounts hold them, and name them in the lists.`,
+        )}. Ask the owner which accounts hold them: the owner can save the lists, or you can name them in the call.`,
       lists: notGiven,
     });
   }
@@ -952,14 +846,7 @@ export async function sgFormCsTaxAdjustmentsOf(
   }
 
   const choices = {
-    ...(Object.fromEntries(
-      LISTS.map((l) => [
-        l,
-        lists[l].value === null
-          ? { value: null, from: 'none' }
-          : { value: lists[l].value, from: 'argument' },
-      ])
-    ) as Record<ListKey, SgCitChoiceReport>),
+    ...report,
     note: SG_CIT_CHOICES_NOTE,
   };
 
@@ -987,7 +874,7 @@ export const getSgFormCsTaxAdjustmentsTool: ReadTool = {
   name: 'get_sg_form_cs_tax_adjustments',
   kind: 'read',
   description:
-    'Singapore, preview: Part B of Form C-S, the tax adjustments (items 1 to 20), for one financial year, read-only from the books. It prepares figures only: it never files, submits, sends or saves anything, and gives no tax (no exempt amount, rate, rebate or tax payable; item 20 is the last item). `fiscalYearEnd` ("YYYY-MM-DD"): the last day of one of the company’s financial years, as set in Settings; left out, the latest that has ended before the company’s today. The owner’s account lists, each optional, apply to this answer only and are never saved ([] means none; a group takes the accounts under it; each account counts once; an account may be in one list only): `nonDeductibleAccounts` (expense accounts added back in item 4, such as fines, private expenses, S-plate car costs and expenses that earn rent or interest; not Tax Expenses, which item 1 adds back), `nonTaxableAccounts` (income taken out in item 3, such as a gain on disposing of fixed assets; not under Direct Income), `separateSourceAccounts` (income outside the trade taken out in item 2, such as rent; not under Direct Income). `stated` [{item, amount, from?}]: amounts the books can’t show, for items 6, 7, 8, 10, 11, 12, 13, 14a, 14b, 16, 18, 19a and 19b, each once, 0 or more, to the cent ("0" is an answer); `from` is echoed back; refused when the books aren’t in SGD. Defaults, always on: items 2 and 15 take the interest under Interest Income (item 15 gross, never below 0; an account named non-taxable moves to item 3); item 4 adds back depreciation (the Depreciation group, other expense accounts of its type, each fixed asset’s depreciation expense account), Donations and Loss on Disposal of FA. Answer: `preview`; `form`; `source`; `currency`; `financialYear`; `ya`; `items`, items 1 to 20 in IRAS’s order (14a, 14b, 14c, 19a and 19b as rows), each {item, sub?, label, from (books, stated, computed or notFilled), exact (to the cent), toEnter (whole dollars, half away from zero), how, accounts? [{account, amount, why}], formula?, inputs?, missing?, statedFrom?, source, default?}: exact and toEnter are null for an item not filled, never 0, and for a computed item (5, 9, 14c, 17, 20) missing an input, which names it in missing (no partial total); a computed toEnter is worked out from its inputs’ toEnter, as myTax does; `complete` (items 9, 17 and 20 all have a figure); `stillNeeded` [{item, sub?, label, where}]: each item still to be given and where it comes from (IRAS’s pre-fill and View Donations for 11, 13, 18 and 19a; the capital allowance schedule for 10 and 12; the accountant for the rest); `choices` {nonDeductibleAccounts, nonTaxableAccounts, separateSourceAccounts, each {value, from: argument or none}, note}; `notInThisAnswer`; `defaults` [{question, assumed}], each labelled CIT-n; `warnings` [{code, message, ...}]: YEAR_NOT_ENDED, YA_NOTES_NOT_PUBLISHED, SHORT_YEAR, DUE_DATE_PASSED, ACCOUNT_NOT_IN_CHART (a default account renamed or removed: it counts 0, named), TAX_EXPENSES_ADDED_BACK, BOOKS_NOT_SGD (items 1 to 5 in the books’ currency, no toEnter, items 6 to 20 left to the accountant), ITEMS_NOT_FILLED, NO_OWNER_CHOICES (a list not given: what the defaults can’t see), GRANTS_NOT_ADJUSTED, EXCHANGE_DIFFERENCES_NOT_ADJUSTED, OTHER_INCOME_TREATED_AS_TRADE, SEPARATE_SOURCE_COMES_BACK (income other than interest in item 2 comes back in items 14a or 16), SET_OFF_MORE_THAN_INCOME (items 11 to 13 above the income before them, or items 18 and 19 above item 17: item 17 or 20 is null), REVENUE_ABOVE_FORM_CS, MEDICAL_ABOVE_ONE_PERCENT. Refused as get_sg_form_cs_headline is (BUSINESS_RULE_VIOLATION, details.reason, details.preview): SG_FORM_CS_NOT_SINGAPORE, SG_FORM_CS_NOT_A_YEAR_END, SG_FORM_CS_NO_ENDED_YEAR, SG_FORM_CS_YEAR_OVER_12_MONTHS, SG_FORM_CS_YA_NOT_READ, SG_FORM_CS_NO_POSTED_ENTRIES; a list or stated item that doesn’t pass is VALIDATION_ERROR or NOT_FOUND with details.field.',
+    'Singapore, preview: Part B of Form C-S, the tax adjustments (items 1 to 20), for one financial year, read-only from the books. It prepares figures only: it never files, submits, sends or saves anything, and gives no tax (no exempt amount, rate, rebate or tax payable; item 20 is the last item). `fiscalYearEnd` ("YYYY-MM-DD"): the last day of one of the company’s financial years, as set in Settings; left out, the latest that has ended before the company’s today. The owner’s account lists, each optional: one given is used for this answer instead of the owner’s saved list, one left out is the owner’s saved list, if any (only the owner saves them; the agent can’t) ([] means none; a group takes the accounts under it; each account counts once; an account may be in one list only): `nonDeductibleAccounts` (expense accounts added back in item 4, such as fines, private expenses, S-plate car costs and expenses that earn rent or interest; not Tax Expenses, which item 1 adds back), `nonTaxableAccounts` (income taken out in item 3, such as a gain on disposing of fixed assets; not under Direct Income), `separateSourceAccounts` (income outside the trade taken out in item 2, such as rent; not under Direct Income). `stated` [{item, amount, from?}]: amounts the books can’t show, for items 6, 7, 8, 10, 11, 12, 13, 14a, 14b, 16, 18, 19a and 19b, each once, 0 or more, to the cent ("0" is an answer); `from` is echoed back; refused when the books aren’t in SGD. Defaults, always on: items 2 and 15 take the interest under Interest Income (item 15 gross, never below 0; an account named non-taxable moves to item 3); item 4 adds back depreciation (the Depreciation group, other expense accounts of its type, each fixed asset’s depreciation expense account), Donations and Loss on Disposal of FA. Answer: `preview`; `form`; `source`; `currency`; `financialYear`; `ya`; `items`, items 1 to 20 in IRAS’s order (14a, 14b, 14c, 19a and 19b as rows), each {item, sub?, label, from (books, stated, computed or notFilled), exact (to the cent), toEnter (whole dollars, half away from zero), how, accounts? [{account, amount, why}], formula?, inputs?, missing?, statedFrom?, source, default?}: exact and toEnter are null for an item not filled, never 0, and for a computed item (5, 9, 14c, 17, 20) missing an input, which names it in missing (no partial total); a computed toEnter is worked out from its inputs’ toEnter, as myTax does; `complete` (items 9, 17 and 20 all have a figure); `stillNeeded` [{item, sub?, label, where}]: each item still to be given and where it comes from (IRAS’s pre-fill and View Donations for 11, 13, 18 and 19a; the capital allowance schedule for 10 and 12; the accountant for the rest); `choices` {nonDeductibleAccounts, nonTaxableAccounts, separateSourceAccounts, each {value, from: argument, saved or none, savedOn? and actionId? for a saved list}, note}; `notInThisAnswer`; `defaults` [{question, assumed}], each labelled CIT-n; `warnings` [{code, message, ...}]: YEAR_NOT_ENDED, YA_NOTES_NOT_PUBLISHED, SHORT_YEAR, DUE_DATE_PASSED, ACCOUNT_NOT_IN_CHART (a default account renamed or removed: it counts 0, named), TAX_EXPENSES_ADDED_BACK, BOOKS_NOT_SGD (items 1 to 5 in the books’ currency, no toEnter, items 6 to 20 left to the accountant; the revenue limit of Form C-S isn’t checked, as it is in Singapore dollars), ITEMS_NOT_FILLED, NO_OWNER_CHOICES (a list neither given nor saved: what the defaults can’t see), GRANTS_NOT_ADJUSTED, EXCHANGE_DIFFERENCES_NOT_ADJUSTED, OTHER_INCOME_TREATED_AS_TRADE, SEPARATE_SOURCE_COMES_BACK (income other than interest in item 2 comes back in items 14a or 16), SET_OFF_MORE_THAN_INCOME (items 11 to 13 above the income before them, or items 18 and 19 above item 17: item 17 or 20 is null), REVENUE_ABOVE_FORM_CS (books in SGD only), MEDICAL_ABOVE_ONE_PERCENT. Refused as get_sg_form_cs_headline is (BUSINESS_RULE_VIOLATION, details.reason, details.preview): SG_FORM_CS_NOT_SINGAPORE, SG_FORM_CS_NOT_A_YEAR_END, SG_FORM_CS_NO_ENDED_YEAR, SG_FORM_CS_YEAR_OVER_12_MONTHS, SG_FORM_CS_YA_NOT_READ, SG_FORM_CS_NO_POSTED_ENTRIES; a list or stated item that doesn’t pass is VALIDATION_ERROR or NOT_FOUND with details.field, and details.savedChoice when the list is the owner’s saved one (pass that list to use another).',
   input: sgFormCsTaxAdjustmentsInput,
   run: (ctx, args: SgFormCsTaxAdjustmentsArgs) =>
     sgFormCsTaxAdjustmentsOf(ctx, args),
