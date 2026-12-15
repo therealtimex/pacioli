@@ -26,6 +26,7 @@
  * balance; "it balances" and the dates as notes; the statement in
  * StateBlock, a table at every width (two figure columns at most).
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -54,7 +55,6 @@ import {
   reportState,
   reportsBack,
   statementTableClass,
-  wordsWithValues,
 } from '../lib/reportPage';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -244,15 +244,18 @@ watch(
         })
       }}</Notice>
       <Notice level="note" data-test="bs-dates"
-        >{{
-          t('bs.asAt', {
-            date: bsData.date,
-            start: bsData.periodStart,
-          })
-        }}<template v-if="bsData.comparative">
-          · {{ t('bs.compareAsAt', { date: bsData.comparative.date }) }}
-        </template></Notice
-      >
+        ><WholeText
+          :text="
+            t('bs.asAt', {
+              date: bsData.date,
+              start: bsData.periodStart,
+            })
+          " /><template v-if="bsData.comparative">
+          ·
+          <WholeText
+            :text="t('bs.compareAsAt', { date: bsData.comparative.date })"
+          /> </template
+      ></Notice>
     </template>
     <StateBlock
       :state="block"
@@ -295,17 +298,8 @@ watch(
                    date, never inside it. -->
               <th class="num" role="columnheader">
                 <span class="th-wrap"
-                  ><template
-                    v-for="(w, k) in wordsWithValues('bs.balance', {
-                      date: bsData.date,
-                    })"
-                    :key="k"
-                    ><span v-if="w.value" class="whitespace-nowrap">{{
-                      w.text
-                    }}</span
-                    ><template v-else>{{ w.text }}</template></template
-                  ></span
-                >
+                  ><WholeText :text="t('bs.balance', { date: bsData.date })"
+                /></span>
               </th>
               <th
                 v-if="hasCompare"
@@ -313,17 +307,11 @@ watch(
                 role="columnheader"
               >
                 <span class="th-wrap"
-                  ><template
-                    v-for="(w, k) in wordsWithValues('bs.balance', {
-                      date: bsData.comparative?.date ?? '',
-                    })"
-                    :key="k"
-                    ><span v-if="w.value" class="whitespace-nowrap">{{
-                      w.text
-                    }}</span
-                    ><template v-else>{{ w.text }}</template></template
-                  ></span
-                >
+                  ><WholeText
+                    :text="
+                      t('bs.balance', { date: bsData.comparative?.date ?? '' })
+                    "
+                /></span>
               </th>
             </tr>
           </thead>

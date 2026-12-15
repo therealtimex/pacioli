@@ -44,6 +44,9 @@ export function reportState(
  * Product/UX ga3 ask 2 (S3-1, S3-3): words with values in them, as parts,
  * so a page can keep each value (a date) whole on one line while the words
  * around it wrap. The words are the locale's own, in its order.
+ *
+ * Task ga8: the report pages moved to WholeText (lib/format wholeParts);
+ * this stays for Connect your agent (task w1215b), whose name is plain.
  */
 export function wordsWithValues(
   key: string,

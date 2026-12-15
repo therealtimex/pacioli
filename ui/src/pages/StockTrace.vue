@@ -15,6 +15,7 @@
  * ga7 Q5), cards up to 639 px (the base sweep had them off the side at
  * 480).
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
@@ -31,7 +32,7 @@ import {
 import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
-import { amt, day, isIsoDate, num, today, wholeDay } from '../lib/format';
+import { amt, day, isIsoDate, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -326,22 +327,26 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
               </div>
             </dl>
             <h3 class="font-semibold">
-              {{
-                t('stock.trace.where', {
-                  date: wholeDay(found.data.value.batch.asOf),
-                })
-              }}
+              <WholeText
+                :text="
+                  t('stock.trace.where', {
+                    date: day(found.data.value.batch.asOf),
+                  })
+                "
+              />
             </h3>
             <p
               v-if="!found.data.value.batch.locations.length"
               class="text-text-muted"
               data-test="trace-none-here"
             >
-              {{
-                t('stock.trace.noneHere', {
-                  date: wholeDay(found.data.value.batch.asOf),
-                })
-              }}
+              <WholeText
+                :text="
+                  t('stock.trace.noneHere', {
+                    date: day(found.data.value.batch.asOf),
+                  })
+                "
+              />
             </p>
             <div v-else class="overflow-x-auto">
               <table
@@ -437,11 +442,13 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
               </div>
               <div class="flex gap-2">
                 <dt class="text-text-muted shrink-0">
-                  {{
-                    t('stock.trace.where', {
-                      date: wholeDay(found.data.value.serial.asOf),
-                    })
-                  }}:
+                  <WholeText
+                    :text="
+                      t('stock.trace.where', {
+                        date: day(found.data.value.serial.asOf),
+                      })
+                    "
+                  />:
                 </dt>
                 <dd class="break-words" data-test="trace-serial-where">
                   {{

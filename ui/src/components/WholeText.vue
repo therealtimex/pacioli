@@ -9,7 +9,8 @@ import { computed } from 'vue';
 import { wholeParts } from '../lib/format';
 
 const props = defineProps<{ text: string }>();
-const parts = computed(() => wholeParts(props.text));
+// Task ga8: a missing text (a log's reason from an old row) is no text.
+const parts = computed(() => wholeParts(props.text ?? ''));
 </script>
 
 <template>
