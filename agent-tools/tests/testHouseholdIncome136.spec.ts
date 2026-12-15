@@ -818,6 +818,27 @@ test('the status rules: over 3 bn ends PIT on revenue; the income method stays 2
   t.end();
 });
 
+test('the status rules at exactly 3 bn: PIT on revenue may go on (over 3 bn ends it, not 3 bn)', async (t) => {
+  const D = await company('Hộ Ba Tỷ 136', '2025-01-01', '2025-12-31');
+  t.equal((await status(D, 'revenuePercent', '2025-01-01')).status, 200);
+  await journal(D, '2025-06-01', 'Doanh thu 2025', [
+    ['1111', 3000],
+    ['5111', -3000],
+  ]);
+  const card = await householdTax(D, '2026-01-01', '2026-03-31');
+  t.deepEqual(
+    [card.flags.mustSwitch, card.mustSwitch],
+    [false, null],
+    '3 bn: no mustSwitch'
+  );
+  t.equal(
+    (await status(D, 'revenuePercent', '2026-01-01')).status,
+    200,
+    '3 bn: PIT on revenue from 2026 allowed'
+  );
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* Hộ Lỗ 136: a mixed year with a loss, stock in Section B             */
 /* ------------------------------------------------------------------ */
