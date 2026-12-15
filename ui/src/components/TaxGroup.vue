@@ -17,6 +17,8 @@
  * - Tax depreciation (task set4, issue 143; Product/UX PRODUCTUX-1 Q6): a
  *   US C or S corporation's, open, to its own form's page at the latest
  *   saved year (one editor, on the page).
+ * - Form C-S account lists (task cs1, issue 120): a Singapore company's
+ *   three lists, changed here (SgCitListsRow; no Form C-S page yet).
  *
  * Anyone but the owner reads: no Change. The group isn't there when it has
  * no row.
@@ -27,6 +29,7 @@ import type {
   ApprovalSettings,
   MicroTaxGroupOption,
   MicroTaxGroupSettings,
+  HouseholdTaxStatusCorrectable,
 } from '../lib/api';
 import { ownerAct } from '../lib/companies';
 import { groupWordsIn } from '../lib/accountingBooks';
@@ -34,6 +37,7 @@ import { focusAfter } from '../lib/focusHeading';
 import {
   HOUSEHOLD_TAX_STATUSES,
   type HouseholdTaxStatusValue,
+  householdRefusalWords,
   notHouseholdWords,
 } from '../lib/household';
 import { typeWords } from '../lib/organizationType';
@@ -43,9 +47,11 @@ import { amt, calendarYearStart } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import DateField from './ui/DateField.vue';
 import FieldError from './ui/FieldError.vue';
+import HelpText from './ui/HelpText.vue';
 import Label from './ui/Label.vue';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import SettingsRow from './ui/SettingsRow.vue';
+import SgCitListsRow from './SgCitListsRow.vue';
 
 
 const props = defineProps<{
@@ -53,20 +59,37 @@ const props = defineProps<{
   /** Today's fiscal year's start, from the server (verifier-2 r146 S2-1). */
   thisYearStart: string | null;
   /** A household's tax status (absent for another company). */
-  household: { status: string | null; effectiveFrom: string | null } | null;
+  household: {
+    status: string | null;
+    effectiveFrom: string | null;
+    /** task hh6: the latest row, when the owner may still correct it today. */
+    correctable?: HouseholdTaxStatusCorrectable | null;
+  } | null;
   /** The CIT return's saved choices; null: no row (not VN, or a household). */
   cit: ApprovalSettings['citReturnChoices'] | null;
   /** issue 143: a US C or S corporation's saved tax depreciation; null: no row. */
   taxDep?: ApprovalSettings['taxDepreciation'] | null;
   /** issue 143: an S corporation's is Form 1120-S's (line 14). */
   sCorp?: boolean;
+  /** issue 120 (task cs1): Singapore's Form C-S lists; null: no row. */
+  sgCit?: {
+    lists: NonNullable<ApprovalSettings['sgCitChoices']>;
+    savedOn: ApprovalSettings['sgCitChoicesSavedOn'] | null;
+  } | null;
   owner: boolean;
   /** After a save, the page reads the settings again. */
   reload: () => Promise<boolean>;
 }>();
 
 const any = computed(
-  () => !!(props.microGroup || props.household || props.cit || props.taxDep)
+  () =>
+    !!(
+      props.microGroup ||
+      props.household ||
+      props.cit ||
+      props.taxDep ||
+      props.sgCit
+    )
 );
 
 /* ------------------------------------------------------------ tax group */
@@ -235,12 +258,27 @@ const statusValue = computed(() => {
 const statusDirty = computed(
   () => status.value !== (props.household?.status ?? '')
 );
+/**
+ * task hh6 (hh4 follow-up 11): the latest row, entered today, may be
+ * corrected (its own approver action): offered when the day chosen is that
+ * row's and the status differs.
+ */
+const correction = ref(false);
+const correctable = computed(() => {
+  const c = props.household?.correctable;
+  return c && statusFrom.value === c.effectiveFrom && status.value
+    ? status.value !== c.status
+      ? c
+      : null
+    : null;
+});
 function openStatus() {
   status.value = (props.household?.status as HouseholdTaxStatusValue) ?? '';
   statusFrom.value = yearStart();
   statusTried.value = false;
   statusError.value = '';
   statusSaved.value = '';
+  correction.value = false;
 }
 async function saveStatus(reason: string) {
   statusTried.value = true;
@@ -255,6 +293,7 @@ async function saveStatus(reason: string) {
       householdTaxStatus: {
         status: status.value,
         effectiveFrom: statusFrom.value,
+        ...(correctable.value && correction.value ? { correction: true } : {}),
       },
       ...ownerAct(session.name, reason),
     });
@@ -271,7 +310,21 @@ async function saveStatus(reason: string) {
         t,
         (x) => typeWords(x, t),
         (asOf) => householdFromAfter(typesFor(session.company?.id), asOf)
-      ) ?? handleError(err);
+      ) ??
+      // task hh6 (issue 136 follow-up 5): the 2-year lock and the 3 billion
+      // rule, in the server's own words in the page's language.
+      householdRefusalWords(err, session.lang) ??
+      handleError(err);
+    // The lock refused a row that may still be corrected: say how.
+    if (
+      correctable.value &&
+      !correction.value &&
+      (err as { details?: { reason?: unknown } })?.details?.reason ===
+        'INCOME_METHOD_LOCKED'
+    )
+      statusError.value += ` ${t('household.taxStatusCorrectionHint', {
+        day: correctable.value.effectiveFrom,
+      })}`;
   } finally {
     statusSaving.value = false;
   }
@@ -452,6 +505,29 @@ defineExpose({
           data-test="household-tax-status-from"
         />
       </div>
+      <!-- task hh6: correcting today's entry, made by mistake. -->
+      <!-- Product/UX answer 2 S3-1: box and sentence on one line, the
+           label beside its box at every width; the help under the label. -->
+      <div v-if="correctable" data-test="household-tax-status-correction">
+        <div class="flex items-start gap-2">
+          <input
+            id="household-tax-status-correction"
+            v-model="correction"
+            type="checkbox"
+            class="mt-0.5 h-4 w-4 shrink-0"
+            aria-describedby="household-tax-status-correction-help"
+            data-test="household-tax-status-correction-box"
+          />
+          <Label for="household-tax-status-correction" class="min-w-0">{{
+            t('household.taxStatusCorrection', {
+              day: correctable.effectiveFrom,
+            })
+          }}</Label>
+        </div>
+        <HelpText id="household-tax-status-correction-help" class="ps-6">{{
+          t('household.taxStatusCorrectionHelp')
+        }}</HelpText>
+      </div>
     </SettingsRow>
 
     <SettingsRow
@@ -481,6 +557,14 @@ defineExpose({
       :to="taxDepTo"
       :link-label="t('settings.taxDep.open', { form: taxDepForm })"
       data-row="tax-depreciation"
+    />
+
+    <SgCitListsRow
+      v-if="sgCit"
+      :lists="sgCit.lists"
+      :saved-on="sgCit.savedOn"
+      :owner="owner"
+      :reload="reload"
     />
   </SettingsGroup>
 </template>

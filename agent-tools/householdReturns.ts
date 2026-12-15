@@ -1148,7 +1148,9 @@ export async function householdPaymentAccounts(
     sources: {
       form: HOUSEHOLD_RETURN_SOURCES.bkstk,
       decree: HOUSEHOLD_RETURN_SOURCES.decree,
-      kind: HOUSEHOLD_RETURN_SOURCES.kind,
+      // task hh6: both read on the Gazette's signed texts.
+      kind: 'primary' as const,
+      readOn: HOUSEHOLD_RETURN_SOURCES.readOn,
     },
     note: 'The details are what the agent recorded; notifiedOn is the owner’s own statement. Nothing is signed or sent.',
   };

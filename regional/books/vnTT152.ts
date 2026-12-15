@@ -8,7 +8,7 @@
  *   business location and declaration period, per transaction "hoặc theo
  *   định kỳ" (here, a line per day of till takings: Q-112-3);
  * - S2a-HKD's revenue part (Art. 5: VAT and PIT as a % of revenue): A Số
- *   hiệu, B Ngày tháng, C Diễn giải, 1 Số tiền, in groups of business lines
+ *   hiệu, B Ngày, tháng, C Diễn giải, 1 Số tiền, in groups of business lines
  *   ("1. Ngành nghề …"), each with its "Tổng cộng (1)", "Thuế GTGT" and
  *   "Thuế TNCN", then the totals payable. #134 (task hh2): the tax rows
  *   carry the preview's figures (agent-tools/householdTax.ts), the groups
@@ -26,12 +26,16 @@
  *   environmental protection, land use), on top of the status's books:
  *   S3a-HKD.
  *
- * Source: the circular's text with its forms, as reproduced on a private
- * legal host (expertis.vn; a second reproduction agrees), not the Official
- * Gazette's scan, so each book says "secondary". No firm or vendor is
- * named as a source (v0.4.8 milestone R1).
+ * Source (#140, task hh6): the circular's signed text in the Official
+ * Gazette (Công báo No. 51, 23/01/2026, pp. 77–90), each book's layout
+ * compared with it: titles, columns, rows and line names agree (S2a-HKD's
+ * column B is "Ngày, tháng", with the comma, as the form has it). S2c's
+ * cost kinds a)–e) are vnMicro's words, shortened from the form's (b and d
+ * end early); S3a-HKD is Pacioli's own reading of its columns, said in its
+ * note. No firm or vendor is named as a source (v0.4.8 milestone R1).
  */
 import type { Label } from '../forms/types';
+import { HOUSEHOLD_GAZETTE } from '../vnHousehold';
 import { MICRO_COST_KIND_WORDS } from '../vnMicro';
 import type { AccountingBookDefinition, BookColumnSpec } from './types';
 
@@ -39,12 +43,13 @@ const L = (local: string, en: string): Label => ({ local, en });
 
 const BASIS = 'Thông tư 152/2025/TT-BTC, Phụ lục (mẫu sổ)';
 const SOURCE: AccountingBookDefinition['source'] = {
-  text: 'Thông tư 152/2025/TT-BTC with its forms, as reproduced on a private legal host (expertis.vn), a second reproduction agreeing',
-  url: 'https://expertis.vn/van-ban/thong-tu-152-2025-tt-btc-huong-dan-ke-toan-cho-cac-ho-kinh-doanh/',
-  kind: 'secondary',
+  text: 'Thông tư 152/2025/TT-BTC with its forms, the signed text in the Official Gazette (Công báo No. 51, 23/01/2026)',
+  url: HOUSEHOLD_GAZETTE.tt152,
+  kind: 'primary',
 };
-const SECONDARY =
-  'Layout read from Circular 152/2025 as reproduced on a private legal host (a second reproduction agrees), not from the Official Gazette: secondary.';
+/** #140 (task hh6): each book's note opens with where its layout was read. */
+const READ_ON =
+  'Layout read from Circular 152/2025’s signed text in the Official Gazette (Công báo No. 51, 23/01/2026).';
 const ONE_LOCATION =
   'One business location (the company) until a location is kept on till sessions and invoices.';
 const Q_112_3 =
@@ -87,7 +92,7 @@ export const VN_S1A_HKD: AccountingBookDefinition = {
   basis: BASIS,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} For a household not subject to VAT or PIT (Art. 4). Revenue is the revenue accounts' (511) credits − debits, a return reducing it: a line per day of till sales and one per other document (an invoice outside the till, a journal entry). ${Q_112_3} ${ONE_LOCATION}`,
+  statusNote: `${READ_ON} For a household not subject to VAT or PIT (Art. 4). Revenue is the revenue accounts' (511) credits − debits, a return reducing it: a line per day of till sales and one per other document (an invoice outside the till, a journal entry). ${Q_112_3} ${ONE_LOCATION}`,
   reads: { kind: 'revenue', accounts: ['511'], lines: 'tillDay' },
   columns: [
     {
@@ -119,7 +124,7 @@ export const VN_S2A_HKD: AccountingBookDefinition = {
   basis: BASIS,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} For a household paying VAT and PIT as a % of revenue (Art. 5): the revenue by sector group, each with its VAT and PIT. ${HOUSEHOLD_TAX_NOTE} An invoice's revenue is shared by its lines' amounts; revenue with no item (a journal entry) or an item with no line is "(chưa phân ngành nghề)". ${Q_112_3} ${ONE_LOCATION}`,
+  statusNote: `${READ_ON} For a household paying VAT and PIT as a % of revenue (Art. 5): the revenue by sector group, each with its VAT and PIT. ${HOUSEHOLD_TAX_NOTE} An invoice's revenue is shared by its lines' amounts; revenue with no item (a journal entry) or an item with no line is "(chưa phân ngành nghề)". ${Q_112_3} ${ONE_LOCATION}`,
   reads: {
     kind: 'revenue',
     accounts: ['511'],
@@ -136,7 +141,7 @@ export const VN_S2A_HKD: AccountingBookDefinition = {
     {
       key: 'voucherDate',
       code: 'B',
-      label: L('Ngày tháng', 'Date'),
+      label: L('Ngày, tháng', 'Date'),
       group: L('Chứng từ', 'Voucher'),
     },
     {
@@ -204,7 +209,7 @@ export const VN_S2B_HKD: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 6 (Mẫu số S2b-HKD)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} ${TAXABLE_INCOME} S2a-HKD's revenue by sector group, each group with its "Tổng cộng (n)" and its VAT only (the PIT is S2c-HKD's, on the income), then "Tổng số thuế GTGT phải nộp". ${HOUSEHOLD_TAX_NOTE} Revenue with no item, or an item with no line, is "(chưa phân ngành nghề)". ${Q_112_3} ${ONE_LOCATION}`,
+  statusNote: `${READ_ON} ${TAXABLE_INCOME} S2a-HKD's revenue by sector group, each group with its "Tổng cộng (n)" and its VAT only (the PIT is S2c-HKD's, on the income), then "Tổng số thuế GTGT phải nộp". ${HOUSEHOLD_TAX_NOTE} Revenue with no item, or an item with no line, is "(chưa phân ngành nghề)". ${Q_112_3} ${ONE_LOCATION}`,
   reads: {
     kind: 'revenue',
     accounts: ['511'],
@@ -236,7 +241,7 @@ export const VN_S2C_HKD: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 6 (Mẫu số S2c-HKD)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} ${TAXABLE_INCOME} "1. Doanh thu bán hàng hóa, dịch vụ" is the sales revenue accounts' (511) credits − debits, a line per document, as the form's line 1 says; financial income (515) and other income (711) are not in it (Q-112-6). "2. Chi phí hợp lý" is the cost accounts' debits − credits (632, 635, 642, 811), a line per document, in the form's six kinds a–đ, e, each posting's kind read from its other side as in S2b-DNSN (Pacioli's map, Q-116-6). Whether a cost is "hợp lý" (deductible) is the tax law's, which this book does not judge: a fine in 811 is in e (Q-112-6). "3. Chênh lệch" = (1) − (2). "4. Tổng số thuế TNCN phải nộp" = (3) × the rate, a preview (#136): the rate is 15%, 17% or 20% by the year's revenue to the book's last day (Law 109/2025 Art. 7(2)), with no 1 billion allowance, and the figure is 0 on a loss or while the year's revenue is 1 billion or less (Decree 68/2026 Art. 4(1), 4(5)(b)). That is Pacioli's reading, not yet checked by an accountant (VN-Q2). Decree 398/2026's 30% off (tax years 2026–2027, the year's revenue up to 10 billion) is on a row of its own under it. A year outside Pacioli's household tax table says the rate isn't confirmed instead of a figure. Closing entries, and an opening entry that starts the books on the period's first day, are not revenue or costs. ${ONE_LOCATION}`,
+  statusNote: `${READ_ON} ${TAXABLE_INCOME} "1. Doanh thu bán hàng hóa, dịch vụ" is the sales revenue accounts' (511) credits − debits, a line per document, as the form's line 1 says; financial income (515) and other income (711) are not in it (Q-112-6). "2. Chi phí hợp lý" is the cost accounts' debits − credits (632, 635, 642, 811), a line per document, in the form's six kinds a–đ, e, each posting's kind read from its other side as in S2b-DNSN (Pacioli's map, Q-116-6). Whether a cost is "hợp lý" (deductible) is the tax law's, which this book does not judge: a fine in 811 is in e (Q-112-6). "3. Chênh lệch" = (1) − (2). "4. Tổng số thuế TNCN phải nộp" = (3) × the rate, a preview (#136): the rate is 15%, 17% or 20% by the year's revenue to the book's last day (Law 109/2025 Art. 7(2)), with no 1 billion allowance, and the figure is 0 on a loss or while the year's revenue is 1 billion or less (Decree 68/2026 Art. 4(1), 4(5)(b)). That is Pacioli's reading, not yet checked by an accountant (VN-Q2). Decree 398/2026's 30% off (tax years 2026–2027, the year's revenue up to 10 billion) is on a row of its own under it. A year outside Pacioli's household tax table says the rate isn't confirmed instead of a figure. Closing entries, and an opening entry that starts the books on the period's first day, are not revenue or costs. ${ONE_LOCATION}`,
   reads: {
     kind: 'costs',
     revenue: ['511'],
@@ -300,7 +305,7 @@ export const VN_S2D_HKD: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 6 (Mẫu số S2d-HKD)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} ${TAXABLE_INCOME} S2c-DNSN's reading: one section per item (the form's "Tên vật liệu, dụng cụ, sản phẩm, hàng hóa") and store, from the stock ledger (items Pacioli tracks). Each period opens at the stock ledger's quantity and value. What comes in is at its value, its price (1) = value / quantity. What goes out is at the period's weighted average, the form's formula, per item and store: (opening value + value in) / (opening quantity + quantity in), each row's value (5) = (1) × (4), rounded to the đồng, the period's last issue taking the rest when it empties the stock. The difference from the ledger's own cost of what went out (Pacioli's FIFO or moving average) is on a row of its own, so the tie against the stock accounts holds (Q-112-4: may the household use the ledger's figure?). The form averages per item; with more than one store, the average here is per item and store.`,
+  statusNote: `${READ_ON} ${TAXABLE_INCOME} S2c-DNSN's reading: one section per item (the form's "Tên vật liệu, dụng cụ, sản phẩm, hàng hóa") and store, from the stock ledger (items Pacioli tracks). Each period opens at the stock ledger's quantity and value. What comes in is at its value, its price (1) = value / quantity. What goes out is at the period's weighted average, the form's formula, per item and store: (opening value + value in) / (opening quantity + quantity in), each row's value (5) = (1) × (4), rounded to the đồng, the period's last issue taking the rest when it empties the stock. The difference from the ledger's own cost of what went out (Pacioli's FIFO or moving average) is on a row of its own, so the tie against the stock accounts holds (Q-112-4: may the household use the ledger's figure?). The form averages per item; with more than one store, the average here is per item and store.`,
   reads: { kind: 'stock' },
   columns: [
     ...voucherColumns,
@@ -343,7 +348,7 @@ export const VN_S2E_HKD: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 6 (Mẫu số S2e-HKD)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} ${TAXABLE_INCOME} S2d-DNSN's reading: two parts, cash (111, each fund) and non-term deposits (112, each account under 1121 or 1122, the form's "Ngân hàng…": the heading is the account's name, which should name the bank or payment provider). Column 1 is money received or deposited, column 2 paid or withdrawn. The form has no balance column, so each section's opening and closing are written in column 1 on their own rows, and the period's money in and out are each a row. Monetary gold (1113, 1123) and term deposits (128) are not in this book.`,
+  statusNote: `${READ_ON} ${TAXABLE_INCOME} S2d-DNSN's reading: two parts, cash (111, each fund) and non-term deposits (112, each account under 1121 or 1122, the form's "Ngân hàng…": the heading is the account's name, which should name the bank or payment provider). Column 1 is money received or deposited, column 2 paid or withdrawn. The form has no balance column, so each section's opening and closing are written in column 1 on their own rows, and the period's money in and out are each a row. Monetary gold (1113, 1123) and term deposits (128) are not in this book.`,
   reads: {
     kind: 'accounts',
     accounts: ['111', '112'],
@@ -409,7 +414,7 @@ export const VN_S3A_HKD: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 7 (Mẫu số S3a-HKD)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} For a household with the other taxes Art. 7 names, on top of its status's books: excise (3332), export and import (3333), resource (3336), land use (3337) and environmental protection (33381). One section per tax account, with its opening, each row (the tax owed, a credit; paid or reduced, a debit), the total and the closing (credit − debit). The form's columns 1–10 (the taxable quantity, the absolute rate, the price per unit, the rate, and the tax by kind and by method) need a taxable quantity and base Pacioli does not keep; this book is Pacioli's reading, as S4c-DNSN: one section per tax instead of a column, its own columns 1–3.`,
+  statusNote: `${READ_ON} For a household with the other taxes Art. 7 names, on top of its status's books: excise (3332), export and import (3333), resource (3336), land use (3337) and environmental protection (33381). One section per tax account, with its opening, each row (the tax owed, a credit; paid or reduced, a debit), the total and the closing (credit − debit). The form's columns 1–10 (the taxable quantity, the absolute rate, the price per unit, the rate, and the tax by kind and by method) need a taxable quantity and base Pacioli does not keep; this book is Pacioli's reading, as S4c-DNSN: one section per tax instead of a column, its own columns 1–3.`,
   reads: {
     kind: 'accounts',
     accounts: HKD_OTHER_TAX_ACCOUNTS,

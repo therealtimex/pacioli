@@ -259,8 +259,12 @@ test('the 2026 rate table: seven groups, each citing VAT48 12(2), TT69 Appendix 
       HOUSEHOLD_TAX_SOURCES.vatGroups,
       HOUSEHOLD_TAX_SOURCES.pit,
       HOUSEHOLD_TAX_SOURCES.decree,
-    ].every((x) => /^https:\/\/expertis\.vn\/van-ban\//.test(x.url)),
-    'each text with the address it was read at'
+    ].every((x) =>
+      x.kind === 'primary'
+        ? /^https:\/\/congbaocdn\.chinhphu\.vn\//.test(x.url)
+        : /^https:\/\/expertis\.vn\/van-ban\//.test(x.url)
+    ),
+    'each text with the address it was read at (task hh6: signed on the Gazette)'
   );
   t.deepEqual(
     GROUPS_BY_PIT.slice(0, 3),
