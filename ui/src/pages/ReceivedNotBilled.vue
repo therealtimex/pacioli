@@ -26,7 +26,7 @@ import {
 import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t, tn } from '../lib/session';
-import { amt, day, isIsoDate, num, today } from '../lib/format';
+import { amt, day, isIsoDate, num, today, wholeDay } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -138,20 +138,26 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
       @retry="rnb.load"
     >
       <div v-if="rnb.data.value && sums" class="space-y-4">
-        <Alert v-if="rnb.data.value.ties" tone="ok" data-test="rnb-ties">
+        <!-- Product/UX ga7 ask 2 S4-2: while the stop shows, the tie's own
+          verdict is left out; it would contradict the figures. -->
+        <Alert
+          v-if="!disagree && rnb.data.value.ties"
+          tone="ok"
+          data-test="rnb-ties"
+        >
           {{
             t('rnb.ties', {
-              date: day(rnb.data.value.asOf),
+              date: wholeDay(rnb.data.value.asOf),
               account: rnb.data.value.account,
             })
           }}
         </Alert>
         <Notice
-          v-else
+          v-else-if="!disagree"
           level="attention"
           :title="
             t('rnb.noTie', {
-              date: day(rnb.data.value.asOf),
+              date: wholeDay(rnb.data.value.asOf),
               account: rnb.data.value.account,
               difference: amt(sums.difference),
             })
@@ -207,7 +213,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
             class="text-text-muted"
             data-test="rnb-receipts-none"
           >
-            {{ t('rnb.receiptsNone', { date: day(rnb.data.value.asOf) }) }}
+            {{ t('rnb.receiptsNone', { date: wholeDay(rnb.data.value.asOf) }) }}
           </p>
           <div v-else id="rnb-receipts-box" class="space-y-3" tabindex="-1">
             <Card as="div" class="overflow-x-auto">

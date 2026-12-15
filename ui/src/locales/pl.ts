@@ -4664,6 +4664,10 @@ export default language({
     'close.done.unchanged':
       'Nic się nie zmieniło: księgi były już tak zamknięte.',
     'close.refused': 'Nie zmieniono: {message}',
+    'close.historyCount.one': '{count} zmiana',
+    'close.historyCount.few': '{count} zmiany',
+    'close.historyCount.many': '{count} zmian',
+    'close.historyCount.other': '{count} zmiany',
     'close.history.title': 'Historia zamknięć i ponownych otwarć',
     'close.history.empty': 'Księgi nigdy nie były zamykane.',
     'close.history.change': 'Zmiana',
