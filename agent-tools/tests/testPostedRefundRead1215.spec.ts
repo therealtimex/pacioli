@@ -217,12 +217,14 @@ const c = company(fyo);
 async function refundRead(
   line: { amount?: number; percent?: number },
   afterTax: boolean,
-  soldOn: boolean
+  soldOn: boolean,
+  soldQty = 1,
+  refundQty = 1
 ) {
   await c.discounting(soldOn);
   const first = await c.open();
   const sold = await c.sell(first, afterTax, [
-    { item: 'Till Muffin', quantity: 1, ...line },
+    { item: 'Till Muffin', quantity: soldQty, ...line },
   ]);
   const day1 = await c.close(first, 100 + sold.grand);
   const second = await c.open(100 + sold.grand);
@@ -230,10 +232,19 @@ async function refundRead(
     idempotencyKey: key('return'),
     draftedBy: 'Dee',
     returnAgainst: sold.name,
-    lines: [{ item: 'Till Muffin', quantity: 1 }],
+    lines: [{ item: 'Till Muffin', quantity: refundQty }],
   })) as Any;
   const refundName = ret.sale.invoice as string;
-  const day2 = await c.close(second, 100);
+  const refundGrand = (
+    (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['grandTotal'],
+      filters: { name: refundName },
+    })) as Any[]
+  )[0].grandTotal;
+  const day2 = await c.close(
+    second,
+    100 + sold.grand + fyo.pesa(refundGrand as string).float
+  );
   await c.discounting(!soldOn);
   fyo.doc.removeFromCache('SalesInvoice', refundName);
   const refund = (await fyo.doc.getDoc('SalesInvoice', refundName)) as Invoice;
@@ -272,6 +283,17 @@ for (const [label, line, off] of [
     t.equal(r.lineOff, off, `its line discount: ${off}, as posted (was 0)`);
   });
 }
+
+test('1b (lead, for the sg receipt): a partial after-tax refund reads as posted too', async (t) => {
+  // 2 × 100.00 + 10% tax, 10% off after tax: 198.00; 1 of 2 refunded.
+  const r = await refundRead({ percent: 10 }, true, true, 2, 1);
+  t.equal(r.sold, 198, 'sold for 198.00');
+  t.ok(r.posted, 'the sale and the partial refund posted');
+  t.equal(r.grand, -99, 'refund -99.00');
+  t.equal(r.told, true, 'postedWithDiscounting(): true (was undefined)');
+  t.equal(r.on, true, 'it reads as posted: discounting on');
+  t.equal(r.lineOff, 11, 'its line discount: 11.00');
+});
 
 test('1b, the other way: refunded with discounting off, then switched on', async (t) => {
   // The line carries 10% that the setting (off) didn't take.
