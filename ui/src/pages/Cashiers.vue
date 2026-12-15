@@ -209,11 +209,14 @@ async function sendRevoke() {
   <main class="p-3 sm:p-6 space-y-4" data-test="cashiers">
     <PageHeader :title="t('cashiers.title')" :intro="t('cashiers.intro')">
       <template #actions>
-        <!-- Product/UX ga5 Q3: the page's one task; the form's own submit
-             stays the form's primary (S4-3). -->
-        <Button data-test="cashiers-to-form" @click="toForm">{{
-          t('cashiers.new.title')
-        }}</Button>
+        <!-- Product/UX ga5 Q3: the page's one task, outline: the form's own
+             submit stays the one filled button (S4-3). -->
+        <Button
+          variant="outline"
+          data-test="cashiers-to-form"
+          @click="toForm"
+          >{{ t('cashiers.new.title') }}</Button
+        >
         <Button
           variant="ghost"
           :aria-busy="list.loading.value ? 'true' : undefined"

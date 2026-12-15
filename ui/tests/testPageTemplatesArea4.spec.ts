@@ -561,7 +561,7 @@ test('task ga5 (Product/UX ga5 Q3): "Add a cashier" in the header goes to the fo
       [
         m.byTest('cashiers-row').length,
         m.text('pager-count'),
-        m.one('cashiers-to-form')?.props.variant ?? 'outline',
+        m.one('cashiers-to-form')?.props['data-variant'],
       ],
       [
         25,
