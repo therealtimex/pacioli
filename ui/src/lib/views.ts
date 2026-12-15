@@ -9,6 +9,7 @@
  */
 import { toUnits, unitsToString } from './money';
 import type { CoopRegister } from './cooperative';
+import type { WithdrawnCurrency } from './setup';
 
 export interface CompanyView {
   companyName: string;
@@ -17,6 +18,8 @@ export interface CompanyView {
   currencyDecimals?: number;
   /** #77 (the gallery's shape test): the rest of what the server sends. */
   currencyFractionUnits?: number | null;
+  /** Issue 168 (task cur2): the currency is no longer in use, else null. */
+  currencyWithdrawn?: WithdrawnCurrency | null;
   fiscalYearStart?: string;
   fiscalYearEnd?: string;
   /** Nothing dated on or before it posts (#35); null when open. */
