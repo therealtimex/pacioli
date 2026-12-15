@@ -9101,5 +9101,67 @@ export default language({
     "vatReturn.notTheirs.landlord": "Osoba wynajmująca nie składa 01/GTGT: VAT od czynszu deklaruje się na 01/BĐS, na stronie Wynajem. Ta strona odczytuje 01/GTGT, deklarację metody odliczeń.",
     "books.intro.landlord": "Osoba wynajmująca prowadzi rejestr umów, nie księgi przedsiębiorstwa: księgi okólnika 133 nie są wymienione. Czynsz i podatek są na stronie Wynajem. Podgląd: Pacioli niczego nie składa.",
     "books.notOwn.landlord": "{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Osoba wynajmująca nim nie jest: jej umowy są na stronie Wynajem.",
+    // issue 128 (task fc1): the owner's foreign contractor choices.
+    'fct.contractors.title': 'Zagraniczni wykonawcy',
+    'fct.contractors.on': 'Wpisz VAT zagranicznych wykonawców do [23] i [24]',
+    'fct.contractors.help':
+      'Gdy włączone, VAT pobrany za poniższych wykonawców trafia do [23] i [24] w miesiącu poboru. Wybór obowiązuje też w kolejnych latach, dopóki go nie zmienisz.',
+    'fct.contractors.lineOff':
+      'wyłączone: VAT zagranicznych wykonawców nie trafia do [23] i [24]',
+    'fct.contractors.lineOn': 'włączone, dla: {names}',
+    'fct.contractors.lineOnMore': 'włączone, dla: {names} i jeszcze {count}',
+    'fct.contractors.markedTitle':
+      'Oznaczeni jako zagraniczni wykonawcy (zawsze uwzględniani, gdy włączone)',
+    'fct.contractors.othersTitle':
+      'Inni dostawcy z pobranym VAT (zaznacz, aby uwzględnić)',
+    'fct.contractors.terms':
+      'VAT {vat}%, CIT {cit}%, {price}, ulga z umowy {treaty}%',
+    'fct.contractors.priceIncludes': 'cena zawiera podatki',
+    'fct.contractors.priceExcludes': 'cena bez podatków (ponosisz je ty)',
+    'fct.contractors.undecided':
+      'Jeszcze nieustalone: {fields}. Poproś agenta o ustawienie ich dla wykonawcy; do tego czasu jego VAT jest pominięty.',
+    'fct.contractors.withheldHere': 'VAT pobrany w tym okresie',
+    'fct.term.vatRate': 'stawka VAT',
+    'fct.term.citRate': 'stawka CIT',
+    'fct.term.price': 'czy cena zawiera podatki',
+    'fct.change': 'Zmień',
+    'fct.show': 'Pokaż',
+    'fct.payments.title': 'Wpłaty CIT za zagranicznych wykonawców',
+    'fct.payments.help':
+      'Zaznacz wpłaty z konta {account}, którymi płacisz CIT pobrany od zagranicznego wykonawcy. Nie wliczają się do twoich kwartałów, progu 80% ani do pozycji G2 zeznania rocznego.',
+    'fct.payments.withParty': 'ze zobowiązaniem wobec {party}',
+    'fct.payments.none':
+      'W {year} żadna wpłata z konta {account} nie może nią być.',
+    'fct.gone': 'Zapisane, ale już ich nie ma: {names}. Pominięto je.',
+    'fct.from.saved': 'Zapisano {date}.',
+    'fct.from.savedFor':
+      'Zapisano dla {year}; obowiązuje w kolejnych latach, dopóki tego nie zmienisz.',
+    'fct.from.none': 'Nic jeszcze nie zapisano.',
+    'fct.notOwner': 'Tylko właściciel może zmienić tę listę.',
+    'fct.saveAndShow': 'Zapisz i pokaż',
+    'fct.saved': 'Zapisano. Zarejestrowano jako {id}.',
+    'fct.unchanged': 'Nic się nie zmieniło: to już jest zapisana lista.',
+    'fct.saveFailed': 'Listy nie zapisano: {why}',
+    'fct.reason.contractors': 'Zapisano na stronie deklaracji VAT',
+    'fct.reason.payments': 'Zapisano na stronie CIT kwartalnie',
+    'fct.ofWhich': 'w tym zagraniczni wykonawcy: {amount}',
+    'fct.tieEntries':
+      'VAT pobrany za zagranicznych wykonawców, pominięty w [28]',
+    'fct.tieEntry': '{parties}: pobrany VAT {vat}',
+    'fct.chooseAbove': '{party}: zobacz wyżej, w części Zagraniczni wykonawcy',
+    'fct.choosePayments':
+      'Przejdź do części Wpłaty CIT za zagranicznych wykonawców',
+    'fct.choosePaymentsThere':
+      'Przejdź do części Wpłaty CIT za zagranicznych wykonawców na stronie CIT kwartalnie',
+    'fct.issue.contractorGone':
+      'Zapisany zagraniczny wykonawca już nie istnieje: {parties}. Pominięto go.',
+    'fct.issue.paymentGone':
+      'Zapisana wpłata CIT za wykonawcę nie jest już wpłatą z konta 3334 w tym roku: {names}. Pominięto ją.',
+    'vatReturn.notFilled.23choose':
+      'VAT zagranicznych wykonawców nie jest uwzględniony: nie wybrano wykonawców. Wybierz ich wyżej, w części Zagraniczni wykonawcy.',
+    'vatReturn.notFilled.23ask':
+      'VAT zagranicznych wykonawców nie jest uwzględniony: nie wybrano wykonawców. Poproś właściciela o ich wybranie.',
+    'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED':
+      'W tym roku na koncie 3334 jest CIT pobrany za zagranicznego wykonawcę, a nie wybrano wpłat, które go płacą: taka wpłata liczy się tu jako twój własny CIT, do progu 80%.',
   },
 });

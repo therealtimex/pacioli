@@ -25,7 +25,7 @@
  * and applies with Show, as before; a type these quarters aren't read for
  * is a note; the quarters in StateBlock.
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { today } from '../lib/format';
@@ -60,6 +60,9 @@ import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import CsvButton from '../components/CsvButton.vue';
 import CitQuartersSheet from '../components/CitQuartersSheet.vue';
+import FctPaymentsSection from '../components/FctPaymentsSection.vue';
+import { citFctShown } from '../lib/fctChoices';
+import { accountCode } from '../lib/vatReturn';
 
 const foreignBooks = computed(() => !!session.company?.currency && session.company.currency !== 'VND');
 const q1Limit = ref<string | null>(null);
@@ -246,6 +249,30 @@ watch(
   { immediate: true }
 );
 
+/**
+ * issue 128 (task fc1): the owner's payments of foreign contractors' CIT,
+ * after the ledger check, when the year withholds or a list is saved
+ * (Product/UX fc1 B). The CIT return's link lands on it (#fct-payments).
+ */
+const fctLedger = computed(() => cit.value?.ledger.fct);
+const fctShown = computed(() =>
+  cit.value
+    ? citFctShown(
+        fctLedger.value?.withheld.length ?? 0,
+        cit.value.choices?.fctPayments
+      )
+    : false
+);
+const reloadKeeping = () => view.load({ keep: true });
+const fctPayments = shallowRef<InstanceType<
+  typeof FctPaymentsSection
+> | null>(null);
+watch(fctShown, async (shown) => {
+  if (!shown || route.hash !== '#fct-payments') return;
+  await nextTick();
+  fctPayments.value?.focusTitle();
+});
+
 function csv() {
   return Promise.resolve(cit.value ? citQuartersCsv(cit.value) : undefined);
 }
@@ -398,7 +425,25 @@ const fields = [
       <Notice v-if="refused" level="note" data-test="cit-quarters-refused">{{
         t(refused)
       }}</Notice>
-      <CitQuartersSheet v-if="cit" :cit="cit" />
+      <CitQuartersSheet
+        v-if="cit"
+        :cit="cit"
+        :fct-section="fctShown"
+        @choose-payments="fctPayments?.focusTitle()"
+      >
+        <template v-if="fctShown" #after-ledger>
+          <FctPaymentsSection
+            ref="fctPayments"
+            :candidates="fctLedger?.candidates ?? []"
+            :source="cit.choices?.fctPayments"
+            :year="String(cit.year)"
+            :account="accountCode(cit.ledger.account)"
+            :currency="cit.ledger.currency ?? cit.currency"
+            :owner="isOwnerSignIn()"
+            :reload="reloadKeeping"
+          />
+        </template>
+      </CitQuartersSheet>
     </StateBlock>
   </main>
 </template>

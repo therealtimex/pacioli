@@ -1,0 +1,3 @@
+### Added
+
+- **Vietnam: the owner chooses the foreign contractors once, and the returns read the choice** (Refs #128). On the VAT return page, Foreign contractors turns their VAT in [23] and [24] on or off and ticks other suppliers with VAT withheld; on the CIT by quarter page, the owner ticks the payments from 3334 that pay a contractor's CIT. Each is saved with Save and show (one recorded action), the contractors for later years until changed and the payments for their year. The VAT return, CIT by quarter, the annual CIT return and your agent's answers then include the contractors' VAT and leave their CIT payments out of your own tax without restating them, and say where each list came from.
