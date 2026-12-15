@@ -26,7 +26,11 @@ import { parseCalendarDate } from 'utils/dates';
 import { handleApprovalsRequest } from '../approverHttp';
 import { runInCompany } from '../companyContext';
 import { invokeAgentTool } from '../invoke';
-import { savedScheduleCChoices, SCHEDULE_C_CHOICE } from '../scheduleCChoices';
+import {
+  savedScheduleCChoices,
+  SCHEDULE_C_CHOICE,
+  setScheduleCChoices,
+} from '../scheduleCChoices';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -630,6 +634,35 @@ test('all or nothing: a row that fails to save leaves no action and no row', asy
     'no action and no row'
   );
   t.equal((await summary(SP)).header.lineF.method, 'cash', 'line F as it was');
+  // The module's own transaction too, called without the route's (whose
+  // transaction would otherwise hide a missing one).
+  made = 0;
+  doc.getNewDoc = function (schemaName: string, ...rest: unknown[]) {
+    const d = was.call(this, schemaName, ...rest);
+    if (schemaName === SCHEDULE_C_CHOICE && ++made === 2)
+      d.sync = async () => {
+        throw new Error('synthetic: the second row fails');
+      };
+    return d;
+  };
+  const direct = await setScheduleCChoices(SP, {
+    year: '2026',
+    accountingMethod: 'accrual',
+    inventory471c: 'supplies',
+    approverId: owner.approverId,
+    approverKind: 'human',
+    reason: owner.reason,
+  }).then(
+    () => '',
+    (e: Error) => e.message
+  );
+  doc.getNewDoc = was;
+  t.match(direct, /the second row fails/, 'called directly: failed');
+  t.deepEqual(
+    [(await rows(SP)).length, (await actions(SP)).length],
+    before,
+    'called directly: no action and no row'
+  );
   t.end();
 });
 
