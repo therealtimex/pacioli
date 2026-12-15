@@ -127,6 +127,9 @@ export const SG_CIT_QUOTES = {
   /** IRAS FAQs on filing Form C-S, FAQ 4. */
   concession:
     'This is an administrative concession given so that companies need not switch from one Form to the other in the event of temporary fluctuations in their annual revenue.',
+  /** IRAS Explanatory Notes to Form C-S (YA 2026), Part C, item 28. */
+  medicalCap:
+    'Deductible medical expenses (including cash allowance in lieu of medical expenses and medical insurance) are capped at 1% of total employees’ remuneration.',
 } as const;
 
 /** The items' labels, as the IRAS Explanatory Notes to Form C-S (YA 2026) give them in Parts B and C. */
@@ -173,6 +176,10 @@ export const SG_CIT_SOURCES = {
   partC: {
     page: `${NOTES}, Part C`,
     quotes: [SG_CIT_QUOTES.asInFinancialStatements],
+  } as SgCitSource,
+  medicalCap: {
+    page: `${NOTES}, Part C, item 28`,
+    quotes: [SG_CIT_QUOTES.medicalCap],
   } as SgCitSource,
 };
 

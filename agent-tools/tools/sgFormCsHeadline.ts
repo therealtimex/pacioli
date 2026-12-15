@@ -47,7 +47,10 @@ import {
   fromMoney,
   inWords,
   item1Of,
+  MEDICAL_ACCOUNTS,
+  medicalWarningOf,
   plReaderOf,
+  REMUNERATION_ACCOUNTS,
   REVENUE_GROUP,
   sgCitBooksOf,
   sgCitYearOf,
@@ -88,17 +91,11 @@ const PL_ITEMS: {
   { item: 26, names: ['Directors Fees'], default: 'CIT-6' },
   {
     item: 27,
-    names: [
-      'Salaries',
-      'Bonuses',
-      'CPF',
-      'Incentives',
-      'Staff Commission Paid',
-    ],
+    names: REMUNERATION_ACCOUNTS,
     leftOut: ['SDF', 'FWL', 'Staff Welfare'],
     default: 'CIT-6',
   },
-  { item: 28, names: ['Medical Expenses'], default: 'CIT-7' },
+  { item: 28, names: MEDICAL_ACCOUNTS, default: 'CIT-7' },
   {
     item: 29,
     names: ['Travel Expenses', 'Staff Transport'],
@@ -245,8 +242,10 @@ export async function sgFormCsHeadlineOf(
     SG_CIT_SOURCES.partB
   );
 
+  const plTotals = new Map<number, Units>();
   const plRows = PL_ITEMS.map((spec) => {
     const read = fromPl(spec.item, spec.names);
+    plTotals.set(spec.item, read.total);
     return row(
       spec.item,
       read.total,
@@ -260,6 +259,13 @@ export async function sgFormCsHeadlineOf(
       )
     );
   });
+
+  // Item 28 above 1% of item 27 (CIT-7): a hint only; no figure moves.
+  const medical = medicalWarningOf(
+    plTotals.get(28) ?? ZERO,
+    plTotals.get(27) ?? ZERO
+  );
+  if (medical) warnings.push(medical);
 
   // Items 31 and 32 (CIT-8): the balances at the end of the period read.
   const bsRows = BS_ITEMS.map((spec) => {
@@ -362,7 +368,7 @@ export const getSgFormCsHeadlineTool: ReadTool = {
   name: 'get_sg_form_cs_headline',
   kind: 'read',
   description:
-    'Singapore, preview: the headline figures of Form C-S, the corporate income tax return for small companies, for one financial year, read-only from the books. It prepares figures only: it never files, submits or sends anything, and gives no tax figure (no chargeable income, tax, exemption, rebate or tax payable). `fiscalYearEnd` ("YYYY-MM-DD"): the last day of one of the company’s financial years, as set in Settings (never assumed to end in December); left out, the latest financial year that has ended before the company’s today. Answer: `preview`; `source` (IRAS’s pages); `currency`; `financialYear` {start, end, months, days, ended, figuresTo} (its length by its dates: whole months, then days); `ya` {year (the year of assessment: the year after the financial year ends), dueDate (30 November), basis, dueDateSource}; `revenue` (item 24); `eligibility` {lite and cs, each {threshold, withinRevenue} tested on the exact revenue to the cent, "or below" ($200,000 and $5 million); formC {aboveCsThreshold}; summary: lite-or-cs-if, cs-if or form-c-unless-concession; words; source}; `ownerQuestions` [{id, question, why, source}]: ask the owner, never answer them from the books (incorporated in Singapore, only normally taxed income, no excluded claims, investment holding, dormant, and above $5 million whether it filed Form C-S the year before); `items`, items 1 and 24 to 32 in IRAS’s order, each {item, label, exact (to the cent), toEnter (whole dollars, half away from zero), how, accounts [{account, amount}], leftOut? [{account, amount, why}], source, default}; `notFilled` (Part B items 2 to 20, items 21 to 23 and Part C items 33 to 48, with why); `defaults` [{question, assumed}], each assumed answer to the accountant’s question it is labelled with (CIT-n); `warnings` [{code, message, ...}]: YEAR_NOT_ENDED (a year in progress, figures to date), YA_NOTES_NOT_PUBLISHED, SHORT_YEAR, DUE_DATE_PASSED, BOOKS_NOT_SGD, ACCOUNT_NOT_IN_CHART (a default account renamed or removed: it counts 0, named), INCOME_LEFT_OUT_OF_REVENUE, TAX_EXPENSES_ADDED_BACK (item 1 adds back the Tax Expenses accounts, named: the owner confirms they hold only income tax). Refused (BUSINESS_RULE_VIOLATION, details.reason, details.preview): SG_FORM_CS_NOT_SINGAPORE, SG_FORM_CS_NOT_A_YEAR_END (details.nearestYearEnd), SG_FORM_CS_NO_ENDED_YEAR, SG_FORM_CS_YEAR_OVER_12_MONTHS (a first year over 12 months, by its dates: the accountant attributes it to two years of assessment), SG_FORM_CS_YA_NOT_READ (years of assessment 2026 and 2027 only), SG_FORM_CS_NO_POSTED_ENTRIES (no posted entry in the year; this never means the company is dormant: ask the owner).',
+    'Singapore, preview: the headline figures of Form C-S, the corporate income tax return for small companies, for one financial year, read-only from the books. It prepares figures only: it never files, submits or sends anything, and gives no tax figure (no chargeable income, tax, exemption, rebate or tax payable). `fiscalYearEnd` ("YYYY-MM-DD"): the last day of one of the company’s financial years, as set in Settings (never assumed to end in December); left out, the latest financial year that has ended before the company’s today. Answer: `preview`; `source` (IRAS’s pages); `currency`; `financialYear` {start, end, months, days, ended, figuresTo} (its length by its dates: whole months, then days); `ya` {year (the year of assessment: the year after the financial year ends), dueDate (30 November), basis, dueDateSource}; `revenue` (item 24); `eligibility` {lite and cs, each {threshold, withinRevenue} tested on the exact revenue to the cent, "or below" ($200,000 and $5 million); formC {aboveCsThreshold}; summary: lite-or-cs-if, cs-if or form-c-unless-concession; words; source}; `ownerQuestions` [{id, question, why, source}]: ask the owner, never answer them from the books (incorporated in Singapore, only normally taxed income, no excluded claims, investment holding, dormant, and above $5 million whether it filed Form C-S the year before); `items`, items 1 and 24 to 32 in IRAS’s order, each {item, label, exact (to the cent), toEnter (whole dollars, half away from zero), how, accounts [{account, amount}], leftOut? [{account, amount, why}], source, default}; `notFilled` (Part B items 2 to 20, items 21 to 23 and Part C items 33 to 48, with why); `defaults` [{question, assumed}], each assumed answer to the accountant’s question it is labelled with (CIT-n); `warnings` [{code, message, ...}]: YEAR_NOT_ENDED (a year in progress, figures to date), YA_NOTES_NOT_PUBLISHED, SHORT_YEAR, DUE_DATE_PASSED, BOOKS_NOT_SGD, ACCOUNT_NOT_IN_CHART (a default account renamed or removed: it counts 0, named), INCOME_LEFT_OUT_OF_REVENUE, TAX_EXPENSES_ADDED_BACK (item 1 adds back the Tax Expenses accounts, named: the owner confirms they hold only income tax), MEDICAL_ABOVE_ONE_PERCENT (item 28 is more than 1% of item 27, the cap IRAS puts on deductible medical expenses; a hint for the tax computation, labelled CIT-7: no figure moves). Refused (BUSINESS_RULE_VIOLATION, details.reason, details.preview): SG_FORM_CS_NOT_SINGAPORE, SG_FORM_CS_NOT_A_YEAR_END (details.nearestYearEnd), SG_FORM_CS_NO_ENDED_YEAR, SG_FORM_CS_YEAR_OVER_12_MONTHS (a first year over 12 months, by its dates: the accountant attributes it to two years of assessment), SG_FORM_CS_YA_NOT_READ (years of assessment 2026 and 2027 only), SG_FORM_CS_NO_POSTED_ENTRIES (no posted entry in the year; this never means the company is dormant: ask the owner).',
   input: sgFormCsHeadlineInput,
   run: (ctx, args: SgFormCsHeadlineArgs) => sgFormCsHeadlineOf(ctx, args),
 };

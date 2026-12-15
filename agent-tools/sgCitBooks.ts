@@ -45,6 +45,7 @@ import { AgentToolError } from './errors';
 import {
   dueDateOf,
   SG_CIT_DEFAULTS,
+  SG_CIT_QUOTES,
   SG_CIT_SOURCES,
   SG_CIT_YA_FIRST,
   SG_CIT_YA_LAST,
@@ -59,6 +60,15 @@ import { profitAndLoss } from './tools/statements';
 /** Default account names on the Singapore chart that both tools read. */
 export const REVENUE_GROUP = 'Direct Income';
 export const TAX_GROUP = 'Tax Expenses';
+/** Item 27's accounts (CIT-6) and item 28's (CIT-7). */
+export const REMUNERATION_ACCOUNTS = [
+  'Salaries',
+  'Bonuses',
+  'CPF',
+  'Incentives',
+  'Staff Commission Paid',
+];
+export const MEDICAL_ACCOUNTS = ['Medical Expenses'];
 
 export const day = (iso: string) => DateTime.fromISO(iso, { zone: 'utc' });
 export const isoOf = (d: DateTime) => d.toISODate()!;
@@ -421,6 +431,39 @@ export function item1Of(
     });
   }
   return { profit, tax, total: profit + tax.total, how };
+}
+
+/**
+ * MEDICAL_ABOVE_ONE_PERCENT (CIT-7): item 28's accounts are more than 1%
+ * of item 27's, the cap IRAS's notes put on deductible medical expenses
+ * (2% with certain schemes). A hint for the tax computation only: no
+ * figure moves. Exactly 1% doesn't warn. `more` ends the message.
+ */
+export function medicalWarningOf(
+  medical: Units,
+  remuneration: Units,
+  more = ''
+): SgFormCsWarning | null {
+  const m = cents(medical);
+  const r = cents(remuneration);
+  if (m <= ZERO || m * 100n <= r) return null;
+  const threshold = exactOf(r > ZERO ? r / 100n : ZERO);
+  return {
+    code: 'MEDICAL_ABOVE_ONE_PERCENT',
+    message: `Medical expenses (item 28), ${exactOf(
+      m
+    )}, are more than 1% of the remuneration in item 27, ${exactOf(
+      r
+    )} (1% of it is ${threshold}). IRAS's notes say: "${
+      SG_CIT_QUOTES.medicalCap
+    }" The cap rises to 2% for a company that gives its employees certain medical insurance or tops up their Medisave accounts, under IRAS's conditions. Item 28 stays as in the financial statements; the accountant works out in the tax computation whether part of it isn't deductible.${more}`,
+    item: 28,
+    medical: exactOf(m),
+    remuneration: exactOf(r),
+    threshold,
+    question: 'CIT-7',
+    source: SG_CIT_SOURCES.medicalCap,
+  };
 }
 
 /** The warnings about the year: not ended, notes not published, short, due date passed. */
