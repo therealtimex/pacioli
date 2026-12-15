@@ -5,6 +5,7 @@ import { reportingPack } from 'models/statements/packWords';
 import { storedOrganizationType } from 'models/organizationType';
 import { heldOrganizationTypeChange } from '../organizationType';
 import { getPeriodLock } from 'models/closing/periodLock';
+import { booksStartDate } from 'reports/statements/ledger';
 import {
   companyCountryTimeZones,
   companyTimeZone,
@@ -115,7 +116,7 @@ export const getCompanyContext: ReadTool = {
   name: 'get_company_context',
   kind: 'read',
   description:
-    'Company currency (with its minor unit: currencyDecimals), fiscal year, reportingPack (#89: "us-nonprofit" when the company was set up with the US nonprofit chart: its statements are the Statement of Activities and of Financial Position, in net assets; else null), organizationType (#107/#98: Vietnam tt133, tt99, micro, household or cooperative; the United States sole-proprietor, partnership, s-corp, c-corp or nonprofit; null for other countries, or a chart with no type. Set at setup; only an approver changes it; #116: organizationTypeChange {value, effectiveFrom} only while a change into or out of micro waits for that day, a fiscal year start: until then organizationType stays), time zone, relevant settings, leaf accounts that take new drafts (with root and account type; disabled ones are left out, see get_chart_of_accounts), tax templates and payment methods. Use it to pick valid account, tax and payment-method names. #84: timeZone is the company\'s IANA zone for times (an approval decided at, a till closed at); timeZoneSource says whether the owner set it ("set"), it comes from the country ("country"), or the country has several zones and none was chosen, or has none ("fallback": UTC; ask the owner). countryTimeZones lists the zones of the company\'s country, to offer first. Posting, due and other calendar dates have no time zone.',
+    'Company currency (with its minor unit: currencyDecimals), fiscal year, reportingPack (#89: "us-nonprofit" when the company was set up with the US nonprofit chart: its statements are the Statement of Activities and of Financial Position, in net assets; else null), organizationType (#107/#98: Vietnam tt133, tt99, micro, household or cooperative; the United States sole-proprietor, partnership, s-corp, c-corp or nonprofit; null for other countries, or a chart with no type. Set at setup; only an approver changes it; #116: organizationTypeChange {value, effectiveFrom} only while a change into or out of micro waits for that day, a fiscal year start: until then organizationType stays), time zone, relevant settings, leaf accounts that take new drafts (with root and account type; disabled ones are left out, see get_chart_of_accounts), tax templates and payment methods. Use it to pick valid account, tax and payment-method names. #84: timeZone is the company\'s IANA zone for times (an approval decided at, a till closed at); timeZoneSource says whether the owner set it ("set"), it comes from the country ("country"), or the country has several zones and none was chosen, or has none ("fallback": UTC; ask the owner). countryTimeZones lists the zones of the company\'s country, to offer first. Posting, due and other calendar dates have no time zone. lockDate: nothing dated on or before it posts (null: no lock). booksStart: the first day anything is posted (null: nothing posted yet).',
   input: companyContextInput,
   async run(ctx) {
     const { fyo } = ctx;
@@ -149,6 +150,10 @@ export const getCompanyContext: ReadTool = {
       fiscalYearEnd: dateToISO(acc.fiscalYearEnd),
       // Spike 08 r3 (#35): nothing dated on or before it posts.
       lockDate: (await getPeriodLock(fyo)).lockDate,
+      // Task hm6: the first posted day (the earliest live ledger line),
+      // null with nothing posted. Read only: Home counts a month "behind"
+      // from it while the books have no lock.
+      booksStart: await booksStartDate(fyo),
       // #89: the reporting pack chosen at setup ("us-nonprofit"), else null.
       reportingPack: await reportingPack(fyo),
       // #107/#98 (core r95): the organization's type, else null.
