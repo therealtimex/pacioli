@@ -234,6 +234,8 @@ export default language({
     'rnb.unattributed': 'Not explained by a receipt',
     'rnb.unattributedNone':
       'Every entry on the account is explained by a receipt.',
+    'rnb.receiptCount.one': '{count} receipt',
+    'rnb.receiptCount.other': '{count} receipts',
     'rnb.unattributedHelp':
       'Entries on the account that no receipt explains: an invoice billed without a receipt, or a journal entry.',
     'rnb.toStockTie': 'Stock and the ledger',

@@ -234,6 +234,7 @@ export default language({
     'rnb.unattributed': 'Không thuộc phiếu nhập nào',
     'rnb.unattributedNone':
       'Mọi bút toán trên tài khoản đều thuộc một phiếu nhập.',
+    'rnb.receiptCount.other': '{count} phiếu nhập',
     'rnb.unattributedHelp':
       'Các bút toán trên tài khoản không thuộc phiếu nhập nào: hóa đơn ghi mà không có phiếu nhập, hoặc bút toán.',
     'rnb.toStockTie': 'Kho và sổ cái',

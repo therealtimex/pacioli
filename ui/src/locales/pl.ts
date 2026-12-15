@@ -253,6 +253,10 @@ export default language({
       '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
     'rnb.unattributed': 'Bez przyjęcia',
     'rnb.unattributedNone': 'Każdy zapis na koncie wynika z przyjęcia.',
+    'rnb.receiptCount.one': '{count} przyjęcie',
+    'rnb.receiptCount.few': '{count} przyjęcia',
+    'rnb.receiptCount.many': '{count} przyjęć',
+    'rnb.receiptCount.other': '{count} przyjęcia',
     'rnb.unattributedHelp':
       'Zapisy na koncie, których nie wyjaśnia żadne przyjęcie: faktura bez przyjęcia albo polecenie księgowania.',
     'rnb.toStockTie': 'Magazyn a księga',

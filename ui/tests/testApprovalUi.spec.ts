@@ -12340,7 +12340,8 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
         [['batch'], ['value']],
         [['serial'], ['value']],
         [['item-batches', 'item-serials'], ['value']],
-        [['batch'], ['asOf']],
+        // Task ga7: a DateField says 2026-13-45 isn't a date, once.
+        [['batch'], ['trace-as-of']],
       ],
       translate('en', 'stock.trace.notFound', { value: 'NO-SUCH-BATCH' }),
     ],
