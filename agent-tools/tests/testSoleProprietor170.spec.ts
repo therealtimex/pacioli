@@ -326,6 +326,10 @@ test("Schedule C's draws read the classification, never the name", async (t) => 
     component: 'capital',
     movement: 'distributions',
   });
+  await post(fyo, '2026-01-10', [
+    [bank, 5000, 0],
+    [CAPITAL, 0, 5000],
+  ]);
   await post(fyo, '2026-02-10', [
     [DRAWS, 300, 0],
     ['Draws (unclassified)', 10, 0],
