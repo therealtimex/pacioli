@@ -6,6 +6,9 @@
  * a single approval's detail takes the same field when agent-dev's round
  * adds it. Post stays where it is: enabling the account lets it post under
  * the same approval.
+ *
+ * Task os1: no box of its own; it is one reason in the page's stop
+ * (ApprovalStop), which gives the tone.
  */
 import { computed } from 'vue';
 import {
@@ -15,7 +18,6 @@ import {
 } from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
-import Alert from './ui/Alert.vue';
 
 const props = defineProps<{
   /** The approval or batch: its stored status and its effective state. */
@@ -29,9 +31,8 @@ const warning = computed(() =>
 </script>
 
 <template>
-  <Alert
+  <div
     v-if="warning"
-    tone="warn"
     data-test="posts-to-disabled"
     :data-state="record.effectiveStatus ?? record.status"
   >
@@ -53,5 +54,5 @@ const warning = computed(() =>
       </li>
     </ul>
     <p data-test="posts-to-disabled-what">{{ t(warning.key) }}</p>
-  </Alert>
+  </div>
 </template>

@@ -22,6 +22,7 @@ import {
   summaryBalanceIssue,
   unbalancedDocuments,
   type Batch,
+  disabledWarning,
 } from '../lib/view';
 import { session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
@@ -66,6 +67,8 @@ import ClosingReason from '../components/ClosingReason.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
+import ApprovalStop from '../components/ApprovalStop.vue';
+import { blockersLeft, stopReasons } from '../lib/approvalStop';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { tillSectionOf } from '../lib/till';
 import { useTillNotes } from '../lib/useTillNotes';
@@ -168,6 +171,48 @@ async function load() {
 const issue = computed(() => (batch.value ? summaryBalanceIssue(batch.value.summary) : null));
 const warnings = computed(() => (batch.value ? unbalancedDocuments(batch.value) : new Map()));
 const blockers = computed(() => (batch.value ? batchApproveBlockers(batch.value) : []));
+/** r29: replaced by a newer request; it can no longer be decided. */
+const superseded = computed(
+  () =>
+    Boolean(batch.value?.supersededBy) ||
+    batch.value?.effectiveStatus === 'superseded'
+);
+/**
+ * Task os1 (ga1 FU 1): the page's one stop: every reason it can't go ahead,
+ * from the same conditions its separate boxes had, in lib/approvalStop's
+ * order. Approve is still offered or withheld by `blockers` alone.
+ */
+const stopShown = computed(() => {
+  const b = batch.value;
+  if (!b) return {};
+  return {
+    integrity: !b.integrity.ok,
+    unbalanced: Boolean(issue.value),
+    unbalancedDocs: warnings.value.size > 0,
+    lapsed: Boolean(b.lapsed),
+    superseded: superseded.value,
+    // r29: not on a superseded batch: it was asked again already.
+    changed: changed.value.length > 0 && !superseded.value,
+    closeStale: closes.value.length > 0 && !superseded.value,
+    postsToDisabled: Boolean(disabledWarning(b, b.postsToDisabled, true)),
+  };
+});
+/** The decide panel's reasons no stop item says (its own words). */
+const blockersOnly = computed(() =>
+  blockersLeft(blockers.value, stopShown.value)
+);
+const stops = computed(() =>
+  stopReasons({
+    ...stopShown.value,
+    // Only where the decide panel is (undecided, not superseded, not a
+    // viewer's), as its own list is.
+    approveBlocked:
+      !batch.value?.decision &&
+      !reader.value &&
+      !superseded.value &&
+      blockersOnly.value.length > 0,
+  })
+);
 /** Task 70b v2 (Product/UX S4 1): the one-tap reasons for this batch. */
 const quickReasons = computed(() =>
   quickApproveFor({
@@ -499,17 +544,164 @@ const typeName = (
       <!-- Product/UX ga1 as-built S3-2: the blockers and the review 16 px
            apart, as when they were main's own. -->
       <div v-if="batch" class="space-y-4">
+        <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
+           first (lib/approvalStop); each reason's words as its own box had
+           them. -->
+        <ApprovalStop :reasons="stops" batch>
+          <template #reason="{ id: r }">
+            <div v-if="r === 'integrity'" data-test="integrity-bad">
+              <strong>{{
+                t('batch.integrityBad', {
+                  problem: batch.integrity.problem ?? '',
+                })
+              }}</strong>
+            </div>
+            <div v-else-if="r === 'unbalanced' && issue" data-test="unbalanced">
+              <p class="font-semibold">
+                {{
+                  t('batch.unbalanced', {
+                    debit: amt(issue.debit),
+                    credit: amt(issue.credit),
+                    difference: amt(issue.difference),
+                  })
+                }}
+              </p>
+              <p v-if="batch.summary.partial.length">
+                {{
+                  t('batch.unbalancedPartial', {
+                    count: batch.summary.partial.length,
+                  })
+                }}
+              </p>
+            </div>
+            <div v-else-if="r === 'unbalancedDocs'" data-test="unbalanced-docs">
+              <p class="font-semibold">
+                {{ t('batch.unbalancedDocs', { count: warnings.size }) }}
+              </p>
+              <ul class="list-disc pl-5">
+                <li
+                  v-for="w in warnings.values()"
+                  :key="`${w.schemaName} ${w.name}`"
+                >
+                  {{ typeName(w.schemaName) }} {{ w.name
+                  }}<template v-if="w.debit || w.credit"
+                    >:
+                    {{
+                      t('doc.unbalanced', {
+                        debit: amt(w.debit),
+                        credit: amt(w.credit),
+                      })
+                    }}</template
+                  >
+                  <span v-if="w.cause" class="block text-sm">{{
+                    w.cause
+                  }}</span>
+                </li>
+              </ul>
+            </div>
+            <LapsedNote
+              v-else-if="r === 'lapsed'"
+              :lapsed="batch.lapsed"
+              :refusals="batch.submitRefusals ?? []"
+              batch
+            />
+            <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
+            <div v-else-if="r === 'superseded'" data-test="superseded">
+              {{ t('batch.superseded') }}
+              <template v-if="batch.supersededBy"
+                >{{ ' '
+                }}<router-link
+                  class="link id"
+                  :to="{ name: 'detail', params: { id: batch.supersededBy } }"
+                  >{{ batch.supersededBy }}</router-link
+                ></template
+              >
+            </div>
+            <div v-else-if="r === 'changed'" data-test="not-current">
+              <p class="font-semibold">
+                {{ t('batch.notCurrent', { count: changed.length }) }}
+              </p>
+              <ul class="list-disc pl-5">
+                <li
+                  v-for="n in changed.slice(0, 20)"
+                  :key="`${n.schemaName} ${n.name}`"
+                >
+                  {{ typeName(n.schemaName) }} {{ n.name }}:
+                  {{ itemStateText(n.status, t)
+                  }}<template v-if="n.pricingDrift?.length">
+                    ({{
+                      driftWords(n.pricingDriftFacts, n.pricingDrift, t)
+                    }})</template
+                  ><template v-if="n.distributionStale">
+                    <span
+                      :lang="
+                        distClause(n.distributionStale).en ? 'en' : undefined
+                      "
+                      data-test="not-current-distribution"
+                      >{{ ' ' }}({{
+                        distClause(n.distributionStale).text
+                      }})</span
+                    ></template
+                  >
+                </li>
+              </ul>
+            </div>
+            <!-- ui r166 (core r125b; Product/UX r125 S2, words-r166 Q2): a
+               year-end close out of date is not "changed since the request":
+               its state, the server's clause under it (English), and the way
+               out (reject; the agent drafts the close again). -->
+            <div v-else-if="r === 'closeStale'" data-test="closes-stale">
+              <p class="font-semibold">
+                {{ t('batch.closesStale', { count: closes.length }) }}
+              </p>
+              <ul class="list-disc pl-5">
+                <li
+                  v-for="n in closes"
+                  :key="`${n.schemaName} ${n.name}`"
+                  data-test="close-stale-item"
+                >
+                  {{ typeName(n.schemaName) }} {{ n.name }}:
+                  {{ itemStateText(n.status, t) }}
+                  <div class="text-sm">
+                    <ClosingReason :stale="n.closingStale!" />
+                  </div>
+                </li>
+              </ul>
+              <p v-if="closesWayOut" data-test="closes-stale-way-out">
+                {{ closesWayOut.before
+                }}<template v-for="(p, i) in closesWayOut.parts" :key="i"
+                  ><RouterLink
+                    v-if="p.item"
+                    :to="{ name: 'detail', params: { id: p.item } }"
+                    class="underline"
+                    data-test="close-unit-link"
+                    >{{ p.item }}</RouterLink
+                  ><template v-else>{{ p.text }}</template></template
+                >{{ closesWayOut.after }}
+              </p>
+              <p v-else data-test="closes-stale-way-out">
+                {{ t('batch.closesStaleWayOut') }}
+              </p>
+            </div>
+            <!-- r45: what posts to a disabled account; Post stays: enabling
+               it lets it post. -->
+            <PostsToDisabled
+              v-else-if="r === 'postsToDisabled'"
+              :record="batch"
+              :items="batch.postsToDisabled"
+              batch
+            />
+            <div v-else-if="r === 'approveBlocked'" data-test="stop-blockers">
+              <p class="font-semibold">{{ t('decide.blocked') }}</p>
+              <ul class="list-disc pl-5">
+                <li v-for="b in blockersOnly" :key="b">{{ t(b) }}</li>
+              </ul>
+            </div>
+          </template>
+        </ApprovalStop>
         <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
           askedAgainText
         }}</Alert>
-        <LapsedNote
-          :lapsed="batch.lapsed"
-          :refusals="batch.submitRefusals ?? []"
-          batch
-        />
-        <!-- r45: before Post (or the decision), what posts to a disabled
-           account; Post stays: enabling it lets it post. -->
-        <PostsToDisabled :record="batch" :items="batch.postsToDisabled" batch />
 
         <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
           notice
@@ -534,138 +726,6 @@ const typeName = (
           data-test="own-post-error"
           >{{ postError }}</Alert
         >
-
-        <!-- Warnings first: they must be impossible to miss. -->
-        <Alert v-if="issue" tone="error" data-test="unbalanced">
-          <p class="font-bold text-lg">
-            ⚠
-            {{
-              t('batch.unbalanced', {
-                debit: amt(issue.debit),
-                credit: amt(issue.credit),
-                difference: amt(issue.difference),
-              })
-            }}
-          </p>
-          <p v-if="batch.summary.partial.length">
-            {{
-              t('batch.unbalancedPartial', {
-                count: batch.summary.partial.length,
-              })
-            }}
-          </p>
-        </Alert>
-        <Alert v-if="warnings.size" tone="error" data-test="unbalanced-docs">
-          <p class="font-bold text-lg">
-            ⚠ {{ t('batch.unbalancedDocs', { count: warnings.size }) }}
-          </p>
-          <ul class="list-disc pl-5">
-            <li
-              v-for="w in warnings.values()"
-              :key="`${w.schemaName} ${w.name}`"
-            >
-              {{ typeName(w.schemaName) }} {{ w.name
-              }}<template v-if="w.debit || w.credit"
-                >:
-                {{
-                  t('doc.unbalanced', {
-                    debit: amt(w.debit),
-                    credit: amt(w.credit),
-                  })
-                }}</template
-              >
-              <span v-if="w.cause" class="block text-sm">{{ w.cause }}</span>
-            </li>
-          </ul>
-        </Alert>
-        <Alert
-          v-if="!batch.integrity.ok"
-          tone="error"
-          data-test="integrity-bad"
-        >
-          <strong>{{
-            t('batch.integrityBad', { problem: batch.integrity.problem ?? '' })
-          }}</strong>
-        </Alert>
-        <!-- r29: not on a superseded batch: it was asked again already. -->
-        <Alert
-          v-if="
-            changed.length &&
-            !batch.supersededBy &&
-            batch.effectiveStatus !== 'superseded'
-          "
-          tone="warn"
-          data-test="not-current"
-        >
-          <p class="font-semibold">
-            {{ t('batch.notCurrent', { count: changed.length }) }}
-          </p>
-          <ul class="list-disc pl-5">
-            <li
-              v-for="n in changed.slice(0, 20)"
-              :key="`${n.schemaName} ${n.name}`"
-            >
-              {{ typeName(n.schemaName) }} {{ n.name }}:
-              {{ itemStateText(n.status, t)
-              }}<template v-if="n.pricingDrift?.length">
-                ({{
-                  driftWords(n.pricingDriftFacts, n.pricingDrift, t)
-                }})</template
-              ><template v-if="n.distributionStale">
-                <span
-                  :lang="distClause(n.distributionStale).en ? 'en' : undefined"
-                  data-test="not-current-distribution"
-                  >{{ ' ' }}({{ distClause(n.distributionStale).text }})</span
-                ></template
-              >
-            </li>
-          </ul>
-        </Alert>
-        <!-- ui r166 (core r125b; Product/UX r125 S2, words-r166 Q2): a
-           year-end close out of date is not "changed since the request":
-           its state, the server's clause under it (English), and the way
-           out (reject; the agent drafts the close again). -->
-        <Alert
-          v-if="
-            closes.length &&
-            !batch.supersededBy &&
-            batch.effectiveStatus !== 'superseded'
-          "
-          tone="error"
-          data-test="closes-stale"
-        >
-          <p class="font-semibold">
-            {{ t('batch.closesStale', { count: closes.length }) }}
-          </p>
-          <ul class="list-disc pl-5">
-            <li
-              v-for="n in closes"
-              :key="`${n.schemaName} ${n.name}`"
-              data-test="close-stale-item"
-            >
-              {{ typeName(n.schemaName) }} {{ n.name }}:
-              {{ itemStateText(n.status, t) }}
-              <div class="text-sm">
-                <ClosingReason :stale="n.closingStale!" />
-              </div>
-            </li>
-          </ul>
-          <p v-if="closesWayOut" data-test="closes-stale-way-out">
-            {{ closesWayOut.before
-            }}<template v-for="(p, i) in closesWayOut.parts" :key="i"
-              ><RouterLink
-                v-if="p.item"
-                :to="{ name: 'detail', params: { id: p.item } }"
-                class="underline"
-                data-test="close-unit-link"
-                >{{ p.item }}</RouterLink
-              ><template v-else>{{ p.text }}</template></template
-            >{{ closesWayOut.after }}
-          </p>
-          <p v-else data-test="closes-stale-way-out">
-            {{ t('batch.closesStaleWayOut') }}
-          </p>
-        </Alert>
 
         <!-- Task 70b (#70): summary, documents, what posts, Verification;
            the decision beside them (ReviewLayout). -->
@@ -990,25 +1050,9 @@ const typeName = (
             />
           </VerificationDetails>
 
-          <template #aside>
-            <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
-            <Alert
-              v-if="
-                batch.supersededBy || batch.effectiveStatus === 'superseded'
-              "
-              tone="info"
-              data-test="superseded"
-            >
-              {{ t('batch.superseded') }}
-              <template v-if="batch.supersededBy"
-                >{{ ' '
-                }}<router-link
-                  class="link id"
-                  :to="{ name: 'detail', params: { id: batch.supersededBy } }"
-                  >{{ batch.supersededBy }}</router-link
-                ></template
-              >
-            </Alert>
+          <!-- os1 (Product/UX S4-1): no empty side panel (superseded, or a
+               viewer's undecided batch). -->
+          <template v-if="batch.decision || (!reader && !superseded)" #aside>
             <AfterDecision
               v-if="batch.decision"
               :id="batch.id"
@@ -1032,6 +1076,7 @@ const typeName = (
               :id="batch.id"
               :status="batch.status"
               :blockers="blockers"
+              :stop-above="stops.length > 0"
               :quick-reasons="quickReasons"
               :drafted-by="batch.draftedBy"
               :confirm="{

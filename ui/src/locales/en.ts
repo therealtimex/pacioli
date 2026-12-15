@@ -766,6 +766,12 @@ export default language({
     'decide.incomplete':
       'This decision is missing something it needs. Check the fields above.',
     'decide.blocked': 'Approve is not offered:',
+    // task os1: the stop of an approval's or a batch's page, 2+ reasons.
+    'stop.titleSingle': 'This request can’t go ahead, for these reasons:',
+    'stop.titleBatch': 'This batch can’t go ahead, for these reasons:',
+    // task os1 (S3-1): DecidePanel's line when the page's stop says why.
+    'decide.blockedAbove': 'Approve isn’t offered.',
+    'decide.blockedAboveLink': 'See why at the top of the page',
     'decide.confirmTitle': 'Confirm: {decision} {id}?',
     'decide.confirmBatch':
       '{documents}. Total debit {debit}, total credit {credit}.',
