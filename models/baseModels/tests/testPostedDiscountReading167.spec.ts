@@ -561,6 +561,52 @@ for (const c of COUNTRIES) {
     t.end();
   });
 
+  // Verifier v5 follow-up 1: the stored-totals reading is for a posted
+  // document only. While one is being submitted (keepsStoredAmounts is
+  // submitted && !_submitting) it posts by today's setting, as its preview.
+  test(`${c.country}: a draft saved with a discount, submitted straight from its row after the switch (no save first): it posts as its preview, without the discount`, async (t) => {
+    await settings({ enableDiscounting: true } as DocValueMap);
+    const draft = fyo.doc.getNewDoc(SI, {
+      party: CUSTOMER,
+      account: receivable,
+      date: parseCalendarDate('2026-09-16'),
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(5 * c.k),
+      items: [
+        {
+          item: A,
+          tax: std,
+          quantity: 2,
+          rate: fyo.pesa(100 * c.k),
+          itemDiscountPercent: 10,
+        },
+      ],
+    } as DocValueMap) as Invoice;
+    await draft.runFormulas();
+    await draft.sync();
+    await settings({ enableDiscounting: false } as DocValueMap);
+    const projected = await fresh(SI, draft.name!);
+    await projected.runFormulas();
+    const expected = await preview(projected);
+    t.notOk(
+      Object.keys(expected).some((a) => /discount|chiết khấu|521/i.test(a)),
+      'its preview carries no discount row'
+    );
+    const row = await fresh(SI, draft.name!);
+    await row.submit();
+    t.deepEqual(
+      await ledger(draft.name!),
+      expected,
+      'it posts its preview (not the discount its row was saved with)'
+    );
+    t.equal(
+      (await fresh(SI, draft.name!)).netTotal!.float,
+      200 * c.k,
+      'stored undiscounted'
+    );
+    t.end();
+  });
+
   test(`${c.country}: totals that tell neither way (as data from before minor-unit rounding can): read with discounting on, as the sg lane's asPosted`, async (t) => {
     await settings({ enableDiscounting: true } as DocValueMap);
     const doc = fyo.doc.getNewDoc(SI, {

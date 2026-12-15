@@ -220,7 +220,8 @@ export interface PrintModel {
   /**
    * How the PDF shows amounts (lead tools-task r7): the company country's
    * locale and the document currency's minor unit. The strings above stay
-   * the stored values; only the PDF formats them.
+   * the document's values (a draft invoice's after its formulas run, in
+   * memory: asItWillPost); only the PDF formats them.
    */
   numberStyle: AmountStyle;
   /**

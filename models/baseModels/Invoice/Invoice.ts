@@ -272,7 +272,9 @@ export abstract class Invoice extends Transactional {
    * from its own stored totals: its grand total is computed with and
    * without discounting, and the one that equals the stored grand total
    * tells. Undefined when that doesn't tell (no discount, so both agree, or
-   * neither does): the setting decides, as before.
+   * neither does). Then loadPostedDiscounting reads a posted invoice with
+   * discounting on (#167 piece 2), and a till draft or a draft return by the
+   * setting.
    */
   async postedWithDiscounting(): Promise<boolean | undefined> {
     const stored = this.grandTotal;
