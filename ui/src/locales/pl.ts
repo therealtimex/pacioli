@@ -5723,6 +5723,9 @@ export default language({
     'till.refusal.TILL_NOT_FOUND': 'Taka kasa nie istnieje.',
     'till.refusal.TILL_CUSTOMER_ACCOUNTING':
       'Towary objęte rozliczeniem przez nabywcę (SRCA-S) wymagają faktury (Tax Invoice) z numerem rejestracyjnym GST klienta, a potwierdzenie z kasy nią nie jest. Nic nie zapisano: sprzedaj je na fakturze sprzedaży albo, przy zwrocie, wystaw fakturę korygującą do faktury pierwotnej.',
+    'till.refusal.customerAccountingItems':
+      'Objęte rozliczeniem przez nabywcę (SRCA-S): {items}. Takie towary wymagają faktury (Tax Invoice) z numerem rejestracyjnym GST klienta, a potwierdzenie z kasy nią nie jest. Nic nie zapisano: sprzedaj je na fakturze sprzedaży albo, przy zwrocie, wystaw fakturę korygującą do faktury pierwotnej.',
+    'till.refusal.itemQuoted': '„{item}”',
     'till.refusal.CUSTOMER_REQUIRED':
       'Wybierz klienta. Jeśli ta kasa ma mieć klienta domyślnego, poproś właściciela o jego ustawienie.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':
