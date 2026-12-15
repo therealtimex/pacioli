@@ -176,8 +176,16 @@ async function create(ctx: RouteContext) {
       throw new HttpError(409, 'company_exists', e.message);
     }
     if (e instanceof SetupInputError) {
+      // #168 (task cur2): a field refusal from the effective check (the
+      // currency, after the variables) names its field, as the input
+      // check's do, and a withdrawn code what replaced it.
       sendJson(ctx.res, 400, {
-        error: { code: 'invalid_setup', message: e.message },
+        error: {
+          code: 'invalid_setup',
+          message: e.message,
+          ...(e.field ? { field: e.field } : {}),
+          ...(e.details ?? {}),
+        },
       });
       return;
     }

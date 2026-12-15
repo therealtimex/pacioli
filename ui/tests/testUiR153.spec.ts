@@ -982,7 +982,10 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
         );
         if (!approved)
           t.ok(
-            flatText(m.one('blockers')).includes(T('block.closingStale')),
+            // task os1: the reason is in the page's stop; the panel points
+            // to it.
+            m.byTest('closing-stale').length === 1 &&
+              m.byTest('blockers-above').length === 1,
             'pending: Approve withheld, saying the close is out of date'
           );
       } finally {

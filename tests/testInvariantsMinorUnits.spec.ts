@@ -10,6 +10,9 @@
  * - Task cur1 (#168): setup offers List One codes only, and the withdrawn
  *   codes it gave before (fixtures/withdrawnCurrencies.json) stay in the
  *   table, for the books set up with one.
+ * - Task cur2 (#168): each withdrawn code reads in the table as the app
+ *   rounds it: at its decimals, or in the UNROUNDED line when the app finds
+ *   no decimal minor unit (MRO's 5 khoums; STD with none).
  * - The table is read as text (the script runs on load, so it can't be
  *   imported). Its shape is checked line by line, so a change of shape
  *   fails here loudly instead of reading too few currencies.
@@ -18,6 +21,7 @@ import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { knownCurrencies } from 'server/companySetup';
+import { getCurrencyMinorUnit } from 'utils/currency';
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'tests', 'invariants', 'check-invariants.mjs');
@@ -57,6 +61,27 @@ function readTable(text: string): {
 }
 
 const { table, problems } = readTable(fs.readFileSync(SCRIPT, 'utf8'));
+const UNROUNDED_LINE = /^const UNROUNDED = new Set\(\[(.*)\]\);$/m;
+
+/** Task cur2: the codes the UNROUNDED line lists, or why it can't be read. */
+function readUnrounded(text: string): { codes: string[]; problems: string[] } {
+  const found = text.match(new RegExp(UNROUNDED_LINE.source, 'gm')) ?? [];
+  if (found.length !== 1)
+    return {
+      codes: [],
+      problems: [
+        `"const UNROUNDED = new Set([...]);" should appear once as one line (${found.length})`,
+      ],
+    };
+  const inner = UNROUNDED_LINE.exec(found[0])![1].trim();
+  const parts = inner ? inner.split(',').map((x) => x.trim()) : [];
+  const problems = parts
+    .filter((x) => !/^'[A-Z]{3}'$/.test(x))
+    .map((x) => `not a quoted 3-letter code: ${x}`);
+  return { codes: parts.map((x) => x.slice(1, -1)), problems };
+}
+
+const unrounded = readUnrounded(fs.readFileSync(SCRIPT, 'utf8'));
 const setup = [...knownCurrencies()].sort();
 const iso = (
   JSON.parse(
@@ -84,6 +109,10 @@ test('check-invariants ISO table: read in its expected shape', (t) => {
   t.ok(
     /ISO_MINOR_UNIT\[currency\]/.test(fs.readFileSync(SCRIPT, 'utf8')),
     'check [6] still reads the table by the company currency'
+  );
+  t.ok(
+    /UNROUNDED\.has\(currency\)/.test(fs.readFileSync(SCRIPT, 'utf8')),
+    'and the UNROUNDED line (task cur2)'
   );
   t.end();
 });
@@ -119,15 +148,39 @@ test('check-invariants ISO table: the withdrawn codes existing books hold', (t) 
   // keep it, so run-month's check [6] still has to know it.
   const old = Object.keys(withdrawn);
   t.ok(old.length >= 12, `${old.length} withdrawn codes (never 0)`);
+  t.deepEqual(unrounded.problems, [], 'the UNROUNDED line reads');
   t.deepEqual(
-    old.filter((c) => !table.has(c)),
+    unrounded.codes.filter((c) => table.has(c)),
     [],
-    'every one is in the table'
+    'no code is both in the table and unrounded'
   );
   t.deepEqual(
-    old.filter((c) => table.get(c) !== 2),
+    old.filter((c) => !table.has(c) && !unrounded.codes.includes(c)),
     [],
-    'each at 2, its last ISO exponent'
+    'every one is in the table or unrounded'
+  );
+  // Task cur2 (#168): the table says what the app does, code by code.
+  t.deepEqual(
+    old
+      .map((c) => [c, getCurrencyMinorUnit(c)?.decimals ?? null] as const)
+      .filter(([c, app]) =>
+        app === null ? !unrounded.codes.includes(c) : table.get(c) !== app
+      )
+      .map(
+        ([c, app]) => `${c}: app ${String(app)}, table ${String(table.get(c))}`
+      ),
+    [],
+    'each as the app rounds it: at its decimals, or unrounded'
+  );
+  t.deepEqual(
+    [...unrounded.codes].sort(),
+    ['MRO', 'STD'],
+    'MRO (5 khoums) and STD (no units) are the unrounded ones'
+  );
+  t.deepEqual(
+    unrounded.codes.filter((c) => !old.includes(c)),
+    [],
+    'only withdrawn codes are unrounded'
   );
   t.deepEqual(
     old.filter((c) => setup.includes(c) || c in iso),

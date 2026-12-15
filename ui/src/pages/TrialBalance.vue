@@ -11,6 +11,7 @@
  * columns: a table at every width that scrolls in its box below 640 px,
  * its account column staying in view (`tbl-statement tbl-sticky`).
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { trialBalanceRows, type PlainTrialBalance, type Tt133TrialBalance } from '../lib/views';
@@ -23,7 +24,6 @@ import { errorWords } from '../lib/pageState';
 import {
   reportState,
   reportsBack,
-  wordsWithValues,
 } from '../lib/reportPage';
 import Tabs from '../components/ui/Tabs.vue';
 import Card from '../components/ui/Card.vue';
@@ -107,16 +107,14 @@ watch([period, format], () => void tb.load());
     >
       <template #empty>
         <span data-test="report-empty"
-          ><template
-            v-for="(w, k) in wordsWithValues('report.emptyPeriod', {
-              from: day(period.from),
-              to: day(period.to),
-            })"
-            :key="k"
-            ><span v-if="w.value" class="whitespace-nowrap">{{ w.text }}</span
-            ><template v-else>{{ w.text }}</template></template
-          ></span
-        >
+          ><WholeText
+            :text="
+              t('report.emptyPeriod', {
+                from: day(period.from),
+                to: day(period.to),
+              })
+            "
+        /></span>
       </template>
       <template #empty-description>{{ t('report.emptyPeriodHelp') }}</template>
       <Card

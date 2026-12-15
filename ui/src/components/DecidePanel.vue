@@ -34,6 +34,7 @@ import { deciderName } from '../lib/decider';
 import { QUICK_APPROVE, QUICK_KEEP, isQuickApproveReason } from '../lib/review';
 import { focusAfter } from '../lib/focusHeading';
 import Alert from './ui/Alert.vue';
+import Notice from './ui/Notice.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import Dialog from './ui/Dialog.vue';
@@ -65,6 +66,13 @@ const props = defineProps<{
    * (quickApproveFor); left out: all of them while Approve is offered.
    */
   quickReasons?: string[];
+  /**
+   * Task os1 (Product/UX os1 S3-1, lead LEAD-S3-1): the page's stop at the
+   * top already lists every reason Approve isn't offered, so the panel says
+   * one muted line pointing to it, not a second announced red box. Display
+   * only: whether Approve is offered (`blockers`) is as before.
+   */
+  stopAbove?: boolean;
 }>();
 
 const emit = defineEmits<{ (e: 'decided', replayed: boolean): void }>();
@@ -428,7 +436,24 @@ async function send() {
         data-test="own-note"
         >{{ t(ownNote, { name: draftedBy ?? '' }) }}</Alert
       >
-      <Alert v-if="!canApprove" tone="error" data-test="blockers">
+      <!-- Task os1: the reasons are in the page's stop; one line here. -->
+      <Notice
+        v-if="!canApprove && stopAbove"
+        level="note"
+        data-test="blockers-above"
+        >{{ t('decide.blockedAbove')
+        }}<template #action
+          ><button
+            type="button"
+            class="link"
+            data-test="blockers-above-link"
+            @click="focusAfter('[data-test=approval-stop]')"
+          >
+            {{ t('decide.blockedAboveLink') }}
+          </button></template
+        ></Notice
+      >
+      <Alert v-else-if="!canApprove" tone="error" data-test="blockers">
         <p class="font-semibold">{{ t('decide.blocked') }}</p>
         <ul class="list-disc pl-5">
           <li v-for="b in blockers" :key="b">{{ t(b) }}</li>

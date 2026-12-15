@@ -17,7 +17,7 @@ export default defineEntry({
   group: 'Document',
   source: 'LapsedNote.vue',
   about:
-    'An approval or batch whose draft was discarded after a refused submit has lapsed: it posts nothing, its decision and signature stay as they were. Said above the decision, with the refused submits it followed (a known reason in words, the server’s own words folded). A batch lapses whole.',
+    'An approval or batch whose draft was discarded after a refused submit has lapsed: it posts nothing, its decision and signature stay as they were. Said as one reason in the page’s stop (ApprovalStop, which gives the box and the tone), with the refused submits it followed (a known reason in words, the server’s own words folded). A batch lapses whole.',
   states: [
     {
       id: 'default',

@@ -384,7 +384,16 @@ test('ui r187 4: the approval’s page: the words, Approve off, no “Approving 
             `${lang}: Approve off`
           );
           t.ok(
-            page.text('blockers').includes(tt('block.vatWrongSide')),
+            // task os1: the reason is in the page's stop; the panel points
+            // to it.
+            page.byTest('approval-stop').length === 1 &&
+              page
+                .text('approval-stop')
+                .includes(
+                  vatSideOwnerWords(MARK, 'SalesInvoice', status, tt)
+                ) &&
+              page.text('blockers-above') ===
+                `${tt('decide.blockedAbove')} ${tt('decide.blockedAboveLink')}`,
             `${lang}: said why`
           );
           t.equal(

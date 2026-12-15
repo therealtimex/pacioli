@@ -19,6 +19,7 @@
  * approver reads too; how a year is split in its Settings row's body.
  * Each part's writes are the same calls as before.
  */
+import WholeText from './WholeText.vue';
 import {
   computed,
   nextTick,
@@ -376,13 +377,6 @@ const allocDue = computed(() =>
         )
       )
     : ''
-);
-/**
- * Product/UX u126 ask 2 S4-1: the due date never breaks across lines: a
- * word joiner after each of its separators (2027-09-15, 15/09/2027).
- */
-const allocDueWhole = computed(() =>
-  allocDue.value.replace(/([-/.])/g, '$1\u2060')
 );
 /** A recorded year's method, in words. */
 const allocLine = (a: {
@@ -862,9 +856,13 @@ const partnersBoxStop = useScrollStop(partnersBox);
                 :error="allocIssue('selectedOn') || null"
                 data-test="partners-alloc-date"
               />
-              <HelpText id="partners-alloc-date-help">{{
-                t('partners.alloc.selectedOnHelp', { due: allocDueWhole })
-              }}</HelpText>
+              <!-- Product/UX u126 ask 2 S4-1: the due date never breaks
+                   across lines; task ga8: a nowrap span (WholeText), not
+                   word joiners. -->
+              <HelpText id="partners-alloc-date-help"
+                ><WholeText
+                  :text="t('partners.alloc.selectedOnHelp', { due: allocDue })"
+              /></HelpText>
             </div>
           </fieldset>
           <div class="space-y-1 max-w-xl">

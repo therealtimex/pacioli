@@ -12,8 +12,10 @@ import {
   approvalImbalance,
   approvalOutOfDate,
   contentOf,
+  disabledWarning,
   isLapsed,
   postingNotice,
+  signedPostingState,
   unusedWords,
   type Approval,
 } from '../lib/view';
@@ -51,6 +53,13 @@ import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import SignedPosting from '../components/SignedPosting.vue';
+import SignedPostingStop from '../components/SignedPostingStop.vue';
+import ApprovalStop from '../components/ApprovalStop.vue';
+import {
+  blockersLeft,
+  signedNotSaid,
+  stopReasons,
+} from '../lib/approvalStop';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import OrderConfirmCard from '../components/OrderConfirmCard.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
@@ -190,6 +199,50 @@ const mismatch = computed(() => {
 });
 const imbalance = computed(() => (approval.value ? approvalImbalance(approval.value) : null));
 const blockers = computed(() => (approval.value ? approvalApproveBlockers(approval.value) : []));
+/**
+ * Task os1 (ga1 FU 1): the page's one stop: every reason it can't go ahead,
+ * from the same conditions its separate boxes had, in lib/approvalStop's
+ * order. Approve is still offered or withheld by `blockers` alone.
+ */
+const signedState = computed(() =>
+  approval.value ? signedPostingState(approval.value) : 'none'
+);
+const stopShown = computed(() => {
+  const a = approval.value;
+  if (!a) return {};
+  const s = signedState.value;
+  return {
+    integrity: a.snapshotValid === false,
+    unbalancedDocs: Boolean(imbalance.value),
+    lapsed: Boolean(a.lapsed),
+    vatWrongSide: Boolean(a.vatWrongSide),
+    changed: (s === 'differs' && Boolean(a.postsDifferently)) || s === 'pricing',
+    closeStale:
+      s === 'closing' || (s === 'distribution' && Boolean(a.distributionStale)),
+    postsToDisabled: Boolean(
+      disabledWarning(a, a.postsToDisabled, false)
+    ),
+  };
+});
+/** The decide panel's reasons no stop item says (its own words). */
+const blockersOnly = computed(() =>
+  blockersLeft(
+    blockers.value,
+    stopShown.value,
+    signedNotSaid(signedState.value)
+  )
+);
+const stops = computed(() =>
+  stopReasons({
+    ...stopShown.value,
+    // Only where the decide panel is (undecided, not a viewer's), as its
+    // own list is.
+    approveBlocked:
+      !approval.value?.decision &&
+      !reader.value &&
+      blockersOnly.value.length > 0,
+  })
+);
 /** core2 r183: an older draft on the other side's VAT template, in words. */
 const vatSideWords = computed(() =>
   approval.value?.vatWrongSide
@@ -458,23 +511,60 @@ usePageTitle(() =>
       <!-- Product/UX ga1 as-built S3-2: the blockers and the review 16 px
            apart, as when they were main's own. -->
       <div v-if="approval" class="space-y-4">
-        <LapsedNote
-          :lapsed="approval.lapsed"
-          :refusals="approval.submitRefusals ?? []"
-        />
-        <!-- r52 (agent-dev r59, master 4ca54636): the single approval's
-           postsToDisabled, as on a batch (r45): before Post or the
-           decision, by its effective state; Post stays. -->
-        <PostsToDisabled :record="approval" :items="approval.postsToDisabled" />
-        <!-- core2 r183 (Product/UX words-core2-r183, words-vatws): an older
-           draft on the other side's VAT template: what's wrong and the way
-           out, in the reader's words; Approve is withheld (blockers). -->
-        <Alert
-          v-if="approval.vatWrongSide"
-          tone="error"
-          data-test="vat-wrong-side"
-          >{{ vatSideWords }}</Alert
-        >
+        <!-- Task os1 (ga1 FU 1): one stop, every reason, most serious
+           first (lib/approvalStop); each reason's words as its own box had
+           them. -->
+        <ApprovalStop :reasons="stops">
+          <template #reason="{ id: r }">
+            <p v-if="r === 'integrity'" data-test="integrity-bad">
+              <strong>{{ t('single.integrityBad') }}</strong>
+            </p>
+            <div
+              v-else-if="r === 'unbalancedDocs' && imbalance"
+              data-test="doc-unbalanced"
+            >
+              <strong>{{
+                t('doc.unbalanced', {
+                  debit: amt(imbalance.debit),
+                  credit: amt(imbalance.credit),
+                })
+              }}</strong>
+              <span v-if="imbalance.cause" class="block mt-1">{{
+                imbalance.cause
+              }}</span>
+            </div>
+            <LapsedNote
+              v-else-if="r === 'lapsed'"
+              :lapsed="approval.lapsed"
+              :refusals="approval.submitRefusals ?? []"
+            />
+            <!-- core2 r183 (Product/UX words-core2-r183, words-vatws): an
+               older draft on the other side's VAT template: what's wrong and
+               the way out, in the reader's words; Approve is withheld
+               (blockers). -->
+            <p v-else-if="r === 'vatWrongSide'" data-test="vat-wrong-side">
+              {{ vatSideWords }}
+            </p>
+            <SignedPostingStop
+              v-else-if="r === 'changed' || r === 'closeStale'"
+              :approval="approval"
+            />
+            <!-- r52 (agent-dev r59, master 4ca54636): the single approval's
+               postsToDisabled, as on a batch (r45): by its effective state;
+               Post stays. -->
+            <PostsToDisabled
+              v-else-if="r === 'postsToDisabled'"
+              :record="approval"
+              :items="approval.postsToDisabled"
+            />
+            <div v-else-if="r === 'approveBlocked'" data-test="stop-blockers">
+              <p class="font-semibold">{{ t('decide.blocked') }}</p>
+              <ul class="list-disc pl-5">
+                <li v-for="b in blockersOnly" :key="b">{{ t(b) }}</li>
+              </ul>
+            </div>
+          </template>
+        </ApprovalStop>
         <!-- r39: approved, never used: it authorises nothing now. -->
         <Alert v-if="unused" tone="info" data-test="unused">
           {{ t(unused.key, { document: unusedDoc, by: unused.by ?? '' }) }}
@@ -549,13 +639,6 @@ usePageTitle(() =>
         <Alert v-if="postError" tone="error" data-test="own-post-error">{{
           postError
         }}</Alert>
-        <Alert
-          v-if="approval.snapshotValid === false"
-          tone="error"
-          data-test="integrity-bad"
-        >
-          <strong>{{ t('single.integrityBad') }}</strong>
-        </Alert>
 
         <!-- Task 70b (#70): summary, document, what posts, Verification; the
            decision beside them (ReviewLayout, as a batch's page). -->
@@ -730,7 +813,7 @@ usePageTitle(() =>
               <DocumentContent
                 v-else
                 :snapshot="approval.snapshot"
-                :warning="imbalance"
+                :warning="null"
                 :entered="entered"
                 :lines="!approval.posting?.length"
                 :cancel-note="false"
@@ -849,7 +932,8 @@ usePageTitle(() =>
             />
           </VerificationDetails>
 
-          <template #aside>
+          <!-- os1 (Product/UX S4-1): no empty side panel for a viewer. -->
+          <template v-if="approval.decision || !reader" #aside>
             <AfterDecision
               v-if="approval.decision"
               :id="approval.id"
@@ -870,6 +954,7 @@ usePageTitle(() =>
               :id="approval.id"
               :status="approval.status"
               :blockers="blockers"
+              :stop-above="stops.length > 0"
               :drafted-by="approval.draftedBy"
               :cancel="approval.action === 'cancel'"
               :quick-reasons="quickReasons"

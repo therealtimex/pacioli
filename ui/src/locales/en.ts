@@ -766,6 +766,12 @@ export default language({
     'decide.incomplete':
       'This decision is missing something it needs. Check the fields above.',
     'decide.blocked': 'Approve is not offered:',
+    // task os1: the stop of an approval's or a batch's page, 2+ reasons.
+    'stop.titleSingle': 'This request can’t go ahead, for these reasons:',
+    'stop.titleBatch': 'This batch can’t go ahead, for these reasons:',
+    // task os1 (S3-1): DecidePanel's line when the page's stop says why.
+    'decide.blockedAbove': 'Approve isn’t offered.',
+    'decide.blockedAboveLink': 'See why at the top of the page',
     'decide.confirmTitle': 'Confirm: {decision} {id}?',
     'decide.confirmBatch':
       '{documents}. Total debit {debit}, total credit {credit}.',
@@ -4827,6 +4833,10 @@ export default language({
     'setup.issue.name': "Give the company's name.",
     'setup.issue.country': 'Choose a country.',
     'setup.issue.currency': 'A three-letter currency code, e.g. VND.',
+    'setup.issue.currencyWithdrawnEuro':
+      '{code} is no longer in use: {country} has used the euro (EUR) since 1 January {year}. Choose EUR.',
+    'setup.issue.currencyWithdrawn':
+      '{code} was withdrawn in {since}, and {country} now uses {replacement}. Choose {replacement}.',
     'setup.issue.start': "Give the fiscal year's first day.",
     'setup.issue.chart': "Choose one of the country's charts.",
     'setup.issue.token': 'Give the approver key.',

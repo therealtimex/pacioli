@@ -52,24 +52,6 @@ export function day(
   return iso ? formatDay(lang, iso) : '';
 }
 
-/**
- * Task ga7 (Product/UX ga7 ask 2 S4-1, ask 3 S4-1): dates and times inside
- * a sentence, kept on one line: word joiners on both sides of each mark
- * between two digits (2026-06-30, 30.06.2026, 19:43), so no line breaks
- * there; the words around still wrap. For the words shown only: DateField
- * drops the joiners when such a date is pasted into it (ask 3 S3-2).
- */
-export function wholeNumbers(text: string): string {
-  return text.replace(/(?<=\d)[^\p{L}\p{N}\s](?=\d)/gu, '\u2060$&\u2060');
-}
-/** A day inside a sentence, kept on one line (wholeNumbers). */
-export function wholeDay(
-  iso: string | null | undefined,
-  lang: string = session.lang
-): string {
-  return wholeNumbers(day(iso, lang));
-}
-
 /** A calendar date alone (YYYY-MM-DD): no time, so no zone. */
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -162,15 +144,37 @@ export function dateRange(from: string | null, to: string | null) {
 
 /**
  * Task ga6 (Product/UX ga6 ask 4, S3-2 and S4-1): a sentence's parts, its
- * ISO dates (2026-01-01) and document numbers (SINV-1003, HTX-PB-0001)
- * apart (`whole`), so a page keeps each in a nowrap span: a hyphen is a
- * break point, and "2025-01-" over "01" reads as two things.
+ * values that would break at a hyphen apart (`whole`), so a page keeps each
+ * in a nowrap span (WholeText): "2025-01-" over "01" reads as two things.
+ *
+ * Task ga8 (issue 169, Product/UX ga8 ask 1): the one way to keep a value
+ * whole in a sentence. Spans, never word joiners: a joiner is copied with
+ * the text into a bank reference, a spreadsheet or a tax portal. Measured
+ * in Chrome and WebKit, only hyphen-joined values break, so only these are
+ * kept whole (dates with slashes or dots, times and amounts never break):
+ * - an ISO date or month: 2026-12-15, 2026-12;
+ * - a document number: capitals or digits joined by hyphens, ending in
+ *   digits: SINV-1003, JV-SAMPLE-2001, HTX-PB-0001;
+ * - a legal reference: 252/2026/NĐ-CP, 32(2)(b);
+ * - a line range: [21]–[24].
+ * Ordinary hyphenated words ("non-taxable") keep breaking like words, and
+ * a range's spaced dash ("2026-04 – 2027-03") and the space before a time
+ * stay break points.
  */
+const WHOLE = new RegExp(
+  [
+    String.raw`\d+(?:\/\d+)*\/\p{Lu}+(?:-\p{Lu}+)+`,
+    String.raw`\d+(?:\([\p{L}\d]+\)){2,}`,
+    String.raw`\[\d+\][–-]\[\d+\]`,
+    String.raw`\p{Lu}[\p{Lu}\d]*(?:-[\p{Lu}\d]+)*-\d[\p{Lu}\d]*`,
+    String.raw`\d{4}-\d{2}(?:-\d{2})?(?![\d-])`,
+  ].join('|'),
+  'gu'
+);
 export function wholeParts(text: string): { text: string; whole: boolean }[] {
   const parts: { text: string; whole: boolean }[] = [];
-  const re = /\d{4}-\d{2}-\d{2}|[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d[A-Z0-9]*/g;
   let at = 0;
-  for (const m of text.matchAll(re)) {
+  for (const m of text.matchAll(WHOLE)) {
     const i = m.index ?? 0;
     if (i > at) parts.push({ text: text.slice(at, i), whole: false });
     parts.push({ text: m[0], whole: true });

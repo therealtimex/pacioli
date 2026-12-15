@@ -1,0 +1,3 @@
+### Changed
+
+- **An approval or batch that can't go ahead says why in one box** (Refs #131, Refs #169). Its page now opens with one stop under its header that lists every reason, most serious first: the record changed outside Pacioli, totals or documents that don't balance, lapsed, replaced by a newer request, a VAT template on the wrong side, changed since the request, a close or distribution out of date, a disabled account, then anything else that holds Approve back. Before, each reason was its own box, in two or three colours. The words of each reason are the same, and Approve is offered or refused exactly as before.

@@ -103,6 +103,17 @@ export default defineEntry({
       render: panel(DECIDED, { blockers: ['block.stale'], quickReasons: [] }),
     },
     {
+      id: 'stop-above',
+      kind: 'other',
+      label:
+        'On an approval’s page with its stop: one muted line pointing to it (task os1)',
+      render: panel(DECIDED, {
+        blockers: ['block.postsToDisabled'],
+        quickReasons: [],
+        stopAbove: true,
+      }),
+    },
+    {
       id: 'own-draft',
       kind: 'other',
       label: 'Your own draft, with a second approver required',
