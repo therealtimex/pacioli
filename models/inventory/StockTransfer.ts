@@ -92,10 +92,28 @@ export abstract class StockTransfer extends Transfer {
    * transfer carrying everything takes exactly the invoice's discount, so
    * its Grand Total is the invoice's. Display only: posting reads stock
    * values (getPostingAmount), not this.
+   *
+   * Task w1215 (fx2 follow-up 1): with the discounting the invoice posted
+   * with (#125's rule, as its stored totals tell), not today's setting, so
+   * a shipment from a discounted invoice still shows the invoice's total
+   * after discounting is switched off. A draft invoice: the setting.
    */
   async getTotalDiscount(invoice: Invoice): Promise<Money> {
+    const saved = invoice._postedDiscounting;
+    try {
+      await invoice.loadPostedDiscounting();
+      if (invoice._postedDiscounting === undefined && invoice.submitted) {
+        invoice._postedDiscounting = await invoice.postedWithDiscounting();
+      }
+      return await this.discountAsPosted(invoice);
+    } finally {
+      invoice._postedDiscounting = saved;
+    }
+  }
+
+  async discountAsPosted(invoice: Invoice): Promise<Money> {
     const zero = this.fyo.pesa(0);
-    if (!this.enableDiscounting) {
+    if (!invoice.enableDiscounting) {
       return zero;
     }
 
