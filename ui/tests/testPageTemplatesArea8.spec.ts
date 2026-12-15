@@ -586,9 +586,9 @@ test('task ga7 (Product/UX ask 2 S4-1): a day in a sentence stays whole: each ma
     const marks = day('2026-06-30', lang).replace(/[\p{L}\p{N}]/gu, '');
     t.deepEqual(
       [
-        w.replace(/⁠/g, ''),
+        w.replace(/\u2060/g, ''),
         marks.length,
-        [...w.matchAll(/⁠[^\p{L}\p{N}⁠]⁠/gu)].length,
+        [...w.matchAll(/\u2060[^\p{L}\p{N}\u2060]\u2060/gu)].length,
       ],
       [day('2026-06-30', lang), 2, 2],
       `${lang}: ${day('2026-06-30', lang)}, both marks held`
@@ -884,11 +884,17 @@ test('task ga7: Month end: not ready and a left-out account are attentions; the 
       [true, true],
       'the check’s period and a change’s date: whole (Product/UX ask 2 S4-1)'
     );
+    const turned = s.calls.length;
     await m.push('/month-end?from=2026-11-01&to=2026-11-30&page=2');
     await waitFor(() => rows().length === 5);
-    t.ok(
-      flat(rows()[4]).includes('synthetic change 1'),
-      'page 2: the oldest last'
+    t.deepEqual(
+      [
+        flat(rows()[4]).includes('synthetic change 1'),
+        s.calls.length - turned,
+        !!m.one('check-ready'),
+      ],
+      [true, 0, true],
+      'page 2: the oldest last; nothing read again, the check kept (verifier v2 must 1)'
     );
     const reads = (method: string) =>
       s.calls.filter((c) =>
@@ -1038,6 +1044,69 @@ for (const p of [
         s.calls[s.calls.length - 1][1].asOf,
         '2026-05-31',
         `${p.file}: a whole date: into the address, read as at it`
+      );
+    } finally {
+      m.unmount();
+    }
+  });
+
+// Verifier ga7 v2 must 1: the Pager's Next and Prev change only ?page=;
+// the list turns its own page, with nothing read again and nothing
+// blanked (the verifier's probe, with page 2's first row and its count).
+for (const [file, route, view, answer, rowTest, first51] of [
+  [
+    'StockLedger.vue',
+    '/stock/ledger?fromDate=2026-06-01&toDate=2026-06-30',
+    'stock-ledger',
+    (q: Any) => ({ stockLedger: ledgerView(120, q) }),
+    'stock-entry',
+    'PR-SYN-0051',
+  ],
+  [
+    'StockTrace.vue',
+    '/stock/trace?batch=LOT-SYN-1',
+    'batch',
+    () => ({ batch: batchView(60) }),
+    'trace-movement',
+    'SHP-SYN-0051',
+  ],
+] as const)
+  test(`task ga7: ${file}: a page turn reads nothing again and keeps the list and the Pager shown`, async (t) => {
+    signIn();
+    let hold = false;
+    const s = stubApi((v, q) => {
+      if (hold) return new Promise(() => undefined);
+      if (v === view) return (answer as Any)(q);
+      if (v === 'stock-balance') return { stockBalance: balanceView() };
+      return {};
+    });
+    const m = await mountPage(path.join(pages, file), {
+      route,
+      mocks: mocks(s.api),
+    });
+    try {
+      await waitFor(() => m.byTest(rowTest).length > 0);
+      const before = s.calls.length;
+      // A read now would never answer: the page would stay blank.
+      hold = true;
+      await m.push(`${route}&page=2`);
+      await settle(6);
+      t.deepEqual(
+        [
+          s.calls.slice(before).map((c) => c[0]),
+          stateOf(m.root).includes('ready'),
+          flat(m.byTest(rowTest)[0]).includes(first51),
+          !!m.one('pager-count'),
+        ],
+        [[], true, true, true],
+        `${file}: page 2 from the 51st, nothing read again, the Pager kept`
+      );
+      await m.push(`${route}&page=1`);
+      await settle(6);
+      t.deepEqual(
+        [s.calls.length - before, m.byTest(rowTest).length],
+        [0, 50],
+        `${file}: back to page 1, still nothing read`
       );
     } finally {
       m.unmount();

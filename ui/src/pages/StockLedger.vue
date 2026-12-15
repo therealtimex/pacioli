@@ -157,8 +157,10 @@ onMounted(() => {
   void ledger.load();
   void all.load();
 });
+// A new page is the list's own (useListPage): only a new filter, date,
+// item or place reads again (verifier ga7 v2 must 1).
 watch(
-  () => route.query,
+  () => JSON.stringify(withoutPage(route.query)),
   () => {
     void ledger.load();
     void all.load();
