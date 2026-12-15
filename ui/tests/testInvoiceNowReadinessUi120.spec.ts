@@ -2433,13 +2433,16 @@ const styleOf = (x: TestNode, key: RegExp, value = /(?:)/): string[] => {
  * Issue 120 (Product/UX S3; the verifier's S4): what would keep an element
  * from wrapping: a nowrap class (whitespace- or text-), truncate (nowrap
  * too), a whitespace-pre* class, or an inline white-space, text-wrap or
- * text-wrap-mode style (string, camel or kebab keys).
+ * text-wrap-mode style (string, camel or kebab keys). Issue 120 (L43, the
+ * L40 verifier's S4-2): also what would split its words anywhere,
+ * `break-all` or an inline word-break: break-all.
  */
 const wrapStops = (x: TestNode): string[] => [
   ...classes(x).filter((c) =>
-    /nowrap|(^|[:!])(truncate$|whitespace-pre)/.test(c)
+    /nowrap|(^|[:!])(truncate$|whitespace-pre|break-all$)/.test(c)
   ),
   ...styleOf(x, /^(white-?space|text-?wrap(-?mode)?)$/i),
+  ...styleOf(x, /^word-?break$/i, /^break-all$/i),
 ];
 /**
  * Issue 120 L40: an inline-block (or another atomic inline box:
@@ -2504,6 +2507,12 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), Product/UX S3 (pl at 320) an
       { style: 'display: inline-block' },
       { style: { display: 'inline-grid' } },
       { class: 'flex-wrap wrap-anywhere', style: { display: 'inline' } },
+      { class: 'break-all' },
+      { class: 'md:break-all' },
+      { style: 'word-break: break-all' },
+      { style: { wordBreak: 'break-all' } },
+      { style: { 'word-break': 'break-all' } },
+      { class: 'break-words', style: { wordBreak: 'normal' } },
     ].map((props) => stops(fake(props))),
     [
       ['whitespace-nowrap'],
@@ -2523,8 +2532,21 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), Product/UX S3 (pl at 320) an
       ['style display: inline-block'],
       ['style display: inline-grid'],
       [],
+      ['break-all'],
+      ['md:break-all'],
+      ['style word-break: break-all'],
+      ['style wordBreak: break-all'],
+      ['style word-break: break-all'],
+      [],
     ],
-    'the path’s check refuses nowrap, truncate and whitespace-pre* classes, inline white-space, text-wrap and text-wrap-mode styles (string, camel or kebab), and an inline-block by class or display style; a wrapping class or plain inline display passes'
+    'the path’s check refuses nowrap, truncate and whitespace-pre* classes, inline white-space, text-wrap and text-wrap-mode styles (string, camel or kebab), an inline-block by class or display style, and (L43) break-all by class or word-break style; a wrapping class, plain inline display, break-words or word-break: normal passes'
+  );
+  // L43: the section has no style block of its own, so no rule there can
+  // keep its lines from wrapping or split their words; the path's classes
+  // and inline styles, checked here, are all there is.
+  t.notOk(
+    /<style[\s>]/.test(fs.readFileSync(SECTION, 'utf8')),
+    'InvoiceNowReadiness.vue has no style block'
   );
   const label = (x: TestNode) => String(x.props['data-test'] ?? x.tag);
   const walked: Any[] = [];
