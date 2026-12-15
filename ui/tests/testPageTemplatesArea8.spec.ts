@@ -32,6 +32,8 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import { translate } from '../src/lib/i18n';
 import * as focusHeading from '../src/lib/focusHeading';
+import * as listPage from '../src/lib/listPage';
+import { day, wholeDay } from '../src/lib/format';
 import {
   allNodes,
   forgetCompiled,
@@ -115,7 +117,16 @@ const mocks = (api: object) => ({
     focusAfter: async () => true,
     focusAfterIfStill: async () => true,
   },
+  // Where a page sends focus to a filter field: recorded, then done.
+  'lib/listPage': {
+    ...listPage,
+    focusFirstFilter: (id: string) => {
+      filterFocus.push(id);
+      listPage.focusFirstFilter(id);
+    },
+  },
 });
+const filterFocus: string[] = [];
 
 test('setup: the pages and their parts compile afresh, bound to the stand-ins', (t) => {
   forgetCompiled();
@@ -564,6 +575,147 @@ test('task ga7: the stock tie is a statement’s 48 rem; the stock ledger stays 
     'stock tie 48, stock ledger full, stock balance 72'
   );
   t.end();
+});
+
+/* ------------------------------------------ Product/UX ga7 ask 2 S4s */
+
+test('task ga7 (Product/UX ask 2 S4-1): a day in a sentence stays whole: each mark between word joiners, the same day once they are taken out', (t) => {
+  signIn();
+  for (const lang of ['en', 'vi', 'pl']) {
+    const w = wholeDay('2026-06-30', lang);
+    const marks = day('2026-06-30', lang).replace(/[\p{L}\p{N}]/gu, '');
+    t.deepEqual(
+      [
+        w.replace(/⁠/g, ''),
+        marks.length,
+        [...w.matchAll(/⁠[^\p{L}\p{N}⁠]⁠/gu)].length,
+      ],
+      [day('2026-06-30', lang), 2, 2],
+      `${lang}: ${day('2026-06-30', lang)}, both marks held`
+    );
+  }
+  t.equal(wholeDay(''), '', 'nothing for nothing');
+  t.end();
+});
+
+test('task ga7 (Product/UX ask 2 S4-1, S4-2): the tie’s date stays whole; under the RNB stop no tie verdict contradicts the figures', async (t) => {
+  signIn();
+  const s = stubApi((v) =>
+    v === 'stock-value-tie' ? { stockValueTie: tieView(false) } : {}
+  );
+  const m = await mountPage(path.join(pages, 'StockTie.vue'), {
+    route: '/stock/tie?asOf=2026-06-30',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => !!m.one('stock-no-tie'));
+    t.ok(
+      flat(m.one('stock-no-tie')).includes(wholeDay('2026-06-30')),
+      'the attention’s date: whole'
+    );
+  } finally {
+    m.unmount();
+  }
+  // 3 receipts of 10.00 open = 30.00. The view says it ties while the
+  // sums are 5.00 apart, or says no tie while they agree: both the stop.
+  for (const ties of [true, false]) {
+    const s2 = stubApi((v) =>
+      v === 'received-not-billed'
+        ? { receivedNotBilled: rnbView(3, ties ? '25.00' : '30.00', ties) }
+        : {}
+    );
+    const m2 = await mountPage(path.join(pages, 'ReceivedNotBilled.vue'), {
+      route: '/stock/received-not-billed?asOf=2026-06-30',
+      mocks: mocks(s2.api),
+    });
+    try {
+      await waitFor(() => !!m2.one('rnb-figures'));
+      t.deepEqual(
+        [
+          !!m2.one('rnb-disagree'),
+          !!m2.one('rnb-ties'),
+          !!m2.one('rnb-no-tie'),
+        ],
+        [true, false, false],
+        `the stop (the view says ${
+          ties ? 'it ties' : 'no tie'
+        }): no tie verdict under it`
+      );
+    } finally {
+      m2.unmount();
+    }
+  }
+});
+
+test('task ga7 (Product/UX ask 2 S4-1, S4-3, S4-4): Find with nothing typed goes to the name; a document number stays whole; no "Expires:" without a date in batch cards', async (t) => {
+  signIn();
+  const s = stubApi((v) =>
+    v === 'batch'
+      ? { batch: batchView(2) }
+      : v === 'item-batches'
+      ? {
+          itemBatches: {
+            item: 'Synthetic Widget 1',
+            batches: [
+              batchView(0),
+              { ...batchView(0), batch: 'LOT-SYN-2', expiryDate: '2027-01-31' },
+            ],
+          },
+        }
+      : v === 'item-serials'
+      ? {
+          itemSerials: {
+            item: 'Synthetic Widget 1',
+            inStock: 0,
+            serialNumbers: [],
+          },
+        }
+      : {}
+  );
+  const m = await mountPage(path.join(pages, 'StockTrace.vue'), {
+    route: '/stock/trace',
+    mocks: mocks(s.api),
+  });
+  try {
+    await settle(6);
+    filterFocus.length = 0;
+    const form = m.one('trace-form')!;
+    await (form.props.onSubmit as (e: unknown) => unknown)({
+      preventDefault() {},
+    });
+    await settle(4);
+    t.deepEqual(
+      [filterFocus, s.calls.length],
+      [['trace-value'], 0],
+      'Find, nothing typed: focus to the name field; nothing read'
+    );
+    await m.push('/stock/trace?batch=LOT-SYN-1');
+    await waitFor(() => m.byTest('trace-movement').length > 0);
+    const ids = allNodes(m.byTest('trace-movement')[0]).filter((n) =>
+      classesOf(n).includes('id')
+    );
+    t.deepEqual(
+      ids.map((n) => [flat(n), classesOf(n).includes('whitespace-nowrap')]),
+      [['SHP-SYN-0001', true]],
+      'the document number: whole'
+    );
+    await m.push('/stock/trace?item=Synthetic%20Widget%201');
+    await waitFor(() => m.byTest('trace-item-batch').length === 2);
+    const expiry = (row: TestNode) =>
+      allNodes(row).find(
+        (n) =>
+          n.tag === 'td' && n.props['data-label'] === en('stock.trace.expires')
+      )!;
+    t.deepEqual(
+      m
+        .byTest('trace-item-batch')
+        .map((r) => classesOf(expiry(r)).includes('cell-none')),
+      [true, false],
+      'no expiry date: the cell (and its label) left out of the card; a date kept'
+    );
+  } finally {
+    m.unmount();
+  }
 });
 
 /* ------------------------------------------------------------ piece 3 */

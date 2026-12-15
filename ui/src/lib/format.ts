@@ -52,6 +52,18 @@ export function day(
   return iso ? formatDay(lang, iso) : '';
 }
 
+/**
+ * Task ga7 (Product/UX ga7 ask 2 S4-1): a day inside a sentence, kept on
+ * one line: word joiners on both sides of each of its marks (hyphens,
+ * slashes, dots), so no line breaks there. For the words shown only.
+ */
+export function wholeDay(
+  iso: string | null | undefined,
+  lang: string = session.lang
+): string {
+  return day(iso, lang).replace(/[^\p{L}\p{N}]/gu, '\u2060$&\u2060');
+}
+
 /** A calendar date alone (YYYY-MM-DD): no time, so no zone. */
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 

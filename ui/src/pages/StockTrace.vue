@@ -31,7 +31,7 @@ import {
 import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
-import { amt, day, isIsoDate, num, today } from '../lib/format';
+import { amt, day, isIsoDate, num, today, wholeDay } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -87,6 +87,9 @@ function apply() {
   // Task vf1: a refusal of what the owner applied takes focus to its field.
   refusedFocus.applied(sameQuery(route.query, query));
   void router.replace({ query });
+  // Product/UX ga7 ask 2 S4-3: Find with nothing typed: to the name field,
+  // where the empty state says to type.
+  if (!query[f.kind]) focusFirstFilter('trace-value');
 }
 /** Clear: nothing looked up, today, at once. */
 function clear() {
@@ -323,7 +326,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
             <h3 class="font-semibold">
               {{
                 t('stock.trace.where', {
-                  date: day(found.data.value.batch.asOf),
+                  date: wholeDay(found.data.value.batch.asOf),
                 })
               }}
             </h3>
@@ -334,7 +337,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
             >
               {{
                 t('stock.trace.noneHere', {
-                  date: day(found.data.value.batch.asOf),
+                  date: wholeDay(found.data.value.batch.asOf),
                 })
               }}
             </p>
@@ -434,7 +437,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                 <dt class="text-text-muted shrink-0">
                   {{
                     t('stock.trace.where', {
-                      date: day(found.data.value.serial.asOf),
+                      date: wholeDay(found.data.value.serial.asOf),
                     })
                   }}:
                 </dt>
@@ -503,7 +506,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                   <td role="cell" :data-label="t('stock.trace.document')">
                     <router-link :to="docTo(m)" class="link"
                       >{{ documentTypeName(t, m.referenceType) }}{{ ' '
-                      }}<span class="id">{{
+                      }}<span class="id whitespace-nowrap">{{
                         m.referenceName
                       }}</span></router-link
                     >
@@ -587,6 +590,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                     <td
                       role="cell"
                       class="tnum"
+                      :class="{ 'cell-none': !b.expiryDate }"
                       :data-label="t('stock.trace.expires')"
                     >
                       {{ b.expiryDate ? day(b.expiryDate) : '' }}
