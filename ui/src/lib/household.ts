@@ -237,6 +237,32 @@ export const localText = ({ local }: { local: string }) => local;
  * "BUSINESS_RULE_VIOLATION: This company is not a household business …";
  * null for any other error.
  */
+/**
+ * issue 136 follow-up 5 (task hh6): the tax status refusals the server
+ * words itself (en/vi/pl in `details.words`), in the page's language; null
+ * for any other refusal, or one without its words.
+ */
+export const HOUSEHOLD_WORDED_REFUSALS = [
+  'INCOME_METHOD_LOCKED',
+  'REVENUE_METHOD_ENDED',
+] as const;
+export function householdRefusalWords(
+  err: unknown,
+  lang: string
+): string | null {
+  const d = ((err as { details?: unknown } | null)?.details ?? null) as {
+    reason?: unknown;
+    words?: Partial<Words3>;
+  } | null;
+  if (
+    !d ||
+    !(HOUSEHOLD_WORDED_REFUSALS as readonly unknown[]).includes(d.reason) ||
+    typeof d.words?.en !== 'string'
+  )
+    return null;
+  return wordsIn(d.words as Words3, lang);
+}
+
 export function notHouseholdWords(
   err: unknown,
   t: (key: string, vars?: Record<string, string>) => string,

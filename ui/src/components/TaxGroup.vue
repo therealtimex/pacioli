@@ -34,6 +34,7 @@ import { focusAfter } from '../lib/focusHeading';
 import {
   HOUSEHOLD_TAX_STATUSES,
   type HouseholdTaxStatusValue,
+  householdRefusalWords,
   notHouseholdWords,
 } from '../lib/household';
 import { typeWords } from '../lib/organizationType';
@@ -271,7 +272,11 @@ async function saveStatus(reason: string) {
         t,
         (x) => typeWords(x, t),
         (asOf) => householdFromAfter(typesFor(session.company?.id), asOf)
-      ) ?? handleError(err);
+      ) ??
+      // task hh6 (issue 136 follow-up 5): the 2-year lock and the 3 billion
+      // rule, in the server's own words in the page's language.
+      householdRefusalWords(err, session.lang) ??
+      handleError(err);
   } finally {
     statusSaving.value = false;
   }

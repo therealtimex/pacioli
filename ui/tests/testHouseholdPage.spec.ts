@@ -555,6 +555,57 @@ test('ui r153 3: the tax status refused for a day the company wasn’t a househo
   t.end();
 });
 
+// task hh6 (issue 136 follow-up 5): the 2-year lock and the 3 billion
+// rule were shown as "CODE: the server's English"; now the server's own
+// words (details.words) in the page's language.
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`task hh6 item 3 (${lang}): INCOME_METHOD_LOCKED and REVENUE_METHOD_ENDED in the owner’s language`, async (t) => {
+    const refusals: [string, Record<string, string>][] = [
+      [
+        'INCOME_METHOD_LOCKED',
+        {
+          en: 'Locked until 2028 (synthetic en).',
+          vi: 'Khóa đến năm 2028 (synthetic vi).',
+          pl: 'Zablokowane do 2028 (synthetic pl).',
+        },
+      ],
+      [
+        'REVENUE_METHOD_ENDED',
+        {
+          en: 'Over 3 billion in 2025 (synthetic en).',
+          vi: 'Trên 03 tỷ năm 2025 (synthetic vi).',
+          pl: 'Ponad 3 mld w 2025 (synthetic pl).',
+        },
+      ],
+    ];
+    for (const [reason, w] of refusals) {
+      asOwner(lang);
+      const page = await statusRow(async () => {
+        throw new ApiError(
+          422,
+          'BUSINESS_RULE_VIOLATION',
+          'The server’s English, never shown.',
+          { reason, words: w }
+        );
+      });
+      try {
+        await chooseAndSave(page);
+        const shown = flat(
+          page.where('id', 'household-tax-status-error')[0]
+        ).replace(words(lang)['settingsRow.notSaved'], '');
+        t.equal(shown, w[lang], `${reason}: the words in ${lang}`);
+        t.notOk(
+          /BUSINESS_RULE_VIOLATION|server’s English/.test(shown),
+          `${reason}: no code, no server English`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
 test('ui r154 1 (Product/UX r153 S4-4): the tax status refused for a day before the company became a household names the day it became one', async (t) => {
   asOwner();
   // eslint-disable-next-line @typescript-eslint/no-var-requires
