@@ -263,6 +263,18 @@ test('nothing changed records nothing; one key changes alone', async (t) => {
       after: { value: 'other', other: 'hybrid' },
     },
   });
+  // The words alone change: a save, recorded.
+  const words = await save(SP, {
+    year: '2026',
+    accountingMethod: 'other',
+    accountingMethodOther: 'hybrid, cash for expenses',
+  });
+  t.equal(words.payload.changed, true, 'new words are a change');
+  t.deepEqual(header(await summary(SP))[0], [
+    'other',
+    'hybrid, cash for expenses',
+    'saved',
+  ]);
   t.end();
 });
 
