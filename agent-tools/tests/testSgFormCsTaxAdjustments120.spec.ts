@@ -1126,9 +1126,13 @@ test('Direct Income renamed: the revenue check says revenue reads 0, on books in
   );
   try {
     const r = await adj(A, { fiscalYearEnd: FY2025, ...EXAMPLE });
-    t.deepEqual(at24(r), [
-      "Item 24 reads the account \"Direct Income\", which isn't in the chart (renamed or removed), so it counts 0 for it. Revenue then reads 0, so it isn't checked against Form C-S's limit of S$5 million. The accountant can say which account holds it now.",
-    ]);
+    t.deepEqual(
+      at24(r),
+      [
+        "Item 24 reads the account \"Direct Income\", which isn't in the chart (renamed or removed), so it counts 0 for it. Revenue then reads 0, so it isn't checked against Form C-S's limit of S$5 million. The accountant can say which account holds it now.",
+      ],
+      'the warning, word for word'
+    );
     t.deepEqual(
       [defaultsOf(r).includes('CIT-1'), row(r, '20').exact],
       [true, '143780.00'],
@@ -1773,6 +1777,39 @@ test('company C: a loss year keeps item 17 as a loss; losses brought forward abo
     SG_CIT_QUOTES.setOffOrder,
   ]);
   t.ok(defaultsOf(setOff).includes('CIT-20'));
+  t.end();
+});
+
+test('company C FY2026: Direct Income in the chart but reading 0 gives no warning for item 24', async (t) => {
+  // Issue 120: the warning is for Direct Income missing from the chart,
+  // not for revenue of 0. Books in SGD, with only other income in the year.
+  await journal(C, '2025-06-01', [
+    [BANK, 50, 0],
+    ['Other Income', 0, 50],
+  ]);
+  const r = await adj(
+    C,
+    {
+      fiscalYearEnd: FY2026,
+      nonDeductibleAccounts: [],
+      nonTaxableAccounts: [],
+      separateSourceAccounts: [],
+    },
+    JUNE_2026
+  );
+  t.deepEqual(
+    [
+      r.currency,
+      r.warnings.filter(
+        (w: Any) => w.code === 'ACCOUNT_NOT_IN_CHART' && w.item === 24
+      ),
+      codes(r).includes('REVENUE_ABOVE_FORM_CS'),
+      defaultsOf(r).includes('CIT-1'),
+      row(r, '1').exact,
+    ],
+    ['SGD', [], false, false, '50.00'],
+    'no item 24 warning and no CIT-1: Direct Income is there, at 0'
+  );
   t.end();
 });
 
