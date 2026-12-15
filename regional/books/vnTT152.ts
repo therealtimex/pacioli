@@ -236,7 +236,7 @@ export const VN_S2C_HKD: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 6 (Mẫu số S2c-HKD)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} ${TAXABLE_INCOME} "1. Doanh thu bán hàng hóa, dịch vụ" is the sales revenue accounts' (511) credits − debits, a line per document, as the form's line 1 says; financial income (515) and other income (711) are not in it (Q-112-6). "2. Chi phí hợp lý" is the cost accounts' debits − credits (632, 635, 642, 811), a line per document, in the form's six kinds a–đ, e, each posting's kind read from its other side as in S2b-DNSN (Pacioli's map, Q-116-6). Whether a cost is "hợp lý" (deductible) is the tax law's, which this book does not judge: a fine in 811 is in e (Q-112-6). "3. Chênh lệch" = (1) − (2). "4. Tổng số thuế TNCN phải nộp" = (3) × the rate, which Decree 68/2026 sets and which has not been read, so the row says so instead of a figure. Closing entries, and an opening entry that starts the books on the period's first day, are not revenue or costs. ${ONE_LOCATION}`,
+  statusNote: `${SECONDARY} ${TAXABLE_INCOME} "1. Doanh thu bán hàng hóa, dịch vụ" is the sales revenue accounts' (511) credits − debits, a line per document, as the form's line 1 says; financial income (515) and other income (711) are not in it (Q-112-6). "2. Chi phí hợp lý" is the cost accounts' debits − credits (632, 635, 642, 811), a line per document, in the form's six kinds a–đ, e, each posting's kind read from its other side as in S2b-DNSN (Pacioli's map, Q-116-6). Whether a cost is "hợp lý" (deductible) is the tax law's, which this book does not judge: a fine in 811 is in e (Q-112-6). "3. Chênh lệch" = (1) − (2). "4. Tổng số thuế TNCN phải nộp" = (3) × the rate, a preview (#136): the rate is 15%, 17% or 20% by the year's revenue to the book's last day (Law 109/2025 Art. 7(2)), with no 1 billion allowance, and the figure is 0 on a loss or while the year's revenue is 1 billion or less (Decree 68/2026 Art. 4(1), 4(5)(b)). That is Pacioli's reading, not yet checked by an accountant (VN-Q2). Decree 398/2026's 30% off (tax years 2026–2027, the year's revenue up to 10 billion) is on a row of its own under it. A year outside Pacioli's household tax table says the rate isn't confirmed instead of a figure. Closing entries, and an opening entry that starts the books on the period's first day, are not revenue or costs. ${ONE_LOCATION}`,
   reads: {
     kind: 'costs',
     revenue: ['511'],
@@ -276,6 +276,10 @@ export const VN_S2C_HKD: AccountingBookDefinition = {
       '4. Total PIT payable {(4) = (3) x the rate}'
     ),
     taxNotConfirmed: DECREE_68,
+    taxReduction: L(
+      'Số thuế TNCN được giảm 30% (Nghị định 398/2026)',
+      'PIT reduced by 30% (Decree 398/2026)'
+    ),
   },
   headings: {},
   appliesTo: APPLIES,

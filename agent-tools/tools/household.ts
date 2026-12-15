@@ -28,6 +28,7 @@ import {
   householdReturnsCalendar,
   setHouseholdPaymentAccount,
 } from '../householdReturns';
+import { householdIncomeSettlement } from '../householdIncomeTax';
 import { householdOpeningList } from '../householdOpeningList';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
@@ -107,7 +108,7 @@ export const getHouseholdTaxTool: ReadTool = {
   name: 'get_household_tax',
   kind: 'read',
   description:
-    "#134: a Vietnamese household business's VAT and PIT as a % of revenue for a period (`quarter` \"2026-Q3\", or `fromDate`..`toDate` within one year; default: the quarter of the company's today), as a PREVIEW read from Law 48/2024 Art. 12(2), Law 109/2025 Art. 7(3), Circular 69/2025 Appendix I and Decree 68/2026 Art. 3–4 (`reading`): once the year's revenue is over 1 billion đồng VAT is on all of it, PIT on the part above the 1-billion allowance. Worked out cumulatively over the calendar year (the quarter revenue passes 1 billion carries the year's VAT so far). `groups`: per sector group (goods 1 %/0.5 %, services 5 %/2 %, leasing 5 %/5 %, agents VAT unconfirmed/5 %, production 3 %/1.5 %, digital 5 %/5 %, other 2 %/1 %) its business lines, revenue, VAT, PIT, the allowance used, the bases; `unassigned`: business lines with no sector group (no figure; `totals.complete` false); `allowance.chosen`: false when the owner has not chosen a spread (Pacioli's default, highest PIT rate first, Decree 68 Art. 4(3)); `notes` in en/vi/pl; `due` for a quarter (Decree 68 Art. 8(3)(a)). The owner sets the sector groups and spread on the approver surface (POST /api/approvals/settings householdTaxSetup); no agent tool does. Under the taxableIncome status, PIT is null (S2c-HKD's). A year outside the table (only 2026) is refused (YEAR_NOT_IN_TABLE); so is a company that is not a household. Nothing is posted or filed, and Pacioli never prepares personal returns.",
+    "#134: a Vietnamese household business's VAT and PIT as a % of revenue for a period (`quarter` \"2026-Q3\", or `fromDate`..`toDate` within one year; default: the quarter of the company's today), as a PREVIEW read from Law 48/2024 Art. 12(2), Law 109/2025 Art. 7(3), Circular 69/2025 Appendix I and Decree 68/2026 Art. 3–4 (`reading`): once the year's revenue is over 1 billion đồng VAT is on all of it, PIT on the part above the 1-billion allowance. Worked out cumulatively over the calendar year (the quarter revenue passes 1 billion carries the year's VAT so far). `groups`: per sector group (goods 1 %/0.5 %, services 5 %/2 %, leasing 5 %/5 %, agents VAT unconfirmed/5 %, production 3 %/1.5 %, digital 5 %/5 %, other 2 %/1 %) its business lines, revenue, VAT, PIT, the allowance used, the bases; `unassigned`: business lines with no sector group (no figure; `totals.complete` false); `allowance.chosen`: false when the owner has not chosen a spread (Pacioli's default, highest PIT rate first, Decree 68 Art. 4(3)); `notes` in en/vi/pl; `due` for a quarter (Decree 68 Art. 8(3)(a)). The owner sets the sector groups and spread on the approver surface (POST /api/approvals/settings householdTaxSetup); no agent tool does. #136: under the taxableIncome status, PIT is the provisional payment (Decree 68/2026 Art. 10(2)(b), Pacioli's reading VN-Q2: each group's PIT rate on revenue × its revenue, no allowance, from the period the year passes 1 billion; `pitSpan` the days it covers, from 1 January in the crossing period); the year's PIT is settled on 02/CNKD-TNCN-QTT (get_household_income_settlement). `reduction`: Decree 398/2026's 30 % off the PIT on both methods (tax years 2026–2027, the year's revenue up to 10 billion): `amount`, `net`, `applies`; in the period the year passes 10 billion `payBack` (form 03) and `lostOn`. `mustSwitch`: last year's revenue over 3 billion and the status still PIT on revenue (Decree 68/2026 Art. 4(5)(d)). A year outside the table (only 2026) is refused (YEAR_NOT_IN_TABLE); so is a company that is not a household. Nothing is posted or filed, and Pacioli never prepares personal returns.",
   input: taxInput,
   async run(ctx, args: TaxArgs) {
     if (args.quarter) {
@@ -138,13 +139,19 @@ export const getHouseholdTaxTool: ReadTool = {
 
 const returnInput = s.object({
   year: s.optional(
-    s.int({ description: 'A calendar year (2026): the yearly revenue notice, 01/TKN-CNKD.' })
+    s.int({
+      description:
+        'A calendar year (2026): the yearly revenue notice, 01/TKN-CNKD.',
+    })
   ),
   quarter: s.optional(
     s.string({ max: 7, description: 'A quarter, "2026-Q3": its 01/CNKD.' })
   ),
   month: s.optional(
-    s.string({ max: 7, description: 'A month, "2026-07": its 01/CNKD (monthly filers).' })
+    s.string({
+      max: 7,
+      description: 'A month, "2026-07": its 01/CNKD (monthly filers).',
+    })
   ),
 });
 type ReturnArgs = InferShape<typeof returnInput.shape>;
@@ -153,7 +160,7 @@ export const getHouseholdReturnTool: ReadTool = {
   name: 'get_household_return',
   kind: 'read',
   description:
-    "#135: a Vietnamese household business's return for a period, a PREVIEW laid out as the form (`year` 2026, `quarter` \"2026-Q3\" or `month` \"2026-07\"; exactly one). `form`: 01/TKN-CNKD (Circular 89/2026 Appendix I) for a year whose revenue is 1 billion đồng or less (revenue only, by sector group (1)–(6), agents on I.3 [10]; `givenBack` when the year was over 1 billion in some period and ended at or under it: the 01/CNKD that gives the declared tax back (`by`, negative figures, VN-1's reading) and what it gives back; the notice asks nothing back again (section E empty)); 01/CNKD (Circular 50/2026) for each quarter (or month, when last year's revenue was over 50 billion: `filing`, Decree 68/2026 Art. 10(1), Pacioli's reading) from the one the year passes 1 billion; `form: null` with `reason`: under (no return yet: the yearly notice, `notice`), beforeCrossing (`crossing`: that period's 01/CNKD covers the year from 1 January), over (a year above 1 billion has no notice). 01/CNKD's `rows`: per form row 1.1–1.6 (goods, services, leasing other than real estate, production, digital, other) the cells [11] revenue, [12] not subject, [13] 0 %, [14] VAT, [15] taxable revenue, [16] the allowance deducted, [17] PIT, from get_household_tax's figures (the same as the tax card and S2a-HKD); in the crossing period [11] and [15] run from 1 January (`span`); `totals` [18]/[19]/[20]; `allowanceLeft`; agents have no row (the paying organization files, Decree 68 Art. 8(7)); revenue with no sector group is `unplaced` (`complete` false). `header`: the taxpayer, the tax code (MST), the PIT method. `due` (Decree 68 Art. 8(1)(a), 8(3)(a)/(b)), `checks`, `notes` (en, vi, pl; what Pacioli doesn't work out is named). Sources are a reproduction (`sources.kind` secondary). Refused for a year outside the table (only 2026), a period not started, and a company that is not a household. Nothing is posted or filed; no personal returns.",
+    "#135: a Vietnamese household business's return for a period, a PREVIEW laid out as the form (`year` 2026, `quarter` \"2026-Q3\" or `month` \"2026-07\"; exactly one). `form`: 01/TKN-CNKD (Circular 89/2026 Appendix I) for a year whose revenue is 1 billion đồng or less (revenue only, by sector group (1)–(6), agents on I.3 [10]; `givenBack` when the year was over 1 billion in some period and ended at or under it: the 01/CNKD that gives the declared tax back (`by`, negative figures, VN-1's reading) and what it gives back; the notice asks nothing back again (section E empty)); 01/CNKD (Circular 50/2026) for each quarter (or month, when last year's revenue was over 50 billion: `filing`, Decree 68/2026 Art. 10(1), Pacioli's reading) from the one the year passes 1 billion; `form: null` with `reason`: under (no return yet: the yearly notice, `notice`), beforeCrossing (`crossing`: that period's 01/CNKD covers the year from 1 January), over (a year above 1 billion has no notice). 01/CNKD's `rows`: per form row 1.1–1.6 (goods, services, leasing other than real estate, production, digital, other) the cells [11] revenue, [12] not subject, [13] 0 %, [14] VAT, [15] taxable revenue, [16] the allowance deducted, [17] PIT, from get_household_tax's figures (#136: under the income method [15] = [11], [16] 0, [17] the provisional PIT; `reduction` under the totals: Decree 398/2026's 30 %, its form 01, or form 03's pay-back) (the same as the tax card and S2a-HKD); in the crossing period [11] and [15] run from 1 January (`span`); `totals` [18]/[19]/[20]; `allowanceLeft`; agents have no row (the paying organization files, Decree 68 Art. 8(7)); revenue with no sector group is `unplaced` (`complete` false). `header`: the taxpayer, the tax code (MST), the PIT method. `due` (Decree 68 Art. 8(1)(a), 8(3)(a)/(b)), `checks`, `notes` (en, vi, pl; what Pacioli doesn't work out is named). Sources are a reproduction (`sources.kind` secondary). Refused for a year outside the table (only 2026), a period not started, and a company that is not a household. Nothing is posted or filed; no personal returns.",
   input: returnInput,
   async run(ctx, args: ReturnArgs) {
     const given = (['year', 'quarter', 'month'] as const).filter(
@@ -170,7 +177,9 @@ export const getHouseholdReturnTool: ReadTool = {
 
 const returnsInput = s.object({
   year: s.optional(
-    s.int({ description: "The calendar year (default: the company's today's)." })
+    s.int({
+      description: "The calendar year (default: the company's today's).",
+    })
   ),
 });
 
@@ -178,11 +187,10 @@ export const getHouseholdReturnsTool: ReadTool = {
   name: 'get_household_returns',
   kind: 'read',
   description:
-    "#135: the returns a Vietnamese household business's year needs so far, a preview: 01/TKN-CNKD (due 31/01 of the next year) when the year's revenue is 1 billion đồng or less, else 01/CNKD for each quarter (or month) from the one it passed 1 billion (due the last day of the month after the quarter, or the 20th of the next month), and 01/BK-STK (31/07/2026 at 1 billion or less, Circular 50/2026 Art. 4(2); else with the year's first return). Each `entries` row: key, form, period, due, dueWords, `when` (past; next: the earliest due date from today, every return due that day; later); the 01/BK-STK row also `accounts` and `missing` (Bank accounts without details). Pacioli doesn't know what was filed: it never says filed or late. Refused outside the table (only 2026) and for a company that is not a household.",
+    "#135: the returns a Vietnamese household business's year needs so far, a preview: 01/TKN-CNKD (due 31/01 of the next year) when the year's revenue is 1 billion đồng or less, else 01/CNKD for each quarter (or month) from the one it passed 1 billion (due the last day of the month after the quarter, or the 20th of the next month), and 01/BK-STK (31/07/2026 at 1 billion or less, Circular 50/2026 Art. 4(2); else with the year's first return); #136: 02/CNKD-TNCN-QTT (key 2026-qtt, due 31/03 of the next year, Decree 68/2026 Art. 8(3)(c)) for a year whose status on 31/12 is PIT on taxable income (get_household_income_settlement). Each `entries` row: key, form, period, due, dueWords, `when` (past; next: the earliest due date from today, every return due that day; later); the 01/BK-STK row also `accounts` and `missing` (Bank accounts without details). Pacioli doesn't know what was filed: it never says filed or late. Refused outside the table (only 2026) and for a company that is not a household.",
   input: returnsInput,
   async run(ctx, args: InferShape<typeof returnsInput.shape>) {
-    const year =
-      args.year ?? Number((await companyToday(ctx.fyo)).slice(0, 4));
+    const year = args.year ?? Number((await companyToday(ctx.fyo)).slice(0, 4));
     return householdReturnsCalendar(ctx.fyo, year);
   },
 };
@@ -202,7 +210,8 @@ const paymentAccountInput = s.object({
   ...writeFields,
   account: s.string({
     max: 200,
-    description: 'The Bank-type ledger account, by name or account number (e.g. 1121).',
+    description:
+      'The Bank-type ledger account, by name or account number (e.g. 1121).',
   }),
   kind: s.enum(['bank', 'eWallet'] as const, 'A bank account or an e-wallet.'),
   number: s.string({
@@ -210,7 +219,10 @@ const paymentAccountInput = s.object({
     description:
       'The account number or e-wallet ID (spaces dropped). A secret: kept masked in the tool-call log; answers give its last four.',
   }),
-  holder: s.string({ max: 140, description: 'The account holder, as the bank has it.' }),
+  holder: s.string({
+    max: 140,
+    description: 'The account holder, as the bank has it.',
+  }),
   institution: s.string({
     max: 140,
     description: 'The bank, or the payment intermediary for an e-wallet.',
@@ -265,7 +277,7 @@ export const setHouseholdPaymentAccountTool: WriteTool = {
 const openingListInput = s.object({
   asOf: s.optional(
     s.date(
-      'The day the list is as at (YYYY-MM-DD); default 2025-12-31, the form\'s, or the day before a later switch to PIT on taxable income.'
+      "The day the list is as at (YYYY-MM-DD); default 2025-12-31, the form's, or the day before a later switch to PIT on taxable income."
     )
   ),
 });
@@ -278,5 +290,29 @@ export const getHouseholdOpeningListTool: ReadTool = {
   input: openingListInput,
   async run(ctx, args: InferShape<typeof openingListInput.shape>) {
     return householdOpeningList(ctx.fyo, args.asOf);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* #136 (task hh4): the income method's yearly PIT settlement           */
+/* ------------------------------------------------------------------ */
+
+const settlementInput = s.object({
+  year: s.optional(
+    s.int({
+      description: "The calendar year (default: the company's today's).",
+    })
+  ),
+});
+
+export const getHouseholdIncomeSettlementTool: ReadTool = {
+  name: 'get_household_income_settlement',
+  kind: 'read',
+  description:
+    "#136: a Vietnamese household business's yearly PIT settlement under the income method, a PREVIEW laid out as form 02/CNKD-TNCN-QTT (Circular 89/2026), due 31/03 of the next year (Decree 68/2026 Art. 8(3)(c)). Read by Pacioli pending an accountant (VN-Q2): taxable income = revenue − costs with no 1 billion allowance, one rate for the year by its revenue (15 % up to 3 billion, 17 % to 50 billion, 20 % above; Law 109/2025 Art. 7(2)); no PIT at 1 billion or less (Art. 4(1)). `lines` Section A by code: [09] revenue (S2c-HKD line 1; [09b]/[09c] platforms not covered, 0), [10a]–[10e] S2c-HKD's six cost kinds, [11] = [09] − [10], [12] the rate, [13] = [11] × [12], [14] 0 (withholding not covered), [15] the provisional PIT Pacioli worked out for the year's quarters after the 30 % (not what was paid), [16] 0, [17]–[20] by the form's formulas ([18] when [17] ≤ 50,000); [21]–[24] the owner's. `reduction`: Decree 398/2026's 30 % off [13] (revenue up to 10 billion) and what is still due or overpaid after it. `sectionB`: each stock item's opening, in, out and closing values over the year; for 2026 the opening ties to 01/BK-HTK. `checks` (S2c-HKD's ties, [09] = the year's revenue, [13] = S2c-HKD line 4, B's flow, the opening list), `notes` (en, vi, pl). A year whose status on 31/12 isn't taxableIncome: `form` null, said. Refused outside the table (only 2026), for a year not started and for a company that isn't a household. Nothing is posted or filed; no personal returns (#132).",
+  input: settlementInput,
+  async run(ctx, args: InferShape<typeof settlementInput.shape>) {
+    const year = args.year ?? Number((await companyToday(ctx.fyo)).slice(0, 4));
+    return householdIncomeSettlement(ctx.fyo, year);
   },
 };
