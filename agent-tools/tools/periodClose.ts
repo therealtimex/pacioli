@@ -13,6 +13,12 @@
  * (POST /api/approvals/period-lock, models/closing/periodLock.ts).
  */
 import { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  ensureOwnerAccounts,
+  isSoleProprietorOn,
+  OwnerAccountError,
+} from 'models/soleProprietor/accounts';
 import { foreignInvoicesNotRevalued } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { fiscalYearOf } from 'models/fiscalYear';
@@ -33,7 +39,7 @@ import {
   POSTABLE_SCHEMAS,
 } from '../approvals';
 import { describeBatch, getBatchItems, listBatches } from '../batches';
-import { fieldError } from '../errors';
+import { AgentToolError, fieldError } from '../errors';
 import {
   companyCurrency,
   JOURNAL_ENTRY,
@@ -390,7 +396,7 @@ export const createDraftClosingEntriesTool: WriteTool = {
   name: 'create_draft_closing_entries',
   kind: 'write',
   description:
-    'Draft the year-end closing entries for the fiscal year ending toDate (journal entries of type "Closing Entry", dated toDate), from the regional pack. TT133 (a chart with 911 and 4212): 511, 515 and 711 closed to 911; 632, 635, 642, 811 and 821 closed to 911; then the balance of 911, the year\'s profit, to 4212 (a loss the other way), three drafts. An income or expense account outside those with a movement in the year (611, 631) is refused (BUSINESS_RULE_VIOLATION, closingCode CLOSING_ACCOUNT_NOT_MAPPED): transfer it first. #110, Circular 99 (organization type tt99, the same 911 and 4212; pack "TT99"): the same three drafts, with 521 (revenue deductions) in the first and 641 (selling costs) in the second; a movement on 621, 622, 623 or 627 is refused the same way (transfer it to 154 first). Other charts: every income and expense account closed to retained earnings, one draft. #90, the US nonprofit chart: rows naming no donor restriction close to 3100 (net assets without donor restrictions); each restriction\'s rows close to 3200 naming it, in the same draft, so what is left of each restriction doesn\'t move; `withDonorRestrictions` gives 3200 and the amount per restriction (part of `profit`). A retainedEarningsAccount in net assets with donor restrictions is refused (VALIDATION_ERROR, closingCode CLOSING_RETAINED_EARNINGS_INVALID). Each account\'s movement for the year (live rows, closing entries already posted for it included) is closed, so after posting, income and expense accounts are at zero for the year and retained earnings has moved by `profit`, which equals get_profit_and_loss for the year. `unclosedBefore` lists income and expense balances from before the year (an earlier year never closed here); they are not touched. Refused when the year has nothing left to close or closing drafts for it exist (CONFLICT). Posts nothing: request_batch_approval for the drafts, then submit_batch. get_profit_and_loss leaves posted closing entries out unless includeClosingEntries. Do this after everything for the year has posted and the revaluation; then an approver locks the year.',
+    "Draft the year-end closing entries for the fiscal year ending toDate (journal entries of type \"Closing Entry\", dated toDate), from the regional pack. TT133 (a chart with 911 and 4212): 511, 515 and 711 closed to 911; 632, 635, 642, 811 and 821 closed to 911; then the balance of 911, the year's profit, to 4212 (a loss the other way), three drafts. An income or expense account outside those with a movement in the year (611, 631) is refused (BUSINESS_RULE_VIOLATION, closingCode CLOSING_ACCOUNT_NOT_MAPPED): transfer it first. #110, Circular 99 (organization type tt99, the same 911 and 4212; pack \"TT99\"): the same three drafts, with 521 (revenue deductions) in the first and 641 (selling costs) in the second; a movement on 621, 622, 623 or 627 is refused the same way (transfer it to 154 first). Other charts: every income and expense account closed to retained earnings, one draft. Issue 170, a sole proprietor (organization type sole-proprietor on toDate): the year closes into the owner's capital (Owner's Capital, made on first use with Owner's Draws if missing), never into retained earnings: a retainedEarningsAccount outside the owner's capital (Retained Earnings) is refused (VALIDATION_ERROR, closingCode CLOSING_SOLE_PROPRIETOR_TARGET, details.closesInto); each account classified as the owner's draws (equity capital / distributions) is closed into it at its movement for the year in the same draft, and `draws` gives them and their total (`profit` stays the year's result; the capital moves by profit − draws). Earlier closes into Retained Earnings stay as posted. #90, the US nonprofit chart: rows naming no donor restriction close to 3100 (net assets without donor restrictions); each restriction's rows close to 3200 naming it, in the same draft, so what is left of each restriction doesn't move; `withDonorRestrictions` gives 3200 and the amount per restriction (part of `profit`). A retainedEarningsAccount in net assets with donor restrictions is refused (VALIDATION_ERROR, closingCode CLOSING_RETAINED_EARNINGS_INVALID). Each account's movement for the year (live rows, closing entries already posted for it included) is closed, so after posting, income and expense accounts are at zero for the year and retained earnings has moved by `profit`, which equals get_profit_and_loss for the year. `unclosedBefore` lists income and expense balances (and a sole proprietor's draws) from before the year (an earlier year never closed here); they are not touched. Refused when the year has nothing left to close or closing drafts for it exist (CONFLICT). Posts nothing: request_batch_approval for the drafts, then submit_batch. get_profit_and_loss leaves posted closing entries out unless includeClosingEntries. Do this after everything for the year has posted and the revaluation; then an approver locks the year.",
   input: closingInput,
   async run(ctx, args: InferShape<typeof closingInput.shape>, call) {
     const { fyo } = ctx;
@@ -424,13 +430,26 @@ export const createDraftClosingEntriesTool: WriteTool = {
       };
     }
 
-    const plan = args.yearStartOnly
-      ? await planYearStartOnly(fyo, { toDate: args.toDate })
-      : await planYearEndClosing(fyo, {
-          toDate: args.toDate,
-          retainedEarningsAccount: args.retainedEarningsAccount ?? null,
+    // Issue 170: a sole proprietor's own accounts on first use, in one
+    // transaction with the drafts (a refused close makes none of them).
+    const { plan, names } = await withDbTransaction(fyo, async () => {
+      if (!args.yearStartOnly && (await isSoleProprietorOn(fyo, args.toDate)))
+        await ensureOwnerAccounts(fyo).catch((e) => {
+          if (!(e instanceof OwnerAccountError)) throw e;
+          throw new AgentToolError('BUSINESS_RULE_VIOLATION', e.message, {
+            field: 'retainedEarningsAccount',
+            reason: `OWNER_${e.code}`,
+            ...(e.account ? { account: e.account } : {}),
+          });
         });
-    const names = await draftClosingEntries(fyo, plan);
+      const plan = args.yearStartOnly
+        ? await planYearStartOnly(fyo, { toDate: args.toDate })
+        : await planYearEndClosing(fyo, {
+            toDate: args.toDate,
+            retainedEarningsAccount: args.retainedEarningsAccount ?? null,
+          });
+      return { plan, names: await draftClosingEntries(fyo, plan) };
+    });
     await call.attach(JOURNAL_ENTRY, names[0]);
     const entries = [];
     for (const [i, name] of names.entries()) {
@@ -470,6 +489,18 @@ export const createDraftClosingEntriesTool: WriteTool = {
           account: u.account,
           balance: moneyToString(u.balance),
         })),
+        // Issue 170: a sole proprietor's draws, closed into the capital.
+        ...(plan.draws
+          ? {
+              draws: {
+                accounts: plan.draws.accounts.map((d) => ({
+                  account: d.account,
+                  amount: moneyToString(d.amount),
+                })),
+                total: moneyToString(plan.draws.total),
+              },
+            }
+          : {}),
         // #100 P2 (core2 r144): a partnership's split into each partner's
         // capital, by days, and their drawings closed to it.
         ...(plan.partners

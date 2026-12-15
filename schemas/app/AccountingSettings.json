@@ -273,6 +273,24 @@
       "description": "#107/#98: the organization's type, set at setup and changed only by an approver (POST /api/approvals/settings). Vietnam: tt133, tt99, micro, household, cooperative; the United States: sole-proprietor, partnership, s-corp, c-corp, nonprofit, hoa (issue 104); other countries: empty. It decides the chart."
     },
     {
+      "fieldname": "ownerCapitalAccount",
+      "label": "Owner's Capital Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Issue 170: a sole proprietor's capital account (what the owner puts in; the year closes into it), set when Pacioli makes or adopts it (models/soleProprietor/accounts.ts). Found by this link, never by name."
+    },
+    {
+      "fieldname": "ownerDrawsAccount",
+      "label": "Owner's Draws Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Issue 170: a sole proprietor's draws account (what the owner takes out; closed into the capital account at the year end), set with ownerCapitalAccount."
+    },
+    {
       "fieldname": "setupComplete",
       "label": "Setup Complete",
       "fieldtype": "Check",

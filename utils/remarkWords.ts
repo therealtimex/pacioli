@@ -492,6 +492,14 @@ export const REMARK_WORDS = {
       `Zamknięcie kont przychodów i kosztów od ${from} do ${to} na ${retained}`,
   } as Words<(from: string, to: string, retained: string) => string>,
 
+  /** Issue 170: a sole proprietor's close, the owner's draws with it. */
+  yearEndCloseWithDraws: {
+    vi: (from: string, to: string, capital: string) =>
+      `Kết chuyển các tài khoản doanh thu, chi phí và rút vốn của chủ sở hữu từ ${from} đến ${to} sang ${capital}`,
+    pl: (from: string, to: string, capital: string) =>
+      `Zamknięcie kont przychodów i kosztów oraz wypłat właściciela od ${from} do ${to} na ${capital}`,
+  } as Words<(from: string, to: string, capital: string) => string>,
+
   /** B6 a bank line with no description. */
   bankLine: {
     vi: (name: string) => `Dòng sao kê ${name}`,

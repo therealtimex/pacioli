@@ -19,7 +19,8 @@
  *   from the F5 (sgGstF5.ts invoicesOf, reused).
  * - IRAS's amount columns are in the company's currency (SGD), as the F5
  *   reads them: each line's base excluding GST and its GST on the side's GST
- *   account (sgGstF5.ts scanLines on asPosted, reused).
+ *   account (sgGstF5.ts scanLines on asPosted, reused), read with the
+ *   discounting each document posted with (issue 120).
  * - GST code: the line's IRAS code as SG4 and SG9a make them
  *   (regional/sg.ts): SRLVG and SRCA-S on the sales listing, ME on the
  *   purchase listing, as any other code; an SRCA-S row's GST is 0.00, as a
@@ -454,7 +455,7 @@ async function documentRows(
 ): Promise<DocumentRows> {
   const gstAccount =
     side === 'sales' ? SG_GST_OUTPUT_ACCOUNT : SG_GST_INPUT_ACCOUNT;
-  const invoice = asPosted(
+  const invoice = await asPosted(
     (await fyo.doc.getDoc(parts.schemaName, parts.name)) as Invoice
   );
   const rate = (invoice.exchangeRate as number) || 1;

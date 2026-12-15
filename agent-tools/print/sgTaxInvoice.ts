@@ -18,7 +18,10 @@
  *
  * The figures are the document's stored values, placed so the paper adds
  * up (models/baseModels/Invoice/Invoice.ts: netTotal is the lines' amounts,
- * grandTotal = netTotal + the tax rows − every discount):
+ * grandTotal = netTotal + the tax rows − every discount). Issue 120: its
+ * discounts are read with the discounting it posted with, or a draft's
+ * with the discounting it will post with (sgGstF5.ts `asPosted`, the F5's
+ * one reading), so a discount it never posted isn't shown:
  * - **A line's amount excluding GST** is its stored amount less its own
  *   discount before tax, as the invoice took it off the line's GST base
  *   (`getDiscountAmount`, the figure `getTaxItems` and the grand total use).
@@ -114,7 +117,11 @@ import { AgentToolError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
 import { sgIdentifiers } from '../sgIdentifiers';
-import { SG_CA_REGARDLESS_OF_VALUE, SRCA_S_THRESHOLD } from '../tools/sgGstF5';
+import {
+  asPosted,
+  SG_CA_REGARDLESS_OF_VALUE,
+  SRCA_S_THRESHOLD,
+} from '../tools/sgGstF5';
 import { formatAmount } from './numberFormat';
 import type { PrintModel } from './printModel';
 
@@ -778,18 +785,6 @@ async function returnsWholeInvoice(fyo: Fyo, note: Invoice): Promise<boolean> {
 /* The model                                                           */
 /* ------------------------------------------------------------------ */
 
-/**
- * Verifier S2-1 on SG7: a posted invoice read as it posted. Its discount
- * getters return 0 while discounting is switched off, and the owner may
- * have switched it off since; a discount is set only while it is on, so a
- * posted invoice is read with it on, through a view (nothing changes).
- */
-function asPosted(invoice: Invoice): Invoice {
-  return Object.create(invoice, {
-    enableDiscounting: { get: () => true },
-  }) as Invoice;
-}
-
 const zero = (fyo: Fyo) => fyo.pesa(0);
 const sum = (fyo: Fyo, values: Money[]) =>
   values.reduce((a, b) => a.add(b), zero(fyo));
@@ -895,8 +890,8 @@ async function customerAccountingSgd(
   fyo: Fyo,
   stored: Invoice
 ): Promise<Money> {
-  const invoice =
-    stored.submitted || stored.cancelled ? asPosted(stored) : stored;
+  // Issue 120: read as it posted, or as a draft will post (asPosted).
+  const invoice = await asPosted(stored);
   const taxBase = await invoice.loadTaxBase();
   let value = zero(fyo);
   for (const [i, item] of ((invoice.items ?? []) as Doc[]).entries())
@@ -1177,7 +1172,10 @@ export async function withSgTaxInvoice(
   if ('why' in allowed) return model;
 
   const stored = doc as Invoice;
-  const invoice = model.status === 'draft' ? stored : asPosted(stored);
+  // Verifier S2-1 on SG7, and issue 120: read with the discounting it
+  // posted with, or a draft with the discounting it will post with (the
+  // F5's one reading, sgGstF5.ts asPosted), through a view.
+  const invoice = await asPosted(stored);
   const items = (invoice.items ?? []) as Doc[];
   const afterTax = Boolean(invoice.discountAfterTax);
   const negative = Boolean(money(invoice.netTotal, fyo).isNegative());
