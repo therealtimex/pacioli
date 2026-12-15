@@ -2,6 +2,7 @@ import { SchemaStub } from '../../types';
 import AccountingSettings from './AccountingSettings.json';
 import AnnualFiling from './AnnualFiling.json';
 import CitReturnChoice from './CitReturnChoice.json';
+import FctReturnChoice from './FctReturnChoice.json';
 import FixedAsset from './FixedAsset.json';
 import Invoice from './Invoice.json';
 import JournalEntry from './JournalEntry.json';
@@ -24,6 +25,8 @@ import VndRate from './VndRate.json';
  * returns of a company keeping its books in another currency.
  * #130 (task set2): the CIT return's choices the owner saved on the CIT
  * page (CitReturnChoice, append-only; the latest per choice and year).
+ * #128 (task fc1): the foreign contractor choices the owner saved on the VAT
+ * return and CIT quarters pages (FctReturnChoice, append-only).
  */
 export default [
   Invoice,
@@ -33,6 +36,7 @@ export default [
   JournalEntry,
   AnnualFiling,
   CitReturnChoice,
+  FctReturnChoice,
   FixedAsset,
   VndRate,
 ] as SchemaStub[];

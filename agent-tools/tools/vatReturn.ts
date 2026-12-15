@@ -62,6 +62,12 @@ import {
   refKey,
 } from 'models/regionalModels/vn/vndFigures';
 import { contractorSpec, getFctReturnTool } from './fctReturn';
+import { savedFctChoices } from 'models/regionalModels/vn/fctReturnChoices';
+import {
+  fctDefaultsOf,
+  FCT_PARTY_FIELDS,
+  hasFctFields,
+} from 'models/regionalModels/vn/fctParty';
 
 // agent r186: in taxPeriod.ts, so get_fct_return can be read from here
 // without an import cycle (fctReturn → pitReturn → vatReturn).
@@ -128,11 +134,20 @@ const vatReturnInput = s.object({
     s.array(contractorSpec, {
       max: 200,
       description:
-        'agent r186 (#109): the foreign contractors the company withholds VAT for (direct method), as get_fct_return’s `contractors`. Their VAT withheld (get_fct_return’s (9), on (7)) goes into [23]/[24]/[25] in the month withheld (basis "secondary": Circular 89/2026’s notes to 01/GTGT on it are unread; the deduction needs the tax payment voucher), and their entries’ 33311 is left out of the [28] tie (declared on 01/NTNN). Unnamed, a withholding stays a ledger difference.',
+        'agent r186 (#109): the foreign contractors the company withholds VAT for (direct method), as get_fct_return’s `contractors`. Their VAT withheld (get_fct_return’s (9), on (7)) goes into [23]/[24]/[25] in the month withheld (basis "secondary": Circular 89/2026’s notes to 01/GTGT on it are unread; the deduction needs the tax payment voucher), and their entries’ 33311 is left out of the [28] tie (declared on 01/NTNN). Unnamed, a withholding stays a ledger difference. #128 (task fc1): not passed, the list the owner saved on the VAT return page (for the year, or carried from the nearest earlier year saved); an empty list passed: none.',
     })
   ),
 });
 type VatReturnArgs = InferShape<typeof vatReturnInput.shape>;
+type FctContractor = NonNullable<VatReturnArgs['fctContractors']>[number];
+
+export const VAT_FCT_CHOICES_NOTE =
+  'fctContractors passed in the call wins (an empty list: none); otherwise the list the owner saved on the VAT return page for the period’s year, or the nearest earlier year saved; neither: none. Once any contractor is in use, every party marked as a foreign contractor is in too, with its stored terms (as get_fct_return).';
+const FCT_TERMS = [
+  ['vatGroup', 'VAT rate'],
+  ['citLine', 'CIT rate'],
+  ['priceIncludesTax', 'contract price'],
+] as const;
 
 function stated(name: string, value: string | undefined): Units | null {
   if (value === undefined) return null;
@@ -349,7 +364,7 @@ export const getVatReturnTool: ReadTool = {
   name: 'get_vat_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the VAT return 01/GTGT (deduction method, Circular 89/2026/TT-BTC form, periods from 2026-07) for a month ("YYYY-MM") or a quarter ("YYYY-Qn"), read-only, from the VAT lists (get_vat_invoice_list) and the ledger. `indicators` by the form\'s numbers, each with its Vietnamese label and value: [21] nothing bought or sold; [22] carried forward in (carriedForwardIn, else the ledger: 1331 less 33311 the day before, when more than zero); [23]/[24] purchases and their VAT (every purchase invoice; the VAT is what was posted to 1331); [25] deductible = [24] (the books carry input VAT on 1331 only when deducted); [26] KCT sales; [29] 0%; [30]/[31] 5%; [32]/[33] 10% and 8% (8% with its reduced tax: the form has no 8% line; basis "secondary", parts apart in `reducedRate`); [32a] KKKNT; [27], [28], [34], [35], [36] by the printed formulas; [37], [38], [39a], [40b], [42] as stated, else 0; [40a]/[40] payable or [41]/[43] to carry forward. `notFilled` names what the books don\'t tell ([23a]/[24a] imports, [32b], [34a], and any of [37]/[38]/[39a]/[40b] not stated). `ledger` ties [28] to 33311 and [24] to 1331 over the period, leaving out entries that only settle VAT (offset with 1331, payment from bank or cash; listed) and naming each other entry as a difference (`ties` false). `fctContractors` (agent r186, optional, as get_fct_return’s `contractors`): their VAT withheld goes into [23] (get_fct_return’s (7)) and [24]/[25] ((9)) in the month withheld, `ofWhichFct` on those lines and `fctInput` (basis "secondary": Circular 89/2026’s notes on it are unread; deductible with the payment voucher), and their entries’ 33311 is left out of the [28] tie (`ledger.fct`); FCT_VAT_NOT_ON_1331 when their entries’ 1331 isn’t that VAT, FCT_UNDECIDED for a contractor not yet decided. `issues`: sales with no VAT category (left out of every line). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese TT133 companies only (BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_NOT_VIETNAM_TT133, otherwise); on foreign-currency books the form reads each invoice in VND (as entered or at its recorded VND rate), ledger ties in the books currency, and [22] defaults to 0 unless carriedForwardIn is stated in VND. Missing document rates: VALIDATION_ERROR, reason VND_RATE_MISSING; record them with set_vnd_rates; changed rates and sources are in vndFrom.documents; a period before 2026-07: BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the VAT return 01/GTGT (deduction method, Circular 89/2026/TT-BTC form, periods from 2026-07) for a month ("YYYY-MM") or a quarter ("YYYY-Qn"), read-only, from the VAT lists (get_vat_invoice_list) and the ledger. `indicators` by the form\'s numbers, each with its Vietnamese label and value: [21] nothing bought or sold; [22] carried forward in (carriedForwardIn, else the ledger: 1331 less 33311 the day before, when more than zero); [23]/[24] purchases and their VAT (every purchase invoice; the VAT is what was posted to 1331); [25] deductible = [24] (the books carry input VAT on 1331 only when deducted); [26] KCT sales; [29] 0%; [30]/[31] 5%; [32]/[33] 10% and 8% (8% with its reduced tax: the form has no 8% line; basis "secondary", parts apart in `reducedRate`); [32a] KKKNT; [27], [28], [34], [35], [36] by the printed formulas; [37], [38], [39a], [40b], [42] as stated, else 0; [40a]/[40] payable or [41]/[43] to carry forward. `notFilled` names what the books don\'t tell ([23a]/[24a] imports, [32b], [34a], and any of [37]/[38]/[39a]/[40b] not stated). `ledger` ties [28] to 33311 and [24] to 1331 over the period, leaving out entries that only settle VAT (offset with 1331, payment from bank or cash; listed) and naming each other entry as a difference (`ties` false). `fctContractors` (agent r186, optional, as get_fct_return’s `contractors`): their VAT withheld goes into [23] (get_fct_return’s (7)) and [24]/[25] ((9)) in the month withheld, `ofWhichFct` on those lines and `fctInput` (basis "secondary": Circular 89/2026’s notes on it are unread; deductible with the payment voucher), and their entries’ 33311 is left out of the [28] tie (`ledger.fct`); FCT_VAT_NOT_ON_1331 when their entries’ 1331 isn’t that VAT, FCT_UNDECIDED for a contractor not yet decided. `issues`: sales with no VAT category (left out of every line). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese TT133 companies only (BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_NOT_VIETNAM_TT133, otherwise); on foreign-currency books the form reads each invoice in VND (as entered or at its recorded VND rate), ledger ties in the books currency, and [22] defaults to 0 unless carriedForwardIn is stated in VND. Missing document rates: VALIDATION_ERROR, reason VND_RATE_MISSING; record them with set_vnd_rates; changed rates and sources are in vndFrom.documents; a period before 2026-07: BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_FORM_NOT_VERIFIED. #128 (task fc1): `fctContractors` not passed is the owner’s list saved on the VAT return page (for the period’s year, or the nearest earlier year saved); `choices.fctContractors` says which (argument, saved with savedFor, savedOn and actionId, or none); a saved party since deleted is left out with issue FCT_SAVED_CONTRACTOR_GONE; `fctCandidates` lists the parties marked as foreign contractors, those with VAT withheld on their payable in the period and those in use, with their stored terms (`notDecided` names the missing ones).',
   input: vatReturnInput,
   async run(ctx, args: VatReturnArgs) {
     const { fyo } = ctx;
@@ -392,6 +407,36 @@ export const getVatReturnTool: ReadTool = {
       42: stated('refundRequested', args.refundRequested),
     };
 
+    // #128 (task fc1): the contractors in use: the argument, else the
+    // owner's saved list for the year (carried from an earlier year when
+    // this one has none), else none. A saved party since deleted is left
+    // out and named.
+    const savedContractors =
+      args.fctContractors === undefined
+        ? (await savedFctChoices(fyo, p.fromDate.slice(0, 4))).fctContractors
+        : null;
+    const contractorsGone: string[] = [];
+    for (const party of savedContractors?.value ?? [])
+      if (!(await fyo.db.exists('Party', party))) contractorsGone.push(party);
+    const fctList: FctContractor[] =
+      args.fctContractors ??
+      (savedContractors?.value ?? [])
+        .filter((party) => !contractorsGone.includes(party))
+        .map((party) => ({ party }));
+    const fctChoice =
+      args.fctContractors !== undefined
+        ? { value: args.fctContractors.map((c) => c.party), from: 'argument' }
+        : savedContractors
+        ? {
+            value: savedContractors.value,
+            from: 'saved',
+            savedFor: savedContractors.year,
+            savedOn: savedContractors.savedOn,
+            actionId: savedContractors.actionId,
+            ...(contractorsGone.length ? { gone: contractorsGone } : {}),
+          }
+        : { value: null, from: 'none' };
+
     const range = { fromDate: p.fromDate, toDate: p.toDate };
     const readList = (kind: 'sales' | 'purchase', books = false) =>
       getVatInvoiceList(fyo, { kind, ...range, books });
@@ -414,7 +459,7 @@ export const getVatReturnTool: ReadTool = {
           );
       }
     }
-    const fctMonths = args.fctContractors?.length
+    const fctMonths = fctList.length
       ? Array.from(
           {
             length:
@@ -428,7 +473,7 @@ export const getVatReturnTool: ReadTool = {
       : [];
     const fctReads = await Promise.allSettled(
       fctMonths.map((period) =>
-        getFctReturnTool.run(ctx, { period, contractors: args.fctContractors })
+        getFctReturnTool.run(ctx, { period, contractors: fctList })
       )
     );
     const fctAnswers = new Map<
@@ -511,10 +556,10 @@ export const getVatReturnTool: ReadTool = {
           })
         );
     };
-    const fctNamed = new Set((args.fctContractors ?? []).map((c) => c.party));
+    const fctNamed = new Set(fctList.map((c) => c.party));
     let fctBase = ZERO;
     let fctVat = ZERO;
-    if (args.fctContractors?.length) {
+    if (fctList.length) {
       const [y, first] = [
         Number(p.fromDate.slice(0, 4)),
         Number(p.fromDate.slice(5, 7)),
@@ -740,11 +785,11 @@ export const getVatReturnTool: ReadTool = {
     ];
 
     const notFilled = [
-      ...(foreignBooks && !args.fctContractors?.length
+      ...(foreignBooks && !fctList.length
         ? [
             {
               ids: ['23', '24'],
-              why: 'Foreign contractor VAT is not included without the contractor details. Ask your agent or accountant to prepare it from each payment document in VND.',
+              why: 'Foreign contractor VAT is not included: no foreign contractors are chosen. The owner chooses them on the VAT return page (saved for later periods), or pass fctContractors.',
             },
           ]
         : []),
@@ -830,7 +875,7 @@ export const getVatReturnTool: ReadTool = {
                 .map((d) => String(d.name))
                 .join(
                   ', '
-                )} credit 33311 in an entry on a party's payable: if it is a foreign contractor's VAT withheld (01/NTNN, get_fct_return), name the contractor in fctContractors, so it is left out of [28] and its VAT goes to [23]/[24].`
+                )} credit 33311 in an entry on a party's payable: if it is a foreign contractor's VAT withheld (01/NTNN, get_fct_return), name the contractor in fctContractors (or the owner saves it on the VAT return page), so it is left out of [28] and its VAT goes to [23]/[24].`
             : ''
         }`,
       });
@@ -847,6 +892,58 @@ export const getVatReturnTool: ReadTool = {
           )
           .join('; ')}.`,
       });
+    if (contractorsGone.length)
+      issues.push({
+        code: 'FCT_SAVED_CONTRACTOR_GONE',
+        parties: contractorsGone,
+        message: `${contractorsGone.join(', ')} ${
+          contractorsGone.length === 1 ? 'is' : 'are'
+        } on the owner's saved list of foreign contractors but no longer a party: left out. The owner can save the list again on the VAT return page.`,
+      });
+    // #128 (task fc1): the owner's picker: every party marked as a foreign
+    // contractor, every party with VAT withheld on its payable in the
+    // period, and the list in use, each with its stored terms.
+    const withheldHere = new Set<string>([
+      ...tie.differences
+        .filter((d) => d.payableParties && u(d.outputVat) > ZERO)
+        .flatMap((d) => d.payableParties as string[]),
+      ...tie.fct.entries
+        .filter((e) => u(e.vatWithheld) > ZERO)
+        .flatMap((e) => e.parties as string[]),
+    ]);
+    const stored = new Map<string, ReturnType<typeof fctDefaultsOf>>();
+    if (hasFctFields(fyo))
+      for (const row of (await fyo.db.getAllRaw('Party', {
+        fields: ['name', ...FCT_PARTY_FIELDS],
+      })) as Record<string, unknown>[])
+        stored.set(String(row.name), fctDefaultsOf(row));
+    const candidateNames = [
+      ...new Set([
+        ...[...stored].filter(([, d]) => d.foreignContractor).map(([n]) => n),
+        ...withheldHere,
+        ...fctList.map((c) => c.party),
+      ]),
+    ].sort((a, b) => a.localeCompare(b));
+    const fctCandidates = candidateNames.map((party) => {
+      const d = stored.get(party);
+      return {
+        party,
+        marked: Boolean(d?.foreignContractor),
+        terms: d
+          ? {
+              vatGroup: d.vatGroup,
+              citLine: d.citLine,
+              priceIncludesTax: d.priceIncludesTax,
+              treatyCitReliefPercent: d.treatyCitReliefPercent,
+            }
+          : null,
+        notDecided: FCT_TERMS.filter(
+          ([k]) => d?.[k] === null || d?.[k] === undefined
+        ).map(([, words]) => words),
+        withheldInPeriod: withheldHere.has(party),
+        inUse: fctNamed.has(party),
+      };
+    });
     const fctInput = foreignBooks
       ? [...fctSources.values()]
           .filter((d) => fctUsedRefs.has(refKey(d)))
@@ -876,6 +973,9 @@ export const getVatReturnTool: ReadTool = {
       toDate: p.toDate,
       currency: sales.currency,
       indicators,
+      // #128 (task fc1): where fctContractors came from, and the picker.
+      choices: { note: VAT_FCT_CHOICES_NOTE, fctContractors: fctChoice },
+      fctCandidates,
       reducedRate: {
         rate: '8',
         basis: 'secondary',
@@ -891,7 +991,7 @@ export const getVatReturnTool: ReadTool = {
       },
       purchasesWithoutVat: withoutVat,
       // agent r186 (lead's answer B(i)): FCT VAT as input, secondary.
-      fctInput: args.fctContractors?.length
+      fctInput: fctList.length
         ? {
             basis: 'secondary',
             base23: money(fctBase),

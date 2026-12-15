@@ -1,0 +1,105 @@
+/**
+ * Pacioli (#128, task fc1): the foreign contractor (FCT) choices the owner
+ * saved on the VAT return and CIT quarters pages, so the returns and the
+ * agent's answers read them without the agent restating them. Append-only
+ * (FctReturnChoice), as CitReturnChoice: earlier rows stay as the history.
+ *
+ * - `fctContractors` (get_vat_return's argument): the parties whose VAT
+ *   withheld goes into [23]/[24]. Saved for a year and carried forward:
+ *   the list in force for a year is the latest saved for that year or,
+ *   failing that, for the nearest earlier year. A later year's save never
+ *   moves an earlier year's answer. Their terms stay on the party.
+ * - `fctPayments` (get_cit_quarters' / get_cit_return's argument): the
+ *   payments from 3334 that pay a contractor's CIT, for that year only.
+ *
+ * The value is a JSON array of names (a party name can hold a comma); an
+ * empty array is a cleared choice. Nothing here is signed, posted or read
+ * by the approval gate.
+ */
+import type { Fyo } from 'fyo';
+import { companyTimeZone, dateIn } from 'models/companyTimeZone';
+
+export const FCT_RETURN_CHOICE = 'FctReturnChoice';
+export const FCT_CHOICES = ['fctContractors', 'fctPayments'] as const;
+export type FctChoice = typeof FCT_CHOICES[number];
+
+/** One saved list: its names, the year it was saved for, and its record. */
+export interface SavedFctChoice {
+  value: string[];
+  /** The year the row was saved for (earlier than asked: carried forward). */
+  year: string;
+  name: string;
+  actionId: string | null;
+  savedOn: string | null;
+}
+
+export type SavedFctChoices = Record<FctChoice, SavedFctChoice | null>;
+
+/** A stored value → its names; anything unreadable is no names. */
+export function namesOf(v: unknown): string[] {
+  try {
+    const parsed = JSON.parse(String(v ?? '[]')) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string' && x !== '')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+const dayOf = (v: unknown, timeZone: string): string | null => {
+  if (!v) return null;
+  const d = v instanceof Date ? v : new Date(String(v));
+  return Number.isNaN(d.getTime()) ? null : dateIn(d, timeZone);
+};
+
+/**
+ * The choices in force for `year`: the contractors saved for it or carried
+ * from the nearest earlier year saved; the payments saved for it. A cleared
+ * list (the latest row empty) is null, as one never saved.
+ */
+export async function savedFctChoices(
+  fyo: Fyo,
+  year: string | number
+): Promise<SavedFctChoices> {
+  const out: SavedFctChoices = { fctContractors: null, fctPayments: null };
+  if (!fyo.schemaMap[FCT_RETURN_CHOICE]) return out;
+  const y = Number(year);
+  const rows = (await fyo.db.getAllRaw(FCT_RETURN_CHOICE, {
+    fields: ['name', 'choice', 'year', 'value', 'actionId', 'created'],
+  })) as Record<string, unknown>[];
+  // The latest last: `created` can tie within a second, the autoincrement
+  // name breaks it.
+  rows.sort(
+    (a, b) =>
+      String(a.created ?? '').localeCompare(String(b.created ?? '')) ||
+      Number(a.name) - Number(b.name)
+  );
+  const zone = rows.length ? (await companyTimeZone(fyo)).timeZone : 'UTC';
+  for (const choice of FCT_CHOICES) {
+    const mine = rows.filter((r) => {
+      const ry = Number(r.year);
+      return (
+        r.choice === choice &&
+        Number.isInteger(ry) &&
+        (choice === 'fctContractors' ? ry <= y : ry === y)
+      );
+    });
+    if (!mine.length) continue;
+    // The nearest year saved (the asked one, else the latest earlier one),
+    // and within it the latest row.
+    const nearest = Math.max(...mine.map((r) => Number(r.year)));
+    const r = mine.filter((x) => Number(x.year) === nearest).pop()!;
+    const value = namesOf(r.value);
+    out[choice] = value.length
+      ? {
+          value,
+          year: String(nearest),
+          name: String(r.name),
+          actionId: r.actionId ? String(r.actionId) : null,
+          savedOn: dayOf(r.created, zone),
+        }
+      : null;
+  }
+  return out;
+}
