@@ -927,7 +927,14 @@ const ISO_MINOR_UNIT = {
   VUV: 0, XAF: 0, XOF: 0,
   // Three decimals.
   BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3,
-  // Withdrawn codes countryInfo still gives (List Three, their last exponent).
+  // Task cur1 (#168): the current codes countryInfo now gives the countries
+  // that had a withdrawn code or none (List One).
+  AZN: 2, BYN: 2, CDF: 2, ETB: 2, MGA: 2, MRU: 2, MZN: 2, PAB: 2, SDG: 2, SLE: 2, SSP: 2, STN: 2,
+  TJS: 2, TMT: 2, VES: 2, XCG: 2, ZWG: 2,
+  XPF: 0,
+  // Withdrawn codes countryInfo gave before task cur1 (#168), kept for the
+  // books set up with one (fixtures/withdrawnCurrencies.json; List Three,
+  // their last exponent).
   BGN: 2, CYP: 2, EEK: 2, HRK: 2, LVL: 2, MRO: 2, MTL: 2, SLL: 2, STD: 2, TMM: 2, VEF: 2, ZWD: 2,
 };
 
