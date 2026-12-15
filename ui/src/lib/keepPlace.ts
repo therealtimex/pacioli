@@ -13,8 +13,11 @@
  * - **It gives way:** the person scrolls, or uses the wheel, touch or a key;
  *   the page moves itself (Settings' `?focus=` row); another navigation
  *   starts. The wait ends there, without a jump.
- * - **A new visit, a filter or a page in the address (push, replace):**
- *   nothing, as before.
+ * - **A new visit to another page (push or replace to another path):** the
+ *   top. Before, the browser kept the page left's place, cut to the new
+ *   page's height (Settings at y 900 → Lists at y 108).
+ * - **A filter or a page in the address (the same path):** nothing: the
+ *   list stays where the owner is.
  * - **Pages that keep their own place** (OWN_PLACE: the approvals list,
  *   lib/inbox inboxKept; the GST F5 return, lib/gstF5 gstF5Kept): only the
  *   top at once, as the browser did; the page does the rest.
@@ -62,11 +65,15 @@ export function keepPlace(
     typeof window === 'undefined' ? null : (window as unknown as PlaceWindow)
 ): RouterScrollBehavior {
   let stop: (() => void) | null = null;
-  return (to, _from, saved) => {
+  return (to, from, saved) => {
     stop?.();
     stop = null;
     const win = getWin();
-    if (!win || !saved) return false;
+    if (!win) return false;
+    if (!saved) {
+      if (to.path !== from.path) win.scrollTo(0, 0);
+      return false;
+    }
     win.scrollTo(0, 0);
     const y = Math.max(0, Math.round(saved.top ?? 0));
     if (!y || OWN_PLACE.has(String(to.name ?? ''))) return false;

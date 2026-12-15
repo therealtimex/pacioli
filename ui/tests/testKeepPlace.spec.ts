@@ -123,12 +123,30 @@ test('task gp3 item 3: a page tall at once goes there at once; Back to the top i
   t.end();
 });
 
-test('task gp3 item 3: a new visit, a filter or a page in the address: no scroll, as before', (t) => {
+test('task gp3 item 3: a new visit to another page starts at the top; a filter or a page in the address doesn’t scroll', (t) => {
   const s = standIn(5000);
-  s.win.scrollY = 300;
+  s.win.scrollY = 900;
   const behave = keepPlace(() => s.win);
-  t.equal(behave(to('settings'), from, null), false, 'push or replace: false');
-  t.deepEqual(s.scrolls, [], 'the router leaves the place alone');
+  t.equal(
+    behave(to('lists'), from, null),
+    false,
+    'a push: false to the router'
+  );
+  t.deepEqual(
+    s.scrolls,
+    [0],
+    'another page: the top, not the place of the page left'
+  );
+  t.equal(s.listening() + s.pending(), 0, 'and no wait');
+  const s2 = standIn(5000);
+  s2.win.scrollY = 900;
+  const same: Any = { name: 'ledger', path: '/ledger', query: { page: '2' } };
+  keepPlace(() => s2.win)(same, { ...same, query: {} }, null);
+  t.deepEqual(
+    s2.scrolls,
+    [],
+    'the same page (a filter, ?page=): the place stays'
+  );
   t.equal(
     keepPlace(() => null)(to('settings'), from, back(10)),
     false,
@@ -165,8 +183,8 @@ test('task gp3 item 3: the person, the page or another navigation ends the wait 
     s.tick(WAIT_MS);
     t.deepEqual(
       s.scrolls,
-      [0],
-      'another navigation: the first wait never scrolls'
+      [0, 0],
+      'another navigation (a new visit: its top): the first wait never scrolls to 600'
     );
     t.equal(s.listening() + s.pending(), 0, 'nothing left behind');
   }
