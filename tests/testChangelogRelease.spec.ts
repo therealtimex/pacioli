@@ -249,6 +249,250 @@ test('changelog-release: refused with nothing written', (t) => {
   t.end();
 });
 
+/* --append (task tl1, Refs #166) */
+
+/** CHANGELOG with an untagged v0.2.0 gathered above v0.1.1: Fixed and Known limits only. */
+const GATHERED = CHANGELOG.replace(
+  '## v0.1.1 (preview), 2026-01-08',
+  [
+    '## v0.2.0 (preview), 2026-02-01',
+    '',
+    'Summary of 0.2.0.',
+    '',
+    '### Fixed',
+    '- **Gathered fix.**',
+    '',
+    '### Known limits',
+    '- A limit.',
+    '',
+    '## v0.1.1 (preview), 2026-01-08',
+  ].join('\n')
+);
+
+/** A git rig with GATHERED, these entries, and these tags on a first commit. */
+function appendRig(entries: Record<string, string>, tags: string[] = []) {
+  const root = rig({}, true);
+  fs.writeFileSync(path.join(root, 'CHANGELOG.md'), GATHERED);
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'c',
+    GIT_AUTHOR_EMAIL: 'c@example.com',
+    GIT_COMMITTER_NAME: 'c',
+    GIT_COMMITTER_EMAIL: 'c@example.com',
+  };
+  execFileSync('git', ['add', '-A'], { cwd: root, env });
+  execFileSync('git', ['commit', '-q', '-m', 'release'], { cwd: root, env });
+  for (const tag of tags) execFileSync('git', ['tag', tag], { cwd: root, env });
+  for (const [name, text] of Object.entries(entries)) {
+    fs.writeFileSync(path.join(root, 'changelog.d', name), text);
+  }
+  return root;
+}
+
+test('changelog-release --append: into an untagged section, each at the top of its kind', (t) => {
+  const root = appendRig({
+    'a-add.md': '### Added\n- **Late feature.** Words:\n  - nested.\n',
+    'b-fix.md': '### Fixed\n- **Late fix** (Refs #9).\n',
+    'c-change.md': '### Changed\n- **Late change.**\n',
+    'd-fix.md': '### Fixed\n- **Another late fix.**\n',
+  });
+  const out = release(root, '--append', 'v0.2.0');
+  t.equal(out.status, 0, out.stderr || 'exit 0');
+  t.ok(
+    /v0\.2\.0: 4 entries appended \(Added 1, Changed 1, Fixed 2\)/.test(
+      out.stdout
+    ),
+    out.stdout.split('\n')[0]
+  );
+  const text = read(root, 'CHANGELOG.md');
+  t.equal(
+    text,
+    GATHERED.replace(
+      ['### Fixed', '- **Gathered fix.**', ''].join('\n'),
+      [
+        '### Added',
+        '- **Late feature.** Words:',
+        '  - nested.',
+        '',
+        '### Changed',
+        '- **Late change.**',
+        '',
+        '### Fixed',
+        '- **Late fix** (Refs #9).',
+        '- **Another late fix.**',
+        '- **Gathered fix.**',
+        '',
+      ].join('\n')
+    ),
+    'the whole file: missing kinds made above Fixed, late fixes above the gathered one (both uncommitted: by name, as the gather)'
+  );
+  const heads = text
+    .slice(text.indexOf('## v0.2.0'), text.indexOf('## v0.1.1'))
+    .split('\n')
+    .filter((l) => l.startsWith('### '));
+  t.deepEqual(
+    heads,
+    ['### Added', '### Changed', '### Fixed', '### Known limits'],
+    'subsection order kept: Added, Changed, Fixed, then Known limits'
+  );
+  t.ok(text.includes('Summary of 0.2.0.\n\n### Added'), 'summary kept on top');
+  t.equal(
+    from(text, '## v0.1.1 '),
+    from(CHANGELOG, '## v0.1.1 '),
+    'the older sections byte for byte'
+  );
+  t.deepEqual(
+    fs.readdirSync(path.join(root, 'changelog.d')),
+    ['README.md'],
+    'entries removed, README kept'
+  );
+  t.end();
+});
+
+test('changelog-release --append: a missing kind goes above Known limits, or at the end', (t) => {
+  const root = appendRig({ 'z.md': '### Fixed\n- **Z.**\n' });
+  // A section holding Added only, then Known limits.
+  const onlyAdded = GATHERED.replace(
+    '### Fixed\n- **Gathered fix.**',
+    '### Added\n- **A.**'
+  );
+  fs.writeFileSync(path.join(root, 'CHANGELOG.md'), onlyAdded);
+  t.equal(release(root, '--append', '0.2.0').status, 0, 'exit 0');
+  t.equal(
+    read(root, 'CHANGELOG.md'),
+    onlyAdded.replace(
+      '### Known limits',
+      '### Fixed\n- **Z.**\n\n### Known limits'
+    ),
+    'Fixed made between Added and Known limits'
+  );
+  const last = appendRig({ 'y.md': '### Changed\n- **Y.**\n' });
+  const bare =
+    '# Changelog\n\n## v0.3.0 (preview), 2026-03-01\n\n### Added\n- **A.**\n';
+  fs.writeFileSync(path.join(last, 'CHANGELOG.md'), bare);
+  t.equal(
+    release(last, '--append', '0.3.0').status,
+    0,
+    'exit 0, the last section'
+  );
+  t.equal(
+    read(last, 'CHANGELOG.md'),
+    bare + '\n### Changed\n- **Y.**\n',
+    'Changed made at the end of the file'
+  );
+  t.end();
+});
+
+test('changelog-release --append: refused for a tagged section, nothing written', (t) => {
+  for (const tag of ['v0.2.0', '0.2.0']) {
+    const root = appendRig({ 'x.md': '### Fixed\n- **X.**\n' }, [tag]);
+    const out = release(root, '--append', '0.2.0');
+    t.deepEqual(
+      [out.status, /v0\.2\.0 is tagged/.test(out.stderr)],
+      [1, true],
+      `tag ${tag}: refused (${out.stderr.trim()})`
+    );
+    t.equal(
+      read(root, 'CHANGELOG.md'),
+      GATHERED,
+      `tag ${tag}: CHANGELOG.md untouched`
+    );
+    t.ok(
+      fs.existsSync(path.join(root, 'changelog.d', 'x.md')),
+      `tag ${tag}: the entry kept`
+    );
+  }
+  const other = appendRig({ 'x.md': '### Fixed\n- **X.**\n' }, [
+    'v0.1.1',
+    'v0.2.0-rc',
+  ]);
+  t.equal(
+    release(other, '--append', '0.2.0').status,
+    0,
+    'other tags (v0.1.1, v0.2.0-rc) do not refuse v0.2.0'
+  );
+  const noGit = rig({ 'x.md': '### Fixed\n- **X.**\n' });
+  fs.writeFileSync(path.join(noGit, 'CHANGELOG.md'), GATHERED);
+  const out = release(noGit, '--append', '0.2.0');
+  t.deepEqual(
+    [out.status, /can't read git's tags/.test(out.stderr)],
+    [1, true],
+    'no git repository: refused, the tag state unknown'
+  );
+  t.equal(read(noGit, 'CHANGELOG.md'), GATHERED, 'and nothing written');
+  t.end();
+});
+
+test('changelog-release --append: duplicates refused, nothing written', (t) => {
+  const root = appendRig({
+    'again.md': '### Fixed\n- **Gathered fix.**\n',
+    'one.md': '### Added\n- **Twice.** One.\n',
+    'two.md': '### Changed\n- **Twice.** One.\n',
+    'fine.md': '### Added\n- **Fine.**\n',
+  });
+  const out = release(root, '--append', '0.2.0');
+  t.equal(out.status, 1, 'exit 1');
+  t.ok(
+    /again\.md: already in v0\.2\.0's section/.test(out.stderr),
+    'already in the section: named'
+  );
+  t.ok(
+    /two\.md: the same entry as changelog\.d\/one\.md/.test(out.stderr),
+    'given twice: named'
+  );
+  t.notOk(/fine\.md/.test(out.stderr), 'the fine one not named');
+  t.equal(read(root, 'CHANGELOG.md'), GATHERED, 'CHANGELOG.md untouched');
+  t.equal(
+    fs.readdirSync(path.join(root, 'changelog.d')).length,
+    5,
+    'every file kept'
+  );
+  t.end();
+});
+
+test('changelog-release --append: refused with nothing written (no section, no entries, not in form, usage)', (t) => {
+  const root = appendRig({ 'x.md': '### Fixed\n- **X.**\n' });
+  const none = release(root, '--append', '0.3.0');
+  t.deepEqual(
+    [none.status, /no v0\.3\.0 section to append to/.test(none.stderr)],
+    [1, true],
+    'no such section'
+  );
+  for (const args of [
+    ['--append'],
+    ['--append', '0.2'],
+    ['--append', '0.2.0', '2026-02-01'],
+  ]) {
+    const out = release(root, ...args);
+    t.deepEqual(
+      [out.status, /^usage:/.test(out.stderr)],
+      [2, true],
+      `usage for ${JSON.stringify(args)}`
+    );
+  }
+  t.equal(read(root, 'CHANGELOG.md'), GATHERED, 'CHANGELOG.md untouched');
+  t.ok(fs.existsSync(path.join(root, 'changelog.d', 'x.md')), 'the entry kept');
+  const empty = appendRig({});
+  const no = release(empty, '--append', '0.2.0');
+  t.deepEqual(
+    [no.status, /no entries in changelog\.d/.test(no.stderr)],
+    [1, true],
+    'no entries'
+  );
+  const bad = appendRig({
+    'bad.md': '### Removed\n- **Gone.**\n',
+    'ok.md': '### Fixed\n- **Ok.**\n',
+  });
+  const out = release(bad, '--append', '0.2.0');
+  t.deepEqual(
+    [out.status, /bad\.md: "### Removed" isn't Added/.test(out.stderr)],
+    [1, true],
+    'a file not in form: named'
+  );
+  t.equal(read(bad, 'CHANGELOG.md'), GATHERED, 'and nothing written');
+  t.end();
+});
+
 test('changelog-release: cleanup', (t) => {
   fs.rmSync(dir, { recursive: true, force: true });
   t.end();
