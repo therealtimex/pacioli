@@ -1214,6 +1214,12 @@ export abstract class Invoice extends Transactional {
     const items = this.items ?? [];
     await this.refreshLineTotals();
     if (way === 'old') return this.zeroTaxBase();
+    // #167: a return that completes its invoice takes what is left of the
+    // invoice's base, as its tax rows take what is left of its tax.
+    if (this.isReturn && this.returnAgainst) {
+      const rest = await this.completionTaxBase();
+      if (rest) return rest;
+    }
 
     const dec = this.taxBaseDecimals;
     const units = (m: Money | undefined) => moneyUnits(m, dec);
@@ -1385,6 +1391,18 @@ export abstract class Invoice extends Transactional {
     )
       return 'spread';
 
+    // #167: a return that completes its invoice took what was left of the
+    // invoice's tax (getReturnCompletion), which neither way may round to.
+    // It was worked out the way its invoice was (taxBaseWay).
+    if (!spreadMatch && !oldMatch) {
+      const completion = await this.completionContext();
+      if (completion) {
+        return (await completion.original.taxBaseWay()) === 'old'
+          ? 'old'
+          : 'spread';
+      }
+    }
+
     // Both or neither: the stored totals tell.
     // Magnitudes, so a credit note reads the same way.
     const net = (this.netTotal ?? this.fyo.pesa(0)).abs();
@@ -1397,6 +1415,121 @@ export abstract class Invoice extends Transactional {
     return oldGrand.eq((this.grandTotal ?? this.fyo.pesa(0)).abs())
       ? 'old'
       : 'spread';
+  }
+
+  /**
+   * #167: this return's invoice and the returns submitted before it, when
+   * this return completes the invoice (getReturnCompletion): a draft after
+   * every submitted return, a stored one after those before it (in name
+   * order, as getReturnTermsDifferences reads them). Null otherwise.
+   */
+  async completionContext(): Promise<{
+    original: Invoice;
+    earlier: Invoice[];
+    completion: ReturnCompletion;
+  } | null> {
+    if (!this.isReturn || !this.returnAgainst) return null;
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    let earlier = await original.getSubmittedReturns(this.name);
+    if (this.keepsStoredAmounts) {
+      const all = await original.getSubmittedReturns();
+      const mine = all.findIndex((ret) => ret.name === this.name);
+      earlier = mine === -1 ? all : all.slice(0, mine);
+    }
+    const completion = await this.getReturnCompletion(earlier);
+    if (!completion) return null;
+    return { original, earlier, completion };
+  }
+
+  /**
+   * #167: the reductions of a return that completes its invoice. Its tax
+   * rows are what is left of the invoice's tax (getReturnCompletion), so
+   * its base is what is left of the invoice's: each invoice line's base
+   * less the bases the returns before it took, taken line by line as
+   * getReturnCompletion takes the line amounts. Its own discount fields
+   * are the invoice's terms (after tax) or what is left as one amount
+   * (before tax), so a spread on them is not that base. Null when it
+   * doesn't complete its invoice, or the invoice was posted the old way.
+   */
+  async completionTaxBase(): Promise<TaxBaseState | null> {
+    const completion = await this.completionContext();
+    if (!completion) return null;
+    const { original, earlier } = completion;
+    if ((await original.taxBaseWay()) === 'old') return null;
+
+    const zero = this.fyo.pesa(0);
+    const basesAsLines = async (doc: Invoice) => {
+      const bases = doc.basesOf(
+        await doc.computeTaxBase(await doc.taxBaseWay())
+      );
+      return invoiceLinesOf(doc).map((line, i) => ({
+        ...line,
+        amount: (bases[i] ?? zero).abs(),
+      }));
+    };
+
+    const state = newAllocation(await basesAsLines(original));
+    for (const ret of earlier) {
+      allocateReturnLines(state, await basesAsLines(ret));
+    }
+    const remainingQty = [...state.remaining];
+    const remaining = [...state.remainingAmount];
+    const { takes } = allocateReturnLines(state, returnLinesOf(this), true);
+    let bases = takes.map((list) =>
+      this.roundToMinorUnit(
+        list.reduce(
+          (sum, { line, quantity }) =>
+            sum.add(
+              quantity >= remainingQty[line]
+                ? remaining[line]
+                : remaining[line].mul(quantity).div(remainingQty[line])
+            ),
+          zero
+        )
+      )
+    );
+    const total = remaining.reduce((a, b) => a.add(b), zero);
+    const residue = total.sub(bases.reduce((a, b) => a.add(b), zero));
+    if (!residue.isZero() && bases.length) {
+      const last = bases.map((a) => !a.isZero()).lastIndexOf(true);
+      const at = last === -1 ? bases.length - 1 : last;
+      bases = bases.map((a, i) => (i === at ? a.add(residue) : a));
+    }
+
+    // What comes off each line to leave that base (magnitudes): before
+    // tax, beside the line's own discount (lineTaxBase takes that off).
+    const afterTax = !!this.discountAfterTax;
+    const lines = (this.items ?? []).map((item, i) => {
+      const before = afterTax
+        ? item.amount!.abs()
+        : item.amount!.abs().sub(this.getDiscountAmount(item).abs());
+      const off = before.sub(bases[i] ?? zero);
+      return {
+        beforeTaxShare: afterTax ? zero : off,
+        afterTaxExTax: afterTax ? off : zero,
+        loyaltyExTax: zero,
+      };
+    });
+    // The tax an after-tax discount carves (none before tax): the tax on
+    // the full lines less the tax the note takes back, so its discount row
+    // is what it posts (net + tax − grand).
+    let carve = zero;
+    if (afterTax) {
+      const full = await this.roundedTaxOn(this.basesOf(this.zeroTaxBase()));
+      const taken = completion.completion.taxes.reduce(
+        (sum, tax) => sum.add(tax.amount),
+        zero
+      );
+      carve = full.abs().sub(taken.abs());
+    }
+    return {
+      way: 'spread',
+      lines,
+      carve: { discount: carve, loyalty: zero },
+    };
   }
 
   /** Each line's tax base under `state` (as getTaxItems computes it). */
@@ -2304,7 +2437,10 @@ export abstract class Invoice extends Transactional {
    * two rates) is split between them by quantity; the completing lines are
    * then rounded and any residue is put on the last line.
    */
-  async getReturnCompletion(): Promise<ReturnCompletion | null> {
+  async getReturnCompletion(
+    /** #167: the returns before this one (a stored return's reading). */
+    before?: Invoice[]
+  ): Promise<ReturnCompletion | null> {
     if (!this.isReturn || !this.returnAgainst || !this.items?.length) {
       return null;
     }
@@ -2334,7 +2470,7 @@ export abstract class Invoice extends Transactional {
       return null;
     }
 
-    const earlier = await original.getSubmittedReturns(this.name);
+    const earlier = before ?? (await original.getSubmittedReturns(this.name));
     const state = newAllocation(invoiceLinesOf(original));
     let remainingDiscount = postedDiscount(original);
     for (const ret of earlier) {
