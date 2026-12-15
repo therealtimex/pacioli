@@ -42,8 +42,8 @@ import {
 } from '../helpers';
 import { moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
-import { ReadTool, WriteTool } from '../types';
-import { getTrialBalance } from './trialBalance';
+import { ReadTool, ToolContext, WriteTool } from '../types';
+import { getTrialBalance, withLedgerSnapshot } from './trialBalance';
 import { statementCompleteness } from './closeStatements';
 
 const LIST_LIMIT = 500;
@@ -120,7 +120,12 @@ async function stillDraft(fyo: Fyo, schemaName: string, name: string) {
 async function openApprovalsIn(fyo: Fyo, from: string, to: string) {
   const inPeriod = (d: string | null) => !!d && d >= from && d <= to;
   const singles = [];
-  for (const a of await listApprovalRecords(fyo)) {
+  // ga7 (#157): only the statuses that can be open (the same records, in
+  // the same order: a rejected or superseded one never was), not every
+  // approval the company ever had, each read on its own.
+  for (const a of await listApprovalRecords(fyo, {
+    statuses: ['pending', 'approved'],
+  })) {
     const maybe =
       a.status === 'pending' || (a.status === 'approved' && !a.consumedAt);
     if (!maybe) continue;
@@ -230,124 +235,133 @@ export const getPeriodCloseCheckTool: ReadTool = {
   description:
     "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and, when there is one, `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives the year (`fiscalYearStart`, `fiscalYearEnd`; `otherLength: true` when it is a first fiscal year that isn't 12 months, named by both dates), its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`). `ready` is true when nothing is open and the trial balance balances. #124: `statementCompleteness` (a company in Vietnam whose own statements apply): the profit statement over the period (VN-B02-DNN on Circular 133, VN-B02-DN on Circular 99) and the position statement at toDate (VN-B01a-DNN, VN-B01-DN) are read, and each account one of them leaves out (its `leftOut`) with a non-zero figure is a warning: form, account, label, amount (debit positive), on B02 `profitEffect` (how much higher B02's profit is than the books' income less expenses, so the B01/B02 gap it explains: 611's purchases not allocated, for one), and `words` (local, English) with the way out (allocate or close the account first). `complete` is false while there is one; `unread` names a statement that couldn't be read for the period. It does not change `ready`: report both, and with ready true and warnings say that nothing is open but the profit can't be relied on yet. A warning clears once the account's figure is resolved. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
   input: checkInput,
-  async run(ctx, args: InferShape<typeof checkInput.shape>) {
-    const { fyo } = ctx;
-    if (args.toDate < args.fromDate) {
-      throw fieldError(
-        'toDate',
-        `must be on or after fromDate (${args.fromDate})`
-      );
-    }
-    const drafts = await draftsIn(fyo, args.fromDate, args.toDate);
-    const approvals = await openApprovalsIn(fyo, args.fromDate, args.toDate);
-    const lines = await unreconciledIn(fyo, args.fromDate, args.toDate);
-    // Directly, not through invokeAgentTool: tool calls run one at a time.
-    const tb = {
-      result: (await getTrialBalance.run(ctx, {
-        bookStartOpening: false,
-        fromDate: args.fromDate,
-        toDate: args.toDate,
-      })) as Record<string, unknown> | null,
-    };
-    const lock = await getPeriodLock(fyo);
-    const fiscalYear = await fiscalYearOf(fyo, args.toDate);
-    const yearEnd = (await isFiscalYearEnd(fyo, args.toDate))
-      ? {
-          // core2 r164: the year by both dates; otherLength only for a
-          // first year that isn't 12 months (the page names it by both).
-          fiscalYearStart: fiscalYear.start,
-          fiscalYearEnd: args.toDate,
-          ...(fiscalYear.otherLength ? { otherLength: true } : {}),
-          closingEntries: await closingEntryNames(fyo, { date: args.toDate }),
-          closingDrafts: await closingEntryNames(fyo, {
-            date: args.toDate,
-            drafts: true,
-          }),
-          // #5 (lead core2-task r4): a reminder, not a block.
-          foreignInvoicesNotRevalued: await foreignInvoicesNotRevalued(
-            fyo,
-            args.toDate
-          ),
-        }
-      : null;
-    // core2 r133 item 1 (the lead's 12-10 decision): the check stays as
-    // posted (balanced, so ready); what it shows is Trial balance's split,
-    // the Opening Entry that starts the books on fromDate in the opening
-    // (core2 r132), named. Close computes nothing from it. Where no entry
-    // starts the books there the two reads agree: the answer is as before,
-    // byte for byte (testVnYearStart), with no openingEntries key.
-    const openingEntries = [
-      ...new Set(
-        (await bookStartOpeningRowsOn(fyo, args.fromDate)).map(
-          (r) => r.referenceName as string
-        )
-      ),
-    ].map((name) => ({ name, date: args.fromDate }));
-    const shown =
-      tb.result && openingEntries.length
-        ? ((await getTrialBalance.run(ctx, {
-            fromDate: args.fromDate,
-            toDate: args.toDate,
-          })) as Record<string, unknown> | null)
-        : null;
-    const trialBalance = tb.result
-      ? {
-          balanced: Boolean(tb.result.balanced),
-          totals: (shown ?? tb.result).totals,
-          ...(openingEntries.length ? { openingEntries } : {}),
-        }
-      : null;
-    // core r100: Vietnam (TT133, TT99) only: closed years with no year start.
-    const pack = (await closingPack(fyo)).kind;
-    const yearStart =
-      pack === 'TT133' || pack === 'TT99'
-        ? {
-            missing: (await missingYearStarts(fyo)).map((m) => ({
-              fiscalYearEnd: m.fiscalYearEnd,
-              date: m.date,
-              amount: moneyToString(m.amount),
-            })),
-          }
-        : null;
-    const openCount = approvals.singles.length + approvals.batches.length;
-    // v121 (#124): what the period's statements leave out, apart from
-    // `ready` (Vietnam only; absent elsewhere, the answer as before).
-    const statements = await statementCompleteness(
-      ctx,
-      args.fromDate,
-      args.toDate
+  // ga7 (#157): one ledger read for the check's seven trial balances (its
+  // own and the B02/B01 reads behind statementCompleteness).
+  run: (ctx, args: InferShape<typeof checkInput.shape>) =>
+    withLedgerSnapshot(ctx, () => periodCloseCheck(ctx, args)),
+};
+
+/** The check itself; the tool runs it inside its ledger snapshot. */
+export async function periodCloseCheck(
+  ctx: ToolContext,
+  args: InferShape<typeof checkInput.shape>
+) {
+  const { fyo } = ctx;
+  if (args.toDate < args.fromDate) {
+    throw fieldError(
+      'toDate',
+      `must be on or after fromDate (${args.fromDate})`
     );
-    return {
+  }
+  const drafts = await draftsIn(fyo, args.fromDate, args.toDate);
+  const approvals = await openApprovalsIn(fyo, args.fromDate, args.toDate);
+  const lines = await unreconciledIn(fyo, args.fromDate, args.toDate);
+  // Directly, not through invokeAgentTool: tool calls run one at a time.
+  const tb = {
+    result: (await getTrialBalance.run(ctx, {
+      bookStartOpening: false,
       fromDate: args.fromDate,
       toDate: args.toDate,
-      currency: companyCurrency(fyo),
-      ready:
-        drafts.length === 0 &&
-        openCount === 0 &&
-        lines.length === 0 &&
-        !!trialBalance?.balanced,
-      drafts: { count: drafts.length, documents: drafts.slice(0, LIST_LIMIT) },
-      openApprovals: {
-        count: openCount,
-        approvals: approvals.singles.slice(0, LIST_LIMIT),
-        batches: approvals.batches.slice(0, LIST_LIMIT),
-      },
-      unreconciledBankLines: {
-        count: lines.length,
-        lines: lines.slice(0, LIST_LIMIT),
-      },
-      trialBalance,
-      lock: {
-        lockDate: lock.lockDate,
-        lastChange: lock.lastChange,
-        periodLocked: !!lock.lockDate && args.toDate <= lock.lockDate,
-      },
-      yearEnd,
-      ...(yearStart ? { yearStart } : {}),
-      ...(statements ? { statementCompleteness: statements } : {}),
-    };
-  },
-};
+    })) as Record<string, unknown> | null,
+  };
+  const lock = await getPeriodLock(fyo);
+  const fiscalYear = await fiscalYearOf(fyo, args.toDate);
+  const yearEnd = (await isFiscalYearEnd(fyo, args.toDate))
+    ? {
+        // core2 r164: the year by both dates; otherLength only for a
+        // first year that isn't 12 months (the page names it by both).
+        fiscalYearStart: fiscalYear.start,
+        fiscalYearEnd: args.toDate,
+        ...(fiscalYear.otherLength ? { otherLength: true } : {}),
+        closingEntries: await closingEntryNames(fyo, { date: args.toDate }),
+        closingDrafts: await closingEntryNames(fyo, {
+          date: args.toDate,
+          drafts: true,
+        }),
+        // #5 (lead core2-task r4): a reminder, not a block.
+        foreignInvoicesNotRevalued: await foreignInvoicesNotRevalued(
+          fyo,
+          args.toDate
+        ),
+      }
+    : null;
+  // core2 r133 item 1 (the lead's 12-10 decision): the check stays as
+  // posted (balanced, so ready); what it shows is Trial balance's split,
+  // the Opening Entry that starts the books on fromDate in the opening
+  // (core2 r132), named. Close computes nothing from it. Where no entry
+  // starts the books there the two reads agree: the answer is as before,
+  // byte for byte (testVnYearStart), with no openingEntries key.
+  const openingEntries = [
+    ...new Set(
+      (await bookStartOpeningRowsOn(fyo, args.fromDate)).map(
+        (r) => r.referenceName as string
+      )
+    ),
+  ].map((name) => ({ name, date: args.fromDate }));
+  const shown =
+    tb.result && openingEntries.length
+      ? ((await getTrialBalance.run(ctx, {
+          fromDate: args.fromDate,
+          toDate: args.toDate,
+        })) as Record<string, unknown> | null)
+      : null;
+  const trialBalance = tb.result
+    ? {
+        balanced: Boolean(tb.result.balanced),
+        totals: (shown ?? tb.result).totals,
+        ...(openingEntries.length ? { openingEntries } : {}),
+      }
+    : null;
+  // core r100: Vietnam (TT133, TT99) only: closed years with no year start.
+  const pack = (await closingPack(fyo)).kind;
+  const yearStart =
+    pack === 'TT133' || pack === 'TT99'
+      ? {
+          missing: (await missingYearStarts(fyo)).map((m) => ({
+            fiscalYearEnd: m.fiscalYearEnd,
+            date: m.date,
+            amount: moneyToString(m.amount),
+          })),
+        }
+      : null;
+  const openCount = approvals.singles.length + approvals.batches.length;
+  // v121 (#124): what the period's statements leave out, apart from
+  // `ready` (Vietnam only; absent elsewhere, the answer as before).
+  const statements = await statementCompleteness(
+    ctx,
+    args.fromDate,
+    args.toDate
+  );
+  return {
+    fromDate: args.fromDate,
+    toDate: args.toDate,
+    currency: companyCurrency(fyo),
+    ready:
+      drafts.length === 0 &&
+      openCount === 0 &&
+      lines.length === 0 &&
+      !!trialBalance?.balanced,
+    drafts: { count: drafts.length, documents: drafts.slice(0, LIST_LIMIT) },
+    openApprovals: {
+      count: openCount,
+      approvals: approvals.singles.slice(0, LIST_LIMIT),
+      batches: approvals.batches.slice(0, LIST_LIMIT),
+    },
+    unreconciledBankLines: {
+      count: lines.length,
+      lines: lines.slice(0, LIST_LIMIT),
+    },
+    trialBalance,
+    lock: {
+      lockDate: lock.lockDate,
+      lastChange: lock.lastChange,
+      periodLocked: !!lock.lockDate && args.toDate <= lock.lockDate,
+    },
+    yearEnd,
+    ...(yearStart ? { yearStart } : {}),
+    ...(statements ? { statementCompleteness: statements } : {}),
+  };
+}
 
 /* ------------------------------------------------------------------ */
 /* Year-end closing entries                                            */

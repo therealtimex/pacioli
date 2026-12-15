@@ -1601,6 +1601,14 @@ export default language({
     'cardClearing.settings.nonprofit': 'Fees on donations may be fundraising costs: your preparer can reclassify them from {fees} for the Form 990.',
     'cardClearing.settings.before': 'Card takings from before stay on the account they posted to; moving them is a journal entry, if you want one.',
     'bank.truncated': 'The first {shown} of {total} lines are shown.',
+    'bank.lineCount.one': '{count} line',
+    'bank.lineCount.other': '{count} lines',
+    'bank.noAccounts': 'No bank accounts yet',
+    'bank.noAccountsHelp':
+      'A bank account shows here once your agent adds it to the chart of accounts.',
+    'bank.empty.all': 'No statement lines on this account yet',
+    'bank.empty.unreconciled': 'Every line on this account is matched',
+    'bank.empty.reconciled': 'No matched lines on this account yet',
     // issue 109 (ui r141): the VAT return 01/GTGT page.
     'nav.vatReturn': 'VAT return (01/GTGT)',
     'nav.gstF5': 'GST F5 return',
@@ -5410,6 +5418,9 @@ export default language({
     'till.sessions.status': 'Status',
     'till.sessions.all': 'All',
     'till.sessions.none': 'No till sessions.',
+    'till.sessions.count.one': '{count} session',
+    'till.sessions.count.other': '{count} sessions',
+    'till.sessions.noneFiltered': 'No till sessions with this status',
     'till.session.title': 'Till session {session}',
     'till.tie.notYet': 'Not posted yet',
     'till.tie.ties': 'Ties',
@@ -6229,6 +6240,8 @@ export default language({
     'cashiers.list': 'This company’s cashiers',
     'cashiers.none':
       'No cashiers yet. Until you add one, the till opens only with your sign-in.',
+    'cashiers.count.one': '{count} cashier',
+    'cashiers.count.other': '{count} cashiers',
     'cashiers.col.name': 'Cashier',
     'cashiers.col.made': 'Added',
     'cashiers.col.state': 'Sign-in',

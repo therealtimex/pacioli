@@ -1789,9 +1789,6 @@ test('design (lead r114, r117): no file in docs/, ui/ or plugin/ names the outsi
 const OWN_H1 = [
   'Activity.vue',
   'Assessments.vue',
-  'Bank.vue',
-  'CardClearing.vue',
-  'Cashiers.vue',
   'CoopMembers.vue',
   'CsvImports.vue',
   'CustomerLoyalty.vue',
@@ -1815,10 +1812,6 @@ const OWN_H1 = [
   'StockTie.vue',
   'StockTrace.vue',
   'TaxTemplates.vue',
-  'Till.vue',
-  'TillClose.vue',
-  'TillSession.vue',
-  'TillSessions.vue',
   'UnitLedger.vue',
   'Units.vue',
 ];
