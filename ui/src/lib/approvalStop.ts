@@ -60,13 +60,31 @@ const SAID_BY: Record<string, StopReason> = {
   'block.postsToDisabled': 'postsToDisabled',
 };
 
-/** The decide panel's reasons no shown stop item says. */
+/**
+ * The decide panel's reasons no shown stop item says. `notSaid`: reasons
+ * whose item shows but whose sentence is another one's (verifier os1 v1
+ * FU 1: a single approval's "changed" item says the draft posts
+ * differently or its pricing changed, one of them, never both).
+ */
 export function blockersLeft(
   blockers: string[],
-  shown: Partial<Record<StopReason, unknown>>
+  shown: Partial<Record<StopReason, unknown>>,
+  notSaid: string[] = []
 ): string[] {
   return blockers.filter((b) => {
     const by = SAID_BY[b];
-    return !by || !shown[by];
+    return !by || !shown[by] || notSaid.includes(b);
   });
+}
+
+/**
+ * Which of the panel's reasons a single approval's signed-posting item
+ * doesn't say, by its state (SignedPostingStop shows one state's words).
+ */
+export function signedNotSaid(state: string): string[] {
+  if (state === 'differs') return ['block.pricingDrift'];
+  if (state === 'pricing') return ['block.stale'];
+  if (state === 'closing') return ['block.stale', 'block.distributionStale'];
+  if (state === 'distribution') return ['block.stale', 'block.closingStale'];
+  return [];
 }

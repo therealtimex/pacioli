@@ -18987,9 +18987,9 @@ test('ui r52: a single approval names an account disabled since, before Post (as
       pendingPage
         .text('posts-to-disabled')
         .startsWith(translate('en', 'disabled.titlePending')) &&
-      pendingPage
-        .text('blockers')
-        .includes(translate('en', 'block.postsToDisabled')) &&
+      // task os1: the reason is in the page's stop; the panel points to it.
+      pendingPage.byTest('approval-stop').length === 1 &&
+      pendingPage.byTest('blockers-above').length === 1 &&
       approveButton !== null &&
       Boolean(approveButton.props.disabled),
     'the pages: the approved one warns with the single words above the status line (70b); the pending one says it can’t be approved, names why, Approve disabled'

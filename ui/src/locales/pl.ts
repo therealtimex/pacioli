@@ -831,6 +831,9 @@ export default language({
     // task os1: the stop of an approval's or a batch's page, 2+ reasons.
     'stop.titleSingle': 'Ten wniosek nie może przejść dalej z tych powodów:',
     'stop.titleBatch': 'Ten pakiet nie może przejść dalej z tych powodów:',
+    // task os1 (S3-1): DecidePanel's line when the page's stop says why.
+    'decide.blockedAbove': 'Zatwierdzenie nie jest dostępne.',
+    'decide.blockedAboveLink': 'Zobacz powody na górze strony',
     'decide.confirmTitle': 'Potwierdź: {decision} {id}?',
     'decide.confirmBatch': '{documents}. Razem Wn {debit}, razem Ma {credit}.',
     'decide.confirmSingle': '{schemaName} {name}.',

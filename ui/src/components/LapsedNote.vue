@@ -7,13 +7,15 @@
  * lapses whole.
  *
  * Task os1: no box of its own; it is one reason in the page's stop
- * (ApprovalStop), which gives the tone.
+ * (ApprovalStop), which gives the tone. Its dates and document numbers
+ * stay whole (WholeText; Product/UX os1 S4-2).
  */
 import type { Lapse, SubmitRefusal } from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
 import { refusalKey } from '../lib/refusals';
+import WholeText from './WholeText.vue';
 
 defineProps<{
   lapsed: Lapse | null | undefined;
@@ -44,12 +46,14 @@ const doc = (d: { schemaName: string; name: string }) =>
            by whom and why, in the server's words (APPROVER_REVOKED). -->
     <template v-if="lapsed.code === 'APPROVER_REVOKED'">
       <p data-test="lapsed-revoked">
-        {{
-          t('lapsed.revoked', {
-            document: doc(lapsed.discarded),
-            at: when(lapsed.at),
-          })
-        }}
+        <WholeText
+          :text="
+            t('lapsed.revoked', {
+              document: doc(lapsed.discarded),
+              at: when(lapsed.at),
+            })
+          "
+        />
       </p>
       <!-- The server's record of it (whose sign-in, by whom, why), on
              its own line, in its words. -->
@@ -59,18 +63,20 @@ const doc = (d: { schemaName: string; name: string }) =>
       </p>
     </template>
     <p v-else data-test="lapsed-what">
-      {{
-        lapsed.by
-          ? t('lapsed.what', {
-              document: doc(lapsed.discarded),
-              at: when(lapsed.at),
-              by: lapsed.by,
-            })
-          : t('lapsed.whatAt', {
-              document: doc(lapsed.discarded),
-              at: when(lapsed.at),
-            })
-      }}
+      <WholeText
+        :text="
+          lapsed.by
+            ? t('lapsed.what', {
+                document: doc(lapsed.discarded),
+                at: when(lapsed.at),
+                by: lapsed.by,
+              })
+            : t('lapsed.whatAt', {
+                document: doc(lapsed.discarded),
+                at: when(lapsed.at),
+              })
+        "
+      />
     </p>
     <p v-if="batch" data-test="lapsed-whole">{{ t('lapsed.batchWhole') }}</p>
     <p>{{ t('lapsed.next') }}</p>
@@ -85,13 +91,15 @@ const doc = (d: { schemaName: string; name: string }) =>
         >
           <!-- r28: a known code in words; the server's text kept, folded. -->
           <template v-if="refusalKey(r.code)">
-            {{
-              t('lapsed.refusedKnown', {
-                at: when(r.at),
-                document: doc(r),
-                reason: t(refusalKey(r.code) ?? ''),
-              })
-            }}{{ ' '
+            <WholeText
+              :text="
+                t('lapsed.refusedKnown', {
+                  at: when(r.at),
+                  document: doc(r),
+                  reason: t(refusalKey(r.code) ?? ''),
+                })
+              "
+            />{{ ' '
             }}<span class="mono text-xs" data-test="refusal-code">{{
               r.code
             }}</span>
@@ -103,14 +111,16 @@ const doc = (d: { schemaName: string; name: string }) =>
             </details>
           </template>
           <template v-else>
-            {{
-              t('lapsed.refused', {
-                at: when(r.at),
-                document: doc(r),
-                code: r.code ?? '',
-                message: r.message ?? '',
-              })
-            }}
+            <WholeText
+              :text="
+                t('lapsed.refused', {
+                  at: when(r.at),
+                  document: doc(r),
+                  code: r.code ?? '',
+                  message: r.message ?? '',
+                })
+              "
+            />
           </template>
         </li>
       </ul>

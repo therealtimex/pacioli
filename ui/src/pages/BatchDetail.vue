@@ -1050,7 +1050,9 @@ const typeName = (
             />
           </VerificationDetails>
 
-          <template #aside>
+          <!-- os1 (Product/UX S4-1): no empty side panel (superseded, or a
+               viewer's undecided batch). -->
+          <template v-if="batch.decision || (!reader && !superseded)" #aside>
             <AfterDecision
               v-if="batch.decision"
               :id="batch.id"
@@ -1074,6 +1076,7 @@ const typeName = (
               :id="batch.id"
               :status="batch.status"
               :blockers="blockers"
+              :stop-above="stops.length > 0"
               :quick-reasons="quickReasons"
               :drafted-by="batch.draftedBy"
               :confirm="{

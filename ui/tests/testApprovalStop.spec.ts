@@ -8,7 +8,12 @@ import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
-import { STOP_ORDER, blockersLeft, stopReasons } from '../src/lib/approvalStop';
+import {
+  STOP_ORDER,
+  blockersLeft,
+  signedNotSaid,
+  stopReasons,
+} from '../src/lib/approvalStop';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -248,13 +253,18 @@ const inside = (outer: TestNode, inner: TestNode | null) => {
 /** Every role="alert" box on the page that isn't the stop. */
 const otherAlerts = (m: Page, stop: TestNode | undefined) =>
   allNodes(m.root).filter(
-    (n) =>
-      n.props.role === 'alert' &&
-      n !== stop &&
-      !(stop && inside(stop, n)) &&
-      // The decide panel's own box beside the buttons stays (plan: unchanged).
-      n.props['data-test'] !== 'blockers'
+    (n) => n.props.role === 'alert' && n !== stop && !(stop && inside(stop, n))
   );
+/**
+ * Task os1 S3-1 (lead LEAD-S3-1): with a stop, the decide panel says one
+ * muted line pointing to it, never its own red box.
+ */
+const panelPoints = (m: Page) =>
+  m.byTest('blockers-above').length === 1 &&
+  m.byTest('blockers-above-link').length === 1 &&
+  m.byTest('blockers').length === 0 &&
+  m.one('blockers-above')!.props['data-level'] === 'note' &&
+  m.one('blockers-above')!.props.role === undefined;
 
 test('os1 1: the order, most serious first; the decide panel’s reasons no item says', (t) => {
   t.deepEqual(
@@ -304,6 +314,91 @@ test('os1 1: the order, most serious first; the decide panel’s reasons no item
     ['block.closingStale', 'block.unbalancedDocs'],
     'nothing shown: all of the panel’s'
   );
+  t.deepEqual(
+    blockersLeft(
+      ['block.stale', 'block.pricingDrift'],
+      { changed: true },
+      signedNotSaid('differs')
+    ),
+    ['block.pricingDrift'],
+    'a single approval posting differently: its item says the change, not the pricing (verifier v1 FU 1)'
+  );
+  t.deepEqual(
+    blockersLeft(
+      ['block.stale', 'block.pricingDrift'],
+      { changed: true },
+      signedNotSaid('pricing')
+    ),
+    ['block.stale'],
+    'its pricing changed: its item says the pricing, not that the document changed'
+  );
+  t.deepEqual(
+    [signedNotSaid('same'), signedNotSaid('signed')],
+    [[], []],
+    'no item: nothing to set aside'
+  );
+  t.end();
+});
+
+test('os1 1b (S3-1): the panel’s line is display only: Approve offered or withheld by its blockers alone', async (t) => {
+  useSession('en');
+  const panel = async (blockers: string[], stopAbove: boolean) => {
+    const m = await mountPage(
+      path.resolve(__dirname, '../src/components/DecidePanel.vue'),
+      {
+        props: {
+          id: 'APR-0301',
+          status: 'pending',
+          blockers,
+          stopAbove,
+          confirm: {
+            kind: 'single',
+            schemaName: 'JournalEntry',
+            name: 'JV-3001',
+          },
+        },
+        mocks: {
+          'lib/useApi': {
+            api: {
+              approvalSettings: async () => ({
+                settings: { requireSecondApprover: false },
+              }),
+              decide: async () => ({ replayed: false }),
+            },
+            token: () => 'synthetic-token',
+            handleError: String,
+          },
+        },
+      }
+    );
+    await settle(4);
+    const b = m.one('approve');
+    const out = {
+      approve: b ? (b.props.disabled ? 'off' : 'on') : 'hidden',
+      line: m.byTest('blockers-above').length,
+      box: m.byTest('blockers').length,
+      alerts: allNodes(m.root).filter((n) => n.props.role === 'alert').length,
+    };
+    m.unmount();
+    return out;
+  };
+  t.deepEqual(
+    [
+      await panel([], false),
+      await panel([], true),
+      await panel(['block.postsToDisabled'], false),
+      await panel(['block.postsToDisabled'], true),
+      await panel(['block.stale'], true),
+    ],
+    [
+      { approve: 'on', line: 0, box: 0, alerts: 0 },
+      { approve: 'on', line: 0, box: 0, alerts: 0 },
+      { approve: 'off', line: 0, box: 1, alerts: 1 },
+      { approve: 'off', line: 1, box: 0, alerts: 0 },
+      { approve: 'hidden', line: 1, box: 0, alerts: 0 },
+    ],
+    'no reasons: Approve on, nothing said; reasons: Approve off (hidden when changed), the red box alone or, with the stop above, the muted line'
+  );
   t.end();
 });
 
@@ -315,6 +410,11 @@ for (const lang of LANGS) {
     let m = await mount('ApprovalDetail.vue', 'APR-0301', () => single(), lang);
     try {
       t.equal(stopsOn(m).length, 0, 'nothing wrong: no stop');
+      t.equal(
+        m.byTest('blockers-above').length + m.byTest('blockers').length,
+        0,
+        'nothing in the panel either'
+      );
       t.ok(approveOffered(m), 'Approve offered');
     } finally {
       m.unmount();
@@ -339,7 +439,12 @@ for (const lang of LANGS) {
       );
       t.ok(inside(stops[0], m.one('integrity-bad')), 'inside the stop');
       t.notOk(approveOffered(m), 'Approve not offered');
-      t.deepEqual(otherAlerts(m, stops[0]), [], 'no other alert box');
+      t.deepEqual(
+        otherAlerts(m, stops[0]),
+        [],
+        'one alert on the page: the stop'
+      );
+      t.ok(panelPoints(m), 'the panel: one muted line pointing to the stop');
     } finally {
       m.unmount();
     }
@@ -409,13 +514,54 @@ for (const lang of LANGS) {
         'a disabled account: its own first line'
       );
       t.notOk(approveOffered(m), 'Approve not offered');
-      t.deepEqual(otherAlerts(m, stops[0]), [], 'no other alert box');
+      t.deepEqual(
+        otherAlerts(m, stops[0]),
+        [],
+        'one alert on the page: the stop'
+      );
+      t.ok(panelPoints(m), 'the panel: one muted line pointing to the stop');
       t.equal(
         allNodes(m.root).filter(
           (n) => n.props['data-test'] === 'doc-unbalanced'
         ).length,
         1,
         'the imbalance said once (the document card no longer has it)'
+      );
+    } finally {
+      m.unmount();
+    }
+
+    // Posts differently and its pricing changed: the item says the first,
+    // the panel's leftover the second (verifier os1 v1 FU 1).
+    m = await mount(
+      'ApprovalDetail.vue',
+      'APR-0301',
+      () =>
+        single({
+          current: false,
+          effectiveStatus: 'stale',
+          postsDifferently: {
+            account: 'Cash',
+            party: null,
+            approved: 'Cr $900.00',
+            now: 'Cr $950.00',
+          },
+          pricingDrift: ['loyalty program Club (sample) is disabled'],
+        }),
+      lang
+    );
+    try {
+      const stops = stopsOn(m);
+      t.equal(
+        stops[0]?.props['data-reasons'],
+        'changed approveBlocked',
+        'both: the change, then what the item doesn’t say'
+      );
+      t.ok(m.byTest('posts-differently').length === 1, 'the change’s words');
+      t.equal(
+        flat(m.one('stop-blockers')!),
+        `${T('decide.blocked')}${T('block.pricingDrift')}`,
+        'the pricing, in the panel’s words'
       );
     } finally {
       m.unmount();
@@ -539,6 +685,11 @@ for (const lang of LANGS) {
     let m = await mount('BatchDetail.vue', 'APB-0201', () => batch(), lang);
     try {
       t.equal(stopsOn(m).length, 0, 'nothing wrong: no stop');
+      t.equal(
+        m.byTest('blockers-above').length + m.byTest('blockers').length,
+        0,
+        'nothing in the panel either'
+      );
       t.ok(approveOffered(m), 'Approve offered');
     } finally {
       m.unmount();
@@ -620,7 +771,12 @@ for (const lang of LANGS) {
       );
       t.equal(m.byTest('stop-blockers').length, 0, 'nothing left unsaid');
       t.notOk(approveOffered(m), 'Approve not offered');
-      t.deepEqual(otherAlerts(m, stops[0]), [], 'no other alert box');
+      t.deepEqual(
+        otherAlerts(m, stops[0]),
+        [],
+        'one alert on the page: the stop'
+      );
+      t.ok(panelPoints(m), 'the panel: one muted line pointing to the stop');
     } finally {
       m.unmount();
     }
@@ -659,7 +815,12 @@ for (const lang of LANGS) {
         'the panel’s words for what no item says'
       );
       t.notOk(approveOffered(m), 'Approve not offered');
-      t.deepEqual(otherAlerts(m, stops[0]), [], 'no other alert box');
+      t.deepEqual(
+        otherAlerts(m, stops[0]),
+        [],
+        'one alert on the page: the stop'
+      );
+      t.ok(panelPoints(m), 'the panel: one muted line pointing to the stop');
     } finally {
       m.unmount();
     }
@@ -689,6 +850,16 @@ for (const lang of LANGS) {
       );
       t.notOk(approveOffered(m), 'nothing to decide');
       t.equal(m.byTest('decide').length, 0, 'no decide panel');
+      t.equal(
+        m.byTest('review-aside').length,
+        0,
+        'no empty side panel (Product/UX os1 S4-1)'
+      );
+      t.equal(
+        m.one('review-layout')?.props['data-aside'],
+        'none',
+        'the review takes the width'
+      );
     } finally {
       m.unmount();
     }

@@ -55,7 +55,11 @@ import LapsedNote from '../components/LapsedNote.vue';
 import SignedPosting from '../components/SignedPosting.vue';
 import SignedPostingStop from '../components/SignedPostingStop.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
-import { blockersLeft, stopReasons } from '../lib/approvalStop';
+import {
+  blockersLeft,
+  signedNotSaid,
+  stopReasons,
+} from '../lib/approvalStop';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import OrderConfirmCard from '../components/OrderConfirmCard.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
@@ -222,7 +226,11 @@ const stopShown = computed(() => {
 });
 /** The decide panel's reasons no stop item says (its own words). */
 const blockersOnly = computed(() =>
-  blockersLeft(blockers.value, stopShown.value)
+  blockersLeft(
+    blockers.value,
+    stopShown.value,
+    signedNotSaid(signedState.value)
+  )
 );
 const stops = computed(() =>
   stopReasons({
@@ -924,7 +932,8 @@ usePageTitle(() =>
             />
           </VerificationDetails>
 
-          <template #aside>
+          <!-- os1 (Product/UX S4-1): no empty side panel for a viewer. -->
+          <template v-if="approval.decision || !reader" #aside>
             <AfterDecision
               v-if="approval.decision"
               :id="approval.id"
@@ -945,6 +954,7 @@ usePageTitle(() =>
               :id="approval.id"
               :status="approval.status"
               :blockers="blockers"
+              :stop-above="stops.length > 0"
               :drafted-by="approval.draftedBy"
               :cancel="approval.action === 'cancel'"
               :quick-reasons="quickReasons"

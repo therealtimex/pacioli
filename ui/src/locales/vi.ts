@@ -747,6 +747,9 @@ export default language({
     // task os1: the stop of an approval's or a batch's page, 2+ reasons.
     'stop.titleSingle': 'Yêu cầu này chưa thể tiếp tục, vì những lý do sau:',
     'stop.titleBatch': 'Lô này chưa thể tiếp tục, vì những lý do sau:',
+    // task os1 (S3-1): DecidePanel's line when the page's stop says why.
+    'decide.blockedAbove': 'Không thể phê duyệt.',
+    'decide.blockedAboveLink': 'Xem lý do ở đầu trang',
     'decide.confirmTitle': 'Xác nhận: {decision} {id}?',
     'decide.confirmBatch': '{documents}. Tổng Nợ {debit}, tổng Có {credit}.',
     'decide.confirmSingle': '{schemaName} {name}.',
