@@ -421,6 +421,8 @@ export interface AccountingBookDefinition {
     difference?: Label;
     tax?: Label;
     taxNotConfirmed?: Label;
+    /** #136 (task hh4): Decree 398/2026's 30 % off line 4, a row under it. */
+    taxReduction?: Label;
   };
   /**
    * #116 (116-3), a stock book (S2c-DNSN): the row with the difference

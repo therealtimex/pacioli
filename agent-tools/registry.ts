@@ -133,6 +133,7 @@ import { setEInvoiceSettingsTool } from './tools/einvoiceSettings';
 import {
   getHouseholdBankAccountsNoticeTool,
   getHouseholdOpeningListTool,
+  getHouseholdIncomeSettlementTool,
   getHouseholdReturnsTool,
   getHouseholdReturnTool,
   getHouseholdTaxStatusTool,
@@ -628,6 +629,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setHouseholdPaymentAccountTool,
     // #137 (task hh4): the opening list 01/BK-HTK, read-only.
     getHouseholdOpeningListTool,
+    getHouseholdIncomeSettlementTool,
     getVatInvoiceListTool,
     getVatReturnTool,
     // #120 SG7: Singapore's GST F5 return, read-only (preview).

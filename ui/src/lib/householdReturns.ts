@@ -7,7 +7,11 @@
  */
 import type { HouseholdTaxStatusValue, Words3 } from './household';
 
-export type ReturnForm = '01/TKN-CNKD' | '01/CNKD' | '01/BK-STK';
+export type ReturnForm =
+  | '01/TKN-CNKD'
+  | '01/CNKD'
+  | '01/BK-STK'
+  | '02/CNKD-TNCN-QTT';
 export type ReturnPeriodKind = 'year' | 'quarter' | 'month';
 
 export interface ReturnNote {
@@ -16,7 +20,10 @@ export interface ReturnNote {
 }
 
 export interface ReturnEntry {
-  /** The `?return=` value: "2026", "2026-Q3", "2026-07" or "2026-bkstk". */
+  /**
+   * The `?return=` value: "2026", "2026-Q3", "2026-07", "2026-bkstk" or
+   * "2026-qtt" (issue 136: the PIT settlement).
+   */
   key: string;
   form: ReturnForm;
   formWords: Words3;
@@ -132,6 +139,8 @@ export interface CnkdReturn extends ReturnBase {
     exempted: Words3 & { code: string; vat: string; pit: string | null };
     due: Words3 & { code: string; vat: string; pit: string | null };
   };
+  /** issue 136: Decree 398/2026's 30 % under the totals. */
+  reduction?: ReturnReduction | null;
   allowanceLeft: string | null;
   agents: { revenue: string; row: null } | null;
   unplaced: {
@@ -181,6 +190,84 @@ export interface NoReturn extends ReturnBase {
 
 export type HouseholdReturn = CnkdReturn | TknReturn | NoReturn;
 
+/** issue 136: Decree 398/2026's 30 % on 01/CNKD (form 01; form 03 pays back). */
+export interface ReturnReduction {
+  percent: string;
+  applies: boolean;
+  amount: string;
+  net: string;
+  payBack: string | null;
+  lostOn: string | null;
+  basis: string;
+}
+
+/** issue 136: one line of 02/CNKD-TNCN-QTT's Section A. */
+export interface SettlementLine {
+  code: string;
+  sub: boolean;
+  words: Words3;
+  amount: string | null;
+  percent?: string;
+}
+
+export interface SettlementCheck {
+  id: string;
+  ties: boolean;
+  /** The server's own lines, for agents; the page words `items`. */
+  differences: string[];
+  items?: { shown: string; worked: string | null }[];
+  words?: Words3;
+}
+
+/** issue 136 (task hh4): 02/CNKD-TNCN-QTT, the household's PIT settlement. */
+export interface HouseholdIncomeSettlement {
+  year: number;
+  period: { from: string; to: string; inProgress: boolean; asOf: string };
+  preview: true;
+  reading: Words3;
+  header: {
+    taxpayer: string | null;
+    taxCode: string | null;
+    taxCodeLabel: string;
+    pitMethod: 'taxableIncome';
+    status: HouseholdTaxStatusValue | null;
+  };
+  due: { date: string; basis: string; basisWords: Words3; words: Words3 };
+  form: '02/CNKD-TNCN-QTT' | null;
+  formWords: Words3 | null;
+  reason: 'notIncomeYear' | null;
+  notes: ReturnNote[];
+  band?: { percent: string; basis: string };
+  lines?: SettlementLine[];
+  refundCodes?: string[];
+  reduction?: {
+    percent: string;
+    basis: string;
+    applies: boolean;
+    amount: string;
+    net: string;
+    stillDue: string;
+    overpaid: string;
+  } | null;
+  sectionB?: {
+    words: Words3;
+    columns: { code: string; key: string; words: Words3 }[];
+    rows: {
+      no: number;
+      item: string;
+      opening: string;
+      in: string;
+      out: string;
+      closing: string;
+    }[];
+    totals: Record<
+      'opening' | 'in' | 'out' | 'closing',
+      { code: string; value: string }
+    >;
+  };
+  checks?: SettlementCheck[];
+}
+
 export type BkstkStatus = 'first' | 'changed' | 'closed' | 'notified';
 
 export interface BankRow {
@@ -219,6 +306,8 @@ export interface HouseholdReturnsCard {
   calendar: ReturnsCalendar | null;
   openedKey: string | null;
   opened: HouseholdReturn | null;
+  /** issue 136: the opened 02/CNKD-TNCN-QTT ("<year>-qtt"). */
+  settlement?: HouseholdIncomeSettlement | null;
   askedIgnored: string | null;
   refused: { reason: string; year: number; words: Words3 } | null;
   bank: BankList;
@@ -252,8 +341,36 @@ export const NOTE_PLACES = {
     'agentsNoRow',
     'allowanceLeft',
     'pitOnIncome',
+    'provisionalOnIncome',
+    'reduction398',
+    'reductionNone10bn',
     'revenueOnly',
     'monthly',
     'quarterly',
   ],
+} as const;
+
+/**
+ * issue 136 (Product/UX hh4 S2-2): 01/CNKD's 30 % block shows when there
+ * is a reduction or a pay-back; after the year passed 10 billion only the
+ * note says so.
+ */
+export const reductionShown = (r: ReturnReduction | null | undefined) =>
+  !!r && (r.payBack !== null || !/^-?0+(\.0+)?$/.test(r.amount));
+
+/** issue 136: the settlement's notes, by where they go (Product/UX Q3). */
+export const SETTLEMENT_NOTES = {
+  /** Directly above the table: they change how every figure reads. */
+  above: ['inProgress', 'mixedYear'],
+  /** Under [13]'s row, where its 0 needs them (S4-5). */
+  line13: ['underOnIncome', 'loss'],
+  /**
+   * The muted lines right after the table: [15]'s (S3-2), then [21]–[24]'s
+   * (`refundOwner`, drawn by the card itself).
+   */
+  after: ['provisionalWorkedOut'],
+  /** Inside the 30 % block, muted. */
+  reduction: ['afterReduction', 'overAfterReduction'],
+  /** Under the table. */
+  below: ['band', 'outsideCosts', 'reduction398', 'reductionNone10bn'],
 } as const;

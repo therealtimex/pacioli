@@ -5,11 +5,19 @@ import type { HouseholdTaxCard as Card } from '../../src/lib/householdTax';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
+  TAX_CARD_10BN,
+  TAX_CARD_10BN_AFTER,
   TAX_CARD_AGENTS,
   TAX_CARD_CROSSING,
   TAX_CARD_INCOME,
+  TAX_CARD_INCOME_Q4,
+  TAX_CARD_INCOME_UNDER,
+  TAX_CARD_MUST_SWITCH,
+  TAX_CARD_MUST_SWITCH_NO_GROUP,
+  TAX_CARD_NO_CUT,
   TAX_CARD_OWN,
   TAX_CARD_REFUSED,
+  TAX_CARD_REVENUE_CUT,
   TAX_CARD_UNDER,
 } from '../sample/householdTax';
 
@@ -125,8 +133,66 @@ export default defineEntry({
     {
       id: 'income',
       kind: 'other',
-      label: 'PIT on taxable income: VAT only',
+      label:
+        'PIT on taxable income, the crossing quarter: the provisional PIT from 1 January, 30% off in two rows (issue 136)',
       render: () => card(TAX_CARD_INCOME),
+    },
+    {
+      id: 'income-under',
+      kind: 'other',
+      label:
+        'PIT on taxable income, the year at 1 billion or less: 0 and its note, no reduction rows',
+      render: () => card(TAX_CARD_INCOME_UNDER),
+    },
+    {
+      id: 'income-q4',
+      kind: 'other',
+      label: 'PIT on taxable income, a later quarter: the quarter’s own span',
+      render: () => card(TAX_CARD_INCOME_Q4),
+    },
+    {
+      id: 'income-10bn',
+      kind: 'other',
+      label:
+        'The quarter the year passed 10 billion: the 30% paid back (form 03), attention',
+      render: () => card(TAX_CARD_10BN),
+    },
+    {
+      id: 'income-10bn-after',
+      kind: 'other',
+      label: 'The quarter after: no reduction rows, one plain note',
+      render: () => card(TAX_CARD_10BN_AFTER),
+    },
+    {
+      id: 'income-no-cut',
+      kind: 'other',
+      label: 'A year outside 2026–2027: no Decree 398 reduction',
+      render: () => card(TAX_CARD_NO_CUT),
+    },
+    {
+      id: 'revenue-cut',
+      kind: 'other',
+      label: 'PIT on revenue with Decree 398’s two rows',
+      render: () => card(TAX_CARD_REVENUE_CUT),
+    },
+    {
+      id: 'must-switch',
+      kind: 'other',
+      label:
+        'Last year over 3 billion, still PIT on revenue: must switch (owner, the Settings link)',
+      render: () => card(TAX_CARD_MUST_SWITCH),
+    },
+    {
+      id: 'must-switch-no-group',
+      kind: 'other',
+      label: 'Must switch, above the no-group attention',
+      render: () => card(TAX_CARD_MUST_SWITCH_NO_GROUP),
+    },
+    {
+      id: 'must-switch-viewer',
+      kind: 'other',
+      label: 'Must switch for a viewer: the fact only',
+      render: () => card(TAX_CARD_MUST_SWITCH, { canEdit: false }),
     },
     {
       id: 'agents',
