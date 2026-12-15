@@ -864,8 +864,14 @@ export async function sgFormCsTaxAdjustmentsOf(
   }
 
   // Revenue above $5 million (CIT-1): Form C-S isn't the form, by revenue.
+  // Books not in SGD aren't compared (issue 120): the limit is in Singapore
+  // dollars, and BOOKS_NOT_SGD says so.
   const revenue = cents(sumOf([REVENUE_GROUP]));
-  if (chart.has(REVENUE_GROUP) && revenue > parseUnits(SG_FORM_CS_THRESHOLD)!) {
+  if (
+    sgd &&
+    chart.has(REVENUE_GROUP) &&
+    revenue > parseUnits(SG_FORM_CS_THRESHOLD)!
+  ) {
     used.add('CIT-1');
     warnings.push({
       code: 'REVENUE_ABOVE_FORM_CS',
@@ -915,7 +921,7 @@ export async function sgFormCsTaxAdjustmentsOf(
         currency || 'another currency'
       }, not Singapore dollars. Items 1 to 5 are in the books' currency, taken to be the company's functional currency, the one IRAS has the tax computation prepared in. No figure to enter is given, because IRAS says "${
         SG_CIT_QUOTES.declaredInSgd
-      }": items 6 to 20 are left to the accountant, who works them out in Singapore dollars.`,
+      }": items 6 to 20 are left to the accountant, who works them out in Singapore dollars. Revenue isn't checked against Form C-S's limit of S$5 million either, as that limit is in Singapore dollars: convert the year's revenue to Singapore dollars to check it.`,
       currency,
       source: SG_CIT_SOURCES.booksNotSgd,
     });
