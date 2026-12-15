@@ -65,13 +65,23 @@ withDefaults(
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  white-space: nowrap;
+  /* Task gp3 (Product/UX confirm-nowrap S4): one line while the words fit
+     the Button's container; wider than it (a phone at 200% zoom), they wrap
+     between words, never mid-word, and the page doesn't scroll sideways.
+     It never shrinks beside other controls in a row (flex-shrink 0), so
+     a tight row keeps it on one line as before: only `max-width: 100%`
+     makes it wrap. The heights are minimums: two lines grow it. */
+  white-space: normal;
+  overflow-wrap: normal;
+  text-align: center;
+  max-width: 100%;
+  flex-shrink: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   font-size: 0.875rem;
   line-height: 1.25rem;
   font-weight: 500;
-  height: 2.5rem;
+  min-height: 2.5rem;
   padding: 0.5rem 1rem;
   cursor: pointer;
   text-decoration: none;
@@ -88,15 +98,16 @@ withDefaults(
   box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus);
 }
 .ui-btn[data-size='sm'] {
-  height: 2.25rem;
-  padding: 0 0.75rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
 }
 .ui-btn[data-size='lg'] {
-  height: 2.75rem;
-  padding: 0 2rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 2rem;
 }
 .ui-btn[data-size='icon'] {
   width: 2.5rem;
+  height: 2.5rem;
   padding: 0;
 }
 .ui-btn[data-variant='destructive'] {
