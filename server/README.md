@@ -24,7 +24,7 @@ Used only when `PACIOLI_DB` does not exist yet (new company):
 |---|---|
 | `PACIOLI_COMPANY_NAME` | `My Company` |
 | `PACIOLI_COUNTRY` | `United States` (any key of `fixtures/countryInfo.json`) |
-| `PACIOLI_CURRENCY` | from the country (SetupWizard formula) |
+| `PACIOLI_CURRENCY` | the country's currency. Required for a country with none (Antarctica and two others). A code no longer in use (BGN, MRO, …) or one no country uses stops the start, naming the code to use (#168). An existing company keeps its own currency whatever this says |
 | `PACIOLI_CHART_OF_ACCOUNTS` | from the country, else `Standard Chart of Accounts` |
 | `PACIOLI_ORGANIZATION_TYPE` | the default chart's type (#107/#98: Vietnam `tt133`; the US `c-corp`; other countries none). It decides the chart; a type without a pack yet is refused, naming its issue. See `agent-tools/APPROVALS.md` |
 | `PACIOLI_FISCAL_YEAR_START` / `_END` | from the country (`YYYY-MM-DD`); calendar year if the country has none |
