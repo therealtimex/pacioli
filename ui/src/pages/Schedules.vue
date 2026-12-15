@@ -16,6 +16,7 @@
  * figures are every schedule's); cards while the content is under 52 rem
  * (Product/UX ga7 S4-1).
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -26,7 +27,7 @@ import {
   type AllocationsView,
 } from '../lib/assets';
 import { t } from '../lib/session';
-import { amt, day, today, wholeDay } from '../lib/format';
+import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { errorWords } from '../lib/pageState';
@@ -112,21 +113,23 @@ watch(asOf, () => void view.load());
       @retry="view.load"
     >
       <template #empty>
-        <span data-test="schedules-none">{{
-          t('schedules.none', { date: day(view.data.value?.asOf ?? asOf) })
-        }}</span>
+        <span data-test="schedules-none"
+          ><WholeText
+            :text="
+              t('schedules.none', { date: day(view.data.value?.asOf ?? asOf) })
+            "
+        /></span>
       </template>
       <div v-if="view.data.value" class="space-y-4">
         <Alert v-if="view.data.value.ties" tone="ok" data-test="schedules-ties">
           {{ t('schedules.ties', { date: day(view.data.value.asOf) }) }}
         </Alert>
-        <Notice
-          v-else
-          level="attention"
-          :title="
-            t('schedules.noTie', { date: wholeDay(view.data.value.asOf) })
-          "
-          data-test="schedules-no-tie"
+        <Notice v-else level="attention" data-test="schedules-no-tie"
+          ><template #title
+            ><WholeText
+              :text="
+                t('schedules.noTie', { date: day(view.data.value.asOf) })
+              " /></template
           >{{ t('schedules.noTieHelp') }}</Notice
         >
 

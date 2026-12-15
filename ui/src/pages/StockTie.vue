@@ -15,6 +15,7 @@
  * Ties: an ok Alert, the page's answer. Doesn't tie: an attention right
  * above the figures it is about.
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { StockValueTie } from '../lib/stock';
@@ -22,7 +23,7 @@ import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { errorWords } from '../lib/pageState';
 import { reportState } from '../lib/reportPage';
 import { t } from '../lib/session';
-import { amt, day, isIsoDate, today, wholeDay } from '../lib/format';
+import { amt, day, isIsoDate, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
@@ -112,18 +113,19 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
     >
       <div v-if="tie.data.value" class="space-y-4">
         <Alert v-if="tie.data.value.ties" tone="ok" data-test="stock-ties">
-          {{ t('stock.tie.ties', { date: wholeDay(tie.data.value.asOf) }) }}
+          <WholeText
+            :text="t('stock.tie.ties', { date: day(tie.data.value.asOf) })"
+          />
         </Alert>
-        <Notice
-          v-else
-          level="attention"
-          :title="
-            t('stock.tie.noTie', {
-              date: wholeDay(tie.data.value.asOf),
-              difference: amt(tie.data.value.difference),
-            })
-          "
-          data-test="stock-no-tie"
+        <Notice v-else level="attention" data-test="stock-no-tie"
+          ><template #title
+            ><WholeText
+              :text="
+                t('stock.tie.noTie', {
+                  date: day(tie.data.value.asOf),
+                  difference: amt(tie.data.value.difference),
+                })
+              " /></template
           >{{ t('stock.tie.noTieHelp') }}</Notice
         >
 

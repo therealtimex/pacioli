@@ -13,6 +13,11 @@
  *   info icon and no box; plain text, not announced.
  *
  * The `action` slot holds the one link or button that deals with it.
+ *
+ * Task ga8 (issue 169, Product/UX ga8 ask 1 Q2): the `title` slot, with
+ * the `title` prop as its fallback, so a title can keep its values whole
+ * (WholeText) as body text can. A title given as the prop is drawn by the
+ * line that always drew it, so every existing use renders as before.
  */
 import Alert from './Alert.vue';
 import Icon from './Icon.vue';
@@ -31,7 +36,8 @@ defineProps<{
     class="ui-notice"
     :data-level="level"
   >
-    <p v-if="title" class="ui-notice-title">{{ title }}</p>
+    <p v-if="$slots.title" class="ui-notice-title"><slot name="title" /></p>
+    <p v-else-if="title" class="ui-notice-title">{{ title }}</p>
     <slot />
     <div v-if="$slots.action" class="ui-notice-action">
       <slot name="action" />

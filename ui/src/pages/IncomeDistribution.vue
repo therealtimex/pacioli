@@ -410,15 +410,22 @@ const capBasis = (m: Member) =>
                     role="row"
                     data-test="dist-fund"
                   >
-                    <td
-                      class="break-words font-medium sm:font-normal"
-                      role="cell"
+                    <!-- Task ga8 (verifier v1 S4): each row's name is its row
+                         header again, so a figure is read with its fund or
+                         member; a block in the cards below 640 px. -->
+                    <th
+                      scope="row"
+                      role="rowheader"
+                      class="th-row block text-left sm:table-cell break-words"
                     >
-                      {{ f.name }}
-                      <Badge v-if="f.indivisible" variant="info" class="ml-1">{{
+                      <span class="font-medium sm:font-normal">{{
+                        f.name
+                      }}</span
+                      >{{ ' '
+                      }}<Badge v-if="f.indivisible" variant="info">{{
                         t('dist.indivisible')
                       }}</Badge>
-                    </td>
+                    </th>
                     <td
                       class="num"
                       role="cell"
@@ -444,7 +451,13 @@ const capBasis = (m: Member) =>
                 </tbody>
                 <tfoot role="rowgroup">
                   <tr role="row" class="font-medium">
-                    <td role="cell">{{ t('dist.fundsTotal') }}</td>
+                    <th
+                      scope="row"
+                      role="rowheader"
+                      class="th-row block text-left sm:table-cell"
+                    >
+                      {{ t('dist.fundsTotal') }}
+                    </th>
                     <td
                       class="num"
                       role="cell"
@@ -573,14 +586,18 @@ const capBasis = (m: Member) =>
                     data-test="dist-member"
                     :data-party="m.party"
                   >
-                    <td role="cell">
+                    <th
+                      scope="row"
+                      role="rowheader"
+                      class="th-row block text-left sm:table-cell font-normal"
+                    >
                       <span class="break-words font-medium sm:font-normal">{{
                         m.party
                       }}</span>
                       <span class="block text-xs text-text-muted">{{
                         kindName(m.memberKind)
                       }}</span>
-                    </td>
+                    </th>
                     <td
                       v-if="byUse"
                       class="num"
@@ -615,7 +632,13 @@ const capBasis = (m: Member) =>
                 </tbody>
                 <tfoot v-if="membersAll" role="rowgroup">
                   <tr v-if="partial" role="row">
-                    <td role="cell">{{ t('dist.rowsTotal') }}</td>
+                    <th
+                      scope="row"
+                      role="rowheader"
+                      class="th-row block text-left sm:table-cell"
+                    >
+                      {{ t('dist.rowsTotal') }}
+                    </th>
                     <td
                       v-if="byUse"
                       class="num"
@@ -641,7 +664,13 @@ const capBasis = (m: Member) =>
                     </td>
                   </tr>
                   <tr role="row" class="font-medium align-top">
-                    <td role="cell">{{ t('dist.allMembers') }}</td>
+                    <th
+                      scope="row"
+                      role="rowheader"
+                      class="th-row block text-left sm:table-cell"
+                    >
+                      {{ t('dist.allMembers') }}
+                    </th>
                     <td
                       v-if="byUse"
                       class="num"

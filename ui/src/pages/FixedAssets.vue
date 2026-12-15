@@ -19,6 +19,7 @@
  * side at 480–640). The cooperative's book stays below, with or without an
  * asset.
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -30,7 +31,7 @@ import {
   type FixedAssetRegister,
 } from '../lib/assets';
 import { t } from '../lib/session';
-import { amt, day, today, wholeDay } from '../lib/format';
+import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { errorWords } from '../lib/pageState';
@@ -143,9 +144,12 @@ watch(asOf, () => void reg.load());
       @retry="reg.load"
     >
       <template #empty>
-        <span data-test="assets-none">{{
-          t('assets.none', { date: day(reg.data.value?.asOf ?? asOf) })
-        }}</span>
+        <span data-test="assets-none"
+          ><WholeText
+            :text="
+              t('assets.none', { date: day(reg.data.value?.asOf ?? asOf) })
+            "
+        /></span>
       </template>
       <div v-if="reg.data.value" class="space-y-4">
         <!-- The tie first: ties, the page's answer; doesn't, an attention
@@ -157,11 +161,12 @@ watch(asOf, () => void reg.load());
         >
           {{ t('assets.ties', { date: day(reg.data.value.asOf) }) }}
         </Alert>
-        <Notice
-          v-else
-          level="attention"
-          :title="t('assets.noTie', { date: wholeDay(reg.data.value.asOf) })"
-          data-test="assets-no-tie"
+        <Notice v-else level="attention" data-test="assets-no-tie"
+          ><template #title
+            ><WholeText
+              :text="
+                t('assets.noTie', { date: day(reg.data.value.asOf) })
+              " /></template
           >{{ t('assets.noTieHelp') }}</Notice
         >
 
