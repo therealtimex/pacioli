@@ -4211,6 +4211,7 @@ export default language({
     'credentials.agentNow':
       'Od teraz twój agent potrzebuje klucza agenta tej firmy także na tym komputerze: loguje się tu osoba z własnym loginem. Bez klucza jego wywołania są odrzucane.',
     'credentials.list': 'Kto ma login',
+    'credentials.group.you': 'Ty i twój agent',
     'credentials.none':
       'Nie ma jeszcze zatwierdzających z nazwiskiem ani przeglądających.',
     'credentials.col.name': 'Imię i nazwisko',
@@ -6290,6 +6291,7 @@ export default language({
     'companies.notOwner':
       'Tylko właściciel instalacji (klucz zatwierdzającego pierwszej firmy) widzi wszystkie firmy i zakłada nowe.',
     'companies.list': 'Wszystkie firmy',
+    'companies.group.current': 'Zalogowano do',
     'companies.col.name': 'Firma',
     'companies.col.id': 'Identyfikator',
     'companies.col.country': 'Kraj',

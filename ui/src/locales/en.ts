@@ -3958,6 +3958,7 @@ export default language({
     'credentials.agentNow':
       'From now on your agent needs this company’s agent key on this computer too: a person signs in here with their own sign-in. Without the key, its calls are refused.',
     'credentials.list': 'Who has a sign-in',
+    'credentials.group.you': 'You and your agent',
     'credentials.none': 'No named approvers or viewers yet.',
     'credentials.col.name': 'Name',
     'credentials.col.kind': 'Kind',
@@ -5915,6 +5916,7 @@ export default language({
     'companies.notOwner':
       'Only the installation owner (the first company’s approver key) sees every company and makes new ones.',
     'companies.list': 'Every company',
+    'companies.group.current': 'Signed in to',
     'companies.col.name': 'Company',
     'companies.col.id': 'Id',
     'companies.col.country': 'Country',
