@@ -666,6 +666,20 @@ test('FY2026 not ended: figures to date, with YEAR_NOT_ENDED', async (t) => {
   t.end();
 });
 
+test('a year ending today has not ended: figures to today, with YEAR_NOT_ENDED', async (t) => {
+  const r = await cs(FY2025, FY2025);
+  t.deepEqual(
+    [
+      r.financialYear.ended,
+      r.financialYear.figuresTo,
+      codes(r).includes('YEAR_NOT_ENDED'),
+    ],
+    [false, '2025-03-31', true],
+    'on 31 March 2025, FY2025 is still running'
+  );
+  t.end();
+});
+
 test('a renamed account counts 0, named in ACCOUNT_NOT_IN_CHART, and nothing throws', async (t) => {
   await fyo.db.rename(
     ModelNameEnum.Account,
@@ -786,6 +800,12 @@ test("books not in SGD: the revenue isn't compared with the limits, which are in
         ) &&
         words.includes("Convert the year's revenue to Singapore dollars"),
       'the words name the currency and the limits, and the way out'
+    );
+    t.ok(
+      words.endsWith(
+        'If it is above S$5 million, the question below about filing Form C-S the year before applies.'
+      ),
+      'the words point to the concession question'
     );
     t.notOk(
       /Form C(?!-S)|files Form/.test(words),

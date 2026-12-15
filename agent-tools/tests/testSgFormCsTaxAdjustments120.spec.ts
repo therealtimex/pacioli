@@ -753,12 +753,42 @@ test('partly stated: 6 to 8 at 0 give item 9 = item 5; item 17 stays null', asyn
   t.end();
 });
 
+test('stated: a nonzero item 7 counts in item 9, from the whole dollars entered', async (t) => {
+  const r = await adj(A, {
+    fiscalYearEnd: FY2025,
+    ...EXAMPLE_LISTS,
+    stated: [
+      { item: '6', amount: '100' },
+      { item: '7', amount: '250.50' },
+      { item: '8', amount: '49.50' },
+    ],
+  });
+  t.deepEqual(
+    ['5', '6', '7', '8', '9'].map((k) => [row(r, k).exact, row(r, k).toEnter]),
+    [
+      ['113730.00', '113730'],
+      ['100.00', '100'],
+      ['250.50', '251'],
+      ['49.50', '50'],
+      ['113330.00', '113329'],
+    ],
+    'item 9: 113,730 less 100, 251 and 50 is 113,329 to enter; 113,330.00 to the cent'
+  );
+  t.equal(
+    row(r, '9').how,
+    'Item 5 less items 6, 7 and 8. The figure to enter is worked out from the whole dollars of the items it uses, as myTax works it out; rounded on its own, the exact amount would be 113330.',
+    'how says the two differ'
+  );
+  t.end();
+});
+
 test('lists: a group takes its leaves, each account counts once, and the owner’s list beats a default', async (t) => {
+  // A name passed with spaces around it is trimmed, then counted once.
   const byGroup = await adj(A, {
     fiscalYearEnd: FY2025,
     ...EXAMPLE,
     nonDeductibleAccounts: [
-      'Let Property Expenses',
+      ' Let Property Expenses ',
       'Expenses-Operating',
       'Let Property Expenses',
       'Donations',
@@ -782,11 +812,11 @@ test('lists: a group takes its leaves, each account counts once, and the owner�
     ).why,
     'Named non-deductible (under "Expenses-Operating")'
   );
-  t.deepEqual(byGroup.choices.nonDeductibleAccounts.value, [
-    'Let Property Expenses',
-    'Expenses-Operating',
-    'Donations',
-  ]);
+  t.deepEqual(
+    byGroup.choices.nonDeductibleAccounts.value,
+    ['Let Property Expenses', 'Expenses-Operating', 'Donations'],
+    'trimmed, each name once'
+  );
 
   // An interest account named non-taxable moves from items 2 and 15 to 3.
   const moved = await adj(A, {
@@ -1118,6 +1148,12 @@ test('books not in SGD: items 1 to 5 in the books’ currency, no figure to ente
         'all amounts declared in the Corporate Income Tax Return must be in S$'
       ) && w?.source.quotes[0] === SG_CIT_QUOTES.functionalCurrency
     );
+    // Revenue 200,000.00 is far below the limit, and still isn't checked.
+    t.equal(
+      w?.message,
+      "The books are kept in USD, not Singapore dollars. Items 1 to 5 are in the books' currency, taken to be the company's functional currency, the one IRAS has the tax computation prepared in. No figure to enter is given, because IRAS says \"all amounts declared in the Corporate Income Tax Return must be in S$\": items 6 to 20 are left to the accountant, who works them out in Singapore dollars. Revenue isn't checked against Form C-S's limit of S$5 million either, as that limit is in Singapore dollars: convert the year's revenue to Singapore dollars to check it.",
+      'in US dollars, below the limit: the revenue isn’t checked either'
+    );
     t.deepEqual(
       defaultsOf(r).filter((d: string) =>
         ['CIT-14', 'CIT-15', 'CIT-21'].includes(d)
@@ -1328,6 +1364,19 @@ test('company B: revenue above $5 million warns on the exact amount, "or below",
         warning(yen, 'BOOKS_NOT_SGD')?.message
       ),
       'BOOKS_NOT_SGD says the revenue isn’t checked'
+    );
+    settings.currency = '';
+    const unset = await adj(B, { fiscalYearEnd: FY2025 });
+    t.deepEqual(
+      [
+        ...above(unset),
+        codes(unset).includes('BOOKS_NOT_SGD'),
+        warning(unset, 'BOOKS_NOT_SGD')?.message.startsWith(
+          'The books are kept in another currency, not Singapore dollars.'
+        ),
+      ],
+      [null, false, true, true],
+      '5,000,000.01 with no currency set: BOOKS_NOT_SGD, and not compared with the limit'
     );
   } finally {
     settings.currency = was;
