@@ -48,6 +48,54 @@ The stored snapshot adds `provenance: {kind: 'confirmed-later', confirmedAt, con
 
 `gstRegistrationNumber` (optional) is the customer's GST registration number as the sales invoices showed it. It is trimmed and uppercased, then stored as the snapshot's `gstRegistrationNumber` on the call's **sales** documents only, under the same `confirmed-later` provenance. The signed content's `invoiceNow.partyGstRegistrationNumber` and the InvoiceNow file's IBT-048 then read it, as they read a number kept at posting. Leave it out, or send null, when the invoices showed none: the snapshot and the single ApproverAction are then exactly as before. It is refused (field `gstRegistrationNumber`) for an individual, and when none of the documents is a sale. When a call gives a number and has documents on both sides, the sales and the purchases get different snapshot texts. Two ApproverActions are then recorded, one for each text, so the InvoiceNow binding still finds exactly one action for each document. The answer's `actionIds` lists them, and `actionId` is the first. Not covered: a sale posted after Pacioli kept the UEN but before it kept the GST number, which has a signed snapshot but no GST number. It has no confirmation path, because adding the key would change its signed content.
 
+## Correct a party's wrong GST registration number (owner only)
+
+Once a party has posted invoices or notes, the agent's `set_party_gst_registration_number` can still add a number, but it can't change or remove one. A wrong number would otherwise be signed again on every credit note and new invoice. The owner corrects it, or removes it, on the same owner endpoint, `POST /api/approvals/settings`, with a reason:
+
+```json
+{
+  "partyGstRegistrationCorrection": {
+    "party": "Synthetic Buyer",
+    "from": "M11111111A",
+    "to": "M22222222B"
+  },
+  "approverId": "Owner",
+  "approverKind": "human",
+  "reason": "Checked the customer's GST registration"
+}
+```
+
+- **`from`** is the number on record as the owner read it. Case, spaces and dashes are ignored. If it has changed since, the call is refused (`PARTY_GST_NUMBER_MOVED`, on `from`, with the number now).
+- **`to`** is the right number, trimmed and uppercased; `null` removes it.
+- **Refused**, with nothing changed:
+  - the same number (`PARTY_GST_NUMBER_SAME`);
+  - an empty `to`;
+  - a party with no number on record (`PARTY_HAS_NO_GST_NUMBER`: adding one is the agent's);
+  - an unknown party;
+  - a company outside Singapore.
+- **Who:** the owner only. A named approver gets `OWNER_ONLY`, a viewer `VIEWER_NOT_ALLOWED`, and the agent key is refused.
+- **What it records, in one transaction:**
+  - `Party.taxId`;
+  - one ApproverAction `correct_party_gst_registration_number`, with `{party, before: {taxId}, after: {taxId}, postedInvoices, signedSales}`;
+  - an AuditRecord `PartyGstChanged`, before and after, referencing the action.
+
+  The answer is `partyGstRegistrationCorrectionRequest`, with `before`, `after`, `actionId`, `auditRecord`, `signedSales` and `warning` (SG5's shape warning; a number that doesn't look like one is still saved).
+- **Nothing posted is rewritten.**
+  - A posted sale keeps the number it was signed with, and with it its approval and InvoiceNow binding. `signedSales` names those sales.
+  - The way out for one is a credit note against it and a new invoice, which sign the corrected number when they post.
+  - An approved draft of the party goes stale, and is approved again with the new number.
+  - Readers that read the party's number as it is now follow the change: a sale posted with no number kept (its reprint), purchase and payment prints, and the GST purchase listing.
+- **Removing a number:** the GST F5 then flags the party's posted customer-accounting (SRCA-S) invoices (`SRCA_S_CUSTOMER_NOT_REGISTERED`). Such a sale needs a credit note and a standard-rated re-issue. A credit note against one is never refused.
+
+`GET /api/view/party-gst-correction?party=<id>` reads what the owner's page shows before confirming:
+- `party {name, gstRegistrationNumber}` and `postedInvoices`;
+- `issuedWithNumber`: the posted sales signed with the number on record, oldest first, up to 200, each `{name, date, total, currency, isReturn, invoiceNowPrepared}`, with `issuedWithNumberCount`;
+- `approvedDrafts`;
+- `reprintFromParty`: posted sales with no number kept;
+- `customerAccountingSales`: posted SRCA-S invoices, the ones the F5 flags once the number is removed.
+
+Whether IRAS accepts a corrected number on a tax invoice already issued, without a credit note, is a question for the Singapore accountant (Q-GN1-1, Q-GN1-4). Until it is answered, a posted sale's signed number is never corrected in place.
+
 ## Other master data
 
 - `AccountingSettings.peppolId` (Singapore): `set_company_peppol_id {peppolId, ...writeFields}`; give the ID as the company's InvoiceNow Access Point registered it, in IMDA's form: scheme `0195`, then `SGUEN`, `SGUXN` or `SGGST` and the number, e.g. `0195:SGUEN202612345A` for a business with a UEN (IRAS SBDH Sender, TX2 §5.5); or null to clear. It's stored in capitals. A bare UEN, with or without `0195:`, is refused, and the refusal gives the right form.
