@@ -24,8 +24,11 @@ import {
   RETURNS_REFUND,
 } from './householdReturns';
 
-const ND252 =
-  'https://congbaocdn.chinhphu.vn/180507251028987904/2026/7/16/469958-1784169386_v1_1784170386_signed.pdf';
+/**
+ * The server gives the signed text's Official Gazette URL; the gallery is a
+ * static site that names no other host (testGallery), so a fragment here.
+ */
+export const ND252 = '#nd252-signed-text';
 
 const exemptBasis = {
   en: 'Decree 252/2026/NĐ-CP Art. 32(2)(b)',
