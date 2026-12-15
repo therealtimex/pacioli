@@ -5147,6 +5147,8 @@ export default language({
     'till.receipt.customer': 'Customer: {customer}',
     'till.receipt.net': 'Before tax',
     'till.receipt.discount': 'Discount',
+    'till.receipt.discountInclTax': 'Discount incl. tax',
+    'till.receipt.discountInclGst': 'Discount incl. GST',
     'till.receipt.tax': 'Tax',
     'till.receipt.loyalty': 'Loyalty points ({points})',
     'till.receipt.total': 'Total',

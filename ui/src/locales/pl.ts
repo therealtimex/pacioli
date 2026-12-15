@@ -5473,6 +5473,8 @@ export default language({
     'till.receipt.customer': 'Klient: {customer}',
     'till.receipt.net': 'Netto',
     'till.receipt.discount': 'Rabat',
+    'till.receipt.discountInclTax': 'Rabat z podatkiem',
+    'till.receipt.discountInclGst': 'Rabat z GST',
     'till.receipt.tax': 'Podatek',
     'till.receipt.loyalty': 'Punkty lojalnościowe ({points})',
     'till.receipt.total': 'Razem',

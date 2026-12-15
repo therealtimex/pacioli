@@ -15,6 +15,11 @@
  * the paper), and says "Price Payable includes GST" under the total when
  * the model says so; the page computes none of it. The session number and
  * a line's amount never break (Product/UX S4, S2-1).
+ *
+ * Issue 120 (L43): a line's discount has its own row under the line, as on
+ * paper (receipt.ts), labelled by the same rule: "Discount", or, when the
+ * model says the discount includes its tax (after tax), "Discount incl.
+ * tax" ("Discount incl. GST" on a GST-registered Singapore receipt).
  */
 import { computed } from 'vue';
 import {
@@ -29,6 +34,13 @@ import { amt, num, when } from '../../lib/format';
 
 const props = defineProps<{ receipt: Receipt }>();
 const r = computed(() => props.receipt);
+/** A line's discount row's words: the paper's (receipt.ts). */
+const discountLabel = (l: Receipt['lines'][number]) =>
+  !l.discountIncludesTax
+    ? t('till.receipt.discount')
+    : r.value.sg
+    ? t('till.receipt.discountInclGst')
+    : t('till.receipt.discountInclTax');
 const cur = computed(() => r.value.currency);
 const company = computed(
   () => r.value.company?.name || session.company?.name || ''
@@ -113,9 +125,6 @@ const sessionParts = computed(() => {
           <tr>
             <td class="tnum text-text-muted align-top">
               {{ l.quantity }} {{ unitLabel(l.unit) }} × {{ amt(l.rate, cur) }}
-              <template v-if="!isZero(l.discount)">
-                − {{ amt(l.discount, cur) }}</template
-              >
               <span
                 v-if="r.sg?.mixed && r.sg.lines[i]"
                 class="text-xs whitespace-nowrap"
@@ -130,6 +139,17 @@ const sessionParts = computed(() => {
               {{ amt(l.amount, cur) }}
             </td>
           </tr>
+          <!-- Issue 120 (L43): the line's discount on its own row, its
+               words in the left cell (muted, indented), its amount in the
+               amount column, kept whole. -->
+          <tr v-if="!isZero(l.discount)" data-test="till-receipt-line-discount">
+            <td class="text-text-muted pl-4 align-top">
+              {{ discountLabel(l) }}
+            </td>
+            <td class="tnum text-right whitespace-nowrap align-top">
+              − {{ amt(l.discount, cur) }}
+            </td>
+          </tr>
         </template>
       </tbody>
     </table>
@@ -138,7 +158,11 @@ const sessionParts = computed(() => {
         <dt>{{ t('till.receipt.net') }}</dt>
         <dd>{{ amt(r.netTotal, cur) }}</dd>
       </div>
-      <div v-if="!isZero(r.discountTotal)" class="flex justify-between">
+      <div
+        v-if="!isZero(r.discountTotal)"
+        class="flex justify-between"
+        data-test="till-receipt-discount"
+      >
         <dt>{{ t('till.receipt.discount') }}</dt>
         <dd>− {{ amt(r.discountTotal, cur) }}</dd>
       </div>

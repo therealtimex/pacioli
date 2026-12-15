@@ -21,6 +21,10 @@
  * 8. Sweep-3a, S4-4: a rate of 8.5% in the language's decimal mark ("8,5"
  *    in vi and pl), in the mark and the GST row; Product/UX S4: a line's
  *    two cells top-aligned (align-top).
+ * 9. Issue 120 (L43): a line's discount on its own row under the line, as
+ *    on paper: "Discount", or after tax "Discount incl. tax" ("Discount
+ *    incl. GST" only on a GST-registered Singapore receipt), its amount
+ *    "− 20.00" in the amount column; none in the "qty × price" cell.
  * The expected words are written out here, from the brief's table, not
  * read from the locale files: a changed word fails this spec.
  */
@@ -643,8 +647,10 @@ test('issue 120 SG6b-1 en: another country’s receipt reads as master drew it',
         '(when) · session TILL-0001, Front counter',
         'Customer: Sample Walk-in (synthetic)',
         'Ground coffee',
-        '3 pcs × 12.50 − 3.75',
+        '3 pcs × 12.50',
         '33.75',
+        'Discount',
+        '− 3.75',
         'Before tax',
         '12.50',
         'Coupon SPRING10',
@@ -659,13 +665,157 @@ test('issue 120 SG6b-1 en: another country’s receipt reads as master drew it',
         'This receipt is not a tax invoice.',
         'Thank you.',
       ],
-      'the text master 73aa3ff0 draws for it (the time in the viewer’s zone)'
+      'the text master 73aa3ff0 draws for it (the time in the viewer’s zone), but for one change made on purpose (issue 120, L43): the line’s discount, which master wrote inline after the price ("3 pcs × 12.50 − 3.75"), is on its own row under the line, labelled as on paper'
     );
   } finally {
     page.unmount();
   }
   t.end();
 });
+
+/* ------------------------------------------------------------------ */
+/* Issue 120 (L43): a line's discount on its own row, as on paper      */
+/* ------------------------------------------------------------------ */
+
+/** The words, as receipt.ts prints them (RECEIPT_LABELS). */
+const DISCOUNT_WORDS = {
+  discount: { en: 'Discount', vi: 'Chiết khấu', pl: 'Rabat' },
+  inclTax: {
+    en: 'Discount incl. tax',
+    vi: 'Chiết khấu đã gồm thuế',
+    pl: 'Rabat z podatkiem',
+  },
+  inclGst: {
+    en: 'Discount incl. GST',
+    vi: 'Chiết khấu đã gồm GST',
+    pl: 'Rabat z GST',
+  },
+};
+const UNIT = { en: 'pcs', vi: 'cái', pl: 'szt.' };
+/** 2 × 100.00, its discount `discount` (none when '0'). */
+const discounted = (
+  itemName: string,
+  discount: string,
+  discountIncludesTax?: boolean
+) => ({
+  itemName,
+  quantity: '2',
+  unit: 'Unit',
+  rate: '100.00',
+  discount,
+  ...(discountIncludesTax === undefined ? {} : { discountIncludesTax }),
+  amount: '200.00',
+});
+/** Each line's rows (`tr`), as the cells' text: the line, then its own. */
+const lineRows = (page: Awaited<ReturnType<typeof mounted>>) =>
+  allNodes(page.one('till-receipt'))
+    .filter((n) => n.tag === 'tr')
+    .map((tr) => ({
+      test: String(tr.props['data-test'] ?? ''),
+      cells: tr.children
+        .filter((c) => c.kind === 'element' && c.tag === 'td')
+        .map((c) => ({ text: flat(c), class: String(c.props.class ?? '') })),
+    }));
+const money = (lang: Lang, v: string) =>
+  lang === 'en' ? v : v.replace('.', ',');
+
+for (const lang of LANGS) {
+  test(`issue 120 (L43) ${lang}: each discounted line has its own row under it, labelled as on paper (incl. tax after tax, incl. GST only on a GST-registered Singapore receipt), "− 20.00" in the amount column; the "qty × price" cell has no figure after it`, async (t) => {
+    const cases: [string, Receipt, string[][]][] = [
+      [
+        'before tax (or a model with no discountIncludesTax)',
+        {
+          ...base,
+          currency: 'USD',
+          lines: [
+            discounted('Sample Bagel (synthetic)', '20.00', false),
+            discounted('Sample Scone (synthetic)', '20.00'),
+            discounted('Sample Muffin (synthetic)', '0'),
+          ],
+        },
+        [
+          [DISCOUNT_WORDS.discount[lang], '20.00'],
+          [DISCOUNT_WORDS.discount[lang], '20.00'],
+        ],
+      ],
+      [
+        'after tax, another country',
+        {
+          ...base,
+          currency: 'USD',
+          lines: [
+            discounted('Sample Bagel (synthetic)', '20.00', true),
+            discounted('Sample Scone (synthetic)', '22.00', true),
+            discounted('Sample Muffin (synthetic)', '0', false),
+          ],
+        },
+        [
+          [DISCOUNT_WORDS.inclTax[lang], '20.00'],
+          [DISCOUNT_WORDS.inclTax[lang], '22.00'],
+        ],
+      ],
+      [
+        'after tax, GST-registered Singapore',
+        {
+          ...allSr,
+          lines: [discounted('Sample Consulting (synthetic)', '21.80', true)],
+        },
+        [[DISCOUNT_WORDS.inclGst[lang], '21.80']],
+      ],
+      [
+        'before tax, GST-registered Singapore',
+        {
+          ...allSr,
+          lines: [discounted('Sample Consulting (synthetic)', '20.00', false)],
+        },
+        [[DISCOUNT_WORDS.discount[lang], '20.00']],
+      ],
+    ];
+    for (const [what, receipt, rows] of cases) {
+      const page = await mounted(receipt, lang);
+      try {
+        const all = lineRows(page);
+        const own = all.filter((x) => x.test === 'till-receipt-line-discount');
+        t.deepEqual(
+          own.map((x) => x.cells.map((c) => c.text)),
+          rows.map(([label, amount]) => [label, `− ${money(lang, amount)}`]),
+          `${what}: the discount rows' words and amounts`
+        );
+        // Each line: its name's row, its "qty × price" row, then its
+        // discount's row when it has one.
+        t.deepEqual(
+          all.map((x) =>
+            x.test === 'till-receipt-line-discount'
+              ? 'discount'
+              : x.cells.length === 1
+              ? 'name'
+              : x.cells[0].text
+          ),
+          receipt.lines.flatMap((l) => [
+            'name',
+            `2 ${UNIT[lang]} × ${money(lang, '100.00')}`,
+            ...(l.discount === '0' ? [] : ['discount']),
+          ]),
+          `${what}: each discount row right under its line; the "qty × price" cell has nothing after the price; a line with no discount has no row`
+        );
+        t.deepEqual(
+          own.map((x) => [
+            /\btext-text-muted\b/.test(x.cells[0].class) &&
+              /\bpl-4\b/.test(x.cells[0].class),
+            /\bwhitespace-nowrap\b/.test(x.cells[1].class) &&
+              /\btext-right\b/.test(x.cells[1].class) &&
+              /\btnum\b/.test(x.cells[1].class),
+          ]),
+          own.map(() => [true, true]),
+          `${what}: the words muted and indented, the amount right-aligned in the amount column and kept whole`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    t.end();
+  });
+}
 
 /* ------------------------------------------------------------------ */
 /* The close                                                           */
@@ -895,6 +1045,18 @@ test('issue 120 SG6b-1: the words in en, vi and pl, as the brief gives them', as
       'Poza zakresem {code}',
     ],
     'till.receipt.markNone': ['no GST code', 'chưa có mã GST', 'bez kodu GST'],
+    // Issue 120 (L43): a line's discount row, the paper's words.
+    'till.receipt.discount': ['Discount', 'Chiết khấu', 'Rabat'],
+    'till.receipt.discountInclTax': [
+      'Discount incl. tax',
+      'Chiết khấu đã gồm thuế',
+      'Rabat z podatkiem',
+    ],
+    'till.receipt.discountInclGst': [
+      'Discount incl. GST',
+      'Chiết khấu đã gồm GST',
+      'Rabat z GST',
+    ],
     'till.close.sgUncoded.title': [
       W.close.title.en,
       W.close.title.vi,

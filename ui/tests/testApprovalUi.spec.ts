@@ -13624,9 +13624,16 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   );
   const lineFields = fieldsOf(receiptSrc, 'ReceiptLine');
   t.deepEqual(
-    ['itemName', 'quantity', 'unit', 'rate', 'discount', 'amount'].filter(
-      (f) => !lineFields.includes(f)
-    ),
+    [
+      'itemName',
+      'quantity',
+      'unit',
+      'rate',
+      'discount',
+      // Issue 120 (L43): the line's discount row's words.
+      'discountIncludesTax',
+      'amount',
+    ].filter((f) => !lineFields.includes(f)),
     [],
     'and of its lines'
   );
