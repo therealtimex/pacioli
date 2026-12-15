@@ -1,0 +1,53 @@
+{
+ "donorRestrictions": {
+  "asOf": "2026-12-14",
+  "status": "open",
+  "currency": "USD",
+  "restrictions": [
+   {
+    "name": "Spring term (synthetic)",
+    "purpose": "Gifts for the spring term (synthetic)",
+    "kind": "Time",
+    "availableFrom": "2027-03-01",
+    "donor": "Ada Sample (donor)",
+    "longLivedAssets": false,
+    "disabled": false,
+    "contributed": "0.00",
+    "released": "0.00",
+    "other": "0.00",
+    "left": "0.00",
+    "due": false,
+    "pendingReleases": {
+     "count": 0,
+     "amount": "0.00"
+    },
+    "entries": []
+   },
+   {
+    "name": "Youth reading (synthetic)",
+    "purpose": "Youth reading programme (synthetic)",
+    "kind": "Purpose",
+    "availableFrom": null,
+    "donor": "Cora Fictive (donor)",
+    "longLivedAssets": false,
+    "disabled": false,
+    "contributed": "0.00",
+    "released": "0.00",
+    "other": "0.00",
+    "left": "0.00",
+    "due": false,
+    "pendingReleases": {
+     "count": 0,
+     "amount": "0.00"
+    },
+    "entries": []
+   }
+  ],
+  "totals": {
+   "contributed": "0.00",
+   "released": "0.00",
+   "other": "0.00",
+   "left": "0.00"
+  }
+ }
+}

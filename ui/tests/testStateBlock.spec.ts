@@ -2,7 +2,8 @@
  * G3 S2: StateBlock (ui/src/components/ui/StateBlock.vue) says loading,
  * empty, failed or ready one way: busy while loading, "Loaded" said
  * politely once when loading ends (not for a failure, which its Alert
- * says), and Try again asks the page to retry. Rendered (#58 style).
+ * says, and the line "Didn't load": task gp2), and Try again asks the page
+ * to retry. Rendered (#58 style).
  *
  * G3, ga1 follow-up 3: after Try again, StateBlock puts focus back (the
  * page's title, what loaded, or nowhere; the new Try again if it failed
@@ -66,7 +67,11 @@ test('StateBlock G3 S2: busy while loading, "Loaded" said once when it ends, a f
   t.equal(said(), '', 'loading again: cleared, so the next end is said again');
   state.value = 'error';
   await settle();
-  t.equal(said(), '', 'a failure is not said as loaded');
+  t.equal(
+    said(),
+    'Didn’t load',
+    'a failure is not said as loaded: its own words (task gp2)'
+  );
   const alert = allNodes(m.root).find((n) => n.props.role === 'alert');
   t.ok(
     alert && /Pacioli isn’t answering/.test(textOf(alert)),
@@ -100,6 +105,48 @@ test('StateBlock G3 S2: a failure with no words from the page still says it didn
     const alert = allNodes(m.root).find((n) => n.props.role === 'alert');
     t.ok(alert && words.test(textOf(alert)), `${lang}: the plain line`);
     t.ok(m.byTest('state-retry'), `${lang}: and Try again`);
+    m.unmount();
+  }
+  session.lang = 'en';
+  t.end();
+});
+
+test('StateBlock task gp2: a re-read that fails without loading says it didn’t load, never "Loaded"; a Try again that loads without loading says "Loaded"', async (t) => {
+  const StateBlock = loadSfc(FILE) as DefineComponent;
+  for (const [lang, loaded, notLoaded] of [
+    ['en', 'Loaded', 'Didn’t load'],
+    ['vi', 'Đã tải xong', 'Không tải được'],
+    ['pl', 'Wczytano', 'Nie wczytano'],
+  ] as const) {
+    session.lang = lang;
+    const state = ref<'loading' | 'empty' | 'error' | 'ready'>('loading');
+    const m = mountSfc(
+      defineComponent({
+        render: () =>
+          h(
+            StateBlock,
+            { state: state.value },
+            { default: () => h('p', 'The rows') }
+          ),
+      }),
+      {}
+    );
+    const said = () => textOf(m.byTest('state-announce')!).trim();
+    await settle();
+    state.value = 'ready';
+    await settle();
+    t.equal(said(), loaded, `${lang}: loaded`);
+    // StatutoryForms keeps its list on a new date: a failed re-read goes
+    // from ready to error with no loading in between.
+    state.value = 'error';
+    await settle();
+    t.equal(said(), notLoaded, `${lang}: ready to error: not "Loaded"`);
+    state.value = 'ready';
+    await settle();
+    t.equal(said(), loaded, `${lang}: error to ready: loaded again`);
+    state.value = 'empty';
+    await settle();
+    t.equal(said(), loaded, `${lang}: ready to empty: unchanged`);
     m.unmount();
   }
   session.lang = 'en';

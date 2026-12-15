@@ -16,6 +16,8 @@ import { translate } from '../src/lib/i18n';
 import { formatNumber } from '../src/lib/money';
 import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
 import * as focusHeading from '../src/lib/focusHeading';
 
 const PAGE = path.resolve(__dirname, '../src/pages/Overdue.vue');
@@ -23,8 +25,10 @@ const flat = (n: TestNode | null | undefined) =>
   n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
 
 let session: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
 function signIn(lang: 'en' | 'vi' | 'pl') {
   if (!session) {
+    before = globalsNow();
     if (typeof navigator === 'undefined')
       Object.defineProperty(globalThis, 'navigator', {
         configurable: true,
@@ -33,6 +37,7 @@ function signIn(lang: 'en' | 'vi' | 'pl') {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     session =
       require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = session.session.lang;
   }
   Object.assign(session.session, {
     role: 'owner',
@@ -44,10 +49,20 @@ function signIn(lang: 'en' | 'vi' | 'pl') {
   });
 }
 
-/** The view as get_overdue answers 0 days (agent-tools/spec.ts IntSpec). */
+/**
+ * The view as get_overdue answers 0 days (agent-tools/spec.ts IntSpec;
+ * task vf1: with its rule and bounds).
+ */
 const REFUSED = () =>
   new ApiError(400, 'VALIDATION_ERROR', 'Invalid query', {
-    issues: [{ field: 'minDaysOverdue', message: 'must be >= 1' }],
+    issues: [
+      {
+        field: 'minDaysOverdue',
+        message: 'must be >= 1',
+        rule: 'min',
+        params: { min: 1, max: 36500 },
+      },
+    ],
   });
 const EMPTY = {
   asOf: '2026-12-13',
@@ -239,6 +254,7 @@ test('task sw1: Overdue: a refused As of, in the page’s words', async (t) => {
                       field: 'asOf',
                       message:
                         'must be a date string YYYY-MM-DD; got "2026-13-40"',
+                      rule: 'date',
                     },
                   ],
                 })
@@ -253,11 +269,18 @@ test('task sw1: Overdue: a refused As of, in the page’s words', async (t) => {
     await waitFor(() => !!errorAt(m, 'asOf'));
     t.equal(
       flat(errorAt(m, 'asOf')),
-      translate('pl', 'overdue.asOfRefused'),
+      // Task vf1: the shared words for a date (overdue.asOfRefused retired).
+      translate('pl', 'fieldRefused.date'),
       'pl: the page’s words'
     );
     t.notOk(flat(m.root).includes('YYYY'), 'not the view’s English');
   } finally {
     m.unmount();
   }
+});
+
+// The last test: signed out, the language and the globals as before this
+// spec (task ga4: it left the session in Polish for the next file).
+test('task sw1: signed out, the globals as before', (t) => {
+  takeBack(t, before, session);
 });

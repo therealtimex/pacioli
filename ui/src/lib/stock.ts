@@ -7,7 +7,6 @@
  * here computes a quantity or a value, it only reads and labels them. Pure:
  * no Vue, no DOM (tested in ui/tests/testApprovalUi.spec.ts).
  */
-import { ApiError } from './api';
 import { sumUnits, toUnits, unitsToString } from './money';
 
 export interface StockLedgerEntry {
@@ -176,24 +175,7 @@ export function tieDifference(t: StockValueTie): {
   return { difference: t.difference, zero: toUnits(t.difference) === 0n };
 }
 
-/**
- * A view's refusal of its query, by field ({ field: message }), or null for
- * any other error (the page shows those as usual). The views answer 400
- * VALIDATION_ERROR with details.issues (agent-tools/viewHttp.ts).
- */
-export function viewFieldIssues(err: unknown): Record<string, string> | null {
-  if (!(err instanceof ApiError) || err.code !== 'VALIDATION_ERROR')
-    return null;
-  const issues = (
-    err.details as
-      | { issues?: { field?: string; message?: string }[] }
-      | undefined
-  )?.issues;
-  if (!Array.isArray(issues) || !issues.length) return null;
-  const out: Record<string, string> = {};
-  for (const i of issues) if (i.field) out[i.field] = String(i.message ?? '');
-  return Object.keys(out).length ? out : null;
-}
+// Task vf1 (issue 153): viewFieldIssues moved to lib/fieldRefusal.ts.
 
 /**
  * #19 (master c7f83aff, agent-tools/stockLinkView.ts): the links a

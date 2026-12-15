@@ -410,6 +410,16 @@ function gluedText(template: string): string[] {
       if (a.type !== 1 && b.type !== 1) continue;
       if (b.props?.some((p) => p.type === 7 && /^else/.test(p.name))) continue;
       if (flexBox(n) || !inline(a) || !inline(b)) continue;
+      // Issue 120 L36: closing punctuation in a static text right after an
+      // element is read with it ("CN-1," as in running text), when a space
+      // or the text's end follows it; a word, an opening bracket, text
+      // before an element, and an interpolation still count.
+      if (
+        a.type === 1 &&
+        b.type === 2 &&
+        /^[,.;:)!?]+(\s|$)/.test(String(b.content ?? ''))
+      )
+        continue;
       if (edge(a, 'end') === 'text' && edge(b, 'start') === 'text')
         out.push(
           `${b.loc.start.line}: ${a.loc.source.slice(
@@ -466,6 +476,67 @@ test('design: no two pieces of inline text run together for a screen reader', (t
     ),
     [],
     'flex items are separate already'
+  );
+  // Issue 120 L36: closing punctuation right after an element passes; a
+  // word after it, or text right before it, is still caught.
+  t.deepEqual(
+    gluedText(`<p><a>x</a>, <a>y</a></p>`),
+    [],
+    'a comma right after a link, a space before the next: passes'
+  );
+  t.deepEqual(
+    [gluedText(`<p><a>x</a>.</p>`), gluedText(`<p><a>x</a>)</p>`)],
+    [[], []],
+    'a full stop or a closing bracket right after a link: passes'
+  );
+  t.equal(
+    gluedText(`<p><a>x</a>word</p>`).length,
+    1,
+    'a word right after a link: caught'
+  );
+  // Issue 120 L36 tightened: the punctuation passes only when a space or
+  // the text's end follows it.
+  t.deepEqual(
+    [
+      gluedText(`<p><a>x</a>(y</p>`).length,
+      gluedText(`<p><a>x</a>(<b>y</b>)</p>`).length,
+    ],
+    [1, 2],
+    'an opening bracket right after a link, before a word or as the whole text before another element: caught'
+  );
+  t.equal(
+    gluedText(`<p><a>x</a>,y</p>`).length,
+    1,
+    'a comma with no space after it, right after a link: caught'
+  );
+  t.deepEqual(
+    [';', ':', '!', '?'].map((c) => gluedText(`<p><a>x</a>${c} y</p>`)),
+    [[], [], [], []],
+    '“;”, “:”, “!” or “?” then a space, right after a link: passes'
+  );
+  t.deepEqual(
+    [gluedText(`<p><a>x</a>), <b>y</b></p>`), gluedText(`<p><a>x</a>?! y</p>`)],
+    [[], []],
+    'repeated punctuation then a space (“), ”, “?! ”), right after a link: passes'
+  );
+  t.deepEqual(
+    gluedText(
+      `<p><span class="inline-block"><router-link :to="x">{{ n }}</router-link
+        >,</span
+      >{{ ' ' }}<span class="inline-block">{{ m }}</span></p>`
+    ),
+    [],
+    'a comma as its box’s whole text after a link (the reversed list’s note), the space outside the box: passes'
+  );
+  t.equal(
+    gluedText(`<p>(<a>x</a></p>`).length,
+    1,
+    'an opening bracket right before a link: caught'
+  );
+  t.equal(
+    gluedText(`<p><a>x</a>{{ ',' }}</p>`).length,
+    1,
+    'an interpolation right after a link, even a comma: caught as before'
   );
   const content = templateOf(
     path.join(src, 'components', 'DocumentContent.vue')
@@ -1727,27 +1798,19 @@ const OWN_H1 = [
   'CustomerLoyalty.vue',
   'DelinquentUnits.vue',
   'Dimensions.vue',
-  'DonorRestrictions.vue',
-  'Donors.vue',
   'FixedAssets.vue',
-  'Form1065.vue',
-  'Form1120.vue',
-  'Form1120S.vue',
   'GroupAccounts.vue',
   'GstF5Return.vue',
-  'GstRegister.vue',
   'Home.vue',
   'Household.vue',
   'IncomeDistribution.vue',
   'Loyalty.vue',
   'MemberBusiness.vue',
   'MonthEnd.vue',
-  'PayrollTaxes.vue',
   'PriceListDetail.vue',
   'PricesUnits.vue',
   'Pricing.vue',
   'ReceivedNotBilled.vue',
-  'ScheduleC.vue',
   'Schedules.vue',
   'Settings.vue',
   'SetupCompany.vue',

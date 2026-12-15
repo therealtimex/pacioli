@@ -10,6 +10,18 @@
  * where an owner would act on a figure. Print and CSV as the VAT return.
  * v2 (Product/UX): the deposit schedule is read for the year, so the
  * page says what's past due from its other quarters above the one shown.
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): on the Report template.
+ * PageHeader (back to Reports; CSV and Print once a part is shown), the
+ * preview an attention first under it (the year is in the owner's form:
+ * lead's OK Q2), no FUTA a note. Quarter / Year are Tabs above the form
+ * (Product/UX ga4 ask 4 S3-1: they change the form's own fields), their
+ * panel the form and the read's StateBlock, so Show is the page's one
+ * primary; the form is outside the block, so it stays through a read. "The
+ * books don't go back far enough" is an attention under the schedule's
+ * select (where the owner acts), past due an attention above the quarter,
+ * a refusal a note in its place and said in a status line. 72 rem: the
+ * quarter and the year are the same width (Product/UX ask 4 Q1).
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
@@ -32,11 +44,16 @@ import {
   type PayrollLiabilities,
   type PayrollTaxes,
 } from '../lib/payrollTaxes';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import Button from '../components/ui/Button.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import Tabs from '../components/ui/Tabs.vue';
 import CsvButton from '../components/CsvButton.vue';
 import PayrollTaxesSheet from '../components/PayrollTaxesSheet.vue';
 import PayrollYearSheet from '../components/PayrollYearSheet.vue';
@@ -242,14 +259,19 @@ const fileName = computed(() =>
 const shown = computed(() =>
   part.value === 'year' ? !!yearData.value : !!taxes.value
 );
-const loading = computed(() =>
-  part.value === 'year'
-    ? yearView.loading.value && !yearData.value
-    : view.loading.value && !taxes.value
-);
 const loadError = computed(() =>
   part.value === 'year' ? yearView.error.value : view.error.value
 );
+/** The part's read, as a StateBlock state. */
+const block = computed(() =>
+  reportState({
+    data: part.value === 'year' ? yearView.data.value : view.data.value,
+    error: loadError.value,
+  })
+);
+const reload = () =>
+  void (part.value === 'year' ? yearView.load() : view.load());
+const refusedWords = computed(() => (refused.value ? t(refused.value) : ''));
 const PRINTING = 'payroll-taxes-printing';
 const donePrinting = () => document.body.classList.remove(PRINTING);
 function print() {
@@ -261,163 +283,173 @@ onBeforeUnmount(donePrinting);
 </script>
 
 <template>
-  <main
-    class="payroll-taxes mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="payroll-taxes"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('payrollTaxes.title') }}</h1>
-    <Alert tone="warn" data-test="payroll-taxes-preview">{{
+  <main class="payroll-taxes p-3 sm:p-6 space-y-4" data-test="payroll-taxes">
+    <PageHeader :title="t('payrollTaxes.title')" :back="reportsBack()">
+      <template v-if="shown" #actions>
+        <CsvButton :fetch-csv="csv" :file-name="fileName" />
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="payroll-taxes-print"
+          @click="print"
+          >{{ t('vatReturn.print') }}</Button
+        >
+      </template>
+    </PageHeader>
+    <Notice level="attention" data-test="payroll-taxes-preview">{{
       t(part === 'year' ? 'payrollTaxes.previewYear' : 'payrollTaxes.preview')
-    }}</Alert>
-    <Alert v-if="nonprofit" tone="info" data-test="payroll-taxes-no-futa">{{
+    }}</Notice>
+    <Notice v-if="nonprofit" level="note" data-test="payroll-taxes-no-futa">{{
       t('payrollTaxes.noFuta')
-    }}</Alert>
+    }}</Notice>
 
     <!-- ui r150: the quarter (Form 941) or the year (Form 940, W-3). -->
-    <div
-      class="flex flex-wrap gap-2"
-      role="group"
-      :aria-label="t('payrollTaxes.part.label')"
+    <Tabs
+      :model-value="part"
+      :items="
+        (['quarter', 'year'] as const).map((p) => ({
+          value: p,
+          label: t(`payrollTaxes.part.${p}`),
+          attrs: { 'data-test': `payroll-taxes-part-${p}` },
+        }))
+      "
+      :label="t('payrollTaxes.part.label')"
+      id-base="payroll-taxes-part"
+      controls="payroll-taxes-panel"
       data-test="payroll-taxes-part"
-    >
-      <Button
-        v-for="p in ['quarter', 'year'] as const"
-        :key="p"
-        type="button"
-        size="sm"
-        :variant="part === p ? 'primary' : 'outline'"
-        :aria-pressed="part === p ? 'true' : 'false'"
-        :data-test="`payroll-taxes-part-${p}`"
-        @click="setPart(p)"
-        >{{ t(`payrollTaxes.part.${p}`) }}</Button
-      >
-    </div>
-
-    <form
-      class="grid gap-4 sm:grid-cols-3"
-      data-test="payroll-taxes-form"
-      novalidate
-      @submit.prevent="show"
-    >
-      <div class="space-y-1">
-        <Label for="payroll-taxes-year">{{ t('vatReturn.year') }}</Label>
-        <Select
-          id="payroll-taxes-year"
-          v-model="form.year"
-          data-test="payroll-taxes-year"
-        >
-          <option v-for="y in PAYROLL_YEARS" :key="y" :value="y">
-            {{ y }}
-          </option>
-        </Select>
-      </div>
-      <div v-if="part === 'quarter'" class="space-y-1">
-        <Label for="payroll-taxes-quarter">{{
-          t('payrollTaxes.quarter')
-        }}</Label>
-        <Select
-          id="payroll-taxes-quarter"
-          v-model="form.quarter"
-          data-test="payroll-taxes-quarter"
-        >
-          <option v-for="q in ['1', '2', '3', '4']" :key="q" :value="q">
-            {{ t('payrollTaxes.quarterName', { quarter: q }) }}
-          </option>
-        </Select>
-      </div>
-      <div v-if="showStated" class="space-y-1" data-field="stated">
-        <Label for="payroll-taxes-stated">{{ t('payrollTaxes.stated') }}</Label>
-        <Select
-          id="payroll-taxes-stated"
-          v-model="form.stated"
-          aria-describedby="payroll-taxes-stated-help"
-          data-test="payroll-taxes-stated"
-        >
-          <option value="">{{ t('payrollTaxes.statedNone') }}</option>
-          <option value="monthly">
-            {{ t('payrollTaxes.schedule.monthly') }}
-          </option>
-          <option value="semiweekly">
-            {{ t('payrollTaxes.schedule.semiweekly') }}
-          </option>
-        </Select>
-        <HelpText id="payroll-taxes-stated-help">{{
-          t('payrollTaxes.statedHelp')
-        }}</HelpText>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 sm:col-span-3">
-        <Button type="button" data-test="payroll-taxes-show" @click="show">{{
-          t('payrollTaxes.show')
-        }}</Button>
-        <span v-if="shown" class="inline-flex flex-wrap gap-2">
-          <CsvButton :fetch-csv="csv" :file-name="fileName" />
-          <Button
-            variant="outline"
-            size="sm"
-            data-test="payroll-taxes-print"
-            @click="print"
-            >{{ t('vatReturn.print') }}</Button
-          >
-        </span>
-      </div>
-    </form>
-
-    <Alert v-if="loadError" tone="error">{{ loadError }}</Alert>
-    <Alert v-if="refused" tone="info" data-test="payroll-taxes-refused">{{
-      t(refused)
-    }}</Alert>
-    <Alert
-      v-if="needsStated"
-      tone="info"
-      data-test="payroll-taxes-needs-stated"
-      >{{ t('payrollTaxes.needsStated') }}</Alert
-    >
-    <p v-if="loading" class="text-text-muted">
-      {{ t('app.loading') }}
-    </p>
-
-    <Alert
-      v-if="part === 'quarter' && pastDue.length"
-      tone="warn"
-      data-test="payroll-taxes-past-due"
-    >
-      <ul class="space-y-1">
-        <li v-for="x in pastDue" :key="x.quarter">
-          {{
-            t('payrollTaxes.pastDue', {
-              quarter: t('payrollTaxes.heading', {
-                quarter: x.q,
-                year: x.year,
-              }),
-              amount: amt(x.amount, 'USD'),
-            })
-          }}
-          <RouterLink
-            :to="{
-              name: 'payroll-taxes',
-              query: { year: x.year, quarter: x.q },
-            }"
-            class="underline"
-            data-test="payroll-taxes-past-due-link"
-            @click="openPastDue(x, $event)"
-            >{{
-              t('payrollTaxes.pastDueOpen', {
-                quarter: t('payrollTaxes.heading', {
-                  quarter: x.q,
-                  year: x.year,
-                }),
-              })
-            }}</RouterLink
-          >
-        </li>
-      </ul>
-    </Alert>
-
-    <PayrollTaxesSheet v-if="part === 'quarter' && taxes" :taxes="taxes" />
-    <PayrollYearSheet
-      v-if="part === 'year' && yearData"
-      :year="yearData"
-      :nonprofit="nonprofit"
+      @update:model-value="setPart($event as 'quarter' | 'year')"
     />
+
+    <div
+      id="payroll-taxes-panel"
+      role="tabpanel"
+      :aria-labelledby="`payroll-taxes-part-${part}`"
+      class="space-y-4"
+    >
+      <form
+        class="flex flex-wrap items-start gap-4"
+        data-test="payroll-taxes-form"
+        novalidate
+        @submit.prevent="show"
+      >
+        <div class="space-y-1">
+          <Label for="payroll-taxes-year">{{ t('vatReturn.year') }}</Label>
+          <Select
+            id="payroll-taxes-year"
+            v-model="form.year"
+            data-test="payroll-taxes-year"
+          >
+            <option v-for="y in PAYROLL_YEARS" :key="y" :value="y">
+              {{ y }}
+            </option>
+          </Select>
+        </div>
+        <div v-if="part === 'quarter'" class="space-y-1">
+          <Label for="payroll-taxes-quarter">{{
+            t('payrollTaxes.quarter')
+          }}</Label>
+          <Select
+            id="payroll-taxes-quarter"
+            v-model="form.quarter"
+            data-test="payroll-taxes-quarter"
+          >
+            <option v-for="q in ['1', '2', '3', '4']" :key="q" :value="q">
+              {{ t('payrollTaxes.quarterName', { quarter: q }) }}
+            </option>
+          </Select>
+        </div>
+        <div v-if="showStated" class="space-y-1 max-w-sm" data-field="stated">
+          <Label for="payroll-taxes-stated">{{
+            t('payrollTaxes.stated')
+          }}</Label>
+          <Select
+            id="payroll-taxes-stated"
+            v-model="form.stated"
+            aria-describedby="payroll-taxes-stated-help"
+            data-test="payroll-taxes-stated"
+          >
+            <option value="">{{ t('payrollTaxes.statedNone') }}</option>
+            <option value="monthly">
+              {{ t('payrollTaxes.schedule.monthly') }}
+            </option>
+            <option value="semiweekly">
+              {{ t('payrollTaxes.schedule.semiweekly') }}
+            </option>
+          </Select>
+          <HelpText id="payroll-taxes-stated-help">{{
+            t('payrollTaxes.statedHelp')
+          }}</HelpText>
+          <Notice
+            v-if="needsStated"
+            level="attention"
+            data-test="payroll-taxes-needs-stated"
+            >{{ t('payrollTaxes.needsStated') }}</Notice
+          >
+        </div>
+        <div class="flex w-full flex-wrap items-center gap-2">
+          <Button type="button" data-test="payroll-taxes-show" @click="show">{{
+            t('payrollTaxes.show')
+          }}</Button>
+        </div>
+      </form>
+
+      <p role="status" class="sr-only" data-test="payroll-taxes-said">
+        {{ refusedWords }}
+      </p>
+      <StateBlock
+        :state="block"
+        :rows="8"
+        :error="errorWords(loadError)"
+        retry-focus="block"
+        @retry="reload"
+      >
+        <Notice v-if="refused" level="note" data-test="payroll-taxes-refused">{{
+          refusedWords
+        }}</Notice>
+        <Notice
+          v-if="part === 'quarter' && pastDue.length"
+          level="attention"
+          data-test="payroll-taxes-past-due"
+        >
+          <ul class="space-y-1">
+            <li v-for="x in pastDue" :key="x.quarter">
+              {{
+                t('payrollTaxes.pastDue', {
+                  quarter: t('payrollTaxes.heading', {
+                    quarter: x.q,
+                    year: x.year,
+                  }),
+                  amount: amt(x.amount, 'USD'),
+                })
+              }}
+              <RouterLink
+                :to="{
+                  name: 'payroll-taxes',
+                  query: { year: x.year, quarter: x.q },
+                }"
+                class="underline"
+                data-test="payroll-taxes-past-due-link"
+                @click="openPastDue(x, $event)"
+                >{{
+                  t('payrollTaxes.pastDueOpen', {
+                    quarter: t('payrollTaxes.heading', {
+                      quarter: x.q,
+                      year: x.year,
+                    }),
+                  })
+                }}</RouterLink
+              >
+            </li>
+          </ul>
+        </Notice>
+
+        <PayrollTaxesSheet v-if="part === 'quarter' && taxes" :taxes="taxes" />
+        <PayrollYearSheet
+          v-if="part === 'year' && yearData"
+          :year="yearData"
+          :nonprofit="nonprofit"
+        />
+      </StateBlock>
+    </div>
   </main>
 </template>

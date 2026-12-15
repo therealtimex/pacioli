@@ -493,7 +493,8 @@ test('103p f: Reports → US only; title, width, a viewer’s page, the read log
   const n = await import('../src/lib/nav');
   t.deepEqual(
     [n.ROUTE_TITLES['payroll-taxes'], n.PAGE_WIDTHS['payroll-taxes']],
-    ['payrollTaxes.title', 'full']
+    // Task ga4 (Product/UX ask 4 Q1): 72 rem, the quarter and the year alike.
+    ['payrollTaxes.title', '72']
   );
   const c = await import('../src/lib/credentials');
   t.ok(

@@ -15,11 +15,14 @@ import {
   GST_F5_SG9A,
   GST_F5_SG9B,
   GST_F5_UNREGISTERED,
+  IN_ALL_REVERSED,
   IN_COMPANY_ONLY,
   IN_DOCUMENTS_ONLY,
   IN_NONE,
   IN_NOT_READY,
   IN_READY,
+  IN_READY_REVERSED,
+  IN_REVERSED_LEAVING,
   IN_UNCODED_ONLY,
 } from '../sample/gstF5';
 
@@ -172,6 +175,83 @@ export default defineEntry({
       label:
         'InvoiceNow, ready, with what Pacioli can’t record yet; no section',
       render: withInvoiceNow(GST_F5_CLAIMABLE, IN_READY),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-ready-reversed',
+      kind: 'other',
+      label:
+        'InvoiceNow, ready with 2 reversed documents (state 4): the exception inside the ready sentence, See them; the section with its tail only',
+      render: withInvoiceNow(GST_F5_CLAIMABLE, IN_READY_REVERSED),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-ready-reversed-viewer',
+      kind: 'other',
+      label: 'InvoiceNow, ready with 2 reversed documents, a viewer: the same',
+      render: withInvoiceNow(
+        GST_F5_CLAIMABLE,
+        IN_READY_REVERSED,
+        SIGNED_IN.viewer
+      ),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-ready-reversed-vi',
+      kind: 'other',
+      label: 'InvoiceNow, ready with 2 reversed documents, in Vietnamese',
+      render: withInvoiceNow(GST_F5_CLAIMABLE, IN_READY_REVERSED, {
+        ...SIGNED_IN.owner,
+        lang: 'vi',
+      }),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-ready-reversed-pl',
+      kind: 'other',
+      label: 'InvoiceNow, ready with 2 reversed documents, in Polish',
+      render: withInvoiceNow(GST_F5_CLAIMABLE, IN_READY_REVERSED, {
+        ...SIGNED_IN.owner,
+        lang: 'pl',
+      }),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-all-reversed',
+      kind: 'other',
+      label:
+        'InvoiceNow, ready with every in-scope document reversed: its own sentence, See them; the section with its tail only',
+      render: withInvoiceNow(GST_F5_CLAIMABLE, IN_ALL_REVERSED),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-all-reversed-viewer',
+      kind: 'other',
+      label: 'InvoiceNow, every in-scope document reversed, a viewer: the same',
+      render: withInvoiceNow(
+        GST_F5_CLAIMABLE,
+        IN_ALL_REVERSED,
+        SIGNED_IN.viewer
+      ),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-reversed-leaving',
+      kind: 'other',
+      label:
+        'InvoiceNow, ready with a reversed sale and its credit note, which itself lacks data (state 8): both named, the count 2',
+      render: withInvoiceNow(GST_F5_CLAIMABLE, IN_REVERSED_LEAVING),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-reversed-leaving-viewer',
+      kind: 'other',
+      label: 'InvoiceNow, the same for a viewer',
+      render: withInvoiceNow(
+        GST_F5_CLAIMABLE,
+        IN_REVERSED_LEAVING,
+        SIGNED_IN.viewer
+      ),
       alone: true,
     },
     {

@@ -835,6 +835,13 @@ const bookSaid = computed(
           pdfError
         }}</Notice>
 
+        <!-- Task vp1 (issue 154, Product/UX ga4 ask 1 S3-2): a Book choice
+             that lands on a book not kept says so to a screen reader (the
+             note isn't announced; StateBlock isn't there to say anything).
+             Always present, empty with a book: VatReturn's way. -->
+        <p role="status" class="sr-only" data-test="book-not-kept-said">
+          {{ notKept ? notKept.join(' ') : '' }}
+        </p>
         <Notice v-if="notKept" level="note" data-test="book-not-kept">
           <template v-for="(line, i) in notKept" :key="i"
             >{{ i ? ' ' : '' }}{{ line }}</template

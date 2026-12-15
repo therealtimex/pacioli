@@ -1,0 +1,100 @@
+{
+ "payrollLiabilities": {
+  "preview": true,
+  "words": "Preview from the books: not a filed return or a payment. A US preparer reviews it first.",
+  "from": "2026-07-01",
+  "to": "2026-09-30",
+  "agencies": [
+   {
+    "agency": "IRS",
+    "form": "941",
+    "accounts": [
+     {
+      "account": "Federal Income Tax Withheld",
+      "opening": "0.00",
+      "accrued": "4080.00",
+      "paid": "0.00",
+      "closing": "4080.00"
+     },
+     {
+      "account": "Social Security Payable - Employee",
+      "opening": "0.00",
+      "accrued": "2529.60",
+      "paid": "0.00",
+      "closing": "2529.60"
+     },
+     {
+      "account": "Social Security Payable - Employer",
+      "opening": "0.00",
+      "accrued": "0.00",
+      "paid": "0.00",
+      "closing": "0.00"
+     },
+     {
+      "account": "Medicare Payable - Employee",
+      "opening": "0.00",
+      "accrued": "591.60",
+      "paid": "0.00",
+      "closing": "591.60"
+     },
+     {
+      "account": "Medicare Payable - Employer",
+      "opening": "0.00",
+      "accrued": "0.00",
+      "paid": "0.00",
+      "closing": "0.00"
+     }
+    ],
+    "opening": "0.00",
+    "accrued": "7201.20",
+    "paid": "0.00",
+    "closing": "7201.20",
+    "deposits": []
+   },
+   {
+    "agency": "IRS",
+    "form": "940",
+    "accounts": [
+     {
+      "account": "FUTA Payable",
+      "opening": "0.00",
+      "accrued": "0.00",
+      "paid": "0.00",
+      "closing": "0.00"
+     }
+    ],
+    "opening": "0.00",
+    "accrued": "0.00",
+    "paid": "0.00",
+    "closing": "0.00",
+    "deposits": []
+   },
+   {
+    "agency": "State: CA",
+    "form": null,
+    "accounts": [
+     {
+      "account": "SUTA Payable - CA",
+      "opening": "0.00",
+      "accrued": "0.00",
+      "paid": "0.00",
+      "closing": "0.00"
+     },
+     {
+      "account": "State Income Tax Withheld - CA",
+      "opening": "0.00",
+      "accrued": "1632.00",
+      "paid": "0.00",
+      "closing": "1632.00"
+     }
+    ],
+    "opening": "0.00",
+    "accrued": "1632.00",
+    "paid": "0.00",
+    "closing": "1632.00",
+    "deposits": []
+   }
+  ],
+  "notes": []
+ }
+}

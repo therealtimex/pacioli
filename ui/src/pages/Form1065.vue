@@ -9,6 +9,13 @@
  * day refused in the owner's words and its own return; the year's own
  * refusals (no partners for the year, income before the first partner)
  * are the server's English, with the owner's way to Settings.
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): on the Report template.
+ * PageHeader (back to Reports; CSV and Print once there's a summary), the
+ * tax year as the page's own row (on change, outside the read's block, so
+ * it keeps focus: Product/UX ga4 ask 4), the preview an attention first
+ * under it, the summary in StateBlock. A refusal is a note in its place,
+ * and said in a status line (Product/UX ga4 ask 1 S3-2).
  */
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -28,10 +35,14 @@ import {
   partnersRefusalOf,
   type Form1065,
 } from '../lib/form1065';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import Form1065Sheet from '../components/Form1065Sheet.vue';
 
@@ -125,6 +136,22 @@ const otherRefusal = computed(() => {
   });
 });
 
+const block = computed(() =>
+  reportState({ data: view.data.value, error: view.error.value })
+);
+/** The refusal in words, for the status line (links as their text). */
+const refusedWords = computed(() => {
+  const r = typeRefusal.value;
+  if (!r) return otherRefusal.value || partnersWords.value || '';
+  return [
+    r.head,
+    r.own ? `${t('f1120.refused.itsReturn')} ${r.own.form}.` : '',
+    r.notUs ? '' : t('f1120.refused.ifWrong'),
+  ]
+    .filter(Boolean)
+    .join(' ');
+});
+
 async function csv() {
   const out = await api.view<{ form1065: { csv?: string } }>(
     token(),
@@ -151,16 +178,24 @@ watch(
 </script>
 
 <template>
-  <main
-    class="form-1065 mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="form-1065"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('f1065.title') }}</h1>
-    <Alert tone="warn" data-test="form-1065-preview">{{
-      t('scheduleC.preview')
-    }}</Alert>
+  <main class="form-1065 p-3 sm:p-6 space-y-4" data-test="form-1065">
+    <PageHeader :title="t('f1065.title')" :back="reportsBack()">
+      <template v-if="f" #actions>
+        <CsvButton :fetch-csv="csv" :file-name="form1065FileName(f)" />
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="form-1065-print"
+          @click="print"
+          >{{ t('scheduleC.print') }}</Button
+        >
+      </template>
+    </PageHeader>
 
-    <div class="flex flex-wrap items-end gap-4">
+    <div
+      class="form-1065-controls flex flex-wrap items-start gap-x-4 gap-y-3"
+      data-test="form-1065-period"
+    >
       <div class="space-y-1">
         <Label for="form-1065-year">{{ t('scheduleC.year') }}</Label>
         <Select
@@ -172,66 +207,76 @@ watch(
           <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
         </Select>
       </div>
-      <span v-if="f" class="inline-flex flex-wrap gap-2">
-        <CsvButton :fetch-csv="csv" :file-name="form1065FileName(f)" />
-        <Button
-          variant="outline"
-          size="sm"
-          data-test="form-1065-print"
-          @click="print"
-          >{{ t('scheduleC.print') }}</Button
-        >
-      </span>
     </div>
+    <Notice level="attention" data-test="form-1065-preview">{{
+      t('scheduleC.preview')
+    }}</Notice>
 
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert v-if="typeRefusal" tone="info" data-test="form-1065-refused">
-      {{ typeRefusal.head
-      }}<template v-if="typeRefusal.own"
-        >{{ ' ' }}{{ t('f1120.refused.itsReturn') }}{{ ' '
-        }}<RouterLink
-          v-if="typeRefusal.own.to"
-          :to="typeRefusal.own.to"
-          class="link"
-          data-test="form-1065-own-return"
-          >{{ typeRefusal.own.form }}</RouterLink
-        ><template v-else>{{ typeRefusal.own.form }}</template
-        >.</template
-      ><template v-if="!typeRefusal.notUs"
-        >{{ ' ' }}{{ t('f1120.refused.ifWrong') }}</template
-      >
-    </Alert>
-    <Alert v-else-if="otherRefusal" tone="info" data-test="form-1065-refused">{{
-      otherRefusal
-    }}</Alert>
-    <Alert v-else-if="partnersWords" tone="info" data-test="form-1065-refused">
-      <span lang="en" data-test="form-1065-refused-words">{{
-        partnersWords
-      }}</span>
-      <RouterLink
-        v-if="isOwnerSignIn()"
-        :to="{ name: 'partners', query: { focus: 'record' } }"
-        class="link block"
-        data-test="form-1065-record-partners"
-        >{{ t('f1065.refused.recordPartnersPage') }}</RouterLink
-      >
-    </Alert>
-
-    <p v-if="allocLine" class="text-sm" data-test="form-1065-allocation">
-      {{ allocLine
-      }}<template v-if="isOwnerSignIn()"
-        >{{ ' '
-        }}<RouterLink
-          :to="{
-            name: 'settings',
-            query: { focus: 'partners-allocation', year: f?.taxYear },
-          }"
-          class="link"
-          data-test="form-1065-allocation-change"
-          >{{ t('f1065.alloc.change') }}</RouterLink
-        ></template
-      >
+    <p role="status" class="sr-only" data-test="form-1065-said">
+      {{ refusedWords }}
     </p>
-    <Form1065Sheet v-if="f" :f="f" />
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(view.error.value)"
+      retry-focus="block"
+      @retry="view.load"
+    >
+      <Notice v-if="typeRefusal" level="note" data-test="form-1065-refused">
+        {{ typeRefusal.head
+        }}<template v-if="typeRefusal.own"
+          >{{ ' ' }}{{ t('f1120.refused.itsReturn') }}{{ ' '
+          }}<RouterLink
+            v-if="typeRefusal.own.to"
+            :to="typeRefusal.own.to"
+            class="link"
+            data-test="form-1065-own-return"
+            >{{ typeRefusal.own.form }}</RouterLink
+          ><template v-else>{{ typeRefusal.own.form }}</template
+          >.</template
+        ><template v-if="!typeRefusal.notUs"
+          >{{ ' ' }}{{ t('f1120.refused.ifWrong') }}</template
+        >
+      </Notice>
+      <Notice
+        v-else-if="otherRefusal"
+        level="note"
+        data-test="form-1065-refused"
+        >{{ otherRefusal }}</Notice
+      >
+      <Notice
+        v-else-if="partnersWords"
+        level="note"
+        data-test="form-1065-refused"
+      >
+        <span lang="en" data-test="form-1065-refused-words">{{
+          partnersWords
+        }}</span>
+        <template v-if="isOwnerSignIn()" #action>
+          <RouterLink
+            :to="{ name: 'partners', query: { focus: 'record' } }"
+            class="link"
+            data-test="form-1065-record-partners"
+            >{{ t('f1065.refused.recordPartnersPage') }}</RouterLink
+          >
+        </template>
+      </Notice>
+
+      <Notice v-if="allocLine" level="note" data-test="form-1065-allocation"
+        >{{ allocLine
+        }}<template v-if="isOwnerSignIn()" #action>
+          <RouterLink
+            :to="{
+              name: 'settings',
+              query: { focus: 'partners-allocation', year: f?.taxYear },
+            }"
+            class="link"
+            data-test="form-1065-allocation-change"
+            >{{ t('f1065.alloc.change') }}</RouterLink
+          ></template
+        ></Notice
+      >
+      <Form1065Sheet v-if="f" :f="f" />
+    </StateBlock>
   </main>
 </template>

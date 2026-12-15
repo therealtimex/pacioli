@@ -1196,3 +1196,336 @@ export const GST_F5_BEFORE_INVOICENOW: GstF5Return = {
   ...GST_F5_CLAIMABLE,
   period: { fromDate: '2025-08-01', toDate: '2025-10-31', ended: true },
 };
+
+/* ------------------------------------------------------------------ */
+/* Issue 120, reversed invoices: notes that credit an invoice in full    */
+/* ------------------------------------------------------------------ */
+
+/** Cents from "12000.00", and back, for the samples' credits. */
+const cents = (s: string) => Math.round(Number(s) * 100);
+const decimal = (c: number) => (c / 100).toFixed(2);
+/**
+ * An invoice's credits as the view gives them: its notes (name, date,
+ * grand total) by date then name, in the invoice's currency.
+ */
+function inCredits(
+  currency: string,
+  total: string,
+  notes: [string, string, string][]
+): NonNullable<GstF5InvoiceNowDocument['credits']> {
+  const credited = notes.reduce((n, [, , a]) => n + cents(a), 0);
+  const left = Math.max(0, cents(total) - credited);
+  return {
+    notes: notes
+      .map(([name, date, grandTotal]) => ({ name, date, grandTotal }))
+      .sort((a, b) =>
+        a.date === b.date
+          ? a.name < b.name
+            ? -1
+            : 1
+          : a.date < b.date
+          ? -1
+          : 1
+      ),
+    currency,
+    total,
+    credited: decimal(credited),
+    left: decimal(left),
+    full: left === 0,
+  };
+}
+/** A sale posted without its customer's GST number, reversed in full. */
+const reversedSale = (
+  name: string,
+  date: string,
+  notes: [string, string, string][],
+  total = '12000.00'
+) =>
+  inDoc(
+    'SalesInvoice',
+    name,
+    date,
+    'Sample Older Builder & Co',
+    [inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true })],
+    { credits: inCredits('SGD', total, notes), reversed: true }
+  );
+const IN_REVERSED_0701 = reversedSale('SINV-2026-0701', '2026-03-02', [
+  ['CN-2026-0012', '2026-03-20', '12000.00'],
+]);
+const IN_REVERSED_0702 = reversedSale('SINV-2026-0702', '2026-03-03', [
+  ['CN-2026-0014', '2026-03-21', '4000.00'],
+  ['CN-2026-0013', '2026-03-21', '8000.00'],
+]);
+/** Two rows still to correct: a sale with no item name, a purchase's country. */
+const IN_STILL_TO_CORRECT = [
+  inDoc('SalesInvoice', 'SINV-2026-0036', '2026-03-18', 'Tan Bakery (sample)', [
+    inLack('LINE_NO_ITEM_NAME', { lines: [2] }),
+  ]),
+  inDoc(
+    'PurchaseInvoice',
+    'PINV-2026-0019',
+    '2026-04-02',
+    'Sample Kopi Supplies LLP',
+    [inLack('PARTY_NO_COUNTRY', { fixed: true })]
+  ),
+];
+
+/**
+ * Not ready (state 1): one sale reversed by its credit note, in no group;
+ * two rows still in "Need a correction". The status line counts the two.
+ */
+export const IN_REVERSED_ONE: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 14, ready: 11, withLacks: 3, reversed: 1 },
+  companyLacks: [],
+  ...listed([IN_REVERSED_0701, ...IN_STILL_TO_CORRECT]),
+};
+
+/**
+ * Not ready (state 2): two reversed sales, one by one credit note and one
+ * by two, beside one row still to correct.
+ */
+export const IN_REVERSED_TWO_NOTES: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 14, ready: 11, withLacks: 3, reversed: 2 },
+  companyLacks: [],
+  ...listed([IN_REVERSED_0701, IN_REVERSED_0702, IN_STILL_TO_CORRECT[0]]),
+};
+
+/**
+ * Not ready (state 3): credited in part, so still to correct and counted,
+ * each with what isn't credited yet: a sale by one credit note, a purchase
+ * in US dollars by two debit notes.
+ */
+export const IN_REVERSED_PARTIAL: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 14, ready: 12, withLacks: 2, reversed: 0 },
+  companyLacks: [],
+  ...listed([
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0704',
+      '2026-03-06',
+      'Sample Older Builder & Co',
+      [inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true })],
+      {
+        credits: inCredits('SGD', '12000.00', [
+          ['CN-2026-0012', '2026-03-20', '6000.00'],
+        ]),
+      }
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0031',
+      '2026-03-12',
+      'Sample Overseas Parts Inc.',
+      [inLack('PARTY_NO_COUNTRY', { fixed: true })],
+      {
+        credits: inCredits('USD', '4500.00', [
+          ['DN-2026-0003', '2026-03-25', '1000.00'],
+          ['DN-2026-0004', '2026-04-01', '500.00'],
+        ]),
+      }
+    ),
+  ]),
+};
+
+/**
+ * Ready, except (state 4): the only documents with lacks are two reversed
+ * sales, so the period is ready and the status line names them; the
+ * section holds only its title, lead and tail.
+ */
+export const IN_READY_REVERSED: GstF5InvoiceNow = {
+  ready: true,
+  counts: {
+    ...NO_COUNTS,
+    inScope: 12,
+    ready: 10,
+    withLacks: 2,
+    reversed: 2,
+    outOfScope: 1,
+    outOfScopeByReason: [{ reason: 'OUT_OF_SCOPE_SUPPLY', documents: 1 }],
+  },
+  companyLacks: [],
+  ...listed([IN_REVERSED_0701, IN_REVERSED_0702]),
+};
+
+/**
+ * Ready, every in-scope document reversed: the two reversed sales are the
+ * whole scope, so the status line says they are all reversed, with no
+ * claim that any has the data; the section holds only its tail.
+ */
+export const IN_ALL_REVERSED: GstF5InvoiceNow = {
+  ready: true,
+  counts: { ...NO_COUNTS, inScope: 2, ready: 0, withLacks: 2, reversed: 2 },
+  companyLacks: [],
+  ...listed([IN_REVERSED_0701, IN_REVERSED_0702]),
+};
+
+/**
+ * Not ready (state 5): a purchase posted without its supplier's country,
+ * reversed by its debit note, beside a sale still to correct.
+ */
+export const IN_REVERSED_PURCHASE: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 9, ready: 7, withLacks: 2, reversed: 1 },
+  companyLacks: [],
+  ...listed([
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0705',
+      '2026-03-10',
+      'Sample Kopi Supplies LLP',
+      [inLack('PARTY_NO_COUNTRY', { fixed: true })],
+      {
+        credits: inCredits('SGD', '2450.00', [
+          ['DN-2026-0021', '2026-03-28', '2450.00'],
+        ]),
+        reversed: true,
+      }
+    ),
+    IN_STILL_TO_CORRECT[0],
+  ]),
+};
+
+/** A note number longer than a line at 390 px. */
+const LONG_NOTE = 'CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017';
+/**
+ * Not ready (state 7, for vi and pl at 390 px): a sale reversed by three
+ * credit notes, the last with a long number, beside one row to correct.
+ */
+export const IN_REVERSED_LONG: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 14, ready: 12, withLacks: 2, reversed: 1 },
+  companyLacks: [],
+  ...listed([
+    reversedSale('SINV-2026-0706', '2026-03-04', [
+      ['CN-2026-0015', '2026-03-22', '3000.00'],
+      ['CN-2026-0016', '2026-03-23', '4000.00'],
+      [LONG_NOTE, '2026-03-24', '5000.00'],
+    ]),
+    IN_STILL_TO_CORRECT[0],
+  ]),
+};
+
+/**
+ * Ready, except (state 8): a sale reversed by its credit note, which was
+ * itself posted without the customer's GST number. The note leaves with
+ * it: both in the tail, the note's own lack named, the count 2.
+ */
+export const IN_REVERSED_LEAVING: GstF5InvoiceNow = {
+  ready: true,
+  counts: { ...NO_COUNTS, inScope: 8, ready: 6, withLacks: 2, reversed: 2 },
+  companyLacks: [],
+  ...listed([
+    reversedSale(
+      'SINV-2026-0707',
+      '2026-03-05',
+      [['CN-2026-0018', '2026-03-19', '5200.00']],
+      '5200.00'
+    ),
+    inDoc(
+      'SalesInvoice',
+      'CN-2026-0018',
+      '2026-03-19',
+      'Sample Older Builder & Co',
+      [inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true })],
+      { isReturn: true, reverses: 'SINV-2026-0707', reversed: true }
+    ),
+  ]),
+};
+
+/**
+ * Not ready: twelve reversed sales, so the tail's list shows ten, then
+ * Show all, beside one row to correct.
+ */
+export const IN_REVERSED_MANY: GstF5InvoiceNow = (() => {
+  const docs = Array.from({ length: 12 }, (_, i) =>
+    reversedSale(
+      `SINV-2026-07${String(10 + i)}`,
+      `2026-03-${String(2 + i).padStart(2, '0')}`,
+      [[`CN-2026-00${String(30 + i)}`, '2026-04-10', '12000.00']]
+    )
+  );
+  return {
+    ready: false,
+    counts: {
+      ...NO_COUNTS,
+      inScope: 30,
+      ready: 17,
+      withLacks: 13,
+      reversed: 12,
+    },
+    companyLacks: [],
+    ...listed([...docs, IN_STILL_TO_CORRECT[0]]),
+  };
+})();
+
+/**
+ * Not ready: three reversed sales counted, none among the documents the
+ * view listed (its limit cut them off), beside the two rows still to
+ * correct: the tail's count line ends in "." with no list under it, and
+ * the line before the tail says more documents aren't listed.
+ */
+export const IN_REVERSED_UNLISTED: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 14, ready: 9, withLacks: 5, reversed: 3 },
+  companyLacks: [],
+  documents: IN_STILL_TO_CORRECT,
+  documentsListed: IN_STILL_TO_CORRECT.length,
+  documentsToList: IN_STILL_TO_CORRECT.length + 3,
+};
+
+/**
+ * Issue 120 (Product/UX, the partial line by party): "Check the customer",
+ * a customer's sales posted without its address, two credited in part
+ * (one by a credit note, one by two; listed out of date order, drawn by
+ * date) and the credit note itself, posted without the address too; and
+ * another customer's sale, not credited. The customer's row gets one
+ * muted line per partly credited invoice after its reason, its name
+ * first, before the accountant's line; the other row gets none.
+ */
+export const IN_CUSTOMERS_CREDITED: GstF5InvoiceNow = (() => {
+  const sale = (
+    name: string,
+    date: string,
+    party: string,
+    more: Partial<GstF5InvoiceNowDocument> = {}
+  ) =>
+    inDoc(
+      'SalesInvoice',
+      name,
+      date,
+      party,
+      [inLack('PARTY_NO_ADDRESS', { fixed: true })],
+      more
+    );
+  const A = 'Sample Retail Buyer A';
+  const documents = [
+    sale('SINV-2026-0037', '2026-03-09', A, {
+      credits: inCredits('SGD', '12000.00', [
+        ['CN-2026-0020', '2026-03-21', '1500.00'],
+        ['CN-2026-0021', '2026-03-22', '2500.00'],
+      ]),
+    }),
+    sale('SINV-2026-0034', '2026-03-06', A, {
+      credits: inCredits('SGD', '12000.00', [
+        ['CN-2026-0012', '2026-03-20', '6000.00'],
+      ]),
+    }),
+    sale('SINV-2026-0035', '2026-03-07', A),
+    sale('SINV-2026-0036', '2026-03-08', 'Sample Events Customer Pte. Ltd.'),
+    sale('CN-2026-0012', '2026-03-20', A, { isReturn: true }),
+  ];
+  return {
+    ready: false,
+    counts: {
+      ...NO_COUNTS,
+      inScope: 20,
+      ready: 15,
+      withLacks: documents.length,
+    },
+    companyLacks: [],
+    ...listed(documents),
+  };
+})();

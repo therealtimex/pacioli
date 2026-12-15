@@ -19,7 +19,7 @@ import {
   type DelinquentUnitsAnswer,
 } from '../lib/association';
 import { andList } from '../lib/projectComparison';
-import { viewFieldIssues } from '../lib/stock';
+import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
 import { amt, day, num, today } from '../lib/format';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { toUnits, unitsToString } from '../lib/money';
@@ -49,14 +49,17 @@ watch(
   () => (form.value = { asOf: asOf.value })
 );
 function apply() {
-  void router.replace({
-    query: { ...route.query, asOf: form.value.asOf || undefined },
-  });
+  const query = { ...route.query, asOf: form.value.asOf || undefined };
+  // Task vf1: a refusal of what the owner applied takes focus to its field.
+  refusedFocus.applied(sameQuery(route.query, query));
+  void router.replace({ query });
 }
 
 const fieldErrors = ref<Record<string, string>>({});
+const refusedFocus = refusalFocus({ asOf: 'delinquent-as-of' }, fieldErrors);
 const list = useLoad<DelinquentUnitsAnswer | null>(async () => {
   fieldErrors.value = {};
+  const moveFocus = refusedFocus.take();
   try {
     return (
       await api.view<{ delinquentUnits: DelinquentUnitsAnswer }>(
@@ -69,6 +72,7 @@ const list = useLoad<DelinquentUnitsAnswer | null>(async () => {
     const issues = viewFieldIssues(err);
     if (!issues) throw err;
     fieldErrors.value = issues;
+    if (moveFocus) refusedFocus.focus();
     return null;
   }
 });

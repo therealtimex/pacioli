@@ -10,6 +10,7 @@ import {
   IN_ALIGNED_CUSTOMER_NUMBER,
   IN_COMPANY_ONLY,
   IN_CUSTOMERS,
+  IN_CUSTOMERS_CREDITED,
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NOT_READY,
@@ -20,6 +21,15 @@ import {
   IN_OLDER_MANY_CUSTOMERS,
   IN_OLDER_MIXED,
   IN_READ_FROM,
+  IN_READY_REVERSED,
+  IN_REVERSED_LEAVING,
+  IN_REVERSED_LONG,
+  IN_REVERSED_MANY,
+  IN_REVERSED_ONE,
+  IN_REVERSED_PARTIAL,
+  IN_REVERSED_PURCHASE,
+  IN_REVERSED_TWO_NOTES,
+  IN_REVERSED_UNLISTED,
   IN_STORED,
 } from '../sample/gstF5';
 
@@ -31,6 +41,27 @@ const section =
   ) =>
   () =>
     as(who, () => h(InvoiceNowReadiness, { data, uncodedListed: true }));
+
+/**
+ * Issue 120, reversed invoices: a state for the owner and the same for a
+ * viewer (drawn alone: one page, one session), in `lang`.
+ */
+const ownerAndViewer = (
+  id: string,
+  label: string,
+  data: GstF5InvoiceNow,
+  lang?: 'vi' | 'pl'
+) =>
+  (['owner', 'viewer'] as const).map((role) => ({
+    id: role === 'owner' ? id : `${id}-viewer`,
+    kind: 'other' as const,
+    label: role === 'owner' ? label : `${label} (a viewer: the same)`,
+    render: section(data, {
+      ...SIGNED_IN[role],
+      ...(lang ? { lang } : {}),
+    }),
+    alone: role === 'viewer' || !!lang,
+  }));
 
 /** Long, unbroken party names: they wrap. */
 const LONG_PARTIES: GstF5InvoiceNow = {
@@ -46,7 +77,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'InvoiceNowReadiness.vue',
   about:
-    'Issue 120: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. The section only checks the data; the agent can make InvoiceNow files for some sales, and Pacioli sends nothing. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. L20: a Peppol ID not in IMDA’s form, a line posted at another GST rate, a customer GST number not kept at posting; for the owner, links to the party’s confirm page. L24: a quarter starting before 1 November 2025 says it was read from that day. L25: a credit note’s rate line says the fact only (its note line asks the accountant), a note listed by document is marked, a correction group with a row that lacks nothing opens “Already posted”. Not printed.',
+    'Issue 120: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. The section only checks the data; the agent can make InvoiceNow files for some sales, and Pacioli sends nothing. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. L20: a Peppol ID not in IMDA’s form, a line posted at another GST rate, a customer GST number not kept at posting; for the owner, links to the party’s confirm page. L24: a quarter starting before 1 November 2025 says it was read from that day. L25: a credit note’s rate line says the fact only (its note line asks the accountant), a note listed by document is marked, a correction group with a row that lacks nothing opens “Already posted”. Reversed documents (their notes credit them in full): in no group, named first in the muted tail, one line per invoice with its notes; a row credited in part says what isn’t credited yet; the section also shows for a ready period with reversed documents. Not printed.',
   states: [
     {
       id: 'default',
@@ -96,6 +127,22 @@ export default defineEntry({
       label:
         'Polish: the same, with the credit note’s longer mark (“faktura korygująca sprzedaży”)',
       render: section(IN_CUSTOMERS, { ...SIGNED_IN.owner, lang: 'pl' }),
+      alone: true,
+    },
+    ...ownerAndViewer(
+      'customers-credited',
+      '“Check the customer” with sales credited in part (Product/UX, the partial line by party): under the row’s reason, one muted line per partly credited invoice, by date, its name first (SGD 6,000.00 of 12,000.00 left after one credit note, 8,000.00 after two), before the accountant’s line; the sale not credited, and the other customer’s, get none',
+      IN_CUSTOMERS_CREDITED
+    ),
+    {
+      id: 'customers-credited-pl',
+      kind: 'other',
+      label:
+        'Polish: the same (Issue 120, Product/UX S3): at 320 px the credit note’s mark (“faktura korygująca sprzedaży”) wraps among its own words, its number whole with its “(”, no line starts with a comma, and the page doesn’t scroll sideways',
+      render: section(IN_CUSTOMERS_CREDITED, {
+        ...SIGNED_IN.owner,
+        lang: 'pl',
+      }),
       alone: true,
     },
     {
@@ -242,6 +289,58 @@ export default defineEntry({
       render: section(IN_NOTES_MARKED, { ...SIGNED_IN.owner, lang: 'pl' }),
       alone: true,
     },
+    ...ownerAndViewer(
+      'reversed-one',
+      'Reversed (state 1): one sale its credit note reverses, in no group; two rows still in Need a correction (2); the tail starts with “1 reversed document…” and its line',
+      IN_REVERSED_ONE
+    ),
+    ...ownerAndViewer(
+      'reversed-two-notes',
+      'Reversed (state 2): a second sale reversed by two credit notes, “credit notes A, B” on one line',
+      IN_REVERSED_TWO_NOTES
+    ),
+    ...ownerAndViewer(
+      'reversed-partial',
+      'Reversed in part (state 3): each row stays in Need a correction, counted, with what isn’t credited yet after its lacks (SGD, and USD on a purchase by two debit notes)',
+      IN_REVERSED_PARTIAL
+    ),
+    ...ownerAndViewer(
+      'reversed-ready',
+      'Ready with reversed documents (state 4), as the page shows it then: the title, the lead and the tail only (the status line: the GST F5 sheet’s invoicenow-ready-reversed)',
+      IN_READY_REVERSED
+    ),
+    ...ownerAndViewer(
+      'reversed-purchase',
+      'Reversed (state 5): a purchase by its debit note',
+      IN_REVERSED_PURCHASE
+    ),
+    ...ownerAndViewer(
+      'reversed-long-vi',
+      'Reversed (state 7), Vietnamese: three credit notes, one with a long number; the line breaks after a comma, never inside a name',
+      IN_REVERSED_LONG,
+      'vi'
+    ),
+    ...ownerAndViewer(
+      'reversed-long-pl',
+      'Reversed (state 7), Polish: the same',
+      IN_REVERSED_LONG,
+      'pl'
+    ),
+    ...ownerAndViewer(
+      'reversed-leaving',
+      'Reversed (state 8): a sale whose credit note itself lacks data; both in the tail, the count 2, the note’s own lack on its own line',
+      IN_REVERSED_LEAVING
+    ),
+    ...ownerAndViewer(
+      'reversed-many',
+      'Twelve reversed sales: ten lines, then Show all 12',
+      IN_REVERSED_MANY
+    ),
+    ...ownerAndViewer(
+      'reversed-unlisted',
+      'Reversed, none listed: three counted, all cut off the view’s list; the count line ends in “.” with no list under it, and the line above the tail says 3 more aren’t listed',
+      IN_REVERSED_UNLISTED
+    ),
     {
       id: 'viewer',
       kind: 'other',

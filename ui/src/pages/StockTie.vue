@@ -11,7 +11,8 @@
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { viewFieldIssues, type StockValueTie } from '../lib/stock';
+import type { StockValueTie } from '../lib/stock';
+import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { t } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -34,21 +35,32 @@ const asOf = computed(() =>
 const form = ref(asOf.value);
 watch(asOf, (v) => (form.value = v));
 function apply() {
-  void router.replace({ query: { ...route.query, asOf: form.value || undefined } });
+  const query = { ...route.query, asOf: form.value || undefined };
+  // Task vf1: a refusal of what the owner applied takes focus to its field
+  // (the read follows the date: the same date reads nothing new).
+  refusedFocus.applied((form.value || today()) === asOf.value);
+  void router.replace({ query });
 }
 const fieldErrors = ref<Record<string, string>>({});
+const refusedFocus = refusalFocus({ asOf: 'tie-as-of' }, fieldErrors);
 const tie = useLoad(async () => {
   fieldErrors.value = {};
+  const moveFocus = refusedFocus.take();
   try {
     return (
-      await api.view<{ stockValueTie: StockValueTie }>(token(), 'stock-value-tie', {
-        asOf: asOf.value,
-      })
+      await api.view<{ stockValueTie: StockValueTie }>(
+        token(),
+        'stock-value-tie',
+        {
+          asOf: asOf.value,
+        }
+      )
     ).stockValueTie;
   } catch (err) {
     const issues = viewFieldIssues(err);
     if (!issues) throw err;
     fieldErrors.value = issues;
+    if (moveFocus) refusedFocus.focus();
     return null;
   }
 });

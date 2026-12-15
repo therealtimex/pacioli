@@ -10,11 +10,8 @@
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import {
-  viewFieldIssues,
-  type StockBalanceView,
-  type StockLedgerView,
-} from '../lib/stock';
+import type { StockBalanceView, StockLedgerView } from '../lib/stock';
+import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
 import { t } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, day, num, today } from '../lib/format';
@@ -47,45 +44,66 @@ watch(
 );
 function apply() {
   const f = form.value;
-  void router.replace({
-    query: {
-      ...route.query,
-      fromDate: f.fromDate || undefined,
-      toDate: f.toDate || undefined,
-      item: f.item.trim() || undefined,
-      location: f.location.trim() || undefined,
-    },
-  });
+  const query = {
+    ...route.query,
+    fromDate: f.fromDate || undefined,
+    toDate: f.toDate || undefined,
+    item: f.item.trim() || undefined,
+    location: f.location.trim() || undefined,
+  };
+  // Task vf1: a refusal of what the owner applied takes focus to its field.
+  refusedFocus.applied(sameQuery(route.query, query));
+  void router.replace({ query });
 }
 const fieldErrors = ref<Record<string, string>>({});
+const refusedFocus = refusalFocus(
+  {
+    fromDate: 'stock-from',
+    toDate: 'stock-to',
+    item: 'stock-item',
+    location: 'stock-location',
+  },
+  fieldErrors
+);
 /** A field's refusal, read by name (a message, not a date). */
 const issue = (f: string) => fieldErrors.value[f] ?? '';
 
 const ledger = useLoad(async () => {
   fieldErrors.value = {};
+  const moveFocus = refusedFocus.take();
   try {
     return (
-      await api.view<{ stockLedger: StockLedgerView }>(token(), 'stock-ledger', {
-        toDate: toDate.value,
-        fromDate: q('fromDate') || undefined,
-        item: q('item') || undefined,
-        location: q('location') || undefined,
-      })
+      await api.view<{ stockLedger: StockLedgerView }>(
+        token(),
+        'stock-ledger',
+        {
+          toDate: toDate.value,
+          fromDate: q('fromDate') || undefined,
+          item: q('item') || undefined,
+          location: q('location') || undefined,
+        }
+      )
     ).stockLedger;
   } catch (err) {
     const issues = viewFieldIssues(err);
     if (!issues) throw err;
     fieldErrors.value = issues;
+    if (moveFocus) refusedFocus.focus();
     return null;
   }
 });
 // The items and places to choose from: the balance at the last date.
-const all = useLoad(async () =>
-  (
-    await api.view<{ stockBalance: StockBalanceView }>(token(), 'stock-balance', {
-      asOf: toDate.value,
-    })
-  ).stockBalance
+const all = useLoad(
+  async () =>
+    (
+      await api.view<{ stockBalance: StockBalanceView }>(
+        token(),
+        'stock-balance',
+        {
+          asOf: toDate.value,
+        }
+      )
+    ).stockBalance
 );
 const items = computed(() => [
   ...new Set((all.data.value?.rows ?? []).map((r) => r.item)),
@@ -106,10 +124,8 @@ watch(
   }
 );
 /** A document's type in words (r23, lib/docTypes); unnamed: as given. */
-const typeName = (
-  s: unknown,
-  c?: Record<string, unknown> | null
-) => documentTypeName(t, s, c);
+const typeName = (s: unknown, c?: Record<string, unknown> | null) =>
+  documentTypeName(t, s, c);
 </script>
 
 <template>

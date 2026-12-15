@@ -519,7 +519,34 @@ export default language({
     'overdue.side.payable': 'Dostawcy',
     'overdue.minDays': 'Co najmniej tyle dni po terminie',
     'overdue.minDaysRefused': 'Wpisz liczbę dni jako liczbę całkowitą od 1 do {max}.',
-    'overdue.asOfRefused': 'Wpisz datę.',
+    // Task vf1 (issue 153): a view's refusal of a field, by its rule.
+    'fieldRefused.required': 'Uzupełnij to pole.',
+    'fieldRefused.minLength': 'Wpisz co najmniej {min} znaków.',
+    'fieldRefused.maxLength': 'Wpisz najwyżej {max} znaków.',
+    'fieldRefused.year': 'Wpisz rok, na przykład {year}.',
+    'fieldRefused.pattern': 'Wpisz w formie, której wymaga to pole.',
+    'fieldRefused.date': 'Wpisz datę.',
+    'fieldRefused.calendarDate': 'Wpisz datę, która istnieje w kalendarzu.',
+    'fieldRefused.wholeRange': 'Wpisz liczbę całkowitą od {min} do {max}.',
+    'fieldRefused.wholeAtLeast':
+      'Wpisz liczbę całkowitą nie mniejszą niż {min}.',
+    'fieldRefused.wholeAtMost': 'Wpisz liczbę całkowitą nie większą niż {max}.',
+    'fieldRefused.whole': 'Wpisz liczbę całkowitą.',
+    'fieldRefused.number':
+      'Wpisz liczbę większą od zera, na przykład 2 lub 1,5.',
+    'fieldRefused.positive': 'Wpisz kwotę większą od zera.',
+    'fieldRefused.decimals': 'Użyj najwyżej {max} miejsc po przecinku.',
+    'fieldRefused.money': 'Wpisz kwotę, na przykład {example}.',
+    'fieldRefused.boolean': 'Wybierz tak lub nie.',
+    'fieldRefused.enum': 'Wybierz jedną z opcji.',
+    'fieldRefused.minItems': 'Wybierz co najmniej {min}.',
+    'fieldRefused.maxItems': 'Wybierz najwyżej {max}.',
+    'fieldRefused.onOrAfter':
+      'Wybierz datę końcową nie wcześniejszą niż data początkowa, {date}.',
+    'fieldRefused.unknown':
+      'W księgach nie ma pozycji o nazwie „{value}”. Wybierz z listy.',
+    'fieldRefused.fallback':
+      'Tej wartości nie można tu użyć. Zmień ją i spróbuj ponownie.',
     'overdue.dueHelp':
       'Dni po terminie liczy się od terminu płatności każdej faktury (z warunków płatności albo ustawionego na wersji roboczej); faktura bez terminu liczy się od swojej daty.',
     'overdue.none.receivable.one':
@@ -1067,6 +1094,7 @@ export default language({
     'pager.range': '{first}–{last} z {total}',
     'pager.shown': 'Pokazano {first}–{last}',
     'state.loaded': 'Wczytano',
+    'state.notLoaded': 'Nie wczytano',
     'state.failed': 'Nie udało się wczytać. Nic nie zostało zmienione.',
     'report.emptyPeriod': 'Nic nie zaksięgowano od {from} do {to}',
     'report.emptyPeriodHelp': 'Wybierz inny okres.',
@@ -2299,6 +2327,30 @@ export default language({
       '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
     'gstF5.invoiceNow.status.ready.other':
       '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+    'gstF5.invoiceNow.status.readyExcept.one':
+      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
+    'gstF5.invoiceNow.status.readyExcept.few':
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow mają dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
+    'gstF5.invoiceNow.status.readyExcept.many':
+      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
+    'gstF5.invoiceNow.status.readyExcept.other':
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
+    'gstF5.invoiceNow.status.readyExcept.reversed.one':
+      '{count} dokumentu skorygowanego w całości',
+    'gstF5.invoiceNow.status.readyExcept.reversed.few':
+      '{count} dokumentów skorygowanych w całości',
+    'gstF5.invoiceNow.status.readyExcept.reversed.many':
+      '{count} dokumentów skorygowanych w całości',
+    'gstF5.invoiceNow.status.readyExcept.reversed.other':
+      '{count} dokumentu skorygowanego w całości',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.one':
+      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow jest skorygowana w całości, więc nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.few':
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow są skorygowane w całości, więc żadna nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.many':
+      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow jest skorygowanych w całości, więc żadna nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.other':
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow jest skorygowanych w całości, więc żadna nie dostaje pliku InvoiceNow.',
     'gstF5.invoiceNow.status.none':
       'Żadna zaksięgowana faktura sprzedaży ani zakupu z tego okresu nie wchodzi w zakres InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.one':
@@ -2362,6 +2414,43 @@ export default language({
       'Są już zaksięgowane, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
+    'gstF5.invoiceNowData.reversed.notYetCredited':
+      'Jeszcze nieskorygowane: {left} z {total} (dotąd {notes}).',
+    'gstF5.invoiceNowData.reversed.money': '{amount} {currency}',
+    'gstF5.invoiceNowData.reversed.count.one':
+      '{count} dokument skorygowany w całości nie dostaje pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.count.few':
+      '{count} dokumenty skorygowane w całości nie dostają pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.count.many':
+      '{count} dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.count.other':
+      '{count} dokumentu skorygowanego w całości nie dostaje pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.countUnlisted.one':
+      '{count} dokument skorygowany w całości nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.few':
+      '{count} dokumenty skorygowane w całości nie dostają pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.many':
+      '{count} dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.other':
+      '{count} dokumentu skorygowanego w całości nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.creditNotes.one':
+      'faktura korygująca sprzedaży',
+    'gstF5.invoiceNowData.reversed.creditNotes.few':
+      'faktury korygujące sprzedaży',
+    'gstF5.invoiceNowData.reversed.creditNotes.many':
+      'faktury korygujące sprzedaży',
+    'gstF5.invoiceNowData.reversed.creditNotes.other':
+      'faktury korygujące sprzedaży',
+    'gstF5.invoiceNowData.reversed.debitNotes.one': 'faktura korygująca zakupu',
+    'gstF5.invoiceNowData.reversed.debitNotes.few': 'faktury korygujące zakupu',
+    'gstF5.invoiceNowData.reversed.debitNotes.many':
+      'faktury korygujące zakupu',
+    'gstF5.invoiceNowData.reversed.debitNotes.other':
+      'faktury korygujące zakupu',
+    'gstF5.invoiceNowData.reversed.leavingCredit':
+      'Faktura korygująca sprzedaży {name} do tej faktury też nie dostaje pliku InvoiceNow: {lacks}',
+    'gstF5.invoiceNowData.reversed.leavingDebit':
+      'Faktura korygująca zakupu {name} do tej faktury też nie dostaje pliku InvoiceNow: {lacks}',
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
     'gstF5.invoiceNowData.customer.notes':
       'Zapytaj księgowego, jak skorygować te dokumenty korygujące.',
@@ -3822,6 +3911,17 @@ export default language({
     'vat.col.number': 'Seria / numer',
     'vat.col.taxId': 'NIP',
     'vat.return': 'faktura korygująca',
+    // Task vp1 (issue 154): a line with no VAT template; the count over the
+    // VAT invoice list and the GST register.
+    'vat.rate.none': 'Bez stawki VAT',
+    'invoiceList.count.invoices.one': '{count} faktura',
+    'invoiceList.count.invoices.few': '{count} faktury',
+    'invoiceList.count.invoices.many': '{count} faktur',
+    'invoiceList.count.invoices.other': '{count} faktury',
+    'invoiceList.count.lines.one': '{count} pozycja',
+    'invoiceList.count.lines.few': '{count} pozycje',
+    'invoiceList.count.lines.many': '{count} pozycji',
+    'invoiceList.count.lines.other': '{count} pozycji',
     'activity.title': 'Działania agenta',
     'activity.col.when': 'Kiedy',
     'activity.col.tool': 'Narzędzie',

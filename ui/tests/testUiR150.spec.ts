@@ -559,9 +559,10 @@ test('r150 i: the page reads the year only when shown, once per year', async (t)
     );
     t.equal(page.byTest('payroll-year-sheet').length, 0, 'no year sheet');
     t.equal(
-      page.one('payroll-taxes-part-quarter')?.props['aria-pressed'],
-      'true',
-      'Quarter pressed'
+      // Task ga4 (Product/UX ask 4 S3-1): Quarter / Year are Tabs.
+      page.one('payroll-taxes-part-quarter')?.props['aria-selected'],
+      true,
+      'Quarter chosen'
     );
     calls.length = 0;
     await page.click('payroll-taxes-part-year');

@@ -24,7 +24,16 @@
 # core r103 (brief 10, H1): `--shards N` (or PACIOLI_TEST_SHARDS) runs the
 # files in N tape processes in parallel (scripts/testShards.js). It is taken
 # out of the arguments here; the rest are the files or patterns, as before.
+#
+# Task ck1 (#152): `--ahead=<days>` (or `--ahead <days>`) runs the specs as
+# if it were that many days later: PACIOLI_TEST_NOW (tests/clock.cjs) is set
+# to the real now plus those days, and the first line says so. It finds a
+# spec that passes today and fails on a later day (a fixed "today" against a
+# real-clock write, a fixed year against this year's read). It can't be
+# combined with a PACIOLI_TEST_NOW of your own.
 asked="${PACIOLI_TEST_SHARDS:-}"
+ahead=
+ahead_given=
 n=$#
 while [ "$n" -gt 0 ]; do
   a=$1
@@ -36,6 +45,15 @@ while [ "$n" -gt 0 ]; do
       [ "$n" -gt 0 ] && { shift; n=$((n - 1)); }
       ;;
     --shards=*) asked=${a#--shards=} ;;
+    --ahead)
+      ahead_given=1
+      ahead=${1:-}
+      [ "$n" -gt 0 ] && { shift; n=$((n - 1)); }
+      ;;
+    --ahead=*)
+      ahead_given=1
+      ahead=${a#--ahead=}
+      ;;
     *) set -- "$@" "$a" ;;
   esac
 done
@@ -46,6 +64,23 @@ case "$asked" in
     exit 1
     ;;
 esac
+if [ -n "$ahead_given" ]; then
+  case "$ahead" in
+    '' | *[!0-9]*) ahead_ok=0 ;;
+    *) [ "$ahead" -ge 1 ] && ahead_ok=1 || ahead_ok=0 ;;
+  esac
+  if [ "$ahead_ok" -eq 0 ]; then
+    echo "scripts/test.sh: --ahead must be a whole number of days, 1 or more, not \"$ahead\"" >&2
+    exit 1
+  fi
+  if [ -n "${PACIOLI_TEST_NOW:-}" ]; then
+    echo "scripts/test.sh: --ahead and PACIOLI_TEST_NOW=$PACIOLI_TEST_NOW both set the clock: give one" >&2
+    exit 1
+  fi
+  PACIOLI_TEST_NOW=$(node -e 'process.stdout.write(new Date(Date.now() + Number(process.argv[1]) * 86400000).toISOString())' "$ahead") || exit 1
+  export PACIOLI_TEST_NOW
+  echo "scripts/test.sh: $ahead day(s) ahead: the clock starts at $PACIOLI_TEST_NOW (PACIOLI_TEST_NOW)"
+fi
 
 if [ $# -eq 0 ]; then
   set -- './**/tests/**/*.spec.ts'

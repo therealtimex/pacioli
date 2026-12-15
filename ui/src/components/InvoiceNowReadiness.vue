@@ -72,10 +72,26 @@
  *   row was posted without data or at another GST rate: a row that lacks
  *   nothing (a negative price or quantity on an invoice) gets the plain
  *   "Already posted" (the verifier's S4-E1).
+ * Issue 120, reversed invoices (Product/UX's sketch, the view's flag):
+ * - shown also when the period is ready but has reversed documents (the
+ *   sheet decides): then only the title, the lead, the read-from line and
+ *   the tail;
+ * - a reversed document is in no group (every group is something to do);
+ *   the tail's first item names them: the count line, which says once
+ *   that they get no InvoiceNow file, then one line per invoice, its notes
+ *   after it ("credit notes" or "debit notes"), every name a link for the
+ *   owner and a viewer alike, ten then Show all. A note that leaves with
+ *   its invoice gets one more muted line there, naming its own lack;
+ * - an invoice its notes credit in part gets one muted line after its
+ *   lacks: what isn't credited yet, of the total, and the notes so far.
+ *   Only where a credit note is the way out (Product/UX): on its own row
+ *   in "Need a correction", and under its customer's row in "Check the
+ *   customer", led there by its name; not in "Need details added" or
+ *   "Confirm older UENs".
  */
-import { computed, inject, reactive } from 'vue';
+import { computed, inject, reactive, ref } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
-import { day } from '../lib/format';
+import { amt, day } from '../lib/format';
 import { listNames } from '../lib/companies';
 import { pack } from '../locales';
 import {
@@ -85,6 +101,7 @@ import {
   invoiceNowGroups,
   invoiceNowLackKey,
   invoiceNowReasonKey,
+  invoiceNowReversed,
   nothingAgentAdds,
   notSigned,
   onlySupplierGst,
@@ -418,6 +435,142 @@ const debitNote = computed(() => {
 const noteMark = (d: GstF5InvoiceNowDocument) =>
   d.side === 'sales' ? creditNote.value : debitNote.value;
 
+/**
+ * A row still in a group whose notes credit it in part: what isn't
+ * credited yet leads, then the total, then the notes so far, each amount
+ * in the invoice's currency. Its notes' kind isn't named, so "credited"
+ * serves a purchase's debit notes too.
+ */
+const R = 'gstF5.invoiceNowData.reversed';
+const partly = (d: GstF5InvoiceNowDocument) =>
+  !!d.credits && !d.credits.full && d.credits.notes.length > 0;
+/**
+ * Issue 120 (Product/UX, the partial line by party, with its S4): the line
+ * shows where a credit note is the way out, "Need a correction" and "Check
+ * the customer" (on a customer's row, one per partly credited invoice, by
+ * date); not in "Need details added" (data outside the document clears
+ * it) nor "Confirm older UENs" (the owner's confirmation does).
+ */
+const creditedLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
+  partly(d) && (g === 'correction' || g === 'customer');
+/**
+ * The partial line in parts, so each amount stays whole with its currency
+ * (the locale's `money` order) and the line breaks only after a comma or a
+ * space, inside a note's name only when it is longer than the line. The
+ * words are split around marks put in their placeholders, as SignedPosting
+ * splits a sentence around its list. Chrome breaks before and after an
+ * inline-block whatever the punctuation (a word joiner doesn't stop it), so
+ * the punctuation a note touches with no space between, en "(" or vi ")."
+ * and the comma after it, is part of the note's own text: its box carries
+ * it, and an over-long name wraps inside the box with it.
+ */
+type CreditedPart =
+  | { kind: 'text'; words: string }
+  | { kind: 'money'; words: string }
+  | { kind: 'notes'; units: { name: string; words: string }[] };
+function creditedParts(d: GstF5InvoiceNowDocument): CreditedPart[] {
+  const c = d.credits!;
+  const money = (v: string): CreditedPart => ({
+    kind: 'money',
+    words: t(`${R}.money`, { currency: c.currency, amount: amt(v, c.currency) }),
+  });
+  const slots: Record<string, () => CreditedPart> = {
+    '\u0001': () => money(c.left),
+    '\u0002': () => money(c.total),
+    '\u0003': () => ({
+      kind: 'notes',
+      units: c.notes.map((n) => ({ name: n.name, words: n.name })),
+    }),
+  };
+  const words = t(`${R}.notYetCredited`, {
+    left: '\u0001',
+    total: '\u0002',
+    notes: '\u0003',
+  });
+  const parts: CreditedPart[] = [];
+  let text = '';
+  for (const ch of words) {
+    const slot = slots[ch];
+    if (!slot) {
+      text += ch;
+      continue;
+    }
+    if (text) parts.push({ kind: 'text', words: text });
+    text = '';
+    parts.push(slot());
+  }
+  if (text) parts.push({ kind: 'text', words: text });
+  // The words touching the notes, up to a space, move into the first
+  // note's text and the last's; each note but the last takes its comma.
+  parts.forEach((p, i) => {
+    if (p.kind !== 'notes') return;
+    const prev = parts[i - 1];
+    const next = parts[i + 1];
+    let before = '';
+    let after = '';
+    if (prev?.kind === 'text') {
+      before = /\S*$/.exec(prev.words)![0];
+      prev.words = prev.words.slice(0, prev.words.length - before.length);
+    }
+    if (next?.kind === 'text') {
+      after = /^\S*/.exec(next.words)![0];
+      next.words = next.words.slice(after.length);
+    }
+    const last = p.units.length - 1;
+    p.units = p.units.map((u, j) => ({
+      name: u.name,
+      words: `${j ? '' : before}${u.name}${j < last ? ',' : after}`,
+    }));
+  });
+  return parts.filter((p) => p.kind !== 'text' || p.words);
+}
+
+/**
+ * The tail's first item: the reversed documents, counted as the view
+ * counts them (the notes that leave with their invoices too), then one
+ * line per invoice, ten before Show all, as the groups do.
+ */
+const reversedRows = computed(() => invoiceNowReversed(props.data));
+const reversedCount = computed(() =>
+  Math.max(
+    props.data.counts.reversed ?? 0,
+    props.data.documents.filter((d) => d.reversed).length
+  )
+);
+const reversedOpen = ref(false);
+const reversedShown = computed(() =>
+  reversedOpen.value
+    ? reversedRows.value
+    : reversedRows.value.slice(0, INVOICENOW_ROWS_SHOWN)
+);
+const reversedShowLabel = computed(() =>
+  reversedOpen.value
+    ? t('gstF5.invoiceNowData.showFirst', { count: INVOICENOW_ROWS_SHOWN })
+    : t('gstF5.invoiceNowData.showAll', { count: reversedRows.value.length })
+);
+/**
+ * "credit note" or "credit notes" on a sale; "debit note(s)" on a purchase.
+ * It takes the row, so the template never names the schema in text.
+ */
+const notesKind = (r: ReturnType<typeof invoiceNowReversed>[number]) =>
+  tn(
+    `${R}.${r.schemaName === 'SalesInvoice' ? 'creditNotes' : 'debitNotes'}`,
+    r.notes.length
+  );
+/**
+ * A note that leaves with its invoice, still lacking data of its own: its
+ * lacks as the rows say them (a rate's fact only: the tail asks nothing).
+ */
+const leavingWords = (d: GstF5InvoiceNowDocument) =>
+  t(`${R}.${d.side === 'sales' ? 'leavingCredit' : 'leavingDebit'}`, {
+    name: d.name,
+    lacks: d.lacks.map((l) => lackWords(l, d.side, true)).join(' '),
+  });
+const docLink = (schemaName: string, name: string) => ({
+  name: 'document',
+  params: { schemaName, name },
+});
+
 /** More documents than the view listed (it lists at most 200). */
 const notListed = computed(() =>
   Math.max(0, props.data.documentsToList - props.data.documentsListed)
@@ -562,29 +715,68 @@ const notChecked = computed(() => {
                   ><span data-test="invoice-now-party">{{ r.party }}:</span
                   >{{ ' ' }}</template
                 >
-                <!-- Issue 120 sweep-3a2 (Product/UX S3-1): a document and its
-                     mark never break; the line breaks after a comma. -->
+                <!-- Issue 120 sweep-3a2 (Product/UX S3-1): the line breaks
+                     after a comma, never inside a document's name. Issue 120
+                     (Product/UX S3, pl at 320): a mark longer than the line
+                     may wrap among its own words; the name stays whole
+                     (nowrap) and a no-break space keeps "(" with it. The item
+                     is a plain inline span (not inline-block), so no break
+                     opens before the comma after it. -->
                 <template
                   v-for="(d, i) in r.docs"
                   :key="`${d.schemaName}/${d.name}`"
                   ><template v-if="i">, </template
-                  ><span class="whitespace-nowrap" data-test="invoice-now-item"
+                  ><span data-test="invoice-now-item"
                     ><router-link
                       :to="{
                         name: 'document',
                         params: { schemaName: d.schemaName, name: d.name },
                       }"
-                      class="link font-medium"
+                      class="link font-medium whitespace-nowrap"
                       data-test="invoice-now-document"
                       >{{ d.name }}</router-link
-                    ><span v-if="d.isReturn" data-test="invoice-now-type">
-                      ({{ noteMark(d) }})</span
+                    ><span v-if="d.isReturn" data-test="invoice-now-type"
+                      >&nbsp;({{ noteMark(d) }})</span
                     ></span
                   ></template
                 >
               </p>
               <p v-for="w in r.reasons" :key="w" data-test="invoice-now-lack">
                 {{ w }}
+              </p>
+              <!-- Issue 120: each partly credited invoice's line, right
+                   after the reasons: its name first, plain and whole with
+                   its "·", then the parts as a document row's (keep the
+                   two alike: the spec compares them). -->
+              <p
+                v-for="d in r.docs.filter((x) => creditedLine(g, x))"
+                :key="`${d.schemaName}/${d.name}`"
+                class="text-text-muted"
+                data-test="invoice-now-credited"
+              >
+                <span
+                  class="whitespace-nowrap"
+                  data-test="invoice-now-credited-of"
+                  >{{ d.name }} ·</span
+                >{{ ' '
+                }}<template v-for="(p, i) in creditedParts(d)" :key="i"
+                  ><span
+                    v-if="p.kind === 'money'"
+                    class="whitespace-nowrap"
+                    data-test="invoice-now-credited-amount"
+                    >{{ p.words }}</span
+                  ><template v-else-if="p.kind === 'notes'"
+                    ><template v-for="(u, j) in p.units" :key="u.name"
+                      ><template v-if="j">{{ ' ' }}</template
+                      ><span
+                        class="inline-block max-w-full wrap-anywhere"
+                        :data-note="u.name"
+                        data-test="invoice-now-credited-note"
+                        >{{ u.words }}</span
+                      ></template
+                    ></template
+                  ><template v-else>{{ p.words }}</template></template
+                >
               </p>
               <!-- L20: the owner's confirm page for the row's party, after
                    its reason ("Confirm older UENs": the group's line says
@@ -681,6 +873,30 @@ const notChecked = computed(() => {
               {{ lackWords(l, d.side, noteLine(g, d)) }}
             </p>
             <p
+              v-if="creditedLine(g, d)"
+              class="text-text-muted"
+              data-test="invoice-now-credited"
+            >
+              <template v-for="(p, i) in creditedParts(d)" :key="i"
+                ><span
+                  v-if="p.kind === 'money'"
+                  class="whitespace-nowrap"
+                  data-test="invoice-now-credited-amount"
+                  >{{ p.words }}</span
+                ><template v-else-if="p.kind === 'notes'"
+                  ><template v-for="(u, j) in p.units" :key="u.name"
+                    ><template v-if="j">{{ ' ' }}</template
+                    ><span
+                      class="inline-block max-w-full wrap-anywhere"
+                      :data-note="u.name"
+                      data-test="invoice-now-credited-note"
+                      >{{ u.words }}</span
+                    ></template
+                  ></template
+                ><template v-else>{{ p.words }}</template></template
+              >
+            </p>
+            <p
               v-if="notSignedLine(g, d)"
               class="text-text-muted"
               data-test="invoice-now-not-signed"
@@ -740,6 +956,95 @@ const notChecked = computed(() => {
       class="space-y-1 text-sm text-text-muted"
       data-test="invoice-now-closing"
     >
+      <!-- Reversed documents first, nearest the groups they left. Each
+           name never breaks inside unless it is longer than the line
+           (inline-block, wrap-anywhere); the line breaks after a comma. -->
+      <div v-if="reversedCount" data-test="invoice-now-reversed">
+        <!-- Ends in ":" over the list; in "." when the view's limit cut
+             every reversed document off it (the notListed line says so). -->
+        <p data-test="invoice-now-reversed-count">
+          {{
+            tn(
+              reversedRows.length ? `${R}.count` : `${R}.countUnlisted`,
+              reversedCount
+            )
+          }}
+        </p>
+        <ul
+          v-if="reversedRows.length"
+          id="gst-f5-invoice-now-reversed"
+          class="space-y-1"
+        >
+          <li
+            v-for="r in reversedShown"
+            :key="`${r.schemaName}/${r.name}`"
+            data-test="invoice-now-reversed-row"
+          >
+            <p>
+              <span class="inline-block max-w-full wrap-anywhere"
+                ><router-link
+                  :to="docLink(r.schemaName, r.name)"
+                  class="link"
+                  data-test="invoice-now-reversed-original"
+                  >{{ r.name }}</router-link
+                >
+                ·</span
+              ><template v-if="r.notes.length"
+                >{{ ' ' }}{{ notesKind(r) }}{{ ' '
+                }}<!-- Each note but the last takes its comma inside its own
+                     box, a static text right after the link (not underlined
+                     with it), so no line starts with ","; the space before
+                     the next note stays outside. The name alone is on
+                     data-note. --><template v-for="(n, i) in r.notes" :key="n"
+                  ><template v-if="i">{{ ' ' }}</template
+                  ><span
+                    v-if="i < r.notes.length - 1"
+                    class="inline-block max-w-full wrap-anywhere"
+                    :data-note="n"
+                    data-test="invoice-now-reversed-note-unit"
+                    ><router-link
+                      :to="docLink(r.schemaName, n)"
+                      class="link"
+                      data-test="invoice-now-reversed-note"
+                      >{{ n }}</router-link
+                    >,</span
+                  ><span
+                    v-else
+                    class="inline-block max-w-full wrap-anywhere"
+                    :data-note="n"
+                    data-test="invoice-now-reversed-note-unit"
+                    ><router-link
+                      :to="docLink(r.schemaName, n)"
+                      class="link"
+                      data-test="invoice-now-reversed-note"
+                      >{{ n }}</router-link
+                    ></span
+                  ></template
+                ></template
+              >
+            </p>
+            <p
+              v-for="d in r.leaving"
+              :key="d.name"
+              class="wrap-anywhere"
+              data-test="invoice-now-reversed-leaving"
+            >
+              {{ leavingWords(d) }}
+            </p>
+          </li>
+        </ul>
+        <button
+          v-if="reversedRows.length > INVOICENOW_ROWS_SHOWN"
+          type="button"
+          class="link"
+          aria-controls="gst-f5-invoice-now-reversed"
+          :aria-expanded="reversedOpen"
+          data-test="invoice-now-reversed-show-all"
+          @click="reversedOpen = !reversedOpen"
+        >
+          {{ reversedShowLabel }}
+        </button>
+      </div>
       <p v-if="data.counts.uncoded" data-test="invoice-now-uncoded">
         {{ tn('gstF5.invoiceNow.status.uncoded', data.counts.uncoded)
         }}<template v-if="uncodedListed"

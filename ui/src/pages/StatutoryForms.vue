@@ -15,6 +15,12 @@
  * period, or As at (on change, as the balance sheet's: lead's OK, Q5). The
  * list and the form each in StateBlock; the form's preview an attention
  * said first above it; what explains it notes; its warnings attentions.
+ *
+ * Task gp2 (issue 155): no CSV or Save as PDF while the list is in error,
+ * as with no form chosen: there's no form on screen then (Product/UX vp1
+ * S4-2). A form with four figure columns (V05, V10, V11, V13) is cards up
+ * to 767 px (`tbl-cards-md`), so it doesn't scroll inside its box at
+ * 640 px in Vietnamese (Product/UX vp1 S4-3); its box hugs from 768.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -65,6 +71,7 @@ import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
+import { focusAfterIfStill } from '../lib/focusHeading';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -660,10 +667,35 @@ onMounted(() => {
 // (Product/UX ask 2 S2-1): kept while it reads again, so the form choice
 // and the bar, inside the list's block, stay mounted and the date typed
 // keeps its focus.
+//
+// Task vp1 (issue 154, Product/UX ga4 ask 3 S3-1): a failed re-read
+// replaces the choice and the bar with the error, taking the date field and
+// its focus with them: focus goes to the error's Try again. A Try again that
+// reads the list puts focus back in the date field that had it.
+const rereadFrom = ref<string | null>(null);
 watch(
   () => period.value.to,
-  () => void list.load({ keep: true })
+  async () => {
+    const at =
+      typeof document === 'undefined' ? null : document.activeElement?.id;
+    rereadFrom.value = null;
+    await list.load({ keep: true });
+    if (!list.error.value) return;
+    rereadFrom.value = at && /^form-(date|period-)/.test(at) ? at : null;
+    void focusAfterIfStill(
+      '[data-test="forms-list-state"] [data-test="state-retry"]',
+      '[data-test="forms-list-state"]'
+    );
+  }
 );
+/** Try again on the list: back to the date field, once the list is read. */
+async function retryList() {
+  await list.load();
+  const id = rereadFrom.value;
+  if (!id || list.error.value) return;
+  await focusAfterIfStill(`#${id}`, '[data-test="forms-list-state"]');
+  rereadFrom.value = null;
+}
 watch(
   () => `${hidden.value ?? ''} ${period.value.to}`,
   () => {
@@ -682,7 +714,9 @@ watch(
     if (!interimFocus || key !== interimFocus || listLoading || formLoading)
       return;
     void nextTick(() => {
-      const button = document.getElementById(`form-interim-${interimFocus}`);
+      const button = document.getElementById(
+        `form-interim-${interimFocus ?? ''}`
+      );
       if (!interimFocus || !button) return;
       interimFocus = null;
       button.focus();
@@ -715,7 +749,14 @@ watch(
         >
       </template>
       <template
-        v-if="chosen && !isGstr1 && !tt132Form && !printWaits && !interimOff"
+        v-if="
+          chosen &&
+          !isGstr1 &&
+          !tt132Form &&
+          !printWaits &&
+          !interimOff &&
+          listBlock !== 'error'
+        "
         #actions
       >
         <CsvButton
@@ -799,10 +840,12 @@ watch(
     </Notice>
 
     <StateBlock
+      data-test="forms-list-state"
       :state="listBlock"
       :rows="2"
       :error="errorWords(list.error.value)"
-      @retry="list.load"
+      :retry-focus="rereadFrom ? 'none' : 'title'"
+      @retry="retryList"
     >
       <!-- Task u126 (issue 126): nothing for this company: said plainly. -->
       <template #empty
@@ -1094,11 +1137,14 @@ watch(
             <Card
               tabindex="0"
               as="div"
-              class="overflow-x-auto"
+              class="overflow-x-auto box-hug"
               data-test="form-panel"
             >
               <table
-                class="tbl tbl-cards tbl-cards-wide"
+                class="tbl tbl-cards tbl-cards-wide form-lines"
+                :class="{
+                  'tbl-cards-md': form.data.value.columns.length === 4,
+                }"
                 role="table"
                 data-test="form-lines"
               >
@@ -1392,3 +1438,17 @@ watch(
     </StateBlock>
   </main>
 </template>
+
+<style>
+/* Task vp1 (issue 154, Product/UX ga4 ask 1 S4-1): the statements' width
+   rule (styles.css, .tbl-statement) for a form: with up to four figure
+   columns (line, code and note, then the figures: 7 cells), the table
+   stays within 48 rem, so on a very wide window (1920 px) a two-column
+   form's figures (B01a, B02) sit near their lines. Its box hugs it from
+   640 px (box-hug). A wider form keeps its width. Without :has() support
+   the rule doesn't apply and the form keeps today's width: nothing
+   breaks. */
+.form-lines:not(:has(tr > :nth-child(8))) {
+  max-width: 48rem;
+}
+</style>

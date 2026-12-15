@@ -1,0 +1,3 @@
+### Fixed
+
+- **A filter value a page can't use is explained in your language** (Refs #153). On Stock ledger, Stock balance, Stock trace, Stock tie, General ledger, Party statement, Received not billed, Delinquent units and Donors, a refused date, number, year or name now says what the field needs (such as "Enter a whole number from 1 to 5,000", or an end date on or after the start date) in English, Vietnamese or Polish, not the system's English. After Apply, the cursor goes to the field. On a phone, the folded filters open to show it. General ledger now also shows a refused period on wide screens. Agents get the same answers as before, plus the rule each value broke.

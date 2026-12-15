@@ -485,7 +485,32 @@ export default language({
     'overdue.side.payable': 'Suppliers',
     'overdue.minDays': 'At least this many days overdue',
     'overdue.minDaysRefused': 'Enter a whole number of days from 1 to {max}.',
-    'overdue.asOfRefused': 'Enter a date.',
+    // Task vf1 (issue 153): a view's refusal of a field, by its rule.
+    'fieldRefused.required': 'Fill this in.',
+    'fieldRefused.minLength': 'Enter at least {min} characters.',
+    'fieldRefused.maxLength': 'Enter at most {max} characters.',
+    'fieldRefused.year': 'Enter a year, such as {year}.',
+    'fieldRefused.pattern': 'Enter it in the form the field shows.',
+    'fieldRefused.date': 'Enter a date.',
+    'fieldRefused.calendarDate': 'Enter a date that exists on the calendar.',
+    'fieldRefused.wholeRange': 'Enter a whole number from {min} to {max}.',
+    'fieldRefused.wholeAtLeast': 'Enter a whole number of at least {min}.',
+    'fieldRefused.wholeAtMost': 'Enter a whole number of at most {max}.',
+    'fieldRefused.whole': 'Enter a whole number.',
+    'fieldRefused.number': 'Enter a number above zero, such as 2 or 1.5.',
+    'fieldRefused.positive': 'Enter an amount above zero.',
+    'fieldRefused.decimals': 'Use at most {max} decimal places.',
+    'fieldRefused.money': 'Enter an amount, such as {example}.',
+    'fieldRefused.boolean': 'Choose yes or no.',
+    'fieldRefused.enum': 'Choose one of the options.',
+    'fieldRefused.minItems': 'Choose at least {min}.',
+    'fieldRefused.maxItems': 'Choose at most {max}.',
+    'fieldRefused.onOrAfter':
+      'Pick an end date on or after the start date, {date}.',
+    'fieldRefused.unknown':
+      'Nothing in your books is called “{value}”. Pick one from the list.',
+    'fieldRefused.fallback':
+      'This value can’t be used here. Change it and try again.',
     'overdue.dueHelp':
       'Days overdue count from each invoice’s due date (its payment terms, or set on the draft); an invoice with no due date counts from its date.',
     'overdue.none.receivable.one':
@@ -1012,6 +1037,7 @@ export default language({
     'pager.range': '{first}–{last} of {total}',
     'pager.shown': 'Showing {first}–{last}',
     'state.loaded': 'Loaded',
+    'state.notLoaded': 'Didn’t load',
     'state.failed': 'This didn’t load. Nothing was changed.',
     'report.emptyPeriod': 'Nothing posted from {from} to {to}',
     'report.emptyPeriodHelp': 'Pick another period.',
@@ -2636,6 +2662,18 @@ export default language({
       'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
     'gstF5.invoiceNow.status.ready.other':
       'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
+    // Issue 120, reversed invoices: ready, naming the reversed ones.
+    'gstF5.invoiceNow.status.readyExcept.one':
+      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks, except {reversed}. Pacioli sends no files.',
+    'gstF5.invoiceNow.status.readyExcept.other':
+      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except {reversed}. Pacioli sends no files.',
+    'gstF5.invoiceNow.status.readyExcept.reversed.one': '{count} reversed one',
+    'gstF5.invoiceNow.status.readyExcept.reversed.other':
+      '{count} reversed ones',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.one':
+      'The {count} invoice or purchase in InvoiceNow’s scope is reversed, so it gets no InvoiceNow file.',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.other':
+      'The {count} invoices and purchases in InvoiceNow’s scope are reversed, so none gets an InvoiceNow file.',
     'gstF5.invoiceNow.status.none':
       'No posted invoices or purchases in this period are in InvoiceNow’s scope.',
     'gstF5.invoiceNow.status.alsoUncoded.one':
@@ -2689,6 +2727,26 @@ export default language({
       'Already posted, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
     'gstF5.invoiceNowData.correction.note':
       'Ask your accountant how to correct this note.',
+    // Issue 120, reversed invoices: the partial line and the tail.
+    'gstF5.invoiceNowData.reversed.notYetCredited':
+      'Not yet credited: {left} of {total} ({notes} so far).',
+    'gstF5.invoiceNowData.reversed.money': '{currency} {amount}',
+    'gstF5.invoiceNowData.reversed.count.one':
+      '{count} reversed document gets no InvoiceNow file:',
+    'gstF5.invoiceNowData.reversed.count.other':
+      '{count} reversed documents get no InvoiceNow file:',
+    'gstF5.invoiceNowData.reversed.countUnlisted.one':
+      '{count} reversed document gets no InvoiceNow file.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.other':
+      '{count} reversed documents get no InvoiceNow file.',
+    'gstF5.invoiceNowData.reversed.creditNotes.one': 'credit note',
+    'gstF5.invoiceNowData.reversed.creditNotes.other': 'credit notes',
+    'gstF5.invoiceNowData.reversed.debitNotes.one': 'debit note',
+    'gstF5.invoiceNowData.reversed.debitNotes.other': 'debit notes',
+    'gstF5.invoiceNowData.reversed.leavingCredit':
+      'Its credit note {name} also gets no InvoiceNow file: {lacks}',
+    'gstF5.invoiceNowData.reversed.leavingDebit':
+      'Its debit note {name} also gets no InvoiceNow file: {lacks}',
     'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
     'gstF5.invoiceNowData.customer.notes':
       'Ask your accountant how to correct these notes.',
@@ -3617,6 +3675,13 @@ export default language({
     'vat.col.number': 'Series / number',
     'vat.col.taxId': 'Tax code',
     'vat.return': 'credit note',
+    // Task vp1 (issue 154): a line with no VAT template; the count over the
+    // VAT invoice list and the GST register.
+    'vat.rate.none': 'No VAT rate',
+    'invoiceList.count.invoices.one': '{count} invoice',
+    'invoiceList.count.invoices.other': '{count} invoices',
+    'invoiceList.count.lines.one': '{count} line',
+    'invoiceList.count.lines.other': '{count} lines',
     'activity.title': 'Agent activity',
     'activity.col.when': 'When',
     'activity.col.tool': 'Tool',

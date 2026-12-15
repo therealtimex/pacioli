@@ -13,6 +13,14 @@ import type { CompanyView } from './views';
 
 /** The first tax year Pacioli has Form 1120 for (its dated table). */
 export const FORM_1120_FIRST_YEAR = 2025;
+/**
+ * Task vp1 (issue 154, Product/UX ga4 ask 4 S4-2): the last tax year
+ * Pacioli has the IRS form for, for Forms 1120, 1120-S and 1065 alike (the
+ * server's FORM_1120_YEARS, FORM_1120S_YEARS and FORM_1065_YEARS; a spec
+ * pins it to them). A page opens on it rather than on a year the IRS hasn't
+ * published.
+ */
+export const FORM_1120_LAST_YEAR = 2025;
 export const C_CORPORATION = 'c-corp';
 
 export type PlacedBy = 'company' | 'type' | 'standard' | 'name';
@@ -246,11 +254,16 @@ export const isCCorporation = (
 
 /**
  * The year to show: the address's, else the latest year that has ended
- * (the one a return is filed for), never before the table's first.
+ * (the one a return is filed for), kept within the table: never before its
+ * first year, nor after its last (task vp1: in January 2027 that's still
+ * 2025, not 2026, which has no form yet).
  */
 export function form1120YearOf(q: unknown, today: string): string {
   if (typeof q === 'string' && /^\d{4}$/.test(q)) return q;
-  return String(Math.max(FORM_1120_FIRST_YEAR, Number(today.slice(0, 4)) - 1));
+  const ended = Number(today.slice(0, 4)) - 1;
+  return String(
+    Math.min(FORM_1120_LAST_YEAR, Math.max(FORM_1120_FIRST_YEAR, ended))
+  );
 }
 
 /** The years to choose from: this year back to the table's first. */

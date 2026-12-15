@@ -52,7 +52,7 @@ import { errorWords, isUnknownParty } from '../lib/pageState';
 import { focusAfter } from '../lib/focusHeading';
 import type { ContactsView } from '../lib/reports';
 import { csvFileName } from '../lib/statements';
-import { viewFieldIssues } from '../lib/stock';
+import { viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t, tn } from '../lib/session';
 import { amt, day, today } from '../lib/format';
@@ -395,11 +395,12 @@ const csv = async () =>
     </form>
     <template v-if="party">
       <!-- Task gp1 (Product/UX ga2 S4-4): an empty period opens the bar,
-           narrow, since another period is the way out. -->
+           narrow, since another period is the way out; task vf1 (sw1
+           S4-1): so does a refused period. -->
       <FilterBar
         :active="periodActive"
         id-base="statement-filters"
-        :expanded="block === 'empty'"
+        :expanded="block === 'empty' || refused"
         @clear="clearPeriod"
       >
         <PeriodPicker :from="period.from" :to="period.to" />

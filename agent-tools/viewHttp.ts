@@ -627,7 +627,13 @@ function parse<T>(
 function period(from: string, to: string) {
   if (to < from) {
     throw validationError([
-      { field: 'to', message: `must be on or after from (${from})` },
+      {
+        field: 'to',
+        message: `must be on or after from (${from})`,
+        // Task vf1 (issue 153): the rule, for a page's own words.
+        rule: 'onOrAfter',
+        params: { after: 'from', date: from },
+      },
     ]);
   }
 }
@@ -1414,6 +1420,7 @@ async function gstF5InvoiceNow(
         inScope: countOf(c.inScope),
         ready: countOf(c.ready),
         withLacks: countOf(c.withLacks),
+        reversed: countOf(c.reversed),
         waitingOnCompany: countOf(c.waitingOnCompany),
         uncoded: countOf(c.uncoded),
         outOfScope: countOf(c.outOfScope),
@@ -1447,6 +1454,24 @@ async function gstF5InvoiceNow(
           lines: Array.isArray(l.lines) ? l.lines.map(Number) : [],
           fixed: l.fixed === true,
         })),
+        ...(typeof d.credits === 'object' && d.credits !== null
+          ? {
+              credits: ((x: Payload) => ({
+                notes: rowsOf(x.notes).map((m) => ({
+                  name: String(m.name),
+                  date: String(m.date),
+                  grandTotal: String(m.grandTotal),
+                })),
+                currency: String(x.currency),
+                total: String(x.total),
+                credited: String(x.credited),
+                left: String(x.left),
+                full: x.full === true,
+              }))(d.credits as Payload),
+            }
+          : {}),
+        ...(typeof d.reverses === 'string' ? { reverses: d.reverses } : {}),
+        ...(d.reversed === true ? { reversed: true } : {}),
       })),
       documentsListed: countOf(r.documentsListed),
       documentsToList: countOf(r.documentsToList),
@@ -1653,6 +1678,7 @@ const yearQuery = {
   year: s.string({
     pattern: /^\d{4}$/,
     patternHint: 'a calendar year, e.g. 2026',
+    format: 'year',
   }),
 };
 const donorsQuery = s.object({

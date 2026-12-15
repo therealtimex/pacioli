@@ -480,7 +480,32 @@ export default language({
     'overdue.side.payable': 'Nhà cung cấp',
     'overdue.minDays': 'Quá hạn ít nhất (ngày)',
     'overdue.minDaysRefused': 'Nhập số ngày là số nguyên từ 1 đến {max}.',
-    'overdue.asOfRefused': 'Nhập một ngày.',
+    // Task vf1 (issue 153): a view's refusal of a field, by its rule.
+    'fieldRefused.required': 'Hãy điền mục này.',
+    'fieldRefused.minLength': 'Nhập ít nhất {min} ký tự.',
+    'fieldRefused.maxLength': 'Nhập tối đa {max} ký tự.',
+    'fieldRefused.year': 'Nhập một năm, ví dụ {year}.',
+    'fieldRefused.pattern': 'Nhập đúng dạng mà ô này yêu cầu.',
+    'fieldRefused.date': 'Nhập một ngày.',
+    'fieldRefused.calendarDate': 'Nhập một ngày có thật trên lịch.',
+    'fieldRefused.wholeRange': 'Nhập số nguyên từ {min} đến {max}.',
+    'fieldRefused.wholeAtLeast': 'Nhập số nguyên từ {min} trở lên.',
+    'fieldRefused.wholeAtMost': 'Nhập số nguyên không quá {max}.',
+    'fieldRefused.whole': 'Nhập một số nguyên.',
+    'fieldRefused.number': 'Nhập một số lớn hơn 0, ví dụ 2 hoặc 1,5.',
+    'fieldRefused.positive': 'Nhập số tiền lớn hơn 0.',
+    'fieldRefused.decimals': 'Dùng tối đa {max} chữ số thập phân.',
+    'fieldRefused.money': 'Nhập một số tiền, ví dụ {example}.',
+    'fieldRefused.boolean': 'Chọn có hoặc không.',
+    'fieldRefused.enum': 'Chọn một trong các lựa chọn.',
+    'fieldRefused.minItems': 'Chọn ít nhất {min}.',
+    'fieldRefused.maxItems': 'Chọn tối đa {max}.',
+    'fieldRefused.onOrAfter':
+      'Chọn ngày kết thúc từ ngày bắt đầu {date} trở đi.',
+    'fieldRefused.unknown':
+      'Sổ sách không có mục nào tên “{value}”. Hãy chọn trong danh sách.',
+    'fieldRefused.fallback':
+      'Không dùng được giá trị này ở đây. Hãy sửa rồi thử lại.',
     'overdue.dueHelp':
       'Số ngày quá hạn tính từ hạn thanh toán của từng hóa đơn (theo điều khoản thanh toán, hoặc đặt trên chứng từ nháp); hóa đơn không có hạn thì tính từ ngày hóa đơn.',
     'overdue.none.receivable.other':
@@ -991,6 +1016,7 @@ export default language({
     'pager.range': '{first}–{last} trên {total}',
     'pager.shown': 'Hiển thị {first}–{last}',
     'state.loaded': 'Đã tải xong',
+    'state.notLoaded': 'Không tải được',
     'state.failed': 'Không tải được. Không có gì bị thay đổi.',
     'report.emptyPeriod': 'Không có gì được ghi sổ từ {from} đến {to}',
     'report.emptyPeriodHelp': 'Hãy chọn kỳ khác.',
@@ -2108,6 +2134,12 @@ export default language({
       '{count} hóa đơn bán hoặc mua có dòng chưa có mã GST, nên chưa biết có thuộc phạm vi InvoiceNow hay không.',
     'gstF5.invoiceNow.status.ready.other':
       '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra. Agent tạo được tệp bán hàng; Pacioli không gửi.',
+    'gstF5.invoiceNow.status.readyExcept.other':
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra, trừ {reversed}. Pacioli không gửi tệp nào.',
+    'gstF5.invoiceNow.status.readyExcept.reversed.other':
+      '{count} chứng từ đã bị điều chỉnh giảm toàn bộ',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.other':
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow đều đã bị điều chỉnh giảm toàn bộ, nên không có tệp InvoiceNow nào.',
     'gstF5.invoiceNow.status.none':
       'Không có hóa đơn bán hay mua đã ghi sổ nào trong kỳ này thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.other':
@@ -2156,6 +2188,21 @@ export default language({
       'Đã ghi sổ, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    'gstF5.invoiceNowData.reversed.notYetCredited':
+      'Chưa điều chỉnh giảm: {left} trên {total} (đến nay: {notes}).',
+    'gstF5.invoiceNowData.reversed.money': '{amount} {currency}',
+    'gstF5.invoiceNowData.reversed.count.other':
+      '{count} chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.countUnlisted.other':
+      '{count} chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.creditNotes.other':
+      'chứng từ hàng bán trả lại',
+    'gstF5.invoiceNowData.reversed.debitNotes.other':
+      'chứng từ trả lại hàng mua',
+    'gstF5.invoiceNowData.reversed.leavingCredit':
+      'Chứng từ hàng bán trả lại {name} của hóa đơn này cũng không có tệp InvoiceNow: {lacks}',
+    'gstF5.invoiceNowData.reversed.leavingDebit':
+      'Chứng từ trả lại hàng mua {name} của hóa đơn này cũng không có tệp InvoiceNow: {lacks}',
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
     'gstF5.invoiceNowData.customer.notes':
       'Hãy hỏi kế toán cách điều chỉnh các chứng từ này.',
@@ -3538,6 +3585,11 @@ export default language({
     'vat.col.number': 'Ký hiệu / số',
     'vat.col.taxId': 'MST',
     'vat.return': 'hóa đơn điều chỉnh giảm',
+    // Task vp1 (issue 154): a line with no VAT template; the count over the
+    // VAT invoice list and the GST register.
+    'vat.rate.none': 'Không có thuế suất',
+    'invoiceList.count.invoices.other': '{count} hóa đơn',
+    'invoiceList.count.lines.other': '{count} dòng',
     'activity.title': 'Hoạt động của agent',
     'activity.col.when': 'Thời điểm',
     'activity.col.tool': 'Công cụ',

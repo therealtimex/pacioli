@@ -296,8 +296,13 @@ test('tools r193: test.sh --shards 2 gives each shard process its heap ceiling, 
   const own = testSh(['--shards', '2', a, b], undefined, { NODE_OPTIONS: '' });
   const c = spec('heap3.spec.cjs', body('/^--max-old-space-size=1234$/'));
   const d = spec('heap4.spec.cjs', body('/^--max-old-space-size=1234$/'));
+  // Task ck1 (Refs #152): unpinned. With PACIOLI_TEST_NOW set (a clock
+  // run), tests/clock.cjs adds its --require to the children's
+  // NODE_OPTIONS, and the exact match below would see it. An empty pin is
+  // no pin (scripts/runner.sh, tests/clock.cjs).
   const given = testSh(['--shards', '2', c, d], undefined, {
     NODE_OPTIONS: '--max-old-space-size=1234',
+    PACIOLI_TEST_NOW: '',
   });
   t.deepEqual(
     [

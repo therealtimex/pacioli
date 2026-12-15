@@ -734,7 +734,13 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       route: '/restrictions',
       mocks: mocks(lang),
     });
-    t.equal(page.text('restrictions-title'), m['restrictions.title']);
+    // Task ga4: the title is PageHeader's one h1.
+    t.equal(
+      textOf(allNodes(page.root).find((n) => n.tag === 'h1')!)
+        .replace(/\s+/g, ' ')
+        .trim(),
+      m['restrictions.title']
+    );
     t.deepEqual(
       calls.find((c) => c.what === 'view:donor-restrictions')?.args.status,
       'open',
@@ -1513,9 +1519,8 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     t.deepEqual(
       released,
       {
-        none: [
-          `${m['restrictions.noneAllReleased']}${m['restrictions.showAll']}`,
-        ],
+        // Task ga4: Show all is StateBlock's empty action, beside the words.
+        none: [m['restrictions.noneAllReleased']],
         button: 1,
         reads: ['open', 'all'],
       },

@@ -72,11 +72,15 @@ export function useListPage<T>(
   const page = computed(() => pageOf(route.query.page, total.value, size));
   const shown = computed(() => pageRows(rows(), page.value, size));
   watch(
-    () => [route.query.page, String(route.query.search ?? '')] as const,
-    ([now, search], [before, searched]) => {
-      // Task ls1 (Product/UX ls1 S2-2, S3-3): a new search drops `page`
-      // but never moves focus: it stays in the search box.
-      if (search !== searched) return;
+    () => [route.query.page, otherKeys(route.query)] as const,
+    ([now, rest], [before, restBefore]) => {
+      // Only a new page moves focus (the Pager's Next or Prev). A new
+      // search, tab, filter or period drops `page` in the same navigation
+      // and leaves focus where it is: in the search box (task ls1,
+      // Product/UX ls1 S2-2, S3-3), on the tab, in the date typed (task
+      // gp2: PeriodPicker drops `page` itself, while the old rows are
+      // still shown). Back to another period is not a new page either.
+      if (rest !== restBefore) return;
       // A turn later, so the new page's rows are rendered.
       if (now !== before && total.value)
         setTimeout(() => toPageTop(focus, top), 0);
@@ -100,6 +104,13 @@ export function focusFirstFilter(id: string): void {
         .querySelector?.<HTMLElement>('[data-test="filters-toggle"]')
         ?.focus();
   }, 0);
+}
+
+/** Everything in the address but `page`, as one string to compare. */
+function otherKeys(query: LocationQuery): string {
+  return JSON.stringify(
+    Object.entries(withoutPage(query)).sort(([a], [b]) => (a < b ? -1 : 1))
+  );
 }
 
 /** The address's query with `page` dropped: a new tab or filter's page 1. */
