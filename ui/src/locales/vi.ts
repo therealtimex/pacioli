@@ -3889,10 +3889,7 @@ export default language({
     'credentials.owner.is': 'Khóa người duyệt duyệt dưới tên {name}.',
     'credentials.owner.unset':
       'Chưa đặt: khóa người duyệt duyệt dưới tên nhập khi đăng nhập.',
-    'credentials.owner.change': 'Đổi tên',
-    'credentials.owner.set': 'Đặt tên',
     'credentials.owner.name': 'Họ và tên',
-    'credentials.owner.save': 'Lưu tên',
     'credentials.owner.saved': 'Từ nay khóa người duyệt duyệt dưới tên {name}.',
     'credentials.make.title': 'Tạo mã đăng nhập',
     'credentials.make.kind': 'Người này làm gì',

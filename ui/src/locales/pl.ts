@@ -4239,10 +4239,7 @@ export default language({
     'credentials.owner.is': 'Klucz zatwierdzającego zatwierdza jako {name}.',
     'credentials.owner.unset':
       'Nie ustawiono: klucz zatwierdzającego zatwierdza pod nazwiskiem wpisanym przy logowaniu.',
-    'credentials.owner.change': 'Zmień nazwisko',
-    'credentials.owner.set': 'Ustaw nazwisko',
     'credentials.owner.name': 'Imię i nazwisko',
-    'credentials.owner.save': 'Zapisz nazwisko',
     'credentials.owner.saved':
       'Klucz zatwierdzającego zatwierdza teraz jako {name}.',
     'credentials.make.title': 'Utwórz login',

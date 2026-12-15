@@ -3984,10 +3984,7 @@ export default language({
     'credentials.owner.is': 'The approver key decides as {name}.',
     'credentials.owner.unset':
       'Not set: the approver key decides under the name typed at sign-in.',
-    'credentials.owner.change': 'Change the name',
-    'credentials.owner.set': 'Set the name',
     'credentials.owner.name': 'Full name',
-    'credentials.owner.save': 'Save the name',
     'credentials.owner.saved': 'The approver key now decides as {name}.',
     'credentials.make.title': 'Make a sign-in',
     'credentials.make.kind': 'What the person does',

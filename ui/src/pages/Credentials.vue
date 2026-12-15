@@ -113,15 +113,21 @@ function editName() {
   nameError.value = '';
   nameSaved.value = '';
 }
-async function saveName(reason: string) {
+/**
+ * Task w1215b (a5l S4-1): the name is checked before the row's reason, as
+ * it comes first: a name it can't take is said at its field, which takes
+ * focus; the row stays open and nothing is sent.
+ */
+function checkName(): boolean {
   nameTried.value = true;
   nameError.value = '';
   nameSaved.value = '';
-  if (nameIssues.value.name) {
-    // Said at the field, which takes focus; the row stays open.
-    void focusAfter('#credentials-owner-name');
-    return;
-  }
+  if (!nameIssues.value.name) return true;
+  void focusAfter('#credentials-owner-name');
+  return false;
+}
+async function saveName(reason: string) {
+  if (!checkName()) return;
   nameSending.value = true;
   try {
     const name = nameDraft.value.normalize('NFC').trim();
@@ -505,7 +511,6 @@ const queryText = (q: Record<string, unknown> | null) =>
       :title="t('credentials.group.you')"
     >
       <SettingsRow
-        ref="ownerRow"
         kind="change"
         id-base="credentials-owner"
         :label="t('credentials.owner.title')"
@@ -515,6 +520,7 @@ const queryText = (q: Record<string, unknown> | null) =>
         :error="nameError"
         :field-error="!!nameIssues.name"
         :saved="nameSaved"
+        :check="checkName"
         data-row="owner-name"
         @open="editName"
         @save="saveName"
