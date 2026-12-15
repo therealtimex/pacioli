@@ -5,13 +5,15 @@
  * nothing; its decision and signature stay as they were. Said on the
  * approval and batch pages, with the refused submits it followed. A batch
  * lapses whole.
+ *
+ * Task os1: no box of its own; it is one reason in the page's stop
+ * (ApprovalStop), which gives the tone.
  */
 import type { Lapse, SubmitRefusal } from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
 import { refusalKey } from '../lib/refusals';
-import Alert from './ui/Alert.vue';
 
 defineProps<{
   lapsed: Lapse | null | undefined;
@@ -24,98 +26,94 @@ const doc = (d: { schemaName: string; name: string }) =>
 </script>
 
 <template>
-  <Alert v-if="lapsed" tone="error" data-test="lapsed">
-    <div class="space-y-1">
-      <p class="font-semibold" data-test="lapsed-title">
+  <div v-if="lapsed" class="space-y-1" data-test="lapsed">
+    <p class="font-semibold" data-test="lapsed-title">
+      {{
+        t(
+          lapsed.code === 'APPROVER_REVOKED'
+            ? batch
+              ? 'lapsed.revokedBatchTitle'
+              : 'lapsed.revokedTitle'
+            : batch
+            ? 'lapsed.batchTitle'
+            : 'lapsed.title'
+        )
+      }}
+    </p>
+    <!-- #95: a named approver's sign-in revoked before it posted: who,
+           by whom and why, in the server's words (APPROVER_REVOKED). -->
+    <template v-if="lapsed.code === 'APPROVER_REVOKED'">
+      <p data-test="lapsed-revoked">
         {{
-          t(
-            lapsed.code === 'APPROVER_REVOKED'
-              ? batch
-                ? 'lapsed.revokedBatchTitle'
-                : 'lapsed.revokedTitle'
-              : batch
-              ? 'lapsed.batchTitle'
-              : 'lapsed.title'
-          )
+          t('lapsed.revoked', {
+            document: doc(lapsed.discarded),
+            at: when(lapsed.at),
+          })
         }}
       </p>
-      <!-- #95: a named approver's sign-in revoked before it posted: who,
-           by whom and why, in the server's words (APPROVER_REVOKED). -->
-      <template v-if="lapsed.code === 'APPROVER_REVOKED'">
-        <p data-test="lapsed-revoked">
-          {{
-            t('lapsed.revoked', {
+      <!-- The server's record of it (whose sign-in, by whom, why), on
+             its own line, in its words. -->
+      <p v-if="lapsed.message" class="break-words">
+        {{ t('lapsed.revokedRecord') }}
+        <span lang="en" data-test="lapsed-message">{{ lapsed.message }}</span>
+      </p>
+    </template>
+    <p v-else data-test="lapsed-what">
+      {{
+        lapsed.by
+          ? t('lapsed.what', {
+              document: doc(lapsed.discarded),
+              at: when(lapsed.at),
+              by: lapsed.by,
+            })
+          : t('lapsed.whatAt', {
               document: doc(lapsed.discarded),
               at: when(lapsed.at),
             })
-          }}
-        </p>
-        <!-- The server's record of it (whose sign-in, by whom, why), on
-             its own line, in its words. -->
-        <p v-if="lapsed.message" class="break-words">
-          {{ t('lapsed.revokedRecord') }}
-          <span lang="en" data-test="lapsed-message">{{ lapsed.message }}</span>
-        </p>
-      </template>
-      <p v-else data-test="lapsed-what">
-        {{
-          lapsed.by
-            ? t('lapsed.what', {
-                document: doc(lapsed.discarded),
-                at: when(lapsed.at),
-                by: lapsed.by,
+      }}
+    </p>
+    <p v-if="batch" data-test="lapsed-whole">{{ t('lapsed.batchWhole') }}</p>
+    <p>{{ t('lapsed.next') }}</p>
+    <template v-if="refusals?.length">
+      <p class="font-medium">{{ t('lapsed.refusals') }}</p>
+      <ul class="list-disc pl-5">
+        <li
+          v-for="(r, i) in refusals"
+          :key="i"
+          class="break-words"
+          data-test="submit-refusal"
+        >
+          <!-- r28: a known code in words; the server's text kept, folded. -->
+          <template v-if="refusalKey(r.code)">
+            {{
+              t('lapsed.refusedKnown', {
+                at: when(r.at),
+                document: doc(r),
+                reason: t(refusalKey(r.code) ?? ''),
               })
-            : t('lapsed.whatAt', {
-                document: doc(lapsed.discarded),
-                at: when(lapsed.at),
+            }}{{ ' '
+            }}<span class="mono text-xs" data-test="refusal-code">{{
+              r.code
+            }}</span>
+            <details v-if="r.message" class="text-xs">
+              <summary class="cursor-pointer">
+                {{ t('lapsed.serverWords') }}
+              </summary>
+              <span lang="en" data-test="refusal-message">{{ r.message }}</span>
+            </details>
+          </template>
+          <template v-else>
+            {{
+              t('lapsed.refused', {
+                at: when(r.at),
+                document: doc(r),
+                code: r.code ?? '',
+                message: r.message ?? '',
               })
-        }}
-      </p>
-      <p v-if="batch" data-test="lapsed-whole">{{ t('lapsed.batchWhole') }}</p>
-      <p>{{ t('lapsed.next') }}</p>
-      <template v-if="refusals?.length">
-        <p class="font-medium">{{ t('lapsed.refusals') }}</p>
-        <ul class="list-disc pl-5">
-          <li
-            v-for="(r, i) in refusals"
-            :key="i"
-            class="break-words"
-            data-test="submit-refusal"
-          >
-            <!-- r28: a known code in words; the server's text kept, folded. -->
-            <template v-if="refusalKey(r.code)">
-              {{
-                t('lapsed.refusedKnown', {
-                  at: when(r.at),
-                  document: doc(r),
-                  reason: t(refusalKey(r.code) ?? ''),
-                })
-              }}{{ ' '
-              }}<span class="mono text-xs" data-test="refusal-code">{{
-                r.code
-              }}</span>
-              <details v-if="r.message" class="text-xs">
-                <summary class="cursor-pointer">
-                  {{ t('lapsed.serverWords') }}
-                </summary>
-                <span lang="en" data-test="refusal-message">{{
-                  r.message
-                }}</span>
-              </details>
-            </template>
-            <template v-else>
-              {{
-                t('lapsed.refused', {
-                  at: when(r.at),
-                  document: doc(r),
-                  code: r.code ?? '',
-                  message: r.message ?? '',
-                })
-              }}
-            </template>
-          </li>
-        </ul>
-      </template>
-    </div>
-  </Alert>
+            }}
+          </template>
+        </li>
+      </ul>
+    </template>
+  </div>
 </template>

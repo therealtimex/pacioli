@@ -744,6 +744,9 @@ export default language({
     'decide.incomplete':
       'Quyết định này còn thiếu thông tin bắt buộc. Hãy kiểm tra các ô ở trên.',
     'decide.blocked': 'Không thể phê duyệt vì:',
+    // task os1: the stop of an approval's or a batch's page, 2+ reasons.
+    'stop.titleSingle': 'Yêu cầu này chưa thể tiếp tục, vì những lý do sau:',
+    'stop.titleBatch': 'Lô này chưa thể tiếp tục, vì những lý do sau:',
     'decide.confirmTitle': 'Xác nhận: {decision} {id}?',
     'decide.confirmBatch': '{documents}. Tổng Nợ {debit}, tổng Có {credit}.',
     'decide.confirmSingle': '{schemaName} {name}.',

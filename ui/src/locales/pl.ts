@@ -828,6 +828,9 @@ export default language({
       'Przy logowaniu nie podano imienia i nazwiska do zapisania. Wyloguj się i zaloguj ponownie, podając je, albo wybierz Pełnomocnik.',
     'decide.incomplete': 'Tej decyzji czegoś brakuje. Sprawdź pola powyżej.',
     'decide.blocked': 'Zatwierdzenie nie jest dostępne:',
+    // task os1: the stop of an approval's or a batch's page, 2+ reasons.
+    'stop.titleSingle': 'Ten wniosek nie może przejść dalej z tych powodów:',
+    'stop.titleBatch': 'Ten pakiet nie może przejść dalej z tych powodów:',
     'decide.confirmTitle': 'Potwierdź: {decision} {id}?',
     'decide.confirmBatch': '{documents}. Razem Wn {debit}, razem Ma {credit}.',
     'decide.confirmSingle': '{schemaName} {name}.',

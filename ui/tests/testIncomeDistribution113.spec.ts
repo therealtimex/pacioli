@@ -798,7 +798,8 @@ test('6b. the stale approval names the redraft for the owner; a viewer reads the
   for (const owner of [true, false]) {
     signIn('en', owner);
     const c = mountSfc(
-      path.join(components, 'SignedPosting.vue'),
+      // task os1: the reason moved to the page's stop.
+      path.join(components, 'SignedPostingStop.vue'),
       { approval: a, currency: 'VND' },
       {
         'vue-router': {
@@ -1101,7 +1102,8 @@ test('g5. FU 9: approved and stale: it won’t post, the way out, the newer draf
       for (const owner of [true, false]) {
         signIn(lang, owner);
         const c = mountSfc(
-          path.join(components, 'SignedPosting.vue'),
+          // task os1: the reason moved to the page's stop.
+          path.join(components, 'SignedPostingStop.vue'),
           { approval: approval(status, replaced), currency: 'VND' },
           routerLink
         );

@@ -1,0 +1,631 @@
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+// The real modules other specs mock, listed in this spec's own mocks (sfc.ts
+// page mocks), as testUiR153 does.
+import * as agentAccess from '../src/lib/agentAccess';
+import * as download from '../src/lib/download';
+import * as focusHeading from '../src/lib/focusHeading';
+import { translate } from '../src/lib/i18n';
+import type { Lang } from '../src/lib/i18n';
+import { STOP_ORDER, blockersLeft, stopReasons } from '../src/lib/approvalStop';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+/**
+ * Task os1 (ga1 FU 1; docs/design.md, Notices: at most one stop per page),
+ * on synthetic data only, with the API mocked:
+ * 1. The order (lib/approvalStop), and the decide panel's reasons no item
+ *    says.
+ * 2. A single approval's page: none, one, several; one stop on the page,
+ *    its items in order, each with its own words; Approve not offered while
+ *    any reason stands (the panel's blockers, unchanged).
+ * 3. A batch's page: the same, and a superseded batch: only that reason.
+ * The server's refusals for the same cases are pinned in agent-tools
+ * (testApprovalStopGate.spec.ts) and the specs it names.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const pages = path.resolve(__dirname, '../src/pages');
+const LANGS: Lang[] = ['en', 'vi', 'pl'];
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function useSession(lang: Lang) {
+  if (!shared) {
+    before = globalsNow();
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  Object.assign(shared.session, {
+    role: 'approver',
+    name: 'Lan Sample',
+    cashier: null,
+    lang,
+    companyView: null,
+    company: {
+      id: 'sample',
+      name: 'Sample Roasters (sample)',
+      currency: 'USD',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    },
+  });
+  Object.assign(shared.session.decider, {
+    kind: 'human',
+    humanName: 'Lan Sample',
+  });
+  return shared;
+}
+
+const overview = (o: Record<string, unknown> = {}) => ({
+  kind: 'journal',
+  documents: 1,
+  postedCount: 0,
+  byType: [],
+  total: { amount: '900.00', currency: 'USD' },
+  parties: { first: null, more: 0 },
+  dateRange: { from: '2026-06-04', to: '2026-06-04' },
+  ...o,
+});
+
+const DISABLED = [
+  { schemaName: 'JournalEntry', name: 'JV-3001', accounts: ['Cash (sample)'] },
+];
+
+/** A journal entry's approval, pending, nothing wrong. */
+function single(o: Record<string, unknown> = {}): Any {
+  return {
+    id: 'APR-0301',
+    kind: 'single',
+    schemaName: 'JournalEntry',
+    name: 'JV-3001',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    current: true,
+    snapshotValid: true,
+    contentHash: 'f'.repeat(64),
+    currentContentHash: 'f'.repeat(64),
+    documentStatus: 'Draft',
+    requestedBy: 'sample-agent',
+    requestReason: 'Rent for June (sample)',
+    requestedAt: '2026-06-04T02:00:00.000Z',
+    draftedBy: null,
+    selfApproved: false,
+    decision: null,
+    posted: null,
+    lapsed: null,
+    submitRefusals: [],
+    imbalance: null,
+    snapshot: {
+      schemaName: 'JournalEntry',
+      name: 'JV-3001',
+      date: '2026-06-04',
+      accounts: [
+        { account: 'Rent', debit: '900.00', credit: '0.00' },
+        { account: 'Cash', debit: '0.00', credit: '900.00' },
+      ],
+    },
+    posting: [
+      { account: 'Rent', party: null, debit: '900.00', credit: '0.00' },
+      { account: 'Cash', party: null, debit: '0.00', credit: '900.00' },
+    ],
+    postingChecked: true,
+    postsDifferently: null,
+    overview: overview(),
+    ...o,
+  };
+}
+
+const jv = (name: string, debit: string, credit: string) => ({
+  schemaName: 'JournalEntry',
+  name,
+  date: '2026-06-02',
+  accounts: [
+    { account: 'Rent', debit, credit: '0.00' },
+    { account: 'Cash', debit: '0.00', credit },
+  ],
+});
+
+/** A batch of two journal entries, pending, nothing wrong. */
+function batch(o: Record<string, unknown> = {}): Any {
+  const item = (position: number, name: string, snapshot: Any) => ({
+    position,
+    schemaName: 'JournalEntry',
+    name,
+    date: '2026-06-02',
+    party: null,
+    total: '100.00',
+    currency: 'USD',
+    isReturn: false,
+    contentHash: String(position).repeat(64),
+    posted: null,
+    snapshot,
+  });
+  return {
+    id: 'APB-0201',
+    kind: 'batch',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    batchHash: 'b'.repeat(64),
+    integrity: { ok: true },
+    documents: 2,
+    posted: 0,
+    summary: {
+      bySchema: { JournalEntry: 2 },
+      dateRange: { from: '2026-06-02', to: '2026-06-02' },
+      accounts: [
+        { account: 'Rent', debit: '200.00', credit: '0.00' },
+        { account: 'Cash', debit: '0.00', credit: '200.00' },
+      ],
+      totals: { debit: '200.00', credit: '200.00' },
+      balanced: true,
+      unbalanced: [],
+      partial: [],
+    },
+    overview: overview({ kind: 'batch', documents: 2 }),
+    requestedBy: 'sample-agent',
+    requestReason: 'June rent (sample)',
+    requestedAt: '2026-06-03T02:00:00.000Z',
+    draftedBy: null,
+    selfApproved: false,
+    decision: null,
+    lapsed: null,
+    submitRefusals: [],
+    notCurrent: [],
+    items: [
+      item(1, 'JV-2001', jv('JV-2001', '100.00', '100.00')),
+      item(2, 'JV-2002', jv('JV-2002', '100.00', '100.00')),
+    ],
+    ...o,
+  };
+}
+
+async function mount(file: string, id: string, row: () => Any, lang: Lang) {
+  useSession(lang);
+  const api = {
+    getApproval: async () => ({ approval: row() }),
+    getBatch: async () => ({ batch: row() }),
+    getBatchItems: async () => ({ batch: row() }),
+    approvalSettings: async () => ({
+      settings: {
+        requireSecondApprover: false,
+        purchaseOrderApprovalAbove: null,
+      },
+    }),
+    view: async () => ({ rows: [], actions: [] }),
+    decide: async () => ({ replayed: false }),
+    waitingCount: async () => 0,
+  };
+  const page = await mountPage(path.join(pages, file), {
+    route: `/a/${id}`,
+    props: { id },
+    mocks: {
+      'lib/useApi': {
+        api,
+        token: () => 'synthetic-token',
+        handleError: (e: unknown) =>
+          e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+      },
+      'lib/build': { checkBuild: async () => false },
+      'lib/download': { ...download },
+      'lib/focusHeading': { ...focusHeading },
+      'lib/agentAccess': { ...agentAccess },
+    },
+  });
+  await settle(8);
+  return page;
+}
+type Page = Awaited<ReturnType<typeof mount>>;
+
+/** Approve there and enabled (the panel disables it while a reason stands). */
+const approveOffered = (m: Page) => {
+  const b = m.one('approve');
+  return Boolean(b) && !b!.props.disabled;
+};
+const flat = (n: TestNode) => textOf(n).replace(/\s+/g, ' ').trim();
+/** Every stop on the page (Notice level="stop"). */
+const stopsOn = (m: Page) =>
+  allNodes(m.root).filter((n) => n.props['data-level'] === 'stop');
+const titleOf = (stop: TestNode) =>
+  allNodes(stop).find((n) => n.props.class === 'ui-notice-title') ?? null;
+const inside = (outer: TestNode, inner: TestNode | null) => {
+  for (let n = inner; n; n = n.parent) if (n === outer) return true;
+  return false;
+};
+/** Every role="alert" box on the page that isn't the stop. */
+const otherAlerts = (m: Page, stop: TestNode | undefined) =>
+  allNodes(m.root).filter(
+    (n) =>
+      n.props.role === 'alert' &&
+      n !== stop &&
+      !(stop && inside(stop, n)) &&
+      // The decide panel's own box beside the buttons stays (plan: unchanged).
+      n.props['data-test'] !== 'blockers'
+  );
+
+test('os1 1: the order, most serious first; the decide panel’s reasons no item says', (t) => {
+  t.deepEqual(
+    [...STOP_ORDER],
+    [
+      'integrity',
+      'unbalanced',
+      'unbalancedDocs',
+      'lapsed',
+      'superseded',
+      'vatWrongSide',
+      'changed',
+      'closeStale',
+      'postsToDisabled',
+      'approveBlocked',
+    ],
+    'the ten, in the plan’s order'
+  );
+  t.deepEqual(
+    stopReasons({
+      postsToDisabled: true,
+      integrity: true,
+      changed: 1,
+      lapsed: false,
+      approveBlocked: true,
+    }),
+    ['integrity', 'changed', 'postsToDisabled', 'approveBlocked'],
+    'in STOP_ORDER, whatever order they are given in; false left out'
+  );
+  t.deepEqual(stopReasons({}), [], 'none: no stop');
+  t.deepEqual(
+    blockersLeft(
+      [
+        'block.snapshot',
+        'block.invalid',
+        'block.stale',
+        'block.vatWrongSide',
+        'block.postsToDisabled',
+      ],
+      { integrity: true, vatWrongSide: true, postsToDisabled: true }
+    ),
+    ['block.invalid', 'block.stale'],
+    'said by a shown item: left out; the rest kept, in the panel’s order'
+  );
+  t.deepEqual(
+    blockersLeft(['block.closingStale', 'block.unbalancedDocs'], {}),
+    ['block.closingStale', 'block.unbalancedDocs'],
+    'nothing shown: all of the panel’s'
+  );
+  t.end();
+});
+
+for (const lang of LANGS) {
+  const T = (k: string, p?: Any) => translate(lang, k, p);
+
+  test(`os1 2 (${lang}): a single approval: none, one, several; one stop, in order; Approve not offered`, async (t) => {
+    // None.
+    let m = await mount('ApprovalDetail.vue', 'APR-0301', () => single(), lang);
+    try {
+      t.equal(stopsOn(m).length, 0, 'nothing wrong: no stop');
+      t.ok(approveOffered(m), 'Approve offered');
+    } finally {
+      m.unmount();
+    }
+
+    // One: the record changed outside Pacioli.
+    m = await mount(
+      'ApprovalDetail.vue',
+      'APR-0301',
+      () => single({ snapshotValid: false, effectiveStatus: 'invalid' }),
+      lang
+    );
+    try {
+      const stops = stopsOn(m);
+      t.equal(stops.length, 1, 'one stop');
+      t.equal(stops[0].props['data-reasons'], 'integrity', 'its one reason');
+      t.equal(titleOf(stops[0]), null, 'one reason: no title over it');
+      t.equal(
+        flat(m.one('integrity-bad')!),
+        T('single.integrityBad'),
+        'the words its box had'
+      );
+      t.ok(inside(stops[0], m.one('integrity-bad')), 'inside the stop');
+      t.notOk(approveOffered(m), 'Approve not offered');
+      t.deepEqual(otherAlerts(m, stops[0]), [], 'no other alert box');
+    } finally {
+      m.unmount();
+    }
+
+    // Several: integrity, the VAT template's side, a disabled account, and
+    // the document's own imbalance.
+    m = await mount(
+      'ApprovalDetail.vue',
+      'APR-0301',
+      () =>
+        single({
+          snapshotValid: false,
+          vatWrongSide: {
+            line: 1,
+            tax: 'VAT-10-IN',
+            takes: 'VAT-10-OUT',
+            sentence: 'server English (never shown)',
+            ownerSentence: 'server English (never shown)',
+          },
+          postsToDisabled: DISABLED,
+          snapshot: {
+            schemaName: 'JournalEntry',
+            name: 'JV-3001',
+            date: '2026-06-04',
+            accounts: [
+              { account: 'Rent', debit: '900.00', credit: '0.00' },
+              { account: 'Cash', debit: '0.00', credit: '800.00' },
+            ],
+          },
+        }),
+      lang
+    );
+    try {
+      const stops = stopsOn(m);
+      t.equal(stops.length, 1, 'still one stop');
+      t.equal(
+        stops[0].props['data-reasons'],
+        'integrity unbalancedDocs vatWrongSide postsToDisabled',
+        'most serious first'
+      );
+      t.equal(
+        flat(titleOf(stops[0])!),
+        T('stop.titleSingle'),
+        'two or more: the stop’s title'
+      );
+      const order = [
+        'integrity-bad',
+        'doc-unbalanced',
+        'vat-wrong-side',
+        'posts-to-disabled',
+      ];
+      const nodes = order.map((id) => m.one(id));
+      t.ok(
+        nodes.every((n) => inside(stops[0], n)),
+        'each reason inside the stop'
+      );
+      const all = allNodes(stops[0]);
+      t.deepEqual(
+        nodes.map((n) => all.indexOf(n!)),
+        [...nodes.map((n) => all.indexOf(n!))].sort((a, b) => a - b),
+        'drawn in that order'
+      );
+      t.ok(
+        flat(m.one('posts-to-disabled')!).startsWith(
+          T('disabled.titlePending')
+        ),
+        'a disabled account: its own first line'
+      );
+      t.notOk(approveOffered(m), 'Approve not offered');
+      t.deepEqual(otherAlerts(m, stops[0]), [], 'no other alert box');
+      t.equal(
+        allNodes(m.root).filter(
+          (n) => n.props['data-test'] === 'doc-unbalanced'
+        ).length,
+        1,
+        'the imbalance said once (the document card no longer has it)'
+      );
+    } finally {
+      m.unmount();
+    }
+
+    // Approved, then lapsed: it posts nothing.
+    m = await mount(
+      'ApprovalDetail.vue',
+      'APR-0301',
+      () =>
+        single({
+          status: 'approved',
+          effectiveStatus: 'lapsed',
+          decision: {
+            decision: 'approve',
+            approverId: 'Lan Sample',
+            approverKind: 'human',
+            reason: 'ok (sample)',
+            decidedAt: '2026-06-04T03:00:00.000Z',
+            signatureValid: true,
+          },
+          lapsed: {
+            code: 'PERIOD_LOCKED',
+            at: '2026-06-05T03:00:00.000Z',
+            by: 'sample-agent',
+            discarded: { schemaName: 'JournalEntry', name: 'JV-3001' },
+          },
+          postsToDisabled: DISABLED,
+        }),
+      lang
+    );
+    try {
+      const stops = stopsOn(m);
+      t.equal(stops.length, 1, 'lapsed: one stop');
+      t.equal(
+        stops[0].props['data-reasons'],
+        'lapsed',
+        'lapsed alone: a disabled account doesn’t matter once it posts nothing (as before)'
+      );
+      t.ok(
+        flat(m.one('lapsed')!).startsWith(T('lapsed.title')),
+        'its own first line'
+      );
+    } finally {
+      m.unmount();
+    }
+    t.end();
+  });
+
+  test(`os1 3 (${lang}): a batch: none, several in order, superseded alone; Approve not offered`, async (t) => {
+    let m = await mount('BatchDetail.vue', 'APB-0201', () => batch(), lang);
+    try {
+      t.equal(stopsOn(m).length, 0, 'nothing wrong: no stop');
+      t.ok(approveOffered(m), 'Approve offered');
+    } finally {
+      m.unmount();
+    }
+
+    const unbalancedSummary = {
+      ...batch().summary,
+      unbalanced: [
+        {
+          schemaName: 'JournalEntry',
+          name: 'JV-2002',
+          debit: '100.00',
+          credit: '90.00',
+        },
+      ],
+    };
+    const changedItem = {
+      schemaName: 'JournalEntry',
+      name: 'JV-2001',
+      status: 'changed',
+    };
+    // Several: a document that doesn't balance, one changed, a disabled
+    // account.
+    m = await mount(
+      'BatchDetail.vue',
+      'APB-0201',
+      () =>
+        batch({
+          effectiveStatus: 'stale',
+          notCurrent: [changedItem],
+          postsToDisabled: DISABLED,
+          summary: unbalancedSummary,
+        }),
+      lang
+    );
+    try {
+      const stops = stopsOn(m);
+      t.equal(stops.length, 1, 'one stop');
+      t.equal(
+        stops[0].props['data-reasons'],
+        'unbalancedDocs changed postsToDisabled',
+        'most serious first'
+      );
+      t.equal(
+        flat(titleOf(stops[0])!),
+        T('stop.titleBatch'),
+        'the batch’s title'
+      );
+      const order = ['unbalanced-docs', 'not-current', 'posts-to-disabled'];
+      const nodes = order.map((id) => m.one(id));
+      t.ok(
+        nodes.every((n) => inside(stops[0], n)),
+        'each inside the stop'
+      );
+      const all = allNodes(stops[0]);
+      const at = nodes.map((n) => all.indexOf(n!));
+      t.deepEqual(
+        at,
+        [...at].sort((x, y) => x - y),
+        'drawn in that order'
+      );
+      t.ok(
+        flat(m.one('not-current')!).startsWith(
+          T('batch.notCurrent', { count: 1 })
+        ),
+        'changed: its own first line'
+      );
+      t.ok(
+        flat(m.one('unbalanced-docs')!).startsWith(
+          T('batch.unbalancedDocs', { count: 1 })
+        ),
+        'unbalanced documents: its own first line, no ⚠'
+      );
+      t.ok(
+        flat(m.one('posts-to-disabled')!).startsWith(
+          T('disabled.titlePending')
+        ),
+        'a disabled account: its own first line'
+      );
+      t.equal(m.byTest('stop-blockers').length, 0, 'nothing left unsaid');
+      t.notOk(approveOffered(m), 'Approve not offered');
+      t.deepEqual(otherAlerts(m, stops[0]), [], 'no other alert box');
+    } finally {
+      m.unmount();
+    }
+
+    // The batch fails its integrity check (so it is invalid, where the
+    // disabled-account box never showed): integrity first, and the panel's
+    // own reason for the account under "Approve is not offered:".
+    m = await mount(
+      'BatchDetail.vue',
+      'APB-0201',
+      () =>
+        batch({
+          effectiveStatus: 'invalid',
+          integrity: { ok: false, problem: 'JV-2002 does not hash (sample)' },
+          notCurrent: [changedItem],
+          postsToDisabled: DISABLED,
+        }),
+      lang
+    );
+    try {
+      const stops = stopsOn(m);
+      t.equal(stops.length, 1, 'one stop');
+      t.equal(
+        stops[0].props['data-reasons'],
+        'integrity changed approveBlocked',
+        'integrity first; the panel’s leftover last'
+      );
+      t.equal(
+        flat(m.one('integrity-bad')!),
+        T('batch.integrityBad', { problem: 'JV-2002 does not hash (sample)' }),
+        'integrity: the words its box had'
+      );
+      t.equal(
+        flat(m.one('stop-blockers')!),
+        `${T('decide.blocked')}${T('block.postsToDisabled')}`,
+        'the panel’s words for what no item says'
+      );
+      t.notOk(approveOffered(m), 'Approve not offered');
+      t.deepEqual(otherAlerts(m, stops[0]), [], 'no other alert box');
+    } finally {
+      m.unmount();
+    }
+
+    // Superseded: only that, though a document changed (r29, as before).
+    m = await mount(
+      'BatchDetail.vue',
+      'APB-0201',
+      () =>
+        batch({
+          effectiveStatus: 'superseded',
+          supersededBy: 'APB-0202',
+          notCurrent: [
+            { schemaName: 'JournalEntry', name: 'JV-2001', status: 'changed' },
+          ],
+        }),
+      lang
+    );
+    try {
+      const stops = stopsOn(m);
+      t.equal(stops.length, 1, 'one stop');
+      t.equal(stops[0].props['data-reasons'], 'superseded', 'superseded alone');
+      t.equal(
+        flat(m.one('superseded')!),
+        `${T('batch.superseded')} APB-0202`,
+        'its words and the newer batch'
+      );
+      t.notOk(approveOffered(m), 'nothing to decide');
+      t.equal(m.byTest('decide').length, 0, 'no decide panel');
+    } finally {
+      m.unmount();
+    }
+    t.end();
+  });
+}
+
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
+});
