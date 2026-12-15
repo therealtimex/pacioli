@@ -1788,7 +1788,6 @@ const OWN_H1 = [
   'Activity.vue',
   'AgentKey.vue',
   'Assessments.vue',
-  'Cashiers.vue',
   'Companies.vue',
   'CoopMembers.vue',
   'Credentials.vue',

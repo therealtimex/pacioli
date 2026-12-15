@@ -6457,6 +6457,10 @@ export default language({
     'cashiers.list': 'Kasjerzy tej firmy',
     'cashiers.none':
       'Nie ma jeszcze kasjerów. Dopóki go nie dodasz, kasa otwiera się tylko z twoim loginem.',
+    'cashiers.count.one': 'Kasjerzy: {count}',
+    'cashiers.count.few': 'Kasjerzy: {count}',
+    'cashiers.count.many': 'Kasjerzy: {count}',
+    'cashiers.count.other': 'Kasjerzy: {count}',
     'cashiers.col.name': 'Kasjer',
     'cashiers.col.made': 'Dodano',
     'cashiers.col.state': 'Login',

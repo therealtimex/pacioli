@@ -5964,6 +5964,7 @@ export default language({
     'cashiers.list': 'Thu ngân của công ty này',
     'cashiers.none':
       'Chưa có thu ngân nào. Khi chưa thêm, quầy chỉ mở bằng mã đăng nhập của bạn.',
+    'cashiers.count.other': '{count} thu ngân',
     'cashiers.col.name': 'Thu ngân',
     'cashiers.col.made': 'Ngày thêm',
     'cashiers.col.state': 'Mã đăng nhập',

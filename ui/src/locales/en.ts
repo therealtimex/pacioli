@@ -6107,6 +6107,8 @@ export default language({
     'cashiers.list': 'This company’s cashiers',
     'cashiers.none':
       'No cashiers yet. Until you add one, the till opens only with your sign-in.',
+    'cashiers.count.one': '{count} cashier',
+    'cashiers.count.other': '{count} cashiers',
     'cashiers.col.name': 'Cashier',
     'cashiers.col.made': 'Added',
     'cashiers.col.state': 'Sign-in',

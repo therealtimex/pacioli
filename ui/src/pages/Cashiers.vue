@@ -16,13 +16,21 @@
  *   for the agent, or that nothing does when it already sends its key.
  * - Revoke (POST …/:id/revoke): a confirmation with a reason; from the next
  *   request the sign-in is refused. It is never undone.
+ * - Task ga5 (G3 area 4, issue 160): the List template. "Add a cashier" in
+ *   the header moves focus to the form's name field (Product/UX ga5 Q3);
+ *   the list loads in a StateBlock, 25 a page with its count; the agent's
+ *   step is an attention under the header, where focus lands after the
+ *   sign-in's dialog (named gap 2), and the form's agent line an attention
+ *   (it will need its key) or a note (nothing changes).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Cashier } from '../lib/cashiers';
 import { focusAfter } from '../lib/focusHeading';
+import { useListPage } from '../lib/listPage';
+import { errorWords } from '../lib/pageState';
 import { ownerAct } from '../lib/companies';
 import { when } from '../lib/format';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -30,12 +38,14 @@ import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import Dialog from '../components/ui/Dialog.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('cashiers.title'));
@@ -51,6 +61,22 @@ const firstCashier = computed(
 const keyInUse = computed(() => !!access.data.value?.company.keyInUseAt);
 /** #68: the next step, on the page once the sign-in's dialog is closed. */
 const agentStep = ref(false);
+
+const block = computed(() => {
+  if (list.error.value) return 'error';
+  if (!list.data.value) return 'loading';
+  return cashiers.value.length ? 'ready' : 'empty';
+});
+const { page, shown, total } = useListPage(
+  () => cashiers.value,
+  '[data-test="cashiers-table"]'
+);
+const refresh = () =>
+  list.loading.value ? undefined : list.load({ keep: true });
+/** Task ga5 (Product/UX ga5 Q3): the header's Add goes to the form. */
+function toForm() {
+  document.getElementById('cashiers-name')?.focus();
+}
 
 // ----------------------------------------------------------- new cashier
 const NAME_MAX = 140;
@@ -180,111 +206,123 @@ async function sendRevoke() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="cashiers">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('cashiers.title') }}</h1>
-      <p class="text-text-muted">{{ t('cashiers.intro') }}</p>
-    </div>
-    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
+  <main class="p-3 sm:p-6 space-y-4" data-test="cashiers">
+    <PageHeader :title="t('cashiers.title')" :intro="t('cashiers.intro')">
+      <template #actions>
+        <!-- Product/UX ga5 Q3: the page's one task; the form's own submit
+             stays the form's primary (S4-3). -->
+        <Button data-test="cashiers-to-form" @click="toForm">{{
+          t('cashiers.new.title')
+        }}</Button>
+        <Button
+          variant="ghost"
+          :aria-busy="list.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
     <Alert v-if="notice" tone="ok" role="status" data-test="cashiers-notice">{{
       notice
     }}</Alert>
-    <Alert
+    <!-- Named gap 2: the agent's step stays under the header, where focus
+         lands once the sign-in's dialog closes. -->
+    <Notice
       v-if="agentStep && !keyInUse"
-      tone="warn"
+      level="attention"
       data-test="cashiers-agent-note"
     >
       <h2 class="font-semibold">{{ t('cashiers.agent.stepTitle') }}</h2>
       <p>{{ t('cashiers.agent.now') }}</p>
-      <Button
-        class="mt-2"
-        size="sm"
-        :to="{ name: 'agent-key' }"
-        data-test="cashiers-agent-connect"
-        >{{ t('agentAccess.do.connect') }}</Button
-      >
-    </Alert>
-    <Skeleton
-      v-if="list.loading.value && !list.data.value"
-      :label="t('app.loading')"
-      :lines="3"
-    />
+      <template #action>
+        <Button
+          size="sm"
+          :to="{ name: 'agent-key' }"
+          data-test="cashiers-agent-connect"
+          >{{ t('agentAccess.do.connect') }}</Button
+        >
+      </template>
+    </Notice>
 
-    <Card v-if="list.data.value" class="p-4 sm:p-6 space-y-3">
-      <h2 class="font-semibold text-lg">{{ t('cashiers.list') }}</h2>
-      <EmptyState v-if="!cashiers.length" icon="folder-open">{{
-        t('cashiers.none')
-      }}</EmptyState>
-      <table
-        v-else
-        class="tbl tbl-cards"
-        role="table"
-        data-test="cashiers-table"
-      >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader">{{ t('cashiers.col.name') }}</th>
-            <th role="columnheader">{{ t('cashiers.col.made') }}</th>
-            <th role="columnheader">{{ t('cashiers.col.state') }}</th>
-            <th role="columnheader">
-              <span class="sr-only">{{ t('companies.col.actions') }}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr
-            v-for="c in cashiers"
-            :key="c.id"
-            role="row"
-            :data-id="c.id"
-            data-test="cashiers-row"
-          >
-            <td role="cell" class="break-words">
-              {{ c.fullName }}
-              <span class="block text-xs text-text-muted id">{{ c.id }}</span>
-            </td>
-            <td role="cell" :data-label="t('cashiers.col.made')">
-              {{
-                t('cashiers.madeBy', {
-                  at: when(c.madeAt),
-                  by: c.madeBy ?? '—',
-                })
-              }}
-            </td>
-            <td
-              role="cell"
-              class="break-words"
-              :data-label="t('cashiers.col.state')"
-              data-test="cashiers-state"
+    <StateBlock
+      :state="block"
+      :rows="3"
+      :error="errorWords(list.error.value)"
+      @retry="list.load"
+    >
+      <template #empty>{{ t('cashiers.none') }}</template>
+      <Card class="p-4 sm:p-6 space-y-3">
+        <h2 class="font-semibold text-lg">{{ t('cashiers.list') }}</h2>
+        <table class="tbl tbl-cards" role="table" data-test="cashiers-table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('cashiers.col.name') }}</th>
+              <th role="columnheader">{{ t('cashiers.col.made') }}</th>
+              <th role="columnheader">{{ t('cashiers.col.state') }}</th>
+              <th role="columnheader">
+                <span class="sr-only">{{ t('companies.col.actions') }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="c in shown"
+              :key="c.id"
+              role="row"
+              :data-id="c.id"
+              data-test="cashiers-row"
             >
-              <template v-if="c.revokedAt">{{
-                t('cashiers.revokedAt', {
-                  at: when(c.revokedAt),
-                  by: c.revokedBy ?? '—',
-                  reason: c.revokeReason ?? '',
-                })
-              }}</template>
-              <template v-else>{{ t('cashiers.active') }}</template>
-            </td>
-            <!-- A revoked one has nothing to do: no empty label on a card. -->
-            <td
-              role="cell"
-              :class="{ 'cell-none': c.revokedAt }"
-              :data-label="t('companies.col.actions')"
-            >
-              <Button
-                v-if="!c.revokedAt"
-                variant="outline"
-                size="sm"
-                data-test="cashiers-revoke"
-                @click="askRevoke(c)"
-                >{{ t('cashiers.revoke') }}</Button
+              <td role="cell" class="break-words">
+                {{ c.fullName }}
+                <span class="block text-xs text-text-muted id">{{ c.id }}</span>
+              </td>
+              <td role="cell" :data-label="t('cashiers.col.made')">
+                {{
+                  t('cashiers.madeBy', {
+                    at: when(c.madeAt),
+                    by: c.madeBy ?? '—',
+                  })
+                }}
+              </td>
+              <td
+                role="cell"
+                class="break-words"
+                :data-label="t('cashiers.col.state')"
+                data-test="cashiers-state"
               >
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </Card>
+                <template v-if="c.revokedAt">{{
+                  t('cashiers.revokedAt', {
+                    at: when(c.revokedAt),
+                    by: c.revokedBy ?? '—',
+                    reason: c.revokeReason ?? '',
+                  })
+                }}</template>
+                <template v-else>{{ t('cashiers.active') }}</template>
+              </td>
+              <!-- A revoked one has nothing to do: no empty label on a card. -->
+              <td
+                role="cell"
+                :class="{ 'cell-none': c.revokedAt }"
+                :data-label="t('companies.col.actions')"
+              >
+                <Button
+                  v-if="!c.revokedAt"
+                  variant="outline"
+                  size="sm"
+                  data-test="cashiers-revoke"
+                  @click="askRevoke(c)"
+                  >{{ t('cashiers.revoke') }}</Button
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <Pager :total="total" :page="page" class="mt-2">
+          <template #count>{{ tn('cashiers.count', total) }}</template>
+        </Pager>
+      </Card>
+    </StateBlock>
 
     <Card
       as="form"
@@ -295,14 +333,16 @@ async function sendRevoke() {
     >
       <h2 class="font-semibold text-lg">{{ t('cashiers.new.title') }}</h2>
       <p class="text-sm text-text-muted">{{ t('cashiers.new.intro') }}</p>
-      <Alert
+      <!-- Task ga5: what Add changes for the agent is an attention; that
+           nothing changes, a note. -->
+      <Notice
         v-if="firstCashier && access.data.value"
-        tone="info"
+        :level="keyInUse ? 'note' : 'attention'"
         :data-key-in-use="keyInUse ? 'yes' : 'no'"
         data-test="cashiers-agent-before"
         >{{
           keyInUse ? t('cashiers.agent.keyInUse') : t('cashiers.agent.willNeed')
-        }}</Alert
+        }}</Notice
       >
       <div class="space-y-1" data-field="fullName">
         <Label for="cashiers-name">{{ t('cashiers.new.name') }}</Label>
