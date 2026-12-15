@@ -2640,8 +2640,9 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
   });
 
   // The refunds of A1 were posted by A2's close, while discounting was
-  // off. A posted refund after tax has no answer of its own about its
-  // discounting (Invoice.postedWithDiscounting), so it is read as on.
+  // off. A posted refund after tax reads the discounting it posted with
+  // from its own stored totals (Invoice.postedWithDiscounting, #161),
+  // whatever the setting says now.
   test('the GST base (sweep 3, A3): the posted refunds of A1 read the same bases as their drafts, reprinted with discounting off and on', async (t) => {
     const expected = [
       reads('submitted', '-180.00', '-16.20'),

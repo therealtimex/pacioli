@@ -118,19 +118,6 @@ const codeOf = (template: unknown): SgSalesCode | null =>
     ? (template as SgSalesCode)
     : null;
 
-/**
- * A posted invoice read with the discounting it posted with, `on` (its
- * discount getters return 0 while discounting is off). Issue 120 (sweep
- * 3): no longer always on, as sgTaxInvoice.ts's `asPosted` still reads
- * it: a sale made while discounting was off, whose lines still carry a
- * discount, posted with none.
- */
-function asPosted(invoice: Invoice, on: boolean): Invoice {
-  return Object.create(invoice, {
-    enableDiscounting: { get: () => on },
-  }) as Invoice;
-}
-
 /** The template's stored rate (its details summed); null when unreadable. */
 async function templateRate(
   invoice: Invoice,
@@ -192,18 +179,16 @@ export async function sgReceiptOf(
 ): Promise<SgReceipt | null> {
   const ids = await registered(fyo);
   if (!ids) return null;
-  const stored = doc as Invoice;
-  // Issue 120 (sweep 3): a draft is read with the discounting its posting
-  // will take (Invoice.loadPostedDiscounting: a till sale by its saved
-  // totals, a refund as its invoice posted). A posted one with the
-  // discounting its own stored totals tell, and on when they don't tell:
-  // a posted refund after tax has no answer of its own yet. That `?? true`
-  // stands in for w1215's fix to postedWithDiscounting (issue 120); once
-  // it lands, a posted one should take the model's one reading too.
-  await stored.loadPostedDiscounting();
-  const invoice = stored.isSubmitted
-    ? asPosted(stored, (await stored.postedWithDiscounting()) ?? true)
-    : stored;
+  const invoice = doc as Invoice;
+  // Issue 120 (sweep 3): read with the discounting the sale or refund
+  // posts with, or posted with, the model's one reading, as
+  // tillReceiptModel.ts reads it (Invoice.loadPostedDiscounting): a till
+  // sale by its saved totals, a draft refund as its invoice posted, a
+  // posted refund by its own stored totals (#161). Never always on (as
+  // sgTaxInvoice.ts's `asPosted` still reads a posted invoice): a sale
+  // made while discounting was off, whose lines still carry a discount,
+  // posted with none.
+  await invoice.loadPostedDiscounting();
   const items = (invoice.items ?? []) as Doc[];
 
   const lines: SgReceiptLine[] = [];
