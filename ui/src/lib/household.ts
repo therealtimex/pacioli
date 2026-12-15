@@ -245,6 +245,10 @@ export const localText = ({ local }: { local: string }) => local;
 export const HOUSEHOLD_WORDED_REFUSALS = [
   'INCOME_METHOD_LOCKED',
   'REVENUE_METHOD_ENDED',
+  // task hh6: correcting a row entered by mistake.
+  'CORRECTION_NOT_LATEST',
+  'CORRECTION_SAME_STATUS',
+  'CORRECTION_TOO_LATE',
 ] as const;
 export function householdRefusalWords(
   err: unknown,

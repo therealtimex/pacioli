@@ -27,6 +27,7 @@ import type {
   ApprovalSettings,
   MicroTaxGroupOption,
   MicroTaxGroupSettings,
+  HouseholdTaxStatusCorrectable,
 } from '../lib/api';
 import { ownerAct } from '../lib/companies';
 import { groupWordsIn } from '../lib/accountingBooks';
@@ -44,6 +45,7 @@ import { amt } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import DateField from './ui/DateField.vue';
 import FieldError from './ui/FieldError.vue';
+import HelpText from './ui/HelpText.vue';
 import Label from './ui/Label.vue';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import SettingsRow from './ui/SettingsRow.vue';
@@ -54,7 +56,12 @@ const props = defineProps<{
   /** Today's fiscal year's start, from the server (verifier-2 r146 S2-1). */
   thisYearStart: string | null;
   /** A household's tax status (absent for another company). */
-  household: { status: string | null; effectiveFrom: string | null } | null;
+  household: {
+    status: string | null;
+    effectiveFrom: string | null;
+    /** task hh6: the latest row, when the owner may still correct it today. */
+    correctable?: HouseholdTaxStatusCorrectable | null;
+  } | null;
   /** The CIT return's saved choices; null: no row (not VN, or a household). */
   cit: ApprovalSettings['citReturnChoices'] | null;
   /** issue 143: a US C or S corporation's saved tax depreciation; null: no row. */
@@ -236,12 +243,27 @@ const statusValue = computed(() => {
 const statusDirty = computed(
   () => status.value !== (props.household?.status ?? '')
 );
+/**
+ * task hh6 (hh4 follow-up 11): the latest row, entered today, may be
+ * corrected (its own approver action): offered when the day chosen is that
+ * row's and the status differs.
+ */
+const correction = ref(false);
+const correctable = computed(() => {
+  const c = props.household?.correctable;
+  return c && statusFrom.value === c.effectiveFrom && status.value
+    ? status.value !== c.status
+      ? c
+      : null
+    : null;
+});
 function openStatus() {
   status.value = (props.household?.status as HouseholdTaxStatusValue) ?? '';
   statusFrom.value = yearStart();
   statusTried.value = false;
   statusError.value = '';
   statusSaved.value = '';
+  correction.value = false;
 }
 async function saveStatus(reason: string) {
   statusTried.value = true;
@@ -256,6 +278,7 @@ async function saveStatus(reason: string) {
       householdTaxStatus: {
         status: status.value,
         effectiveFrom: statusFrom.value,
+        ...(correctable.value && correction.value ? { correction: true } : {}),
       },
       ...ownerAct(session.name, reason),
     });
@@ -277,6 +300,16 @@ async function saveStatus(reason: string) {
       // rule, in the server's own words in the page's language.
       householdRefusalWords(err, session.lang) ??
       handleError(err);
+    // The lock refused a row that may still be corrected: say how.
+    if (
+      correctable.value &&
+      !correction.value &&
+      (err as { details?: { reason?: unknown } })?.details?.reason ===
+        'INCOME_METHOD_LOCKED'
+    )
+      statusError.value += ` ${t('household.taxStatusCorrectionHint', {
+        day: correctable.value.effectiveFrom,
+      })}`;
   } finally {
     statusSaving.value = false;
   }
@@ -456,6 +489,31 @@ defineExpose({
           v-model="statusFrom"
           data-test="household-tax-status-from"
         />
+      </div>
+      <!-- task hh6: correcting today's entry, made by mistake. -->
+      <div
+        v-if="correctable"
+        class="flex flex-wrap items-center gap-x-2"
+        data-test="household-tax-status-correction"
+      >
+        <input
+          id="household-tax-status-correction"
+          v-model="correction"
+          type="checkbox"
+          class="h-4 w-4"
+          aria-describedby="household-tax-status-correction-help"
+          data-test="household-tax-status-correction-box"
+        />
+        <Label for="household-tax-status-correction">{{
+          t('household.taxStatusCorrection', {
+            day: correctable.effectiveFrom,
+          })
+        }}</Label>
+        <HelpText
+          id="household-tax-status-correction-help"
+          class="basis-full"
+          >{{ t('household.taxStatusCorrectionHelp') }}</HelpText
+        >
       </div>
     </SettingsRow>
 

@@ -464,6 +464,36 @@ export const HOUSEHOLD_INCOME_READING: HouseholdWords = {
   pl: 'Podgląd PIT od dochodu, odczytany przez Pacioli z ustawy 109/2025 art. 7 ust. 2, dekretu 68/2026 art. 4 i 10 oraz formularza 02/CNKD-TNCN-QTT (okólnik 89/2026): przychód minus koszty z S2c-HKD, stawka 15%, 17% lub 20% wg przychodu rocznego, bez odliczenia 1 mld (to odliczenie dotyczy PIT od przychodu). Kwartalna zaliczka to stawki od przychodu twoich grup × przychód kwartału. Oba to odczyt Pacioli do odpowiedzi księgowego (VN-Q2). Odczytane z przedruku. Pacioli niczego nie składa i nie przygotowuje zeznań osobistych.',
 };
 
+/**
+ * task hh6 (hh4 follow-up 11, the lead's decision): correcting a tax status
+ * row entered by mistake, the refusals' words.
+ */
+export const HOUSEHOLD_CORRECTION_WORDS: Record<
+  'nothing' | 'notLatest' | 'sameStatus' | 'tooLate',
+  HouseholdWords
+> = {
+  nothing: {
+    en: 'There is no tax status entry to correct. Nothing was changed.',
+    vi: 'Chưa có dòng tình trạng thuế nào để sửa. Chưa thay đổi gì.',
+    pl: 'Nie ma wpisu statusu podatkowego do poprawienia. Nic nie zmieniono.',
+  },
+  notLatest: {
+    en: 'A correction replaces only the latest entry, the one from {day}, with the same date. Nothing was changed.',
+    vi: 'Chỉ sửa được dòng mới nhất, dòng từ ngày {day}, với cùng ngày hiệu lực. Chưa thay đổi gì.',
+    pl: 'Poprawka zastępuje tylko ostatni wpis, ten od {day}, z tą samą datą. Nic nie zmieniono.',
+  },
+  sameStatus: {
+    en: 'The entry from {day} already has this status: a correction changes it. Nothing was changed.',
+    vi: 'Dòng từ ngày {day} đã là tình trạng này: sửa lại là để đổi tình trạng. Chưa thay đổi gì.',
+    pl: 'Wpis od {day} ma już ten status: poprawka go zmienia. Nic nie zmieniono.',
+  },
+  tooLate: {
+    en: 'The entry from {day} was recorded on {recorded}; it can only be corrected on the day it was entered. Record a change of method instead, under the usual rules. Nothing was changed.',
+    vi: 'Dòng từ ngày {day} được ghi ngày {recorded}; chỉ sửa được trong chính ngày đã nhập. Hãy ghi một lần đổi phương pháp theo quy định thông thường. Chưa thay đổi gì.',
+    pl: 'Wpis od {day} zapisano {recorded}; poprawić go można tylko w dniu wpisania. Zapisz zamiast tego zmianę metody, na zwykłych zasadach. Nic nie zmieniono.',
+  },
+};
+
 export const HOUSEHOLD_INCOME_WORDS: Record<
   | 'provisionalOnIncome'
   | 'underOnIncome'

@@ -129,7 +129,11 @@ function mocks(answer: (q: Record<string, unknown>) => unknown) {
  * Task set3 (issue 142): Settings opened on the household tax status row,
  * as the page's Change link opens it (?focus=household-tax-status).
  */
-async function statusRow(setApprovalSettings: (...a: Any[]) => unknown) {
+async function statusRow(
+  setApprovalSettings: (...a: Any[]) => unknown,
+  /** task hh6: settings over the defaults (a status in force, correctable). */
+  over: Record<string, unknown> = {}
+) {
   const api = {
     approvalSettings: async () => ({
       settings: {
@@ -140,6 +144,7 @@ async function statusRow(setApprovalSettings: (...a: Any[]) => unknown) {
           status: null,
           effectiveFrom: null,
         },
+        ...over,
       },
     }),
     approverActions: async () => ({ actions: [] }),
@@ -605,6 +610,117 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     t.end();
   });
 }
+
+test('task hh6 item 4: today’s entry, made by mistake, is corrected with its own tick', async (t) => {
+  const IN_FORCE = {
+    thisFiscalYearStart: '2026-01-01',
+    householdTaxStatus: {
+      asOf: '2026-12-14',
+      status: 'taxableIncome',
+      effectiveFrom: '2026-01-01',
+      correctable: {
+        seq: 1,
+        status: 'taxableIncome',
+        effectiveFrom: '2026-01-01',
+      },
+    },
+  };
+  const box = (page: Awaited<ReturnType<typeof statusRow>>) =>
+    page.byTest('household-tax-status-correction-box')[0];
+  const choose = async (
+    page: Awaited<ReturnType<typeof statusRow>>,
+    i: number
+  ) => {
+    const choice = page.byTest('household-tax-status-choice')[i];
+    (choice.props.onChange as (e: unknown) => void)({});
+    await settle();
+  };
+  const save = async (page: Awaited<ReturnType<typeof statusRow>>) => {
+    fillRowReason(page, 'household-tax-status', 'nhập nhầm (synthetic)');
+    await saveRow(page, 'household-tax-status');
+    for (let i = 0; i < 10; i++) await settle(2);
+  };
+
+  // Ticked: the correction goes with the status.
+  asOwner();
+  let posts: Any[] = [];
+  let page = await statusRow(async (_tok: string, body: Any) => {
+    posts.push(body.householdTaxStatus);
+    return { settings: {}, changed: true };
+  }, IN_FORCE);
+  try {
+    t.notOk(box(page), 'the same status: no tick offered');
+    await choose(page, 1);
+    t.ok(box(page), 'another status on the same day: the tick is offered');
+    t.equal(
+      flat(page.byTest('household-tax-status-correction')[0]).includes(
+        en()['household.taxStatusCorrection'].replace('{day}', '2026-01-01')
+      ),
+      true,
+      'it names the entry’s day'
+    );
+    (box(page).props['onUpdate:modelValue'] as (v: boolean) => void)(true);
+    await settle();
+    await save(page);
+    t.deepEqual(
+      posts,
+      [
+        {
+          status: 'revenuePercent',
+          effectiveFrom: '2026-01-01',
+          correction: true,
+        },
+      ],
+      'sent with correction: true'
+    );
+  } finally {
+    page.unmount();
+  }
+
+  // Not ticked, and the lock refuses: the hint says how to correct.
+  asOwner();
+  posts = [];
+  page = await statusRow(async (_tok: string, body: Any) => {
+    posts.push(body.householdTaxStatus);
+    throw new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'Locked.', {
+      reason: 'INCOME_METHOD_LOCKED',
+      words: { en: 'Locked (synthetic).', vi: 'Khóa.', pl: 'Blokada.' },
+    });
+  }, IN_FORCE);
+  try {
+    await choose(page, 1);
+    await save(page);
+    t.deepEqual(
+      posts,
+      [{ status: 'revenuePercent', effectiveFrom: '2026-01-01' }],
+      'not ticked: no correction key'
+    );
+    t.equal(
+      rowError(page),
+      `Locked (synthetic). ${en()['household.taxStatusCorrectionHint'].replace(
+        '{day}',
+        '2026-01-01'
+      )}`,
+      'the lock’s words, then how to correct today’s mistake'
+    );
+  } finally {
+    page.unmount();
+  }
+
+  // Nothing correctable today: no tick.
+  asOwner();
+  page = await statusRow(async () => ({ settings: {} }), {
+    ...IN_FORCE,
+    householdTaxStatus: { ...IN_FORCE.householdTaxStatus, correctable: null },
+  });
+  try {
+    await choose(page, 1);
+    t.notOk(box(page), 'recorded another day: no tick');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
 
 test('ui r154 1 (Product/UX r153 S4-4): the tax status refused for a day before the company became a household names the day it became one', async (t) => {
   asOwner();
