@@ -30194,15 +30194,19 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           : null
         : null,
       bracketed: /\((TILL_|SESSION_)[A-Z_]+\)/.test(flat(m.root)),
-      errors: nodes.filter((n) => n.props['data-tone'] === 'error').length,
+      // Any error besides the wait itself (task ga5: a wait can be its
+      // page's one stop, an error-tone box of its own).
+      errors: nodes.filter((n) => n !== box && n.props['data-tone'] === 'error')
+        .length,
     };
   };
   const waitIs = (
     k: string,
     action: 'retry' | 'to-till' | null = 'retry',
-    reason = 'TILL_SESSION_NOT_YOURS'
+    reason = 'TILL_SESSION_NOT_YOURS',
+    tone: 'warn' | 'error' = 'warn'
   ) => ({
-    tone: 'warn',
+    tone,
     reason,
     words: translate('en', k),
     action,
@@ -30727,13 +30731,19 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           pushes.slice(),
         ],
         [
-          waitIs('till.refusal.SESSION_NOT_YOURS_OWNER_VIEW', 'to-till'),
+          // Task ga5 (Product/UX ga5 Q5): the session page's one stop.
+          waitIs(
+            'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW',
+            'to-till',
+            'TILL_SESSION_NOT_YOURS',
+            'error'
+          ),
           '/till',
           'till',
           true,
           [],
         ],
-        `#79 (lead r118): B opens the owner’s session ${O} by its address: a wait (warn tone, the reason a data attribute, no code) saying a cashier sees only the sessions they opened, with “Go to the till” (to the till page, not Try again); still signed in, not sent to sign-in`
+        `#79 (lead r118): B opens the owner’s session ${O} by its address: a wait (the page's one stop since task ga5, the reason a data attribute, no code) saying a cashier sees only the sessions they opened, with “Go to the till” (to the till page, not Try again); still signed in, not sent to sign-in`
       );
 
       // The receipt print page: B asks for the receipt of a sale that isn't

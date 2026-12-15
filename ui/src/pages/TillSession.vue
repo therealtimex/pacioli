@@ -12,6 +12,14 @@ import { focusAfter } from '../lib/focusHeading';
  * Asking again is the close route sent again with the recorded count (and
  * the stored cash-out): the count stands, the closing entry is drafted
  * anew if needed, and the batch is requested again.
+ *
+ * Task ga5 (G3 area 4, issue 160; Product/UX ga5 Q1): the Document
+ * template's header on a List body, no aside: the title from the address
+ * (shown while loading), the status as a badge in the list's tone, back to
+ * where it was opened (else Till sessions). The session loads in a
+ * StateBlock (an unknown session: not found); a cashier's wait is the
+ * page's one stop; "doesn't tie" an attention at the tie table, "not
+ * posted yet" a note.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import {
@@ -25,7 +33,11 @@ import {
 import { session as signedIn, t } from '../lib/session';
 import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { ApiError } from '../lib/api';
+import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import NotRecorded from '../components/till/NotRecorded.vue';
 import { amt, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -34,12 +46,14 @@ import type { TillWait } from '../lib/tillWait';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
 import CashierMark from '../components/till/CashierMark.vue';
 import SalesList from '../components/till/SalesList.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { useTillNotes } from '../lib/useTillNotes';
+import { useBackLink } from '../lib/backLink';
+import { errorWords } from '../lib/pageState';
+import { tillBadgeVariant } from '../lib/tillBadge';
 
 const props = defineProps<{ name: string }>();
 usePageTitle(() => t('till.session.title', { session: props.name }));
@@ -68,6 +82,16 @@ const waitWords = (w: TillWait) =>
     ? t('till.refusal.SESSION_NOT_YOURS_OWNER_VIEW')
     : w.words;
 const cur = computed(() => s.data.value?.currency ?? null);
+const { back } = useBackLink(() => ({
+  to: { name: 'till-sessions' },
+  label: t('till.sessions.title'),
+}));
+/** StateBlock's state; an unknown session is "not found", not a failure. */
+const block = computed(() => {
+  if (s.data.value) return 'ready';
+  if (!s.error.value) return 'loading';
+  return /^(TILL_SESSION_)?NOT_FOUND:/.test(s.error.value) ? 'empty' : 'error';
+});
 /**
  * #73 (lead r125 S3, r127): "Opening count 220.00: 4.00 more than
  * TILL-0007's closing count (216.00)", amber when it differs; "… the same
@@ -159,236 +183,256 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="till-session">
-    <router-link class="link" :to="{ name: 'till-sessions' }"
-      >← {{ t('till.sessions.title') }}</router-link
+  <main class="p-3 sm:p-6 space-y-4" data-test="till-session">
+    <PageHeader
+      :title="t('till.session.title', { session: name })"
+      :back="back"
     >
-    <h1 class="text-2xl font-semibold">
-      {{ t('till.session.title', { session: name }) }}
-    </h1>
-    <OwnerRunLine />
-    <Alert v-if="s.error.value" tone="error">{{ s.error.value }}</Alert>
+      <template v-if="s.data.value" #status>
+        <Badge
+          :variant="tillBadgeVariant(s.data.value.status)"
+          data-test="till-session-status"
+          >{{ statusWords }}</Badge
+        >
+      </template>
+    </PageHeader>
     <!-- #79: a session the cashier didn't open: a wait, not a sign-out.
          Reading it again can't help (the session stays its opener's, open
-         or closed: lead r118), so it leads to the till instead. -->
-    <Alert
+         or closed: lead r118), so it leads to the till instead. Task ga5:
+         the page's one stop, under the header. -->
+    <Notice
       v-if="s.wait.value"
-      tone="warn"
+      level="stop"
       data-test="till-wait"
       :data-reason="s.wait.value.reason"
     >
       <p>{{ waitWords(s.wait.value) }}</p>
-      <Button
-        class="mt-2"
-        variant="outline"
-        size="sm"
-        :to="{ name: 'till' }"
-        data-test="till-wait-to-till"
-        >{{ t('till.wait.toTill') }}</Button
-      >
-    </Alert>
-    <Skeleton
-      v-if="s.loading.value && !s.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-    <template v-if="s.data.value">
-      <p class="text-sm text-text-muted" data-test="till-session-line">
-        {{
-          t('till.sessionLine', {
-            session: s.data.value.name,
-            at: when(s.data.value.openedAt),
-            cashier: s.data.value.cashier,
-          })
-        }}<CashierMark :login="s.data.value.cashierLogin" /> ·
-        {{ statusWords }}
-        <span
-          v-if="s.data.value.batch && cashier"
-          class="id ml-1"
-          data-test="till-session-batch"
-          >{{ s.data.value.batch }}</span
-        >
-        <router-link
-          v-else-if="s.data.value.batch"
-          class="link id ml-1"
-          :to="{ name: 'detail', params: { id: s.data.value.batch } }"
-          data-test="till-session-batch"
-          >{{ s.data.value.batch }}</router-link
-        >
-      </p>
-      <p
-        v-if="s.data.value.closedBy || s.data.value.cashAccount"
-        class="text-sm text-text-muted"
-        data-test="till-session-closed-by"
-      >
-        <span v-if="s.data.value.closedBy"
-          >{{
-            t('till.session.closedBy', {
-              name: s.data.value.closedBy,
-              at: when(s.data.value.closedAt),
-            })
-          }}<CashierMark :login="s.data.value.closedByLogin" /></span
-        >{{ ' '
-        }}<span v-if="s.data.value.cashAccount">{{
-          t('till.session.cashAccount', { account: s.data.value.cashAccount })
-        }}</span>
-      </p>
-
-      <!-- #73 (lead r125 S3): the opening against the till's last close. -->
-      <p
-        v-if="openingLine"
-        class="text-sm"
-        :class="
-          openingLine.tone === 'differs'
-            ? 'text-status-warn-fg font-semibold'
-            : 'text-text-muted'
-        "
-        data-test="till-session-opening"
-        :data-differs="openingLine.tone === 'differs'"
-        :data-tone="openingLine.tone"
-      >
-        {{ openingLine.words }}
-      </p>
-
-      <Alert
-        v-if="s.data.value.status === 'closed'"
-        tone="ok"
-        data-test="till-session-closed-empty"
-        >{{
-          t('till.session.closedEmpty', {
-            amount: amt(s.data.value.closingTotal ?? '0', cur),
-          })
-        }}</Alert
-      >
-
-      <!-- r29: a superseded batch offers nothing; its replacement is decided. -->
-      <Alert
-        v-if="batch.data.value?.supersededBy"
-        tone="info"
-        data-test="till-session-superseded"
-      >
-        {{ t('till.session.superseded', { batch: batch.data.value.id }) }}
-        {{ ' '
-        }}<router-link
-          class="link id"
-          :to="{
-            name: 'detail',
-            params: { id: batch.data.value.supersededBy },
-          }"
-          >{{ batch.data.value.supersededBy }}</router-link
-        >
-      </Alert>
-      <Alert
-        v-if="asked"
-        tone="ok"
-        tabindex="-1"
-        data-test="till-session-asked"
-      >
-        {{ t('till.session.asked') }}{{ ' '
-        }}<router-link
-          class="link id"
-          :to="{ name: 'detail', params: { id: asked } }"
-          >{{ asked }}</router-link
-        >
-      </Alert>
-      <Card v-if="again" class="p-4 space-y-2" data-test="till-session-again">
-        <p>{{ t('till.session.againHelp') }}</p>
+      <template #action>
         <Button
-          :loading="asking"
-          data-test="till-session-request-again"
-          @click="requestAgain"
-          >{{ t('till.session.requestAgain') }}</Button
+          variant="outline"
+          size="sm"
+          :to="{ name: 'till' }"
+          data-test="till-wait-to-till"
+          >{{ t('till.wait.toTill') }}</Button
         >
-        <Alert
-          v-if="askError"
-          tone="error"
-          data-test="till-session-ask-error"
-          >{{ askError }}</Alert
-        >
-      </Card>
-
-      <template v-if="s.data.value.tie">
-        <Alert v-if="s.data.value.tie.ties" tone="ok" data-test="till-ties">{{
-          t('till.tie.tiesLong')
-        }}</Alert>
-        <Alert v-else tone="warn" data-test="till-no-tie">
-          <strong>{{ t('till.tie.differsLong') }}</strong>
-          {{ t('till.tie.differsHelp') }}
-        </Alert>
-        <Card as="div" class="overflow-x-auto">
-          <table class="tbl tbl-cards" role="table" data-test="till-tie">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader">{{ t('till.tie.what') }}</th>
-                <th class="num" role="columnheader">
-                  {{ t('till.tie.approved') }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{ t('till.tie.ledger') }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{ t('till.tie.difference') }}
-                </th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              <tr
-                v-for="(r, i) in s.data.value.tie.rows"
-                :key="i"
-                role="row"
-                :class="{
-                  'text-status-warn-fg font-semibold': sign(r.difference) !== 0,
-                }"
-                data-test="till-tie-row"
-              >
-                <td role="cell">{{ tieLabel(r) }}</td>
-                <td
-                  class="num"
-                  role="cell"
-                  :data-label="t('till.tie.approved')"
-                >
-                  {{ amt(r.approved, cur) }}
-                </td>
-                <td class="num" role="cell" :data-label="t('till.tie.ledger')">
-                  {{ amt(r.ledger, cur) }}
-                </td>
-                <td
-                  class="num"
-                  role="cell"
-                  :data-label="t('till.tie.difference')"
-                >
-                  {{ amt(r.difference, cur) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </Card>
       </template>
-      <Alert
-        v-else-if="
-          s.data.value.status !== 'posted' && s.data.value.status !== 'closed'
-        "
-        tone="info"
-        data-test="till-tie-not-yet"
-        >{{ t('till.tie.notYetLong') }}</Alert
-      >
+    </Notice>
+    <OwnerRunLine />
+    <StateBlock
+      v-if="!s.wait.value"
+      :state="block"
+      :rows="4"
+      :error="errorWords(s.error.value)"
+      @retry="s.load"
+    >
+      <template #empty>{{ t('page.notFound') }}</template>
+      <div v-if="s.data.value" class="space-y-4">
+        <p class="text-sm text-text-muted" data-test="till-session-line">
+          {{
+            t('till.sessionLine', {
+              session: s.data.value.name,
+              at: when(s.data.value.openedAt),
+              cashier: s.data.value.cashier,
+            })
+          }}<CashierMark :login="s.data.value.cashierLogin" /> ·
+          {{ statusWords }}
+          <span
+            v-if="s.data.value.batch && cashier"
+            class="id ml-1"
+            data-test="till-session-batch"
+            >{{ s.data.value.batch }}</span
+          >
+          <router-link
+            v-else-if="s.data.value.batch"
+            class="link id ml-1"
+            :to="{ name: 'detail', params: { id: s.data.value.batch } }"
+            data-test="till-session-batch"
+            >{{ s.data.value.batch }}</router-link
+          >
+        </p>
+        <p
+          v-if="s.data.value.closedBy || s.data.value.cashAccount"
+          class="text-sm text-text-muted"
+          data-test="till-session-closed-by"
+        >
+          <span v-if="s.data.value.closedBy"
+            >{{
+              t('till.session.closedBy', {
+                name: s.data.value.closedBy,
+                at: when(s.data.value.closedAt),
+              })
+            }}<CashierMark :login="s.data.value.closedByLogin" /></span
+          >{{ ' '
+          }}<span v-if="s.data.value.cashAccount">{{
+            t('till.session.cashAccount', { account: s.data.value.cashAccount })
+          }}</span>
+        </p>
 
-      <TillSectionCard
-        v-if="s.data.value.section"
-        :section="s.data.value.section"
-        source="stored"
-        :denominations="tillNotes"
-      />
+        <!-- #73 (lead r125 S3): the opening against the till's last close. -->
+        <p
+          v-if="openingLine"
+          class="text-sm"
+          :class="
+            openingLine.tone === 'differs'
+              ? 'text-status-warn-fg font-semibold'
+              : 'text-text-muted'
+          "
+          data-test="till-session-opening"
+          :data-differs="openingLine.tone === 'differs'"
+          :data-tone="openingLine.tone"
+        >
+          {{ openingLine.words }}
+        </p>
 
-      <Card class="p-4 space-y-3">
-        <h2 class="font-semibold text-lg">{{ t('till.sales.title') }}</h2>
-        <SalesList
-          :sales="s.data.value.sales"
-          :currency="s.data.value.currency"
-          :open="false"
+        <Alert
+          v-if="s.data.value.status === 'closed'"
+          tone="ok"
+          data-test="till-session-closed-empty"
+          >{{
+            t('till.session.closedEmpty', {
+              amount: amt(s.data.value.closingTotal ?? '0', cur),
+            })
+          }}</Alert
+        >
+
+        <!-- r29: a superseded batch offers nothing; its replacement is decided. -->
+        <Alert
+          v-if="batch.data.value?.supersededBy"
+          tone="info"
+          data-test="till-session-superseded"
+        >
+          {{ t('till.session.superseded', { batch: batch.data.value.id }) }}
+          {{ ' '
+          }}<router-link
+            class="link id"
+            :to="{
+              name: 'detail',
+              params: { id: batch.data.value.supersededBy },
+            }"
+            >{{ batch.data.value.supersededBy }}</router-link
+          >
+        </Alert>
+        <Alert
+          v-if="asked"
+          tone="ok"
+          tabindex="-1"
+          data-test="till-session-asked"
+        >
+          {{ t('till.session.asked') }}{{ ' '
+          }}<router-link
+            class="link id"
+            :to="{ name: 'detail', params: { id: asked } }"
+            >{{ asked }}</router-link
+          >
+        </Alert>
+        <Card v-if="again" class="p-4 space-y-2" data-test="till-session-again">
+          <p>{{ t('till.session.againHelp') }}</p>
+          <Button
+            :loading="asking"
+            data-test="till-session-request-again"
+            @click="requestAgain"
+            >{{ t('till.session.requestAgain') }}</Button
+          >
+          <Alert
+            v-if="askError"
+            tone="error"
+            data-test="till-session-ask-error"
+            >{{ askError }}</Alert
+          >
+        </Card>
+
+        <template v-if="s.data.value.tie">
+          <Alert v-if="s.data.value.tie.ties" tone="ok" data-test="till-ties">{{
+            t('till.tie.tiesLong')
+          }}</Alert>
+          <!-- Task ga5: an attention at its item, the tie table. -->
+          <Notice
+            v-else
+            level="attention"
+            :title="t('till.tie.differsLong')"
+            data-test="till-no-tie"
+            >{{ t('till.tie.differsHelp') }}</Notice
+          >
+          <Card as="div" class="overflow-x-auto">
+            <table class="tbl tbl-cards" role="table" data-test="till-tie">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">{{ t('till.tie.what') }}</th>
+                  <th class="num" role="columnheader">
+                    {{ t('till.tie.approved') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('till.tie.ledger') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('till.tie.difference') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr
+                  v-for="(r, i) in s.data.value.tie.rows"
+                  :key="i"
+                  role="row"
+                  :class="{
+                    'text-status-warn-fg font-semibold':
+                      sign(r.difference) !== 0,
+                  }"
+                  data-test="till-tie-row"
+                >
+                  <td role="cell">{{ tieLabel(r) }}</td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="t('till.tie.approved')"
+                  >
+                    {{ amt(r.approved, cur) }}
+                  </td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="t('till.tie.ledger')"
+                  >
+                    {{ amt(r.ledger, cur) }}
+                  </td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="t('till.tie.difference')"
+                  >
+                    {{ amt(r.difference, cur) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </Card>
+        </template>
+        <Notice
+          v-else-if="
+            s.data.value.status !== 'posted' && s.data.value.status !== 'closed'
+          "
+          level="note"
+          data-test="till-tie-not-yet"
+          >{{ t('till.tie.notYetLong') }}</Notice
+        >
+
+        <TillSectionCard
+          v-if="s.data.value.section"
+          :section="s.data.value.section"
+          source="stored"
+          :denominations="tillNotes"
         />
-      </Card>
-    </template>
+
+        <Card class="p-4 space-y-3">
+          <h2 class="font-semibold text-lg">{{ t('till.sales.title') }}</h2>
+          <SalesList
+            :sales="s.data.value.sales"
+            :currency="s.data.value.currency"
+            :open="false"
+          />
+        </Card>
+      </div>
+    </StateBlock>
     <NotRecorded
       :open="send.blocked.open"
       :what="send.blocked.what"

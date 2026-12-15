@@ -5167,6 +5167,8 @@ export default language({
     'till.sessions.status': 'Trạng thái',
     'till.sessions.all': 'Tất cả',
     'till.sessions.none': 'Chưa có ca bán hàng nào.',
+    'till.sessions.count.other': '{count} ca',
+    'till.sessions.noneFiltered': 'Không có ca nào ở trạng thái này',
     'till.session.title': 'Ca bán hàng {session}',
     'till.tie.notYet': 'Chưa ghi sổ',
     'till.tie.ties': 'Khớp',

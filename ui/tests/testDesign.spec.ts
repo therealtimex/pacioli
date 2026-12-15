@@ -1819,8 +1819,6 @@ const OWN_H1 = [
   'TaxTemplates.vue',
   'Till.vue',
   'TillClose.vue',
-  'TillSession.vue',
-  'TillSessions.vue',
   'UnitLedger.vue',
   'Units.vue',
 ];
