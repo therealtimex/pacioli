@@ -289,6 +289,69 @@ test('verifier v1, B: two notes drafted together, the later-named one submitted 
   t.end();
 });
 
+test('verifier v2, G: the first note cancelled after the second completed the sale, then refunded again: the second still reads what it posted, the third posts its preview (fail-before at 95f4e1cf: the second read 97,368 / 87,632 against its ledger 97,369 / 87,631)', async (t) => {
+  const name = await sale(
+    [
+      { item: SERVICE, rate: 100000, quantity: 2, tax: 'VAT-10-OUT' },
+      {
+        item: GOOD,
+        rate: 100000,
+        quantity: 2,
+        tax: 'VAT-0-OUT',
+        itemDiscountPercent: 10,
+      },
+    ],
+    10000
+  );
+  const first = await post(await note(name, 1));
+  const second = await post(await note(name));
+  const posted = await ledger(second);
+  t.deepEqual(
+    [posted['5113'], posted['5111']],
+    [97369, 87631],
+    `${second} completes the sale: what was left`
+  );
+  const cancelled = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, first, {
+    skipDocumentCache: true,
+  })) as Invoice;
+  await cancelled.cancel();
+
+  const read = async (n: string) =>
+    (
+      await draftPosting(
+        (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, n, {
+          skipDocumentCache: true,
+        })) as Invoice
+      )
+    ).lines;
+  t.deepEqual(
+    await read(second),
+    [-97369, -87631],
+    `${second}, read after ${first} was cancelled: still its ledger`
+  );
+
+  const third = await note(name, 1);
+  const preview: Record<string, number> = {};
+  for (const l of await postingOf(third)) {
+    const key = l.account.split(' - ')[0];
+    preview[key] = (preview[key] ?? 0) + Number(l.debit) - Number(l.credit);
+  }
+  t.deepEqual(
+    [preview['5113'], preview['5111']],
+    [97368, 87632],
+    "the third's approval preview: what is left after the second"
+  );
+  const name3 = await post(third);
+  t.deepEqual(await ledger(name3), preview, 'its ledger is its preview');
+  t.deepEqual(
+    await read(name3),
+    [-97368, -87632],
+    'and it reads what it posted'
+  );
+  await netsToZero(t, [name, second, name3], 'the sale and its standing notes');
+  t.end();
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });

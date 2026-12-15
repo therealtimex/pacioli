@@ -289,6 +289,39 @@ test('verifier v1, B: two notes drafted together, the later-named one submitted 
   t.end();
 });
 
+for (const [afterTax, n2, n3] of [
+  [false, [[-97.37, -87.63], [-8.77]], [[-97.37, -87.63], [-8.76]]],
+  [true, [[-97.48, -87.74], [-8.78]], [[-97.49, -87.74], [-8.77]]],
+] as const) {
+  test(`verifier v2, G (${
+    afterTax ? 'after' : 'before'
+  } tax): the first note cancelled after the second completed the sale, then refunded again: each note reads as it posted (fail-before at 95f4e1cf: the third read the second on its own fields)`, async (t) => {
+    const name = await sale(afterTax);
+    const first = await post(await note(name, true));
+    const second = await post(await note(name, false));
+    await (await stored(first)).cancel();
+    const third = await post(await note(name, true));
+
+    for (const [who, want] of [
+      [second, n2],
+      [third, n3],
+    ] as const) {
+      const r = await read(await stored(who));
+      t.deepEqual(
+        [r.way, r.printed, r.loaded, r.gst],
+        ['spread', want[0], want[0], want[1]],
+        `${who}: what was left when it was submitted, as it posted`
+      );
+    }
+    await netsToZero(
+      t,
+      [name, second, third],
+      'the sale and its standing notes'
+    );
+    t.end();
+  });
+}
+
 const sum = (rows: { amount?: unknown }[]) =>
   rows.reduce((a, r) => a.add(r.amount as never), fyo.pesa(0));
 
