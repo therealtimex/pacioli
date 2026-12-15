@@ -421,6 +421,76 @@ for (const lang of LANGS) {
       m.unmount();
     }
 
+    // Exactly two: the VAT template's side and a disabled account.
+    m = await mount(
+      'ApprovalDetail.vue',
+      'APR-0301',
+      () =>
+        single({
+          vatWrongSide: {
+            line: 1,
+            tax: 'VAT-10-IN',
+            takes: 'VAT-10-OUT',
+            sentence: 'server English (never shown)',
+            ownerSentence: 'server English (never shown)',
+          },
+          postsToDisabled: DISABLED,
+        }),
+      lang
+    );
+    try {
+      const stops = stopsOn(m);
+      t.equal(
+        stops[0]?.props['data-reasons'],
+        'vatWrongSide postsToDisabled',
+        'two reasons, in order'
+      );
+      t.equal(
+        flat(titleOf(stops[0])!),
+        T('stop.titleSingle'),
+        'two already take the title and the list'
+      );
+      t.equal(
+        allNodes(stops[0]).filter((n) => n.tag === 'li' && n.props['data-stop'])
+          .length,
+        2,
+        'one item each'
+      );
+    } finally {
+      m.unmount();
+    }
+
+    // Decided, its signature failing (invalid): no decide panel, so no
+    // "Approve is not offered" in the stop either.
+    m = await mount(
+      'ApprovalDetail.vue',
+      'APR-0301',
+      () =>
+        single({
+          status: 'approved',
+          effectiveStatus: 'invalid',
+          decision: {
+            decision: 'approve',
+            approverId: 'Lan Sample',
+            approverKind: 'human',
+            reason: 'ok (sample)',
+            decidedAt: '2026-06-04T03:00:00.000Z',
+            signatureValid: false,
+          },
+        }),
+      lang
+    );
+    try {
+      t.equal(m.byTest('decide').length, 0, 'decided: no decide panel');
+      t.equal(
+        m.byTest('stop-blockers').length,
+        0,
+        'so the stop doesn’t say Approve is not offered'
+      );
+    } finally {
+      m.unmount();
+    }
+
     // Approved, then lapsed: it posts nothing.
     m = await mount(
       'ApprovalDetail.vue',
