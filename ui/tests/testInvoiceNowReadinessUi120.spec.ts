@@ -2398,7 +2398,63 @@ test('issue 120 sweep-3a2 fix-up (the lead): a customer row with two credit note
   t.end();
 });
 
-test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320): in a customer row each document is one inline piece, its name whole and joined to its mark’s “(” by a no-break space, the comma outside, so a line breaks only after a comma or among the mark’s own words; en, vi and pl', async (t) => {
+/**
+ * An element's inline style declarations whose property matches `key` (and
+ * whose value matches `value`), as "style <property>: <value>". The test
+ * renderer keeps props.style as Vue gives it: a static style="…" or a bound
+ * :style object as an object (kebab or camel keys), a bound :style string
+ * as that string.
+ */
+const styleOf = (x: TestNode, key: RegExp, value = /(?:)/): string[] => {
+  const s = x.props.style;
+  const pairs: [string, string][] =
+    typeof s === 'string'
+      ? s
+          .split(';')
+          .map((d) => d.trim())
+          .filter((d) => d)
+          .map((d) => {
+            const at = d.indexOf(':');
+            return at < 0
+              ? [d, '']
+              : [d.slice(0, at).trim(), d.slice(at + 1).trim()];
+          })
+      : s && typeof s === 'object'
+      ? Object.entries(s as Record<string, unknown>)
+          .filter(([, v]) => v != null && v !== '')
+          .map(([k, v]) => [k, String(v)])
+      : [];
+  return pairs
+    .filter(([k, v]) => key.test(k) && value.test(v))
+    .map(([k, v]) => `style ${k}: ${v}`);
+};
+/**
+ * Issue 120 (Product/UX S3; the verifier's S4): what would keep an element
+ * from wrapping: a nowrap class (whitespace- or text-), truncate (nowrap
+ * too), a whitespace-pre* class, or an inline white-space, text-wrap or
+ * text-wrap-mode style (string, camel or kebab keys).
+ */
+const wrapStops = (x: TestNode): string[] => [
+  ...classes(x).filter((c) =>
+    /nowrap|(^|[:!])(truncate$|whitespace-pre)/.test(c)
+  ),
+  ...styleOf(x, /^(white-?space|text-?wrap(-?mode)?)$/i),
+];
+/**
+ * Issue 120 L40: an inline-block (or another atomic inline box:
+ * inline-flex, inline-grid, inline-table), by class or inline display
+ * style. On a customer row's line it would open a break before the comma
+ * after its item; the mark keeps with its document by a plain space, never
+ * by a box.
+ */
+const boxStops = (x: TestNode): string[] => [
+  ...classes(x).filter((c) =>
+    /(^|[:!])inline-(block|flex|grid|table)$/.test(c)
+  ),
+  ...styleOf(x, /^display$/i, /inline-(block|flex|grid|table)/i),
+];
+
+test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), Product/UX S3 (pl at 320) and L40: in a customer row each document is one inline piece, its name whole, a plain space before its mark’s “(”, the comma outside, so a line breaks only after a comma, before the “(” or among the mark’s own words; nothing from the li to the mark is an inline-block; en, vi and pl', async (t) => {
   const A = 'Sample Retail Buyer A';
   const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
   const data: GstF5InvoiceNow = {
@@ -2415,33 +2471,60 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
     documentsToList: 3,
   };
   const seen: Any[] = [];
-  // What would keep an element from wrapping: a nowrap class (whitespace-
-  // or text-), truncate (nowrap too), a whitespace-pre* class, or an inline
-  // white-space style. The test renderer keeps props.style as Vue gives it:
-  // a static style="…" or a bound :style object as an object (kebab or
-  // camel keys), a bound :style string as that string.
-  const stops = (x: TestNode): string[] => {
-    const s = x.props.style;
-    const style =
-      typeof s === 'string'
-        ? s
-            .split(';')
-            .map((d) => d.trim())
-            .filter((d) => /^white-space\s*:/i.test(d))
-        : s && typeof s === 'object'
-        ? Object.entries(s as Record<string, unknown>)
-            .filter(
-              ([k, v]) => /^white-?space$/i.test(k) && v != null && v !== ''
-            )
-            .map(([k, v]) => `${k}: ${String(v)}`)
-        : [];
-    return [
-      ...classes(x).filter((c) =>
-        /nowrap|(^|[:!])(truncate$|whitespace-pre)/.test(c)
-      ),
-      ...style.map((d) => `style ${d}`),
-    ];
-  };
+  // On the path below, whatever keeps an element from wrapping (wrapStops)
+  // and any inline-block (boxStops, issue 120 L40).
+  const stops = (x: TestNode): string[] => [...wrapStops(x), ...boxStops(x)];
+  // The two helpers read each form they refuse: classes with a variant,
+  // a style string, camel and kebab keys; an empty value sets nothing.
+  const fake = (props: Record<string, unknown>): TestNode => ({
+    kind: 'element',
+    tag: 'span',
+    text: '',
+    props,
+    children: [],
+    parent: null,
+  });
+  t.deepEqual(
+    [
+      { class: 'link whitespace-nowrap' },
+      { class: 'text-nowrap sm:truncate' },
+      { class: 'md:whitespace-pre-line' },
+      { style: 'color: red; white-space: nowrap' },
+      { style: 'text-wrap: nowrap' },
+      { style: 'text-wrap-mode:nowrap' },
+      { style: { whiteSpace: 'nowrap' } },
+      { style: { textWrap: 'nowrap' } },
+      { style: { textWrapMode: 'nowrap' } },
+      { style: { 'text-wrap': 'nowrap' } },
+      { style: { 'text-wrap-mode': 'nowrap' } },
+      { style: { textWrap: '', whiteSpace: null } },
+      { class: 'inline-block max-w-full' },
+      { class: 'sm:inline-flex' },
+      { style: 'display: inline-block' },
+      { style: { display: 'inline-grid' } },
+      { class: 'flex-wrap wrap-anywhere', style: { display: 'inline' } },
+    ].map((props) => stops(fake(props))),
+    [
+      ['whitespace-nowrap'],
+      ['text-nowrap', 'sm:truncate'],
+      ['md:whitespace-pre-line'],
+      ['style white-space: nowrap'],
+      ['style text-wrap: nowrap'],
+      ['style text-wrap-mode: nowrap'],
+      ['style whiteSpace: nowrap'],
+      ['style textWrap: nowrap'],
+      ['style textWrapMode: nowrap'],
+      ['style text-wrap: nowrap'],
+      ['style text-wrap-mode: nowrap'],
+      [],
+      ['inline-block'],
+      ['sm:inline-flex'],
+      ['style display: inline-block'],
+      ['style display: inline-grid'],
+      [],
+    ],
+    'the path’s check refuses nowrap, truncate and whitespace-pre* classes, inline white-space, text-wrap and text-wrap-mode styles (string, camel or kebab), and an inline-block by class or display style; a wrapping class or plain inline display passes'
+  );
   const label = (x: TestNode) => String(x.props['data-test'] ?? x.tag);
   const walked: Any[] = [];
   const stopped: Any[] = [];
@@ -2474,8 +2557,13 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
           ]),
           of(n, 'invoice-now-type').length,
           flat(n),
-          // The text as rendered: U+00A0 between the name and "(".
+          // Issue 120 L40: the text as rendered, a plain space (U+0020,
+          // not U+00A0) between the name and "(", so a narrow line breaks
+          // before the "(" and the mark reads as one piece; the space in
+          // the mark's own span.
           textOf(n),
+          textOf(n).includes('\u00a0'),
+          of(n, 'invoice-now-type').map(textOf),
         ]),
         flat(items[0]?.parent),
       ]);
@@ -2494,7 +2582,11 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
   // page's line again and the page scrolls sideways. So from the row's
   // <li> down to the mark only the name's link is nowrap (the name stays
   // whole), and nothing on that path, the link included, truncates, has a
-  // whitespace-pre* class or text-nowrap, or sets white-space inline.
+  // whitespace-pre* class or text-nowrap, or sets white-space, text-wrap or
+  // text-wrap-mode inline (the verifier's S4). Issue 120 L40: nor is
+  // anything there an inline-block, by class or display style: on the item
+  // it would open a break before the comma after it, and the mark keeps
+  // with its name by its plain space, not by a box.
   t.deepEqual(
     walked,
     LANGS3.map(() => [
@@ -2517,7 +2609,7 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
       ['invoice-now-document: whitespace-nowrap'],
       ['invoice-now-document: whitespace-nowrap'],
     ]),
-    'from the row’s li down to the mark only the name’s link is nowrap; no element there (the link included) has truncate, a whitespace-pre* class, text-nowrap or an inline white-space style'
+    'from the row’s li down to the mark only the name’s link is nowrap; no element there (the link included) has truncate, a whitespace-pre* class, text-nowrap, an inline white-space, text-wrap or text-wrap-mode style, or an inline-block (class or display style)'
   );
   t.deepEqual(
     seen,
@@ -2536,6 +2628,8 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
             0,
             'SINV-1002',
             'SINV-1002',
+            false,
+            [],
           ],
           [
             'span',
@@ -2544,7 +2638,9 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
             [['SINV-1006', true]],
             1,
             mark,
-            mark.replace(' (', '\u00a0('),
+            mark,
+            false,
+            [mark.slice('SINV-1006'.length)],
           ],
           [
             'span',
@@ -2554,12 +2650,14 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
             0,
             'SINV-1014',
             'SINV-1014',
+            false,
+            [],
           ],
         ],
         `${A}: SINV-1002, ${mark}, SINV-1014`,
       ];
     }),
-    'each document in an inline span (not nowrap, not inline-block) with its mark, no comma inside; its name in a nowrap link; the name and “(” joined by U+00A0; the words as before; the commas between the spans'
+    'each document in an inline span (not nowrap, not inline-block) with its mark, no comma inside; its name in a nowrap link; a plain space (U+0020, never U+00A0) before “(”, in the mark’s own span; the words as before; the commas between the spans'
   );
   t.end();
 });
@@ -4484,12 +4582,17 @@ test('issue 120 L25 (Product/UX S4-3): a credit note listed by document is marke
       marks('details'),
       marks('correction'),
       marks('confirm'),
-      // The mark in the same piece as its number's link.
+      // The mark in the same piece as its number's link; issue 120 L40:
+      // an inline-block no wider than the line, not nowrap (the L40 test
+      // below reads the rest).
       items.map((i) => [
         of(i, 'invoice-now-document').length,
         of(i, 'invoice-now-type').length,
-        of(i, 'invoice-now-type').every((m) =>
-          classes(m).includes('whitespace-nowrap')
+        of(i, 'invoice-now-type').every(
+          (m) =>
+            classes(m).includes('inline-block') &&
+            classes(m).includes('max-w-full') &&
+            !wrapStops(m).length
         ),
       ]),
     ]);
@@ -4525,6 +4628,113 @@ test('issue 120 L25 (Product/UX S4-3): a credit note listed by document is marke
       ['(faktura korygująca sprzedaży)', '(faktura korygująca zakupu)'],
     ],
     'the marks, from the document types’ own words'
+  );
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 L40 (Product/UX): on a row listed by document (Need a correction, Need details added), a note’s mark is an inline-block no wider than the line, after a plain space outside it, last in its item: it moves whole under its number when it fits a line and wraps among its own words only when wider; en, vi and pl', async (t) => {
+  // The gallery's IN_NOTES_MARKED: Need a correction with a credit note
+  // between two invoices, and a credit note whose customer GST number
+  // wasn't kept at posting (L30: alone, a correction); Need details added
+  // with a debit note.
+  const mark = (lang: typeof LANGS3[number], schemaName: string) => {
+    const w = words(lang)[`docType.${schemaName}.return`];
+    return `(${w.charAt(0).toLocaleLowerCase(pack(lang).locale) + w.slice(1)})`;
+  };
+  const label = (x: TestNode) => String(x.props['data-test'] ?? x.tag);
+  const hex = (s: string) =>
+    s
+      ? `U+${s
+          .codePointAt(s.length - 1)!
+          .toString(16)
+          .toUpperCase()
+          .padStart(4, '0')}`
+      : '';
+  const row = (g: string, r: TestNode) => {
+    const item = of(r, 'invoice-now-item')[0];
+    const name = flat(of(item, 'invoice-now-document')[0]);
+    const marks = of(item, 'invoice-now-type');
+    const m = marks[0];
+    // An invoice: its number alone, no space after it.
+    if (!m)
+      return [g, name, classes(item).includes('wrap-anywhere'), textOf(item)];
+    // The item's nodes in order: those before the mark and those after it
+    // (the mark's own nodes left out).
+    const inMark = new Set(allNodes(m));
+    const list = allNodes(item);
+    const at = list.indexOf(m);
+    const textIn = (xs: TestNode[]) =>
+      xs
+        .filter((x) => x.kind === 'text' && !inMark.has(x))
+        .map((x) => x.text)
+        .join('');
+    const before = textIn(list.slice(0, at));
+    const after = list.slice(at).filter((x) => !inMark.has(x));
+    // From the row's li down to the mark, and inside it: white-space and
+    // text-wrap are inherited.
+    const up: TestNode[] = [];
+    for (let x = m.parent; x; x = x.parent) {
+      up.unshift(x);
+      if (x === r) break;
+    }
+    const path = [...up, ...allNodes(m)].filter((x) => x.kind === 'element');
+    return [
+      g,
+      name,
+      classes(item).includes('wrap-anywhere'),
+      marks.length,
+      path.map(label),
+      path.flatMap((x) => wrapStops(x).map((s) => `${label(x)}: ${s}`)),
+      ['inline-block', 'max-w-full'].filter((c) => classes(m).includes(c)),
+      textOf(m),
+      before,
+      hex(before),
+      textOf(item).includes('\u00a0'),
+      after.filter((x) => x.kind === 'element').map(label),
+      textIn(after),
+    ];
+  };
+  const seen: Any[] = [];
+  for (const lang of LANGS3) {
+    forgetKept();
+    const p = await sheet(IN_NOTES_MARKED, { lang });
+    try {
+      seen.push(
+        ['correction', 'details'].flatMap((g) =>
+          of(group(p, g).block, 'invoice-now-row').map((r) => row(g, r))
+        )
+      );
+    } finally {
+      p.unmount();
+    }
+  }
+  const PATH = ['invoice-now-row', 'p', 'invoice-now-item', 'invoice-now-type'];
+  const marked = (g: string, name: string, m: string) => [
+    g,
+    name,
+    true,
+    1,
+    PATH,
+    [],
+    ['inline-block', 'max-w-full'],
+    m,
+    `${name} `,
+    'U+0020',
+    false,
+    [],
+    '',
+  ];
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => [
+      ['correction', 'SINV-2026-0801', true, 'SINV-2026-0801'],
+      marked('correction', 'SINV-2026-0802', mark(lang, 'SalesInvoice')),
+      ['correction', 'SINV-2026-0803', true, 'SINV-2026-0803'],
+      marked('correction', 'SINV-2026-0804', mark(lang, 'SalesInvoice')),
+      marked('details', 'PINV-2026-0805', mark(lang, 'PurchaseInvoice')),
+    ]),
+    'each note’s mark: one per item, the item wrap-anywhere; nothing from the li down to the mark or inside it nowrap, truncate, whitespace-pre* or an inline white-space or text-wrap style; the mark inline-block and max-w-full, its text “(…)” with no space inside; right before it, after the number, a plain space (U+0020, not U+00A0); nothing after it in its item; an invoice’s item its number alone'
   );
   forgetKept();
   t.end();

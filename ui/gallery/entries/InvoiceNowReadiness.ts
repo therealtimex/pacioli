@@ -138,7 +138,7 @@ export default defineEntry({
       id: 'customers-credited-pl',
       kind: 'other',
       label:
-        'Polish: the same (Issue 120, Product/UX S3): at 320 px the credit note’s mark (“faktura korygująca sprzedaży”) wraps among its own words, its number whole with its “(”, no line starts with a comma, and the page doesn’t scroll sideways',
+        'Polish: the same (Issue 120, Product/UX S3): at 320 px the credit note’s mark (“faktura korygująca sprzedaży”) wraps among its own words, its number whole, no line starts with a comma, and the page doesn’t scroll sideways; L40: on a narrower line the mark starts its own line after its number instead of splitting a word',
       render: section(IN_CUSTOMERS_CREDITED, {
         ...SIGNED_IN.owner,
         lang: 'pl',
@@ -264,7 +264,7 @@ export default defineEntry({
       id: 'notes-marked',
       kind: 'other',
       label:
-        'Issue 120 L25: an invoice at another GST rate (the accountant’s words), a credit note at another rate (the fact only, its note line asking), an invoice with a negative line (“Already posted”); a credit note and a debit note in Need details added, each marked',
+        'Issue 120 L25: an invoice at another GST rate (the accountant’s words), a credit note at another rate (the fact only, its note line asking), an invoice with a negative line (“Already posted”) and a credit note whose customer’s GST number wasn’t kept at posting (L30: a correction), all in Need a correction; a debit note in Need details added; each note marked, its mark going under its number on a narrow line (L40)',
       render: section(IN_NOTES_MARKED),
     },
     {

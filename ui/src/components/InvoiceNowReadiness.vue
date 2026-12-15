@@ -719,9 +719,13 @@ const notChecked = computed(() => {
                      after a comma, never inside a document's name. Issue 120
                      (Product/UX S3, pl at 320): a mark longer than the line
                      may wrap among its own words; the name stays whole
-                     (nowrap) and a no-break space keeps "(" with it. The item
-                     is a plain inline span (not inline-block), so no break
-                     opens before the comma after it. -->
+                     (nowrap). Issue 120 L40: a plain space before "(", in
+                     the mark's span and interpolated so it can't be
+                     condensed away: at narrow widths the break falls before
+                     "(" and the mark reads as one piece after its document.
+                     The item is a plain inline span, and nothing from the li
+                     down to the mark is an inline-block, so no break opens
+                     before the comma after it. -->
                 <template
                   v-for="(d, i) in r.docs"
                   :key="`${d.schemaName}/${d.name}`"
@@ -736,7 +740,7 @@ const notChecked = computed(() => {
                       data-test="invoice-now-document"
                       >{{ d.name }}</router-link
                     ><span v-if="d.isReturn" data-test="invoice-now-type"
-                      >&nbsp;({{ noteMark(d) }})</span
+                      >{{ ' ' }}({{ noteMark(d) }})</span
                     ></span
                   ></template
                 >
@@ -837,8 +841,13 @@ const notChecked = computed(() => {
           >
             <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <!-- L25: a note's mark beside its number, as the rows by
-                   party have it, in one flex item; the mark never breaks
-                   inside, the number still wraps when it must. -->
+                   party have it, in one flex item; the number still wraps
+                   when it must. Issue 120 L40: the mark is an inline-block
+                   no wider than the line, its space before "(" outside it
+                   (only with a mark) and nothing after it in the item, so
+                   it moves whole under its number when it fits a line and
+                   wraps among its own words (the item's wrap-anywhere) only
+                   when it is wider than the line. -->
               <span class="wrap-anywhere" data-test="invoice-now-item"
                 ><router-link
                   :to="{
@@ -848,12 +857,13 @@ const notChecked = computed(() => {
                   class="link font-medium"
                   data-test="invoice-now-document"
                   >{{ d.name }}</router-link
-                ><span
-                  v-if="d.isReturn"
-                  class="whitespace-nowrap"
-                  data-test="invoice-now-type"
-                >
-                  ({{ noteMark(d) }})</span
+                ><template v-if="d.isReturn"
+                  >{{ ' '
+                  }}<span
+                    class="inline-block max-w-full"
+                    data-test="invoice-now-type"
+                    >({{ noteMark(d) }})</span
+                  ></template
                 ></span
               >
               <span data-test="invoice-now-date">{{ day(d.date) }}</span>
