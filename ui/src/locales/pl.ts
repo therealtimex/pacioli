@@ -2766,6 +2766,7 @@ export default language({
     'settings.sgCit.inOther': 'Już na liście {list}',
     'settings.sgCit.stale': 'Zapisane, ale nie należą już do kont, które ta lista może zawierać (zmieniono nazwę, usunięto lub przeniesiono je w planie kont): {names}.',
     'settings.sgCit.quoted': '„{name}”',
+    'settings.sgCit.disabledMark': '{name} (wyłączone)',
     'settings.sgCit.leaveOut': 'Pomiń {names}',
     'settings.sgCit.unread': 'Nie udało się odczytać planu kont, więc nie można tu zaznaczyć kont. Anuluj i otwórz ponownie, aby spróbować jeszcze raz.',
     'settings.sgCit.noAccounts': 'W planie kont nie ma konta tego rodzaju.',

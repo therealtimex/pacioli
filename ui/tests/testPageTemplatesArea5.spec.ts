@@ -604,6 +604,7 @@ test('task a5l: the new words in en, vi and pl, with their placeholders', (t) =>
   for (const k of [
     'companies.group.current',
     'credentials.group.you',
+    'settings.sgCit.disabledMark',
   ])
     for (const lang of ['en', 'vi', 'pl'] as const) {
       const w = translate(lang, k, { name: 'X' });

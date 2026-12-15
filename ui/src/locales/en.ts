@@ -2011,6 +2011,7 @@ export default language({
     'settings.sgCit.inOther': 'In {list}',
     'settings.sgCit.stale': 'Saved, but no longer among the accounts this list can hold (renamed, removed or moved in the chart): {names}.',
     'settings.sgCit.quoted': '“{name}”',
+    'settings.sgCit.disabledMark': '{name} (disabled)',
     'settings.sgCit.leaveOut': 'Leave out {names}',
     'settings.sgCit.unread': 'The chart couldn’t be read, so the accounts can’t be ticked here. Cancel and open it again to try again.',
     'settings.sgCit.noAccounts': 'The chart has no account of this kind.',

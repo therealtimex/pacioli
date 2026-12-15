@@ -2440,6 +2440,7 @@ export default language({
     'settings.sgCit.inOther': 'Đã ở {list}',
     'settings.sgCit.stale': 'Đã lưu nhưng không còn là tài khoản danh sách này được chứa (đã đổi tên, xóa hoặc chuyển chỗ trong hệ thống tài khoản): {names}.',
     'settings.sgCit.quoted': '“{name}”',
+    'settings.sgCit.disabledMark': '{name} (đã tắt)',
     'settings.sgCit.leaveOut': 'Bỏ {names}',
     'settings.sgCit.unread': 'Không đọc được hệ thống tài khoản, nên không thể đánh dấu tài khoản ở đây. Bấm Hủy rồi mở lại để thử lại.',
     'settings.sgCit.noAccounts': 'Hệ thống tài khoản không có tài khoản loại này.',
