@@ -491,29 +491,27 @@ defineExpose({
         />
       </div>
       <!-- task hh6: correcting today's entry, made by mistake. -->
-      <div
-        v-if="correctable"
-        class="flex flex-wrap items-center gap-x-2"
-        data-test="household-tax-status-correction"
-      >
-        <input
-          id="household-tax-status-correction"
-          v-model="correction"
-          type="checkbox"
-          class="h-4 w-4"
-          aria-describedby="household-tax-status-correction-help"
-          data-test="household-tax-status-correction-box"
-        />
-        <Label for="household-tax-status-correction">{{
-          t('household.taxStatusCorrection', {
-            day: correctable.effectiveFrom,
-          })
-        }}</Label>
-        <HelpText
-          id="household-tax-status-correction-help"
-          class="basis-full"
-          >{{ t('household.taxStatusCorrectionHelp') }}</HelpText
-        >
+      <!-- Product/UX answer 2 S3-1: box and sentence on one line, the
+           label beside its box at every width; the help under the label. -->
+      <div v-if="correctable" data-test="household-tax-status-correction">
+        <div class="flex items-start gap-2">
+          <input
+            id="household-tax-status-correction"
+            v-model="correction"
+            type="checkbox"
+            class="mt-0.5 h-4 w-4 shrink-0"
+            aria-describedby="household-tax-status-correction-help"
+            data-test="household-tax-status-correction-box"
+          />
+          <Label for="household-tax-status-correction" class="min-w-0">{{
+            t('household.taxStatusCorrection', {
+              day: correctable.effectiveFrom,
+            })
+          }}</Label>
+        </div>
+        <HelpText id="household-tax-status-correction-help" class="ps-6">{{
+          t('household.taxStatusCorrectionHelp')
+        }}</HelpText>
       </div>
     </SettingsRow>
 

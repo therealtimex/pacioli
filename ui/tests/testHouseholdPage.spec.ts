@@ -671,6 +671,18 @@ test('task hh6 item 4: today’s entry, made by mistake, is corrected with its o
       true,
       'it names the entry’s day'
     );
+    // Product/UX answer 2 S3-1: the box stays beside its sentence on a
+    // phone (one items-start line, no wrapping row).
+    t.deepEqual(
+      [
+        String(box(page).props.class).split(' ').sort().join(' '),
+        /flex-wrap/.test(
+          String(page.byTest('household-tax-status-correction')[0].props.class)
+        ),
+      ],
+      ['h-4 mt-0.5 shrink-0 w-4', false],
+      'the box keeps its size and sits level with the label’s first line'
+    );
     (box(page).props['onUpdate:modelValue'] as (v: boolean) => void)(true);
     await settle();
     await save(page);
