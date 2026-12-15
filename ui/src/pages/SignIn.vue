@@ -26,6 +26,8 @@ import {
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
@@ -178,7 +180,10 @@ async function submit() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-lg p-4 sm:p-6">
+  <main class="p-3 sm:p-6 space-y-4">
+    <!-- Task a5l (G3 area 5, issue 165; Product/UX Q4): a centred form, its
+         title above the Card, as Set up the company. -->
+    <PageHeader :title="t('signin.title')" :intro="t('signin.intro')" />
     <Card
       as="form"
       class="p-5 sm:p-6 space-y-4"
@@ -186,8 +191,6 @@ async function submit() {
       autocomplete="off"
       @submit.prevent="submit"
     >
-      <h1 class="text-2xl font-semibold">{{ t('signin.title') }}</h1>
-      <p class="text-text-muted">{{ t('signin.intro') }}</p>
       <p data-test="signin-where-line">{{ t('signin.where.line') }}</p>
       <details class="text-sm" data-test="signin-where">
         <summary class="link cursor-pointer w-fit">
@@ -196,7 +199,13 @@ async function submit() {
         <div class="pt-2"><TokenWhere /></div>
       </details>
 
-      <Alert v-if="session.notice" tone="warn">{{ session.notice }}</Alert>
+      <!-- Why you were signed out: about the key this form asks for. -->
+      <Notice
+        v-if="session.notice"
+        level="attention"
+        data-test="signin-notice"
+        >{{ session.notice }}</Notice
+      >
 
       <div class="space-y-2">
         <Label for="signin-token">{{ t('signin.token') }}</Label>

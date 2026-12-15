@@ -161,9 +161,12 @@ async function onSaved(changed: boolean) {
         data-test="landlord-not-landlord-way"
       >
         {{ t('landlord.notLandlordOwner') }}
-        <router-link class="link" :to="{ name: 'settings' }">{{
-          t('landlord.toSettings')
-        }}</router-link>
+        <router-link
+          class="link"
+          :to="{ name: 'settings', query: { focus: 'org-type' } }"
+          data-test="landlord-to-settings"
+          >{{ t('landlord.toSettings') }}</router-link
+        >
       </p>
     </template>
     <Skeleton

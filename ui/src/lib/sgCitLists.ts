@@ -71,23 +71,21 @@ export function related(
 }
 
 /**
- * The accounts a list may hold, in the chart's order. A disabled account
- * only when the list holds it already (so it can be taken out).
+ * The accounts a list may hold, in the chart's order. Disabled ones too
+ * (task a5l, cs1 FU 4, Product/UX a5l Q5): an account disabled after the
+ * year still holds that year's entries, and Form C-S counts them, so the
+ * owner can list it; the row marks it.
  */
 export function pickable(
   chart: SgChartAccount[],
-  list: SgCitList,
-  holds: readonly string[] = []
+  list: SgCitList
 ): SgChartAccount[] {
   const income = list !== 'nonDeductibleAccounts';
   const root = income ? 'Income' : 'Expense';
   const barred = income ? REVENUE_GROUP : TAX_GROUP;
   const hasBarred = chart.some((a) => a.name === barred);
   return chart.filter(
-    (a) =>
-      a.rootType === root &&
-      (!a.disabled || holds.includes(a.name)) &&
-      !(hasBarred && related(chart, a.name, barred))
+    (a) => a.rootType === root && !(hasBarred && related(chart, a.name, barred))
   );
 }
 
@@ -111,7 +109,7 @@ export function notShown(
   list: SgCitList,
   names: readonly string[]
 ): string[] {
-  const shown = new Set(pickable(chart, list, names).map((a) => a.name));
+  const shown = new Set(pickable(chart, list).map((a) => a.name));
   return names.filter((n) => !shown.has(n));
 }
 

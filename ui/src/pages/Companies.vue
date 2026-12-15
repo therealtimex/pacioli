@@ -85,18 +85,23 @@ import { today, when, whenBare, zoned } from '../lib/format';
 import { session, signOut, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { focusAfter } from '../lib/focusHeading';
+import { errorWords } from '../lib/pageState';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import SettingsGroup from '../components/ui/SettingsGroup.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import DateField from '../components/ui/DateField.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
 import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('companies.title'));
@@ -120,6 +125,10 @@ onMounted(async () => {
   row.focus();
 });
 const view = computed<CompaniesView | null>(() => list.data.value);
+/** Task a5l: the list's StateBlock (a read again keeps the page). */
+const listState = computed(() =>
+  view.value ? 'ready' : list.error.value ? 'error' : 'loading'
+);
 const brokenWords = (reason: string) => {
   const k = brokenReasonKey(reason);
   return k ? t(k) : reason;
@@ -677,1111 +686,1180 @@ function switchCompany() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="companies">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('companies.title') }}</h1>
-      <p class="text-text-muted">{{ t('companies.intro') }}</p>
-    </div>
+  <main class="p-3 sm:p-6 space-y-4" data-test="companies">
+    <!-- Task a5l (G3 area 5, issue 165): the Settings template. Where the
+         owner is signed in shows at once, from the session (Q6). -->
+    <PageHeader :title="t('companies.title')" :intro="t('companies.intro')" />
 
-    <Card class="p-4 space-y-2" data-test="companies-current">
-      <p>
-        {{ t('companies.current') }}{{ ' '
-        }}<strong data-test="companies-current-name">{{
-          session.company?.name || session.company?.id || '—'
-        }}</strong>
-        <span v-if="session.company" class="text-text-muted id">
-          ({{ session.company.id }})</span
+    <SettingsGroup
+      id-base="companies-current"
+      :title="t('companies.group.current')"
+    >
+      <div class="p-4 space-y-2" data-test="companies-current">
+        <p>
+          {{ t('companies.current') }}{{ ' '
+          }}<strong data-test="companies-current-name">{{
+            session.company?.name || session.company?.id || '—'
+          }}</strong>
+          <span v-if="session.company" class="text-text-muted id">
+            ({{ session.company.id }})</span
+          >
+        </p>
+        <p class="text-sm">{{ t('companies.switchHow') }}</p>
+        <Button
+          variant="outline"
+          data-test="companies-switch"
+          @click="switchCompany"
         >
-      </p>
-      <p class="text-sm">{{ t('companies.switchHow') }}</p>
-      <Button
-        variant="outline"
-        data-test="companies-switch"
-        @click="switchCompany"
-      >
-        {{ t('companies.switch') }}
-      </Button>
-    </Card>
+          {{ t('companies.switch') }}
+        </Button>
+      </div>
+    </SettingsGroup>
 
-    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
-    <Skeleton
-      v-if="list.loading.value && !view"
-      :label="t('app.loading')"
-      :lines="3"
-    />
+    <!-- A read again that fails keeps the list (the first: StateBlock). -->
+    <Alert v-if="list.error.value && view" tone="error">{{
+      list.error.value
+    }}</Alert>
+    <StateBlock
+      :state="listState"
+      :error="errorWords(list.error.value)"
+      @retry="list.load"
+    >
+      <div class="space-y-4">
+        <Notice
+          v-if="view && !view.owner"
+          level="note"
+          data-test="companies-not-owner"
+          >{{ t('companies.notOwner') }}</Notice
+        >
 
-    <template v-if="view && !view.owner">
-      <Alert tone="info" data-test="companies-not-owner">{{
-        t('companies.notOwner')
-      }}</Alert>
-    </template>
-
-    <template v-if="view && view.owner">
-      <Alert
-        v-if="notice"
-        id="companies-notice"
-        tone="ok"
-        role="status"
-        data-test="companies-notice"
-        >{{ notice }}</Alert
-      >
-      <Card class="p-4 space-y-3">
-        <h2 class="font-semibold">{{ t('companies.list') }}</h2>
-        <!-- #76 S3-8 (lead's answer to the task 76 PLAN): the one rule for
+        <template v-if="view && view.owner">
+          <Alert
+            v-if="notice"
+            id="companies-notice"
+            tone="ok"
+            role="status"
+            data-test="companies-notice"
+            >{{ notice }}</Alert
+          >
+          <SettingsGroup id-base="companies-all" :title="t('companies.list')">
+            <div class="p-4 space-y-3">
+              <!-- #76 S3-8 (lead's answer to the task 76 PLAN): the one rule for
              showing a key again, said once. It is the server's own rule
              (server/companyArchive.ts): this page shows nothing more. -->
-        <p class="text-sm text-text-muted" data-test="companies-key-rule">
-          {{ t('companies.keyRule') }}
-        </p>
-        <!-- lead r113 (Product/UX S4-4): on a 72 rem page (nav.ts), the
+              <p class="text-sm text-text-muted" data-test="companies-key-rule">
+                {{ t('companies.keyRule') }}
+              </p>
+              <!-- lead r113 (Product/UX S4-4): on a 72 rem page (nav.ts), the
              workspace column has a floor and the buttons a cap, so a flag
              reads in a few lines at 1280 px, not seven. -->
-        <!-- tools r119 (Product/UX S3 1 on 54959bc4): the table needs about
+              <!-- tools r119 (Product/UX S3 1 on 54959bc4): the table needs about
              550 px, so it turns to cards below 640 (tbl-cards-wide), not
              480: no sideways scroll at 480-560, and no scroll box to hide
              the Actions column. -->
-        <table
-          class="tbl tbl-cards-wide"
-          role="table"
-          data-test="companies-table"
-        >
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader">{{ t('companies.col.name') }}</th>
-              <th role="columnheader">{{ t('companies.col.id') }}</th>
-              <th role="columnheader">{{ t('companies.col.country') }}</th>
-              <th role="columnheader">{{ t('companies.col.currency') }}</th>
-              <th role="columnheader">{{ t('companies.col.workspace') }}</th>
-              <th role="columnheader">
-                <span class="sr-only">{{ t('companies.col.actions') }}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            <!-- #83 P3: Home's "Open Companies" lands here (?company=). -->
-            <tr
-              v-for="c in view.companies"
-              :key="c.id"
-              role="row"
-              tabindex="-1"
-              :data-company="c.id"
-              :data-landed="landed === c.id ? 'true' : undefined"
-              :class="landed === c.id ? 'bg-status-info-surface' : undefined"
-              data-test="companies-row"
-            >
-              <td class="break-words" role="cell">
-                {{ c.name ?? '—' }}
-                <span
-                  v-if="session.company?.id === c.id"
-                  class="text-text-muted text-sm"
-                  data-test="companies-this"
-                  >· {{ t('companies.thisOne') }}</span
-                >
-              </td>
-              <td
-                class="id companies-id"
-                role="cell"
-                :data-label="t('companies.col.id')"
+              <table
+                class="tbl tbl-cards-wide"
+                role="table"
+                data-test="companies-table"
               >
-                {{ c.id }}
-              </td>
-              <td role="cell" :data-label="t('companies.col.country')">
-                {{ c.country ?? '—' }}
-              </td>
-              <td role="cell" :data-label="t('companies.col.currency')">
-                {{ c.currency ?? '—' }}
-              </td>
-              <!-- #83 P3 (Product/UX S2-1): which workspace keeps it, since
-                   when; or that its agent's first workspace will. -->
-              <td
-                role="cell"
-                class="break-words companies-ws"
-                :data-label="t('companies.col.workspace')"
-                data-test="companies-workspace"
-              >
-                <template v-if="c.workspace">
-                  <span class="id" data-test="companies-workspace-slug">{{
-                    c.workspace.workspaceSlug
-                  }}</span>
-                  <span
-                    v-for="p in [
-                      aroundDate(
-                        t(
-                          sinceKey(
-                            c.workspace,
-                            archivedName(c.workspace.settledByArchiveOf)
-                          ),
-                          {
-                            at: DATE_MARK,
-                            other:
-                              archivedName(c.workspace.settledByArchiveOf) ??
-                              '',
-                          }
-                        ),
-                        c.workspace.boundAt
-                      ),
-                    ]"
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader">{{ t('companies.col.name') }}</th>
+                    <th role="columnheader">{{ t('companies.col.id') }}</th>
+                    <th role="columnheader">
+                      {{ t('companies.col.country') }}
+                    </th>
+                    <th role="columnheader">
+                      {{ t('companies.col.currency') }}
+                    </th>
+                    <th role="columnheader">
+                      {{ t('companies.col.workspace') }}
+                    </th>
+                    <th role="columnheader">
+                      <span class="sr-only">{{
+                        t('companies.col.actions')
+                      }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  <!-- #83 P3: Home's "Open Companies" lands here (?company=). -->
+                  <tr
+                    v-for="c in view.companies"
                     :key="c.id"
-                    class="block text-sm text-text-muted"
-                    data-test="companies-workspace-since"
-                    >{{ p.before
-                    }}<time
-                      :datetime="p.iso"
-                      class="whitespace-nowrap"
-                      data-test="companies-date"
-                      >{{ p.at }}</time
-                    >{{ p.after }}</span
+                    role="row"
+                    tabindex="-1"
+                    :data-company="c.id"
+                    :data-landed="landed === c.id ? 'true' : undefined"
+                    :class="
+                      landed === c.id ? 'bg-status-info-surface' : undefined
+                    "
+                    data-test="companies-row"
                   >
-                </template>
-                <!-- lead r113 (S3): in a tie, the tie line says it. -->
-                <span
-                  v-else-if="!c.workspaceContest"
-                  class="text-sm text-text-muted"
-                  data-test="companies-workspace-none"
-                  >{{ t('companies.workspace.none') }}</span
-                >
-                <!-- tools r125 (follow-up S4 1): the tie line first, the
+                    <td class="break-words" role="cell">
+                      {{ c.name ?? '—' }}
+                      <span
+                        v-if="session.company?.id === c.id"
+                        class="text-text-muted text-sm"
+                        data-test="companies-this"
+                        >· {{ t('companies.thisOne') }}</span
+                      >
+                    </td>
+                    <td
+                      class="id companies-id"
+                      role="cell"
+                      :data-label="t('companies.col.id')"
+                    >
+                      {{ c.id }}
+                    </td>
+                    <td role="cell" :data-label="t('companies.col.country')">
+                      {{ c.country ?? '—' }}
+                    </td>
+                    <td role="cell" :data-label="t('companies.col.currency')">
+                      {{ c.currency ?? '—' }}
+                    </td>
+                    <!-- #83 P3 (Product/UX S2-1): which workspace keeps it, since
+                   when; or that its agent's first workspace will. -->
+                    <td
+                      role="cell"
+                      class="break-words companies-ws"
+                      :data-label="t('companies.col.workspace')"
+                      data-test="companies-workspace"
+                    >
+                      <template v-if="c.workspace">
+                        <span class="id" data-test="companies-workspace-slug">{{
+                          c.workspace.workspaceSlug
+                        }}</span>
+                        <span
+                          v-for="p in [
+                            aroundDate(
+                              t(
+                                sinceKey(
+                                  c.workspace,
+                                  archivedName(c.workspace.settledByArchiveOf)
+                                ),
+                                {
+                                  at: DATE_MARK,
+                                  other:
+                                    archivedName(
+                                      c.workspace.settledByArchiveOf
+                                    ) ?? '',
+                                }
+                              ),
+                              c.workspace.boundAt
+                            ),
+                          ]"
+                          :key="c.id"
+                          class="block text-sm text-text-muted"
+                          data-test="companies-workspace-since"
+                          >{{ p.before
+                          }}<time
+                            :datetime="p.iso"
+                            class="whitespace-nowrap"
+                            data-test="companies-date"
+                            >{{ p.at }}</time
+                          >{{ p.after }}</span
+                        >
+                      </template>
+                      <!-- lead r113 (S3): in a tie, the tie line says it. -->
+                      <span
+                        v-else-if="!c.workspaceContest"
+                        class="text-sm text-text-muted"
+                        data-test="companies-workspace-none"
+                        >{{ t('companies.workspace.none') }}</span
+                      >
+                      <!-- tools r125 (follow-up S4 1): the tie line first, the
                      other refusals after it, under "Earlier:".
                      #83 P4 (verifier r79 note 1): two folders set to one
                      workspace from the same moment: neither is linked. -->
-                <p
-                  v-if="c.workspaceContest"
-                  class="mt-1 text-sm text-status-warn-fg"
-                  role="note"
-                  :data-slug="c.workspaceContest.workspaceSlug"
-                  data-test="companies-workspace-contest"
-                >
-                  {{
-                    t('companies.workspace.contest', {
-                      slug: c.workspaceContest.workspaceSlug,
-                      others: contestNames(c.workspaceContest.with),
-                    })
-                  }}<!-- lead r113 (S3): the calls it refused, here and not as
+                      <p
+                        v-if="c.workspaceContest"
+                        class="mt-1 text-sm text-status-warn-fg"
+                        role="note"
+                        :data-slug="c.workspaceContest.workspaceSlug"
+                        data-test="companies-workspace-contest"
+                      >
+                        {{
+                          t('companies.workspace.contest', {
+                            slug: c.workspaceContest.workspaceSlug,
+                            others: contestNames(c.workspaceContest.with),
+                          })
+                        }}<!-- lead r113 (S3): the calls it refused, here and not as
                        a sentence of their own; tools r116 (Product/UX S4-3):
                        one call has words of its own ("at", not "since"). --><template
-                    v-for="n in [tieRefusals(c.workspaceRefusal)]"
-                    :key="c.id"
-                    ><template v-if="n"
-                      >{{ ' '
-                      }}<span
-                        v-for="p in [
-                          aroundDate(
-                            n.count === 1
-                              ? t('companies.workspace.contestRefusedOnce', {
-                                  since: DATE_MARK,
-                                })
-                              : tn(
-                                  'companies.workspace.contestRefused',
-                                  n.count,
-                                  {
-                                    since: DATE_MARK,
-                                  }
+                          v-for="n in [tieRefusals(c.workspaceRefusal)]"
+                          :key="c.id"
+                          ><template v-if="n"
+                            >{{ ' '
+                            }}<span
+                              v-for="p in [
+                                aroundDate(
+                                  n.count === 1
+                                    ? t(
+                                        'companies.workspace.contestRefusedOnce',
+                                        {
+                                          since: DATE_MARK,
+                                        }
+                                      )
+                                    : tn(
+                                        'companies.workspace.contestRefused',
+                                        n.count,
+                                        {
+                                          since: DATE_MARK,
+                                        }
+                                      ),
+                                  n.firstAt
                                 ),
-                            n.firstAt
-                          ),
-                        ]"
-                        :key="n.count"
-                        data-test="companies-workspace-contest-refused"
-                        >{{ p.before
-                        }}<time
-                          :datetime="p.iso"
-                          class="whitespace-nowrap"
-                          data-test="companies-date"
-                          >{{ p.at }}</time
-                        >{{ p.after }}</span
-                      ></template
-                    ></template
-                  >
-                </p>
-                <!-- lead r106: a further company's workspace refusal reaches
+                              ]"
+                              :key="n.count"
+                              data-test="companies-workspace-contest-refused"
+                              >{{ p.before
+                              }}<time
+                                :datetime="p.iso"
+                                class="whitespace-nowrap"
+                                data-test="companies-date"
+                                >{{ p.at }}</time
+                              >{{ p.after }}</span
+                            ></template
+                          ></template
+                        >
+                      </p>
+                      <!-- lead r106: a further company's workspace refusal reaches
                      only its own approver, who can't act: the owner sees it
                      here while its alert is up. -->
-                <p
-                  v-if="
-                    c.workspaceRefusal &&
-                    shownRefusalLines(c.workspaceRefusal, !!c.workspaceContest)
-                      .length
-                  "
-                  class="mt-1 text-sm text-status-warn-fg"
-                  role="note"
-                  :data-reason="c.workspaceRefusal.reason"
-                  data-test="companies-workspace-refused"
-                >
-                  <template v-if="c.workspaceContest"
-                    ><span data-test="companies-workspace-refused-earlier">{{
-                      t('companies.workspace.refusedEarlier')
-                    }}</span
-                    >{{ ' ' }}</template
-                  >
-                  <!-- #83 P4 (S3-4): an owner's act closes the alert; a
+                      <p
+                        v-if="
+                          c.workspaceRefusal &&
+                          shownRefusalLines(
+                            c.workspaceRefusal,
+                            !!c.workspaceContest
+                          ).length
+                        "
+                        class="mt-1 text-sm text-status-warn-fg"
+                        role="note"
+                        :data-reason="c.workspaceRefusal.reason"
+                        data-test="companies-workspace-refused"
+                      >
+                        <template v-if="c.workspaceContest"
+                          ><span
+                            data-test="companies-workspace-refused-earlier"
+                            >{{ t('companies.workspace.refusedEarlier') }}</span
+                          >{{ ' ' }}</template
+                        >
+                        <!-- #83 P4 (S3-4): an owner's act closes the alert; a
                        refusal from before the current link says so. -->
-                  <template
-                    v-if="
-                      c.workspace &&
-                      refusedBeforeLink(
-                        { lastAt: latestRefusalAt(c.workspaceRefusal) },
-                        c.workspace
-                      )
-                    "
-                    ><span data-test="companies-workspace-refused-before">{{
-                      t(
-                        c.workspace.boundBy === 'owner' &&
-                          !c.workspace.settledByArchiveOf
-                          ? 'companies.workspace.refusedBefore.owner'
-                          : 'companies.workspace.refusedBefore.first_call'
-                      )
-                    }}</span
-                    >{{ ' ' }}</template
-                  >
-                  <!-- lead r113: each reason with its own count, the told
+                        <template
+                          v-if="
+                            c.workspace &&
+                            refusedBeforeLink(
+                              { lastAt: latestRefusalAt(c.workspaceRefusal) },
+                              c.workspace
+                            )
+                          "
+                          ><span
+                            data-test="companies-workspace-refused-before"
+                            >{{
+                              t(
+                                c.workspace.boundBy === 'owner' &&
+                                  !c.workspace.settledByArchiveOf
+                                  ? 'companies.workspace.refusedBefore.owner'
+                                  : 'companies.workspace.refusedBefore.first_call'
+                              )
+                            }}</span
+                          >{{ ' ' }}</template
+                        >
+                        <!-- lead r113: each reason with its own count, the told
                        one first (not the first reason with all of them). -->
-                  <!-- lead r113 (S3): during a tie, its refusals are the tie
+                        <!-- lead r113 (S3): during a tie, its refusals are the tie
                        line's. tools r116 (Product/UX S4-1): each reason on a
                        line of its own. -->
-                  <template
-                    v-for="(x, i) in shownRefusalLines(
-                      c.workspaceRefusal,
-                      !!c.workspaceContest
-                    )"
-                    :key="refusalLineKey(x)"
-                    ><template v-if="i">{{ ' ' }}</template
-                    ><span
-                      class="block"
-                      :data-reason="x.reason"
-                      data-test="companies-workspace-refused-reason"
-                      ><template
-                        v-for="(p, j) in [
-                          aroundDate(
-                            t(refusalLineKey(x), {
-                              at: DATE_MARK,
-                            }),
-                            x.lastAt
-                          ),
-                          refusedCountWords(x),
-                        ]"
-                        :key="j"
-                        ><template v-if="j">{{ ' ' }}</template
-                        >{{ p.before
-                        }}<time
-                          v-if="p.at"
-                          :datetime="p.iso"
-                          class="whitespace-nowrap"
-                          data-test="companies-date"
-                          >{{ p.at }}</time
-                        >{{ p.after }}</template
-                      ></span
-                    ></template
-                  >
-                </p>
-              </td>
-              <td
-                role="cell"
-                class="companies-acts"
-                :data-label="t('companies.col.actions')"
-              >
-                <div
-                  class="companies-menu"
-                  :data-actions-for="c.id"
-                  @keydown="onMenuKey"
-                  @focusout="onMenuFocusOut($event, c.id)"
-                >
-                  <Button
-                    :id="actionsId(c.id)"
-                    variant="outline"
-                    size="sm"
-                    :aria-expanded="menuFor === c.id ? 'true' : 'false'"
-                    :aria-controls="`companies-actions-${c.id}`"
-                    :aria-label="
-                      t('companies.actionsFor', { name: c.name || c.id })
-                    "
-                    data-test="companies-actions"
-                    @pointerdown="pointerOnToggle = true"
-                    @click="toggleMenu(c.id)"
-                    >{{ t('companies.actions') }}</Button
-                  >
-                  <!-- Each item keeps its full words, in this order: the
+                        <template
+                          v-for="(x, i) in shownRefusalLines(
+                            c.workspaceRefusal,
+                            !!c.workspaceContest
+                          )"
+                          :key="refusalLineKey(x)"
+                          ><template v-if="i">{{ ' ' }}</template
+                          ><span
+                            class="block"
+                            :data-reason="x.reason"
+                            data-test="companies-workspace-refused-reason"
+                            ><template
+                              v-for="(p, j) in [
+                                aroundDate(
+                                  t(refusalLineKey(x), {
+                                    at: DATE_MARK,
+                                  }),
+                                  x.lastAt
+                                ),
+                                refusedCountWords(x),
+                              ]"
+                              :key="j"
+                              ><template v-if="j">{{ ' ' }}</template
+                              >{{ p.before
+                              }}<time
+                                v-if="p.at"
+                                :datetime="p.iso"
+                                class="whitespace-nowrap"
+                                data-test="companies-date"
+                                >{{ p.at }}</time
+                              >{{ p.after }}</template
+                            ></span
+                          ></template
+                        >
+                      </p>
+                    </td>
+                    <td
+                      role="cell"
+                      class="companies-acts"
+                      :data-label="t('companies.col.actions')"
+                    >
+                      <div
+                        class="companies-menu"
+                        :data-actions-for="c.id"
+                        @keydown="onMenuKey"
+                        @focusout="onMenuFocusOut($event, c.id)"
+                      >
+                        <Button
+                          :id="actionsId(c.id)"
+                          variant="outline"
+                          size="sm"
+                          :aria-expanded="menuFor === c.id ? 'true' : 'false'"
+                          :aria-controls="`companies-actions-${c.id}`"
+                          :aria-label="
+                            t('companies.actionsFor', { name: c.name || c.id })
+                          "
+                          data-test="companies-actions"
+                          @pointerdown="pointerOnToggle = true"
+                          @click="toggleMenu(c.id)"
+                          >{{ t('companies.actions') }}</Button
+                        >
+                        <!-- Each item keeps its full words, in this order: the
                        agent key, Replace, Link or Unlink; then the approver
                        key and Rename; Archive last. -->
-                  <div
-                    v-show="menuFor === c.id"
-                    :id="`companies-actions-${c.id}`"
-                    class="companies-menu-panel"
-                    data-test="companies-actions-panel"
-                  >
-                    <!-- #68: every open company's agent key, main's too. -->
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      data-test="companies-agent-key"
-                      @click="pick('agentKey', c)"
-                      >{{ t('companies.agentKey') }}</Button
-                    >
-                    <!-- #83 P3 (lead r101): the owner-only workspace actions. -->
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      data-test="companies-replace-key"
-                      @click="pick('replaceKey', c)"
-                      >{{ t('companies.replaceKey') }}</Button
-                    >
-                    <Button
-                      v-if="c.workspace"
-                      variant="ghost"
-                      size="sm"
-                      data-test="companies-unlink"
-                      @click="pick('unlink', c)"
-                      >{{ t('companies.unlink') }}</Button
-                    >
-                    <Button
-                      v-else
-                      variant="ghost"
-                      size="sm"
-                      data-test="companies-link"
-                      @click="pick('link', c)"
-                      >{{ t('companies.link') }}</Button
-                    >
-                    <!-- main's approver key is never shown here. -->
-                    <Button
-                      v-if="c.id !== 'main'"
-                      variant="ghost"
-                      size="sm"
-                      data-test="companies-reveal"
-                      @click="pick('reveal', c)"
-                      >{{ t('companies.reveal') }}</Button
-                    >
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      data-test="companies-rename"
-                      @click="pick('rename', c)"
-                      >{{ t('companies.rename') }}</Button
-                    >
-                    <!-- main is never archived. -->
-                    <Button
-                      v-if="c.id !== 'main'"
-                      variant="ghost"
-                      size="sm"
-                      data-test="companies-archive"
-                      @click="pick('archive', c)"
-                      >{{ t('companies.archive') }}</Button
-                    >
-                  </div>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <!-- #83 P3: how a company gets its workspace; verifier r75 note 5:
+                        <div
+                          v-show="menuFor === c.id"
+                          :id="`companies-actions-${c.id}`"
+                          class="companies-menu-panel"
+                          data-test="companies-actions-panel"
+                        >
+                          <!-- #68: every open company's agent key, main's too. -->
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            data-test="companies-agent-key"
+                            @click="pick('agentKey', c)"
+                            >{{ t('companies.agentKey') }}</Button
+                          >
+                          <!-- #83 P3 (lead r101): the owner-only workspace actions. -->
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            data-test="companies-replace-key"
+                            @click="pick('replaceKey', c)"
+                            >{{ t('companies.replaceKey') }}</Button
+                          >
+                          <Button
+                            v-if="c.workspace"
+                            variant="ghost"
+                            size="sm"
+                            data-test="companies-unlink"
+                            @click="pick('unlink', c)"
+                            >{{ t('companies.unlink') }}</Button
+                          >
+                          <Button
+                            v-else
+                            variant="ghost"
+                            size="sm"
+                            data-test="companies-link"
+                            @click="pick('link', c)"
+                            >{{ t('companies.link') }}</Button
+                          >
+                          <!-- main's approver key is never shown here. -->
+                          <Button
+                            v-if="c.id !== 'main'"
+                            variant="ghost"
+                            size="sm"
+                            data-test="companies-reveal"
+                            @click="pick('reveal', c)"
+                            >{{ t('companies.reveal') }}</Button
+                          >
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            data-test="companies-rename"
+                            @click="pick('rename', c)"
+                            >{{ t('companies.rename') }}</Button
+                          >
+                          <!-- main is never archived. -->
+                          <Button
+                            v-if="c.id !== 'main'"
+                            variant="ghost"
+                            size="sm"
+                            data-test="companies-archive"
+                            @click="pick('archive', c)"
+                            >{{ t('companies.archive') }}</Button
+                          >
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <!-- #83 P3: how a company gets its workspace; verifier r75 note 5:
              with one company (and no cashiers) the link isn't a boundary. -->
-        <p class="text-sm text-text-muted" data-test="companies-workspace-how">
-          {{ t('companies.workspace.how') }}
-        </p>
-        <p
-          v-if="view.companies.length === 1"
-          class="text-sm text-text-muted"
-          data-test="companies-workspace-one"
-        >
-          {{ t('companies.workspace.oneCompany') }}
-        </p>
-        <div v-if="view.broken.length" class="space-y-1">
-          <h3 class="font-semibold">{{ t('companies.brokenTitle') }}</h3>
-          <ul class="text-sm space-y-1" data-test="companies-broken">
-            <li
-              v-for="b in view.broken"
-              :key="b.id"
-              :data-company="b.id"
-              data-test="companies-broken-row"
-            >
-              <span class="id">{{ b.id }}:</span>{{ ' '
-              }}{{ brokenWords(b.reason) }}
-            </li>
-          </ul>
-        </div>
-      </Card>
-
-      <Card
-        v-if="view.archived?.length"
-        class="p-4 space-y-3"
-        data-test="companies-archived"
-      >
-        <h2 class="font-semibold">{{ t('companies.archivedTitle') }}</h2>
-        <p class="text-sm text-text-muted">
-          {{ t('companies.archivedIntro') }}
-        </p>
-        <table class="tbl tbl-cards" role="table">
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader">{{ t('companies.col.name') }}</th>
-              <th role="columnheader">{{ t('companies.col.id') }}</th>
-              <th role="columnheader">
-                {{ zoned(t('companies.col.archivedAt')) }}
-              </th>
-              <th role="columnheader">
-                <span class="sr-only">{{ t('companies.col.actions') }}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            <tr
-              v-for="a in view.archived"
-              :key="a.id"
-              role="row"
-              :data-company="a.id"
-              data-test="companies-archived-row"
-            >
-              <td class="break-words" role="cell">{{ a.name ?? '—' }}</td>
-              <td class="id" role="cell" :data-label="t('companies.col.id')">
-                {{ a.id }}
-              </td>
-              <td
-                class="tnum whitespace-nowrap"
-                role="cell"
-                :data-label="zoned(t('companies.col.archivedAt'))"
+              <p
+                class="text-sm text-text-muted"
+                data-test="companies-workspace-how"
               >
-                {{ whenBare(a.archivedAt) }}
-              </td>
-              <td role="cell" :data-label="t('companies.col.actions')">
+                {{ t('companies.workspace.how') }}
+              </p>
+              <p
+                v-if="view.companies.length === 1"
+                class="text-sm text-text-muted"
+                data-test="companies-workspace-one"
+              >
+                {{ t('companies.workspace.oneCompany') }}
+              </p>
+              <div v-if="view.broken.length" class="space-y-1">
+                <h3 class="font-semibold">{{ t('companies.brokenTitle') }}</h3>
+                <ul class="text-sm space-y-1" data-test="companies-broken">
+                  <li
+                    v-for="b in view.broken"
+                    :key="b.id"
+                    :data-company="b.id"
+                    data-test="companies-broken-row"
+                  >
+                    <span class="id">{{ b.id }}:</span>{{ ' '
+                    }}{{ brokenWords(b.reason) }}
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </SettingsGroup>
+
+          <SettingsGroup
+            v-if="view.archived?.length"
+            id-base="companies-archived"
+            :title="t('companies.archivedTitle')"
+            :intro="t('companies.archivedIntro')"
+          >
+            <div class="p-4 space-y-3" data-test="companies-archived">
+              <table class="tbl tbl-cards" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader">{{ t('companies.col.name') }}</th>
+                    <th role="columnheader">{{ t('companies.col.id') }}</th>
+                    <th role="columnheader">
+                      {{ zoned(t('companies.col.archivedAt')) }}
+                    </th>
+                    <th role="columnheader">
+                      <span class="sr-only">{{
+                        t('companies.col.actions')
+                      }}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  <tr
+                    v-for="a in view.archived"
+                    :key="a.id"
+                    role="row"
+                    :data-company="a.id"
+                    data-test="companies-archived-row"
+                  >
+                    <td class="break-words" role="cell">{{ a.name ?? '—' }}</td>
+                    <td
+                      class="id"
+                      role="cell"
+                      :data-label="t('companies.col.id')"
+                    >
+                      {{ a.id }}
+                    </td>
+                    <td
+                      class="tnum whitespace-nowrap"
+                      role="cell"
+                      :data-label="zoned(t('companies.col.archivedAt'))"
+                    >
+                      {{ whenBare(a.archivedAt) }}
+                    </td>
+                    <td role="cell" :data-label="t('companies.col.actions')">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-test="companies-unarchive"
+                        @click="openAct('unarchive', a)"
+                        >{{ t('companies.unarchive') }}</Button
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </SettingsGroup>
+
+          <Card
+            v-if="revealed"
+            class="p-4 space-y-3"
+            data-test="companies-revealed"
+            role="status"
+          >
+            <h2
+              id="companies-revealed-title"
+              class="font-semibold"
+              tabindex="-1"
+            >
+              {{
+                t(
+                  revealed.which === 'agentToken'
+                    ? 'companies.revealedAgent'
+                    : 'companies.revealed',
+                  { name: revealed.name }
+                )
+              }}
+            </h2>
+            <div class="space-y-1">
+              <Label for="companies-revealed-token">{{
+                t(`companies.token.${revealed.which}`)
+              }}</Label>
+              <div class="flex flex-wrap items-center gap-2">
+                <Input
+                  id="companies-revealed-token"
+                  :model-value="revealed.token"
+                  :data-which="revealed.which"
+                  readonly
+                  spellcheck="false"
+                  autocomplete="off"
+                  class="font-mono min-w-0 flex-1"
+                  data-test="companies-revealed-token"
+                />
                 <Button
                   variant="outline"
-                  size="sm"
-                  data-test="companies-unarchive"
-                  @click="openAct('unarchive', a)"
-                  >{{ t('companies.unarchive') }}</Button
+                  data-test="companies-revealed-copy"
+                  @click="copyRevealed"
+                  >{{ t('setup.claim.copy') }}</Button
                 >
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </Card>
-
-      <Card
-        v-if="revealed"
-        class="p-4 space-y-3"
-        data-test="companies-revealed"
-        role="status"
-      >
-        <h2 id="companies-revealed-title" class="font-semibold" tabindex="-1">
-          {{
-            t(
-              revealed.which === 'agentToken'
-                ? 'companies.revealedAgent'
-                : 'companies.revealed',
-              { name: revealed.name }
-            )
-          }}
-        </h2>
-        <div class="space-y-1">
-          <Label for="companies-revealed-token">{{
-            t(`companies.token.${revealed.which}`)
-          }}</Label>
-          <div class="flex flex-wrap items-center gap-2">
-            <Input
-              id="companies-revealed-token"
-              :model-value="revealed.token"
-              :data-which="revealed.which"
-              readonly
-              spellcheck="false"
-              autocomplete="off"
-              class="font-mono min-w-0 flex-1"
-              data-test="companies-revealed-token"
-            />
-            <Button
-              variant="outline"
-              data-test="companies-revealed-copy"
-              @click="copyRevealed"
-              >{{ t('setup.claim.copy') }}</Button
-            >
-          </div>
-          <HelpText>{{ t(`companies.token.${revealed.which}Help`) }}</HelpText>
-          <!-- #83 P3 (Product/UX S3-4, S4-9): a replaced key goes in the
+              </div>
+              <HelpText>{{
+                t(`companies.token.${revealed.which}Help`)
+              }}</HelpText>
+              <!-- #83 P3 (Product/UX S3-4, S4-9): a replaced key goes in the
                workspace's secret, the old one stops working. -->
-          <p
-            v-if="revealed.replaced"
-            class="text-sm"
-            data-test="companies-revealed-secret"
-          >
-            {{
-              revealed.replaced.slug
-                ? t('companies.replaced.putIn', {
-                    slug: revealed.replaced.slug,
-                    item: `pacioli-agent-${revealed.id}`,
-                  })
-                : t('companies.replaced.putInNew', {
-                    item: `pacioli-agent-${revealed.id}`,
-                  })
-            }}
-          </p>
-        </div>
-        <p class="text-sm" role="status">{{ revealCopied }}</p>
-        <p class="text-sm">{{ t('companies.revealedNotAgain') }}</p>
-        <Button data-test="companies-revealed-saved" @click="forgetRevealed">{{
-          t('companies.revealedSaved')
-        }}</Button>
-      </Card>
-
-      <Card
-        v-if="made"
-        class="p-4 space-y-3"
-        data-test="companies-made"
-        role="status"
-      >
-        <h2 class="font-semibold">
-          {{
-            t('companies.made', {
-              name: made.company.name ?? made.company.id,
-            })
-          }}
-        </h2>
-        <div
-          v-for="which in ['approverToken', 'agentToken'] as const"
-          :key="which"
-          class="space-y-1"
-        >
-          <Label :for="`companies-${which}`">{{
-            t(`companies.token.${which}`)
-          }}</Label>
-          <div class="flex flex-wrap items-center gap-2">
-            <Input
-              :id="`companies-${which}`"
-              :model-value="made[which]"
-              readonly
-              spellcheck="false"
-              autocomplete="off"
-              class="font-mono min-w-0 flex-1"
-              :data-test="`companies-${which}`"
-            />
+              <p
+                v-if="revealed.replaced"
+                class="text-sm"
+                data-test="companies-revealed-secret"
+              >
+                {{
+                  revealed.replaced.slug
+                    ? t('companies.replaced.putIn', {
+                        slug: revealed.replaced.slug,
+                        item: `pacioli-agent-${revealed.id}`,
+                      })
+                    : t('companies.replaced.putInNew', {
+                        item: `pacioli-agent-${revealed.id}`,
+                      })
+                }}
+              </p>
+            </div>
+            <p class="text-sm" role="status">{{ revealCopied }}</p>
+            <p class="text-sm">{{ t('companies.revealedNotAgain') }}</p>
             <Button
-              variant="outline"
-              :data-test="`companies-copy-${which}`"
-              @click="copy(which)"
-              >{{ t('setup.claim.copy') }}</Button
+              data-test="companies-revealed-saved"
+              @click="forgetRevealed"
+              >{{ t('companies.revealedSaved') }}</Button
             >
-          </div>
-          <HelpText>{{ t(`companies.token.${which}Help`) }}</HelpText>
-        </div>
-        <p class="text-sm" role="status" data-test="companies-copied">
-          {{ copied }}
-        </p>
-        <p class="text-sm">{{ t('companies.notAgain') }}</p>
-        <Button data-test="companies-saved" @click="forget">{{
-          t('companies.saved')
-        }}</Button>
-      </Card>
+          </Card>
 
-      <!-- #68: one open company became two (made or unarchived); lead r97
-           (Product/UX S4 8): after the new company's keys. -->
-      <Alert
-        v-if="keysNowRequired"
-        tone="warn"
-        data-test="companies-agents-now"
-      >
-        <p class="font-semibold">{{ t('companies.agents.stepTitle') }}</p>
-        <p>{{ t('companies.agents.now') }}</p>
-        <p class="text-sm">
-          <router-link
-            :to="{ name: 'agent-key', query: { where: '1' } }"
-            class="link"
-            data-test="companies-agents-where"
-            >{{ t('agentKey.where') }}</router-link
+          <Card
+            v-if="made"
+            class="p-4 space-y-3"
+            data-test="companies-made"
+            role="status"
           >
-        </p>
-        <div class="mt-2 flex flex-wrap gap-2">
-          <Button
-            v-if="mainCompany"
-            size="sm"
-            data-test="companies-agents-main"
-            @click="openAct('agentKey', mainCompany)"
-            >{{ t('companies.agents.showMain') }}</Button
-          >
-          <Button
-            variant="outline"
-            size="sm"
-            data-test="companies-agents-done"
-            @click="keysNowRequired = false"
-            >{{ t('companies.agents.done') }}</Button
-          >
-        </div>
-      </Alert>
-
-      <Card
-        as="form"
-        class="p-4 space-y-3"
-        novalidate
-        data-test="companies-new"
-        @submit.prevent="create"
-      >
-        <h2 class="font-semibold">{{ t('companies.new.title') }}</h2>
-        <p class="text-sm text-text-muted">{{ t('companies.new.intro') }}</p>
-        <Alert
-          v-if="firstFurther"
-          tone="info"
-          data-test="companies-agents-before"
-          >{{ t('companies.agents.before') }}</Alert
-        >
-        <div class="space-y-1" data-field="companyName">
-          <Label for="companies-name">{{ t('setup.companyName') }}</Label>
-          <Input
-            id="companies-name"
-            v-model="form.companyName"
-            autocomplete="off"
-            :aria-invalid="!!issues.companyName"
-            data-test="companies-new-name"
-          />
-          <FieldError v-if="issues.companyName" field="companyName">{{
-            t(issues.companyName)
-          }}</FieldError>
-        </div>
-        <!-- #76 S3-8: the id is filled from the name; it waits behind
-             Advanced, open by itself when it was typed or is refused. -->
-        <details
-          class="text-sm"
-          :open="idTouched || !!issues.id"
-          data-test="companies-advanced"
-        >
-          <summary class="link cursor-pointer w-fit">
-            {{ t('companies.new.advanced') }}
-          </summary>
-          <div class="pt-2">
-            <div class="space-y-1" data-field="id">
-              <Label for="companies-id">{{ t('companies.new.id') }}</Label>
-              <Input
-                id="companies-id"
-                :model-value="form.id"
-                autocomplete="off"
-                spellcheck="false"
-                class="font-mono"
-                :aria-invalid="!!issues.id"
-                data-test="companies-new-id"
-                @update:model-value="
-                  (v) => {
-                    idTouched = true;
-                    form.id = v;
-                  }
-                "
-              />
-              <HelpText>{{ t('companies.new.idHelp') }}</HelpText>
-              <FieldError v-if="issues.id" field="id">{{
-                t(issues.id)
-              }}</FieldError>
-            </div>
-          </div>
-        </details>
-        <div class="space-y-1" data-field="country">
-          <Label for="companies-country">{{ t('setup.country') }}</Label>
-          <!-- #64: the server's countries; an older server: typed. -->
-          <Select
-            v-if="countries.length"
-            id="companies-country"
-            :model-value="form.country"
-            class="w-full max-w-full"
-            :aria-invalid="!!issues.country"
-            data-test="companies-new-country"
-            @update:model-value="(v) => chooseCountry(String(v))"
-          >
-            <option value="" disabled>
-              {{ t('companies.new.chooseCountry') }}
-            </option>
-            <option v-for="c in countries" :key="c.code" :value="c.name">
-              {{ c.name }}
-            </option>
-          </Select>
-          <Input
-            v-else
-            id="companies-country"
-            v-model="form.country"
-            autocomplete="off"
-            :aria-invalid="!!issues.country"
-            data-test="companies-new-country"
-          />
-          <HelpText v-if="countries.length">{{
-            t('companies.new.countryListHelp')
-          }}</HelpText>
-          <HelpText v-else>{{ t('companies.new.countryHelp') }}</HelpText>
-          <FieldError v-if="issues.country" field="country">{{
-            t(issues.country)
-          }}</FieldError>
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="space-y-1" data-field="currency">
-            <Label for="companies-currency">{{ t('setup.currency') }}</Label>
-            <Input
-              id="companies-currency"
-              v-model="form.currency"
-              autocomplete="off"
-              maxlength="3"
-              class="w-32 uppercase"
-              :aria-invalid="!!issues.currency"
-              data-test="companies-new-currency"
-            />
-            <HelpText>{{ t('companies.new.currencyHelp') }}</HelpText>
-            <FieldError v-if="issues.currency" field="currency">{{
-              t(issues.currency)
-            }}</FieldError>
-          </div>
-          <!-- issue 107/98 (core r95): as on the setup page. -->
-          <div
-            v-if="types.length"
-            class="space-y-1 sm:col-span-2"
-            data-field="organizationType"
-          >
-            <Label for="companies-org-type">{{ t('setup.orgType') }}</Label>
-            <Select
-              id="companies-org-type"
-              :model-value="form.organizationType ?? ''"
-              class="w-full max-w-full"
-              :aria-invalid="!!issues.organizationType"
-              :aria-describedby="
-                [
-                  'companies-chart-of-type',
-                  typeBrings(form.organizationType, t)
-                    ? 'companies-type-brings'
-                    : '',
-                  form.organizationType === 'micro'
-                    ? 'companies-micro-eligibility'
-                    : '',
-                  'companies-chart-later',
-                ]
-                  .filter(Boolean)
-                  .join(' ')
-              "
-              data-test="companies-new-org-type"
-              @update:model-value="(v) => chooseType(String(v))"
-            >
-              <option
-                v-for="o in types"
-                :key="o.value"
-                :value="o.value"
-                :disabled="!o.available"
-              >
-                {{ typeOptionText(o, t) }}
-              </option>
-            </Select>
-            <HelpText
-              id="companies-chart-of-type"
-              data-test="companies-chart-of-type"
-              >{{
-                t('setup.chartOfType', { chart: form.chartOfAccounts })
-              }}</HelpText
-            >
-            <HelpText
-              v-if="typeBrings(form.organizationType, t)"
-              id="companies-type-brings"
-              data-test="companies-type-brings"
-              >{{ typeBrings(form.organizationType, t) }}</HelpText
-            >
-            <!-- ui r149 (issue 116, 116-6): who is micro, a note, never a check. -->
-            <HelpText
-              v-if="form.organizationType === 'micro'"
-              id="companies-micro-eligibility"
-              data-test="companies-micro-eligibility"
-              >{{ t('setup.microEligibility') }}
-              <span class="block" data-test="companies-micro-basis">{{
-                t('setup.microEligibilityBasis')
-              }}</span></HelpText
-            >
-            <!-- ui r148 (Product/UX r102b S4): when the chart can still change. -->
-            <HelpText
-              id="companies-chart-later"
-              data-test="companies-chart-later"
-              >{{ t('setup.chartLater') }}</HelpText
-            >
-            <HelpText
-              v-if="typesLater(types, t)"
-              data-test="companies-types-later"
-              >{{ typesLater(types, t) }}</HelpText
-            >
-            <FieldError
-              v-if="issues.organizationType"
-              field="organizationType"
-              >{{ t(issues.organizationType) }}</FieldError
-            >
-          </div>
-          <div
-            v-else-if="chosen?.charts.length"
-            class="space-y-1"
-            data-field="chartOfAccounts"
-          >
-            <Label for="companies-chart">{{ t('setup.chart') }}</Label>
-            <Select
-              id="companies-chart"
-              v-model="form.chartOfAccounts"
-              class="w-full max-w-full"
-              :aria-describedby="
-                offersNonprofitChart(chosen.charts)
-                  ? 'companies-chart-help'
-                  : undefined
-              "
-              data-test="companies-new-chart"
-            >
-              <option v-for="c in chosen.charts" :key="c" :value="c">
-                {{ c }}
-              </option>
-            </Select>
-            <HelpText
-              v-if="offersNonprofitChart(chosen.charts)"
-              id="companies-chart-help"
-              >{{ t('setup.chartNonprofitHelp') }}</HelpText
-            >
-            <FieldError v-if="issues.chartOfAccounts" field="chartOfAccounts">{{
-              t(issues.chartOfAccounts)
-            }}</FieldError>
-          </div>
-        </div>
-        <fieldset v-if="countries.length" class="space-y-1">
-          <legend class="font-medium text-sm">
-            {{ t('setup.fiscalYear') }}
-          </legend>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div class="space-y-1" data-field="fiscalYearStart">
-              <Label for="companies-fy">{{ t('setup.fiscalYearStart') }}</Label>
-              <Input
-                id="companies-fy"
-                :model-value="form.fiscalYearStart"
-                type="date"
-                class="tnum"
-                :aria-invalid="!!issues.fiscalYearStart"
-                data-test="companies-new-fy-start"
-                @update:model-value="setStart"
-              />
-              <FieldError
-                v-if="issues.fiscalYearStart"
-                field="fiscalYearStart"
-                >{{ t(issues.fiscalYearStart) }}</FieldError
-              >
-            </div>
-            <div class="space-y-1" data-field="fiscalYearEnd">
-              <Label for="companies-fy-end">{{
-                t('setup.fiscalYearEnd')
-              }}</Label>
-              <Input
-                id="companies-fy-end"
-                :model-value="form.fiscalYearEnd"
-                type="date"
-                class="tnum"
-                :aria-invalid="!!issues.fiscalYearEnd"
-                data-test="companies-new-fy-end"
-                @update:model-value="setEnd"
-              />
-              <FieldError v-if="issues.fiscalYearEnd" field="fiscalYearEnd">{{
-                t(issues.fiscalYearEnd)
-              }}</FieldError>
-            </div>
-          </div>
-          <HelpText>{{ t('setup.fiscalYearHelp') }}</HelpText>
-        </fieldset>
-        <!-- #84: the zone the company starts with (asked when its country
-             has no single one; the server's refusal shows below). -->
-        <SetupTimeZone
-          id="companies-zone"
-          v-model="form.timeZone"
-          :country="chosen"
-          :issue="zoneIssue"
-        />
-        <Alert
-          v-if="sendError"
-          tone="error"
-          :data-code="sendErrorCode"
-          data-test="companies-new-error"
-          >{{ sendError }}</Alert
-        >
-        <Button
-          type="submit"
-          :loading="sending"
-          data-test="companies-new-send"
-          >{{ t('companies.new.send') }}</Button
-        >
-      </Card>
-
-      <!-- #64: one dialog for the owner's actions; each asks for a reason. -->
-      <Dialog
-        id="companies-act"
-        :open="!!act"
-        dismissal="explicit"
-        role="alertdialog"
-        data-test="companies-act"
-        @close="closeAct"
-      >
-        <template #title>{{
-          act
-            ? t(`companies.act.title.${act.kind}`, {
-                name: act.name,
-                slug: act.slug,
-              })
-            : ''
-        }}</template>
-        <template #description>
-          <p v-if="act" data-test="companies-act-what">
-            {{
-              t(
-                act.kind === 'replaceKey' && !act.slug
-                  ? 'companies.act.what.replaceKeyUnlinked'
-                  : act.kind === 'archive' && act.slug
-                  ? 'companies.act.what.archiveLinked'
-                  : `companies.act.what.${act.kind}`,
-                { name: act.name, slug: act.slug }
-              )
-            }}
-          </p>
-          <!-- lead r113 (S4-3): Link on a company in a tie says what
-               happens to the other. -->
-          <p
-            v-if="act && act.kind === 'link' && act.contest"
-            data-test="companies-act-tie"
-          >
-            {{
-              t('companies.act.what.linkTied', {
-                name: act.name,
-                slug: act.contest.workspaceSlug,
-                others: contestNames(act.contest.with),
-              })
-            }}
-          </p>
-          <!-- tools r124 (lead r122 S3): Archive on a company in a tie of
-               two says the other is then linked; a tie of three, nothing. -->
-          <p
-            v-if="
-              act &&
-              act.kind === 'archive' &&
-              act.contest &&
-              act.contest.with.length === 1
-            "
-            data-test="companies-act-tie"
-          >
-            {{
-              t('companies.act.what.archiveTied', {
-                other: contestNames(act.contest.with),
-                slug: act.contest.workspaceSlug,
-              })
-            }}
-          </p>
-          <!-- #83 P3 (Product/UX S3-4): where the new key goes. -->
-          <p
-            v-if="act && (act.kind === 'replaceKey' || act.kind === 'unlink')"
-            data-test="companies-act-then"
-          >
-            {{
-              t(
-                act.kind === 'replaceKey' && !act.slug
-                  ? 'companies.act.then.replaceKeyUnlinked'
-                  : `companies.act.then.${act.kind}`,
-                { name: act.name, slug: act.slug }
-              )
-            }}
-          </p>
-        </template>
-        <div v-if="act" class="space-y-3">
-          <div v-if="act.kind === 'rename'" class="space-y-1" data-field="name">
-            <Label for="companies-act-name">{{
-              t('companies.rename.name')
-            }}</Label>
-            <Input
-              id="companies-act-name"
-              v-model="actName"
-              autocomplete="off"
-              maxlength="200"
-              :aria-invalid="!!actIssues.name"
-              data-test="companies-act-name"
-            />
-            <FieldError v-if="actIssues.name" field="name">{{
-              t(actIssues.name)
-            }}</FieldError>
-          </div>
-          <!-- #83 P3: Link asks for the workspace (S4-7: where its slug is). -->
-          <div v-if="act.kind === 'link'" class="space-y-1" data-field="slug">
-            <Label for="companies-act-slug">{{
-              t('companies.workspace.slug')
-            }}</Label>
-            <Input
-              id="companies-act-slug"
-              v-model="actSlug"
-              autocomplete="off"
-              spellcheck="false"
-              maxlength="100"
-              class="font-mono"
-              :aria-invalid="!!actIssues.slug"
-              data-test="companies-act-slug"
-            />
-            <HelpText>{{ t('companies.workspace.slugHelp') }}</HelpText>
-            <FieldError v-if="actIssues.slug" field="slug">{{
-              t(actIssues.slug)
-            }}</FieldError>
-          </div>
-          <div class="space-y-1" data-field="reason">
-            <Label for="companies-act-reason">{{
-              t('companies.act.reason')
-            }}</Label>
-            <Textarea
-              id="companies-act-reason"
-              v-model="actReason"
-              rows="2"
-              :aria-invalid="!!actIssues.reason"
-              data-test="companies-act-reason"
-            />
-            <HelpText>{{
-              t('companies.act.reasonHelp', { name: session.name })
-            }}</HelpText>
-            <FieldError v-if="actIssues.reason" field="reason">{{
-              t(actIssues.reason)
-            }}</FieldError>
-          </div>
-          <Alert
-            v-if="actError"
-            id="companies-act-error"
-            tone="error"
-            :data-code="actErrorCode"
-            data-test="companies-act-error"
-          >
-            <p>{{ actError }}</p>
+            <h2 class="font-semibold">
+              {{
+                t('companies.made', {
+                  name: made.company.name ?? made.company.id,
+                })
+              }}
+            </h2>
             <div
-              v-if="actPending"
-              class="mt-2 space-y-1"
-              data-test="companies-act-pending"
+              v-for="which in ['approverToken', 'agentToken'] as const"
+              :key="which"
+              class="space-y-1"
             >
-              <!-- The ids are that company's: this session is main's, so no
-                   link here would open them (one would open main's). -->
-              <p v-if="actPending.approvals.length">
-                {{ t('companies.pending.approvals') }}{{ ' '
-                }}<span
-                  class="id"
-                  data-test="companies-act-pending-approvals"
-                  >{{ actPending.approvals.join(', ') }}</span
+              <Label :for="`companies-${which}`">{{
+                t(`companies.token.${which}`)
+              }}</Label>
+              <div class="flex flex-wrap items-center gap-2">
+                <Input
+                  :id="`companies-${which}`"
+                  :model-value="made[which]"
+                  readonly
+                  spellcheck="false"
+                  autocomplete="off"
+                  class="font-mono min-w-0 flex-1"
+                  :data-test="`companies-${which}`"
+                />
+                <Button
+                  variant="outline"
+                  :data-test="`companies-copy-${which}`"
+                  @click="copy(which)"
+                  >{{ t('setup.claim.copy') }}</Button
                 >
-              </p>
-              <p v-if="actPending.batches.length">
-                {{ t('companies.pending.batches') }}{{ ' '
-                }}<span class="id" data-test="companies-act-pending-batches">{{
-                  actPending.batches.join(', ')
-                }}</span>
-              </p>
-              <p class="text-sm">{{ t('companies.pending.where') }}</p>
+              </div>
+              <HelpText>{{ t(`companies.token.${which}Help`) }}</HelpText>
             </div>
-          </Alert>
-        </div>
-        <template #footer>
-          <Button
-            variant="outline"
-            :disabled="actSending"
-            data-test="companies-act-cancel"
-            @click="closeAct"
+            <p class="text-sm" role="status" data-test="companies-copied">
+              {{ copied }}
+            </p>
+            <p class="text-sm">{{ t('companies.notAgain') }}</p>
+            <Button data-test="companies-saved" @click="forget">{{
+              t('companies.saved')
+            }}</Button>
+          </Card>
+
+          <!-- #68: one open company became two (made or unarchived); lead r97
+           (Product/UX S4 8): after the new company's keys. -->
+          <!-- Task a5l: an attention with two actions (named gap 2). -->
+          <Notice
+            v-if="keysNowRequired"
+            level="attention"
+            :title="t('companies.agents.stepTitle')"
+            data-test="companies-agents-now"
           >
-            {{ t('decide.cancel') }}
-          </Button>
-          <Button
-            v-if="act"
-            :variant="
-              act.kind === 'archive' || act.kind === 'unlink'
-                ? 'destructive'
-                : 'primary'
-            "
-            :loading="actSending"
-            data-test="companies-act-send"
-            @click="sendAct"
+            <p>{{ t('companies.agents.now') }}</p>
+            <p class="text-sm">
+              <router-link
+                :to="{ name: 'agent-key', query: { where: '1' } }"
+                class="link"
+                data-test="companies-agents-where"
+                >{{ t('agentKey.where') }}</router-link
+              >
+            </p>
+            <template #action>
+              <Button
+                v-if="mainCompany"
+                size="sm"
+                data-test="companies-agents-main"
+                @click="openAct('agentKey', mainCompany)"
+                >{{ t('companies.agents.showMain') }}</Button
+              >
+              <Button
+                variant="outline"
+                size="sm"
+                data-test="companies-agents-done"
+                @click="keysNowRequired = false"
+                >{{ t('companies.agents.done') }}</Button
+              >
+            </template>
+          </Notice>
+
+          <SettingsGroup
+            id-base="companies-new"
+            :title="t('companies.new.title')"
+            :intro="t('companies.new.intro')"
           >
-            {{ t(`companies.act.send.${act.kind}`) }}
-          </Button>
+            <form
+              class="p-4 space-y-3"
+              novalidate
+              data-test="companies-new"
+              @submit.prevent="create"
+            >
+              <!-- What Create changes, before it's pressed (as Cashiers'). -->
+              <Notice
+                v-if="firstFurther"
+                level="attention"
+                data-test="companies-agents-before"
+                >{{ t('companies.agents.before') }}</Notice
+              >
+              <div class="space-y-1" data-field="companyName">
+                <Label for="companies-name">{{ t('setup.companyName') }}</Label>
+                <Input
+                  id="companies-name"
+                  v-model="form.companyName"
+                  autocomplete="off"
+                  :aria-invalid="!!issues.companyName"
+                  data-test="companies-new-name"
+                />
+                <FieldError v-if="issues.companyName" field="companyName">{{
+                  t(issues.companyName)
+                }}</FieldError>
+              </div>
+              <!-- #76 S3-8: the id is filled from the name; it waits behind
+             Advanced, open by itself when it was typed or is refused. -->
+              <details
+                class="text-sm"
+                :open="idTouched || !!issues.id"
+                data-test="companies-advanced"
+              >
+                <summary class="link cursor-pointer w-fit">
+                  {{ t('companies.new.advanced') }}
+                </summary>
+                <div class="pt-2">
+                  <div class="space-y-1" data-field="id">
+                    <Label for="companies-id">{{
+                      t('companies.new.id')
+                    }}</Label>
+                    <Input
+                      id="companies-id"
+                      :model-value="form.id"
+                      autocomplete="off"
+                      spellcheck="false"
+                      class="font-mono"
+                      :aria-invalid="!!issues.id"
+                      data-test="companies-new-id"
+                      @update:model-value="
+                        (v) => {
+                          idTouched = true;
+                          form.id = v;
+                        }
+                      "
+                    />
+                    <HelpText>{{ t('companies.new.idHelp') }}</HelpText>
+                    <FieldError v-if="issues.id" field="id">{{
+                      t(issues.id)
+                    }}</FieldError>
+                  </div>
+                </div>
+              </details>
+              <div class="space-y-1" data-field="country">
+                <Label for="companies-country">{{ t('setup.country') }}</Label>
+                <!-- #64: the server's countries; an older server: typed. -->
+                <Select
+                  v-if="countries.length"
+                  id="companies-country"
+                  :model-value="form.country"
+                  class="w-full max-w-full"
+                  :aria-invalid="!!issues.country"
+                  data-test="companies-new-country"
+                  @update:model-value="(v) => chooseCountry(String(v))"
+                >
+                  <option value="" disabled>
+                    {{ t('companies.new.chooseCountry') }}
+                  </option>
+                  <option v-for="c in countries" :key="c.code" :value="c.name">
+                    {{ c.name }}
+                  </option>
+                </Select>
+                <Input
+                  v-else
+                  id="companies-country"
+                  v-model="form.country"
+                  autocomplete="off"
+                  :aria-invalid="!!issues.country"
+                  data-test="companies-new-country"
+                />
+                <HelpText v-if="countries.length">{{
+                  t('companies.new.countryListHelp')
+                }}</HelpText>
+                <HelpText v-else>{{ t('companies.new.countryHelp') }}</HelpText>
+                <FieldError v-if="issues.country" field="country">{{
+                  t(issues.country)
+                }}</FieldError>
+              </div>
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div class="space-y-1" data-field="currency">
+                  <Label for="companies-currency">{{
+                    t('setup.currency')
+                  }}</Label>
+                  <Input
+                    id="companies-currency"
+                    v-model="form.currency"
+                    autocomplete="off"
+                    maxlength="3"
+                    class="w-32 uppercase"
+                    :aria-invalid="!!issues.currency"
+                    data-test="companies-new-currency"
+                  />
+                  <HelpText>{{ t('companies.new.currencyHelp') }}</HelpText>
+                  <FieldError v-if="issues.currency" field="currency">{{
+                    t(issues.currency)
+                  }}</FieldError>
+                </div>
+                <!-- issue 107/98 (core r95): as on the setup page. -->
+                <div
+                  v-if="types.length"
+                  class="space-y-1 sm:col-span-2"
+                  data-field="organizationType"
+                >
+                  <Label for="companies-org-type">{{
+                    t('setup.orgType')
+                  }}</Label>
+                  <Select
+                    id="companies-org-type"
+                    :model-value="form.organizationType ?? ''"
+                    class="w-full max-w-full"
+                    :aria-invalid="!!issues.organizationType"
+                    :aria-describedby="
+                      [
+                        'companies-chart-of-type',
+                        typeBrings(form.organizationType, t)
+                          ? 'companies-type-brings'
+                          : '',
+                        form.organizationType === 'micro'
+                          ? 'companies-micro-eligibility'
+                          : '',
+                        'companies-chart-later',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')
+                    "
+                    data-test="companies-new-org-type"
+                    @update:model-value="(v) => chooseType(String(v))"
+                  >
+                    <option
+                      v-for="o in types"
+                      :key="o.value"
+                      :value="o.value"
+                      :disabled="!o.available"
+                    >
+                      {{ typeOptionText(o, t) }}
+                    </option>
+                  </Select>
+                  <HelpText
+                    id="companies-chart-of-type"
+                    data-test="companies-chart-of-type"
+                    >{{
+                      t('setup.chartOfType', { chart: form.chartOfAccounts })
+                    }}</HelpText
+                  >
+                  <HelpText
+                    v-if="typeBrings(form.organizationType, t)"
+                    id="companies-type-brings"
+                    data-test="companies-type-brings"
+                    >{{ typeBrings(form.organizationType, t) }}</HelpText
+                  >
+                  <!-- ui r149 (issue 116, 116-6): who is micro, a note, never a check. -->
+                  <HelpText
+                    v-if="form.organizationType === 'micro'"
+                    id="companies-micro-eligibility"
+                    data-test="companies-micro-eligibility"
+                    >{{ t('setup.microEligibility') }}
+                    <span class="block" data-test="companies-micro-basis">{{
+                      t('setup.microEligibilityBasis')
+                    }}</span></HelpText
+                  >
+                  <!-- ui r148 (Product/UX r102b S4): when the chart can still change. -->
+                  <HelpText
+                    id="companies-chart-later"
+                    data-test="companies-chart-later"
+                    >{{ t('setup.chartLater') }}</HelpText
+                  >
+                  <HelpText
+                    v-if="typesLater(types, t)"
+                    data-test="companies-types-later"
+                    >{{ typesLater(types, t) }}</HelpText
+                  >
+                  <FieldError
+                    v-if="issues.organizationType"
+                    field="organizationType"
+                    >{{ t(issues.organizationType) }}</FieldError
+                  >
+                </div>
+                <div
+                  v-else-if="chosen?.charts.length"
+                  class="space-y-1"
+                  data-field="chartOfAccounts"
+                >
+                  <Label for="companies-chart">{{ t('setup.chart') }}</Label>
+                  <Select
+                    id="companies-chart"
+                    v-model="form.chartOfAccounts"
+                    class="w-full max-w-full"
+                    :aria-describedby="
+                      offersNonprofitChart(chosen.charts)
+                        ? 'companies-chart-help'
+                        : undefined
+                    "
+                    data-test="companies-new-chart"
+                  >
+                    <option v-for="c in chosen.charts" :key="c" :value="c">
+                      {{ c }}
+                    </option>
+                  </Select>
+                  <HelpText
+                    v-if="offersNonprofitChart(chosen.charts)"
+                    id="companies-chart-help"
+                    >{{ t('setup.chartNonprofitHelp') }}</HelpText
+                  >
+                  <FieldError
+                    v-if="issues.chartOfAccounts"
+                    field="chartOfAccounts"
+                    >{{ t(issues.chartOfAccounts) }}</FieldError
+                  >
+                </div>
+              </div>
+              <fieldset v-if="countries.length" class="space-y-1">
+                <legend class="font-medium text-sm">
+                  {{ t('setup.fiscalYear') }}
+                </legend>
+                <div class="grid gap-4 sm:grid-cols-2">
+                  <div class="space-y-1" data-field="fiscalYearStart">
+                    <Label for="companies-fy">{{
+                      t('setup.fiscalYearStart')
+                    }}</Label>
+                    <!-- Product/UX a5l S3-1: YYYY-MM-DD in every language. -->
+                    <DateField
+                      id="companies-fy"
+                      :model-value="form.fiscalYearStart"
+                      blank-when-invalid
+                      :error="
+                        issues.fiscalYearStart
+                          ? t(issues.fiscalYearStart)
+                          : null
+                      "
+                      data-test="companies-new-fy-start"
+                      @update:model-value="setStart"
+                    />
+                  </div>
+                  <div class="space-y-1" data-field="fiscalYearEnd">
+                    <Label for="companies-fy-end">{{
+                      t('setup.fiscalYearEnd')
+                    }}</Label>
+                    <DateField
+                      id="companies-fy-end"
+                      :model-value="form.fiscalYearEnd"
+                      blank-when-invalid
+                      :error="
+                        issues.fiscalYearEnd ? t(issues.fiscalYearEnd) : null
+                      "
+                      data-test="companies-new-fy-end"
+                      @update:model-value="setEnd"
+                    />
+                  </div>
+                </div>
+                <HelpText>{{ t('setup.fiscalYearHelp') }}</HelpText>
+              </fieldset>
+              <!-- #84: the zone the company starts with (asked when its country
+             has no single one; the server's refusal shows below). -->
+              <SetupTimeZone
+                id="companies-zone"
+                v-model="form.timeZone"
+                :country="chosen"
+                :issue="zoneIssue"
+              />
+              <Alert
+                v-if="sendError"
+                tone="error"
+                :data-code="sendErrorCode"
+                data-test="companies-new-error"
+                >{{ sendError }}</Alert
+              >
+              <Button
+                type="submit"
+                :loading="sending"
+                data-test="companies-new-send"
+                >{{ t('companies.new.send') }}</Button
+              >
+            </form>
+          </SettingsGroup>
+
+          <!-- #64: one dialog for the owner's actions; each asks for a reason. -->
+          <Dialog
+            id="companies-act"
+            :open="!!act"
+            dismissal="explicit"
+            role="alertdialog"
+            data-test="companies-act"
+            @close="closeAct"
+          >
+            <template #title>{{
+              act
+                ? t(`companies.act.title.${act.kind}`, {
+                    name: act.name,
+                    slug: act.slug,
+                  })
+                : ''
+            }}</template>
+            <template #description>
+              <p v-if="act" data-test="companies-act-what">
+                {{
+                  t(
+                    act.kind === 'replaceKey' && !act.slug
+                      ? 'companies.act.what.replaceKeyUnlinked'
+                      : act.kind === 'archive' && act.slug
+                      ? 'companies.act.what.archiveLinked'
+                      : `companies.act.what.${act.kind}`,
+                    { name: act.name, slug: act.slug }
+                  )
+                }}
+              </p>
+              <!-- lead r113 (S4-3): Link on a company in a tie says what
+               happens to the other. -->
+              <p
+                v-if="act && act.kind === 'link' && act.contest"
+                data-test="companies-act-tie"
+              >
+                {{
+                  t('companies.act.what.linkTied', {
+                    name: act.name,
+                    slug: act.contest.workspaceSlug,
+                    others: contestNames(act.contest.with),
+                  })
+                }}
+              </p>
+              <!-- tools r124 (lead r122 S3): Archive on a company in a tie of
+               two says the other is then linked; a tie of three, nothing. -->
+              <p
+                v-if="
+                  act &&
+                  act.kind === 'archive' &&
+                  act.contest &&
+                  act.contest.with.length === 1
+                "
+                data-test="companies-act-tie"
+              >
+                {{
+                  t('companies.act.what.archiveTied', {
+                    other: contestNames(act.contest.with),
+                    slug: act.contest.workspaceSlug,
+                  })
+                }}
+              </p>
+              <!-- #83 P3 (Product/UX S3-4): where the new key goes. -->
+              <p
+                v-if="
+                  act && (act.kind === 'replaceKey' || act.kind === 'unlink')
+                "
+                data-test="companies-act-then"
+              >
+                {{
+                  t(
+                    act.kind === 'replaceKey' && !act.slug
+                      ? 'companies.act.then.replaceKeyUnlinked'
+                      : `companies.act.then.${act.kind}`,
+                    { name: act.name, slug: act.slug }
+                  )
+                }}
+              </p>
+            </template>
+            <div v-if="act" class="space-y-3">
+              <div
+                v-if="act.kind === 'rename'"
+                class="space-y-1"
+                data-field="name"
+              >
+                <Label for="companies-act-name">{{
+                  t('companies.rename.name')
+                }}</Label>
+                <Input
+                  id="companies-act-name"
+                  v-model="actName"
+                  autocomplete="off"
+                  maxlength="200"
+                  :aria-invalid="!!actIssues.name"
+                  data-test="companies-act-name"
+                />
+                <FieldError v-if="actIssues.name" field="name">{{
+                  t(actIssues.name)
+                }}</FieldError>
+              </div>
+              <!-- #83 P3: Link asks for the workspace (S4-7: where its slug is). -->
+              <div
+                v-if="act.kind === 'link'"
+                class="space-y-1"
+                data-field="slug"
+              >
+                <Label for="companies-act-slug">{{
+                  t('companies.workspace.slug')
+                }}</Label>
+                <Input
+                  id="companies-act-slug"
+                  v-model="actSlug"
+                  autocomplete="off"
+                  spellcheck="false"
+                  maxlength="100"
+                  class="font-mono"
+                  :aria-invalid="!!actIssues.slug"
+                  data-test="companies-act-slug"
+                />
+                <HelpText>{{ t('companies.workspace.slugHelp') }}</HelpText>
+                <FieldError v-if="actIssues.slug" field="slug">{{
+                  t(actIssues.slug)
+                }}</FieldError>
+              </div>
+              <div class="space-y-1" data-field="reason">
+                <Label for="companies-act-reason">{{
+                  t('companies.act.reason')
+                }}</Label>
+                <Textarea
+                  id="companies-act-reason"
+                  v-model="actReason"
+                  rows="2"
+                  :aria-invalid="!!actIssues.reason"
+                  data-test="companies-act-reason"
+                />
+                <HelpText>{{
+                  t('companies.act.reasonHelp', { name: session.name })
+                }}</HelpText>
+                <FieldError v-if="actIssues.reason" field="reason">{{
+                  t(actIssues.reason)
+                }}</FieldError>
+              </div>
+              <Alert
+                v-if="actError"
+                id="companies-act-error"
+                tone="error"
+                :data-code="actErrorCode"
+                data-test="companies-act-error"
+              >
+                <p>{{ actError }}</p>
+                <div
+                  v-if="actPending"
+                  class="mt-2 space-y-1"
+                  data-test="companies-act-pending"
+                >
+                  <!-- The ids are that company's: this session is main's, so no
+                   link here would open them (one would open main's). -->
+                  <p v-if="actPending.approvals.length">
+                    {{ t('companies.pending.approvals') }}{{ ' '
+                    }}<span
+                      class="id"
+                      data-test="companies-act-pending-approvals"
+                      >{{ actPending.approvals.join(', ') }}</span
+                    >
+                  </p>
+                  <p v-if="actPending.batches.length">
+                    {{ t('companies.pending.batches') }}{{ ' '
+                    }}<span
+                      class="id"
+                      data-test="companies-act-pending-batches"
+                      >{{ actPending.batches.join(', ') }}</span
+                    >
+                  </p>
+                  <p class="text-sm">{{ t('companies.pending.where') }}</p>
+                </div>
+              </Alert>
+            </div>
+            <template #footer>
+              <Button
+                variant="outline"
+                :disabled="actSending"
+                data-test="companies-act-cancel"
+                @click="closeAct"
+              >
+                {{ t('decide.cancel') }}
+              </Button>
+              <Button
+                v-if="act"
+                :variant="
+                  act.kind === 'archive' || act.kind === 'unlink'
+                    ? 'destructive'
+                    : 'primary'
+                "
+                :loading="actSending"
+                data-test="companies-act-send"
+                @click="sendAct"
+              >
+                {{ t(`companies.act.send.${act.kind}`) }}
+              </Button>
+            </template>
+          </Dialog>
         </template>
-      </Dialog>
-    </template>
+      </div>
+    </StateBlock>
   </main>
 </template>
 
