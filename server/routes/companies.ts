@@ -59,6 +59,7 @@ import {
 } from 'models/companyTimeZone';
 import {
   NewCompanyOptions,
+  assertSetupCurrency,
   SetupInputError,
   setupChartName,
   typedChart,
@@ -298,6 +299,9 @@ async function create(ctx: RouteContext) {
     // #107/#98 (core r95): the type (and the chart it decides) checked
     // before the company's folder is made, so a refused one leaves none.
     try {
+      // #168 (task cur2): the currency too, by the same check setup runs
+      // (resolveSetupWizardOptions), so a refused one leaves no folder.
+      assertSetupCurrency(newCompany.country, newCompany.currency);
       const typed = typedChart(
         newCompany.country,
         newCompany.organizationType,

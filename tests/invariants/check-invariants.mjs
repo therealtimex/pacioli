@@ -935,8 +935,17 @@ const ISO_MINOR_UNIT = {
   // Withdrawn codes countryInfo gave before task cur1 (#168), kept for the
   // books set up with one (fixtures/withdrawnCurrencies.json; List Three,
   // their last exponent).
-  BGN: 2, CYP: 2, EEK: 2, HRK: 2, LVL: 2, MRO: 2, MTL: 2, SLL: 2, STD: 2, TMM: 2, VEF: 2, ZWD: 2,
+  BGN: 2, CYP: 2, EEK: 2, HRK: 2, LVL: 2, MTL: 2, SLL: 2, TMM: 2, VEF: 2, ZWD: 2,
 };
+
+/**
+ * Task cur2 (#168): withdrawn codes the app keeps unrounded, so [6] checks
+ * no minor unit for them: utils/currency.ts finds none (MRO's 5 khoums is
+ * not a power of ten; countryInfo gave STD no units), and an invoice in
+ * one rounds nothing. tests/testInvariantsMinorUnits.spec.ts reads this
+ * line as text and pins it to the app.
+ */
+const UNROUNDED = new Set(['MRO', 'STD']);
 
 /** Round numer / 10^sc half away from zero to d decimals; result at SCALE. */
 function rnd(numer, sc, d) {
@@ -993,7 +1002,8 @@ function roundingChecks(opts, L, tag) {
   const { completing } = returnFamilies(L);
   let completingSeen = 0;
   const currency = singles['SystemSettings.currency'];
-  const d = opts.minorUnit ?? ISO_MINOR_UNIT[currency];
+  // Task cur2 (#168): null = the app rounds nothing in this currency.
+  const d = opts.minorUnit ?? (UNROUNDED.has(currency) ? null : ISO_MINOR_UNIT[currency]);
   if (d === undefined) {
     check('6', tag('minor unit of the company currency is known'), false, `${currency}: not in the verifier's ISO 4217 table; pass --minor-unit`);
     return;
@@ -1014,7 +1024,7 @@ function roundingChecks(opts, L, tag) {
   let partial = 0;
   let foreign = 0;
   const w = (doc, what, v) => {
-    if (!whole(v, d)) notWhole.push(`${doc} ${what} ${fmt(v)}`);
+    if (d !== null && !whole(v, d)) notWhole.push(`${doc} ${what} ${fmt(v)}`);
   };
 
   for (const [type, docs, itemTable] of [['SalesInvoice', sinv, 'SalesInvoice'], ['PurchaseInvoice', pinv, 'PurchaseInvoice']]) {
@@ -1052,7 +1062,7 @@ function roundingChecks(opts, L, tag) {
       if (dec(inv.baseGrandTotal) !== grand) identity.push(`${inv.name}: baseGrandTotal ${fmt(dec(inv.baseGrandTotal))} != grandTotal ${fmt(grand)}`);
 
       // Independent recomputation (half away from zero, exact rationals).
-      if (Number(inv.discountAfterTax)) continue;
+      if (Number(inv.discountAfterTax) || d === null) continue;
       recomputed++;
       const isReturn = !!inv.returnAgainst;
       const errs = [];
@@ -1132,9 +1142,17 @@ function roundingChecks(opts, L, tag) {
   }
 
   const unit = `${currency}, ${d} dp${opts.minorUnit !== undefined ? ' (--minor-unit)' : ''}`;
-  check('6', tag(`every money field of submitted documents is whole minor units (${unit})`), notWhole.length === 0, notWhole.length ? `${notWhole.length}: ${notWhole.slice(0, 6).join('; ')}` : `${checked} documents${foreign ? `, ${foreign} foreign-currency skipped` : ''}`);
+  if (d === null) {
+    // Task cur2 (#168): the app keeps these amounts unrounded, so neither
+    // whole minor units nor a rounded recomputation applies.
+    check('6', tag(`no minor-unit checks: the app keeps ${currency} amounts unrounded (no decimal minor unit)`), true, `${checked} documents`);
+  } else {
+    check('6', tag(`every money field of submitted documents is whole minor units (${unit})`), notWhole.length === 0, notWhole.length ? `${notWhole.length}: ${notWhole.slice(0, 6).join('; ')}` : `${checked} documents${foreign ? `, ${foreign} foreign-currency skipped` : ''}`);
+  }
   check('6', tag('grand total == net - discounts (as posted) + sum of tax rows, exactly; base grand == grand'), identity.length === 0, identity.length ? identity.slice(0, 5).join('; ') : `${checked - pay.filter(live).length} invoices`);
-  check('6', tag('lines, tax rows, discounts and totals equal an independent half-away-from-zero recomputation'), recompute.length === 0, recompute.length ? `${recompute.length}: ${recompute.slice(0, 4).join(' | ')}` : `${recomputed} invoices recomputed${partial ? ` (${partial} without the invoice-level percent: item + invoice percent discounts)` : ''}${completingSeen ? ` (${completingSeen} completing credit notes: lines and net only)` : ''}`);
+  if (d !== null) {
+    check('6', tag('lines, tax rows, discounts and totals equal an independent half-away-from-zero recomputation'), recompute.length === 0, recompute.length ? `${recompute.length}: ${recompute.slice(0, 4).join(' | ')}` : `${recomputed} invoices recomputed${partial ? ` (${partial} without the invoice-level percent: item + invoice percent discounts)` : ''}${completingSeen ? ` (${completingSeen} completing credit notes: lines and net only)` : ''}`);
+  }
   check('6', tag('no Round Off ledger entries on submitted documents'), roundOffRows.length === 0, roundOffRows.length ? roundOffRows.slice(0, 5).join(', ') : `account "${roundOff}" unused`);
 }
 
