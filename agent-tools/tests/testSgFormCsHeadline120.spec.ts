@@ -1138,6 +1138,21 @@ test('the docs section, the tool list row and the changelog entry name no intern
     ['description', getSgFormCsHeadlineTool.description],
   ];
   t.ok(from >= 0 && texts[1][1].length > 0, 'the section and the row exist');
+  // Issue 120: the docs say what items 21 to 23 are, as the answers do, and
+  // the changelog entry shows the form only for books in Singapore dollars.
+  t.deepEqual(
+    [
+      texts[0][1].includes(
+        "items 21 to 23 (the unutilised capital allowances, losses and donations carried forward, which IRAS's user guide lists among the lines myTax computes)"
+      ),
+      texts[0][1].includes("notes don't describe"),
+      texts[2][1].includes(
+        'which form your revenue points to (Form C-S (Lite), Form C-S or Form C) when your books are in Singapore dollars'
+      ),
+    ],
+    [true, false, true],
+    'items 21 to 23 in the docs; the form, in the changelog, for books in SGD'
+  );
   t.deepEqual(
     texts
       .filter(([, x]) =>

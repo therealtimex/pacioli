@@ -1915,6 +1915,22 @@ test('the docs section, the tool list row and the changelog entry name no intern
     ['description', getSgFormCsTaxAdjustmentsTool.description],
   ];
   t.ok(from >= 0 && texts[1][1].length > 0, 'the section and the row exist');
+  // Issue 120: the row lists the description's warnings, in its order.
+  const codesIn = (x: string, from: string) => {
+    const at = x.indexOf(from);
+    return x
+      .slice(at, x.indexOf('Refused as', at))
+      .match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g);
+  };
+  const described = codesIn(
+    getSgFormCsTaxAdjustmentsTool.description,
+    '`warnings` ['
+  );
+  t.deepEqual(
+    [codesIn(texts[1][1], '`warnings` ('), described?.length],
+    [described, 16],
+    'the README row lists the warnings as the description does'
+  );
   t.deepEqual(
     texts
       .filter(([, x]) =>
