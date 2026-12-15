@@ -317,13 +317,24 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
   t.equal(
     vi.text('household-duty-register-by'),
     words('vi')['household.einvoiceRegisterBy']
-      .replace('{by}', '2027-01-30')
+      // task hh7 (Product/UX hh7 S3-1): the date's hyphens joined.
+      .replace('{by}', '2027\u2060-\u206001\u2060-\u206030')
       .replace('{quarter}', 'quý IV/2026'),
-    'register by 2027-01-30, after quý IV/2026'
+    'register by 2027-01-30 (kept whole), after quý IV/2026'
   );
   t.ok(
     /254\/2026/.test(vi.text('household-duty-other')),
     "Decree 254's other triggers, in Vietnamese"
+  );
+  // task hh7 (Product/UX hh6 S4-1): the date is the alert's last sentence;
+  // the triggers stay apart.
+  t.deepEqual(
+    [
+      vi.text('household-duty').endsWith(vi.text('household-duty-register-by')),
+      vi.text('household-duty').includes('254/2026'),
+    ],
+    [true, false],
+    'register-by inside the alert, last; the triggers outside it'
   );
   t.ok(
     vi.text('household-crossed-on').includes('15'),
@@ -356,6 +367,15 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
   );
   t.notOk(old.one('household-status'), 'no status for it');
   old.unmount();
+  // task hh7 (Product/UX hh7 S3-1): in English too, the date kept whole.
+  const enCrossed = await sheet(HOUSEHOLD_CROSSED);
+  t.ok(
+    enCrossed
+      .text('household-duty-register-by')
+      .includes('2027\u2060-\u206001\u2060-\u206030'),
+    'en: the register-by date never breaks at its hyphens'
+  );
+  enCrossed.unmount();
   // #140 (task hh6), last: mounting pl sets the session's language.
   const pl = await sheet(HOUSEHOLD_CROSSED, 'pl');
   t.ok(
@@ -445,8 +465,9 @@ test('issue 112 5: Reports → the household page, for a household business only
 test('issue 112 v2 1: % of revenue: S2a-HKD by business line, the change said; vi: the threshold line in Vietnamese', async (t) => {
   const s = await sheet(HOUSEHOLD_S2A);
   t.ok(
-    s.text('household-book-heading').endsWith('(S2a-HKD)'),
-    `the status's book: ${s.text('household-book-heading')}`
+    // task hh7 (Product/UX hh6 S4-2): the code kept whole (word joiners).
+    s.text('household-book-heading').endsWith('(S2a\u2060-\u2060HKD)'),
+    `the status's book, its code whole: ${s.text('household-book-heading')}`
   );
   t.notOk(s.one('household-book-needs-status'), 'no "choose a status" line');
   const heads = allNodes(s.one('household-book-table')!)
@@ -745,6 +766,71 @@ test('task hh6 item 4: today’s entry, made by mistake, is corrected with its o
   }
   t.end();
 });
+
+// task hh7 (issue 136): a second status for a recorded day is refused on
+// the normal path; the row shows the server's words in the page's language
+// and, when the entry may still be corrected today, how to tick it.
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`task hh7 (${lang}): STATUS_DATE_TAKEN on the household status row`, async (t) => {
+    const w = {
+      en: 'Already recorded (synthetic en).',
+      vi: 'Đã có dòng (synthetic vi).',
+      pl: 'Już zapisany (synthetic pl).',
+    };
+    const IN_FORCE = (correctable: boolean) => ({
+      thisFiscalYearStart: '2026-01-01',
+      householdTaxStatus: {
+        asOf: '2026-12-14',
+        status: 'taxableIncome',
+        effectiveFrom: '2026-01-01',
+        correctable: correctable
+          ? { seq: 1, status: 'taxableIncome', effectiveFrom: '2026-01-01' }
+          : null,
+      },
+    });
+    for (const correctable of [true, false]) {
+      asOwner(lang);
+      const page = await statusRow(async () => {
+        throw new ApiError(
+          422,
+          'BUSINESS_RULE_VIOLATION',
+          'The server’s English, never shown.',
+          { reason: 'STATUS_DATE_TAKEN', correctable, words: w }
+        );
+      }, IN_FORCE(correctable));
+      try {
+        // Not subject, on the entry's own day, not ticked.
+        const choice = page.byTest('household-tax-status-choice')[0];
+        (choice.props.onChange as (e: unknown) => void)({});
+        await settle();
+        fillRowReason(page, 'household-tax-status', 'đổi (synthetic)');
+        await saveRow(page, 'household-tax-status');
+        for (let i = 0; i < 10; i++) await settle(2);
+        const shown = flat(
+          page.where('id', 'household-tax-status-error')[0]
+        ).replace(words(lang)['settingsRow.notSaved'], '');
+        t.equal(
+          shown,
+          correctable
+            ? `${w[lang]} ${words(lang)['household.taxStatusCorrectionTick']}`
+            : w[lang],
+          correctable
+            ? 'recorded today: the words, then how to tick the correction'
+            : 'recorded another day: the words alone'
+        );
+        t.notOk(
+          /STATUS_DATE_TAKEN|BUSINESS_RULE_VIOLATION|server’s English/.test(
+            shown
+          ),
+          'no code, no server English'
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    t.end();
+  });
+}
 
 test('ui r154 1 (Product/UX r153 S4-4): the tax status refused for a day before the company became a household names the day it became one', async (t) => {
   asOwner();

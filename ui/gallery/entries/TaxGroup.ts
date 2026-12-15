@@ -34,10 +34,50 @@ const CIT: NonNullable<ApprovalSettings['citReturnChoices']> = {
   interestIncomeAccounts: [],
   years: { '2025': { rate: '20', priorYearInQ1: null } },
 };
-const HOUSEHOLD: { status: string | null; effectiveFrom: string | null } = {
+const HOUSEHOLD: {
+  status: string | null;
+  effectiveFrom: string | null;
+  correctable?: { seq: number; status: string; effectiveFrom: string } | null;
+} = {
   status: 'revenuePercent',
   effectiveFrom: '2026-01-01',
 };
+/**
+ * task hh7 (issue 136): PIT on taxable income from 01/01/2026, and a second
+ * status for that day refused (STATUS_DATE_TAKEN), the server's words.
+ */
+const ON_INCOME = { status: 'taxableIncome', effectiveFrom: '2026-01-01' };
+const INCOME_WORDS = {
+  en: 'VAT as a % of revenue, PIT on taxable income',
+  vi: 'Thuế GTGT theo tỷ lệ % trên doanh thu, thuế TNCN trên thu nhập tính thuế',
+  pl: 'VAT jako % przychodu, PIT od dochodu do opodatkowania',
+};
+const DATE_TAKEN_TODAY = {
+  en: `An entry from 01/01/2026 is already recorded today: ${INCOME_WORDS.en}. A second one for the same day isn’t added. If that entry was a mistake, correct it today; otherwise record the new status from a later day. Nothing was changed.`,
+  vi: `Hôm nay đã ghi dòng từ ngày 01/01/2026: ${INCOME_WORDS.vi}. Không thêm dòng thứ hai cho cùng ngày. Nếu dòng đó nhập nhầm, hãy sửa lại ngay trong hôm nay; nếu không, hãy ghi tình trạng mới từ một ngày sau đó. Chưa thay đổi gì.`,
+  pl: `Wpis od 01/01/2026 zapisano już dziś: ${INCOME_WORDS.pl}. Drugiego na ten sam dzień nie dodajemy. Jeśli ten wpis był błędem, popraw go dziś; w przeciwnym razie zapisz nowy status od późniejszego dnia. Nic nie zmieniono.`,
+};
+const DATE_TAKEN = {
+  en: `An entry from 01/01/2026 is already recorded: ${INCOME_WORDS.en}. A recorded status stands, so a second one for the same day isn’t added. To change the status, record the new one from a later day; the usual rules then apply. Nothing was changed.`,
+  vi: `Đã có dòng từ ngày 01/01/2026: ${INCOME_WORDS.vi}. Tình trạng đã ghi được giữ nguyên, nên không thêm dòng thứ hai cho cùng ngày. Muốn đổi tình trạng, hãy ghi tình trạng mới từ một ngày sau đó; khi đó áp dụng các quy định thông thường. Chưa thay đổi gì.`,
+  pl: `Wpis od 01/01/2026 jest już zapisany: ${INCOME_WORDS.pl}. Zapisany status obowiązuje, więc drugiego na ten sam dzień nie dodajemy. Aby zmienić status, zapisz nowy od późniejszego dnia; obowiązują wtedy zwykłe zasady. Nic nie zmieniono.`,
+};
+/** Not subject from the same day, not ticked as a correction, saved. */
+const SAVE_SAME_DAY: (string | [string, string])[] = [
+  '#household-tax-status-change',
+  '[data-test=household-tax-status-choice]:not(:checked)',
+  ['#household-tax-status-reason', 'We stopped trading for a while (sample)'],
+  '[data-row=household-tax-status] [data-test=setting-save]',
+];
+const dateTaken = (correctable: boolean) => ({
+  setApprovalSettings: refused(422, 'BUSINESS_RULE_VIOLATION', 'x', {
+    reason: 'STATUS_DATE_TAKEN',
+    field: 'householdTaxStatus.effectiveFrom',
+    existing: { seq: 1, ...ON_INCOME },
+    correctable,
+    words: correctable ? DATE_TAKEN_TODAY : DATE_TAKEN,
+  }),
+});
 const SAVED = {
   settings: { requireSecondApprover: false },
   changed: true,
@@ -140,6 +180,45 @@ export default defineEntry({
       kind: 'other',
       label: 'A household business: its tax status, no CIT row',
       render: group({ micro: null, cit: null, household: HOUSEHOLD }),
+    },
+    {
+      id: 'household-date-taken-today',
+      kind: 'other',
+      label:
+        'A household: a second status for a day recorded today, refused; the correction tick and how to use it',
+      render: group({
+        micro: null,
+        cit: null,
+        household: { ...ON_INCOME, correctable: { seq: 1, ...ON_INCOME } },
+        a: dateTaken(true),
+        act: SAVE_SAME_DAY,
+      }),
+    },
+    {
+      id: 'household-date-taken-today-pl',
+      kind: 'other',
+      label: 'The same, in Polish: the longest words',
+      render: group({
+        micro: null,
+        cit: null,
+        household: { ...ON_INCOME, correctable: { seq: 1, ...ON_INCOME } },
+        a: dateTaken(true),
+        act: SAVE_SAME_DAY,
+        lang: 'pl',
+      }),
+    },
+    {
+      id: 'household-date-taken',
+      kind: 'other',
+      label:
+        'A household: a second status for a day recorded earlier, refused; a later day is the way',
+      render: group({
+        micro: null,
+        cit: null,
+        household: { ...ON_INCOME, correctable: null },
+        a: dateTaken(false),
+        act: SAVE_SAME_DAY,
+      }),
     },
     {
       id: 'household-unset',

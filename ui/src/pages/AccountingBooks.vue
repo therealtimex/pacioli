@@ -560,12 +560,19 @@ const bookSaid = computed(
               ></template
             >
           </template>
+          <!-- issue 139 (task hh5): a landlord's page, as a household's. -->
           <router-link
-            v-if="hidden === 'household'"
+            v-if="hidden === 'household' || hidden === 'landlord'"
             class="link"
-            :to="{ name: 'household' }"
-            data-test="books-household-link"
-            >{{ t('forms.householdLink') }}</router-link
+            :to="{ name: hidden }"
+            :data-test="`books-${hidden}-link`"
+            >{{
+              t(
+                hidden === 'household'
+                  ? 'forms.householdLink'
+                  : 'forms.landlordLink'
+              )
+            }}</router-link
           >
         </template>
         <template v-else>

@@ -1,0 +1,27 @@
+{
+  "name": "RentalPropertyDays",
+  "label": "Rental Property Days",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "year",
+      "label": "Year",
+      "fieldtype": "Int",
+      "required": true
+    },
+    {
+      "fieldname": "rentedDays",
+      "label": "Days Rented",
+      "fieldtype": "Int",
+      "default": 0
+    },
+    {
+      "fieldname": "personalUseDays",
+      "label": "Days of Personal Use",
+      "fieldtype": "Int",
+      "default": 0
+    }
+  ],
+  "tableFields": ["year", "rentedDays", "personalUseDays"]
+}

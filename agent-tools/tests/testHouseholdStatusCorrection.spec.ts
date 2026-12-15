@@ -252,6 +252,130 @@ test('never a way out of a real lock', async (t) => {
   t.end();
 });
 
+test('a second status on a recorded day: refused on the normal path (task hh7)', async (t) => {
+  const H = await company('Hộ Cùng Ngày');
+  // A real choice: the income method from 2026, recorded in January.
+  t.equal((await status(H, 'taxableIncome', '2026-01-01')).status, 200);
+  await recordedAt(H, 1, '2026-01-05T09:00:00+07:00');
+  const second = await status(H, 'notSubject', '2026-01-01');
+  t.deepEqual(
+    [second.status, second.payload.details?.reason],
+    [422, 'STATUS_DATE_TAKEN'],
+    'not subject on the same day, not a correction: refused'
+  );
+  t.deepEqual(
+    [second.payload.details?.existing, second.payload.details?.correctable],
+    [{ seq: 1, status: 'taxableIncome', effectiveFrom: '2026-01-01' }, false],
+    'the row already on that day, and no correction possible today'
+  );
+  t.equal(
+    second.payload.details?.words?.vi,
+    'Đã có dòng từ ngày 01/01/2026: Thuế GTGT theo tỷ lệ % trên doanh thu, thuế TNCN trên thu nhập tính thuế. Tình trạng đã ghi được giữ nguyên, nên không thêm dòng thứ hai cho cùng ngày. Muốn đổi tình trạng, hãy ghi tình trạng mới từ một ngày sau đó; khi đó áp dụng các quy định thông thường. Chưa thay đổi gì.',
+    'the way out in words: a later day'
+  );
+  const hop = await status(H, 'revenuePercent', '2026-07-01');
+  t.deepEqual(
+    [hop.status, hop.payload.details?.reason, hop.payload.details?.freeFrom],
+    [422, 'INCOME_METHOD_LOCKED', '2028-01-01'],
+    'the lock holds: PIT on revenue from July is refused'
+  );
+  t.equal(
+    (await status(H, 'taxableIncome', '2026-01-01')).payload.changed,
+    false,
+    'the same status again: nothing to add, as before'
+  );
+  t.equal(
+    (await status(H, 'notSubject', '2026-03-01')).status,
+    200,
+    'a later day: recorded, the lock still judges PIT on revenue'
+  );
+  t.equal(
+    (await status(H, 'revenuePercent', '2026-07-01')).payload.details?.reason,
+    'INCOME_METHOD_LOCKED',
+    'not subject in between does not end the lock'
+  );
+  t.equal((await householdTaxStatusHistory(H)).length, 2, 'one row added');
+
+  // Recorded today: the refusal names the correction.
+  const T = await company('Hộ Cùng Ngày Hôm Nay');
+  t.equal((await status(T, 'taxableIncome', '2026-01-01')).status, 200);
+  const today = await status(T, 'notSubject', '2026-01-01');
+  t.deepEqual(
+    [
+      today.payload.details?.reason,
+      today.payload.details?.correctable,
+      today.payload.details?.words?.en,
+    ],
+    [
+      'STATUS_DATE_TAKEN',
+      true,
+      'An entry from 01/01/2026 is already recorded today: VAT as a % of revenue, PIT on taxable income. A second one for the same day isn’t added. If that entry was a mistake, correct it today; otherwise record the new status from a later day. Nothing was changed.',
+    ],
+    'recorded today: the correction is the way out'
+  );
+  t.equal(
+    (await correct(T, 'notSubject', '2026-01-01')).status,
+    200,
+    'the correction itself still goes through'
+  );
+  t.end();
+});
+
+test('a pair stored before hh7: the lock still reads the income method', async (t) => {
+  const H = await company('Hộ Cặp Cũ');
+  // Rows as an earlier build could leave them: one day, two statuses, no
+  // correction between them.
+  for (const s of ['taxableIncome', 'notSubject'])
+    await H.doc
+      .getNewDoc(HOUSEHOLD_TAX_STATUS, {
+        status: s,
+        effectiveFrom: '2026-01-01',
+        approverId: 'Chủ Hộ Thử',
+        reason: 'bản cũ',
+      })
+      .sync();
+  t.equal(
+    (await householdTaxStatusOn(H, '2026-06-30')).inForce?.status,
+    'notSubject',
+    'the newest row on the day is still the one in force'
+  );
+  const hop = await status(H, 'revenuePercent', '2026-07-01');
+  t.deepEqual(
+    [hop.payload.details?.reason, hop.payload.details?.since],
+    ['INCOME_METHOD_LOCKED', '2026-01-01'],
+    'the income-method row counts as a run from its day'
+  );
+  t.equal(
+    (await status(H, 'revenuePercent', '2028-01-01')).status,
+    200,
+    'free from 1 January of the third year'
+  );
+
+  // The reverse order (the lead's OK): not subject, then the income method.
+  const R = await company('Hộ Cặp Cũ Ngược');
+  for (const s of ['notSubject', 'taxableIncome'])
+    await R.doc
+      .getNewDoc(HOUSEHOLD_TAX_STATUS, {
+        status: s,
+        effectiveFrom: '2026-01-01',
+        approverId: 'Chủ Hộ Thử',
+        reason: 'bản cũ',
+      })
+      .sync();
+  const rev = await status(R, 'revenuePercent', '2026-07-01');
+  t.deepEqual(
+    [rev.payload.details?.reason, rev.payload.details?.since],
+    ['INCOME_METHOD_LOCKED', '2026-01-01'],
+    'reversed: the income method from its day locks too'
+  );
+  t.equal(
+    (await status(R, 'revenuePercent', '2028-01-01')).status,
+    200,
+    'reversed: free from 1 January of the third year'
+  );
+  t.end();
+});
+
 test('cleanup', async (t) => {
   for (const fyo of opened) await fyo.close();
   t.end();

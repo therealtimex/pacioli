@@ -15,7 +15,7 @@ const RULE = {
   pl: 'Blisko progu: przychód od początku roku wynosi co najmniej 80% progu (ostrzeżenie Pacioli, nie przepis prawa).',
 };
 const DUTY = {
-  en: "Revenue over 1 billion đồng a year: issue e-invoices with the tax authority's code, or e-invoices generated from a cash register connected to the tax authority. A household under 1 billion last year that passes it this year registers within 30 days of the end of the quarter in which it passed (Decree 141/2026 Art. 1(2)).",
+  en: "Revenue over 1 billion đồng a year: issue e-invoices with the tax authority's code, or e-invoices generated from a cash register connected to the tax authority. A household at or under 1 billion last year that passes it this year registers within 30 days of the end of the quarter in which it passed (Decree 141/2026 Art. 1(2)).",
   vi: 'Doanh thu trên 01 tỷ đồng/năm: sử dụng hóa đơn điện tử có mã của cơ quan thuế, hoặc hóa đơn điện tử khởi tạo từ máy tính tiền có kết nối chuyển dữ liệu với cơ quan thuế. Đăng ký trong thời gian 30 ngày kể từ ngày cuối cùng của kỳ tính thuế có doanh thu vượt (Nghị định 141/2026, Điều 1 khoản 2).',
   pl: 'Przychód powyżej 1 mld đồng rocznie: e-faktury z kodem urzędu skarbowego albo z kasy fiskalnej połączonej z urzędem. Rejestracja w ciągu 30 dni od ostatniego dnia okresu podatkowego, w którym przekroczono próg (Dekret 141/2026 art. 1 ust. 2).',
 };

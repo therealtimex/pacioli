@@ -1091,6 +1091,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           allowanceMode?: 'lowestTax' | 'own' | null;
           allowances?: { sectorGroup: string; amount: string }[] | null;
         };
+        /** issue 139 (task hh5): a landlord's filing and allowance spread. */
+        landlordYear?: {
+          year: number;
+          filing: 'twice' | 'once';
+          allowanceMode?: 'byStartDate' | 'own' | null;
+          allowances?: { lease: string; amount: string }[] | null;
+        };
         /** issue 105 (105-3a): one investment account's month-end value. */
         investmentValuation?: {
           account: string;
@@ -1298,6 +1305,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         /** issue 134: what saving the sector groups did. */
         householdTaxSetupRequest?: {
           year: number;
+          allowanceMode: string;
+          changed: boolean;
+          actionId: string | null;
+        };
+        /** issue 139 (task hh5): what saving the landlord's year did. */
+        landlordYearRequest?: {
+          year: number;
+          filing: string;
           allowanceMode: string;
           changed: boolean;
           actionId: string | null;

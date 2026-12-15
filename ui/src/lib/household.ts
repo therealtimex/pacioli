@@ -251,6 +251,8 @@ export const HOUSEHOLD_WORDED_REFUSALS = [
   'CORRECTION_NOT_LATEST',
   'CORRECTION_SAME_STATUS',
   'CORRECTION_TOO_LATE',
+  // task hh7: a second status for a recorded day.
+  'STATUS_DATE_TAKEN',
 ] as const;
 export function householdRefusalWords(
   err: unknown,

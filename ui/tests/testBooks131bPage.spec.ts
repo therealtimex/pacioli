@@ -274,6 +274,8 @@ test('r131b 2: the household page lists S2c, S2d and S2e-HKD under S2b-HKD, each
     id,
     name: { local: `Sổ ${id}`, en: id },
   }));
+  // task hh7: the technical note names a code too (synthetic words).
+  if (last.read) last.read.book.statusNote = 'Mapped as S2b-HKD (synthetic)';
   for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     signedIn(lang, 'household');
     const page = await mountPage(SHEET, {
@@ -296,6 +298,23 @@ test('r131b 2: the household page lists S2c, S2d and S2e-HKD under S2b-HKD, each
         `/books?book=${id}&from=${last.from}&to=${last.to}`,
       ]),
       `${lang}: each linked on the part’s own days`
+    );
+    // task hh7 (Product/UX hh6 S4-2): each shown code kept whole; the ids in
+    // the links stay plain.
+    t.ok(
+      page
+        .byTest('household-other-book')
+        .every((n) =>
+          textOf(n).includes(
+            `(${String(n.props['data-book']).replace(/^VN-/, '').replace('-', '\u2060-\u2060')})`
+          )
+        ),
+      `${lang}: the codes kept whole`
+    );
+    t.equal(
+      textOf(page.byTest('household-book-status-note').pop()!).trim(),
+      'Mapped as S2b\u2060-\u2060HKD (synthetic)',
+      `${lang}: the note's code kept whole`
     );
     page.unmount();
   }

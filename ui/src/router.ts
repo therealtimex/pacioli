@@ -43,6 +43,7 @@ import CitReturn from './pages/CitReturn.vue';
 import PayrollTaxes from './pages/PayrollTaxes.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
+import Landlord from './pages/Landlord.vue';
 import MemberBusiness from './pages/MemberBusiness.vue';
 import IncomeDistribution from './pages/IncomeDistribution.vue';
 import CoopMembers from './pages/CoopMembers.vue';
@@ -179,6 +180,8 @@ export const router = createRouter({
     { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
     // issue 112: a household business's page (hộ kinh doanh).
     { path: '/household', name: 'household', component: Household },
+    // issue 139 (task hh5): an individual landlord's page (cho thuê nhà).
+    { path: '/landlord', name: 'landlord', component: Landlord },
     // task k113 (issue 113 C7): a cooperative's business with members.
     {
       path: '/member-business',

@@ -16,6 +16,7 @@ import { isAssociation } from './association';
 import { isVietnam } from './vatReturn';
 import { isSingapore } from './sgGst';
 import { isHousehold } from './household';
+import { isLandlord } from './landlord';
 import { isCooperative } from './cooperative';
 import { typesFor } from './typeHistory';
 import { isSoleProprietor } from './scheduleC';
@@ -55,6 +56,8 @@ export interface Link {
   association?: boolean;
   /** issue 112: shown only for a household business (hộ kinh doanh). */
   household?: boolean;
+  /** issue 139 (task hh5): shown only for an individual landlord. */
+  landlord?: boolean;
   /** task k113 (issue 113 C7): shown only for a cooperative (hợp tác xã). */
   cooperative?: boolean;
   /**
@@ -112,7 +115,9 @@ export function formsOffered(): boolean {
   if (country && !isVietnam(country) && !isIndia(country)) {
     return isUs(country) && keepsRestrictions(session.companyView);
   }
-  if (!isHousehold(session.companyView)) return true;
+  // issue 139 (task hh5): nor for an individual landlord (no form is its own).
+  if (!isHousehold(session.companyView) && !isLandlord(session.companyView))
+    return true;
   return typesFor(session.company?.id)?.dnnForms === true;
 }
 
@@ -124,6 +129,15 @@ const REPORTS: Link[] = [
     household: true,
     part: 'statements',
     about: 'nav.about.household',
+  },
+  // issue 139 (task hh5, Product/UX hh5 ask 1 Q1): a landlord's own page,
+  // in the household's place.
+  {
+    to: '/landlord',
+    key: 'nav.landlord',
+    landlord: true,
+    part: 'statements',
+    about: 'nav.about.landlord',
   },
   {
     to: '/tb',
@@ -681,9 +695,13 @@ export function useNav() {
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.association || isAssociation(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
+        (!l.landlord || isLandlord(session.companyView)) &&
         (!l.cooperative || isCooperative(session.companyView)) &&
         (!l.formsOfType || formsOffered()) &&
-        (!l.notHousehold || !isHousehold(session.companyView)) &&
+        // issue 139: a landlord files no CIT either.
+        (!l.notHousehold ||
+          (!isHousehold(session.companyView) &&
+            !isLandlord(session.companyView))) &&
         (!l.approverOnly || session.role !== 'cashier') &&
         mayOpen(l.to)
     );
@@ -765,6 +783,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'pit-return': 'pitReturn.title',
   'cit-quarters': 'citQuarters.title',
   household: 'household.title',
+  landlord: 'landlord.title',
   'member-business': 'mb.title',
   'income-distribution': 'dist.title',
   'cit-return': 'citReturn.title',
@@ -908,6 +927,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'csv-imports': '72',
   einvoices: '72',
   household: '72',
+  landlord: '72',
   'member-business': '72',
   prices: '72',
   pricing: '72',

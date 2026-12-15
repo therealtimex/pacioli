@@ -34,6 +34,7 @@ import { payee1099Of } from './us1099';
 import {
   checkTaxCode,
   countryCodeOf,
+  PERSONAL_TAX_CODE_TYPES,
   TAX_CODE_REASON,
   taxCodeField,
 } from '../companyProfile';
@@ -1444,7 +1445,9 @@ export const updateAccountingSettings: WriteTool = {
           : checkTaxCode(country, input.taxCode, {
               household:
                 country === 'vn' &&
-                (await storedOrganizationType(fyo)) === 'household',
+                PERSONAL_TAX_CODE_TYPES.includes(
+                  (await storedOrganizationType(fyo)) ?? ''
+                ),
             });
     }
     if (!given.length) {

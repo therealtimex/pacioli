@@ -120,7 +120,12 @@ export function chartChange(
  * household business (Circular 152/2025), a micro-enterprise (Circular
  * 58/2026). Circular 133's DNN books and forms are not theirs.
  */
-export const HIDDEN_CHART_TYPES: readonly string[] = ['micro', 'household'];
+export const HIDDEN_CHART_TYPES: readonly string[] = [
+  'micro',
+  'household',
+  // issue 139 (task hh5): an individual landlord keeps a lease register.
+  'landlord',
+];
 
 /** The company's type when it keeps TT133's chart hidden, else null. */
 export const hiddenChartType = (
