@@ -3404,6 +3404,7 @@ export default language({
     'householdReturns.qtt.overpaid': 'Đã nộp thừa',
     'householdReturns.qtt.sectionB': 'B. Hàng tồn kho trong năm ({n} mặt hàng)',
     'householdReturns.qtt.noStock': 'Không có hàng tồn kho trong năm.',
+    'householdReturns.qtt.noStockLedger': 'Sổ kho không có mặt hàng nào, nhưng các tài khoản hàng tồn kho có số dư {amount} ngày {date}: hàng ghi bằng bút toán không được liệt kê.',
     'householdReturns.qtt.bTotal': 'Tổng cộng',
     'householdReturns.qtt.tieRevenue': '[09] {shown} không khớp với doanh thu năm trên sổ, {worked}.',
     'householdReturns.qtt.tieLine4': '[13] {shown} không khớp với dòng 4 sổ S2c-HKD, {worked}.',

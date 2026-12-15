@@ -465,6 +465,42 @@ export const HOUSEHOLD_INCOME_READING: HouseholdWords = {
 };
 
 /**
+ * task hh6 (hh4 follow-up 7, Product/UX hh4 ask 2 S3): 02/CNKD-TNCN-QTT's
+ * Section B and 01/BK-HTK's section I list the stock ledger's items only.
+ * Goods bought by a journal entry straight to a stock account (1561) are
+ * not items: the sections say so, always, and say what the stock accounts
+ * hold when the ledger has no item. Reading 1561 itself waits for an
+ * accountant's answer (VN-Q2).
+ */
+export const HOUSEHOLD_STOCK_LEDGER_WORDS: Record<
+  'sectionB' | 'openingList' | 'ledgerOnly',
+  HouseholdWords
+> = {
+  sectionB: {
+    en: 'Items come from the stock ledger. Goods bought by a journal entry straight to account 1561 aren’t listed here, though S2c-HKD counts them.',
+    vi: 'Các dòng lấy từ sổ kho. Hàng mua ghi thẳng vào TK 1561 bằng bút toán không có ở đây, dù sổ S2c-HKD vẫn tính.',
+    pl: 'Pozycje pochodzą z księgi magazynowej. Towary kupione poleceniem księgowania wprost na konto 1561 nie są tu wymienione, choć S2c-HKD je liczy.',
+  },
+  openingList: {
+    en: 'Items come from the stock ledger on the day. Goods recorded by a journal entry straight to a stock account aren’t listed here; the check compares this section with the stock accounts.',
+    vi: 'Các dòng lấy từ sổ kho tại ngày lập. Hàng ghi thẳng vào tài khoản hàng tồn kho bằng bút toán không có ở đây; dòng kiểm tra đối chiếu mục này với các tài khoản hàng tồn kho.',
+    pl: 'Pozycje pochodzą z księgi magazynowej na ten dzień. Towary zapisane poleceniem księgowania wprost na konto zapasów nie są tu wymienione; kontrola porównuje tę sekcję z kontami zapasów.',
+  },
+  ledgerOnly: {
+    en: 'No items in the stock ledger, but the stock accounts hold {amount} đồng on {date}: goods kept by journal entries aren’t listed.',
+    vi: 'Sổ kho không có mặt hàng nào, nhưng các tài khoản hàng tồn kho có số dư {amount} đồng ngày {date}: hàng ghi bằng bút toán không được liệt kê.',
+    pl: 'Księga magazynowa nie ma pozycji, ale konta zapasów mają saldo {amount} đồng na {date}: towary zapisane poleceniami księgowania nie są wymienione.',
+  },
+};
+
+/** An amount of đồng, grouped the language's way, for the words. */
+export function householdAmountWords(value: string): HouseholdWords {
+  const n = String(Math.round(Number(value)));
+  const g = (sep: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+  return { en: g(','), vi: g('.'), pl: g('\u00a0') };
+}
+
+/**
  * task hh6 (hh4 follow-up 11, the lead's decision): correcting a tax status
  * row entered by mistake, the refusals' words.
  */

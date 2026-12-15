@@ -1078,11 +1078,27 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 data-test="household-returns-qtt-b"
               >
                 <p class="text-sm">{{ w(qtt.sectionB.words) }}</p>
+                <!-- task hh6 (hh4 follow-up 7): the stock ledger's items only. -->
+                <p
+                  v-if="qtt.sectionB.note"
+                  class="text-xs text-text-muted"
+                  data-test="household-returns-qtt-b-note"
+                >
+                  {{ w(qtt.sectionB.note) }}
+                </p>
                 <p
                   v-if="!qtt.sectionB.rows.length"
                   class="text-sm text-text-muted"
+                  data-test="household-returns-qtt-b-none"
                 >
-                  {{ t('householdReturns.qtt.noStock') }}
+                  {{
+                    qtt.sectionB.ledgerOnly
+                      ? t('householdReturns.qtt.noStockLedger', {
+                          amount: money(qtt.sectionB.ledgerOnly.stockAccounts),
+                          date: qtt.sectionB.ledgerOnly.asOf,
+                        })
+                      : t('householdReturns.qtt.noStock')
+                  }}
                 </p>
                 <table v-else class="tbl tbl-cards tbl-cards-wide" role="table">
                   <thead role="rowgroup">

@@ -23,10 +23,16 @@
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { companyToday } from 'models/companyTimeZone';
-import { stockBalance, stockLedger } from 'models/inventory/stockReads';
+import {
+  stockBalance,
+  stockLedger,
+  stockValueTie,
+} from 'models/inventory/stockReads';
 import { VN_S2C_HKD } from 'regional/books/vnTT152';
 import { basisWords, fillReturnWords } from 'regional/vnHouseholdReturns';
 import {
+  HOUSEHOLD_STOCK_LEDGER_WORDS,
+  householdAmountWords,
   HOUSEHOLD_INCOME_READING,
   HOUSEHOLD_INCOME_SOURCES,
   HOUSEHOLD_INCOME_WORDS,
@@ -417,6 +423,20 @@ export async function householdIncomeSettlement(
     out: { code: F.sectionB.totals.out, value: money(sumB('out')) },
     closing: { code: F.sectionB.totals.closing, value: money(sumB('closing')) },
   };
+  // task hh6 (hh4 follow-up 7): no item, but the stock accounts hold
+  // something: goods kept by journal entries, said.
+  const bLedger = bRows.length ? null : (await stockValueTie(fyo, asOf)).ledger;
+  const bLedgerOnly =
+    bLedger && !bLedger.isZero()
+      ? {
+          asOf,
+          stockAccounts: money(bLedger),
+          words: fillReturnWords(HOUSEHOLD_STOCK_LEDGER_WORDS.ledgerOnly, {
+            amount: householdAmountWords(money(bLedger)),
+            date: ddmmyyyy(asOf),
+          }),
+        }
+      : null;
 
   // Checks (a failing one is said on the page; a passing one is not).
   // Product/UX hh4 ask 2 S3-1: `items` carry the figures for the page to
@@ -524,6 +544,9 @@ export async function householdIncomeSettlement(
       columns: F.sectionB.columns,
       rows: bRows,
       totals: bTotals,
+      /** task hh6: the stock ledger's items only, said. */
+      note: HOUSEHOLD_STOCK_LEDGER_WORDS.sectionB,
+      ledgerOnly: bLedgerOnly,
     },
     checks,
     notes,

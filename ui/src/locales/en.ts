@@ -3493,6 +3493,7 @@ export default language({
     'householdReturns.qtt.overpaid': 'Paid more than due',
     'householdReturns.qtt.sectionB': 'B. Stock over the year ({n} items)',
     'householdReturns.qtt.noStock': 'No stock over the year.',
+    'householdReturns.qtt.noStockLedger': 'No items in the stock ledger, but the stock accounts hold {amount} on {date}: goods kept by journal entries aren’t listed.',
     'householdReturns.qtt.bTotal': 'Total',
     'householdReturns.qtt.tieRevenue': '[09] {shown} doesn’t match the year’s revenue in the books, {worked}.',
     'householdReturns.qtt.tieLine4': '[13] {shown} doesn’t match S2c-HKD line 4, {worked}.',

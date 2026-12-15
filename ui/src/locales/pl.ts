@@ -3727,6 +3727,7 @@ export default language({
     'householdReturns.qtt.overpaid': 'Nadpłata',
     'householdReturns.qtt.sectionB': 'B. Zapasy w roku ({n} pozycji)',
     'householdReturns.qtt.noStock': 'Brak zapasów w roku.',
+    'householdReturns.qtt.noStockLedger': 'Księga magazynowa nie ma pozycji, ale konta zapasów mają saldo {amount} na {date}: towary zapisane poleceniami księgowania nie są wymienione.',
     'householdReturns.qtt.bTotal': 'Razem',
     'householdReturns.qtt.tieRevenue': '[09] {shown} nie zgadza się z przychodem roku w księgach, {worked}.',
     'householdReturns.qtt.tieLine4': '[13] {shown} nie zgadza się z wierszem 4 S2c-HKD, {worked}.',

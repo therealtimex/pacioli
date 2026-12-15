@@ -694,6 +694,17 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     fill(E['householdReturns.qtt.sectionB'], { n: '0' }),
     'its count in the label'
   );
+  t.deepEqual(
+    [
+      flat(m.one('household-returns-qtt-b-note')),
+      flat(m.one('household-returns-qtt-b-none')),
+    ],
+    [
+      RETURNS_QTT.settlement!.sectionB!.note!.en,
+      E['householdReturns.qtt.noStock'],
+    ],
+    'task hh6 item 6: the stock-ledger note; no item, nothing held: no stock'
+  );
   t.notOk(m.one('household-returns-attention'), 'every check ties: nothing');
   m.unmount();
 
@@ -735,6 +746,35 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     'task hh6 item 5: the book code reaches the page whole (word joiners)'
   );
   nt.unmount();
+
+  // task hh6 item 6: no item, but the stock accounts hold 80 m.
+  const lo = await card({
+    ...RETURNS_QTT,
+    settlement: {
+      ...set,
+      sectionB: {
+        ...set.sectionB!,
+        ledgerOnly: {
+          asOf: '2026-12-31',
+          stockAccounts: '80000000.00',
+          words: { en: 'server en', vi: 'server vi', pl: 'server pl' },
+        },
+      },
+    },
+  });
+  t.equal(
+    flat(lo.one('household-returns-qtt-b-none')),
+    translate('en', 'householdReturns.qtt.noStockLedger', {
+      amount: money('80000000.00'),
+      date: '2026-12-31',
+    }),
+    'what the stock accounts hold, in the page’s money and date'
+  );
+  t.ok(
+    flat(lo.one('household-returns-qtt-b-none')).includes(money('80000000.00')),
+    'the amount formatted'
+  );
+  lo.unmount();
 
   // (d) a mixed year with a loss: the note under [13]; [20] overpaid.
   const l = await card(RETURNS_QTT_LOSS);
