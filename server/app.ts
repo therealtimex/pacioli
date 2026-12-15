@@ -11,7 +11,13 @@ import { AddressInfo } from 'net';
 import fs from 'fs';
 import { awaitCompanySetup, resetCompanySetup } from './companySetup';
 import { setWorkspaceDataDir } from './workspaceBinding';
-import { closeCore, CoreInfo, getCoreInfo, initCore } from './core';
+import {
+  closeCore,
+  CoreInfo,
+  getCoreInfo,
+  initCore,
+  SetupInputError,
+} from './core';
 import { HOST, ServerConfig } from './config';
 import { Router } from './http';
 import { startEInvoices, stopEInvoices } from './einvoice';
@@ -114,7 +120,7 @@ export async function startServer(
       resetAgentRefusals();
       await closeCompanyFolders();
       await closeCore();
-      throw error;
+      throw startupSetupError(error);
     }
   }
 
@@ -155,4 +161,27 @@ function closeHttp(server: http.Server): Promise<void> {
       server as unknown as { closeAllConnections?: () => void }
     ).closeAllConnections?.();
   });
+}
+
+/**
+ * #168 (task cur2, lead's OK 1): a company created at start from the
+ * PACIOLI_* variables is refused in the variable's name, e.g.
+ * `PACIOLI_CURRENCY: "BGN" is no longer in use: … Choose EUR.` Only a
+ * new company reaches the check; an existing one opens as it is.
+ */
+const SETUP_FIELD_VARIABLES: Record<string, string> = {
+  currency: 'PACIOLI_CURRENCY',
+};
+
+function startupSetupError(error: unknown): unknown {
+  if (!(error instanceof SetupInputError) || !error.field) return error;
+  const variable = SETUP_FIELD_VARIABLES[error.field];
+  if (!variable) return error;
+  const rest = error.message.replace(new RegExp(`^${error.field}: `), '');
+  const named = new SetupInputError(
+    `${variable}${rest.startsWith('is required') ? ' ' : ': '}${rest}`,
+    error.field,
+    error.details
+  );
+  return named;
 }

@@ -23,7 +23,6 @@ import { SG_DATE_FORMAT } from 'regional/sg';
 import { VN_DATE_FORMAT } from 'regional/vn';
 import path from 'path';
 import { getCountryInfo } from 'utils/misc';
-import withdrawn from '../fixtures/withdrawnCurrencies.json';
 import { whileCompaniesOpen } from './companies';
 import { openCompanyFolders } from './companyFolders';
 import { noteApproverKeys } from './approverKeys';
@@ -165,62 +164,9 @@ export function storedDateFormat(country: string): string {
   return DEFAULT_DATE_FORMAT;
 }
 
-/** The currencies setup accepts: those of the countries it knows. */
-export function knownCurrencies(): Set<string> {
-  const out = new Set<string>();
-  for (const info of Object.values(getCountryInfo())) {
-    const currency = (info as { currency?: unknown } | undefined)?.currency;
-    if (typeof currency === 'string' && currency) out.add(currency);
-  }
-  return out;
-}
-
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-/**
- * #168: why setup refuses a code countryInfo gave new companies before it
- * was withdrawn (fixtures/withdrawnCurrencies.json), or null for any other
- * code. Companies set up with one keep it; only new ones are refused.
- */
-export function withdrawnCurrencyRefusal(code: string): string | null {
-  const old = (
-    withdrawn.withdrawnCurrencies as Record<
-      string,
-      | {
-          country: string;
-          replacedBy: string;
-          withdrawn: string;
-          replacedDirectly?: boolean;
-        }
-      | undefined
-    >
-  )[code.trim().toUpperCase()];
-  if (!old) return null;
-  const [year, month] = old.withdrawn.split('-');
-  const when = `${MONTHS[Number(month) - 1]} ${year}`;
-  const quoted = `"${code.trim()}"`;
-  if (old.replacedBy === 'EUR') {
-    return `${quoted} is no longer in use: ${old.country} has used the euro (EUR) since ${when}. Choose EUR.`;
-  }
-  // Verifier v1 S3: ZWD's successor came years later, after other codes.
-  if (old.replacedDirectly === false) {
-    return `${quoted} is no longer in use: it was withdrawn in ${when}, and ${old.country} now uses ${old.replacedBy}. Choose ${old.replacedBy}.`;
-  }
-  return `${quoted} is no longer in use: it was withdrawn in ${when} and replaced by ${old.replacedBy}. Choose ${old.replacedBy}.`;
-}
+// #168 (task cur2): the currency checks live in ./setupCurrency, called
+// once on the effective currency (server/core.ts resolveSetupWizardOptions).
+export { knownCurrencies, withdrawnCurrencyRefusal } from './setupCurrency';
 
 export interface CompanySetupInput {
   companyName?: unknown;
@@ -296,25 +242,10 @@ export function checkCompanySetupInput(body: unknown): NewCompanyOptions {
       `"${countryName}" is not one of the countries GET /api/setup/company offers`
     );
   }
+  // #168 (task cur2): only its shape here. Whether a company can be made
+  // in it is checked once on the effective currency, after the PACIOLI_*
+  // variables fill a POST that gives none (resolveSetupWizardOptions).
   const currency = text('currency', 10);
-  // #168: a code that no longer circulates, with the one that replaced it.
-  const gone = currency ? withdrawnCurrencyRefusal(currency) : null;
-  if (gone) throw new CompanySetupFieldError('currency', gone);
-  // verifier-2 r13 item 2: a code setup does not know is refused here
-  // (core answered 417 "Invalid value … for Currency", with no field).
-  if (currency && !knownCurrencies().has(currency)) {
-    throw new CompanySetupFieldError(
-      'currency',
-      `"${currency}" is not a currency setup knows (a 3-letter ISO code of one of the countries offered, e.g. VND, USD)`
-    );
-  }
-  // #168: no silent fallback (it was INR) for a country with no currency.
-  if (!currency && !country.currency) {
-    throw new CompanySetupFieldError(
-      'currency',
-      `is required: ${country.name} has no currency of its own. Give a three-letter code.`
-    );
-  }
   const given = text('chartOfAccounts', 200);
   // #89: a pack's chart by its id ("us-nonprofit") as well as its name.
   const chart = given ? findCOA(given)?.name ?? given : given;

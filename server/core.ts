@@ -56,6 +56,7 @@ import { Creds } from 'utils/types';
 import packageJson from '../package.json';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
 import { repairWriteOffsOnOpen } from './writeOffRepairOnOpen';
+import { setupCurrencyRefusal } from './setupCurrency';
 
 /** Options for a company created on first start. All optional. */
 export type NewCompanyOptions = Partial<Omit<SetupWizardOptions, 'logo'>>;
@@ -369,6 +370,9 @@ export async function resolveSetupWizardOptions(
   ) as SetupWizard;
 
   const country = input.country ?? NEW_COMPANY_DEFAULTS.country;
+  // #168 (task cur2): before the wizard's currency formula, which gives a
+  // country with no currency the first one countryInfo lists (AFN).
+  assertSetupCurrency(country, input.currency);
   await doc.set('country', country);
 
   const values: DocValueMap = {
@@ -522,10 +526,37 @@ function parseIsoDate(value: string, label = 'a date'): Date {
 
 /** A setup input the server refuses, with the reason (no company made). */
 export class SetupInputError extends Error {
-  constructor(message: string) {
+  /** #168 (task cur2): the setup field it refuses, when it is one. */
+  field?: string;
+  /** #168: what the setup page needs to say it in its own words. */
+  details?: Record<string, unknown>;
+  constructor(
+    message: string,
+    field?: string,
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = 'SetupInputError';
+    if (field) this.field = field;
+    if (details) this.details = details;
   }
+}
+
+/**
+ * #168 (task cur2): the one check on a new company's currency, on the
+ * effective one (the page's, else the variable's). Throws the refusal.
+ */
+export function assertSetupCurrency(
+  country: string | undefined,
+  currency: string | undefined | null
+): void {
+  const refusal = setupCurrencyRefusal(country, currency);
+  if (!refusal) return;
+  throw new SetupInputError(
+    `currency: ${refusal.message}`,
+    'currency',
+    refusal.withdrawn ? { withdrawn: refusal.withdrawn } : undefined
+  );
 }
 
 const isoOf = (d: Date) =>
