@@ -116,6 +116,34 @@ test('task gp3 item 3: Back waits for the page to load, then returns to the plac
   t.end();
 });
 
+test('task hm6 (PRODUCTUX-2 S3-2): a page that draws 12 s after Back still gets its place and focus', (t) => {
+  const links = [{ tag: 'a', text: 'Month end', href: '#/month-end' }] as const;
+  const left = page([...links]);
+  left.els[0].focus();
+  const s = standIn(300);
+  let doc: FocusDocument = left.doc;
+  const behave = keepPlace(
+    () => s.win,
+    () => doc
+  );
+  behave.leaving(at('/month-end'), at('/'));
+  behave(at('/month-end'), at('/'), null);
+  const backPage = page([...links]);
+  doc = backPage.doc;
+  behave(at('/'), at('/month-end'), back(551));
+  s.tick(12_000);
+  t.deepEqual(s.scrolls.slice(-1), [0], 'still loading at 12 s: still waiting');
+  s.grow(3000);
+  s.tick(STEP_MS * 2);
+  t.deepEqual(
+    [s.win.scrollY, backPage.els[0].focused],
+    [551, [{ preventScroll: true }]],
+    'drawn at 12 s: the place and the link, as after a quick page'
+  );
+  t.ok(WAIT_MS >= 12_000, `the wait is long enough (${WAIT_MS} ms)`);
+  t.end();
+});
+
 test('task gp3 item 3: a page tall at once goes there at once; Back to the top is the top', (t) => {
   const s = standIn(5000);
   const behave = keepPlace(() => s.win);

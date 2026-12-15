@@ -37,8 +37,13 @@ export const OWN_PLACE: ReadonlySet<string> = new Set([
   'list',
   'gst-f5-return',
 ]);
-/** How long Back waits for the page to be tall enough, in ms. */
-export const WAIT_MS = 3000;
+/**
+ * How long Back waits for the page to be tall enough, in ms. Task hm6
+ * (PRODUCTUX-2 S3-2): 15 s, not 3: Home drew 11.8 s after Back from Month
+ * end on a rig. Any key, click, wheel or touch ends the wait without a
+ * jump, so a late return only takes an owner who hasn't moved back.
+ */
+export const WAIT_MS = 15000;
 /** How often it looks, in ms. */
 export const STEP_MS = 50;
 

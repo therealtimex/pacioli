@@ -480,8 +480,8 @@ test('task hm6: while Try again runs, the line stays, loading; never "Nothing ne
   for (let i = 0; i < 5; i++) await settle(2);
   t.deepEqual(
     [!!again.page.one('home-unchecked-retry'), again.focused],
-    [true, []],
-    'failed again: the line and its button stay, focus untouched'
+    [true, ['[data-test=home-unchecked-retry]']],
+    'failed again: the line and its button stay, focus back on Try again (PRODUCTUX-2 S3-1)'
   );
   again.page.unmount();
   t.end();

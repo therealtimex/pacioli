@@ -622,8 +622,14 @@ async function retryFailed() {
     retryingKeys.value = [];
     retrying.value = false;
   }
-  // The button goes with the line: on to the section, not the body.
-  if (!failed.value.length) void focusAfter('#needs-you-heading');
+  // PRODUCTUX-2 S3-1: the button was disabled while it ran, so focus fell
+  // to the page. Still failing: back to Try again; answered: the line goes
+  // with its button, on to Needs you, so the next Tab reaches the new card.
+  void focusAfter(
+    failed.value.length
+      ? '[data-test=home-unchecked-retry]'
+      : '#needs-you-heading'
+  );
 }
 
 /** Needs you's one state: loading until every read it waits on settles. */
