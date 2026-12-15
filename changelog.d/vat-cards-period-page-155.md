@@ -1,3 +1,0 @@
-### Fixed
-
-- **The VAT invoice list fits on a tablet, and Back keeps your page after a period change** (Refs #155). The VAT invoice list shows one card per invoice whenever the page is too narrow for its table, beside the menu too, so its VAT column is never cut off. On the VAT invoice list and the GST register, a new period starts at page 1, and Back no longer jumps to page 1 of the earlier period. Statutory forms with four figure columns show as cards on a tablet instead of scrolling sideways. Download CSV and Save as PDF are hidden while the forms list can't load. Screen readers now hear "Didn't load", not "Loaded", when part of a page fails to load.
