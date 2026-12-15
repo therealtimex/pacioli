@@ -161,6 +161,26 @@ export function dateRange(from: string | null, to: string | null) {
 }
 
 /**
+ * Task ga6 (Product/UX ga6 ask 4, S3-2 and S4-1): a sentence's parts, its
+ * ISO dates (2026-01-01) and document numbers (SINV-1003, HTX-PB-0001)
+ * apart (`whole`), so a page keeps each in a nowrap span: a hyphen is a
+ * break point, and "2025-01-" over "01" reads as two things.
+ */
+export function wholeParts(text: string): { text: string; whole: boolean }[] {
+  const parts: { text: string; whole: boolean }[] = [];
+  const re = /\d{4}-\d{2}-\d{2}|[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d[A-Z0-9]*/g;
+  let at = 0;
+  for (const m of text.matchAll(re)) {
+    const i = m.index ?? 0;
+    if (i > at) parts.push({ text: text.slice(at, i), whole: false });
+    parts.push({ text: m[0], whole: true });
+    at = i + m[0].length;
+  }
+  if (at < text.length) parts.push({ text: text.slice(at), whole: false });
+  return parts;
+}
+
+/**
  * Task ga6 (Product/UX ga6 S4-1): dateRange's days, one or two, for a page
  * that keeps each date whole (a nowrap span each, joined by " – "), so a
  * narrow cell breaks at the dash, never inside a date.

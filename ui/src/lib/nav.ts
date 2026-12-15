@@ -928,7 +928,6 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   einvoices: '72',
   household: '72',
   landlord: '72',
-  'member-business': '72',
   prices: '72',
   pricing: '72',
   loyalty: '72',
@@ -960,6 +959,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   // Task ga4 (G3 area 3 part 2, issue 150; lead's OK Q3): the VN tax
   // returns are 48 rem: AppShell's statement rule made them 48 once their
   // return showed and 64 before, so the page jumped when it arrived.
+  // Task ga6 (Product/UX ga6 Q6): a three-column statement.
+  'member-business': '48',
   'vat-return': '48',
   'pit-return': '48',
   'cit-quarters': '48',
