@@ -147,6 +147,7 @@ import {
   taxDepreciationSettings,
 } from './taxDepreciationFigures';
 import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
+import { setFctChoices } from './fctChoices';
 import {
   form990pfFigureSettings,
   PREPARER_KINDS,
@@ -943,6 +944,25 @@ const settingsSpec = s.object({
       ),
       rate: s.optional(s.nullable(s.string({ max: 6 }))),
       priorYearInQ1: s.optional(s.nullable(s.string({ max: 40 }))),
+    })
+  ),
+  // #128 (task fc1): Vietnam's foreign contractor choices, saved by the
+  // owner on the VAT return and CIT quarters pages
+  // (agent-tools/fctChoices.ts); only the keys given change, null or []
+  // clears one.
+  fctChoices: s.optional(
+    s.object({
+      year: s.string({
+        max: 4,
+        description:
+          'The year the lists are saved for, YYYY (the contractors carry to later years).',
+      }),
+      fctContractors: s.optional(
+        s.nullable(s.array(s.string({ max: 140 }), { max: 200 }))
+      ),
+      fctPayments: s.optional(
+        s.nullable(s.array(s.string({ max: 140 }), { max: 500 }))
+      ),
     })
   ),
   // #143 (task set4): a US corporation's tax depreciation for a tax year,
@@ -2543,12 +2563,13 @@ async function handleDrafting(
     input.companyTaxCode === undefined &&
     input.companyContact === undefined &&
     input.citReturnChoices === undefined &&
+    input.fctChoices === undefined &&
     input.taxDepreciation === undefined &&
     input.sgCitChoices === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, taxDepreciation, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, taxDepreciation, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2744,6 +2765,11 @@ async function handleDrafting(
       input.citReturnChoices === undefined
         ? null
         : await setCitReturnChoices(fyo, { ...input.citReturnChoices, ...who });
+    // #128 (task fc1): the foreign contractor choices.
+    const fctChoices =
+      input.fctChoices === undefined
+        ? null
+        : await setFctChoices(fyo, { ...input.fctChoices, ...who });
     // #143 (task set4): a US corporation's tax depreciation for a year.
     const taxDep =
       input.taxDepreciation === undefined
@@ -2895,6 +2921,7 @@ async function handleDrafting(
       ...(taxCode ? { companyTaxCodeRequest: taxCode } : {}),
       ...(contact ? { companyContactRequest: contact } : {}),
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
+      ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(taxDep ? { taxDepreciationRequest: taxDep } : {}),
       ...(sgCit ? { sgCitChoicesRequest: sgCit } : {}),
       changed: Boolean(
@@ -2930,6 +2957,7 @@ async function handleDrafting(
           taxCode?.changed ||
           contact?.changed ||
           citChoices?.changed ||
+          fctChoices?.changed ||
           taxDep?.changed ||
           sgCit?.changed
       ),

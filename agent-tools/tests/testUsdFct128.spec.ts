@@ -514,4 +514,38 @@ test('USD VAT contractor deduction excludes an unnamed supplier document on1331'
   );
 });
 
+test('task fc1: the owner’s saved contractors give the argument’s VND figures on USD books', async (t) => {
+  const asked = await read('get_vat_return', {
+    period: '2026-11',
+    fctContractors: [{ party: PARTY }],
+  });
+  const none = await read('get_vat_return', { period: '2026-11' });
+  t.ok(
+    none.notFilled.some((n: Any) => n.ids.join(',') === '23,24'),
+    'nothing saved: the omission'
+  );
+  // Saved as the owner's route saves it (agent-tools/fctChoices.ts).
+  await fyo.doc
+    .getNewDoc('FctReturnChoice', {
+      choice: 'fctContractors',
+      year: '2026',
+      value: JSON.stringify([PARTY]),
+      approverId: 'sample-owner',
+      reason: 'Synthetic saved list',
+    })
+    .sync();
+  const saved = await read('get_vat_return', { period: '2026-11' });
+  const { choices: a, ...fromCall } = asked;
+  const { choices: b, ...fromSaved } = saved;
+  t.deepEqual(fromSaved, fromCall, 'the same VND form and USD ledger');
+  t.deepEqual(
+    [a.fctContractors.from, b.fctContractors.from],
+    ['argument', 'saved']
+  );
+  t.notOk(
+    saved.notFilled.some((n: Any) => n.ids.join(',') === '23,24'),
+    'the omission gone'
+  );
+});
+
 closeTestFyo(fyo, __filename);

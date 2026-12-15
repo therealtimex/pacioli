@@ -121,9 +121,9 @@ export const GROUPS: GroupWords[] = [
     pitBasis:
       'Law 109/2025 Art. 7(3)(c) (insurance, lottery and multi-level agents)',
     vatUnconfirmed: {
-      en: 'VAT for insurance and lottery agents isn’t confirmed (their commission may be outside VAT): no figure.',
-      vi: 'Thuế GTGT của đại lý bảo hiểm, xổ số chưa được xác nhận (hoa hồng có thể không chịu thuế GTGT): chưa có số.',
-      pl: 'VAT agentów ubezpieczeniowych i loteryjnych niepotwierdzony (prowizja może być poza VAT): brak kwoty.',
+      en: 'Insurance and lottery agents selling at the price the principal sets charge no VAT on their commission (Decree 181/2025 Art. 9(1)(a)); a multi-level sales agent’s commission is a service at 5 %. Pacioli shows no VAT figure for this group until an accountant confirms how to split it.',
+      vi: 'Đại lý bảo hiểm, đại lý xổ số bán đúng giá bên giao đại lý quy định không phải tính thuế GTGT trên hoa hồng (Nghị định 181/2025 Điều 9 khoản 1 điểm a); hoa hồng đại lý bán hàng đa cấp là dịch vụ, tỷ lệ 5%. Pacioli chưa đưa số thuế GTGT cho nhóm này cho đến khi kế toán xác nhận cách tách.',
+      pl: 'Agenci ubezpieczeniowi i loteryjni sprzedający po cenie ustalonej przez zleceniodawcę nie naliczają VAT od prowizji (dekret 181/2025 art. 9 ust. 1 lit. a); prowizja agenta sprzedaży wielopoziomowej to usługa, 5%. Pacioli nie podaje kwoty VAT dla tej grupy, dopóki księgowy nie potwierdzi podziału.',
     },
   },
   {

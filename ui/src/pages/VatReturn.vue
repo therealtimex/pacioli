@@ -18,7 +18,7 @@
  * Q2), the form's own refusals a note in the return's place, and the
  * return in StateBlock.
  */
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { session, t, isOwnerSignIn } from '../lib/session';
 import { today } from '../lib/format';
@@ -52,6 +52,8 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
+import FctContractorsSection from '../components/FctContractorsSection.vue';
+import { vatFctShown } from '../lib/fctChoices';
 
 const route = useRoute();
 const router = useRouter();
@@ -125,6 +127,15 @@ const refusedWords = computed(() =>
       })
     : ''
 );
+
+/**
+ * issue 128 (task fc1): the owner's foreign contractors, above the form
+ * (Product/UX fc1 A2), shown only when there's something to choose (S3-1).
+ */
+const fctSection = ref<InstanceType<typeof FctContractorsSection> | null>(
+  null
+);
+const reloadKeeping = () => view.load({ keep: true });
 
 function csv() {
   return Promise.resolve(ret.value ? vatReturnCsv(ret.value) : undefined);
@@ -263,6 +274,15 @@ watch(period, () => {
       })
     }}</Notice>
 
+    <FctContractorsSection
+      v-if="ret && vatFctShown(ret)"
+      ref="fctSection"
+      :ret="ret"
+      :year="parts.year"
+      :owner="isOwnerSignIn()"
+      :reload="reloadKeeping"
+    />
+
     <!-- Product/UX ga4 ask 1 S3-2: a period that lands on a refusal says
          so to a screen reader (the note isn't announced; StateBlock says
          only "Loaded"). Always there, empty with a return. -->
@@ -289,7 +309,11 @@ watch(period, () => {
       <Notice v-else-if="refused" level="note" data-test="vat-return-refused">{{
         refusedWords
       }}</Notice>
-      <VatReturnSheet v-if="ret" :ret="ret" />
+      <VatReturnSheet
+        v-if="ret"
+        :ret="ret"
+        @choose-contractor="(party) => fctSection?.focusParty(party)"
+      />
     </StateBlock>
   </main>
 </template>

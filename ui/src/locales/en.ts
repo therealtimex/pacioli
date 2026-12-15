@@ -8584,5 +8584,64 @@ export default language({
     "vatReturn.notTheirs.landlord": "An individual landlord doesn’t file 01/GTGT: the VAT on rent is declared on 01/BĐS, on the Rent and leases page. This page reads 01/GTGT, the deduction method’s return.",
     "books.intro.landlord": "An individual landlord keeps a lease register, not enterprise books: Circular 133’s books are not listed. Its rent and tax are on the Rent and leases page. A preview: Pacioli never files.",
     "books.notOwn.landlord": "{book} is a Circular 133/2016 book for an enterprise. An individual landlord is not one: its leases are on the Rent and leases page.",
+    // issue 128 (task fc1): the owner's foreign contractor choices.
+    'fct.contractors.title': 'Foreign contractors',
+    'fct.contractors.on': "Put foreign contractors' VAT in [23] and [24]",
+    'fct.contractors.help':
+      'When on, the VAT you withheld for the contractors below goes into [23] and [24] in the month you withheld it. The choice stays for later years until you change it.',
+    'fct.contractors.lineOff':
+      "off: foreign contractors' VAT is not in [23] and [24]",
+    'fct.contractors.lineOn': 'on, for {names}',
+    'fct.contractors.lineOnMore': 'on, for {names} and {count} more',
+    'fct.contractors.markedTitle':
+      'Marked as foreign contractors (always included when on)',
+    'fct.contractors.othersTitle':
+      'Other suppliers with VAT withheld (tick to include)',
+    'fct.contractors.terms':
+      'VAT {vat}%, CIT {cit}%, {price}, treaty relief {treaty}%',
+    'fct.contractors.priceIncludes': 'price includes the taxes',
+    'fct.contractors.priceExcludes': 'price excludes the taxes (you bear them)',
+    'fct.contractors.undecided':
+      'Not decided yet: {fields}. Ask your agent to set them on the contractor; until then its VAT is left out.',
+    'fct.contractors.withheldHere': 'VAT withheld in this period',
+    'fct.term.vatRate': 'VAT rate',
+    'fct.term.citRate': 'CIT rate',
+    'fct.term.price': 'whether the price includes the taxes',
+    'fct.change': 'Change',
+    'fct.show': 'Show',
+    'fct.payments.title': "Payments of foreign contractors' CIT",
+    'fct.payments.help':
+      "Tick the payments from {account} that pay CIT you withheld for a foreign contractor. They're left out of your own quarters, the 80% and the annual return's G2.",
+    'fct.payments.withParty': "with {party}'s payable",
+    'fct.payments.none': 'No payment from {account} in {year} could be one.',
+    'fct.gone': "Saved, but no longer there: {names}. They're left out.",
+    'fct.from.saved': 'Saved on {date}.',
+    'fct.from.savedFor':
+      'Saved for {year}; used for later years until you change it.',
+    'fct.from.none': 'Nothing saved yet.',
+    'fct.notOwner': 'Only the owner changes this list.',
+    'fct.saveAndShow': 'Save and show',
+    'fct.saved': 'Saved. Recorded as {id}.',
+    'fct.unchanged': 'Nothing changed: this is already the saved list.',
+    'fct.saveFailed': "The list wasn't saved: {why}",
+    'fct.reason.contractors': 'Saved on the VAT return page',
+    'fct.reason.payments': 'Saved on the CIT by quarter page',
+    'fct.ofWhich': 'of which foreign contractors: {amount}',
+    'fct.tieEntries': "Foreign contractors' VAT withheld, left out of [28]",
+    'fct.tieEntry': '{parties}: VAT withheld {vat}',
+    'fct.chooseAbove': '{party}: see Foreign contractors above',
+    'fct.choosePayments': "Go to Payments of foreign contractors' CIT",
+    'fct.choosePaymentsThere':
+      "Go to Payments of foreign contractors' CIT on the CIT by quarter page",
+    'fct.issue.contractorGone':
+      'A saved foreign contractor no longer exists: {parties}. It is left out.',
+    'fct.issue.paymentGone':
+      "A saved payment of foreign contractors' CIT is no longer a payment from 3334 in the year: {names}. It is left out.",
+    'vatReturn.notFilled.23choose':
+      'Foreign contractor VAT is not included: no foreign contractors are chosen. Choose them under Foreign contractors above.',
+    'vatReturn.notFilled.23ask':
+      'Foreign contractor VAT is not included: no foreign contractors are chosen. Ask the owner to choose them.',
+    'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED':
+      'CIT withheld for a foreign contractor is on 3334 this year, and no payments are chosen as paying it: any such payment counts here as your own CIT, toward the 80%.',
   },
 });

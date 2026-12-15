@@ -1,0 +1,55 @@
+{
+  "name": "FctReturnChoice",
+  "label": "FCT Return Choice",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": false,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "choice",
+      "label": "Choice",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "fctContractors", "label": "Foreign contractors on the VAT return" },
+        { "value": "fctPayments", "label": "Payments of foreign contractors' CIT" }
+      ],
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "year",
+      "label": "Year",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "value",
+      "label": "Value",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Recorded By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["choice", "year", "value", "approverId"]
+}
