@@ -7,19 +7,26 @@
  * their kind, records their leaving and withdraws a member's latest change
  * (POST /api/approvals/settings, recorded); anyone else reads the facts.
  * The owner also gets a link to the charter in Settings.
+ *
+ * Task ga6 (G3 area 7, issue 163): the List template. PageHeader (title;
+ * the charter for the owner, Refresh); the preview an attention first
+ * under it (a preview's rule, ga4); not a cooperative a note in the list's
+ * place; the read in StateBlock. The register is unchanged.
  */
 import { computed, onMounted, ref } from 'vue';
-import { RouterLink } from 'vue-router';
 import { ApiError } from '../lib/api';
 import { isOwnerSignIn, t } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import type { CoopMembersView } from '../lib/views';
+import { errorWords } from '../lib/pageState';
 import CoopMembersRegister from '../components/CoopMembersRegister.vue';
-import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 
 usePageTitle(() => t('coop.members.title'));
 
@@ -50,45 +57,56 @@ const view = useLoad<CoopMembersView | null>(async () => {
 onMounted(() => void view.load());
 const data = computed(() => view.data.value);
 const owner = computed(() => isOwnerSignIn());
+/** StateBlock's state: a failure, still loading, or the register. */
+const block = computed(() => {
+  if (view.error.value) return 'error';
+  return data.value ? 'ready' : 'loading';
+});
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="coop-members-page"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('coop.members.title') }}</h1>
-    <Alert tone="warn" data-test="coop-members-preview">{{
+  <main class="p-3 sm:p-6 space-y-4" data-test="coop-members-page">
+    <PageHeader :title="t('coop.members.title')">
+      <template #actions>
+        <Button
+          v-if="owner"
+          variant="outline"
+          :to="{ path: '/settings', query: { focus: 'coop-charter' } }"
+          data-test="coop-members-charter-link"
+          >{{ t('coop.members.charterLink') }}</Button
+        >
+        <Button
+          variant="ghost"
+          :aria-busy="view.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="view.load({ keep: true })"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
+    <Notice level="attention" data-test="coop-members-preview">{{
       t('coop.preview')
-    }}</Alert>
-    <p v-if="owner">
-      <RouterLink
-        :to="{ path: '/settings', query: { focus: 'coop-charter' } }"
-        class="link"
-        data-test="coop-members-charter-link"
-        >{{ t('coop.members.charterLink') }}</RouterLink
-      >
-    </p>
-    <Alert v-if="notCoop" tone="info" data-test="coop-members-not-coop">{{
+    }}</Notice>
+    <Notice v-if="notCoop" level="note" data-test="coop-members-not-coop">{{
       t('coop.members.notCoop')
-    }}</Alert>
-    <Alert v-else-if="view.error.value" tone="error">{{
-      view.error.value
-    }}</Alert>
-    <Skeleton
-      v-if="view.loading.value && !data && !notCoop"
-      :lines="4"
-      :label="t('app.loading')"
-    />
-    <Card v-if="data" class="p-4 sm:p-6">
-      <CoopMembersRegister
-        :register="data"
-        :as-of="data.asOf"
-        :currency="data.currency"
-        :members-capital-account="data.accounts.membersCapital"
-        :owner="owner"
-        @saved="view.load({ keep: true })"
-      />
-    </Card>
+    }}</Notice>
+    <StateBlock
+      v-else
+      :state="block"
+      :rows="4"
+      :error="errorWords(view.error.value)"
+      @retry="view.load"
+    >
+      <Card v-if="data" class="p-4 sm:p-6">
+        <CoopMembersRegister
+          :register="data"
+          :as-of="data.asOf"
+          :currency="data.currency"
+          :members-capital-account="data.accounts.membersCapital"
+          :owner="owner"
+          @saved="view.load({ keep: true })"
+        />
+      </Card>
+    </StateBlock>
   </main>
 </template>

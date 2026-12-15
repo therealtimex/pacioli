@@ -1788,16 +1788,11 @@ test('design (lead r114, r117): no file in docs/, ui/ or plugin/ names the outsi
  */
 const OWN_H1 = [
   'AgentKey.vue',
-  'Assessments.vue',
   'Companies.vue',
-  'CoopMembers.vue',
   'Credentials.vue',
-  'DelinquentUnits.vue',
   'FixedAssets.vue',
   'GstF5Return.vue',
   'Household.vue',
-  'IncomeDistribution.vue',
-  'MemberBusiness.vue',
   'MonthEnd.vue',
   'ReceivedNotBilled.vue',
   'Schedules.vue',
@@ -1808,8 +1803,6 @@ const OWN_H1 = [
   'StockLedger.vue',
   'StockTie.vue',
   'StockTrace.vue',
-  'UnitLedger.vue',
-  'Units.vue',
 ];
 
 test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still write their own are listed, and the list only shrinks', (t) => {

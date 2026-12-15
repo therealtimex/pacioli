@@ -10,6 +10,13 @@
  * column (Product/UX Q2): the all-in figure is in the summary line. Under
  * the table, the late-fee rule (W8), and where the owner sets it; a viewer
  * gets the facts only (Product/UX S3-1).
+ *
+ * Task ga6 (G3 area 7, issue 163): the Report template. PageHeader (title,
+ * intro); As at in StatementBar, applied on a whole date (the view's
+ * refusal said at it); the units in StateBlock, none its empty state; the
+ * table cards while the content is under 52 rem (nine columns scrolled from
+ * 480 to 1024 px with the menu); the late-fee rule a note. No Pager
+ * (Product/UX ga6 Q7): the totals row and the summary are of every unit.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -26,14 +33,13 @@ import { toUnits, unitsToString } from '../lib/money';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
-import Alert from '../components/ui/Alert.vue';
-import Button from '../components/ui/Button.vue';
+import { errorWords } from '../lib/pageState';
+import StatementBar from '../components/StatementBar.vue';
 import Card from '../components/ui/Card.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
 import FieldError from '../components/ui/FieldError.vue';
-import Input from '../components/ui/Input.vue';
-import Label from '../components/ui/Label.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 
 usePageTitle(() => t('delinq.title'));
 const route = useRoute();
@@ -43,20 +49,17 @@ const owner = computed(() => isOwnerSignIn());
 const q = (k: string) =>
   typeof route.query[k] === 'string' ? (route.query[k] as string).trim() : '';
 const asOf = computed(() => q('asOf') || today());
-const form = ref({ asOf: asOf.value });
-watch(
-  () => route.query,
-  () => (form.value = { asOf: asOf.value })
-);
-function apply() {
-  const query = { ...route.query, asOf: form.value.asOf || undefined };
-  // Task vf1: a refusal of what the owner applied takes focus to its field.
+/** StatementBar's As at: a whole date, into the address (it reads). */
+function setBar(key: string, v: string) {
+  if (key !== 'date' || !v) return;
+  const query = { ...route.query, asOf: v };
+  // Task vf1: a refusal of what the owner chose takes focus to its field.
   refusedFocus.applied(sameQuery(route.query, query));
   void router.replace({ query });
 }
 
 const fieldErrors = ref<Record<string, string>>({});
-const refusedFocus = refusalFocus({ asOf: 'delinquent-as-of' }, fieldErrors);
+const refusedFocus = refusalFocus({ asOf: 'delinquent-date' }, fieldErrors);
 const list = useLoad<DelinquentUnitsAnswer | null>(async () => {
   fieldErrors.value = {};
   const moveFocus = refusedFocus.take();
@@ -106,6 +109,15 @@ const summary = computed(() =>
       })
     : ''
 );
+/**
+ * StateBlock's state: a failure, loading, none, or the units. A date the
+ * view refused is said at the field, so nothing is shown here.
+ */
+const block = computed(() => {
+  if (list.error.value) return 'error';
+  if (!data.value) return 'loading';
+  return data.value.units.length ? 'ready' : 'empty';
+});
 const ruleWords = computed(() =>
   data.value?.lateFeeRule
     ? lateFeeWords(data.value.lateFeeRule, t, tn, money, num)
@@ -114,51 +126,36 @@ const ruleWords = computed(() =>
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4"
-    data-test="delinquent-units"
-  >
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('delinq.title') }}</h1>
-      <p class="text-text-muted">{{ t('delinq.intro') }}</p>
+  <main class="p-3 sm:p-6 space-y-4" data-test="delinquent-units">
+    <PageHeader :title="t('delinq.title')" :intro="t('delinq.intro')" />
+    <div class="space-y-1" data-field="asOf">
+      <StatementBar
+        id-base="delinquent"
+        :date="asOf"
+        compare="none"
+        :compare-options="[]"
+        compare-words="pl.compare"
+        data-test="delinquent-bar"
+        @set="setBar"
+      />
+      <FieldError v-if="fieldErrors.asOf" field="asOf">{{
+        fieldErrors.asOf
+      }}</FieldError>
     </div>
-    <form
-      class="flex flex-wrap items-end gap-3"
-      data-test="delinquent-form"
-      novalidate
-      @submit.prevent="apply"
-    >
-      <div class="space-y-1" data-field="asOf">
-        <Label for="delinquent-as-of">{{ t('assets.asOf') }}</Label>
-        <Input
-          id="delinquent-as-of"
-          v-model="form.asOf"
-          type="date"
-          size="sm"
-          class="tnum"
-          :aria-invalid="!!fieldErrors.asOf"
-          data-test="delinquent-as-of"
-        />
-        <FieldError v-if="fieldErrors.asOf" field="asOf">{{
-          fieldErrors.asOf
-        }}</FieldError>
-      </div>
-      <Button variant="outline" size="sm" type="submit">{{
-        t('period.apply')
-      }}</Button>
-    </form>
 
-    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
-    <Skeleton
-      v-if="list.loading.value && !list.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-    <template v-if="data">
-      <EmptyState v-if="!data.units.length" data-test="delinquent-none">
-        {{ t('delinq.none', { date: day(data.asOf) }) }}
-      </EmptyState>
-      <template v-else>
+    <StateBlock
+      v-if="!fieldErrors.asOf"
+      :state="block"
+      :rows="4"
+      :error="errorWords(list.error.value)"
+      @retry="list.load"
+    >
+      <template #empty
+        ><span data-test="delinquent-none">{{
+          t('delinq.none', { date: day(data?.asOf ?? asOf) })
+        }}</span></template
+      >
+      <div v-if="data" class="space-y-4">
         <p
           id="delinquent-summary"
           class="font-semibold"
@@ -168,7 +165,7 @@ const ruleWords = computed(() =>
         </p>
         <Card as="div" class="overflow-x-auto" data-test="delinquent-frame">
           <table
-            class="tbl tbl-cards"
+            class="tbl tbl-cards tbl-cards-content"
             aria-labelledby="delinquent-summary"
             data-test="delinquent-table"
           >
@@ -272,31 +269,40 @@ const ruleWords = computed(() =>
             </tfoot>
           </table>
         </Card>
-      </template>
-      <section class="space-y-1 text-sm" data-test="delinquent-rule">
-        <h2 class="sr-only">{{ t('lateFee.title') }}</h2>
-        <p v-if="data.lateFeeRule" data-test="delinquent-rule-words">
-          {{ ruleWords }}
-          <template v-if="approver">{{ t('delinq.ruleAgent') }}</template>
-        </p>
-        <p v-else data-test="delinquent-rule-none">{{ t('delinq.noRule') }}</p>
-        <router-link
-          v-if="owner"
-          :to="{ name: 'settings', query: { focus: 'late-fee' } }"
-          class="link"
-          data-test="delinquent-rule-link"
-          >{{
-            data.lateFeeRule ? t('delinq.changeRule') : t('delinq.setRule')
-          }}</router-link
-        >
-      </section>
-    </template>
+      </div>
+    </StateBlock>
+    <section v-if="data" class="space-y-1" data-test="delinquent-rule">
+      <h2 class="sr-only">{{ t('lateFee.title') }}</h2>
+      <Notice v-if="data.lateFeeRule" level="note"
+        ><span data-test="delinquent-rule-words"
+          >{{ ruleWords
+          }}<template v-if="approver"
+            >{{ ' ' }}{{ t('delinq.ruleAgent') }}</template
+          ></span
+        ></Notice
+      >
+      <Notice v-else level="note"
+        ><span data-test="delinquent-rule-none">{{
+          t('delinq.noRule')
+        }}</span></Notice
+      >
+      <router-link
+        v-if="owner"
+        :to="{ name: 'settings', query: { focus: 'late-fee' } }"
+        class="link"
+        data-test="delinquent-rule-link"
+        >{{
+          data.lateFeeRule ? t('delinq.changeRule') : t('delinq.setRule')
+        }}</router-link
+      >
+    </section>
   </main>
 </template>
 
 <style scoped>
-/* Product/UX PRODUCTUX-2 S4-3: as a card, the totals' header spans it. */
-@media (max-width: 479px) {
+/* Product/UX PRODUCTUX-2 S4-3: as a card, the totals' header spans it
+   (task ga6: cards while the content is under 52 rem, as tbl-cards-content). */
+@container content (max-width: 831px) {
   .delinq-totals-head {
     display: block;
     text-align: left;

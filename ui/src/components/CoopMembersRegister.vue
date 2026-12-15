@@ -295,22 +295,25 @@ const membersBoxStop = useScrollStop(membersBox);
           :aria-label="t('coop.members.title')"
           data-test="coop-members-table-box"
         >
+          <!-- Task ga6 (issue 163): 8 px between the columns, not 12, so the
+               table fits 640 px with the menu in pl (a word, a date, a
+               figure and a button each hold a column's least width). -->
           <table class="w-auto text-sm" data-test="coop-members-table">
             <thead>
               <tr class="text-left">
-                <th scope="col" class="py-1 pr-3">
+                <th scope="col" class="py-1 pr-2">
                   {{ t('coop.members.member') }}
                 </th>
-                <th scope="col" class="py-1 pr-3">
+                <th scope="col" class="py-1 pr-2">
                   {{ t('coop.members.kind') }}
                 </th>
-                <th scope="col" class="py-1 pr-3">
+                <th scope="col" class="py-1 pr-2">
                   {{ t('coop.members.since') }}
                 </th>
-                <th scope="col" class="py-1 pr-3 text-right">
+                <th scope="col" class="py-1 pr-2 text-right">
                   {{ t('coop.members.capital') }}
                 </th>
-                <th scope="col" class="py-1 pr-3 text-right">
+                <th scope="col" class="py-1 pr-2 text-right">
                   {{ t('coop.members.share') }}
                 </th>
                 <th v-if="owner" scope="col" class="py-1">
@@ -327,7 +330,7 @@ const membersBoxStop = useScrollStop(membersBox);
                 >
                   <th
                     scope="row"
-                    class="py-1 pr-3 text-left font-normal wrap-anywhere"
+                    class="py-1 pr-2 text-left font-normal wrap-anywhere"
                   >
                     {{ m.party }}
                     <span
@@ -337,14 +340,14 @@ const membersBoxStop = useScrollStop(membersBox);
                       >{{ m.capitalNote }}</span
                     >
                   </th>
-                  <td class="py-1 pr-3" :data-kind="m.kind">
+                  <td class="py-1 pr-2" :data-kind="m.kind">
                     {{ kindName(m.kind) }}
                   </td>
-                  <td class="py-1 pr-3 tnum">{{ day(m.since) }}</td>
-                  <td class="py-1 pr-3 text-right tnum">
+                  <td class="py-1 pr-2 tnum">{{ day(m.since) }}</td>
+                  <td class="py-1 pr-2 text-right tnum">
                     {{ money(m.capital) }}
                   </td>
-                  <td class="py-1 pr-3 text-right tnum">
+                  <td class="py-1 pr-2 text-right tnum">
                     {{ pct(m.capitalPercent, m.capital) }}
                   </td>
                   <td v-if="owner" class="py-1">
@@ -396,12 +399,12 @@ const membersBoxStop = useScrollStop(membersBox);
                   <th
                     scope="row"
                     colspan="3"
-                    class="py-1 pr-3 text-left font-normal"
+                    class="py-1 pr-2 text-left font-normal"
                   >
                     {{ t('coop.members.rowsTotal') }}
                   </th>
                   <td
-                    class="py-1 pr-3 text-right tnum"
+                    class="py-1 pr-2 text-right tnum"
                     data-test="coop-members-rows-total"
                   >
                     {{ money(unitsToString(rowsSum)) }}
@@ -412,12 +415,12 @@ const membersBoxStop = useScrollStop(membersBox);
                   <th
                     scope="row"
                     colspan="3"
-                    class="py-1 pr-3 text-left font-normal"
+                    class="py-1 pr-2 text-left font-normal"
                   >
                     {{ t('coop.members.leftHeld') }}
                   </th>
                   <td
-                    class="py-1 pr-3 text-right tnum"
+                    class="py-1 pr-2 text-right tnum"
                     data-test="coop-members-left-total"
                   >
                     {{ money(unitsToString(leftSum)) }}
@@ -426,11 +429,11 @@ const membersBoxStop = useScrollStop(membersBox);
                 </tr>
               </template>
               <tr class="border-t border-border font-medium">
-                <th scope="row" colspan="3" class="py-1 pr-3 text-left">
+                <th scope="row" colspan="3" class="py-1 pr-2 text-left">
                   {{ t('coop.members.totalOn', { date: day(asOf) }) }}
                 </th>
                 <td
-                  class="py-1 pr-3 text-right tnum"
+                  class="py-1 pr-2 text-right tnum"
                   data-test="coop-members-total"
                 >
                   {{ money(register.capitalContributed) }}

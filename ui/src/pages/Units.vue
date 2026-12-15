@@ -17,6 +17,14 @@
  * posted invoices that still bill them (from the unit's ledger), then
  * what was done, in the session's words. The withdrawn change stays in the
  * unit's history (its ledger page).
+ *
+ * Task ga6 (G3 area 7, issue 163): the List template. PageHeader (Add a
+ * unit for the owner, which takes focus to the add form's name, as ga5's
+ * cashiers; Refresh); not an association a note in the list's place; the
+ * kind not set and shares that don't add up attentions above the table;
+ * "Show disabled units" in a FilterBar; the units in StateBlock, none its
+ * empty state; a Pager of 25 with its count. The owner's three forms are
+ * unchanged.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -37,12 +45,19 @@ import {
 } from '../lib/association';
 import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
+import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
+import { errorWords } from '../lib/pageState';
 import { isIsoDate } from '../lib/format';
-import { isOwnerSignIn, session, t } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
+import FilterBar from '../components/ui/FilterBar.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -52,7 +67,6 @@ import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
 import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('propUnits.title'));
@@ -62,7 +76,7 @@ const router = useRouter();
 const showDisabled = computed(() => route.query.disabled === '1');
 function setShowDisabled(on: boolean) {
   void router.replace({
-    query: { ...route.query, disabled: on ? '1' : undefined },
+    query: { ...withoutPage(route.query), disabled: on ? '1' : undefined },
   });
 }
 
@@ -96,6 +110,19 @@ watch(showDisabled, () => void list.load({ keep: true }));
 const data = computed(() => list.data.value ?? null);
 const kind = computed(() => data.value?.associationKind ?? null);
 const units = computed(() => data.value?.units ?? []);
+const { page, shown, total } = useListPage(() => units.value, '#units-table');
+/** StateBlock's state: a failure, still loading, none, or the units. */
+const block = computed(() => {
+  if (list.error.value) return 'error';
+  if (!data.value) return 'loading';
+  return units.value.length ? 'ready' : 'empty';
+});
+function clearDisabled() {
+  setShowDisabled(false);
+  focusFirstFilter('units-show-disabled');
+}
+/** The header's Add a unit: to the add form's first field. */
+const toAdd = () => void focusAfter('#unit-add-name');
 const sharesOff = computed(() =>
   data.value ? sharesTotalOff(data.value) : null
 );
@@ -347,121 +374,164 @@ const described = (
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="units">
-    <h1 class="text-2xl font-semibold">{{ t('propUnits.title') }}</h1>
-    <Alert
-      v-if="notAssociation"
-      tone="info"
-      data-test="units-not-association"
-      >{{ t('propUnits.refused.notAssociation') }}</Alert
-    >
-    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
-    <Skeleton
-      v-if="list.loading.value && !list.data.value && !notAssociation"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-
-    <template v-if="data">
-      <p v-if="!kind" class="text-sm" data-test="units-no-kind">
-        {{ t(owner ? 'propUnits.noKind' : 'propUnits.noKindViewer') }}
-        <router-link
-          v-if="owner"
-          :to="{ name: 'settings', query: { focus: 'association' } }"
-          class="link"
-          data-test="units-settings-link"
-          >{{ t('propUnits.toSettings') }}</router-link
+  <main class="p-3 sm:p-6 space-y-4" data-test="units">
+    <PageHeader :title="t('propUnits.title')">
+      <template #actions>
+        <Button
+          v-if="owner && data"
+          variant="outline"
+          data-test="units-add-jump"
+          @click="toAdd"
+          >{{ t('propUnits.add.title') }}</Button
         >
-      </p>
-      <p
-        v-if="sharesOff"
-        class="text-sm text-text-muted"
-        data-test="units-shares-total"
-      >
-        {{ t('propUnits.sharesTotal', { total: sharesOff }) }}
-      </p>
-      <label class="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          :checked="showDisabled"
-          data-test="units-show-disabled"
-          @change="
-            setShowDisabled(($event.target as HTMLInputElement).checked)
-          "
-        />
-        {{ t('propUnits.showDisabled') }}
-      </label>
-      <p v-if="!units.length" data-test="units-none">
-        {{ t('propUnits.none') }}
-      </p>
-      <Card v-else as="div" class="overflow-x-auto" data-test="units-frame">
-        <table class="tbl tbl-cards" data-test="units-table">
-          <thead>
-            <tr>
-              <th scope="col">{{ t('propUnits.col.unit') }}</th>
-              <th scope="col" class="num">{{ t('propUnits.col.share') }}</th>
-              <th v-if="showsArea(kind)" scope="col" class="num">
-                {{ t('propUnits.col.area') }}
-              </th>
-              <th scope="col">{{ t(homeColumnKey(kind)) }}</th>
-              <th scope="col">
-                {{ t('propUnits.col.unitOwner', { date: data.date }) }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="u in units"
-              :key="u.name"
-              :data-disabled="u.disabled ? 'true' : undefined"
-              data-test="unit-row"
-            >
-              <th
-                scope="row"
-                class="th-row"
-                :data-label="t('propUnits.col.unit')"
-              >
-                <router-link
-                  :to="{ name: 'unit-ledger', params: { unit: u.name } }"
-                  class="link"
-                  data-test="unit-open"
-                  >{{ u.name }}</router-link
-                >
-                <template v-if="u.disabled">{{ ' ' }}</template>
-                <Badge
-                  v-if="u.disabled"
-                  size="compact"
-                  variant="outline"
-                  data-test="unit-disabled"
-                  >{{ t('propUnits.disabled') }}</Badge
-                >
-              </th>
-              <td class="num" :data-label="t('propUnits.col.share')">
-                {{ u.share === null ? '—' : `${u.share}%` }}
-              </td>
-              <td
-                v-if="showsArea(kind)"
-                class="num"
-                :data-label="t('propUnits.col.area')"
-              >
-                {{ areaShown(u.area) }}
-              </td>
-              <td :data-label="t(homeColumnKey(kind))" data-test="unit-home">
-                {{ u.residential ? t('propUnits.yes') : t('propUnits.no') }}
-              </td>
-              <td
-                :data-label="t('propUnits.col.unitOwner', { date: data.date })"
-                data-test="unit-owner"
-              >
-                {{ u.unitOwner ?? '—' }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </Card>
+        <Button
+          variant="ghost"
+          :aria-busy="list.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="list.load({ keep: true })"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
+    <Notice
+      v-if="notAssociation"
+      level="note"
+      data-test="units-not-association"
+      >{{ t('propUnits.refused.notAssociation') }}</Notice
+    >
 
-      <!-- The owner's two forms. -->
-      <template v-if="owner">
+    <template v-else>
+      <template v-if="data">
+        <Notice v-if="!kind" level="attention" data-test="units-no-kind">
+          {{ t(owner ? 'propUnits.noKind' : 'propUnits.noKindViewer') }}
+          <router-link
+            v-if="owner"
+            :to="{ name: 'settings', query: { focus: 'association' } }"
+            class="link"
+            data-test="units-settings-link"
+            >{{ t('propUnits.toSettings') }}</router-link
+          >
+        </Notice>
+        <Notice
+          v-if="sharesOff"
+          level="attention"
+          data-test="units-shares-total"
+        >
+          {{ t('propUnits.sharesTotal', { total: sharesOff }) }}
+        </Notice>
+        <FilterBar
+          :active="showDisabled ? 1 : 0"
+          id-base="units-filters"
+          @clear="clearDisabled"
+        >
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              id="units-show-disabled"
+              type="checkbox"
+              :checked="showDisabled"
+              data-test="units-show-disabled"
+              @change="
+                setShowDisabled(($event.target as HTMLInputElement).checked)
+              "
+            />
+            {{ t('propUnits.showDisabled') }}
+          </label>
+        </FilterBar>
+      </template>
+      <StateBlock
+        :state="block"
+        :rows="4"
+        :error="errorWords(list.error.value)"
+        @retry="list.load"
+      >
+        <template #empty
+          ><span data-test="units-none">{{
+            t('propUnits.none')
+          }}</span></template
+        >
+        <Card
+          v-if="data"
+          as="div"
+          class="overflow-x-auto"
+          data-test="units-frame"
+        >
+          <table
+            id="units-table"
+            class="tbl tbl-cards-wide"
+            data-test="units-table"
+          >
+            <thead>
+              <tr>
+                <th scope="col">{{ t('propUnits.col.unit') }}</th>
+                <th scope="col" class="num">{{ t('propUnits.col.share') }}</th>
+                <th v-if="showsArea(kind)" scope="col" class="num">
+                  {{ t('propUnits.col.area') }}
+                </th>
+                <th scope="col">{{ t(homeColumnKey(kind)) }}</th>
+                <th scope="col">
+                  {{ t('propUnits.col.unitOwner', { date: data.date }) }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="u in shown"
+                :key="u.name"
+                :data-disabled="u.disabled ? 'true' : undefined"
+                data-test="unit-row"
+              >
+                <th
+                  scope="row"
+                  class="th-row"
+                  :data-label="t('propUnits.col.unit')"
+                >
+                  <router-link
+                    :to="{ name: 'unit-ledger', params: { unit: u.name } }"
+                    class="link"
+                    data-test="unit-open"
+                    >{{ u.name }}</router-link
+                  >
+                  <template v-if="u.disabled">{{ ' ' }}</template>
+                  <Badge
+                    v-if="u.disabled"
+                    size="compact"
+                    variant="outline"
+                    data-test="unit-disabled"
+                    >{{ t('propUnits.disabled') }}</Badge
+                  >
+                </th>
+                <td class="num" :data-label="t('propUnits.col.share')">
+                  {{ u.share === null ? '—' : `${u.share}%` }}
+                </td>
+                <td
+                  v-if="showsArea(kind)"
+                  class="num"
+                  :data-label="t('propUnits.col.area')"
+                >
+                  {{ areaShown(u.area) }}
+                </td>
+                <td :data-label="t(homeColumnKey(kind))" data-test="unit-home">
+                  {{ u.residential ? t('propUnits.yes') : t('propUnits.no') }}
+                </td>
+                <td
+                  :data-label="
+                    t('propUnits.col.unitOwner', { date: data.date })
+                  "
+                  data-test="unit-owner"
+                >
+                  {{ u.unitOwner ?? '—' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+        <Pager :total="total" :page="page" class="mt-4">
+          <template #count>{{ tn('propUnits.count', total) }}</template>
+        </Pager>
+      </StateBlock>
+
+      <!-- The owner's forms. -->
+      <template v-if="data && owner">
         <Card as="section" class="p-4 sm:p-6 space-y-3" data-test="unit-add">
           <h2 class="text-lg font-semibold">{{ t('propUnits.add.title') }}</h2>
           <Alert

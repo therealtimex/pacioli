@@ -234,7 +234,7 @@ const CASES: PageCase[] = [
   {
     page: 'DelinquentUnits',
     lang: 'pl',
-    // No asOf: Apply adds today's (the load path).
+    // Opened from the address: the refusal is at As at, focus not moved.
     route: '/delinquent-units',
     issue: {
       field: 'asOf',
@@ -243,7 +243,9 @@ const CASES: PageCase[] = [
     },
     at: 'asOf',
     key: 'fieldRefused.calendarDate',
-    focus: '#delinquent-as-of',
+    // Task ga6: As at is StatementBar's, applied on a whole date (no Apply
+    // form); testPageTemplatesArea7b checks a chosen date refused takes
+    // focus to it.
   },
   {
     page: 'Donors',

@@ -1,0 +1,3 @@
+### Changed
+
+- **An association's and a cooperative's pages have the new page header** (Refs #163). Units, a unit's ledger, assessments, delinquent units, the members register, business with members and income distribution each have a title, a loading and failed state of their own, and their warnings and notes at two levels. Units show 25 at a time with their count; "Add a unit" in the header takes you to the form, and "Show units not in use" is a filter. A unit's ledger shows 50 invoices at a time, with the unit's outstanding above them, and takes you back where you came from. Delinquent units take the date from the statement bar and fit 1024 px with the menu. Business with members is a statement at a narrower width that fits a phone.
