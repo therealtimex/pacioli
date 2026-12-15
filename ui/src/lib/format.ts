@@ -142,6 +142,19 @@ export function dateRange(from: string | null, to: string | null) {
   return from === to ? day(from) : `${day(from)} – ${day(to)}`;
 }
 
+/**
+ * Task ga6 (Product/UX ga6 S4-1): dateRange's days, one or two, for a page
+ * that keeps each date whole (a nowrap span each, joined by " – "), so a
+ * narrow cell breaks at the dash, never inside a date.
+ */
+export function dateRangeDays(
+  from: string | null,
+  to: string | null
+): string[] {
+  if (!from && !to) return [];
+  return from === to ? [day(from)] : [day(from), day(to)];
+}
+
 /** Today in the company's time zone (#84; the browser's until it is known), YYYY-MM-DD. */
 export function today() {
   return zonedParts(new Date(), zone())!.date;
