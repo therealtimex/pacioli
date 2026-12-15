@@ -500,6 +500,18 @@ test('issue 172 6: the sheet: the answers in print only', async (t) => {
     ].map((k) => w(k))
   );
   t.match(flat(block), new RegExp(w('scheduleC.hdr.cash')));
+  // PRODUCTUX-2 S3-1: each answer and its second line are their own lines.
+  t.deepEqual(
+    allNodes(block!)
+      .filter((n) => n.props['data-test'] === 'schedule-c-header-more')
+      .map((n) => [flat(n), String(n.props.class)]),
+    [
+      [w('scheduleC.hdr.statedFor', { year: '2026' }), 'block'],
+      [w('scheduleC.hdr.statedFor', { year: '2026' }), 'block'],
+      [w('scheduleC.hdr.savedOn', { date: await day('2026-12-15') }), 'block'],
+    ],
+    'the second lines on their own lines'
+  );
   sheet.unmount();
 });
 

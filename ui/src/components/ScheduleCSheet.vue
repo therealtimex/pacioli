@@ -123,9 +123,12 @@ const overBy = computed(() =>
         <template v-for="r in headerAnswers" :key="r.id">
           <dt>{{ t(r.label) }}</dt>
           <dd>
-            {{ t(r.answer.key, r.answer.vars)
-            }}<template v-if="r.more">
-              {{ t(r.more.key, r.more.vars) }}</template
+            <span class="block">{{ t(r.answer.key, r.answer.vars) }}</span>
+            <span
+              v-if="r.more"
+              class="block"
+              data-test="schedule-c-header-more"
+              >{{ t(r.more.key, r.more.vars) }}</span
             >
           </dd>
         </template>
