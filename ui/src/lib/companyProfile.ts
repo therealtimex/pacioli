@@ -7,6 +7,7 @@
  * keeps the two in agreement).
  */
 import type { SgIdentifiers } from './sgIdentifiers';
+import type { WithdrawnCurrency } from './setup';
 
 export interface CompanyAddress {
   name: string;
@@ -32,6 +33,8 @@ export interface CompanyProfile {
   country: string | null;
   countryCode: string;
   currency: string | null;
+  /** Issue 168 (task cur2): the currency is no longer in use, else null. */
+  currencyWithdrawn?: WithdrawnCurrency | null;
   fiscalYear: { start: string; end: string } | null;
   chart: string | null;
   taxCode: {

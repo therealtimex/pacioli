@@ -4835,6 +4835,13 @@ export default language({
     'setup.issue.currency': 'A three-letter currency code, e.g. VND.',
     'setup.issue.currencyWithdrawnEuro':
       '{code} is no longer in use: {country} has used the euro (EUR) since 1 January {year}. Choose EUR.',
+    // issue 168 (task cur2, piece 2): a company kept in a currency no longer in use.
+    'currencyWithdrawn.title': 'This company’s books are in a currency no longer in use',
+    'currencyWithdrawn.euroNow': 'This company keeps its books in {code}. {country} has used the euro since 1 January {year}, so everything from that day must be booked in euro. Pacioli can’t change a company’s currency: set up a company in euro, and ask your accountant how to bring {year} across.',
+    'currencyWithdrawn.euro': 'This company keeps its books in {code}, which {country} replaced with the euro on 1 January {year}. Pacioli can’t change a company’s currency: ask your accountant how to carry these books into a euro company.',
+    'currencyWithdrawn.replaced': 'This company keeps its books in {code}, which was withdrawn in {since}; {country} now uses {replacement}. Pacioli can’t change a company’s currency: ask your accountant how to carry these books into a company in {replacement}.',
+    'currencyWithdrawn.newCompany': 'Set up a company in euro',
+    'currencyWithdrawn.dismiss': 'Dismiss',
     'setup.issue.currencyWithdrawn':
       '{code} was withdrawn in {since}, and {country} now uses {replacement}. Choose {replacement}.',
     'setup.issue.start': "Give the fiscal year's first day.",

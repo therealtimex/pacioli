@@ -223,6 +223,11 @@ test('issue 168: the setup page shows a refused BGN at the currency field, in th
           n.props['data-field'] === 'currency'
       )
       .map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+  const refusedFields = (v: Mounted) =>
+    allNodes(v.root)
+      .filter((n) => n.props['data-test'] === 'field-error')
+      .map((n) => String(n.props['data-field']))
+      .sort();
   const wasLang = realSession.session.lang;
   const seen: Record<string, string[]> = {};
   try {
@@ -285,6 +290,17 @@ test('issue 168: the setup page shows a refused BGN at the currency field, in th
         type(v, 'setup-currency', 'EUR');
         await flush();
         seen.afterEur = currencyError(v);
+        // Follow-up 6 (verifier p1-v2 V7): the page's own checks refuse
+        // two fields; changing the currency takes away its refusal only.
+        type(v, 'setup-company-name', '');
+        type(v, 'setup-currency', 'BG');
+        await flush();
+        submit(v);
+        await flush();
+        seen.twoRefused = refusedFields(v);
+        type(v, 'setup-currency', 'EUR');
+        await flush();
+        seen.afterChange = refusedFields(v);
       }
       v.unmount();
     }
@@ -309,6 +325,8 @@ test('issue 168: the setup page shows a refused BGN at the currency field, in th
       ],
       focus: ['[aria-invalid="true"]'],
       afterEur: [],
+      twoRefused: ['companyName', 'currency'],
+      afterChange: ['companyName'],
     },
     'BGN typed, sent and refused: the page’s own words at the currency field, not "The server refused a field."'
   );

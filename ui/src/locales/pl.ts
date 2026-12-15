@@ -5174,6 +5174,13 @@ export default language({
     'setup.issue.currency': 'Trzyliterowy kod waluty, np. PLN.',
     'setup.issue.currencyWithdrawnEuro':
       'Waluta {code} nie jest już w użyciu: {country} używa euro (EUR) od 1 stycznia {year} r. Wybierz EUR.',
+    // issue 168 (task cur2, piece 2): a company kept in a currency no longer in use.
+    'currencyWithdrawn.title': 'Księgi tej firmy są prowadzone w walucie, która wyszła z użycia',
+    'currencyWithdrawn.euroNow': 'Ta firma prowadzi księgi w walucie {code}. Od 1 stycznia {year} r. {country} używa euro, więc wszystko od tego dnia trzeba księgować w euro. Pacioli nie zmienia waluty firmy: załóż firmę w euro i zapytaj księgowego, jak przenieść do niej rok {year}.',
+    'currencyWithdrawn.euro': 'Ta firma prowadzi księgi w walucie {code}; od 1 stycznia {year} r. w kraju {country} obowiązuje euro. Pacioli nie zmienia waluty firmy: zapytaj księgowego, jak przenieść te księgi do firmy w euro.',
+    'currencyWithdrawn.replaced': 'Ta firma prowadzi księgi w walucie {code}, wycofanej z obiegu ({since}); {country} używa teraz {replacement}. Pacioli nie zmienia waluty firmy: zapytaj księgowego, jak przenieść te księgi do firmy w walucie {replacement}.',
+    'currencyWithdrawn.newCompany': 'Załóż firmę w euro',
+    'currencyWithdrawn.dismiss': 'Ukryj',
     'setup.issue.currencyWithdrawn':
       'Walutę {code} wycofano z obiegu ({since}), a {country} używa teraz {replacement}. Wybierz {replacement}.',
     'setup.issue.start': 'Podaj pierwszy dzień roku obrotowego.',
