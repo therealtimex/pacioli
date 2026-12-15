@@ -281,6 +281,12 @@ test('a clash with a saved list not given: refusal, account, otherList and saved
       'separateSourceAccounts',
     ]
   );
+  // An API caller reads the words (the row builds its own from the
+  // details): they say the non-taxable list is the one this save gives.
+  t.equal(
+    e?.message,
+    'sgCitChoices.separateSourceAccounts[0]: "Other Income" is in the owner\'s saved list of separate-source accounts, and this save puts it in the non-taxable accounts too: an account can be in one list only. Take it out of the non-taxable accounts, or give separateSourceAccounts in the same save without it. Nothing was saved.'
+  );
   t.end();
 });
 
