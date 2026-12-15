@@ -22,7 +22,7 @@ import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { errorWords } from '../lib/pageState';
 import { reportState } from '../lib/reportPage';
 import { t } from '../lib/session';
-import { amt, day, isIsoDate, today } from '../lib/format';
+import { amt, day, isIsoDate, today, wholeDay } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
@@ -112,14 +112,14 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
     >
       <div v-if="tie.data.value" class="space-y-4">
         <Alert v-if="tie.data.value.ties" tone="ok" data-test="stock-ties">
-          {{ t('stock.tie.ties', { date: day(tie.data.value.asOf) }) }}
+          {{ t('stock.tie.ties', { date: wholeDay(tie.data.value.asOf) }) }}
         </Alert>
         <Notice
           v-else
           level="attention"
           :title="
             t('stock.tie.noTie', {
-              date: day(tie.data.value.asOf),
+              date: wholeDay(tie.data.value.asOf),
               difference: amt(tie.data.value.difference),
             })
           "

@@ -1790,13 +1790,10 @@ const OWN_H1 = [
   'Assessments.vue',
   'CoopMembers.vue',
   'DelinquentUnits.vue',
-  'FixedAssets.vue',
   'GstF5Return.vue',
   'Household.vue',
   'IncomeDistribution.vue',
   'MemberBusiness.vue',
-  'MonthEnd.vue',
-  'Schedules.vue',
   'UnitLedger.vue',
   'Units.vue',
 ];

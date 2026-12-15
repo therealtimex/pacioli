@@ -8,8 +8,15 @@
  * months, monthly amount, months ended, posted and remaining, and what it
  * has reached but not yet posted. Read-only. A table from 640 px; labelled
  * cards below.
+ *
+ * Task ga7 (G3 area 8, issue 164): the List template. PageHeader with
+ * Refresh; As at in StatementBar, on change (Product/UX ga7 Q2); StateBlock
+ * for loading, failed and empty. Ties: an ok Alert. Doesn't tie: an
+ * attention right above the schedules. The whole table, no Pager (its
+ * figures are every schedule's); cards while the content is under 52 rem
+ * (Product/UX ga7 S4-1).
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   allocationKind,
@@ -19,17 +26,19 @@ import {
   type AllocationsView,
 } from '../lib/assets';
 import { t } from '../lib/session';
-import { amt, day, today } from '../lib/format';
+import { amt, day, today, wholeDay } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import { errorWords } from '../lib/pageState';
+import { reportState } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
-import Input from '../components/ui/Input.vue';
-import Label from '../components/ui/Label.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import StatementBar from '../components/StatementBar.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -38,10 +47,10 @@ const asOf = computed(() =>
     ? route.query.asOf
     : today()
 );
-const form = ref(asOf.value);
-watch(asOf, (v) => (form.value = v));
-function apply() {
-  void router.replace({ query: { ...route.query, asOf: form.value } });
+/** #72 R1: the date applies on change, once it is whole. */
+function setBar(key: string, v: string) {
+  if (key === 'date')
+    void router.replace({ query: { ...route.query, asOf: v || undefined } });
 }
 
 const view = useLoad(
@@ -57,66 +66,76 @@ const kind = (k: string) => {
   const x = allocationKind(k);
   return x.labelKey ? t(x.label) : x.label;
 };
+// A failed Refresh is said, not the old answer as if fresh (verifier ga7
+// v4 must 1; master's DonorRestrictions pattern).
+const block = computed(() =>
+  reportState(
+    {
+      data: view.error.value ? null : view.data.value,
+      error: view.error.value,
+    },
+    !view.data.value?.schedules.length
+  )
+);
+const refresh = () =>
+  view.loading.value ? undefined : view.load({ keep: true });
 onMounted(view.load);
 watch(asOf, () => void view.load());
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="schedules">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('schedules.title') }}</h1>
-      <p class="text-text-muted">{{ t('schedules.intro') }}</p>
-    </div>
-    <form
-      class="flex flex-wrap items-end gap-3"
-      data-test="schedules-form"
-      @submit.prevent="apply"
-    >
-      <div class="space-y-1">
-        <Label for="schedules-as-of">{{ t('assets.asOf') }}</Label>
-        <Input
-          id="schedules-as-of"
-          v-model="form"
-          type="date"
-          size="sm"
-          class="tnum"
-          data-test="schedules-as-of"
-        />
-      </div>
-      <Button variant="outline" size="sm" type="submit">{{
-        t('period.apply')
-      }}</Button>
-    </form>
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Skeleton
-      v-if="view.loading.value && !view.data.value"
-      :label="t('app.loading')"
-      :lines="4"
+  <main class="p-3 sm:p-6 space-y-4" data-test="schedules">
+    <PageHeader :title="t('schedules.title')" :intro="t('schedules.intro')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="view.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
+    <StatementBar
+      id-base="schedules"
+      :date="asOf"
+      compare="none"
+      :compare-options="[]"
+      compare-words="pl.compare"
+      @set="setBar"
     />
-
-    <template v-if="view.data.value">
-      <EmptyState
-        v-if="!view.data.value.schedules.length"
-        data-test="schedules-none"
-      >
-        {{ t('schedules.none', { date: day(view.data.value.asOf) }) }}
-      </EmptyState>
-      <template v-else>
+    <StateBlock
+      :state="block"
+      :rows="4"
+      :error="errorWords(view.error.value)"
+      retry-focus="block"
+      @retry="view.load"
+    >
+      <template #empty>
+        <span data-test="schedules-none">{{
+          t('schedules.none', { date: day(view.data.value?.asOf ?? asOf) })
+        }}</span>
+      </template>
+      <div v-if="view.data.value" class="space-y-4">
         <Alert v-if="view.data.value.ties" tone="ok" data-test="schedules-ties">
           {{ t('schedules.ties', { date: day(view.data.value.asOf) }) }}
         </Alert>
-        <Alert v-else tone="error" data-test="schedules-no-tie">
-          <strong
-            >⚠
-            {{
-              t('schedules.noTie', { date: day(view.data.value.asOf) })
-            }}</strong
-          >
-          {{ t('schedules.noTieHelp') }}
-        </Alert>
+        <Notice
+          v-else
+          level="attention"
+          :title="
+            t('schedules.noTie', { date: wholeDay(view.data.value.asOf) })
+          "
+          data-test="schedules-no-tie"
+          >{{ t('schedules.noTieHelp') }}</Notice
+        >
 
         <Card as="div" class="overflow-x-auto">
-          <table class="tbl tbl-cards" role="table" data-test="schedules-table">
+          <table
+            class="tbl tbl-cards tbl-cards-content"
+            role="table"
+            data-test="schedules-table"
+          >
             <thead role="rowgroup">
               <tr role="row">
                 <th role="columnheader">{{ t('schedules.schedule') }}</th>
@@ -200,7 +219,15 @@ watch(asOf, () => void view.load());
                   class="tnum"
                   :data-label="t('schedules.months')"
                 >
-                  {{ s.startMonth }} – {{ lastMonth(s.startMonth, s.months) }}
+                  <!-- Product/UX ga7 ask 3 S3-1: each month whole; the range
+                    may break at its dash. -->
+                  <span class="whitespace-nowrap" data-test="schedule-from">{{
+                    s.startMonth
+                  }}</span>
+                  –
+                  <span class="whitespace-nowrap" data-test="schedule-to">{{
+                    lastMonth(s.startMonth, s.months)
+                  }}</span>
                   <span class="block text-xs text-text-muted">{{
                     t('schedules.monthsEnded', {
                       ended: s.monthsEnded,
@@ -282,7 +309,7 @@ watch(asOf, () => void view.load());
             </table>
           </Card>
         </section>
-      </template>
-    </template>
+      </div>
+    </StateBlock>
   </main>
 </template>

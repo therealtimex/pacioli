@@ -4353,6 +4353,8 @@ export default language({
     'close.done.unchanged':
       'Nothing changed: the books were already closed that way.',
     'close.refused': 'Not changed: {message}',
+    'close.historyCount.one': '{count} change',
+    'close.historyCount.other': '{count} changes',
     'close.history.title': 'Closing and reopening, the audit history',
     'close.history.empty': 'The books have never been closed.',
     'close.history.change': 'Change',
