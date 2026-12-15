@@ -1316,6 +1316,8 @@ export default language({
     'date.placeholder': 'YYYY-MM-DD',
     'date.pick': 'Pick a date',
     'date.format': 'Type the date as {pattern}, for example 2026-12-31.',
+    'date.noSuchDay':
+      "There's no such day as {date}. Type a date that exists, for example 2026-12-31.",
     'statement.columns': 'Columns',
     'statement.columns.none': 'One column',
     'statement.columns.monthly': 'By month',

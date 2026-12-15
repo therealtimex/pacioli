@@ -28860,12 +28860,16 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
       ],
       [
         [0, 0],
-        [0, 'Type the date as YYYY-MM-DD, for example 2026-12-31.', 'true'],
+        [
+          0,
+          "There's no such day as 2026-02-30. Type a date that exists, for example 2026-12-31.",
+          'true',
+        ],
         ['2026-12-31', '2026-10-01'],
         0,
         'YYYY-MM-DD',
       ],
-      'the date field: half typed, nothing applied or said; 2026-02-30 said, not applied; 2026-12-31 applied; picked 2026-10-01 applied'
+      'the date field: half typed, nothing applied or said; 2026-02-30 said as a day that doesn’t exist (task w1215), not applied; 2026-12-31 applied; picked 2026-10-01 applied'
     );
   } finally {
     df.unmount();

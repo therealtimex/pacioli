@@ -1416,6 +1416,8 @@ export default language({
     'date.placeholder': 'RRRR-MM-DD',
     'date.pick': 'Wybierz datę',
     'date.format': 'Wpisz datę w formacie {pattern}, na przykład 2026-12-31.',
+    'date.noSuchDay':
+      'Nie ma takiego dnia jak {date}. Wpisz istniejącą datę, na przykład 2026-12-31.',
     'statement.columns': 'Kolumny',
     'statement.columns.none': 'Jedna kolumna',
     'statement.columns.monthly': 'Według miesięcy',

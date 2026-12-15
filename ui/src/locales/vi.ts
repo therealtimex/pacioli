@@ -1280,6 +1280,8 @@ export default language({
     'date.placeholder': 'YYYY-MM-DD',
     'date.pick': 'Chọn ngày',
     'date.format': 'Nhập ngày theo dạng {pattern}, ví dụ 2026-12-31.',
+    'date.noSuchDay':
+      'Không có ngày {date}. Hãy nhập một ngày có thật, ví dụ 2026-12-31.',
     'statement.columns': 'Cột',
     'statement.columns.none': 'Một cột',
     'statement.columns.monthly': 'Theo tháng',
