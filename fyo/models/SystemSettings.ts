@@ -5,6 +5,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { t } from 'fyo/utils/translation';
 import { SelectOption } from 'schemas/types';
 import { getCountryInfo } from 'utils/misc';
+import withdrawn from '../../fixtures/withdrawnCurrencies.json';
 
 export default class SystemSettings extends Doc {
   dateFormat?: string;
@@ -49,7 +50,17 @@ export default class SystemSettings extends Doc {
       const currencies = Object.values(countryInfo)
         .map((ci) => ci?.currency as string)
         .filter(Boolean);
-      return [...new Set(currencies)];
+      // #168: a company set up in a code countryInfo gave before it was
+      // withdrawn (BGN, MRO, …) keeps it, and every save of these settings
+      // checks the currency against this list: the first open after an
+      // upgrade saves the version (setup/initialization.ts setVersion), so
+      // without these the company would not open. Setup never offers them.
+      return [
+        ...new Set([
+          ...currencies,
+          ...Object.keys(withdrawn.withdrawnCurrencies),
+        ]),
+      ];
     },
   };
 }
