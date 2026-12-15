@@ -186,7 +186,10 @@ export function refusalAt(
     list,
     words: t(`settings.sgCit.refused.${refusal}`, {
       name: d.account ?? '',
-      other: other ? t(`settings.sgCit.listIn.${SG_CIT_SHORT[other]}`) : '',
+      // Task w1215 (cs1 FU 9): "non-" / "taxable" never splits, as the bracket.
+      other: other
+        ? unbroken(t(`settings.sgCit.listIn.${SG_CIT_SHORT[other]}`))
+        : '',
     }),
   };
 }

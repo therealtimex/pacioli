@@ -1349,14 +1349,23 @@ const styleOf = (x: TestNode, key: RegExp): string[] => {
  * Issue 120 (as in testInvoiceNowReadinessUi120): what would keep an
  * element from wrapping: a nowrap class (whitespace- or text-), truncate
  * (nowrap too), a whitespace-pre* class, or an inline white-space,
- * text-wrap or text-wrap-mode style.
+ * text-wrap or text-wrap-mode style. Issue 120 (L43, the L42 verifier's
+ * V01): also what would split its words anywhere, `break-all` or an
+ * inline word-break: break-all.
  */
 const wrapStops = (x: TestNode): string[] => [
   ...classes(x).filter((c) =>
-    /nowrap|(^|[:!])(truncate$|whitespace-pre)/.test(c)
+    /nowrap|(^|[:!])(truncate$|whitespace-pre|break-all$)/.test(c)
   ),
   ...styleOf(x, /^(white-?space|text-?wrap(-?mode)?)$/i),
+  ...styleOf(x, /^word-?break$/i).filter((d) => /:\s*break-all$/i.test(d)),
 ];
+/**
+ * Issue 120 (L43, the L42 verifier's V13 and V14): a width class that
+ * keeps an element as wide as its longest word or its whole text.
+ */
+const widthStops = (x: TestNode): string[] =>
+  classes(x).filter((c) => /(^|[:!])(min-w-max|w-max|max-w-min)$/.test(c));
 
 test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider than the line, after a plain space outside it, last in its line, still labelling its tick: it moves whole under its number when it fits a line and wraps among its own words only when wider; nothing from the row down to it keeps it from wrapping; en, vi and pl', async (t) => {
   const fake = (props: Record<string, unknown>): TestNode => ({
@@ -1379,6 +1388,12 @@ test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider
       { style: { 'text-wrap-mode': 'nowrap' } },
       { style: { textWrap: '', whiteSpace: null } },
       { class: 'inline-block max-w-full' },
+      { class: 'break-all' },
+      { class: 'sm:break-all' },
+      { style: 'word-break: break-all' },
+      { style: { wordBreak: 'break-all' } },
+      { style: { 'word-break': 'break-all' } },
+      { class: 'break-words', style: { wordBreak: 'normal' } },
     ].map((props) => wrapStops(fake(props))),
     [
       ['whitespace-nowrap'],
@@ -1391,8 +1406,41 @@ test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider
       ['style text-wrap-mode: nowrap'],
       [],
       [],
+      ['break-all'],
+      ['sm:break-all'],
+      ['style word-break: break-all'],
+      ['style wordBreak: break-all'],
+      ['style word-break: break-all'],
+      [],
     ],
-    'the check refuses nowrap, truncate and whitespace-pre* classes and inline white-space, text-wrap and text-wrap-mode styles (string, camel or kebab); the mark’s own classes pass'
+    'the check refuses nowrap, truncate and whitespace-pre* classes and inline white-space, text-wrap and text-wrap-mode styles (string, camel or kebab), and (L43) break-all by class or word-break style; the mark’s own classes, break-words and word-break: normal pass'
+  );
+  t.deepEqual(
+    [
+      { class: 'min-w-max' },
+      { class: 'sm:w-max' },
+      { class: 'max-w-min' },
+      { class: 'inline-block max-w-full min-w-0 w-full' },
+    ].map((props) => widthStops(fake(props))),
+    [['min-w-max'], ['sm:w-max'], ['max-w-min'], []],
+    'the width check (L43) refuses min-w-max, w-max and max-w-min; the mark’s own classes and other widths pass it'
+  );
+  // L43 (the L42 verifier's V12 and V31): the component's own style block
+  // sets nothing that would keep a line from wrapping or split its words:
+  // no white-space, text-wrap*, word-break, or a min-width of max-content,
+  // min-content or fit-content (its min-width: 0 is what lets it shrink).
+  const css = /<style[^>]*>([\s\S]*?)<\/style>/.exec(
+    fs.readFileSync(FORM, 'utf8')
+  )?.[1];
+  t.deepEqual(
+    [
+      typeof css === 'string' && /\.inc-doc-cols\s*\{/.test(css),
+      (css ?? '').match(
+        /\b(white-space|text-wrap[\w-]*|word-break)\s*:[^;}]*|\bmin-width\s*:\s*(max-content|min-content|fit-content)\b/gi
+      ),
+    ],
+    [true, null],
+    'the style block (read: it has .inc-doc-cols) sets no white-space, text-wrap*, word-break or min-width: max-content, min-content or fit-content'
   );
   const label = (x: TestNode) =>
     String(x.props['data-test'] ?? (classes(x)[0] || x.tag));
@@ -1433,12 +1481,25 @@ test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider
       if (x === r) break;
     }
     const path = [...up, ...allNodes(m)].filter((x) => x.kind === 'element');
+    const link = under(r, 'inc-doc-link')[0];
     return [
-      flat(under(r, 'inc-doc-link')[0] ?? null),
+      flat(link ?? null),
+      // L43 (the L42 verifier's V24): the number is kept whole.
+      classes(link).includes('whitespace-nowrap'),
       marks.length,
       path.map(label),
       path.flatMap((x) => wrapStops(x).map((s) => `${label(x)}: ${s}`)),
-      ['inline-block', 'max-w-full'].filter((c) => classes(m).includes(c)),
+      // L43 (V13, V14): nothing on the path as wide as its text.
+      path.flatMap((x) => widthStops(x).map((s) => `${label(x)}: ${s}`)),
+      // L43 (V07, V08, V13, V14, V23): the mark's classes exactly these,
+      // and no inline display or width style.
+      classes(m)
+        .filter((c) => c)
+        .sort(),
+      styleOf(
+        m,
+        /^(display|(min-|max-)?width|(min-|max-)?inline-size|minWidth|maxWidth|(min|max)?InlineSize)$/i
+      ),
       textOf(m),
       before,
       hex(before),
@@ -1473,10 +1534,13 @@ test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider
   const PATH = ['inc-doc', 'inc-doc-cols', 'p', 'inc-doc-mark'];
   const marked = (name: string, w: string, id: string) => [
     name,
+    true,
     1,
     PATH,
     [],
+    [],
     ['inline-block', 'max-w-full'],
+    [],
     w,
     `${name} `,
     'U+0020',
@@ -1504,7 +1568,7 @@ test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider
         ),
       ],
     ]),
-    'each note’s mark, and only a note’s: one per row, a label right in the row’s <p>; nothing from the row down to it or inside it nowrap, truncate, whitespace-pre* or an inline white-space or text-wrap style; the mark inline-block and max-w-full, its words with no space inside; right before it, after the number, a plain space (U+0020, not U+00A0); nothing after it in the <p>; its for the row’s tick’s id'
+    'each note’s mark, and only a note’s: one per row, a label right in the row’s <p>, after its number kept whole (whitespace-nowrap); nothing from the row down to it or inside it nowrap, truncate, whitespace-pre*, break-all or an inline white-space, text-wrap or word-break: break-all style, nor min-w-max, w-max or max-w-min; the mark’s classes exactly inline-block and max-w-full, with no inline display or width style, its words with no space inside; right before it, after the number, a plain space (U+0020, not U+00A0); nothing after it in the <p>; its for the row’s tick’s id'
   );
 });
 

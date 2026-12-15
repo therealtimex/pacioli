@@ -99,12 +99,39 @@ export async function tillReceiptModel(
 
   // Taxes: the stored rows, added.
   const taxTotal = pm.taxes.reduce((t, x) => t + units(x.amount), ZERO);
+
+  // Issue 120 (L43): the lines, the Discount row and the points are all
+  // read with the discounting the sale was made with, never today's
+  // setting alone (the owner may have switched discounting off since), the
+  // way its posting reads it (Invoice.loadPostedDiscounting): a till sale,
+  // draft or posted, by its saved totals (#159); a return as its invoice
+  // posted while a draft, by its own totals once stored (#125); when they
+  // don't tell, the setting. A draft is read as the close will post it.
+  // The doc is this read's own (loadDoc skips the cache).
+  const sale = doc as Invoice;
+  await sale.loadPostedDiscounting();
   // #122: a discount after tax and the points carry their own tax, which
   // the tax rows leave out, so both are shown as posted, less that tax: the
   // parts add up to the total (zero carve on an invoice posted before #122).
-  const sale = doc as Invoice;
   await sale.loadTaxBase();
-  const discount = sale.getCarvedTotalDiscount();
+  // A return with its discount after tax: what its stored totals leave,
+  // the model's own rule for a stored one (Invoice.getCarvedTotalDiscount),
+  // a draft's too: a draft read fresh has lost its completion's remainder,
+  // so its own figures don't add up. It is the part the discount gives
+  // back (total − before tax − tax), a magnitude, so a refund drawn without
+  // the minus adds up as read; where the stored totals say the discount
+  // runs the other way it keeps that sign, and still adds up: a partial
+  // credit note after tax mixing an amount line and a percentage line,
+  // stored before #158, over-credited.
+  const abs = (u: Units) => (u < ZERO ? -u : u);
+  const discountTotal =
+    isReturn && doc.discountAfterTax
+      ? show(
+          units(pm.totals?.grandTotal ?? '0') -
+            units(pm.totals?.netTotal ?? '0') -
+            taxTotal
+        )
+      : norm(moneyToString(sale.getCarvedTotalDiscount().abs()));
 
   // Loyalty: the points redeemed, at the program's conversion factor, less
   // the tax they carry (#122).
@@ -168,7 +195,6 @@ export async function tillReceiptModel(
   const live = payDocs.filter((p) => !p.cancelled && p.tillSession === session);
   const isCash = (p: { paymentMethod: string | null }) =>
     methodTypes.get(p.paymentMethod ?? '') === 'Cash';
-  const abs = (u: Units) => (u < ZERO ? -u : u);
   const cash = live
     .filter(isCash)
     .reduce((t, p) => t + abs(byPayment.get(p.name) ?? ZERO), ZERO);
@@ -273,35 +299,25 @@ export async function tillReceiptModel(
 
   // A line's discount: the invoice's own for that line
   // (Invoice.getDiscountAmount, as getItemDiscountAmount adds it up for the
-  // posting), to the minor unit, in every country: an amount is off each
-  // unit (rd2, #133), so the line's is that amount times the quantity; a
-  // percentage (a pricing rule's too) is of the line's amount, or of its
-  // amount with tax when the discount is after tax. So it is the discount
-  // the A4 shows on the line (printModel's, per unit), for the whole line.
-  // With the discount after tax it keeps the tax it carries; the discount
-  // row below shows the posted total, less that tax (#122).
+  // posting), without its sign, to the minor unit, in every country: an
+  // amount is off each unit (rd2, #133), so the line's is that amount
+  // times the quantity; a percentage (a pricing rule's too) is of the
+  // line's amount, or of its amount with tax when the discount is after
+  // tax. So it is the discount the A4 shows on the line (printModel's, per
+  // unit), for the whole line. With the discount after tax it keeps the
+  // tax it carries; the Discount row above shows the posted total, less
+  // that tax (#122). Read with the discounting the sale was made with
+  // (`sale`, above). The model's figures are magnitudes: on a refund the
+  // renderers draw the discounts as giving back (receipt.ts).
   //
   // Print sweep 2 (D, the lead's L21): it was the line's amount less its
   // stored discounted total, which with the discount after tax is a total
   // after tax, so it mixed a pre-tax amount with an after-tax total.
-  //
-  // A posted sale is read with the discounting it posted with, which its
-  // stored totals tell (Invoice.postedWithDiscounting; the owner may have
-  // switched discounting off since); when they don't, and for a draft,
-  // the setting, as the posting takes it.
   const items = (doc.items as Doc[] | undefined) ?? [];
-  const posted =
-    pm.status === 'submitted' ? await sale.postedWithDiscounting() : undefined;
-  const asSold =
-    posted === undefined
-      ? sale
-      : (Object.create(sale, {
-          enableDiscounting: { get: () => posted },
-        }) as Invoice);
   const lineDiscount = (i: number) => {
     const row = items[i];
     if (!row) return norm('0');
-    const off = asSold.getDiscountAmount(row as never).abs();
+    const off = sale.getDiscountAmount(row as never).abs();
     return norm(moneyToString(off));
   };
 
@@ -354,7 +370,7 @@ export async function tillReceiptModel(
       amount: norm(l.amount),
     })),
     netTotal: norm(pm.totals?.netTotal ?? '0'),
-    discountTotal: norm(moneyToString(discount.abs())),
+    discountTotal,
     taxTotal: show(taxTotal),
     grandTotal: norm(pm.totals?.grandTotal ?? '0'),
     payments,
