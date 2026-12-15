@@ -55,7 +55,7 @@ import { csvFileName } from '../lib/statements';
 import { viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t, tn } from '../lib/session';
-import { amt, day, today } from '../lib/format';
+import { amt, day, isIsoDate, today } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { downloadBytes } from '../lib/download';
 import { isPdf } from '../lib/print';
@@ -278,6 +278,17 @@ const shown = computed(() =>
 );
 /** A value the view refused is said at its field, with nothing read. */
 const refused = computed(() => Object.keys(fieldErrors.value).length > 0);
+/**
+ * vf1 follow-up 6: a period PeriodPicker already refuses, from the same
+ * address (a To before From, at To; a date not on the calendar, at its
+ * field), is said there once; the view's refusal of it adds nothing.
+ */
+const pickerSaysIt = computed(
+  () =>
+    !isIsoDate(period.value.from) ||
+    !isIsoDate(period.value.to) ||
+    period.value.to < period.value.from
+);
 const block = computed(() => {
   if (!party.value) return 'empty';
   if (role.error.value || st.error.value) return 'error';
@@ -405,9 +416,11 @@ const csv = async () =>
       >
         <PeriodPicker :from="period.from" :to="period.to" />
       </FilterBar>
-      <FieldError v-if="fieldErrors.from || fieldErrors.to" field="period">{{
-        fieldErrors.from || fieldErrors.to
-      }}</FieldError>
+      <FieldError
+        v-if="(fieldErrors.from || fieldErrors.to) && !pickerSaysIt"
+        field="period"
+        >{{ fieldErrors.from || fieldErrors.to }}</FieldError
+      >
     </template>
 
     <Tabs

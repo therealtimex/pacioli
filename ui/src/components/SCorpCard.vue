@@ -52,6 +52,7 @@ import {
   sCorpRefusal,
   sharesIssue,
 } from '../lib/sCorp';
+import { SUMMARY_YEARS } from '../lib/settingsSummary';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import DateField from './ui/DateField.vue';
@@ -79,6 +80,12 @@ const props = defineProps<{
   firstDay: string;
   /** The fiscal year the opening AAA form starts on (its first S year). */
   firstYear: string;
+  /**
+   * task sw2 (set5 follow-up 10): the AAA part sits in Settings' row,
+   * whose value already says the stated years (lib/settingsSummary
+   * aaaLine): the body lists them only when the row's value is capped.
+   */
+  inRow?: boolean;
 }>();
 const emit = defineEmits<{ (e: 'saved'): void }>();
 const hTag = computed(() => `h${props.level ?? 4}`);
@@ -98,6 +105,15 @@ const suggested = computed(() => mergeNames(named.value, found.names.value));
 
 /* ---- the list on a day ---- */
 const asOf = ref(props.firstDay);
+/**
+ * task sw2 (Product/UX set5 S4-2): the section names the day it shows,
+ * not the page's title again; without a whole date, what it shows.
+ */
+const holdersHeading = computed(() =>
+  /^\d{4}-\d{2}-\d{2}$/.test(asOf.value)
+    ? t('sCorp.shareholders.onDay', { date: day(asOf.value) })
+    : t('sCorp.shareholders.who')
+);
 watch(
   () => props.firstDay,
   (d) => (asOf.value = d)
@@ -438,6 +454,17 @@ async function stateCode() {
 const statedAAA = computed(() =>
   (props.figures?.openingAAA ?? []).filter((f) => f.amount !== '')
 );
+/**
+ * The body's list of stated years, unless the row's value says them all;
+ * latest first, as the row's value runs (Product/UX sw2 S4-1).
+ */
+const aaaListed = computed(() =>
+  props.inRow && statedAAA.value.length <= SUMMARY_YEARS
+    ? []
+    : [...statedAAA.value].sort((a, b) =>
+        b.fiscalYearStart.localeCompare(a.fiscalYearStart)
+      )
+);
 const statedCodes = computed(() =>
   (props.figures?.payrollCodes ?? []).filter((f) => f.payrollCode !== '')
 );
@@ -455,7 +482,7 @@ const holdersBoxStop = useScrollStop(holdersBox);
       data-test="s-corp-shareholders"
     >
       <component :is="hTag" id="s-corp-holders-title" class="font-semibold">
-        {{ t('sCorp.shareholders.title') }}
+        {{ holdersHeading }}
       </component>
       <div class="space-y-1 max-w-xs">
         <Label for="s-corp-asof">{{ t('sCorp.shareholders.on') }}</Label>
@@ -809,9 +836,9 @@ const holdersBoxStop = useScrollStop(holdersBox);
     <!-- The opening AAA: Settings' row, whose heading names it (set5). -->
     <section v-if="part === 'aaa'" class="space-y-2" data-test="s-corp-aaa">
       <p class="text-sm text-text-muted">{{ t('sCorp.aaa.what') }}</p>
-      <ul v-if="statedAAA.length" class="space-y-1">
+      <ul v-if="aaaListed.length" class="space-y-1">
         <li
-          v-for="f in statedAAA"
+          v-for="f in aaaListed"
           :key="f.fiscalYearStart"
           data-test="s-corp-aaa-stated"
         >
@@ -823,7 +850,9 @@ const holdersBoxStop = useScrollStop(holdersBox);
           }}
         </li>
       </ul>
-      <p v-else data-test="s-corp-aaa-none">{{ t('sCorp.aaa.none') }}</p>
+      <p v-else-if="!inRow" data-test="s-corp-aaa-none">
+        {{ t('sCorp.aaa.none') }}
+      </p>
       <Button
         v-if="owner && open !== 'aaa'"
         id="s-corp-open-aaa"

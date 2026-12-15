@@ -482,8 +482,8 @@ export default language({
     'overdue.minDaysRefused': 'Nhập số ngày là số nguyên từ 1 đến {max}.',
     // Task vf1 (issue 153): a view's refusal of a field, by its rule.
     'fieldRefused.required': 'Hãy điền mục này.',
-    'fieldRefused.minLength': 'Nhập ít nhất {min} ký tự.',
-    'fieldRefused.maxLength': 'Nhập tối đa {max} ký tự.',
+    'fieldRefused.minLength.other': 'Nhập ít nhất {min} ký tự.',
+    'fieldRefused.maxLength.other': 'Nhập tối đa {max} ký tự.',
     'fieldRefused.year': 'Nhập một năm, ví dụ {year}.',
     'fieldRefused.pattern': 'Nhập đúng dạng mà ô này yêu cầu.',
     'fieldRefused.date': 'Nhập một ngày.',
@@ -498,8 +498,8 @@ export default language({
     'fieldRefused.money': 'Nhập một số tiền, ví dụ {example}.',
     'fieldRefused.boolean': 'Chọn có hoặc không.',
     'fieldRefused.enum': 'Chọn một trong các lựa chọn.',
-    'fieldRefused.minItems': 'Chọn ít nhất {min}.',
-    'fieldRefused.maxItems': 'Chọn tối đa {max}.',
+    'fieldRefused.minItems.other': 'Chọn ít nhất {min} mục.',
+    'fieldRefused.maxItems.other': 'Chọn tối đa {max} mục.',
     'fieldRefused.onOrAfter':
       'Chọn ngày kết thúc từ ngày bắt đầu {date} trở đi.',
     'fieldRefused.unknown':
@@ -2988,6 +2988,8 @@ export default language({
     'settings.orgType.clashFor.account': 'một tài khoản',
     'sCorp.shareholders.title': 'Cổ đông',
     'sCorp.shareholders.on': 'Vào ngày',
+    'sCorp.shareholders.onDay': 'Ai nắm giữ cổ phần vào ngày {date}',
+    'sCorp.shareholders.who': 'Ai nắm giữ cổ phần',
     'sCorp.shareholders.name': 'Cổ đông',
     'sCorp.shareholders.shares': 'Số cổ phần',
     'sCorp.shareholders.percent': 'Tỷ lệ trên tổng',
@@ -5301,6 +5303,9 @@ export default language({
     'till.refusal.TILL_NOT_FOUND': 'Quầy đó không tồn tại.',
     'till.refusal.TILL_CUSTOMER_ACCOUNTING':
       'Hàng thuộc diện bên mua kê khai (SRCA-S) cần Tax Invoice ghi mã số đăng ký GST của khách hàng, mà biên nhận tại quầy không phải là Tax Invoice. Chưa ghi nhận gì: hãy bán hàng này bằng hóa đơn bán hàng hoặc, khi trả hàng, lập hóa đơn điều chỉnh giảm cho hóa đơn gốc.',
+    'till.refusal.customerAccountingItems':
+      'Thuộc diện bên mua kê khai (SRCA-S): {items}. Hàng này cần Tax Invoice ghi mã số đăng ký GST của khách hàng, mà biên nhận tại quầy không phải là Tax Invoice. Chưa ghi nhận gì: hãy bán hàng này bằng hóa đơn bán hàng hoặc, khi trả hàng, lập hóa đơn điều chỉnh giảm cho hóa đơn gốc.',
+    'till.refusal.itemQuoted': '“{item}”',
     'till.refusal.CUSTOMER_REQUIRED':
       'Hãy chọn khách hàng. Nếu quầy này cần khách hàng mặc định, hãy nhờ chủ đặt.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':
@@ -6036,11 +6041,15 @@ export default language({
       'Ai nắm giữ cổ phần của công ty vào bất kỳ ngày nào, và mọi thay đổi.',
     'shareholders.notSCorp':
       'Công ty này không phải là công ty S nên không có sổ cổ đông. Loại hình doanh nghiệp nằm trong Cài đặt.',
+    'shareholders.notSCorpApprover':
+      'Công ty này không phải là công ty S nên không có sổ cổ đông. Chủ doanh nghiệp đặt loại hình doanh nghiệp trong Cài đặt.',
     'shareholders.aaaLink': 'AAA đầu năm trong Cài đặt',
     'partners.intro':
       'Các thành viên của công ty hợp danh, mỗi người với phần lãi và phần lỗ của mình kể từ ngày một thay đổi có hiệu lực. Mẫu 1065 và K-1 của từng thành viên chia năm theo các tỷ lệ này.',
     'partners.notPartnership':
       'Công ty này không phải là công ty hợp danh nên không có sổ thành viên. Loại hình doanh nghiệp nằm trong Cài đặt.',
+    'partners.notPartnershipApprover':
+      'Công ty này không phải là công ty hợp danh nên không có sổ thành viên. Chủ doanh nghiệp đặt loại hình doanh nghiệp trong Cài đặt.',
     'partners.allocLink':
       'Chia năm khi tỷ lệ lãi, lỗ thay đổi, trong Cài đặt',
     'partners.ownerOnly':

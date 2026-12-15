@@ -203,16 +203,18 @@ const CASES: PageCase[] = [
   {
     page: 'PartyStatement',
     lang: 'pl',
-    route: '/statement?party=Sample%20Customer&from=2026-03-01&to=2026-02-01',
+    // task sw2 (vf1 follow-up 6): a period the picker refuses itself (a To
+    // before From, a date not on the calendar) is said by the picker alone
+    // (testSw2Sweep); the page's line is for any other refusal of a period
+    // the picker takes, as here.
+    route: '/statement?party=Sample%20Customer&from=2026-02-01&to=2026-03-31',
     issue: {
-      field: 'to',
-      message: 'must be on or after from (2026-03-01)',
-      rule: 'onOrAfter',
-      params: { after: 'from', date: '2026-03-01' },
+      field: 'from',
+      message: 'must be a date string YYYY-MM-DD',
+      rule: 'date',
     },
     at: 'period',
-    key: 'fieldRefused.onOrAfter',
-    values: (l) => ({ date: formatDay(l, '2026-03-01') }),
+    key: 'fieldRefused.date',
   },
   {
     page: 'ReceivedNotBilled',
