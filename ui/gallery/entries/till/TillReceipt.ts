@@ -155,6 +155,33 @@ export default defineEntry({
       alone: true,
     },
     {
+      id: 'return-discounted',
+      kind: 'other',
+      label:
+        'A refund of a sale discounted before tax: before tax −400.00, each line’s discount 20.00 and the Discount row 40.00 with no minus (they give part of the refund back), tax −36.00, total −396.00',
+      render: () =>
+        h(TillReceipt, {
+          receipt: {
+            ...RECEIPT,
+            number: 'SINV-0106',
+            isReturn: true,
+            lines: DISCOUNTED.lines.map((l) => ({
+              ...l,
+              quantity: '-2',
+              discount: '20.00',
+              discountIncludesTax: false,
+              amount: '-200.00',
+            })),
+            netTotal: '-400.00',
+            discountTotal: '40.00',
+            taxTotal: '-36.00',
+            grandTotal: '-396.00',
+            payments: [{ method: 'Cash', amount: '-396.00' }],
+            change: '0.00',
+          },
+        }),
+    },
+    {
       id: 'vat-follows',
       kind: 'other',
       label: 'Vietnam: in VND, the VAT invoice follows',

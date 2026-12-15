@@ -60,7 +60,11 @@ export interface ReceiptLine {
   quantity: string;
   unit: string;
   rate: string;
-  /** The line's discount amount, "0" when none. */
+  /**
+   * The line's discount amount, "0" when none: a magnitude. Issue 120
+   * (L43): drawn as coming off ("-20.00") on a sale, and without a minus
+   * on a refund, where it gives part of the refund back.
+   */
   discount: string;
   /**
    * Print sweep 2 (the lead's S3-1 decision, 12-14): the sale's discount
@@ -96,6 +100,7 @@ export interface ReceiptModel {
   currency: string;
   lines: ReceiptLine[];
   netTotal: string;
+  /** A magnitude, drawn as a line's discount is (issue 120, L43). */
   discountTotal: string;
   taxTotal: string;
   grandTotal: string;
@@ -569,6 +574,13 @@ function markOf(
 function lay(m: ReceiptModel, l: ReceiptLayout) {
   const t = RECEIPT_LABELS[m.language];
   const amount = (v: string) => formatAmount(v, m.numberStyle);
+  /**
+   * Issue 120 (L43): a discount (a magnitude in the model) comes off a
+   * sale, "-40.00"; on a refund it gives part of the refund back, so it is
+   * drawn without a minus and the rows add up as read: -400.00, 40.00,
+   * -36.00, total -396.00.
+   */
+  const off = (v: string) => (m.isReturn ? amount(v) : amount(negate(v)));
   const unit = (u: string) => (u === DEFAULT_UNIT ? t.unit : u);
   const sg = m.sg ?? null;
 
@@ -631,15 +643,14 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
           : sg
           ? t.discountInclGst
           : t.discountInclTax,
-        amount(negate(line.discount)),
+        off(line.discount),
         { indent: 6 }
       );
   });
   l.rule();
 
   l.row(t.net, amount(m.netTotal));
-  if (!isZero(m.discountTotal))
-    l.row(t.discount, amount(negate(m.discountTotal)));
+  if (!isZero(m.discountTotal)) l.row(t.discount, off(m.discountTotal));
   if (m.coupon) l.row(fill(t.coupon, { code: m.coupon.code }), '');
   if (sg && sg.gst.length)
     for (const g of sg.gst)

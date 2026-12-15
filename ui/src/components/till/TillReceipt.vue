@@ -20,6 +20,9 @@
  * paper (receipt.ts), labelled by the same rule: "Discount", or, when the
  * model says the discount includes its tax (after tax), "Discount incl.
  * tax" ("Discount incl. GST" on a GST-registered Singapore receipt).
+ * A discount comes off a sale ("− 40.00"); on a refund it gives part of
+ * the refund back, so it has no minus, as on paper, and the rows add up as
+ * read (−400.00, 40.00, −36.00, total −396.00).
  */
 import { computed } from 'vue';
 import {
@@ -42,6 +45,9 @@ const discountLabel = (l: Receipt['lines'][number]) =>
     ? t('till.receipt.discountInclGst')
     : t('till.receipt.discountInclTax');
 const cur = computed(() => r.value.currency);
+/** A discount (a magnitude in the model): off a sale, given back on a refund. */
+const off = (v: string) =>
+  r.value.isReturn ? amt(v, cur.value) : `− ${amt(v, cur.value)}`;
 const company = computed(
   () => r.value.company?.name || session.company?.name || ''
 );
@@ -147,7 +153,7 @@ const sessionParts = computed(() => {
               {{ discountLabel(l) }}
             </td>
             <td class="tnum text-right whitespace-nowrap align-top">
-              − {{ amt(l.discount, cur) }}
+              {{ off(l.discount) }}
             </td>
           </tr>
         </template>
@@ -164,7 +170,7 @@ const sessionParts = computed(() => {
         data-test="till-receipt-discount"
       >
         <dt>{{ t('till.receipt.discount') }}</dt>
-        <dd>− {{ amt(r.discountTotal, cur) }}</dd>
+        <dd>{{ off(r.discountTotal) }}</dd>
       </div>
       <div v-if="r.coupon" class="flex justify-between">
         <dt data-test="till-receipt-coupon">

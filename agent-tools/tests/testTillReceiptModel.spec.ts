@@ -1272,16 +1272,16 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       await sale.submit();
       return sale.name!;
     };
-    /** The till's refund of both lines in full. */
-    const refunded = async (sale: string) =>
+    /** The till's refund of `quantity` of each line (both in full: 2). */
+    const refunded = async (sale: string, quantity = 2) =>
       (
         (await recordReturn(fyo, session, {
           idempotencyKey: `receipt-refund-${++seq}`,
           draftedBy: 'Dee',
           returnAgainst: sale,
           lines: [
-            { item: 'Refund Bagel', quantity: 2 },
-            { item: 'Refund Scone', quantity: 2 },
+            { item: 'Refund Bagel', quantity },
+            { item: 'Refund Scone', quantity },
           ],
         })) as Any
       ).sale.invoice as string;
@@ -1373,6 +1373,23 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       ],
       [refundBefore, refundAfter, draftSale],
       'discounting on: a refund before tax gives back 20.00 and 20.00, 40.00 in all; after tax 20.00 and 22.00 incl. tax, 38.18 in all; the draft sale 20.00 and 20.00, 40.00 in all'
+    );
+    // A partial refund after tax, 1 of each 2: each line's discount as the
+    // sale's, for one unit; the Discount row is what the refund's stored
+    // totals leave, so the receipt adds up as read whatever the posting
+    // credits (issue 158: this mix over-credits today; its figures are not
+    // pinned here).
+    const partial = await receipt(await refunded(await posted(true), 1));
+    t.deepEqual(
+      [partial.lines, partial.addsUp],
+      [
+        [
+          ['-100.00', '10.00', true],
+          ['-100.00', '11.00', true],
+        ],
+        true,
+      ],
+      'a partial refund after tax: 10.00 and 11.00 incl. tax, and before tax + the Discount row + tax is its total'
     );
 
     // The owner switches discounting off. A refund drafted now follows its

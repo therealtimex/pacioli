@@ -121,19 +121,22 @@ export async function tillReceiptModel(
   // the tax rows leave out, so both are shown as posted, less that tax: the
   // parts add up to the total (zero carve on an invoice posted before #122).
   await asSold.loadTaxBase();
-  // A return with its discount after tax: what its stored totals leave
-  // (net + tax − total), the model's own rule for a stored one
-  // (Invoice.getCarvedTotalDiscount), a draft's too: a draft read fresh
-  // has lost its completion's remainder, so its own figures don't add up.
+  // A return with its discount after tax: what its stored totals leave,
+  // the model's own rule for a stored one (Invoice.getCarvedTotalDiscount),
+  // a draft's too: a draft read fresh has lost its completion's remainder,
+  // so its own figures don't add up. It is the part the discount gives
+  // back (total − before tax − tax), a magnitude, so a refund drawn without
+  // the minus adds up as read; where the stored totals say the discount
+  // runs the other way (a partial credit note after tax that mixes an
+  // amount line and a percentage line over-credits, issue 158) it keeps
+  // that sign, and still adds up.
   const abs = (u: Units) => (u < ZERO ? -u : u);
   const discountTotal =
     isReturn && doc.discountAfterTax
       ? show(
-          abs(
-            units(pm.totals?.netTotal ?? '0') +
-              taxTotal -
-              units(pm.totals?.grandTotal ?? '0')
-          )
+          units(pm.totals?.grandTotal ?? '0') -
+            units(pm.totals?.netTotal ?? '0') -
+            taxTotal
         )
       : norm(moneyToString(asSold.getCarvedTotalDiscount().abs()));
 

@@ -24,7 +24,9 @@
  * 9. Issue 120 (L43): a line's discount on its own row under the line, as
  *    on paper: "Discount", or after tax "Discount incl. tax" ("Discount
  *    incl. GST" only on a GST-registered Singapore receipt), its amount
- *    "− 20.00" in the amount column; none in the "qty × price" cell.
+ *    "− 20.00" in the amount column; none in the "qty × price" cell; on
+ *    a refund the discounts give back: "20.00" and the Discount row
+ *    "40.00", without the minus a sale's have.
  * The expected words are written out here, from the brief's table, not
  * read from the locale files: a changed word fails this spec.
  */
@@ -808,6 +810,67 @@ for (const lang of LANGS) {
           ]),
           own.map(() => [true, true]),
           `${what}: the words muted and indented, the amount right-aligned in the amount column and kept whole`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
+for (const lang of LANGS) {
+  test(`issue 120 (L43) ${lang}: a refund’s discounts give back, so they have no minus, each line’s and the Discount row; a sale’s come off ("− 40.00")`, async (t) => {
+    const sale: Receipt = {
+      ...base,
+      currency: 'USD',
+      lines: [
+        discounted('Sample Bagel (synthetic)', '20.00', false),
+        discounted('Sample Scone (synthetic)', '20.00', false),
+      ],
+      netTotal: '400.00',
+      discountTotal: '40.00',
+      taxTotal: '36.00',
+      grandTotal: '396.00',
+      payments: [{ method: 'Cash', amount: '396.00' }],
+      change: '0',
+    };
+    const refund: Receipt = {
+      ...sale,
+      isReturn: true,
+      lines: sale.lines.map((l) => ({
+        ...l,
+        quantity: '-2',
+        amount: '-200.00',
+      })),
+      netTotal: '-400.00',
+      taxTotal: '-36.00',
+      grandTotal: '-396.00',
+      payments: [{ method: 'Cash', amount: '-396.00' }],
+    };
+    const minus = (v: string) => (lang === 'en' ? v : v.replace('.', ','));
+    for (const [what, receipt, line, row, net] of [
+      ['a sale', sale, '− 20.00', '− 40.00', '400.00'],
+      ['a refund', refund, '20.00', '40.00', '−400.00'],
+    ] as const) {
+      const page = await mounted(receipt, lang);
+      try {
+        const r = rows(page);
+        const at = r.findIndex((x) => x.test === 'till-receipt-discount');
+        t.deepEqual(
+          [
+            page
+              .byTest('till-receipt-line-discount')
+              .map((x) => flat(x.children.filter((c) => c.tag === 'td')[1])),
+            [r[at - 1]?.amount, r[at]?.label, r[at]?.amount],
+          ],
+          [
+            [minus(line), minus(line)],
+            [minus(net), DISCOUNT_WORDS.discount[lang], minus(row)],
+          ],
+          `${what}: each line’s discount ${minus(
+            line
+          )}, the Discount row ${minus(row)} under before tax ${minus(net)}`
         );
       } finally {
         page.unmount();
