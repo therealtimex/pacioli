@@ -2873,3 +2873,2154 @@ export const RETURNS_REFUND: HouseholdReturnsCard = {
   askedIgnored: null,
   refused: null,
 };
+
+/** issue 136 (task hh4): 02/CNKD-TNCN-QTT for 2026 opened in January 2027, PIT on taxable income (the Hộ Thu Nhập 136 figures of testHouseholdIncome136): [13] 258 m, [15] 14.7 m, Decree 398 77.4 m, still due 165.9 m. */
+export const RETURNS_QTT: HouseholdReturnsCard = {
+  year: 2026,
+  tableYears: [2026],
+  tableOnly: {
+    en: 'Pacioli’s household tax table covers 2026 only, so this card stays on 2026.',
+    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, nên thẻ này vẫn hiển thị năm 2026.',
+    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, więc ta karta zostaje przy roku 2026.',
+  },
+  calendar: {
+    year: 2026,
+    asOf: '2026-12-31',
+    filing: {
+      kind: 'quarter',
+      lastYearRevenue: '0.00',
+      basis: 'Decree 68/2026 Art. 10(1)',
+    },
+    over: true,
+    entries: [
+      {
+        key: '2026-bkstk',
+        form: '01/BK-STK',
+        formWords: {
+          vi: 'Thông báo số tài khoản/số hiệu ví điện tử',
+          en: 'Bank accounts and e-wallets notice',
+          pl: 'Zgłoszenie rachunków i portfeli elektronicznych',
+        },
+        due: '2026-07-31',
+        dueBasis: 'Circular 18/2026 Art. 4(1)(d)',
+        dueBasisWords: {
+          en: 'Circular 18/2026 Art. 4(1)(d)',
+          vi: 'Thông tư 18/2026 Điều 4 khoản 1 điểm d',
+          pl: 'okólnik 18/2026 art. 4 ust. 1 lit. d',
+        },
+        dueWords: {
+          en: 'With the year’s first return, due by 31/07/2026 (Circular 18/2026 Art. 4(1)(d)). Pacioli doesn’t send it.',
+          vi: 'Gửi cùng tờ khai đầu tiên của năm, hạn 31/07/2026 (Thông tư 18/2026 Điều 4 khoản 1 điểm d). Pacioli không gửi thông báo.',
+          pl: 'Z pierwszą deklaracją roku, termin 31/07/2026 (okólnik 18/2026 art. 4 ust. 1 lit. d). Pacioli jej nie wysyła.',
+        },
+        when: 'past',
+        accounts: 3,
+        missing: 3,
+        period: {
+          kind: 'year',
+          key: '2026',
+          from: '2026-01-01',
+          to: '2026-12-31',
+          words: {
+            en: '2026',
+            vi: 'năm 2026',
+            pl: 'rok 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q2',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2026-07-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/07/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/07/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/07/2026 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'past',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q2',
+          from: '2026-04-01',
+          to: '2026-06-30',
+          words: {
+            en: 'Q2 2026',
+            vi: 'quý 2/2026',
+            pl: '2. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q3',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2026-10-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/10/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/10/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/10/2026 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'past',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q3',
+          from: '2026-07-01',
+          to: '2026-09-30',
+          words: {
+            en: 'Q3 2026',
+            vi: 'quý 3/2026',
+            pl: '3. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q4',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2027-01-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/01/2027 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/01/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/01/2027 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'next',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q4',
+          from: '2026-10-01',
+          to: '2026-12-31',
+          words: {
+            en: 'Q4 2026',
+            vi: 'quý 4/2026',
+            pl: '4. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-qtt',
+        form: '02/CNKD-TNCN-QTT',
+        formWords: {
+          vi: 'Tờ khai quyết toán thuế TNCN',
+          en: 'PIT settlement return',
+          pl: 'Roczne rozliczenie PIT',
+        },
+        due: '2027-03-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(c)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(c)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm c',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. c',
+        },
+        dueWords: {
+          en: 'Due by 31/03/2027 (Decree 68/2026 Art. 8(3)(c)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/03/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm c). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/03/2027 (dekret 68/2026 art. 8 ust. 3 lit. c). Pacioli jej nie składa.',
+        },
+        when: 'later',
+        period: {
+          kind: 'year',
+          key: '2026',
+          from: '2026-01-01',
+          to: '2026-12-31',
+          words: {
+            en: '2026',
+            vi: 'năm 2026',
+            pl: 'rok 2026',
+          },
+        },
+      },
+    ],
+  },
+  openedKey: '2026-qtt',
+  opened: null,
+  settlement: {
+    year: 2026,
+    period: {
+      from: '2026-01-01',
+      to: '2026-12-31',
+      inProgress: false,
+      asOf: '2026-12-31',
+    },
+    preview: true,
+    reading: {
+      en: 'Preview of PIT on taxable income, read by Pacioli from Law 109/2025 Art. 7(2), Decree 68/2026 Art. 4 and 10 and form 02/CNKD-TNCN-QTT (Circular 89/2026): revenue less the costs on S2c-HKD, at 15%, 17% or 20% by the year’s revenue, with no 1 billion allowance (the allowance is for PIT on revenue). The quarterly provisional payment is your groups’ revenue rates × the quarter’s revenue. Both are Pacioli’s reading until an accountant answers (VN-Q2). Read from a reproduction of the texts. Pacioli files nothing, and doesn’t prepare personal returns.',
+      vi: 'Bản xem trước thuế TNCN theo thu nhập tính thuế, Pacioli đọc từ Luật 109/2025 Điều 7 khoản 2, Nghị định 68/2026 Điều 4 và Điều 10 và mẫu 02/CNKD-TNCN-QTT (Thông tư 89/2026): doanh thu trừ chi phí trên sổ S2c-HKD, thuế suất 15%, 17% hoặc 20% theo doanh thu năm, không trừ mức 01 tỷ (mức trừ này dành cho thuế TNCN trên doanh thu). Số tạm nộp hằng quý bằng tỷ lệ % trên doanh thu của nhóm ngành nghề nhân doanh thu của quý. Cả hai là cách Pacioli hiểu cho đến khi kế toán trả lời (VN-Q2). Đọc từ bản đăng lại. Pacioli không nộp tờ khai và không lập tờ khai thuế cá nhân.',
+      pl: 'Podgląd PIT od dochodu, odczytany przez Pacioli z ustawy 109/2025 art. 7 ust. 2, dekretu 68/2026 art. 4 i 10 oraz formularza 02/CNKD-TNCN-QTT (okólnik 89/2026): przychód minus koszty z S2c-HKD, stawka 15%, 17% lub 20% wg przychodu rocznego, bez odliczenia 1 mld (to odliczenie dotyczy PIT od przychodu). Kwartalna zaliczka to stawki od przychodu twoich grup × przychód kwartału. Oba to odczyt Pacioli do odpowiedzi księgowego (VN-Q2). Odczytane z przedruku. Pacioli niczego nie składa i nie przygotowuje zeznań osobistych.',
+    },
+    header: {
+      taxpayer: 'Hộ Thu Nhập 136',
+      taxCode: null,
+      taxCodeLabel: 'MST',
+      pitMethod: 'taxableIncome',
+      status: 'taxableIncome',
+    },
+    due: {
+      date: '2027-03-31',
+      basis: 'Decree 68/2026 Art. 8(3)(c)',
+      basisWords: {
+        en: 'Decree 68/2026 Art. 8(3)(c)',
+        vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm c',
+        pl: 'dekret 68/2026 art. 8 ust. 3 lit. c',
+      },
+      words: {
+        en: 'The settlement is due by 31/03/2027 (Decree 68/2026 Art. 8(3)(c)). Pacioli doesn’t file it.',
+        vi: 'Hạn quyết toán: 31/03/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm c). Pacioli không nộp tờ khai.',
+        pl: 'Termin rozliczenia: 31/03/2027 (dekret 68/2026 art. 8 ust. 3 lit. c). Pacioli go nie składa.',
+      },
+    },
+    form: '02/CNKD-TNCN-QTT',
+    formWords: {
+      vi: 'Tờ khai quyết toán thuế TNCN',
+      en: 'PIT settlement return',
+      pl: 'Roczne rozliczenie PIT',
+    },
+    reason: null,
+    notes: [
+      {
+        key: 'taxCodeMissing',
+        words: {
+          en: 'The tax code isn’t set: add it in Settings → Company.',
+          vi: 'Chưa có mã số thuế: hãy nhập ở Cài đặt → Công ty.',
+          pl: 'Brak numeru podatkowego: dodaj go w Ustawienia → Firma.',
+        },
+      },
+      {
+        key: 'band',
+        words: {
+          en: 'Rate 15%: the year’s revenue is 3.000.000.000 (up to 3 billion 15%, to 50 billion 17%, above 20%; Law 109/2025 Art. 7(2)).',
+          vi: 'Thuế suất 15%: doanh thu năm 3.000.000.000 (đến 03 tỷ 15%, trên 03 tỷ đến 50 tỷ 17%, trên 50 tỷ 20%; Luật 109/2025 Điều 7 khoản 2).',
+          pl: 'Stawka 15%: przychód roczny 3.000.000.000 (do 3 mld 15%, do 50 mld 17%, powyżej 20%; ustawa 109/2025 art. 7 ust. 2).',
+        },
+      },
+      {
+        key: 'provisionalWorkedOut',
+        words: {
+          en: '[15] is the provisional PIT Pacioli worked out for the year’s periods, after the 30% reduction: not what you paid. Put in what you actually paid.',
+          vi: '[15] là số thuế TNCN tạm nộp Pacioli tính cho các kỳ trong năm, sau khi giảm 30%: không phải số bạn đã nộp. Hãy ghi số thực nộp.',
+          pl: '[15] to zaliczki PIT policzone przez Pacioli za okresy roku, po obniżce 30%: nie to, co zapłaciłeś. Wpisz kwotę faktycznie zapłaconą.',
+        },
+      },
+      {
+        key: 'reduction398',
+        words: {
+          en: '30% off PIT under Decree 398/2026 (tax years 2026–2027, revenue up to 10 billion đồng), declared on its form 01 with the return.',
+          vi: 'Giảm 30% thuế TNCN theo Nghị định 398/2026 (năm 2026–2027, doanh thu không quá 10 tỷ đồng), kê khai theo Mẫu số 01 kèm tờ khai.',
+          pl: '30% mniej PIT wg dekretu 398/2026 (lata 2026–2027, przychód do 10 mld đồng), deklarowane na jego formularzu 01 z deklaracją.',
+        },
+      },
+      {
+        key: 'afterReduction',
+        words: {
+          en: 'After Decree 398/2026’s 30% off [13], still to pay for the year: 165.900.000.',
+          vi: 'Sau khi giảm 30% số thuế [13] theo Nghị định 398/2026, số thuế còn phải nộp của năm: 165.900.000.',
+          pl: 'Po obniżce [13] o 30% wg dekretu 398/2026 do zapłaty za rok pozostaje: 165.900.000.',
+        },
+      },
+      {
+        key: 'refundOwner',
+        words: {
+          en: '[21]–[24], an overpayment refunded or offset, are yours to choose: Pacioli leaves them empty.',
+          vi: '[21]–[24] (số thuế nộp thừa đề nghị hoàn hoặc bù trừ) do bạn chọn: Pacioli để trống.',
+          pl: '[21]–[24], zwrot lub zaliczenie nadpłaty, wybierasz sam: Pacioli zostawia je puste.',
+        },
+      },
+      {
+        key: 'settlementDue',
+        words: {
+          en: 'The settlement is due by 31/03/2027 (Decree 68/2026 Art. 8(3)(c)). Pacioli doesn’t file it.',
+          vi: 'Hạn quyết toán: 31/03/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm c). Pacioli không nộp tờ khai.',
+          pl: 'Termin rozliczenia: 31/03/2027 (dekret 68/2026 art. 8 ust. 3 lit. c). Pacioli go nie składa.',
+        },
+      },
+      {
+        key: 'notCovered',
+        words: {
+          en: 'Not worked out by Pacioli: sales on e-commerce or digital platforms ([09b], [09c]), tax withheld by others ([14]), a reduction the tax office decides ([16]), other business locations, and whether each cost is deductible under the tax law. Fill them in with your accountant.',
+          vi: 'Pacioli chưa tính: doanh thu trên sàn thương mại điện tử, nền tảng số ([09b], [09c]), số thuế đã được khấu trừ ([14]), số thuế được giảm theo quyết định của cơ quan thuế ([16]), các địa điểm kinh doanh khác, và từng khoản chi phí có được trừ theo luật thuế hay không. Hãy điền cùng kế toán.',
+          pl: 'Pacioli nie liczy: sprzedaży na platformach e-commerce i cyfrowych ([09b], [09c]), podatku pobranego przez innych ([14]), obniżki, o której decyduje urząd ([16]), innych miejsc działalności ani tego, czy każdy koszt można odliczyć wg prawa podatkowego. Uzupełnij je z księgowym.',
+        },
+      },
+    ],
+    band: {
+      percent: '15',
+      basis: 'Law 109/2025 Art. 7(2)(b)',
+    },
+    lines: [
+      {
+        code: '09',
+        sub: false,
+        words: {
+          en: 'Revenue',
+          vi: 'Doanh thu',
+          pl: 'Przychód',
+        },
+        amount: '3000000000.00',
+      },
+      {
+        code: '09a',
+        sub: true,
+        words: {
+          en: 'Not through e-commerce or digital platforms',
+          vi: 'Không qua sàn thương mại điện tử, nền tảng số',
+          pl: 'Poza platformami e-commerce i cyfrowymi',
+        },
+        amount: '3000000000.00',
+      },
+      {
+        code: '09b',
+        sub: true,
+        words: {
+          en: 'On platforms that withheld the tax',
+          vi: 'Trên sàn có chức năng thanh toán (đã khấu trừ)',
+          pl: 'Na platformach, które pobrały podatek',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '09c',
+        sub: true,
+        words: {
+          en: 'On platforms without payment',
+          vi: 'Trên sàn không có chức năng thanh toán',
+          pl: 'Na platformach bez płatności',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '10',
+        sub: false,
+        words: {
+          en: 'Deductible costs',
+          vi: 'Chi phí được trừ',
+          pl: 'Koszty do odliczenia',
+        },
+        amount: '1280000000.00',
+      },
+      {
+        code: '10a',
+        sub: true,
+        words: {
+          en: 'Materials and goods',
+          vi: 'Nguyên liệu, vật liệu, hàng hóa',
+          pl: 'Materiały i towary',
+        },
+        amount: '900000000.00',
+      },
+      {
+        code: '10b',
+        sub: true,
+        words: {
+          en: 'Wages and compulsory insurance',
+          vi: 'Tiền lương, tiền công, bảo hiểm bắt buộc',
+          pl: 'Wynagrodzenia i obowiązkowe ubezpieczenia',
+        },
+        amount: '200000000.00',
+      },
+      {
+        code: '10c',
+        sub: true,
+        words: {
+          en: 'Depreciation',
+          vi: 'Khấu hao tài sản cố định',
+          pl: 'Amortyzacja',
+        },
+        amount: '50000000.00',
+      },
+      {
+        code: '10d',
+        sub: true,
+        words: {
+          en: 'Bought-in services',
+          vi: 'Dịch vụ mua ngoài',
+          pl: 'Usługi obce',
+        },
+        amount: '100000000.00',
+      },
+      {
+        code: '10đ',
+        sub: true,
+        words: {
+          en: 'Loan interest',
+          vi: 'Lãi tiền vay',
+          pl: 'Odsetki od kredytów',
+        },
+        amount: '20000000.00',
+      },
+      {
+        code: '10e',
+        sub: true,
+        words: {
+          en: 'Other costs',
+          vi: 'Chi phí khác',
+          pl: 'Inne koszty',
+        },
+        amount: '10000000.00',
+      },
+      {
+        code: '11',
+        sub: false,
+        words: {
+          en: 'Taxable income ([09] − [10])',
+          vi: 'Thu nhập tính thuế ([09] − [10])',
+          pl: 'Dochód do opodatkowania ([09] − [10])',
+        },
+        amount: '1720000000.00',
+      },
+      {
+        code: '12',
+        sub: false,
+        words: {
+          en: 'Rate',
+          vi: 'Thuế suất',
+          pl: 'Stawka',
+        },
+        amount: null,
+        percent: '15',
+      },
+      {
+        code: '13',
+        sub: false,
+        words: {
+          en: 'PIT ([11] × [12])',
+          vi: 'Thuế TNCN phát sinh ([11] × [12])',
+          pl: 'PIT ([11] × [12])',
+        },
+        amount: '258000000.00',
+      },
+      {
+        code: '14',
+        sub: false,
+        words: {
+          en: 'Withheld',
+          vi: 'Số thuế đã được khấu trừ',
+          pl: 'Pobrany u źródła',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '15',
+        sub: false,
+        words: {
+          en: 'Provisional PIT paid in the year',
+          vi: 'Số thuế đã tạm nộp trong năm',
+          pl: 'Zaliczki zapłacone w roku',
+        },
+        amount: '14700000.00',
+      },
+      {
+        code: '16',
+        sub: false,
+        words: {
+          en: 'Reduced (natural disaster, serious illness)',
+          vi: 'Số thuế được giảm (thiên tai, bệnh hiểm nghèo)',
+          pl: 'Obniżka (klęska żywiołowa, ciężka choroba)',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '17',
+        sub: false,
+        words: {
+          en: 'Still due ([13] − [14] − [15] − [16])',
+          vi: 'Số thuế còn phải nộp ([13] − [14] − [15] − [16])',
+          pl: 'Pozostało do zapłaty ([13] − [14] − [15] − [16])',
+        },
+        amount: '243300000.00',
+      },
+      {
+        code: '18',
+        sub: false,
+        words: {
+          en: 'Exempt (50,000 đồng or less)',
+          vi: 'Số thuế được miễn (từ 50.000 đồng trở xuống)',
+          pl: 'Zwolnione (do 50 000 đồng)',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '19',
+        sub: false,
+        words: {
+          en: 'To pay ([17] − [18])',
+          vi: 'Số thuế phải nộp ([17] − [18])',
+          pl: 'Do zapłaty ([17] − [18])',
+        },
+        amount: '243300000.00',
+      },
+      {
+        code: '20',
+        sub: false,
+        words: {
+          en: 'Overpaid',
+          vi: 'Số thuế nộp thừa',
+          pl: 'Nadpłata',
+        },
+        amount: '0.00',
+      },
+    ],
+    refundCodes: ['21', '22', '23', '24'],
+    reduction: {
+      percent: '30',
+      basis: 'Resolution 43/2026/QH16 Art. 1(1); Decree 398/2026/NĐ-CP Art. 2',
+      applies: true,
+      amount: '77400000.00',
+      net: '180600000.00',
+      stillDue: '165900000.00',
+      overpaid: '0.00',
+    },
+    sectionB: {
+      words: {
+        vi: 'B. Vật liệu, dụng cụ, sản phẩm, hàng hóa',
+        en: 'B. Materials, tools, products and goods over the year',
+        pl: 'B. Materiały, narzędzia, produkty i towary w roku',
+      },
+      columns: [
+        {
+          code: '25',
+          key: 'no',
+          words: {
+            en: 'No.',
+            vi: 'STT',
+            pl: 'Lp.',
+          },
+        },
+        {
+          code: '26',
+          key: 'item',
+          words: {
+            en: 'Item',
+            vi: 'Tên',
+            pl: 'Pozycja',
+          },
+        },
+        {
+          code: '27',
+          key: 'opening',
+          words: {
+            en: 'Opening',
+            vi: 'Tồn đầu kỳ',
+            pl: 'Otwarcie',
+          },
+        },
+        {
+          code: '28',
+          key: 'in',
+          words: {
+            en: 'In',
+            vi: 'Nhập trong kỳ',
+            pl: 'Przychód',
+          },
+        },
+        {
+          code: '29',
+          key: 'out',
+          words: {
+            en: 'Out',
+            vi: 'Xuất trong kỳ',
+            pl: 'Rozchód',
+          },
+        },
+        {
+          code: '30',
+          key: 'closing',
+          words: {
+            en: 'Closing',
+            vi: 'Tồn cuối kỳ',
+            pl: 'Zamknięcie',
+          },
+        },
+      ],
+      rows: [],
+      totals: {
+        opening: {
+          code: '31',
+          value: '0.00',
+        },
+        in: {
+          code: '32',
+          value: '0.00',
+        },
+        out: {
+          code: '33',
+          value: '0.00',
+        },
+        closing: {
+          code: '34',
+          value: '0.00',
+        },
+      },
+    },
+    checks: [
+      {
+        id: 'book:revenue-equals-ledger',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'book:costs-equal-ledger',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'revenue',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'line4',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'stockFlow',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'openingList',
+        ties: true,
+        differences: [],
+      },
+    ],
+  },
+  askedIgnored: null,
+  refused: null,
+  bank: {
+    asOf: '2027-01-10',
+    rows: [
+      {
+        account: '1121 - Tiền Việt Nam',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+      {
+        account: '1122 - Ngoại tệ',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+      {
+        account: '1123 - Vàng tiền tệ',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+    ],
+    toNotify: 3,
+    complete: false,
+    words: {
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+    },
+    numbers: 'whole',
+  },
+  reading: {
+    en: 'Preview of the figures for your household’s returns, laid out as Circular 50/2026’s form 01/CNKD and Circular 89/2026’s form 01/TKN-CNKD (read from a reproduction of the texts; the signed copy isn’t on Pacioli’s allowed sites yet). The figures are those of the tax card. Not yet checked by an accountant: review with yours before you file. Pacioli files nothing.',
+    vi: 'Bản xem trước số liệu tờ khai của hộ kinh doanh, theo mẫu 01/CNKD (Thông tư 50/2026) và 01/TKN-CNKD (Thông tư 89/2026) (đọc từ bản đăng lại; bản ký chưa có trên các trang Pacioli được phép đọc). Số liệu lấy từ thẻ thuế. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
+    pl: 'Podgląd danych do deklaracji gospodarstwa, w układzie formularza 01/CNKD (okólnik 50/2026) i 01/TKN-CNKD (okólnik 89/2026) (odczytane z przedruku; podpisanego tekstu nie ma jeszcze na stronach dozwolonych dla Pacioli). Kwoty pochodzą z karty podatku. Niesprawdzone przez księgowego: sprawdź z nim przed złożeniem. Pacioli niczego nie składa.',
+  },
+};
+
+/** issue 136: 01/CNKD for Q3 under the income method: [15]–[17] filled with the provisional PIT, the 30 % block under the totals. */
+export const RETURNS_INCOME_Q3: HouseholdReturnsCard = {
+  year: 2026,
+  tableYears: [2026],
+  tableOnly: {
+    en: 'Pacioli’s household tax table covers 2026 only, so this card stays on 2026.',
+    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, nên thẻ này vẫn hiển thị năm 2026.',
+    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, więc ta karta zostaje przy roku 2026.',
+  },
+  calendar: {
+    year: 2026,
+    asOf: '2026-12-31',
+    filing: {
+      kind: 'quarter',
+      lastYearRevenue: '0.00',
+      basis: 'Decree 68/2026 Art. 10(1)',
+    },
+    over: true,
+    entries: [
+      {
+        key: '2026-bkstk',
+        form: '01/BK-STK',
+        formWords: {
+          vi: 'Thông báo số tài khoản/số hiệu ví điện tử',
+          en: 'Bank accounts and e-wallets notice',
+          pl: 'Zgłoszenie rachunków i portfeli elektronicznych',
+        },
+        due: '2026-07-31',
+        dueBasis: 'Circular 18/2026 Art. 4(1)(d)',
+        dueBasisWords: {
+          en: 'Circular 18/2026 Art. 4(1)(d)',
+          vi: 'Thông tư 18/2026 Điều 4 khoản 1 điểm d',
+          pl: 'okólnik 18/2026 art. 4 ust. 1 lit. d',
+        },
+        dueWords: {
+          en: 'With the year’s first return, due by 31/07/2026 (Circular 18/2026 Art. 4(1)(d)). Pacioli doesn’t send it.',
+          vi: 'Gửi cùng tờ khai đầu tiên của năm, hạn 31/07/2026 (Thông tư 18/2026 Điều 4 khoản 1 điểm d). Pacioli không gửi thông báo.',
+          pl: 'Z pierwszą deklaracją roku, termin 31/07/2026 (okólnik 18/2026 art. 4 ust. 1 lit. d). Pacioli jej nie wysyła.',
+        },
+        when: 'past',
+        accounts: 3,
+        missing: 3,
+        period: {
+          kind: 'year',
+          key: '2026',
+          from: '2026-01-01',
+          to: '2026-12-31',
+          words: {
+            en: '2026',
+            vi: 'năm 2026',
+            pl: 'rok 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q2',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2026-07-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/07/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/07/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/07/2026 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'past',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q2',
+          from: '2026-04-01',
+          to: '2026-06-30',
+          words: {
+            en: 'Q2 2026',
+            vi: 'quý 2/2026',
+            pl: '2. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q3',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2026-10-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/10/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/10/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/10/2026 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'past',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q3',
+          from: '2026-07-01',
+          to: '2026-09-30',
+          words: {
+            en: 'Q3 2026',
+            vi: 'quý 3/2026',
+            pl: '3. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q4',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2027-01-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/01/2027 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/01/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/01/2027 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'next',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q4',
+          from: '2026-10-01',
+          to: '2026-12-31',
+          words: {
+            en: 'Q4 2026',
+            vi: 'quý 4/2026',
+            pl: '4. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-qtt',
+        form: '02/CNKD-TNCN-QTT',
+        formWords: {
+          vi: 'Tờ khai quyết toán thuế TNCN',
+          en: 'PIT settlement return',
+          pl: 'Roczne rozliczenie PIT',
+        },
+        due: '2027-03-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(c)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(c)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm c',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. c',
+        },
+        dueWords: {
+          en: 'Due by 31/03/2027 (Decree 68/2026 Art. 8(3)(c)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/03/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm c). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/03/2027 (dekret 68/2026 art. 8 ust. 3 lit. c). Pacioli jej nie składa.',
+        },
+        when: 'later',
+        period: {
+          kind: 'year',
+          key: '2026',
+          from: '2026-01-01',
+          to: '2026-12-31',
+          words: {
+            en: '2026',
+            vi: 'năm 2026',
+            pl: 'rok 2026',
+          },
+        },
+      },
+    ],
+  },
+  openedKey: '2026-Q3',
+  opened: {
+    period: {
+      kind: 'quarter',
+      key: '2026-Q3',
+      from: '2026-07-01',
+      to: '2026-09-30',
+      due: '2026-10-31',
+      words: {
+        en: 'Q3 2026',
+        vi: 'quý 3/2026',
+        pl: '3. kwartał 2026',
+      },
+      inProgress: false,
+      asOf: '2026-09-30',
+    },
+    filing: {
+      kind: 'quarter',
+      lastYearRevenue: '0.00',
+      basis: 'Decree 68/2026 Art. 10(1)',
+    },
+    header: {
+      taxpayer: 'Hộ Thu Nhập 136',
+      taxCode: null,
+      taxCodeLabel: 'MST',
+      pitMethod: 'taxableIncome',
+      status: 'taxableIncome',
+    },
+    reading: {
+      en: 'Preview of the figures for your household’s returns, laid out as Circular 50/2026’s form 01/CNKD and Circular 89/2026’s form 01/TKN-CNKD (read from a reproduction of the texts; the signed copy isn’t on Pacioli’s allowed sites yet). The figures are those of the tax card. Not yet checked by an accountant: review with yours before you file. Pacioli files nothing.',
+      vi: 'Bản xem trước số liệu tờ khai của hộ kinh doanh, theo mẫu 01/CNKD (Thông tư 50/2026) và 01/TKN-CNKD (Thông tư 89/2026) (đọc từ bản đăng lại; bản ký chưa có trên các trang Pacioli được phép đọc). Số liệu lấy từ thẻ thuế. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
+      pl: 'Podgląd danych do deklaracji gospodarstwa, w układzie formularza 01/CNKD (okólnik 50/2026) i 01/TKN-CNKD (okólnik 89/2026) (odczytane z przedruku; podpisanego tekstu nie ma jeszcze na stronach dozwolonych dla Pacioli). Kwoty pochodzą z karty podatku. Niesprawdzone przez księgowego: sprawdź z nim przed złożeniem. Pacioli niczego nie składa.',
+    },
+    notes: [
+      {
+        key: 'taxCodeMissing',
+        words: {
+          en: 'The tax code isn’t set: add it in Settings → Company.',
+          vi: 'Chưa có mã số thuế: hãy nhập ở Cài đặt → Công ty.',
+          pl: 'Brak numeru podatkowego: dodaj go w Ustawienia → Firma.',
+        },
+      },
+      {
+        key: 'provisionalOnIncome',
+        words: {
+          en: 'Provisional PIT for Q3 2026: your groups’ rates on revenue × this period’s revenue (Decree 68/2026 Art. 10(2)(b)). The year’s PIT is settled on 02/CNKD-TNCN-QTT by 31/03/2027; a shortfall then carries no late-payment interest.',
+          vi: 'Thuế TNCN tạm nộp quý 3/2026: tỷ lệ % trên doanh thu của nhóm ngành nghề nhân doanh thu kỳ này (Nghị định 68/2026 Điều 10 khoản 2 điểm b). Thuế TNCN cả năm quyết toán theo mẫu 02/CNKD-TNCN-QTT chậm nhất ngày 31/03/2027; số còn thiếu khi đó không bị tính tiền chậm nộp.',
+          pl: 'Zaliczka PIT za 3 kw. 2026: stawki twoich grup od przychodu × przychód tego okresu (dekret 68/2026 art. 10 ust. 2 lit. b). Roczny PIT rozlicza się na 02/CNKD-TNCN-QTT do 31/03/2027; ewentualna dopłata nie nalicza wtedy odsetek.',
+        },
+      },
+      {
+        key: 'reduction398',
+        words: {
+          en: '30% off PIT under Decree 398/2026 (tax years 2026–2027, revenue up to 10 billion đồng), declared on its form 01 with the return.',
+          vi: 'Giảm 30% thuế TNCN theo Nghị định 398/2026 (năm 2026–2027, doanh thu không quá 10 tỷ đồng), kê khai theo Mẫu số 01 kèm tờ khai.',
+          pl: '30% mniej PIT wg dekretu 398/2026 (lata 2026–2027, przychód do 10 mld đồng), deklarowane na jego formularzu 01 z deklaracją.',
+        },
+      },
+      {
+        key: 'notCovered',
+        words: {
+          en: 'Not worked out by Pacioli: extra business locations, e-commerce platforms, one-off invoices, special consumption, resource and environmental taxes, and the exemption line. Fill them in with your accountant.',
+          vi: 'Pacioli chưa tính: địa điểm kinh doanh khác, sàn thương mại điện tử, hóa đơn theo từng lần phát sinh, thuế TTĐB, tài nguyên, bảo vệ môi trường, và dòng số thuế được miễn. Hãy điền cùng kế toán.',
+          pl: 'Pacioli nie liczy: dodatkowych miejsc działalności, platform e-commerce, faktur jednorazowych, akcyzy, podatku od zasobów i środowiskowego ani wiersza zwolnienia. Uzupełnij je z księgowym.',
+        },
+      },
+    ],
+    due: {
+      date: '2026-10-31',
+      basis: 'Decree 68/2026 Art. 8(3)(a)',
+      basisWords: {
+        en: 'Decree 68/2026 Art. 8(3)(a)',
+        vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+        pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+      },
+      words: {
+        en: 'Due by 31/10/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+        vi: 'Hạn nộp: 31/10/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+        pl: 'Termin: 31/10/2026 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+      },
+    },
+    form: '01/CNKD',
+    formWords: {
+      vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+      en: 'Household tax return',
+      pl: 'Deklaracja podatkowa gospodarstwa',
+    },
+    reason: null,
+    span: {
+      from: '2026-07-01',
+      to: '2026-09-30',
+    },
+    columns: [
+      {
+        key: 'revenue',
+        code: '[11]',
+        en: 'Total revenue',
+        vi: 'Tổng doanh thu',
+        pl: 'Przychód ogółem',
+      },
+      {
+        key: 'notSubject',
+        code: '[12]',
+        en: 'Of which not subject to VAT',
+        vi: 'Trong đó: doanh thu không chịu thuế GTGT',
+        pl: 'W tym niepodlegający VAT',
+      },
+      {
+        key: 'zeroRated',
+        code: '[13]',
+        en: 'Of which at 0%',
+        vi: 'Trong đó: doanh thu chịu thuế suất 0%',
+        pl: 'W tym stawka 0%',
+      },
+      {
+        key: 'vat',
+        code: '[14]',
+        en: 'VAT due',
+        vi: 'Số thuế GTGT phải nộp',
+        pl: 'VAT należny',
+      },
+      {
+        key: 'taxableRevenue',
+        code: '[15]',
+        en: 'Taxable revenue',
+        vi: 'Doanh thu chịu thuế',
+        pl: 'Przychód opodatkowany',
+      },
+      {
+        key: 'deducted',
+        code: '[16]',
+        en: 'Revenue deducted (the 1 billion allowance)',
+        vi: 'Doanh thu được trừ để xác định doanh thu tính thuế',
+        pl: 'Przychód odliczony (odliczenie 1 mld)',
+      },
+      {
+        key: 'pit',
+        code: '[17]',
+        en: 'PIT due',
+        vi: 'Số thuế TNCN phải nộp',
+        pl: 'PIT należny',
+      },
+    ],
+    rows: [
+      {
+        row: '1.2',
+        letter: 'b',
+        words: {
+          en: 'Services, construction without materials',
+          vi: 'Dịch vụ, xây dựng không bao thầu nguyên vật liệu',
+          pl: 'Usługi, budowa bez materiałów',
+        },
+        groups: ['services'],
+        rates: [
+          {
+            group: 'services',
+            vatPercent: '5',
+            pitPercent: '2',
+          },
+        ],
+        cells: {
+          revenue: '400000000.00',
+          notSubject: '0.00',
+          zeroRated: '0.00',
+          vat: '20000000.00',
+          taxableRevenue: '400000000.00',
+          deducted: '0.00',
+          pit: '8000000.00',
+        },
+      },
+    ],
+    totals: {
+      total: {
+        code: '[18]',
+        vi: 'Tổng cộng',
+        en: 'Total',
+        pl: 'Razem',
+        revenue: '400000000.00',
+        vat: '20000000.00',
+        taxableRevenue: '400000000.00',
+        deducted: '0.00',
+        pit: '8000000.00',
+      },
+      exempted: {
+        code: '[19]',
+        vi: 'Số thuế được miễn',
+        en: 'Tax exempted',
+        pl: 'Podatek zwolniony',
+        vat: '0.00',
+        pit: '0.00',
+      },
+      due: {
+        code: '[20]',
+        vi: 'Số thuế còn phải nộp',
+        en: 'Tax still due',
+        pl: 'Podatek do zapłaty',
+        vat: '20000000.00',
+        pit: '8000000.00',
+      },
+    },
+    reduction: {
+      percent: '30',
+      applies: true,
+      amount: '2400000.00',
+      net: '5600000.00',
+      payBack: null,
+      lostOn: null,
+      basis: 'Resolution 43/2026/QH16 Art. 1(1); Decree 398/2026/NĐ-CP Art. 2',
+    },
+    allowanceLeft: null,
+    agents: null,
+    unplaced: null,
+    complete: true,
+    checks: [
+      {
+        id: 'pitRate',
+        ties: true,
+        differences: [],
+        items: [],
+      },
+      {
+        id: 'revenue',
+        ties: true,
+        differences: [],
+        items: [],
+      },
+    ],
+  },
+  settlement: null,
+  askedIgnored: null,
+  refused: null,
+  bank: {
+    asOf: '2027-01-10',
+    rows: [
+      {
+        account: '1121 - Tiền Việt Nam',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+      {
+        account: '1122 - Ngoại tệ',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+      {
+        account: '1123 - Vàng tiền tệ',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+    ],
+    toNotify: 3,
+    complete: false,
+    words: {
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+    },
+    numbers: 'whole',
+  },
+  reading: {
+    en: 'Preview of the figures for your household’s returns, laid out as Circular 50/2026’s form 01/CNKD and Circular 89/2026’s form 01/TKN-CNKD (read from a reproduction of the texts; the signed copy isn’t on Pacioli’s allowed sites yet). The figures are those of the tax card. Not yet checked by an accountant: review with yours before you file. Pacioli files nothing.',
+    vi: 'Bản xem trước số liệu tờ khai của hộ kinh doanh, theo mẫu 01/CNKD (Thông tư 50/2026) và 01/TKN-CNKD (Thông tư 89/2026) (đọc từ bản đăng lại; bản ký chưa có trên các trang Pacioli được phép đọc). Số liệu lấy từ thẻ thuế. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
+    pl: 'Podgląd danych do deklaracji gospodarstwa, w układzie formularza 01/CNKD (okólnik 50/2026) i 01/TKN-CNKD (okólnik 89/2026) (odczytane z przedruku; podpisanego tekstu nie ma jeszcze na stronach dozwolonych dla Pacioli). Kwoty pochodzą z karty podatku. Niesprawdzone przez księgowego: sprawdź z nim przed złożeniem. Pacioli niczego nie składa.',
+  },
+};
+
+/** issue 136: a mixed year with a loss (PIT on revenue to June, the income method from July): [11] negative, [13] 0, [20] overpaid. */
+export const RETURNS_QTT_LOSS: HouseholdReturnsCard = {
+  year: 2026,
+  tableYears: [2026],
+  tableOnly: {
+    en: 'Pacioli’s household tax table covers 2026 only, so this card stays on 2026.',
+    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, nên thẻ này vẫn hiển thị năm 2026.',
+    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, więc ta karta zostaje przy roku 2026.',
+  },
+  calendar: {
+    year: 2026,
+    asOf: '2026-12-31',
+    filing: {
+      kind: 'quarter',
+      lastYearRevenue: '0.00',
+      basis: 'Decree 68/2026 Art. 10(1)',
+    },
+    over: true,
+    entries: [
+      {
+        key: '2026-bkstk',
+        form: '01/BK-STK',
+        formWords: {
+          vi: 'Thông báo số tài khoản/số hiệu ví điện tử',
+          en: 'Bank accounts and e-wallets notice',
+          pl: 'Zgłoszenie rachunków i portfeli elektronicznych',
+        },
+        due: '2026-04-30',
+        dueBasis: 'Circular 18/2026 Art. 4(1)(d)',
+        dueBasisWords: {
+          en: 'Circular 18/2026 Art. 4(1)(d)',
+          vi: 'Thông tư 18/2026 Điều 4 khoản 1 điểm d',
+          pl: 'okólnik 18/2026 art. 4 ust. 1 lit. d',
+        },
+        dueWords: {
+          en: 'With the year’s first return, due by 30/04/2026 (Circular 18/2026 Art. 4(1)(d)). Pacioli doesn’t send it.',
+          vi: 'Gửi cùng tờ khai đầu tiên của năm, hạn 30/04/2026 (Thông tư 18/2026 Điều 4 khoản 1 điểm d). Pacioli không gửi thông báo.',
+          pl: 'Z pierwszą deklaracją roku, termin 30/04/2026 (okólnik 18/2026 art. 4 ust. 1 lit. d). Pacioli jej nie wysyła.',
+        },
+        when: 'past',
+        accounts: 3,
+        missing: 3,
+        period: {
+          kind: 'year',
+          key: '2026',
+          from: '2026-01-01',
+          to: '2026-12-31',
+          words: {
+            en: '2026',
+            vi: 'năm 2026',
+            pl: 'rok 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q1',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2026-04-30',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 30/04/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 30/04/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 30/04/2026 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'past',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q1',
+          from: '2026-01-01',
+          to: '2026-03-31',
+          words: {
+            en: 'Q1 2026',
+            vi: 'quý 1/2026',
+            pl: '1. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q2',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2026-07-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/07/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/07/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/07/2026 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'past',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q2',
+          from: '2026-04-01',
+          to: '2026-06-30',
+          words: {
+            en: 'Q2 2026',
+            vi: 'quý 2/2026',
+            pl: '2. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q3',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2026-10-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/10/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/10/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/10/2026 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'past',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q3',
+          from: '2026-07-01',
+          to: '2026-09-30',
+          words: {
+            en: 'Q3 2026',
+            vi: 'quý 3/2026',
+            pl: '3. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-Q4',
+        form: '01/CNKD',
+        formWords: {
+          vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
+          en: 'Household tax return',
+          pl: 'Deklaracja podatkowa gospodarstwa',
+        },
+        due: '2027-01-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/01/2027 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/01/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/01/2027 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'next',
+        period: {
+          kind: 'quarter',
+          key: '2026-Q4',
+          from: '2026-10-01',
+          to: '2026-12-31',
+          words: {
+            en: 'Q4 2026',
+            vi: 'quý 4/2026',
+            pl: '4. kwartał 2026',
+          },
+        },
+      },
+      {
+        key: '2026-qtt',
+        form: '02/CNKD-TNCN-QTT',
+        formWords: {
+          vi: 'Tờ khai quyết toán thuế TNCN',
+          en: 'PIT settlement return',
+          pl: 'Roczne rozliczenie PIT',
+        },
+        due: '2027-03-31',
+        dueBasis: 'Decree 68/2026 Art. 8(3)(c)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(3)(c)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm c',
+          pl: 'dekret 68/2026 art. 8 ust. 3 lit. c',
+        },
+        dueWords: {
+          en: 'Due by 31/03/2027 (Decree 68/2026 Art. 8(3)(c)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/03/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm c). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/03/2027 (dekret 68/2026 art. 8 ust. 3 lit. c). Pacioli jej nie składa.',
+        },
+        when: 'later',
+        period: {
+          kind: 'year',
+          key: '2026',
+          from: '2026-01-01',
+          to: '2026-12-31',
+          words: {
+            en: '2026',
+            vi: 'năm 2026',
+            pl: 'rok 2026',
+          },
+        },
+      },
+    ],
+  },
+  openedKey: '2026-qtt',
+  opened: null,
+  settlement: {
+    year: 2026,
+    period: {
+      from: '2026-01-01',
+      to: '2026-12-31',
+      inProgress: false,
+      asOf: '2026-12-31',
+    },
+    preview: true,
+    reading: {
+      en: 'Preview of PIT on taxable income, read by Pacioli from Law 109/2025 Art. 7(2), Decree 68/2026 Art. 4 and 10 and form 02/CNKD-TNCN-QTT (Circular 89/2026): revenue less the costs on S2c-HKD, at 15%, 17% or 20% by the year’s revenue, with no 1 billion allowance (the allowance is for PIT on revenue). The quarterly provisional payment is your groups’ revenue rates × the quarter’s revenue. Both are Pacioli’s reading until an accountant answers (VN-Q2). Read from a reproduction of the texts. Pacioli files nothing, and doesn’t prepare personal returns.',
+      vi: 'Bản xem trước thuế TNCN theo thu nhập tính thuế, Pacioli đọc từ Luật 109/2025 Điều 7 khoản 2, Nghị định 68/2026 Điều 4 và Điều 10 và mẫu 02/CNKD-TNCN-QTT (Thông tư 89/2026): doanh thu trừ chi phí trên sổ S2c-HKD, thuế suất 15%, 17% hoặc 20% theo doanh thu năm, không trừ mức 01 tỷ (mức trừ này dành cho thuế TNCN trên doanh thu). Số tạm nộp hằng quý bằng tỷ lệ % trên doanh thu của nhóm ngành nghề nhân doanh thu của quý. Cả hai là cách Pacioli hiểu cho đến khi kế toán trả lời (VN-Q2). Đọc từ bản đăng lại. Pacioli không nộp tờ khai và không lập tờ khai thuế cá nhân.',
+      pl: 'Podgląd PIT od dochodu, odczytany przez Pacioli z ustawy 109/2025 art. 7 ust. 2, dekretu 68/2026 art. 4 i 10 oraz formularza 02/CNKD-TNCN-QTT (okólnik 89/2026): przychód minus koszty z S2c-HKD, stawka 15%, 17% lub 20% wg przychodu rocznego, bez odliczenia 1 mld (to odliczenie dotyczy PIT od przychodu). Kwartalna zaliczka to stawki od przychodu twoich grup × przychód kwartału. Oba to odczyt Pacioli do odpowiedzi księgowego (VN-Q2). Odczytane z przedruku. Pacioli niczego nie składa i nie przygotowuje zeznań osobistych.',
+    },
+    header: {
+      taxpayer: 'Hộ Lỗ 136',
+      taxCode: null,
+      taxCodeLabel: 'MST',
+      pitMethod: 'taxableIncome',
+      status: 'taxableIncome',
+    },
+    due: {
+      date: '2027-03-31',
+      basis: 'Decree 68/2026 Art. 8(3)(c)',
+      basisWords: {
+        en: 'Decree 68/2026 Art. 8(3)(c)',
+        vi: 'Nghị định 68/2026 Điều 8 khoản 3 điểm c',
+        pl: 'dekret 68/2026 art. 8 ust. 3 lit. c',
+      },
+      words: {
+        en: 'The settlement is due by 31/03/2027 (Decree 68/2026 Art. 8(3)(c)). Pacioli doesn’t file it.',
+        vi: 'Hạn quyết toán: 31/03/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm c). Pacioli không nộp tờ khai.',
+        pl: 'Termin rozliczenia: 31/03/2027 (dekret 68/2026 art. 8 ust. 3 lit. c). Pacioli go nie składa.',
+      },
+    },
+    form: '02/CNKD-TNCN-QTT',
+    formWords: {
+      vi: 'Tờ khai quyết toán thuế TNCN',
+      en: 'PIT settlement return',
+      pl: 'Roczne rozliczenie PIT',
+    },
+    reason: null,
+    notes: [
+      {
+        key: 'taxCodeMissing',
+        words: {
+          en: 'The tax code isn’t set: add it in Settings → Company.',
+          vi: 'Chưa có mã số thuế: hãy nhập ở Cài đặt → Công ty.',
+          pl: 'Brak numeru podatkowego: dodaj go w Ustawienia → Firma.',
+        },
+      },
+      {
+        key: 'mixedYear',
+        words: {
+          en: 'Another tax status was in force on some days of 2026; the settlement takes the whole year’s revenue and costs, since the method goes by the year (Decree 68/2026 Art. 4(5)). Check with your accountant.',
+          vi: 'Trong năm 2026 có ngày hộ áp dụng trạng thái thuế khác; quyết toán lấy doanh thu, chi phí cả năm vì phương pháp tính thuế áp dụng theo năm (Nghị định 68/2026 Điều 4 khoản 5). Hãy hỏi kế toán.',
+          pl: 'W 2026 przez część dni obowiązywał inny status; rozliczenie bierze przychód i koszty całego roku, bo metoda dotyczy roku (dekret 68/2026 art. 4 ust. 5). Sprawdź z księgowym.',
+        },
+      },
+      {
+        key: 'band',
+        words: {
+          en: 'Rate 15%: the year’s revenue is 1.200.000.000 (up to 3 billion 15%, to 50 billion 17%, above 20%; Law 109/2025 Art. 7(2)).',
+          vi: 'Thuế suất 15%: doanh thu năm 1.200.000.000 (đến 03 tỷ 15%, trên 03 tỷ đến 50 tỷ 17%, trên 50 tỷ 20%; Luật 109/2025 Điều 7 khoản 2).',
+          pl: 'Stawka 15%: przychód roczny 1.200.000.000 (do 3 mld 15%, do 50 mld 17%, powyżej 20%; ustawa 109/2025 art. 7 ust. 2).',
+        },
+      },
+      {
+        key: 'loss',
+        words: {
+          en: 'Costs are more than revenue: no PIT on this income.',
+          vi: 'Chi phí lớn hơn doanh thu: không có thu nhập tính thuế.',
+          pl: 'Koszty przewyższają przychód: brak PIT od tego dochodu.',
+        },
+      },
+      {
+        key: 'provisionalWorkedOut',
+        words: {
+          en: '[15] is the provisional PIT Pacioli worked out for the year’s periods, after the 30% reduction: not what you paid. Put in what you actually paid.',
+          vi: '[15] là số thuế TNCN tạm nộp Pacioli tính cho các kỳ trong năm, sau khi giảm 30%: không phải số bạn đã nộp. Hãy ghi số thực nộp.',
+          pl: '[15] to zaliczki PIT policzone przez Pacioli za okresy roku, po obniżce 30%: nie to, co zapłaciłeś. Wpisz kwotę faktycznie zapłaconą.',
+        },
+      },
+      {
+        key: 'refundOwner',
+        words: {
+          en: '[21]–[24], an overpayment refunded or offset, are yours to choose: Pacioli leaves them empty.',
+          vi: '[21]–[24] (số thuế nộp thừa đề nghị hoàn hoặc bù trừ) do bạn chọn: Pacioli để trống.',
+          pl: '[21]–[24], zwrot lub zaliczenie nadpłaty, wybierasz sam: Pacioli zostawia je puste.',
+        },
+      },
+      {
+        key: 'settlementDue',
+        words: {
+          en: 'The settlement is due by 31/03/2027 (Decree 68/2026 Art. 8(3)(c)). Pacioli doesn’t file it.',
+          vi: 'Hạn quyết toán: 31/03/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm c). Pacioli không nộp tờ khai.',
+          pl: 'Termin rozliczenia: 31/03/2027 (dekret 68/2026 art. 8 ust. 3 lit. c). Pacioli go nie składa.',
+        },
+      },
+      {
+        key: 'notCovered',
+        words: {
+          en: 'Not worked out by Pacioli: sales on e-commerce or digital platforms ([09b], [09c]), tax withheld by others ([14]), a reduction the tax office decides ([16]), other business locations, and whether each cost is deductible under the tax law. Fill them in with your accountant.',
+          vi: 'Pacioli chưa tính: doanh thu trên sàn thương mại điện tử, nền tảng số ([09b], [09c]), số thuế đã được khấu trừ ([14]), số thuế được giảm theo quyết định của cơ quan thuế ([16]), các địa điểm kinh doanh khác, và từng khoản chi phí có được trừ theo luật thuế hay không. Hãy điền cùng kế toán.',
+          pl: 'Pacioli nie liczy: sprzedaży na platformach e-commerce i cyfrowych ([09b], [09c]), podatku pobranego przez innych ([14]), obniżki, o której decyduje urząd ([16]), innych miejsc działalności ani tego, czy każdy koszt można odliczyć wg prawa podatkowego. Uzupełnij je z księgowym.',
+        },
+      },
+    ],
+    band: {
+      percent: '15',
+      basis: 'Law 109/2025 Art. 7(2)(b)',
+    },
+    lines: [
+      {
+        code: '09',
+        sub: false,
+        words: {
+          en: 'Revenue',
+          vi: 'Doanh thu',
+          pl: 'Przychód',
+        },
+        amount: '1200000000.00',
+      },
+      {
+        code: '09a',
+        sub: true,
+        words: {
+          en: 'Not through e-commerce or digital platforms',
+          vi: 'Không qua sàn thương mại điện tử, nền tảng số',
+          pl: 'Poza platformami e-commerce i cyfrowymi',
+        },
+        amount: '1200000000.00',
+      },
+      {
+        code: '09b',
+        sub: true,
+        words: {
+          en: 'On platforms that withheld the tax',
+          vi: 'Trên sàn có chức năng thanh toán (đã khấu trừ)',
+          pl: 'Na platformach, które pobrały podatek',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '09c',
+        sub: true,
+        words: {
+          en: 'On platforms without payment',
+          vi: 'Trên sàn không có chức năng thanh toán',
+          pl: 'Na platformach bez płatności',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '10',
+        sub: false,
+        words: {
+          en: 'Deductible costs',
+          vi: 'Chi phí được trừ',
+          pl: 'Koszty do odliczenia',
+        },
+        amount: '1300000000.00',
+      },
+      {
+        code: '10a',
+        sub: true,
+        words: {
+          en: 'Materials and goods',
+          vi: 'Nguyên liệu, vật liệu, hàng hóa',
+          pl: 'Materiały i towary',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '10b',
+        sub: true,
+        words: {
+          en: 'Wages and compulsory insurance',
+          vi: 'Tiền lương, tiền công, bảo hiểm bắt buộc',
+          pl: 'Wynagrodzenia i obowiązkowe ubezpieczenia',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '10c',
+        sub: true,
+        words: {
+          en: 'Depreciation',
+          vi: 'Khấu hao tài sản cố định',
+          pl: 'Amortyzacja',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '10d',
+        sub: true,
+        words: {
+          en: 'Bought-in services',
+          vi: 'Dịch vụ mua ngoài',
+          pl: 'Usługi obce',
+        },
+        amount: '1300000000.00',
+      },
+      {
+        code: '10đ',
+        sub: true,
+        words: {
+          en: 'Loan interest',
+          vi: 'Lãi tiền vay',
+          pl: 'Odsetki od kredytów',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '10e',
+        sub: true,
+        words: {
+          en: 'Other costs',
+          vi: 'Chi phí khác',
+          pl: 'Inne koszty',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '11',
+        sub: false,
+        words: {
+          en: 'Taxable income ([09] − [10])',
+          vi: 'Thu nhập tính thuế ([09] − [10])',
+          pl: 'Dochód do opodatkowania ([09] − [10])',
+        },
+        amount: '-100000000.00',
+      },
+      {
+        code: '12',
+        sub: false,
+        words: {
+          en: 'Rate',
+          vi: 'Thuế suất',
+          pl: 'Stawka',
+        },
+        amount: null,
+        percent: '15',
+      },
+      {
+        code: '13',
+        sub: false,
+        words: {
+          en: 'PIT ([11] × [12])',
+          vi: 'Thuế TNCN phát sinh ([11] × [12])',
+          pl: 'PIT ([11] × [12])',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '14',
+        sub: false,
+        words: {
+          en: 'Withheld',
+          vi: 'Số thuế đã được khấu trừ',
+          pl: 'Pobrany u źródła',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '15',
+        sub: false,
+        words: {
+          en: 'Provisional PIT paid in the year',
+          vi: 'Số thuế đã tạm nộp trong năm',
+          pl: 'Zaliczki zapłacone w roku',
+        },
+        amount: '2800000.00',
+      },
+      {
+        code: '16',
+        sub: false,
+        words: {
+          en: 'Reduced (natural disaster, serious illness)',
+          vi: 'Số thuế được giảm (thiên tai, bệnh hiểm nghèo)',
+          pl: 'Obniżka (klęska żywiołowa, ciężka choroba)',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '17',
+        sub: false,
+        words: {
+          en: 'Still due ([13] − [14] − [15] − [16])',
+          vi: 'Số thuế còn phải nộp ([13] − [14] − [15] − [16])',
+          pl: 'Pozostało do zapłaty ([13] − [14] − [15] − [16])',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '18',
+        sub: false,
+        words: {
+          en: 'Exempt (50,000 đồng or less)',
+          vi: 'Số thuế được miễn (từ 50.000 đồng trở xuống)',
+          pl: 'Zwolnione (do 50 000 đồng)',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '19',
+        sub: false,
+        words: {
+          en: 'To pay ([17] − [18])',
+          vi: 'Số thuế phải nộp ([17] − [18])',
+          pl: 'Do zapłaty ([17] − [18])',
+        },
+        amount: '0.00',
+      },
+      {
+        code: '20',
+        sub: false,
+        words: {
+          en: 'Overpaid',
+          vi: 'Số thuế nộp thừa',
+          pl: 'Nadpłata',
+        },
+        amount: '2800000.00',
+      },
+    ],
+    refundCodes: ['21', '22', '23', '24'],
+    reduction: {
+      percent: '30',
+      basis: 'Resolution 43/2026/QH16 Art. 1(1); Decree 398/2026/NĐ-CP Art. 2',
+      applies: true,
+      amount: '0.00',
+      net: '0.00',
+      stillDue: '0.00',
+      overpaid: '2800000.00',
+    },
+    sectionB: {
+      words: {
+        vi: 'B. Vật liệu, dụng cụ, sản phẩm, hàng hóa',
+        en: 'B. Materials, tools, products and goods over the year',
+        pl: 'B. Materiały, narzędzia, produkty i towary w roku',
+      },
+      columns: [
+        {
+          code: '25',
+          key: 'no',
+          words: {
+            en: 'No.',
+            vi: 'STT',
+            pl: 'Lp.',
+          },
+        },
+        {
+          code: '26',
+          key: 'item',
+          words: {
+            en: 'Item',
+            vi: 'Tên',
+            pl: 'Pozycja',
+          },
+        },
+        {
+          code: '27',
+          key: 'opening',
+          words: {
+            en: 'Opening',
+            vi: 'Tồn đầu kỳ',
+            pl: 'Otwarcie',
+          },
+        },
+        {
+          code: '28',
+          key: 'in',
+          words: {
+            en: 'In',
+            vi: 'Nhập trong kỳ',
+            pl: 'Przychód',
+          },
+        },
+        {
+          code: '29',
+          key: 'out',
+          words: {
+            en: 'Out',
+            vi: 'Xuất trong kỳ',
+            pl: 'Rozchód',
+          },
+        },
+        {
+          code: '30',
+          key: 'closing',
+          words: {
+            en: 'Closing',
+            vi: 'Tồn cuối kỳ',
+            pl: 'Zamknięcie',
+          },
+        },
+      ],
+      rows: [],
+      totals: {
+        opening: {
+          code: '31',
+          value: '0.00',
+        },
+        in: {
+          code: '32',
+          value: '0.00',
+        },
+        out: {
+          code: '33',
+          value: '0.00',
+        },
+        closing: {
+          code: '34',
+          value: '0.00',
+        },
+      },
+    },
+    checks: [
+      {
+        id: 'book:revenue-equals-ledger',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'book:costs-equal-ledger',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'revenue',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'line4',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'stockFlow',
+        ties: true,
+        differences: [],
+      },
+      {
+        id: 'openingList',
+        ties: true,
+        differences: [],
+      },
+    ],
+  },
+  askedIgnored: null,
+  refused: null,
+  bank: {
+    asOf: '2027-01-10',
+    rows: [
+      {
+        account: '1121 - Tiền Việt Nam',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+      {
+        account: '1122 - Ngoại tệ',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+      {
+        account: '1123 - Vàng tiền tệ',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+    ],
+    toNotify: 3,
+    complete: false,
+    words: {
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+    },
+    numbers: 'whole',
+  },
+  reading: {
+    en: 'Preview of the figures for your household’s returns, laid out as Circular 50/2026’s form 01/CNKD and Circular 89/2026’s form 01/TKN-CNKD (read from a reproduction of the texts; the signed copy isn’t on Pacioli’s allowed sites yet). The figures are those of the tax card. Not yet checked by an accountant: review with yours before you file. Pacioli files nothing.',
+    vi: 'Bản xem trước số liệu tờ khai của hộ kinh doanh, theo mẫu 01/CNKD (Thông tư 50/2026) và 01/TKN-CNKD (Thông tư 89/2026) (đọc từ bản đăng lại; bản ký chưa có trên các trang Pacioli được phép đọc). Số liệu lấy từ thẻ thuế. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
+    pl: 'Podgląd danych do deklaracji gospodarstwa, w układzie formularza 01/CNKD (okólnik 50/2026) i 01/TKN-CNKD (okólnik 89/2026) (odczytane z przedruku; podpisanego tekstu nie ma jeszcze na stronach dozwolonych dla Pacioli). Kwoty pochodzą z karty podatku. Niesprawdzone przez księgowego: sprawdź z nim przed złożeniem. Pacioli niczego nie składa.',
+  },
+};
+
+/** issue 136: PIT on revenue all year: no 02/CNKD-TNCN-QTT row in the list. */
+export const RETURNS_NO_QTT: HouseholdReturnsCard = {
+  year: 2026,
+  tableYears: [2026],
+  tableOnly: {
+    en: 'Pacioli’s household tax table covers 2026 only, so this card stays on 2026.',
+    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, nên thẻ này vẫn hiển thị năm 2026.',
+    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, więc ta karta zostaje przy roku 2026.',
+  },
+  calendar: {
+    year: 2026,
+    asOf: '2026-12-31',
+    filing: {
+      kind: 'quarter',
+      lastYearRevenue: '0.00',
+      basis: 'Decree 68/2026 Art. 10(1)',
+    },
+    over: false,
+    entries: [
+      {
+        key: '2026-bkstk',
+        form: '01/BK-STK',
+        formWords: {
+          vi: 'Thông báo số tài khoản/số hiệu ví điện tử',
+          en: 'Bank accounts and e-wallets notice',
+          pl: 'Zgłoszenie rachunków i portfeli elektronicznych',
+        },
+        due: '2026-07-31',
+        dueBasis: 'Circular 50/2026 Art. 4(2)',
+        dueBasisWords: {
+          en: 'Circular 50/2026 Art. 4(2)',
+          vi: 'Thông tư 50/2026 Điều 4 khoản 2',
+          pl: 'okólnik 50/2026 art. 4 ust. 2',
+        },
+        dueWords: {
+          en: 'Due by 31/07/2026 (Circular 50/2026 Art. 4(2)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/07/2026 (Thông tư 50/2026 Điều 4 khoản 2). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/07/2026 (okólnik 50/2026 art. 4 ust. 2). Pacioli jej nie składa.',
+        },
+        when: 'past',
+        accounts: 3,
+        missing: 3,
+        period: {
+          kind: 'year',
+          key: '2026',
+          from: '2026-01-01',
+          to: '2026-12-31',
+          words: {
+            en: '2026',
+            vi: 'năm 2026',
+            pl: 'rok 2026',
+          },
+        },
+      },
+      {
+        key: '2026',
+        form: '01/TKN-CNKD',
+        formWords: {
+          vi: 'Thông báo doanh thu/Tờ khai thuế năm',
+          en: 'Yearly revenue notice',
+          pl: 'Roczne zgłoszenie przychodu',
+        },
+        due: '2027-01-31',
+        dueBasis: 'Decree 68/2026 Art. 8(1)(a)',
+        dueBasisWords: {
+          en: 'Decree 68/2026 Art. 8(1)(a)',
+          vi: 'Nghị định 68/2026 Điều 8 khoản 1 điểm a',
+          pl: 'dekret 68/2026 art. 8 ust. 1 lit. a',
+        },
+        dueWords: {
+          en: 'Due by 31/01/2027 (Decree 68/2026 Art. 8(1)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/01/2027 (Nghị định 68/2026 Điều 8 khoản 1 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/01/2027 (dekret 68/2026 art. 8 ust. 1 lit. a). Pacioli jej nie składa.',
+        },
+        when: 'next',
+        period: {
+          kind: 'year',
+          key: '2026',
+          from: '2026-01-01',
+          to: '2026-12-31',
+          words: {
+            en: '2026',
+            vi: 'năm 2026',
+            pl: 'rok 2026',
+          },
+        },
+      },
+    ],
+  },
+  openedKey: '2026-Q4',
+  opened: {
+    period: {
+      kind: 'quarter',
+      key: '2026-Q4',
+      from: '2026-10-01',
+      to: '2026-12-31',
+      due: '2027-01-31',
+      words: {
+        en: 'Q4 2026',
+        vi: 'quý 4/2026',
+        pl: '4. kwartał 2026',
+      },
+      inProgress: false,
+      asOf: '2026-12-31',
+    },
+    filing: {
+      kind: 'quarter',
+      lastYearRevenue: '0.00',
+      basis: 'Decree 68/2026 Art. 10(1)',
+    },
+    header: {
+      taxpayer: 'Hộ Doanh Thu 136',
+      taxCode: null,
+      taxCodeLabel: 'MST',
+      pitMethod: 'revenue',
+      status: 'revenuePercent',
+    },
+    reading: {
+      en: 'Preview of the figures for your household’s returns, laid out as Circular 50/2026’s form 01/CNKD and Circular 89/2026’s form 01/TKN-CNKD (read from a reproduction of the texts; the signed copy isn’t on Pacioli’s allowed sites yet). The figures are those of the tax card. Not yet checked by an accountant: review with yours before you file. Pacioli files nothing.',
+      vi: 'Bản xem trước số liệu tờ khai của hộ kinh doanh, theo mẫu 01/CNKD (Thông tư 50/2026) và 01/TKN-CNKD (Thông tư 89/2026) (đọc từ bản đăng lại; bản ký chưa có trên các trang Pacioli được phép đọc). Số liệu lấy từ thẻ thuế. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
+      pl: 'Podgląd danych do deklaracji gospodarstwa, w układzie formularza 01/CNKD (okólnik 50/2026) i 01/TKN-CNKD (okólnik 89/2026) (odczytane z przedruku; podpisanego tekstu nie ma jeszcze na stronach dozwolonych dla Pacioli). Kwoty pochodzą z karty podatku. Niesprawdzone przez księgowego: sprawdź z nim przed złożeniem. Pacioli niczego nie składa.',
+    },
+    notes: [
+      {
+        key: 'taxCodeMissing',
+        words: {
+          en: 'The tax code isn’t set: add it in Settings → Company.',
+          vi: 'Chưa có mã số thuế: hãy nhập ở Cài đặt → Công ty.',
+          pl: 'Brak numeru podatkowego: dodaj go w Ustawienia → Firma.',
+        },
+      },
+      {
+        key: 'under',
+        words: {
+          en: 'No return for Q4 2026: the year’s revenue so far is 1 billion đồng or less. You notify the year’s revenue on 01/TKN-CNKD by 31/01/2027 (Decree 68/2026 Art. 8(1)(a)).',
+          vi: 'Không phải khai thuế quý 4/2026: doanh thu từ đầu năm chưa vượt 01 tỷ đồng. Bạn thông báo doanh thu năm theo mẫu 01/TKN-CNKD chậm nhất ngày 31/01/2027 (Nghị định 68/2026 Điều 8 khoản 1 điểm a).',
+          pl: 'Brak deklaracji za 4. kwartał 2026: przychód od początku roku nie przekracza 1 mld đồng. Przychód roczny zgłaszasz na 01/TKN-CNKD do 31/01/2027 (dekret 68/2026 art. 8 ust. 1 lit. a).',
+        },
+      },
+    ],
+    form: null,
+    reason: 'under',
+    notice: {
+      key: '2026',
+      due: '2027-01-31',
+      words: {
+        en: '2026',
+        vi: 'năm 2026',
+        pl: 'rok 2026',
+      },
+    },
+  },
+  settlement: null,
+  askedIgnored: null,
+  refused: null,
+  bank: {
+    asOf: '2027-01-10',
+    rows: [
+      {
+        account: '1121 - Tiền Việt Nam',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+      {
+        account: '1122 - Ngoại tệ',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+      {
+        account: '1123 - Vàng tiền tệ',
+        details: null,
+        missing: true,
+        status: 'first',
+        statusWords: {
+          vi: 'Khai lần đầu',
+          en: 'First notice',
+          pl: 'Pierwsze zgłoszenie',
+        },
+        notifiedOn: null,
+        setBy: null,
+        setAt: null,
+        history: 0,
+      },
+    ],
+    toNotify: 3,
+    complete: false,
+    words: {
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+    },
+    numbers: 'whole',
+  },
+  reading: {
+    en: 'Preview of the figures for your household’s returns, laid out as Circular 50/2026’s form 01/CNKD and Circular 89/2026’s form 01/TKN-CNKD (read from a reproduction of the texts; the signed copy isn’t on Pacioli’s allowed sites yet). The figures are those of the tax card. Not yet checked by an accountant: review with yours before you file. Pacioli files nothing.',
+    vi: 'Bản xem trước số liệu tờ khai của hộ kinh doanh, theo mẫu 01/CNKD (Thông tư 50/2026) và 01/TKN-CNKD (Thông tư 89/2026) (đọc từ bản đăng lại; bản ký chưa có trên các trang Pacioli được phép đọc). Số liệu lấy từ thẻ thuế. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
+    pl: 'Podgląd danych do deklaracji gospodarstwa, w układzie formularza 01/CNKD (okólnik 50/2026) i 01/TKN-CNKD (okólnik 89/2026) (odczytane z przedruku; podpisanego tekstu nie ma jeszcze na stronach dozwolonych dla Pacioli). Kwoty pochodzą z karty podatku. Niesprawdzone przez księgowego: sprawdź z nim przed złożeniem. Pacioli niczego nie składa.',
+  },
+};

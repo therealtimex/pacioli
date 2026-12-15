@@ -536,7 +536,13 @@ test("setup 1, the lowest-tax spread saved: the crossing quarter carries the yea
     [q3.vatSpan, q3.flags],
     [
       { from: '2026-01-01', to: '2026-09-30' },
-      { under: false, catchUp: true, backUnder: false, overLimit: false },
+      {
+        under: false,
+        catchUp: true,
+        backUnder: false,
+        overLimit: false,
+        mustSwitch: false,
+      },
     ],
     'the VAT column covers the year so far (Product/UX Q4)'
   );
@@ -922,13 +928,23 @@ test('an agent: VAT not confirmed (no figure), PIT on the excess at 5 %; over 3 
     reason: 'thu nhập',
   });
   const income = await agent.read('get_household_tax', { quarter: '2026-Q1' });
+  // #136 (task hh4): the income method's provisional PIT, the lead's L-2.
   t.deepEqual(
-    [income.pitMethod, income.groups[0].pit, income.totals.pit],
-    ['taxableIncome', null, null],
-    "PIT on taxable income: none here (S2c-HKD's)"
+    [
+      income.pitMethod,
+      income.groups[0].pit,
+      income.totals.pit,
+      income.reduction.amount,
+      income.reduction.net,
+    ],
+    ['taxableIncome', M(160), M(160), M(48), M(112)],
+    'PIT on taxable income: the provisional, 5 % × 3.2 bn with no allowance; 30 % off it (Decree 398/2026)'
   );
-  t.ok(
-    (income.notes as Any[]).some((n) => n.key === 'pitOnIncome'),
+  t.deepEqual(
+    (income.notes as Any[])
+      .map((n) => n.key)
+      .filter((k) => ['pitOnIncome', 'provisionalOnIncome'].includes(k)),
+    ['provisionalOnIncome'],
     'and it says so'
   );
 });

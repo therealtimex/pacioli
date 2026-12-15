@@ -9,6 +9,7 @@ import type {
   HouseholdTaxCard,
   SectorGroup,
   TaxGroupRow,
+  TaxReduction,
   TaxSetupView,
 } from '../../src/lib/householdTax';
 
@@ -349,6 +350,95 @@ const NOTES = {
     },
   },
 };
+/* issue 136 (task hh4): the income method, Decree 398/2026. */
+
+const reduction = (
+  amount: string,
+  net: string,
+  more: Partial<TaxReduction> = {}
+): TaxReduction => ({
+  percent: '30',
+  basis: 'Resolution 43/2026/QH16 Art. 1(1); Decree 398/2026/NĐ-CP Art. 2',
+  revenueLimit: '10000000000.00',
+  applies: true,
+  amount,
+  net,
+  payBack: null,
+  lostOn: null,
+  ...more,
+});
+
+const INCOME_READING: W3 = {
+  en: 'Preview of PIT on taxable income, read by Pacioli from Law 109/2025 Art. 7(2), Decree 68/2026 Art. 4 and 10 and form 02/CNKD-TNCN-QTT (Circular 89/2026): revenue less the costs on S2c-HKD, at 15%, 17% or 20% by the year’s revenue, with no 1 billion allowance (the allowance is for PIT on revenue). The quarterly provisional payment is your groups’ revenue rates × the quarter’s revenue. Both are Pacioli’s reading until an accountant answers (VN-Q2). Read from a reproduction of the texts. Pacioli files nothing, and doesn’t prepare personal returns.',
+  vi: 'Bản xem trước thuế TNCN theo thu nhập tính thuế, Pacioli đọc từ Luật 109/2025 Điều 7 khoản 2, Nghị định 68/2026 Điều 4 và Điều 10 và mẫu 02/CNKD-TNCN-QTT (Thông tư 89/2026): doanh thu trừ chi phí trên sổ S2c-HKD, thuế suất 15%, 17% hoặc 20% theo doanh thu năm, không trừ mức 01 tỷ (mức trừ này dành cho thuế TNCN trên doanh thu). Số tạm nộp hằng quý bằng tỷ lệ % trên doanh thu của nhóm ngành nghề nhân doanh thu của quý. Cả hai là cách Pacioli hiểu cho đến khi kế toán trả lời (VN-Q2). Đọc từ bản đăng lại. Pacioli không nộp tờ khai và không lập tờ khai thuế cá nhân.',
+  pl: 'Podgląd PIT od dochodu, odczytany przez Pacioli z ustawy 109/2025 art. 7 ust. 2, dekretu 68/2026 art. 4 i 10 oraz formularza 02/CNKD-TNCN-QTT (okólnik 89/2026): przychód minus koszty z S2c-HKD, stawka 15%, 17% lub 20% wg przychodu rocznego, bez odliczenia 1 mld (to odliczenie dotyczy PIT od przychodu). Kwartalna zaliczka to stawki od przychodu twoich grup × przychód kwartału. Oba to odczyt Pacioli do odpowiedzi księgowego (VN-Q2). Odczytane z przedruku. Pacioli niczego nie składa i nie przygotowuje zeznań osobistych.',
+};
+
+const provisional = (vi: string, en: string, pl: string) => ({
+  key: 'provisionalOnIncome' as const,
+  words: {
+    en: `Provisional PIT for ${en}: your groups’ rates on revenue × this period’s revenue (Decree 68/2026 Art. 10(2)(b)). The year’s PIT is settled on 02/CNKD-TNCN-QTT by 31/03/2027; a shortfall then carries no late-payment interest.`,
+    vi: `Thuế TNCN tạm nộp ${vi}: tỷ lệ % trên doanh thu của nhóm ngành nghề nhân doanh thu kỳ này (Nghị định 68/2026 Điều 10 khoản 2 điểm b). Thuế TNCN cả năm quyết toán theo mẫu 02/CNKD-TNCN-QTT chậm nhất ngày 31/03/2027; số còn thiếu khi đó không bị tính tiền chậm nộp.`,
+    pl: `Zaliczka PIT za ${pl}: stawki twoich grup od przychodu × przychód tego okresu (dekret 68/2026 art. 10 ust. 2 lit. b). Roczny PIT rozlicza się na 02/CNKD-TNCN-QTT do 31/03/2027; ewentualna dopłata nie nalicza wtedy odsetek.`,
+  },
+});
+
+const INCOME_NOTES = {
+  provisionalQ3: provisional(
+    'từ 01/01/2026 đến 30/09/2026',
+    '1 January to 30 September 2026',
+    '01/01/2026–30/09/2026'
+  ),
+  provisionalQ4: provisional('quý 4/2026', 'Q4 2026', 'IV kw. 2026'),
+  underOnIncome: {
+    key: 'underOnIncome' as const,
+    words: {
+      en: 'The year’s revenue so far is 1 billion đồng or less: no PIT (Decree 68/2026 Art. 4(1)). If it passes 1 billion, the year’s whole income is taxed, with no 1 billion allowance.',
+      vi: 'Doanh thu từ đầu năm chưa vượt 01 tỷ đồng: không phải nộp thuế TNCN (Nghị định 68/2026 Điều 4 khoản 1). Nếu vượt 01 tỷ, toàn bộ thu nhập của năm phải tính thuế, không trừ mức 01 tỷ.',
+      pl: 'Przychód od początku roku nie przekracza 1 mld đồng: bez PIT (dekret 68/2026 art. 4 ust. 1). Po przekroczeniu 1 mld opodatkowany jest cały dochód roku, bez odliczenia 1 mld.',
+    },
+  },
+  reduction398: {
+    key: 'reduction398' as const,
+    words: {
+      en: '30% off PIT under Decree 398/2026 (tax years 2026–2027, revenue up to 10 billion đồng), declared on its form 01 with the return.',
+      vi: 'Giảm 30% thuế TNCN theo Nghị định 398/2026 (năm 2026–2027, doanh thu không quá 10 tỷ đồng), kê khai theo Mẫu số 01 kèm tờ khai.',
+      pl: '30% mniej PIT wg dekretu 398/2026 (lata 2026–2027, przychód do 10 mld đồng), deklarowane na jego formularzu 01 z deklaracją.',
+    },
+  },
+  reductionLost: {
+    key: 'reductionLost' as const,
+    words: {
+      en: 'The year’s revenue passed 10 billion đồng on 10/08/2026: no 30% reduction for this year, and the 13.500.000 taken earlier is paid back on Decree 398/2026’s form 03 with this period’s return (no late-payment interest up to its due date).',
+      vi: 'Doanh thu năm vượt 10 tỷ đồng ngày 10/08/2026: năm nay không được giảm 30%, số 13.500.000 đã giảm trước đó phải nộp lại theo Mẫu số 03 Nghị định 398/2026 cùng tờ khai kỳ này (không tính tiền chậm nộp đến hạn nộp tờ khai).',
+      pl: 'Przychód roczny przekroczył 10 mld đồng dnia 10/08/2026: w tym roku bez obniżki 30%, a wcześniej odliczone 13.500.000 zwraca się na formularzu 03 dekretu 398/2026 z deklaracją za ten okres (bez odsetek do terminu jej złożenia).',
+    },
+  },
+  reductionNone10bn: {
+    key: 'reductionNone10bn' as const,
+    words: {
+      en: 'No 30% reduction this year: the year’s revenue passed 10 billion đồng on 10/08/2026 (Decree 398/2026).',
+      vi: 'Năm nay không được giảm 30%: doanh thu năm đã vượt 10 tỷ đồng ngày 10/08/2026 (Nghị định 398/2026).',
+      pl: 'W tym roku bez obniżki 30%: przychód roczny przekroczył 10 mld đồng dnia 10/08/2026 (dekret 398/2026).',
+    },
+  },
+};
+
+const MUST_SWITCH = {
+  year: 2025,
+  revenue: '3500000000.00',
+  words: {
+    en: 'Last year’s revenue was over 3 billion đồng, so this year PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)). Change the status in Settings.',
+    vi: 'Doanh thu năm trước vượt 03 tỷ đồng nên năm nay phải nộp thuế TNCN theo thu nhập tính thuế (Nghị định 68/2026 Điều 4 khoản 5 điểm d). Hãy đổi trạng thái ở Cài đặt.',
+    pl: 'Przychód za poprzedni rok przekroczył 3 mld đồng, więc w tym roku PIT od dochodu (dekret 68/2026 art. 4 ust. 5 lit. d). Zmień status w Ustawieniach.',
+  },
+  factWords: {
+    en: 'Last year’s revenue was over 3 billion đồng, so this year PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)).',
+    vi: 'Doanh thu năm trước vượt 03 tỷ đồng nên năm nay phải nộp thuế TNCN theo thu nhập tính thuế (Nghị định 68/2026 Điều 4 khoản 5 điểm d).',
+    pl: 'Przychód za poprzedni rok przekroczył 3 mld đồng, więc w tym roku PIT od dochodu (dekret 68/2026 art. 4 ust. 5 lit. d).',
+  },
+};
+
 const DUE_Q3 = {
   en: 'The quarter’s return and payment are due by 31/10/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
   vi: 'Hạn khai và nộp thuế quý là ngày 31/10/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
@@ -568,12 +658,18 @@ export const TAX_CARD_OWN: HouseholdTaxCard = {
   }),
 };
 
-/** VAT as a % of revenue, PIT on taxable income: VAT only. */
+/**
+ * issue 136: PIT on taxable income, Q3 2026 the quarter the year passed 1
+ * billion. The provisional PIT catches up from 1 January, as VAT does
+ * (Product/UX hh4 S2-1): goods 0.5 % × 900 m, production 1.5 % × 400 m;
+ * Decree 398/2026's 30 % in two rows under the total.
+ */
 export const TAX_CARD_INCOME: HouseholdTaxCard = {
   ...TAX_CARD_CROSSING,
   tax: tax({
     status: 'taxableIncome',
     pitMethod: 'taxableIncome',
+    incomeReading: INCOME_READING,
     groups: [
       row(
         'goods',
@@ -582,7 +678,7 @@ export const TAX_CARD_INCOME: HouseholdTaxCard = {
         '900000000.00',
         '0.00',
         '9000000.00',
-        null
+        '4500000.00'
       ),
       row(
         'production',
@@ -591,13 +687,19 @@ export const TAX_CARD_INCOME: HouseholdTaxCard = {
         '400000000.00',
         '0.00',
         '12000000.00',
-        null
+        '6000000.00'
       ),
     ],
     vatSpan: { from: '2026-01-01', to: '2026-09-30' },
+    pitSpan: { from: '2026-01-01', to: '2026-09-30' },
     flags: { under: false, catchUp: true, backUnder: false, overLimit: false },
-    totals: { vat: '21000000.00', pit: null, complete: true },
-    notes: [NOTES.catchUp, NOTES.pitOnIncome],
+    totals: { vat: '21000000.00', pit: '10500000.00', complete: true },
+    reduction: reduction('3150000.00', '7350000.00'),
+    notes: [
+      NOTES.catchUp,
+      INCOME_NOTES.provisionalQ3,
+      INCOME_NOTES.reduction398,
+    ],
   }),
   setup: setup({
     lines: [
@@ -695,4 +797,167 @@ export const TAX_CARD_REFUSED: HouseholdTaxCard = {
     },
   },
   setup: null,
+};
+
+/* ---------------- issue 136 (task hh4): the income method, Decree 398 ---------------- */
+
+/** (a) The income method, the year at 1 billion or less: PIT 0 and its note. */
+export const TAX_CARD_INCOME_UNDER: HouseholdTaxCard = {
+  ...TAX_CARD_UNDER,
+  tax: {
+    ...TAX_CARD_UNDER.tax!,
+    status: 'taxableIncome',
+    pitMethod: 'taxableIncome',
+    incomeReading: INCOME_READING,
+    pitSpan: { from: '2026-04-01', to: '2026-06-30' },
+    reduction: reduction('0.00', '0.00'),
+    notes: [NOTES.under, INCOME_NOTES.underOnIncome],
+  },
+};
+
+/** The income method, a quarter after the crossing: its own span. */
+export const TAX_CARD_INCOME_Q4: HouseholdTaxCard = {
+  ...TAX_CARD_INCOME,
+  quarter: quarter('2026-Q4', true, '2026-12-14'),
+  tax: {
+    ...TAX_CARD_INCOME.tax!,
+    fromDate: '2026-10-01',
+    toDate: '2026-12-31',
+    quarter: '2026-Q4',
+    groups: [
+      row(
+        'goods',
+        ['Bán tạp hóa'],
+        '300000000.00',
+        '1200000000.00',
+        '0.00',
+        '3000000.00',
+        '1500000.00'
+      ),
+      row(
+        'production',
+        ['Quán ăn'],
+        '100000000.00',
+        '500000000.00',
+        '0.00',
+        '3000000.00',
+        '1500000.00'
+      ),
+    ],
+    vatSpan: { from: '2026-10-01', to: '2026-12-31' },
+    pitSpan: { from: '2026-10-01', to: '2026-12-31' },
+    flags: { under: false, catchUp: false, backUnder: false, overLimit: false },
+    totals: { vat: '6000000.00', pit: '3000000.00', complete: true },
+    reduction: reduction('900000.00', '2100000.00'),
+    notes: [INCOME_NOTES.provisionalQ4, INCOME_NOTES.reduction398],
+  },
+};
+
+/** Goods at 1 % VAT and 0.5 % PIT (Product/UX hh4 ask 2 S4-1: the row's VAT). */
+const BIG_GROUPS = (revenue: string, ytd: string, vat: string, pit: string) => [
+  row('goods', ['Bán buôn'], revenue, ytd, '0.00', vat, pit),
+];
+
+/** (c) The quarter the year passed 10 billion: the 30 % paid back once (S2-2). */
+export const TAX_CARD_10BN: HouseholdTaxCard = {
+  ...TAX_CARD_INCOME,
+  tax: {
+    ...TAX_CARD_INCOME.tax!,
+    yearToDate: {
+      revenue: '11000000000.00',
+      over: true,
+      crossedOn: '2026-02-10',
+    },
+    groups: BIG_GROUPS(
+      '2000000000.00',
+      '11000000000.00',
+      '20000000.00',
+      '10000000.00'
+    ),
+    vatSpan: { from: '2026-07-01', to: '2026-09-30' },
+    pitSpan: { from: '2026-07-01', to: '2026-09-30' },
+    flags: { under: false, catchUp: false, backUnder: false, overLimit: true },
+    totals: { vat: '20000000.00', pit: '10000000.00', complete: true },
+    reduction: reduction('-13500000.00', '23500000.00', {
+      applies: false,
+      payBack: '13500000.00',
+      lostOn: '2026-08-10',
+    }),
+    notes: [INCOME_NOTES.provisionalQ3, INCOME_NOTES.reductionLost],
+  },
+};
+
+/** The quarter after: no rows, one plain note, no pay-back (S2-2). */
+export const TAX_CARD_10BN_AFTER: HouseholdTaxCard = {
+  ...TAX_CARD_INCOME_Q4,
+  tax: {
+    ...TAX_CARD_INCOME_Q4.tax!,
+    yearToDate: {
+      revenue: '12000000000.00',
+      over: true,
+      crossedOn: '2026-02-10',
+    },
+    groups: BIG_GROUPS(
+      '1000000000.00',
+      '12000000000.00',
+      '10000000.00',
+      '5000000.00'
+    ),
+    flags: { under: false, catchUp: false, backUnder: false, overLimit: true },
+    totals: { vat: '10000000.00', pit: '5000000.00', complete: true },
+    reduction: reduction('0.00', '5000000.00', {
+      applies: false,
+      lostOn: '2026-08-10',
+    }),
+    notes: [INCOME_NOTES.provisionalQ4, INCOME_NOTES.reductionNone10bn],
+  },
+};
+
+/** (g) PIT on revenue with Decree 398's two rows. */
+export const TAX_CARD_REVENUE_CUT: HouseholdTaxCard = {
+  ...TAX_CARD_CROSSING,
+  tax: {
+    ...TAX_CARD_CROSSING.tax!,
+    reduction: reduction('450000.00', '1050000.00'),
+    notes: [...TAX_CARD_CROSSING.tax!.notes, INCOME_NOTES.reduction398],
+  },
+};
+
+/** A year outside 2026–2027: no reduction (Decree 398 ends with 2027). */
+export const TAX_CARD_NO_CUT: HouseholdTaxCard = {
+  ...TAX_CARD_INCOME_Q4,
+  tax: {
+    ...TAX_CARD_INCOME_Q4.tax!,
+    reduction: null,
+    notes: [INCOME_NOTES.provisionalQ4],
+  },
+};
+
+/** (f) Last year over 3 billion, still PIT on revenue: must switch (Q4). */
+export const TAX_CARD_MUST_SWITCH: HouseholdTaxCard = {
+  ...TAX_CARD_OWN,
+  tax: {
+    ...TAX_CARD_OWN.tax!,
+    mustSwitch: MUST_SWITCH,
+    flags: { ...TAX_CARD_OWN.tax!.flags, overLimit: false, mustSwitch: true },
+    reduction: reduction('292500.00', '682500.00'),
+    notes: [
+      ...TAX_CARD_OWN.tax!.notes.filter((n) => n.key !== 'overLimit'),
+      { key: 'mustSwitch', words: MUST_SWITCH.words },
+    ],
+  },
+};
+
+/** (f) with the no-group attention under it. */
+export const TAX_CARD_MUST_SWITCH_NO_GROUP: HouseholdTaxCard = {
+  ...TAX_CARD_REVENUE_CUT,
+  tax: {
+    ...TAX_CARD_REVENUE_CUT.tax!,
+    mustSwitch: MUST_SWITCH,
+    flags: {
+      ...TAX_CARD_REVENUE_CUT.tax!.flags,
+      overLimit: false,
+      mustSwitch: true,
+    },
+  },
 };

@@ -23,7 +23,8 @@
  *
  * FY2026 walks revenue over the limits on the exact amount: 200,000.00,
  * 200,000.01, 200,000.40 (to enter 200,000, still above), 5,000,000.00,
- * 5,000,000.01, then a loss.
+ * 5,000,000.01, then a loss. Later it reaches 10,000,000.00, which books
+ * kept in yen don't compare with the limits (issue 120).
  *
  * All names, numbers and figures are made up.
  */
@@ -451,6 +452,7 @@ test('FY2025 (YA 2026): the items, the accounts read and those left out', async 
   t.deepEqual(codes(r), [
     'INCOME_LEFT_OUT_OF_REVENUE',
     'TAX_EXPENSES_ADDED_BACK',
+    'MEDICAL_ABOVE_ONE_PERCENT',
   ]);
   const added = r.warnings.find(
     (w: Any) => w.code === 'TAX_EXPENSES_ADDED_BACK'
@@ -716,6 +718,84 @@ test('books not in SGD: BOOKS_NOT_SGD and its default', async (t) => {
   t.end();
 });
 
+test("books not in SGD: the revenue isn't compared with the limits, which are in Singapore dollars", async (t) => {
+  // FY2026's revenue to 10,000,000.00: Form C by the number alone, but far
+  // below S$200,000 when it is yen.
+  await journal('2026-01-15', [
+    [BANK, 4999999.99, 0],
+    ['Sales Income', 0, 4999999.99],
+  ]);
+  const eligibility = (r: Any) => [
+    r.eligibility.lite.withinRevenue,
+    r.eligibility.cs.withinRevenue,
+    r.eligibility.formC.aboveCsThreshold,
+    r.eligibility.summary,
+  ];
+  const settings = fyo.singles.SystemSettings!;
+  const was = settings.currency;
+  try {
+    settings.currency = 'JPY';
+    const yen = await cs(FY2026, '2026-06-15');
+    t.equal(yen.revenue.exact, '10000000.00');
+    t.deepEqual(
+      eligibility(yen),
+      [null, null, null, 'not-sgd'],
+      '10,000,000.00 in yen: not known, never true or false'
+    );
+    t.deepEqual(
+      [yen.eligibility.lite.threshold, yen.eligibility.cs.threshold],
+      ['200000.00', '5000000.00'],
+      'the limits stay in the answer'
+    );
+    const words = yen.eligibility.words;
+    t.ok(
+      words.startsWith('The books are kept in JPY, not Singapore dollars') &&
+        words.includes(
+          'S$200,000 or below for Form C-S (Lite), S$5 million or below for Form C-S'
+        ) &&
+        words.includes("Convert the year's revenue to Singapore dollars"),
+      'the words name the currency and the limits, and the way out'
+    );
+    t.notOk(
+      /Form C(?!-S)|files Form/.test(words),
+      'no Form C conclusion in the words'
+    );
+    t.deepEqual(
+      questionIds(yen),
+      [...FIVE, 'filed-form-cs-last-year'],
+      'the concession question, as it may apply once converted'
+    );
+    t.ok(codes(yen).includes('BOOKS_NOT_SGD'));
+
+    settings.currency = 'USD';
+    const dollars = await cs(FY2025, '2025-06-15');
+    t.deepEqual(
+      [dollars.revenue.exact, ...eligibility(dollars)],
+      ['180100.50', null, null, null, 'not-sgd'],
+      '180,100.50 in US dollars: not compared either'
+    );
+    t.ok(dollars.eligibility.words.includes('kept in USD'));
+
+    settings.currency = '';
+    const unset = await cs(FY2025, '2025-06-15');
+    t.ok(
+      unset.eligibility.words.startsWith(
+        'The books are kept in another currency'
+      ),
+      'no currency set: another currency'
+    );
+  } finally {
+    settings.currency = was;
+  }
+  const sgd = await cs(FY2026, '2026-06-15');
+  t.deepEqual(
+    eligibility(sgd),
+    [false, false, true, 'form-c-unless-concession'],
+    'the same books in SGD: above $5 million'
+  );
+  t.end();
+});
+
 test('a first year over 12 months is refused (CIT-16); a short one warns', async (t) => {
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   const stated = async (start: string, end: string) => {
@@ -765,7 +845,11 @@ test('a first year over 12 months is refused (CIT-16); a short one warns', async
     const leap = await cs('2025-02-28', '2025-06-15');
     t.deepEqual(
       [leap.financialYear.start, leap.financialYear.months, codes(leap)],
-      ['2024-02-29', 12, ['INCOME_LEFT_OUT_OF_REVENUE']],
+      [
+        '2024-02-29',
+        12,
+        ['INCOME_LEFT_OUT_OF_REVENUE', 'MEDICAL_ABOVE_ONE_PERCENT'],
+      ],
       '29 February 2024 to 28 February 2025 is 12 months: answered, no SHORT_YEAR (the tax entry of 31 March is outside it)'
     );
     // 11 months and 20 days: a rounded month count says 12; it's short.
@@ -799,6 +883,73 @@ test('a first year over 12 months is refused (CIT-16); a short one warns', async
     [twelve.financialYear.months, codes(twelve).includes('SHORT_YEAR')],
     [12, false],
     '1 April to 31 March: 12 months, answered'
+  );
+  t.end();
+});
+
+test('medical expenses above 1% of item 27 warn (CIT-7), at exactly 1% not; no figure moves', async (t) => {
+  const medicalOf = (r: Any) =>
+    r.warnings.filter((w: Any) => w.code === 'MEDICAL_ABOVE_ONE_PERCENT');
+  // FY2025: Medical Expenses 800 against item 27's 45,120 (1% is 451.20).
+  const fy2025 = await cs(FY2025, '2025-06-15');
+  const [w] = medicalOf(fy2025);
+  t.deepEqual(
+    [w?.item, w?.medical, w?.remuneration, w?.threshold, w?.question],
+    [28, '800.00', '45120.00', '451.20', 'CIT-7'],
+    'fires: 800.00 is more than 1% of 45,120.00'
+  );
+  t.deepEqual(
+    w?.source?.quotes,
+    [
+      'Deductible medical expenses (including cash allowance in lieu of medical expenses and medical insurance) are capped at 1% of total employees’ remuneration.',
+    ],
+    "IRAS's words, exactly"
+  );
+  t.ok(
+    w?.message.includes(w.source.quotes[0]) &&
+      /Item 28 stays as in the financial statements/.test(w?.message),
+    'the message quotes IRAS and says item 28 stays as it is'
+  );
+  t.deepEqual(
+    [item(fy2025, 28).exact, item(fy2025, 28).toEnter],
+    ['800.00', '800'],
+    'no figure moves'
+  );
+  t.ok(
+    fy2025.defaults.some((d: Any) => d.question === 'CIT-7'),
+    'CIT-7 is listed'
+  );
+
+  // FY2026: no medical expenses yet, so no warning.
+  t.deepEqual(medicalOf(await cs(FY2026, '2026-06-15')), [], "doesn't fire");
+
+  // Remuneration 10,000 and medical 100: exactly 1%, no warning; a cent
+  // more, the warning.
+  await journal('2025-12-01', [
+    ['Salary-Executive', 10000, 0],
+    ['Medical Expenses', 100, 0],
+    [BANK, 0, 10100],
+  ]);
+  const at = await cs(FY2026, '2026-06-15');
+  t.deepEqual(
+    [item(at, 27).exact, item(at, 28).exact, medicalOf(at)],
+    ['10000.00', '100.00', []],
+    'exactly 1% (100.00 of 10,000.00): no warning'
+  );
+  await journal('2025-12-02', [
+    ['Medical Expenses', 0.01, 0],
+    [BANK, 0, 0.01],
+  ]);
+  const above = await cs(FY2026, '2026-06-15');
+  t.deepEqual(
+    medicalOf(above).map((x: Any) => [x.medical, x.threshold]),
+    [['100.01', '100.00']],
+    'a cent above 1%: the warning'
+  );
+  t.deepEqual(
+    [item(above, 28).exact, item(above, 28).toEnter],
+    ['100.01', '100'],
+    'and item 28 is still the books'
   );
   t.end();
 });
@@ -865,7 +1016,12 @@ test('no tax figure anywhere: no tax key, no tax label, no 17% outside its owner
         (q: Any) => q.id !== 'only-normally-taxed-income'
       ),
     };
-    if (/17 ?%|per ?cent/i.test(JSON.stringify(others))) bad.push('17%');
+    // The medical hint's code names 1% of remuneration, not a tax rate.
+    const words = JSON.stringify(others).replace(
+      /MEDICAL_ABOVE_ONE_PERCENT/g,
+      ''
+    );
+    if (/17 ?%|per ?cent/i.test(words)) bad.push('17%');
   }
   t.deepEqual(bad, []);
   t.end();
