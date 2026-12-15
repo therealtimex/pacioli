@@ -767,6 +767,16 @@ export async function sgFormCsTaxAdjustmentsOf(
   // Books not in SGD aren't compared (issue 120): the limit is in Singapore
   // dollars, and BOOKS_NOT_SGD says so.
   const revenue = cents(sumOf([REVENUE_GROUP]));
+  // Direct Income not in the chart, books in SGD (issue 120): revenue reads
+  // 0, so it isn't checked, and ACCOUNT_NOT_IN_CHART says so.
+  if (sgd && !chart.has(REVENUE_GROUP)) {
+    used.add('CIT-1');
+    reader.missing(
+      24,
+      REVENUE_GROUP,
+      " Revenue then reads 0, so it isn't checked against Form C-S's limit of S$5 million."
+    );
+  }
   if (
     sgd &&
     chart.has(REVENUE_GROUP) &&

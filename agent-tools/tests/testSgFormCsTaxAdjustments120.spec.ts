@@ -1110,6 +1110,48 @@ test('a renamed default account counts 0 and is named in ACCOUNT_NOT_IN_CHART', 
   t.end();
 });
 
+test('Direct Income renamed: the revenue check says revenue reads 0, on books in SGD only', async (t) => {
+  // Issue 120: revenue then reads 0, so it isn't checked against the
+  // limit. Books not in SGD aren't checked anyway, and BOOKS_NOT_SGD says so.
+  const at24 = (r: Any) =>
+    r.warnings
+      .filter((w: Any) => w.code === 'ACCOUNT_NOT_IN_CHART' && w.item === 24)
+      .map((w: Any) => w.message);
+  const settings = A.singles.SystemSettings!;
+  const was = settings.currency;
+  await A.db.rename(
+    ModelNameEnum.Account,
+    'Direct Income',
+    'Direct Income (old)'
+  );
+  try {
+    const r = await adj(A, { fiscalYearEnd: FY2025, ...EXAMPLE });
+    t.deepEqual(at24(r), [
+      "Item 24 reads the account \"Direct Income\", which isn't in the chart (renamed or removed), so it counts 0 for it. Revenue then reads 0, so it isn't checked against Form C-S's limit of S$5 million. The accountant can say which account holds it now.",
+    ]);
+    t.deepEqual(
+      [defaultsOf(r).includes('CIT-1'), row(r, '20').exact],
+      [true, '143780.00'],
+      'CIT-1 says what revenue reads; no figure moves'
+    );
+    settings.currency = 'USD';
+    const usd = await adj(A, { fiscalYearEnd: FY2025, ...EXAMPLE_LISTS });
+    t.deepEqual(
+      [at24(usd), defaultsOf(usd).includes('CIT-1')],
+      [[], false],
+      'books not in SGD: BOOKS_NOT_SGD already says revenue is not checked'
+    );
+  } finally {
+    settings.currency = was;
+    await A.db.rename(
+      ModelNameEnum.Account,
+      'Direct Income (old)',
+      'Direct Income'
+    );
+  }
+  t.end();
+});
+
 test('books not in SGD: items 1 to 5 in the books’ currency, no figure to enter, items 6 to 20 to the accountant, stated refused', async (t) => {
   const settings = A.singles.SystemSettings!;
   const was = settings.currency;
