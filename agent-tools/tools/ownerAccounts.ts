@@ -20,6 +20,7 @@ import {
   OWNER_WORDS,
   SOLE_PROPRIETOR,
 } from 'models/soleProprietor/accounts';
+import { loadClassification } from 'models/statements/classification';
 import { ModelNameEnum } from 'models/types';
 import { recordConfigAudit } from '../auditLog';
 import { AgentToolError } from '../errors';
@@ -47,7 +48,7 @@ export const setUpOwnerAccountsTool: WriteTool = {
   name: 'set_up_owner_accounts',
   kind: 'write',
   description:
-    "Issue 170: a United States sole proprietor's own equity accounts: Owner's Capital (what the owner puts in; the year's result closes into it) and Owner's Draws (what the owner takes out, never an expense; closed into the capital at the year end). Made at setup as sole-proprietor and on a change to it; this makes them for a company that is one already, and is the first step of the contribution and draw recipes (JOURNAL_RECIPES.md §10). Idempotent: an account already set up is used; with none, the one open equity account the company itself classified as capital contributions (or as distributions, for draws) is adopted; otherwise a new one is made beside Capital Stock. Each gets its classification (equity capital / contributions, capital / distributions) unless the company set one, and from then on can't be renamed or deleted. Existing entries never move. Returns `capital` and `draws` ({name, created, adopted}) and `words`. Refused for any other organization type (BUSINESS_RULE_VIOLATION, reason NOT_A_SOLE_PROPRIETOR), and when an account of that name is closed or not an equity account, or the chart has no equity group (BUSINESS_RULE_VIOLATION, reason OWNER_ACCOUNT_CLOSED, OWNER_OWNER_ACCOUNT_CONFLICT, OWNER_CHART_UNKNOWN). Posts nothing; a recorded configuration change (AuditRecord AccountAdded for each account made).",
+    "Issue 170: a United States sole proprietor's own equity accounts: Owner's Capital (what the owner puts in; the year's result closes into it) and Owner's Draws (what the owner takes out, never an expense; closed into the capital at the year end). Made at setup as sole-proprietor and on a change to it; this makes them for a company that is one already, and is the first step of the contribution and draw recipes (JOURNAL_RECIPES.md §10). Idempotent: an account already set up is used; with none, the one open equity account the company itself classified as capital contributions (or as distributions, for draws) is adopted; otherwise a new one is made beside Capital Stock. Each gets its classification (equity capital / contributions, capital / distributions) unless the company set one, and from then on can't be renamed or deleted. Existing entries never move. Returns `capital` and `draws` ({name, created, adopted}), `words`, and `warnings` (one for an account the company classified otherwise than capital / contributions or capital / distributions: kept, never reclassified, so the close and Schedule C don't treat it as the owner's). Refused for any other organization type (BUSINESS_RULE_VIOLATION, reason NOT_A_SOLE_PROPRIETOR), and when an account of that name is closed or not an equity account, or the chart has no equity group (BUSINESS_RULE_VIOLATION, reason OWNER_ACCOUNT_CLOSED, OWNER_OWNER_ACCOUNT_CONFLICT, OWNER_CHART_UNKNOWN). Posts nothing; a recorded configuration change (AuditRecord AccountAdded for each account made).",
   input,
   async run(ctx, args: InferShape<typeof input.shape>, call) {
     const { fyo } = ctx;
@@ -100,8 +101,30 @@ export const setUpOwnerAccountsTool: WriteTool = {
         await call.attach(ACCOUNT, made.capital.name);
       return made;
     });
+    // us1 verify S4: an account kept with the owner's own classification
+    // of another kind is linked, but the close and Schedule C read the
+    // classification: say so.
+    const classes = (await loadClassification(fyo)).accounts;
+    const warnings: string[] = [];
+    for (const [a, movement, what] of [
+      [r.capital, 'contributions', "the owner's capital"],
+      [r.draws, 'distributions', "the owner's draws"],
+    ] as const) {
+      const e = classes.get(a.name)?.equity;
+      if (e?.component === 'capital' && e.movement === movement) continue;
+      warnings.push(
+        `${a.name} is classified as ${
+          e ? `${e.component} / ${e.movement}` : 'nothing'
+        }, so the year-end close and Schedule C don't treat it as ${what}: classify it as capital / ${movement} (set_statement_classification) if it is.`
+      );
+    }
     return {
-      result: { capital: r.capital, draws: r.draws, words: words(r) },
+      result: {
+        capital: r.capital,
+        draws: r.draws,
+        words: [words(r), ...warnings].join(' '),
+        warnings,
+      },
       reference: { schemaName: ACCOUNT, name: r.capital.name },
     };
   },

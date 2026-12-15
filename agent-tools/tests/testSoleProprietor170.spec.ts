@@ -227,6 +227,7 @@ test('setup as sole-proprietor makes both accounts, linked and classified', asyn
     'set_up_owner_accounts again: nothing made'
   );
   t.ok(/never to an expense/.test(again.words), 'its words say what for');
+  t.deepEqual(again.warnings, [], 'no warning: both classified as made');
   const ctx = await read(fyo, 'get_company_context', {});
   t.deepEqual(
     ctx.ownerAccounts,
@@ -312,6 +313,37 @@ test('a change refused by a clashing account changes nothing', async (t) => {
 /* ------------------------------------------------------------------ */
 /* Schedule C's draws: by classification                               */
 /* ------------------------------------------------------------------ */
+
+test('an account of the default name classified otherwise: linked, with a warning', async (t) => {
+  const fyo = await company('c-corp', { gate: false });
+  await newAccount(fyo, DRAWS, await equityGroup(fyo));
+  await write(fyo, 'set_statement_classification', {
+    statement: 'equity',
+    account: DRAWS,
+    component: 'otherEquity',
+    movement: 'other',
+  });
+  await fyo.singles.AccountingSettings!.setAndSync(
+    'organizationType',
+    'sole-proprietor'
+  );
+  const r = await write(fyo, 'set_up_owner_accounts', {});
+  t.deepEqual(
+    [r.draws, await equityOf(fyo, DRAWS)],
+    [
+      { name: DRAWS, created: false, adopted: false },
+      ['otherEquity', 'other', 'company'],
+    ],
+    'used, its classification never rewritten'
+  );
+  t.deepEqual(
+    r.warnings,
+    [
+      "Owner's Draws is classified as otherEquity / other, so the year-end close and Schedule C don't treat it as the owner's draws: classify it as capital / distributions (set_statement_classification) if it is.",
+    ],
+    'and said'
+  );
+});
 
 test("Schedule C's draws read the classification, never the name", async (t) => {
   const fyo = await company('sole-proprietor', { gate: false });
@@ -423,6 +455,25 @@ test('the recipes, Schedule C and the close into Owner’s Capital (pinned)', as
     })) as unknown[],
     [],
     'nothing drafted'
+  );
+
+  // us1 verify S3: nor into the draws account itself.
+  const intoDraws = await refusal(
+    write(fyo, 'create_draft_closing_entries', {
+      toDate: '2026-12-31',
+      retainedEarningsAccount: DRAWS,
+    })
+  );
+  t.deepEqual(
+    [intoDraws.details?.closingCode, intoDraws.details?.closesInto],
+    ['CLOSING_SOLE_PROPRIETOR_TARGET', CAPITAL],
+    'into Owner’s Draws: refused too'
+  );
+  t.ok(
+    /not into "Owner's Draws": that account holds the owner's draws, which the close moves into the capital/.test(
+      intoDraws.message
+    ),
+    `in words: ${intoDraws.message}`
   );
 
   // The close, pinned.

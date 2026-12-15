@@ -577,11 +577,20 @@ export async function planYearEndClosing(
     const named = (await loadClassification(fyo)).accounts.get(
       input.retainedEarningsAccount
     );
-    if (named?.isGroup || named?.equity?.component !== 'capital') {
+    // us1 verify S3: nor the draws account (capital / distributions),
+    // which the close empties into the capital.
+    const draws = named?.equity?.movement === 'distributions';
+    if (named?.isGroup || named?.equity?.component !== 'capital' || draws) {
       const into = ownerCapital ?? OWNER_CAPITAL;
       throw new ClosingError(
         'CLOSING_SOLE_PROPRIETOR_TARGET',
-        `A sole proprietor's year closes into the owner's capital, ${into}, not into "${input.retainedEarningsAccount}": a sole proprietorship has no retained earnings. Leave the account out and the year's result and the owner's draws close into ${into}, or name another account in the owner's capital. Nothing was drafted.`,
+        `A sole proprietor's year closes into the owner's capital, ${into}, not into "${
+          input.retainedEarningsAccount
+        }": ${
+          draws
+            ? "that account holds the owner's draws, which the close moves into the capital"
+            : 'a sole proprietorship has no retained earnings'
+        }. Leave the account out and the year's result and the owner's draws close into ${into}, or name another account in the owner's capital. Nothing was drafted.`,
         {
           field: 'retainedEarningsAccount',
           reason: 'CLOSING_SOLE_PROPRIETOR_TARGET',
