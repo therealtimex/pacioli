@@ -52,6 +52,20 @@ export interface ScheduleCYear {
   /** The business standard mileage rates, shown in the vehicle item only. */
   mileage: { from: string; to: string; centsPerMile: string }[];
   mileageSource: string;
+  /**
+   * #172 (task us2): the header's lines F, I and J as printed on the
+   * year's form, and where the 471(c) inventory treatment is described.
+   * The answers are the owner's (agent-tools/scheduleCChoices.ts) or, for
+   * line I, the 1099 totals'.
+   */
+  header: {
+    F: string;
+    I: string;
+    J: string;
+    inventory471c: string;
+    source: string;
+    checkedOn: string;
+  };
 }
 
 const I2026 = 'https://www.irs.gov/instructions/i1040sc';
@@ -334,6 +348,15 @@ export const SCHEDULE_C_YEARS: readonly ScheduleCYear[] = [
       { from: '2026-07-01', to: '2026-12-31', centsPerMile: '76' },
     ],
     mileageSource: `${I2026}, Line 9, Standard mileage rate`,
+    header: {
+      F: 'Accounting method: (1) Cash (2) Accrual (3) Other (specify)',
+      I: 'Did you make any payments in 2026 that would require you to file Form(s) 1099? See instructions',
+      J: 'If “Yes,” did you or will you file required Form(s) 1099?',
+      inventory471c:
+        'Exception for small business taxpayers: keep an inventory; or keep none and treat inventory as nonincidental material or supplies, or conform to the financial accounting treatment of inventories',
+      source: `Schedule C (Form 1040) 2026, https://www.irs.gov/pub/irs-pdf/f1040sc.pdf, lines F, I and J; ${I2026}, Line F, Line I, and Part III, Exception for small business taxpayers`,
+      checkedOn: '2026-12-15',
+    },
   },
 ];
 
