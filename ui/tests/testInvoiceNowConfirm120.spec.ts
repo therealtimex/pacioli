@@ -1429,18 +1429,24 @@ test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider
   // sets nothing that would keep a line from wrapping or split its words:
   // no white-space, text-wrap*, word-break, or a min-width of max-content,
   // min-content or fit-content (its min-width: 0 is what lets it shrink).
-  const css = /<style[^>]*>([\s\S]*?)<\/style>/.exec(
-    fs.readFileSync(FORM, 'utf8')
-  )?.[1];
+  // Issue 120 (sweep 3, W50): every style block is read, not only the
+  // first: a second block could set the same.
+  const css = [
+    ...fs
+      .readFileSync(FORM, 'utf8')
+      .matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g),
+  ]
+    .map((m) => m[1])
+    .join('\n');
   t.deepEqual(
     [
-      typeof css === 'string' && /\.inc-doc-cols\s*\{/.test(css),
-      (css ?? '').match(
+      /\.inc-doc-cols\s*\{/.test(css),
+      css.match(
         /\b(white-space|text-wrap[\w-]*|word-break)\s*:[^;}]*|\bmin-width\s*:\s*(max-content|min-content|fit-content)\b/gi
       ),
     ],
     [true, null],
-    'the style block (read: it has .inc-doc-cols) sets no white-space, text-wrap*, word-break or min-width: max-content, min-content or fit-content'
+    'the style blocks (read: one has .inc-doc-cols) set no white-space, text-wrap*, word-break or min-width: max-content, min-content or fit-content'
   );
   const label = (x: TestNode) =>
     String(x.props['data-test'] ?? (classes(x)[0] || x.tag));
@@ -1508,6 +1514,9 @@ test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider
       m.tag,
       m.props.for,
       m.props.for === under(r, 'inc-doc-tick')[0]?.props.id,
+      // Issue 120 (sweep 3, V20): the mark is read out, not hidden from a
+      // screen reader.
+      m.props['aria-hidden'] ?? null,
     ];
   };
   const seen: Any[] = [];
@@ -1549,6 +1558,7 @@ test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider
     'label',
     id,
     true,
+    null,
   ];
   t.deepEqual(
     seen,
@@ -1568,7 +1578,7 @@ test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider
         ),
       ],
     ]),
-    'each note’s mark, and only a note’s: one per row, a label right in the row’s <p>, after its number kept whole (whitespace-nowrap); nothing from the row down to it or inside it nowrap, truncate, whitespace-pre*, break-all or an inline white-space, text-wrap or word-break: break-all style, nor min-w-max, w-max or max-w-min; the mark’s classes exactly inline-block and max-w-full, with no inline display or width style, its words with no space inside; right before it, after the number, a plain space (U+0020, not U+00A0); nothing after it in the <p>; its for the row’s tick’s id'
+    'each note’s mark, and only a note’s: one per row, a label right in the row’s <p>, after its number kept whole (whitespace-nowrap); nothing from the row down to it or inside it nowrap, truncate, whitespace-pre*, break-all or an inline white-space, text-wrap or word-break: break-all style, nor min-w-max, w-max or max-w-min; the mark’s classes exactly inline-block and max-w-full, with no inline display or width style, its words with no space inside; right before it, after the number, a plain space (U+0020, not U+00A0); nothing after it in the <p>; its for the row’s tick’s id; no aria-hidden on it'
   );
 });
 
