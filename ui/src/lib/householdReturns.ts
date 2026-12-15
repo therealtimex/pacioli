@@ -253,7 +253,14 @@ export interface HouseholdIncomeSettlement {
   /** Task vn8: [18]'s exemption, its basis and words. */
   exempt?: CitedOffset & { words: Words3 };
   /** Task vn8: the year overpaid by 50,000 or less: offset, not refunded. */
-  offset?: (CitedOffset & { amount: string; on: '20' | 'reduction' }) | null;
+  offset?:
+    | (CitedOffset & {
+        amount: string;
+        on: '20' | 'reduction';
+        /** The note's words with {amount} for the page to fill (S3-1). */
+        template: Words3;
+      })
+    | null;
   reduction?: {
     percent: string;
     basis: string;

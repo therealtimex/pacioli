@@ -242,8 +242,15 @@ const qttExempt = computed(() => {
 });
 const qttSmall = computed(() => {
   const o = qtt.value?.offset;
-  const n = qttNote('smallOverpaid');
-  return o && n ? { ...o, words: n.words } : null;
+  if (!o || !qttNote('smallOverpaid')) return null;
+  // Product/UX vn8 ask 2 S3-1: the amount in the reader's number format.
+  const amount = money(o.amount);
+  const fill = (s: string) => s.split('{amount}').join(amount);
+  const tpl = o.template;
+  return {
+    ...o,
+    words: { en: fill(tpl.en), vi: fill(tpl.vi), pl: fill(tpl.pl) },
+  };
 });
 /** The given-back taxes at 50,000 or less (01/TKN-CNKD). */
 const givenBackSmall = computed(() => {
@@ -1109,7 +1116,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               </p>
               <p
                 v-if="qttSmall && qttSmall.on === 'reduction'"
-                class="text-sm text-text-muted"
+                class="mt-2 text-sm text-text-muted"
                 data-test="household-returns-qtt-small"
               >
                 <HouseholdCited

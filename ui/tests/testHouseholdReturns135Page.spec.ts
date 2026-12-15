@@ -884,12 +884,20 @@ test('task vn8: [18]’s basis when it isn’t 0; 50,000 or less overpaid under 
     '[20] 35,000: offset, said in a row under [20]; no [21]–[24] line'
   );
   t.ok(
-    flat(small).startsWith('The year is overpaid by 35.000 đồng.') &&
+    flat(small).startsWith('The year is overpaid by 35,000 đồng.') &&
       nowraps(small).join('|') === '252/2026/NĐ-CP|29(4)(b)|[21]–[24]' &&
       linkOf(small)?.props.href === EXEMPT.url,
     'its words, the article linked, [21]–[24] whole'
   );
   u.unmount();
+  const uvi = await card(QTT_SMALL_20, { lang: 'vi' });
+  t.ok(
+    flat(uvi.one('household-returns-qtt-small')).startsWith(
+      'Số thuế nộp thừa của năm là 35.000 đồng.'
+    ),
+    'Product/UX ask 2 S3-1: the amount in the reader’s format (en 35,000, vi 35.000)'
+  );
+  uvi.unmount();
 
   const b = await card(QTT_SMALL_BLOCK);
   const block = b.one('household-returns-qtt-reduction');

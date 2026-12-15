@@ -413,6 +413,13 @@ export async function householdIncomeSettlement(
     basis: F.offsetBasis,
     basisWords: basisWords(F.offsetBasis),
     url: F.offsetUrl,
+    /**
+     * Product/UX vn8 ask 2 S3-1: the note's words with {amount} left for
+     * the page to fill in the reader's number format.
+     */
+    template: fillReturnWords(HOUSEHOLD_SETTLEMENT_WORDS.smallOverpaid, {
+      basis: basisWords(F.offsetBasis),
+    }),
   };
   if (offset)
     note('smallOverpaid', HOUSEHOLD_SETTLEMENT_WORDS.smallOverpaid, {

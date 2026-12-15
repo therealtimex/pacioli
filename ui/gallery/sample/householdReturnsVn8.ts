@@ -67,6 +67,8 @@ const smallOverpaid = (amount: string): ReturnNote => ({
     pl: `Nadpłata za rok wynosi ${amount} đồng. Nadpłata do 50 000 đồng nie jest zwracana: zalicza się ją na podatek za następny okres (${offsetBasis.pl}). Nie wnoś o jej zwrot w [21]–[24].`,
   },
 });
+/** The server's template: {amount} for the card to fill (S3-1). */
+const smallTemplate = smallOverpaid('{amount}').words;
 const overAfter = (amount: string): ReturnNote => ({
   key: 'overAfterReduction',
   words: {
@@ -119,7 +121,12 @@ export const QTT_SMALL_BLOCK: HouseholdReturnsCard = {
   settlement: {
     ...qtt,
     exempt: EXEMPT,
-    offset: { ...offsetCited, amount: '30000.00', on: 'reduction' },
+    offset: {
+      ...offsetCited,
+      amount: '30000.00',
+      on: 'reduction',
+      template: smallTemplate,
+    },
     lines: withLines(qtt, {
       '13': '1000000.00',
       '15': '730000.00',
@@ -148,7 +155,12 @@ export const QTT_SMALL_20: HouseholdReturnsCard = {
   settlement: {
     ...loss,
     exempt: EXEMPT,
-    offset: { ...offsetCited, amount: '35000.00', on: '20' },
+    offset: {
+      ...offsetCited,
+      amount: '35000.00',
+      on: '20',
+      template: smallTemplate,
+    },
     lines: withLines(loss, { '15': '35000.00', '20': '35000.00' }),
     notes: loss.notes.map((n) =>
       n.key === 'refundOwner' ? smallOverpaid('35.000') : n

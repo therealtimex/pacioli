@@ -993,6 +993,12 @@ test('vn8: overpaid 24,500 on a loss: offset, not refunded; [21]–[24] not offe
     [false, true],
     'said with the amount and the article, in place of “[21]–[24] are yours”'
   );
+  t.ok(
+    s.offset.template.en.includes('overpaid by {amount} đồng') &&
+      s.offset.template.vi.includes('Điều 29 khoản 4 điểm b') &&
+      !s.offset.template.pl.includes('{basis}'),
+    'Product/UX ask 2 S3-1: the template leaves {amount} to the page'
+  );
   t.end();
 });
 
