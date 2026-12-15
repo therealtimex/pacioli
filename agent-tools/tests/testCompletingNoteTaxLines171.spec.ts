@@ -450,6 +450,38 @@ test('pin: a line with no tax template next to an SR line of the same item: a re
   );
 });
 
+test('pin: a posted ZR note whose centre or price differs from the sale (a legacy note, edited by hand) still counts against the ZR line', async (t) => {
+  const fyo = sg.fyo;
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.CostCenter, {
+      name: 'Rl1 Other Centre (synthetic)',
+    })
+    .sync();
+  for (const [field, value] of [
+    ['costCenter', 'Rl1 Other Centre (synthetic)'],
+    ['rate', '40'],
+  ] as const) {
+    const sale = await sg.invoice([
+      [2, 'SR'],
+      [3, 'ZR'],
+    ]);
+    const zr = await sg.toolNote(sale, [{ line: 2, quantity: 3 }]);
+    // As a note posted before the checks by centre (#42) and price
+    // (lead decision 3), or edited in the file.
+    const row = (zr.doc.items ?? [])[0];
+    await fyo.db.update('SalesInvoiceItem', {
+      name: row.name!,
+      [field]: value,
+    });
+    fyo.doc.removeFromCache('SalesInvoice', zr.doc.name!);
+    t.deepEqual(
+      await sale.getReturnableByLine(),
+      [2, 0],
+      `a ZR note with another ${field} takes the ZR line's 3 units, not the SR line's 2`
+    );
+  }
+});
+
 test('Vietnam: VAT-10-OUT 2 + VAT-0-OUT 3; a note for the 3 VAT-0 units, then the rest reverses the 87,400 of VAT', async (t) => {
   const sale = await vn.invoice([
     [2, 'VAT-10-OUT'],
