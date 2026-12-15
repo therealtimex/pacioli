@@ -17,6 +17,8 @@
  * - Tax depreciation (task set4, issue 143; Product/UX PRODUCTUX-1 Q6): a
  *   US C or S corporation's, open, to its own form's page at the latest
  *   saved year (one editor, on the page).
+ * - Form C-S account lists (task cs1, issue 120): a Singapore company's
+ *   three lists, changed here (SgCitListsRow; no Form C-S page yet).
  *
  * Anyone but the owner reads: no Change. The group isn't there when it has
  * no row.
@@ -49,6 +51,7 @@ import HelpText from './ui/HelpText.vue';
 import Label from './ui/Label.vue';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import SettingsRow from './ui/SettingsRow.vue';
+import SgCitListsRow from './SgCitListsRow.vue';
 
 
 const props = defineProps<{
@@ -68,13 +71,25 @@ const props = defineProps<{
   taxDep?: ApprovalSettings['taxDepreciation'] | null;
   /** issue 143: an S corporation's is Form 1120-S's (line 14). */
   sCorp?: boolean;
+  /** issue 120 (task cs1): Singapore's Form C-S lists; null: no row. */
+  sgCit?: {
+    lists: NonNullable<ApprovalSettings['sgCitChoices']>;
+    savedOn: ApprovalSettings['sgCitChoicesSavedOn'] | null;
+  } | null;
   owner: boolean;
   /** After a save, the page reads the settings again. */
   reload: () => Promise<boolean>;
 }>();
 
 const any = computed(
-  () => !!(props.microGroup || props.household || props.cit || props.taxDep)
+  () =>
+    !!(
+      props.microGroup ||
+      props.household ||
+      props.cit ||
+      props.taxDep ||
+      props.sgCit
+    )
 );
 
 /* ------------------------------------------------------------ tax group */
@@ -542,6 +557,14 @@ defineExpose({
       :to="taxDepTo"
       :link-label="t('settings.taxDep.open', { form: taxDepForm })"
       data-row="tax-depreciation"
+    />
+
+    <SgCitListsRow
+      v-if="sgCit"
+      :lists="sgCit.lists"
+      :saved-on="sgCit.savedOn"
+      :owner="owner"
+      :reload="reload"
     />
   </SettingsGroup>
 </template>
