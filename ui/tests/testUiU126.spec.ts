@@ -816,15 +816,20 @@ test('task u126 4c: the owner records a method: checked here first, then sent wi
     (radio.props.onChange as () => void)();
     await settle();
     t.ok(c.one('partners-alloc-date'), 'proration: the date field');
-    const help = flat(c.where('id', 'partners-alloc-date-help')[0]);
+    const helpNode = c.where('id', 'partners-alloc-date-help')[0];
+    const help = flat(helpNode);
     t.equal(
-      help.replace(/\u2060/g, ''),
+      help,
       T('partners.alloc.selectedOnHelp', { due: dayOf('en', '2026-09-15') }),
-      'its help: the due date with extensions for 2025'
+      'its help: the due date with extensions for 2025, no word joiner in it'
     );
     t.ok(
-      help.includes(dayOf('en', '2026-09-15').replace(/([-/.])/g, '$1\u2060')),
-      'the date kept whole: a word joiner after each separator (Product/UX ask 2 S4-1)'
+      allNodes(helpNode).some(
+        (n) =>
+          String(n.props.class ?? '').split(/\s+/).includes('whitespace-nowrap') &&
+          flat(n) === dayOf('en', '2026-09-15')
+      ),
+      'the date kept whole: one nowrap span (Product/UX ask 2 S4-1; task ga8, spans not joiners)'
     );
     const form = c.one('partners-alloc-form')!;
     await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });

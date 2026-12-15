@@ -341,6 +341,19 @@ const APPROVER_TOKEN = 'ui-test-approver-token-0123456789abcdef';
 const AGENT_TOKEN = 'ui-test-agent-token-0123456789abcdef01';
 
 const root = path.resolve(__dirname, '..', '..');
+
+/**
+ * Task os1: a single approval's signed posting as its page shows it: the
+ * reason it can't go ahead (SignedPostingStop, in the page's stop), then the
+ * rows (SignedPosting).
+ */
+async function renderSigned(props: Record<string, unknown>): Promise<string> {
+  const dir = path.join(root, 'ui/src/components');
+  return (
+    (await renderSfc(path.join(dir, 'SignedPostingStop.vue'), props)) +
+    (await renderSfc(path.join(dir, 'SignedPosting.vue'), props))
+  );
+}
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-'));
 const uiDist = path.join(tmpDir, 'dist');
 const dbPath = path.join(tmpDir, 'ui.books.db');
@@ -15716,7 +15729,6 @@ test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since
     [[], ['block.pricingDrift'], []],
     'pending with drift: Approve withheld, saying why; approved: nothing to approve'
   );
-  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
   const plain = (h: string) =>
     h
       .replace(/<[^>]+>/g, ' ')
@@ -15728,7 +15740,7 @@ test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since
   try {
     for (const lang of ['en', 'vi', 'pl'] as const) {
       session.lang = lang;
-      const html = await renderSfc(file, { approval: drifted });
+      const html = await renderSigned({ approval: drifted });
       t.ok(
         /data-test="pricing-drift"/.test(html) &&
           /data-state="pricing"/.test(html) &&
@@ -15740,7 +15752,7 @@ test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since
           (html.match(/data-test="signed-posting-line"/g) ?? []).length === 2,
         `${lang}: why, stale, ask the agent to update it; the signed rows, not "still posts exactly this"`
       );
-      const fresh = await renderSfc(file, { approval: base });
+      const fresh = await renderSigned({ approval: base });
       t.notOk(/pricing-drift/.test(fresh), `${lang}: fresh: no warning`);
       t.ok(
         translate(lang, 'block.pricingDrift') !== 'block.pricingDrift',
@@ -15789,7 +15801,6 @@ test('#86 S3-5 and S4-3 (Product/UX r168): the drift worded per language from it
     snapshotValid: true,
     pricingDrift: english,
   };
-  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
   const plain = (h: string) =>
     h
       .replace(/<[^>]+>/g, ' ')
@@ -15804,7 +15815,7 @@ test('#86 S3-5 and S4-3 (Product/UX r168): the drift worded per language from it
       const tl = (k: string, p?: Record<string, string | number>) =>
         translate(lang, k, p);
       const offText = plain(
-        await renderSfc(file, {
+        await renderSigned({
           approval: { ...base, pricingDriftFacts: off },
         })
       );
@@ -15822,7 +15833,7 @@ test('#86 S3-5 and S4-3 (Product/UX r168): the drift worded per language from it
         `${lang}: none of the server's English`
       );
       const upText = plain(
-        await renderSfc(file, {
+        await renderSigned({
           approval: {
             ...base,
             pricingDrift: [
@@ -15964,7 +15975,6 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
     'checked and the same; differs; not recorded (v2/v3); a cancel shows none; unchecked or posted: shown, not claimed the same'
   );
   // Rendered, in each language.
-  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
   const approval = (o: Record<string, unknown>) => ({
     approval: {
       id: 'APR-1',
@@ -15979,7 +15989,7 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
   try {
     for (const lang of ['en', 'vi', 'pl'] as const) {
       session.lang = lang;
-      const same = await renderSfc(file, approval({}));
+      const same = await renderSigned(approval({}));
       t.ok(
         /data-state="same"/.test(same) &&
           (same.match(/data-test="signed-posting-line"/g) ?? []).length === 2 &&
@@ -15987,8 +15997,7 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
           !same.includes('posts-differently'),
         `${lang}: the signed rows, "still posts exactly this", no warning`
       );
-      const differs = await renderSfc(
-        file,
+      const differs = await renderSigned(
         approval({
           postsDifferently: {
             account: 'Cash',
@@ -16010,23 +16019,21 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
           !plain(differs).includes(translate(lang, 'signedPosting.same')),
         `${lang}: posts differently: the account, approved and now, stale, ask again`
       );
-      const old = await renderSfc(file, approval({ posting: null }));
+      const old = await renderSigned(approval({ posting: null }));
       t.ok(
         /data-test="signed-posting-not-recorded"/.test(old) &&
           !old.includes('posts-differently') &&
           !old.includes('signed-posting-line'),
         `${lang}: an approval made before: not recorded, no warning`
       );
-      const cancel = await renderSfc(
-        file,
+      const cancel = await renderSigned(
         approval({ action: 'cancel', posting: null })
       );
       t.notOk(
         /signed-posting|posts-differently/.test(cancel),
         `${lang}: a cancel: nothing`
       );
-      const newAccount = await renderSfc(
-        file,
+      const newAccount = await renderSigned(
         approval({
           postsDifferently: {
             account: '6422 Admin',
@@ -17218,7 +17225,6 @@ test('ui r45: a document that posts to an account disabled after the approval, n
 
 test('ui note 1 (lead r43): the signed rows say they name the document’s party on each account', async (t) => {
   const { session } = await import('../src/lib/session');
-  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
   const approval = (party: string | null) => ({
     approval: {
       id: 'APR-1',
@@ -17253,7 +17259,7 @@ test('ui note 1 (lead r43): the signed rows say they name the document’s party
   try {
     for (const lang of ['en', 'vi', 'pl'] as const) {
       session.lang = lang;
-      const html = await renderSfc(file, approval('Khách Quầy (mẫu)'));
+      const html = await renderSigned(approval('Khách Quầy (mẫu)'));
       t.ok(
         /data-test="signed-posting-party-note"/.test(html) &&
           plain(html).includes(translate(lang, 'signedPosting.partyNote')),
@@ -17262,7 +17268,7 @@ test('ui note 1 (lead r43): the signed rows say they name the document’s party
     }
     session.lang = 'en';
     t.notOk(
-      /signed-posting-party-note/.test(await renderSfc(file, approval(null))),
+      /signed-posting-party-note/.test(await renderSigned(approval(null))),
       'no party on any row: no line'
     );
   } finally {
@@ -17294,7 +17300,7 @@ test('ui note 1 (lead r43): the signed rows say they name the document’s party
     'the line: an invoice or payment whose every signed row names its one party; never a journal entry (one party line, two parties, or all one), nor rows with none or two'
   );
   session.lang = 'en';
-  const je = await renderSfc(file, {
+  const je = await renderSigned({
     approval: {
       ...approval('Khách Quầy (mẫu)').approval,
       schemaName: 'JournalEntry',
@@ -18981,9 +18987,9 @@ test('ui r52: a single approval names an account disabled since, before Post (as
       pendingPage
         .text('posts-to-disabled')
         .startsWith(translate('en', 'disabled.titlePending')) &&
-      pendingPage
-        .text('blockers')
-        .includes(translate('en', 'block.postsToDisabled')) &&
+      // task os1: the reason is in the page's stop; the panel points to it.
+      pendingPage.byTest('approval-stop').length === 1 &&
+      pendingPage.byTest('blockers-above').length === 1 &&
       approveButton !== null &&
       Boolean(approveButton.props.disabled),
     'the pages: the approved one warns with the single words above the status line (70b); the pending one says it can’t be approved, names why, Approve disabled'

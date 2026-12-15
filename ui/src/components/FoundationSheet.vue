@@ -34,6 +34,7 @@ import { session, t, tn } from '../lib/session';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
+import Skeleton from './ui/Skeleton.vue';
 
 const props = defineProps<{
   distribution: DistributionView | null;
@@ -103,6 +104,14 @@ const entriesId = (i: number) => `foundation-grant-entries-${i}`;
       <Alert v-if="distributionError" tone="error">{{
         distributionError
       }}</Alert>
+      <!-- Task ga8 (Product/UX ga8 ask 2 S4-1): a card whose read is still
+           out shows StateBlock's loading, not an empty box. -->
+      <Skeleton
+        v-else-if="!distribution"
+        :label="t('app.loading')"
+        :lines="2"
+        data-test="foundation-dist-loading"
+      />
       <template v-if="dist">
         <p
           class="text-xl font-semibold tabular-nums"
@@ -149,6 +158,12 @@ const entriesId = (i: number) => `foundation-grant-entries-${i}`;
         {{ t('foundation.values.lead') }}
       </p>
       <Alert v-if="valuesError" tone="error">{{ valuesError }}</Alert>
+      <Skeleton
+        v-else-if="!values"
+        :label="t('app.loading')"
+        :lines="2"
+        data-test="foundation-values-loading"
+      />
       <p
         v-if="values && !owner"
         class="text-sm"
@@ -212,6 +227,12 @@ const entriesId = (i: number) => `foundation-grant-entries-${i}`;
         {{ t('foundation.grants.lead') }}
       </p>
       <Alert v-if="grantsError" tone="error">{{ grantsError }}</Alert>
+      <Skeleton
+        v-else-if="!grants"
+        :label="t('app.loading')"
+        :lines="2"
+        data-test="foundation-grants-loading"
+      />
       <template v-if="grants">
         <p v-if="grantsLine" data-test="foundation-grants-headline">
           {{ grantsLine }}

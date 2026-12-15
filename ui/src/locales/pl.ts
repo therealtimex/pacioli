@@ -828,6 +828,12 @@ export default language({
       'Przy logowaniu nie podano imienia i nazwiska do zapisania. Wyloguj się i zaloguj ponownie, podając je, albo wybierz Pełnomocnik.',
     'decide.incomplete': 'Tej decyzji czegoś brakuje. Sprawdź pola powyżej.',
     'decide.blocked': 'Zatwierdzenie nie jest dostępne:',
+    // task os1: the stop of an approval's or a batch's page, 2+ reasons.
+    'stop.titleSingle': 'Ten wniosek nie może przejść dalej z tych powodów:',
+    'stop.titleBatch': 'Ten pakiet nie może przejść dalej z tych powodów:',
+    // task os1 (S3-1): DecidePanel's line when the page's stop says why.
+    'decide.blockedAbove': 'Zatwierdzenie nie jest dostępne.',
+    'decide.blockedAboveLink': 'Zobacz powody na górze strony',
     'decide.confirmTitle': 'Potwierdź: {decision} {id}?',
     'decide.confirmBatch': '{documents}. Razem Wn {debit}, razem Ma {credit}.',
     'decide.confirmSingle': '{schemaName} {name}.',
@@ -5166,6 +5172,10 @@ export default language({
     'setup.issue.name': 'Podaj nazwę firmy.',
     'setup.issue.country': 'Wybierz kraj.',
     'setup.issue.currency': 'Trzyliterowy kod waluty, np. PLN.',
+    'setup.issue.currencyWithdrawnEuro':
+      'Waluta {code} nie jest już w użyciu: {country} używa euro (EUR) od 1 stycznia {year} r. Wybierz EUR.',
+    'setup.issue.currencyWithdrawn':
+      'Walutę {code} wycofano z obiegu ({since}), a {country} używa teraz {replacement}. Wybierz {replacement}.',
     'setup.issue.start': 'Podaj pierwszy dzień roku obrotowego.',
     'setup.issue.chart': 'Wybierz jeden z planów kont kraju.',
     'setup.issue.token': 'Podaj klucz zatwierdzającego.',

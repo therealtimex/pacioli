@@ -26,7 +26,7 @@ export default defineEntry({
   group: 'Document',
   source: 'PostsToDisabled.vue',
   about:
-    'Before Post: the documents that post to an account disabled since the approval, each with its accounts, and what to do. Post stays where it is: enabling the account lets it post under the same approval. Nothing shows for a lapsed request or one that can’t post.',
+    'Before Post: the documents that post to an account disabled since the approval, each with its accounts, and what to do, as one reason in the page’s stop (ApprovalStop, which gives the box and the tone). Post stays where it is: enabling the account lets it post under the same approval. Nothing shows for a lapsed request or one that can’t post.',
   states: [
     {
       id: 'default',

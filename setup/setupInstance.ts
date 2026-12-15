@@ -10,11 +10,7 @@ import {
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { createNumberSeries } from 'fyo/model/naming';
-import {
-  DEFAULT_CURRENCY,
-  DEFAULT_LOCALE,
-  DEFAULT_SERIES_START,
-} from 'fyo/utils/consts';
+import { DEFAULT_LOCALE, DEFAULT_SERIES_START } from 'fyo/utils/consts';
 import {
   AccountRootTypeEnum,
   AccountTypeEnum,
@@ -187,8 +183,14 @@ async function updateSystemSettings(
 ) {
   const countryInfo = getCountryInfo();
   const countryOptions = countryInfo[country] as CountryInfo;
-  const currency =
-    companyCurrency ?? countryOptions.currency ?? DEFAULT_CURRENCY;
+  // #168 (task cur2): no silent INR (DEFAULT_CURRENCY) for a country with
+  // no currency of its own; the server refuses it before this.
+  const currency = companyCurrency ?? countryOptions.currency;
+  if (!currency) {
+    throw new Error(
+      `Cannot set up the company: ${country} has no currency of its own and none was given.`
+    );
+  }
   const locale = countryOptions.locale ?? DEFAULT_LOCALE;
   const countryCode = getCountryCodeFromCountry(country);
   const systemSettings = await fyo.doc.getDoc('SystemSettings');

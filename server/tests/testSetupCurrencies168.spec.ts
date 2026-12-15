@@ -30,7 +30,11 @@ import {
   withdrawnCurrencyRefusal,
 } from 'server/companySetup';
 import { Money } from 'pesa';
-import { openCompanyFyo } from 'server/core';
+import {
+  assertSetupCurrency,
+  openCompanyFyo,
+  SetupInputError,
+} from 'server/core';
 import test from 'tape';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { getCountryInfo } from 'utils/misc';
@@ -100,13 +104,19 @@ const NO_CURRENCY = [
 const offered = (name: string) =>
   offeredCountries().find((c) => c.name === name);
 
-/** The field and words checkCompanySetupInput refuses with, or null. */
+/**
+ * The field and words setup refuses with, or null: the page's input check,
+ * then (task cur2) the one check on the effective currency, as
+ * createCompanyFromSetup → resolveSetupWizardOptions runs it.
+ */
 function refusal(body: Record<string, unknown>): [string, string] | null {
   try {
-    checkCompanySetupInput(body);
+    const created = effectiveCompanyOptions(checkCompanySetupInput(body), {});
+    assertSetupCurrency(created.country, created.currency);
     return null;
   } catch (e) {
     if (e instanceof CompanySetupFieldError) return [e.field, e.message];
+    if (e instanceof SetupInputError && e.field) return [e.field, e.message];
     throw e;
   }
 }

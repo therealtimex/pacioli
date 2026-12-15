@@ -25,7 +25,7 @@ export default defineEntry({
   group: 'Document',
   source: 'SignedPosting.vue',
   about:
-    'What a single approval signed it posts: the ledger rows per account and party. Under the table, that the draft still posts exactly this; or, above it, that it now posts differently, with the first differing row in red. An approval from before postings were signed says “not recorded”; a cancel shows nothing.',
+    'What a single approval signed it posts: the ledger rows per account and party. Under the table, that the draft still posts exactly this; or the first row that now posts differently, in red (why it can’t go ahead is said in the page’s stop: SignedPostingStop). An approval from before postings were signed says “not recorded”; a cancel shows nothing.',
   states: [
     {
       id: 'default',
@@ -72,7 +72,7 @@ export default defineEntry({
       id: 'error',
       kind: 'error',
       label:
-        'The draft now posts differently: the first differing row, approved against now',
+        'The draft now posts differently: its row in red (the reason is in the page’s stop)',
       render: vnd(
         checked({
           status: 'approved',

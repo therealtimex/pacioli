@@ -349,3 +349,81 @@ export function setupField(field: string | undefined): keyof SetupForm | null {
     ? (field as keyof SetupForm)
     : null;
 }
+
+/**
+ * issue 168 (task cur2): what the server sends beside a refused currency
+ * that is no longer in use (server/setupCurrency.ts WithdrawnCurrency).
+ */
+export interface WithdrawnCurrency {
+  code: string;
+  country: string;
+  replacedBy: string;
+  /** YYYY-MM */
+  since: string;
+  euro: boolean;
+}
+
+function withdrawnOf(details: unknown): WithdrawnCurrency | null {
+  const w = (details as { withdrawn?: unknown } | null)?.withdrawn as
+    | Partial<WithdrawnCurrency>
+    | undefined;
+  if (
+    !w ||
+    typeof w.code !== 'string' ||
+    typeof w.country !== 'string' ||
+    typeof w.replacedBy !== 'string' ||
+    typeof w.since !== 'string' ||
+    !/^\d{4}-\d{2}$/.test(w.since)
+  )
+    return null;
+  return { ...(w as WithdrawnCurrency), euro: w.euro === true };
+}
+
+/**
+ * The month a code was withdrawn, in the page's language: "December 2017",
+ * "tháng 12/2017", "12.2017" (a Polish month name changes form after a
+ * preposition, so the words put the number in brackets).
+ */
+export function withdrawnSince(since: string, lang: string): string {
+  const [year, month] = since.split('-');
+  if (lang === 'vi') return `tháng ${Number(month)}/${year}`;
+  if (lang === 'pl') return `${month}.${year}`;
+  return new Intl.DateTimeFormat('en', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(Date.UTC(Number(year), Number(month) - 1, 1));
+}
+
+/**
+ * The words for a field the server refused: a withdrawn currency in the
+ * page's language (issue 168, task cur2), else the server's own words
+ * without the field's name in front ("currency: …").
+ */
+export function setupFieldRefusal(
+  field: string,
+  message: string,
+  details: unknown,
+  lang: string,
+  t: (key: string, params?: Record<string, string>) => string
+): string {
+  const withdrawn = field === 'currency' ? withdrawnOf(details) : null;
+  if (withdrawn) {
+    // Every euro changeover was on 1 January: the year says it.
+    if (withdrawn.euro)
+      return t('setup.issue.currencyWithdrawnEuro', {
+        code: withdrawn.code,
+        country: withdrawn.country,
+        year: withdrawn.since.slice(0, 4),
+      });
+    return t('setup.issue.currencyWithdrawn', {
+      code: withdrawn.code,
+      country: withdrawn.country,
+      replacement: withdrawn.replacedBy,
+      since: withdrawnSince(withdrawn.since, lang),
+    });
+  }
+  return message.startsWith(`${field}: `)
+    ? message.slice(field.length + 2)
+    : message;
+}
