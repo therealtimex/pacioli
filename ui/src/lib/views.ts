@@ -21,6 +21,11 @@ export interface CompanyView {
   fiscalYearEnd?: string;
   /** Nothing dated on or before it posts (#35); null when open. */
   lockDate?: string | null;
+  /**
+   * Task hm6: the first day anything is posted, null with nothing posted
+   * (Home counts "behind" from it while the books have no lock).
+   */
+  booksStart?: string | null;
   /** #89: "us-nonprofit" for a company on the US nonprofit pack, "us-hoa" (issue 104) on the homeowners' association pack, else null. */
   reportingPack?: 'us-nonprofit' | 'us-hoa' | null;
   /**

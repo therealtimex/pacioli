@@ -1085,9 +1085,21 @@ test('issue 112 v2 4: Home says when a household is over the threshold, with its
       },
     });
     for (let i = 0; i < 10; i++) await settle(2);
+    // Task hm6: the line is the threshold card's detail on Needs you.
+    const card = home
+      .byTest('needs-you-card')
+      .find((c) => flat(c).startsWith('Ngưỡng hoá đơn điện tử'));
+    const part = (cls: string) =>
+      card
+        ? allNodes(card).find((n) =>
+            String(n.props.class ?? '')
+              .split(/\s+/)
+              .includes(cls)
+          )
+        : undefined;
     const out = {
-      line: home.text('home-household-threshold'),
-      link: home.one('home-household-open')?.props.href ?? null,
+      line: flat(part('ui-needs-card-detail')),
+      link: part('ui-needs-card-action')?.props.href ?? null,
       read: asked.includes('household'),
     };
     home.unmount();

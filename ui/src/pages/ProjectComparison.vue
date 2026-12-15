@@ -119,7 +119,7 @@ async function focusAfter(selector: () => string | null) {
   await nextTick();
   const sel = selector();
   const el = sel
-    ? (globalThis.document?.querySelector?.(sel) as HTMLElement | null)
+    ? globalThis.document?.querySelector?.<HTMLElement>(sel) ?? null
     : null;
   el?.focus?.();
 }
@@ -273,8 +273,9 @@ const overlapYear = (o: { budgets: { fromDate: string; toDate: string }[] }) =>
   [...new Set(o.budgets.map(budgetYear))].join(', ');
 
 /** S4: the page's CSV is the table as shown. */
-async function csv() {
-  return c.value
+function csv(): Promise<string> {
+  return Promise.resolve(
+    c.value
     ? sideBySideCsv(c.value, {
         account: t('budgets.account'),
         budget: t('budgets.figure.budget'),
@@ -287,7 +288,8 @@ async function csv() {
         net: t('projects.net'),
         budgetsSummed: t('projects.budgetsSummed'),
       })
-    : '';
+    : ''
+  );
 }
 
 const empty = computed(
@@ -361,11 +363,9 @@ watch(c, async (x) => {
   await nextTick();
   if (focusCounted.value) {
     focusCounted.value = false;
-    (
-      globalThis.document?.querySelector?.(
-        '[data-test="projects-budgets-counted"]'
-      ) as HTMLElement | null
-    )?.focus?.();
+    globalThis.document
+      ?.querySelector?.<HTMLElement>('[data-test="projects-budgets-counted"]')
+      ?.focus?.();
   }
   // v3 (S3 1): at its end wherever the table shows (from 640 px).
   const el = frame.value?.$el;
@@ -619,10 +619,10 @@ watch(
               as="div"
               class="pc-frame overflow-x-auto hidden sm:block"
               :class="{ 'pc-scrolled': scrolled }"
-              @scroll.passive="onFrameScroll"
               role="region"
               :aria-label="t('projects.frame')"
               data-test="projects-frame"
+              @scroll.passive="onFrameScroll"
             >
               <table
                 class="tbl tbl-sticky pc-table"

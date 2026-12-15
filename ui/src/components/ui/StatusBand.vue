@@ -11,7 +11,11 @@
  *
  * Four a row from 960 px of content, two from 480, one a row below that
  * (a phone). The band is a region named "Where your books are".
+ *
+ * A fact may lead somewhere (`to`, with its words in `link`, task hm6):
+ * Month end, the Bank page, Agent activity. One link under the fact.
  */
+import type { RouteLocationRaw } from 'vue-router';
 import { t } from '../../lib/session';
 import Card from './Card.vue';
 import Icon from './Icon.vue';
@@ -28,6 +32,9 @@ export interface StatusItem {
   note?: string;
   /** Behind: the warning icon and the line in the warn colour. */
   warn?: boolean;
+  /** Where the fact leads (task hm6), and the link's words. */
+  to?: RouteLocationRaw;
+  link?: string;
 }
 
 withDefaults(
@@ -52,6 +59,7 @@ withDefaults(
         :key="s.key"
         class="ui-status-item"
         :data-warn="s.warn || undefined"
+        :data-key="s.key"
         data-test="status-item"
       >
         <dt class="ui-status-item-label">
@@ -60,6 +68,11 @@ withDefaults(
         </dt>
         <dd class="ui-status-item-value tnum">{{ s.value }}</dd>
         <dd v-if="s.note" class="ui-status-item-note">{{ s.note }}</dd>
+        <dd v-if="s.to && s.link" class="ui-status-item-link">
+          <router-link :to="s.to" class="link" data-test="status-item-link">{{
+            s.link
+          }}</router-link>
+        </dd>
       </div>
     </dl>
   </Card>
@@ -104,7 +117,8 @@ withDefaults(
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.ui-status-item-note {
+.ui-status-item-note,
+.ui-status-item-link {
   font-size: 0.875rem;
   color: var(--color-text-muted);
   overflow-wrap: anywhere;

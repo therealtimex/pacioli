@@ -349,6 +349,37 @@ export function runCases(c: Country) {
     );
   });
 
+  test(`${c.label}: after discounting is switched off, a transfer from a posted invoice shows its total as posted`, async (t) => {
+    // Task w1215 (fx2 follow-up 1): the invoice's discounting as posted,
+    // not today's setting. A draft invoice follows the setting, as before.
+    const settings = await c.fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+    for (const kind of [SI, PI] as const) {
+      for (const kase of CASES) {
+        const invoice = await postedInvoice(c, kind, kase);
+        const want = c.grand[kase.key];
+        await settings.setAndSync('enableDiscounting', false);
+        try {
+          const loaded = (await c.fyo.doc.getDoc(kind, invoice.name, {
+            skipDocumentCache: true,
+          })) as Invoice;
+          const doc = await atOnce(c, loaded);
+          t.equal(
+            await storedGrand(c.fyo, doc),
+            want,
+            `${kind}, ${kase.label}: ${want}, the invoice's`
+          );
+          t.equal(
+            loaded.enableDiscounting,
+            false,
+            `${kind}, ${kase.label}: the invoice's own reading is left as it was`
+          );
+        } finally {
+          await settings.setAndSync('enableDiscounting', true);
+        }
+      }
+    }
+  });
+
   test(`${c.label}: a posted shipment or receipt is never recomputed`, async (t) => {
     for (const kind of [SI, PI] as const) {
       const invoice = await postedInvoice(c, kind, CASES[0]);

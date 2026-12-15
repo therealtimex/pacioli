@@ -498,7 +498,8 @@ test('6: a refusal at a list: said at its fieldset, focused; another error: the 
         { otherList: 'separateSourceAccounts' },
         w('settings.sgCit.refused.twoLists', {
           name: 'Old Rent',
-          other: w('settings.sgCit.listIn.separateSource'),
+          // Task w1215 (cs1 FU 9): joined at its hyphen, as the bracket.
+          other: unbroken(w('settings.sgCit.listIn.separateSource')),
         }),
       ],
     ] as const) {

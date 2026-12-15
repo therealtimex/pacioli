@@ -67,6 +67,10 @@ const shownError = computed(() => {
   // date says the format, also when the form refused it at Save.
   if (!ok(text.value)) {
     if (text.value === '' && props.error) return props.error;
+    // Task w1215 (sw2 FU 1): the form is right but the day doesn't exist
+    // (2026-02-30): say that, not the form.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text.value))
+      return t('date.noSuchDay', { date: text.value });
     if (touched.value || text.value.length >= 10 || props.error)
       return t('date.format', { pattern: t('date.placeholder') });
   }
