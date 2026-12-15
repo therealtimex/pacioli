@@ -194,7 +194,11 @@
         { "value": "UnitOwnerRecorded", "label": "Unit Owner Recorded" },
         { "value": "UnitOwnerWithdrawn", "label": "Unit Owner Withdrawn" },
         { "value": "HoaSettingsChanged", "label": "Association Settings Changed" },
-        { "value": "AssessmentScheduleCreated", "label": "Assessment Schedule Created" }
+        { "value": "AssessmentScheduleCreated", "label": "Assessment Schedule Created" },
+        { "value": "RentalPropertyAdded", "label": "Rental Property Added" },
+        { "value": "RentalPropertyChanged", "label": "Rental Property Changed" },
+        { "value": "LeaseAdded", "label": "Lease Added" },
+        { "value": "LeaseChanged", "label": "Lease Changed" }
       ]
     },
     {

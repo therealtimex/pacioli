@@ -4,7 +4,7 @@
  *
  * - **Setup** takes `organizationType` (the setup page, a further company,
  *   the PACIOLI_* start) and stores it on the company. Vietnam: tt133, tt99,
- *   micro, household, cooperative. The United States: sole-proprietor,
+ *   micro, household, landlord (#139), cooperative. The United States: sole-proprietor,
  *   partnership, s-corp, c-corp, nonprofit. Other countries: none.
  * - **A type without a pack yet is refused**, naming the issue that brings
  *   its pack, so no company is half set up. tt133 (the TT133 chart), tt99
@@ -60,7 +60,15 @@ const US_NONPROFIT_CHART = 'United States - Nonprofit (net assets)';
 const US_HOA_CHART = 'United States - Homeowners or condo association (funds)';
 const STANDARD = 'Standard Chart of Accounts';
 
-const VN_TYPES = ['tt133', 'tt99', 'micro', 'household', 'cooperative'];
+const VN_TYPES = [
+  'tt133',
+  'tt99',
+  'micro',
+  'household',
+  // #139 (task hh5): the individual landlord, beside the household.
+  'landlord',
+  'cooperative',
+];
 const US_TYPES = [
   'sole-proprietor',
   'partnership',
@@ -86,6 +94,8 @@ const WITH_PACK: Record<string, string> = {
   micro: VN_CHART,
   // #112 (task 112): the household keeps TT133's chart underneath, hidden.
   household: VN_CHART,
+  // #139 (task hh5): the individual landlord, the same hidden chart.
+  landlord: VN_CHART,
   // #113 C1 (core r139): the cooperative, a preview on TT133's chart.
   cooperative: VN_CHART,
   // #104 P0; before nonprofit, which the pack check below takes as the last.
@@ -446,7 +456,7 @@ test('1f. the setup page offers each country its types, with and without a pack'
   t.deepEqual(
     (vn.organizationTypes ?? []).map((x: Json) => x.value),
     VN_TYPES,
-    'Vietnam: its five, in order'
+    'Vietnam: its six, in order'
   );
   t.deepEqual(
     (us.organizationTypes ?? []).map((x: Json) => x.value),

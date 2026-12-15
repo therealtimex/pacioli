@@ -1,0 +1,87 @@
+{
+  "name": "RentalProperty",
+  "label": "Rental Property",
+  "naming": "manual",
+  "isSingle": false,
+  "fields": [
+    {
+      "fieldname": "address",
+      "label": "Address",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "#139: the street and number (Vietnam: 01/BK-BĐS [04])."
+    },
+    {
+      "fieldname": "ward",
+      "label": "Ward or City",
+      "fieldtype": "Data",
+      "description": "Vietnam: xã/phường/đặc khu (01/BK-BĐS [05]); elsewhere the city."
+    },
+    {
+      "fieldname": "province",
+      "label": "Province or State",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "Vietnam: tỉnh/thành phố (01/BK-BĐS [06]); the United States: the state."
+    },
+    {
+      "fieldname": "countryCode",
+      "label": "Country Code",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "propertyType",
+      "label": "Property Type",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "house",
+          "label": "House"
+        },
+        {
+          "value": "apartment",
+          "label": "Apartment or several homes"
+        },
+        {
+          "value": "shortTerm",
+          "label": "Short stays (lodging)"
+        },
+        {
+          "value": "commercial",
+          "label": "Shop, office or warehouse"
+        },
+        {
+          "value": "land",
+          "label": "Land"
+        },
+        {
+          "value": "other",
+          "label": "Other"
+        }
+      ]
+    },
+    {
+      "fieldname": "ownerShare",
+      "label": "Owner's Share (%)",
+      "fieldtype": "Float",
+      "default": 100,
+      "description": "The owner's share of the property, more than 0 and at most 100."
+    },
+    {
+      "fieldname": "days",
+      "label": "Days",
+      "fieldtype": "Table",
+      "target": "RentalPropertyDays",
+      "description": "Per year, the days rented and the days of personal use (US Schedule E, Japan); not read in Vietnam."
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Disabled",
+      "fieldtype": "Check",
+      "default": false
+    }
+  ],
+  "quickEditFields": ["address", "province", "propertyType", "ownerShare"],
+  "keywordFields": ["address", "province"]
+}
