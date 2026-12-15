@@ -171,6 +171,8 @@ export const OWNER_PAGES: ReadonlySet<string> = new Set([
   'credentials',
   // issue 120 (task inf0, lic): confirming older invoices' UEN.
   'invoicenow-confirm',
+  // issue 120 (task gn1): correcting a customer's GST registration number.
+  'party-gst',
 ]);
 
 /**

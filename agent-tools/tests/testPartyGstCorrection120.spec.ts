@@ -261,10 +261,10 @@ test('2. the read for the owner’s page', async (t) => {
   t.deepEqual(
     (v.issuedWithNumber as Row[]).map((d) => [d.name, d.isReturn]),
     [
-      [n.ca, false],
       [n.sr, false],
+      [n.ca, false],
     ],
-    'the sales issued with the number, oldest first'
+    'the sales issued with the number, newest first'
   );
   t.equal(v.issuedWithNumberCount, 2);
   t.equal(v.approvedDrafts, 1, 'the approved draft');
@@ -379,7 +379,7 @@ test('5. corrected by the owner: posted sales keep theirs; a credit note and a n
   const done = r.payload.partyGstRegistrationCorrectionRequest as Row;
   t.deepEqual(
     [done.before, done.after, done.changed, done.signedSales, done.warning],
-    [{ taxId: WRONG }, { taxId: RIGHT }, true, [n.ca, n.sr], null]
+    [{ taxId: WRONG }, { taxId: RIGHT }, true, [n.sr, n.ca], null]
   );
   t.equal(r.payload.changed, true);
   t.ok(r.payload.actionIds.includes(done.actionId), 'its action is listed');
@@ -392,7 +392,7 @@ test('5. corrected by the owner: posted sales keep theirs; a credit note and a n
     before: { taxId: WRONG },
     after: { taxId: RIGHT },
     postedInvoices: { sales: 2, purchase: 0, count: 2 },
-    signedSales: [n.ca, n.sr],
+    signedSales: [n.sr, n.ca],
   });
   t.deepEqual(
     [acts[0].approverId, acts[0].reason],
@@ -442,14 +442,14 @@ test('5. corrected by the owner: posted sales keep theirs; a credit note and a n
     RIGHT,
     'the credit note signs the corrected number'
   );
-  n.reissue = await sale('2026-03-20', '12000.00', 'SRCA-S');
+  n.reissue = await sale('2026-03-21', '12000.00', 'SRCA-S');
   await post('SalesInvoice', n.reissue);
   t.equal(await signedOf(n.reissue), RIGHT, 'the new invoice signs it too');
 
   const v = await view(PARTY);
   t.deepEqual(
     (v.issuedWithNumber as Row[]).map((d) => d.name),
-    [n.note, n.reissue],
+    [n.reissue, n.note],
     'the read now lists the sales issued with the corrected number'
   );
   t.end();
@@ -461,7 +461,7 @@ test('6. removed by the owner (L-gn1-2): the F5 flags the SRCA-S sales; a credit
   const done = r.payload.partyGstRegistrationCorrectionRequest as Row;
   t.deepEqual(
     [done.after, done.signedSales],
-    [{ taxId: null }, [n.note, n.reissue]]
+    [{ taxId: null }, [n.reissue, n.note]]
   );
   t.equal(await taxIdOf(PARTY), null, 'removed');
   t.equal(await signedOf(n.reissue), RIGHT, 'posted sales keep theirs');

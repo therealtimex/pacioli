@@ -65,7 +65,7 @@ export interface IssuedSale {
 export interface PartyGstCorrectionView {
   party: { name: string; gstRegistrationNumber: string | null };
   postedInvoices: { sales: number; purchase: number; count: number };
-  /** Posted sales signed with the number on record, oldest first (≤ 200). */
+  /** Posted sales signed with the number on record, newest first (≤ 200; Product/UX gn1: the recent ones are re-issued first). */
   issuedWithNumber: IssuedSale[];
   issuedWithNumberCount: number;
   /** Draft sales with an approval that the change makes stale. */
@@ -99,9 +99,14 @@ async function partyNumber(fyo: Fyo, party: string): Promise<string | null> {
   return text(await fyo.getValue(ModelNameEnum.Party, party, 'taxId'));
 }
 
-/** Posted, not cancelled sales of `party`, oldest first. */
+const dateOf = (v: unknown): string | null =>
+  v instanceof Date
+    ? v.toISOString().slice(0, 10)
+    : text(v)?.slice(0, 10) ?? null;
+
+/** Posted, not cancelled sales of `party`, newest first. */
 async function postedSales(fyo: Fyo, party: string): Promise<Row[]> {
-  return (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
     fields: [
       'name',
       'date',
@@ -115,16 +120,14 @@ async function postedSales(fyo: Fyo, party: string): Promise<Row[]> {
     ],
     filters: { party, submitted: true, cancelled: false },
     orderBy: 'date',
-    order: 'asc',
+    order: 'desc',
   })) as Row[];
+  // The same date: the later number first, so the order is always the same.
+  const key = (r: Row) => `${dateOf(r.date) ?? ''}\u0000${String(r.name)}`;
+  return rows.sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0));
 }
 
-const dateOf = (v: unknown): string | null =>
-  v instanceof Date
-    ? v.toISOString().slice(0, 10)
-    : text(v)?.slice(0, 10) ?? null;
-
-/** The posted sales whose signed number is `number`, oldest first. */
+/** The posted sales whose signed number is `number`, newest first. */
 function issuedWith(rows: Row[], number: string | null): Row[] {
   if (!number) return [];
   return rows.filter((r) => {

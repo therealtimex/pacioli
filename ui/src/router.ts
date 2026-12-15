@@ -37,6 +37,8 @@ import VatReturn from './pages/VatReturn.vue';
 import GstF5Return from './pages/GstF5Return.vue';
 import InvoiceNowConfirm from './pages/InvoiceNowConfirm.vue';
 import { confirmRouteProps } from './lib/invoiceNowConfirm';
+import PartyGstCorrection from './pages/PartyGstCorrection.vue';
+import { gstRouteProps } from './lib/partyGstCorrection';
 import PitReturn from './pages/PitReturn.vue';
 import CitQuarters from './pages/CitQuarters.vue';
 import CitReturn from './pages/CitReturn.vue';
@@ -173,6 +175,14 @@ export const router = createRouter({
       name: 'invoicenow-confirm',
       component: InvoiceNowConfirm,
       props: confirmRouteProps,
+    },
+    // Issue 120 (task gn1): the owner corrects or removes a customer's GST
+    // registration number, one party at a time (?party=); the owner's only.
+    {
+      path: '/party-gst',
+      name: 'party-gst',
+      component: PartyGstCorrection,
+      props: gstRouteProps,
     },
     // issue 109 part 2 (ui r143): the PIT return 05/KK-TNCN and provisional
     // CIT by quarter, previews.

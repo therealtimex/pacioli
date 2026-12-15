@@ -89,7 +89,7 @@ Once a party has posted invoices or notes, the agent's `set_party_gst_registrati
 
 `GET /api/view/party-gst-correction?party=<id>` reads what the owner's page shows before confirming:
 - `party {name, gstRegistrationNumber}` and `postedInvoices`;
-- `issuedWithNumber`: the posted sales signed with the number on record, oldest first, up to 200, each `{name, date, total, currency, isReturn, invoiceNowPrepared}`, with `issuedWithNumberCount`;
+- `issuedWithNumber`: the posted sales signed with the number on record, newest first (by date, then number), up to 200, each `{name, date, total, currency, isReturn, invoiceNowPrepared}`, with `issuedWithNumberCount`;
 - `approvedDrafts`;
 - `reprintFromParty`: posted sales with no number kept;
 - `customerAccountingSales`: posted SRCA-S invoices, the ones the F5 flags once the number is removed.
