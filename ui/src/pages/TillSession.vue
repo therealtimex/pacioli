@@ -52,7 +52,7 @@ import SalesList from '../components/till/SalesList.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { useTillNotes } from '../lib/useTillNotes';
 import { useBackLink } from '../lib/backLink';
-import { errorWords } from '../lib/pageState';
+import { errorWords, recordState } from '../lib/pageState';
 import { tillBadgeVariant } from '../lib/tillBadge';
 
 const props = defineProps<{ name: string }>();
@@ -87,11 +87,7 @@ const { back } = useBackLink(() => ({
   label: t('till.sessions.title'),
 }));
 /** StateBlock's state; an unknown session is "not found", not a failure. */
-const block = computed(() => {
-  if (s.data.value) return 'ready';
-  if (!s.error.value) return 'loading';
-  return /^(TILL_SESSION_)?NOT_FOUND:/.test(s.error.value) ? 'empty' : 'error';
-});
+const block = computed(() => recordState(!!s.data.value, s.error.value));
 /**
  * #73 (lead r125 S3, r127): "Opening count 220.00: 4.00 more than
  * TILL-0007's closing count (216.00)", amber when it differs; "… the same

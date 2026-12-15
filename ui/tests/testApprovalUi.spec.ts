@@ -30213,6 +30213,9 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     bracketed: false,
     errors: 0,
   });
+  // Task ga5 (Product/UX ga5 Q5): the till page's wait is its one stop.
+  const tillStopIs = (k: string) =>
+    waitIs(k, 'retry', 'TILL_SESSION_NOT_YOURS', 'error');
   try {
     // A opens the suite's till (one of the smallest coin: counted at zero
     // it is short, so the closing has a batch). The name typed is ignored.
@@ -30339,10 +30342,10 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         0,
         translate('en', 'till.sessions.introCashier'),
         0,
-        waitIs('till.refusal.SESSION_NOT_YOURS'),
+        tillStopIs('till.refusal.SESSION_NOT_YOURS'),
         0,
       ],
-      'cashier B: no session of theirs, said as theirs; the till’s open session is another cashier’s, said in words (a wait in the warn tone with Try again, the reason a data attribute, no code in brackets, no error)'
+      'cashier B: no session of theirs, said as theirs; the till’s open session is another cashier’s, said in words (a wait, the page’s one stop since task ga5, with Try again, the reason a data attribute, no code in brackets, no error)'
     );
 
     // 5. A: their session; the till sells for them; closing goes to their
@@ -30658,8 +30661,8 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           ),
           tillO.where('id', 'till-scan').length,
         ],
-        [waitIs('till.refusal.SESSION_NOT_YOURS_OWNER'), false, 0],
-        `cashier B at the till while the owner’s session ${O} is open: the owner opened it, said in words (a wait in the warn tone with Try again, the reason a data attribute, no code in brackets); not “another cashier”; no scan`
+        [tillStopIs('till.refusal.SESSION_NOT_YOURS_OWNER'), false, 0],
+        `cashier B at the till while the owner’s session ${O} is open: the owner opened it, said in words (a wait, the page’s one stop since task ga5, with Try again, the reason a data attribute, no code in brackets); not “another cashier”; no scan`
       );
 
       // 8. #79 (lead r115, verifier-2 r83's note): a till view's refusal
@@ -30835,7 +30838,7 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           ses.session.token === B.token,
           pushes.slice(),
         ],
-        [waitIs('till.refusal.SESSION_NOT_YOURS_OWNER'), 0, 1, 1, true, []],
+        [tillStopIs('till.refusal.SESSION_NOT_YOURS_OWNER'), 0, 1, 1, true, []],
         `#79: Try again after the owner closed ${O}: the wait goes, and B is shown the form to open their own session`
       );
 

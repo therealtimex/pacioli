@@ -772,7 +772,8 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       await settle();
       t.equal(
         page.one('till-wait')?.props['data-tone'],
-        'warn',
+        // Task ga5 (Product/UX ga5 Q5): the till's wait is its one stop.
+        'error',
         'opening refused is shown as a wait'
       );
       t.notOk(

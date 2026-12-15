@@ -1817,8 +1817,6 @@ const OWN_H1 = [
   'StockTie.vue',
   'StockTrace.vue',
   'TaxTemplates.vue',
-  'Till.vue',
-  'TillClose.vue',
   'UnitLedger.vue',
   'Units.vue',
 ];
