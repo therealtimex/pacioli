@@ -12,6 +12,8 @@ export const COMPANY: CompanyView = {
   currency: 'USD',
   currencyDecimals: 2,
   currencyFractionUnits: 100,
+  // Issue 168 (task cur2): a current currency.
+  currencyWithdrawn: null,
   fiscalYearStart: '2026-01-01',
   fiscalYearEnd: '2026-12-31',
   lockDate: null,
