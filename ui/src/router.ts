@@ -96,11 +96,12 @@ import GstRegister from './pages/GstRegister.vue';
 /** #21: the till's pages, their own chunk, loaded on first use. */
 const tillPages = () => import('./pages/tillPages');
 
+// Task gp3 item 3: Back and Forward return to the place on the page, once
+// it has loaded (lib/keepPlace); a new visit doesn't scroll, as before.
+const place = keepPlace();
 export const router = createRouter({
   history: createWebHashHistory(),
-  // Task gp3 item 3: Back and Forward return to the place on the page, once
-  // it has loaded (lib/keepPlace); a new visit doesn't scroll, as before.
-  scrollBehavior: keepPlace(),
+  scrollBehavior: place,
   routes: [
     { path: '/signin', name: 'signin', component: SignIn },
     // #25: the company, created once, while the server has none.
@@ -350,6 +351,11 @@ export const router = createRouter({
     { path: '/:rest(.*)*', redirect: '/' },
   ],
 });
+
+// Task hm6 item 2: the link or button the owner leaves from, remembered
+// before the page changes, so Back gives it focus again (lib/keepPlace).
+// First of the guards: the next one waits on the server.
+router.beforeEach((to, from) => place.leaving(to, from));
 
 // #25: while the server has no company yet, every page is the setup page.
 router.beforeEach(async (to) => {
