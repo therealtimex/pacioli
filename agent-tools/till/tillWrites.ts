@@ -93,6 +93,9 @@ export const TILL_CODES: Record<string, [string, number]> = {
   PAYMENT_MISMATCH: ['PAYMENT_MISMATCH', 400],
   DIFFERENCE_CHANGED: ['DIFFERENCE_CHANGED', 409],
   COUNT_RECORDED: ['COUNT_RECORDED', 409],
+  // Task w1215 item 1c: a draft that works out at another total than it
+  // was saved and paid at (a refund drafted before #158).
+  DRAFT_TOTAL_CHANGED: ['DRAFT_TOTAL_CHANGED', 409],
   IDEMPOTENCY_KEY_REUSED: ['IDEMPOTENCY_CONFLICT', 409],
   IDEMPOTENCY_IN_PROGRESS: ['IDEMPOTENCY_IN_PROGRESS', 409],
   CASH_ACCOUNT_MISSING: ['CASH_ACCOUNT_MISSING', 409],
@@ -1297,6 +1300,89 @@ export async function recordReturn(
 /* Closing                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Task w1215 item 1c (#158's transition): a draft of the session that works
+ * out, today, at another total than the one it was saved and paid at. A
+ * partial after-tax refund drafted before #158 was saved at -219.00 and
+ * paid out 219.00; after the upgrade it works out at -199.00, so the close
+ * posted it at -199.00 and stopped at its payment
+ * (PAYMENT_REFERENCE_EXCEEDS_OUTSTANDING), half done. The close (and its
+ * preview) refuses it before anything is counted or posted: cancel the
+ * draft and record it again. A draft that works out at its saved total,
+ * a till sale after a discounting switch-off included (#159: it keeps the
+ * discounting it was sold with), is never refused.
+ */
+async function refuseChangedDrafts(fyo: Fyo, session: string) {
+  const drafts = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'grandTotal'],
+    filters: { tillSession: session, submitted: false, cancelled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; grandTotal: unknown }[];
+  for (const row of drafts) {
+    const saved = fyo.pesa((row.grandTotal as string) ?? 0);
+    const paid = await paidFor(fyo, session, row.name);
+    if (paid.isZero() || !paid.eq(saved.abs())) {
+      continue;
+    }
+    const doc = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, row.name, {
+      skipDocumentCache: true,
+    })) as Invoice;
+    await doc.runFormulas();
+    const now = doc.grandTotal ?? fyo.pesa(0);
+    if (now.eq(saved)) {
+      continue;
+    }
+    const [what, whatVi] = doc.isReturn
+      ? ['Refund', 'Phiếu hoàn tiền']
+      : ['Sale', 'Hóa đơn bán'];
+    throw refuse(
+      'DRAFT_TOTAL_CHANGED',
+      `${what} ${row.name} was saved at ${moneyToString(
+        saved
+      )} but works out at ${moneyToString(now)} now, so the ${moneyToString(
+        paid
+      )} ${
+        doc.isReturn ? 'paid out' : 'paid'
+      } no longer matches. Cancel the draft and record it again, then close the session. Nothing was posted.` +
+        ` ${whatVi} ${row.name} được lưu với số ${moneyToString(
+          saved
+        )} nhưng nay tính ra ${moneyToString(now)}, nên số ${moneyToString(
+          paid
+        )} đã thanh toán không còn khớp. Hãy hủy bản nháp và ghi lại, rồi đóng ca. Chưa có gì được ghi sổ.`,
+      {
+        document: row.name,
+        isReturn: !!doc.isReturn,
+        saved: moneyToString(saved),
+        now: moneyToString(now),
+        paid: moneyToString(paid),
+      }
+    );
+  }
+}
+
+/** What the session's payments put against one of its documents. */
+async function paidFor(fyo: Fyo, session: string, name: string) {
+  const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+    fields: ['name'],
+    filters: { tillSession: session, cancelled: false },
+  })) as { name: string }[];
+  if (!payments.length) {
+    return fyo.pesa(0);
+  }
+  const rows = (await fyo.db.getAllRaw('PaymentFor', {
+    fields: ['amount'],
+    filters: {
+      parent: ['in', payments.map((p) => p.name)],
+      referenceName: name,
+    },
+  })) as { amount: unknown }[];
+  return rows.reduce(
+    (a, r) => a.add(fyo.pesa((r.amount as string) ?? 0)),
+    fyo.pesa(0)
+  );
+}
+
 /** Count (unless already counted the same), the closing entry, the batch. */
 async function closeInTransaction(
   fyo: Fyo,
@@ -1306,6 +1392,7 @@ async function closeInTransaction(
   actor?: TillActor
 ) {
   const s = await sessionRow(fyo, session);
+  await refuseChangedDrafts(fyo, session);
   const count = countRows(body.closingCount);
   const by = nameOf(actor, body.closedBy);
   if (!s.closedAt) {

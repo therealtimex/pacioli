@@ -184,11 +184,18 @@ export async function sgFormCsHeadlineOf(
     };
   };
 
+  // Books not in SGD point to no form (issue 120), so a revenue account
+  // not in the chart says only that revenue reads 0.
+  const currency = booksCurrencyOf(fyo);
+  const sgd = currency === 'SGD';
+
   // Item 24, revenue (CIT-1): Direct Income; other income left out.
   const rev = fromPl(
     24,
     [REVENUE_GROUP],
-    ' Revenue then reads 0, so the form it points to isn’t reliable.'
+    sgd
+      ? ' Revenue then reads 0, so the form it points to isn’t reliable.'
+      : ' Revenue then reads 0.'
   );
   const revenueNames = new Set(rev.accounts.map((a) => a.account));
   const otherIncome = chart.leaves
@@ -308,8 +315,6 @@ export async function sgFormCsHeadlineOf(
   // Eligibility: on the exact revenue to the cent, "or below". Books not in
   // SGD aren't compared (issue 120): the limits are in Singapore dollars,
   // so each test is null (not known) and the summary is 'not-sgd'.
-  const currency = booksCurrencyOf(fyo);
-  const sgd = currency === 'SGD';
   const exact = cents(rev.total);
   const lite = sgd ? exact <= parseUnits(SG_FORM_CS_LITE_THRESHOLD)! : null;
   const cs = sgd ? exact <= parseUnits(SG_FORM_CS_THRESHOLD)! : null;

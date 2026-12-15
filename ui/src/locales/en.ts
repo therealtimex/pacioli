@@ -1315,6 +1315,8 @@ export default language({
     'date.placeholder': 'YYYY-MM-DD',
     'date.pick': 'Pick a date',
     'date.format': 'Type the date as {pattern}, for example 2026-12-31.',
+    'date.noSuchDay':
+      "There's no such day as {date}. Type a date that exists, for example 2026-12-31.",
     'statement.columns': 'Columns',
     'statement.columns.none': 'One column',
     'statement.columns.monthly': 'By month',
@@ -5514,6 +5516,12 @@ export default language({
       'This session was counted already, with another count. The recorded count stands: ask again with it.',
     'till.refusal.DIFFERENCE_CHANGED':
       'The difference changed since the check (a sale or a return was recorded meanwhile). Check the count again, then close.',
+    'till.refusal.DRAFT_TOTAL_CHANGED':
+      'The total of a draft in this session changed since it was saved and paid, so the payment no longer matches it. Cancel that draft and record it again, then close. Nothing was posted.',
+    'till.refusal.draftTotalChangedRefund':
+      'Refund {document} was saved at {saved} but works out at {now} now, so the {paid} paid out no longer matches. Cancel the draft refund and record it again, then close the session. Nothing was posted.',
+    'till.refusal.draftTotalChangedSale':
+      'Sale {document} was saved at {saved} but works out at {now} now, so the {paid} paid no longer matches. Cancel the draft sale and record it again, then close the session. Nothing was posted.',
     'till.refusal.HUMAN_ONLY':
       'A till session’s batch is decided by a person, never by a Delegate.',
     'till.refusal.IDEMPOTENCY_CONFLICT':
