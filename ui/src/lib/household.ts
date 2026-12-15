@@ -7,6 +7,7 @@
 import type { CompanyView } from './views';
 import type { HouseholdTaxCard } from './householdTax';
 import type { HouseholdReturnsCard } from './householdReturns';
+import { wholeBookNames } from './i18n';
 
 export const isHousehold = (cv: CompanyView | null | undefined) =>
   cv?.organizationType === 'household';
@@ -52,7 +53,20 @@ export interface HouseholdThreshold {
   priorYear: { year: number; revenue: string; over: boolean };
   months: { month: string; revenue: string; cumulative: string }[];
   rule: Words3;
-  duty: { applies: boolean; words: Words3 };
+  duty: {
+    applies: boolean;
+    words: Words3;
+    /** issue 140 (task hh6): once the year crosses 1 billion, the date to
+     *  register for e-invoices by; null otherwise. */
+    registration: {
+      period: { key: string; from: string; to: string; words: Words3 };
+      by: string;
+      basis: string;
+      words: Words3;
+    } | null;
+    /** Decree 254/2026 Art. 6(1)(c)–(d), from 1 July 2026; null before. */
+    otherTriggers: Words3 | null;
+  };
   preview: boolean;
   note: string;
 }
@@ -191,7 +205,8 @@ export const showNearRule = (th: HouseholdThreshold) =>
 
 /** The server's three-language words in the page's language (else English). */
 export function wordsIn(w: Words3, lang: string): string {
-  return lang === 'vi' ? w.vi : lang === 'pl' ? w.pl : w.en;
+  // task hh6: a book's code keeps its hyphen on one line.
+  return wholeBookNames(lang === 'vi' ? w.vi : lang === 'pl' ? w.pl : w.en);
 }
 
 /** The status's key in the locales, and its badge. */
@@ -224,6 +239,36 @@ export const localText = ({ local }: { local: string }) => local;
  * "BUSINESS_RULE_VIOLATION: This company is not a household business …";
  * null for any other error.
  */
+/**
+ * issue 136 follow-up 5 (task hh6): the tax status refusals the server
+ * words itself (en/vi/pl in `details.words`), in the page's language; null
+ * for any other refusal, or one without its words.
+ */
+export const HOUSEHOLD_WORDED_REFUSALS = [
+  'INCOME_METHOD_LOCKED',
+  'REVENUE_METHOD_ENDED',
+  // task hh6: correcting a row entered by mistake.
+  'CORRECTION_NOT_LATEST',
+  'CORRECTION_SAME_STATUS',
+  'CORRECTION_TOO_LATE',
+] as const;
+export function householdRefusalWords(
+  err: unknown,
+  lang: string
+): string | null {
+  const d = ((err as { details?: unknown } | null)?.details ?? null) as {
+    reason?: unknown;
+    words?: Partial<Words3>;
+  } | null;
+  if (
+    !d ||
+    !(HOUSEHOLD_WORDED_REFUSALS as readonly unknown[]).includes(d.reason) ||
+    typeof d.words?.en !== 'string'
+  )
+    return null;
+  return wordsIn(d.words as Words3, lang);
+}
+
 export function notHouseholdWords(
   err: unknown,
   t: (key: string, vars?: Record<string, string>) => string,

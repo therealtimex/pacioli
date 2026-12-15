@@ -92,8 +92,17 @@ function signedIn(
 const words = (lang: Lang) =>
   LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
 const en = () => words('en');
+/** task hh6: text without a book code's word joiners (U+2060). */
+const plain = (s: string | null | undefined) =>
+  (s ?? '').replace(/\u2060/g, '');
+// task hh6: a book's code carries word joiners (U+2060); read without them.
 const flat = (n: TestNode | null | undefined) =>
-  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  n
+    ? textOf(n)
+        .replace(/\u2060/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
 
@@ -371,7 +380,7 @@ test('task 112b 4a: Statutory forms for a household and a micro-enterprise: none
     });
     await settle(8);
     t.equal(
-      byAddress.text('forms-other-type'),
+      plain(byAddress.text('forms-other-type')),
       en()[`forms.otherType.${type}`].replace(
         '{form}',
         'Báo cáo kết quả hoạt động kinh doanh'

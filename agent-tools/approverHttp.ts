@@ -779,6 +779,13 @@ const settingsSpec = s.object({
       effectiveFrom: s.date(
         'The day it takes effect; earlier days keep the status before it.'
       ),
+      // task hh6 (hh4 follow-up 11): the owner corrects the latest row,
+      // entered by mistake, on the day it was recorded.
+      correction: s.optional(
+        s.boolean(
+          'true: corrects the latest row (same effectiveFrom), entered by mistake today; its own approver action.'
+        )
+      ),
     })
   ),
   // #134 (task hh2): a household business's sector groups and allowance

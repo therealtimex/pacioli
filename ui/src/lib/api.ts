@@ -1078,7 +1078,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          */
         organizationTypeFrom?: SElectionFrom;
         /** issue 112: a household business's tax status, from a day. */
-        householdTaxStatus?: { status: string; effectiveFrom: string };
+        householdTaxStatus?: {
+          status: string;
+          effectiveFrom: string;
+          /** task hh6: corrects the latest row, entered by mistake today. */
+          correction?: boolean;
+        };
         /** issue 134: the year's sector groups and allowance spread. */
         householdTaxSetup?: {
           year: number;
@@ -1840,6 +1845,8 @@ export interface ApprovalSettings {
     asOf: string;
     status: string | null;
     effectiveFrom: string | null;
+    /** task hh6: the latest row, when the owner may still correct it today. */
+    correctable?: HouseholdTaxStatusCorrectable | null;
   };
   /**
    * issue 130 (task set2): the CIT return's saved choices, Vietnam only:
@@ -1973,3 +1980,10 @@ export function unwrapView<T>(json: Record<string, unknown>): T {
 }
 
 export const isBatchId = (id: string) => /^APB-\d+$/.test(id);
+
+/** task hh6: a household's latest tax status row, correctable today. */
+export interface HouseholdTaxStatusCorrectable {
+  seq: number;
+  status: string;
+  effectiveFrom: string;
+}

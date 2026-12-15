@@ -179,6 +179,27 @@ const taxWords = computed(() => {
         <Alert v-if="th.duty.applies" tone="warn" data-test="household-duty">{{
           wordsIn(th.duty.words, session.lang)
         }}</Alert>
+        <!-- issue 140 (task hh6): the date to register by, once the year crosses. -->
+        <p
+          v-if="th.duty.registration"
+          class="text-sm font-medium"
+          data-test="household-duty-register-by"
+        >
+          {{
+            t('household.einvoiceRegisterBy', {
+              by: th.duty.registration.by,
+              quarter: wordsIn(th.duty.registration.period.words, session.lang),
+            })
+          }}
+        </p>
+        <!-- Decree 254's triggers, whatever the revenue, from 1 July 2026. -->
+        <p
+          v-if="th.duty.otherTriggers"
+          class="text-xs text-text-muted"
+          data-test="household-duty-other"
+        >
+          {{ wordsIn(th.duty.otherTriggers, session.lang) }}
+        </p>
         <p
           v-if="showNearRule(th)"
           class="text-xs text-text-muted"

@@ -19,11 +19,13 @@
  * - the page: `?return=` in the address, read once more, F5 keeps it;
  * - the words in en, vi and pl.
  */
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import type { Lang } from '../src/lib/i18n';
+import { translate, wholeBookNames } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { amt } from '../src/lib/format';
 import { HOUSEHOLD_S2A } from '../gallery/sample/household';
@@ -47,6 +49,7 @@ import type {
   HouseholdReturnsCard,
 } from '../src/lib/householdReturns';
 import type { HouseholdView } from '../src/lib/household';
+import { wordsIn } from '../src/lib/household';
 import { forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -99,8 +102,17 @@ const words = (lang: Lang) =>
 const en = () => words('en');
 const fill = (s: string, v: Record<string, string>) =>
   Object.entries(v).reduce((a, [k, x]) => a.split(`{${k}}`).join(x), s);
+/** task hh6: text without a book code's word joiners (U+2060). */
+const plain = (s: string | null | undefined) =>
+  (s ?? '').replace(/\u2060/g, '');
+// task hh6: a book's code carries word joiners (U+2060); read without them.
 const flat = (n: TestNode | null | undefined) =>
-  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  n
+    ? textOf(n)
+        .replace(/\u2060/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
 const money = (v: string) => amt(v, 'VND');
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
@@ -264,6 +276,45 @@ test('issue 135 2: the crossing quarter opened: codes in the heads, row number i
   );
   c.unmount();
   t.end();
+});
+
+test("issue 135 (hh6 item 7, Product/UX S2): 01/CNKD's group column keeps 7.5 rem from 768 px; cards below", async (t) => {
+  const c = await card(RETURNS_CROSSING);
+  const table = c.one('household-returns-cnkd')!;
+  const cls = (n: TestNode) => String(n.props.class ?? '');
+  t.ok(
+    /\btbl-cards-md\b/.test(cls(table)) && !/tbl-cards-wide/.test(cls(table)),
+    'cards up to 767 px (tbl-cards-md), not only up to 639'
+  );
+  const rows: TestNode[] = [];
+  const walk = (n: TestNode) => {
+    if (n.kind === 'element' && n.tag === 'tr') rows.push(n);
+    n.children.forEach(walk);
+  };
+  walk(table);
+  t.ok(rows.length >= 3, `rows: ${rows.length}`);
+  // A note row spans the table (colspan): not a column.
+  const firsts = rows
+    .map((r) => r.children.find((x) => x.kind === 'element')!)
+    .filter((cell) => cell.props.colspan === undefined);
+  t.ok(
+    firsts.length >= 3 &&
+      firsts.every((cell) => /\bhh-ret-group\b/.test(cls(cell))),
+    "every row's first cell (the head, each group, the totals) is the group column"
+  );
+  // The rule itself, so the crushed column can't come back unseen.
+  const sfc = fs.readFileSync(CARD, 'utf8');
+  t.ok(
+    /@media \(min-width: 768px\) \{\s*\.hh-ret-group \{\s*min-width: 7\.5rem;/.test(
+      sfc
+    ),
+    'from 768 px the group column is at least 7.5 rem (120 px)'
+  );
+  t.ok(
+    /\.hh-ret-cnkd thead th \{\s*overflow-wrap: break-word;/.test(sfc) &&
+      /\bhh-ret-cnkd\b/.test(cls(table)),
+    'and the figure headings keep whole words (Product/UX hh6 ask 1 S3-1)'
+  );
 });
 
 test('issue 135 3: a named approver or a viewer: the facts, no links; the tax code not set', async (t) => {
@@ -643,6 +694,17 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     fill(E['householdReturns.qtt.sectionB'], { n: '0' }),
     'its count in the label'
   );
+  t.deepEqual(
+    [
+      flat(m.one('household-returns-qtt-b-note')),
+      flat(m.one('household-returns-qtt-b-none')),
+    ],
+    [
+      RETURNS_QTT.settlement!.sectionB!.note!.en,
+      E['householdReturns.qtt.noStock'],
+    ],
+    'task hh6 item 6: the stock-ledger note; no item, nothing held: no stock'
+  );
   t.notOk(m.one('household-returns-attention'), 'every check ties: nothing');
   m.unmount();
 
@@ -668,7 +730,7 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     { lang: 'vi' }
   );
   t.equal(
-    nt.text('household-returns-tie'),
+    plain(nt.text('household-returns-tie')),
     fill(words('vi')['householdReturns.qtt.tieLine4'], {
       shown: amt('258000000.00', 'VND'),
       worked: amt('257500000.00', 'VND'),
@@ -679,7 +741,40 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     /258000000\.00|line 4/.test(nt.text('household-returns-tie')),
     'no raw figures, no English'
   );
+  t.ok(
+    nt.text('household-returns-tie').includes('S2c\u2060-\u2060HKD'),
+    'task hh6 item 5: the book code reaches the page whole (word joiners)'
+  );
   nt.unmount();
+
+  // task hh6 item 6: no item, but the stock accounts hold 80 m.
+  const lo = await card({
+    ...RETURNS_QTT,
+    settlement: {
+      ...set,
+      sectionB: {
+        ...set.sectionB!,
+        ledgerOnly: {
+          asOf: '2026-12-31',
+          stockAccounts: '80000000.00',
+          words: { en: 'server en', vi: 'server vi', pl: 'server pl' },
+        },
+      },
+    },
+  });
+  t.equal(
+    flat(lo.one('household-returns-qtt-b-none')),
+    translate('en', 'householdReturns.qtt.noStockLedger', {
+      amount: money('80000000.00'),
+      date: '2026-12-31',
+    }),
+    'what the stock accounts hold, in the page’s money and date'
+  );
+  t.ok(
+    flat(lo.one('household-returns-qtt-b-none')).includes(money('80000000.00')),
+    'the amount formatted'
+  );
+  lo.unmount();
 
   // (d) a mixed year with a loss: the note under [13]; [20] overpaid.
   const l = await card(RETURNS_QTT_LOSS);
@@ -704,5 +799,40 @@ test('issue 135: teardown', (t) => {
   Object.assign(s.session, { company: null, companyView: null, lang: 'en' });
   t.equal(s.session.companyView, null, 'no company view left behind');
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});
+
+test('task hh6 item 5 (hh4 follow-up 13): a book code never splits at its hyphen', (t) => {
+  const J = '\u2060';
+  t.equal(
+    wholeBookNames('S2c-HKD line 4, S2a-HKD; S1-DNSN and (S4d-DNSN).'),
+    `S2c${J}-${J}HKD line 4, S2a${J}-${J}HKD; S1${J}-${J}DNSN and (S4d${J}-${J}DNSN).`,
+    'every book code, with or without a letter, HKD and DNSN'
+  );
+  t.equal(
+    wholeBookNames(wholeBookNames('S2c-HKD')),
+    `S2c${J}-${J}HKD`,
+    'twice is once'
+  );
+  t.equal(
+    wholeBookNames('VN-S2a-HKD /household?book=VN-S2c-HKD B02-DNSN S2c-HKDX'),
+    'VN-S2a-HKD /household?book=VN-S2c-HKD B02-DNSN S2c-HKDX',
+    'book ids, form codes and longer words untouched'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    t.ok(
+      translate(lang, 'householdReturns.qtt.tieBook').includes(
+        `S2c${J}-${J}HKD`
+      ),
+      `${lang}: the locales' words pass through it (translate)`
+    );
+  t.equal(
+    wordsIn(
+      { en: 'Open S2a-HKD.', vi: 'Mở S2a-HKD.', pl: 'Otwórz S2a-HKD.' },
+      'vi'
+    ),
+    `Mở S2a${J}-${J}HKD.`,
+    "the server's words pass through it (wordsIn)"
+  );
   t.end();
 });

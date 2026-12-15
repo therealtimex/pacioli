@@ -46,6 +46,7 @@ import { pinClock } from 'tests/pinClock';
 import { handleApprovalsRequest } from 'agent-tools/approverHttp';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { incomePit, pitReduction } from 'agent-tools/householdIncomePit';
+import { householdOpeningList } from 'agent-tools/householdOpeningList';
 import {
   householdIncomeSettlement,
   settleLines,
@@ -950,9 +951,77 @@ test('a mixed year with a loss: [11] negative, [13] 0, [20] overpaid; Section B;
     [['Gạo Lỗ 136', '0.00', '200000.00', '80000.00', '120000.00']],
     'Section B: the rice over the year'
   );
+  t.deepEqual(
+    [
+      /stock ledger/.test((s as Any).sectionB.note?.en ?? ''),
+      (s as Any).sectionB.ledgerOnly,
+    ],
+    [true, null],
+    'task hh6: the stock-ledger note, always; items listed: nothing more'
+  );
   t.ok(
     ((s as Any).checks as Any[]).every((c) => c.ties),
     'every check ties'
+  );
+  t.end();
+});
+
+test('task hh6 item 6 (hh4 follow-up 7): stock kept by journal entries only', async (t) => {
+  const J = await company('Hộ Sổ Tay 136');
+  t.equal((await status(J, 'taxableIncome', '2026-01-01')).status, 200);
+  await item(J, 'Bán Sổ Tay 136', 'Bán hàng', '5111');
+  t.equal((await groups(J, [['Bán hàng', 'goods']])).status, 200);
+  await sale(J, '2026-02-10', 'Bán Sổ Tay 136', 500);
+  const bare = (await householdIncomeSettlement(J, 2026, '2027-01-10')) as Any;
+  t.deepEqual(
+    [bare.sectionB.rows.length, bare.sectionB.ledgerOnly],
+    [0, null],
+    'no item and nothing on the stock accounts: no amount line'
+  );
+  // Goods bought by a journal entry straight to 1561: no item, no ledger.
+  await journal(J, '2026-03-01', 'Hàng mua ghi tay (thử)', [
+    ['1561', 80],
+    ['1111', -80],
+  ]);
+  const s = (await householdIncomeSettlement(J, 2026, '2027-01-10')) as Any;
+  t.deepEqual(
+    [
+      s.sectionB.rows.length,
+      s.sectionB.ledgerOnly?.asOf,
+      s.sectionB.ledgerOnly?.stockAccounts,
+    ],
+    [0, '2026-12-31', M(80)],
+    'Section B: no item, but the stock accounts hold 80 m on 31/12'
+  );
+  t.deepEqual(
+    [s.sectionB.ledgerOnly?.words.vi, s.sectionB.ledgerOnly?.words.en],
+    [
+      'Sổ kho không có mặt hàng nào, nhưng các tài khoản hàng tồn kho có số dư 80.000.000 đồng ngày 31/12/2026: hàng ghi bằng bút toán không được liệt kê.',
+      'No items in the stock ledger, but the stock accounts hold 80,000,000 đồng on 31/12/2026: goods kept by journal entries aren’t listed.',
+    ],
+    'said in words, the amount grouped the language’s way'
+  );
+  t.ok(
+    /1561/.test(s.sectionB.note?.vi ?? '') &&
+      /S2c-HKD/.test(s.sectionB.note?.en ?? ''),
+    'the note names 1561 and S2c-HKD'
+  );
+  const list = (await householdOpeningList(J, '2026-06-30')) as Any;
+  const stock = (list.sections as Any[]).find((x) => x.key === 'stock');
+  t.deepEqual(
+    [
+      stock.rows.length,
+      stock.ledgerOnly?.stockAccounts,
+      /30\/06\/2026/.test(stock.ledgerOnly?.words.vi ?? ''),
+      /stock ledger/.test(stock.note?.en ?? ''),
+    ],
+    [0, M(80), true, true],
+    '01/BK-HTK section I: the same note, and what the stock accounts hold'
+  );
+  t.equal(
+    (list.sections as Any[]).find((x) => x.key === 'equipment').note,
+    undefined,
+    'not on the equipment section'
   );
   t.end();
 });
