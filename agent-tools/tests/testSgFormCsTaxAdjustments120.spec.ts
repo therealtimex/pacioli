@@ -20,8 +20,9 @@
  *
  * Company B has the flags (grants, exchange differences, service charges,
  * revenue above $5 million, medical above 1%) and each depreciation route
- * in FY2025; in FY2026 the floors and the rounding: interest reversed below
- * 0, rent expenses above the rent, and two half-dollar inputs whose whole
+ * in FY2025, with revenue at exactly $5 million and in yen (issue 120); in
+ * FY2026 the floors and the rounding: interest reversed below 0, rent
+ * expenses above the rent, and two half-dollar inputs whose whole
  * dollars add to a figure to enter a dollar above the rounded exact amount.
  *
  * Company C has a small loss (item 1 -0.50, entered as -1), then losses
@@ -55,6 +56,7 @@ import {
   getSgFormCsTaxAdjustmentsTool,
   sgFormCsTaxAdjustmentsOf,
 } from '../tools/sgFormCsTaxAdjustments';
+import { setSgCitChoices } from '../sgCitChoices';
 import { GST_F5_PREVIEW_NOTE } from '../tools/sgGstF5';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -518,8 +520,10 @@ test("IRAS's worked example: items 1 to 20 to the dollar, complete", async (t) =
     ['argument', 'argument']
   );
   t.ok(
-    /never saves|saves none/.test(r.choices.note),
-    'the note says none is saved'
+    // Slice 2b (task c2b): the owner saves the lists now; the agent can't.
+    /owner’s saved one/.test(r.choices.note) &&
+      /Only the owner saves the lists; the agent can’t/.test(r.choices.note),
+    'the note says a list not passed is the owner’s saved one, and only the owner saves'
   );
   t.deepEqual(
     row(r, '20').label,
@@ -532,6 +536,65 @@ test("IRAS's worked example: items 1 to 20 to the dollar, complete", async (t) =
       'Donations made to both approved Institutions of Public Characters (IPCs) and non-IPCs are not tax deductible expenses and must be added back.',
     ],
     'the donations default quotes the annex'
+  );
+  t.end();
+});
+
+test("IRAS's worked example from the owner's saved lists: the same answer as by argument", async (t) => {
+  const byArgument = await adj(A, { fiscalYearEnd: FY2025, ...EXAMPLE });
+  const who = {
+    approverId: 'owner',
+    approverKind: 'human' as const,
+    reason: 'The accountant’s lists for Form C-S',
+  };
+  const save = await setSgCitChoices(A, { ...EXAMPLE_LISTS, ...who });
+  t.ok(
+    save.changed && /^APA-\d+$/.test(save.actionId ?? ''),
+    'saved, one action'
+  );
+  try {
+    const bySaved = await adj(A, {
+      fiscalYearEnd: FY2025,
+      stated: EXAMPLE_STATED,
+    });
+    t.deepEqual(
+      bySaved.items,
+      byArgument.items,
+      'items 1 to 20, their accounts and words, as by argument'
+    );
+    t.deepEqual(
+      [bySaved.complete, bySaved.warnings, bySaved.defaults],
+      [byArgument.complete, byArgument.warnings, byArgument.defaults]
+    );
+    for (const l of Object.keys(
+      EXAMPLE_LISTS
+    ) as (keyof typeof EXAMPLE_LISTS)[])
+      t.deepEqual(
+        [
+          bySaved.choices[l].value,
+          bySaved.choices[l].from,
+          bySaved.choices[l].actionId,
+        ],
+        [EXAMPLE_LISTS[l], 'saved', save.actionId],
+        `${l}: the saved list, with its action`
+      );
+    t.ok(
+      /^\d{4}-\d{2}-\d{2}$/.test(bySaved.choices.nonTaxableAccounts.savedOn),
+      'savedOn is a day'
+    );
+  } finally {
+    await setSgCitChoices(A, {
+      nonDeductibleAccounts: null,
+      nonTaxableAccounts: [],
+      separateSourceAccounts: null,
+      ...who,
+    });
+  }
+  const after = await adj(A, { fiscalYearEnd: FY2025, ...EXAMPLE });
+  t.equal(
+    after.choices.separateSourceAccounts.from,
+    'argument',
+    'cleared again'
   );
   t.end();
 });
@@ -1195,6 +1258,49 @@ test('company B: flags, each with only the default it used', async (t) => {
       sort([...base, cit]),
       `${flag} adds ${cit} only`
     );
+  }
+  t.end();
+});
+
+test('company B: revenue above $5 million warns on the exact amount, "or below", and only for books in SGD', async (t) => {
+  const above = (r: Any) => [
+    warning(r, 'REVENUE_ABOVE_FORM_CS')?.revenue ?? null,
+    defaultsOf(r).includes('CIT-1'),
+  ];
+  // FY2025's revenue is 5,000,000.01; a cent taken off, then put back.
+  const cent = await journal(B, '2025-01-15', [
+    ['Sales Income', 0.01, 0],
+    [BANK, 0, 0.01],
+  ]);
+  t.deepEqual(
+    above(await adj(B, { fiscalYearEnd: FY2025 })),
+    [null, false],
+    '5,000,000.00 is within Form C-S: no warning, no CIT-1'
+  );
+  await cent.cancel();
+  t.deepEqual(
+    above(await adj(B, { fiscalYearEnd: FY2025 })),
+    ['5000000.01', true],
+    '5,000,000.01: the warning and CIT-1'
+  );
+  const settings = B.singles.SystemSettings!;
+  const was = settings.currency;
+  settings.currency = 'JPY';
+  try {
+    const yen = await adj(B, { fiscalYearEnd: FY2025 });
+    t.deepEqual(
+      above(yen),
+      [null, false],
+      '5,000,000.01 in yen: not compared with the limit, which is in Singapore dollars'
+    );
+    t.ok(
+      /Revenue isn't checked against Form C-S's limit of S\$5 million either/.test(
+        warning(yen, 'BOOKS_NOT_SGD')?.message
+      ),
+      'BOOKS_NOT_SGD says the revenue isn’t checked'
+    );
+  } finally {
+    settings.currency = was;
   }
   t.end();
 });

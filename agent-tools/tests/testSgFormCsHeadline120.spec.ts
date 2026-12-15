@@ -23,7 +23,8 @@
  *
  * FY2026 walks revenue over the limits on the exact amount: 200,000.00,
  * 200,000.01, 200,000.40 (to enter 200,000, still above), 5,000,000.00,
- * 5,000,000.01, then a loss.
+ * 5,000,000.01, then a loss. Later it reaches 10,000,000.00, which books
+ * kept in yen don't compare with the limits (issue 120).
  *
  * All names, numbers and figures are made up.
  */
@@ -714,6 +715,84 @@ test('books not in SGD: BOOKS_NOT_SGD and its default', async (t) => {
   } finally {
     settings.currency = was;
   }
+  t.end();
+});
+
+test("books not in SGD: the revenue isn't compared with the limits, which are in Singapore dollars", async (t) => {
+  // FY2026's revenue to 10,000,000.00: Form C by the number alone, but far
+  // below S$200,000 when it is yen.
+  await journal('2026-01-15', [
+    [BANK, 4999999.99, 0],
+    ['Sales Income', 0, 4999999.99],
+  ]);
+  const eligibility = (r: Any) => [
+    r.eligibility.lite.withinRevenue,
+    r.eligibility.cs.withinRevenue,
+    r.eligibility.formC.aboveCsThreshold,
+    r.eligibility.summary,
+  ];
+  const settings = fyo.singles.SystemSettings!;
+  const was = settings.currency;
+  try {
+    settings.currency = 'JPY';
+    const yen = await cs(FY2026, '2026-06-15');
+    t.equal(yen.revenue.exact, '10000000.00');
+    t.deepEqual(
+      eligibility(yen),
+      [null, null, null, 'not-sgd'],
+      '10,000,000.00 in yen: not known, never true or false'
+    );
+    t.deepEqual(
+      [yen.eligibility.lite.threshold, yen.eligibility.cs.threshold],
+      ['200000.00', '5000000.00'],
+      'the limits stay in the answer'
+    );
+    const words = yen.eligibility.words;
+    t.ok(
+      words.startsWith('The books are kept in JPY, not Singapore dollars') &&
+        words.includes(
+          'S$200,000 or below for Form C-S (Lite), S$5 million or below for Form C-S'
+        ) &&
+        words.includes("Convert the year's revenue to Singapore dollars"),
+      'the words name the currency and the limits, and the way out'
+    );
+    t.notOk(
+      /Form C(?!-S)|files Form/.test(words),
+      'no Form C conclusion in the words'
+    );
+    t.deepEqual(
+      questionIds(yen),
+      [...FIVE, 'filed-form-cs-last-year'],
+      'the concession question, as it may apply once converted'
+    );
+    t.ok(codes(yen).includes('BOOKS_NOT_SGD'));
+
+    settings.currency = 'USD';
+    const dollars = await cs(FY2025, '2025-06-15');
+    t.deepEqual(
+      [dollars.revenue.exact, ...eligibility(dollars)],
+      ['180100.50', null, null, null, 'not-sgd'],
+      '180,100.50 in US dollars: not compared either'
+    );
+    t.ok(dollars.eligibility.words.includes('kept in USD'));
+
+    settings.currency = '';
+    const unset = await cs(FY2025, '2025-06-15');
+    t.ok(
+      unset.eligibility.words.startsWith(
+        'The books are kept in another currency'
+      ),
+      'no currency set: another currency'
+    );
+  } finally {
+    settings.currency = was;
+  }
+  const sgd = await cs(FY2026, '2026-06-15');
+  t.deepEqual(
+    eligibility(sgd),
+    [false, false, true, 'form-c-unless-concession'],
+    'the same books in SGD: above $5 million'
+  );
   t.end();
 });
 

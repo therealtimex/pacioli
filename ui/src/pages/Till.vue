@@ -207,6 +207,11 @@ function pickTill(name: string) {
 
 // ------------------------------------------------------------ the session
 const sess = ref<TillSession | null>(null);
+/**
+ * Issue 156: the session's sales, an empty list where its view gives none
+ * (a session shown after a refused open), so the page still renders.
+ */
+const sessSales = computed(() => sess.value?.sales ?? []);
 async function loadSession() {
   const name = till.value?.openSession;
   if (!name) {
@@ -1058,7 +1063,7 @@ const payWords = computed(() => {
         }}<CashierMark :login="sess.cashierLogin" />
         ·
         {{
-          tn('till.salesCount', sess.sales.filter((s) => !s.discarded).length)
+          tn('till.salesCount', sessSales.filter((s) => !s.discarded).length)
         }}
       </p>
       <Alert v-if="cashierOnly" tone="info" data-test="till-cashier-only">{{
@@ -1559,7 +1564,7 @@ const payWords = computed(() => {
       <Card class="p-4 space-y-3">
         <h2 class="font-semibold text-lg">{{ t('till.sales.title') }}</h2>
         <SalesList
-          :sales="sess.sales"
+          :sales="sessSales"
           :currency="sess.currency"
           :open="sess.status === 'open'"
           @discard="

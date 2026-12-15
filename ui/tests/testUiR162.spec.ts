@@ -1053,8 +1053,9 @@ test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no
   // the page's intro, its empty state and its Settings link, with
   // partners.what retired (the card's intro, now the page's), and the
   // named approver's owner-only line (verifier set5 S3-1); task sw1 (issue
-  // 151): the three notes, the server's English till then.
-  t.equal(keys.length, 92, '92 words');
+  // 151): the three notes, the server's English till then; task sw2 (set5
+  // follow-up 11): the named approver's empty state.
+  t.equal(keys.length, 93, '93 words');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);

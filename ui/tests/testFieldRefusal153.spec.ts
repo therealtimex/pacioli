@@ -15,7 +15,7 @@ import {
   viewFieldIssues,
   WORDED_RULES,
 } from '../src/lib/fieldRefusal';
-import { formatDay, translate } from '../src/lib/i18n';
+import { formatDay, translate, translateCount } from '../src/lib/i18n';
 import { formatNumber } from '../src/lib/money';
 import type { Lang } from '../src/lib/money';
 import { globalsNow, takeBack } from './takeBack';
@@ -55,13 +55,26 @@ test('task vf1: every server rule has words', (t) => {
   t.end();
 });
 
-/** [rule, params, key, the key's values in that language]. */
+/**
+ * [rule, params, key, the key's values in that language, and for a plural
+ * key (task sw2, vf1 follow-up 5) the count its form follows].
+ */
 type Case = [
   string,
   Record<string, string | number | null> | undefined,
   string,
-  (lang: Lang) => Record<string, string>
+  (lang: Lang) => Record<string, string>,
+  number?
 ];
+const say = (
+  lang: Lang,
+  key: string,
+  v: Record<string, string>,
+  count?: number
+) =>
+  count === undefined
+    ? translate(lang, key, v)
+    : translateCount(lang, key, count, v);
 const n = (v: number) => (lang: Lang) => formatNumber(v, lang);
 const CASES: Case[] = [
   ['required', undefined, 'fieldRefused.required', () => ({})],
@@ -71,12 +84,14 @@ const CASES: Case[] = [
     { min: 8 },
     'fieldRefused.minLength',
     (l) => ({ min: n(8)(l) }),
+    8,
   ],
   [
     'maxLength',
     { max: 1200 },
     'fieldRefused.maxLength',
     (l) => ({ max: n(1200)(l) }),
+    1200,
   ],
   [
     'pattern',
@@ -112,8 +127,20 @@ const CASES: Case[] = [
   ['decimals', { max: 6 }, 'fieldRefused.decimals', (l) => ({ max: n(6)(l) })],
   ['boolean', undefined, 'fieldRefused.boolean', () => ({})],
   ['enum', undefined, 'fieldRefused.enum', () => ({})],
-  ['minItems', { min: 2 }, 'fieldRefused.minItems', (l) => ({ min: n(2)(l) })],
-  ['maxItems', { max: 3 }, 'fieldRefused.maxItems', (l) => ({ max: n(3)(l) })],
+  [
+    'minItems',
+    { min: 2 },
+    'fieldRefused.minItems',
+    (l) => ({ min: n(2)(l) }),
+    2,
+  ],
+  [
+    'maxItems',
+    { max: 3 },
+    'fieldRefused.maxItems',
+    (l) => ({ max: n(3)(l) }),
+    3,
+  ],
   [
     'onOrAfter',
     { after: 'from', date: '2026-03-01' },
@@ -135,10 +162,10 @@ for (const lang of ['vi', 'pl'] as const)
   test(`task vf1: ${lang}: each rule in the page's words`, (t) => {
     signIn(lang);
     const year = new Date().getFullYear().toString();
-    for (const [rule, params, key, values] of CASES) {
+    for (const [rule, params, key, values, count] of CASES) {
       const v = values(lang);
       if (v.year) v.year = year;
-      const want = translate(lang, key, v);
+      const want = say(lang, key, v, count);
       const got = refusalWords({
         field: 'f',
         message: 'must be the agent’s English',
@@ -147,8 +174,8 @@ for (const lang of ['vi', 'pl'] as const)
       });
       t.equal(got, want, `${lang}: ${rule} ${JSON.stringify(params ?? {})}`);
       t.notEqual(
-        translate(lang, key, v),
-        translate('en', key, v),
+        say(lang, key, v, count),
+        say('en', key, v, count),
         `${lang}: ${key} is translated`
       );
     }
