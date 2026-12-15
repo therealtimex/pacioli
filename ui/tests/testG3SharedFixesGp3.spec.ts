@@ -522,3 +522,26 @@ test('task gp3 item 4: the root stays pinned (Product/UX: A), and the doc says z
   );
   t.end();
 });
+
+test('task gp3 item 1: in a table’s cell a Button keeps one line; in each card layout it wraps again', (t) => {
+  t.ok(
+    /:is\(td, th\) \.ui-btn \{\s*white-space: nowrap;\s*\}/.test(
+      read('ui/src/components/ui/Button.vue')
+    ),
+    'Button.vue: a table column never squeezes it onto two lines'
+  );
+  const css = read('ui/src/styles.css');
+  for (const cls of [
+    'tbl-cards',
+    'tbl-cards-wide',
+    'tbl-cards-md',
+    'tbl-cards-content',
+  ])
+    t.ok(
+      new RegExp(
+        `\\.${cls} td \\.ui-btn \\{\\s*white-space: normal;\\s*\\}`
+      ).test(css),
+      `${cls}: a card’s Button wraps again`
+    );
+  t.end();
+});

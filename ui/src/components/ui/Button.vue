@@ -90,6 +90,14 @@ withDefaults(
   background: var(--color-accent);
   color: var(--color-accent-fg);
 }
+/* Task gp3 (the sweep): in a table cell a column's width comes from its
+   content's narrowest, so a Button there would be squeezed onto two lines
+   at normal sizes. It keeps one line, as before; a table wider than its box
+   scrolls inside it. Where the table becomes cards (styles.css, each
+   tbl-cards class), its cells are blocks and the Button wraps again. */
+:is(td, th) .ui-btn {
+  white-space: nowrap;
+}
 .ui-btn:hover {
   background: var(--color-accent-hover);
 }

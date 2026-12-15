@@ -308,6 +308,11 @@ body,
     min-width: 0;
     max-width: none;
   }
+  /* Task gp3: a card's Button wraps its words again (Button.vue keeps it
+     on one line in a table's cell). */
+  .tbl-cards td .ui-btn {
+    white-space: normal;
+  }
   .tbl-cards td.cell-none {
     display: none;
   }
@@ -345,6 +350,11 @@ body,
     min-width: 0;
     max-width: none;
   }
+  /* Task gp3: a card's Button wraps its words again (Button.vue keeps it
+     on one line in a table's cell). */
+  .tbl-cards-wide td .ui-btn {
+    white-space: normal;
+  }
   .tbl-cards-wide td.cell-none {
     display: none;
   }
@@ -381,6 +391,11 @@ body,
     @apply border-0 py-0.5 text-left;
     min-width: 0;
     max-width: none;
+  }
+  /* Task gp3: a card's Button wraps its words again (Button.vue keeps it
+     on one line in a table's cell). */
+  .tbl-cards-md td .ui-btn {
+    white-space: normal;
   }
   .tbl-cards-md td.cell-none {
     display: none;
@@ -420,6 +435,11 @@ body,
     @apply border-0 py-0.5 text-left;
     min-width: 0;
     max-width: none;
+  }
+  /* Task gp3: a card's Button wraps its words again (Button.vue keeps it
+     on one line in a table's cell). */
+  .tbl-cards-content td .ui-btn {
+    white-space: normal;
   }
   .tbl-cards-content td.cell-none {
     display: none;
