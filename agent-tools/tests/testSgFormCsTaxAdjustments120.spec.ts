@@ -1110,6 +1110,52 @@ test('a renamed default account counts 0 and is named in ACCOUNT_NOT_IN_CHART', 
   t.end();
 });
 
+test('Direct Income renamed: the revenue check says revenue reads 0, on books in SGD only', async (t) => {
+  // Issue 120: revenue then reads 0, so it isn't checked against the
+  // limit. Books not in SGD aren't checked anyway, and BOOKS_NOT_SGD says so.
+  const at24 = (r: Any) =>
+    r.warnings
+      .filter((w: Any) => w.code === 'ACCOUNT_NOT_IN_CHART' && w.item === 24)
+      .map((w: Any) => w.message);
+  const settings = A.singles.SystemSettings!;
+  const was = settings.currency;
+  await A.db.rename(
+    ModelNameEnum.Account,
+    'Direct Income',
+    'Direct Income (old)'
+  );
+  try {
+    const r = await adj(A, { fiscalYearEnd: FY2025, ...EXAMPLE });
+    t.deepEqual(
+      at24(r),
+      [
+        "Item 24 reads the account \"Direct Income\", which isn't in the chart (renamed or removed), so it counts 0 for it. Revenue then reads 0, so it isn't checked against Form C-S's limit of S$5 million. The accountant can say which account holds it now.",
+      ],
+      'the warning, word for word'
+    );
+    t.deepEqual(
+      [defaultsOf(r).includes('CIT-1'), row(r, '20').exact],
+      [true, '143780.00'],
+      'CIT-1 says what revenue reads; no figure moves'
+    );
+    settings.currency = 'USD';
+    const usd = await adj(A, { fiscalYearEnd: FY2025, ...EXAMPLE_LISTS });
+    t.deepEqual(
+      [at24(usd), defaultsOf(usd).includes('CIT-1')],
+      [[], false],
+      'books not in SGD: BOOKS_NOT_SGD already says revenue is not checked'
+    );
+  } finally {
+    settings.currency = was;
+    await A.db.rename(
+      ModelNameEnum.Account,
+      'Direct Income (old)',
+      'Direct Income'
+    );
+  }
+  t.end();
+});
+
 test('books not in SGD: items 1 to 5 in the books’ currency, no figure to enter, items 6 to 20 to the accountant, stated refused', async (t) => {
   const settings = A.singles.SystemSettings!;
   const was = settings.currency;
@@ -1480,7 +1526,8 @@ test('company B: an account under Tax Expenses counts in item 1 only, never agai
     [],
     'neither is in item 4'
   );
-  // The words say so: CIT-3 as the answer gives it, and the docs.
+  // The words say so: CIT-3 as the answer gives it, and the docs, for
+  // every route (issue 120).
   const docs = readFileSync(
     path.join(__dirname, '..', '..', 'docs', 'statutory-forms.md'),
     'utf8'
@@ -1490,10 +1537,10 @@ test('company B: an account under Tax Expenses counts in item 1 only, never agai
       r.defaults
         .find((d: Any) => d.question === 'CIT-3')
         ?.assumed.includes(
-          'An account under Tax Expenses is added back in item 1 only, even when it is of the Depreciation type or a fixed asset’s depreciation expense account.'
+          'An account under Tax Expenses is added back in item 1 only, never in item 4, even when it is under Depreciation, of the Depreciation type, a fixed asset’s depreciation expense account, Donations or Loss on Disposal of FA.'
         ),
       docs.includes(
-        "each fixed asset's depreciation expense account, none under Tax Expenses, which item 1 adds back)"
+        "item 4, the expenses added back: depreciation (the Depreciation group, other expense accounts of its type and each fixed asset's depreciation expense account), Donations and Loss on Disposal of FA always, and the accounts named non-deductible, none under Tax Expenses, which item 1 adds back (CIT-3);"
       ),
     ],
     [true, true],
@@ -1501,6 +1548,96 @@ test('company B: an account under Tax Expenses counts in item 1 only, never agai
   );
   await je.cancel();
   await (await B.doc.getDoc(ModelNameEnum.FixedAsset, 'FA-009')).delete();
+  t.end();
+});
+
+test('company B: an account under Tax Expenses counts in item 1 only, whichever default would take it', async (t) => {
+  // The Depreciation group, Donations (a group down) and Loss on Disposal
+  // of FA moved under Tax Expenses, and Tax Expenses moved under the
+  // Depreciation group. Item 5 stays 4,990,550.01 in each (issue 120).
+  // The app can't move a saved account (its parent is read-only), so the
+  // test moves it in the database; renaming the default and creating one
+  // of its name under the other group reaches the same chart.
+  await B.doc
+    .getNewDoc(ModelNameEnum.Account, {
+      name: 'Taxes Held',
+      parentAccount: 'Tax Expenses',
+      rootType: 'Expense',
+      isGroup: true,
+    })
+    .sync();
+  const je = await journal(B, '2024-06-30', [
+    ['Tax Expenses 1', 1000, 0],
+    [BANK, 0, 1000],
+  ]);
+  const hows: string[] = [];
+  const moved = async (name: string, parentAccount: string) => {
+    const [{ parentAccount: was }] = (await B.db.getAllRaw(
+      ModelNameEnum.Account,
+      { fields: ['parentAccount'], filters: { name } }
+    )) as { parentAccount: string }[];
+    await B.db.update(ModelNameEnum.Account, { name, parentAccount } as Any);
+    try {
+      const r = await adj(B, { fiscalYearEnd: FY2025 });
+      hows.push(row(r, '4').how);
+      const inItem4 = Object.keys(amounts(row(r, '4').accounts));
+      return [
+        row(r, '1').exact,
+        row(r, '4').exact,
+        row(r, '5').exact,
+        Object.keys(amounts(row(r, '1').accounts)).filter((n) =>
+          inItem4.includes(n)
+        ),
+      ];
+    } finally {
+      await B.db.update(ModelNameEnum.Account, {
+        name,
+        parentAccount: was,
+      } as Any);
+    }
+  };
+  t.deepEqual(
+    await moved('Depreciation', 'Tax Expenses'),
+    ['4989975.01', '575.00', '4990550.01', []],
+    'the Depreciation group under Tax Expenses'
+  );
+  t.deepEqual(
+    await moved('Donations', 'Taxes Held'),
+    ['4989925.01', '625.00', '4990550.01', []],
+    'Donations a group below Tax Expenses'
+  );
+  t.deepEqual(
+    await moved('Loss on Disposal of FA', 'Tax Expenses'),
+    ['4989900.01', '650.00', '4990550.01', []],
+    'Loss on Disposal of FA under Tax Expenses'
+  );
+  t.deepEqual(
+    await moved('Tax Expenses', 'Depreciation'),
+    ['4989875.01', '675.00', '4990550.01', []],
+    'Tax Expenses under the Depreciation group'
+  );
+  await je.cancel();
+  // The words: item 4's how in every answer, and the description.
+  const how =
+    'The expenses added back, as in the profit and loss: depreciation, Donations and Loss on Disposal of FA always, none under Tax Expenses, which item 1 adds back. Each account counts once.';
+  const howListed =
+    'The expenses added back, as in the profit and loss: depreciation, Donations and Loss on Disposal of FA always, and the accounts named non-deductible, none under Tax Expenses, which item 1 adds back. Each account counts once.';
+  t.deepEqual(hows, [how, how, how, how], 'item 4 says so when it moves');
+  const seen = answers.map((a) => row(a, '4').how as string);
+  t.deepEqual(
+    [
+      seen.filter((h) => !h.startsWith(how) && !h.startsWith(howListed)),
+      seen.some((h) => h.startsWith(howListed)),
+    ],
+    [[], true],
+    'in every answer, with a list named or not'
+  );
+  t.ok(
+    getSgFormCsTaxAdjustmentsTool.description.includes(
+      'item 4 adds back depreciation (the Depreciation group, other expense accounts of its type and each fixed asset’s depreciation expense account), Donations and Loss on Disposal of FA, none under Tax Expenses, which item 1 adds back.'
+    ),
+    'the description says it of every default'
+  );
   t.end();
 });
 
@@ -1640,6 +1777,39 @@ test('company C: a loss year keeps item 17 as a loss; losses brought forward abo
     SG_CIT_QUOTES.setOffOrder,
   ]);
   t.ok(defaultsOf(setOff).includes('CIT-20'));
+  t.end();
+});
+
+test('company C FY2026: Direct Income in the chart but reading 0 gives no warning for item 24', async (t) => {
+  // Issue 120: the warning is for Direct Income missing from the chart,
+  // not for revenue of 0. Books in SGD, with only other income in the year.
+  await journal(C, '2025-06-01', [
+    [BANK, 50, 0],
+    ['Other Income', 0, 50],
+  ]);
+  const r = await adj(
+    C,
+    {
+      fiscalYearEnd: FY2026,
+      nonDeductibleAccounts: [],
+      nonTaxableAccounts: [],
+      separateSourceAccounts: [],
+    },
+    JUNE_2026
+  );
+  t.deepEqual(
+    [
+      r.currency,
+      r.warnings.filter(
+        (w: Any) => w.code === 'ACCOUNT_NOT_IN_CHART' && w.item === 24
+      ),
+      codes(r).includes('REVENUE_ABOVE_FORM_CS'),
+      defaultsOf(r).includes('CIT-1'),
+      row(r, '1').exact,
+    ],
+    ['SGD', [], false, false, '50.00'],
+    'no item 24 warning and no CIT-1: Direct Income is there, at 0'
+  );
   t.end();
 });
 
@@ -1805,6 +1975,70 @@ test('the docs section, the tool list row and the changelog entry name no intern
   t.ok(
     from >= 0 && texts[1][1].length > 0 && texts[2][1].length > 0,
     'the section, the row and the changelog entry exist'
+  );
+  // Issue 120: the row lists the description's warnings, in its order.
+  const codesIn = (x: string, from: string) => {
+    const at = x.indexOf(from);
+    return x
+      .slice(at, x.indexOf('Refused as', at))
+      .match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g);
+  };
+  const described = codesIn(
+    getSgFormCsTaxAdjustmentsTool.description,
+    '`warnings` ['
+  );
+  t.deepEqual(
+    [codesIn(texts[1][1], '`warnings` ('), described?.length],
+    [described, 16],
+    'the README row lists the warnings as the description does'
+  );
+  // Issue 120: item 4 and the Direct Income warning each have an entry
+  // under Fixed, read as the entry above is: from changelog.d/ or, once a
+  // release gathers it, from CHANGELOG.md by its title.
+  const fixed = (file: string, title: string) => {
+    if (existsSync(path.join(__dirname, '..', '..', 'changelog.d', file))) {
+      const lines = read(`changelog.d/${file}`).split('\n');
+      return {
+        kind: lines[0],
+        bullet: lines.filter((l) => l.startsWith(title)).join('\n'),
+      };
+    }
+    const lines = read('CHANGELOG.md').split('\n');
+    const at = lines.findIndex((l) => l.startsWith(title));
+    return {
+      kind:
+        at < 0
+          ? ''
+          : lines
+              .slice(0, at)
+              .reverse()
+              .find((l) => l.startsWith('### ')) ?? '',
+      bullet: at < 0 ? '' : lines[at],
+    };
+  };
+  const round4 = [
+    fixed(
+      'sg-cit-form-cs-item4-tax-expenses.md',
+      '- **Singapore: Form C-S item 4 no longer counts an account under Tax Expenses twice**'
+    ),
+    fixed(
+      'sg-cit-form-cs-direct-income-missing.md',
+      "- **Singapore: the Form C-S tax adjustments say when Direct Income isn't in the chart**"
+    ),
+  ];
+  t.deepEqual(
+    round4.map((e) => [e.kind, e.bullet.length > 0]),
+    [
+      ['### Fixed', true],
+      ['### Fixed', true],
+    ],
+    'item 4 and the Direct Income warning each have an entry under Fixed'
+  );
+  texts.push(
+    ...round4.map((e, i): [string, string] => [
+      `changelog fix ${i + 1}`,
+      e.bullet,
+    ])
   );
   t.deepEqual(
     texts
