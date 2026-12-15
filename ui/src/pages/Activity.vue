@@ -64,17 +64,26 @@ async function load(before: string | null) {
     // S4-1: focus was on the button (or fell to nothing while it was busy).
     // More to read: back on the button. None: the button goes, so on to
     // the first row it added.
-    if (before && out.actions.length) {
+    // A read that added nothing (a cursor at the very end): on to the last
+    // row (verifier ga6 v1 S4).
+    if (before) {
       await nextTick();
+      const row = out.actions.length ? from : from - 1;
       void focusAfterIfStill(
         next.value
           ? '[data-test="more"]'
-          : `[data-test="activity-row"][data-index="${from}"]`,
+          : `[data-test="activity-row"][data-index="${row}"]`,
         '[data-test="more"]'
       );
     }
   } catch (err) {
     error.value = handleError(err);
+    // Product/UX ga6 S4-2: an older page that failed: back on the button,
+    // to read it again.
+    if (before) {
+      await nextTick();
+      void focusAfterIfStill('[data-test="more"]', '[data-test="more"]');
+    }
   } finally {
     loading.value = false;
     read.value = true;
@@ -127,7 +136,7 @@ const tone: Record<string, string> = {
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="activity">
+  <main class="p-3 sm:p-6 space-y-4" data-test="activity">
     <PageHeader :title="t('activity.title')">
       <template #actions>
         <Button

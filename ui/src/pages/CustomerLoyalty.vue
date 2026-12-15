@@ -153,10 +153,7 @@ const { page, shown, total } = useListPage(
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="customer-loyalty"
-  >
+  <main class="p-3 sm:p-6 space-y-4" data-test="customer-loyalty">
     <PageHeader :title="t('loyalty.customerTitle', { party })" :back="back">
       <template v-if="view.data.value && block === 'ready'" #intro
         ><span data-test="loyalty-program-name"
@@ -309,7 +306,7 @@ const { page, shown, total } = useListPage(
               >
                 <td role="cell" class="space-y-1">
                   <router-link
-                    class="link mono"
+                    class="link mono whitespace-nowrap"
                     :to="{
                       name: 'document',
                       params: { schemaName: 'SalesInvoice', name: e.invoice },
@@ -322,6 +319,7 @@ const { page, shown, total } = useListPage(
                         STATE[entryState(e, view.data.value.c.asOf)].variant
                       "
                       size="compact"
+                      class="whitespace-nowrap"
                       data-test="loyalty-entry-state"
                       >{{
                         t(STATE[entryState(e, view.data.value.c.asOf)].key)

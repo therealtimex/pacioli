@@ -27,7 +27,7 @@ import {
   type Validity,
 } from '../lib/lists';
 import { t, tn } from '../lib/session';
-import { amt, dateRange, num, today } from '../lib/format';
+import { amt, dateRangeDays, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
@@ -157,7 +157,7 @@ const couponsPage = useListPage(
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="pricing">
+  <main class="p-3 sm:p-6 space-y-4" data-test="pricing">
     <PageHeader :title="t('pricing.title')" :intro="t('pricing.intro')">
       <template #actions>
         <Button
@@ -318,7 +318,14 @@ const couponsPage = useListPage(
                     <span
                       v-if="r.validFrom || r.validTo"
                       class="block text-xs text-text-muted tnum"
-                      >{{ dateRange(r.validFrom, r.validTo) }}</span
+                      ><template
+                        v-for="(d, k) in dateRangeDays(r.validFrom, r.validTo)"
+                        :key="k"
+                        ><template v-if="k">{{ ' – ' }}</template
+                        ><span class="whitespace-nowrap">{{
+                          d
+                        }}</span></template
+                      ></span
                     >
                   </td>
                 </tr>
@@ -429,7 +436,14 @@ const couponsPage = useListPage(
                     <span
                       v-if="c.validFrom || c.validTo"
                       class="block text-xs text-text-muted tnum"
-                      >{{ dateRange(c.validFrom, c.validTo) }}</span
+                      ><template
+                        v-for="(d, k) in dateRangeDays(c.validFrom, c.validTo)"
+                        :key="k"
+                        ><template v-if="k">{{ ' – ' }}</template
+                        ><span class="whitespace-nowrap">{{
+                          d
+                        }}</span></template
+                      ></span
                     >
                   </td>
                   <td

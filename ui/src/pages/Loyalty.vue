@@ -16,7 +16,7 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { LoyaltyProgram } from '../lib/lists';
 import { t } from '../lib/session';
-import { amt, dateRange } from '../lib/format';
+import { amt, dateRangeDays } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { focusFirstFilter } from '../lib/listPage';
@@ -65,7 +65,7 @@ const block = computed(() => {
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="loyalty">
+  <main class="p-3 sm:p-6 space-y-4" data-test="loyalty">
     <PageHeader :title="t('loyalty.title')" :intro="t('loyalty.intro')">
       <template #actions>
         <Button
@@ -125,7 +125,14 @@ const block = computed(() => {
               <dt class="text-text-muted shrink-0">
                 {{ t('loyalty.dates') }}:
               </dt>
-              <dd class="tnum">{{ dateRange(p.fromDate, p.toDate) || '—' }}</dd>
+              <dd class="tnum">
+                <template
+                  v-for="(d, k) in dateRangeDays(p.fromDate, p.toDate)"
+                  :key="k"
+                  ><template v-if="k">{{ ' – ' }}</template
+                  ><span class="whitespace-nowrap">{{ d }}</span></template
+                ><template v-if="!p.fromDate && !p.toDate">—</template>
+              </dd>
             </div>
             <div class="flex gap-2">
               <dt class="text-text-muted shrink-0">

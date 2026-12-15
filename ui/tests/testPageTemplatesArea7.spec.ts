@@ -683,3 +683,131 @@ test('task ga6 (Q1, S4-2): a customer’s points: the program in the header, the
     m.unmount();
   }
 });
+
+const importsOf = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    call: `sample-import-${i}`,
+    agentId: 'sample-agent',
+    reason: null,
+    completedAt: '2026-11-30T03:00:00.000Z',
+    mapping: 'Sample mapping',
+    documentType: 'Party',
+    dryRun: false,
+    file: null,
+    totals: null,
+    documents: [],
+  }));
+
+test('task ga6 (verifier v1 S2-1): CSV imports: the count says how many; at the view’s 100, that they are the latest', async (t) => {
+  signIn();
+  const said: string[] = [];
+  for (const n of [30, 100]) {
+    const { api } = stubApi(() => ({
+      mappings: [],
+      fields: {},
+      imports: importsOf(n),
+      history: null,
+    }));
+    const m = await mountPage(path.join(pages, 'CsvImports.vue'), {
+      route: '/csv-imports',
+      mocks: mocks(api),
+    });
+    try {
+      await waitFor(() => m.byTest('csv-import').length > 0);
+      said.push(m.text('pager-count').split(' · ')[0]);
+    } finally {
+      m.unmount();
+    }
+  }
+  t.deepEqual(
+    said,
+    [
+      en('csvImports.importCount.other', { count: 30 }),
+      en('csvImports.importCountLatest', { count: 100 }),
+    ],
+    '30: "30 imports"; 100 (the view’s cap): "The latest 100 imports", never "100 imports"'
+  );
+});
+
+test('task ga6 (verifier v1 S4): "Older activity" that adds nothing moves focus to the last row', async (t) => {
+  signIn();
+  const answers = [
+    { actions: actionsOf(50), nextBefore: 'c1' },
+    { actions: [], nextBefore: null },
+  ];
+  const { api } = stubApi((view) =>
+    view === 'agent-actions' ? answers.shift() : null
+  );
+  const m = await mountPage(path.join(pages, 'Activity.vue'), {
+    route: '/activity',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => m.byTest('activity-row').length === 50);
+    focusAsked.length = 0;
+    await m.click('more');
+    await waitFor(() => focusAsked.length > 0);
+    t.deepEqual(
+      [focusAsked.splice(0), m.byTest('more').length],
+      [
+        [
+          [
+            'ifStill',
+            '[data-test="activity-row"][data-index="49"]',
+            '[data-test="more"]',
+          ],
+        ],
+        0,
+      ],
+      'the button goes; focus to row 50, the last'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga6 (Product/UX ga6 S4-2): a failed "Older activity" keeps the rows, says so, and puts focus back on the button', async (t) => {
+  signIn();
+  let n = 0;
+  const { api } = stubApi((view) => {
+    if (view !== 'agent-actions') return null;
+    if (n++ === 0) return { actions: actionsOf(50), nextBefore: 'c1' };
+    throw new ApiError(503, 'UNAVAILABLE', 'The server is busy.');
+  });
+  const m = await mountPage(path.join(pages, 'Activity.vue'), {
+    route: '/activity',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => m.byTest('activity-row').length === 50);
+    focusAsked.length = 0;
+    await m.click('more');
+    await waitFor(() => focusAsked.length > 0);
+    t.deepEqual(
+      [
+        focusAsked.splice(0),
+        m.byTest('activity-row').length,
+        m.byTest('more').length,
+        flat(m.root).includes('The server is busy.'),
+      ],
+      [[['ifStill', '[data-test="more"]', '[data-test="more"]']], 50, 1, true],
+      'the 50 rows stay, the failure in words, focus back on Older activity'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga6 (Product/UX ga6 S4-1): a date range’s days, each kept whole', async (t) => {
+  signIn();
+  const { dateRangeDays, day } = await import('../src/lib/format');
+  t.deepEqual(
+    [
+      dateRangeDays('2026-11-15', '2026-12-31'),
+      dateRangeDays('2026-11-15', '2026-11-15'),
+      dateRangeDays(null, null),
+    ],
+    [[day('2026-11-15'), day('2026-12-31')], [day('2026-11-15')], []],
+    'two days, one when they are the same, none'
+  );
+});

@@ -79,7 +79,7 @@ const fixes = computed(() =>
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="group-refs">
+  <main class="p-3 sm:p-6 space-y-4" data-test="group-refs">
     <PageHeader :title="t('groupRefs.title')" :intro="t('groupRefs.intro')">
       <template #actions>
         <Button

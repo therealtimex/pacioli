@@ -65,7 +65,7 @@ const unitsState = computed(() => {
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="prices-units">
+  <main class="p-3 sm:p-6 space-y-4" data-test="prices-units">
     <PageHeader :title="t('prices.title')" :intro="t('prices.intro')">
       <template #actions>
         <Button

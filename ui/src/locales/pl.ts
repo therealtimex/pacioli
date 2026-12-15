@@ -5326,6 +5326,7 @@ export default language({
     'csvImports.importCount.few': '{count} importy',
     'csvImports.importCount.many': '{count} importów',
     'csvImports.importCount.other': '{count} importu',
+    'csvImports.importCountLatest': 'Ostatnie {count} importów',
     'csvImports.noImports': 'Jeszcze niczego nie zaimportowano.',
     'csvImports.col.when': 'Kiedy',
     'csvImports.col.mapping': 'Mapowanie',

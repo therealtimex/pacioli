@@ -79,10 +79,7 @@ const docRoute = (u: { schemaName: string; name: string }) =>
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="tax-templates"
-  >
+  <main class="p-3 sm:p-6 space-y-4" data-test="tax-templates">
     <PageHeader :title="t('tax.title')" :intro="t('tax.intro')">
       <template #actions>
         <Button

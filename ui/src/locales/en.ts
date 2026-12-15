@@ -5007,6 +5007,7 @@ export default language({
     'csvImports.importsTitle': 'Imports',
     'csvImports.importCount.one': '{count} import',
     'csvImports.importCount.other': '{count} imports',
+    'csvImports.importCountLatest': 'The latest {count} imports',
     'csvImports.noImports': 'Nothing has been imported yet.',
     'csvImports.col.when': 'When',
     'csvImports.col.mapping': 'Mapping',

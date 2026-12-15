@@ -85,6 +85,26 @@ const unassigned = computed(() => {
   const zero = (v: string) => !v || toUnits(v) === 0n;
   return zero(income) && zero(cost) ? null : { income, cost };
 });
+/**
+ * The year-to-date line's words, each date its own whole part (Product/UX
+ * ga6 S4-1: never split at a hyphen at 320 px).
+ */
+const ytdParts = computed(() => {
+  const pl = byCentre.data.value;
+  if (!pl) return [];
+  const FROM = '\u0001';
+  const TO = '\u0002';
+  return t('dims.ytd', { from: FROM, to: TO })
+    .split(/(\u0001|\u0002)/)
+    .filter(Boolean)
+    .map((p) =>
+      p === FROM
+        ? { day: day(pl.fromDate), text: '' }
+        : p === TO
+        ? { day: day(pl.toDate), text: '' }
+        : { day: '', text: p }
+    );
+});
 /** StateBlock's state for the dimensions' read. */
 const block = computed(() => {
   if (dims.error.value) return 'error';
@@ -99,7 +119,7 @@ const plLink = { name: 'profit-and-loss', query: { groupBy: 'costCenter' } };
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="dimensions">
+  <main class="p-3 sm:p-6 space-y-4" data-test="dimensions">
     <PageHeader :title="t('dims.title')" :intro="t('dims.intro')">
       <template #actions>
         <Button
@@ -126,12 +146,14 @@ const plLink = { name: 'profit-and-loss', query: { groupBy: 'costCenter' } };
             v-if="byCentre.data.value"
             class="text-sm flex flex-wrap gap-x-3 gap-y-1"
           >
-            <span data-test="dims-cc-range">{{
-              t('dims.ytd', {
-                from: day(byCentre.data.value.fromDate),
-                to: day(byCentre.data.value.toDate),
-              })
-            }}</span>
+            <span data-test="dims-cc-range"
+              ><template v-for="(part, k) in ytdParts" :key="k"
+                ><span v-if="part.day" class="whitespace-nowrap">{{
+                  part.day
+                }}</span
+                ><template v-else>{{ part.text }}</template></template
+              ></span
+            >
             <router-link class="link" :to="plLink" data-test="dims-pl-link">{{
               t('dims.toPl')
             }}</router-link>

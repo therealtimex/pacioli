@@ -27,7 +27,7 @@ import {
 } from '../lib/imports';
 import { documentTypeName } from '../lib/docTypes';
 import { t, tn } from '../lib/session';
-import { when } from '../lib/format';
+import { num, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -140,10 +140,16 @@ const counts = (i: CsvImport) =>
       ].filter(Boolean)
     : [];
 const SHOWN = 5;
+/**
+ * The view reads the latest 100 imports at most (agent-tools csvImport
+ * pastCsvImports): at the cap, the count says they are the latest, not all
+ * (verifier ga6 v1 S2-1).
+ */
+const VIEW_LIMIT = 100;
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="csv-imports">
+  <main class="p-3 sm:p-6 space-y-4" data-test="csv-imports">
     <PageHeader :title="t('csvImports.title')" :intro="t('csvImports.intro')">
       <template #actions>
         <Button
@@ -382,7 +388,12 @@ const SHOWN = 5;
                     <template v-if="i.file">
                       {{ tn('csvImports.lines', i.file.lines) }}
                       <span
-                        class="block mono text-xs text-text-muted"
+                        class="
+                          block
+                          mono
+                          text-xs text-text-muted
+                          whitespace-nowrap
+                        "
                         :title="i.file.sha256"
                         >{{ i.file.sha256.slice(0, 12) }}…</span
                       >
@@ -446,7 +457,9 @@ const SHOWN = 5;
           </div>
           <Pager v-if="total" :total="total" :page="page" class="mt-4">
             <template #count>{{
-              tn('csvImports.importCount', total)
+              total >= VIEW_LIMIT
+                ? t('csvImports.importCountLatest', { count: num(total) })
+                : tn('csvImports.importCount', total)
             }}</template>
           </Pager>
         </section>

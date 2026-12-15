@@ -55,7 +55,7 @@ const { page, shown, total } = useListPage(
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="price-list">
+  <main class="p-3 sm:p-6 space-y-4" data-test="price-list">
     <PageHeader
       :title="list.data.value?.name ?? name"
       :intro="list.data.value ? t(`prices.for.${list.data.value.for}`) : ''"

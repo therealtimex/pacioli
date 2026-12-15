@@ -4884,6 +4884,7 @@ export default language({
     'csvImports.changed': 'Đã thay đổi',
     'csvImports.importsTitle': 'Các lần nhập',
     'csvImports.importCount.other': '{count} lần nhập',
+    'csvImports.importCountLatest': '{count} lần nhập gần nhất',
     'csvImports.noImports': 'Chưa nhập gì.',
     'csvImports.col.when': 'Thời điểm',
     'csvImports.col.mapping': 'Ánh xạ',
