@@ -8,6 +8,7 @@
  */
 
 import { isSingapore, sgTaxesForSide } from './sgGst';
+import type { VatFctPart } from './fctChoices';
 
 /** One indicator ("chỉ tiêu") of the form, by its printed number. */
 export interface VatReturnIndicator {
@@ -25,6 +26,8 @@ export interface VatReturnIndicator {
   source?: string;
   /** [22] stated: what the ledger would have given. */
   fromLedger?: string;
+  /** [23]–[25] (issue 128): the foreign contractors' part, in VND. */
+  ofWhichFct?: string;
 }
 
 export interface VatReturnTieSide {
@@ -45,6 +48,17 @@ export interface VatReturnLedgerEntry {
   inputVat: string;
   /** settlementsLeftOut only. */
   kind?: 'offset' | 'payment';
+  /** The parties on the entry's payable lines (a withholding's supplier). */
+  payableParties?: string[];
+}
+
+/** issue 128 (task fc1): a foreign contractor's entry, left out of [28]. */
+export interface VatReturnFctEntry {
+  schemaName: string;
+  name: string;
+  parties: string[];
+  vatWithheld: string;
+  inputVat: string;
 }
 
 export interface VatReturnLedgerTie {
@@ -54,6 +68,7 @@ export interface VatReturnLedgerTie {
   inputVat: VatReturnTieSide;
   differences: VatReturnLedgerEntry[];
   settlementsLeftOut: VatReturnLedgerEntry[];
+  fct?: { entries: VatReturnFctEntry[]; inputVat: string };
 }
 
 export interface VatReturnIssue {
@@ -66,7 +81,7 @@ export interface VatReturnIssue {
   net?: string;
 }
 
-export interface VatReturn {
+export interface VatReturn extends VatFctPart {
   preview: string;
   form: string;
   source?: Record<string, string>;
@@ -280,6 +295,14 @@ export const accountCode = (name: string) =>
 /** A "not filled" entry's words, by its first indicator. */
 export const notFilledKey = (ids: string[]) =>
   `vatReturn.notFilled.${ids[0] ?? ''}`;
+
+/**
+ * issue 128 (task fc1): a tie difference that credits 33311 on a
+ * supplier's payable: VAT withheld for a party, maybe a foreign
+ * contractor's. Its parties, for the "choose the contractor above" link.
+ */
+export const withheldParties = (d: VatReturnLedgerEntry) =>
+  d.payableParties?.length && Number(d.outputVat) > 0 ? d.payableParties : [];
 
 /** "[23a], [24a]". */
 export const bracketIds = (ids: string[]) =>

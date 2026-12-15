@@ -218,7 +218,9 @@ test('nothing saved: none, as before; the candidates for the pickers', async (t)
     vatNone.fctCandidates.find((c: Any) => c.party === MARKED).terms,
     {
       vatGroup: 'services',
+      vatPercent: 5,
       citLine: 'services',
+      citPercent: 5,
       priceIncludesTax: true,
       treatyCitReliefPercent: 0,
     }
@@ -263,7 +265,7 @@ test('the owner saves: one action, its rows carry it; read back', async (t) => {
   t.ok(/^APA-\d+$/.test(actionId), actionId);
   t.equal(
     r.words,
-    `Saved: the foreign contractors from 2026 are ${MARKED}, ${OTHER} (they were none); the payments of foreign contractors' CIT in 2026 are ${fctPay} (they were none). Recorded as ${actionId}.`
+    `Saved: the foreign contractors from 2026 are ${MARKED}, ${OTHER} (they were not saved); the payments of foreign contractors' CIT in 2026 are ${fctPay} (they were not saved). Recorded as ${actionId}.`
   );
   const now = await rows();
   t.equal(now.length, before + 2, 'one row per list');
@@ -282,7 +284,7 @@ test('the owner saves: one action, its rows carry it; read back', async (t) => {
   })) as Any[];
   t.equal(actions[0]?.action, 'set_fct_choices');
   t.deepEqual(JSON.parse(actions[0].detail).changed.fctPayments, {
-    before: [],
+    before: null,
     after: [fctPay],
   });
   const saved = await savedFctChoices(fyo, 2026);
@@ -384,10 +386,16 @@ test('contractors carry forward; a later save never moves an earlier year; payme
   );
   const cleared = await save({ year: '2027', fctContractors: null });
   t.equal(cleared.payload.fctChoicesRequest.changed, true);
+  const off = await vat('2027-01');
   t.deepEqual(
-    (await vat('2027-01')).choices.fctContractors,
-    { value: null, from: 'none' },
-    "a cleared 2027 is none, not 2026's list"
+    [
+      off.choices.fctContractors.value,
+      off.choices.fctContractors.from,
+      off.choices.fctContractors.savedFor,
+      off.fctInput,
+    ],
+    [[], 'saved', '2027', null],
+    "a cleared 2027 is the owner's none, not 2026's list"
   );
   t.equal(
     (await vat('2026-08')).choices.fctContractors.savedFor,
@@ -417,6 +425,25 @@ test('nothing changed records nothing; a later save wins, the history stays', as
   const back = await save({ year: '2026', fctPayments: [fctPay] });
   t.equal(back.payload.fctChoicesRequest.changed, true);
   t.equal((await rows()).length, before + 2, 'history kept');
+});
+
+test('a saved "none" is the owner\'s statement: the payments are stated', async (t) => {
+  const out = await save({ year: '2027', fctPayments: [] });
+  t.equal(
+    out.payload.fctChoicesRequest.words,
+    `Saved: the payments of foreign contractors' CIT in 2027 are none (they were not saved). Recorded as ${out.payload.fctChoicesRequest.actionId}.`
+  );
+  const q = await quarters(2027);
+  t.deepEqual(
+    [
+      q.choices.fctPayments.value,
+      q.choices.fctPayments.from,
+      q.ledger.fct.stated,
+    ],
+    [[], 'saved', true]
+  );
+  const again = await save({ year: '2027', fctPayments: null });
+  t.equal(again.payload.fctChoicesRequest.changed, false, 'null is none too');
 });
 
 test('refusals: each saves nothing', async (t) => {

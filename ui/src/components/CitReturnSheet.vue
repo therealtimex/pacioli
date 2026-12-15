@@ -111,6 +111,10 @@ const issues = computed(() =>
   props.ret.issues.filter((i) => !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED'].includes(i.code))
 );
 function issueWords(i: CitReturnIssue) {
+  if (i.code === 'FCT_SAVED_PAYMENT_GONE')
+    return t('fct.issue.paymentGone', {
+      names: ((i.payments as string[] | undefined) ?? []).join(', '),
+    });
   if (i.code === 'CIT_EXEMPTION_SOURCE_INCOMPLETE') return t('citVnd.priorIncomplete');
   if (i.code === 'CIT_RATE_CHECK')
     return t('citReturn.issue.rateCheck', {
@@ -535,7 +539,24 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
         <li v-for="i in issues" :key="i.code" :data-code="i.code">
-          {{ issueWords(i) }}
+          {{ issueWords(i) }}{{ ' ' }}
+          <!-- issue 128 (task fc1, Product/UX S3-2): the contractors' CIT
+               payments are chosen on the quarters page, at its section. -->
+          <router-link
+            v-if="
+              ['CIT_FCT_PAYMENTS_UNSTATED', 'FCT_SAVED_PAYMENT_GONE'].includes(
+                i.code
+              )
+            "
+            :to="{
+              path: '/cit-quarters',
+              query: { year: String(ret.year) },
+              hash: '#fct-payments',
+            }"
+            class="link cit-return-no-print"
+            data-test="cit-return-choose-payments"
+            >{{ t('fct.choosePaymentsThere') }}</router-link
+          >{{ ' ' }}
           <Badge
             v-if="i.basis === 'secondary'"
             variant="warning"
@@ -577,6 +598,9 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
   body.cit-return-printing .cit-return-sheet,
   body.cit-return-printing .cit-return-sheet * {
     visibility: visible;
+  }
+  body.cit-return-printing .cit-return-sheet .cit-return-no-print {
+    display: none;
   }
   body.cit-return-printing .cit-return-sheet {
     position: absolute;

@@ -12,9 +12,10 @@
  * - `fctPayments` (get_cit_quarters' / get_cit_return's argument): the
  *   payments from 3334 that pay a contractor's CIT, for that year only.
  *
- * The value is a JSON array of names (a party name can hold a comma); an
- * empty array is a cleared choice. Nothing here is signed, posted or read
- * by the approval gate.
+ * The value is a JSON array of names (a party name can hold a comma). An
+ * empty array is a choice too: the owner said none (contractor VAT off, or
+ * no payment is a contractor's), as an empty list passed in the call says.
+ * Nothing here is signed, posted or read by the approval gate.
  */
 import type { Fyo } from 'fyo';
 import { companyTimeZone, dateIn } from 'models/companyTimeZone';
@@ -55,8 +56,8 @@ const dayOf = (v: unknown, timeZone: string): string | null => {
 
 /**
  * The choices in force for `year`: the contractors saved for it or carried
- * from the nearest earlier year saved; the payments saved for it. A cleared
- * list (the latest row empty) is null, as one never saved.
+ * from the nearest earlier year saved; the payments saved for it. A list
+ * saved empty is `value: []` (the owner's "none"); never saved is null.
  */
 export async function savedFctChoices(
   fyo: Fyo,
@@ -90,16 +91,13 @@ export async function savedFctChoices(
     // and within it the latest row.
     const nearest = Math.max(...mine.map((r) => Number(r.year)));
     const r = mine.filter((x) => Number(x.year) === nearest).pop()!;
-    const value = namesOf(r.value);
-    out[choice] = value.length
-      ? {
-          value,
-          year: String(nearest),
-          name: String(r.name),
-          actionId: r.actionId ? String(r.actionId) : null,
-          savedOn: dayOf(r.created, zone),
-        }
-      : null;
+    out[choice] = {
+      value: namesOf(r.value),
+      year: String(nearest),
+      name: String(r.name),
+      actionId: r.actionId ? String(r.actionId) : null,
+      savedOn: dayOf(r.created, zone),
+    };
   }
   return out;
 }

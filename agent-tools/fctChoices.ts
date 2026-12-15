@@ -38,12 +38,13 @@ const listOf = (v: string[] | null | undefined) => [
   ...new Set((v ?? []).map((c) => c.trim()).filter(Boolean)),
 ];
 
-const listWords = (v: string[]) => (v.length ? v.join(', ') : 'none');
+const listWords = (v: string[] | null) =>
+  v === null ? 'not saved' : v.length ? v.join(', ') : 'none';
 
 function changeWords(
   c: FctChoice,
   year: string,
-  before: string[],
+  before: string[] | null,
   after: string[]
 ) {
   return c === 'fctContractors'
@@ -56,7 +57,8 @@ function changeWords(
 }
 
 /**
- * The owner saves the lists given (only those; null or [] clears one). One
+ * The owner saves the lists given (only those; null or [] saves "none",
+ * which the reads take as an empty list passed in the call). One
  * approver action for the save, its rows carrying its id, in one
  * transaction; a save that changes nothing records nothing.
  */
@@ -71,7 +73,7 @@ export async function setFctChoices(
   year: string;
   changed: boolean;
   actionId: string | null;
-  saved: Record<FctChoice, string[]>;
+  saved: Record<FctChoice, string[] | null>;
   words: string;
 }> {
   const prefix = 'fctChoices.';
@@ -131,16 +133,17 @@ export async function setFctChoices(
 
   // Compared with what is in force for the year (a carried list included).
   const before = await savedFctChoices(fyo, year);
-  const was = (c: FctChoice) => before[c]?.value ?? [];
+  // Never saved (null) differs from a saved "none" ([]).
+  const was = (c: FctChoice) => before[c]?.value ?? null;
   const changes: Partial<
-    Record<FctChoice, { before: string[]; after: string[] }>
+    Record<FctChoice, { before: string[] | null; after: string[] }>
   > = {};
   for (const [c, after] of next)
     if (JSON.stringify(was(c)) !== JSON.stringify(after))
       changes[c] = { before: was(c), after };
   const changed = Object.keys(changes) as FctChoice[];
   const savedNow = () => {
-    const out = {} as Record<FctChoice, string[]>;
+    const out = {} as Record<FctChoice, string[] | null>;
     for (const c of FCT_CHOICES) out[c] = changes[c]?.after ?? was(c);
     return out;
   };
@@ -181,7 +184,12 @@ export async function setFctChoices(
     saved: savedNow(),
     words: `Saved: ${changed
       .map((c) =>
-        changeWords(c, year, changes[c]?.before ?? [], changes[c]?.after ?? [])
+        changeWords(
+          c,
+          year,
+          changes[c]?.before ?? null,
+          changes[c]?.after ?? []
+        )
       )
       .join('; ')}. Recorded as ${actionId}.`,
   };

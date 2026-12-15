@@ -61,7 +61,13 @@ import {
   MissingVnd,
   refKey,
 } from 'models/regionalModels/vn/vndFigures';
-import { contractorSpec, getFctReturnTool } from './fctReturn';
+import {
+  contractorSpec,
+  FCT_CIT_RATES,
+  FCT_VAT_RATES,
+  getFctReturnTool,
+  rateOn,
+} from './fctReturn';
 import { savedFctChoices } from 'models/regionalModels/vn/fctReturnChoices';
 import {
   fctDefaultsOf,
@@ -932,7 +938,18 @@ export const getVatReturnTool: ReadTool = {
         terms: d
           ? {
               vatGroup: d.vatGroup,
+              // The percents in force on the period's last day.
+              vatPercent:
+                (d.vatGroup &&
+                  FCT_VAT_RATES[d.vatGroup] &&
+                  rateOn(FCT_VAT_RATES[d.vatGroup], p.toDate)?.percent) ??
+                null,
               citLine: d.citLine,
+              citPercent:
+                (d.citLine &&
+                  FCT_CIT_RATES[d.citLine] &&
+                  rateOn(FCT_CIT_RATES[d.citLine], p.toDate)?.percent) ??
+                null,
               priceIncludesTax: d.priceIncludesTax,
               treatyCitReliefPercent: d.treatyCitReliefPercent,
             }
