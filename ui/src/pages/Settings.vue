@@ -2523,4 +2523,18 @@ function zoneChange(a: ApproverAction): string {
   padding: 0.875rem 1rem;
   min-width: 0;
 }
+/* Task w1215 (hh6 follow-up 17): the log never pushes the page sideways.
+   A long word (a reason with a link or a code in it) breaks anywhere, so
+   it doesn't set the table's least width. */
+.settings-log td {
+  overflow-wrap: anywhere;
+}
+/* As cards (below 640 px) the When and Id cells may wrap: with its label
+   in front ("THỜI ĐIỂM (GIỜ VIỆT NAM): 2026-12-15 17:33") one line ran
+   9 px past a 320 px card in vi. */
+@media (max-width: 639px) {
+  .settings-log td.whitespace-nowrap {
+    white-space: normal;
+  }
+}
 </style>
