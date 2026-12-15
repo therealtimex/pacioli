@@ -401,6 +401,7 @@ export type HouseholdReturnNote =
   | 'under'
   | 'beforeCrossing'
   | 'crossingSpan'
+  | 'crossingSpanAgain'
   | 'over'
   | 'revenueOnly'
   | 'allowanceLeft'
@@ -444,6 +445,12 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     en: 'This is the year’s first return: revenue passed 1 billion đồng on {date}, so the revenue and VAT here run from 1 January. That is Pacioli’s reading; check it with your accountant.',
     vi: 'Đây là tờ khai đầu tiên của năm: doanh thu vượt 01 tỷ đồng ngày {date}, nên doanh thu và thuế GTGT ở đây tính từ ngày 01/01. Đây là cách Pacioli hiểu quy định; hãy đối chiếu với kế toán.',
     pl: 'To pierwsza deklaracja w roku: przychód przekroczył 1 mld đồng dnia {date}, więc przychód i VAT liczone są od 1 stycznia. Tak Pacioli odczytuje przepisy; sprawdź to z księgowym.',
+  },
+  /** Task vn8 (#140): the year passed 1 billion again after going back under. */
+  crossingSpanAgain: {
+    en: 'Revenue passed 1 billion đồng again on {date}, after a return took it back under: the revenue and VAT here run from 1 January again. That is Pacioli’s reading; check it with your accountant.',
+    vi: 'Doanh thu năm lại vượt 01 tỷ đồng ngày {date}, sau khi hàng bán bị trả lại đưa doanh thu về dưới ngưỡng: doanh thu và thuế GTGT ở đây lại tính từ ngày 01/01. Đây là cách Pacioli hiểu quy định; hãy đối chiếu với kế toán.',
+    pl: 'Przychód ponownie przekroczył 1 mld đồng dnia {date}, po zwrocie, który obniżył go poniżej progu: przychód i VAT liczone są znów od 1 stycznia. Tak Pacioli odczytuje przepisy; sprawdź to z księgowym.',
   },
   over: {
     en: 'The year’s revenue is over 1 billion đồng, so there is no yearly notice: you file 01/CNKD for each period from {crossing}.',

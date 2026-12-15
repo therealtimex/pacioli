@@ -691,6 +691,67 @@ test('the re-crossing year: returns from the first crossing on', async (t) => {
   );
 });
 
+test('vn8 (#140): the re-crossing year names the first crossing; Q4 is not "the first return"', async (t) => {
+  const r = (asked: Record<string, unknown>) =>
+    householdReturn(again.fyo, asked, TODAY) as Promise<Any>;
+  const q1 = await r({ quarter: '2026-Q1' });
+  t.deepEqual(
+    [q1.reason, q1.crossing?.key],
+    ['beforeCrossing', '2026-Q2'],
+    "Q1: no return of its own; Q2's 01/CNKD carries it (not Q4's)"
+  );
+  const y = await r({ year: 2026 });
+  t.deepEqual(
+    [y.reason, y.crossing?.key],
+    ['over', '2026-Q2'],
+    'the year: 01/CNKD for each period from Q2, as the calendar lists'
+  );
+  const q2 = await r({ quarter: '2026-Q2' });
+  t.deepEqual(
+    [keys(q2).includes('crossingSpan'), keys(q2).includes('crossingSpanAgain')],
+    [true, false],
+    "Q2: the year's first return"
+  );
+  const q4 = await r({ quarter: '2026-Q4' });
+  t.deepEqual(
+    [keys(q4).includes('crossingSpan'), keys(q4).includes('crossingSpanAgain')],
+    [false, true],
+    'Q4: over again, not the first return'
+  );
+  t.ok(
+    (q4.notes as Any[]).some(
+      (n) => n.key === 'crossingSpanAgain' && n.words.vi.includes('10/11/2026')
+    ),
+    'naming 10/11/2026'
+  );
+  t.equal(q4.span.from, '2026-01-01', 'its span still from 1 January');
+});
+
+test('vn8 (#140): over at Q1 end, back under in Q2, over and back within Q3: the notice names Q2', async (t) => {
+  const twice = await company('Tạp Hóa Hai Lần');
+  await items(twice, [['Hàng Hai Lần', 'Bán tạp hóa', '5111']]);
+  await sale(twice, '2026-02-10', 'Hàng Hai Lần', 600);
+  const mar = await sale(twice, '2026-03-10', 'Hàng Hai Lần', 500);
+  await giveBack(twice, mar, '2026-05-05');
+  const aug = await sale(twice, '2026-08-10', 'Hàng Hai Lần', 500);
+  await giveBack(twice, aug, '2026-09-05');
+  const y = (await householdReturn(twice.fyo, { year: 2026 }, TODAY)) as Any;
+  t.deepEqual(
+    [y.form, y.givenBack?.declaredThrough, y.givenBack?.by],
+    ['01/TKN-CNKD', '2026-Q1', '2026-Q2'],
+    'Q1 declared, Q2 gave it back (not lost to the later crossing in Q3)'
+  );
+  const q3 = (await householdReturn(
+    twice.fyo,
+    { quarter: '2026-Q3' },
+    TODAY
+  )) as Any;
+  t.notOk(
+    keys(q3).includes('crossingSpan') || keys(q3).includes('crossingSpanAgain'),
+    'Q3 ends under: no crossing note'
+  );
+});
+
 /* ------------------------------------------------------------------ */
 /* Refusals and periods                                                */
 /* ------------------------------------------------------------------ */

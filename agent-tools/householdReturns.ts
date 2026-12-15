@@ -164,6 +164,40 @@ export async function filingKind(fyo: Fyo, year: number) {
   };
 }
 
+/**
+ * Task vn8 (hh2 FU 8, #140): the year's revenue to `asOf`, voucher by
+ * voucher, as householdTax adds it up. `crossings`: each day it went from
+ * the threshold or less to over it (the first is the year's first
+ * crossing; `yearToDate.crossedOn` is the last). `overAt(day)`: over at
+ * the end of that day. `firstOver(from, kind)`: the first period from the
+ * one `from` is in, to asOf, whose end (or asOf) is over: the period whose
+ * 01/CNKD carries the year from 1 January.
+ */
+async function yearRun(fyo: Fyo, year: number, asOf: string, threshold: Money) {
+  const vouchers = await revenueVouchers(fyo, `${year}-01-01`, asOf);
+  const crossings: string[] = [];
+  let running = fyo.pesa(0);
+  for (const v of vouchers) {
+    const was = running.gt(threshold);
+    running = running.add(v.net);
+    if (!was && running.gt(threshold)) crossings.push(v.date);
+  }
+  const overAt = (day: string) =>
+    vouchers
+      .filter((v) => v.date <= day)
+      .reduce((a, v) => a.add(v.net), fyo.pesa(0))
+      .gt(threshold);
+  const firstOver = (from: string, kind: 'quarter' | 'month') => {
+    let p: ReturnPeriod | null = periodOfDay(from, kind);
+    while (p && p.from <= asOf && Number(p.key.slice(0, 4)) === year) {
+      if (overAt(p.to < asOf ? p.to : asOf)) return p;
+      p = kind === 'month' ? addMonth(p.key) : addQuarter(p.key);
+    }
+    return null;
+  };
+  return { crossings, overAt, firstOver };
+}
+
 /* ------------------------------------------------------------------ */
 /* The return for a period                                             */
 /* ------------------------------------------------------------------ */
@@ -290,14 +324,17 @@ export async function householdReturn(
       note('inProgress', { period: periodWords(period), date: ddmmyyyy(day) })
     );
 
-  // The period the year (as far as it is known) passed 1 bn.
-  const crossing = yearTax.yearToDate.crossedOn
-    ? periodOfDay(yearTax.yearToDate.crossedOn, filing.kind)
-    : null;
+  const threshold = fyo.pesa(yearTax.threshold.amount);
 
   /* ---------------- the year: the notice, or none ---------------- */
   if (period.kind === 'year') {
     if (yearTax.yearToDate.over) {
+      // The period of the year's first return (task vn8, #140: from the
+      // first crossing, not the last, as the calendar lists them).
+      const run = await yearRun(fyo, year, asOf, threshold);
+      const crossing = run.crossings.length
+        ? run.firstOver(run.crossings[0], filing.kind)
+        : null;
       notes.push(note('over', { crossing: periodWords(crossing!) }));
       return {
         ...base,
@@ -333,10 +370,13 @@ export async function householdReturn(
     // Before the crossing: the crossing period carries it; else the notice.
     const yearEnd = `${year}-12-31` < day ? `${year}-12-31` : day;
     const yearNow = await householdTax(fyo, yearStart, yearEnd, field);
-    const later =
-      yearNow.yearToDate.over && yearNow.yearToDate.crossedOn
-        ? periodOfDay(yearNow.yearToDate.crossedOn, filing.kind)
-        : null;
+    // Task vn8 (#140): the first return after this period, from the next
+    // crossing after it (not the year's last crossing).
+    const run = yearNow.yearToDate.over
+      ? await yearRun(fyo, year, yearEnd, threshold)
+      : null;
+    const next = run?.crossings.find((d) => d > period.to);
+    const later = run && next ? run.firstOver(next, filing.kind) : null;
     if (later && later.from > period.to) {
       notes.push(
         note('beforeCrossing', {
@@ -369,12 +409,23 @@ export async function householdReturn(
   }
 
   const catchUp = tax.flags.catchUp;
-  if (catchUp)
+  if (catchUp) {
+    // Task vn8 (#140): over at the end of an earlier period means an
+    // earlier return; this one is over again, not the year's first.
+    const run = await yearRun(fyo, year, asOf, threshold);
+    let again = false;
+    for (
+      let p: ReturnPeriod | null = periodOfDay(yearStart, filing.kind);
+      p && p.to < period.from;
+      p = filing.kind === 'month' ? addMonth(p.key) : addQuarter(p.key)
+    )
+      if (run.overAt(p.to)) again = true;
     notes.push(
-      note('crossingSpan', {
+      note(again ? 'crossingSpanAgain' : 'crossingSpan', {
         date: ddmmyyyy(tax.yearToDate.crossedOn ?? period.from),
       })
     );
+  }
   if (tax.flags.backUnder) notes.push(note('backUnder'));
   // #136 (task hh4): the income method's provisional PIT fills [15]–[17]
   // (the lead's L-2); Decree 398/2026's 30 % under the totals (L-5). Their
@@ -730,9 +781,20 @@ async function tknSection(
     vat: string;
     pit: string | null;
   } | null = null;
-  if (yearTax.yearToDate.crossedOn) {
+  // Task vn8 (#140): from the year's first crossing, not its last.
+  const first = yearTax.yearToDate.crossedOn
+    ? (
+        await yearRun(
+          fyo,
+          Number(period.key),
+          yearTax.toDate,
+          P(yearTax.threshold.amount)
+        )
+      ).crossings[0]
+    : undefined;
+  if (first) {
     const kind = (await filingKind(fyo, Number(period.key))).kind;
-    let p = periodOfDay(yearTax.yearToDate.crossedOn, kind);
+    let p = periodOfDay(first, kind);
     let last: { through: string; vat: string; pit: string | null } | null =
       null;
     while (p.to <= period.to && p.from <= yearTax.toDate) {

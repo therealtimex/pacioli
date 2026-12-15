@@ -337,7 +337,7 @@ export function zeroColumns(rows: CnkdRow[]): (keyof CnkdCells)[] {
 /** The opened return's notes, by where they go (Product/UX S3-4). */
 export const NOTE_PLACES = {
   /** Directly above the table: it changes how every figure reads. */
-  above: ['crossingSpan', 'backUnder', 'inProgress'],
+  above: ['crossingSpan', 'crossingSpanAgain', 'backUnder', 'inProgress'],
   /** Warn: the owner must act. */
   attention: ['noGroup'],
   /** Under the table. */
