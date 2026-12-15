@@ -7,7 +7,14 @@ import type {
 import { as, SIGNED_IN, steps } from '../as';
 import { LONG_WORD } from '../demo';
 import { MICRO_GROUPS } from '../sample/microGroups';
-import { answered, refused, WAITING } from '../sampleApi';
+import { SG_COMPANY } from '../sample/invoiceNowConfirm';
+import {
+  SG_CIT_CHART,
+  SG_CIT_GROUP_AND_STALE,
+  SG_CIT_NONE,
+  SG_CIT_SAVED,
+} from '../sample/sgCitLists';
+import { answered, refused, views, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { defineEntry } from '../types';
 
@@ -74,9 +81,22 @@ const TAX_DEP: NonNullable<ApprovalSettings['taxDepreciation']> = {
   ],
 };
 
+/** issue 120 (task cs1): a Singapore company's Form C-S lists row. */
+type SgCit = typeof SG_CIT_SAVED;
+const SG_CHART = views({
+  accounts: { chart: { count: SG_CIT_CHART.length, accounts: SG_CIT_CHART } },
+});
+const SG_OPEN = ['#sg-cit-lists-change'];
+const SG_SAVE: (string | [string, string])[] = [
+  ...SG_OPEN,
+  ['#sg-cit-lists-reason', 'Our accountant’s lists for YA 2026 (sample)'],
+  '[data-row=sg-cit-lists] [data-test=setting-save]',
+];
+
 const group =
   (
     o: {
+      sg?: SgCit;
       taxDep?: typeof TAX_DEP | null;
       sCorp?: boolean;
       micro?: MicroTaxGroupSettings | null;
@@ -90,9 +110,16 @@ const group =
   ) =>
   () =>
     as(
-      { ...(o.taxDep ? SIGNED_IN.owner : SIGNED_IN.vnOwner), lang: o.lang },
+      o.sg
+        ? {
+            ...SIGNED_IN.owner,
+            companyId: 'sample-sg',
+            companyView: SG_COMPANY,
+            lang: o.lang,
+          }
+        : { ...(o.taxDep ? SIGNED_IN.owner : SIGNED_IN.vnOwner), lang: o.lang },
       () =>
-        answered(o.a ?? { setApprovalSettings: SAVED }, () =>
+        answered(o.a ?? { setApprovalSettings: SAVED, view: SG_CHART }, () =>
           steps(o.act ?? [], () =>
             h(TaxGroup, {
               microGroup: o.micro === undefined ? MICRO : o.micro,
@@ -101,6 +128,7 @@ const group =
               cit: o.cit === undefined ? CIT : o.cit,
               taxDep: o.taxDep ?? null,
               sCorp: o.sCorp ?? false,
+              sgCit: o.sg ?? null,
               owner: o.owner ?? true,
               reload: () => Promise.resolve(true),
             })
@@ -114,7 +142,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'TaxGroup.vue',
   about:
-    'Settings’ Tax group, Vietnam only (issue 142): a micro-enterprise’s tax group and a household business’s tax status change with a reason and the day they take effect; a day the group can’t apply from is said at its field. The CIT return’s saved choices are read only and open the CIT return page; a household has no CIT row. A US C or S corporation’s tax depreciation (issue 143) is read only here and opens its own form’s page at the latest saved year.',
+    'Settings’ Tax group, Vietnam only (issue 142): a micro-enterprise’s tax group and a household business’s tax status change with a reason and the day they take effect; a day the group can’t apply from is said at its field. The CIT return’s saved choices are read only and open the CIT return page; a household has no CIT row. A US C or S corporation’s tax depreciation (issue 143) is read only here and opens its own form’s page at the latest saved year. A Singapore company’s three Form C-S account lists (issue 120) are changed here: three boxes of the accounts each list may hold; a ticked group shows its accounts ticked; an account another list holds is disabled and says where; a saved name the chart no longer has can be left out.',
   states: [
     {
       id: 'default',
@@ -192,6 +220,108 @@ export default defineEntry({
       kind: 'other',
       label: 'A US C corporation with nothing saved',
       render: group({ micro: null, cit: null, taxDep: { years: [] } }),
+    },
+    {
+      id: 'sg-lists',
+      kind: 'other',
+      label: 'Singapore: the Form C-S account lists, two saved, one none',
+      render: group({ micro: null, cit: null, sg: SG_CIT_SAVED }),
+    },
+    {
+      id: 'sg-lists-none',
+      kind: 'other',
+      label: 'Singapore: nothing saved yet',
+      render: group({ micro: null, cit: null, sg: SG_CIT_NONE }),
+    },
+    {
+      id: 'sg-lists-open',
+      kind: 'other',
+      label:
+        'Singapore, open: the three boxes; an account in the other income list',
+      render: group({ micro: null, cit: null, sg: SG_CIT_SAVED, act: SG_OPEN }),
+    },
+    {
+      id: 'sg-lists-group-stale',
+      kind: 'other',
+      label:
+        'Singapore, open: a ticked group takes its accounts; a saved name not in the chart',
+      render: group({
+        micro: null,
+        cit: null,
+        sg: SG_CIT_GROUP_AND_STALE,
+        act: SG_OPEN,
+      }),
+    },
+    {
+      id: 'sg-lists-refused',
+      kind: 'other',
+      label: 'Singapore: refused at a list (a name no longer in the chart)',
+      render: group({
+        micro: null,
+        cit: null,
+        sg: SG_CIT_GROUP_AND_STALE,
+        a: {
+          view: SG_CHART,
+          setApprovalSettings: refused(
+            422,
+            'NOT_FOUND',
+            'sgCitChoices.separateSourceAccounts[1]: "Old Rent" isn’t in this company’s chart of accounts.',
+            {
+              field: 'sgCitChoices.separateSourceAccounts[1]',
+              refusal: 'notInChart',
+              account: 'Old Rent',
+            }
+          ),
+        },
+        act: SG_SAVE,
+      }),
+    },
+    {
+      id: 'sg-lists-chart-failed',
+      kind: 'other',
+      label: 'Singapore, open: the chart couldn’t be read',
+      render: group({
+        micro: null,
+        cit: null,
+        sg: SG_CIT_SAVED,
+        a: {
+          setApprovalSettings: SAVED,
+          view: () => refused(0, 'NETWORK', 'offline'),
+        },
+        act: SG_OPEN,
+      }),
+    },
+    {
+      id: 'sg-lists-reader',
+      kind: 'other',
+      label: 'Singapore, not the owner: the lists, no Change',
+      render: group({ micro: null, cit: null, sg: SG_CIT_SAVED, owner: false }),
+    },
+    {
+      id: 'sg-lists-vi',
+      kind: 'other',
+      label: 'Singapore, open, in Vietnamese',
+      alone: true,
+      render: group({
+        micro: null,
+        cit: null,
+        sg: SG_CIT_GROUP_AND_STALE,
+        act: SG_OPEN,
+        lang: 'vi',
+      }),
+    },
+    {
+      id: 'sg-lists-pl',
+      kind: 'other',
+      label: 'Singapore, open, in Polish',
+      alone: true,
+      render: group({
+        micro: null,
+        cit: null,
+        sg: SG_CIT_SAVED,
+        act: SG_OPEN,
+        lang: 'pl',
+      }),
     },
     {
       id: 'reader',

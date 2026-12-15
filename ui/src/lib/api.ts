@@ -1178,6 +1178,15 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           source?: string | null;
         };
         /**
+         * issue 120 (task cs1): Singapore's three Form C-S account lists,
+         * from Settings' Tax group; only the keys given change ([] clears).
+         */
+        sgCitChoices?: {
+          nonDeductibleAccounts?: string[] | null;
+          nonTaxableAccounts?: string[] | null;
+          separateSourceAccounts?: string[] | null;
+        };
+        /**
          * issue 120 (task inf0, lic): the owner confirms the UEN (or an
          * individual) on a party's older invoices, up to 200 at once.
          */
@@ -1287,6 +1296,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           allowanceMode: string;
           changed: boolean;
           actionId: string | null;
+        };
+        /** issue 120 (task cs1): what saving the Form C-S lists did. */
+        sgCitChoicesRequest?: {
+          changed: boolean;
+          actionId: string | null;
+          words: string;
         };
         /** issue 143 (task set4): what saving the tax depreciation did. */
         taxDepreciationRequest?: {
@@ -1851,6 +1866,20 @@ export interface ApprovalSettings {
       savedOn: string | null;
       actionId: string | null;
     }[];
+  };
+  /**
+   * issue 120 (c2b, task cs1): a Singapore company's saved Form C-S account
+   * lists ([] when none), and the day each was saved (null: none saved).
+   */
+  sgCitChoices?: {
+    nonDeductibleAccounts: string[];
+    nonTaxableAccounts: string[];
+    separateSourceAccounts: string[];
+  };
+  sgCitChoicesSavedOn?: {
+    nonDeductibleAccounts: string | null;
+    nonTaxableAccounts: string | null;
+    separateSourceAccounts: string | null;
   };
 }
 
