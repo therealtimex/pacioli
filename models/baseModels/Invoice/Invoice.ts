@@ -312,11 +312,19 @@ export abstract class Invoice extends Transactional {
   /**
    * Pacioli (#125): a draft return takes its invoice's discounting as
    * posted; a stored return keeps its own (so it reverses what it posted,
-   * whatever the setting says now). Other invoices follow the setting.
+   * whatever the setting says now). #159: a saved till sale keeps the
+   * discounting it was sold with, as its saved totals tell: it was paid at
+   * those totals, so the session's close posts it as sold (and the close
+   * preview shows it so) even when discounting was switched off since. Not
+   * before its first save: its totals are still being worked out, and the
+   * setting is how it is sold. Other invoices follow the setting.
    */
   async loadPostedDiscounting() {
     this._postedDiscounting = undefined;
     if (!this.isReturn) {
+      if (this.tillSession && this.inserted) {
+        this._postedDiscounting = await this.postedWithDiscounting();
+      }
       return;
     }
 
@@ -1838,6 +1846,25 @@ export abstract class Invoice extends Transactional {
   }
 
   getTotalDiscount() {
+    // #158 (lead's call): a stored after-tax return posted the old way
+    // (before #122) reads the discount it posted, from its stored totals,
+    // as getCarvedTotalDiscount does: one posted before #158 that mixed an
+    // amount and a % discount netted them, and the GST F5, the listings
+    // and the tax invoice read this figure for old-way documents only. So
+    // they read what the ledger holds. The old way carves no tax, so the
+    // stored discount is the whole of it. A note posted since #122 is
+    // computed as before; its readers take getCarvedTotalDiscount.
+    const loaded = this._taxBase;
+    if (
+      this.isReturn &&
+      this.discountAfterTax &&
+      this.keepsStoredAmounts &&
+      loaded?.way === 'old' &&
+      loaded.lines.length === (this.items ?? []).length
+    ) {
+      return postedDiscount(this).neg();
+    }
+
     if (!this.enableDiscounting) {
       return this.fyo.pesa(0);
     }
@@ -2003,9 +2030,13 @@ export abstract class Invoice extends Transactional {
         }
       } else if (this.discountAfterTax) {
         if (this.isReturn) {
+          // #158: signed as the amount and before-tax branches (the line's
+          // taxed total carries the return's sign), so a note mixing an
+          // amount and a % discount adds them; with −|%| the two netted
+          // (−10 + 11) and the note over-credited.
           add(
             (item.itemTaxedTotal ?? this.fyo.pesa(0)).mul(
-              -Math.abs(item.itemDiscountPercent as number) / 100
+              Math.abs(item.itemDiscountPercent as number) / 100
             )
           );
         } else {
