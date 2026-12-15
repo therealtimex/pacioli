@@ -211,7 +211,7 @@ export async function aggregateInputs(
    * with none, scanned as the F5 does.
    */
   const scanOutside = async (row: SalesRow) => {
-    const invoice = asPosted(
+    const invoice = await asPosted(
       (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, row.name)) as Invoice
     );
     const lines = await scanLines(

@@ -286,7 +286,7 @@ async function withPostedReads(
   // The loader has just read it: the document cache answers.
   const doc = (await fyo.doc.getDoc(schemaName, row.name)) as Invoice;
   const scanned = await scanLines(
-    asPosted(doc),
+    await asPosted(doc),
     side,
     side === 'sales' ? SG_GST_OUTPUT_ACCOUNT : SG_GST_INPUT_ACCOUNT,
     row.exchangeRate || 1,
