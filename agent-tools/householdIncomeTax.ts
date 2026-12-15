@@ -419,12 +419,16 @@ export async function householdIncomeSettlement(
   };
 
   // Checks (a failing one is said on the page; a passing one is not).
+  // Product/UX hh4 ask 2 S3-1: `items` carry the figures for the page to
+  // word and format in the reader's language; `differences` stay for agents.
   const checks: {
     id: string;
     ties: boolean;
     differences: string[];
+    items: { shown: string; worked: string | null }[];
     words?: HouseholdWords;
   }[] = book.checks.map((c) => ({
+    items: [],
     id: `book:${c.id}`,
     ties: c.ties,
     differences: c.differences,
@@ -433,6 +437,9 @@ export async function householdIncomeSettlement(
   checks.push({
     id: 'revenue',
     ties: ledgerRevenue.eq(revenue),
+    items: ledgerRevenue.eq(revenue)
+      ? []
+      : [{ shown: money(revenue), worked: money(ledgerRevenue) }],
     differences: ledgerRevenue.eq(revenue)
       ? []
       : [`[09] ${money(revenue)}, the year's revenue ${money(ledgerRevenue)}`],
@@ -441,6 +448,7 @@ export async function householdIncomeSettlement(
   checks.push({
     id: 'line4',
     ties: line4Ties,
+    items: line4Ties ? [] : [{ shown: money(line13), worked: line4 ?? null }],
     differences: line4Ties
       ? []
       : [`[13] ${money(line13)}, S2c-HKD line 4 ${line4 ?? '(none)'}`],
@@ -449,6 +457,9 @@ export async function householdIncomeSettlement(
   checks.push({
     id: 'stockFlow',
     ties: bFlow.eq(sumB('closing')),
+    items: bFlow.eq(sumB('closing'))
+      ? []
+      : [{ shown: money(bFlow), worked: money(sumB('closing')) }],
     differences: bFlow.eq(sumB('closing'))
       ? []
       : [
@@ -472,6 +483,7 @@ export async function householdIncomeSettlement(
     checks.push({
       id: 'openingList',
       ties,
+      items: [],
       differences: ties
         ? []
         : [

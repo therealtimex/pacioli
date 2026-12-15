@@ -77,6 +77,7 @@ const QTT_NO_TIE: Card = {
             ...c,
             ties: false,
             differences: ['[13] 258000000.00, S2c-HKD line 4 257500000.00'],
+            items: [{ shown: '258000000.00', worked: '257500000.00' }],
           }
         : c
     ),

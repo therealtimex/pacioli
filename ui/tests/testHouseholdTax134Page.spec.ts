@@ -914,6 +914,14 @@ test('issue 136 (task hh4): the provisional PIT, its span, Decree 398’s rows, 
     'and the cards’ labels'
   );
   t.deepEqual(
+    [
+      String(a.one('household-tax-vat-head')!.props.class),
+      String(a.one('household-tax-pit-head')!.props.class),
+    ],
+    ['num th-wrap', 'num th-wrap'],
+    'Product/UX ask 2 S2-1: span headings wrap from 640 up'
+  );
+  t.deepEqual(
     rows(a),
     [
       {
@@ -962,6 +970,14 @@ test('issue 136 (task hh4): the provisional PIT, its span, Decree 398’s rows, 
     flat(q4.one('household-tax-pit-head')),
     E['householdTax.col.pitProvisional'],
     'the quarter’s own span: no dates'
+  );
+  t.deepEqual(
+    [
+      String(q4.one('household-tax-vat-head')!.props.class),
+      String(q4.one('household-tax-pit-head')!.props.class),
+    ],
+    ['num', 'num'],
+    'no span, no wrap: the headings stay one line'
   );
   q4.unmount();
 

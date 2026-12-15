@@ -213,7 +213,9 @@ export interface SettlementLine {
 export interface SettlementCheck {
   id: string;
   ties: boolean;
+  /** The server's own lines, for agents; the page words `items`. */
   differences: string[];
+  items?: { shown: string; worked: string | null }[];
   words?: Words3;
 }
 

@@ -853,8 +853,9 @@ export const TAX_CARD_INCOME_Q4: HouseholdTaxCard = {
   },
 };
 
-const BIG_GROUPS = (revenue: string, ytd: string, pit: string) => [
-  row('goods', ['Bán buôn'], revenue, ytd, '0.00', '0.00', pit),
+/** Goods at 1 % VAT and 0.5 % PIT (Product/UX hh4 ask 2 S4-1: the row's VAT). */
+const BIG_GROUPS = (revenue: string, ytd: string, vat: string, pit: string) => [
+  row('goods', ['Bán buôn'], revenue, ytd, '0.00', vat, pit),
 ];
 
 /** (c) The quarter the year passed 10 billion: the 30 % paid back once (S2-2). */
@@ -867,7 +868,12 @@ export const TAX_CARD_10BN: HouseholdTaxCard = {
       over: true,
       crossedOn: '2026-02-10',
     },
-    groups: BIG_GROUPS('2000000000.00', '11000000000.00', '10000000.00'),
+    groups: BIG_GROUPS(
+      '2000000000.00',
+      '11000000000.00',
+      '20000000.00',
+      '10000000.00'
+    ),
     vatSpan: { from: '2026-07-01', to: '2026-09-30' },
     pitSpan: { from: '2026-07-01', to: '2026-09-30' },
     flags: { under: false, catchUp: false, backUnder: false, overLimit: true },
@@ -891,7 +897,12 @@ export const TAX_CARD_10BN_AFTER: HouseholdTaxCard = {
       over: true,
       crossedOn: '2026-02-10',
     },
-    groups: BIG_GROUPS('1000000000.00', '12000000000.00', '5000000.00'),
+    groups: BIG_GROUPS(
+      '1000000000.00',
+      '12000000000.00',
+      '10000000.00',
+      '5000000.00'
+    ),
     flags: { under: false, catchUp: false, backUnder: false, overLimit: true },
     totals: { vat: '10000000.00', pit: '5000000.00', complete: true },
     reduction: reduction('0.00', '5000000.00', {

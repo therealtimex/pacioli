@@ -117,11 +117,16 @@ const vatHeading = computed(() =>
 );
 
 /** issue 136 (S2-1): the provisional PIT's span when it isn't the quarter's. */
-const pitHeading = computed(() => {
+const pitSpanOwn = computed(() => {
   const x = tax.value;
-  if (!x || !provisional.value) return t('householdTax.col.pit');
+  if (!x || !provisional.value || !x.pitSpan) return null;
   const s = x.pitSpan;
-  return s && (s.from !== x.fromDate || s.to !== x.toDate)
+  return s.from !== x.fromDate || s.to !== x.toDate ? s : null;
+});
+const pitHeading = computed(() => {
+  if (!provisional.value) return t('householdTax.col.pit');
+  const s = pitSpanOwn.value;
+  return s
     ? t('householdTax.col.pitProvisionalSpan', {
         span: dateRange(s.from, s.to),
       })
@@ -406,7 +411,7 @@ watch(
             </th>
             <th
               role="columnheader"
-              class="num"
+              :class="['num', vatSpanOwn ? 'th-wrap' : '']"
               data-test="household-tax-vat-head"
             >
               {{ vatHeading }}
@@ -414,7 +419,7 @@ watch(
             <th
               v-if="pitShown"
               role="columnheader"
-              class="num"
+              :class="['num', pitSpanOwn ? 'th-wrap' : '']"
               data-test="household-tax-pit-head"
             >
               {{ pitHeading }}

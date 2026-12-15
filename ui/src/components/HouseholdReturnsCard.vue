@@ -229,15 +229,32 @@ const qttBelow = computed(() => qttNotesIn(SETTLEMENT_NOTES.below));
 const qttNotCovered = computed(() => qttNote('notCovered'));
 /** [21]–[24]: the muted line after [15]'s (verifier v3 S4-2: one wording). */
 const qttRefund = computed(() => qttNote('refundOwner'));
+/**
+ * Product/UX hh4 ask 2 S3-1: each difference in the reader's words and
+ * amounts, as 01/CNKD's (the server's `differences` are for agents).
+ */
+const QTT_TIE_KEYS: Record<string, string> = {
+  revenue: 'householdReturns.qtt.tieRevenue',
+  line4: 'householdReturns.qtt.tieLine4',
+  stockFlow: 'householdReturns.qtt.tieStock',
+};
 const qttFailing = computed(() =>
   (qtt.value?.checks ?? [])
     .filter((c) => !c.ties)
-    .map((c) => ({
-      id: c.id,
-      text: c.words
-        ? w(c.words)
-        : t('householdReturns.qtt.tie', { what: c.differences.join('; ') }),
-    }))
+    .flatMap((c) => {
+      if (c.words) return [{ key: c.id, id: c.id, text: w(c.words) }];
+      const k = QTT_TIE_KEYS[c.id];
+      if (!k || !c.items?.length)
+        return [{ key: c.id, id: c.id, text: t('householdReturns.qtt.tieBook') }];
+      return c.items.map((d, i) => ({
+        key: `${c.id}-${i}`,
+        id: c.id,
+        text:
+          c.id === 'line4' && d.worked === null
+            ? t('householdReturns.qtt.tieNoLine4', { shown: money(d.shown) })
+            : t(k, { shown: money(d.shown), worked: money(d.worked) }),
+      }));
+    })
 );
 const qttFigure = (l: { amount: string | null; percent?: string }) =>
   l.percent !== undefined
@@ -909,7 +926,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
             >
               <p
                 v-for="d in qttFailing"
-                :key="d.id"
+                :key="d.key"
                 data-test="household-returns-tie"
                 :data-check="d.id"
               >
@@ -1218,7 +1235,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
   width: auto;
   max-width: 100%;
 }
-.hh-qtt-sub {
+/* Product/UX hh4 ask 2 S3-2: beats .tbl td's padding (0,1,1). */
+.tbl td.hh-qtt-sub {
   padding-left: 1.5rem;
 }
 .hh-qtt-note {

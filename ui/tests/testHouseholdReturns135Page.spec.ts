@@ -646,6 +646,41 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
   t.notOk(m.one('household-returns-attention'), 'every check ties: nothing');
   m.unmount();
 
+  // Product/UX ask 2 S3-1: a failing tie in the reader's words and amounts.
+  const set = RETURNS_QTT.settlement!;
+  const nt = await card(
+    {
+      ...RETURNS_QTT,
+      settlement: {
+        ...set,
+        checks: (set.checks ?? []).map((c) =>
+          c.id === 'line4'
+            ? {
+                ...c,
+                ties: false,
+                differences: ['[13] 258000000.00, S2c-HKD line 4 257500000.00'],
+                items: [{ shown: '258000000.00', worked: '257500000.00' }],
+              }
+            : c
+        ),
+      },
+    },
+    { lang: 'vi' }
+  );
+  t.equal(
+    nt.text('household-returns-tie'),
+    fill(words('vi')['householdReturns.qtt.tieLine4'], {
+      shown: amt('258000000.00', 'VND'),
+      worked: amt('257500000.00', 'VND'),
+    }),
+    'the line-4 difference worded in vi, amounts formatted'
+  );
+  t.notOk(
+    /258000000\.00|line 4/.test(nt.text('household-returns-tie')),
+    'no raw figures, no English'
+  );
+  nt.unmount();
+
   // (d) a mixed year with a loss: the note under [13]; [20] overpaid.
   const l = await card(RETURNS_QTT_LOSS);
   t.ok(
