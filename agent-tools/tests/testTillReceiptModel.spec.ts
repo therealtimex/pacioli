@@ -25,7 +25,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { RECEIPT_LABELS, RECEIPT_WIDTH } from '../print/receipt';
-import { closeSession, recordReturn } from '../till/tillWrites';
+import { closeSession, previewClose, recordReturn } from '../till/tillWrites';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -1181,6 +1181,115 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       );
   });
 
+  // Issue 120 (sweep 3): #161 at the receipt. A posted refund after tax
+  // read its discounting from today's setting (its own stored totals
+  // couldn't tell), so once discounting was off its reprint lost the
+  // line's "Discount incl. tax" row (the L43 verifier's S3-1).
+  test('the posted refund of a sale discounted after tax keeps its "Discount incl. tax" row on paper when reprinted after discounting is switched off (#161, L43 S3-1)', async (t) => {
+    await write('update_accounting_settings', { enableDiscounting: true });
+    /** The session's close, counted as expected, approved and posted. */
+    const closed = async (session: string) => {
+      const body = { cashOut: null, closedBy: 'Cy' };
+      const { preview } = (await previewClose(fyo, session, {
+        ...body,
+        closingCount: [{ denomination: '1', count: 0 }],
+      })) as Any;
+      const cents = Math.round(
+        Number(
+          (preview.expected as Any[]).find((r) => r.type === 'Cash')?.expected
+        ) * 100
+      );
+      const out = (await closeSession(fyo, session, {
+        ...body,
+        idempotencyKey: `receipt-close-${++seq}-abcdefgh`,
+        closingCount: [
+          { denomination: '1', count: Math.floor(cents / 100) },
+          ...(cents % 100
+            ? [{ denomination: '0.01', count: cents % 100 }]
+            : []),
+        ],
+        expectedDifference: '0.00',
+      })) as Any;
+      await decideBatch(
+        fyo,
+        out.batch.id,
+        {
+          decision: 'approve',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'counted',
+        },
+        APPROVER_TOKEN
+      );
+      return (await postUiBatch(fyo, out.batch.id, 'Cy')).result
+        .complete as boolean;
+    };
+    const open = async () =>
+      (
+        await openTillSession(fyo, {
+          cashier: 'Cy',
+          openingCount: [{ denomination: 50, count: 2 }],
+        })
+      ).session;
+
+    // 1 × 100.00 at 10% tax, 10.00 off after tax: 110.00 − 10.00, paid.
+    const first = await open();
+    const sale = fyo.doc.getNewDoc('SalesInvoice', {
+      party: 'Walk-in Cy',
+      date: new Date(),
+      tillSession: first,
+      isPOS: true,
+      discountAfterTax: true,
+    });
+    await sale.append('items', {
+      item: 'Close Bagel',
+      quantity: 1,
+      rate: fyo.pesa(100),
+      tax: 'Sample Sales Tax 10 (synthetic)',
+      setItemDiscountAmount: true,
+      itemDiscountAmount: fyo.pesa(10),
+    });
+    await sale.runFormulas();
+    await sale.sync();
+    await payment(fyo, sale, {
+      method: 'Cash',
+      account: 'Cash',
+      amount: (sale.grandTotal as Any).float,
+      session: first,
+    });
+    t.ok(await closed(first), 'the sale posted with its session');
+    const second = await open();
+    const refund = (
+      (await recordReturn(fyo, second, {
+        idempotencyKey: `receipt-refund-${++seq}`,
+        draftedBy: 'Cy',
+        returnAgainst: sale.name,
+        lines: [{ item: 'Close Bagel', quantity: 1 }],
+      })) as Any
+    ).sale.invoice as string;
+    t.ok(await closed(second), 'the refund posted with its session');
+
+    /** The refund's status, and the line and its discount row as drawn. */
+    const reprint = async () => {
+      const r = (await read('print_till_receipt', { invoice: refund })).receipt;
+      const texts = await drawn(fyo, refund);
+      const i = texts.indexOf('Close Bagel');
+      return [r.status, texts.slice(i + 2, i + 5)];
+    };
+    const asPosted = ['submitted', ['-100.00', 'Discount incl. tax', '10.00']];
+    t.deepEqual(
+      await reprint(),
+      asPosted,
+      'posted: the line -100.00, then "Discount incl. tax" 10.00 (a refund’s discount gives back, so no minus)'
+    );
+    await write('update_accounting_settings', { enableDiscounting: false });
+    t.deepEqual(
+      await reprint(),
+      asPosted,
+      'reprinted after discounting is switched off: the same row, as it posted'
+    );
+  });
+
   closeTestFyo(fyo, `${__filename}-US-posted`);
 }
 
@@ -1407,6 +1516,15 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       [storedBefore158.totals, storedBefore158.addsUp],
       [['-200.00', '-0.91', '-18.09', '-219.00'], true],
       'a partial refund after tax stored before #158 at -219.00: the Discount row -0.91, so before tax + Discount + tax is still its total'
+    );
+    // Issue 120 (sweep 3, S4-1): and the paper draws that row with its
+    // minus (a refund's Discount row is otherwise drawn without one).
+    const paper158 = await drawn(fyo, partialName);
+    const totals158 = paper158.indexOf('Before tax');
+    t.deepEqual(
+      paper158.slice(totals158, totals158 + 4),
+      ['Before tax', '-200.00', 'Discount', '-0.91'],
+      'on paper the Discount row reads -0.91 under before tax -200.00'
     );
 
     // The owner switches discounting off. A refund drafted now follows its

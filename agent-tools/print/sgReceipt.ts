@@ -19,10 +19,12 @@
  *   the receipt.
  * - **GST** is the stored tax rows: one row per rate the lines' own
  *   templates charge. With one rate (Singapore's codes have only SR's 9%)
- *   the row is the stored tax total. With several, each rate's GST as the
- *   invoice computed it (`getTaxItems`), rounded, the residue against the
- *   stored total on the largest, as the A4 does. A mixed sale's row gives its
- *   base: the GST base of the lines at that rate, as the invoice taxed them.
+ *   the row is the stored tax total. With several, each rate's GST on the
+ *   bases the stored rows were worked out on (`lineTaxes`), rounded, the
+ *   residue against the stored total on the largest, as the A4 does. A
+ *   mixed sale's row gives its base: the GST base of the lines at that
+ *   rate, as the sale or refund was taxed, so a draft and its posted copy
+ *   read the same base (issue 120, sweep 3).
  *   No row when the stored tax is zero (the receipt then does as before).
  * - **"Price Payable includes GST"** (IRAS Record Keeping Guide 5.2.5) shows
  *   on a sale (never a refund) with at least one standard-rated line (SR or
@@ -116,16 +118,6 @@ const codeOf = (template: unknown): SgSalesCode | null =>
     ? (template as SgSalesCode)
     : null;
 
-/**
- * As sgTaxInvoice.ts's `asPosted`: a posted invoice read with discounting
- * on, as it posted (its discount getters return 0 while it is off).
- */
-function asPosted(invoice: Invoice): Invoice {
-  return Object.create(invoice, {
-    enableDiscounting: { get: () => true },
-  }) as Invoice;
-}
-
 /** The template's stored rate (its details summed); null when unreadable. */
 async function templateRate(
   invoice: Invoice,
@@ -143,28 +135,30 @@ async function templateRate(
 }
 
 /**
- * Each line's GST base and GST as the invoice computed them (getTaxItems,
- * in order); a line without a template has neither.
+ * Each line's GST base and GST, on the bases its stored tax rows were
+ * worked out on (Invoice.storedTaxBaseWay), each at its template's rates;
+ * a line without a template has neither. Issue 120 (sweep 3): not the way
+ * a draft's tax would be worked out now (getTaxItems): a refund after tax
+ * that completes its sale reads the full price there, while its stored
+ * rows, and so its posted copy, are on the spread base.
  */
 async function lineTaxes(
   invoice: Invoice
 ): Promise<{ base: Money | null; gst: Money }[]> {
   const fyo = invoice.fyo;
-  const items = await invoice.getTaxItems();
+  const way = await invoice.storedTaxBaseWay();
+  const bases = invoice.basesOf(await invoice.computeTaxBase(way));
   const out: { base: Money | null; gst: Money }[] = [];
-  let next = 0;
-  for (const item of (invoice.items ?? []) as Doc[]) {
+  for (const [i, item] of ((invoice.items ?? []) as Doc[]).entries()) {
     const template = (item.tax as string | undefined) || '';
     let base: Money | null = null;
     let gst = fyo.pesa(0);
     if (template) {
-      const count = (
-        ((await invoice.getTax(template)).details as Doc[] | undefined) ?? []
-      ).length;
-      for (let d = 0; d < count; d++) {
-        const taxed = items[next++];
-        base ??= taxed.fullAmount;
-        gst = gst.add(taxed.taxAmount);
+      const details =
+        ((await invoice.getTax(template)).details as Doc[] | undefined) ?? [];
+      for (const d of details) {
+        base ??= bases[i];
+        gst = gst.add(bases[i].mul(Number(d.rate ?? 0) / 100));
       }
     }
     out.push({ base, gst });
@@ -185,8 +179,16 @@ export async function sgReceiptOf(
 ): Promise<SgReceipt | null> {
   const ids = await registered(fyo);
   if (!ids) return null;
-  const stored = doc as Invoice;
-  const invoice = stored.isSubmitted ? asPosted(stored) : stored;
+  const invoice = doc as Invoice;
+  // Issue 120 (sweep 3): read with the discounting the sale or refund
+  // posts with, or posted with, the model's one reading, as
+  // tillReceiptModel.ts reads it (Invoice.loadPostedDiscounting): a till
+  // sale by its saved totals, a draft refund as its invoice posted, a
+  // posted refund by its own stored totals (#161). Never always on (as
+  // sgTaxInvoice.ts's `asPosted` still reads a posted invoice): a sale
+  // made while discounting was off, whose lines still carry a discount,
+  // posted with none.
+  await invoice.loadPostedDiscounting();
   const items = (invoice.items ?? []) as Doc[];
 
   const lines: SgReceiptLine[] = [];

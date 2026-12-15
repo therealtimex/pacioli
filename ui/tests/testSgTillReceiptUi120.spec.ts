@@ -26,7 +26,9 @@
  *    incl. GST" only on a GST-registered Singapore receipt), its amount
  *    "− 20.00" in the amount column; none in the "qty × price" cell; on
  *    a refund the discounts give back: "20.00" and the Discount row
- *    "40.00", without the minus a sale's have. Product/UX S4 at 200%
+ *    "40.00", without the minus a sale's have; a refund stored before
+ *    #158 keeps the Discount row's minus its totals give ("−0.91",
+ *    sweep 3, S4-1). Product/UX S4 at 200%
  *    zoom: the line discount's words indented 8 px (pl-2) and free to
  *    wrap between words; the Discount row's figure kept whole
  *    (whitespace-nowrap), as each line's amount is.
@@ -855,6 +857,29 @@ for (const lang of LANGS) {
     for (const [what, receipt, line, row, net] of [
       ['a sale', sale, '− 20.00', '− 40.00', '400.00'],
       ['a refund', refund, '20.00', '40.00', '−400.00'],
+      // Issue 120 (sweep 3, S4-1): a partial refund after tax stored
+      // before #158 at -219.00 (testTillReceiptModel's): its Discount row
+      // keeps the minus its stored totals give, so it still adds up.
+      [
+        'a refund stored before #158',
+        {
+          ...refund,
+          lines: refund.lines.map((l) => ({
+            ...l,
+            quantity: '-1',
+            discount: '10.00',
+            discountIncludesTax: true,
+            amount: '-100.00',
+          })),
+          netTotal: '-200.00',
+          discountTotal: '-0.91',
+          taxTotal: '-18.09',
+          grandTotal: '-219.00',
+        },
+        '10.00',
+        '−0.91',
+        '−200.00',
+      ],
     ] as const) {
       const page = await mounted(receipt, lang);
       try {
