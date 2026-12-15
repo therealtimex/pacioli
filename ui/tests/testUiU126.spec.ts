@@ -265,9 +265,14 @@ for (const lang of LANGS)
     });
     try {
       await settle(6);
-      t.equal(
-        flat(page.one('tax-none')),
-        `${m('tax.none.title')} ${m('tax.none.what')}`,
+      // Task ga6: the empty state is StateBlock's: tax-none is its title,
+      // and what to do its description.
+      t.deepEqual(
+        [
+          flat(page.one('tax-none')),
+          flat(page.one('state-block')).endsWith(m('tax.none.what')),
+        ],
+        [m('tax.none.title'), true],
         'the empty state, in words'
       );
     } finally {

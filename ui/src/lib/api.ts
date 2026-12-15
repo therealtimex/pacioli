@@ -1202,6 +1202,16 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * issue 120 (task inf0, lic): the owner confirms the UEN (or an
          * individual) on a party's older invoices, up to 200 at once.
          */
+        /**
+         * Issue 120 (task gn1): the owner corrects, or removes (to null), a
+         * Singapore party's GST registration number; `from` is the number
+         * read, refused if it has moved.
+         */
+        partyGstRegistrationCorrection?: {
+          party: string;
+          from: string;
+          to: string | null;
+        };
         invoiceNowLegacyIdentity?: {
           party: string;
           legalRegistrationNumber: string | null;
@@ -1242,6 +1252,18 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           };
           /** Task gstn: the GST number stored on the sales, when one was sent. */
           gstRegistrationNumber?: string;
+        };
+        /** Issue 120 (task gn1): what the owner's GST number correction did. */
+        partyGstRegistrationCorrectionRequest?: {
+          party: string;
+          before: { taxId: string | null };
+          after: { taxId: string | null };
+          changed: true;
+          actionId: string;
+          auditRecord: string;
+          /** The posted sales issued with the old number; they keep it. */
+          signedSales: string[];
+          warning: { code: string; text: string } | null;
         };
         /** tools r144: what a type request did (only when one was sent). */
         organizationTypeRequest?: OrganizationTypeRequest;

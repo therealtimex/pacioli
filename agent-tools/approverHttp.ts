@@ -1,4 +1,5 @@
 import { confirmInvoiceNowLegacyIdentity } from './invoiceNowLegacy';
+import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
 /**
  * Approver surface: the only place an approval can be decided.
  *
@@ -1323,6 +1324,24 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // task gn1 (#120): the owner corrects or removes a Singapore party's GST
+  // registration number after it has posted invoices (the agent's tool
+  // refuses that); nothing posted is rewritten (partyGstCorrection.ts).
+  partyGstRegistrationCorrection: s.optional(
+    s.object({
+      party: s.string({ min: 1, max: 200 }),
+      from: s.string({
+        min: 1,
+        max: 30,
+        description:
+          'The number on record, as the owner read it; refused if it has changed since.',
+      }),
+      to: s.nullable(
+        s.string({ max: 30 }),
+        'The right GST registration number, trimmed and uppercased; null removes it.'
+      ),
+    })
+  ),
   sgIdentifiers: s.optional(
     s.object({
       uen: s.optional(
@@ -2518,6 +2537,7 @@ async function handleDrafting(
     input.form1120hCount === undefined &&
     input.form990pfFigure === undefined &&
     input.invoiceNowLegacyIdentity === undefined &&
+    input.partyGstRegistrationCorrection === undefined &&
     input.sgIdentifiers === undefined &&
     input.annualFiling === undefined &&
     input.companyTaxCode === undefined &&
@@ -2528,7 +2548,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, citReturnChoices, taxDepreciation, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, taxDepreciation, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2770,6 +2790,15 @@ async function handleDrafting(
             input.invoiceNowLegacyIdentity,
             who
           );
+    // task gn1: the owner's correction of a party's GST number.
+    const partyGst =
+      input.partyGstRegistrationCorrection === undefined
+        ? null
+        : await correctPartyGstRegistrationNumber(
+            fyo,
+            input.partyGstRegistrationCorrection,
+            who
+          );
     const sgIds =
       input.sgIdentifiers === undefined
         ? null
@@ -2861,6 +2890,7 @@ async function handleDrafting(
       ...(lateFee ? { lateFeeRuleRequest: lateFee } : {}),
       ...(sgIds ? { sgIdentifiersRequest: sgIds } : {}),
       ...(legacyIdentity ? { invoiceNowLegacyIdentityRequest: legacyIdentity } : {}),
+      ...(partyGst ? { partyGstRegistrationCorrectionRequest: partyGst } : {}),
       ...(filing ? { annualFilingRequest: filing } : {}),
       ...(taxCode ? { companyTaxCodeRequest: taxCode } : {}),
       ...(contact ? { companyContactRequest: contact } : {}),
@@ -2895,6 +2925,7 @@ async function handleDrafting(
           figure?.changed ||
           sgIds?.changed ||
           legacyIdentity?.changed ||
+          partyGst?.changed ||
           filing?.changed ||
           taxCode?.changed ||
           contact?.changed ||
@@ -2932,6 +2963,7 @@ async function handleDrafting(
         figure?.actionId ??
         sgIds?.actionId ??
         legacyIdentity?.actionId ??
+        partyGst?.actionId ??
         filing?.actionId ??
         taxCode?.actionId ??
         contact?.actionId ??
@@ -2967,6 +2999,7 @@ async function handleDrafting(
         figure?.actionId,
         sgIds?.actionId,
         legacyIdentity?.actionId,
+        partyGst?.actionId,
         filing?.actionId,
         taxCode?.actionId,
         contact?.actionId,

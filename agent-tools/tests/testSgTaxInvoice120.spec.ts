@@ -2995,7 +2995,9 @@ const taxIdOf = async (party: string, on = fyo) =>
 const lockedWords = (party: string, count: number, one: boolean) =>
   `gstRegistrationNumber: ${party} has ${count} posted ${
     one ? 'invoice or note' : 'invoices or notes'
-  }, so its GST registration number can't be changed or removed here. A sale posted with the number keeps it, but some read the party's number as it is now: a sale posted without one, a purchase invoice's or a payment's print, a sale's print while the company isn't GST-registered, the GST F5 and the InvoiceNow check. If the number is wrong, tell the owner.`;
+  }, so its GST registration number can't be changed or removed here. A sale posted with the number keeps it, but some read the party's number as it is now: a sale posted without one, a purchase invoice's or a payment's print, a sale's print while the company isn't GST-registered, the GST F5 and the InvoiceNow check. If the number is wrong, the owner corrects or removes it on /party-gst?party=${encodeURIComponent(
+    party
+  )} (an agent can't). Sales already posted keep the number they were issued with: a credit note against one and a new invoice then carry the right number.`;
 
 test('SG9a part 2 (A): adding a number to a party with none, after a posted SRCA-S invoice: saved, one PartyGstChanged record; the posted invoice’s A4 then shows it and loses the lack', async (t) => {
   await write('create_party', { name: LATE_CUSTOMER, role: 'Customer' });
@@ -3127,7 +3129,8 @@ test('sweep 4b: set_party_gst_registration_number’s description says what a ch
     "It is read as it is now for a purchase invoice's or a payment's print, a sale's print while the company isn't GST-registered and the InvoiceNow check (SUPPLIER_NO_GST_NUMBER) too, and by the GST F5 (SRCA_S_CUSTOMER_NOT_REGISTERED).",
     // Sweep 5 (4b S4-2): no prepared file is one of the page's conditions.
     "A sale the owner's confirm page lists (posted before Pacioli kept the customer's UEN, so with no stored identity; dated from 1 November 2025; not cancelled, not a till sale, no prepared InvoiceNow file, in InvoiceNow's scope) can take its number from the owner instead: the owner confirms it from the original invoice, with the UEN, on /invoicenow/confirm?party=<party> (an agent can't)",
-    'if it is wrong, tell the owner.',
+    // Task gn1: the owner's way out, named.
+    "if it is wrong, the owner corrects or removes it on /party-gst?party=<party> (task gn1; an agent can't), and a sale already posted keeps the number it was issued with: a credit note against it and a new invoice then carry the right number.",
   ];
   t.deepEqual(
     says.filter((x) => !d.includes(x)),
