@@ -4699,6 +4699,10 @@ export default language({
     'setup.issue.name': 'Nhập tên công ty.',
     'setup.issue.country': 'Chọn quốc gia.',
     'setup.issue.currency': 'Mã tiền tệ ba chữ cái, ví dụ VND.',
+    'setup.issue.currencyWithdrawnEuro':
+      '{code} không còn được dùng: {country} dùng đồng euro (EUR) từ ngày 1/1/{year}. Hãy chọn EUR.',
+    'setup.issue.currencyWithdrawn':
+      '{code} đã bị thu hồi từ {since}, và {country} hiện dùng {replacement}. Hãy chọn {replacement}.',
     'setup.issue.start': 'Nhập ngày đầu năm tài chính.',
     'setup.issue.chart': 'Chọn một hệ thống tài khoản của quốc gia.',
     'setup.issue.token': 'Nhập mã người duyệt.',

@@ -28,6 +28,7 @@ import {
   SETUP_REFUSALS,
   setupBody,
   setupField,
+  setupFieldRefusal,
   setupIssues,
   typesOf,
   withOrganizationType,
@@ -293,7 +294,13 @@ async function send() {
       );
       if (field) {
         confirming.value = false;
-        issues.value = new Map([[field, err.message]]);
+        // issue 168: a withdrawn currency in the page's language.
+        issues.value = new Map([
+          [
+            field,
+            setupFieldRefusal(field, err.message, err.details, session.lang, t),
+          ],
+        ]);
       } else if (err.code === 'approver_token_required' || err.code === 'setup_not_for_agents') {
         confirming.value = false;
         issues.value = new Map([['token', t(key ?? 'setup.refused.token')]]);

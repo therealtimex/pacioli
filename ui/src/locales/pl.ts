@@ -5169,6 +5169,10 @@ export default language({
     'setup.issue.name': 'Podaj nazwę firmy.',
     'setup.issue.country': 'Wybierz kraj.',
     'setup.issue.currency': 'Trzyliterowy kod waluty, np. PLN.',
+    'setup.issue.currencyWithdrawnEuro':
+      'Waluta {code} nie jest już w użyciu: {country} używa euro (EUR) od 1 stycznia {year} r. Wybierz EUR.',
+    'setup.issue.currencyWithdrawn':
+      'Walutę {code} wycofano z obiegu ({since}), a {country} używa teraz {replacement}. Wybierz {replacement}.',
     'setup.issue.start': 'Podaj pierwszy dzień roku obrotowego.',
     'setup.issue.chart': 'Wybierz jeden z planów kont kraju.',
     'setup.issue.token': 'Podaj klucz zatwierdzającego.',

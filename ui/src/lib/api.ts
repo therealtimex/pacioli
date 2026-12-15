@@ -323,12 +323,19 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         code?: string;
         message?: string;
         field?: string;
+        withdrawn?: unknown;
       };
       throw new ApiError(
         res.status,
         e.code ?? String(res.status),
         e.message ?? res.statusText ?? 'error',
-        e.field ? { field: e.field } : undefined
+        e.field
+          ? {
+              field: e.field,
+              // issue 168: what replaced a withdrawn currency.
+              ...(e.withdrawn ? { withdrawn: e.withdrawn } : {}),
+            }
+          : undefined
       );
     }
     return json as { created: boolean; company: CreatedCompany };

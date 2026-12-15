@@ -4830,6 +4830,10 @@ export default language({
     'setup.issue.name': "Give the company's name.",
     'setup.issue.country': 'Choose a country.',
     'setup.issue.currency': 'A three-letter currency code, e.g. VND.',
+    'setup.issue.currencyWithdrawnEuro':
+      '{code} is no longer in use: {country} has used the euro (EUR) since 1 January {year}. Choose EUR.',
+    'setup.issue.currencyWithdrawn':
+      '{code} was withdrawn in {since}, and {country} now uses {replacement}. Choose {replacement}.',
     'setup.issue.start': "Give the fiscal year's first day.",
     'setup.issue.chart': "Choose one of the country's charts.",
     'setup.issue.token': 'Give the approver key.',
