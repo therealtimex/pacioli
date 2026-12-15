@@ -6782,6 +6782,7 @@ export default language({
     'propUnits.disabled': 'Không còn dùng',
     'propUnits.showDisabled': 'Hiện cả căn không còn dùng',
     'propUnits.none': 'Chưa có căn nào. Hãy thêm căn đầu tiên bên dưới, hoặc nhờ agent của bạn thêm.',
+    'propUnits.count.other': '{count} căn',
     'propUnits.yes': 'Có',
     'propUnits.no': 'Không',
     'propUnits.ownerUntil': '{name}, đến {date}',
@@ -6838,6 +6839,7 @@ export default language({
     'unitLedger.ownerWithdrawn': '{name}, từ {date}: đã rút lại',
     'unitLedger.back': 'Tất cả căn',
     'unitLedger.none': 'Chưa có hóa đơn nào cho căn này.',
+    'unitLedger.lineCount.other': '{count} hóa đơn',
     'unitLedger.col.date': 'Ngày',
     'unitLedger.col.invoice': 'Hóa đơn',
     'unitLedger.col.unitOwner': 'Chủ căn',
@@ -8371,5 +8373,67 @@ export default language({
     "vatReturn.notTheirs.landlord": "Cá nhân cho thuê bất động sản không kê khai mẫu 01/GTGT: thuế GTGT từ tiền thuê kê khai trên mẫu 01/BĐS, ở trang Cho thuê bất động sản. Trang này đọc tờ khai 01/GTGT của phương pháp khấu trừ.",
     "books.intro.landlord": "Cá nhân cho thuê bất động sản ghi sổ hợp đồng cho thuê, không ghi sổ kế toán doanh nghiệp: sổ theo Thông tư 133 không có trong danh sách. Tiền thuê và thuế ở trang Cho thuê bất động sản. Bản xem trước: Pacioli không nộp hồ sơ.",
     "books.notOwn.landlord": "{book} là sổ theo Thông tư 133/2016, dành cho doanh nghiệp. Cá nhân cho thuê bất động sản không phải doanh nghiệp: hợp đồng cho thuê ở trang Cho thuê bất động sản.",
+    // issue 128 (task fc1): the owner's foreign contractor choices.
+    'fct.contractors.title': 'Nhà thầu nước ngoài',
+    'fct.contractors.on': 'Đưa thuế GTGT nhà thầu nước ngoài vào [23] và [24]',
+    'fct.contractors.help':
+      'Khi bật, thuế GTGT bạn đã khấu trừ thay các nhà thầu dưới đây được đưa vào [23] và [24] trong tháng khấu trừ. Lựa chọn được giữ cho các năm sau cho đến khi bạn thay đổi.',
+    'fct.contractors.lineOff':
+      'tắt: thuế GTGT nhà thầu nước ngoài không được đưa vào [23] và [24]',
+    'fct.contractors.lineOn': 'bật, gồm {names}',
+    'fct.contractors.lineOnMore': 'bật, gồm {names} và {count} nhà thầu khác',
+    'fct.contractors.markedTitle':
+      'Đã đánh dấu là nhà thầu nước ngoài (luôn được tính khi bật)',
+    'fct.contractors.othersTitle':
+      'Nhà cung cấp khác có thuế GTGT khấu trừ (đánh dấu để tính)',
+    'fct.contractors.terms':
+      'Thuế GTGT {vat}%, thuế TNDN {cit}%, {price}, miễn giảm theo hiệp định {treaty}%',
+    'fct.contractors.priceIncludes': 'giá đã gồm thuế',
+    'fct.contractors.priceExcludes': 'giá chưa gồm thuế (công ty chịu thuế)',
+    'fct.contractors.undecided':
+      'Chưa xác định: {fields}. Nhờ trợ lý thiết lập cho nhà thầu; trước đó thuế GTGT của nhà thầu này chưa được tính.',
+    'fct.contractors.withheldHere': 'Có thuế GTGT khấu trừ trong kỳ này',
+    'fct.term.vatRate': 'thuế suất GTGT',
+    'fct.term.citRate': 'tỷ lệ thuế TNDN',
+    'fct.term.price': 'giá đã gồm thuế hay chưa',
+    'fct.change': 'Thay đổi',
+    'fct.show': 'Xem',
+    'fct.payments.title': 'Các khoản nộp thuế TNDN thay nhà thầu nước ngoài',
+    'fct.payments.help':
+      'Đánh dấu các khoản chi từ {account} để nộp thuế TNDN đã khấu trừ của nhà thầu nước ngoài. Các khoản này không tính vào các quý của công ty, mức 80% và chỉ tiêu G2 của tờ khai năm.',
+    'fct.payments.withParty': 'kèm khoản phải trả {party}',
+    'fct.payments.none':
+      'Năm {year} không có khoản chi nào từ {account} có thể là khoản này.',
+    'fct.gone': 'Đã lưu nhưng không còn: {names}. Đã bỏ ra.',
+    'fct.from.saved': 'Đã lưu ngày {date}.',
+    'fct.from.savedFor':
+      'Đã lưu cho năm {year}; dùng cho các năm sau cho đến khi bạn thay đổi.',
+    'fct.from.none': 'Chưa lưu gì.',
+    'fct.notOwner': 'Chỉ chủ doanh nghiệp thay đổi được danh sách này.',
+    'fct.saveAndShow': 'Lưu và xem',
+    'fct.saved': 'Đã lưu. Ghi nhận là {id}.',
+    'fct.unchanged': 'Không có gì thay đổi: đây đã là danh sách đã lưu.',
+    'fct.saveFailed': 'Chưa lưu được danh sách: {why}',
+    'fct.reason.contractors': 'Lưu trên trang tờ khai thuế GTGT',
+    'fct.reason.payments': 'Lưu trên trang thuế TNDN tạm nộp theo quý',
+    'fct.ofWhich': 'trong đó nhà thầu nước ngoài: {amount}',
+    'fct.tieEntries':
+      'Thuế GTGT khấu trừ thay nhà thầu nước ngoài, không tính vào [28]',
+    'fct.tieEntry': '{parties}: thuế GTGT khấu trừ {vat}',
+    'fct.chooseAbove': '{party}: xem mục Nhà thầu nước ngoài phía trên',
+    'fct.choosePayments':
+      'Đến mục Các khoản nộp thuế TNDN thay nhà thầu nước ngoài',
+    'fct.choosePaymentsThere':
+      'Đến mục Các khoản nộp thuế TNDN thay nhà thầu nước ngoài ở trang Thuế TNDN tạm nộp theo quý',
+    'fct.issue.contractorGone':
+      'Nhà thầu nước ngoài đã lưu không còn tồn tại: {parties}. Đã bỏ ra.',
+    'fct.issue.paymentGone':
+      'Khoản nộp thuế TNDN thay nhà thầu đã lưu không còn là khoản chi từ 3334 trong năm: {names}. Đã bỏ ra.',
+    'vatReturn.notFilled.23choose':
+      'Chưa bao gồm thuế GTGT nhà thầu nước ngoài: chưa chọn nhà thầu nào. Chọn ở mục Nhà thầu nước ngoài phía trên.',
+    'vatReturn.notFilled.23ask':
+      'Chưa bao gồm thuế GTGT nhà thầu nước ngoài: chưa chọn nhà thầu nào. Nhờ chủ doanh nghiệp chọn.',
+    'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED':
+      'Năm nay có thuế TNDN khấu trừ thay nhà thầu nước ngoài trên 3334, nhưng chưa chọn khoản nộp nào cho khoản này: khoản nộp như vậy đang được tính là thuế TNDN của công ty, vào mức 80%.',
   },
 });
