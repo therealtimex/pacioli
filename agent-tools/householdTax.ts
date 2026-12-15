@@ -897,7 +897,13 @@ export async function householdTax(
           factWords: fill(HOUSEHOLD_INCOME_WORDS.mustSwitchFact, {}),
         }
       : null,
-    flags: { under, catchUp, backUnder, overLimit: overLimit && !mustSwitch, mustSwitch },
+    flags: {
+      under,
+      catchUp,
+      backUnder,
+      overLimit: overLimit && !mustSwitch,
+      mustSwitch,
+    },
     totals: {
       vat: money(vatTotal),
       /** #136: under the income method, the provisional PIT. */

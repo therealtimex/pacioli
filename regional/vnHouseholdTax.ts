@@ -573,3 +573,268 @@ export const HOUSEHOLD_INCOME_WORDS: Record<
     pl: 'Stawka wg przychodu rocznego (ustawa 109/2025 art. 7 ust. 2), bez odliczenia 1 mld: odczyt Pacioli, niesprawdzony przez księgowego.',
   },
 };
+
+/**
+ * #136 (task hh4): form 02/CNKD-TNCN-QTT (Circular 89/2026 Appendix I),
+ * "Tờ khai quyết toán thuế thu nhập cá nhân (áp dụng cho hộ kinh doanh, cá
+ * nhân kinh doanh thực hiện nộp thuế thu nhập cá nhân trên thu nhập tính
+ * thuế)": Section A's codes in the form's order, each with Pacioli's plain
+ * name for it, and Section B's columns. Read on the 24/2026/VBHN-BTC form
+ * set (pp. 24–28).
+ */
+export const HOUSEHOLD_SETTLEMENT_FORM = {
+  code: '02/CNKD-TNCN-QTT',
+  title: {
+    vi: 'Tờ khai quyết toán thuế TNCN',
+    en: 'PIT settlement return',
+    pl: 'Roczne rozliczenie PIT',
+  } as HouseholdWords,
+  /** Decree 68/2026 Art. 8(3)(c): by the last day of the third month. */
+  dueBasis: 'Decree 68/2026 Art. 8(3)(c)',
+  /** At or below this, [17] is exempt ([18]). */
+  exemptUpTo: 50_000,
+  lines: [
+    {
+      code: '09',
+      words: { en: 'Revenue', vi: 'Doanh thu', pl: 'Przychód' },
+    },
+    {
+      code: '09a',
+      sub: true,
+      words: {
+        en: 'Not through e-commerce or digital platforms',
+        vi: 'Không qua sàn thương mại điện tử, nền tảng số',
+        pl: 'Poza platformami e-commerce i cyfrowymi',
+      },
+    },
+    {
+      code: '09b',
+      sub: true,
+      words: {
+        en: 'On platforms that withheld the tax',
+        vi: 'Trên sàn có chức năng thanh toán (đã khấu trừ)',
+        pl: 'Na platformach, które pobrały podatek',
+      },
+    },
+    {
+      code: '09c',
+      sub: true,
+      words: {
+        en: 'On platforms without payment',
+        vi: 'Trên sàn không có chức năng thanh toán',
+        pl: 'Na platformach bez płatności',
+      },
+    },
+    {
+      code: '10',
+      words: {
+        en: 'Deductible costs',
+        vi: 'Chi phí được trừ',
+        pl: 'Koszty do odliczenia',
+      },
+    },
+    {
+      code: '10a',
+      sub: true,
+      kind: 'a',
+      words: {
+        en: 'Materials and goods',
+        vi: 'Nguyên liệu, vật liệu, hàng hóa',
+        pl: 'Materiały i towary',
+      },
+    },
+    {
+      code: '10b',
+      sub: true,
+      kind: 'b',
+      words: {
+        en: 'Wages and compulsory insurance',
+        vi: 'Tiền lương, tiền công, bảo hiểm bắt buộc',
+        pl: 'Wynagrodzenia i obowiązkowe ubezpieczenia',
+      },
+    },
+    {
+      code: '10c',
+      sub: true,
+      kind: 'c',
+      words: {
+        en: 'Depreciation',
+        vi: 'Khấu hao tài sản cố định',
+        pl: 'Amortyzacja',
+      },
+    },
+    {
+      code: '10d',
+      sub: true,
+      kind: 'd',
+      words: {
+        en: 'Bought-in services',
+        vi: 'Dịch vụ mua ngoài',
+        pl: 'Usługi obce',
+      },
+    },
+    {
+      code: '10đ',
+      sub: true,
+      kind: 'đ',
+      words: {
+        en: 'Loan interest',
+        vi: 'Lãi tiền vay',
+        pl: 'Odsetki od kredytów',
+      },
+    },
+    {
+      code: '10e',
+      sub: true,
+      kind: 'e',
+      words: { en: 'Other costs', vi: 'Chi phí khác', pl: 'Inne koszty' },
+    },
+    {
+      code: '11',
+      words: {
+        en: 'Taxable income ([09] − [10])',
+        vi: 'Thu nhập tính thuế ([09] − [10])',
+        pl: 'Dochód do opodatkowania ([09] − [10])',
+      },
+    },
+    { code: '12', words: { en: 'Rate', vi: 'Thuế suất', pl: 'Stawka' } },
+    {
+      code: '13',
+      words: {
+        en: 'PIT ([11] × [12])',
+        vi: 'Thuế TNCN phát sinh ([11] × [12])',
+        pl: 'PIT ([11] × [12])',
+      },
+    },
+    {
+      code: '14',
+      words: {
+        en: 'Withheld',
+        vi: 'Số thuế đã được khấu trừ',
+        pl: 'Pobrany u źródła',
+      },
+    },
+    {
+      code: '15',
+      words: {
+        en: 'Provisional PIT paid in the year',
+        vi: 'Số thuế đã tạm nộp trong năm',
+        pl: 'Zaliczki zapłacone w roku',
+      },
+    },
+    {
+      code: '16',
+      words: {
+        en: 'Reduced (natural disaster, serious illness)',
+        vi: 'Số thuế được giảm (thiên tai, bệnh hiểm nghèo)',
+        pl: 'Obniżka (klęska żywiołowa, ciężka choroba)',
+      },
+    },
+    {
+      code: '17',
+      words: {
+        en: 'Still due ([13] − [14] − [15] − [16])',
+        vi: 'Số thuế còn phải nộp ([13] − [14] − [15] − [16])',
+        pl: 'Pozostało do zapłaty ([13] − [14] − [15] − [16])',
+      },
+    },
+    {
+      code: '18',
+      words: {
+        en: 'Exempt (50,000 đồng or less)',
+        vi: 'Số thuế được miễn (từ 50.000 đồng trở xuống)',
+        pl: 'Zwolnione (do 50 000 đồng)',
+      },
+    },
+    {
+      code: '19',
+      words: {
+        en: 'To pay ([17] − [18])',
+        vi: 'Số thuế phải nộp ([17] − [18])',
+        pl: 'Do zapłaty ([17] − [18])',
+      },
+    },
+    {
+      code: '20',
+      words: { en: 'Overpaid', vi: 'Số thuế nộp thừa', pl: 'Nadpłata' },
+    },
+  ] as {
+    code: string;
+    sub?: boolean;
+    kind?: 'a' | 'b' | 'c' | 'd' | 'đ' | 'e';
+    words: HouseholdWords;
+  }[],
+  /** [21]–[24]: the overpayment refunded or offset, the owner's choice. */
+  refundCodes: ['21', '22', '23', '24'],
+  sectionB: {
+    words: {
+      vi: 'B. Vật liệu, dụng cụ, sản phẩm, hàng hóa',
+      en: 'B. Materials, tools, products and goods over the year',
+      pl: 'B. Materiały, narzędzia, produkty i towary w roku',
+    } as HouseholdWords,
+    columns: [
+      { code: '25', key: 'no', words: { en: 'No.', vi: 'STT', pl: 'Lp.' } },
+      {
+        code: '26',
+        key: 'item',
+        words: { en: 'Item', vi: 'Tên', pl: 'Pozycja' },
+      },
+      {
+        code: '27',
+        key: 'opening',
+        words: { en: 'Opening', vi: 'Tồn đầu kỳ', pl: 'Otwarcie' },
+      },
+      {
+        code: '28',
+        key: 'in',
+        words: { en: 'In', vi: 'Nhập trong kỳ', pl: 'Przychód' },
+      },
+      {
+        code: '29',
+        key: 'out',
+        words: { en: 'Out', vi: 'Xuất trong kỳ', pl: 'Rozchód' },
+      },
+      {
+        code: '30',
+        key: 'closing',
+        words: { en: 'Closing', vi: 'Tồn cuối kỳ', pl: 'Zamknięcie' },
+      },
+    ] as { code: string; key: string; words: HouseholdWords }[],
+    totals: { opening: '31', in: '32', out: '33', closing: '34' },
+  },
+};
+
+export const HOUSEHOLD_SETTLEMENT_WORDS: Record<
+  | 'notCovered'
+  | 'refundOwner'
+  | 'afterReduction'
+  | 'overAfterReduction'
+  | 'openingTie',
+  HouseholdWords
+> = {
+  notCovered: {
+    en: 'Not worked out by Pacioli: sales on e-commerce or digital platforms ([09b], [09c]), tax withheld by others ([14]), a reduction the tax office decides ([16]), other business locations, and whether each cost is deductible under the tax law. Fill them in with your accountant.',
+    vi: 'Pacioli chưa tính: doanh thu trên sàn thương mại điện tử, nền tảng số ([09b], [09c]), số thuế đã được khấu trừ ([14]), số thuế được giảm theo quyết định của cơ quan thuế ([16]), các địa điểm kinh doanh khác, và từng khoản chi phí có được trừ theo luật thuế hay không. Hãy điền cùng kế toán.',
+    pl: 'Pacioli nie liczy: sprzedaży na platformach e-commerce i cyfrowych ([09b], [09c]), podatku pobranego przez innych ([14]), obniżki, o której decyduje urząd ([16]), innych miejsc działalności ani tego, czy każdy koszt można odliczyć wg prawa podatkowego. Uzupełnij je z księgowym.',
+  },
+  refundOwner: {
+    en: '[21]–[24], an overpayment refunded or offset, are yours to choose: Pacioli leaves them empty.',
+    vi: '[21]–[24] (số thuế nộp thừa đề nghị hoàn hoặc bù trừ) do bạn chọn: Pacioli để trống.',
+    pl: '[21]–[24], zwrot lub zaliczenie nadpłaty, wybierasz sam: Pacioli zostawia je puste.',
+  },
+  afterReduction: {
+    en: 'After Decree 398/2026’s 30% off [13], still to pay for the year: {amount}.',
+    vi: 'Sau khi giảm 30% số thuế [13] theo Nghị định 398/2026, số thuế còn phải nộp của năm: {amount}.',
+    pl: 'Po obniżce [13] o 30% wg dekretu 398/2026 do zapłaty za rok pozostaje: {amount}.',
+  },
+  overAfterReduction: {
+    en: 'After Decree 398/2026’s 30% off [13], the year is overpaid by {amount}.',
+    vi: 'Sau khi giảm 30% số thuế [13] theo Nghị định 398/2026, số thuế của năm nộp thừa {amount}.',
+    pl: 'Po obniżce [13] o 30% wg dekretu 398/2026 rok jest nadpłacony o {amount}.',
+  },
+  openingTie: {
+    en: 'Section B’s opening ({book}) isn’t the stock on the opening list 01/BK-HTK at 31/12/{prev} ({list}).',
+    vi: 'Tồn đầu kỳ mục B ({book}) khác số hàng tồn kho trên bảng kê 01/BK-HTK ngày 31/12/{prev} ({list}).',
+    pl: 'Otwarcie sekcji B ({book}) nie zgadza się z zapasami w zestawieniu 01/BK-HTK na 31.12.{prev} ({list}).',
+  },
+};

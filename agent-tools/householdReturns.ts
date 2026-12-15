@@ -39,6 +39,7 @@ import {
   TKN_LINES,
 } from 'regional/vnHouseholdReturns';
 import {
+  HOUSEHOLD_SETTLEMENT_FORM,
   HOUSEHOLD_TAX_CHECKED,
   HouseholdSectorGroup,
   HouseholdWords,
@@ -46,7 +47,11 @@ import {
 import { revenueVouchers } from './books/revenue';
 import { taxCodeOf } from './companyProfile';
 import { AgentToolError, fieldError } from './errors';
-import { requireHousehold } from './household';
+import { householdTaxStatusOn, requireHousehold } from './household';
+import {
+  householdIncomeSettlement,
+  HouseholdIncomeSettlement,
+} from './householdIncomeTax';
 import {
   householdTax,
   HouseholdTaxResult,
@@ -371,7 +376,17 @@ export async function householdReturn(
       })
     );
   if (tax.flags.backUnder) notes.push(note('backUnder'));
-  if (tax.pitMethod !== 'revenue') notes.push(note('pitOnIncome'));
+  // #136 (task hh4): the income method's provisional PIT fills [15]–[17]
+  // (the lead's L-2); Decree 398/2026's 30 % under the totals (L-5). Their
+  // words are the tax card's.
+  for (const n of tax.notes)
+    if (
+      n.key === 'provisionalOnIncome' ||
+      n.key === 'reductionLost' ||
+      n.key === 'reductionNone10bn' ||
+      n.key === 'reduction398'
+    )
+      notes.push({ key: n.key, words: n.words });
   const section = cnkdSection(fyo, tax, catchUp, notes);
   notes.push(note('notCovered'));
   return {
@@ -460,18 +475,20 @@ function cnkdSection(
       let revenue = zero;
       let deducted = zero;
       let vat: Money | null = zero;
-      let pit: Money | null = pitOnRevenue ? zero : null;
+      let pit = zero;
       for (const g of gs) {
         revenue = revenue.add(
           catchUp ? P(g.revenueYearToDate)! : P(g.revenue)!
         );
-        deducted = deducted.add(
-          catchUp
-            ? P(g.allowanceUsed)!
-            : P(g.allowanceUsed)!.sub(P(g.allowanceUsedBefore)!)
-        );
+        // #136: the income method takes no allowance ([16] = 0).
+        if (pitOnRevenue)
+          deducted = deducted.add(
+            catchUp
+              ? P(g.allowanceUsed)!
+              : P(g.allowanceUsed)!.sub(P(g.allowanceUsedBefore)!)
+          );
         vat = vat === null || g.vat === null ? null : vat.add(P(g.vat)!);
-        if (pit !== null && g.pit !== null) pit = pit.add(P(g.pit)!);
+        pit = pit.add(P(g.pit)!);
       }
       const r = groupRow(n);
       return {
@@ -489,9 +506,9 @@ function cnkdSection(
           notSubject: moneyToString(zero),
           zeroRated: moneyToString(zero),
           vat: vat === null ? null : moneyToString(vat),
-          taxableRevenue: pitOnRevenue ? moneyToString(revenue) : null,
-          deducted: pitOnRevenue ? moneyToString(deducted) : null,
-          pit: pit === null ? null : moneyToString(pit),
+          taxableRevenue: moneyToString(revenue),
+          deducted: moneyToString(deducted),
+          pit: moneyToString(pit),
         } as Record<string, string | null>,
       };
     })
@@ -505,21 +522,21 @@ function cnkdSection(
     return moneyToString(t);
   };
   const totalVat = sum('vat');
-  const totalPit = pitOnRevenue ? sum('pit') : null;
+  const totalPit = sum('pit');
   const totals = {
     total: {
       ...CNKD_TOTALS.total,
       revenue: sum('revenue'),
       vat: totalVat,
-      taxableRevenue: pitOnRevenue ? sum('taxableRevenue') : null,
-      deducted: pitOnRevenue ? sum('deducted') : null,
+      taxableRevenue: sum('taxableRevenue'),
+      deducted: sum('deducted'),
       pit: totalPit,
     },
     // No exemption is worked out (said in notCovered).
     exempted: {
       ...CNKD_TOTALS.exempted,
       vat: moneyToString(zero),
-      pit: pitOnRevenue ? moneyToString(zero) : null,
+      pit: moneyToString(zero),
     },
     due: { ...CNKD_TOTALS.due, vat: totalVat, pit: totalPit },
   };
@@ -557,7 +574,9 @@ function cnkdSection(
   const checks: CheckLine[] = [];
   const pitCheck: string[] = [];
   const pitItems: CheckItem[] = [];
-  if (pitOnRevenue)
+  // #136: the income method's provisional is [15] × the rate ([16] = 0);
+  // a period going back under gives back the year's earlier figure.
+  if (pitOnRevenue || !tax.flags.backUnder)
     for (const r of rows)
       if (r.rates.length === 1) {
         const want = P(r.cells.taxableRevenue)!
@@ -602,10 +621,27 @@ function cnkdSection(
       : [{ shown: moneyToString(placed), worked: moneyToString(whole) }],
   });
 
+  // #136 (task hh4, the lead's L-5): Decree 398/2026's 30 % (its form 01;
+  // form 03 pays it back in the period the year passes 10 billion), under
+  // the totals, as the tax card works it out.
+  const r398 = tax.reduction;
+  const reduction =
+    r398 && !(P(totalPit)!.isZero() && P(r398.amount)!.isZero())
+      ? {
+          percent: r398.percent,
+          applies: r398.applies,
+          amount: r398.amount,
+          net: r398.net,
+          payBack: r398.payBack,
+          lostOn: r398.lostOn,
+          basis: r398.basis,
+        }
+      : null;
   return {
     columns: CNKD_COLUMNS,
     rows,
     totals,
+    reduction,
     allowanceLeft: left,
     agents: agents
       ? {
@@ -823,7 +859,12 @@ export async function householdReturnsCalendar(
   }[] = [];
   const add = (form: HouseholdReturnForm, p: ReturnPeriod, words = W.due) =>
     entries.push({
-      key: form === '01/BK-STK' ? `${year}-bkstk` : p.key,
+      key:
+        form === '01/BK-STK'
+          ? `${year}-bkstk`
+          : form === '02/CNKD-TNCN-QTT'
+          ? `${year}-qtt`
+          : p.key,
       form,
       formWords: HOUSEHOLD_RETURN_FORM_WORDS[form],
       period: {
@@ -880,8 +921,21 @@ export async function householdReturnsCalendar(
           dueBasis: HOUSEHOLD_RETURN_DUE.bkstkFirst,
         };
   add('01/BK-STK', bk, under && year === 2026 ? W.due : W.dueWithFirst);
+  // #136 (task hh4): the PIT settlement, for a year whose status on 31/12
+  // is PIT on taxable income (as known today), by 31/03 of the next year.
+  // Added after 01/BK-STK's row, which the bank list reads below.
+  const bkRow = entries.length - 1;
+  if (
+    (await householdTaxStatusOn(fyo, `${year}-12-31`)).inForce?.status ===
+    'taxableIncome'
+  )
+    add('02/CNKD-TNCN-QTT', {
+      ...yearPeriod(year),
+      due: `${year + 1}-03-31`,
+      dueBasis: HOUSEHOLD_SETTLEMENT_FORM.dueBasis,
+    });
   const bankList = await householdPaymentAccounts(fyo, day);
-  const bkEntry = entries[entries.length - 1];
+  const bkEntry = entries[bkRow];
   bkEntry.accounts = bankList.rows.length;
   bkEntry.missing = bankList.rows.filter((r) => r.missing).length;
   entries.sort(
@@ -1303,8 +1357,16 @@ export async function householdReturnsCard(
   const next =
     returns.find((e) => e.due >= today) ?? returns[returns.length - 1];
   const fallback = next?.key ?? String(year);
+  let settlement: HouseholdIncomeSettlement | null = null;
   const open = async (key: string) => {
     if (key === `${year}-bkstk`) return null;
+    // #136 (task hh4): 02/CNKD-TNCN-QTT, opened on its own.
+    if (key === `${year}-qtt`) {
+      if (!calendar.entries.some((e) => e.key === key))
+        throw fieldError('return', `"${key}" has no settlement.`);
+      settlement = await householdIncomeSettlement(fyo, year, today);
+      return null;
+    }
     const arg = returnArg(key);
     if (!arg) throw fieldError('return', `"${key}" is not a period.`);
     return householdReturn(fyo, arg, today);
@@ -1316,7 +1378,9 @@ export async function householdReturnsCard(
     // A bank list of another year, a period not started or not in the
     // table: refused by `open`, so the default instead.
     const bankOfOther =
-      /^\d{4}-bkstk$/.test(asked) && asked !== `${year}-bkstk`;
+      /^\d{4}-(bkstk|qtt)$/.test(asked) &&
+      asked !== `${year}-bkstk` &&
+      asked !== `${year}-qtt`;
     try {
       if (bankOfOther) throw fieldError('return', 'not this year');
       opened = await open(asked);
@@ -1334,6 +1398,9 @@ export async function householdReturnsCard(
     calendar,
     openedKey,
     opened,
+    /** #136: 02/CNKD-TNCN-QTT when it is the one opened. */
+    // (Set inside `open`, which TypeScript's narrowing doesn't follow.)
+    settlement: settlement as HouseholdIncomeSettlement | null,
     askedIgnored,
     refused: null,
   };
