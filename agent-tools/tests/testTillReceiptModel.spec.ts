@@ -25,7 +25,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { RECEIPT_LABELS, RECEIPT_WIDTH } from '../print/receipt';
-import { closeSession } from '../till/tillWrites';
+import { closeSession, recordReturn } from '../till/tillWrites';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -1088,7 +1088,11 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       'both sales posted with the session'
     );
 
-    /** Each line's discount, and the row drawn under it, as reprinted. */
+    /**
+     * Each line's discount, and the row drawn under it, as reprinted;
+     * issue 120 (L43): the totals too, as the model gives them (before
+     * tax, the Discount row, tax, total) and as drawn.
+     */
     const reprint = async (name: string) => {
       const r = (await read('print_till_receipt', { invoice: name })).receipt;
       const texts = await drawn(fyo, name);
@@ -1096,6 +1100,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
         const i = texts.indexOf(item);
         return texts.slice(i + 2, i + 5);
       };
+      const from = texts.indexOf('Before tax');
       return {
         status: r.status,
         model: r.lines.map((l: Any) => [
@@ -1103,6 +1108,8 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
           Boolean(l.discountIncludesTax),
         ]),
         drawn: [under('Close Bagel'), under('Close Scone')],
+        totals: [r.netTotal, r.discountTotal, r.taxTotal, r.grandTotal],
+        drawnTotals: texts.slice(from, texts.indexOf('Total (USD)') + 2),
       };
     };
     const asPosted = {
@@ -1116,6 +1123,18 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
           ['200.00', 'Discount incl. tax', '-20.00'],
           ['200.00', 'Discount incl. tax', '-22.00'],
         ],
+        // The Discount row: 42.00 less the 3.82 of tax it carries (#122).
+        totals: ['400.00', '38.18', '36.18', '398.00'],
+        drawnTotals: [
+          'Before tax',
+          '400.00',
+          'Discount',
+          '-38.18',
+          'Tax',
+          '36.18',
+          'Total (USD)',
+          '398.00',
+        ],
       },
       [before.name]: {
         status: 'submitted',
@@ -1126,6 +1145,17 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
         drawn: [
           ['200.00', 'Discount', '-20.00'],
           ['200.00', 'Discount', '-20.00'],
+        ],
+        totals: ['400.00', '40.00', '36.00', '396.00'],
+        drawnTotals: [
+          'Before tax',
+          '400.00',
+          'Discount',
+          '-40.00',
+          'Tax',
+          '36.00',
+          'Total (USD)',
+          '396.00',
         ],
       },
     };
@@ -1147,9 +1177,225 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       t.deepEqual(
         await reprint(name),
         asPosted[name],
-        `${name} reprinted with discounting off: each line’s discount as it posted, not today’s setting (none)`
+        `${name} reprinted with discounting off: each line’s discount and the Discount row as it posted, not today’s setting (none), so before tax − Discount + tax is the total`
       );
   });
 
   closeTestFyo(fyo, `${__filename}-US-posted`);
+}
+
+/* ------------------------------------------------------------------ */
+/* Issue 120 (L43): refunds through the till's return, and a draft      */
+/* till sale, read with the discounting the sale was made with          */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo();
+  const { read, write } = tools(fyo);
+
+  test('issue 120 (L43): a till refund’s discounts and a draft till sale’s follow what the sale was made with, before and after discounting is switched off; the parts add up as read', async (t) => {
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'Receipt Refund Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    const leaf = async (rootType: string) =>
+      (
+        (await fyo.db.getAllRaw('Account', {
+          fields: ['name'],
+          filters: { rootType, isGroup: false },
+          orderBy: 'name',
+          order: 'asc',
+        })) as Any[]
+      )[0].name as string;
+    await write('update_accounting_settings', {
+      enableDiscounting: true,
+      discountAccount: await leaf('Expense'),
+    });
+    const tax = await write('create_tax_template', {
+      name: 'Sample Sales Tax 10 (synthetic)',
+      details: [{ account: await leaf('Liability'), rate: '10' }],
+    });
+    const income = await leaf('Income');
+    for (const name of ['Refund Bagel', 'Refund Scone'])
+      await fyo.doc
+        .getNewDoc('Item', {
+          name,
+          rate: fyo.pesa(100),
+          for: 'Both',
+          incomeAccount: income,
+        })
+        .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Walk-in Dee',
+        role: 'Customer',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    const { session } = await openTillSession(fyo, {
+      cashier: 'Dee',
+      openingCount: [{ denomination: 50, count: 2 }],
+    });
+
+    /**
+     * 2 × 100.00 of each item at 10% tax, the bagel 10.00 off each unit,
+     * the scone 10% off: a sale posted outside the till (to refund), or a
+     * till sale left a draft in the session.
+     */
+    const lines = () => [
+      {
+        item: 'Refund Bagel',
+        quantity: 2,
+        rate: fyo.pesa(100),
+        tax: tax.name,
+        setItemDiscountAmount: true,
+        itemDiscountAmount: fyo.pesa(10),
+      },
+      {
+        item: 'Refund Scone',
+        quantity: 2,
+        rate: fyo.pesa(100),
+        tax: tax.name,
+        itemDiscountPercent: 10,
+      },
+    ];
+    const posted = async (afterTax: boolean) => {
+      const sale = fyo.doc.getNewDoc('SalesInvoice', {
+        party: 'Walk-in Dee',
+        date: new Date(),
+        discountAfterTax: afterTax,
+      });
+      for (const l of lines()) await sale.append('items', l);
+      await sale.runFormulas();
+      await sale.sync();
+      await sale.submit();
+      return sale.name!;
+    };
+    /** The till's refund of both lines in full. */
+    const refunded = async (sale: string) =>
+      (
+        (await recordReturn(fyo, session, {
+          idempotencyKey: `receipt-refund-${++seq}`,
+          draftedBy: 'Dee',
+          returnAgainst: sale,
+          lines: [
+            { item: 'Refund Bagel', quantity: 2 },
+            { item: 'Refund Scone', quantity: 2 },
+          ],
+        })) as Any
+      ).sale.invoice as string;
+    /**
+     * The receipt's lines (discount, incl. tax) and totals (before tax,
+     * the Discount row, tax, total), and whether they add up as read: a
+     * sale's discounts come off, a refund's give back.
+     */
+    const receipt = async (name: string) => {
+      const r = (await read('print_till_receipt', { invoice: name })).receipt;
+      const cents = (v: string) => Math.round(Number(v) * 100);
+      const off = r.isReturn ? 1 : -1;
+      return {
+        status: r.status,
+        isReturn: r.isReturn,
+        lines: r.lines.map((l: Any) => [
+          l.amount,
+          l.discount,
+          Boolean(l.discountIncludesTax),
+        ]),
+        totals: [r.netTotal, r.discountTotal, r.taxTotal, r.grandTotal],
+        addsUp:
+          cents(r.netTotal) +
+            off * cents(r.discountTotal) +
+            cents(r.taxTotal) ===
+          cents(r.grandTotal),
+      };
+    };
+
+    const beforeTax = await refunded(await posted(false));
+    const afterTax = await refunded(await posted(true));
+    const offLater = await posted(false);
+    // A till sale paid and left a draft in the open session: 396.00.
+    const draft = fyo.doc.getNewDoc('SalesInvoice', {
+      party: 'Walk-in Dee',
+      date: new Date(),
+      tillSession: session,
+      isPOS: true,
+      discountAfterTax: false,
+    });
+    for (const l of lines()) await draft.append('items', l);
+    await draft.runFormulas();
+    await draft.sync();
+    await payment(fyo, draft, {
+      method: 'Cash',
+      account: 'Cash',
+      amount: (draft.grandTotal as Any).float,
+      session,
+    });
+
+    const refundBefore = {
+      status: 'draft',
+      isReturn: true,
+      lines: [
+        ['-200.00', '20.00', false],
+        ['-200.00', '20.00', false],
+      ],
+      totals: ['-400.00', '40.00', '-36.00', '-396.00'],
+      addsUp: true,
+    };
+    // After tax, refunded in full: the bagel 20.00, the scone 22.00 (10% of
+    // 220.00 with tax); the Discount row 42.00 less its 3.82 of tax, what
+    // the refund's stored totals leave (-400.00 − 36.18 + 398.00).
+    const refundAfter = {
+      status: 'draft',
+      isReturn: true,
+      lines: [
+        ['-200.00', '20.00', true],
+        ['-200.00', '22.00', true],
+      ],
+      totals: ['-400.00', '38.18', '-36.18', '-398.00'],
+      addsUp: true,
+    };
+    const draftSale = {
+      status: 'draft',
+      isReturn: false,
+      lines: [
+        ['200.00', '20.00', false],
+        ['200.00', '20.00', false],
+      ],
+      totals: ['400.00', '40.00', '36.00', '396.00'],
+      addsUp: true,
+    };
+    t.deepEqual(
+      [
+        await receipt(beforeTax),
+        await receipt(afterTax),
+        await receipt(draft.name!),
+      ],
+      [refundBefore, refundAfter, draftSale],
+      'discounting on: a refund before tax gives back 20.00 and 20.00, 40.00 in all; after tax 20.00 and 22.00 incl. tax, 38.18 in all; the draft sale 20.00 and 20.00, 40.00 in all'
+    );
+
+    // The owner switches discounting off. A refund drafted now follows its
+    // invoice as posted (#125); the draft sale and the refunds drafted
+    // before read as they were made: what was sold, not today's setting.
+    await write('update_accounting_settings', { enableDiscounting: false });
+    t.equal(
+      Boolean(fyo.singles.AccountingSettings?.enableDiscounting),
+      false,
+      'discounting is off'
+    );
+    const draftedOff = await refunded(offLater);
+    t.deepEqual(
+      [
+        await receipt(draftedOff),
+        await receipt(beforeTax),
+        await receipt(afterTax),
+        await receipt(draft.name!),
+      ],
+      [refundBefore, refundBefore, refundAfter, draftSale],
+      'discounting off: a refund drafted now gives back 20.00 and 20.00, 40.00 in all, as its invoice posted; the earlier refunds and the draft sale as they were made'
+    );
+  });
+
+  closeTestFyo(fyo, `${__filename}-US-refunds`);
 }
