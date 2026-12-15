@@ -1687,6 +1687,15 @@ test('print sweep 2 (D, S3-3): a refund through the till’s return: an amount l
     ],
     'the model: each line negative, its discount 20.00 as the sale’s (10.00 off each of 2 units; 10% of 200.00), the same sign for both'
   );
+  t.deepEqual(
+    [m.netTotal, m.discountTotal],
+    ['-400.00', '40.00'],
+    'the model: before tax -400.00, the Discount row 40.00 (a magnitude)'
+  );
+  // Issue 120 (L43): a refund's discounts give part of it back, so they
+  // are drawn without a minus, each line's and the Discount row, and the
+  // rows add up as read (before tax + Discount + GST = total).
+  const net = { en: 'Before tax', vi: 'Trước thuế', pl: 'Netto' };
   for (const language of LANGS) {
     const { texts } = await receipt(refund, language);
     /** The amount drawn on the line's discount row, under `item`. */
@@ -1694,10 +1703,15 @@ test('print sweep 2 (D, S3-3): a refund through the till’s return: an amount l
       const i = texts.indexOf(W.discount[language], texts.indexOf(item));
       return i < 0 ? '(no discount row)' : texts[i + 1];
     };
+    const totals = texts.indexOf(net[language]);
     t.deepEqual(
-      [off(SR_ITEM), off(ZR_ITEM)],
-      ['-20.00', '-20.00'],
-      `${language}: each line’s discount drawn as -20.00`
+      [off(SR_ITEM), off(ZR_ITEM), texts.slice(totals, totals + 4)],
+      [
+        '20.00',
+        '20.00',
+        [net[language], '-400.00', W.discount[language], '40.00'],
+      ],
+      `${language}: each line’s discount drawn as 20.00 and the Discount row as 40.00, without a minus (they give back)`
     );
   }
   t.end();

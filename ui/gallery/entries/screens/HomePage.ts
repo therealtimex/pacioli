@@ -27,7 +27,7 @@ export default defineEntry({
   group: 'Screens',
   source: 'screens/HomePage.vue',
   about:
-    'Home as D2 puts it (G3 S8), from the real parts: PageHeader; Needs you (NeedsYou: up to four NeedsYouCards, most urgent first, or one line when nothing waits); where the books are (StatusBand); then the year so far: the figures and net profit by month (ChartSvg, a loss in red), its figures behind “Show the figures”. The next filing (a card and a band item) is sample data: Pacioli has no due-date source yet, so the real page shows it only once one exists. Screen text is sample English; the components’ own words follow the language.',
+    'Home as D2 puts it (G3 S8), from the real parts: PageHeader; Needs you (NeedsYou: up to four NeedsYouCards, most urgent first, or one line when nothing waits); where the books are (StatusBand); then the year so far: the figures and net profit by month (ChartSvg, a loss in red), its figures behind “Show the figures”. As the real page since task hm6: no next filing for a company (a household’s next return comes from its own view), the agent’s last action linked to Agent activity, and Connect your agent opening Agent key. Screen text is sample English; the components’ own words follow the language.',
   states: [
     {
       id: 'needs',
