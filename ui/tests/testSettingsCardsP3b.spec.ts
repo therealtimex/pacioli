@@ -196,8 +196,13 @@ test('set3 P3b 5 (G3 S10e item 5, the S1b rule): the members register places its
       /getBoundingClientRect\(\)\.width < NARROW_BELOW/.test(r),
     'narrow is the content box’s width (the shell’s container)'
   );
+  // Task ga6 (Product/UX ga6 S3-2): the switch moved to 720 px, so the
+  // table's dates stay whole; the CSS follows NARROW_BELOW, whatever it is.
+  const below = Number(/const NARROW_BELOW = (\d+);/.exec(r)?.[1]);
   t.ok(
-    /@container content \(max-width: 639px\)/.test(r) &&
+    below > 0 &&
+      r.includes(`@container content (max-width: ${below - 1}px)`) &&
+      r.includes(`@media (min-width: ${below}px)`) &&
       !/sm:hidden|hidden sm:block/.test(r),
     'the table and the cards switch on the same box, not on the window'
   );

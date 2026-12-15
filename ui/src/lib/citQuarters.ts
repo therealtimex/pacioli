@@ -1,3 +1,4 @@
+import type { FctChoiceSource } from './fctChoices';
 import type { CitLedger, CitVndSource } from './citVnd';
 /**
  * issue 109 part 2 (ui r143): Vietnam's provisional corporate income tax
@@ -78,6 +79,10 @@ export interface CitQuarters {
     shortfall?: string;
     paidAfterYearEnd?: string;
     against?: string;
+    /** FCT_SAVED_PAYMENT_GONE (issue 128): the saved names gone. */
+    payments?: string[];
+    /** FCT_SAVED_PAYMENT_GONE (task w1215b): the CIT account's code. */
+    account?: string;
   }[];
   note?: string;
   /**
@@ -88,6 +93,8 @@ export interface CitQuarters {
   choices?: {
     note: string;
     priorYearInQ1: CitQ1Source;
+    /** issue 128 (task fc1): the payments of foreign contractors' CIT. */
+    fctPayments?: FctChoiceSource;
   };
 }
 

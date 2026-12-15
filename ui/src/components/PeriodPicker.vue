@@ -12,6 +12,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { isIsoDate } from '../lib/format';
 import { withoutPage } from '../lib/listPage';
 import { t } from '../lib/session';
 import DateField from './ui/DateField.vue';
@@ -32,7 +33,11 @@ watch(
     to.value = tt;
   }
 );
-const backwards = computed(() => to.value < from.value);
+// Task ga6 (Product/UX ga6 S4-2): only two whole dates compare; a date
+// that isn't one is said at its own field.
+const backwards = computed(
+  () => isIsoDate(from.value) && isIsoDate(to.value) && to.value < from.value
+);
 
 function set(which: 'from' | 'to', v: string) {
   if (which === 'from') from.value = v;

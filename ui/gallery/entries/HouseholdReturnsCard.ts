@@ -22,6 +22,13 @@ import {
   RETURNS_UNDER,
   RETURNS_UNDER_QUARTER,
 } from '../sample/householdReturns';
+import {
+  QTT_EXEMPT,
+  QTT_SMALL_20,
+  QTT_SMALL_BLOCK,
+  REFUND_SMALL_BOTH,
+  REFUND_SMALL_PIT,
+} from '../sample/householdReturnsVn8';
 
 const card = (c: Card, more: { canEdit?: boolean; busy?: boolean } = {}) =>
   h(HouseholdReturnsCard, {
@@ -305,6 +312,39 @@ export default defineEntry({
       kind: 'other',
       label: 'The settlement, paid more than due after the 30%',
       render: () => card(QTT_OVERPAID),
+    },
+    {
+      id: 'settlement-exempt',
+      kind: 'other',
+      label:
+        'task vn8: [18] exempt (40,000), its Decree 252 basis linked under it',
+      render: () => card(QTT_EXEMPT),
+    },
+    {
+      id: 'settlement-small-20',
+      kind: 'other',
+      label: 'task vn8: [20] overpaid 35,000: offset, not refunded, under [20]',
+      render: () => card(QTT_SMALL_20),
+    },
+    {
+      id: 'settlement-small-block',
+      kind: 'other',
+      label:
+        'task vn8: overpaid 30,000 after the 30%, [20] 0: offset, in the block',
+      render: () => card(QTT_SMALL_BLOCK),
+    },
+    {
+      id: 'refund-small-pit',
+      kind: 'other',
+      label:
+        'task vn8: given back VAT 10.04 m, PIT 20,000: the PIT offset (each tax on its own)',
+      render: () => card(REFUND_SMALL_PIT),
+    },
+    {
+      id: 'refund-small-both',
+      kind: 'other',
+      label: 'task vn8: given back VAT 40,000, PIT 20,000: both offset',
+      render: () => card(REFUND_SMALL_BOTH),
     },
     {
       id: 'settlement-no-tie',

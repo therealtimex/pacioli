@@ -20,8 +20,12 @@ export interface GlobalsBefore {
   lang: string | null;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const g = () => globalThis as any;
+/** What takeBack reads and removes on globalThis (task tl1: typed, not any). */
+interface Globals {
+  window?: { localStorage?: unknown; sessionStorage?: unknown };
+  navigator?: unknown;
+}
+const g = () => globalThis as unknown as Globals;
 
 /** What is on globalThis now, before the spec adds its own. */
 export function globalsNow(): GlobalsBefore {
@@ -54,10 +58,11 @@ export function takeBack(
     );
   }
   if (before) {
+    const w = g().window;
     if (!before.window) delete g().window;
-    else if (g().window) {
-      if (!before.localStorage) delete g().window.localStorage;
-      if (!before.sessionStorage) delete g().window.sessionStorage;
+    else if (w) {
+      if (!before.localStorage) delete w.localStorage;
+      if (!before.sessionStorage) delete w.sessionStorage;
     }
     if (!before.navigator) delete g().navigator;
     t.deepEqual(

@@ -23,7 +23,13 @@ import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
 const focusSection = (id: string) => document.getElementById(id)?.focus();
-const props = defineProps<{ cit: CitQuarters }>();
+const props = defineProps<{
+  cit: CitQuarters;
+  /** issue 128: the page shows its payments section (for the issue's link). */
+  fctSection?: boolean;
+}>();
+/** issue 128 (task fc1): the issue's link: the page focuses the section. */
+const emit = defineEmits<{ (e: 'choose-payments'): void }>();
 
 const money = (v: string | null | undefined) =>
   v === null || v === undefined ? '' : amt(v, props.cit.currency);
@@ -87,6 +93,11 @@ const shownIssues = computed(() =>
 );
 /** An issue in the session's words (the server's, if new). */
 function issueWords(i: CitQuarters['issues'][number]) {
+  if (i.code === 'FCT_SAVED_PAYMENT_GONE')
+    return t('fct.issue.paymentGone', {
+      names: (i.payments ?? []).join(', '),
+      account: accountCode(i.account ?? props.cit.ledger.account),
+    });
   if (i.code === 'CIT_EXEMPTION_SOURCE_INCOMPLETE')
     return t('citVnd.priorIncomplete');
   if (i.code === 'CIT_PROVISIONAL_SHORT')
@@ -454,6 +465,10 @@ const lists = computed(() =>
       </div>
     </section>
 
+    <!-- issue 128 (task fc1): the page's payments of foreign contractors'
+         CIT, right after the ledger check (Product/UX fc1 B1). -->
+    <slot name="after-ledger" />
+
     <CitRateSources v-if="cit.vndFrom" :source="cit.vndFrom" />
 
     <p class="text-sm" data-test="cit-quarters-finalisation">
@@ -474,7 +489,20 @@ const lists = computed(() =>
       <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
         <li v-for="i in shownIssues" :key="i.code" :data-code="i.code">
-          {{ issueWords(i) }}
+          {{ issueWords(i) }}{{ ' ' }}
+          <!-- issue 128 (task fc1, Product/UX S3-2): to the section. -->
+          <a
+            v-if="
+              ['CIT_FCT_PAYMENTS_UNSTATED', 'FCT_SAVED_PAYMENT_GONE'].includes(
+                i.code
+              ) && fctSection
+            "
+            href="#fct-payments"
+            class="link cit-quarters-no-print"
+            data-test="cit-quarters-choose-payments"
+            @click.prevent="emit('choose-payments')"
+            >{{ t('fct.choosePayments') }}</a
+          >
           <span
             v-if="i.entries?.length"
             class="mt-1 flex flex-wrap gap-x-3 gap-y-1"
@@ -518,6 +546,11 @@ const lists = computed(() =>
   }
   body.cit-quarters-printing .cit-quarters-sheet .tax-print-only {
     display: block;
+  }
+  /* issue 128 (task fc1): the owner's section and its links stay off paper. */
+  body.cit-quarters-printing .cit-quarters-sheet .fct-payments,
+  body.cit-quarters-printing .cit-quarters-sheet .cit-quarters-no-print {
+    display: none;
   }
   body.cit-quarters-printing .cit-quarters-sheet tr {
     break-inside: avoid;

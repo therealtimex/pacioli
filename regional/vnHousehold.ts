@@ -62,6 +62,14 @@ export const HOUSEHOLD_GAZETTE = {
   tt69: 'https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/7/45440/57458-1-2025923-92469-2025-tt-btc.pdf',
   /** Decree 398/2026/NĐ-CP, Công báo No. 576, 11/11/2026. */
   nd398: `${GAZETTE}/11/11/470896-1794216465_v1_1794358991_signed.pdf`,
+  /** Law 48/2024/QH15 (VAT), Công báo No. 1527+1528, 29/12/2024 (task vs1). */
+  vat48:
+    'https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/11/43576/53720-1-20241527-152848-2024-qh15.pdf',
+  /** Decree 181/2025/NĐ-CP (VAT), Công báo No. 899+900, 16/07/2025 (task vs1). */
+  nd181:
+    'https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/7/45379/57344-1-2025899-900181-2025-nd-cp.pdf',
+  /** Decree 252/2026/NĐ-CP (tax administration), Công báo No. 401, 16/07/2026 (task vs1). */
+  nd252: `${GAZETTE}/7/16/469958-1784169386_v1_1784170386_signed.pdf`,
 } as const;
 
 /**
