@@ -5,6 +5,7 @@
  * return; a discarded sale stays in the list, struck through, with who
  * discarded it and why.
  */
+import { computed } from 'vue';
 import type { TillSale } from '../../lib/till';
 import { methodLabel } from '../../lib/till';
 import { t } from '../../lib/session';
@@ -12,14 +13,20 @@ import { amt, when } from '../../lib/format';
 import Badge from '../ui/Badge.vue';
 import Button from '../ui/Button.vue';
 
-defineProps<{ sales: TillSale[]; currency: string; open: boolean }>();
+const props = defineProps<{
+  /** Issue 156: may be missing on a half-loaded session view. */
+  sales?: TillSale[] | null;
+  currency: string;
+  open: boolean;
+}>();
+const rows = computed(() => props.sales ?? []);
 defineEmits<{ (e: 'discard', sale: TillSale): void }>();
 </script>
 
 <template>
   <div class="overflow-x-auto">
     <p
-      v-if="!sales.length"
+      v-if="!rows.length"
       class="text-text-muted text-sm"
       data-test="till-no-sales"
     >
@@ -40,7 +47,7 @@ defineEmits<{ (e: 'discard', sale: TillSale): void }>();
       </thead>
       <tbody role="rowgroup">
         <tr
-          v-for="(s, i) in sales"
+          v-for="(s, i) in rows"
           :key="`${s.discarded ? 'x' : 's'}-${s.invoice ?? i}`"
           role="row"
           :class="{ 'text-text-muted': s.discarded }"

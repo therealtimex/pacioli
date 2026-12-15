@@ -41,7 +41,7 @@ import {
 import { typeWords } from '../lib/organizationType';
 import { householdFromAfter, typesFor } from '../lib/typeHistory';
 import { session, t, tn } from '../lib/session';
-import { amt } from '../lib/format';
+import { amt, calendarYearStart } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import DateField from './ui/DateField.vue';
 import FieldError from './ui/FieldError.vue';
@@ -231,7 +231,7 @@ const statusSaved = ref('');
 const yearStart = () =>
   props.household?.effectiveFrom && !props.household.status
     ? props.household.effectiveFrom
-    : `${(props.thisYearStart ?? new Date().toISOString()).slice(0, 4)}-01-01`;
+    : calendarYearStart(props.thisYearStart);
 const statusValue = computed(() => {
   const h = props.household;
   if (!h?.status) return t('settings.household.unset');

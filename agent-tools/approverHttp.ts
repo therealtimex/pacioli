@@ -63,6 +63,9 @@ import { confirmInvoiceNowLegacyIdentity } from './invoiceNowLegacy';
  *                                         companyTaxCode?, companyContact?
  *                                         (#129: the Company group; GET
  *                                         gives `company`),
+ *                                         sgCitChoices? (#120 CIT 2b:
+ *                                         Singapore's Form C-S account
+ *                                         lists; GET gives them),
  *                                         approverId, approverKind, reason }
  *                                         (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
@@ -142,6 +145,7 @@ import {
   setTaxDepreciation,
   taxDepreciationSettings,
 } from './taxDepreciationFigures';
+import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
 import {
   form990pfFigureSettings,
   PREPARER_KINDS,
@@ -909,6 +913,22 @@ const settingsSpec = s.object({
       // Empty or null clears it; checked in taxDepreciationFigures.ts.
       amount: s.optional(s.nullable(s.string({ min: 0, max: 40 }))),
       source: s.optional(s.nullable(s.string({ min: 0, max: 400 }))),
+    })
+  ),
+  // #120 CIT slice 2b (task c2b): a Singapore company's account lists for
+  // Form C-S Part B (agent-tools/sgCitChoices.ts); only the keys given
+  // change, null or [] clears one.
+  sgCitChoices: s.optional(
+    s.object({
+      nonDeductibleAccounts: s.optional(
+        s.nullable(s.array(s.string({ max: 200 }), { max: 50 }))
+      ),
+      nonTaxableAccounts: s.optional(
+        s.nullable(s.array(s.string({ max: 200 }), { max: 50 }))
+      ),
+      separateSourceAccounts: s.optional(
+        s.nullable(s.array(s.string({ max: 200 }), { max: 50 }))
+      ),
     })
   ),
   // #105-3a (tools): a private foundation's investment value at a month
@@ -2399,6 +2419,8 @@ async function handleDrafting(
           ...(await citReturnChoiceSettings(fyo)),
           // #143 (task set4): US C and S corporations' tax depreciation.
           ...(await taxDepreciationSettings(fyo, await companyToday(fyo))),
+          // #120 CIT 2b (task c2b): Form C-S account lists (Singapore only).
+          ...(await sgCitChoiceSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -2454,11 +2476,12 @@ async function handleDrafting(
     input.companyTaxCode === undefined &&
     input.companyContact === undefined &&
     input.citReturnChoices === undefined &&
-    input.taxDepreciation === undefined
+    input.taxDepreciation === undefined &&
+    input.sgCitChoices === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, citReturnChoices, taxDepreciation, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, citReturnChoices, taxDepreciation, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2654,6 +2677,11 @@ async function handleDrafting(
       input.taxDepreciation === undefined
         ? null
         : await setTaxDepreciation(fyo, { ...input.taxDepreciation, ...who });
+    // #120 CIT 2b (task c2b): Singapore's Form C-S account lists.
+    const sgCit =
+      input.sgCitChoices === undefined
+        ? null
+        : await setSgCitChoices(fyo, { ...input.sgCitChoices, ...who });
     // core r138 (#104 P6): the owner's association kind.
     const kind =
       input.associationKind === undefined
@@ -2733,6 +2761,8 @@ async function handleDrafting(
         ...(await citReturnChoiceSettings(fyo)),
         // #143 (task set4): US C and S corporations only.
         ...(await taxDepreciationSettings(fyo, await companyToday(fyo))),
+        // #120 CIT 2b (task c2b): Singapore only.
+        ...(await sgCitChoiceSettings(fyo)),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -2782,6 +2812,7 @@ async function handleDrafting(
       ...(contact ? { companyContactRequest: contact } : {}),
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
       ...(taxDep ? { taxDepreciationRequest: taxDep } : {}),
+      ...(sgCit ? { sgCitChoicesRequest: sgCit } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -2814,7 +2845,8 @@ async function handleDrafting(
           taxCode?.changed ||
           contact?.changed ||
           citChoices?.changed ||
-          taxDep?.changed
+          taxDep?.changed ||
+          sgCit?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2851,6 +2883,7 @@ async function handleDrafting(
         contact?.actionId ??
         citChoices?.actionId ??
         taxDep?.actionId ??
+        sgCit?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2885,6 +2918,7 @@ async function handleDrafting(
         contact?.actionId,
         citChoices?.actionId,
         taxDep?.actionId,
+        sgCit?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

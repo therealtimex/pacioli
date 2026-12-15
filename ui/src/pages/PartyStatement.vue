@@ -55,7 +55,7 @@ import { csvFileName } from '../lib/statements';
 import { viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t, tn } from '../lib/session';
-import { amt, day, today } from '../lib/format';
+import { amt, day, isIsoDate, today } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { downloadBytes } from '../lib/download';
 import { isPdf } from '../lib/print';
@@ -167,12 +167,17 @@ onMounted(loadAll);
 watch(
   () =>
     JSON.stringify([party.value, period.value.from, period.value.to, q('side')]),
-  () => {
+  (now, before) => {
+    const [p, , , s] = JSON.parse(now) as string[];
+    const [pBefore, , , sBefore] = JSON.parse(before) as string[];
     // Another party, period or side: the PDF held is not this one.
     pdf.value = null;
     showPdf.value = false;
-    // ...and it starts at page 1 (PeriodPicker keeps the rest of the address).
-    if (route.query.page)
+    // Another party or side starts at page 1. Another period doesn't drop
+    // `page` here (task gp3, gp2 follow-up 1): PeriodPicker already did when
+    // the owner picked it, and Back brings back the old period with its
+    // own page.
+    if (route.query.page && (p !== pBefore || s !== sBefore))
       void router.replace({ query: withoutPage(route.query) });
     void loadAll();
   }
@@ -278,6 +283,17 @@ const shown = computed(() =>
 );
 /** A value the view refused is said at its field, with nothing read. */
 const refused = computed(() => Object.keys(fieldErrors.value).length > 0);
+/**
+ * vf1 follow-up 6: a period PeriodPicker already refuses, from the same
+ * address (a To before From, at To; a date not on the calendar, at its
+ * field), is said there once; the view's refusal of it adds nothing.
+ */
+const pickerSaysIt = computed(
+  () =>
+    !isIsoDate(period.value.from) ||
+    !isIsoDate(period.value.to) ||
+    period.value.to < period.value.from
+);
 const block = computed(() => {
   if (!party.value) return 'empty';
   if (role.error.value || st.error.value) return 'error';
@@ -405,9 +421,11 @@ const csv = async () =>
       >
         <PeriodPicker :from="period.from" :to="period.to" />
       </FilterBar>
-      <FieldError v-if="fieldErrors.from || fieldErrors.to" field="period">{{
-        fieldErrors.from || fieldErrors.to
-      }}</FieldError>
+      <FieldError
+        v-if="(fieldErrors.from || fieldErrors.to) && !pickerSaysIt"
+        field="period"
+        >{{ fieldErrors.from || fieldErrors.to }}</FieldError
+      >
     </template>
 
     <Tabs

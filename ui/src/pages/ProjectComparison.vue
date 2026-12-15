@@ -625,7 +625,7 @@ watch(
               data-test="projects-frame"
             >
               <table
-                class="tbl pc-table"
+                class="tbl tbl-sticky pc-table"
                 role="table"
                 data-test="projects-table"
               >
@@ -681,7 +681,7 @@ watch(
                         1 + c.projects.reduce((n, _, i) => n + spanOf(i), 0)
                       "
                     >
-                      <span class="pc-stick-span">{{
+                      <span class="sticky-label">{{
                         t(`projects.section.${s}`)
                       }}</span>
                     </td>
@@ -877,22 +877,10 @@ watch(
 <style>
 /* S3 1: the Account column stays in view when the table scrolls sideways
    (from 640 px): the first heading and each row's first cell; a section's
-   name is a sticky span inside its wide cell. */
-@media (min-width: 640px) {
-  .pc-table .pc-stick {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background-color: var(--color-surface);
-  }
-  .pc-table tr.bg-surface-subtle > .pc-stick {
-    background-color: var(--color-surface-subtle);
-  }
-  .pc-table .pc-stick-span {
-    position: sticky;
-    left: 0.75rem;
-  }
-}
+   name is a sticky span inside its wide cell. Task gp3 (gp1 follow-up 2):
+   the shared rule does it (`tbl-sticky`, with its 1 px edge, and
+   `sticky-label` for a section's name, styles.css); `pc-stick` marks the
+   cells for the fade and for print. */
 /* v3 (S4 1): scrolled from its start, a soft fade just right of the
    sticky Account column, so a figure cut there reads as cut. */
 @media (min-width: 640px) {
@@ -955,9 +943,10 @@ watch(
   .pc-page .cell-account {
     min-width: 0;
   }
-  .pc-page .pc-stick,
-  .pc-page .pc-stick-span {
+  .pc-page .pc-table :is(th, td),
+  .pc-page .sticky-label {
     position: static !important;
+    box-shadow: none !important;
   }
   .pc-page .pc-stick::after {
     display: none !important;

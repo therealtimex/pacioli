@@ -521,8 +521,14 @@ export default language({
     'overdue.minDaysRefused': 'Wpisz liczbę dni jako liczbę całkowitą od 1 do {max}.',
     // Task vf1 (issue 153): a view's refusal of a field, by its rule.
     'fieldRefused.required': 'Uzupełnij to pole.',
-    'fieldRefused.minLength': 'Wpisz co najmniej {min} znaków.',
-    'fieldRefused.maxLength': 'Wpisz najwyżej {max} znaków.',
+    'fieldRefused.minLength.one': 'Wpisz co najmniej {min} znak.',
+    'fieldRefused.minLength.few': 'Wpisz co najmniej {min} znaki.',
+    'fieldRefused.minLength.many': 'Wpisz co najmniej {min} znaków.',
+    'fieldRefused.minLength.other': 'Wpisz co najmniej {min} znaku.',
+    'fieldRefused.maxLength.one': 'Wpisz najwyżej {max} znak.',
+    'fieldRefused.maxLength.few': 'Wpisz najwyżej {max} znaki.',
+    'fieldRefused.maxLength.many': 'Wpisz najwyżej {max} znaków.',
+    'fieldRefused.maxLength.other': 'Wpisz najwyżej {max} znaku.',
     'fieldRefused.year': 'Wpisz rok, na przykład {year}.',
     'fieldRefused.pattern': 'Wpisz w formie, której wymaga to pole.',
     'fieldRefused.date': 'Wpisz datę.',
@@ -539,8 +545,14 @@ export default language({
     'fieldRefused.money': 'Wpisz kwotę, na przykład {example}.',
     'fieldRefused.boolean': 'Wybierz tak lub nie.',
     'fieldRefused.enum': 'Wybierz jedną z opcji.',
-    'fieldRefused.minItems': 'Wybierz co najmniej {min}.',
-    'fieldRefused.maxItems': 'Wybierz najwyżej {max}.',
+    'fieldRefused.minItems.one': 'Wybierz co najmniej {min} opcję.',
+    'fieldRefused.minItems.few': 'Wybierz co najmniej {min} opcje.',
+    'fieldRefused.minItems.many': 'Wybierz co najmniej {min} opcji.',
+    'fieldRefused.minItems.other': 'Wybierz co najmniej {min} opcji.',
+    'fieldRefused.maxItems.one': 'Wybierz najwyżej {max} opcję.',
+    'fieldRefused.maxItems.few': 'Wybierz najwyżej {max} opcje.',
+    'fieldRefused.maxItems.many': 'Wybierz najwyżej {max} opcji.',
+    'fieldRefused.maxItems.other': 'Wybierz najwyżej {max} opcji.',
     'fieldRefused.onOrAfter':
       'Wybierz datę końcową nie wcześniejszą niż data początkowa, {date}.',
     'fieldRefused.unknown':
@@ -3308,6 +3320,8 @@ export default language({
     'settings.orgType.clashFor.account': 'konta',
     'sCorp.shareholders.title': 'Udziałowcy',
     'sCorp.shareholders.on': 'Na dzień',
+    'sCorp.shareholders.onDay': 'Kto ma udziały na dzień {date}',
+    'sCorp.shareholders.who': 'Kto ma udziały',
     'sCorp.shareholders.name': 'Udziałowiec',
     'sCorp.shareholders.shares': 'Udziały',
     'sCorp.shareholders.percent': 'Część całości',
@@ -5753,6 +5767,9 @@ export default language({
     'till.refusal.TILL_NOT_FOUND': 'Taka kasa nie istnieje.',
     'till.refusal.TILL_CUSTOMER_ACCOUNTING':
       'Towary objęte rozliczeniem przez nabywcę (SRCA-S) wymagają faktury (Tax Invoice) z numerem rejestracyjnym GST klienta, a potwierdzenie z kasy nią nie jest. Nic nie zapisano: sprzedaj je na fakturze sprzedaży albo, przy zwrocie, wystaw fakturę korygującą do faktury pierwotnej.',
+    'till.refusal.customerAccountingItems':
+      'Objęte rozliczeniem przez nabywcę (SRCA-S): {items}. Takie towary wymagają faktury (Tax Invoice) z numerem rejestracyjnym GST klienta, a potwierdzenie z kasy nią nie jest. Nic nie zapisano: sprzedaj je na fakturze sprzedaży albo, przy zwrocie, wystaw fakturę korygującą do faktury pierwotnej.',
+    'till.refusal.itemQuoted': '„{item}”',
     'till.refusal.CUSTOMER_REQUIRED':
       'Wybierz klienta. Jeśli ta kasa ma mieć klienta domyślnego, poproś właściciela o jego ustawienie.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':
@@ -6518,11 +6535,15 @@ export default language({
       'Kto ma udziały w firmie w danym dniu i każda zmiana.',
     'shareholders.notSCorp':
       'Ta firma nie jest spółką typu S, więc nie prowadzi rejestru udziałowców. Jej forma prawna jest w Ustawieniach.',
+    'shareholders.notSCorpApprover':
+      'Ta firma nie jest spółką typu S, więc nie prowadzi rejestru udziałowców. Jej formę prawną ustawia właściciel w Ustawieniach.',
     'shareholders.aaaLink': 'AAA na początek roku w Ustawieniach',
     'partners.intro':
       'Wspólnicy spółki osobowej i udział każdego w zysku i w stratach od dnia, od którego liczy się zmiana. Formularz 1065 i K-1 każdego wspólnika dzielą rok według tych udziałów.',
     'partners.notPartnership':
       'Ta firma nie jest spółką osobową, więc nie prowadzi rejestru wspólników. Jej forma prawna jest w Ustawieniach.',
+    'partners.notPartnershipApprover':
+      'Ta firma nie jest spółką osobową, więc nie prowadzi rejestru wspólników. Jej formę prawną ustawia właściciel w Ustawieniach.',
     'partners.allocLink':
       'Podział roku przy zmianie udziałów, w Ustawieniach',
     'partners.ownerOnly':

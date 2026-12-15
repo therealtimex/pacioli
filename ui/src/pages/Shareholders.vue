@@ -89,9 +89,15 @@ onMounted(async () => {
       :error="errorWords(view.error.value)"
       @retry="view.load"
     >
+      <!-- task sw2 (set5 follow-up 11): a named approver can't open
+           Settings, so they read who sets the type there. -->
       <template #empty
         ><span data-test="shareholders-not-s-corp">{{
-          t('shareholders.notSCorp')
+          t(
+            isOwnerSignIn()
+              ? 'shareholders.notSCorp'
+              : 'shareholders.notSCorpApprover'
+          )
         }}</span></template
       >
       <Card v-if="data" class="p-4 sm:p-6">

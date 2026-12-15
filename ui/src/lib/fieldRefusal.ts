@@ -11,7 +11,7 @@ import type { FieldRule } from '../../../agent-tools/fieldRules';
 import { ApiError } from './api';
 import { amt, day, num, today } from './format';
 import { focusFirstFilter } from './listPage';
-import { t } from './session';
+import { t, tn } from './session';
 
 /** One issue of a view's refusal, as the view gives it. */
 export interface ViewFieldIssue {
@@ -40,12 +40,21 @@ function whole(p: Params): string {
 
 const fallback = () => t('fieldRefused.fallback');
 
+/**
+ * vf1 follow-up 5: a bound said with its noun in the plural form its
+ * number takes ("1 character", pl "2 znaki", "5 znaków").
+ */
+function counted(key: string, k: 'min' | 'max', p: Params): string {
+  const v = bound(p, k);
+  return tn(key, v ?? 0, { [k]: num(v) });
+}
+
 /** Every rule's words (a rule added on the server fails the typecheck). */
 const WORDS: Record<FieldRule, (p: Params) => string> = {
   required: () => t('fieldRefused.required'),
   empty: () => t('fieldRefused.required'),
-  minLength: (p) => t('fieldRefused.minLength', { min: num(bound(p, 'min')) }),
-  maxLength: (p) => t('fieldRefused.maxLength', { max: num(bound(p, 'max')) }),
+  minLength: (p) => counted('fieldRefused.minLength', 'min', p),
+  maxLength: (p) => counted('fieldRefused.maxLength', 'max', p),
   pattern: (p) =>
     p?.format === 'year'
       ? t('fieldRefused.year', { year: today().slice(0, 4) })
@@ -61,8 +70,8 @@ const WORDS: Record<FieldRule, (p: Params) => string> = {
   money: () => t('fieldRefused.money', { example: amt('1250.00') }),
   boolean: () => t('fieldRefused.boolean'),
   enum: () => t('fieldRefused.enum'),
-  minItems: (p) => t('fieldRefused.minItems', { min: num(bound(p, 'min')) }),
-  maxItems: (p) => t('fieldRefused.maxItems', { max: num(bound(p, 'max')) }),
+  minItems: (p) => counted('fieldRefused.minItems', 'min', p),
+  maxItems: (p) => counted('fieldRefused.maxItems', 'max', p),
   onOrAfter: (p) =>
     t('fieldRefused.onOrAfter', {
       date: day(typeof p?.date === 'string' ? p.date : ''),

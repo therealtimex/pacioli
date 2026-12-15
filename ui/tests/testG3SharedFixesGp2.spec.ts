@@ -338,7 +338,7 @@ test('task gp2 item 2: the GST register: a new period is page 1 in one navigatio
   t.end();
 });
 
-test('task gp2 item 2: the other PeriodPicker users: the ledger and the party statement keep their own watchers (follow-up); no `page` on GstF5Return and Household', (t) => {
+test('task gp2 item 2: the other PeriodPicker users: the ledger and the party statement drop `page` only for their own controls (task gp3); no `page` on GstF5Return and Household', (t) => {
   const picker = read('ui/src/components/PeriodPicker.vue');
   t.ok(
     /query: withoutPage\(\{ \.\.\.route\.query, from: from\.value, to: to\.value \}\)/.test(
@@ -346,17 +346,20 @@ test('task gp2 item 2: the other PeriodPicker users: the ledger and the party st
     ),
     'PeriodPicker sets the period without `page`'
   );
+  // Task gp3 (gp2 follow-up 1): the two watchers no longer drop `page` on
+  // a period change, only on another account or filter, party or side
+  // (their behaviour: testG3SharedFixesGp3).
   t.ok(
-    /\[account, period, \(\) => JSON\.stringify\(filterQuery\.value\)\],\s*\(\) => \{\s*\/\/ Another account, period or filter starts again at page 1\.\s*if \(route\.query\.page\)\s*void router\.replace\(\{ query: withoutPage\(route\.query\) \}\);/.test(
+    /if \(route\.query\.page && \(a !== aBefore \|\| f !== fBefore\)\)\s*void router\.replace\(\{ query: withoutPage\(route\.query\) \}\);/.test(
       read('ui/src/pages/Ledger.vue')
     ),
-    'the ledger: its watcher still drops `page` on an account, period or filter change (unchanged)'
+    'the ledger: its watcher drops `page` on another account or filter, not on a period change (task gp3)'
   );
   t.ok(
-    /JSON\.stringify\(\[party\.value, period\.value\.from, period\.value\.to, q\('side'\)\]\)[\s\S]{0,400}if \(route\.query\.page\)\s*void router\.replace\(\{ query: withoutPage\(route\.query\) \}\);/.test(
+    /if \(route\.query\.page && \(p !== pBefore \|\| s !== sBefore\)\)\s*void router\.replace\(\{ query: withoutPage\(route\.query\) \}\);/.test(
       read('ui/src/pages/PartyStatement.vue')
     ),
-    'the party statement: its watcher still drops `page` on a party, period or side change (unchanged)'
+    'the party statement: its watcher drops `page` on another party or side, not on a period change (task gp3)'
   );
   for (const f of ['GstF5Return.vue', 'Household.vue']) {
     const src = read(`ui/src/pages/${f}`);

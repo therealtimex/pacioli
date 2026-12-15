@@ -148,6 +148,14 @@ export function today() {
 }
 
 /**
+ * Task sw2 (ck1 F1): the first day of the calendar year `start` falls in,
+ * or of this year in the company's zone (`today`), not the UTC clock's.
+ */
+export function calendarYearStart(start?: string | null): string {
+  return `${(start || today()).slice(0, 4)}-01-01`;
+}
+
+/**
  * Task 70 v2 (Product/UX S4 on v1): how many calendar days before today an
  * ISO timestamp was, both days in the company's time zone (#84); null on
  * today, a later day, a calendar date or nothing.

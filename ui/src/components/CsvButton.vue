@@ -6,6 +6,7 @@
 import { ref } from 'vue';
 import { t } from '../lib/session';
 import { handleError } from '../lib/useApi';
+import { errorWords } from '../lib/pageState';
 import { downloadText } from '../lib/download';
 import Button from './ui/Button.vue';
 
@@ -32,7 +33,9 @@ async function run() {
     if (!csv) throw new Error(t('csv.empty'));
     downloadText(csv, props.fileName);
   } catch (err) {
-    error.value = handleError(err);
+    // Task gp3 (gp1 follow-up 6): the words, without the code in front
+    // ("INTERNAL: …"), as StateBlock says a failed read.
+    error.value = errorWords(handleError(err));
   } finally {
     busy.value = false;
   }

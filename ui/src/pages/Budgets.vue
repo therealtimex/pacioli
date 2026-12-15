@@ -624,7 +624,11 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
                     :colspan="shownMonths.length + 4"
                     data-test="budget-section"
                   >
-                    {{ t(`budgets.root.${s.rootType}`) }}
+                    <!-- Task gp3 (gp1 follow-up 5): the band's name stays in
+                         view while the year scrolls sideways. -->
+                    <span class="sticky-label">{{
+                      t(`budgets.root.${s.rootType}`)
+                    }}</span>
                   </td>
                 </tr>
                 <tr
