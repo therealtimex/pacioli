@@ -184,8 +184,7 @@ export async function sgReceiptOf(
   // posts with, or posted with, the model's one reading, as
   // tillReceiptModel.ts reads it (Invoice.loadPostedDiscounting): a till
   // sale by its saved totals, a draft refund as its invoice posted, a
-  // posted refund by its own stored totals (#161). Never always on (as
-  // sgTaxInvoice.ts's `asPosted` still reads a posted invoice): a sale
+  // posted refund by its own stored totals (#161). Never always on: a sale
   // made while discounting was off, whose lines still carry a discount,
   // posted with none.
   await invoice.loadPostedDiscounting();

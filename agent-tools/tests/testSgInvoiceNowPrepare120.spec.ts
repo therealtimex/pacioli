@@ -3388,6 +3388,129 @@ test('#120 reversed originals: an SRCA-S sale and its credit note, both without 
   t.end();
 });
 
+/* ------------------------------------------------------------------ */
+/* Issue 120 (Q4 sweep): a sale whose discount never posted            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 2 × 100.00 on SR and 2 × 100.00 on ZR, each 10% off, drafted while
+ * discounting is on, then approved and posted after it is switched off:
+ * posted at full price, 418.00, its lines still carrying the discount.
+ */
+async function draftedOnPostedOff(
+  date: string,
+  afterTax: boolean
+): Promise<string> {
+  await run('update_accounting_settings', { enableDiscounting: true });
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: BUYER,
+    date: parseCalendarDate(date),
+    items: ['SR', 'ZR'].map((tax) => ({
+      item: ITEM,
+      quantity: 2,
+      rate: fyo.pesa(100),
+      tax,
+      itemDiscountPercent: 10,
+    })),
+  } as DocValueMap) as Invoice;
+  await doc.set('discountAfterTax', afterTax);
+  await doc.runFormulas();
+  await doc.sync();
+  await run('update_accounting_settings', { enableDiscounting: false });
+  await approve(ModelNameEnum.SalesInvoice, doc.name!);
+  await run('submit_document', {
+    schemaName: ModelNameEnum.SalesInvoice,
+    name: doc.name!,
+  });
+  return doc.name!;
+}
+
+/**
+ * A stored file's amounts: each line's LineExtensionAmount, each
+ * TaxSubtotal as [code, taxable, tax], and the PayableAmount.
+ */
+function amountsOf(xml: string) {
+  return {
+    lines: [
+      ...xml.matchAll(
+        /<cac:InvoiceLine>[\s\S]*?<cbc:LineExtensionAmount currencyID="SGD">([^<]*)</gu
+      ),
+    ].map((x) => x[1]),
+    subtotals: [
+      ...xml.matchAll(
+        /<cac:TaxSubtotal>\s*<cbc:TaxableAmount currencyID="SGD">([^<]*)<\/cbc:TaxableAmount>\s*<cbc:TaxAmount currencyID="SGD">([^<]*)<\/cbc:TaxAmount>\s*<cac:TaxCategory>\s*<cbc:ID>([^<]*)<\/cbc:ID>/gu
+      ),
+    ].map((x) => [x[3], x[1], x[2]]),
+    payable: /<cbc:PayableAmount currencyID="SGD">([^<]*)</u.exec(xml)?.[1],
+  };
+}
+
+/** What the file of such a sale holds: what it posted. */
+const POSTED_AMOUNTS = {
+  lines: ['200.00', '200.00'],
+  subtotals: [
+    ['SR', '200.00', '18.00'],
+    ['ZR', '200.00', '0.00'],
+  ],
+  payable: '418.00',
+};
+
+test('P1 (issue 120, Q4 sweep): a sale drafted with a 10% line discount while discounting is on, posted after it is switched off, gets a file at what it posted: lines 200.00, SR 200.00 with 18.00, ZR 200.00, payable 418.00; prepared again with discounting switched on, it is unchanged', async (t) => {
+  // Mutations caught: a posted invoice read with discounting always on
+  // (lines 180.00, SR taxable 180.00 with 18.00 of tax, payable 378.00); a
+  // posted invoice that isn't a till sale read by today's setting, as the
+  // receipt reads it (a version 2 at 180.00, switched on).
+  try {
+    const name = await draftedOnPostedOff('2026-07-20', false);
+    const m = await prepare(named(name));
+    const f = fileOf(m, name);
+    t.deepEqual(
+      [m.refused, f?.version, f?.checks.f5Tie],
+      [[], 1, 'passed'],
+      'prepared: version 1, its F5 tie passed'
+    );
+    t.deepEqual(
+      amountsOf((await filesOf(name))[0].xml as string),
+      POSTED_AMOUNTS,
+      'the file: lines 200.00, SR 200.00 with 18.00, ZR 200.00, payable 418.00'
+    );
+    await run('update_accounting_settings', { enableDiscounting: true });
+    const again = await prepare(named(name));
+    const g = fileOf(again, name);
+    t.deepEqual(
+      [again.refused, g?.version, g?.unchanged, (await filesOf(name)).length],
+      [[], 1, true, 1],
+      'prepared again with discounting switched on: the same bytes, still version 1'
+    );
+  } finally {
+    await run('update_accounting_settings', { enableDiscounting: true });
+  }
+  t.end();
+});
+
+test('P2 (issue 120, Q4 sweep): the same sale with its discounts after tax is prepared, not refused as INVOICENOW_OLD_DISCOUNT, at what it posted', async (t) => {
+  // Mutation caught: a posted invoice read with discounting always on
+  // (its 41.80 discount after tax refused as INVOICENOW_OLD_DISCOUNT).
+  try {
+    const name = await draftedOnPostedOff('2026-07-21', true);
+    const m = await prepare(named(name));
+    const f = fileOf(m, name);
+    t.deepEqual(
+      [m.refused.map((r) => r.code), f?.version, f?.checks.f5Tie],
+      [[], 1, 'passed'],
+      'prepared, none refused: version 1, its F5 tie passed'
+    );
+    t.deepEqual(
+      amountsOf((await filesOf(name))[0].xml as string),
+      POSTED_AMOUNTS,
+      'the file: lines 200.00, SR 200.00 with 18.00, ZR 200.00, payable 418.00'
+    );
+  } finally {
+    await run('update_accounting_settings', { enableDiscounting: true });
+  }
+  t.end();
+});
+
 test('close the Singapore company', async (t) => {
   await fyo.close();
   t.end();

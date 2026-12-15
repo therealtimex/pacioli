@@ -679,19 +679,41 @@ function lineIssue(
 }
 
 /**
- * Verifier S2-1: a posted invoice read as it posted. Its discount getters
- * return 0 while AccountingSettings.enableDiscounting is off, and the owner
- * may have switched it off since: a line's 10% would then read as no
- * discount (Box 1 overstated) and an invoice-level discount would go
- * unnamed. The discounts an invoice posted are in its own stored fields,
- * and a discount is set only while discounting is on (the pricing rules
- * refuse otherwise), so a posted invoice is read with discounting on,
- * through a view: the invoice itself, and the setting, are unchanged.
+ * Verifier S2-1, and issue 120 (Q4 sweep): an invoice read with the
+ * discounting it posted with, or a draft with the discounting it will post
+ * with. The tax invoice, the F5, the listings and InvoiceNow share this
+ * one reading. Its discount getters return 0 while
+ * AccountingSettings.enableDiscounting is off, and the owner may have
+ * switched it since. Reading every posted invoice with discounting on was
+ * wrong twice over: a till sale takes a line discount whatever the setting
+ * (till/tillWrites.ts), and a draft discounted while it was on posts with
+ * none once it is off. Both post at full price while their lines still
+ * carry the discount, so they read 10% lower than they posted.
+ * - A submitted or cancelled invoice is read by its own stored totals
+ *   (Invoice.postedWithDiscounting): on where they say its discount
+ *   posted, off where they say it didn't, and on, as before, where they
+ *   can't tell. One that carries no discount reads the same either way, so
+ *   it is read on without working out the two totals (carriesDiscount).
+ * - A draft is read as it will post (Invoice.loadPostedDiscounting): a
+ *   saved till sale by its saved totals, a return as its invoice posted,
+ *   any other by the setting.
+ * It is a view: the invoice itself, the cached document and the setting
+ * are unchanged. The receipt (sgReceipt.ts) reads the model's
+ * loadPostedDiscounting, which leaves a posted invoice that is neither a
+ * till sale nor a return to the setting. A models follow-up (issue 120
+ * follow-up) is queued to extend loadPostedDiscounting to every stored,
+ * submitted invoice; this helper then collapses to the model's reading.
  */
-export function asPosted(invoice: Invoice): Invoice {
-  return Object.create(invoice, {
-    enableDiscounting: { get: () => true },
-  }) as Invoice;
+export async function asPosted(invoice: Invoice): Promise<Invoice> {
+  const view = Object.create(invoice) as Invoice;
+  if (!invoice.submitted && !invoice.cancelled) {
+    await view.loadPostedDiscounting();
+    return view;
+  }
+  view._postedDiscounting = view.carriesDiscount()
+    ? (await view.postedWithDiscounting()) ?? true
+    : true;
+  return view;
 }
 
 /**
@@ -708,7 +730,7 @@ async function invoiceParts(
   issues: LineIssue[],
   packTwoSided: ReadonlySet<string>
 ): Promise<InvoiceParts> {
-  const invoice = asPosted(
+  const invoice = await asPosted(
     (await fyo.doc.getDoc(schemaName, record.name)) as Invoice
   );
   const rate = record.exchangeRate || 1;

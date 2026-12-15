@@ -685,7 +685,7 @@ async function loadOne(
   // Strict: the F5's own parts and line scan, as it counts this document.
   const parts = await postedPartsOf(fyo, schemaName, name);
   const scanned = await scanLines(
-    asPosted(doc),
+    await asPosted(doc),
     side,
     side === 'sales' ? SG_GST_OUTPUT_ACCOUNT : SG_GST_INPUT_ACCOUNT,
     row.exchangeRate || 1,
