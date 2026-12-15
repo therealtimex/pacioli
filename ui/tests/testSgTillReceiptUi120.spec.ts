@@ -26,7 +26,10 @@
  *    incl. GST" only on a GST-registered Singapore receipt), its amount
  *    "− 20.00" in the amount column; none in the "qty × price" cell; on
  *    a refund the discounts give back: "20.00" and the Discount row
- *    "40.00", without the minus a sale's have.
+ *    "40.00", without the minus a sale's have. Product/UX S4 at 200%
+ *    zoom: the line discount's words indented 8 px (pl-2) and free to
+ *    wrap between words; the Discount row's figure kept whole
+ *    (whitespace-nowrap), as each line's amount is.
  * The expected words are written out here, from the brief's table, not
  * read from the locale files: a changed word fails this spec.
  */
@@ -803,7 +806,7 @@ for (const lang of LANGS) {
         t.deepEqual(
           own.map((x) => [
             /\btext-text-muted\b/.test(x.cells[0].class) &&
-              /\bpl-4\b/.test(x.cells[0].class),
+              /\bpl-2\b/.test(x.cells[0].class),
             /\bwhitespace-nowrap\b/.test(x.cells[1].class) &&
               /\btext-right\b/.test(x.cells[1].class) &&
               /\btnum\b/.test(x.cells[1].class),
@@ -875,6 +878,79 @@ for (const lang of LANGS) {
       } finally {
         page.unmount();
       }
+    }
+    t.end();
+  });
+}
+
+for (const lang of LANGS) {
+  test(`issue 120 (L43, Product/UX S4 at 200% zoom) ${lang}: a line discount's words indented 8 px (pl-2, not pl-4) and free to wrap between words; its amount, each line's amount and the Discount row's figure kept whole`, async (t) => {
+    const receipt: Receipt = {
+      ...base,
+      currency: 'USD',
+      lines: [
+        discounted('Sample Bagel (synthetic)', '20.00', true),
+        discounted('Sample Scone (synthetic)', '22.00', true),
+      ],
+      netTotal: '400.00',
+      discountTotal: '38.18',
+      taxTotal: '36.18',
+      grandTotal: '398.00',
+      payments: [{ method: 'Cash', amount: '398.00' }],
+      change: '0',
+    };
+    const page = await mounted(receipt, lang);
+    try {
+      const cls = (n: { props: Record<string, unknown> } | undefined) =>
+        String(n?.props.class ?? '')
+          .split(/\s+/)
+          .filter((c) => c);
+      const cells = (n: { children: unknown[] }) =>
+        (n.children as { kind?: string; tag?: string }[]).filter(
+          (c) => c.kind === 'element' && c.tag === 'td'
+        ) as unknown as { props: Record<string, unknown> }[];
+      const own = page.byTest('till-receipt-line-discount');
+      const [row] = page.byTest('till-receipt-discount');
+      const dl = (row?.children ?? []).filter(
+        (c: { kind?: string }) => c.kind === 'element'
+      ) as { tag: string; props: Record<string, unknown> }[];
+      t.deepEqual(
+        {
+          label: own.map((x) => {
+            const c = cls(cells(x)[0]);
+            return [
+              c.includes('pl-2'),
+              c.includes('pl-4'),
+              c.includes('whitespace-nowrap'),
+            ];
+          }),
+          amount: own.map((x) =>
+            cls(cells(x)[1]).includes('whitespace-nowrap')
+          ),
+          lineAmount: page
+            .byTest('till-receipt-line-amount')
+            .map((x) => cls(x).includes('whitespace-nowrap')),
+          discountRow: dl.map((x) => [
+            x.tag,
+            cls(x).includes('whitespace-nowrap'),
+          ]),
+        },
+        {
+          label: [
+            [true, false, false],
+            [true, false, false],
+          ],
+          amount: [true, true],
+          lineAmount: [true, true],
+          discountRow: [
+            ['dt', false],
+            ['dd', true],
+          ],
+        },
+        'each line discount’s words pl-2 (not pl-4), not nowrap; its amount and each line’s amount nowrap; the Discount row: its words free, its figure (dd) nowrap'
+      );
+    } finally {
+      page.unmount();
     }
     t.end();
   });

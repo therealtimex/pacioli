@@ -147,9 +147,11 @@ const sessionParts = computed(() => {
           </tr>
           <!-- Issue 120 (L43): the line's discount on its own row, its
                words in the left cell (muted, indented), its amount in the
-               amount column, kept whole. -->
+               amount column, kept whole. Indented 8 px, not 16: at 200%
+               zoom the longest words, pl's "Rabat z podatkiem", then wrap
+               between words, not inside one (Product/UX S4). -->
           <tr v-if="!isZero(l.discount)" data-test="till-receipt-line-discount">
-            <td class="text-text-muted pl-4 align-top">
+            <td class="text-text-muted pl-2 align-top">
               {{ discountLabel(l) }}
             </td>
             <td class="tnum text-right whitespace-nowrap align-top">
@@ -170,7 +172,9 @@ const sessionParts = computed(() => {
         data-test="till-receipt-discount"
       >
         <dt>{{ t('till.receipt.discount') }}</dt>
-        <dd>{{ off(r.discountTotal) }}</dd>
+        <!-- Issue 120 (L43, Product/UX S4): kept whole, as a line's amount
+             is, so at 200% zoom a long figure keeps its minus with it. -->
+        <dd class="whitespace-nowrap">{{ off(r.discountTotal) }}</dd>
       </div>
       <div v-if="r.coupon" class="flex justify-between">
         <dt data-test="till-receipt-coupon">
