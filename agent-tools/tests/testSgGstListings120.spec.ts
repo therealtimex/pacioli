@@ -2258,9 +2258,12 @@ const Q4_EIGHT = 'Q4 Eight (owner’s own, synthetic)';
 
 test('L2 (issue 120, Q4 sweep), 2027-04: a sale on three rates, SR and the owner’s own 8% each 10% off and ZR at full price, drafted while discounting is on and posted after it is switched off, is listed at what it posted, 200.00 a line with 18.00 and 16.00 of GST, the setting off or on', async (t) => {
   // Mutations caught: the listings reading the document by today's setting
-  // (switched on, the own 8% line, which no IRAS code's F5 part sets, at
-  // 180.00 against 200.00 posted); discounting always on (the same, both
-  // settings).
+  // (switched on) or with discounting always on (both settings). The SR and
+  // ZR rows start from their F5 parts, but the own 8% line, which no IRAS
+  // code's part sets, starts from its own amount read 10% off, 180.00. The
+  // rows then fall short of the 600.00 posted, so step 2 (toPosted) splits
+  // the 600.00 again over the lines as read, 180.00, 180.00 and 200.00: SR
+  // 192.86, the own 8% line 192.86 and ZR 214.28 (verifier S4-2).
   await write('create_tax_template', {
     name: Q4_EIGHT,
     details: [{ account: 'GST-Output', rate: '8' }],
