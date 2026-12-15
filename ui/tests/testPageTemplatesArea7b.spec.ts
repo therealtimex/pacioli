@@ -759,3 +759,90 @@ test('task ga6: income distribution: the preview an attention; a refusal a note'
     m.unmount();
   }
 });
+
+test('task ga6 (Product/UX ask 4, S3-2 and S4-1): a sentence’s dates and document numbers are kept whole', async (t) => {
+  const { wholeParts } = await import('../src/lib/format');
+  t.deepEqual(
+    wholeParts(
+      'SINV-1050 and HTX-PB-0001 still bill Dana Wu from 2025-01-01, re-billed.'
+    ),
+    [
+      { text: 'SINV-1050', whole: true },
+      { text: ' and ', whole: false },
+      { text: 'HTX-PB-0001', whole: true },
+      { text: ' still bill Dana Wu from ', whole: false },
+      { text: '2025-01-01', whole: true },
+      { text: ', re-billed.', whole: false },
+    ],
+    'numbers and ISO dates apart; a hyphenated word is not'
+  );
+  t.deepEqual(wholeParts('No dates here.'), [
+    { text: 'No dates here.', whole: false },
+  ]);
+  t.deepEqual(wholeParts(''), []);
+  t.end();
+});
+
+test('task ga6 (Product/UX ask 4, S3-1): Delinquent units says a date with no such day once, by the DateField', async (t) => {
+  signIn();
+  const refused = () => {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid query', {
+      field: 'asOf',
+      issues: [
+        {
+          field: 'asOf',
+          message: 'is not a valid calendar date',
+          rule: 'calendarDate',
+        },
+      ],
+    });
+  };
+  const said = async (asOf: string) => {
+    const m = await mountPage(path.join(pages, 'DelinquentUnits.vue'), {
+      route: `/delinquent-units?asOf=${asOf}`,
+      mocks: mocks(stubApi(refused).api),
+    });
+    try {
+      await waitFor(() => stateOf(m.root).length === 0);
+      await new Promise((r) => setTimeout(r, 0));
+      return m
+        .byTest('field-error')
+        .filter((n) => n.props['data-field'] === 'asOf').length;
+    } finally {
+      m.unmount();
+    }
+  };
+  t.deepEqual(
+    [await said('2026-13-45'), await said('2026-6-30')],
+    [0, 1],
+    'no such day: the DateField alone; a short date: the page says it'
+  );
+});
+
+test('task ga6 (Product/UX ask 4, S4-2): business with members doesn’t compare a From that isn’t a date', async (t) => {
+  signIn();
+  const m = await mountPage(path.join(pages, 'MemberBusiness.vue'), {
+    route: '/member-business?from=2026-13-45&to=2026-12-31',
+    mocks: mocks(stubApi('hold').api),
+  });
+  try {
+    t.notOk(
+      flat(m.root).includes(en('period.toBeforeFrom')),
+      'no "To is before From."'
+    );
+  } finally {
+    m.unmount();
+  }
+  const back = await mountPage(path.join(pages, 'MemberBusiness.vue'), {
+    route: '/member-business?from=2026-12-31&to=2026-01-01',
+    mocks: mocks(stubApi('hold').api),
+  });
+  try {
+    t.ok(
+      flat(back.root).includes(en('period.toBeforeFrom')),
+      'two whole dates, To first: still said'
+    );
+  } finally {
+    back.unmount();
+  }
+});

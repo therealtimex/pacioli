@@ -49,6 +49,7 @@ import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
+import WholeText from '../components/WholeText.vue';
 
 const route = useRoute();
 /** A unit that doesn't exist: said in words, not as an error. */
@@ -190,17 +191,19 @@ const stillBilled = computed(() =>
               :data-withdrawn="o.withdrawn ? 'true' : undefined"
               data-test="unit-ledger-owner-row"
             >
-              {{
-                o.withdrawn
-                  ? t('unitLedger.ownerWithdrawn', {
-                      name: o.party,
-                      date: o.fromDate,
-                    })
-                  : t('propUnits.ownerFrom', {
-                      name: o.party,
-                      date: o.fromDate,
-                    })
-              }}
+              <WholeText
+                :text="
+                  o.withdrawn
+                    ? t('unitLedger.ownerWithdrawn', {
+                        name: o.party,
+                        date: o.fromDate,
+                      })
+                    : t('propUnits.ownerFrom', {
+                        name: o.party,
+                        date: o.fromDate,
+                      })
+                "
+              />
             </li>
           </ul>
           <!-- Product/UX PRODUCTUX-1 S4-3: also when every change was withdrawn. -->
@@ -230,7 +233,7 @@ const stillBilled = computed(() =>
                     name: 'document',
                     params: { schemaName: 'SalesInvoice', name: p.invoice },
                   }"
-                  class="link"
+                  class="link whitespace-nowrap"
                   data-test="unit-ledger-withdrawn-invoice"
                   >{{ p.invoice }}</router-link
                 ><template v-else>{{ p.text }}</template></template
@@ -290,7 +293,7 @@ const stillBilled = computed(() =>
                         name: 'document',
                         params: { schemaName: 'SalesInvoice', name: l.invoice },
                       }"
-                      class="link"
+                      class="link whitespace-nowrap"
                       data-test="unit-ledger-invoice"
                       >{{ l.invoice }}</router-link
                     >
@@ -298,10 +301,13 @@ const stillBilled = computed(() =>
                       v-if="l.returnAgainst"
                       class="block text-sm text-text-muted"
                       data-test="unit-ledger-credit-note"
-                      >{{
-                        t('unitLedger.creditNote', { invoice: l.returnAgainst })
-                      }}</span
-                    >
+                      ><WholeText
+                        :text="
+                          t('unitLedger.creditNote', {
+                            invoice: l.returnAgainst,
+                          })
+                        "
+                    /></span>
                   </td>
                   <td
                     :data-label="t('unitLedger.col.unitOwner')"

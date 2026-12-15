@@ -47,6 +47,7 @@ import { errorWords } from '../lib/pageState';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
+import WholeText from '../components/WholeText.vue';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
 import Input from '../components/ui/Input.vue';
@@ -273,7 +274,7 @@ const capBasis = (m: Member) =>
                 class="space-y-1"
               >
                 <p>
-                  <span :lang="l.en ? 'en' : undefined">{{ l.text }}</span>
+                  <WholeText :lang="l.en ? 'en' : undefined" :text="l.text" />
                 </p>
                 <!-- task g113 (d113 FU 6): the latest approval, a rejected
                    one too, with its status. -->

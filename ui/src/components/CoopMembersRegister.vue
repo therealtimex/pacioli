@@ -34,6 +34,7 @@ import {
   type MemberAction,
 } from '../lib/cooperative';
 import CoopMemberForm from './CoopMemberForm.vue';
+import WholeText from './WholeText.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -88,7 +89,8 @@ const footSplit = computed(
  * sidebar open a 1024 px window has a narrower content box. The table and
  * the cards switch on the same box (`@container content` below).
  */
-const NARROW_BELOW = 640;
+// Task ga6 (Product/UX ga6 S3-2): 720, so the table's dates stay whole.
+const NARROW_BELOW = 720;
 const root = ref<HTMLElement | null>(null);
 const narrow = ref(false);
 let observer: ResizeObserver | null = null;
@@ -295,25 +297,22 @@ const membersBoxStop = useScrollStop(membersBox);
           :aria-label="t('coop.members.title')"
           data-test="coop-members-table-box"
         >
-          <!-- Task ga6 (issue 163): 8 px between the columns, not 12, so the
-               table fits 640 px with the menu in pl (a word, a date, a
-               figure and a button each hold a column's least width). -->
           <table class="w-auto text-sm" data-test="coop-members-table">
             <thead>
               <tr class="text-left">
-                <th scope="col" class="py-1 pr-2">
+                <th scope="col" class="py-1 pr-3">
                   {{ t('coop.members.member') }}
                 </th>
-                <th scope="col" class="py-1 pr-2">
+                <th scope="col" class="py-1 pr-3">
                   {{ t('coop.members.kind') }}
                 </th>
-                <th scope="col" class="py-1 pr-2">
+                <th scope="col" class="py-1 pr-3">
                   {{ t('coop.members.since') }}
                 </th>
-                <th scope="col" class="py-1 pr-2 text-right">
+                <th scope="col" class="py-1 pr-3 text-right">
                   {{ t('coop.members.capital') }}
                 </th>
-                <th scope="col" class="py-1 pr-2 text-right">
+                <th scope="col" class="py-1 pr-3 text-right">
                   {{ t('coop.members.share') }}
                 </th>
                 <th v-if="owner" scope="col" class="py-1">
@@ -330,7 +329,7 @@ const membersBoxStop = useScrollStop(membersBox);
                 >
                   <th
                     scope="row"
-                    class="py-1 pr-2 text-left font-normal wrap-anywhere"
+                    class="py-1 pr-3 text-left font-normal wrap-anywhere"
                   >
                     {{ m.party }}
                     <span
@@ -340,14 +339,17 @@ const membersBoxStop = useScrollStop(membersBox);
                       >{{ m.capitalNote }}</span
                     >
                   </th>
-                  <td class="py-1 pr-2" :data-kind="m.kind">
+                  <td class="py-1 pr-3" :data-kind="m.kind">
                     {{ kindName(m.kind) }}
                   </td>
-                  <td class="py-1 pr-2 tnum">{{ day(m.since) }}</td>
-                  <td class="py-1 pr-2 text-right tnum">
+                  <!-- Product/UX ga6 S3-2: a date is never split. -->
+                  <td class="py-1 pr-3 tnum whitespace-nowrap">
+                    {{ day(m.since) }}
+                  </td>
+                  <td class="py-1 pr-3 text-right tnum">
                     {{ money(m.capital) }}
                   </td>
-                  <td class="py-1 pr-2 text-right tnum">
+                  <td class="py-1 pr-3 text-right tnum">
                     {{ pct(m.capitalPercent, m.capital) }}
                   </td>
                   <td v-if="owner" class="py-1">
@@ -399,12 +401,12 @@ const membersBoxStop = useScrollStop(membersBox);
                   <th
                     scope="row"
                     colspan="3"
-                    class="py-1 pr-2 text-left font-normal"
+                    class="py-1 pr-3 text-left font-normal"
                   >
                     {{ t('coop.members.rowsTotal') }}
                   </th>
                   <td
-                    class="py-1 pr-2 text-right tnum"
+                    class="py-1 pr-3 text-right tnum"
                     data-test="coop-members-rows-total"
                   >
                     {{ money(unitsToString(rowsSum)) }}
@@ -415,12 +417,12 @@ const membersBoxStop = useScrollStop(membersBox);
                   <th
                     scope="row"
                     colspan="3"
-                    class="py-1 pr-2 text-left font-normal"
+                    class="py-1 pr-3 text-left font-normal"
                   >
                     {{ t('coop.members.leftHeld') }}
                   </th>
                   <td
-                    class="py-1 pr-2 text-right tnum"
+                    class="py-1 pr-3 text-right tnum"
                     data-test="coop-members-left-total"
                   >
                     {{ money(unitsToString(leftSum)) }}
@@ -429,11 +431,11 @@ const membersBoxStop = useScrollStop(membersBox);
                 </tr>
               </template>
               <tr class="border-t border-border font-medium">
-                <th scope="row" colspan="3" class="py-1 pr-2 text-left">
+                <th scope="row" colspan="3" class="py-1 pr-3 text-left">
                   {{ t('coop.members.totalOn', { date: day(asOf) }) }}
                 </th>
                 <td
-                  class="py-1 pr-2 text-right tnum"
+                  class="py-1 pr-3 text-right tnum"
                   data-test="coop-members-total"
                 >
                   {{ money(register.capitalContributed) }}
@@ -541,18 +543,20 @@ const membersBoxStop = useScrollStop(membersBox);
           class="break-words"
           data-test="coop-member-left"
         >
-          {{
-            holds(l.capital)
-              ? t('coop.members.leftHolds', {
-                  party: l.party,
-                  date: day(l.lastDay),
-                  amount: money(l.capital),
-                })
-              : t('coop.members.leftLine', {
-                  party: l.party,
-                  date: day(l.lastDay),
-                })
-          }}
+          <WholeText
+            :text="
+              holds(l.capital)
+                ? t('coop.members.leftHolds', {
+                    party: l.party,
+                    date: day(l.lastDay),
+                    amount: money(l.capital),
+                  })
+                : t('coop.members.leftLine', {
+                    party: l.party,
+                    date: day(l.lastDay),
+                  })
+            "
+          />
         </li>
       </ul>
     </section>
@@ -574,7 +578,7 @@ const membersBoxStop = useScrollStop(membersBox);
         >
           <div class="flex flex-wrap items-center gap-2">
             <span class="min-w-0 flex-1 break-words">
-              {{ memberChangeWords(c, t, day) }}
+              <WholeText :text="memberChangeWords(c, t, day)" />
               <span class="text-text-muted">
                 · {{ t('coop.members.decidedBy', { who: c.decidedBy }) }}</span
               >
@@ -660,11 +664,13 @@ const membersBoxStop = useScrollStop(membersBox);
 
 <style>
 /* task set3 P3b (G3 S10e item 5): the table or the cards by the content
-   box's width, as `narrow` above; the window's when there is no shell. */
+   box's width, as `narrow` above; the window's when there is no shell.
+   Task ga6 (Product/UX ga6 S3-2): cards under 720 px, not 640, so the
+   table's dates stay whole (pl and vi needed up to 13 px more at 640). */
 .coop-members-wide {
   display: none;
 }
-@media (min-width: 640px) {
+@media (min-width: 720px) {
   .coop-members-wide {
     display: block;
   }
@@ -672,7 +678,7 @@ const membersBoxStop = useScrollStop(membersBox);
     display: none;
   }
 }
-@container content (max-width: 639px) {
+@container content (max-width: 719px) {
   .coop-members-wide {
     display: none;
   }

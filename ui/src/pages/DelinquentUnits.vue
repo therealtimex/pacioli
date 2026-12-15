@@ -27,7 +27,7 @@ import {
 } from '../lib/association';
 import { andList } from '../lib/projectComparison';
 import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
-import { amt, day, num, today } from '../lib/format';
+import { amt, day, isIsoDate, num, today } from '../lib/format';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { toUnits, unitsToString } from '../lib/money';
 import { api, token } from '../lib/useApi';
@@ -35,6 +35,7 @@ import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import { errorWords } from '../lib/pageState';
 import StatementBar from '../components/StatementBar.vue';
+import WholeText from '../components/WholeText.vue';
 import Card from '../components/ui/Card.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -49,6 +50,11 @@ const owner = computed(() => isOwnerSignIn());
 const q = (k: string) =>
   typeof route.query[k] === 'string' ? (route.query[k] as string).trim() : '';
 const asOf = computed(() => q('asOf') || today());
+/**
+ * Product/UX ga6 S3-1: a date with no such day is said once, by the
+ * DateField (as ga7's stock bars); the view's refusal only otherwise.
+ */
+const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
 /** StatementBar's As at: a whole date, into the address (it reads). */
 function setBar(key: string, v: string) {
   if (key !== 'date' || !v) return;
@@ -138,7 +144,7 @@ const ruleWords = computed(() =>
         data-test="delinquent-bar"
         @set="setBar"
       />
-      <FieldError v-if="fieldErrors.asOf" field="asOf">{{
+      <FieldError v-if="fieldErrors.asOf && !dateSaysIt(asOf)" field="asOf">{{
         fieldErrors.asOf
       }}</FieldError>
     </div>
@@ -161,7 +167,7 @@ const ruleWords = computed(() =>
           class="font-semibold"
           data-test="delinquent-summary"
         >
-          {{ summary }}
+          <WholeText :text="summary" />
         </p>
         <Card as="div" class="overflow-x-auto" data-test="delinquent-frame">
           <table
