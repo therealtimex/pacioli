@@ -1,5 +1,5 @@
 {
-  "_source": "Task cur1 (Refs #168): the currency codes fixtures/countryInfo.json gave new companies before they were replaced by current ones. Companies set up with one keep it, so its former countryInfo fields are kept here: utils/currency.ts reads currency_fraction_units from here for a code not in fixtures/iso4217MinorUnits.json, as it read countryInfo before (BGN 100 → 2 decimals; MRO 5 and STD with none stay unrounded). `withdrawn`: the month ISO 4217 List Three (historic codes, SIX Financial Information AG, https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-three.xml, published 2026-01-01, read 2026-12-15) gives for the code. `replacedBy`: the code countryInfo gives the country now. Never offered to a new company.",
+  "_source": "Task cur1 (Refs #168): the currency codes fixtures/countryInfo.json gave new companies before they were replaced by current ones. Companies set up with one keep it, so its former countryInfo fields are kept here: utils/currency.ts reads currency_fraction_units from here for a code not in fixtures/iso4217MinorUnits.json, as it read countryInfo before (BGN 100 → 2 decimals; MRO 5 and STD with none stay unrounded). `withdrawn`: the month ISO 4217 List Three (historic codes, SIX Financial Information AG, https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-three.xml, published 2026-01-01, read 2026-12-15) gives for the code. `replacedBy`: the code countryInfo gives the country now; `replacedDirectly: false` when other codes came between (ZWD: ZWN, ZWR and ZWL before ZWG in 2024). Never offered to a new company.",
   "withdrawnCurrencies": {
     "BGN": {
       "country": "Bulgaria",
@@ -100,6 +100,7 @@
       "country": "Zimbabwe",
       "replacedBy": "ZWG",
       "withdrawn": "2008-08",
+      "replacedDirectly": false,
       "currency_fraction": "Thebe",
       "currency_fraction_units": 100,
       "currency_name": "Zimbabwe Dollar",

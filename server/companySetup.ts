@@ -199,7 +199,13 @@ export function withdrawnCurrencyRefusal(code: string): string | null {
   const old = (
     withdrawn.withdrawnCurrencies as Record<
       string,
-      { country: string; replacedBy: string; withdrawn: string } | undefined
+      | {
+          country: string;
+          replacedBy: string;
+          withdrawn: string;
+          replacedDirectly?: boolean;
+        }
+      | undefined
     >
   )[code.trim().toUpperCase()];
   if (!old) return null;
@@ -208,6 +214,10 @@ export function withdrawnCurrencyRefusal(code: string): string | null {
   const quoted = `"${code.trim()}"`;
   if (old.replacedBy === 'EUR') {
     return `${quoted} is no longer in use: ${old.country} has used the euro (EUR) since ${when}. Choose EUR.`;
+  }
+  // Verifier v1 S3: ZWD's successor came years later, after other codes.
+  if (old.replacedDirectly === false) {
+    return `${quoted} is no longer in use: it was withdrawn in ${when}, and ${old.country} now uses ${old.replacedBy}. Choose ${old.replacedBy}.`;
   }
   return `${quoted} is no longer in use: it was withdrawn in ${when} and replaced by ${old.replacedBy}. Choose ${old.replacedBy}.`;
 }

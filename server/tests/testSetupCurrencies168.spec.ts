@@ -227,6 +227,11 @@ test('setup refuses a withdrawn code, naming the one that replaced it', (t) => {
     'VEF: replaced by VES'
   );
   t.equal(
+    withdrawnCurrencyRefusal('ZWD'),
+    '"ZWD" is no longer in use: it was withdrawn in August 2008, and Zimbabwe now uses ZWG. Choose ZWG.',
+    'ZWD: ZWG came years later, after other codes (verifier v1 S3)'
+  );
+  t.equal(
     withdrawnCurrencyRefusal('HRK'),
     '"HRK" is no longer in use: Croatia has used the euro (EUR) since January 2023. Choose EUR.',
     'HRK: the euro, since January 2023'
@@ -236,14 +241,17 @@ test('setup refuses a withdrawn code, naming the one that replaced it', (t) => {
     t.equal(r?.[0], 'currency', `${old}: refused on currency`);
     t.ok(r?.[1].includes(`Choose ${now}.`), `${old}: says to choose ${now}`);
   }
-  t.equal(
+  t.deepEqual(
     refusal({
       companyName: 'Sample Co',
       country: 'Bulgaria',
       currency: 'bgn',
-    })?.[0],
-    'currency',
-    'in lower case too'
+    }),
+    [
+      'currency',
+      'currency: "bgn" is no longer in use: Bulgaria has used the euro (EUR) since January 2026. Choose EUR.',
+    ],
+    'in lower case too, with the same words (verifier v1 S4)'
   );
   t.equal(withdrawnCurrencyRefusal('EUR'), null, 'a current code: no words');
   t.equal(withdrawnCurrencyRefusal('XYZ'), null, 'an unknown code: no words');
