@@ -1737,7 +1737,8 @@ export function unbalancedAtDecision(
   return new AgentToolError(
     'VALIDATION_ERROR',
     `${what} can't be approved: ${
-      of === null
+      // verify gb1 S4-1: a one-document batch says it as a single does.
+      of === null || of === 1
         ? listed
         : `${issues.length} of ${of} documents cannot be posted: ${listed}${
             issues.length > 5 ? '; …' : ''

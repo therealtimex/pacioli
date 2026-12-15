@@ -168,7 +168,7 @@ test('a batch holding an entry that does not balance: approve refused by the rou
   );
   t.equal(
     r.payload?.message ?? r.payload?.error,
-    `Approval batch ${id} can't be approved: 1 of 1 documents cannot be posted: JournalEntry ${name} does not balance as it would post (debit 100.00, credit 90.00). Nothing was approved; reject the batch, and the agent corrects the entry and requests a new batch.`,
+    `Approval batch ${id} can't be approved: JournalEntry ${name} does not balance as it would post (debit 100.00, credit 90.00). Nothing was approved; reject the batch, and the agent corrects the entry and requests a new batch.`,
     'the words: the entry and its totals, as at request, and the way out'
   );
   t.deepEqual(
