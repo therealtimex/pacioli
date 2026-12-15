@@ -32,6 +32,7 @@ export interface TaxGroupRow {
   revenueYearToDate: string;
   allowanceUsed: string;
   vat: string | null;
+  /** issue 136: the provisional PIT under the income method. */
   pit: string | null;
 }
 
@@ -47,7 +48,30 @@ export type TaxNoteKey =
   | 'allowanceMoved'
   | 'overLimit'
   | 'pitOnIncome'
-  | 'notSubject';
+  | 'notSubject'
+  // issue 136 (task hh4): the income method, Decree 398/2026.
+  | 'provisionalOnIncome'
+  | 'underOnIncome'
+  | 'reduction398'
+  | 'reductionLost'
+  | 'reductionNone10bn'
+  | 'mustSwitch';
+
+/** issue 136: Decree 398/2026's 30 % off the period's PIT. */
+export interface TaxReduction {
+  percent: string;
+  basis: string;
+  revenueLimit: string;
+  /** False once the year's revenue is over 10 billion. */
+  applies: boolean;
+  /** The period's reduction; negative when earlier ones are paid back. */
+  amount: string;
+  /** The PIT after it. */
+  net: string;
+  /** Only in the period the year passes 10 billion (form 03). */
+  payBack: string | null;
+  lostOn: string | null;
+}
 
 export interface HouseholdTax {
   fromDate: string;
@@ -57,6 +81,8 @@ export interface HouseholdTax {
   currency: string;
   preview: true;
   reading: Words3;
+  /** issue 136: the income method's reading (VN-Q2), or null. */
+  incomeReading?: Words3 | null;
   status: HouseholdTaxStatusValue | null;
   pitMethod: 'revenue' | 'taxableIncome';
   yearToDate: { revenue: string; over: boolean; crossedOn: string | null };
@@ -68,11 +94,22 @@ export interface HouseholdTax {
   }[];
   noLine: { revenue: string; revenueYearToDate: string } | null;
   vatSpan: { from: string; to: string };
+  /** issue 136: the days the PIT column covers (S2-1). */
+  pitSpan?: { from: string; to: string };
+  reduction?: TaxReduction | null;
+  /** issue 136: last year over 3 billion, still PIT on revenue. */
+  mustSwitch?: {
+    year: number;
+    revenue: string;
+    words: Words3;
+    factWords: Words3;
+  } | null;
   flags: {
     under: boolean;
     catchUp: boolean;
     backUnder: boolean;
     overLimit: boolean;
+    mustSwitch?: boolean;
   };
   totals: { vat: string; pit: string | null; complete: boolean };
   allowance: {
@@ -207,8 +244,12 @@ export function allowanceIsAChoice(
 /** The notes the card shows under its table, in this order. */
 export const CARD_NOTES: readonly TaxNoteKey[] = [
   'under',
+  'underOnIncome',
   'catchUp',
   'backUnder',
+  'provisionalOnIncome',
+  'reduction398',
+  'reductionNone10bn',
   'allowanceMoved',
   'defaultSpread',
   'lowestTaxChosen',
@@ -217,3 +258,29 @@ export const CARD_NOTES: readonly TaxNoteKey[] = [
   'notSubject',
   'pitOnIncome',
 ];
+
+/**
+ * issue 136 (Product/UX hh4 Q2, S2-2, S3-1): the rows under the table's
+ * total for Decree 398/2026's 30 %: none when there is no PIT and no
+ * reduction, or in a period after the year passed 10 billion; the pay-back
+ * (form 03) only in the period it passed; else the reduction and the PIT
+ * after it. Figures as the column shows them (the reduction negative).
+ */
+export function reductionRows(
+  tax: Pick<HouseholdTax, 'reduction' | 'totals'>
+): { kind: 'off' | 'payBack'; figure: string; net: string } | null {
+  const r = tax.reduction;
+  if (!r) return null;
+  if (r.payBack !== null)
+    return { kind: 'payBack', figure: r.payBack, net: r.net };
+  if (dong(r.amount) === 0n) return null;
+  const neg = r.amount.startsWith('-') ? r.amount.slice(1) : `-${r.amount}`;
+  return { kind: 'off', figure: neg, net: r.net };
+}
+
+/** issue 136: the PIT the summary shows: after the 30 % when it applies. */
+export function pitToPay(
+  tax: Pick<HouseholdTax, 'reduction' | 'totals'>
+): string | null {
+  return reductionRows(tax) ? tax.reduction!.net : tax.totals.pit;
+}

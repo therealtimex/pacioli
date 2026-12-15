@@ -20,6 +20,12 @@
  * - 01/BK-STK is the list's own row, and opens the bank list (Q4); the row
  *   says when details are missing.
  * - The reading last (S3-2).
+ * - issue 136 (task hh4, Product/UX hh4 ask 1): 01/CNKD's 30 % block
+ *   (Decree 398/2026) under its totals, or the pay-back (form 03) in the
+ *   period the year passes 10 billion (S2-2). 02/CNKD-TNCN-QTT, the PIT
+ *   settlement, opens as Section A's code list in a two-cell table (Q3),
+ *   the [15] and [21]–[24] muted lines after it, the 30 % block, the notes,
+ *   then Section B and "not worked out" collapsed (S4-4).
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -30,9 +36,12 @@ import { percentText } from '../lib/householdTax';
 import {
   CNKD_DRAWN,
   NOTE_PLACES,
+  SETTLEMENT_NOTES,
+  reductionShown,
   zeroColumns,
   type CnkdCells,
   type CnkdReturn,
+  type HouseholdIncomeSettlement,
   type HouseholdReturnsCard,
   type ReturnEntry,
   type ReturnNote,
@@ -71,7 +80,12 @@ const openedEntry = computed(
 const isBank = computed(
   () => !!props.card.openedKey?.endsWith('-bkstk')
 );
-const ret = computed(() => (isBank.value ? null : props.card.opened));
+const isSettlement = computed(
+  () => !!props.card.openedKey?.endsWith('-qtt')
+);
+const ret = computed(() =>
+  isBank.value || isSettlement.value ? null : props.card.opened
+);
 const cnkd = computed<CnkdReturn | null>(() =>
   ret.value?.form === '01/CNKD' ? ret.value : null
 );
@@ -191,6 +205,54 @@ const totalCell = (k: keyof CnkdCells) => {
 const groupCell = (r: CnkdReturn['rows'][number]) =>
   `${r.row} ${w(r.words)} (${r.letter})`;
 
+/* ---------------- Decree 398/2026 on 01/CNKD (issue 136) ---------------- */
+
+const cut = computed(() =>
+  reductionShown(cnkd.value?.reduction) ? cnkd.value!.reduction! : null
+);
+const reductionLost = computed(() => note('reductionLost'));
+
+/* ---------------- 02/CNKD-TNCN-QTT (issue 136) ---------------- */
+
+const qtt = computed<HouseholdIncomeSettlement | null>(() =>
+  isSettlement.value ? props.card.settlement ?? null : null
+);
+const qttNotesIn = (keys: readonly string[]) =>
+  keys.flatMap((k) => (qtt.value?.notes ?? []).filter((n) => n.key === k));
+const qttNote = (key: string) =>
+  (qtt.value?.notes ?? []).find((n) => n.key === key) ?? null;
+const qttAbove = computed(() => qttNotesIn(SETTLEMENT_NOTES.above));
+const qttLine13 = computed(() => qttNotesIn(SETTLEMENT_NOTES.line13));
+const qttAfter = computed(() => qttNotesIn(SETTLEMENT_NOTES.after));
+const qttInBlock = computed(() => qttNotesIn(SETTLEMENT_NOTES.reduction));
+const qttBelow = computed(() => qttNotesIn(SETTLEMENT_NOTES.below));
+const qttNotCovered = computed(() => qttNote('notCovered'));
+const qttFailing = computed(() =>
+  (qtt.value?.checks ?? [])
+    .filter((c) => !c.ties)
+    .map((c) => ({
+      id: c.id,
+      text: c.words
+        ? w(c.words)
+        : t('householdReturns.qtt.tie', { what: c.differences.join('; ') }),
+    }))
+);
+const qttFigure = (l: { amount: string | null; percent?: string }) =>
+  l.percent !== undefined
+    ? `${percentText(l.percent, lang.value)}%`
+    : money(l.amount);
+const qttCut = computed(() => {
+  const r = qtt.value?.reduction;
+  return r && r.applies && !/^-?0+(\.0+)?$/.test(r.amount) ? r : null;
+});
+const bOpen = ref(false);
+const qttCoveredOpen = ref(false);
+const bCol = (key: string) => {
+  const c = qtt.value?.sectionB?.columns.find((x) => x.key === key);
+  return c ? `[${c.code}] ${w(c.words)}` : key;
+};
+const B_FIGURES = ['opening', 'in', 'out', 'closing'] as const;
+
 /* ---------------- the bank list ---------------- */
 
 const bank = computed(() => props.card.bank);
@@ -289,7 +351,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
       </p>
 
       <section
-        v-if="isBank || ret"
+        v-if="isBank || ret || qtt"
         class="hh-ret-opened space-y-3"
         data-test="household-returns-opened"
         :data-key="card.openedKey"
@@ -452,10 +514,16 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
           </p>
 
           <Notice
-            v-if="noGroup || failing.length"
+            v-if="noGroup || failing.length || reductionLost"
             level="attention"
             data-test="household-returns-attention"
           >
+            <p
+              v-if="reductionLost"
+              data-test="household-returns-reduction-lost"
+            >
+              {{ w(reductionLost.words) }}
+            </p>
             <p v-if="noGroup" data-test="household-returns-no-group">
               {{ w(noGroup.words) }}
             </p>
@@ -632,6 +700,34 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 })
               }}
             </p>
+            <div
+              v-if="cut"
+              class="hh-ret-refund space-y-1"
+              data-test="household-returns-reduction"
+              :data-kind="cut.payBack !== null ? 'payBack' : 'off'"
+            >
+              <h4 class="text-sm font-semibold">
+                {{
+                  t(
+                    cut.payBack !== null
+                      ? 'householdReturns.payBackTitle'
+                      : 'householdReturns.reductionTitle'
+                  )
+                }}
+              </h4>
+              <p class="text-sm">
+                <template v-if="cut.payBack !== null">
+                  {{ t('householdReturns.payBack') }}
+                  <strong class="tabular-nums">{{ money(cut.payBack) }}</strong>
+                </template>
+                <template v-else>
+                  {{ t('householdReturns.reductionAmount') }}
+                  <strong class="tabular-nums">{{ money(cut.amount) }}</strong>
+                </template>
+                · {{ t('householdReturns.pitAfter') }}
+                <strong class="tabular-nums">{{ money(cut.net) }}</strong>
+              </p>
+            </div>
           </template>
 
           <!-- 01/TKN-CNKD -->
@@ -768,6 +864,288 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
             </p>
           </div>
         </template>
+
+        <!-- 02/CNKD-TNCN-QTT (issue 136) -->
+        <template v-else-if="qtt">
+          <dl class="hh-ret-header" data-test="household-returns-header">
+            <dt>{{ t('householdReturns.taxpayer') }}</dt>
+            <dd>{{ qtt.header.taxpayer ?? '—' }}</dd>
+            <dt>{{ t('householdReturns.taxCode') }}</dt>
+            <dd data-test="household-returns-tax-code">
+              <template v-if="qtt.header.taxCode">{{
+                qtt.header.taxCode
+              }}</template>
+              <template v-else>
+                {{ t('householdReturns.notSet') }}
+                <router-link
+                  v-if="canEdit"
+                  :to="{ name: 'settings', query: { focus: 'company-tax' } }"
+                  class="underline"
+                  data-test="household-returns-tax-code-link"
+                  >{{ t('householdReturns.setInSettings') }}</router-link
+                >
+              </template>
+            </dd>
+            <dt>{{ t('householdReturns.pitMethod') }}</dt>
+            <dd>{{ t('householdReturns.pitOnIncome') }}</dd>
+            <dt>{{ t('householdReturns.due') }}</dt>
+            <dd data-test="household-returns-opened-due">
+              {{ day(qtt.due.date) }}
+              <span class="text-text-muted">({{ w(qtt.due.basisWords) }})</span>
+            </dd>
+          </dl>
+
+          <p v-if="!qtt.form" data-test="household-returns-none">
+            {{ qtt.notes.map((n) => w(n.words)).join(' ') }}
+          </p>
+
+          <template v-else>
+            <Notice
+              v-if="qttFailing.length"
+              level="attention"
+              data-test="household-returns-attention"
+            >
+              <p
+                v-for="d in qttFailing"
+                :key="d.id"
+                data-test="household-returns-tie"
+                :data-check="d.id"
+              >
+                {{ d.text }}
+              </p>
+            </Notice>
+
+            <Notice
+              v-for="n in qttAbove"
+              :key="n.key"
+              level="note"
+              data-test="household-returns-note"
+              :data-key="n.key"
+              >{{ w(n.words) }}</Notice
+            >
+
+            <table
+              class="tbl hh-qtt"
+              role="table"
+              data-test="household-returns-qtt"
+            >
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" class="th-wrap">
+                    {{ t('householdReturns.qtt.line') }}
+                  </th>
+                  <th role="columnheader" class="num th-wrap">
+                    {{ t('householdReturns.qtt.amount') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <template v-for="l in qtt.lines ?? []" :key="l.code">
+                  <tr
+                    role="row"
+                    data-test="household-returns-qtt-row"
+                    :data-code="l.code"
+                    :class="
+                      ['13', '17', '19', '20'].includes(l.code)
+                        ? 'font-semibold'
+                        : ''
+                    "
+                  >
+                    <td
+                      role="cell"
+                      :class="['hh-ret-wrap', l.sub ? 'hh-qtt-sub' : '']"
+                    >
+                      [{{ l.code }}] {{ w(l.words) }}
+                    </td>
+                    <td role="cell" class="num hh-ret-fig">
+                      {{ qttFigure(l) }}
+                    </td>
+                  </tr>
+                  <tr
+                    v-if="l.code === '13' && qttLine13.length"
+                    role="row"
+                    data-test="household-returns-qtt-line13"
+                  >
+                    <td role="cell" colspan="2">
+                      <span class="hh-qtt-note text-sm text-text-muted">{{
+                        qttLine13.map((n) => w(n.words)).join(' ')
+                      }}</span>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <p
+              v-for="n in qttAfter"
+              :key="n.key"
+              class="text-sm text-text-muted"
+              data-test="household-returns-qtt-after"
+              :data-key="n.key"
+            >
+              {{ w(n.words) }}
+            </p>
+            <p
+              v-if="qtt.refundCodes?.length"
+              class="text-sm text-text-muted"
+              data-test="household-returns-qtt-refund"
+            >
+              {{
+                t('householdReturns.qtt.refundCodes', {
+                  codes: qtt.refundCodes.map((c) => `[${c}]`).join(', '),
+                })
+              }}
+            </p>
+
+            <div
+              v-if="qttCut"
+              class="hh-ret-refund space-y-1"
+              data-test="household-returns-qtt-reduction"
+            >
+              <h4 class="text-sm font-semibold">
+                {{ t('householdReturns.qtt.reductionTitle') }}
+              </h4>
+              <p class="text-sm">
+                {{ t('householdReturns.reductionAmount') }}
+                <strong class="tabular-nums">{{ money(qttCut.amount) }}</strong>
+                ·
+                <template v-if="Number(qttCut.overpaid) > 0">
+                  {{ t('householdReturns.qtt.overpaid') }}
+                  <strong class="tabular-nums">{{
+                    money(qttCut.overpaid)
+                  }}</strong>
+                </template>
+                <template v-else>
+                  {{ t('householdReturns.qtt.stillDue') }}
+                  <strong class="tabular-nums">{{
+                    money(qttCut.stillDue)
+                  }}</strong>
+                </template>
+              </p>
+              <p
+                v-for="n in qttInBlock"
+                :key="n.key"
+                class="text-sm text-text-muted"
+                :data-key="n.key"
+              >
+                {{ w(n.words) }}
+              </p>
+            </div>
+
+            <Notice
+              v-for="n in qttBelow"
+              :key="n.key"
+              level="note"
+              data-test="household-returns-note"
+              :data-key="n.key"
+              >{{ w(n.words) }}</Notice
+            >
+
+            <div v-if="qtt.sectionB">
+              <Button
+                variant="ghost"
+                size="sm"
+                :aria-expanded="bOpen ? 'true' : 'false'"
+                aria-controls="household-returns-qtt-b"
+                data-test="household-returns-qtt-b-toggle"
+                @click="bOpen = !bOpen"
+                >{{
+                  t('householdReturns.qtt.sectionB', {
+                    n: String(qtt.sectionB.rows.length),
+                  })
+                }}</Button
+              >
+              <div
+                v-show="bOpen"
+                id="household-returns-qtt-b"
+                class="space-y-2"
+                data-test="household-returns-qtt-b"
+              >
+                <p class="text-sm">{{ w(qtt.sectionB.words) }}</p>
+                <p
+                  v-if="!qtt.sectionB.rows.length"
+                  class="text-sm text-text-muted"
+                >
+                  {{ t('householdReturns.qtt.noStock') }}
+                </p>
+                <table v-else class="tbl tbl-cards tbl-cards-wide" role="table">
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th role="columnheader" class="th-wrap">
+                        {{ bCol('item') }}
+                      </th>
+                      <th
+                        v-for="k in B_FIGURES"
+                        :key="k"
+                        role="columnheader"
+                        class="num th-wrap"
+                      >
+                        {{ bCol(k) }}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody role="rowgroup">
+                    <tr
+                      v-for="r in qtt.sectionB.rows"
+                      :key="r.no"
+                      role="row"
+                      data-test="household-returns-qtt-b-row"
+                    >
+                      <td role="cell" class="hh-ret-wrap">
+                        {{ r.no }}. {{ r.item }}
+                      </td>
+                      <td
+                        v-for="k in B_FIGURES"
+                        :key="k"
+                        role="cell"
+                        class="num hh-ret-fig"
+                        :data-label="bCol(k)"
+                      >
+                        {{ money(r[k]) }}
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot role="rowgroup">
+                    <tr role="row" class="font-semibold">
+                      <td role="cell">
+                        {{ t('householdReturns.qtt.bTotal') }}
+                      </td>
+                      <td
+                        v-for="k in B_FIGURES"
+                        :key="k"
+                        role="cell"
+                        class="num hh-ret-fig"
+                        :data-label="bCol(k)"
+                      >
+                        [{{ qtt.sectionB.totals[k].code }}]
+                        {{ money(qtt.sectionB.totals[k].value) }}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            <div v-if="qttNotCovered">
+              <Button
+                variant="ghost"
+                size="sm"
+                :aria-expanded="qttCoveredOpen ? 'true' : 'false'"
+                aria-controls="household-returns-qtt-not-covered"
+                data-test="household-returns-not-covered-toggle"
+                @click="qttCoveredOpen = !qttCoveredOpen"
+                >{{ t('householdReturns.notCovered') }}</Button
+              >
+              <p
+                v-show="qttCoveredOpen"
+                id="household-returns-qtt-not-covered"
+                class="text-sm text-text-muted"
+                data-test="household-returns-not-covered"
+              >
+                {{ w(qttNotCovered.words) }}
+              </p>
+            </div>
+          </template>
+        </template>
       </section>
     </template>
 
@@ -834,6 +1212,22 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
 }
 .hh-ret-header dt {
   color: var(--color-text-muted);
+}
+/* issue 136 (Product/UX hh4 Q3, S3-2): Section A hugs its content, so
+   each amount sits by its code; the note row wraps at the table's width
+   and never widens it. */
+.hh-qtt {
+  width: auto;
+  max-width: 100%;
+}
+.hh-qtt-sub {
+  padding-left: 1.5rem;
+}
+.hh-qtt-note {
+  display: block;
+  width: 0;
+  min-width: 100%;
+  white-space: normal;
 }
 .hh-ret[aria-busy='true'] .hh-ret-opened {
   opacity: 0.6;

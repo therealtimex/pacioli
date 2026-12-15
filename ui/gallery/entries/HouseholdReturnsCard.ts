@@ -2,6 +2,7 @@ import { h } from 'vue';
 import HouseholdReturnsCard from '../../src/components/HouseholdReturnsCard.vue';
 import type {
   CnkdReturn,
+  HouseholdIncomeSettlement,
   HouseholdReturnsCard as Card,
 } from '../../src/lib/householdReturns';
 import { LONG_WORD } from '../demo';
@@ -12,7 +13,11 @@ import {
   RETURNS_BANK_VIEWER,
   RETURNS_BEFORE,
   RETURNS_CROSSING,
+  RETURNS_INCOME_Q3,
   RETURNS_NEXT,
+  RETURNS_NO_QTT,
+  RETURNS_QTT,
+  RETURNS_QTT_LOSS,
   RETURNS_REFUND,
   RETURNS_UNDER,
   RETURNS_UNDER_QUARTER,
@@ -43,35 +48,73 @@ const NO_TIE: Card = {
   },
 };
 
-/** PIT on taxable income: the PIT columns are not worked out here. */
-const INCOME: Card = {
+/** issue 136: PIT on revenue with Decree 398/2026's 30 % block. */
+const REVENUE_CUT: Card = {
   ...RETURNS_NEXT,
   opened: {
     ...(RETURNS_NEXT.opened as CnkdReturn),
-    header: {
-      ...(RETURNS_NEXT.opened as CnkdReturn).header,
-      pitMethod: 'taxableIncome',
-      status: 'taxableIncome',
+    reduction: {
+      percent: '30',
+      applies: true,
+      amount: '150000.00',
+      net: '350000.00',
+      payBack: null,
+      lostOn: null,
+      basis: 'Resolution 43/2026/QH16 Art. 1(1); Decree 398/2026/NĐ-CP Art. 2',
     },
-    rows: (RETURNS_NEXT.opened as CnkdReturn).rows.map((r) => ({
-      ...r,
-      cells: { ...r.cells, taxableRevenue: null, deducted: null, pit: null },
-    })),
-    totals: {
-      ...(RETURNS_NEXT.opened as CnkdReturn).totals,
-      total: {
-        ...(RETURNS_NEXT.opened as CnkdReturn).totals.total,
-        taxableRevenue: null,
-        deducted: null,
-        pit: null,
-      },
-      exempted: {
-        ...(RETURNS_NEXT.opened as CnkdReturn).totals.exempted,
-        pit: null,
-      },
-      due: { ...(RETURNS_NEXT.opened as CnkdReturn).totals.due, pit: null },
+  },
+};
+
+const qtt = RETURNS_QTT.settlement as HouseholdIncomeSettlement;
+/** issue 136: the settlement with a figure that doesn't tie (S3: attention). */
+const QTT_NO_TIE: Card = {
+  ...RETURNS_QTT,
+  settlement: {
+    ...qtt,
+    checks: (qtt.checks ?? []).map((c) =>
+      c.id === 'line4'
+        ? {
+            ...c,
+            ties: false,
+            differences: ['[13] 258000000.00, S2c-HKD line 4 257500000.00'],
+          }
+        : c
+    ),
+  },
+};
+/** issue 136: overpaid after the 30 % ([15] more than [13] less 30 %). */
+const QTT_OVERPAID: Card = {
+  ...RETURNS_QTT,
+  settlement: {
+    ...qtt,
+    reduction: {
+      ...qtt.reduction!,
+      amount: '3000000.00',
+      net: '7000000.00',
+      stillDue: '0.00',
+      overpaid: '1200000.00',
     },
-    allowanceLeft: null,
+    lines: (qtt.lines ?? []).map((l) =>
+      l.code === '13'
+        ? { ...l, amount: '10000000.00' }
+        : l.code === '15'
+        ? { ...l, amount: '8200000.00' }
+        : l.code === '17' || l.code === '19'
+        ? { ...l, amount: '1800000.00' }
+        : l
+    ),
+    notes: qtt.notes.map((n) =>
+      n.key === 'afterReduction'
+        ? {
+            key: 'overAfterReduction',
+            words: {
+              en: 'After Decree 398/2026’s 30% off [13], the year is overpaid by 1.200.000.',
+              vi: 'Sau khi giảm 30% số thuế [13] theo Nghị định 398/2026, số thuế của năm nộp thừa 1.200.000.',
+              pl: 'Po obniżce [13] o 30% wg dekretu 398/2026 rok jest nadpłacony o 1.200.000.',
+            },
+          }
+        : n
+    ),
   },
 };
 
@@ -226,8 +269,53 @@ export default defineEntry({
     {
       id: 'income',
       kind: 'other',
-      label: 'PIT on taxable income: the PIT columns not worked out',
-      render: () => card(INCOME),
+      label:
+        'PIT on taxable income, 01/CNKD: [15]–[17] the provisional PIT, the 30% block (issue 136)',
+      render: () => card(RETURNS_INCOME_Q3),
+    },
+    {
+      id: 'revenue-cut',
+      kind: 'other',
+      label: 'PIT on revenue, 01/CNKD with Decree 398’s 30% block',
+      render: () => card(REVENUE_CUT),
+    },
+    {
+      id: 'no-settlement',
+      kind: 'other',
+      label: 'PIT on revenue all year: no 02/CNKD-TNCN-QTT row',
+      render: () => card(RETURNS_NO_QTT),
+    },
+    {
+      id: 'settlement',
+      kind: 'other',
+      label:
+        '02/CNKD-TNCN-QTT opened: Section A, [21]–[24], the 30% block; B and “not worked out” collapsed',
+      render: () => card(RETURNS_QTT),
+    },
+    {
+      id: 'settlement-loss',
+      kind: 'other',
+      label:
+        'The settlement, a mixed year with a loss: [11] negative, the note under [13], [20] overpaid',
+      render: () => card(RETURNS_QTT_LOSS),
+    },
+    {
+      id: 'settlement-overpaid',
+      kind: 'other',
+      label: 'The settlement, paid more than due after the 30%',
+      render: () => card(QTT_OVERPAID),
+    },
+    {
+      id: 'settlement-no-tie',
+      kind: 'other',
+      label: 'The settlement with a figure that doesn’t tie: the attention',
+      render: () => card(QTT_NO_TIE),
+    },
+    {
+      id: 'settlement-viewer',
+      kind: 'other',
+      label: 'The settlement for a named approver or a viewer',
+      render: () => card(RETURNS_QTT, { canEdit: false }),
     },
     {
       id: 'after-table',

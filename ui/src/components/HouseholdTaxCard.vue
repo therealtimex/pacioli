@@ -14,6 +14,13 @@
  *   the notes; the reading last; the owner's button.
  * - The status decides the rest (S3-3): no status or notSubject, one line
  *   and no button; taxableIncome, VAT only.
+ * - issue 136 (task hh4, Product/UX hh4 ask 1): under PIT on taxable
+ *   income the PIT column is the provisional PIT, headed with its span
+ *   when it isn't the quarter's (S2-1); both methods get Decree 398/2026's
+ *   30 % as two rows under the total (Q2), or the pay-back (form 03) in the
+ *   period the year passes 10 billion only (S2-2); mustSwitch is an
+ *   attention notice under the summary, the owner's with the way to
+ *   Settings (Q4), and replaces overLimit that year.
  * - The owner's form (HouseholdTaxSetupForm) opens in place of the button
  *   (S3-2); the page keeps one owner form open at a time (`open`). After a
  *   save the saved line is here, by the button, and takes focus.
@@ -26,7 +33,9 @@ import type { HouseholdTaxStatusValue } from '../lib/household';
 import {
   CARD_NOTES,
   percentText,
+  pitToPay,
   quarterName,
+  reductionRows,
   type HouseholdTaxCard,
   type TaxGroupRow,
 } from '../lib/householdTax';
@@ -64,7 +73,9 @@ const q = computed(() => props.card.quarter);
 const lang = computed(() => session.lang);
 const w = (x: { en: string; vi: string; pl: string }) => wordsIn(x, lang.value);
 const money = (v: string) => amt(v, 'VND');
-const pitShown = computed(() => tax.value?.pitMethod === 'revenue');
+/** issue 136: both methods show PIT; the income method's is provisional. */
+const pitShown = computed(() => !!tax.value);
+const provisional = computed(() => tax.value?.pitMethod === 'taxableIncome');
 const quarterValue = computed(() => q.value.key);
 const optionText = (o: { quarter: string; from: string; to: string }) =>
   `${quarterName(o.quarter)} · ${day(o.from)}–${day(o.to)}`;
@@ -77,15 +88,12 @@ const notSubjectNote = computed(
   () => tax.value?.notes.find((n) => n.key === 'notSubject') ?? null
 );
 
+// Product/UX hh4 Q1: the income method's provisional uses the PIT rate too.
 const rates = (g: TaxGroupRow) =>
-  pitShown.value
-    ? t('householdTax.ratesBoth', {
-        vat: percentText(g.vatPercent, lang.value),
-        pit: percentText(g.pitPercent, lang.value),
-      })
-    : t('householdTax.ratesVat', {
-        vat: percentText(g.vatPercent, lang.value),
-      });
+  t('householdTax.ratesBoth', {
+    vat: percentText(g.vatPercent, lang.value),
+    pit: percentText(g.pitPercent, lang.value),
+  });
 const vatCell = (g: TaxGroupRow) =>
   g.vat === null
     ? g.vatUnconfirmed
@@ -107,6 +115,26 @@ const vatHeading = computed(() =>
       })
     : t('householdTax.col.vat')
 );
+
+/** issue 136 (S2-1): the provisional PIT's span when it isn't the quarter's. */
+const pitHeading = computed(() => {
+  const x = tax.value;
+  if (!x || !provisional.value) return t('householdTax.col.pit');
+  const s = x.pitSpan;
+  return s && (s.from !== x.fromDate || s.to !== x.toDate)
+    ? t('householdTax.col.pitProvisionalSpan', {
+        span: dateRange(s.from, s.to),
+      })
+    : t('householdTax.col.pitProvisional');
+});
+/** issue 136 (Q2, S2-2): Decree 398/2026's rows under the total. */
+const cut = computed(() => (tax.value ? reductionRows(tax.value) : null));
+const pitSummary = computed(() => (tax.value ? pitToPay(tax.value) : null));
+const mustSwitch = computed(() => tax.value?.mustSwitch ?? null);
+const reductionLost = computed(
+  () => tax.value?.notes.find((n) => n.key === 'reductionLost') ?? null
+);
+const incomeReading = computed(() => tax.value?.incomeReading ?? null);
 
 /** What the totals leave out (S3-5): named lines, no-line revenue, agents' VAT. */
 const leftOut = computed(() => {
@@ -154,7 +182,7 @@ const notes = computed(() => {
 /** S4-2: where the 1 billion went, by group (only when some went). */
 const allowanceWent = computed(() => {
   const x = tax.value;
-  if (!x || !pitShown.value || x.flags.under) return '';
+  if (!x || provisional.value || x.flags.under) return '';
   const used = x.allowance.used.filter((u) => Number(u.amount) > 0);
   if (!used.length) return '';
   const name = (g: string) => {
@@ -271,13 +299,15 @@ watch(
             money(tax.totals.vat)
           }}</strong></span
         >
-        <template v-if="pitShown && tax.totals.pit !== null">
+        <template v-if="pitShown && pitSummary !== null">
           ·
-          <span
-            >{{ t('householdTax.pit') }}
-            <strong class="tabular-nums">{{
-              money(tax.totals.pit)
-            }}</strong></span
+          <span data-test="household-tax-summary-pit"
+            >{{
+              provisional
+                ? t('householdTax.col.pitProvisional')
+                : t('householdTax.pit')
+            }}
+            <strong class="tabular-nums">{{ money(pitSummary) }}</strong></span
           >
         </template>
         <span
@@ -298,6 +328,29 @@ watch(
           {{ ' ' }}{{ t('householdTax.soFar', { date: day(q.asOf) }) }}</span
         >
       </p>
+
+      <!-- issue 136 (Product/UX hh4 Q4): above the no-group attention. -->
+      <Notice
+        v-if="mustSwitch"
+        level="attention"
+        data-test="household-tax-must-switch"
+      >
+        <p>{{ w(mustSwitch.factWords) }}</p>
+        <p v-if="canEdit">
+          <router-link
+            :to="{ name: 'settings', query: { focus: 'household-tax-status' } }"
+            class="underline"
+            data-test="household-tax-must-switch-link"
+            >{{ t('householdTax.mustSwitchChange') }}</router-link
+          >
+        </p>
+      </Notice>
+      <Notice
+        v-if="reductionLost"
+        level="attention"
+        data-test="household-tax-reduction-lost"
+        >{{ w(reductionLost.words) }}</Notice
+      >
 
       <Notice
         v-if="attention"
@@ -358,8 +411,13 @@ watch(
             >
               {{ vatHeading }}
             </th>
-            <th v-if="pitShown" role="columnheader" class="num">
-              {{ t('householdTax.col.pit') }}
+            <th
+              v-if="pitShown"
+              role="columnheader"
+              class="num"
+              data-test="household-tax-pit-head"
+            >
+              {{ pitHeading }}
             </th>
           </tr>
         </thead>
@@ -398,7 +456,7 @@ watch(
               v-if="pitShown"
               role="cell"
               class="num hh-tax-fig"
-              :data-label="t('householdTax.col.pit')"
+              :data-label="pitHeading"
               data-test="household-tax-pit"
             >
               {{ g.pit === null ? '' : money(g.pit) }}
@@ -424,11 +482,56 @@ watch(
               v-if="pitShown"
               role="cell"
               class="num hh-tax-fig"
-              :data-label="t('householdTax.col.pit')"
+              :data-label="pitHeading"
             >
               {{ tax.totals.pit === null ? '' : money(tax.totals.pit) }}
             </td>
           </tr>
+          <!-- issue 136 (Product/UX hh4 Q2, S2-2, S3-1): the row names
+               itself; Revenue and VAT are empty (hidden as cards), and the
+               figure has no column label. -->
+          <template v-if="pitShown && cut">
+            <tr
+              role="row"
+              data-test="household-tax-reduction"
+              :data-kind="cut.kind"
+            >
+              <td role="cell">
+                {{
+                  t(
+                    cut.kind === 'payBack'
+                      ? 'householdTax.reductionPayBack'
+                      : 'householdTax.reductionOff'
+                  )
+                }}
+              </td>
+              <td role="cell" class="cell-none"></td>
+              <td role="cell" class="cell-none"></td>
+              <td role="cell" class="num hh-tax-fig">
+                {{ cut.kind === 'payBack' ? '+' : '' }}{{ money(cut.figure) }}
+              </td>
+            </tr>
+            <tr
+              role="row"
+              class="font-semibold"
+              data-test="household-tax-reduction-net"
+            >
+              <td role="cell">
+                {{
+                  t(
+                    cut.kind === 'payBack'
+                      ? 'householdTax.reductionToPay'
+                      : 'householdTax.reductionNet'
+                  )
+                }}
+              </td>
+              <td role="cell" class="cell-none"></td>
+              <td role="cell" class="cell-none"></td>
+              <td role="cell" class="num hh-tax-fig">
+                {{ money(cut.net) }}
+              </td>
+            </tr>
+          </template>
         </tfoot>
       </table>
 
@@ -445,6 +548,12 @@ watch(
         level="note"
         data-test="household-tax-went"
         >{{ allowanceWent }}</Notice
+      >
+      <Notice
+        v-if="incomeReading"
+        level="note"
+        data-test="household-tax-income-reading"
+        >{{ w(incomeReading) }}</Notice
       >
       <Notice level="note" data-test="household-tax-reading">{{
         w(tax.reading)
@@ -508,6 +617,14 @@ watch(
 }
 .hh-tax-fig {
   white-space: nowrap;
+}
+/* issue 136: as cards (below 640 px) a cell carries its column's label in
+   ::before, which inherits the cell's nowrap; "Provisional PIT (1 Jan –
+   30 Sep 2026)" must wrap, the figure must not (as .hh-ret-fig). */
+@media (max-width: 639px) {
+  .hh-tax-fig::before {
+    white-space: normal;
+  }
 }
 .hh-tax-words {
   white-space: normal;

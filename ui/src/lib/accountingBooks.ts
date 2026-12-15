@@ -84,7 +84,7 @@ export type BookRowKind =
   | 'groupPit'
   | 'payableVat'
   | 'payablePit'
-  // #136 (task hh4): S2c-HKD's Decree 398/2026 30 % under line 4.
+  // issue 136 (task hh4): S2c-HKD's Decree 398/2026 30 % under line 4.
   | 'pitReduction'
   | 'priceDifference';
 

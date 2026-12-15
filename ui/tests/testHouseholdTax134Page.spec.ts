@@ -23,17 +23,27 @@ import { LANGUAGES } from '../src/locales';
 import { amt, dateRange, day } from '../src/lib/format';
 import { HOUSEHOLD_S2A } from '../gallery/sample/household';
 import {
+  TAX_CARD_10BN,
+  TAX_CARD_10BN_AFTER,
   TAX_CARD_AGENTS,
   TAX_CARD_CROSSING,
   TAX_CARD_INCOME,
+  TAX_CARD_INCOME_Q4,
+  TAX_CARD_INCOME_UNDER,
+  TAX_CARD_MUST_SWITCH,
+  TAX_CARD_MUST_SWITCH_NO_GROUP,
+  TAX_CARD_NO_CUT,
   TAX_CARD_OWN,
   TAX_CARD_REFUSED,
+  TAX_CARD_REVENUE_CUT,
   TAX_CARD_UNDER,
 } from '../gallery/sample/householdTax';
 import {
   allowanceIsAChoice,
   lowestTaxSplit,
   parseDong,
+  pitToPay,
+  reductionRows,
 } from '../src/lib/householdTax';
 import type { SectorGroup } from '../src/lib/householdTax';
 import type { HouseholdView } from '../src/lib/household';
@@ -340,16 +350,20 @@ test('issue 134 3: under 1 billion; in progress with own amounts; taxable income
   );
   m.unmount();
 
+  // issue 136 (task hh4, Product/UX hh4 Q1): taxable income shows the
+  // provisional PIT in the same column, both rates on the muted line.
   const i = await card({ card: TAX_CARD_INCOME });
-  t.equal(i.byTest('household-tax-pit').length, 0, 'no PIT column');
-  t.notOk(
-    i.text('household-tax-summary').includes(en()['householdTax.pit']),
-    'no PIT in the summary'
+  t.equal(i.byTest('household-tax-pit').length, 2, 'the PIT column');
+  t.ok(
+    i
+      .text('household-tax-summary')
+      .includes(en()['householdTax.col.pitProvisional']),
+    'the provisional PIT in the summary'
   );
   t.deepEqual(
     i.byTest('household-tax-rates').map((r) => flat(r)),
-    ['VAT 1%', 'VAT 3%'],
-    'VAT rates only'
+    ['VAT 1% · PIT 0.5%', 'VAT 3% · PIT 1.5%'],
+    'both rates (the provisional uses the PIT rate)'
   );
   t.notOk(i.one('household-tax-went'), 'no allowance line');
   i.unmount();
@@ -866,6 +880,185 @@ test('issue 134 10: the words in en, vi and pl; no "no tax worked out" left abov
         `${lang} ${k}: no "rates not confirmed (Decree 68)"`
       );
   }
+  t.end();
+});
+
+test('issue 136 (task hh4): the provisional PIT, its span, Decree 398’s rows, the 10 billion pay-back, mustSwitch', async (t) => {
+  const E = en();
+  const rows = (m: Awaited<ReturnType<typeof card>>) =>
+    m.byTest('household-tax-reduction').map((r) => ({
+      kind: r.props['data-kind'],
+      text: tds(r).join(' | '),
+    }));
+  const tds = (r: TestNode) =>
+    r.children.filter((c) => c.kind === 'element').map((c) => flat(c));
+  const net = (m: Awaited<ReturnType<typeof card>>) =>
+    tds(m.one('household-tax-reduction-net')!).join(' | ');
+
+  // The crossing quarter: the span from 1 January (S2-1), two rows (Q2).
+  const a = await card({ card: TAX_CARD_INCOME });
+  const span = dateRange('2026-01-01', '2026-09-30');
+  t.equal(
+    flat(a.one('household-tax-pit-head')),
+    fill(E['householdTax.col.pitProvisionalSpan'], { span }),
+    'the provisional PIT names its span'
+  );
+  t.ok(
+    a
+      .byTest('household-tax-pit')
+      .every(
+        (c) =>
+          c.props['data-label'] ===
+          fill(E['householdTax.col.pitProvisionalSpan'], { span })
+      ),
+    'and the cards’ labels'
+  );
+  t.deepEqual(
+    rows(a),
+    [
+      {
+        kind: 'off',
+        text: `${E['householdTax.reductionOff']} |  |  | ${money(
+          '-3150000.00'
+        )}`,
+      },
+    ],
+    '30% off, negative, in the PIT column'
+  );
+  t.equal(
+    net(a),
+    `${E['householdTax.reductionNet']} |  |  | ${money('7350000.00')}`,
+    'the PIT after it, bold'
+  );
+  const cells = a.one('household-tax-reduction')!.children as TestNode[];
+  t.deepEqual(
+    cells
+      .filter((c) => c.kind === 'element' && c.tag === 'td')
+      .map((c) => [String(c.props.class ?? ''), c.props['data-label']]),
+    [
+      ['', undefined],
+      ['cell-none', undefined],
+      ['cell-none', undefined],
+      ['num hh-tax-fig', undefined],
+    ],
+    'S3-1: Revenue and VAT empty, no column label on the figure'
+  );
+  t.ok(
+    a.text('household-tax-summary').includes(money('7350000.00')) &&
+      !a.text('household-tax-summary').includes(money('10500000.00')),
+    'the summary shows only the figure to pay'
+  );
+  t.ok(a.one('household-tax-income-reading'), 'the income method’s reading');
+  t.deepEqual(
+    a.byTest('household-tax-note').map((n) => n.props['data-key']),
+    ['catchUp', 'provisionalOnIncome', 'reduction398'],
+    'its notes'
+  );
+  a.unmount();
+
+  // A later quarter: its own span, the plain heading.
+  const q4 = await card({ card: TAX_CARD_INCOME_Q4 });
+  t.equal(
+    flat(q4.one('household-tax-pit-head')),
+    E['householdTax.col.pitProvisional'],
+    'the quarter’s own span: no dates'
+  );
+  q4.unmount();
+
+  // (a) at 1 billion or less: 0, its note, no rows (S3-1, S4-2).
+  const u = await card({ card: TAX_CARD_INCOME_UNDER });
+  t.equal(rows(u).length, 0, 'no reduction rows at 0');
+  t.ok(
+    u.byTest('household-tax-pit').every((c) => flat(c) === money('0.00')),
+    'PIT 0, not a dash'
+  );
+  t.deepEqual(
+    u.byTest('household-tax-note').map((n) => n.props['data-key']),
+    ['under', 'underOnIncome'],
+    'the under notes'
+  );
+  u.unmount();
+
+  // (c) the 10 billion crossing: the pay-back once (S2-2), attention.
+  const c = await card({ card: TAX_CARD_10BN });
+  t.deepEqual(
+    rows(c),
+    [
+      {
+        kind: 'payBack',
+        text: `${E['householdTax.reductionPayBack']} |  |  | +${money(
+          '13500000.00'
+        )}`,
+      },
+    ],
+    '30% paid back (form 03), plus'
+  );
+  t.equal(
+    net(c),
+    `${E['householdTax.reductionToPay']} |  |  | ${money('23500000.00')}`,
+    'the PIT to pay'
+  );
+  t.ok(c.one('household-tax-reduction-lost'), 'the attention, this period');
+  c.unmount();
+  const after = await card({ card: TAX_CARD_10BN_AFTER });
+  t.equal(rows(after).length, 0, 'the quarter after: no rows');
+  t.notOk(after.one('household-tax-reduction-lost'), 'no pay-back said');
+  t.deepEqual(
+    after.byTest('household-tax-note').map((n) => n.props['data-key']),
+    ['provisionalOnIncome', 'reductionNone10bn'],
+    'one plain note'
+  );
+  after.unmount();
+  const none = await card({ card: TAX_CARD_NO_CUT });
+  t.equal(rows(none).length, 0, 'no Decree 398 outside 2026–2027');
+  none.unmount();
+
+  // (g) PIT on revenue with the two rows.
+  const g = await card({ card: TAX_CARD_REVENUE_CUT });
+  t.equal(
+    flat(g.one('household-tax-pit-head')),
+    E['householdTax.col.pit'],
+    'PIT on revenue keeps "PIT"'
+  );
+  t.equal(rows(g).length, 1, 'its 30% row');
+  g.unmount();
+
+  // (f) mustSwitch: attention above the no-group one; the owner's link.
+  const f = await card({ card: TAX_CARD_MUST_SWITCH_NO_GROUP });
+  const attention = f
+    .byTest('household-tax-must-switch')
+    .concat(f.byTest('household-tax-attention'));
+  t.equal(attention.length, 2, 'both attentions');
+  t.ok(
+    f.before('household-tax-must-switch', 'household-tax-attention'),
+    'mustSwitch first'
+  );
+  t.ok(f.one('household-tax-must-switch-link'), 'the owner’s way to Settings');
+  t.notOk(
+    f
+      .byTest('household-tax-note')
+      .some((n) => n.props['data-key'] === 'overLimit'),
+    'no overLimit note that year'
+  );
+  f.unmount();
+  const v = await card({ card: TAX_CARD_MUST_SWITCH, canEdit: false });
+  t.equal(
+    flat(v.one('household-tax-must-switch')),
+    TAX_CARD_MUST_SWITCH.tax!.mustSwitch!.factWords.en,
+    'a viewer: the fact only'
+  );
+  v.unmount();
+
+  // The pure helpers.
+  t.deepEqual(
+    [
+      reductionRows(TAX_CARD_INCOME_UNDER.tax!),
+      pitToPay(TAX_CARD_NO_CUT.tax!),
+      pitToPay(TAX_CARD_10BN.tax!),
+    ],
+    [null, '3000000.00', '23500000.00'],
+    'reductionRows / pitToPay'
+  );
   t.end();
 });
 
