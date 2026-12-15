@@ -30,6 +30,7 @@ import {
   HOUSEHOLD_INCOME_READING,
   HOUSEHOLD_INCOME_SOURCES,
   HOUSEHOLD_INCOME_WORDS,
+  HOUSEHOLD_PIT_REDUCTION,
   HOUSEHOLD_SETTLEMENT_FORM,
   HOUSEHOLD_SETTLEMENT_WORDS,
   HouseholdWords,
@@ -335,8 +336,8 @@ export async function householdIncomeSettlement(
   if (cut) {
     const after = left.sub(cut.amount);
     reduction = {
-      percent: '30',
-      basis: 'Resolution 43/2026/QH16 Art. 1(1); Decree 398/2026/NĐ-CP Art. 2',
+      percent: HOUSEHOLD_PIT_REDUCTION.percent,
+      basis: HOUSEHOLD_PIT_REDUCTION.basis,
       applies: cut.applies,
       amount: money(cut.amount),
       net: money(cut.net),

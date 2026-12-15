@@ -839,6 +839,32 @@ test('the status rules at exactly 3 bn: PIT on revenue may go on (over 3 bn ends
   t.end();
 });
 
+test('the lock holds through "not subject" (verifier v3 S3-1)', async (t) => {
+  // 2025 on revenue at 2 bn (no "must switch"); the income method from
+  // 2026; "not subject" from 01/06 is allowed (L-3), but PIT on revenue
+  // after it is still inside the method's two years.
+  const N = await company('Hộ Nghỉ 136', '2025-01-01', '2025-12-31');
+  t.equal((await status(N, 'revenuePercent', '2025-01-01')).status, 200);
+  await journal(N, '2025-06-01', 'Doanh thu 2025', [
+    ['1111', 2000],
+    ['5111', -2000],
+  ]);
+  t.equal((await status(N, 'taxableIncome', '2026-01-01')).status, 200);
+  t.equal((await status(N, 'notSubject', '2026-06-01')).status, 200);
+  const hop = await status(N, 'revenuePercent', '2026-07-01');
+  t.deepEqual(
+    [hop.payload.details?.reason, hop.payload.details?.freeFrom],
+    ['INCOME_METHOD_LOCKED', '2028-01-01'],
+    'not subject, then PIT on revenue: still locked'
+  );
+  t.equal(
+    (await status(N, 'revenuePercent', '2028-01-01')).status,
+    200,
+    'free from the third year'
+  );
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* Hộ Lỗ 136: a mixed year with a loss, stock in Section B             */
 /* ------------------------------------------------------------------ */

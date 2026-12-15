@@ -3718,7 +3718,6 @@ export default language({
     'householdReturns.pitAfter': 'PIT do zapłaty',
     'householdReturns.qtt.line': 'Kod i pozycja',
     'householdReturns.qtt.amount': 'Kwota (đồng)',
-    'householdReturns.qtt.refundCodes': '{codes} (wniosek o zwrot) zostają dla Ciebie: wypełnij je tylko, gdy wnosisz o zwrot.',
     'householdReturns.qtt.reductionTitle': '30% mniej od [13] (dekret 398/2026)',
     'householdReturns.qtt.stillDue': 'Pozostaje do zapłaty',
     'householdReturns.qtt.overpaid': 'Nadpłata',

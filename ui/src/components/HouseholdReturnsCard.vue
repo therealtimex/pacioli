@@ -227,6 +227,8 @@ const qttAfter = computed(() => qttNotesIn(SETTLEMENT_NOTES.after));
 const qttInBlock = computed(() => qttNotesIn(SETTLEMENT_NOTES.reduction));
 const qttBelow = computed(() => qttNotesIn(SETTLEMENT_NOTES.below));
 const qttNotCovered = computed(() => qttNote('notCovered'));
+/** [21]–[24]: the muted line after [15]'s (verifier v3 S4-2: one wording). */
+const qttRefund = computed(() => qttNote('refundOwner'));
 const qttFailing = computed(() =>
   (qtt.value?.checks ?? [])
     .filter((c) => !c.ties)
@@ -985,15 +987,11 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               {{ w(n.words) }}
             </p>
             <p
-              v-if="qtt.refundCodes?.length"
+              v-if="qttRefund"
               class="text-sm text-text-muted"
               data-test="household-returns-qtt-refund"
             >
-              {{
-                t('householdReturns.qtt.refundCodes', {
-                  codes: qtt.refundCodes.map((c) => `[${c}]`).join(', '),
-                })
-              }}
+              {{ w(qttRefund.words) }}
             </p>
 
             <div

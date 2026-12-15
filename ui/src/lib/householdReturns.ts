@@ -362,16 +362,13 @@ export const SETTLEMENT_NOTES = {
   above: ['inProgress', 'mixedYear'],
   /** Under [13]'s row, where its 0 needs them (S4-5). */
   line13: ['underOnIncome', 'loss'],
-  /** The muted line right after the table: it names [15] (S3-2). */
+  /**
+   * The muted lines right after the table: [15]'s (S3-2), then [21]–[24]'s
+   * (`refundOwner`, drawn by the card itself).
+   */
   after: ['provisionalWorkedOut'],
   /** Inside the 30 % block, muted. */
   reduction: ['afterReduction', 'overAfterReduction'],
   /** Under the table. */
-  below: [
-    'band',
-    'outsideCosts',
-    'reduction398',
-    'reductionNone10bn',
-    'refundOwner',
-  ],
+  below: ['band', 'outsideCosts', 'reduction398', 'reductionNone10bn'],
 } as const;

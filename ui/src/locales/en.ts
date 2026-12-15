@@ -3484,7 +3484,6 @@ export default language({
     'householdReturns.pitAfter': 'PIT to pay',
     'householdReturns.qtt.line': 'Code and line',
     'householdReturns.qtt.amount': 'Amount (đồng)',
-    'householdReturns.qtt.refundCodes': '{codes} (refund request) are left for you: fill them in only if you ask for a refund.',
     'householdReturns.qtt.reductionTitle': '30% off [13] (Decree 398/2026)',
     'householdReturns.qtt.stillDue': 'Still due after it',
     'householdReturns.qtt.overpaid': 'Paid more than due',

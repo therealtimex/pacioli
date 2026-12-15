@@ -3395,7 +3395,6 @@ export default language({
     'householdReturns.pitAfter': 'Thuế TNCN phải nộp',
     'householdReturns.qtt.line': 'Mã chỉ tiêu',
     'householdReturns.qtt.amount': 'Số tiền (đồng)',
-    'householdReturns.qtt.refundCodes': '{codes} (đề nghị hoàn) để bạn tự điền: chỉ điền khi đề nghị hoàn thuế.',
     'householdReturns.qtt.reductionTitle': 'Giảm 30% số thuế [13] (Nghị định 398/2026)',
     'householdReturns.qtt.stillDue': 'Còn phải nộp sau khi giảm',
     'householdReturns.qtt.overpaid': 'Đã nộp thừa',

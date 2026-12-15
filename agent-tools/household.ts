@@ -346,8 +346,9 @@ const groupedAmount = (m: Money) =>
 /**
  * #136 (task hh4): Decree 68/2026 Art. 4(5)(d). PIT on revenue from
  * `effectiveFrom` is refused
- * - while the income method's current run is inside its 2 years in a row
- *   (sentence 1; the lead's L-3: it locks leaving the income method only):
+ * - while the income method's latest run on or before that day is inside
+ *   its 2 years in a row, even with "not subject" after it (sentence 1;
+ *   the lead's L-3: it locks leaving the income method only):
  *   INCOME_METHOD_LOCKED, free from 1 January of the third year counted
  *   from the run's first year;
  * - in a year after one whose revenue was over 3 billion (sentence 2,
@@ -367,8 +368,12 @@ export async function requireRevenueMethodAllowed(
         : effectiveFrom,
       effectiveFrom
     );
-    const last = spans[spans.length - 1];
-    if (last.status === 'taxableIncome') {
+    // Verifier v3 S3-1: the latest run of the income method on or before
+    // the day, whatever came after it. A "not subject" row inside the two
+    // years doesn't end them (Art. 4(5)(d) counts from the first year the
+    // method is applied), so it can't be used to step around the lock.
+    const last = spans.filter((x) => x.status === 'taxableIncome').pop();
+    if (last) {
       const startYear = Number(last.from.slice(0, 4));
       const free = startYear + HOUSEHOLD_INCOME_METHOD_YEARS;
       if (effectiveFrom < `${free}-01-01`)
