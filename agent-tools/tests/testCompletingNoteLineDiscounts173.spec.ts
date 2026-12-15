@@ -530,5 +530,82 @@ test('pin: a legacy line with empty discount fields matches a line without a dis
   t.ok(second.doc.submitted, 'posted');
 });
 
+test('pin: a note whose template was changed by hand (ZR at 10%) still counts against the line with its own discount', async (t) => {
+  const sale = await sg.invoice([
+    [2, 'SR'],
+    [3, 'SR', { percent: 10 }],
+  ]);
+  const changed = await sg.coreNote(sale, { 2: 3 }, async (doc) => {
+    await (doc.items as Doc[])[0].set('tax', 'ZR');
+  });
+  t.deepEqual(sg.linesOf(changed.doc), ['-3 ZR 10%'], 'posted: 3 ZR at 10%');
+  t.deepEqual(
+    await sale.getReturnableByLine(),
+    [2, 0],
+    "no line is ZR: the 10% line's 3 units, not line 1's 2"
+  );
+});
+
+test('pin: a note whose template and discount were both changed by hand is still allowed (strict: any template, any discount)', async (t) => {
+  const sale = await sg.invoice([
+    [2, 'SR'],
+    [3, 'ZR'],
+  ]);
+  await sg.toolNote(sale, [{ line: 2, quantity: 3 }]);
+  // The 2 SR units returned at ZR and 10% off: neither matches line 1.
+  const both = await sg.coreNote(sale, null, async (doc) => {
+    const row = (doc.items as Doc[])[0];
+    await row.set('tax', 'ZR');
+    await row.set('itemDiscountPercent', 10);
+  });
+  t.ok(both.doc.submitted, 'posted: not refused');
+  t.deepEqual(await sale.getReturnableByLine(), [0, 0], 'all returned');
+});
+
+test('pin: an amount and a percentage with the same number are different discounts (5.00 off each unit, then 5%)', async (t) => {
+  const sale = await sg.invoice([
+    [2, 'SR', { amount: 5 }],
+    [3, 'SR', { percent: 5 }],
+  ]);
+  const first = await sg.toolNote(sale, [{ line: 2, quantity: 3 }]);
+  t.deepEqual(
+    await sale.getReturnableByLine(),
+    [2, 0],
+    "the 5% note takes the 5% line's 3 units, not the amount line's 2"
+  );
+  const rest = await sg.toolNote(sale, null);
+  t.deepEqual(sg.linesOf(rest.doc), ['-2 SR 5 off each'], 'the rest');
+  t.equal(rest.exact, true, 'exact');
+  t.deepEqual(
+    await sg.net([sale.name!, first.doc.name!, rest.doc.name!]),
+    {},
+    'nets to 0'
+  );
+});
+
+test('pin: a legacy line with empty discount fields, second: a note without a discount takes it, not the 10% line before it', async (t) => {
+  const sale = await sg.invoice([
+    [3, 'SR', { percent: 10 }],
+    [2, 'SR'],
+  ]);
+  const row = (sale.items ?? [])[1];
+  await sg.fyo.db.update('SalesInvoiceItem', {
+    name: row.name!,
+    itemDiscountPercent: null,
+    itemDiscountAmount: null,
+  });
+  sg.fyo.doc.removeFromCache('SalesInvoice', sale.name!);
+  const reread = (await sg.fyo.doc.getDoc(
+    'SalesInvoice',
+    sale.name!
+  )) as Invoice;
+  await sg.toolNote(reread, [{ line: 2, quantity: 1 }]);
+  t.deepEqual(
+    await reread.getReturnableByLine(),
+    [3, 1],
+    "the empty-field line gives the unit (line order would take the 10% line's)"
+  );
+});
+
 closeTestFyo(sg.fyo, __filename);
 closeTestFyo(vn.fyo, __filename);
