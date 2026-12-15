@@ -77,6 +77,25 @@ const shownError = computed(() => {
   return props.error || null;
 });
 
+/**
+ * Task ga7 (Product/UX ga7 ask 3 S3-2, lead OK): invisible format
+ * characters (word joiner, zero-width space, BOM, soft hyphen), which a
+ * page puts round a date's hyphens to keep it on one line, come along when
+ * the date is copied; they are dropped before the text is read.
+ */
+const INVISIBLE = /[\u2060\u200B\uFEFF\u00AD]/;
+const visible = (v: string) => v.replace(new RegExp(INVISIBLE, 'g'), '');
+/** A paste is cleaned before maxlength cuts it (14 characters with joiners). */
+function paste(e: ClipboardEvent) {
+  const raw = e.clipboardData?.getData('text/plain') ?? '';
+  if (!INVISIBLE.test(raw)) return;
+  e.preventDefault();
+  const el = e.target as HTMLInputElement;
+  const from = el.selectionStart ?? el.value.length;
+  const to = el.selectionEnd ?? from;
+  set(visible(el.value.slice(0, from) + raw + el.value.slice(to)).trim());
+}
+
 function set(v: string) {
   text.value = v;
   if (ok(v) && v !== props.modelValue) emit('update:modelValue', v);
@@ -114,7 +133,8 @@ function pick() {
       :disabled="disabled"
       :aria-invalid="shownError || invalidFromForm ? 'true' : undefined"
       :aria-describedby="shownError ? `${id}-error` : undefined"
-      @input="set(($event.target as HTMLInputElement).value.trim())"
+      @input="set(visible(($event.target as HTMLInputElement).value).trim())"
+      @paste="paste"
       @blur="touched = true"
     />
     <button

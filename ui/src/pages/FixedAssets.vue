@@ -30,7 +30,7 @@ import {
   type FixedAssetRegister,
 } from '../lib/assets';
 import { t } from '../lib/session';
-import { amt, day, today } from '../lib/format';
+import { amt, day, today, wholeDay } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { errorWords } from '../lib/pageState';
@@ -160,7 +160,7 @@ watch(asOf, () => void reg.load());
         <Notice
           v-else
           level="attention"
-          :title="t('assets.noTie', { date: day(reg.data.value.asOf) })"
+          :title="t('assets.noTie', { date: wholeDay(reg.data.value.asOf) })"
           data-test="assets-no-tie"
           >{{ t('assets.noTieHelp') }}</Notice
         >

@@ -33,7 +33,7 @@ import { ApiError } from '../src/lib/api';
 import { translate } from '../src/lib/i18n';
 import * as focusHeading from '../src/lib/focusHeading';
 import * as listPage from '../src/lib/listPage';
-import { day, wholeDay } from '../src/lib/format';
+import { day, when, wholeDay, wholeNumbers } from '../src/lib/format';
 import {
   allNodes,
   forgetCompiled,
@@ -716,6 +716,99 @@ test('task ga7 (Product/UX ask 2 S4-1, S4-3, S4-4): Find with nothing typed goes
   } finally {
     m.unmount();
   }
+});
+
+/* ------------------------------------------ Product/UX ga7 ask 3 S3-1, S4-1 */
+
+test('task ga7 (Product/UX ask 3 S3-1, S4-1): Schedules keeps each month whole and its no-tie date; Fixed assets’ no-tie date whole', async (t) => {
+  signIn();
+  const s = stubApi((v) => (v === 'allocations' ? allocations(false) : {}));
+  const m = await mountPage(path.join(pages, 'Schedules.vue'), {
+    route: '/schedules',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => !!m.one('schedules-table'));
+    t.deepEqual(
+      [
+        flat(m.one('schedule-from')),
+        classesOf(m.one('schedule-from')).includes('whitespace-nowrap'),
+        flat(m.one('schedule-to')),
+        classesOf(m.one('schedule-to')).includes('whitespace-nowrap'),
+        flat(m.one('schedules-no-tie')).includes(wholeDay('2026-06-30')),
+      ],
+      ['2026-01', true, '2026-12', true, true],
+      'each month in a nowrap span; the attention’s date whole'
+    );
+  } finally {
+    m.unmount();
+  }
+  const s2 = stubApi((v) => (v === 'fixed-assets' ? register(false) : {}));
+  const m2 = await mountPage(path.join(pages, 'FixedAssets.vue'), {
+    route: '/assets',
+    mocks: mocks(s2.api),
+  });
+  try {
+    await waitFor(() => !!m2.one('assets-no-tie'));
+    t.ok(
+      flat(m2.one('assets-no-tie')).includes(wholeDay('2026-06-30')),
+      'Fixed assets: the attention’s date whole'
+    );
+  } finally {
+    m2.unmount();
+  }
+});
+
+test('task ga7 (Product/UX ask 3 S4-1): Month end keeps the last change’s time, the close button’s date and the drafts’ numbers whole', async (t) => {
+  signIn();
+  const at = '2026-12-15T12:43:00Z';
+  const s = stubApi((_v, _q, method) =>
+    method === 'periodLock'
+      ? {
+          periodLock: {
+            ...lockOf(1).periodLock,
+            lastChange: { ...change(0), at },
+          },
+        }
+      : { periodClose: notReady }
+  );
+  const m = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => !!m.one('check-drafts') && !!m.one('lock-state'));
+    const draftNumber = allNodes(m.one('check-drafts')!).find(
+      (n) => n.tag === 'span' && flat(n) === 'SINV-SYN-1'
+    );
+    t.deepEqual(
+      [
+        flat(m.one('lock-state')).includes(wholeNumbers(when(at))),
+        wholeNumbers(when(at)) !== when(at),
+        flat(m.one('close-send-ask')).includes(wholeDay('2026-11-30')),
+        classesOf(draftNumber).includes('whitespace-nowrap'),
+      ],
+      [true, true, true, true],
+      'the last change’s time, the close button’s date, the draft’s number: whole'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga7: wholeNumbers joins only a mark between two digits; the words and spaces still wrap', (t) => {
+  t.deepEqual(
+    [
+      wholeNumbers('at 2026-12-15 19:43 (Ho Chi Minh)'),
+      wholeNumbers('SHPM-1002, a-b, 5 - 3'),
+    ],
+    [
+      'at 2026\u2060-\u206012\u2060-\u206015 19\u2060:\u206043 (Ho Chi Minh)',
+      'SHPM-1002, a-b, 5 - 3',
+    ],
+    'date and time held; a word’s hyphen and a spaced dash left'
+  );
+  t.end();
 });
 
 /* ------------------------------------------------------------ piece 3 */

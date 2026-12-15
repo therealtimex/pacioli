@@ -40,7 +40,14 @@ import { refusalText } from '../lib/ownDraft';
 import { session, t, tn } from '../lib/session';
 import { focusAfter } from '../lib/focusHeading';
 import { documentTypeName } from '../lib/docTypes';
-import { amt, day, today, wholeDay, when } from '../lib/format';
+import {
+  amt,
+  day,
+  today,
+  wholeDay,
+  wholeNumbers,
+  when,
+} from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { errorWords } from '../lib/pageState';
@@ -323,7 +330,7 @@ const typeName = (
                   kind: t(`approverKind.${lock.lastChange.approverKind}`),
                   id: lock.lastChange.approverId,
                 }),
-                at: when(lock.lastChange.at),
+                at: wholeNumbers(when(lock.lastChange.at)),
                 reason: lock.lastChange.reason,
               })
             }}
@@ -458,7 +465,9 @@ const typeName = (
                           :to="docLink(d.schemaName, d.name)"
                           class="link"
                           >{{ typeName(d.schemaName) }}
-                          {{ d.name }}</router-link
+                          <span class="whitespace-nowrap">{{
+                            d.name
+                          }}</span></router-link
                         >
                       </td>
                       <td
@@ -711,7 +720,7 @@ const typeName = (
               data-test="close-send-ask"
               @click="ask('close')"
             >
-              {{ t('close.closeTo', { date: period.to }) }}
+              {{ t('close.closeTo', { date: wholeDay(period.to) }) }}
             </Button>
             <p
               v-else

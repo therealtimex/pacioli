@@ -26,7 +26,7 @@ import {
   type AllocationsView,
 } from '../lib/assets';
 import { t } from '../lib/session';
-import { amt, day, today } from '../lib/format';
+import { amt, day, today, wholeDay } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { errorWords } from '../lib/pageState';
@@ -123,7 +123,9 @@ watch(asOf, () => void view.load());
         <Notice
           v-else
           level="attention"
-          :title="t('schedules.noTie', { date: day(view.data.value.asOf) })"
+          :title="
+            t('schedules.noTie', { date: wholeDay(view.data.value.asOf) })
+          "
           data-test="schedules-no-tie"
           >{{ t('schedules.noTieHelp') }}</Notice
         >
@@ -217,7 +219,15 @@ watch(asOf, () => void view.load());
                   class="tnum"
                   :data-label="t('schedules.months')"
                 >
-                  {{ s.startMonth }} – {{ lastMonth(s.startMonth, s.months) }}
+                  <!-- Product/UX ga7 ask 3 S3-1: each month whole; the range
+                    may break at its dash. -->
+                  <span class="whitespace-nowrap" data-test="schedule-from">{{
+                    s.startMonth
+                  }}</span>
+                  –
+                  <span class="whitespace-nowrap" data-test="schedule-to">{{
+                    lastMonth(s.startMonth, s.months)
+                  }}</span>
                   <span class="block text-xs text-text-muted">{{
                     t('schedules.monthsEnded', {
                       ended: s.monthsEnded,
