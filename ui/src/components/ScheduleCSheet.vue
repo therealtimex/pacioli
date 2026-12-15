@@ -13,6 +13,7 @@ import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import {
+  headerRows,
   scheduleCByKey,
   scheduleCLineKey,
   type ScheduleC,
@@ -26,6 +27,10 @@ const props = defineProps<{ sc: ScheduleC }>();
 const money = (v: string | null) =>
   v === null ? '' : amt(v, props.sc.currency);
 const PARTS = ['I', 'II', 'III'] as const;
+/** issue 172: the header's answers in words, for print. */
+const headerAnswers = computed(() =>
+  props.sc.header ? headerRows(props.sc.header, props.sc.year, day) : []
+);
 const linesOf = (part: string) =>
   props.sc.lines.filter((l) => l.part === part);
 /** Part III only when the company keeps stock or has a cost of goods sold. */
@@ -109,6 +114,22 @@ const overBy = computed(() =>
       <p class="schedule-c-print-only text-sm">
         {{ t('scheduleC.preview') }}
       </p>
+      <!-- issue 172 (Product/UX us2 ask 1 Q4): the header answers, in
+           print only; on screen the card above shows them. -->
+      <dl
+        class="schedule-c-print-only schedule-c-header-answers text-sm"
+        data-test="schedule-c-header-answers"
+      >
+        <template v-for="r in headerAnswers" :key="r.id">
+          <dt>{{ t(r.label) }}</dt>
+          <dd>
+            {{ t(r.answer.key, r.answer.vars)
+            }}<template v-if="r.more">
+              {{ t(r.more.key, r.more.vars) }}</template
+            >
+          </dd>
+        </template>
+      </dl>
     </header>
 
     <template v-for="part in PARTS" :key="part">
@@ -402,6 +423,11 @@ const overBy = computed(() =>
   }
   body.schedule-c-printing .schedule-c-print-only {
     display: block;
+  }
+  body.schedule-c-printing dl.schedule-c-header-answers {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0 1rem;
   }
   body.schedule-c-printing .schedule-c-sheet tr {
     break-inside: avoid;

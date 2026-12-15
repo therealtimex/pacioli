@@ -469,6 +469,24 @@ test('line I: from the marked suppliers, below and at the threshold; J asked whe
     "No, from the marked suppliers: none of the 1 supplier marked as needing a 1099 was paid at or above their box's threshold in 2026 (get_1099_totals). A contractor not marked (set_party_1099) isn't counted."
   );
   t.equal(below.header.lineJ.asked, false);
+  // Verifier v1 follow-up 2: a saved J (no) isn't shown while I is no.
+  const csvBelow = String(
+    (
+      (
+        await invokeAgentTool(SP, 'get_schedule_c_summary', {
+          year: '2026',
+          format: 'csv',
+        })
+      ).result as Any
+    ).csv
+  )
+    .split('\n')
+    .find((l) => l.startsWith('header,J,'));
+  t.equal(
+    csvBelow?.split(',').slice(0, 4).join(','),
+    'header,J,not asked,saved',
+    'the CSV: J not asked, though one is saved'
+  );
   await pay('2026-06-10', 1500);
   const at = await summary(SP);
   t.deepEqual(header(at)[2], ['yes', 1]);
@@ -577,6 +595,41 @@ test('refusals save nothing', async (t) => {
     before,
     'no row, no action'
   );
+  t.end();
+});
+
+test('all or nothing: a row that fails to save leaves no action and no row', async (t) => {
+  // Verifier v1 follow-up 3: the action and its rows in one transaction.
+  const before = [(await rows(SP)).length, (await actions(SP)).length];
+  const doc = SP.doc as Any;
+  const was = doc.getNewDoc;
+  let made = 0;
+  doc.getNewDoc = function (schemaName: string, ...rest: unknown[]) {
+    const d = was.call(this, schemaName, ...rest);
+    if (schemaName === SCHEDULE_C_CHOICE && ++made === 2)
+      d.sync = async () => {
+        throw new Error('synthetic: the second row fails');
+      };
+    return d;
+  };
+  let failed = '';
+  try {
+    const r = await save(SP, {
+      year: '2026',
+      accountingMethod: 'accrual',
+      inventory471c: 'supplies',
+    });
+    failed = String(r.payload.error?.message ?? r.payload.error ?? '');
+  } finally {
+    doc.getNewDoc = was;
+  }
+  t.match(failed, /the second row fails/, 'the save failed');
+  t.deepEqual(
+    [(await rows(SP)).length, (await actions(SP)).length],
+    before,
+    'no action and no row'
+  );
+  t.equal((await summary(SP)).header.lineF.method, 'cash', 'line F as it was');
   t.end();
 });
 

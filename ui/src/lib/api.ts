@@ -1207,6 +1207,18 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           source?: string | null;
         };
         /**
+         * issue 172 (task us2): a US sole proprietor's Schedule C header
+         * answers, from the Schedule C page; only the keys given change
+         * (null clears one).
+         */
+        scheduleCChoices?: {
+          year: string;
+          accountingMethod?: 'cash' | 'accrual' | 'other' | null;
+          accountingMethodOther?: string | null;
+          inventory471c?: 'inventory' | 'supplies' | 'books' | null;
+          filed1099?: 'yes' | 'no' | null;
+        };
+        /**
          * issue 120 (task cs1): Singapore's three Form C-S account lists,
          * from Settings' Tax group; only the keys given change ([] clears).
          */
@@ -1365,6 +1377,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         };
         /** issue 120 (task cs1): what saving the Form C-S lists did. */
         sgCitChoicesRequest?: {
+          changed: boolean;
+          actionId: string | null;
+          words: string;
+        };
+        /** issue 172 (task us2): what saving the header answers did. */
+        scheduleCChoicesRequest?: {
+          taxYear: string;
           changed: boolean;
           actionId: string | null;
           words: string;
