@@ -992,9 +992,20 @@ const payWords = computed(() => {
     </Notice>
     <!-- A read that failed once the till is shown (its session after a
          sale): the till stays, the failure above it. -->
-    <Notice v-if="loadError && tills" level="stop" data-test="till-load-error"
-      ><p>{{ errorWords(loadError) }}</p></Notice
-    >
+    <Notice v-if="loadError && tills" level="stop" data-test="till-load-error">
+      <p>{{ errorWords(loadError) }}</p>
+      <!-- Verifier ga5 v1 S4-1: the stop's way out, as the wait's. -->
+      <template #action>
+        <Button
+          variant="outline"
+          size="sm"
+          :aria-busy="retrying || undefined"
+          data-test="till-load-retry"
+          @click="tryAgain"
+          >{{ t('till.wait.retry') }}</Button
+        >
+      </template>
+    </Notice>
     <StateBlock
       v-if="!pageWait || tills"
       :state="tillsState"
@@ -1006,691 +1017,715 @@ const payWords = computed(() => {
       <template #empty
         ><span data-test="till-none">{{ t('till.noTill') }}</span></template
       >
-      <div v-if="tills && tills.length > 1" class="space-y-1">
-        <Label for="till-pick">{{ t('till.pick') }}</Label>
-        <Select
-          id="till-pick"
-          :model-value="tillName ?? ''"
-          data-test="till-pick"
-          @update:model-value="pickTill"
-        >
-          <option v-for="x in tills" :key="x.name ?? ''" :value="x.name ?? ''">
-            {{ tillLabel(x.name) }}
-          </option>
-        </Select>
-      </div>
-
-      <!-- Open a session: count the drawer. -->
-      <Card
-        v-if="till && canOpen"
-        as="form"
-        class="p-4 sm:p-6 space-y-3"
-        novalidate
-        data-test="till-open"
-        @submit.prevent="openTill"
-      >
-        <h2 id="till-open-heading" tabindex="-1" class="font-semibold text-lg">
-          {{ t('till.open.title', { till: tillLabel(till.name) }) }}
-        </h2>
-        <Notice
-          v-if="!till.cashAccount"
-          level="attention"
-          data-test="till-no-cash-account"
-          >{{ t('till.refusal.CASH_ACCOUNT_MISSING') }}</Notice
-        >
-        <p v-else class="text-sm" data-test="till-open-intro">
-          {{ openIntro }}
-        </p>
-        <CountTable
-          v-model="openCounts"
-          :denominations="till.denominations"
-          :currency="till.currency"
-          id-prefix="till-open"
-          :disabled="sending"
-        />
-        <dl
-          v-if="till.cashAccount && lastClose && openDiff !== null"
-          class="text-sm tnum space-y-1"
-          data-test="till-open-compare"
-        >
-          <div class="flex justify-between gap-4">
-            <dt>{{ t('till.open.leftBy', { session: lastClose.session }) }}</dt>
-            <dd data-test="till-open-expected">
-              {{ amt(lastClose.expected, cur) }}
-            </dd>
-          </div>
-          <div
-            v-if="openTyped"
-            class="flex justify-between gap-4 font-semibold"
-            :class="{ 'text-status-warn-fg': sign(openDiff) !== 0 }"
+      <!-- Task ga5 (verifier ga5 v1 S2-1): the blocks keep 16 px between them inside StateBlock, whose slot has no spacing of its own. -->
+      <div class="space-y-4">
+        <div v-if="tills && tills.length > 1" class="space-y-1">
+          <Label for="till-pick">{{ t('till.pick') }}</Label>
+          <Select
+            id="till-pick"
+            :model-value="tillName ?? ''"
+            data-test="till-pick"
+            @update:model-value="pickTill"
           >
-            <dt>{{ t('till.open.difference') }}</dt>
-            <dd data-test="till-open-difference">
-              {{ differenceWords(openDiff, (v) => amt(v, cur)) }}
-            </dd>
-          </div>
-        </dl>
-        <HelpText v-if="lastClose">{{
-          t('till.open.differenceHelp')
-        }}</HelpText>
-        <Alert v-if="refused" tone="error" data-test="till-refused">{{
-          refused
-        }}</Alert>
-        <Button
-          type="submit"
-          :loading="sending"
-          :disabled="!openReady"
-          data-test="till-open-send"
-          >{{ t('till.open.send') }}</Button
-        >
-      </Card>
-
-      <template v-if="till && till.openSession && sess">
-        <Notice
-          v-if="openedWords"
-          level="attention"
-          data-test="till-opened-difference"
-          >{{ openedWords }}</Notice
-        >
-        <p class="text-sm text-text-muted" data-test="till-session-line">
-          {{
-            t('till.sessionLine', {
-              session: sess.name,
-              at: when(sess.openedAt),
-              cashier: sess.cashier,
-            })
-          }}<CashierMark :login="sess.cashierLogin" />
-          ·
-          {{
-            tn('till.salesCount', sessSales.filter((s) => !s.discarded).length)
-          }}
-        </p>
-        <Notice v-if="cashierOnly" level="note" data-test="till-cashier-only">{{
-          t('till.cashierOnly', { name: sess.cashier })
-        }}</Notice>
-        <p v-else class="text-xs text-text-muted" data-test="till-keys">
-          {{ t('till.keys') }}
-        </p>
-
-        <div v-if="!cashierOnly" class="till-grid">
-          <!-- Left: scan, the cart. -->
-          <Card class="p-4 space-y-3">
-            <div class="space-y-1 relative">
-              <Label for="till-scan">{{ t('till.scan.label') }}</Label>
-              <Input
-                id="till-scan"
-                v-model="scan"
-                autofocus
-                autocomplete="off"
-                role="combobox"
-                aria-autocomplete="list"
-                :aria-expanded="results.length > 0"
-                aria-controls="till-results"
-                :aria-activedescendant="
-                  active >= 0 ? `till-result-${active}` : undefined
-                "
-                :disabled="sending"
-                data-test="till-scan"
-                @keydown.enter.prevent="onScanEnter()"
-                @keydown="onScanKey"
-              />
-              <ul
-                v-show="results.length"
-                id="till-results"
-                role="listbox"
-                class="till-results scroll-reveal"
-                :aria-label="t('till.scan.results')"
-                data-test="till-results"
-              >
-                <li
-                  v-for="(r, i) in results"
-                  :id="`till-result-${i}`"
-                  :key="r.item"
-                  role="option"
-                  :aria-selected="i === active"
-                  class="till-result"
-                  :class="{ 'till-result-active': i === active }"
-                  @mousedown.prevent="add(r)"
-                >
-                  <span class="font-medium">{{ r.itemName }}</span>
-                  {{ ' ' }}
-                  <span class="tnum"
-                    >{{ amt(r.rate, cur)
-                    }}{{ r.unit ? ` / ${unitLabel(r.unit)}` : '' }}</span
-                  >
-                  {{ ' ' }}
-                  <span
-                    v-if="r.available !== null"
-                    class="text-xs text-text-muted tnum"
-                    >{{
-                      t('till.scan.available', {
-                        quantity: String(r.available),
-                        unit: unitLabel(r.unit),
-                      })
-                    }}</span
-                  >
-                </li>
-              </ul>
-              <p
-                class="text-sm text-text-muted"
-                role="status"
-                data-test="till-scan-note"
-              >
-                {{ scanNote }}
-              </p>
-            </div>
-
-            <div class="overflow-x-auto">
-              <p
-                v-if="!cart.length"
-                class="text-text-muted text-sm"
-                data-test="till-cart-empty"
-              >
-                {{ t('till.cart.empty') }}
-              </p>
-              <table
-                v-else
-                class="tbl tbl-cards-wide till-cart"
-                role="table"
-                data-test="till-cart"
-              >
-                <thead role="rowgroup">
-                  <tr role="row">
-                    <th role="columnheader">{{ t('till.col.item') }}</th>
-                    <th role="columnheader" class="num">
-                      {{ t('till.col.quantity') }}
-                    </th>
-                    <th role="columnheader" class="num">
-                      {{ t('till.col.rate') }}
-                    </th>
-                    <th
-                      v-if="till.canEditDiscount"
-                      role="columnheader"
-                      class="num"
-                    >
-                      {{ t('till.col.discount') }}
-                    </th>
-                    <th role="columnheader">
-                      <span class="sr-only">{{ t('till.col.actions') }}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody role="rowgroup">
-                  <tr
-                    v-for="(l, i) in cart"
-                    :key="i"
-                    role="row"
-                    data-test="till-cart-line"
-                  >
-                    <td role="cell">
-                      <span class="font-medium">{{ l.item.itemName }}</span>
-                      <span
-                        v-if="l.item.available !== null"
-                        class="block text-xs text-text-muted tnum"
-                        >{{
-                          t('till.scan.available', {
-                            quantity: String(l.item.available),
-                            unit: unitLabel(l.item.unit),
-                          })
-                        }}</span
-                      >
-                      <span
-                        v-if="issueAt(i, 'quantity')"
-                        class="block text-xs text-status-danger-fg"
-                        role="alert"
-                        >{{ t(issueAt(i, 'quantity')!.key, issueAt(i, 'quantity')!.params ?? {}) }}</span
-                      >
-                    </td>
-                    <td
-                      class="num"
-                      role="cell"
-                      :data-label="t('till.col.quantity')"
-                    >
-                      <input
-                        v-model="l.quantity"
-                        class="ui-input till-qty tnum text-right"
-                        data-size="sm"
-                        inputmode="decimal"
-                        :aria-label="
-                          t('till.cart.quantityOf', { item: l.item.itemName })
-                        "
-                        :aria-invalid="Boolean(issueAt(i, 'quantity'))"
-                        data-test="till-qty"
-                      />
-                    </td>
-                    <td
-                      class="num"
-                      role="cell"
-                      :data-label="t('till.col.rate')"
-                    >
-                      <input
-                        v-if="till.canChangeRate"
-                        v-model="l.rate"
-                        class="ui-input till-qty tnum text-right"
-                        data-size="sm"
-                        inputmode="decimal"
-                        :aria-label="
-                          t('till.cart.rateOf', { item: l.item.itemName })
-                        "
-                        :aria-invalid="Boolean(issueAt(i, 'rate'))"
-                      />
-                      <span v-else class="tnum">{{ amt(l.rate, cur) }}</span>
-                    </td>
-                    <td
-                      v-if="till.canEditDiscount"
-                      class="num"
-                      role="cell"
-                      :data-label="t('till.col.discount')"
-                    >
-                      <input
-                        v-model="l.discountPercent"
-                        class="ui-input till-pct tnum text-right"
-                        data-size="sm"
-                        inputmode="decimal"
-                        :aria-label="
-                          t('till.cart.discountOf', { item: l.item.itemName })
-                        "
-                        :aria-invalid="Boolean(issueAt(i, 'discountPercent'))"
-                      />
-                    </td>
-                    <td role="cell">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        :aria-label="
-                          t('till.cart.remove', { item: l.item.itemName })
-                        "
-                        data-test="till-remove"
-                        @click="removeLine(i)"
-                        >×</Button
-                      >
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <Alert
-              v-if="
-                issues.some((x) => x.line === null || x.field !== 'quantity')
-              "
-              tone="error"
-              data-test="till-issues"
+            <option
+              v-for="x in tills"
+              :key="x.name ?? ''"
+              :value="x.name ?? ''"
             >
-              <ul class="list-disc pl-5">
-                <li
-                  v-for="(x, n) in issues.filter(
-                    (x) => x.line === null || x.field !== 'quantity'
-                  )"
-                  :key="n"
-                >
-                  {{
-                    x.line === null
-                      ? ''
-                      : `${t('till.cart.line', { n: x.line + 1 })}: `
-                  }}{{ t(x.key, x.params ?? {}) }}
-                </li>
-              </ul>
-            </Alert>
-          </Card>
+              {{ tillLabel(x.name) }}
+            </option>
+          </Select>
+        </div>
 
-          <!-- Right: customer, total, payment. -->
-          <Card class="p-4 space-y-3">
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="space-y-1">
-                <Label for="till-customer">{{ t('till.customer') }}</Label>
+        <!-- Open a session: count the drawer. -->
+        <Card
+          v-if="till && canOpen"
+          as="form"
+          class="p-4 sm:p-6 space-y-3"
+          novalidate
+          data-test="till-open"
+          @submit.prevent="openTill"
+        >
+          <h2
+            id="till-open-heading"
+            tabindex="-1"
+            class="font-semibold text-lg"
+          >
+            {{ t('till.open.title', { till: tillLabel(till.name) }) }}
+          </h2>
+          <Notice
+            v-if="!till.cashAccount"
+            level="attention"
+            data-test="till-no-cash-account"
+            >{{ t('till.refusal.CASH_ACCOUNT_MISSING') }}</Notice
+          >
+          <p v-else class="text-sm" data-test="till-open-intro">
+            {{ openIntro }}
+          </p>
+          <CountTable
+            v-model="openCounts"
+            :denominations="till.denominations"
+            :currency="till.currency"
+            id-prefix="till-open"
+            :disabled="sending"
+          />
+          <dl
+            v-if="till.cashAccount && lastClose && openDiff !== null"
+            class="text-sm tnum space-y-1"
+            data-test="till-open-compare"
+          >
+            <div class="flex justify-between gap-4">
+              <dt>
+                {{ t('till.open.leftBy', { session: lastClose.session }) }}
+              </dt>
+              <dd data-test="till-open-expected">
+                {{ amt(lastClose.expected, cur) }}
+              </dd>
+            </div>
+            <div
+              v-if="openTyped"
+              class="flex justify-between gap-4 font-semibold"
+              :class="{ 'text-status-warn-fg': sign(openDiff) !== 0 }"
+            >
+              <dt>{{ t('till.open.difference') }}</dt>
+              <dd data-test="till-open-difference">
+                {{ differenceWords(openDiff, (v) => amt(v, cur)) }}
+              </dd>
+            </div>
+          </dl>
+          <HelpText v-if="lastClose">{{
+            t('till.open.differenceHelp')
+          }}</HelpText>
+          <Alert v-if="refused" tone="error" data-test="till-refused">{{
+            refused
+          }}</Alert>
+          <Button
+            type="submit"
+            :loading="sending"
+            :disabled="!openReady"
+            data-test="till-open-send"
+            >{{ t('till.open.send') }}</Button
+          >
+        </Card>
+
+        <template v-if="till && till.openSession && sess">
+          <Notice
+            v-if="openedWords"
+            level="attention"
+            data-test="till-opened-difference"
+            >{{ openedWords }}</Notice
+          >
+          <p class="text-sm text-text-muted" data-test="till-session-line">
+            {{
+              t('till.sessionLine', {
+                session: sess.name,
+                at: when(sess.openedAt),
+                cashier: sess.cashier,
+              })
+            }}<CashierMark :login="sess.cashierLogin" />
+            ·
+            {{
+              tn(
+                'till.salesCount',
+                sessSales.filter((s) => !s.discarded).length
+              )
+            }}
+          </p>
+          <Notice
+            v-if="cashierOnly"
+            level="note"
+            data-test="till-cashier-only"
+            >{{ t('till.cashierOnly', { name: sess.cashier }) }}</Notice
+          >
+          <p v-else class="text-xs text-text-muted" data-test="till-keys">
+            {{ t('till.keys') }}
+          </p>
+
+          <div v-if="!cashierOnly" class="till-grid">
+            <!-- Left: scan, the cart. -->
+            <Card class="p-4 space-y-3">
+              <div class="space-y-1 relative">
+                <Label for="till-scan">{{ t('till.scan.label') }}</Label>
                 <Input
-                  id="till-customer"
-                  v-model="customer"
-                  :aria-invalid="customerError ? true : undefined"
-                  :aria-describedby="
-                    customerError ? 'till-customer-error' : undefined
+                  id="till-scan"
+                  v-model="scan"
+                  autofocus
+                  autocomplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  :aria-expanded="results.length > 0"
+                  aria-controls="till-results"
+                  :aria-activedescendant="
+                    active >= 0 ? `till-result-${active}` : undefined
                   "
-                  size="sm"
-                  autocomplete="off"
+                  :disabled="sending"
+                  data-test="till-scan"
+                  @keydown.enter.prevent="onScanEnter()"
+                  @keydown="onScanKey"
                 />
+                <ul
+                  v-show="results.length"
+                  id="till-results"
+                  role="listbox"
+                  class="till-results scroll-reveal"
+                  :aria-label="t('till.scan.results')"
+                  data-test="till-results"
+                >
+                  <li
+                    v-for="(r, i) in results"
+                    :id="`till-result-${i}`"
+                    :key="r.item"
+                    role="option"
+                    :aria-selected="i === active"
+                    class="till-result"
+                    :class="{ 'till-result-active': i === active }"
+                    @mousedown.prevent="add(r)"
+                  >
+                    <span class="font-medium">{{ r.itemName }}</span>
+                    {{ ' ' }}
+                    <span class="tnum"
+                      >{{ amt(r.rate, cur)
+                      }}{{ r.unit ? ` / ${unitLabel(r.unit)}` : '' }}</span
+                    >
+                    {{ ' ' }}
+                    <span
+                      v-if="r.available !== null"
+                      class="text-xs text-text-muted tnum"
+                      >{{
+                        t('till.scan.available', {
+                          quantity: String(r.available),
+                          unit: unitLabel(r.unit),
+                        })
+                      }}</span
+                    >
+                  </li>
+                </ul>
+                <p
+                  class="text-sm text-text-muted"
+                  role="status"
+                  data-test="till-scan-note"
+                >
+                  {{ scanNote }}
+                </p>
               </div>
-              <div class="space-y-1">
-                <Label for="till-coupon">{{ t('till.coupon') }}</Label>
-                <Input
-                  id="till-coupon"
-                  v-model="coupon"
-                  size="sm"
-                  autocomplete="off"
-                />
+
+              <div class="overflow-x-auto">
+                <p
+                  v-if="!cart.length"
+                  class="text-text-muted text-sm"
+                  data-test="till-cart-empty"
+                >
+                  {{ t('till.cart.empty') }}
+                </p>
+                <table
+                  v-else
+                  class="tbl tbl-cards-wide till-cart"
+                  role="table"
+                  data-test="till-cart"
+                >
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th role="columnheader">{{ t('till.col.item') }}</th>
+                      <th role="columnheader" class="num">
+                        {{ t('till.col.quantity') }}
+                      </th>
+                      <th role="columnheader" class="num">
+                        {{ t('till.col.rate') }}
+                      </th>
+                      <th
+                        v-if="till.canEditDiscount"
+                        role="columnheader"
+                        class="num"
+                      >
+                        {{ t('till.col.discount') }}
+                      </th>
+                      <th role="columnheader">
+                        <span class="sr-only">{{ t('till.col.actions') }}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody role="rowgroup">
+                    <tr
+                      v-for="(l, i) in cart"
+                      :key="i"
+                      role="row"
+                      data-test="till-cart-line"
+                    >
+                      <td role="cell">
+                        <span class="font-medium">{{ l.item.itemName }}</span>
+                        <span
+                          v-if="l.item.available !== null"
+                          class="block text-xs text-text-muted tnum"
+                          >{{
+                            t('till.scan.available', {
+                              quantity: String(l.item.available),
+                              unit: unitLabel(l.item.unit),
+                            })
+                          }}</span
+                        >
+                        <span
+                          v-if="issueAt(i, 'quantity')"
+                          class="block text-xs text-status-danger-fg"
+                          role="alert"
+                          >{{ t(issueAt(i, 'quantity')!.key, issueAt(i, 'quantity')!.params ?? {}) }}</span
+                        >
+                      </td>
+                      <td
+                        class="num"
+                        role="cell"
+                        :data-label="t('till.col.quantity')"
+                      >
+                        <input
+                          v-model="l.quantity"
+                          class="ui-input till-qty tnum text-right"
+                          data-size="sm"
+                          inputmode="decimal"
+                          :aria-label="
+                            t('till.cart.quantityOf', { item: l.item.itemName })
+                          "
+                          :aria-invalid="Boolean(issueAt(i, 'quantity'))"
+                          data-test="till-qty"
+                        />
+                      </td>
+                      <td
+                        class="num"
+                        role="cell"
+                        :data-label="t('till.col.rate')"
+                      >
+                        <input
+                          v-if="till.canChangeRate"
+                          v-model="l.rate"
+                          class="ui-input till-qty tnum text-right"
+                          data-size="sm"
+                          inputmode="decimal"
+                          :aria-label="
+                            t('till.cart.rateOf', { item: l.item.itemName })
+                          "
+                          :aria-invalid="Boolean(issueAt(i, 'rate'))"
+                        />
+                        <span v-else class="tnum">{{ amt(l.rate, cur) }}</span>
+                      </td>
+                      <td
+                        v-if="till.canEditDiscount"
+                        class="num"
+                        role="cell"
+                        :data-label="t('till.col.discount')"
+                      >
+                        <input
+                          v-model="l.discountPercent"
+                          class="ui-input till-pct tnum text-right"
+                          data-size="sm"
+                          inputmode="decimal"
+                          :aria-label="
+                            t('till.cart.discountOf', { item: l.item.itemName })
+                          "
+                          :aria-invalid="Boolean(issueAt(i, 'discountPercent'))"
+                        />
+                      </td>
+                      <td role="cell">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          :aria-label="
+                            t('till.cart.remove', { item: l.item.itemName })
+                          "
+                          data-test="till-remove"
+                          @click="removeLine(i)"
+                          >×</Button
+                        >
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-              <!-- Product/UX S4-1 (lead r132): under both fields, the box's
-                 full width, so a tool name isn't broken mid-word. -->
-              <p
-                v-if="customerError"
-                id="till-customer-error"
-                data-test="till-customer-error"
-                role="alert"
-                class="text-sm text-status-danger-fg sm:col-span-2"
+              <Alert
+                v-if="
+                  issues.some((x) => x.line === null || x.field !== 'quantity')
+                "
+                tone="error"
+                data-test="till-issues"
               >
-                {{ customerError }}
-              </p>
-              <div class="space-y-1">
-                <Label for="till-points">{{ t('till.points') }}</Label>
-                <Input
-                  id="till-points"
-                  v-model="points"
-                  size="sm"
-                  inputmode="numeric"
-                  autocomplete="off"
-                />
-              </div>
-            </div>
-            <details
-              :open="paper.on"
-              @toggle="paper.on = ($event.target as HTMLDetailsElement).open"
-            >
-              <summary class="link cursor-pointer text-sm">
-                {{ t('till.paper.title') }}
-              </summary>
-              <div class="grid gap-3 sm:grid-cols-2 mt-2">
+                <ul class="list-disc pl-5">
+                  <li
+                    v-for="(x, n) in issues.filter(
+                      (x) => x.line === null || x.field !== 'quantity'
+                    )"
+                    :key="n"
+                  >
+                    {{
+                      x.line === null
+                        ? ''
+                        : `${t('till.cart.line', { n: x.line + 1 })}: `
+                    }}{{ t(x.key, x.params ?? {}) }}
+                  </li>
+                </ul>
+              </Alert>
+            </Card>
+
+            <!-- Right: customer, total, payment. -->
+            <Card class="p-4 space-y-3">
+              <div class="grid gap-3 sm:grid-cols-2">
                 <div class="space-y-1">
-                  <Label for="till-paper-number">{{
-                    t('till.paper.number')
-                  }}</Label>
+                  <Label for="till-customer">{{ t('till.customer') }}</Label>
                   <Input
-                    id="till-paper-number"
-                    v-model="paper.number"
+                    id="till-customer"
+                    v-model="customer"
+                    :aria-invalid="customerError ? true : undefined"
+                    :aria-describedby="
+                      customerError ? 'till-customer-error' : undefined
+                    "
                     size="sm"
                     autocomplete="off"
                   />
                 </div>
                 <div class="space-y-1">
-                  <Label for="till-paper-at">{{
-                    t('till.paper.soldAt')
-                  }}</Label>
+                  <Label for="till-coupon">{{ t('till.coupon') }}</Label>
                   <Input
-                    id="till-paper-at"
-                    v-model="paper.soldAt"
+                    id="till-coupon"
+                    v-model="coupon"
                     size="sm"
-                    type="datetime-local"
+                    autocomplete="off"
+                  />
+                </div>
+                <!-- Product/UX S4-1 (lead r132): under both fields, the box's
+                 full width, so a tool name isn't broken mid-word. -->
+                <p
+                  v-if="customerError"
+                  id="till-customer-error"
+                  data-test="till-customer-error"
+                  role="alert"
+                  class="text-sm text-status-danger-fg sm:col-span-2"
+                >
+                  {{ customerError }}
+                </p>
+                <div class="space-y-1">
+                  <Label for="till-points">{{ t('till.points') }}</Label>
+                  <Input
+                    id="till-points"
+                    v-model="points"
+                    size="sm"
+                    inputmode="numeric"
+                    autocomplete="off"
                   />
                 </div>
               </div>
-              <HelpText>{{ t('till.paper.help') }}</HelpText>
-            </details>
+              <details
+                :open="paper.on"
+                @toggle="paper.on = ($event.target as HTMLDetailsElement).open"
+              >
+                <summary class="link cursor-pointer text-sm">
+                  {{ t('till.paper.title') }}
+                </summary>
+                <div class="grid gap-3 sm:grid-cols-2 mt-2">
+                  <div class="space-y-1">
+                    <Label for="till-paper-number">{{
+                      t('till.paper.number')
+                    }}</Label>
+                    <Input
+                      id="till-paper-number"
+                      v-model="paper.number"
+                      size="sm"
+                      autocomplete="off"
+                    />
+                  </div>
+                  <div class="space-y-1">
+                    <Label for="till-paper-at">{{
+                      t('till.paper.soldAt')
+                    }}</Label>
+                    <Input
+                      id="till-paper-at"
+                      v-model="paper.soldAt"
+                      size="sm"
+                      type="datetime-local"
+                    />
+                  </div>
+                </div>
+                <HelpText>{{ t('till.paper.help') }}</HelpText>
+              </details>
 
-            <Button
-              variant="outline"
-              :loading="pricing"
-              :disabled="!cart.length || sending"
-              data-test="till-price"
-              @click="price"
-              >{{ t('till.price') }}</Button
-            >
+              <Button
+                variant="outline"
+                :loading="pricing"
+                :disabled="!cart.length || sending"
+                data-test="till-price"
+                @click="price"
+                >{{ t('till.price') }}</Button
+              >
 
-            <!-- #97 item 1: shown while the sale has lines; the total is live. -->
-            <template v-if="cart.length">
-              <p
-                v-if="updating"
-                class="text-sm text-text-muted"
-                role="status"
-                data-test="till-updating"
-              >
-                <Icon name="spinner" /> {{ t('till.updating') }}
-              </p>
-              <!-- #97 v2 (S3 2): why there's no current total. -->
-              <p
-                v-else-if="totalWhy"
-                class="text-sm text-status-warn-fg"
-                role="status"
-                data-test="till-total-why"
-              >
-                {{ totalWhy }}
-              </p>
-              <dl
-                v-if="priced"
-                class="text-sm tnum space-y-1"
-                :class="{ 'opacity-60': stale }"
-                data-test="till-priced"
-              >
-                <!-- The parts only when they add up to the server's total
+              <!-- #97 item 1: shown while the sale has lines; the total is live. -->
+              <template v-if="cart.length">
+                <p
+                  v-if="updating"
+                  class="text-sm text-text-muted"
+                  role="status"
+                  data-test="till-updating"
+                >
+                  <Icon name="spinner" /> {{ t('till.updating') }}
+                </p>
+                <!-- #97 v2 (S3 2): why there's no current total. -->
+                <p
+                  v-else-if="totalWhy"
+                  class="text-sm text-status-warn-fg"
+                  role="status"
+                  data-test="till-total-why"
+                >
+                  {{ totalWhy }}
+                </p>
+                <dl
+                  v-if="priced"
+                  class="text-sm tnum space-y-1"
+                  :class="{ 'opacity-60': stale }"
+                  data-test="till-priced"
+                >
+                  <!-- The parts only when they add up to the server's total
                    (pricedAddsUp); the total always. -->
-                <template v-if="pricedAddsUp(priced)">
+                  <template v-if="pricedAddsUp(priced)">
+                    <div
+                      class="flex justify-between gap-4"
+                      data-test="till-priced-net"
+                    >
+                      <dt>{{ t('till.receipt.net') }}</dt>
+                      <dd>{{ amt(priced.netTotal, cur) }}</dd>
+                    </div>
+                    <div
+                      v-if="pricedPartShown(priced.discountTotal)"
+                      class="flex justify-between gap-4"
+                      data-test="till-priced-discount"
+                    >
+                      <dt>{{ t('till.receipt.discount') }}</dt>
+                      <dd>− {{ amt(priced.discountTotal, cur) }}</dd>
+                    </div>
+                    <div
+                      v-if="pricedPartShown(priced.taxTotal)"
+                      class="flex justify-between gap-4"
+                      data-test="till-priced-tax"
+                    >
+                      <dt>{{ t('till.receipt.tax') }}</dt>
+                      <dd>{{ amt(priced.taxTotal, cur) }}</dd>
+                    </div>
+                    <div
+                      v-if="priced.loyalty"
+                      class="flex justify-between gap-4"
+                      data-test="till-priced-loyalty"
+                    >
+                      <dt>
+                        {{
+                          t('till.receipt.loyalty', {
+                            points: priced.loyalty.points,
+                          })
+                        }}
+                      </dt>
+                      <dd>− {{ amt(priced.loyalty.amount, cur) }}</dd>
+                    </div>
+                  </template>
                   <div
-                    class="flex justify-between gap-4"
-                    data-test="till-priced-net"
+                    v-else-if="priced.loyalty"
+                    class="text-text-muted"
+                    data-test="till-priced-points"
                   >
-                    <dt>{{ t('till.receipt.net') }}</dt>
-                    <dd>{{ amt(priced.netTotal, cur) }}</dd>
+                    {{
+                      t('till.receipt.loyalty', {
+                        points: priced.loyalty.points,
+                      })
+                    }}
                   </div>
                   <div
-                    v-if="pricedPartShown(priced.discountTotal)"
-                    class="flex justify-between gap-4"
-                    data-test="till-priced-discount"
+                    class="
+                      flex
+                      justify-between
+                      gap-4
+                      text-xl
+                      font-semibold
+                      border-t border-border
+                      pt-1
+                    "
                   >
-                    <dt>{{ t('till.receipt.discount') }}</dt>
-                    <dd>− {{ amt(priced.discountTotal, cur) }}</dd>
+                    <dt>{{ t('till.receipt.total') }}</dt>
+                    <dd data-test="till-grand-total">
+                      {{ amt(priced.grandTotal, cur) }}
+                    </dd>
                   </div>
-                  <div
-                    v-if="pricedPartShown(priced.taxTotal)"
-                    class="flex justify-between gap-4"
-                    data-test="till-priced-tax"
-                  >
-                    <dt>{{ t('till.receipt.tax') }}</dt>
-                    <dd>{{ amt(priced.taxTotal, cur) }}</dd>
-                  </div>
-                  <div
-                    v-if="priced.loyalty"
-                    class="flex justify-between gap-4"
-                    data-test="till-priced-loyalty"
-                  >
-                    <dt>
-                      {{
-                        t('till.receipt.loyalty', {
-                          points: priced.loyalty.points,
-                        })
-                      }}
-                    </dt>
-                    <dd>− {{ amt(priced.loyalty.amount, cur) }}</dd>
-                  </div>
-                </template>
-                <div
-                  v-else-if="priced.loyalty"
-                  class="text-text-muted"
-                  data-test="till-priced-points"
+                </dl>
+                <Alert
+                  v-if="priced && priced.coupon && !priced.coupon.applied"
+                  tone="warn"
+                  data-test="till-coupon-refused"
+                  >{{
+                    t('till.couponNotApplied', {
+                      code: priced.coupon.code,
+                      message: priced.coupon.message ?? '',
+                    })
+                  }}</Alert
                 >
-                  {{
-                    t('till.receipt.loyalty', { points: priced.loyalty.points })
-                  }}
-                </div>
-                <div
-                  class="
-                    flex
-                    justify-between
-                    gap-4
-                    text-xl
-                    font-semibold
-                    border-t border-border
-                    pt-1
-                  "
-                >
-                  <dt>{{ t('till.receipt.total') }}</dt>
-                  <dd data-test="till-grand-total">
-                    {{ amt(priced.grandTotal, cur) }}
-                  </dd>
-                </div>
-              </dl>
-              <Alert
-                v-if="priced && priced.coupon && !priced.coupon.applied"
-                tone="warn"
-                data-test="till-coupon-refused"
-                >{{
-                  t('till.couponNotApplied', {
-                    code: priced.coupon.code,
-                    message: priced.coupon.message ?? '',
-                  })
-                }}</Alert
-              >
 
-              <PayFields
-                :methods="shownMethods"
-                :paid="paid"
-                :priced="!!priced"
-                :quick-for="cashMethods[0]?.name ?? null"
-                :quick="quick"
-                :quick-disabled="stale || pricing"
-                :others="otherMethods"
-                :status="pay ? payWords : null"
-                :currency="cur"
-                :can-sell="canSell"
-                :sending="sending"
-                @type="typed"
-                @rest="exact"
-                @quick="quickPay"
-                @other="payOther"
-                @sell="sell"
-                @clear="clearSale"
-              />
-              <HelpText>{{ t('till.draftsOnly') }}</HelpText>
-            </template>
-            <Alert v-if="saleError" tone="error" data-test="till-sale-error">{{
-              saleError
-            }}</Alert>
-          </Card>
-        </div>
-        <!-- #97 item 2: on a phone, the total and Sale stay at the bottom
+                <PayFields
+                  :methods="shownMethods"
+                  :paid="paid"
+                  :priced="!!priced"
+                  :quick-for="cashMethods[0]?.name ?? null"
+                  :quick="quick"
+                  :quick-disabled="stale || pricing"
+                  :others="otherMethods"
+                  :status="pay ? payWords : null"
+                  :currency="cur"
+                  :can-sell="canSell"
+                  :sending="sending"
+                  @type="typed"
+                  @rest="exact"
+                  @quick="quickPay"
+                  @other="payOther"
+                  @sell="sell"
+                  @clear="clearSale"
+                />
+                <HelpText>{{ t('till.draftsOnly') }}</HelpText>
+              </template>
+              <Alert
+                v-if="saleError"
+                tone="error"
+                data-test="till-sale-error"
+                >{{ saleError }}</Alert
+              >
+            </Card>
+          </div>
+          <!-- #97 item 2: on a phone, the total and Sale stay at the bottom
            while the cart scrolls (shown while the till is one column).
            v2 (S3 1): after a sale, its done line (or the error) stays
            here until the next scan. -->
-        <PayBar
-          v-if="!cashierOnly && (cart.length || lastSale || saleError)"
-          :has-cart="cart.length > 0"
-          :total="priced ? priced.grandTotal : null"
-          :currency="cur"
-          :updating="updating"
-          :why="totalWhy"
-          :status="pay ? payWords : null"
-          :sale-error="saleError"
-          :done="lastSale ? doneWords : null"
-          :can-sell="canSell"
-          :sending="sending"
-          @sell="sell(false)"
-        />
-
-        <Card
-          v-if="lastSale && !cashierOnly"
-          class="p-4 space-y-3"
-          data-test="till-done"
-        >
-          <Alert tone="ok" data-test="till-done-line">
-            <template v-if="lastSale.isReturn">
-              {{
-                t('till.doneReturn', {
-                  invoice: lastSale.invoice,
-                  refund: amt(refundOf(lastSale), cur),
-                })
-              }}
-              <template v-if="!isZero(lastSale.creditedToAccount)">
-                {{ ' ' }}
-                <span data-test="till-done-credited">{{
-                  t('till.doneReturnCredited', {
-                    amount: amt(lastSale.creditedToAccount ?? '0', cur),
-                  })
-                }}</span>
-              </template>
-            </template>
-            <template v-else>{{
-              t('till.done', {
-                invoice: lastSale.invoice,
-                change: amt(lastSale.change ?? '0', cur),
-              })
-            }}</template>
-          </Alert>
-          <TillReceipt :receipt="lastSale.receipt" />
-          <ReceiptPrint ref="receipt" :receipt="lastSale.receipt" />
-          <Button variant="ghost" @click="(lastSale = null), focusScan()">{{
-            t('till.next')
-          }}</Button>
-        </Card>
-
-        <Card class="p-4 space-y-3">
-          <h2 class="font-semibold text-lg">{{ t('till.sales.title') }}</h2>
-          <SalesList
-            :sales="sessSales"
-            :currency="sess.currency"
-            :open="sess.status === 'open'"
-            @discard="
-              (s) => (
-                (discarding = s), (discardReason = ''), (discardError = '')
-              )
-            "
-          />
-        </Card>
-
-        <Card v-if="!cashierOnly" class="p-4 space-y-3">
-          <h2 class="font-semibold text-lg">{{ t('till.return.title') }}</h2>
-          <ReturnForm
-            ref="returnForm"
-            :session="sess.name"
-            :currency="sess.currency"
-            :methods="till.methods"
+          <PayBar
+            v-if="!cashierOnly && (cart.length || lastSale || saleError)"
+            :has-cart="cart.length > 0"
+            :total="priced ? priced.grandTotal : null"
+            :currency="cur"
+            :updating="updating"
+            :why="totalWhy"
+            :status="pay ? payWords : null"
+            :sale-error="saleError"
+            :done="lastSale ? doneWords : null"
+            :can-sell="canSell"
             :sending="sending"
-            @submit="sendReturn"
+            @sell="sell(false)"
           />
-          <Alert
-            v-if="returnError"
-            tone="error"
-            data-test="till-return-error"
-            >{{ returnError }}</Alert
-          >
-        </Card>
-      </template>
 
-      <Dialog
-        id="till-discard"
-        :open="Boolean(discarding)"
-        dismissal="explicit"
-        role="alertdialog"
-        data-test="till-discard-confirm"
-      >
-        <template #title>{{
-          t('till.discard.title', { invoice: discarding?.invoice ?? '' })
-        }}</template>
-        <template #description>{{ t('till.discard.body') }}</template>
-        <div class="space-y-1">
-          <Label for="till-discard-reason">{{
-            t('till.discard.reason')
-          }}</Label>
-          <Textarea
-            id="till-discard-reason"
-            v-model="discardReason"
-            rows="2"
-            maxlength="500"
-            autofocus
-            data-test="till-discard-reason"
-          />
-          <Alert v-if="discardError" tone="error">{{ discardError }}</Alert>
-        </div>
-        <template #footer>
-          <Button
-            variant="outline"
-            :disabled="sending"
-            @click="discarding = null"
-            >{{ t('decide.cancel') }}</Button
+          <Card
+            v-if="lastSale && !cashierOnly"
+            class="p-4 space-y-3"
+            data-test="till-done"
           >
-          <Button
-            variant="destructive"
-            :loading="sending"
-            data-test="till-discard-send"
-            @click="discard"
-            >{{ t('till.discard.send') }}</Button
-          >
+            <Alert tone="ok" data-test="till-done-line">
+              <template v-if="lastSale.isReturn">
+                {{
+                  t('till.doneReturn', {
+                    invoice: lastSale.invoice,
+                    refund: amt(refundOf(lastSale), cur),
+                  })
+                }}
+                <template v-if="!isZero(lastSale.creditedToAccount)">
+                  {{ ' ' }}
+                  <span data-test="till-done-credited">{{
+                    t('till.doneReturnCredited', {
+                      amount: amt(lastSale.creditedToAccount ?? '0', cur),
+                    })
+                  }}</span>
+                </template>
+              </template>
+              <template v-else>{{
+                t('till.done', {
+                  invoice: lastSale.invoice,
+                  change: amt(lastSale.change ?? '0', cur),
+                })
+              }}</template>
+            </Alert>
+            <TillReceipt :receipt="lastSale.receipt" />
+            <ReceiptPrint ref="receipt" :receipt="lastSale.receipt" />
+            <Button variant="ghost" @click="(lastSale = null), focusScan()">{{
+              t('till.next')
+            }}</Button>
+          </Card>
+
+          <Card class="p-4 space-y-3">
+            <h2 class="font-semibold text-lg">{{ t('till.sales.title') }}</h2>
+            <SalesList
+              :sales="sessSales"
+              :currency="sess.currency"
+              :open="sess.status === 'open'"
+              @discard="
+                (s) => (
+                  (discarding = s), (discardReason = ''), (discardError = '')
+                )
+              "
+            />
+          </Card>
+
+          <Card v-if="!cashierOnly" class="p-4 space-y-3">
+            <h2 class="font-semibold text-lg">{{ t('till.return.title') }}</h2>
+            <ReturnForm
+              ref="returnForm"
+              :session="sess.name"
+              :currency="sess.currency"
+              :methods="till.methods"
+              :sending="sending"
+              @submit="sendReturn"
+            />
+            <Alert
+              v-if="returnError"
+              tone="error"
+              data-test="till-return-error"
+              >{{ returnError }}</Alert
+            >
+          </Card>
         </template>
-      </Dialog>
 
-      <NotRecorded
-        :open="send.blocked.open"
-        :what="send.blocked.what"
-        :trying="send.blocked.trying"
-        :detail="send.blocked.detail"
-        :request-key="send.blocked.key"
-        @retry="send.retry"
-      />
+        <Dialog
+          id="till-discard"
+          :open="Boolean(discarding)"
+          dismissal="explicit"
+          role="alertdialog"
+          data-test="till-discard-confirm"
+        >
+          <template #title>{{
+            t('till.discard.title', { invoice: discarding?.invoice ?? '' })
+          }}</template>
+          <template #description>{{ t('till.discard.body') }}</template>
+          <div class="space-y-1">
+            <Label for="till-discard-reason">{{
+              t('till.discard.reason')
+            }}</Label>
+            <Textarea
+              id="till-discard-reason"
+              v-model="discardReason"
+              rows="2"
+              maxlength="500"
+              autofocus
+              data-test="till-discard-reason"
+            />
+            <Alert v-if="discardError" tone="error">{{ discardError }}</Alert>
+          </div>
+          <template #footer>
+            <Button
+              variant="outline"
+              :disabled="sending"
+              @click="discarding = null"
+              >{{ t('decide.cancel') }}</Button
+            >
+            <Button
+              variant="destructive"
+              :loading="sending"
+              data-test="till-discard-send"
+              @click="discard"
+              >{{ t('till.discard.send') }}</Button
+            >
+          </template>
+        </Dialog>
+
+        <NotRecorded
+          :open="send.blocked.open"
+          :what="send.blocked.what"
+          :trying="send.blocked.trying"
+          :detail="send.blocked.detail"
+          :request-key="send.blocked.key"
+          @retry="send.retry"
+        />
+      </div>
     </StateBlock>
   </main>
 </template>

@@ -379,324 +379,328 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
           ><template v-else> {{ t('cardClearing.inSettings') }}</template></span
         >
       </template>
-      <Card
-        v-if="clearing"
-        class="p-4 sm:p-6 space-y-4"
-        data-test="card-clearing-summary"
-      >
-        <h2 class="font-semibold text-lg break-words">
-          {{
-            t('cardClearing.on', {
-              method: label(shown),
-              account: clearing.clearingAccount,
-            })
-          }}
-        </h2>
-        <dl class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-          <div>
-            <dt class="text-sm text-text-muted">
-              {{ t('cardClearing.balance', { date: day(clearing.asOf) }) }}
-            </dt>
-            <dd
-              class="text-figure font-semibold tnum"
-              data-test="card-clearing-balance"
-            >
-              {{ money(clearing.balance) }}
-            </dd>
-          </div>
-          <div>
-            <dt class="text-sm text-text-muted">
-              {{ t('cardClearing.available') }}
-            </dt>
-            <dd
-              class="text-figure font-semibold tnum"
-              data-test="card-clearing-available"
-            >
-              {{ money(clearing.availableForPayout) }}
-            </dd>
-          </div>
-        </dl>
-        <p data-test="card-clearing-oldest">
-          {{
-            clearing.oldestWaiting
-              ? t('cardClearing.oldest', {
-                  date: day(clearing.oldestWaiting),
-                  days: clearing.oldestWaitingDays ?? 0,
-                })
-              : t('cardClearing.nothingWaiting')
-          }}
-        </p>
-        <div v-if="waiting.length" class="overflow-x-auto">
-          <!-- Task ga5: cards below 480 px (it scrolled at 320). -->
-          <table
-            class="tbl tbl-cards"
-            role="table"
-            data-test="card-clearing-days"
-          >
-            <caption class="sr-only">
-              {{
-                t('cardClearing.days')
-              }}
-            </caption>
-            <thead role="rowgroup">
-              <tr role="row">
-                <th scope="col" role="columnheader">
-                  {{ t('cardClearing.col.date') }}
-                </th>
-                <th scope="col" class="num" role="columnheader">
-                  {{ t('cardClearing.col.taken') }}
-                </th>
-                <th scope="col" class="num" role="columnheader">
-                  {{ t('cardClearing.col.waiting') }}
-                </th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              <tr
-                v-for="d in waiting"
-                :key="d.date"
-                role="row"
-                data-test="card-clearing-day"
-              >
-                <td class="whitespace-nowrap" role="cell">
-                  {{ day(d.date) }}
-                </td>
-                <td
-                  class="num whitespace-nowrap"
-                  role="cell"
-                  :data-label="t('cardClearing.col.taken')"
-                >
-                  {{ money(d.taken) }}
-                </td>
-                <td
-                  class="num whitespace-nowrap"
-                  role="cell"
-                  :data-label="t('cardClearing.col.waiting')"
-                >
-                  {{ money(d.waiting) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div v-if="clearing.draftPayouts.length" class="space-y-1">
-          <h3 class="font-semibold">{{ t('cardClearing.drafted') }}</h3>
-          <!-- ui r157b (verifier-2 r119 S3-1): approved is not posted; the
-               next step is on the payout's own page. -->
-          <p
-            class="text-sm text-text-muted"
-            data-test="card-clearing-drafted-help"
-          >
-            {{ t('cardClearing.draftedHelp') }}
-          </p>
-          <ul class="space-y-1">
-            <li
-              v-for="p in clearing.draftPayouts"
-              :key="p.name"
-              data-test="card-clearing-drafted"
-            >
-              <router-link
-                :to="{
-                  name: 'document',
-                  params: { schemaName: 'JournalEntry', name: p.name },
-                }"
-                class="link"
-                >{{ p.name }}</router-link
-              >
-              {{
-                t('cardClearing.draftedLine', {
-                  date: day(p.date),
-                  gross: money(p.gross),
-                })
-              }}
-              <!-- ui r185 (words-r185 W4d/W4e): its next step, on its own
-                   line, linked to its approval. -->
-              <div v-if="p.approval && stepOf(p)" class="text-sm">
-                <router-link
-                  :to="{ name: 'detail', params: { id: p.approval.id } }"
-                  class="link"
-                  data-test="card-clearing-drafted-step"
-                  >{{ t(stepOf(p)!) }}</router-link
-                >
-              </div>
-            </li>
-          </ul>
-        </div>
-      </Card>
-
-      <Card
-        v-if="clearing && drafts"
-        class="p-4 sm:p-6 space-y-4"
-        data-test="card-payout"
-      >
-        <h2 class="font-semibold text-lg">
-          {{ t('cardClearing.payout.title') }}
-        </h2>
-        <p class="text-sm text-text-muted">
-          {{ t('cardClearing.payout.what') }}
-        </p>
-        <div
-          v-if="done && donePayout"
-          id="card-payout-done"
-          tabindex="-1"
-          role="status"
-          class="space-y-1"
-          data-test="card-payout-done"
+      <!-- Task ga5 (verifier ga5 v1 S2-1): the two cards keep 16 px between
+           them inside StateBlock, whose slot has no spacing of its own. -->
+      <div class="space-y-4">
+        <Card
+          v-if="clearing"
+          class="p-4 sm:p-6 space-y-4"
+          data-test="card-clearing-summary"
         >
-          <Alert tone="ok">
+          <h2 class="font-semibold text-lg break-words">
             {{
-              // ui r185 (sweep 480): no "fees 0.00" when there are none.
-              t(
-                feesNone
-                  ? 'cardClearing.payout.doneNoFees'
-                  : 'cardClearing.payout.done',
-                {
-                  name: done.payout.name ?? '',
-                  gross: money(donePayout.gross),
-                  account: donePayout.clearingAccount,
-                  net: money(donePayout.net),
-                  bank: donePayout.bankAccount,
-                  fees: money(donePayout.fees),
-                  date: day(donePayout.date),
-                }
-              )
+              t('cardClearing.on', {
+                method: label(shown),
+                account: clearing.clearingAccount,
+              })
             }}
-            <template v-if="doneApproval">
-              {{ t('cardClearing.payout.waits', { id: doneApproval.id }) }}
-              <router-link
-                :to="{ name: 'detail', params: { id: doneApproval.id } }"
-                class="link"
-                data-test="card-payout-approval"
-                >{{ t('cardClearing.payout.open') }}</router-link
+          </h2>
+          <dl class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            <div>
+              <dt class="text-sm text-text-muted">
+                {{ t('cardClearing.balance', { date: day(clearing.asOf) }) }}
+              </dt>
+              <dd
+                class="text-figure font-semibold tnum"
+                data-test="card-clearing-balance"
               >
-            </template>
-          </Alert>
-          <p v-if="secondRequired" data-test="card-payout-second">
-            {{ t('cardClearing.payout.second') }}
+                {{ money(clearing.balance) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-sm text-text-muted">
+                {{ t('cardClearing.available') }}
+              </dt>
+              <dd
+                class="text-figure font-semibold tnum"
+                data-test="card-clearing-available"
+              >
+                {{ money(clearing.availableForPayout) }}
+              </dd>
+            </div>
+          </dl>
+          <p data-test="card-clearing-oldest">
+            {{
+              clearing.oldestWaiting
+                ? t('cardClearing.oldest', {
+                    date: day(clearing.oldestWaiting),
+                    days: clearing.oldestWaitingDays ?? 0,
+                  })
+                : t('cardClearing.nothingWaiting')
+            }}
           </p>
-        </div>
-        <Alert
-          v-if="refused"
-          id="card-payout-refused"
-          tabindex="-1"
-          tone="error"
-          data-test="card-payout-refused"
-          >{{ refused }}</Alert
-        >
-        <form
-          class="space-y-4"
-          novalidate
-          data-test="card-payout-form"
-          @submit.prevent="send"
-        >
-          <fieldset :disabled="saving" class="space-y-4">
-            <!-- Task ga5: it stops this form, so an attention in it. -->
-            <Notice
-              v-if="noPayBank"
-              level="attention"
-              data-test="card-payout-no-bank"
-              >{{ t('cardClearing.payout.noBank') }}</Notice
+          <div v-if="waiting.length" class="overflow-x-auto">
+            <!-- Task ga5: cards below 480 px (it scrolled at 320). -->
+            <table
+              class="tbl tbl-cards"
+              role="table"
+              data-test="card-clearing-days"
             >
-            <div v-else class="space-y-1 max-w-md">
-              <Label for="card-payout-bank">{{
-                t('cardClearing.payout.bank')
-              }}</Label>
-              <Select
-                id="card-payout-bank"
-                v-model="bank"
-                data-test="card-payout-bank"
-              >
-                <option value="" disabled>
-                  {{ t('cardClearing.payout.pickBank') }}
-                </option>
-                <option
-                  v-for="a in payBanks"
-                  :key="a.account"
-                  :value="a.account"
+              <caption class="sr-only">
+                {{
+                  t('cardClearing.days')
+                }}
+              </caption>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">
+                    {{ t('cardClearing.col.date') }}
+                  </th>
+                  <th scope="col" class="num" role="columnheader">
+                    {{ t('cardClearing.col.taken') }}
+                  </th>
+                  <th scope="col" class="num" role="columnheader">
+                    {{ t('cardClearing.col.waiting') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr
+                  v-for="d in waiting"
+                  :key="d.date"
+                  role="row"
+                  data-test="card-clearing-day"
                 >
-                  {{ a.account }}
-                </option>
-              </Select>
-            </div>
-            <fieldset
-              v-if="bank"
-              class="space-y-2"
-              :aria-invalid="has('bankLine') || undefined"
-              data-test="card-payout-lines"
+                  <td class="whitespace-nowrap" role="cell">
+                    {{ day(d.date) }}
+                  </td>
+                  <td
+                    class="num whitespace-nowrap"
+                    role="cell"
+                    :data-label="t('cardClearing.col.taken')"
+                  >
+                    {{ money(d.taken) }}
+                  </td>
+                  <td
+                    class="num whitespace-nowrap"
+                    role="cell"
+                    :data-label="t('cardClearing.col.waiting')"
+                  >
+                    {{ money(d.waiting) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-if="clearing.draftPayouts.length" class="space-y-1">
+            <h3 class="font-semibold">{{ t('cardClearing.drafted') }}</h3>
+            <!-- ui r157b (verifier-2 r119 S3-1): approved is not posted; the
+               next step is on the payout's own page. -->
+            <p
+              class="text-sm text-text-muted"
+              data-test="card-clearing-drafted-help"
             >
-              <legend class="font-medium">
-                {{ t('cardClearing.payout.line') }}
-              </legend>
-              <p
-                v-if="lines.data.value && !openIn.length"
-                data-test="card-payout-nolines"
+              {{ t('cardClearing.draftedHelp') }}
+            </p>
+            <ul class="space-y-1">
+              <li
+                v-for="p in clearing.draftPayouts"
+                :key="p.name"
+                data-test="card-clearing-drafted"
               >
-                {{ t('cardClearing.payout.noLines', { bank }) }}
-              </p>
-              <label
-                v-for="(l, i) in openIn"
-                :key="l.name"
-                class="flex items-start gap-2"
+                <router-link
+                  :to="{
+                    name: 'document',
+                    params: { schemaName: 'JournalEntry', name: p.name },
+                  }"
+                  class="link"
+                  >{{ p.name }}</router-link
+                >
+                {{
+                  t('cardClearing.draftedLine', {
+                    date: day(p.date),
+                    gross: money(p.gross),
+                  })
+                }}
+                <!-- ui r185 (words-r185 W4d/W4e): its next step, on its own
+                   line, linked to its approval. -->
+                <div v-if="p.approval && stepOf(p)" class="text-sm">
+                  <router-link
+                    :to="{ name: 'detail', params: { id: p.approval.id } }"
+                    class="link"
+                    data-test="card-clearing-drafted-step"
+                    >{{ t(stepOf(p)!) }}</router-link
+                  >
+                </div>
+              </li>
+            </ul>
+          </div>
+        </Card>
+
+        <Card
+          v-if="clearing && drafts"
+          class="p-4 sm:p-6 space-y-4"
+          data-test="card-payout"
+        >
+          <h2 class="font-semibold text-lg">
+            {{ t('cardClearing.payout.title') }}
+          </h2>
+          <p class="text-sm text-text-muted">
+            {{ t('cardClearing.payout.what') }}
+          </p>
+          <div
+            v-if="done && donePayout"
+            id="card-payout-done"
+            tabindex="-1"
+            role="status"
+            class="space-y-1"
+            data-test="card-payout-done"
+          >
+            <Alert tone="ok">
+              {{
+                // ui r185 (sweep 480): no "fees 0.00" when there are none.
+                t(
+                  feesNone
+                    ? 'cardClearing.payout.doneNoFees'
+                    : 'cardClearing.payout.done',
+                  {
+                    name: done.payout.name ?? '',
+                    gross: money(donePayout.gross),
+                    account: donePayout.clearingAccount,
+                    net: money(donePayout.net),
+                    bank: donePayout.bankAccount,
+                    fees: money(donePayout.fees),
+                    date: day(donePayout.date),
+                  }
+                )
+              }}
+              <template v-if="doneApproval">
+                {{ t('cardClearing.payout.waits', { id: doneApproval.id }) }}
+                <router-link
+                  :to="{ name: 'detail', params: { id: doneApproval.id } }"
+                  class="link"
+                  data-test="card-payout-approval"
+                  >{{ t('cardClearing.payout.open') }}</router-link
+                >
+              </template>
+            </Alert>
+            <p v-if="secondRequired" data-test="card-payout-second">
+              {{ t('cardClearing.payout.second') }}
+            </p>
+          </div>
+          <Alert
+            v-if="refused"
+            id="card-payout-refused"
+            tabindex="-1"
+            tone="error"
+            data-test="card-payout-refused"
+            >{{ refused }}</Alert
+          >
+          <form
+            class="space-y-4"
+            novalidate
+            data-test="card-payout-form"
+            @submit.prevent="send"
+          >
+            <fieldset :disabled="saving" class="space-y-4">
+              <!-- Task ga5: it stops this form, so an attention in it. -->
+              <Notice
+                v-if="noPayBank"
+                level="attention"
+                data-test="card-payout-no-bank"
+                >{{ t('cardClearing.payout.noBank') }}</Notice
               >
-                <input
-                  :id="i === 0 ? 'card-payout-line-first' : undefined"
-                  type="radio"
-                  name="card-payout-line"
-                  class="mt-1"
-                  :value="l.name"
-                  :checked="bankLine === l.name"
-                  :data-test="`card-payout-line-${l.name}`"
-                  @change="bankLine = l.name"
+              <div v-else class="space-y-1 max-w-md">
+                <Label for="card-payout-bank">{{
+                  t('cardClearing.payout.bank')
+                }}</Label>
+                <Select
+                  id="card-payout-bank"
+                  v-model="bank"
+                  data-test="card-payout-bank"
+                >
+                  <option value="" disabled>
+                    {{ t('cardClearing.payout.pickBank') }}
+                  </option>
+                  <option
+                    v-for="a in payBanks"
+                    :key="a.account"
+                    :value="a.account"
+                  >
+                    {{ a.account }}
+                  </option>
+                </Select>
+              </div>
+              <fieldset
+                v-if="bank"
+                class="space-y-2"
+                :aria-invalid="has('bankLine') || undefined"
+                data-test="card-payout-lines"
+              >
+                <legend class="font-medium">
+                  {{ t('cardClearing.payout.line') }}
+                </legend>
+                <p
+                  v-if="lines.data.value && !openIn.length"
+                  data-test="card-payout-nolines"
+                >
+                  {{ t('cardClearing.payout.noLines', { bank }) }}
+                </p>
+                <label
+                  v-for="(l, i) in openIn"
+                  :key="l.name"
+                  class="flex items-start gap-2"
+                >
+                  <input
+                    :id="i === 0 ? 'card-payout-line-first' : undefined"
+                    type="radio"
+                    name="card-payout-line"
+                    class="mt-1"
+                    :value="l.name"
+                    :checked="bankLine === l.name"
+                    :data-test="`card-payout-line-${l.name}`"
+                    @change="bankLine = l.name"
+                  />
+                  <span class="min-w-0 flex-1 break-words">
+                    {{ day(l.date) }} · <strong>{{ money(l.amount) }}</strong>
+                    <span v-if="l.description"> · {{ l.description }}</span>
+                  </span>
+                </label>
+                <FieldError v-if="has('bankLine')" field="cardPayoutLine">{{
+                  t('cardClearing.payout.lineMissing')
+                }}</FieldError>
+              </fieldset>
+              <div class="space-y-1 max-w-xs">
+                <Label for="card-payout-fees">{{
+                  t('cardClearing.payout.fees')
+                }}</Label>
+                <Input
+                  id="card-payout-fees"
+                  v-model="fees"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  aria-describedby="card-payout-fees-help"
+                  :aria-invalid="has('fees') || undefined"
+                  data-test="card-payout-fees"
                 />
-                <span class="min-w-0 flex-1 break-words">
-                  {{ day(l.date) }} · <strong>{{ money(l.amount) }}</strong>
-                  <span v-if="l.description"> · {{ l.description }}</span>
-                </span>
-              </label>
-              <FieldError v-if="has('bankLine')" field="cardPayoutLine">{{
-                t('cardClearing.payout.lineMissing')
-              }}</FieldError>
+                <HelpText id="card-payout-fees-help">{{
+                  t('cardClearing.payout.feesHelp')
+                }}</HelpText>
+                <FieldError v-if="has('fees')" field="cardPayoutFees">{{
+                  t('cardClearing.payout.feesBad')
+                }}</FieldError>
+              </div>
+              <div class="space-y-1">
+                <Label for="card-payout-remark">{{
+                  t('cardClearing.payout.remark')
+                }}</Label>
+                <Textarea
+                  id="card-payout-remark"
+                  v-model="remark"
+                  rows="2"
+                  data-test="card-payout-remark"
+                />
+              </div>
+              <Button
+                type="submit"
+                :disabled="saving"
+                data-test="card-payout-send"
+                >{{ t('cardClearing.payout.send') }}</Button
+              >
             </fieldset>
-            <div class="space-y-1 max-w-xs">
-              <Label for="card-payout-fees">{{
-                t('cardClearing.payout.fees')
-              }}</Label>
-              <Input
-                id="card-payout-fees"
-                v-model="fees"
-                inputmode="decimal"
-                autocomplete="off"
-                aria-describedby="card-payout-fees-help"
-                :aria-invalid="has('fees') || undefined"
-                data-test="card-payout-fees"
-              />
-              <HelpText id="card-payout-fees-help">{{
-                t('cardClearing.payout.feesHelp')
-              }}</HelpText>
-              <FieldError v-if="has('fees')" field="cardPayoutFees">{{
-                t('cardClearing.payout.feesBad')
-              }}</FieldError>
-            </div>
-            <div class="space-y-1">
-              <Label for="card-payout-remark">{{
-                t('cardClearing.payout.remark')
-              }}</Label>
-              <Textarea
-                id="card-payout-remark"
-                v-model="remark"
-                rows="2"
-                data-test="card-payout-remark"
-              />
-            </div>
-            <Button
-              type="submit"
-              :disabled="saving"
-              data-test="card-payout-send"
-              >{{ t('cardClearing.payout.send') }}</Button
-            >
-          </fieldset>
-        </form>
-      </Card>
+          </form>
+        </Card>
+      </div>
     </StateBlock>
   </main>
 </template>

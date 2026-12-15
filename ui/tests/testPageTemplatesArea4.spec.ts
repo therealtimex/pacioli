@@ -607,6 +607,150 @@ test('task ga5: closing the till with no session open is StateBlock’s empty st
   }
 });
 
+/** The elements StateBlock's ready slot holds, as the page draws them. */
+const slotBlocks = (m: { one: (id: string) => TestNode | null }) =>
+  (m.one('state-block')?.children ?? []).filter((n) => n.kind === 'element');
+
+test('task ga5 (verifier ga5 v1 S2-1): the till, closing it and card clearing keep 16 px between their blocks inside StateBlock', async (t) => {
+  signIn();
+  const till = (name: string) => ({
+    name,
+    location: null,
+    customer: null,
+    cashAccount: '1111 - Cash',
+    currency: 'USD',
+    denominations: ['10.00', '1.00'],
+    methods: [],
+    canChangeRate: false,
+    canEditDiscount: false,
+    weightBarcode: null,
+    cashBalance: '0.00',
+    cashOutAccounts: [],
+    openSession: null,
+    waitingSession: null,
+    lastClose: null,
+  });
+  const { api } = stubApi((call, view) => {
+    if (view === 'tills')
+      return { tills: [till('Main till'), till('Side till')] };
+    if (view === 'till-sessions') return { sessions: sessionsOf(2, 'open') };
+    if (view === 'card-clearing')
+      return {
+        methods: [
+          {
+            name: 'Card',
+            account: 'Card Clearing',
+            onClearing: true,
+            clearingAccount: 'Card Clearing',
+            note: null,
+          },
+        ],
+        method: 'Card',
+        clearing: {
+          clearingAccount: 'Card Clearing',
+          asOf: '2026-12-10',
+          balance: '30.00',
+          days: [{ date: '2026-12-01', taken: '30.00', waiting: '30.00' }],
+          oldestWaiting: '2026-12-01',
+          oldestWaitingDays: 9,
+          draftPayouts: [],
+          availableForPayout: '30.00',
+        },
+        note: null,
+      };
+    if (view === 'bank') return { count: 0, accounts: [] };
+    return call === 'approvalSettings' ? {} : {};
+  });
+  for (const [file, route, ready] of [
+    ['Till.vue', '/till', 'till-open'],
+    ['TillClose.vue', '/till/close', ''],
+    ['CardClearing.vue', '/card-clearing', 'card-clearing-summary'],
+  ] as const) {
+    const m = await mountPage(path.join(pages, file), {
+      route,
+      mocks: mocks(api),
+    });
+    try {
+      await waitFor(() => stateOf(m.root).includes('ready'));
+      if (ready) await waitFor(() => m.byTest(ready).length > 0);
+      const blocks = slotBlocks(m);
+      t.deepEqual(
+        [
+          blocks.length,
+          String(blocks[0]?.props.class ?? '')
+            .split(/\s+/)
+            .includes('space-y-4'),
+          blocks[0]
+            ? blocks[0].children.filter((n) => n.kind === 'element').length >=
+              (file === 'TillClose.vue' ? 1 : 2)
+            : false,
+        ],
+        [1, true, true],
+        `${file}: what StateBlock shows sits in one space-y-4 block, so its cards don’t touch`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('task ga5 (verifier ga5 v1 S4-1): a failed read once the till is shown is a stop with Try again, which reads again', async (t) => {
+  signIn();
+  let failSession = true;
+  const base = {
+    name: 'Main till',
+    location: null,
+    customer: null,
+    cashAccount: '1111 - Cash',
+    currency: 'USD',
+    denominations: [],
+    methods: [],
+    canChangeRate: false,
+    canEditDiscount: false,
+    weightBarcode: null,
+    cashBalance: '0.00',
+    cashOutAccounts: [],
+    openSession: SESSION,
+    waitingSession: null,
+    lastClose: null,
+  };
+  const { api, calls } = stubApi((_c, view) => {
+    if (view === 'tills') return { tills: [base] };
+    if (view === `till-sessions/${SESSION}` && failSession)
+      throw new ApiError(503, 'UNAVAILABLE', 'The server is busy.');
+    return { session: { ...sessionView().session, status: 'open', sales: [] } };
+  });
+  const m = await mountPage(path.join(pages, 'Till.vue'), {
+    route: '/till',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => m.byTest('till-load-error').length > 0);
+    const stop = m.one('till-load-error');
+    t.deepEqual(
+      [
+        stop?.props['data-level'],
+        flat(stop).includes('The server is busy.'),
+        flat(stop).includes('UNAVAILABLE'),
+        m.byTest('till-load-retry').length,
+      ],
+      ['stop', true, false, 1],
+      'the stop in words without the code, with Try again'
+    );
+    failSession = false;
+    const before = calls.length;
+    await m.click('till-load-retry');
+    await waitFor(() => m.byTest('till-load-error').length === 0);
+    t.deepEqual(
+      [calls.length > before, m.byTest('till-load-error').length],
+      [true, 0],
+      'Try again reads the till again; the stop goes'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
 // ------------------------------------------------------------ (new tests above)
 test('teardown: the pages compiled here, bound to the focus stand-in, are forgotten', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');

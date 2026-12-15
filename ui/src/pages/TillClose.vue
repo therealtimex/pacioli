@@ -284,385 +284,400 @@ async function close() {
           t('till.toTill')
         }}</Button>
       </template>
-      <ul v-if="!name && openRows" class="space-y-1">
-        <li v-for="r in openRows" :key="r.name">
-          <router-link class="link" :to="{ query: { session: r.name } }">{{
-            t('till.close.pick', {
-              session: r.name,
-              till: tillLabel(r.till),
-              cashier: r.cashier,
-            })
-          }}</router-link
-          ><CashierMark :login="r.cashierLogin" />
-        </li>
-      </ul>
+      <!-- Task ga5 (verifier ga5 v1 S2-1): the blocks keep 16 px between them inside StateBlock, whose slot has no spacing of its own. -->
+      <div class="space-y-4">
+        <ul v-if="!name && openRows" class="space-y-1">
+          <li v-for="r in openRows" :key="r.name">
+            <router-link class="link" :to="{ query: { session: r.name } }">{{
+              t('till.close.pick', {
+                session: r.name,
+                till: tillLabel(r.till),
+                cashier: r.cashier,
+              })
+            }}</router-link
+            ><CashierMark :login="r.cashierLogin" />
+          </li>
+        </ul>
 
-      <template v-if="sess">
-        <p class="text-sm text-text-muted" data-test="till-session-line">
-          {{
-            t('till.sessionLine', {
-              session: sess.name,
-              at: when(sess.openedAt),
-              cashier: sess.cashier,
-            })
-          }}<CashierMark :login="sess.cashierLogin" />
-        </p>
-        <Alert
-          v-if="closedEmpty && closedEmpty.session === sess.name"
-          tone="ok"
-          data-test="till-close-empty"
-        >
-          {{
-            t('till.close.closedEmpty', {
-              session: sess.name,
-              amount: amt(closedEmpty.closed.closingTotal ?? '0', cur),
-            })
-          }}
-          {{ ' ' }}
-          <router-link
-            class="link"
-            :to="{ name: 'till-session', params: { name: sess.name } }"
-            >{{ t('till.close.toSession') }}</router-link
+        <template v-if="sess">
+          <p class="text-sm text-text-muted" data-test="till-session-line">
+            {{
+              t('till.sessionLine', {
+                session: sess.name,
+                at: when(sess.openedAt),
+                cashier: sess.cashier,
+              })
+            }}<CashierMark :login="sess.cashierLogin" />
+          </p>
+          <Alert
+            v-if="closedEmpty && closedEmpty.session === sess.name"
+            tone="ok"
+            data-test="till-close-empty"
           >
-        </Alert>
-        <Notice
-          v-else-if="sess.status !== 'open'"
-          level="note"
-          data-test="till-close-not-open"
-        >
-          {{
-            t('till.close.notOpen', {
-              status: t(tillStatusKey(sess.status) ?? sess.status),
-            })
-          }}
-          <router-link
-            v-if="session.role === 'cashier'"
-            class="link ml-1"
-            :to="{ name: 'till-session', params: { name: sess.name } }"
-            >{{ t('till.close.toSession') }}</router-link
+            {{
+              t('till.close.closedEmpty', {
+                session: sess.name,
+                amount: amt(closedEmpty.closed.closingTotal ?? '0', cur),
+              })
+            }}
+            {{ ' ' }}
+            <router-link
+              class="link"
+              :to="{ name: 'till-session', params: { name: sess.name } }"
+              >{{ t('till.close.toSession') }}</router-link
+            >
+          </Alert>
+          <Notice
+            v-else-if="sess.status !== 'open'"
+            level="note"
+            data-test="till-close-not-open"
           >
-          <router-link
-            v-else-if="sess.batch"
-            class="link ml-1"
-            :to="{ name: 'detail', params: { id: sess.batch } }"
-            >{{ t('till.close.toBatch', { batch: sess.batch }) }}</router-link
-          >
-        </Notice>
+            {{
+              t('till.close.notOpen', {
+                status: t(tillStatusKey(sess.status) ?? sess.status),
+              })
+            }}
+            <router-link
+              v-if="session.role === 'cashier'"
+              class="link ml-1"
+              :to="{ name: 'till-session', params: { name: sess.name } }"
+              >{{ t('till.close.toSession') }}</router-link
+            >
+            <router-link
+              v-else-if="sess.batch"
+              class="link ml-1"
+              :to="{ name: 'detail', params: { id: sess.batch } }"
+              >{{ t('till.close.toBatch', { batch: sess.batch }) }}</router-link
+            >
+          </Notice>
 
-        <template v-else-if="till">
-          <Card class="p-4 sm:p-6 space-y-3">
-            <h2 class="font-semibold text-lg">
-              {{ t('till.close.expected') }}
-            </h2>
-            <div class="overflow-x-auto">
-              <!-- Task ga5: cards up to 639 px (it scrolled 30 px at 480 in pl). -->
-              <table
-                class="tbl tbl-cards tbl-cards-wide"
-                role="table"
-                data-test="till-expected"
-              >
-                <thead role="rowgroup">
-                  <tr role="row">
-                    <th role="columnheader">{{ t('till.col.method') }}</th>
-                    <th class="num" role="columnheader">
-                      {{ t('till.col.opening') }}
-                    </th>
-                    <th class="num" role="columnheader">
-                      {{ t('till.col.taken') }}
-                    </th>
-                    <th class="num" role="columnheader">
-                      {{ t('till.col.refunded') }}
-                    </th>
-                    <th class="num" role="columnheader">
-                      {{ t('till.col.expected') }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody role="rowgroup">
-                  <tr
-                    v-for="e in sess.expected ?? []"
-                    :key="e.method"
-                    role="row"
-                  >
-                    <td role="cell">
-                      {{ methodLabel(e.method) }}
-                      <span class="block text-xs text-text-muted">{{
-                        e.account
-                      }}</span>
-                    </td>
-                    <td
-                      class="num"
-                      role="cell"
-                      :data-label="t('till.col.opening')"
-                    >
-                      {{ amt(e.opening, cur) }}
-                    </td>
-                    <td
-                      class="num"
-                      role="cell"
-                      :data-label="t('till.col.taken')"
-                    >
-                      {{ amt(e.taken, cur) }}
-                    </td>
-                    <td
-                      class="num"
-                      role="cell"
-                      :data-label="t('till.col.refunded')"
-                    >
-                      {{ amt(e.refunded, cur) }}
-                    </td>
-                    <td
-                      class="num font-medium"
-                      role="cell"
-                      :data-label="t('till.col.expected')"
-                    >
-                      {{ amt(e.expected, cur) }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <HelpText>{{ t('till.close.nonCash') }}</HelpText>
-          </Card>
-
-          <Card
-            as="form"
-            class="p-4 sm:p-6 space-y-3"
-            novalidate
-            data-test="till-close-form"
-            @submit.prevent="check"
-          >
-            <h2 class="font-semibold text-lg">{{ t('till.close.count') }}</h2>
-            <CountTable
-              v-model="counts"
-              :denominations="till.denominations"
-              :currency="till.currency"
-              id-prefix="till-close"
-              :disabled="sending"
-            />
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="space-y-1">
-                <Label for="till-cash-out-account">{{
-                  t('till.close.cashOutTo')
-                }}</Label>
-                <Select
-                  id="till-cash-out-account"
-                  v-model="cashOutAccount"
-                  data-test="till-cash-out-account"
+          <template v-else-if="till">
+            <Card class="p-4 sm:p-6 space-y-3">
+              <h2 class="font-semibold text-lg">
+                {{ t('till.close.expected') }}
+              </h2>
+              <div class="overflow-x-auto">
+                <!-- Task ga5: cards up to 639 px (it scrolled 30 px at 480 in pl). -->
+                <table
+                  class="tbl tbl-cards tbl-cards-wide"
+                  role="table"
+                  data-test="till-expected"
                 >
-                  <option value="">{{ t('till.close.noCashOut') }}</option>
-                  <option v-for="a in till.cashOutAccounts" :key="a" :value="a">
-                    {{ a }}
-                  </option>
-                </Select>
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th role="columnheader">{{ t('till.col.method') }}</th>
+                      <th class="num" role="columnheader">
+                        {{ t('till.col.opening') }}
+                      </th>
+                      <th class="num" role="columnheader">
+                        {{ t('till.col.taken') }}
+                      </th>
+                      <th class="num" role="columnheader">
+                        {{ t('till.col.refunded') }}
+                      </th>
+                      <th class="num" role="columnheader">
+                        {{ t('till.col.expected') }}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody role="rowgroup">
+                    <tr
+                      v-for="e in sess.expected ?? []"
+                      :key="e.method"
+                      role="row"
+                    >
+                      <td role="cell">
+                        {{ methodLabel(e.method) }}
+                        <span class="block text-xs text-text-muted">{{
+                          e.account
+                        }}</span>
+                      </td>
+                      <td
+                        class="num"
+                        role="cell"
+                        :data-label="t('till.col.opening')"
+                      >
+                        {{ amt(e.opening, cur) }}
+                      </td>
+                      <td
+                        class="num"
+                        role="cell"
+                        :data-label="t('till.col.taken')"
+                      >
+                        {{ amt(e.taken, cur) }}
+                      </td>
+                      <td
+                        class="num"
+                        role="cell"
+                        :data-label="t('till.col.refunded')"
+                      >
+                        {{ amt(e.refunded, cur) }}
+                      </td>
+                      <td
+                        class="num font-medium"
+                        role="cell"
+                        :data-label="t('till.col.expected')"
+                      >
+                        {{ amt(e.expected, cur) }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-              <div class="space-y-1">
-                <Label for="till-cash-out-amount">{{
-                  t('till.close.cashOutAmount')
-                }}</Label>
-                <Input
-                  id="till-cash-out-amount"
-                  v-model="cashOutAmount"
-                  size="sm"
-                  class="tnum text-right"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  :aria-invalid="Boolean(cashOutIssue)"
-                  data-test="till-cash-out-amount"
-                />
-              </div>
-            </div>
-            <p
-              v-if="cashOutIssue"
-              class="text-sm text-status-danger-fg"
-              role="alert"
-            >
-              {{ cashOutIssue }}
-            </p>
-            <Button
-              variant="outline"
-              type="submit"
-              :loading="checking"
-              :disabled="Boolean(cashOutIssue) || !countOk"
-              data-test="till-close-check"
-              >{{ t('till.close.check') }}</Button
-            >
-          </Card>
+              <HelpText>{{ t('till.close.nonCash') }}</HelpText>
+            </Card>
 
-          <Alert v-if="error" tone="error" data-test="till-close-error">{{
-            error
-          }}</Alert>
-
-          <template v-if="preview">
-            <Alert
-              v-if="
-                warnings.length ||
-                sgUncoded.length ||
-                sgCustomerAccounting.length
-              "
-              tone="warn"
-              data-test="till-close-warnings"
-            >
-              <p>{{ t('till.close.warnings') }}</p>
-              <ul v-if="warnings.length" class="list-disc pl-5">
-                <li v-for="(w, i) in warnings" :key="i">{{ w }}</li>
-              </ul>
-              <!-- Issue 120 SG9a (Product/UX S3-1): 12 px above each Singapore
-                 block, so two read as two. -->
-              <div
-                v-if="sgUncoded.length"
-                class="mt-3"
-                data-test="till-close-sg-uncoded"
-              >
-                <p>{{ t('till.close.sgUncoded.title') }}</p>
-                <ul class="list-disc pl-5">
-                  <li v-for="(u, i) in sgUncoded" :key="i">
-                    {{
-                      t('till.close.sgUncoded.item', {
-                        item: u.item,
-                        count: u.sales,
-                      })
-                    }}
-                  </li>
-                </ul>
-                <p class="mt-1" data-test="till-close-sg-uncoded-way-out">
-                  {{ t('till.close.sgUncoded.wayOut') }}
-                </p>
-              </div>
-              <div
-                v-if="sgCustomerAccounting.length"
-                class="mt-3"
-                data-test="till-close-sg-customer-accounting"
-              >
-                <p>{{ t('till.close.sgCustomerAccounting.title') }}</p>
-                <ul class="list-disc pl-5">
-                  <li v-for="(u, i) in sgCustomerAccounting" :key="i">
-                    {{
-                      t('till.close.sgUncoded.item', {
-                        item: u.item,
-                        count: u.sales,
-                      })
-                    }}
-                  </li>
-                </ul>
-                <p
-                  class="mt-1"
-                  data-test="till-close-sg-customer-accounting-way-out"
-                >
-                  {{ t('till.close.sgCustomerAccounting.wayOutOption') }}
-                </p>
-              </div>
-            </Alert>
-            <TillSectionCard
-              v-if="preview.section"
-              :section="preview.section"
-              source="preview"
-              :denominations="till?.denominations ?? null"
-            />
             <Card
-              v-else
-              class="p-4 sm:p-6 space-y-2"
-              data-test="till-close-nothing"
+              as="form"
+              class="p-4 sm:p-6 space-y-3"
+              novalidate
+              data-test="till-close-form"
+              @submit.prevent="check"
             >
-              <p class="font-semibold">{{ t('till.close.nothing') }}</p>
-              <p class="text-sm tnum">
-                {{
-                  t('till.close.nothingCounted', {
-                    amount: amt(preview.closingTotal ?? '0', cur),
-                  })
-                }}
-              </p>
-            </Card>
-            <Card class="p-4 sm:p-6 space-y-3" data-test="till-close-request">
+              <h2 class="font-semibold text-lg">{{ t('till.close.count') }}</h2>
+              <CountTable
+                v-model="counts"
+                :denominations="till.denominations"
+                :currency="till.currency"
+                id-prefix="till-close"
+                :disabled="sending"
+              />
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div class="space-y-1">
+                  <Label for="till-cash-out-account">{{
+                    t('till.close.cashOutTo')
+                  }}</Label>
+                  <Select
+                    id="till-cash-out-account"
+                    v-model="cashOutAccount"
+                    data-test="till-cash-out-account"
+                  >
+                    <option value="">{{ t('till.close.noCashOut') }}</option>
+                    <option
+                      v-for="a in till.cashOutAccounts"
+                      :key="a"
+                      :value="a"
+                    >
+                      {{ a }}
+                    </option>
+                  </Select>
+                </div>
+                <div class="space-y-1">
+                  <Label for="till-cash-out-amount">{{
+                    t('till.close.cashOutAmount')
+                  }}</Label>
+                  <Input
+                    id="till-cash-out-amount"
+                    v-model="cashOutAmount"
+                    size="sm"
+                    class="tnum text-right"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    :aria-invalid="Boolean(cashOutIssue)"
+                    data-test="till-cash-out-amount"
+                  />
+                </div>
+              </div>
               <p
-                v-if="preview.overShort"
-                class="text-sm"
-                data-test="till-close-entry"
+                v-if="cashOutIssue"
+                class="text-sm text-status-danger-fg"
+                role="alert"
               >
-                {{
-                  t(
-                    sign(preview.difference) > 0
-                      ? 'till.section.entryOver'
-                      : 'till.section.entryShort',
-                    {
-                      amount: amt(magnitude(preview.overShort.amount), cur),
-                      account: preview.overShort.account,
-                    }
-                  )
-                }}
+                {{ cashOutIssue }}
               </p>
-              <p v-if="preview.section" class="text-sm">
-                {{ t('till.close.whoApproves') }}
-              </p>
-              <Button data-test="till-close-send" @click="confirming = true">{{
-                t(preview.section ? 'till.close.send' : 'till.close.sendEmpty')
-              }}</Button>
+              <Button
+                variant="outline"
+                type="submit"
+                :loading="checking"
+                :disabled="Boolean(cashOutIssue) || !countOk"
+                data-test="till-close-check"
+                >{{ t('till.close.check') }}</Button
+              >
             </Card>
+
+            <Alert v-if="error" tone="error" data-test="till-close-error">{{
+              error
+            }}</Alert>
+
+            <template v-if="preview">
+              <Alert
+                v-if="
+                  warnings.length ||
+                  sgUncoded.length ||
+                  sgCustomerAccounting.length
+                "
+                tone="warn"
+                data-test="till-close-warnings"
+              >
+                <p>{{ t('till.close.warnings') }}</p>
+                <ul v-if="warnings.length" class="list-disc pl-5">
+                  <li v-for="(w, i) in warnings" :key="i">{{ w }}</li>
+                </ul>
+                <!-- Issue 120 SG9a (Product/UX S3-1): 12 px above each Singapore
+                 block, so two read as two. -->
+                <div
+                  v-if="sgUncoded.length"
+                  class="mt-3"
+                  data-test="till-close-sg-uncoded"
+                >
+                  <p>{{ t('till.close.sgUncoded.title') }}</p>
+                  <ul class="list-disc pl-5">
+                    <li v-for="(u, i) in sgUncoded" :key="i">
+                      {{
+                        t('till.close.sgUncoded.item', {
+                          item: u.item,
+                          count: u.sales,
+                        })
+                      }}
+                    </li>
+                  </ul>
+                  <p class="mt-1" data-test="till-close-sg-uncoded-way-out">
+                    {{ t('till.close.sgUncoded.wayOut') }}
+                  </p>
+                </div>
+                <div
+                  v-if="sgCustomerAccounting.length"
+                  class="mt-3"
+                  data-test="till-close-sg-customer-accounting"
+                >
+                  <p>{{ t('till.close.sgCustomerAccounting.title') }}</p>
+                  <ul class="list-disc pl-5">
+                    <li v-for="(u, i) in sgCustomerAccounting" :key="i">
+                      {{
+                        t('till.close.sgUncoded.item', {
+                          item: u.item,
+                          count: u.sales,
+                        })
+                      }}
+                    </li>
+                  </ul>
+                  <p
+                    class="mt-1"
+                    data-test="till-close-sg-customer-accounting-way-out"
+                  >
+                    {{ t('till.close.sgCustomerAccounting.wayOutOption') }}
+                  </p>
+                </div>
+              </Alert>
+              <TillSectionCard
+                v-if="preview.section"
+                :section="preview.section"
+                source="preview"
+                :denominations="till?.denominations ?? null"
+              />
+              <Card
+                v-else
+                class="p-4 sm:p-6 space-y-2"
+                data-test="till-close-nothing"
+              >
+                <p class="font-semibold">{{ t('till.close.nothing') }}</p>
+                <p class="text-sm tnum">
+                  {{
+                    t('till.close.nothingCounted', {
+                      amount: amt(preview.closingTotal ?? '0', cur),
+                    })
+                  }}
+                </p>
+              </Card>
+              <Card class="p-4 sm:p-6 space-y-3" data-test="till-close-request">
+                <p
+                  v-if="preview.overShort"
+                  class="text-sm"
+                  data-test="till-close-entry"
+                >
+                  {{
+                    t(
+                      sign(preview.difference) > 0
+                        ? 'till.section.entryOver'
+                        : 'till.section.entryShort',
+                      {
+                        amount: amt(magnitude(preview.overShort.amount), cur),
+                        account: preview.overShort.account,
+                      }
+                    )
+                  }}
+                </p>
+                <p v-if="preview.section" class="text-sm">
+                  {{ t('till.close.whoApproves') }}
+                </p>
+                <Button
+                  data-test="till-close-send"
+                  @click="confirming = true"
+                  >{{
+                    t(
+                      preview.section
+                        ? 'till.close.send'
+                        : 'till.close.sendEmpty'
+                    )
+                  }}</Button
+                >
+              </Card>
+            </template>
           </template>
         </template>
-      </template>
 
-      <Dialog
-        id="till-close-confirm"
-        :open="confirming"
-        dismissal="explicit"
-        role="alertdialog"
-        data-test="till-close-confirm"
-      >
-        <template #title>{{
-          t('till.close.confirmTitle', { session: sess?.name ?? '' })
-        }}</template>
-        <template #description>{{
-          t(
-            preview && !preview.section
-              ? 'till.close.confirmBodyEmpty'
-              : 'till.close.confirmBody'
-          )
-        }}</template>
-        <p v-if="preview" class="tnum font-semibold">
-          {{
+        <Dialog
+          id="till-close-confirm"
+          :open="confirming"
+          dismissal="explicit"
+          role="alertdialog"
+          data-test="till-close-confirm"
+        >
+          <template #title>{{
+            t('till.close.confirmTitle', { session: sess?.name ?? '' })
+          }}</template>
+          <template #description>{{
             t(
-              sign(preview.difference) > 0
-                ? 'till.section.over'
-                : sign(preview.difference) < 0
-                ? 'till.section.short'
-                : 'till.section.even',
-              {
-                amount: amt(
-                  sign(preview.difference) < 0
-                    ? minus('0', preview.difference ?? '0')
-                    : preview.difference,
-                  cur
-                ),
-              }
+              preview && !preview.section
+                ? 'till.close.confirmBodyEmpty'
+                : 'till.close.confirmBody'
             )
-          }}
-        </p>
-        <template #footer>
-          <Button
-            variant="outline"
-            :disabled="sending"
-            @click="confirming = false"
-            >{{ t('decide.cancel') }}</Button
-          >
-          <Button
-            autofocus
-            :loading="sending"
-            data-test="till-close-confirm-send"
-            @click="close"
-            >{{ t('till.close.confirmSend') }}</Button
-          >
-        </template>
-      </Dialog>
+          }}</template>
+          <p v-if="preview" class="tnum font-semibold">
+            {{
+              t(
+                sign(preview.difference) > 0
+                  ? 'till.section.over'
+                  : sign(preview.difference) < 0
+                  ? 'till.section.short'
+                  : 'till.section.even',
+                {
+                  amount: amt(
+                    sign(preview.difference) < 0
+                      ? minus('0', preview.difference ?? '0')
+                      : preview.difference,
+                    cur
+                  ),
+                }
+              )
+            }}
+          </p>
+          <template #footer>
+            <Button
+              variant="outline"
+              :disabled="sending"
+              @click="confirming = false"
+              >{{ t('decide.cancel') }}</Button
+            >
+            <Button
+              autofocus
+              :loading="sending"
+              data-test="till-close-confirm-send"
+              @click="close"
+              >{{ t('till.close.confirmSend') }}</Button
+            >
+          </template>
+        </Dialog>
 
-      <NotRecorded
-        :open="send.blocked.open"
-        :what="send.blocked.what"
-        :trying="send.blocked.trying"
-        :detail="send.blocked.detail"
-        :request-key="send.blocked.key"
-        @retry="send.retry"
-      />
+        <NotRecorded
+          :open="send.blocked.open"
+          :what="send.blocked.what"
+          :trying="send.blocked.trying"
+          :detail="send.blocked.detail"
+          :request-key="send.blocked.key"
+          @retry="send.retry"
+        />
+      </div>
     </StateBlock>
   </main>
 </template>
