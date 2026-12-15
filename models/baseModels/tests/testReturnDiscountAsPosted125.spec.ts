@@ -8,7 +8,7 @@
  * note posts the discounted line and reverses the Discounts entry, so the
  * credit equals what was charged. Synthetic US company.
  */
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -289,15 +289,29 @@ test('#125: a note posted before the fix keeps its amounts and cancels', async (
   const sale = await invoice(SI, { tax: 'SR' });
   const income = sale.items![0].account!;
   await setDiscounting(false);
-  // Posted as before #125: the setting (off) decides, not the sale.
-  const note = withReturnReason(await sale.getReturnDoc())!;
-  note.loadPostedDiscounting = async () => {
-    note._postedDiscounting = undefined;
+  // Posted as before #125: the setting (off) decides, for the note and for
+  // the sale it returns alike. (#167 piece 2, task tb1: a posted sale now loads
+  // as it posted, so faking the note alone no longer reproduces the old
+  // posting.)
+  const model = Invoice.prototype as unknown as {
+    loadPostedDiscounting(this: Invoice): Promise<void>;
   };
-  note.date = DATE;
-  await note.runFormulas();
-  await note.sync();
-  await note.submit();
+  const asNow = model.loadPostedDiscounting;
+  model.loadPostedDiscounting = async function (this: Invoice) {
+    this._postedDiscounting = undefined;
+  };
+  let note: Invoice;
+  try {
+    fyo.doc.removeFromCache(SI, sale.name!);
+    sale._postedDiscounting = undefined;
+    note = withReturnReason(await sale.getReturnDoc())!;
+    note.date = DATE;
+    await note.runFormulas();
+    await note.sync();
+    await note.submit();
+  } finally {
+    model.loadPostedDiscounting = asNow;
+  }
   t.deepEqual(
     await ledger(note.name!),
     { [income]: 1000, 'Tax A': 81, Debtors: -1081 },
