@@ -12,6 +12,7 @@ import {
   isBehind,
   monthEnded,
   monthsBefore,
+  monthWords,
   nextReturn,
   orderCards,
   overdueFacts,
@@ -43,6 +44,14 @@ test('task hm6: the first open month, from the lock or the books’ start', (t) 
     firstOpenMonth('2026-11-30', null, '2026-12-14'),
     { from: '2026-12-01', to: '2026-12-31' },
     'locked to last month: this month'
+  );
+  t.deepEqual(
+    [
+      firstOpenMonth('31/10/2026', null, '2026-12-14'),
+      firstOpenMonth(null, 'soon', '2026-12-14'),
+    ],
+    [null, null],
+    'not a date: none (no card, no "behind")'
   );
   t.end();
 });
@@ -81,6 +90,12 @@ test('task hm6: behind only from the month before last (§2)', (t) => {
     'no lock, books started in October: behind'
   );
   t.equal(monthsBefore('2026-01-15', 2), '2025-11-01', 'across a year');
+  const nov = { from: '2026-11-01', to: '2026-11-30' };
+  t.deepEqual(
+    ['en', 'vi', 'pl'].map((l) => monthWords(nov, l)),
+    ['November 2026', 'tháng 11 năm 2026', 'listopad 2026'],
+    'the month in words, in each language'
+  );
   t.equal(
     isBehind(firstOpenMonth('2025-10-31', null, '2026-01-15')!, '2026-01-15'),
     true,
@@ -128,9 +143,16 @@ test('task hm6: Needs you’s order and its four (§4)', (t) => {
     'five apply: overdue drops'
   );
   t.deepEqual(
-    keys(orderCards([{ key: 'overdue' }, { key: 'agent' }])),
-    ['agent', 'overdue'],
-    'Connect your agent first'
+    keys(
+      orderCards([{ key: 'overdue' }, { key: 'approval' }, { key: 'agent' }])
+    ),
+    ['agent', 'approval', 'overdue'],
+    'Connect your agent first, before approvals (Product/UX P1)'
+  );
+  t.deepEqual(
+    keys(orderCards([{ key: 'other' }, { key: 'overdue' }])),
+    ['overdue', 'other'],
+    'a card Home doesn’t rank goes last'
   );
   t.deepEqual(keys(orderCards([])), [], 'none');
   t.end();
@@ -178,7 +200,7 @@ test('task hm6: the band’s bank fact and the cash in bank', (t) => {
     {
       to: '2026-10-31',
       accounts: 2,
-      differs: null,
+      differs: [],
       linesOpen: 2,
       anyStatement: true,
     },
@@ -198,9 +220,9 @@ test('task hm6: the band’s bank fact and the cash in bank', (t) => {
       latestStatement: statement('2026-11-30', '3'),
     }),
   ];
-  t.equal(
+  t.deepEqual(
     bankFact(differs).differs,
-    '1124 Card',
+    ['1124 Card'],
     'a statement that differs is named'
   );
   t.equal(
@@ -212,7 +234,7 @@ test('task hm6: the band’s bank fact and the cash in bank', (t) => {
     bankFact([
       acct({ account: '1121', ledgerBalance: '9', baseLedgerBalance: '9' }),
     ]),
-    { to: null, accounts: 1, differs: null, linesOpen: 0, anyStatement: false },
+    { to: null, accounts: 1, differs: [], linesOpen: 0, anyStatement: false },
     'no statement yet'
   );
   t.end();
@@ -221,7 +243,7 @@ test('task hm6: the band’s bank fact and the cash in bank', (t) => {
 test('task hm6: the overdue card’s facts', (t) => {
   const v = {
     asOf: '2026-12-15',
-    side: 'customer',
+    side: 'receivable',
     minDaysOverdue: 1,
     count: 3,
     parties: [

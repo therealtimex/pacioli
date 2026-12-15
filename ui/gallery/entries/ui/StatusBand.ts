@@ -23,7 +23,7 @@ const VN: StatusItem[] = [
   {
     key: 'filing',
     icon: 'calendar-blank',
-    label: 'Next filing',
+    label: 'Next return',
     value: `Due ${VN_NEEDS.filing.due}`,
     note: `${VN_NEEDS.filing.name}, ${VN_NEEDS.filing.period}`,
   },
@@ -31,8 +31,9 @@ const VN: StatusItem[] = [
     key: 'agent',
     icon: 'robot',
     label: 'Your agent',
-    value: VN_BAND.agentLast,
-    note: `${VN_BAND.agentWeek} documents this week`,
+    value: `Last recorded ${VN_BAND.agentLast}`,
+    to: '/activity',
+    link: 'Agent activity',
   },
 ];
 
@@ -61,8 +62,9 @@ const US: StatusItem[] = [
     key: 'agent',
     icon: 'robot',
     label: 'Your agent',
-    value: US_BAND.agentLast,
-    note: `${US_BAND.agentWeek} documents this week`,
+    value: `Last recorded ${US_BAND.agentLast}`,
+    to: '/activity',
+    link: 'Agent activity',
   },
 ];
 
@@ -72,7 +74,7 @@ export default defineEntry({
   group: 'Base components',
   source: 'ui/StatusBand.vue',
   about:
-    'Where the books are, under Needs you on Home (G3 S8, D2): books closed to, bank reconciled to, the next filing, your agent’s last post; each an icon, a label, a value and a small line. One that is behind shows the warning icon and its line in the warn colour, in words; a normal fact is never red or amber. Four a row from 960 px of content, two from 480, one on a phone. The next filing needs a due-date source Pacioli doesn’t have yet: a page shows that item only once it exists.',
+    'Where the books are, under Needs you on Home (G3 S8, D2): books closed to, bank reconciled to, the next filing, your agent’s last post; each an icon, a label, a value and a small line. One that is behind shows the warning icon and its line in the warn colour, in words; a normal fact is never red or amber. Four a row from 960 px of content, two from 480, one on a phone. A fact may lead somewhere (`to` and `link`, task hm6): one link under it (Month end, Bank, Agent activity). Home shows the next return for a household only (its returns calendar); a company has no due-date source.',
   states: [
     {
       id: 'default',
@@ -121,7 +123,8 @@ export default defineEntry({
                 icon: 'robot',
                 label: 'Agent của bạn',
                 value: 'Hôm nay, 18:32',
-                note: '23 chứng từ trong tuần này',
+                to: '/activity',
+                link: 'Hoạt động của agent',
               },
             ],
           })

@@ -6,7 +6,9 @@
  * 640 px of content (2×2 at 1280), one a row below that.
  *
  * With nothing to show, one plain line ("Nothing needs you right now.")
- * and no empty grid.
+ * and no empty grid; never while a read failed (`incomplete`, task hm6):
+ * Pacioli doesn't know then. The default slot goes under the cards: the
+ * page's "couldn't check" line, a notice about this section.
  */
 import { computed } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
@@ -33,8 +35,10 @@ const props = withDefaults(
     items: NeedsYouItem[];
     /** The heading's id (one strip a page). */
     headingId?: string;
+    /** A read failed: no "Nothing needs you" line (task hm6). */
+    incomplete?: boolean;
   }>(),
-  { headingId: 'needs-you-heading' }
+  { headingId: 'needs-you-heading', incomplete: false }
 );
 const shown = computed(() => props.items.slice(0, 4));
 </script>
@@ -52,6 +56,7 @@ const shown = computed(() => props.items.slice(0, 4));
       <NeedsYouCard
         v-for="n in shown"
         :key="n.key"
+        :data-key="n.key"
         as="li"
         :icon="n.icon"
         :title="n.title"
@@ -63,10 +68,15 @@ const shown = computed(() => props.items.slice(0, 4));
         :tone="n.tone"
       />
     </ul>
-    <p v-else class="ui-needs-you-none" data-test="needs-you-none">
+    <p
+      v-else-if="!incomplete"
+      class="ui-needs-you-none"
+      data-test="needs-you-none"
+    >
       <Icon name="check-circle" class="ui-needs-you-none-icon" />
       <span>{{ t('needsYou.none') }}</span>
     </p>
+    <slot />
   </section>
 </template>
 

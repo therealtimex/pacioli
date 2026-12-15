@@ -1801,7 +1801,6 @@ const OWN_H1 = [
   'FixedAssets.vue',
   'GroupAccounts.vue',
   'GstF5Return.vue',
-  'Home.vue',
   'Household.vue',
   'IncomeDistribution.vue',
   'Loyalty.vue',

@@ -18,6 +18,34 @@ import { closeDefault, monthEnd } from './periodClose';
 import { sumUnits, toUnits, unitsToString } from './money';
 import { bankState, bankAccountInUse } from './views';
 import type { BankAccountView } from './views';
+import { pack } from '../locales';
+import type { RouteLocationRaw } from 'vue-router';
+import type { IconName } from '../components/ui/types';
+
+/** A Needs you card (NeedsYou's NeedsYouItem, typed here for the page). */
+export interface HomeCard {
+  key: string;
+  icon: IconName;
+  title: string;
+  figure?: string;
+  unit?: string;
+  detail: string;
+  action: string;
+  to: RouteLocationRaw;
+  tone?: 'default' | 'attention';
+}
+
+/** A fact of the band (StatusBand's StatusItem, typed here for the page). */
+export interface BandItem {
+  key: string;
+  icon: IconName;
+  label: string;
+  value: string;
+  note?: string;
+  warn?: boolean;
+  to?: RouteLocationRaw;
+  link?: string;
+}
 import type { OverdueView } from './statement';
 import type { ReturnEntry, ReturnsCalendar } from './householdReturns';
 
@@ -51,6 +79,16 @@ export function firstOpenMonth(
     return { from, to: monthEnd(from) };
   }
   return null;
+}
+
+/** "November 2026", in the page's language. */
+export function monthWords(m: Month, lang: string): string {
+  const [y, mo] = m.from.split('-').map(Number);
+  return new Date(Date.UTC(y, mo - 1, 1)).toLocaleString(pack(lang).locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 /** The month has ended (today is after its last day). */
@@ -103,8 +141,8 @@ export interface BankFact {
   to: string | null;
   /** Accounts in use. */
   accounts: number;
-  /** The first account whose latest statement differs from the books. */
-  differs: string | null;
+  /** The accounts whose latest statement differs from the books. */
+  differs: string[];
   /** Bank lines not matched yet, in all. */
   linesOpen: number;
   /** Any account in use has a statement. */
@@ -120,7 +158,9 @@ export function bankFact(all: BankAccountView[]): BankFact {
   return {
     to: matched[0] ?? null,
     accounts: used.length,
-    differs: used.find((a) => bankState(a) === 'differs')?.account ?? null,
+    differs: used
+      .filter((a) => bankState(a) === 'differs')
+      .map((a) => a.account),
     linesOpen: used.reduce((n, a) => n + (a.unreconciledLines || 0), 0),
     anyStatement: used.some((a) => !!a.latestStatement),
   };
