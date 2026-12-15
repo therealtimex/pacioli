@@ -1375,21 +1375,38 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       'discounting on: a refund before tax gives back 20.00 and 20.00, 40.00 in all; after tax 20.00 and 22.00 incl. tax, 38.18 in all; the draft sale 20.00 and 20.00, 40.00 in all'
     );
     // A partial refund after tax, 1 of each 2: each line's discount as the
-    // sale's, for one unit; the Discount row is what the refund's stored
-    // totals leave, so the receipt adds up as read whatever the posting
-    // credits (issue 158: this mix over-credits today; its figures are not
-    // pinned here).
-    const partial = await receipt(await refunded(await posted(true), 1));
+    // sale's, for one unit, 10.00 and 11.00 incl. tax; the Discount row is
+    // what the refund's stored totals leave, 21.00 less its 1.91 of tax
+    // (-200.00 − 18.09 + 199.00), as #158 refunds it.
+    const partialName = await refunded(await posted(true), 1);
+    const partial = await receipt(partialName);
     t.deepEqual(
-      [partial.lines, partial.addsUp],
-      [
-        [
+      partial,
+      {
+        status: 'draft',
+        isReturn: true,
+        lines: [
           ['-100.00', '10.00', true],
           ['-100.00', '11.00', true],
         ],
-        true,
-      ],
-      'a partial refund after tax: 10.00 and 11.00 incl. tax, and before tax + the Discount row + tax is its total'
+        totals: ['-200.00', '19.09', '-18.09', '-199.00'],
+        addsUp: true,
+      },
+      'a partial refund after tax: 10.00 and 11.00 incl. tax, the Discount row 19.09, total -199.00; before tax + Discount + tax is the total'
+    );
+    // Before #158 such a refund stored -219.00: its two discounts netted, so
+    // it over-credited. Its receipt shows what it stored, and its Discount
+    // row keeps the sign those totals give (-0.91: -200.00 − 18.09 +
+    // 219.00), so it still adds up as read (not 0.91).
+    await fyo.db.update('SalesInvoice', {
+      name: partialName,
+      grandTotal: fyo.pesa(-219),
+    });
+    const storedBefore158 = await receipt(partialName);
+    t.deepEqual(
+      [storedBefore158.totals, storedBefore158.addsUp],
+      [['-200.00', '-0.91', '-18.09', '-219.00'], true],
+      'a partial refund after tax stored before #158 at -219.00: the Discount row -0.91, so before tax + Discount + tax is still its total'
     );
 
     // The owner switches discounting off. A refund drafted now follows its

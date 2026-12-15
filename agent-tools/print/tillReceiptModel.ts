@@ -102,34 +102,27 @@ export async function tillReceiptModel(
 
   // Issue 120 (L43): the lines, the Discount row and the points are all
   // read with the discounting the sale was made with, never today's
-  // setting alone (the owner may have switched discounting off since):
-  // - a return, as the model posts it (#125, loadPostedDiscounting): a
-  //   draft follows its invoice as posted, a stored one itself;
-  // - a sale, by its stored totals (Invoice.postedWithDiscounting), a
-  //   draft too (the lead's Q4: for the receipt only, it shows what was
-  //   paid); when they don't tell, the setting.
+  // setting alone (the owner may have switched discounting off since), the
+  // way its posting reads it (Invoice.loadPostedDiscounting): a till sale,
+  // draft or posted, by its saved totals (#159); a return as its invoice
+  // posted while a draft, by its own totals once stored (#125); when they
+  // don't tell, the setting. A draft is read as the close will post it.
+  // The doc is this read's own (loadDoc skips the cache).
   const sale = doc as Invoice;
-  if (isReturn) await sale.loadPostedDiscounting();
-  const posted = isReturn ? undefined : await sale.postedWithDiscounting();
-  const asSold =
-    posted === undefined
-      ? sale
-      : (Object.create(sale, {
-          enableDiscounting: { get: () => posted },
-        }) as Invoice);
+  await sale.loadPostedDiscounting();
   // #122: a discount after tax and the points carry their own tax, which
   // the tax rows leave out, so both are shown as posted, less that tax: the
   // parts add up to the total (zero carve on an invoice posted before #122).
-  await asSold.loadTaxBase();
+  await sale.loadTaxBase();
   // A return with its discount after tax: what its stored totals leave,
   // the model's own rule for a stored one (Invoice.getCarvedTotalDiscount),
   // a draft's too: a draft read fresh has lost its completion's remainder,
   // so its own figures don't add up. It is the part the discount gives
   // back (total − before tax − tax), a magnitude, so a refund drawn without
   // the minus adds up as read; where the stored totals say the discount
-  // runs the other way (a partial credit note after tax that mixes an
-  // amount line and a percentage line over-credits, issue 158) it keeps
-  // that sign, and still adds up.
+  // runs the other way it keeps that sign, and still adds up: a partial
+  // credit note after tax mixing an amount line and a percentage line,
+  // stored before #158, over-credited.
   const abs = (u: Units) => (u < ZERO ? -u : u);
   const discountTotal =
     isReturn && doc.discountAfterTax
@@ -138,7 +131,7 @@ export async function tillReceiptModel(
             units(pm.totals?.netTotal ?? '0') -
             taxTotal
         )
-      : norm(moneyToString(asSold.getCarvedTotalDiscount().abs()));
+      : norm(moneyToString(sale.getCarvedTotalDiscount().abs()));
 
   // Loyalty: the points redeemed, at the program's conversion factor, less
   // the tax they carry (#122).
@@ -150,7 +143,7 @@ export async function tillReceiptModel(
     points > 0 &&
     doc.loyaltyProgram
   ) {
-    const amount = await asSold.getPostedLoyaltyValue();
+    const amount = await sale.getPostedLoyaltyValue();
     loyaltyRedeemed = {
       points: String(points),
       amount: norm(moneyToString(amount)),
@@ -314,7 +307,7 @@ export async function tillReceiptModel(
   // unit), for the whole line. With the discount after tax it keeps the
   // tax it carries; the Discount row above shows the posted total, less
   // that tax (#122). Read with the discounting the sale was made with
-  // (`asSold`, above). The model's figures are magnitudes: on a refund the
+  // (`sale`, above). The model's figures are magnitudes: on a refund the
   // renderers draw the discounts as giving back (receipt.ts).
   //
   // Print sweep 2 (D, the lead's L21): it was the line's amount less its
@@ -324,7 +317,7 @@ export async function tillReceiptModel(
   const lineDiscount = (i: number) => {
     const row = items[i];
     if (!row) return norm('0');
-    const off = asSold.getDiscountAmount(row as never).abs();
+    const off = sale.getDiscountAmount(row as never).abs();
     return norm(moneyToString(off));
   };
 
