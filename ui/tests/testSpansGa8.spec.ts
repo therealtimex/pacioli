@@ -317,3 +317,70 @@ test('task ga8 (Product/UX ga8 ask 3 S4-2): a cleaned paste is inserted as typin
   }
   t.end();
 });
+
+test('task ga8 (verifier v2 must 1): an email or number field’s paste is the browser’s (no caret API), and what it puts in reaches the model clean; a text field keeps its caret', async (t) => {
+  const emitted: string[] = [];
+  const m = mountSfc(path.join(ui, 'Input.vue'), {
+    modelValue: '',
+    type: 'email',
+    'onUpdate:modelValue': (v: string) => emitted.push(v),
+  });
+  try {
+    const input = allNodes(m.root).find((n) => n.tag === 'input')!;
+    for (const shown of ['ab​@example.com', '12⁠34']) {
+      let prevented = false;
+      const target = {
+        value: '',
+        selectionStart: null,
+        selectionEnd: null,
+        maxLength: -1,
+        setSelectionRange: () => {
+          throw new Error('InvalidStateError');
+        },
+      };
+      (input.props.onPaste as (e: unknown) => void)({
+        clipboardData: { getData: () => shown },
+        preventDefault: () => (prevented = true),
+        target,
+      });
+      // The browser pastes, then fires input with what the field holds.
+      target.value = shown;
+      (input.props.onInput as (e: unknown) => void)({ target });
+      t.deepEqual(
+        [prevented, target.value],
+        [false, shown.replace(/[⁠​]/g, '')],
+        `${JSON.stringify(
+          shown
+        )}: left to the browser, then cleaned in the field`
+      );
+    }
+    t.deepEqual(
+      emitted,
+      ['ab@example.com', '1234'],
+      'the model holds what is shown'
+    );
+    const text = {
+      value: 'Ref: ',
+      selectionStart: 5,
+      selectionEnd: 5,
+      maxLength: -1,
+      caret: -1,
+      setSelectionRange(a: number) {
+        this.caret = a;
+      },
+    };
+    (input.props.onPaste as (e: unknown) => void)({
+      clipboardData: { getData: () => 'SINV⁠-⁠1003' },
+      preventDefault: () => undefined,
+      target: text,
+    });
+    t.deepEqual(
+      [text.value, text.caret, emitted[2]],
+      ['Ref: SINV-1003', 14, 'Ref: SINV-1003'],
+      'a text field: put in at the caret, the caret after it, emitted'
+    );
+  } finally {
+    m.unmount?.();
+  }
+  t.end();
+});

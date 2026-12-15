@@ -23,14 +23,20 @@ defineExpose({ focus: () => el.value?.focus() });
  * them is left to the browser.
  */
 const INVISIBLE = /[\u2060\u200B\uFEFF\u00AD]/;
+const INVISIBLE_G = new RegExp(INVISIBLE, 'g');
 function paste(e: ClipboardEvent) {
   const raw = e.clipboardData?.getData('text/plain') ?? '';
   if (!INVISIBLE.test(raw)) return;
-  e.preventDefault();
   const input = e.target as HTMLInputElement;
-  const from = input.selectionStart ?? input.value.length;
+  // Verifier ga8 v2: an email or a number field has no caret to put text
+  // at (selectionStart is null, setSelectionRange throws). Its paste is
+  // left to the browser, and the input event below cleans it.
+  if (input.selectionStart === null || input.selectionStart === undefined)
+    return;
+  e.preventDefault();
+  const from = input.selectionStart;
   const to = input.selectionEnd ?? from;
-  let clean = raw.replace(new RegExp(INVISIBLE, 'g'), '');
+  let clean = raw.replace(INVISIBLE_G, '');
   if (input.maxLength >= 0)
     clean = clean.slice(
       0,
@@ -47,8 +53,15 @@ function paste(e: ClipboardEvent) {
     return;
   const value = input.value.slice(0, from) + clean + input.value.slice(to);
   input.value = value;
-  input.setSelectionRange?.(from + clean.length, from + clean.length);
   emit('update:modelValue', value);
+  input.setSelectionRange?.(from + clean.length, from + clean.length);
+}
+/** What the field holds, without those characters (a paste the browser made). */
+function onInput(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const clean = input.value.replace(INVISIBLE_G, '');
+  if (clean !== input.value) input.value = clean;
+  emit('update:modelValue', clean);
 }
 </script>
 
@@ -58,7 +71,7 @@ function paste(e: ClipboardEvent) {
     class="ui-input"
     :data-size="size"
     :value="modelValue"
-    @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+    @input="onInput"
     @paste="paste"
   />
 </template>
