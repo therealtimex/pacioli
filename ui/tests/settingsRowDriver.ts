@@ -4,7 +4,7 @@
  * form's submit), as an owner does. The row's own ids: `${base}-change`,
  * `${base}-reason`, `${base}-edit` (ui/src/components/ui/SettingsRow.vue).
  */
-import { settle } from './sfc';
+import { noop, settle } from './sfc';
 import type { TestNode } from './sfc';
 
 interface PageLike {
@@ -49,7 +49,7 @@ export async function saveRow(p: PageLike, base: string): Promise<void> {
   const form = byId(p, `${base}-edit`);
   const submit = form?.props.onSubmit;
   if (typeof submit !== 'function') throw new Error(`no form on ${base}`);
-  await (submit as (e: unknown) => unknown)({ preventDefault() {} });
+  await (submit as (e: unknown) => unknown)({ preventDefault: noop });
   await settle();
 }
 

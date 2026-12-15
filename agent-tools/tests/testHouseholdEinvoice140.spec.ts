@@ -152,7 +152,8 @@ test("Circular 152's books: the signed text in the Official Gazette, primary", (
 test('task hh6 item 2: the household lists read on the signed texts, the unfound ones said', (t) => {
   type Entry = { text: string; url: string; kind: string; note?: string };
   const lists: [string, Record<string, unknown>, string[]][] = [
-    ['tax', HOUSEHOLD_TAX_SOURCES, ['vat']],
+    // task vs1: Law 48/2024 found on the Gazette, so the tax list is all signed.
+    ['tax', HOUSEHOLD_TAX_SOURCES, []],
     ['income', HOUSEHOLD_INCOME_SOURCES, ['form', 'resolution']],
     ['returns', HOUSEHOLD_RETURN_SOURCES, ['tkn']],
     ['opening list', HOUSEHOLD_OPENING_LIST_SOURCES, []],
@@ -191,11 +192,9 @@ test('task hh6 item 2: the household lists read on the signed texts, the unfound
     );
   }
   t.ok(
-    /Law 48\/2024/.test(String(HOUSEHOLD_TAX_SOURCES.notFound)) &&
-      /Circular 89\/2026.*Resolution 43\/2026/.test(
-        String(HOUSEHOLD_INCOME_SOURCES.notFound)
-      ) &&
-      /Circular 89\/2026/.test(String(HOUSEHOLD_RETURN_SOURCES.notFound)),
+    /Circular 89\/2026.*Resolution 43\/2026/.test(
+      String(HOUSEHOLD_INCOME_SOURCES.notFound)
+    ) && /Circular 89\/2026/.test(String(HOUSEHOLD_RETURN_SOURCES.notFound)),
     'each not-found line names its texts'
   );
   t.ok(
