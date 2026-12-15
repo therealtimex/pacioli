@@ -215,6 +215,8 @@ const CASES: PageCase[] = [
     },
     at: 'period',
     key: 'fieldRefused.date',
+    // task w1215 (sw2 FU 5): Show (the party form) focuses it.
+    focus: '#period-from',
   },
   {
     page: 'ReceivedNotBilled',

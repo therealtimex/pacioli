@@ -101,6 +101,21 @@ function setParty() {
       side: undefined,
     },
   });
+  // Task w1215 (sw2 FU 5, Product/UX sw2 S4-2): Show with a refused period
+  // takes focus to the refused field, whose refusal is read with it
+  // (aria-describedby), as Apply does on the other report pages.
+  const field = refusedPeriodField();
+  if (field) focusFirstFilter(field);
+}
+
+/** The period field a refusal is about, or null. */
+function refusedPeriodField(): string | null {
+  const { from, to } = period.value;
+  if (!isIsoDate(from)) return 'period-from';
+  if (!isIsoDate(to) || to < from) return 'period-to';
+  if (fieldErrors.value.from) return 'period-from';
+  if (fieldErrors.value.to) return 'period-to';
+  return null;
 }
 
 /** The party's role (the contacts view): the side switch is for "Both" only. */
