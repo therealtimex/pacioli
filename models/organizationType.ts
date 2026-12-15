@@ -9,6 +9,10 @@
  *   chart underneath, hidden),
  *   cooperative (#113 C1: a preview on TT133's chart until Circular
  *   71/2024 is read).
+ *   landlord (#139, task hh5: an individual renting out real estate, Law
+ *   109/2025 Art. 7(4); neither an enterprise nor a household business, so
+ *   TT133's chart underneath, hidden, and a lease register instead of
+ *   books).
  * - The United States: the entity type. sole-proprietor (#99: the
  *   Standard chart, as c-corp, which the chart still reads as), partnership
  *   (#100), s-corp (#101: the Standard chart, shared), c-corp (today's
@@ -130,6 +134,21 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     // #112: TT133's chart underneath, hidden. It shares tt133's chart, so a
     // TT133 chart with no stored type reads as tt133 (typeOfChart), whatever
     // the list's order (core-dev reading v1 S3-1).
+    chart: 'vn',
+    issue: null,
+    hiddenChart: true,
+    sharesChart: true,
+  },
+  {
+    value: 'landlord',
+    label: 'Individual landlord (rents out real estate)',
+    countryCode: 'vn',
+    // #139 (task hh5, the lead's L-3): an individual renting out real estate
+    // (lodging excluded) pays PIT on rent, Law 109/2025 Art. 7(4), and is
+    // neither an enterprise nor a household business, so the household's
+    // books aren't imposed. TT133's chart underneath, hidden and shared as
+    // the household's; the lease register (agent-tools/landlordTax.ts) in
+    // place of books.
     chart: 'vn',
     issue: null,
     hiddenChart: true,
