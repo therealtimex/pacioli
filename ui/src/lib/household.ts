@@ -55,7 +55,7 @@ export interface HouseholdThreshold {
   duty: {
     applies: boolean;
     words: Words3;
-    /** #140 (task hh6): once the year crosses 1 billion, the date to
+    /** issue 140 (task hh6): once the year crosses 1 billion, the date to
      *  register for e-invoices by; null otherwise. */
     registration: {
       period: { key: string; from: string; to: string; words: Words3 };

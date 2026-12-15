@@ -19,13 +19,13 @@ const DUTY = {
   vi: 'Doanh thu trên 01 tỷ đồng/năm: sử dụng hóa đơn điện tử có mã của cơ quan thuế, hoặc hóa đơn điện tử khởi tạo từ máy tính tiền có kết nối chuyển dữ liệu với cơ quan thuế. Đăng ký trong thời gian 30 ngày kể từ ngày cuối cùng của kỳ tính thuế có doanh thu vượt (Nghị định 141/2026, Điều 1 khoản 2).',
   pl: 'Przychód powyżej 1 mld đồng rocznie: e-faktury z kodem urzędu skarbowego albo z kasy fiskalnej połączonej z urzędem. Rejestracja w ciągu 30 dni od ostatniego dnia okresu podatkowego, w którym przekroczono próg (Dekret 141/2026 art. 1 ust. 2).',
 };
-/** #140 (task hh6): Decree 254's triggers, shortened. */
+/** issue 140 (task hh6): Decree 254's triggers, shortened. */
 const OTHER_TRIGGERS = {
   en: 'From 1 July 2026, whatever your revenue: selling an asset whose ownership or use must be registered also needs these e-invoices (Decree 254/2026 Art. 6(1)(d)); selling straight to consumers in retail, food and drink, hotels and similar sectors means e-invoices from a cash register (Art. 6(1)(c)).',
   vi: 'Từ ngày 01/07/2026, không phụ thuộc doanh thu: hộ bán tài sản phải đăng ký quyền sở hữu, quyền sử dụng cũng phải áp dụng hóa đơn điện tử này (Nghị định 254/2026, Điều 6 khoản 1 điểm d); hộ bán lẻ, ăn uống, khách sạn và các ngành tương tự bán trực tiếp đến người tiêu dùng sử dụng hóa đơn điện tử từ máy tính tiền (điểm c).',
   pl: 'Od 1 lipca 2026, bez względu na przychód: sprzedaż składnika podlegającego rejestracji też wymaga tych e-faktur (dekret 254/2026 art. 6 ust. 1 lit. d); sprzedaż bezpośrednio konsumentom w detalu, gastronomii, hotelach i podobnych branżach oznacza e-faktury z kasy fiskalnej (lit. c).',
 };
-/** #140: crossed on 15 November, in Q4 2026: register by 30/01/2027. */
+/** issue 140: crossed on 15 November, in Q4 2026: register by 30/01/2027. */
 const REGISTRATION = {
   period: {
     key: '2026-Q4',

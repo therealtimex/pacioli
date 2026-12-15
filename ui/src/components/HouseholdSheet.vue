@@ -179,7 +179,7 @@ const taxWords = computed(() => {
         <Alert v-if="th.duty.applies" tone="warn" data-test="household-duty">{{
           wordsIn(th.duty.words, session.lang)
         }}</Alert>
-        <!-- #140 (task hh6): the date to register by, once the year crosses. -->
+        <!-- issue 140 (task hh6): the date to register by, once the year crosses. -->
         <p
           v-if="th.duty.registration"
           class="text-sm font-medium"
