@@ -301,6 +301,7 @@ async function send() {
             setupFieldRefusal(field, err.message, err.details, session.lang, t),
           ],
         ]);
+        await focusRefused();
       } else if (err.code === 'approver_token_required' || err.code === 'setup_not_for_agents') {
         confirming.value = false;
         issues.value = new Map([['token', t(key ?? 'setup.refused.token')]]);
@@ -320,6 +321,30 @@ async function send() {
 }
 
 const issue = (f: string) => issues.value.get(f) ?? '';
+
+/**
+ * issue 168 (Product/UX cur2 S3-1): after the confirmation closes, the
+ * refused field, not Create: on a phone the refusal is above the screen.
+ * The dialog gives focus back to its opener one tick after it closes, so
+ * this waits one tick more.
+ */
+async function focusRefused() {
+  await nextTick();
+  await nextTick();
+  document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+}
+
+// issue 168 (Product/UX cur2 S4-1): a currency refusal goes once the code
+// is changed, not at the next Create.
+watch(
+  () => form.value?.currency,
+  () => {
+    if (!issues.value.has('currency')) return;
+    const left = new Map(issues.value);
+    left.delete('currency');
+    issues.value = left;
+  }
+);
 // The country's date format, with the fiscal year's first day written in it.
 const dateFormatShown = computed(() => {
   const pattern = country.value?.dateFormat ?? '';

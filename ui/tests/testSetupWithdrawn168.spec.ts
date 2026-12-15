@@ -8,7 +8,7 @@
  */
 import path from 'path';
 import test from 'tape';
-import { h } from 'vue';
+import { h, nextTick, watch } from 'vue';
 import { ApiError } from '../src/lib/api';
 import { translate } from '../src/lib/i18n';
 import * as realSession from '../src/lib/session';
@@ -149,6 +149,7 @@ test('issue 168: the setup page shows a refused BGN at the currency field, in th
     timeZone: 'Europe/Sofia',
     timeZones: ['Europe/Sofia'],
   };
+  const focused: string[] = [];
   const DialogStub = {
     default: {
       props: ['open', 'dismissal'],
@@ -162,6 +163,16 @@ test('issue 168: the setup page shows a refused BGN at the currency field, in th
           attrs: Record<string, unknown>;
         }
       ) {
+        // As Dialog.vue does: on close, focus goes back to the opener
+        // (Create) one tick later. The refused field must come after it.
+        watch(
+          () => p.open,
+          async (open) => {
+            if (open) return;
+            await nextTick();
+            focused.push('the opener (Create)');
+          }
+        );
         return () =>
           p.open
             ? h('div', { 'data-test': attrs['data-test'] }, [
@@ -181,7 +192,12 @@ test('issue 168: the setup page shows a refused BGN at the currency field, in th
     clearInterval: g.clearInterval,
   };
   Object.assign(g, {
-    document: { querySelector: () => null },
+    // Product/UX cur2 S3-1: what the page focuses after a refusal.
+    document: {
+      querySelector: (sel: string) => ({
+        focus: () => focused.push(sel),
+      }),
+    },
     setInterval: () => 1,
     clearInterval: () => undefined,
   });
@@ -261,6 +277,15 @@ test('issue 168: the setup page shows a refused BGN at the currency field, in th
       v.click('setup-send');
       await flush();
       seen[lang] = [String(sent[0]?.currency), ...currencyError(v)];
+      if (lang === 'en') {
+        // S3-1: the refused field has focus last, after the dialog has
+        // given it back to Create.
+        seen.focus = focused.slice(-1);
+        // S4-1: changing the code clears the refusal.
+        type(v, 'setup-currency', 'EUR');
+        await flush();
+        seen.afterEur = currencyError(v);
+      }
       v.unmount();
     }
   } finally {
@@ -282,6 +307,8 @@ test('issue 168: the setup page shows a refused BGN at the currency field, in th
         'BGN',
         'Waluta BGN nie jest już w użyciu: Bulgaria używa euro (EUR) od 1 stycznia 2026 r. Wybierz EUR.',
       ],
+      focus: ['[aria-invalid="true"]'],
+      afterEur: [],
     },
     'BGN typed, sent and refused: the page’s own words at the currency field, not "The server refused a field."'
   );
