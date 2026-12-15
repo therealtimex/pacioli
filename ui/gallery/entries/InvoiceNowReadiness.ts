@@ -234,7 +234,7 @@ export default defineEntry({
       id: 'aligned-customer-number',
       kind: 'other',
       label:
-        'Issue 120 L30: a “Check the customer” row with a sale whose GST number the owner confirms with its UEN: the number’s line, then the owner’s line ending on “Confirm the UEN”',
+        'Issue 120 L30: a “Check the customer” row with a sale whose GST number the owner confirms with its UEN: the number’s line, then the owner’s line ending on “Confirm the UEN”; L43: a business customer’s sale under customer accounting, in a row of its own, apart from the walk-in buyer’s',
       render: section(IN_ALIGNED_CUSTOMER_NUMBER),
       alone: true,
     },
