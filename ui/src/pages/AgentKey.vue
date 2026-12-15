@@ -35,6 +35,7 @@ import { focusAfter } from '../lib/focusHeading';
 import { errorWords } from '../lib/pageState';
 import { ownerAct } from '../lib/companies';
 import { when } from '../lib/format';
+import { wordsWithValues } from '../lib/reportPage';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -199,14 +200,26 @@ onBeforeUnmount(clear);
       level="stop"
       data-test="agent-key-alert"
       :data-reason="alert.reason"
-      ><p>
-        {{
-          t(alertWordsKey(alert)!, {
-                at: when(alert.at),
-                name: alert.name,
-                linkedAt: alert.settledAt ? when(alert.settledAt) : '',
-              })
-        }}
+      ><!-- Task w1215b (a5l S4-2): the date and time are kept whole on one
+           line; the words around them wrap. -->
+      <p>
+        <template
+          v-for="(w, k) in wordsWithValues(
+            alertWordsKey(alert)!,
+            {
+              at: when(alert.at),
+              linkedAt: alert.settledAt ? when(alert.settledAt) : '',
+            },
+            { name: alert.name }
+          )"
+          :key="k"
+          ><span
+            v-if="w.value"
+            class="whitespace-nowrap"
+            data-test="agent-key-alert-when"
+            >{{ w.text }}</span
+          ><template v-else>{{ w.text }}</template></template
+        >
       </p>
       <template
         v-if="alert.reason === 'approver_key' && !alert.askOwner"

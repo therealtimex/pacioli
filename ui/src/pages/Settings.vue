@@ -134,6 +134,7 @@ import { toUnits } from '../lib/money';
 import { api, handleError, token } from '../lib/useApi';
 import { focusAfter } from '../lib/focusHeading';
 import Alert from '../components/ui/Alert.vue';
+import Notice from '../components/ui/Notice.vue';
 import Button from '../components/ui/Button.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -2085,9 +2086,11 @@ function zoneChange(a: ApproverAction): string {
             data-test="coop-charter-card"
           >
             <template #body>
-              <Alert tone="warn" data-test="coop-preview">{{
+              <!-- Task ga8 (G3, issue 169): the preview is an attention at
+                   its item, as on the cooperative's members page. -->
+              <Notice level="attention" data-test="coop-preview">{{
                 t('coop.preview')
-              }}</Alert>
+              }}</Notice>
               <CoopCharterCard
                 :cooperative="cooperative"
                 :owner="isOwnerSignIn()"

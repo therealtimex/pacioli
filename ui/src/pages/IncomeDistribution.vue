@@ -342,7 +342,7 @@ const capBasis = (m: Member) =>
             ></Notice
           >
           <section class="space-y-1" data-test="dist-split">
-            <p class="text-xl font-semibold tnum" data-test="dist-heading">
+            <p class="text-figure font-semibold tnum" data-test="dist-heading">
               {{
                 t('dist.heading', {
                   year: page.fiscalYear,
@@ -378,62 +378,91 @@ const capBasis = (m: Member) =>
             </p>
           </section>
 
-          <!-- The funds: a table from 640 px, labelled cards below (Q5). -->
+          <!-- The funds: a table from 640 px, labelled cards below (Q5).
+               Task ga8 (G3, issue 169): one table with the shared classes
+               (tbl-cards-wide: the same 640 px), as wide as its columns. -->
           <section class="space-y-2" data-test="dist-funds">
             <h2 class="font-semibold">{{ t('dist.funds') }}</h2>
-            <div class="hidden sm:block overflow-x-auto">
-              <table class="w-full text-sm" data-test="dist-funds-table">
-                <thead>
-                  <tr class="text-left">
-                    <th scope="col" class="py-1 pr-3">
-                      {{ t('dist.col.fund') }}
-                    </th>
-                    <th scope="col" class="py-1 pr-3 text-right">
+            <div class="overflow-x-auto" data-test="dist-funds-box">
+              <table
+                class="tbl tbl-cards-wide"
+                role="table"
+                data-test="dist-funds-table"
+              >
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader">{{ t('dist.col.fund') }}</th>
+                    <th class="num" role="columnheader">
                       {{ t('dist.col.fromMembers') }}
                     </th>
-                    <th scope="col" class="py-1 pr-3 text-right">
+                    <th class="num" role="columnheader">
                       {{ t('dist.col.fromOthers') }}
                     </th>
-                    <th scope="col" class="py-1 text-right">
+                    <th class="num" role="columnheader">
                       {{ t('dist.col.amount') }}
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   <tr
                     v-for="f in d.funds"
                     :key="f.name"
-                    class="border-t border-border"
+                    role="row"
                     data-test="dist-fund"
                   >
-                    <th scope="row" class="py-1 pr-3 text-left font-normal">
+                    <td
+                      class="break-words font-medium sm:font-normal"
+                      role="cell"
+                    >
                       {{ f.name }}
                       <Badge v-if="f.indivisible" variant="info" class="ml-1">{{
                         t('dist.indivisible')
                       }}</Badge>
-                    </th>
-                    <td class="py-1 pr-3 text-right tnum">
+                    </td>
+                    <td
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.fromMembers')"
+                    >
                       {{ money(f.fromMembers) }}
                     </td>
-                    <td class="py-1 pr-3 text-right tnum">
+                    <td
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.fromOthers')"
+                    >
                       {{ money(f.fromOthers) }}
                     </td>
-                    <td class="py-1 text-right tnum">{{ money(f.amount) }}</td>
+                    <td
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.amount')"
+                    >
+                      {{ money(f.amount) }}
+                    </td>
                   </tr>
                 </tbody>
-                <tfoot>
-                  <tr class="border-t border-border font-medium">
-                    <th scope="row" class="py-1 pr-3 text-left">
-                      {{ t('dist.fundsTotal') }}
-                    </th>
-                    <td class="py-1 pr-3 text-right tnum">
+                <tfoot role="rowgroup">
+                  <tr role="row" class="font-medium">
+                    <td role="cell">{{ t('dist.fundsTotal') }}</td>
+                    <td
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.fromMembers')"
+                    >
                       {{ money(fundsSum.fromMembers) }}
                     </td>
-                    <td class="py-1 pr-3 text-right tnum">
+                    <td
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.fromOthers')"
+                    >
                       {{ money(fundsSum.fromOthers) }}
                     </td>
                     <td
-                      class="py-1 text-right tnum"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.amount')"
                       data-test="dist-funds-total"
                     >
                       {{ money(fundsSum.amount) }}
@@ -442,38 +471,6 @@ const capBasis = (m: Member) =>
                 </tfoot>
               </table>
             </div>
-            <ul class="sm:hidden space-y-3" data-test="dist-funds-cards">
-              <li
-                v-for="f in [...d.funds, null]"
-                :key="f?.name ?? '∑'"
-                class="border-t border-border pt-2 space-y-1"
-              >
-                <p class="font-medium break-words">
-                  {{ f ? f.name : t('dist.fundsTotal') }}
-                  <Badge v-if="f?.indivisible" variant="info" class="ml-1">{{
-                    t('dist.indivisible')
-                  }}</Badge>
-                </p>
-                <dl class="grid grid-cols-2 gap-x-3 text-sm">
-                  <dt class="text-text-muted">
-                    {{ t('dist.col.fromMembers') }}
-                  </dt>
-                  <dd class="text-right tnum">
-                    {{ money(f ? f.fromMembers : fundsSum.fromMembers) }}
-                  </dd>
-                  <dt class="text-text-muted">
-                    {{ t('dist.col.fromOthers') }}
-                  </dt>
-                  <dd class="text-right tnum">
-                    {{ money(f ? f.fromOthers : fundsSum.fromOthers) }}
-                  </dd>
-                  <dt class="text-text-muted">{{ t('dist.col.amount') }}</dt>
-                  <dd class="text-right tnum font-medium">
-                    {{ money(f ? f.amount : fundsSum.amount) }}
-                  </dd>
-                </dl>
-              </li>
-            </ul>
           </section>
 
           <!-- What's left after the funds, and how it goes. -->
@@ -544,98 +541,136 @@ const capBasis = (m: Member) =>
             >
               {{ t('coop.members.noMatch', { text: filterText.trim() }) }}
             </p>
-            <div class="hidden sm:block overflow-x-auto">
+            <!-- Task ga8 (G3, issue 169): one table with the shared classes;
+                 below 640 px its rows are labelled cards (Product/UX S4-3). -->
+            <div class="overflow-x-auto" data-test="dist-members-box">
               <table
                 id="dist-members-table"
-                class="w-full text-sm"
+                class="tbl tbl-cards-wide"
+                role="table"
                 data-test="dist-members-table"
               >
-                <thead>
-                  <tr class="text-left">
-                    <th scope="col" class="py-1 pr-3">
-                      {{ t('dist.col.member') }}
-                    </th>
-                    <th v-if="byUse" scope="col" class="py-1 pr-3 text-right">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader">{{ t('dist.col.member') }}</th>
+                    <th v-if="byUse" class="num" role="columnheader">
                       {{ t('dist.col.byUse') }}
                     </th>
-                    <th scope="col" class="py-1 pr-3 text-right">
+                    <th class="num" role="columnheader">
                       {{ t('dist.col.byCapital') }}
                     </th>
-                    <th scope="col" class="py-1 text-right">
+                    <th class="num" role="columnheader">
                       {{ t('dist.col.total') }}
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   <tr
                     v-for="m in shown"
                     :key="m.party"
-                    class="border-t border-border align-top"
+                    role="row"
+                    class="align-top"
                     data-test="dist-member"
                     :data-party="m.party"
                   >
-                    <th scope="row" class="py-1 pr-3 text-left font-normal">
-                      <span class="break-words">{{ m.party }}</span>
+                    <td role="cell">
+                      <span class="break-words font-medium sm:font-normal">{{
+                        m.party
+                      }}</span>
                       <span class="block text-xs text-text-muted">{{
                         kindName(m.memberKind)
                       }}</span>
-                    </th>
-                    <td v-if="byUse" class="py-1 pr-3 text-right tnum">
+                    </td>
+                    <td
+                      v-if="byUse"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.byUse')"
+                    >
                       {{ money(m.byUse) }}
-                      <span class="block text-xs text-text-muted">{{
-                        useBasis(m)
-                      }}</span>
+                      <span
+                        class="block text-xs text-text-muted whitespace-normal"
+                        >{{ useBasis(m) }}</span
+                      >
                     </td>
-                    <td class="py-1 pr-3 text-right tnum">
+                    <td
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.byCapital')"
+                    >
                       {{ money(m.byCapital) }}
-                      <span class="block text-xs text-text-muted">{{
-                        capBasis(m)
-                      }}</span>
+                      <span
+                        class="block text-xs text-text-muted whitespace-normal"
+                        >{{ capBasis(m) }}</span
+                      >
                     </td>
-                    <td class="py-1 text-right tnum font-medium">
+                    <td
+                      class="num font-medium"
+                      role="cell"
+                      :data-label="t('dist.col.total')"
+                    >
                       {{ money(m.total) }}
                     </td>
                   </tr>
                 </tbody>
-                <tfoot v-if="membersAll">
-                  <tr v-if="partial" class="border-t border-border">
-                    <th scope="row" class="py-1 pr-3 text-left font-normal">
-                      {{ t('dist.rowsTotal') }}
-                    </th>
-                    <td v-if="byUse" class="py-1 pr-3 text-right tnum">
+                <tfoot v-if="membersAll" role="rowgroup">
+                  <tr v-if="partial" role="row">
+                    <td role="cell">{{ t('dist.rowsTotal') }}</td>
+                    <td
+                      v-if="byUse"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.byUse')"
+                    >
                       {{ money(shownSum.byUse) }}
                     </td>
-                    <td class="py-1 pr-3 text-right tnum">
+                    <td
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.byCapital')"
+                    >
                       {{ money(shownSum.byCapital) }}
                     </td>
                     <td
-                      class="py-1 text-right tnum"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.total')"
                       data-test="dist-rows-total"
                     >
                       {{ money(shownSum.total) }}
                     </td>
                   </tr>
-                  <tr class="border-t border-border font-medium align-top">
-                    <th scope="row" class="py-1 pr-3 text-left">
-                      {{ t('dist.allMembers') }}
-                    </th>
-                    <td v-if="byUse" class="py-1 pr-3 text-right tnum">
+                  <tr role="row" class="font-medium align-top">
+                    <td role="cell">{{ t('dist.allMembers') }}</td>
+                    <td
+                      v-if="byUse"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.byUse')"
+                    >
                       {{ money(membersAll.byUse) }}
                     </td>
-                    <td class="py-1 pr-3 text-right tnum">
+                    <td
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.byCapital')"
+                    >
                       {{ money(membersAll.byCapital) }}
                     </td>
                     <td
-                      class="py-1 text-right tnum"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.total')"
                       data-test="dist-members-total"
                     >
                       {{ money(membersAll.total) }}
                     </td>
                   </tr>
-                  <tr>
+                  <tr role="row">
                     <td
                       :colspan="byUse ? 4 : 3"
-                      class="pb-1 text-right text-xs text-text-muted"
+                      class="text-right text-xs text-text-muted"
+                      role="cell"
                       data-test="dist-by-capital-parts"
                     >
                       {{
@@ -649,106 +684,13 @@ const capBasis = (m: Member) =>
                 </tfoot>
               </table>
             </div>
-            <!-- Below 640 px: label and value rows (Product/UX S4-3). -->
-            <ul
-              id="dist-members-cards"
-              class="sm:hidden space-y-3"
-              data-test="dist-members-cards"
-            >
-              <li
-                v-for="m in shown"
-                :key="m.party"
-                class="border-t border-border pt-2 space-y-1"
-                :data-party="m.party"
-              >
-                <p class="font-medium break-words">{{ m.party }}</p>
-                <p class="text-xs text-text-muted">
-                  {{ kindName(m.memberKind) }}
-                </p>
-                <dl class="grid grid-cols-2 gap-x-3 text-sm">
-                  <template v-if="byUse">
-                    <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
-                    <dd class="text-right tnum">
-                      {{ money(m.byUse) }}
-                      <span class="block text-xs text-text-muted">{{
-                        useBasis(m)
-                      }}</span>
-                    </dd>
-                  </template>
-                  <dt class="text-text-muted">{{ t('dist.col.byCapital') }}</dt>
-                  <dd class="text-right tnum">
-                    {{ money(m.byCapital) }}
-                    <span class="block text-xs text-text-muted">{{
-                      capBasis(m)
-                    }}</span>
-                  </dd>
-                  <dt class="font-medium">{{ t('dist.col.total') }}</dt>
-                  <dd class="text-right tnum font-semibold">
-                    {{ money(m.total) }}
-                  </dd>
-                </dl>
-              </li>
-              <li
-                v-if="membersAll && partial"
-                class="border-t border-border pt-2 space-y-1"
-                data-test="dist-members-cards-shown"
-              >
-                <p class="font-medium">{{ t('dist.rowsTotal') }}</p>
-                <dl class="grid grid-cols-2 gap-x-3 text-sm">
-                  <template v-if="byUse">
-                    <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
-                    <dd class="text-right tnum">{{ money(shownSum.byUse) }}</dd>
-                  </template>
-                  <dt class="text-text-muted">{{ t('dist.col.byCapital') }}</dt>
-                  <dd class="text-right tnum">
-                    {{ money(shownSum.byCapital) }}
-                  </dd>
-                  <dt class="font-medium">{{ t('dist.col.total') }}</dt>
-                  <dd class="text-right tnum">{{ money(shownSum.total) }}</dd>
-                </dl>
-              </li>
-              <li
-                v-if="membersAll"
-                class="border-t border-border pt-2 space-y-1"
-                data-test="dist-members-cards-total"
-              >
-                <p class="font-medium">{{ t('dist.allMembers') }}</p>
-                <dl class="grid grid-cols-2 gap-x-3 text-sm">
-                  <template v-if="byUse">
-                    <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
-                    <dd class="text-right tnum">
-                      {{ money(membersAll.byUse) }}
-                    </dd>
-                  </template>
-                  <dt class="text-text-muted">{{ t('dist.col.byCapital') }}</dt>
-                  <dd class="text-right tnum">
-                    {{ money(membersAll.byCapital) }}
-                  </dd>
-                  <dt class="font-medium">{{ t('dist.col.total') }}</dt>
-                  <dd class="text-right tnum font-semibold">
-                    {{ money(membersAll.total) }}
-                  </dd>
-                </dl>
-                <p
-                  class="text-xs text-text-muted"
-                  data-test="dist-cards-by-capital-parts"
-                >
-                  {{
-                    t('dist.byCapitalParts', {
-                      members: money(d.fromMembersByCapital),
-                      others: money(d.fromOthersByCapital),
-                    })
-                  }}
-                </p>
-              </li>
-            </ul>
             <!-- Product/UX d113-2 S3-5: a toggle that stays, so focus stays on
                it (as the Members page's change list). -->
             <button
               v-if="!filterText.trim() && filtered.length > DIST_MEMBERS_SHOWN"
               type="button"
               class="link text-sm"
-              aria-controls="dist-members-table dist-members-cards"
+              aria-controls="dist-members-table"
               :aria-expanded="allMembers"
               data-test="dist-members-all"
               @click="allMembers = !allMembers"
