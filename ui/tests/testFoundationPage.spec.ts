@@ -27,7 +27,7 @@ import {
   FOUNDATION_VALUES,
 } from '../gallery/sample/foundation';
 import type { DistributionView } from '../src/lib/foundation';
-import { mountPage, settle } from './sfc';
+import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -884,6 +884,198 @@ test('issue 105-7 11: PRODUCTUX-3: the page: History rejected, Change this figur
   } finally {
     other.unmount();
     th.clearTypeHistory();
+  }
+  t.end();
+});
+
+/**
+ * Task ga8 (G3, issue 169): the page on the Report template. Each read is
+ * held, failed or answered on its own.
+ */
+type ReadMode = 'hold' | 'fail' | 'ok';
+function readMocks(modes: Record<string, ReadMode>) {
+  const asked: string[] = [];
+  const answer = (name: string, out: () => unknown) => {
+    asked.push(name);
+    const mode = modes[name] ?? 'ok';
+    if (mode === 'hold') return new Promise(() => {});
+    if (mode === 'fail')
+      return Promise.reject(
+        new ApiError(503, 'UNAVAILABLE', 'The server is busy.')
+      );
+    return Promise.resolve(out());
+  };
+  const api = {
+    view: (_token: string, name: string) =>
+      answer(name, () =>
+        name === 'form-990pf-distribution'
+          ? { distribution: FOUNDATION_DISTRIBUTION }
+          : name === 'investment-values'
+          ? { investmentValues: FOUNDATION_VALUES }
+          : { grants: FOUNDATION_GRANTS }
+      ),
+  };
+  return {
+    asked,
+    mocks: {
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+    },
+  };
+}
+const READS = ['form-990pf-distribution', 'investment-values', 'grants'];
+const all = (mode: ReadMode) =>
+  Object.fromEntries(READS.map((r) => [r, mode])) as Record<string, ReadMode>;
+const stateOf = (page: Page) =>
+  page.where('class', 'ui-state').map((n) => String(n.props['data-state']));
+const flatText = (n: TestNode | null | undefined): string =>
+  n ? textOf(n) : '';
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 40 && !ok(); i++) await settle(2);
+}
+
+test('task ga8 1: the title is PageHeader’s, back to Reports; the year in its own bar; the preview an attention; loading while it reads', async (t) => {
+  signIn();
+  const { mocks: m } = readMocks(all('hold'));
+  const page = await mountPage(PAGE, { route: '/foundation', mocks: m });
+  try {
+    const en = words('en');
+    const h1s = allNodes(page.root).filter((n) => n.tag === 'h1');
+    t.deepEqual(
+      [
+        h1s.length,
+        flatText(h1s[0]).trim(),
+        flatText(page.one('page-back')).includes(en['nav.reports']),
+        !!page.one('foundation-period')?.children?.length,
+        String(page.one('foundation-preview')?.props['data-level']),
+        stateOf(page),
+      ],
+      [1, en['foundation.title'], true, true, 'attention', ['loading']],
+      'one h1, PageHeader’s; back to Reports; the year bar; the preview’s level; StateBlock loading'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('task ga8 2: all three reads failing is StateBlock’s error, in words without the code; Try again reads all three again', async (t) => {
+  signIn();
+  const modes = all('fail');
+  const r = readMocks(modes);
+  const page = await mountPage(PAGE, { route: '/foundation', mocks: r.mocks });
+  try {
+    await until(() => stateOf(page).includes('error'));
+    const block = page.where('data-state', 'error')[0];
+    const said = flatText(block);
+    t.deepEqual(
+      [
+        stateOf(page),
+        said.includes('The server is busy.'),
+        said.includes('UNAVAILABLE'),
+      ],
+      [['error'], true, false],
+      'failed, said in words, no code'
+    );
+    Object.assign(modes, all('ok'));
+    const before = r.asked.length;
+    await page.click('state-retry');
+    await until(() => stateOf(page).includes('ready'));
+    t.deepEqual(
+      [
+        r.asked.slice(before).sort(),
+        stateOf(page),
+        !!page.one('foundation-grants'),
+      ],
+      [[...READS].sort(), ['ready'], true],
+      'Try again reads the three again, and the page shows'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('task ga8 3: one read failing leaves the page ready, with that failure at its card in words, and the others shown', async (t) => {
+  signIn();
+  const r = readMocks({ ...all('ok'), grants: 'fail' });
+  const page = await mountPage(PAGE, { route: '/foundation', mocks: r.mocks });
+  try {
+    await until(() => stateOf(page).includes('ready'));
+    const grants = flatText(page.one('foundation-grants'));
+    t.deepEqual(
+      [
+        stateOf(page),
+        grants.includes('The server is busy.'),
+        grants.includes('UNAVAILABLE'),
+        !!page.one('foundation-dist-headline'),
+      ],
+      [['ready'], true, false, true],
+      'ready; the grants card says it failed, in words; the distribution shows'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('task ga8 4: a year it wasn’t a foundation is a note; the page is the route’s width (no width of its own)', async (t) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const fs = require('fs') as typeof import('fs');
+  const text = fs.readFileSync(PAGE, 'utf8');
+  const main = /<main\b[^>]*class="([^"]*)"/.exec(text)?.[1] ?? '';
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const nav = require('../src/lib/nav') as typeof import('../src/lib/nav');
+  t.deepEqual(
+    [/max-w-|mx-auto/.test(main), nav.PAGE_WIDTHS.foundation],
+    [false, '72'],
+    'no width class of its own (AppShell set the width anyway: 72 rem, left-aligned)'
+  );
+  t.ok(
+    /<Notice\s[^>]*level="note"[^>]*data-test="foundation-not-this-year"|<Notice\s+v-if="notThisYear"\s+level="note"/.test(
+      text
+    ),
+    '"not a foundation that year" is a note'
+  );
+  t.end();
+});
+
+test('task ga8 5: what has been read shows while the rest is read; one failure with the rest still out is not yet a failed page', async (t) => {
+  signIn();
+  const shown = readMocks({
+    'form-990pf-distribution': 'ok',
+    'investment-values': 'hold',
+    grants: 'hold',
+  });
+  const a = await mountPage(PAGE, { route: '/foundation', mocks: shown.mocks });
+  try {
+    await until(() => !!a.one('foundation-dist-headline'));
+    t.deepEqual(
+      [stateOf(a), !!a.one('foundation-dist-headline')],
+      [['ready'], true],
+      'the distribution answered, the others still out: ready, the distribution shown'
+    );
+  } finally {
+    a.unmount();
+  }
+  const failedOne = readMocks({
+    'form-990pf-distribution': 'fail',
+    'investment-values': 'hold',
+    grants: 'hold',
+  });
+  const b = await mountPage(PAGE, {
+    route: '/foundation',
+    mocks: failedOne.mocks,
+  });
+  try {
+    for (let i = 0; i < 10; i++) await settle(2);
+    t.deepEqual(
+      stateOf(b),
+      ['loading'],
+      'one read failed, two still out: still loading, not failed'
+    );
+  } finally {
+    b.unmount();
   }
   t.end();
 });
