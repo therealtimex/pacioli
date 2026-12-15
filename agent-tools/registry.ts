@@ -232,6 +232,7 @@ import { getVatReturnTool } from './tools/vatReturn';
 import { getGstF5ReturnTool } from './tools/sgGstF5';
 import { getSgGstListingsTool } from './tools/sgGstListings';
 import { getSgFormCsHeadlineTool } from './tools/sgFormCsHeadline';
+import { getSgFormCsTaxAdjustmentsTool } from './tools/sgFormCsTaxAdjustments';
 import { checkInvoiceNowReadinessTool } from './tools/sgInvoiceNowReadiness';
 import { prepareInvoiceNowFilesTool } from './tools/sgInvoiceNowPrepare';
 import { getInvoiceNowFileTool } from './tools/sgInvoiceNowFile';
@@ -636,6 +637,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getSgGstListingsTool,
     // Issue 120: Form C-S headline figures, read-only (preview).
     getSgFormCsHeadlineTool,
+    // Issue 120: Form C-S tax adjustments, read-only (preview).
+    getSgFormCsTaxAdjustmentsTool,
     // Issue 120, InvoiceNow slice 1: the readiness check, read-only.
     checkInvoiceNowReadinessTool,
     prepareInvoiceNowFilesTool,
