@@ -160,6 +160,8 @@ The Human's read-only views (`/api/view/*`) need the approver token, so they are
 
 The cash flow statement and the statement of changes in equity show how each account is classified (`basis`). When `basis.unclassified` lists an account with a movement, or a draws account shows as other equity, classify it with `set_statement_classification` (a recorded configuration change, no approval) and say why in `reason`. Draws and dividends are never guessed: mark the account `{ statement: "equity", component, movement: "distributions" }`.
 
+A US sole proprietor's money in and out goes through Owner's Capital and Owner's Draws, never an expense: run `set_up_owner_accounts` first, then book as in JOURNAL_RECIPES.md §10.
+
 ## References
 
 Copied from the Pacioli version this plugin ships:

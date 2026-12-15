@@ -1,6 +1,6 @@
-# Journal recipes (Vietnam, TT133)
+# Journal recipes (Vietnam, TT133; §10 the United States)
 
-How an agent books the entries that have no invoice or payment behind them: payroll, social insurance, personal income tax, prepaid allocation, depreciation, owner funding, and money in a foreign currency. Every entry is a draft until the approver approves it.
+How an agent books the entries that have no invoice or payment behind them: payroll, social insurance, personal income tax, prepaid allocation, depreciation, owner funding, and money in a foreign currency. §10 is a US sole proprietor's contributions and draws. Every entry is a draft until the approver approves it.
 
 Codes are TT133 codes. `xx` stands for the company's own sub-account (create it once with `import_chart_from_trial_balance`, or core's `createSubAccount`):
 
@@ -225,6 +225,32 @@ For purchase invoices the sides are reversed: the amount on account is credited,
 - **no invoice whose tax has a payment account** (a tax template row with `paymentAccount`, e.g. tax withheld): a payment moves that tax when it settles the invoice, and a journal entry does not, so the core refuses it (`BUSINESS_RULE_VIOLATION`, `coreCode: JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`, on `lines`). **Settle such an invoice with a payment** (`create_draft_payment`), not a journal entry;
 - with partial payments off, each invoice is settled in full.
 - **An advance that came as a Payment** (not a journal entry) stays "unallocated" on the payment's side after a settlement uses it. The party's balance is still right, but the payment itself is not marked as used. Referencing a payment from a settlement line is planned, not yet built.
+
+## 10. A sole proprietor's contributions and draws (United States)
+
+These are for a company whose organization type is `sole-proprietor` (issue 170). The Standard chart has no account numbers, so the accounts are named.
+
+**First, `set_up_owner_accounts`.** It gives the two accounts by name: `capital` (Owner's Capital) and `draws` (Owner's Draws). Setup and a change to the type make them; for a company that is a sole proprietor already, this call makes them, or adopts the company's own accounts if it already classified them. Use the names it returns, never names you guess.
+
+| Booking | Debit | Credit |
+|---|---|---|
+| **Contribution:** the owner puts money (or an asset) into the business | the bank account (or the asset's account) | the `capital` account |
+| **Draw:** the owner takes money out, or the business account pays a personal cost | the `draws` account | the bank account |
+
+```json
+{ "account": "Business Checking", "debit": "5000" },
+{ "account": "Owner's Capital", "credit": "5000" }
+```
+
+```json
+{ "account": "Owner's Draws", "debit": "1200" },
+{ "account": "Business Checking", "credit": "1200" }
+```
+
+- **Book each one with `create_draft_journal_entry`** (no party on these lines), then `request_approval` and `submit_document`, or collect the month's drafts in one `request_batch_approval`. It goes through the approval like any other entry.
+- **A personal cost the business account paid** (groceries, a personal phone, the owner's own health insurance) is a draw, never an expense: it isn't a business deduction, and it must stay off Schedule C. `get_schedule_c_summary` lists draws under `draws`, by the account's classification.
+- **Money the owner lends the business,** to be paid back, is not a contribution. Book it on a liability account, and ask the owner which it is if it's unclear.
+- **At the year end** `create_draft_closing_entries` closes the year's result and the draws into Owner's Capital, in one entry. Retained Earnings is refused: a sole proprietorship has none.
 
 ## Checks after each month
 

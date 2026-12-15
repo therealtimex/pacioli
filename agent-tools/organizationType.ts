@@ -54,6 +54,12 @@ import {
   ensureFoundationAccounts,
   FoundationAccountError,
 } from 'models/foundation/accounts';
+import {
+  ensureOwnerAccounts,
+  OwnerAccountError,
+  OWNER_WORDS,
+  SOLE_PROPRIETOR,
+} from 'models/soleProprietor/accounts';
 import { companyToday } from 'models/companyTimeZone';
 import { yearStartEntryNames } from 'models/closing/yearEnd';
 import { ModelNameEnum } from 'models/types';
@@ -296,6 +302,8 @@ export async function setOrganizationType(
   now: string | null;
   /** #105-1: the private foundation's accounts this change made. */
   foundationAccounts?: string[];
+  /** Issue 170: the sole proprietor's accounts this change made. */
+  ownerAccounts?: string[];
   /** 105-1b: asked again for a waiting change, with another day. */
   askedFrom?: string;
   /** 105-1b: the type of the waiting change taken back. */
@@ -596,6 +604,7 @@ export async function setOrganizationType(
   }
 
   let foundationAccounts: string[] = [];
+  let ownerAccounts: string[] = [];
   const actionId = await withDbTransaction(fyo, async () => {
     const replaced = chartChanges ? await replaceChart(fyo, to) : null;
     // #105-1: a private foundation's own accounts, made with the change
@@ -628,6 +637,33 @@ export async function setOrganizationType(
         throw e;
       }
     }
+    // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws,
+    // made (or its own adopted) with the change.
+    if (def.value === SOLE_PROPRIETOR) {
+      try {
+        const made = await ensureOwnerAccounts(fyo);
+        ownerAccounts = [made.capital, made.draws]
+          .filter((a) => a.created)
+          .map((a) => a.name);
+      } catch (e) {
+        if (e instanceof OwnerAccountError)
+          throw new AgentToolError(
+            'BUSINESS_RULE_VIOLATION',
+            `${
+              e.lead
+            } Then change the type again. Nothing was changed: the type stays ${typeInSentence(
+              before,
+              (before && organizationTypeDef(before)?.label) || 'none'
+            )} and no account was added.`,
+            {
+              field: ORGANIZATION_TYPE_FIELD,
+              reason: `OWNER_${e.code}`,
+              ...(e.account ? { account: e.account } : {}),
+            }
+          );
+        throw e;
+      }
+    }
     if (effectiveFrom <= today)
       await fyo.singles.AccountingSettings!.setAndSync(
         ORGANIZATION_TYPE_FIELD,
@@ -644,6 +680,7 @@ export async function setOrganizationType(
         effectiveFrom,
         ...(replaced ? { chart: { from, to }, ...replaced } : {}),
         ...(foundationAccounts.length ? { foundationAccounts } : {}),
+        ...(ownerAccounts.length ? { ownerAccounts } : {}),
       },
     });
     await changeRow(fyo, {
@@ -666,6 +703,7 @@ export async function setOrganizationType(
     takenBack: false,
     now: waits ? before : def.value,
     ...(foundationAccounts.length ? { foundationAccounts } : {}),
+    ...(ownerAccounts.length ? { ownerAccounts } : {}),
   };
 }
 
@@ -766,7 +804,11 @@ export async function organizationTypeRequestWords(
         : ''
     }`;
   else if (r.changed)
-    words = `Changed to ${label(r.value)} from ${r.effectiveFrom ?? 'today'}.`;
+    words = `Changed to ${label(r.value)} from ${r.effectiveFrom ?? 'today'}.${
+      r.ownerAccounts?.length
+        ? ` Added for the owner: ${r.ownerAccounts.join(', ')}. ${OWNER_WORDS}`
+        : ''
+    }`;
   // Sweep 12-12 (verifier-2 r182 S4-1; Product/UX #6): the sentence name.
   else words = `Nothing changed: the type was already ${say(r.value)}.`;
   return {
@@ -779,6 +821,7 @@ export async function organizationTypeRequestWords(
     ...(r.foundationAccounts
       ? { foundationAccounts: r.foundationAccounts }
       : {}),
+    ...(r.ownerAccounts ? { ownerAccounts: r.ownerAccounts } : {}),
     words,
   };
 }
