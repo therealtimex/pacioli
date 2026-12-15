@@ -30,7 +30,7 @@
  *
  * All names, numbers and figures are made up.
  */
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import {
@@ -1778,10 +1778,34 @@ test('the docs section, the tool list row and the changelog entry name no intern
         .filter((l) => l.startsWith('| `get_sg_form_cs_tax_adjustments` |'))
         .join('\n'),
     ],
-    ['changelog', read('changelog.d/sg-cit-form-cs-tax-adjustments.md')],
+    // The entry waits in changelog.d/ until a release gathers it into
+    // CHANGELOG.md (task rel20): read it wherever it is.
+    [
+      'changelog',
+      existsSync(
+        path.join(
+          __dirname,
+          '..',
+          '..',
+          'changelog.d/sg-cit-form-cs-tax-adjustments.md'
+        )
+      )
+        ? read('changelog.d/sg-cit-form-cs-tax-adjustments.md')
+        : read('CHANGELOG.md')
+            .split('\n')
+            .filter((l) =>
+              l.startsWith(
+                '- **Singapore: your agent previews your Form C-S tax adjustments**'
+              )
+            )
+            .join('\n'),
+    ],
     ['description', getSgFormCsTaxAdjustmentsTool.description],
   ];
-  t.ok(from >= 0 && texts[1][1].length > 0, 'the section and the row exist');
+  t.ok(
+    from >= 0 && texts[1][1].length > 0 && texts[2][1].length > 0,
+    'the section, the row and the changelog entry exist'
+  );
   t.deepEqual(
     texts
       .filter(([, x]) =>
