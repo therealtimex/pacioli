@@ -139,9 +139,12 @@ const width = computed(() => lead.value + 3 + (fx.value ? 2 : 0));
 onMounted(() => account.value && void ledger.load());
 watch(
   [account, period, () => JSON.stringify(filterQuery.value)],
-  () => {
-    // Another account, period or filter starts again at page 1.
-    if (route.query.page)
+  ([a, , f], [aBefore, , fBefore]) => {
+    // Another account or filter starts again at page 1. Another period
+    // doesn't drop `page` here (task gp3, gp2 follow-up 1): PeriodPicker
+    // already did when the owner picked it, and Back brings back the old
+    // period with its own page.
+    if (route.query.page && (a !== aBefore || f !== fBefore))
       void router.replace({ query: withoutPage(route.query) });
     if (account.value) void ledger.load();
   }
