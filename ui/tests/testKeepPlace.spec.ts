@@ -547,6 +547,27 @@ test('task hm6 item 2: it never takes focus the owner or the page has put elsewh
 test('task hm6 item 2: only on Back to another page, and only that page’s link', (t) => {
   const links = [{ tag: 'a', text: 'Open', href: '#/x' }] as const;
   {
+    // /a (Open focused) → /b, Back to /a, then ?page=2, then Back to /a:
+    // the same page, so focus stays where it is, even with a mark for /a.
+    const s = standIn(3000);
+    const p = page([...links]);
+    p.els[0].focus();
+    const behave = keepPlace(
+      () => s.win,
+      () => p.doc
+    );
+    behave.leaving(at('/b'), at('/a'));
+    const paged: Any = { ...at('/a'), fullPath: '/a?page=2' };
+    p.doc.activeElement = p.body;
+    behave(at('/a'), paged, back(300));
+    s.tick(WAIT_MS);
+    t.deepEqual(
+      p.els[0].focused.length,
+      1,
+      'Back within the same page: focus isn’t moved'
+    );
+  }
+  {
     const s = standIn(3000);
     const left = page([...links]);
     left.els[0].focus();

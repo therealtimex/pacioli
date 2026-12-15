@@ -103,11 +103,14 @@ const isMarkElement = (x: unknown): x is MarkElement =>
 const words = (el: MarkElement) =>
   (el.textContent ?? '').replace(/\s+/g, ' ').trim();
 
-/** The link or button `el` is in, inside the page's content; else null. */
+/**
+ * The link or button `el` is in, else null. One outside the page's content
+ * (the menu, the bar) is none of `alike`'s, so it's never a mark.
+ */
 function control(el: unknown): MarkElement | null {
   if (!isMarkElement(el)) return null;
   const c = el.closest('a[href], button');
-  return isMarkElement(c) && c.closest(IN_PAGE) ? c : null;
+  return isMarkElement(c) ? c : null;
 }
 
 /** The page's links or buttons like `m` (same tag, address and words). */
@@ -215,7 +218,8 @@ export function keepPlace(
     const doc = getDoc();
     if (!doc) return;
     watchClicks(doc);
-    if (to.path === from.path) return;
+    // A filter (the same page) is remembered too: only Back to another
+    // page uses a mark.
     const mark = markOf(doc, doc.activeElement) ?? markOf(doc, clicked);
     clicked = null;
     marks.delete(from.fullPath);
