@@ -362,6 +362,28 @@ export const BKSTK_STATUSES = [
   'notified',
 ] as const;
 export type BkstkStatus = typeof BKSTK_STATUSES[number];
+/** Task vn8: givenBackSmall's {what}, by the taxes at 50,000 or less. */
+export const GIVEN_BACK_SMALL_WHAT: Record<
+  'vat' | 'pit' | 'both',
+  HouseholdWords
+> = {
+  vat: {
+    en: 'The VAT given back is 50,000 đồng or less',
+    vi: 'Thuế GTGT được giảm lại từ 50.000 đồng trở xuống',
+    pl: 'Oddany VAT nie przekracza 50 000 đồng',
+  },
+  pit: {
+    en: 'The PIT given back is 50,000 đồng or less',
+    vi: 'Thuế TNCN được giảm lại từ 50.000 đồng trở xuống',
+    pl: 'Oddany PIT nie przekracza 50 000 đồng',
+  },
+  both: {
+    en: 'The VAT and the PIT given back are each 50,000 đồng or less',
+    vi: 'Thuế GTGT và thuế TNCN được giảm lại đều từ 50.000 đồng trở xuống',
+    pl: 'Oddany VAT i oddany PIT nie przekraczają po 50 000 đồng',
+  },
+};
+
 export const BKSTK_STATUS_WORDS: Record<BkstkStatus, HouseholdWords> = {
   first: { vi: 'Khai lần đầu', en: 'First notice', pl: 'Pierwsze zgłoszenie' },
   changed: {
@@ -401,6 +423,7 @@ export type HouseholdReturnNote =
   | 'under'
   | 'beforeCrossing'
   | 'crossingSpan'
+  | 'crossingSpanAgain'
   | 'over'
   | 'revenueOnly'
   | 'allowanceLeft'
@@ -409,6 +432,7 @@ export type HouseholdReturnNote =
   | 'noGroup'
   | 'notCovered'
   | 'givenBack'
+  | 'givenBackSmall'
   | 'backUnder'
   | 'pitOnIncome'
   // #136 (task hh4): the income method's provisional PIT; Decree 398/2026.
@@ -444,6 +468,12 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     en: 'This is the year’s first return: revenue passed 1 billion đồng on {date}, so the revenue and VAT here run from 1 January. That is Pacioli’s reading; check it with your accountant.',
     vi: 'Đây là tờ khai đầu tiên của năm: doanh thu vượt 01 tỷ đồng ngày {date}, nên doanh thu và thuế GTGT ở đây tính từ ngày 01/01. Đây là cách Pacioli hiểu quy định; hãy đối chiếu với kế toán.',
     pl: 'To pierwsza deklaracja w roku: przychód przekroczył 1 mld đồng dnia {date}, więc przychód i VAT liczone są od 1 stycznia. Tak Pacioli odczytuje przepisy; sprawdź to z księgowym.',
+  },
+  /** Task vn8 (#140): the year passed 1 billion again after going back under. */
+  crossingSpanAgain: {
+    en: 'Revenue passed 1 billion đồng again on {date}, after a sales return or credit note took it back under: the revenue and VAT here run from 1 January again. That is Pacioli’s reading; check it with your accountant.',
+    vi: 'Doanh thu năm lại vượt 01 tỷ đồng ngày {date}, sau khi hàng bán bị trả lại hoặc điều chỉnh giảm đưa doanh thu về dưới ngưỡng: doanh thu và thuế GTGT ở đây lại tính từ ngày 01/01. Đây là cách Pacioli hiểu quy định; hãy đối chiếu với kế toán.',
+    pl: 'Przychód ponownie przekroczył 1 mld đồng dnia {date}, po zwrocie towaru lub korekcie, które obniżyły go poniżej progu: przychód i VAT liczone są znów od 1 stycznia. Tak Pacioli odczytuje przepisy; sprawdź to z księgowym.',
   },
   over: {
     en: 'The year’s revenue is over 1 billion đồng, so there is no yearly notice: you file 01/CNKD for each period from {crossing}.',
@@ -484,6 +514,15 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     en: 'The year’s revenue ended at 1 billion đồng or less after the returns to {through} declared {vat} đồng VAT and {pit} đồng PIT. The 01/CNKD for {by} gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant.',
     vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến {through} đã khai thuế GTGT {vat} đồng, thuế TNCN {pit} đồng. Tờ khai 01/CNKD {by} giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống. Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán.',
     pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do {through} wykazały VAT {vat} đồng i PIT {pit} đồng. Deklaracja 01/CNKD za {by} je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta. Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego.',
+  },
+  /**
+   * Task vn8 (Decree 252/2026 Art. 29(4)(b); the lead's L-1: each tax on
+   * its own, Pacioli's reading, VN-Q8).
+   */
+  givenBackSmall: {
+    en: '{what}: not refunded, but offset against your tax for the next period ({basis}). Each tax is counted on its own: that is Pacioli’s reading; check it with your accountant.',
+    vi: '{what}: không được hoàn mà được bù trừ với số thuế phải nộp của kỳ tính thuế tiếp theo ({basis}). Mỗi loại thuế tính riêng: đây là cách Pacioli hiểu quy định; hãy đối chiếu với kế toán.',
+    pl: '{what}: bez zwrotu, zaliczenie na podatek za następny okres ({basis}). Każdy podatek liczony osobno: tak Pacioli odczytuje przepisy; sprawdź to z księgowym.',
   },
   backUnder: {
     en: 'A sales return or credit note brought the year’s revenue back to 1 billion đồng or less: this period’s figures give back the VAT and PIT of the year’s earlier returns (negative figures). The year’s notice, 01/TKN-CNKD, then asks nothing back again.',

@@ -519,6 +519,15 @@ test('a saved party or payment since gone: left out and named, not refused', asy
     r.issues.some((i: Any) => i.code === 'FCT_SAVED_PAYMENT_GONE'),
     'the CIT return says so too'
   );
+  // Task w1215b (fc1 FU 8): the issue names the CIT account, for the page.
+  t.deepEqual(
+    [q, r].map(
+      (a: Any) =>
+        a.issues.find((i: Any) => i.code === 'FCT_SAVED_PAYMENT_GONE')?.account
+    ),
+    ['3334', '3334'],
+    'the issue names the CIT account, on both reads'
+  );
   // Passed in the call, an unknown payment is still refused.
   let refused: Any = null;
   try {

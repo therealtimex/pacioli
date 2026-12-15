@@ -349,6 +349,46 @@ test('changelog-release --append: into an untagged section, each at the top of i
   t.end();
 });
 
+test('changelog-release --append: newest change first, by the commit that added the file (task w1215b, tl1 FU 5)', (t) => {
+  const root = appendRig({});
+  const commit = (file: string, title: string, when: string) => {
+    fs.writeFileSync(
+      path.join(root, 'changelog.d', file),
+      `### Fixed\n- **${title}**\n`
+    );
+    const env = {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'c',
+      GIT_AUTHOR_EMAIL: 'c@example.com',
+      GIT_COMMITTER_NAME: 'c',
+      GIT_COMMITTER_EMAIL: 'c@example.com',
+      GIT_AUTHOR_DATE: when,
+      GIT_COMMITTER_DATE: when,
+    };
+    execFileSync('git', ['add', '-A'], { cwd: root, env });
+    execFileSync('git', ['commit', '-q', '-m', file], { cwd: root, env });
+  };
+  commit('a-older.md', 'Older late fix.', '2026-02-02T10:00:00Z');
+  commit('z-newer.md', 'Newer late fix.', '2026-02-03T10:00:00Z');
+  fs.writeFileSync(
+    path.join(root, 'changelog.d', 'm-uncommitted.md'),
+    '### Fixed\n- **Not committed late fix.**\n'
+  );
+  t.equal(release(root, '--append', '0.2.0').status, 0, 'exit 0');
+  const section = read(root, 'CHANGELOG.md').split('## v0.1.1')[0];
+  t.deepEqual(
+    section.split('\n').filter((l) => l.startsWith('- **')),
+    [
+      '- **Not committed late fix.**',
+      '- **Newer late fix.**',
+      '- **Older late fix.**',
+      '- **Gathered fix.**',
+    ],
+    'at the top of Fixed: not yet committed first, then by commit date, newest first (not by name); the gathered entry after them'
+  );
+  t.end();
+});
+
 test('changelog-release --append: a missing kind goes above Known limits, or at the end', (t) => {
   const root = appendRig({ 'z.md': '### Fixed\n- **Z.**\n' });
   // A section holding Added only, then Known limits.

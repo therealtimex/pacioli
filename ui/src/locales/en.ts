@@ -3984,10 +3984,7 @@ export default language({
     'credentials.owner.is': 'The approver key decides as {name}.',
     'credentials.owner.unset':
       'Not set: the approver key decides under the name typed at sign-in.',
-    'credentials.owner.change': 'Change the name',
-    'credentials.owner.set': 'Set the name',
     'credentials.owner.name': 'Full name',
-    'credentials.owner.save': 'Save the name',
     'credentials.owner.saved': 'The approver key now decides as {name}.',
     'credentials.make.title': 'Make a sign-in',
     'credentials.make.kind': 'What the person does',
@@ -8590,6 +8587,8 @@ export default language({
     "books.notOwn.landlord": "{book} is a Circular 133/2016 book for an enterprise. An individual landlord is not one: its leases are on the Rent and leases page.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     'fct.contractors.title': 'Foreign contractors',
+    'fct.contractors.nothingToInclude':
+      "Nothing was saved: the box is ticked, but there's no contractor to include (none is marked and no supplier is ticked). Tick a supplier above if one is listed, or untick the box to save the list as off.",
     'fct.contractors.on': "Put foreign contractors' VAT in [23] and [24]",
     'fct.contractors.help':
       'When on, the VAT you withheld for the contractors below goes into [23] and [24] in the month you withheld it. The choice stays for later years until you change it.',
@@ -8616,6 +8615,7 @@ export default language({
     'fct.payments.title': "Payments of foreign contractors' CIT",
     'fct.payments.help':
       "Tick the payments from {account} that pay CIT you withheld for a foreign contractor. They're left out of your own quarters, the 80% and the annual return's G2.",
+    'fct.payments.afterYearEnd': 'paid after 31 December',
     'fct.payments.withParty': "with {party}'s payable",
     'fct.payments.none': 'No payment from {account} in {year} could be one.',
     'fct.gone': "Saved, but no longer there: {names}. They're left out.",
@@ -8640,7 +8640,7 @@ export default language({
     'fct.issue.contractorGone':
       'A saved foreign contractor no longer exists: {parties}. It is left out.',
     'fct.issue.paymentGone':
-      "A saved payment of foreign contractors' CIT is no longer a payment from 3334 in the year: {names}. It is left out.",
+      "A saved payment of foreign contractors' CIT is no longer a payment from {account} in the year: {names}. It is left out.",
     'vatReturn.notFilled.23choose':
       'Foreign contractor VAT is not included: no foreign contractors are chosen. Choose them under Foreign contractors above.',
     'vatReturn.notFilled.23ask':

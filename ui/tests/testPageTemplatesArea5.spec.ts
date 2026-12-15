@@ -452,6 +452,66 @@ test('task a5l (Product/UX Q2): Sign-ins’ owner name is a change row; a name i
   t.end();
 });
 
+test('task w1215b (a5l S4-1): with the name and the reason both empty, Save says the name first and focuses it', async (t) => {
+  signIn();
+  focusAsked.length = 0;
+  const sent: Any[] = [];
+  const { api } = stubApi(settingsApi(sent));
+  const m = await mountPage(path.join(pages, 'Credentials.vue'), {
+    route: '/settings/sign-ins',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => m.byTest('credentials-owner-name').length > 0);
+    const row = m.where('data-row', 'owner-name')[0];
+    await m.clickWhere('id', 'credentials-owner-change');
+    await settle(2);
+    const byId = (id: string) => m.where('id', id)[0];
+    const type = (id: string, v: string) =>
+      (byId(id)?.props.onInput as (e: unknown) => void)?.({
+        target: { value: v },
+      });
+    const submit = async () => {
+      (byId('credentials-owner-edit')?.props.onSubmit as (e: unknown) => void)({
+        preventDefault() {},
+      });
+      await settle(3);
+    };
+    type('credentials-owner-name', '');
+    await settle(2);
+    focusAsked.length = 0;
+    await submit();
+    t.deepEqual(
+      [
+        sent.length,
+        !!byId('credentials-owner-edit'),
+        focusAsked.at(-1),
+        focusAsked.includes('#credentials-owner-reason'),
+        allNodes(row).some(
+          (n) =>
+            n.props.id === 'credentials-owner-name' &&
+            n.props['aria-invalid'] === true
+        ),
+      ],
+      [0, true, '#credentials-owner-name', false, true],
+      'nothing sent; the row stays open; the name is marked and takes focus, not the reason'
+    );
+    // A name it takes, the reason still empty: now the reason's turn.
+    type('credentials-owner-name', 'Sample Owner Two');
+    await settle(2);
+    focusAsked.length = 0;
+    await submit();
+    t.deepEqual(
+      [sent.length, focusAsked.at(-1)],
+      [0, '#credentials-owner-reason'],
+      'then the reason is refused and focused; still nothing sent'
+    );
+  } finally {
+    m.unmount();
+  }
+  t.end();
+});
+
 test('task a5l (Product/UX Q3): Connect your agent’s refused call is the page’s one stop, under the header', async (t) => {
   signIn();
   const at = '2026-12-05T03:20:00.000Z';
@@ -498,6 +558,24 @@ test('task a5l (Product/UX Q3): Connect your agent’s refused call is the page�
       ],
       ['stop', 1, true, true],
       'one stop, after the title, before the groups'
+    );
+    // Task w1215b (a5l S4-2): its date and time kept whole, in one span.
+    const whenSpans = allNodes(stop!).filter(
+      (n) => n.props['data-test'] === 'agent-key-alert-when'
+    );
+    const { when } = await import('../src/lib/format');
+    t.deepEqual(
+      whenSpans.map((n) => [
+        String(n.props.class).split(/\s+/).includes('whitespace-nowrap'),
+        flat(n),
+      ]),
+      [[true, when(at)]],
+      'one nowrap span, holding the date and time (the company’s zone)'
+    );
+    t.ok(
+      flat(stop!).includes(flat(whenSpans[0])) &&
+        !flat(whenSpans[0]).includes(' sent '),
+      'only the date and time are in it; the words around it are outside'
     );
   } finally {
     m.unmount();

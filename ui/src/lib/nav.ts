@@ -292,10 +292,13 @@ const REPORTS: Link[] = [
     about: 'nav.about.projectComparison',
   },
   // #91: donors, acknowledgment letters and the quid pro quo check.
+  // g3 v8 S4 (lead 12-12, task w1215b): a US nonprofit's or private
+  // foundation's (the nonprofit pack), as Donor restrictions; not a C corp's.
   {
     to: '/donors',
     key: 'nav.donors',
     us: true,
+    pack: true,
     part: 'giving',
     about: 'nav.about.donors',
   },

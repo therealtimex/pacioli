@@ -166,16 +166,28 @@ async function save() {
             }}</span
             >{{ ' ' }}
             <span class="fct-payment-meta text-text-muted">
-              <span class="fct-payment-date">{{ day(r.date) }}</span
+              <span class="fct-payment-date whitespace-nowrap">{{
+                day(r.date)
+              }}</span
               >{{ ' ' }}
+              <!-- Task w1215b (fc1 FU 4): a payment after the year end
+                   says so, in the last cell (the widest at 1280). -->
               <span
-                v-if="r.parties.length"
+                v-if="r.parties.length || r.afterYearEnd"
                 class="fct-payment-party wrap-anywhere"
-                >{{
+                ><template v-if="r.parties.length">{{
                   t('fct.payments.withParty', {
                     party: r.parties.join(', '),
                   })
-                }}</span
+                }}</template
+                ><template v-if="r.parties.length && r.afterYearEnd">{{
+                  '; '
+                }}</template
+                ><span
+                  v-if="r.afterYearEnd"
+                  data-test="fct-payment-after-year-end"
+                  >{{ t('fct.payments.afterYearEnd') }}</span
+                ></span
               >
             </span>
           </span>
