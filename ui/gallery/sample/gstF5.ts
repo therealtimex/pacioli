@@ -1079,9 +1079,12 @@ export const IN_ALIGNED: GstF5InvoiceNow = {
 /**
  * Issue 120 L30 (Product/UX's S4 on B2): "Check the customer" with the
  * number's own line, which no other state shows: IN_ALIGNED with one more
- * sale to the walk-in buyer, posted with its address, waiting on its older
- * UEN and without the customer's GST registration number, which the owner
- * confirms with the UEN (the number's line, then the owner's line).
+ * sale, under customer accounting, to a business customer of its own (L43,
+ * S4-8: a walk-in buyer makes no such sale, so its row stands apart from
+ * the walk-in buyer's), posted without the customer's address, waiting on
+ * its older UEN and without the customer's GST registration number, which
+ * the owner confirms with the UEN (the number's line, then the owner's
+ * line).
  */
 export const IN_ALIGNED_CUSTOMER_NUMBER: GstF5InvoiceNow = {
   ...IN_ALIGNED,
@@ -1096,7 +1099,7 @@ export const IN_ALIGNED_CUSTOMER_NUMBER: GstF5InvoiceNow = {
       'SalesInvoice',
       'SINV-2026-0708',
       '2026-03-13',
-      'Sample Walk-in Buyer',
+      'Sample Fit-out Builder Pte. Ltd.',
       [
         inLack('PARTY_NO_ADDRESS', { fixed: true }),
         inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
@@ -1139,11 +1142,11 @@ export const IN_READ_FROM: GstF5InvoiceNow & { readFrom: string } = {
 /**
  * Issue 120 L25: to correct, an invoice posted at another GST rate (its
  * line asks the accountant), a credit note posted at another rate (the
- * fact only; its note's own line asks) and an invoice with a negative
- * line, which lacks nothing, so the group's line opens "Already posted";
- * details, a credit note posted without its customer's GST number and a
- * debit note from a supplier with no GST registration number, each marked
- * beside its number.
+ * fact only; its note's own line asks), an invoice with a negative line,
+ * which lacks nothing, so the group's line opens "Already posted", and
+ * (since L30) a credit note posted without its customer's GST number;
+ * details, a debit note from a supplier with no GST registration number.
+ * Each note is marked beside its number.
  */
 export const IN_NOTES_MARKED: GstF5InvoiceNow = {
   ready: false,
@@ -1529,3 +1532,26 @@ export const IN_CUSTOMERS_CREDITED: GstF5InvoiceNow = (() => {
     ...listed(documents),
   };
 })();
+
+/**
+ * Issue 120 (L43, S4-7): the same, SINV-2026-0034 (credited in part) also
+ * posted without the customer's GST registration number and waiting on
+ * its older UEN, so the customer's row has every line: the reason, the
+ * two partial lines, the accountant's line (the credit note in the row),
+ * the number line and the owner's line, ending on "Confirm the UEN".
+ */
+export const IN_CUSTOMERS_CREDITED_CONFIRM: GstF5InvoiceNow = {
+  ...IN_CUSTOMERS_CREDITED,
+  documents: IN_CUSTOMERS_CREDITED.documents.map((d) =>
+    d.name === 'SINV-2026-0034'
+      ? {
+          ...d,
+          lacks: [
+            ...d.lacks,
+            inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true }),
+            inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+          ],
+        }
+      : d
+  ),
+};
