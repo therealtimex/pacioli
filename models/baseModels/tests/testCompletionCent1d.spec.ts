@@ -8,10 +8,13 @@
  * return reverses the sale's tax exactly). 90.83 × 9% is 8.17: the cent is
  * the sale's own rounding (16.3485 → 16.35), split in two. No base gives
  * base × 9% = 8.18 while the bases still net to the sale's: the
- * leftover-tax rule stays, so GST and the ledger reverse exactly. Each
- * note's base is worked out for its own unit, so the bases net to -0.01
- * (pinned; a follow-up for the lead: the remaining base would change the
- * figures of notes already posted, since bases aren't stored).
+ * leftover-tax rule stays, so GST and the ledger reverse exactly.
+ *
+ * The completing note's base was pinned at -90.83 (worked out for its own
+ * unit, so the bases netted to -0.01), left for the lead's decision on
+ * the remaining base (w1215 1d). #167 (task tb1, the lead's (A), 12-15):
+ * a completing note reads what is left of the sale's base, -90.82, so the
+ * bases net to 0 as the GST does.
  *
  * Synthetic figures (shared rule 9).
  */
@@ -148,10 +151,16 @@ test('1d: two partial credit notes of an after-tax discounted sale', async (t) =
       net[k] = Math.round(((net[k] ?? 0) + v) * 100) / 100;
   for (const k of Object.keys(net)) if (net[k] === 0) delete net[k];
   t.deepEqual(net, {}, 'the sale and its two notes net to zero, GST included');
+  // #167 (the lead's (A), 12-15): was -90.83, pinned for the decision.
   t.deepEqual(
     out[1].bases,
-    [-90.83],
-    'its base, worked out for its 1 unit alone: -90.83 (follow-up 1d: the bases net to -0.01)'
+    [-90.82],
+    'its base, what is left of the sale’s: -90.82 (#167; was -90.83, so the bases netted to -0.01)'
+  );
+  t.equal(
+    Math.round((s.bases[0] + out[0].bases[0] + out[1].bases[0]) * 100) / 100,
+    0,
+    'the sale’s base and its notes’ net to 0'
   );
   t.comment(
     `bases: sale ${s.bases} + notes ${out[0].bases} ${out[1].bases} = ${
