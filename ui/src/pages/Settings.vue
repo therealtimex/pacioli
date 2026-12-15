@@ -2293,12 +2293,13 @@ function zoneChange(a: ApproverAction): string {
         <p v-if="!loading && !actions.length" class="text-text-muted">
           {{ t('settings.log.empty') }}
         </p>
-        <!-- Up to 639 px (the 560 px panel, a phone) each action is a card,
-           every fact labelled. A second-approver change reads "Off → On";
+        <!-- While the page's content is under 52 rem (a phone, the 560 px
+           panel, 1024 px with the sidebar) each action is a card, every
+           fact labelled (task w1215, Product/UX ask 1 S3-1). A second-approver change reads "Off → On";
            #53's threshold names itself ("Purchase order sign-off: …"). -->
         <table
           v-else-if="actions.length"
-          class="tbl tbl-cards tbl-cards-wide"
+          class="tbl tbl-cards tbl-cards-content"
           role="table"
           data-test="actions-table"
         >
@@ -2316,12 +2317,8 @@ function zoneChange(a: ApproverAction): string {
           <tbody role="rowgroup">
             <tr v-for="a in actions" :key="a.id" role="row" :data-id="a.id">
               <td class="id whitespace-nowrap" role="cell">{{ a.id }}</td>
-              <td
-                class="whitespace-nowrap"
-                role="cell"
-                :data-label="zoned(t('settings.log.at'))"
-              >
-                {{ whenBare(a.at) }}
+              <td role="cell" :data-label="zoned(t('settings.log.at'))">
+                <span class="whitespace-nowrap">{{ whenBare(a.at) }}</span>
               </td>
               <td role="cell" :data-label="t('settings.log.who')">
                 {{
@@ -2356,7 +2353,7 @@ function zoneChange(a: ApproverAction): string {
                 }}
               </td>
               <td
-                class="break-words"
+                class="log-reason break-words"
                 role="cell"
                 :data-label="t('settings.log.reason')"
               >
@@ -2523,18 +2520,13 @@ function zoneChange(a: ApproverAction): string {
   padding: 0.875rem 1rem;
   min-width: 0;
 }
-/* Task w1215 (hh6 follow-up 17): the log never pushes the page sideways.
-   A long word (a reason with a link or a code in it) breaks anywhere, so
-   it doesn't set the table's least width. */
-.settings-log td {
+/* Task w1215 (hh6 follow-up 17, Product/UX ask 1 S3-1): the log never
+   pushes the page sideways. A long word in a reason (a link or a code,
+   typed by a person) breaks anywhere, so it doesn't set the table's least
+   width; the other cells keep their words whole. The When cell may wrap,
+   its date and time moving whole under the label (S3-2): with the label in
+   front, one line ran 9 px past a 320 px card in vi. */
+.settings-log td.log-reason {
   overflow-wrap: anywhere;
-}
-/* As cards (below 640 px) the When and Id cells may wrap: with its label
-   in front ("THỜI ĐIỂM (GIỜ VIỆT NAM): 2026-12-15 17:33") one line ran
-   9 px past a 320 px card in vi. */
-@media (max-width: 639px) {
-  .settings-log td.whitespace-nowrap {
-    white-space: normal;
-  }
 }
 </style>
