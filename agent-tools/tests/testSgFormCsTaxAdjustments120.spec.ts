@@ -899,6 +899,19 @@ test('stated: each refusal names the field; through the tool call too', async (t
     ['VALIDATION_ERROR', 'stated[1].item'],
     'an item given twice'
   );
+  t.equal(
+    (
+      await refused(A, {
+        fiscalYearEnd: FY2025,
+        stated: [
+          { item: '11', amount: '1' },
+          { item: '11', amount: '2' },
+        ],
+      })
+    ).message,
+    'stated[1].item: item 11 is given twice (also at stated[0]). Give each item once.',
+    'it names where the item was first given'
+  );
   t.deepEqual(
     await field([{ item: '13', amount: '-5' }]),
     ['VALIDATION_ERROR', 'stated[0].amount'],
@@ -1355,6 +1368,54 @@ test('company B: each depreciation route counts once; Donations and the loss cou
       'Depreciation'
     );
   }
+  t.end();
+});
+
+test('company B: an account under Tax Expenses counts in item 1 only, never again in item 4 by its type or the register', async (t) => {
+  // Tax Expenses 1 is fixed asset FA-009's depreciation expense account,
+  // and Tax Expenses 2 is of the Depreciation type. Item 1 adds both back
+  // already, so item 4 stays 675.00: 775.00 counted Tax Expenses 1 twice
+  // (issue 120), and 815.00 would count both.
+  await account(B, 'Tax Expenses 2', 'Tax Expenses', 'Expense', 'Depreciation');
+  await B.doc
+    .getNewDoc(ModelNameEnum.FixedAsset, {
+      name: 'FA-009',
+      assetName: 'Sample asset FA-009',
+      inServiceDate: '2024-04-01',
+      cost: B.pesa(1200),
+      usefulLifeMonths: 12,
+      method: 'Straight Line',
+      firstMonthRule: 'Next Month',
+      assetAccount: 'Equipment-ICT',
+      accumulatedDepreciationAccount: 'AccDep-Equipment-ICT',
+      depreciationExpenseAccount: 'Tax Expenses 1',
+    } as DocValueMap)
+    .sync();
+  const je = await journal(B, '2024-06-30', [
+    ['Tax Expenses 1', 100, 0],
+    ['Tax Expenses 2', 40, 0],
+    [BANK, 0, 140],
+  ]);
+  const r = await adj(B, { fiscalYearEnd: FY2025 });
+  t.deepEqual(
+    [row(r, '1').exact, row(r, '4').exact, row(r, '5').exact],
+    ['4989875.01', '675.00', '4990550.01'],
+    'item 4 is 675.00 and item 5 4,990,550.01, as without them'
+  );
+  t.deepEqual(
+    amounts(row(r, '1').accounts),
+    { 'Tax Expenses 1': '100.00', 'Tax Expenses 2': '40.00' },
+    'item 1 adds both back'
+  );
+  t.deepEqual(
+    row(r, '4')
+      .accounts.map((a: Any) => a.account)
+      .filter((n: string) => n.startsWith('Tax Expenses')),
+    [],
+    'neither is in item 4'
+  );
+  await je.cancel();
+  await (await B.doc.getDoc(ModelNameEnum.FixedAsset, 'FA-009')).delete();
   t.end();
 });
 
