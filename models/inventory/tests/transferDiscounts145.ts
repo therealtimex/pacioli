@@ -368,9 +368,11 @@ export function runCases(c: Country) {
             want,
             `${kind}, ${kase.label}: ${want}, the invoice's`
           );
+          // #167 piece 2 (task tb1): a posted invoice loads as it posted (on),
+          // and the transfer's read leaves that as it was.
           t.equal(
             loaded.enableDiscounting,
-            false,
+            true,
             `${kind}, ${kase.label}: the invoice's own reading is left as it was`
           );
         } finally {

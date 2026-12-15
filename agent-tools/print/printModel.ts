@@ -395,14 +395,30 @@ const isZero = (v: unknown) =>
  * #167: a credit note prints what it posts (getCarvedTotalDiscount), not
  * its field less the carve: one completing its sale keeps the sale's
  * discount as its terms, but posts what is left of it
- * (getReturnCompletion). An invoice keeps the reading above: its
- * getCarvedTotalDiscount follows today's discounting setting.
+ * (getReturnCompletion). #167 piece 2 (task tb1): so does every posted invoice,
+ * now that it loads with the discounting it posted with, not today's setting
+ * (Invoice.load). A draft keeps the reading above.
  */
 async function printedDiscount(doc: Doc): Promise<string | null> {
   const amount = doc.discountAmount as Money | undefined;
   if (!amount || isZero(amount)) return null;
   const invoice = doc as Doc &
-    Partial<Pick<Invoice, 'loadTaxBase' | 'getCarvedTotalDiscount'>>;
+    Partial<
+      Pick<
+        Invoice,
+        | 'loadTaxBase'
+        | 'getCarvedTotalDiscount'
+        | 'keepsStoredAmounts'
+        | 'enableDiscounting'
+      >
+    >;
+  // #167 piece 2 (task tb1; sg Q4 C): a discount that doesn't post (posted,
+  // or drafted, with discounting off) prints no row, not its field or 0.00.
+  if (
+    typeof invoice.getCarvedTotalDiscount === 'function' &&
+    invoice.enableDiscounting === false
+  )
+    return null;
   const lineDiscounts = ((doc.items as Doc[]) ?? []).some(
     (r) =>
       !isZero(r.itemDiscountAmount) || Number(r.itemDiscountPercent ?? 0) !== 0
@@ -415,7 +431,10 @@ async function printedDiscount(doc: Doc): Promise<string | null> {
     return moneyToString(amount);
   }
   const carve = (await invoice.loadTaxBase()).carve.discount;
-  if (doc.isReturn && typeof invoice.getCarvedTotalDiscount === 'function') {
+  if (
+    (doc.isReturn || invoice.keepsStoredAmounts) &&
+    typeof invoice.getCarvedTotalDiscount === 'function'
+  ) {
     const posted = invoice.getCarvedTotalDiscount().abs();
     return moneyToString(amount.isNegative() ? posted.neg() : posted);
   }
@@ -440,6 +459,7 @@ export async function printModel(
   options: SgPrintOptions = {}
 ): Promise<PrintModel> {
   const doc = await loadDoc(fyo, schemaName, name, field);
+  await asItWillPost(doc);
   return withSgTaxInvoice(
     fyo,
     doc,
@@ -450,6 +470,27 @@ export async function printModel(
     options,
     keepsIssuedAddresses(doc)
   );
+}
+
+/**
+ * #167 piece 2 (task tb1; sg Q4 B and P2): a draft invoice prints what it
+ * will post, so its formulas run first, in memory (nothing is saved). Read
+ * as last saved, a draft printed stale figures: after discounting was
+ * switched, "200.00, GST 9% on 200.00 = 16.20" for a draft that posts GST
+ * 18.00; and a credit note completing its sale after tax printed its whole
+ * lines and the sale's whole discount, not what is left of them. A posted
+ * one keeps its stored amounts, as before, and so does a till sale or
+ * refund: it was paid at its saved totals, and the session's close posts
+ * it as saved (#159).
+ */
+async function asItWillPost(doc: Doc): Promise<void> {
+  if (doc.submitted || doc.cancelled || doc.tillSession) return;
+  if (
+    doc.schemaName !== ModelNameEnum.SalesInvoice &&
+    doc.schemaName !== ModelNameEnum.PurchaseInvoice
+  )
+    return;
+  await doc.runFormulas();
 }
 
 async function storedModel(

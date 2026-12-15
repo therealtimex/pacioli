@@ -348,15 +348,33 @@ export abstract class Invoice extends Transactional {
    */
   async loadPostedDiscounting() {
     this._postedDiscounting = undefined;
+    // #167 piece 2 (task tb1): every posted invoice, as its stored totals tell;
+    // read with discounting on when they can't tell (as the sg lane's asPosted:
+    // a discount is set only while discounting is on). One that carries no
+    // discount reads the same either way: on, without working it out.
+    if (this.keepsStoredAmounts) {
+      if (!this.carriesDiscount()) {
+        this._postedDiscounting = true;
+        return;
+      }
+      const key = this.storedStateKey();
+      const known = postedDiscountingCache.get(key);
+      if (known !== undefined) {
+        this._postedDiscounting = known;
+        return;
+      }
+      const told = (await this.postedWithDiscounting()) ?? true;
+      this._postedDiscounting = told;
+      if (this.modified) {
+        if (postedDiscountingCache.size >= 5000) postedDiscountingCache.clear();
+        postedDiscountingCache.set(key, told);
+      }
+      return;
+    }
     if (!this.isReturn) {
       if (this.tillSession && this.inserted) {
         this._postedDiscounting = await this.postedWithDiscounting();
       }
-      return;
-    }
-
-    if (this.keepsStoredAmounts) {
-      this._postedDiscounting = await this.postedWithDiscounting();
       return;
     }
 
@@ -383,6 +401,12 @@ export abstract class Invoice extends Transactional {
       changedFieldname,
       retriggerChildDocApplyChange
     );
+  }
+
+  /** #167 piece 2 (task tb1): a posted invoice loads as it posted. */
+  async load() {
+    await super.load();
+    if (this.keepsStoredAmounts) await this.loadPostedDiscounting();
   }
 
   async getPosting() {
@@ -1335,17 +1359,11 @@ export abstract class Invoice extends Transactional {
       )) as Invoice;
       if ((await original.taxBaseWay()) === 'old') return 'old';
     }
-    // A credit note that completes its invoice takes the invoice's tax rows
-    // as posted (getReturnCompletion); after tax, its discount is already
-    // what the invoice posted, net of the tax it carved, so nothing more
-    // comes off. Before tax, its discount is spread as the invoice's was.
-    if (
-      this.isReturn &&
-      this.discountAfterTax &&
-      (await this.getReturnCompletion())
-    ) {
-      return 'old';
-    }
+    // A credit note that completes its invoice takes what is left of the
+    // invoice's base and tax (#167, completionTaxBase), before or after tax,
+    // as it reads once posted: so what its draft and approval show is what
+    // it posts (sg Q4 B / P1: after tax it read 'old', previewing the whole
+    // discount with the carve on Round Off, and printing the full lines).
     return 'spread';
   }
 
@@ -1597,12 +1615,7 @@ export abstract class Invoice extends Transactional {
    * those of each note before it.
    */
   async postedBases(): Promise<Money[]> {
-    const key = [
-      this.fyo.db.dbPath ?? '',
-      this.schemaName,
-      this.name ?? '',
-      String(this.modified ?? ''),
-    ].join('|');
+    const key = this.storedStateKey();
     const hit = postedBasesCache.get(key);
     if (hit && hit.length === (this.items ?? []).length) return hit;
     const bases = this.basesOf(
@@ -1613,6 +1626,27 @@ export abstract class Invoice extends Transactional {
       postedBasesCache.set(key, bases);
     }
     return bases;
+  }
+
+  /**
+   * #167 and its piece 2 (task tb1): what names this document as stored, for
+   * the caches of what its stored totals tell: the company (its instance id, as
+   * well as its file: every test company is ':memory:'), the document, and when
+   * it was last written, to the millisecond (a Date's own string has whole
+   * seconds only: two test companies' SINV-1001 written in the same second
+   * shared an entry).
+   */
+  storedStateKey(): string {
+    const modified = this.modified as Date | string | undefined;
+    return [
+      this.fyo.store.instanceId ?? '',
+      this.fyo.db.dbPath ?? '',
+      this.schemaName,
+      this.name ?? '',
+      modified instanceof Date
+        ? modified.toISOString()
+        : String(modified ?? ''),
+    ].join('|');
   }
 
   /** Each line's tax base under `state` (as getTaxItems computes it). */
@@ -4464,7 +4498,14 @@ function postedDiscount(invoice: Invoice): Money {
     .abs();
 }
 
-/** Invoice.postedBases, by company file, document and `modified`. */
+/**
+ * #167 piece 2 (task tb1): Invoice.loadPostedDiscounting's answer for a posted
+ * invoice, by Invoice.storedStateKey (its stored totals don't change while it
+ * stays as stored).
+ */
+const postedDiscountingCache = new Map<string, boolean>();
+
+/** Invoice.postedBases, by Invoice.storedStateKey. */
 const postedBasesCache = new Map<string, Money[]>();
 
 function invoiceLinesOf(invoice: Invoice): AllocLine[] {

@@ -318,11 +318,14 @@ test('1b control: a before-tax refund already read as posted', async (t) => {
   t.equal(r.lineOff, 10, 'its line discount: 10.00');
 });
 
-test('1b: no discount on the lines: the setting, as before', async (t) => {
+test('1b: no discount on the lines: read as posted with discounting on', async (t) => {
   const r = await refundRead({ percent: 0 }, true, true);
   t.equal(r.grand, -110, 'refund -110.00');
   t.equal(r.told, undefined, 'nothing to tell: undefined');
-  t.equal(r.on, false, 'the setting (now off)');
+  // #167 piece 2 (task tb1): a posted document whose totals can't tell reads
+  // with discounting on, as the sg lane's asPosted does (no discount here, so
+  // every figure is the same either way). Before: the setting (now off).
+  t.equal(r.on, true, 'read with discounting on, as every posted document');
 });
 
 closeTestFyo(fyo, `${__filename}-refund-read`);
