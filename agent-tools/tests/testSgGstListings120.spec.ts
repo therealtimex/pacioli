@@ -87,6 +87,10 @@ import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import {
+  openTillSession,
+  unpostedSessionsOf,
+} from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -2160,6 +2164,148 @@ test('2025-07: a USD invoice saved before SG4b with a discount after tax: the fo
     await postedOf(ModelNameEnum.SalesInvoice, usd),
     'the SGD rows add up to the ledger'
   );
+  t.end();
+});
+
+test('L1 (issue 120, Q4 sweep), 2027-05 and 2027-06: a till sale made while discounting is off, only its SR line 10% off, is listed at what it posted, SR 200.00 with 18.00 and ZR 200.00, the setting off or on; a sale drafted with its discounts after tax while discounting is on, posted after it is switched off, at 200.00 a line with no SG_LISTINGS_INVOICE_DISCOUNT', async (t) => {
+  // Mutation caught: a posted invoice read with discounting always on (the
+  // till sale's SR line at 180.00, the rows spread back to its posting by
+  // their size: SR 189.47 and ZR 210.53; the after-tax sale named in
+  // SG_LISTINGS_INVOICE_DISCOUNT).
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: 'Other Income',
+  });
+  const later = await invoice(
+    'sales',
+    CUSTOMER,
+    '2027-06-10',
+    [
+      [100, 'SR', 2, { itemDiscountPercent: 10 }],
+      [100, 'ZR', 2, { itemDiscountPercent: 10 }],
+    ],
+    { discountAfterTax: true },
+    true
+  );
+  await write('update_accounting_settings', { enableDiscounting: false });
+  try {
+    const [open] = await unpostedSessionsOf(fyo, null);
+    const session =
+      open?.name ??
+      (
+        await openTillSession(fyo, {
+          cashier: 'Sample Cashier',
+          openingCount: [],
+        })
+      ).session;
+    // As the till enters a line discount, whatever the setting.
+    const till = await invoice(
+      'sales',
+      CUSTOMER,
+      '2027-05-14',
+      [
+        [100, 'SR', 2, { itemDiscountPercent: 10 }],
+        [100, 'ZR', 2],
+      ],
+      { tillSession: session, isPOS: true }
+    );
+    await later.submit();
+    t.deepEqual(
+      [till, later].map((d) => [
+        ((d.items ?? []) as Doc[]).map((i) => i.itemDiscountPercent ?? 0),
+        (d.grandTotal as Any).float,
+      ]),
+      [
+        [[10, 0], 418],
+        [[10, 10], 418],
+      ],
+      'both posted at full price, their lines still carrying the discount'
+    );
+    for (const on of [false, true]) {
+      await write('update_accounting_settings', { enableDiscounting: on });
+      for (const [month, doc, what] of [
+        ['2027-05', till, 'the till sale'],
+        ['2027-06', later, 'the sale after tax'],
+      ] as [string, Invoice, string][]) {
+        const r = await listings({ period: month });
+        t.deepEqual(
+          {
+            rows: body(r.sales.csv, SALES_HEADER)
+              .filter((row) => row[SALES_COL['Invoice number']] === doc.name)
+              .map((row) => [row[4], row[5], row[7]]),
+            warnings: (r.warnings as Any[]).map((w) => w.code),
+          },
+          {
+            rows: [
+              ['200.00', '18.00', 'SR'],
+              ['200.00', '0.00', 'ZR'],
+            ],
+            warnings: [],
+          },
+          `${what}, discounting ${
+            on ? 'switched on' : 'off'
+          }: SR 200.00 with 18.00, ZR 200.00; no warning`
+        );
+      }
+    }
+  } finally {
+    await write('update_accounting_settings', { enableDiscounting: true });
+  }
+  t.end();
+});
+
+const Q4_EIGHT = 'Q4 Eight (owner’s own, synthetic)';
+
+test('L2 (issue 120, Q4 sweep), 2027-04: a sale on three rates, SR and the owner’s own 8% each 10% off and ZR at full price, drafted while discounting is on and posted after it is switched off, is listed at what it posted, 200.00 a line with 18.00 and 16.00 of GST, the setting off or on', async (t) => {
+  // Mutations caught: the listings reading the document by today's setting
+  // (switched on, the own 8% line, which no IRAS code's F5 part sets, at
+  // 180.00 against 200.00 posted); discounting always on (the same, both
+  // settings).
+  await write('create_tax_template', {
+    name: Q4_EIGHT,
+    details: [{ account: 'GST-Output', rate: '8' }],
+  });
+  await write('update_accounting_settings', { enableDiscounting: true });
+  const doc = await invoice(
+    'sales',
+    CUSTOMER,
+    '2027-04-14',
+    [
+      [100, 'SR', 2, { itemDiscountPercent: 10 }],
+      [100, Q4_EIGHT, 2, { itemDiscountPercent: 10 }],
+      [100, 'ZR', 2],
+    ],
+    {},
+    true
+  );
+  await write('update_accounting_settings', { enableDiscounting: false });
+  try {
+    await doc.submit();
+    t.equal(
+      (doc.grandTotal as Any).float,
+      634,
+      'posted at full price: 600.00 + 18.00 + 16.00'
+    );
+    for (const on of [false, true]) {
+      await write('update_accounting_settings', { enableDiscounting: on });
+      const r = await listings({ period: '2027-04' });
+      t.deepEqual(
+        body(r.sales.csv, SALES_HEADER)
+          .filter((row) => row[SALES_COL['Invoice number']] === doc.name)
+          .map((row) => [row[4], row[5], row[7]]),
+        [
+          ['200.00', '18.00', 'SR'],
+          ['200.00', '16.00', ''],
+          ['200.00', '0.00', 'ZR'],
+        ],
+        `discounting ${
+          on ? 'switched on' : 'off'
+        }: SR 200.00 with 18.00, the own 8% line 200.00 with 16.00 (no IRAS code), ZR 200.00`
+      );
+    }
+  } finally {
+    await write('update_accounting_settings', { enableDiscounting: true });
+  }
   t.end();
 });
 
