@@ -1,0 +1,3 @@
+### Added
+
+- **Singapore: your agent previews your Form C-S tax adjustments** (Refs #120). For a financial year, your agent can show Part B of Form C-S, items 1 to 20: what your books give for the profit, the income taken out and the expenses added back, the totals worked out from them, and, for each amount your books can't show, where it comes from. You can tell it which accounts aren't deductible, aren't taxable or aren't part of your trade, for that answer only. Where an amount isn't known, it gives no figure rather than 0. The headline figures now also say when medical expenses are more than 1% of staff pay, the cap IRAS puts on deducting them. It's a preview for your accountant to review: it shows no tax, and Pacioli files, sends or saves nothing.
