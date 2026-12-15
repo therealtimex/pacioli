@@ -5,8 +5,16 @@
  * books (the agent's key missing or wrong: GET /api/agent-access), in
  * words; a failed action's refusal in words where Pacioli has them, its
  * code under Details.
+ *
+ * Task ga6 (G3 area 7, issue 163): the List template. PageHeader (title,
+ * Refresh); the refused calls stay a section of their own (a list with
+ * its way out, not a sentence about one item); the actions in StateBlock,
+ * whose empty state says what will show here. The view pages by a cursor
+ * and gives no total, so "Older activity" appends 50 at a time instead of
+ * a Pager. Product/UX ga6 S4-1: focus stays on that button while there
+ * are more, and moves to the first row it added once the button goes.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   closedByNewKey,
   entryShortKey,
@@ -25,19 +33,27 @@ import { orderRefusal } from '../lib/orders';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
+import { focusAfterIfStill } from '../lib/focusHeading';
+import { errorWords } from '../lib/pageState';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 
 const PAGE = 50;
 const actions = ref<AgentAction[]>([]);
 const next = ref<string | null>(null);
 const loading = ref(false);
 const error = ref('');
+/** The first read has answered (rows, none, or a failure). */
+const read = ref(false);
 
 async function load(before: string | null) {
+  if (loading.value) return;
   loading.value = true;
   error.value = '';
+  const from = actions.value.length;
   try {
     const out = await api.view<AgentActionsView>(token(), 'agent-actions', {
       limit: String(PAGE),
@@ -45,15 +61,49 @@ async function load(before: string | null) {
     });
     actions.value = before ? [...actions.value, ...out.actions] : out.actions;
     next.value = out.nextBefore ?? null;
+    // S4-1: focus was on the button (or fell to nothing while it was busy).
+    // More to read: back on the button. None: the button goes, so on to
+    // the first row it added.
+    // A read that added nothing (a cursor at the very end): on to the last
+    // row (verifier ga6 v1 S4).
+    if (before) {
+      await nextTick();
+      const row = out.actions.length ? from : from - 1;
+      void focusAfterIfStill(
+        next.value
+          ? '[data-test="more"]'
+          : `[data-test="activity-row"][data-index="${row}"]`,
+        '[data-test="more"]'
+      );
+    }
   } catch (err) {
     error.value = handleError(err);
+    // Product/UX ga6 S4-2: an older page that failed: back on the button,
+    // to read it again.
+    if (before) {
+      await nextTick();
+      void focusAfterIfStill('[data-test="more"]', '[data-test="more"]');
+    }
   } finally {
     loading.value = false;
+    read.value = true;
   }
 }
 onMounted(() => void load(null));
 const access = useLoad(() => api.agentAccess(token()));
 onMounted(() => void access.load());
+/** Refresh: both reads again; the rows shown stay until the answer. */
+function refresh() {
+  void load(null);
+  void access.load();
+}
+/** StateBlock's state: the first read's failure, loading, none, or rows. */
+const block = computed(() => {
+  if (actions.value.length) return 'ready';
+  if (error.value) return 'error';
+  if (!read.value || loading.value) return 'loading';
+  return 'empty';
+});
 const refused = computed(() => recentRefusals(access.data.value));
 /**
  * r40: a refused call in words where Pacioli knows the refusal (#24's
@@ -75,6 +125,9 @@ const refusal = (a: AgentAction) => {
   };
 };
 
+/** A tool's name in pieces, each but the last ending in its underscore. */
+const toolParts = (tool: string) => tool.split(/(?<=_)/);
+
 const tone: Record<string, string> = {
   completed: 'text-status-success-fg',
   failed: 'text-status-danger-fg font-semibold',
@@ -83,8 +136,18 @@ const tone: Record<string, string> = {
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="activity">
-    <h1 class="text-2xl font-semibold">{{ t('activity.title') }}</h1>
+  <main class="p-3 sm:p-6 space-y-4" data-test="activity">
+    <PageHeader :title="t('activity.title')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="loading ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
     <Card
       v-if="refused.length"
       class="p-4 sm:p-6 space-y-2"
@@ -154,127 +217,148 @@ const tone: Record<string, string> = {
         </tbody>
       </table>
     </Card>
-    <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <!-- lead r90 (Product/UX S3 7): cards when the content is narrow (the
-         sidebar open at 1024 px, or a phone), as the general ledger does. -->
-    <Card as="div" class="overflow-x-auto">
-      <table
-        class="tbl tbl-cards tbl-cards-wide tbl-cards-content"
-        role="table"
-        data-test="activity-table"
-      >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader">{{ t('activity.col.when') }}</th>
-            <th role="columnheader">{{ t('activity.col.tool') }}</th>
-            <th role="columnheader">{{ t('activity.col.agent') }}</th>
-            <th role="columnheader">{{ t('activity.col.what') }}</th>
-            <th role="columnheader">{{ t('activity.col.reason') }}</th>
-            <th role="columnheader">{{ t('list.col.status') }}</th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr v-if="!loading && !actions.length" role="row">
-            <td role="cell" colspan="6" class="text-text-muted">
-              {{ t('list.empty') }}
-            </td>
-          </tr>
-          <tr v-for="a in actions" :key="a.idempotencyKey" role="row">
-            <td role="cell" class="whitespace-nowrap">
-              {{ when(a.created) }}
-            </td>
-            <td
-              role="cell"
-              class="break-words font-medium"
-              :data-label="t('activity.col.tool')"
-            >
-              {{ a.tool }}
-            </td>
-            <td
-              role="cell"
-              class="break-words"
-              :data-label="t('activity.col.agent')"
-            >
-              {{ a.agentId }}
-            </td>
-            <td
-              role="cell"
-              class="break-words"
-              :class="{ 'cell-none': !a.referenceName }"
-              :data-label="t('activity.col.what')"
-            >
-              <router-link
-                v-if="referenceLink(a.referenceType, a.referenceName)"
-                :to="referenceLink(a.referenceType, a.referenceName)!"
-                class="link"
-                data-test="activity-link"
-                >{{ a.referenceName }}</router-link
-              >
-              <span v-else>{{ a.referenceName ?? '' }}</span>
-            </td>
-            <td
-              role="cell"
-              class="max-w-md break-words"
-              :data-label="t('activity.col.reason')"
-            >
-              {{ a.reason }}
-              <span
-                v-if="refusal(a)"
-                class="block text-sm text-status-danger-fg"
-                data-test="activity-error"
-              >
-                <template v-if="refusal(a)!.words">{{
-                  refusal(a)!.words
-                }}</template>
-                <template v-else>{{ refusal(a)!.message }}</template>
-                <ul
-                  v-if="refusal(a)!.issues.length"
-                  class="list-disc pl-5"
-                  data-test="activity-error-issues"
-                >
-                  <li v-for="(i, n) in refusal(a)!.issues" :key="n">
-                    {{ i }}
-                  </li>
-                </ul>
-                <details
-                  v-if="refusal(a)!.words || refusal(a)!.code"
-                  class="text-text-muted"
-                  data-test="activity-error-details"
-                >
-                  <summary class="cursor-pointer">
-                    {{ t('agentAccess.details') }}
-                  </summary>
-                  <span v-if="refusal(a)!.words" class="block">{{
-                    refusal(a)!.message
-                  }}</span>
-                  <span
-                    v-if="refusal(a)!.code"
-                    class="mono text-xs"
-                    data-test="activity-error-code"
-                    >{{ refusal(a)!.code }}</span
-                  >
-                </details>
-              </span>
-            </td>
-            <td
-              role="cell"
-              :class="tone[a.status] ?? ''"
-              :data-label="t('list.col.status')"
-            >
-              {{ t(`activity.status.${a.status}`) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </Card>
-    <Button
-      v-if="next"
-      variant="outline"
-      :disabled="loading"
-      data-test="more"
-      @click="load(next)"
+    <StateBlock
+      :state="block"
+      :rows="6"
+      :error="errorWords(error)"
+      empty-icon="robot"
+      retry-focus="block"
+      @retry="load(null)"
     >
-      {{ t('activity.more') }}
-    </Button>
+      <template #empty>{{ t('activity.empty') }}</template>
+      <template #empty-description>{{ t('activity.emptyHelp') }}</template>
+      <!-- lead r90 (Product/UX S3 7): cards when the content is narrow (the
+         sidebar open at 1024 px, or a phone), as the general ledger does. -->
+      <Card as="div" class="overflow-x-auto">
+        <table
+          class="tbl tbl-cards tbl-cards-wide tbl-cards-content"
+          role="table"
+          data-test="activity-table"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('activity.col.when') }}</th>
+              <th role="columnheader">{{ t('activity.col.tool') }}</th>
+              <th role="columnheader">{{ t('activity.col.agent') }}</th>
+              <th role="columnheader">{{ t('activity.col.what') }}</th>
+              <th role="columnheader">{{ t('activity.col.reason') }}</th>
+              <th role="columnheader">{{ t('list.col.status') }}</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="(a, row) in actions"
+              :key="a.idempotencyKey"
+              role="row"
+              :data-index="row"
+              data-test="activity-row"
+            >
+              <td role="cell" class="whitespace-nowrap">
+                {{ when(a.created) }}
+              </td>
+              <!-- ga6: a tool's name breaks only after its underscores
+                   (pl at 1280 px scrolled 2 px; never mid-word). -->
+              <td
+                role="cell"
+                class="break-words font-medium"
+                :data-label="t('activity.col.tool')"
+              >
+                <template v-for="(part, k) in toolParts(a.tool)" :key="k"
+                  ><wbr v-if="k" />{{ part }}</template
+                >
+              </td>
+              <td
+                role="cell"
+                class="break-words"
+                :data-label="t('activity.col.agent')"
+              >
+                {{ a.agentId }}
+              </td>
+              <td
+                role="cell"
+                class="break-words"
+                :class="{ 'cell-none': !a.referenceName }"
+                :data-label="t('activity.col.what')"
+              >
+                <router-link
+                  v-if="referenceLink(a.referenceType, a.referenceName)"
+                  :to="referenceLink(a.referenceType, a.referenceName)!"
+                  class="link"
+                  data-test="activity-link"
+                  >{{ a.referenceName }}</router-link
+                >
+                <span v-else>{{ a.referenceName ?? '' }}</span>
+              </td>
+              <td
+                role="cell"
+                class="max-w-md break-words"
+                :data-label="t('activity.col.reason')"
+              >
+                {{ a.reason }}
+                <span
+                  v-if="refusal(a)"
+                  class="block text-sm text-status-danger-fg"
+                  data-test="activity-error"
+                >
+                  <template v-if="refusal(a)!.words">{{
+                  refusal(a)!.words
+                  }}</template>
+                  <template v-else>{{ refusal(a)!.message }}</template>
+                  <ul
+                    v-if="refusal(a)!.issues.length"
+                    class="list-disc pl-5"
+                    data-test="activity-error-issues"
+                  >
+                    <li v-for="(i, n) in refusal(a)!.issues" :key="n">
+                      {{ i }}
+                    </li>
+                  </ul>
+                  <details
+                    v-if="refusal(a)!.words || refusal(a)!.code"
+                    class="text-text-muted"
+                    data-test="activity-error-details"
+                  >
+                    <summary class="cursor-pointer">
+                      {{ t('agentAccess.details') }}
+                    </summary>
+                    <span v-if="refusal(a)!.words" class="block">{{
+                    refusal(a)!.message
+                    }}</span>
+                    <span
+                      v-if="refusal(a)!.code"
+                      class="mono text-xs"
+                      data-test="activity-error-code"
+                      >{{ refusal(a)!.code }}</span
+                    >
+                  </details>
+                </span>
+              </td>
+              <td
+                role="cell"
+                :class="tone[a.status] ?? ''"
+                :data-label="t('list.col.status')"
+              >
+                {{ t(`activity.status.${a.status}`) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+      <!-- An older page that failed: the rows shown stay, and so does the
+         button to read it again. -->
+      <Alert v-if="error" tone="error" class="mt-4">{{
+        errorWords(error)
+      }}</Alert>
+      <Button
+        v-if="next"
+        variant="outline"
+        class="mt-4"
+        :loading="loading"
+        data-test="more"
+        @click="load(next)"
+      >
+        {{ t('activity.more') }}
+      </Button>
+    </StateBlock>
   </main>
 </template>

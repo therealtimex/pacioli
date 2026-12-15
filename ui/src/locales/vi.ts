@@ -234,6 +234,7 @@ export default language({
     'rnb.unattributed': 'Không thuộc phiếu nhập nào',
     'rnb.unattributedNone':
       'Mọi bút toán trên tài khoản đều thuộc một phiếu nhập.',
+    'rnb.receiptCount.other': '{count} phiếu nhập',
     'rnb.unattributedHelp':
       'Các bút toán trên tài khoản không thuộc phiếu nhập nào: hóa đơn ghi mà không có phiếu nhập, hoặc bút toán.',
     'rnb.toStockTie': 'Kho và sổ cái',
@@ -3707,6 +3708,9 @@ export default language({
     'activity.status.failed': 'Lỗi',
     'activity.status.pending': 'Đang chạy',
     'activity.more': 'Hoạt động cũ hơn',
+    'activity.empty': 'Agent chưa làm gì',
+    'activity.emptyHelp':
+      'Mỗi thay đổi agent thực hiện trên sổ sách sẽ hiện ở đây, kèm lý do.',
     // #11: drafts made in the approval UI, self-approval, Settings.
     'filter.selfApproved': 'Tự duyệt',
     'new.journalEntry': 'Bút toán mới',
@@ -4284,6 +4288,7 @@ export default language({
     'prices.disabled': 'Ngừng dùng',
     'prices.back': '← Bảng giá & đơn vị',
     'prices.noRates': 'Bảng giá này chưa có đơn giá.',
+    'prices.rateCount.other': '{count} đơn giá',
     'units.title': 'Đơn vị',
     'units.col.unit': 'Đơn vị',
     'units.col.quantities': 'Số lượng',
@@ -4856,6 +4861,7 @@ export default language({
     'loyalty.state.redeemed': 'Đã đổi',
     'loyalty.state.later': 'Sau ngày này',
     'loyalty.pointsLink': 'Điểm thân thiết',
+    'loyalty.entryCount.other': '{count} bút toán',
     'pricing.title': 'Chính sách giá và mã giảm giá',
     'pricing.intro':
       'Các mức giảm giá áp dụng cho hóa đơn: mặt hàng, mức giảm, độ ưu tiên và thời hạn của từng chính sách, cùng các mã giảm giá và số lần đã dùng.',
@@ -4878,6 +4884,8 @@ export default language({
     'pricing.validity.valid': 'Đang áp dụng',
     'pricing.validity.notYet': 'Chưa đến hạn',
     'pricing.validity.ended': 'Đã hết hạn',
+    'pricing.ruleCount.other': '{count} chính sách giá',
+    'pricing.couponCount.other': '{count} mã giảm giá',
     'pricing.coupon': 'Mã',
     'pricing.uses': 'Lượt dùng',
     'pricing.remaining': 'Còn lại',
@@ -4999,6 +5007,8 @@ export default language({
     'csvImports.added': 'Đã lưu',
     'csvImports.changed': 'Đã thay đổi',
     'csvImports.importsTitle': 'Các lần nhập',
+    'csvImports.importCount.other': '{count} lần nhập',
+    'csvImports.importCountLatest': '{count} lần nhập gần nhất',
     'csvImports.noImports': 'Chưa nhập gì.',
     'csvImports.col.when': 'Thời điểm',
     'csvImports.col.mapping': 'Ánh xạ',

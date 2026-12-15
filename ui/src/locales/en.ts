@@ -234,6 +234,8 @@ export default language({
     'rnb.unattributed': 'Not explained by a receipt',
     'rnb.unattributedNone':
       'Every entry on the account is explained by a receipt.',
+    'rnb.receiptCount.one': '{count} receipt',
+    'rnb.receiptCount.other': '{count} receipts',
     'rnb.unattributedHelp':
       'Entries on the account that no receipt explains: an invoice billed without a receipt, or a journal entry.',
     'rnb.toStockTie': 'Stock and the ledger',
@@ -3802,6 +3804,9 @@ export default language({
     'activity.status.failed': 'Failed',
     'activity.status.pending': 'In progress',
     'activity.more': 'Older actions',
+    'activity.empty': 'No agent actions yet',
+    'activity.emptyHelp':
+      'Each change your agent makes to the books shows here, with its reason.',
     // #11: drafts made in the approval UI, self-approval, Settings.
     'filter.selfApproved': 'Self-approved',
     'new.journalEntry': 'New journal entry',
@@ -4403,6 +4408,8 @@ export default language({
     'prices.disabled': 'Not in use',
     'prices.back': '← Prices & units',
     'prices.noRates': 'This list has no rates.',
+    'prices.rateCount.one': '{count} rate',
+    'prices.rateCount.other': '{count} rates',
     'units.title': 'Units',
     'units.col.unit': 'Unit',
     'units.col.quantities': 'Quantities',
@@ -4983,6 +4990,8 @@ export default language({
     'loyalty.state.redeemed': 'Redeemed',
     'loyalty.state.later': 'After the date',
     'loyalty.pointsLink': 'Loyalty points',
+    'loyalty.entryCount.one': '{count} entry',
+    'loyalty.entryCount.other': '{count} entries',
     'pricing.title': 'Pricing rules and coupons',
     'pricing.intro':
       'The discounts invoices take: each rule’s items, discount, priority and dates, and the coupon codes that unlock a rule, with their uses.',
@@ -5005,6 +5014,10 @@ export default language({
     'pricing.validity.valid': 'In effect',
     'pricing.validity.notYet': 'Not yet',
     'pricing.validity.ended': 'Ended',
+    'pricing.ruleCount.one': '{count} pricing rule',
+    'pricing.ruleCount.other': '{count} pricing rules',
+    'pricing.couponCount.one': '{count} coupon code',
+    'pricing.couponCount.other': '{count} coupon codes',
     'pricing.coupon': 'Coupon',
     'pricing.uses': 'Uses',
     'pricing.remaining': 'Remaining',
@@ -5131,6 +5144,9 @@ export default language({
     'csvImports.added': 'Saved',
     'csvImports.changed': 'Changed',
     'csvImports.importsTitle': 'Imports',
+    'csvImports.importCount.one': '{count} import',
+    'csvImports.importCount.other': '{count} imports',
+    'csvImports.importCountLatest': 'The latest {count} imports',
     'csvImports.noImports': 'Nothing has been imported yet.',
     'csvImports.col.when': 'When',
     'csvImports.col.mapping': 'Mapping',

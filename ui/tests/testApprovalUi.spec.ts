@@ -6857,13 +6857,13 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
     { party: 'Demo Customer' },
     mocks21
   );
+  // Task ga6: As of is a DateField in a FilterBar: a whole date typed
+  // applies it, and Clear goes back to today.
   const submit21 = async (value: string) => {
-    const input = lp.byTest('loyalty-as-of')[0];
-    (input.props.onInput as (e: unknown) => void)({ target: { value } });
-    await settle();
-    (lp.byTest('loyalty-form')[0].props.onSubmit as (e: unknown) => void)({
-      preventDefault() {},
-    });
+    if (value) {
+      const input = lp.byTest('loyalty-as-of')[0];
+      (input.props.onInput as (e: unknown) => void)({ target: { value } });
+    } else await lp.click('filters-clear');
     for (let i = 0; i < 20; i++) await settle(2);
   };
   const nowShown = lp.byTest('loyalty-balance-now').length;
@@ -12354,7 +12354,8 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
         [['batch'], ['value']],
         [['serial'], ['value']],
         [['item-batches', 'item-serials'], ['value']],
-        [['batch'], ['asOf']],
+        // Task ga7: a DateField says 2026-13-45 isn't a date, once.
+        [['batch'], ['trace-as-of']],
       ],
       translate('en', 'stock.trace.notFound', { value: 'NO-SUCH-BATCH' }),
     ],
