@@ -47,6 +47,7 @@ import {
   type ReturnNote,
   type TknReturn,
 } from '../lib/householdReturns';
+import HouseholdCited from './HouseholdCited.vue';
 import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
@@ -229,6 +230,34 @@ const qttBelow = computed(() => qttNotesIn(SETTLEMENT_NOTES.below));
 const qttNotCovered = computed(() => qttNote('notCovered'));
 /** [21]–[24]: the muted line after [15]'s (verifier v3 S4-2: one wording). */
 const qttRefund = computed(() => qttNote('refundOwner'));
+/**
+ * Task vn8 (Product/UX ask 1): [18]'s basis under it when [18] isn't 0
+ * (Q1 b); 50,000 or less overpaid under [20], or in the 30 % block when the
+ * overpayment is the block's (Q2, Q3).
+ */
+const qttExempt = computed(() => {
+  const x = qtt.value?.exempt;
+  const l18 = qtt.value?.lines?.find((l) => l.code === '18');
+  return x && l18 && Number(l18.amount ?? 0) !== 0 ? x : null;
+});
+const qttSmall = computed(() => {
+  const o = qtt.value?.offset;
+  if (!o || !qttNote('smallOverpaid')) return null;
+  // Product/UX vn8 ask 2 S3-1: the amount in the reader's number format.
+  const amount = money(o.amount);
+  const fill = (s: string) => s.split('{amount}').join(amount);
+  const tpl = o.template;
+  return {
+    ...o,
+    words: { en: fill(tpl.en), vi: fill(tpl.vi), pl: fill(tpl.pl) },
+  };
+});
+/** The given-back taxes at 50,000 or less (01/TKN-CNKD). */
+const givenBackSmall = computed(() => {
+  const o = tkn.value?.givenBack?.offset;
+  const n = note('givenBackSmall');
+  return o && n ? { ...o, words: n.words } : null;
+});
 /**
  * Product/UX hh4 ask 2 S3-1: each difference in the reader's words and
  * amounts, as 01/CNKD's (the server's `differences` are for agents).
@@ -853,6 +882,17 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               >
                 {{ w(givenBackNote.words) }}
               </p>
+              <p
+                v-if="givenBackSmall"
+                class="text-sm text-text-muted"
+                data-test="household-returns-given-back-small"
+              >
+                <HouseholdCited
+                  :text="w(givenBackSmall.words)"
+                  :basis="w(givenBackSmall.basisWords)"
+                  :url="givenBackSmall.url"
+                />
+              </p>
             </div>
           </template>
 
@@ -993,6 +1033,34 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                       }}</span>
                     </td>
                   </tr>
+                  <tr
+                    v-if="l.code === '18' && qttExempt"
+                    role="row"
+                    data-test="household-returns-qtt-exempt"
+                  >
+                    <td role="cell" colspan="2">
+                      <span class="hh-qtt-note text-sm text-text-muted"
+                        ><HouseholdCited
+                          :text="w(qttExempt.words)"
+                          :basis="w(qttExempt.basisWords)"
+                          :url="qttExempt.url"
+                      /></span>
+                    </td>
+                  </tr>
+                  <tr
+                    v-if="l.code === '20' && qttSmall && qttSmall.on === '20'"
+                    role="row"
+                    data-test="household-returns-qtt-small"
+                  >
+                    <td role="cell" colspan="2">
+                      <span class="hh-qtt-note text-sm text-text-muted"
+                        ><HouseholdCited
+                          :text="w(qttSmall.words)"
+                          :basis="w(qttSmall.basisWords)"
+                          :url="qttSmall.url"
+                      /></span>
+                    </td>
+                  </tr>
                 </template>
               </tbody>
             </table>
@@ -1045,6 +1113,17 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 :data-key="n.key"
               >
                 {{ w(n.words) }}
+              </p>
+              <p
+                v-if="qttSmall && qttSmall.on === 'reduction'"
+                class="mt-2 text-sm text-text-muted"
+                data-test="household-returns-qtt-small"
+              >
+                <HouseholdCited
+                  :text="w(qttSmall.words)"
+                  :basis="w(qttSmall.basisWords)"
+                  :url="qttSmall.url"
+                />
               </p>
             </div>
 
