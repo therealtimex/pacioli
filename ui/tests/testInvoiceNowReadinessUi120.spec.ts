@@ -5831,14 +5831,17 @@ test('issue 120 reversed 4c: the punctuation a note touches is in the note’s o
             classes(n).includes(k)
           ),
           n.children.every((k) => k.kind === 'text'),
+          // Issue 120 (sweep 3, W32b): and nothing on it that splits its
+          // words anywhere or keeps them from wrapping, inline style too.
+          wrapStops(n),
         ])
       ),
       [
-        [true, true],
-        [true, true],
-        [true, true],
+        [true, true, []],
+        [true, true, []],
+        [true, true, []],
       ],
-      `${lang}: each note’s span an inline-block that wraps anywhere, so an over-long name wraps inside its box with its punctuation; one text, no element inside`
+      `${lang}: each note’s span an inline-block that wraps anywhere, so an over-long name wraps inside its box with its punctuation; one text, no element inside; no break-all, nowrap or inline word-break or white-space on it`
     );
     p.unmount();
   }
@@ -5938,6 +5941,14 @@ test('issue 120 reversed 4d: under “Check the customer”, one line per partly
           },
         ],
         `${lang} ${role}: the customer’s row, after its reason and before the accountant’s line, a muted line per partly credited invoice in the row’s document order (by date, though listed out of order), its name plain in a nowrap span with its “·”, a space, the parts; the other customer’s row none`
+      );
+      // Issue 120 (sweep 3, W32): no credited note's span on the customer
+      // rows splits its words anywhere or keeps them from wrapping.
+      const notes = rows.flatMap((r) => of(r, 'invoice-now-credited-note'));
+      t.deepEqual(
+        [notes.length, notes.flatMap(wrapStops)],
+        [3, []],
+        `${lang} ${role}: each of the 3 credited notes’ spans on the customer rows wraps at its spaces only: no break-all, nowrap or inline word-break or white-space`
       );
       // The same parts as a document row's line for that invoice: the
       // invoice in "Need a correction" (a lack only a correction clears).
