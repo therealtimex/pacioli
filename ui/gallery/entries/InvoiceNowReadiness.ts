@@ -11,6 +11,7 @@ import {
   IN_COMPANY_ONLY,
   IN_CUSTOMERS,
   IN_CUSTOMERS_CREDITED,
+  IN_CUSTOMERS_CREDITED_CONFIRM,
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NOT_READY,
@@ -145,6 +146,11 @@ export default defineEntry({
       }),
       alone: true,
     },
+    ...ownerAndViewer(
+      'customers-credited-confirm',
+      'Issue 120 (L43, S4-7): the same, one of the partly credited sales also posted without the customer’s GST number and waiting on its older UEN: the row reads its reason, the two partial lines, the accountant’s line, the number line, then the owner’s line, ending on “Confirm the UEN”',
+      IN_CUSTOMERS_CREDITED_CONFIRM
+    ),
     {
       id: 'stored',
       kind: 'other',
@@ -228,7 +234,7 @@ export default defineEntry({
       id: 'aligned-customer-number',
       kind: 'other',
       label:
-        'Issue 120 L30: a “Check the customer” row with a sale whose GST number the owner confirms with its UEN: the number’s line, then the owner’s line ending on “Confirm the UEN”',
+        'Issue 120 L30: a “Check the customer” row with a sale whose GST number the owner confirms with its UEN: the number’s line, then the owner’s line ending on “Confirm the UEN”; L43: a business customer’s sale under customer accounting, in a row of its own, apart from the walk-in buyer’s',
       render: section(IN_ALIGNED_CUSTOMER_NUMBER),
       alone: true,
     },

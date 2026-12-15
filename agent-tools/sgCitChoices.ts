@@ -95,17 +95,20 @@ export function checkedSgCitLists(
     text: string,
     why: { refusal: SgCitRefusal; account: string },
     code: AgentToolErrorCode = 'VALIDATION_ERROR',
-    other?: ListKey
+    other?: ListKey,
+    /** False when `text` already gives the way out. */
+    wayOut = true
   ) => {
     const saved = [list, other].find(
       (l): l is ListKey => !!l && !!opts.saved?.has(l)
     );
     const words = saved ? LIST_WORDS[saved].replace(/^the /, '') : '';
-    const tail = !saved
-      ? ''
-      : opts.saving
-      ? ` This is the owner's saved list of ${words}: give ${saved} in the same save to replace it.`
-      : ` This is the owner's saved list of ${words}: pass ${saved} to use another list for this answer, or ask the owner to save a new one.`;
+    const tail =
+      !saved || !wayOut
+        ? ''
+        : opts.saving
+        ? ` This is the owner's saved list of ${words}: give ${saved} in the same save to replace it.`
+        : ` This is the owner's saved list of ${words}: pass ${saved} to use another list for this answer, or ask the owner to save a new one.`;
     return fieldError(
       `${prefix}${list}[${i}]`,
       `${text}${tail}${opts.saving ? ` ${NOTHING}` : ''}`,
@@ -137,13 +140,17 @@ export function checkedSgCitLists(
       const name = String(raw ?? '').trim();
       if (!name || value.includes(name)) continue;
       const acc = chart.get(name);
+      // issue 120: the agent can't leave a name out of the owner's saved
+      // list, so for one the words say why it may be missing instead.
       if (!acc)
         throw fail(
           list,
           i,
-          `"${name}" isn't in this company's chart of accounts. Check the name in the chart (it must match exactly), or leave it out.${
-            opts.saving ? '' : ' Nothing else was read.'
-          }`,
+          `"${name}" isn't in this company's chart of accounts${
+            opts.saved?.has(list)
+              ? ': it may have been renamed or removed since the owner saved the list.'
+              : '. Check the name in the chart (it must match exactly), or leave it out.'
+          }${opts.saving ? '' : ' Nothing else was read.'}`,
           { refusal: 'notInChart', account: name },
           'NOT_FOUND'
         );
@@ -192,7 +199,35 @@ export function checkedSgCitLists(
         );
       for (const leaf of chart.under(name) ?? []) {
         const other = taken.get(leaf.name);
-        if (other && other.list !== list)
+        if (other && other.list !== list) {
+          // issue 120: a save that clashes with a saved list it doesn't
+          // give says which list this save puts the account in.
+          const kept = opts.saving
+            ? [list, other.list].filter((l) => opts.saved?.has(l))
+            : [];
+          if (kept.length === 1) {
+            const [keptList, keptName, givenList, givenName] =
+              kept[0] === list
+                ? [list, name, other.list, other.name]
+                : [other.list, other.name, list, name];
+            const keptWords = LIST_WORDS[keptList].replace(/^the /, '');
+            const givenWords = LIST_WORDS[givenList];
+            // A group that reached the account is named.
+            const keptAs = keptName === leaf.name ? '' : ` (as "${keptName}")`;
+            const givenAs =
+              givenName === leaf.name ? '' : ` (as "${givenName}")`;
+            const keptIt = keptName === leaf.name ? 'it' : `"${keptName}"`;
+            const givenIt = givenName === leaf.name ? 'it' : `"${givenName}"`;
+            throw fail(
+              list,
+              i,
+              `"${leaf.name}" is in the owner's saved list of ${keptWords}${keptAs}, and this save puts it in ${givenWords} too${givenAs}: an account can be in one list only. Take ${givenIt} out of ${givenWords}, or give ${keptList} in the same save without ${keptIt}.`,
+              { refusal: 'twoLists', account: name },
+              'VALIDATION_ERROR',
+              other.list,
+              false
+            );
+          }
           throw fail(
             list,
             i,
@@ -205,6 +240,7 @@ export function checkedSgCitLists(
             'VALIDATION_ERROR',
             other.list
           );
+        }
         if (!other) taken.set(leaf.name, { list, name });
         if (!leaves.has(leaf.name)) leaves.set(leaf.name, name);
       }

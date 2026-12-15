@@ -2463,6 +2463,20 @@ test('ui #23 i18n: plurals, numbers and dates follow the locale; a missing key f
     'other parameters as they are'
   );
   t.equal(formatDay('pl', '2026-10'), '2026-10', 'a month label is left alone');
+  // Task w1215 (Product/UX ask 1): a day that isn't on the calendar is
+  // said as typed, never rolled over (2026-02-30 is not 2 March).
+  t.deepEqual(
+    ['2026-02-30', '2026-13-01', '2026-04-31', '2027-02-29', '2028-02-29'].map(
+      (d) => formatDay('pl', d)
+    ),
+    ['2026-02-30', '2026-13-01', '2026-04-31', '2027-02-29', '29.02.2028'],
+    'a day not on the calendar, as typed (29 Feb in a leap year is a day)'
+  );
+  t.equal(
+    translate('pl', 'date.noSuchDay', { date: '2026-02-30' }),
+    'Nie ma takiego dnia jak 2026-02-30. Wpisz istniejącą datę, na przykład 2026-12-31.',
+    'the Polish refusal names the day typed'
+  );
   // Every date a page shows goes through day(), when() or a sentence:
   // no template prints a raw date field.
   const raw: string[] = [];
@@ -13628,9 +13642,16 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   );
   const lineFields = fieldsOf(receiptSrc, 'ReceiptLine');
   t.deepEqual(
-    ['itemName', 'quantity', 'unit', 'rate', 'discount', 'amount'].filter(
-      (f) => !lineFields.includes(f)
-    ),
+    [
+      'itemName',
+      'quantity',
+      'unit',
+      'rate',
+      'discount',
+      // Issue 120 (L43): the line's discount row's words.
+      'discountIncludesTax',
+      'amount',
+    ].filter((f) => !lineFields.includes(f)),
     [],
     'and of its lines'
   );
@@ -28863,12 +28884,16 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
       ],
       [
         [0, 0],
-        [0, 'Type the date as YYYY-MM-DD, for example 2026-12-31.', 'true'],
+        [
+          0,
+          "There's no such day as 2026-02-30. Type a date that exists, for example 2026-12-31.",
+          'true',
+        ],
         ['2026-12-31', '2026-10-01'],
         0,
         'YYYY-MM-DD',
       ],
-      'the date field: half typed, nothing applied or said; 2026-02-30 said, not applied; 2026-12-31 applied; picked 2026-10-01 applied'
+      'the date field: half typed, nothing applied or said; 2026-02-30 said as a day that doesn’t exist (task w1215), not applied; 2026-12-31 applied; picked 2026-10-01 applied'
     );
   } finally {
     df.unmount();
@@ -37029,7 +37054,8 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       const heads = (src.match(/<th\b[^>]*>\s*\{\{\s*zoned\(/g) ?? []).length;
       const cells = (
         src.match(
-          /<td\b[^>]*:data-label="zoned\([^"]*"[^>]*>\s*\{\{\s*whenBare\(/g
+          // Task w1215: the value may sit in one span (kept whole).
+          /<td\b[^>]*:data-label="zoned\([^"]*"[^>]*>\s*(?:<span\b[^>]*>\s*)?\{\{\s*whenBare\(/g
         ) ?? []
       ).length;
       if (heads < bare)

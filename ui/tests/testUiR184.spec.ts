@@ -358,9 +358,13 @@ test('task w1212: the new invoice and journal entry date is the page’s own dat
           });
           await settle();
           const text = textOf(page.root);
-          const format = translate(lang, 'date.format', {
-            pattern: translate(lang, 'date.placeholder'),
-          });
+          // Task w1215 (sw2 FU 1): a day that doesn't exist says so.
+          const format =
+            typed === '2026-02-30'
+              ? translate(lang, 'date.noSuchDay', { date: typed })
+              : translate(lang, 'date.format', {
+                  pattern: translate(lang, 'date.placeholder'),
+                });
           t.deepEqual(
             [
               drafts.length,
@@ -370,7 +374,7 @@ test('task w1212: the new invoice and journal entry date is the page’s own dat
               page.one(id)?.props['aria-invalid'],
             ],
             typed ? [0, 1, false, typed, 'true'] : [0, 0, true, typed, 'true'],
-            `${lang} ${what}, "${typed}": refused at Save with one message (the format, or "Give the date." when empty), the text kept`
+            `${lang} ${what}, "${typed}": refused at Save with one message (the format, no such day, or "Give the date." when empty), the text kept`
           );
         }
       } finally {
