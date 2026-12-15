@@ -1796,12 +1796,7 @@ const OWN_H1 = [
   'IncomeDistribution.vue',
   'MemberBusiness.vue',
   'MonthEnd.vue',
-  'ReceivedNotBilled.vue',
   'Schedules.vue',
-  'StockBalance.vue',
-  'StockLedger.vue',
-  'StockTie.vue',
-  'StockTrace.vue',
   'UnitLedger.vue',
   'Units.vue',
 ];

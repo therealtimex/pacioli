@@ -920,7 +920,6 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   shareholders: '72',
   partners: '72',
   'stock-balance': '72',
-  'stock-tie': '72',
   'stock-trace': '72',
   'received-not-billed': '72',
   'group-accounts': '72',
@@ -975,6 +974,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'party-gst': '48',
   settings: '48',
   'month-end': '48',
+  // Task ga7 (Product/UX ga7 Q4): the stock tie is a statement, 48 rem.
+  'stock-tie': '48',
   'till-cashiers': '48',
   // ui r157 (issue 74): a summary, a short table and the payout form.
   'card-clearing': '56',
