@@ -25,6 +25,7 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import type { Lang } from '../src/lib/i18n';
+import { translate, wholeBookNames } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { amt } from '../src/lib/format';
 import { HOUSEHOLD_S2A } from '../gallery/sample/household';
@@ -48,6 +49,7 @@ import type {
   HouseholdReturnsCard,
 } from '../src/lib/householdReturns';
 import type { HouseholdView } from '../src/lib/household';
+import { wordsIn } from '../src/lib/household';
 import { forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -100,8 +102,17 @@ const words = (lang: Lang) =>
 const en = () => words('en');
 const fill = (s: string, v: Record<string, string>) =>
   Object.entries(v).reduce((a, [k, x]) => a.split(`{${k}}`).join(x), s);
+/** task hh6: text without a book code's word joiners (U+2060). */
+const plain = (s: string | null | undefined) =>
+  (s ?? '').replace(/\u2060/g, '');
+// task hh6: a book's code carries word joiners (U+2060); read without them.
 const flat = (n: TestNode | null | undefined) =>
-  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  n
+    ? textOf(n)
+        .replace(/\u2060/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
 const money = (v: string) => amt(v, 'VND');
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
@@ -708,7 +719,7 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     { lang: 'vi' }
   );
   t.equal(
-    nt.text('household-returns-tie'),
+    plain(nt.text('household-returns-tie')),
     fill(words('vi')['householdReturns.qtt.tieLine4'], {
       shown: amt('258000000.00', 'VND'),
       worked: amt('257500000.00', 'VND'),
@@ -718,6 +729,10 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
   t.notOk(
     /258000000\.00|line 4/.test(nt.text('household-returns-tie')),
     'no raw figures, no English'
+  );
+  t.ok(
+    nt.text('household-returns-tie').includes('S2c\u2060-\u2060HKD'),
+    'task hh6 item 5: the book code reaches the page whole (word joiners)'
   );
   nt.unmount();
 
@@ -744,5 +759,40 @@ test('issue 135: teardown', (t) => {
   Object.assign(s.session, { company: null, companyView: null, lang: 'en' });
   t.equal(s.session.companyView, null, 'no company view left behind');
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});
+
+test('task hh6 item 5 (hh4 follow-up 13): a book code never splits at its hyphen', (t) => {
+  const J = '\u2060';
+  t.equal(
+    wholeBookNames('S2c-HKD line 4, S2a-HKD; S1-DNSN and (S4d-DNSN).'),
+    `S2c${J}-${J}HKD line 4, S2a${J}-${J}HKD; S1${J}-${J}DNSN and (S4d${J}-${J}DNSN).`,
+    'every book code, with or without a letter, HKD and DNSN'
+  );
+  t.equal(
+    wholeBookNames(wholeBookNames('S2c-HKD')),
+    `S2c${J}-${J}HKD`,
+    'twice is once'
+  );
+  t.equal(
+    wholeBookNames('VN-S2a-HKD /household?book=VN-S2c-HKD B02-DNSN S2c-HKDX'),
+    'VN-S2a-HKD /household?book=VN-S2c-HKD B02-DNSN S2c-HKDX',
+    'book ids, form codes and longer words untouched'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    t.ok(
+      translate(lang, 'householdReturns.qtt.tieBook').includes(
+        `S2c${J}-${J}HKD`
+      ),
+      `${lang}: the locales' words pass through it (translate)`
+    );
+  t.equal(
+    wordsIn(
+      { en: 'Open S2a-HKD.', vi: 'Mở S2a-HKD.', pl: 'Otwórz S2a-HKD.' },
+      'vi'
+    ),
+    `Mở S2a${J}-${J}HKD.`,
+    "the server's words pass through it (wordsIn)"
+  );
   t.end();
 });

@@ -7,6 +7,7 @@
 import type { CompanyView } from './views';
 import type { HouseholdTaxCard } from './householdTax';
 import type { HouseholdReturnsCard } from './householdReturns';
+import { wholeBookNames } from './i18n';
 
 export const isHousehold = (cv: CompanyView | null | undefined) =>
   cv?.organizationType === 'household';
@@ -204,7 +205,8 @@ export const showNearRule = (th: HouseholdThreshold) =>
 
 /** The server's three-language words in the page's language (else English). */
 export function wordsIn(w: Words3, lang: string): string {
-  return lang === 'vi' ? w.vi : lang === 'pl' ? w.pl : w.en;
+  // task hh6: a book's code keeps its hyphen on one line.
+  return wholeBookNames(lang === 'vi' ? w.vi : lang === 'pl' ? w.pl : w.en);
 }
 
 /** The status's key in the locales, and its badge. */

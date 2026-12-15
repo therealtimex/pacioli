@@ -84,8 +84,17 @@ function asOwner(lang: Lang = 'en', organizationType = 'household') {
 const words = (lang: Lang) =>
   LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
 const en = () => words('en');
+/** task hh6: text without a book code's word joiners (U+2060). */
+const plain = (s: string | null | undefined) =>
+  (s ?? '').replace(/\u2060/g, '');
+// task hh6: a book's code carries word joiners (U+2060); read without them.
 const flat = (n: TestNode | null | undefined) =>
-  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  n
+    ? textOf(n)
+        .replace(/\u2060/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
 
@@ -328,7 +337,10 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
   );
   // v2 (Product/UX S2-1): with no status, no book is presented as theirs.
   t.deepEqual(
-    [vi.text('household-book-heading'), vi.text('household-book-needs-status')],
+    [
+      vi.text('household-book-heading'),
+      plain(vi.text('household-book-needs-status')),
+    ],
     [
       words('vi')['household.revenueLines'],
       words('vi')['household.bookNeedsStatusOther'],
@@ -508,7 +520,7 @@ test("issue 112 v2 2: the page prints the status's book; no PDF without one", as
   });
   t.notOk(none.one('household-pdf'), 'no status: no PDF');
   t.equal(
-    none.text('household-book-needs-status'),
+    plain(none.text('household-book-needs-status')),
     en()['household.bookNeedsStatusOwner'],
     'the owner is asked to choose the status first'
   );
