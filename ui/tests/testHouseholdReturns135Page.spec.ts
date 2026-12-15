@@ -299,6 +299,11 @@ test("issue 135 (hh6 item 7, Product/UX S2): 01/CNKD's group column keeps 7.5 re
     ),
     'from 768 px the group column is at least 7.5 rem (120 px)'
   );
+  t.ok(
+    /\.hh-ret-cnkd thead th \{\s*overflow-wrap: break-word;/.test(sfc) &&
+      /\bhh-ret-cnkd\b/.test(cls(table)),
+    'and the figure headings keep whole words (Product/UX hh6 ask 1 S3-1)'
+  );
 });
 
 test('issue 135 3: a named approver or a viewer: the facts, no links; the tax code not set', async (t) => {

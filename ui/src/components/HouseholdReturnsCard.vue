@@ -578,7 +578,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
           <template v-if="cnkd">
             <table
               v-if="cnkd.rows.length"
-              class="tbl tbl-cards tbl-cards-md"
+              class="tbl tbl-cards tbl-cards-md hh-ret-cnkd"
               role="table"
               data-test="household-returns-cnkd"
             >
@@ -1228,6 +1228,13 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
 @media (min-width: 768px) {
   .hh-ret-group {
     min-width: 7.5rem;
+  }
+  /* Product/UX hh6 ask 1 S3-1: the card's `overflow-wrap: anywhere` let
+     the headings split inside words once the group column kept its floor;
+     whole words (measured: 0 split words, shorter headings). Not below
+     768, where the header row is hidden. */
+  .hh-ret-cnkd thead th {
+    overflow-wrap: break-word;
   }
 }
 .hh-ret-header {
