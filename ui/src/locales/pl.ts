@@ -1415,6 +1415,8 @@ export default language({
     'date.placeholder': 'RRRR-MM-DD',
     'date.pick': 'Wybierz datę',
     'date.format': 'Wpisz datę w formacie {pattern}, na przykład 2026-12-31.',
+    'date.noSuchDay':
+      'Nie ma takiego dnia jak {date}. Wpisz istniejącą datę, na przykład 2026-12-31.',
     'statement.columns': 'Kolumny',
     'statement.columns.none': 'Jedna kolumna',
     'statement.columns.monthly': 'Według miesięcy',
@@ -5865,6 +5867,12 @@ export default language({
       'Ta zmiana została już policzona, z innym wynikiem. Zapisane liczenie obowiązuje: poproś ponownie z nim.',
     'till.refusal.DIFFERENCE_CHANGED':
       'Różnica zmieniła się od sprawdzenia (w międzyczasie zapisano sprzedaż lub zwrot). Sprawdź liczenie ponownie i zamknij.',
+    'till.refusal.DRAFT_TOTAL_CHANGED':
+      'Suma szkicu z tej zmiany zmieniła się od zapisania i zapłaty, więc płatność już się z nią nie zgadza. Anuluj ten szkic i zapisz go ponownie, a potem zamknij zmianę. Nic nie zaksięgowano.',
+    'till.refusal.draftTotalChangedRefund':
+      'Zwrot {document} zapisano na {saved}, ale teraz wychodzi {now}, więc wypłacone {paid} się nie zgadza. Anuluj szkic zwrotu i zapisz go ponownie, a potem zamknij zmianę. Nic nie zaksięgowano.',
+    'till.refusal.draftTotalChangedSale':
+      'Sprzedaż {document} zapisano na {saved}, ale teraz wychodzi {now}, więc zapłacone {paid} się nie zgadza. Anuluj szkic sprzedaży i zapisz go ponownie, a potem zamknij zmianę. Nic nie zaksięgowano.',
     'till.refusal.HUMAN_ONLY':
       'O partii zmiany kasowej decyduje człowiek, nigdy Delegate.',
     'till.refusal.IDEMPOTENCY_CONFLICT':
