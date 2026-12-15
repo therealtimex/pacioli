@@ -38,7 +38,10 @@ import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { parseSnapshotGstNumber } from 'models/baseModels/Invoice/invoiceNow';
-import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
+import {
+  openTillSession,
+  unpostedSessionsOf,
+} from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -60,6 +63,7 @@ import {
 } from '../print/sgTaxInvoice';
 import * as sgGstF5Module from '../tools/sgGstF5';
 import { setPartyGstRegistrationNumber } from '../tools/sgParty';
+import { priceSale, recordReturn, recordSale } from '../till/tillWrites';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 import { asBeforeGstn, submitAsBeforeGstn } from './sgBeforeGstn';
@@ -4989,6 +4993,281 @@ test('SG6b-2 3: the one check (sgSimplifiedCheck) agrees with print_document on 
       asked.filter((a) => !a.refused).length
     } printed, compared`
   );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Issue 120 (Q4 sweep): a sale whose discount never posted            */
+/* ------------------------------------------------------------------ */
+
+const Q4_SR = 'Sample Q4 Bagel (synthetic)';
+const Q4_ZR = 'Sample Q4 Scone (synthetic)';
+const Q4_CASHIER = 'Sample Cashier';
+const q4: Record<string, string> = {};
+
+/** Discounting on or off, as the owner switches it in Settings. */
+const discounting = (on: boolean) =>
+  write('update_accounting_settings', { enableDiscounting: on });
+
+/**
+ * What the tax invoice reads: each line's amount excluding GST and its
+ * discount, the GST rows, the totals (excluding GST, including GST,
+ * payable), the discount row and the GST-before-discount lack; on paper,
+ * each "GST x% on …" row with its figure, the total including GST, and any
+ * discount drawn.
+ */
+async function q4Read(name: string) {
+  const { r, m, texts } = await printed(name);
+  const sg = m.sgTaxInvoice;
+  return {
+    lines: (sg.lines as Any[]).map((l) => [l.amount, l.discount]),
+    gst: sg.gst,
+    totals: [
+      sg.totals.excludingGst,
+      sg.totals.includingGst,
+      sg.totals.amountPayable,
+    ],
+    discount: sg.discount,
+    lacks: codes(r).filter(
+      (c: string) => c === 'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'
+    ),
+    paper: texts
+      .filter((x) => /^GST \d+% on /u.test(x))
+      .map((x) => [x, after(texts, x)]),
+    included: after(texts, 'Total including GST (SGD)'),
+    discounts: texts.filter((x) => x.startsWith('Discount')),
+  };
+}
+
+/** 2 × 100.00 on SR and 2 × 100.00 on ZR, at full price. */
+const Q4_FULL = {
+  lines: [
+    ['200.00', null],
+    ['200.00', null],
+  ],
+  gst: [{ rate: 9, base: '200.00', amount: '18.00' }],
+  totals: ['400.00', '418.00', null],
+  discount: null,
+  lacks: [],
+  paper: [['GST 9% on 200.00', '18.00']],
+  included: '418.00',
+  discounts: [],
+};
+
+test('T1 (issue 120, Q4 sweep): a till sale with a 10% line discount entered while discounting is off posts at full price and prints at it, the setting off or on: 200.00 a line, no discount, GST 9% on 200.00 = 18.00, 418.00; saved, before it posts, it prints the same', async (t) => {
+  // Mutations caught: a posted invoice read with discounting always on
+  // (180.00 a line, 20.00 off each, GST 9% on 180.00, 378.00 and 418.00
+  // payable); a draft read by today's setting, not as it will post (the
+  // saved sale, switched on).
+  for (const [name, tax] of [
+    [Q4_SR, 'SR'],
+    [Q4_ZR, 'ZR'],
+  ])
+    await write('create_item', {
+      name,
+      for: 'Both',
+      itemType: 'Service',
+      incomeAccount: 'Sales Income',
+      expenseAccount: 'Legal and Professional Fees',
+      tax,
+    });
+  const [cash] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Cash', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await (
+    await fyo.doc.getDoc('PaymentMethod', 'Cash')
+  ).setAndSync('account', cash.name);
+  // The till's session still open from sweep 5's test, or a new one.
+  const [open] = await unpostedSessionsOf(fyo, null);
+  q4.session =
+    open?.name ??
+    (await openTillSession(fyo, { cashier: Q4_CASHIER, openingCount: [] }))
+      .session;
+
+  await discounting(false);
+  const body = {
+    customer: CUSTOMER,
+    soldAt: '2026-11-20',
+    lines: [Q4_SR, Q4_ZR].map((item) => ({
+      item,
+      quantity: 2,
+      rate: '100',
+      discountPercent: 10,
+    })),
+  };
+  const { priced } = (await priceSale(fyo, q4.session, body)) as Any;
+  q4.sale = (
+    (await recordSale(fyo, q4.session, {
+      ...body,
+      idempotencyKey: k('sale'),
+      draftedBy: Q4_CASHIER,
+      payments: [{ method: 'Cash', amount: priced.grandTotal }],
+    })) as Any
+  ).sale.invoice as string;
+  const sold = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    q4.sale
+  )) as Invoice;
+  t.deepEqual(
+    [
+      ((sold.items ?? []) as Doc[]).map((i) => i.itemDiscountPercent),
+      moneyToString(sold.grandTotal),
+    ],
+    [[10, 10], '418.00'],
+    'the till took the 10% on each line; the sale is 418.00, at full price'
+  );
+
+  await discounting(true);
+  t.deepEqual(
+    await q4Read(q4.sale),
+    Q4_FULL,
+    'saved, not yet posted, read with discounting switched on: as it will post'
+  );
+  await discounting(false);
+  await sold.submit();
+  const gst = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['credit'],
+    filters: {
+      referenceType: ModelNameEnum.SalesInvoice,
+      referenceName: q4.sale,
+      account: 'GST-Output',
+      reverted: false,
+    },
+  })) as { credit: unknown }[];
+  t.deepEqual(
+    gst.map((g) => moneyToString(fyo.pesa(String(g.credit)))),
+    ['18.00'],
+    'posted: GST-Output 18.00, on 200.00'
+  );
+  for (const on of [false, true]) {
+    await discounting(on);
+    t.deepEqual(
+      await q4Read(q4.sale),
+      Q4_FULL,
+      `posted, read with discounting ${
+        on ? 'switched on' : 'off'
+      }: 200.00 a line, no discount, GST 9% on 200.00 = 18.00, 418.00`
+    );
+  }
+  t.end();
+});
+
+test('T2 (issue 120, Q4 sweep): a sale drafted with a 10% line discount while discounting is on, posted after it is switched off, prints at what it posted, the setting off or on; after tax, no discount after tax and no GST-before-discount lack', async (t) => {
+  // Mutations caught: discounting always on (before tax 180.00 a line;
+  // after tax a 41.80 discount after tax with
+  // SG_TAX_INVOICE_GST_BEFORE_DISCOUNT); a posted invoice read by today's
+  // setting, as the receipt reads it (the same, switched on).
+  await discounting(true);
+  const drafted: Invoice[] = [];
+  for (const afterTax of [false, true])
+    drafted.push(
+      await invoice(
+        '2026-11-23',
+        [
+          [100, 'SR', 2, { itemDiscountPercent: 10 }],
+          [100, 'ZR', 2, { itemDiscountPercent: 10 }],
+        ],
+        { discountAfterTax: afterTax },
+        true
+      )
+    );
+  await discounting(false);
+  for (const doc of drafted) await doc.submit();
+  t.deepEqual(
+    drafted.map((d) => moneyToString(d.grandTotal)),
+    ['418.00', '418.00'],
+    'both posted at full price'
+  );
+  for (const on of [false, true]) {
+    await discounting(on);
+    for (const [i, doc] of drafted.entries())
+      t.deepEqual(
+        await q4Read(doc.name!),
+        Q4_FULL,
+        `${i ? 'after tax' : 'before tax'}, read with discounting ${
+          on ? 'switched on' : 'off'
+        }: 200.00 a line, GST 9% on 200.00 = 18.00, 418.00, no discount and no lack`
+      );
+  }
+  t.end();
+});
+
+test('T3 (issue 120, Q4 sweep): T1’s refund, a draft read with discounting switched on, prints as it will post, as its sale posted: −200.00 a line, GST on −200.00, −418.00', async (t) => {
+  // Mutation caught: a draft read by today's setting instead of the shared
+  // reading (−180.00 a line, 20.00 off each).
+  await discounting(false);
+  const refund = (
+    (await recordReturn(fyo, q4.session, {
+      idempotencyKey: k('return'),
+      draftedBy: Q4_CASHIER,
+      returnAgainst: q4.sale,
+      lines: [Q4_SR, Q4_ZR].map((item) => ({ item, quantity: 2 })),
+    })) as Any
+  ).sale.invoice as string;
+  await discounting(true);
+  const read = await q4Read(refund);
+  t.deepEqual(
+    [read.lines, read.gst, read.totals, read.discounts],
+    [
+      [
+        ['-200.00', null],
+        ['-200.00', null],
+      ],
+      [{ rate: 9, base: '-200.00', amount: '-18.00' }],
+      ['-400.00', '-418.00', null],
+      [],
+    ],
+    'the draft refund: −200.00 a line, no discount, GST 9% on −200.00 = −18.00, −418.00'
+  );
+  t.end();
+});
+
+test('T4 (issue 120, Q4 sweep): two rates on a sale drafted with its discounts while discounting is on and posted after it is switched off: GST 9% on 200.00 = 18.00 and 8% on 200.00 = 16.00, the stored 34.00', async (t) => {
+  // Mutation caught: discounting always on (9% on 180.00 = 19.60 and 8% on
+  // 180.00 = 14.40).
+  await discounting(true);
+  const doc = await invoice(
+    '2026-11-24',
+    [
+      [100, 'SR', 2, { itemDiscountPercent: 10 }],
+      [100, OWN_EIGHT, 2, { itemDiscountPercent: 10 }],
+      [100, 'ZR', 2],
+    ],
+    {},
+    true
+  );
+  await discounting(false);
+  await doc.submit();
+  for (const on of [false, true]) {
+    await discounting(on);
+    const read = await q4Read(doc.name!);
+    t.deepEqual(
+      [read.lines, read.gst, read.paper, read.included],
+      [
+        [
+          ['200.00', null],
+          ['200.00', null],
+          ['200.00', null],
+        ],
+        [
+          { rate: 9, base: '200.00', amount: '18.00' },
+          { rate: 8, base: '200.00', amount: '16.00' },
+        ],
+        [
+          ['GST 9% on 200.00', '18.00'],
+          ['GST 8% on 200.00', '16.00'],
+        ],
+        '634.00',
+      ],
+      `read with discounting ${
+        on ? 'switched on' : 'off'
+      }: each rate on 200.00, 18.00 and 16.00, 634.00`
+    );
+  }
+  await discounting(true);
   t.end();
 });
 

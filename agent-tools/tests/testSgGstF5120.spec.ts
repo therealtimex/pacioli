@@ -940,6 +940,77 @@ test('2027-01, verifier S2-1: discounting switched off after posting changes not
   t.end();
 });
 
+test('F1 (issue 120, Q4 sweep), 2027-07 and 2027-08: a sale and a purchase drafted with a 10% line discount while discounting is on, posted after it is switched off, count at what they posted, the setting off or on; after tax, no INVOICE_DISCOUNT_GST', async (t) => {
+  // Mutations caught: a posted invoice read with discounting always on
+  // (Boxes 1, 2 and 5 at 180 and Box 4 at 360; after tax, the sale and the
+  // purchase named in INVOICE_DISCOUNT_GST); a posted invoice that isn't a
+  // till sale read by today's setting, as the receipt reads it (the same,
+  // switched on).
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: 'Other Income',
+  });
+  const drafted: Invoice[] = [];
+  for (const [month, afterTax] of [
+    ['2027-07', false],
+    ['2027-08', true],
+  ] as [string, boolean][]) {
+    drafted.push(
+      await invoice(
+        'sales',
+        `${month}-10`,
+        [
+          [100, 'SR', 2, { itemDiscountPercent: 10 }],
+          [100, 'ZR', 2, { itemDiscountPercent: 10 }],
+        ],
+        { discountAfterTax: afterTax },
+        true
+      ),
+      await invoice(
+        'purchase',
+        `${month}-12`,
+        [[100, 'TX', 2, { itemDiscountPercent: 10 }]],
+        { discountAfterTax: afterTax },
+        true
+      )
+    );
+  }
+  await write('update_accounting_settings', { enableDiscounting: false });
+  try {
+    for (const doc of drafted) await doc.submit();
+    t.deepEqual(
+      drafted.map((d) => (d.grandTotal as Any).float),
+      [418, 218, 418, 218],
+      'each posted at full price: the sale 400 + 18.00, the purchase 200 + 18.00'
+    );
+    for (const on of [false, true]) {
+      await write('update_accounting_settings', { enableDiscounting: on });
+      for (const month of ['2027-07', '2027-08']) {
+        const r = await f5({ period: month });
+        const v = values(r);
+        t.deepEqual(
+          {
+            boxes: [v[1], v[2], v[4], v[5], v[6], v[7], v[8]],
+            discounts: issuesOf(r, 'INVOICE_DISCOUNT_GST').map(
+              (i: Any) => i.name
+            ),
+          },
+          {
+            boxes: ['200', '200', '400', '200', '18.00', '18.00', '0.00'],
+            discounts: [],
+          },
+          `${month}${month === '2027-08' ? ' (after tax)' : ''}, discounting ${
+            on ? 'switched on' : 'off'
+          }: Boxes 1, 2 and 5 at 200, Box 4 at 400, Boxes 6 and 7 at 18.00; no discount named`
+        );
+      }
+    }
+  } finally {
+    await write('update_accounting_settings', { enableDiscounting: true });
+  }
+  t.end();
+});
+
 test('2026-11: a negative amount drops its cents toward zero', async (t) => {
   await journal('2026-11-16', [
     ['Sales Income', 100.75, 0],
