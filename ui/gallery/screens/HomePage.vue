@@ -6,10 +6,11 @@
  * (Figures pattern) and net profit by month (ChartSvg, a loss in red),
  * with its figures in a table behind "Show the figures".
  *
- * The next filing (a card and a band item) is sample data: Pacioli has no
- * due-date source yet, so the real page shows it only once there is one.
- * The real page (ui/src/pages/Home.vue) moves onto these parts in its own
- * change.
+ * The real page (ui/src/pages/Home.vue) is on these parts since task hm6.
+ * As it: no next filing for a company (Pacioli has no due-date source for
+ * company returns; a household's next return comes from its own view), no
+ * "documents this week" (the agent's last action, linked to Agent
+ * activity), and "Connect your agent" opens Agent key.
  */
 import { computed, ref } from 'vue';
 import ChartSvg from '../../src/components/ChartSvg.vue';
@@ -77,7 +78,7 @@ const needs = computed<NeedsYouItem[]>(() => {
         detail:
           'It records sales, bills and bank lines. Nothing is posted until you approve it.',
         action: 'Connect it',
-        to: '/settings',
+        to: '/agent-key',
       },
     ];
   const n = VN_NEEDS;
@@ -105,17 +106,6 @@ const needs = computed<NeedsYouItem[]>(() => {
       tone: 'attention',
     },
     {
-      key: 'filing',
-      icon: 'file-text',
-      title: `${n.filing.name}, ${n.filing.period}`,
-      figure: n.filing.due,
-      unit: 'due',
-      detail: `In ${n.filing.daysLeft} days. Monthly: your agent prepares it once ${n.close.month} is closed.`,
-      action: 'Open tax reports',
-      to: '/reports',
-      tone: 'attention',
-    },
-    {
       key: 'overdue',
       icon: 'clock',
       title: `${n.overdue.customers} customers overdue`,
@@ -135,6 +125,8 @@ const band = computed<StatusItem[]>(() => {
         key: 'closed',
         icon: 'lock-simple',
         label: 'Books closed',
+        to: '/month-end',
+        link: 'Month end',
         value: 'Not yet',
         note: `The books start ${NEW_COMPANY.started}`,
       },
@@ -144,12 +136,8 @@ const band = computed<StatusItem[]>(() => {
         label: 'Bank reconciled',
         value: 'Not yet',
         note: 'No bank statement yet',
-      },
-      {
-        key: 'filing',
-        icon: 'calendar-blank',
-        label: 'Next filing',
-        value: 'None due yet',
+        to: '/bank',
+        link: 'Bank',
       },
       {
         key: 'agent',
@@ -157,6 +145,8 @@ const band = computed<StatusItem[]>(() => {
         label: 'Your agent',
         value: 'Not connected',
         note: 'Connect it under Needs you',
+        to: '/activity',
+        link: 'Agent activity',
       },
     ];
   if (us.value)
@@ -165,6 +155,8 @@ const band = computed<StatusItem[]>(() => {
         key: 'closed',
         icon: 'lock-simple',
         label: 'Books closed',
+        to: '/month-end',
+        link: 'Month end',
         value: `To ${US_BAND.closedTo}`,
         note: 'Up to date',
       },
@@ -173,20 +165,17 @@ const band = computed<StatusItem[]>(() => {
         icon: 'bank',
         label: 'Bank reconciled',
         value: `To ${US_BAND.bankTo}`,
-      },
-      {
-        key: 'filing',
-        icon: 'calendar-blank',
-        label: 'Next filing',
-        value: `Due ${US_BAND.filing.due}`,
-        note: `${US_BAND.filing.name}, ${US_BAND.filing.period}`,
+        note: '1 account',
+        to: '/bank',
+        link: 'Bank',
       },
       {
         key: 'agent',
         icon: 'robot',
         label: 'Your agent',
-        value: US_BAND.agentLast,
-        note: `${US_BAND.agentWeek} documents this week`,
+        value: `Last recorded ${US_BAND.agentLast}`,
+        to: '/activity',
+        link: 'Agent activity',
       },
     ];
   return [
@@ -194,6 +183,8 @@ const band = computed<StatusItem[]>(() => {
       key: 'closed',
       icon: 'lock-simple',
       label: 'Books closed',
+      to: '/month-end',
+      link: 'Month end',
       value: `To ${VN_BAND.closedTo}`,
       note: `${VN_BAND.openMonth} still open`,
       warn: true,
@@ -203,20 +194,17 @@ const band = computed<StatusItem[]>(() => {
       icon: 'bank',
       label: 'Bank reconciled',
       value: `To ${VN_BAND.bankTo}`,
-    },
-    {
-      key: 'filing',
-      icon: 'calendar-blank',
-      label: 'Next filing',
-      value: `Due ${VN_NEEDS.filing.due}`,
-      note: `${VN_NEEDS.filing.name}, ${VN_NEEDS.filing.period}`,
+      note: '3 bank lines to match',
+      to: '/bank',
+      link: 'Bank',
     },
     {
       key: 'agent',
       icon: 'robot',
       label: 'Your agent',
-      value: VN_BAND.agentLast,
-      note: `${VN_BAND.agentWeek} documents this week`,
+      value: `Last recorded ${VN_BAND.agentLast}`,
+      to: '/activity',
+      link: 'Agent activity',
     },
   ];
 });

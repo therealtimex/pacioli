@@ -2133,11 +2133,15 @@ test('ui #26: the charts take the views’ own figures', async (t) => {
     await waitFor(() => home.byTest('chart-cash').length > 0);
     const order = allNodes(home.root);
     const at = (id: string) => order.indexOf(home.byTest(id)[0]);
+    // Task hm6 (the Home Screen): Needs you, the band, then the year so
+    // far: its figures, net profit at full width, then the other two.
     const sections = [
-      'home-waiting',
-      'home-bank',
+      'needs-you',
+      'home-band',
+      'home-figures',
+      'chart-net',
       'chart-income',
-      'home-activity',
+      'chart-cash',
     ].map(at);
     t.deepEqual(
       [
@@ -2145,7 +2149,7 @@ test('ui #26: the charts take the views’ own figures', async (t) => {
         sections.every((v, k) => v >= 0 && (k === 0 || v > sections[k - 1])),
       ],
       [0, true],
-      'Home: no chart until the approvals and the bank answered; then approvals, the bank, the charts, the activity'
+      'Home: no chart until the approvals and the bank answered; then Needs you, where the books are, the year’s figures, net profit, income and expenses, cash'
     );
     for (const name of ['income', 'net', 'cash']) {
       const fig = home.byTest(`chart-${name}`)[0];
@@ -2459,6 +2463,20 @@ test('ui #23 i18n: plurals, numbers and dates follow the locale; a missing key f
     'other parameters as they are'
   );
   t.equal(formatDay('pl', '2026-10'), '2026-10', 'a month label is left alone');
+  // Task w1215 (Product/UX ask 1): a day that isn't on the calendar is
+  // said as typed, never rolled over (2026-02-30 is not 2 March).
+  t.deepEqual(
+    ['2026-02-30', '2026-13-01', '2026-04-31', '2027-02-29', '2028-02-29'].map(
+      (d) => formatDay('pl', d)
+    ),
+    ['2026-02-30', '2026-13-01', '2026-04-31', '2027-02-29', '29.02.2028'],
+    'a day not on the calendar, as typed (29 Feb in a leap year is a day)'
+  );
+  t.equal(
+    translate('pl', 'date.noSuchDay', { date: '2026-02-30' }),
+    'Nie ma takiego dnia jak 2026-02-30. Wpisz istniejącą datę, na przykład 2026-12-31.',
+    'the Polish refusal names the day typed'
+  );
   // Every date a page shows goes through day(), when() or a sentence:
   // no template prints a raw date field.
   const raw: string[] = [];
@@ -13624,9 +13642,16 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   );
   const lineFields = fieldsOf(receiptSrc, 'ReceiptLine');
   t.deepEqual(
-    ['itemName', 'quantity', 'unit', 'rate', 'discount', 'amount'].filter(
-      (f) => !lineFields.includes(f)
-    ),
+    [
+      'itemName',
+      'quantity',
+      'unit',
+      'rate',
+      'discount',
+      // Issue 120 (L43): the line's discount row's words.
+      'discountIncludesTax',
+      'amount',
+    ].filter((f) => !lineFields.includes(f)),
     [],
     'and of its lines'
   );
@@ -20662,8 +20687,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     // is the system font, dark Plus Jakarta Sans: widths differ): the trial
     // balance fits 1024 with the sidebar; the ledger is cards to 831 px of
     // content (1087) and a table that fits from 832 (1088); at 1920 the
-    // boxes of the trial balance, the ledger and Home's bank accounts are as
-    // wide as their tables.
+    // boxes of the trial balance and the ledger are as wide as their tables
+    // (Home's bank accounts left Home in task hm6: the Bank page lists them).
     const setTheme = (th: string) =>
       page.evaluate(
         (x) => document.documentElement.setAttribute('data-theme', x),
@@ -20677,7 +20702,6 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         [1088, '/gl', '[data-test=gl-table]'],
         [1920, '/tb', '[data-test=tb-table]'],
         [1920, '/gl', '[data-test=gl-table]'],
-        [1920, '/', 'main h1'],
       ] as const) {
         await page.setViewportSize({ width: w, height: 900 });
         await page.goto(`${server!.url}/#${route}`);
@@ -20688,9 +20712,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         fits[`${th} ${w} ${route}`] = await page.evaluate(
           ({ s, w }) => {
             const d = document.documentElement;
-            const table = document.querySelector(
-              s === 'main h1' ? '[data-test=bank-accounts]' : s
-            ) as HTMLElement | null;
+            const table = document.querySelector(s) as HTMLElement | null;
             if (!table) return 'no table';
             // At 1024, an account named as long as a real one can be (the
             // suite's are short): it wraps, the figures still fit.
@@ -20764,7 +20786,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
           },
         ])
       ),
-      'lead r106 in Chromium, light and dark: the trial balance fits 1024 with the sidebar, a long account name wrapping; the ledger is cards at 1087 (831 px of content), across the page, and a table that fits at 1088 (832); at 1920 the trial balance, the ledger and Home’s bank accounts sit in boxes as wide as their tables'
+      'lead r106 in Chromium, light and dark: the trial balance fits 1024 with the sidebar, a long account name wrapping; the ledger is cards at 1087 (831 px of content), across the page, and a table that fits at 1088 (832); at 1920 the trial balance and the ledger sit in boxes as wide as their tables'
     );
 
     // verifier-2 r80 (lead r106: pin the switch edges in both themes): with
@@ -21999,7 +22021,8 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
   // r29's refusals in the till's words, on the till and closing pages
   // (#58; was: their handleError read as text): a till code refused
   // (SESSION_NOT_OPEN) says the till's words (ui r141: without the code), not the page's
-  // usual "CODE: message"; another refusal keeps the usual text.
+  // usual "CODE: message"; another refusal keeps the server's words, without
+  // the code too (task ga5: the G3 StateBlock's errorWords, as every G3 page).
   const refusing = (code: string) => ({
     ...api,
     view: async (
@@ -22039,7 +22062,7 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
           text.includes(
             code === 'SESSION_NOT_OPEN'
               ? `${translate('en', 'till.refusal.SESSION_NOT_OPEN')}`
-              : 'SOMETHING_ELSE: refused (test)'
+              : 'refused (test)'
           )
         ),
         String(text.includes(`${code}: refused (test)`)),
@@ -22051,10 +22074,10 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
     [
       ['Till.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
       ['TillClose.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
-      ['Till.vue', 'SOMETHING_ELSE', 'true', 'true'],
-      ['TillClose.vue', 'SOMETHING_ELSE', 'true', 'true'],
+      ['Till.vue', 'SOMETHING_ELSE', 'true', 'false'],
+      ['TillClose.vue', 'SOMETHING_ELSE', 'true', 'false'],
     ],
-    'the till and closing pages: a till refusal in the till’s words (ui r141: without its code); another as the page usually says it'
+    'the till and closing pages: a till refusal in the till’s words (ui r141: without its code); another in the server’s words, without its code too (task ga5, G3)'
   );
   // A session opened for the rest, on the suite's till.
   const tl = await import('../src/lib/till');
@@ -28862,12 +28885,16 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
       ],
       [
         [0, 0],
-        [0, 'Type the date as YYYY-MM-DD, for example 2026-12-31.', 'true'],
+        [
+          0,
+          "There's no such day as 2026-02-30. Type a date that exists, for example 2026-12-31.",
+          'true',
+        ],
         ['2026-12-31', '2026-10-01'],
         0,
         'YYYY-MM-DD',
       ],
-      'the date field: half typed, nothing applied or said; 2026-02-30 said, not applied; 2026-12-31 applied; picked 2026-10-01 applied'
+      'the date field: half typed, nothing applied or said; 2026-02-30 said as a day that doesn’t exist (task w1215), not applied; 2026-12-31 applied; picked 2026-10-01 applied'
     );
   } finally {
     df.unmount();
@@ -30196,21 +30223,28 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           : null
         : null,
       bracketed: /\((TILL_|SESSION_)[A-Z_]+\)/.test(flat(m.root)),
-      errors: nodes.filter((n) => n.props['data-tone'] === 'error').length,
+      // Any error besides the wait itself (task ga5: a wait can be its
+      // page's one stop, an error-tone box of its own).
+      errors: nodes.filter((n) => n !== box && n.props['data-tone'] === 'error')
+        .length,
     };
   };
   const waitIs = (
     k: string,
     action: 'retry' | 'to-till' | null = 'retry',
-    reason = 'TILL_SESSION_NOT_YOURS'
+    reason = 'TILL_SESSION_NOT_YOURS',
+    tone: 'warn' | 'error' = 'warn'
   ) => ({
-    tone: 'warn',
+    tone,
     reason,
     words: translate('en', k),
     action,
     bracketed: false,
     errors: 0,
   });
+  // Task ga5 (Product/UX ga5 Q5): the till page's wait is its one stop.
+  const tillStopIs = (k: string) =>
+    waitIs(k, 'retry', 'TILL_SESSION_NOT_YOURS', 'error');
   try {
     // A opens the suite's till (one of the smallest coin: counted at zero
     // it is short, so the closing has a batch). The name typed is ignored.
@@ -30337,10 +30371,10 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         0,
         translate('en', 'till.sessions.introCashier'),
         0,
-        waitIs('till.refusal.SESSION_NOT_YOURS'),
+        tillStopIs('till.refusal.SESSION_NOT_YOURS'),
         0,
       ],
-      'cashier B: no session of theirs, said as theirs; the till’s open session is another cashier’s, said in words (a wait in the warn tone with Try again, the reason a data attribute, no code in brackets, no error)'
+      'cashier B: no session of theirs, said as theirs; the till’s open session is another cashier’s, said in words (a wait, the page’s one stop since task ga5, with Try again, the reason a data attribute, no code in brackets, no error)'
     );
 
     // 5. A: their session; the till sells for them; closing goes to their
@@ -30656,8 +30690,8 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           ),
           tillO.where('id', 'till-scan').length,
         ],
-        [waitIs('till.refusal.SESSION_NOT_YOURS_OWNER'), false, 0],
-        `cashier B at the till while the owner’s session ${O} is open: the owner opened it, said in words (a wait in the warn tone with Try again, the reason a data attribute, no code in brackets); not “another cashier”; no scan`
+        [tillStopIs('till.refusal.SESSION_NOT_YOURS_OWNER'), false, 0],
+        `cashier B at the till while the owner’s session ${O} is open: the owner opened it, said in words (a wait, the page’s one stop since task ga5, with Try again, the reason a data attribute, no code in brackets); not “another cashier”; no scan`
       );
 
       // 8. #79 (lead r115, verifier-2 r83's note): a till view's refusal
@@ -30729,13 +30763,19 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           pushes.slice(),
         ],
         [
-          waitIs('till.refusal.SESSION_NOT_YOURS_OWNER_VIEW', 'to-till'),
+          // Task ga5 (Product/UX ga5 Q5): the session page's one stop.
+          waitIs(
+            'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW',
+            'to-till',
+            'TILL_SESSION_NOT_YOURS',
+            'error'
+          ),
           '/till',
           'till',
           true,
           [],
         ],
-        `#79 (lead r118): B opens the owner’s session ${O} by its address: a wait (warn tone, the reason a data attribute, no code) saying a cashier sees only the sessions they opened, with “Go to the till” (to the till page, not Try again); still signed in, not sent to sign-in`
+        `#79 (lead r118): B opens the owner’s session ${O} by its address: a wait (the page's one stop since task ga5, the reason a data attribute, no code) saying a cashier sees only the sessions they opened, with “Go to the till” (to the till page, not Try again); still signed in, not sent to sign-in`
       );
 
       // The receipt print page: B asks for the receipt of a sale that isn't
@@ -30827,7 +30867,7 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           ses.session.token === B.token,
           pushes.slice(),
         ],
-        [waitIs('till.refusal.SESSION_NOT_YOURS_OWNER'), 0, 1, 1, true, []],
+        [tillStopIs('till.refusal.SESSION_NOT_YOURS_OWNER'), 0, 1, 1, true, []],
         `#79: Try again after the owner closed ${O}: the wait goes, and B is shown the form to open their own session`
       );
 
@@ -32033,6 +32073,8 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ho.byTest('home-agent-alert').length > 0 &&
         ho.byTest('home-company').length > 0
     );
+    // Task hm6: the header holds the name and the company's line; the
+    // alerts (one stop) come under it.
     const homeOrder = [
       indexOf(ho, 'home-name'),
       indexOf(ho, 'home-agent-alert'),
@@ -32041,7 +32083,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     const replace = ho.byTest('home-agent-alert-replace')[0];
     const homeApprover = [
       homeOrder[0] >= 0 && homeOrder[0] < homeOrder[1],
-      homeOrder[1] < homeOrder[2],
+      homeOrder[2] >= 0 && homeOrder[2] < homeOrder[1],
       allNodes(ho.root).filter((n) => n.tag === 'h1').length,
       flat(ho.byTest('home-agent-alert-words')[0]),
       flat(replace),
@@ -32073,7 +32115,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ses.t('agentAccess.do.connect'),
         [],
       ],
-      'Home: the h1 (the company’s name) above the alerts, the company card after them; the approver key’s alert in Product/UX’s words, How to replace it under Details (the docs’ section), the action still Connect your agent; no focus moved on load'
+      'Home: the h1 (the company’s name) and the company’s line in the header, the alerts under it; the approver key’s alert in Product/UX’s words, How to replace it under Details (the docs’ section), the action still Connect your agent; no focus moved on load'
     );
     const docText = fs.readFileSync(
       path.join(root, 'docs', 'getting-started.md'),
@@ -34536,13 +34578,29 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
         }
       );
       try {
-        await until(() => home.byTest('waiting-link').length > 0);
-        t.equal(
-          flatText(home.byTest('waiting-link')[0]).replace(/ →$/, ''),
+        // Task hm6: the approvals card on Needs you: its title counts
+        // them; its detail ends with how many changed.
+        await until(() => home.byTest('needs-you-card').length > 0);
+        const card = home.byTest('needs-you-card')[0];
+        const part = (tag: string) => allNodes(card).find((n) => n.tag === tag);
+        const detail = allNodes(card).find((n) =>
+          String(n.props.class ?? '').includes('ui-needs-card-detail')
+        );
+        t.deepEqual(
+          [flatText(part('h3')!), flatText(detail!).split('. ').pop()],
           {
-            en: '3 batches and 3 single approvals waiting, 2 of them changed since the request',
-            vi: '3 lô và 3 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
-            pl: 'Czeka: 3 pakiety i 3 pojedyncze zatwierdzenia, w tym zmienione od wniosku: 2',
+            en: [
+              '3 batches and 3 single approvals waiting',
+              '2 of them changed since the request.',
+            ],
+            vi: [
+              '3 lô và 3 yêu cầu đơn lẻ đang chờ',
+              'Trong đó 2 yêu cầu đã thay đổi từ khi xin duyệt.',
+            ],
+            pl: [
+              'Czeka: 3 pakiety i 3 pojedyncze zatwierdzenia',
+              'Zmienione od wniosku: 2.',
+            ],
           }[lang],
           `${lang}: Home says how many waiting requests changed`
         );
@@ -37010,7 +37068,8 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       const heads = (src.match(/<th\b[^>]*>\s*\{\{\s*zoned\(/g) ?? []).length;
       const cells = (
         src.match(
-          /<td\b[^>]*:data-label="zoned\([^"]*"[^>]*>\s*\{\{\s*whenBare\(/g
+          // Task w1215: the value may sit in one span (kept whole).
+          /<td\b[^>]*:data-label="zoned\([^"]*"[^>]*>\s*(?:<span\b[^>]*>\s*)?\{\{\s*whenBare\(/g
         ) ?? []
       ).length;
       if (heads < bare)

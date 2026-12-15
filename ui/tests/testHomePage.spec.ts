@@ -1,0 +1,537 @@
+/**
+ * Task hm6: Home on its template, as Product/UX's answer 1 put it
+ * (team/task/hm6/PRODUCTUX-1.md): Needs you's cards, the "couldn't check"
+ * line and its Try again (only the failed reads again), the owner's other
+ * companies inside Needs you (S3-1), no approvals card for a viewer, the
+ * band's links and the agent note only while its card shows.
+ *
+ * Synthetic data only.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
+import { today } from '../src/lib/format';
+import { HOUSEHOLD_CROSSED } from '../gallery/sample/household';
+import { monthsBefore } from '../src/lib/home';
+import { LANGUAGES } from '../src/locales';
+import { mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const HOME = path.join(path.resolve(__dirname, '../src'), 'pages/Home.vue');
+const TOKEN = 'synthetic-owner-key';
+
+let shared: typeof import('../src/lib/session') | null = null;
+function ses() {
+  if (!shared) {
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+  }
+  return shared;
+}
+
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+
+/** The last day of the month before `iso`'s month start. */
+const dayBefore = (iso: string) =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+const TODAY = today();
+const plusDays = (iso: string, n: number) =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+const w3 = (x: string) => ({ en: x, vi: x, pl: x });
+/** Locked three months back: the first open month is the one before last. */
+const LOCK_BEHIND = dayBefore(monthsBefore(TODAY, 2));
+const OPEN_FROM = monthsBefore(TODAY, 2);
+
+const statement = (date: string, difference: string) => ({
+  name: `ST-${date}`,
+  date,
+  closingBalance: '100',
+  ledgerBalance: '100',
+  difference,
+  reconciled: difference === '0',
+});
+const account = (name: string, difference: string | null) => ({
+  account: name,
+  currency: 'USD',
+  foreign: false,
+  ledgerBalance: '100.00',
+  baseLedgerBalance: '100.00',
+  latestStatement:
+    difference === null ? null : statement(OPEN_FROM, difference),
+  unreconciledLines: 0,
+});
+
+interface Setup {
+  role?: 'approver' | 'viewer';
+  /** View routes (or 'waiting') that fail: a 500, or a 403 if listed in refuse. */
+  fail?: string[];
+  refuse?: string[];
+  approvals?: number;
+  keyInUseAt?: string | null;
+  others?: boolean;
+  differs?: number;
+  /** The lock date; default: three months back (behind). */
+  lockDate?: string;
+  /** A household over the threshold, its next return in 5 days. */
+  household?: boolean;
+}
+
+/** Mounts Home on synthetic answers; `reads` counts each route asked. */
+async function home(o: Setup = {}) {
+  const s = ses();
+  s.signIn(TOKEN, 'Sample Owner', o.role ?? 'approver', null, 'owner');
+  const company = {
+    companyName: 'Sample Trading (sample)',
+    currency: 'USD',
+    country: 'United States',
+    organizationType: o.household ? 'household' : 'company',
+    lockDate: o.lockDate ?? LOCK_BEHIND,
+    booksStart: '2026-01-02',
+  };
+  Object.assign(s.session, {
+    lang: 'en',
+    company: { id: 'main', name: company.companyName, currency: 'USD' },
+    companyView: company,
+  });
+  const reads: Record<string, number> = {};
+  const fail = new Set(o.fail ?? []);
+  /** Routes whose answer never comes (a read in flight). */
+  const hang = new Set<string>();
+  /** What the page asked focusAfter to focus. */
+  const focused: string[] = [];
+  const refuse = new Set(o.refuse ?? []);
+  const answer = async (route: string, body: () => unknown) => {
+    reads[route] = (reads[route] ?? 0) + 1;
+    if (hang.has(route)) return new Promise<never>(() => {});
+    if (refuse.has(route))
+      throw new ApiError(403, 'FORBIDDEN', `${route} refused (sample)`);
+    if (fail.has(route))
+      throw new ApiError(500, 'INTERNAL', `${route} failed (sample)`);
+    return body();
+  };
+  const differs = o.differs ?? 0;
+  const api = {
+    view: (_tk: string, route: string) =>
+      answer(route, () =>
+        route === 'company'
+          ? { company }
+          : route === 'period-close'
+          ? {
+              periodClose: {
+                fromDate: OPEN_FROM,
+                toDate: dayBefore(monthsBefore(TODAY, 1)),
+                drafts: { count: 2 },
+                openApprovals: { count: 0 },
+                unreconciledBankLines: { count: 1 },
+                trialBalance: { balanced: true },
+              },
+            }
+          : route === 'overdue'
+          ? {
+              overdue: {
+                asOf: TODAY,
+                side: 'receivable',
+                minDaysOverdue: 1,
+                count: 1,
+                parties: [
+                  {
+                    party: 'Acme Supplies (sample)',
+                    total: '250.00',
+                    items: [{ name: 'SINV-1001', daysOverdue: 40 }],
+                  },
+                ],
+              },
+            }
+          : route === 'bank'
+          ? {
+              count: 3,
+              accounts: [
+                account('1010 Operating (sample)', differs > 0 ? '5' : '0'),
+                account('1020 Savings (sample)', differs > 1 ? '7' : '0'),
+                account('1030 Payroll (sample)', '0'),
+              ],
+            }
+          : route === 'household'
+          ? {
+              household: {
+                ...HOUSEHOLD_CROSSED,
+                returns: {
+                  calendar: {
+                    entries: [
+                      {
+                        key: 'sample-next',
+                        formWords: w3('Form 01/CNKD (sample)'),
+                        period: { words: w3('Q4 2026') },
+                        due: plusDays(TODAY, 5),
+                        when: 'next',
+                      },
+                    ],
+                  },
+                },
+              },
+            }
+          : route === 'agent-actions'
+          ? { actions: [] }
+          : {}
+      ),
+    listBatches: () => answer('waiting', () => ({ batches: [] })),
+    listApprovals: () =>
+      answer('approvals', () => ({
+        approvals: Array.from({ length: o.approvals ?? 0 }, (_, i) => ({
+          name: `APR-${i + 1}`,
+          effectiveStatus: 'pending',
+        })),
+      })),
+    listInbox: () => Promise.reject(new Error('no inbox (sample)')),
+    agentAccess: () =>
+      answer('agentAccess', () => ({
+        owner: true,
+        company: {
+          id: 'main',
+          open: false,
+          count: 0,
+          firstAt: null,
+          last: null,
+          byReason: [],
+          keyInUseAt:
+            o.keyInUseAt === undefined ? '2026-01-05T09:00:00Z' : o.keyInUseAt,
+          dismissedAt: null,
+          recent: [],
+        },
+      })),
+    companies: () =>
+      answer('companies', () => ({
+        owner: true,
+        companies: o.others
+          ? [
+              { id: 'main', name: company.companyName },
+              {
+                id: 'second',
+                name: 'Second Shop (sample)',
+                workspaceContest: { workspaceSlug: 'shop', with: ['third'] },
+              },
+              { id: 'third', name: 'Third Shop (sample)' },
+            ]
+          : [],
+      })),
+  };
+  const page = await mountPage(HOME, {
+    route: '/',
+    mocks: {
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/focusHeading': {
+        ...focusHeading,
+        focusAfter: async (sel: string) => {
+          focused.push(sel);
+          return true;
+        },
+      },
+      'lib/useApi': {
+        api,
+        token: () => TOKEN,
+        handleError: (e: unknown) => String(e),
+      },
+    },
+  });
+  for (let i = 0; i < 10; i++) await settle(2);
+  const cards = () =>
+    page.byTest('needs-you-card').map((c) => String(c.props['data-key']));
+  const card = (key: string) =>
+    page.byTest('needs-you-card').find((c) => c.props['data-key'] === key);
+  const item = (key: string) =>
+    page.byTest('status-item').find((c) => c.props['data-key'] === key);
+  const linkOf = (n: TestNode | undefined) => {
+    if (!n) return null;
+    const stack = [n];
+    while (stack.length) {
+      const x = stack.shift()!;
+      if (x.props['data-test'] === 'status-item-link')
+        return String(x.props.href ?? '');
+      stack.push(...((x.children ?? []) as TestNode[]));
+    }
+    return null;
+  };
+  const inside = (outer: string, inner: string) => {
+    const o2 = page.one(outer);
+    if (!o2) return false;
+    const stack = [o2];
+    while (stack.length) {
+      const x = stack.shift()!;
+      if (x.props['data-test'] === inner) return true;
+      stack.push(...((x.children ?? []) as TestNode[]));
+    }
+    return false;
+  };
+  const hrefIn = (n: TestNode | undefined, test: string) => {
+    if (!n) return null;
+    const stack = [n];
+    while (stack.length) {
+      const x = stack.shift()!;
+      if (x.props['data-test'] === test) return String(x.props.href ?? '');
+      stack.push(...((x.children ?? []) as TestNode[]));
+    }
+    return null;
+  };
+  return {
+    page,
+    reads,
+    fail,
+    hang,
+    focused,
+    cards,
+    card,
+    item,
+    linkOf,
+    inside,
+    hrefIn,
+  };
+}
+
+const EN = (k: string) =>
+  (LANGUAGES.find((l) => l.code === 'en')!.messages as Record<string, string>)[
+    k
+  ];
+
+test('task hm6: Needs you in Product/UX’s order; the band, its warnings and links', async (t) => {
+  const h = await home({ approvals: 2, keyInUseAt: null, differs: 1 });
+  t.deepEqual(
+    h.cards(),
+    ['agent', 'approval', 'close', 'overdue'],
+    'Connect your agent first (P1), approvals, the month to close, overdue'
+  );
+  t.equal(
+    h.hrefIn(h.card('agent'), 'needs-you-action'),
+    '/agent-key',
+    'Connect it opens Agent key'
+  );
+  t.equal(
+    h.card('close')?.props['data-tone'],
+    'attention',
+    'the month before last still open: the close card says it'
+  );
+  const closed = h.item('closed');
+  const bank = h.item('bank');
+  const agent = h.item('agent');
+  t.deepEqual(
+    [
+      closed?.props['data-warn'],
+      h.linkOf(closed),
+      bank?.props['data-warn'],
+      flat(bank).includes('1010 Operating (sample)'),
+      h.linkOf(bank),
+      flat(agent).includes(EN('home.band.connectAbove')),
+      h.linkOf(agent),
+    ],
+    [true, '/month-end', true, true, '/bank', true, '/activity'],
+    'band: behind and a differing statement warn, in words; Month end, Bank, Agent activity'
+  );
+  h.page.unmount();
+
+  const two = await home({ differs: 2 });
+  t.ok(
+    flat(two.item('bank')).includes(
+      '2 accounts: the statement and the books differ'
+    ),
+    `two differ: counted (${flat(two.item('bank'))})`
+  );
+  two.page.unmount();
+  t.end();
+});
+
+test('task hm6: five apply: four shown, overdue drops (PRODUCTUX-1 P1)', async (t) => {
+  const h = await home({ household: true, approvals: 1, keyInUseAt: null });
+  t.deepEqual(
+    h.cards(),
+    ['agent', 'approval', 'close', 'return'],
+    'agent, approvals, close, the return in 5 days; threshold and overdue left out'
+  );
+  t.equal(h.item('return') ? 1 : 0, 1, 'the next return in the band');
+  h.page.unmount();
+  t.end();
+});
+
+test('task hm6: the agent’s note only while Connect your agent shows (PRODUCTUX-1)', async (t) => {
+  const h = await home({ keyInUseAt: '2026-01-05T09:00:00Z' });
+  t.deepEqual(
+    [
+      h.cards().includes('agent'),
+      flat(h.item('agent')).includes(EN('home.band.connectAbove')),
+    ],
+    [false, false],
+    'the key in use: no card, no note pointing at one'
+  );
+  h.page.unmount();
+  t.end();
+});
+
+test('task hm6: a viewer gets no approvals card, and nothing waiting is read', async (t) => {
+  const h = await home({ role: 'viewer', approvals: 2 });
+  t.deepEqual(
+    [h.cards().includes('approval'), h.reads.waiting, h.reads.approvals],
+    [false, undefined, undefined],
+    'no card, no read'
+  );
+  h.page.unmount();
+  const named = await home({ approvals: 2 });
+  t.ok(named.cards().includes('approval'), 'an approver keeps it');
+  named.page.unmount();
+  t.end();
+});
+
+test('task hm6: a failed read says so in one line; Try again asks only it again', async (t) => {
+  const h = await home({ fail: ['overdue'] });
+  const line = h.page.text('home-unchecked');
+  t.deepEqual(
+    [
+      h.cards().includes('overdue'),
+      line.includes(EN('home.unchecked.overdue')),
+    ],
+    [false, true],
+    `no overdue card; the line names it: ${line}`
+  );
+  t.ok(
+    h.inside('needs-you', 'home-unchecked'),
+    'the line is in Needs you, under the cards'
+  );
+  const before = { ...h.reads };
+  h.fail.delete('overdue');
+  await h.page.click('home-unchecked-retry');
+  for (let i = 0; i < 5; i++) await settle(2);
+  t.deepEqual(
+    [
+      h.reads.overdue - before.overdue,
+      h.reads['period-close'] - before['period-close'],
+      h.reads.waiting - before.waiting,
+      h.reads.company - before.company,
+    ],
+    [1, 0, 0, 0],
+    'Try again: the overdue read again, nothing else'
+  );
+  t.deepEqual(
+    [h.cards().includes('overdue'), h.page.text('home-unchecked')],
+    [true, ''],
+    'answered: its card, the line gone'
+  );
+  h.page.unmount();
+  t.end();
+});
+
+test('task hm6: while Try again runs, the line stays, loading; never "Nothing needs you" (verdict v1 S2)', async (t) => {
+  const lastMonth = dayBefore(monthsBefore(TODAY, 0));
+  const h = await home({ lockDate: lastMonth, fail: ['overdue'] });
+  h.fail.delete('overdue');
+  h.hang.add('overdue');
+  void h.page.click('home-unchecked-retry');
+  for (let i = 0; i < 5; i++) await settle(2);
+  const button = h.page.one('home-unchecked-retry');
+  t.deepEqual(
+    [
+      !!h.page.one('needs-you-none'),
+      h.page.text('home-unchecked').includes(EN('home.unchecked.overdue')),
+      !!button,
+      button?.props['aria-busy'],
+      button?.props.disabled,
+    ],
+    [false, true, true, true, true],
+    'in flight: the line names it, its button loading (busy, disabled), no "Nothing needs you"'
+  );
+  t.deepEqual(h.focused, [], 'focus not moved while it runs');
+  h.page.unmount();
+
+  // Answered: the line goes, and focus goes on to Needs you's heading.
+  const ok = await home({ lockDate: lastMonth, fail: ['overdue'] });
+  ok.fail.delete('overdue');
+  await ok.page.click('home-unchecked-retry');
+  for (let i = 0; i < 5; i++) await settle(2);
+  t.deepEqual(
+    [!!ok.page.one('home-unchecked'), ok.focused],
+    [false, ['#needs-you-heading']],
+    'answered: the line gone, focus on the section’s heading'
+  );
+  ok.page.unmount();
+
+  // Failed again: the line stays and focus stays on the button.
+  const again = await home({ lockDate: lastMonth, fail: ['overdue'] });
+  await again.page.click('home-unchecked-retry');
+  for (let i = 0; i < 5; i++) await settle(2);
+  t.deepEqual(
+    [!!again.page.one('home-unchecked-retry'), again.focused],
+    [true, ['[data-test=home-unchecked-retry]']],
+    'failed again: the line and its button stay, focus back on Try again (PRODUCTUX-2 S3-1)'
+  );
+  again.page.unmount();
+  t.end();
+});
+
+test('task hm6: never "Nothing needs you" while a read failed; a refused read is quiet', async (t) => {
+  // Locked to last month: this month isn't over, so no close card.
+  const lastMonth = dayBefore(monthsBefore(TODAY, 0));
+  const failing = await home({ lockDate: lastMonth, fail: ['overdue'] });
+  t.deepEqual(
+    [
+      failing.cards(),
+      !!failing.page.one('needs-you-none'),
+      !!failing.page.one('home-unchecked'),
+    ],
+    [[], false, true],
+    'nothing to show and overdue failed: the line, not "Nothing needs you"'
+  );
+  failing.page.unmount();
+  const refused = await home({ lockDate: lastMonth, refuse: ['overdue'] });
+  t.deepEqual(
+    [
+      refused.cards(),
+      !!refused.page.one('needs-you-none'),
+      !!refused.page.one('home-unchecked'),
+    ],
+    [[], true, false],
+    'refused (403): left out quietly'
+  );
+  refused.page.unmount();
+  t.end();
+});
+
+test('task hm6: the owner’s other companies sit in Needs you (PRODUCTUX-1 S3-1)', async (t) => {
+  const h = await home({ others: true });
+  t.deepEqual(
+    [
+      !!h.page.one('home-workspace-others'),
+      h.inside('needs-you', 'home-workspace-others'),
+      h.page.before('home-zone-fallback', 'home-workspace-others') ||
+        !h.page.one('home-zone-fallback'),
+    ],
+    [true, true, true],
+    'the attention Notice is inside Needs you, not under the header'
+  );
+  t.equal(
+    h.page.one('home-workspace-others')?.props['data-level'],
+    'attention',
+    'an attention'
+  );
+  h.page.unmount();
+  t.end();
+});

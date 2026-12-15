@@ -6,6 +6,13 @@
  * where). Each chart's numbers are in a table under it, behind "Show the
  * figures", for screen readers and the keyboard; the figures are the
  * views' own. Home mounts this after the approvals and bank sections load.
+ *
+ * Task hm6 (G3 area 6, the Home Screen): it's Home's "Year so far": the
+ * four figures first (income, expenses, net profit for the year so far,
+ * from the same profit and loss; cash in bank from Home's bank read), then
+ * net profit by month at full width, then income and expenses and cash
+ * side by side from 960 px of content (Product/UX PRODUCTUX-1 P2: all
+ * three kept).
  */
 import { computed, onMounted } from 'vue';
 import {
@@ -18,11 +25,11 @@ import {
 } from '../lib/charts';
 import type { ProfitAndLoss } from '../lib/statements';
 import type { LedgerView } from '../lib/views';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { amt, day, periodText, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import { toUnits } from '../lib/money';
+import { sumUnits, toUnits, unitsToString } from '../lib/money';
 import Alert from './ui/Alert.vue';
 import EmptyState from './ui/EmptyState.vue';
 import Skeleton from './ui/Skeleton.vue';
@@ -36,6 +43,8 @@ const props = defineProps<{
   bankAccounts: string[];
   /** The bank view failed: no cash chart (Home says why above). */
   bankFailed?: boolean;
+  /** Cash in bank today, in the books (Home's bank read); null: unknown. */
+  cash?: { amount: string; accounts: number } | null;
 }>();
 
 const range = computed(() =>
@@ -80,6 +89,32 @@ const empty = computed(() => {
   );
 });
 
+/** The four figures (the Figures pattern), from the year's months. */
+const figures = computed(() => {
+  const p = data.data.value?.profit;
+  if (!p) return [];
+  const total = (vs: string[]) => unitsToString(sumUnits(vs));
+  const losses = p.net.filter((v) => (toUnits(v) ?? 0n) < 0n).length;
+  const out = [
+    { key: 'income', label: t('home.year.income'), amount: total(p.income), note: t('home.year.toDate') },
+    { key: 'expense', label: t('home.year.expense'), amount: total(p.expense), note: t('home.year.toDate') },
+    {
+      key: 'net',
+      label: t('home.year.net'),
+      amount: total(p.net),
+      note: losses ? tn('home.year.lossMonths', losses) : t('home.year.noLoss'),
+    },
+  ];
+  if (props.cash)
+    out.push({
+      key: 'cash',
+      label: t('home.year.cash'),
+      amount: props.cash.amount,
+      note: tn('home.year.cashNote', props.cash.accounts),
+    });
+  return out;
+});
+
 const lang = computed(() => session.lang);
 const categories = computed(() =>
   (data.data.value?.profit.months ?? []).map((m) => ({
@@ -121,7 +156,7 @@ const cashSeries = computed<ChartSeries[]>(() => {
   >
     <div class="space-y-1">
       <h2 id="charts-title" class="font-semibold text-lg">
-        {{ t('chart.title') }}
+        {{ t('home.year.title') }}
       </h2>
       <p
         v-if="range"
@@ -151,49 +186,44 @@ const cashSeries = computed<ChartSeries[]>(() => {
       </template>
     </EmptyState>
     <template v-if="data.data.value && !empty">
-      <!-- 1. Income and expenses by month. -->
-      <figure class="space-y-2" data-test="chart-income">
-        <figcaption id="chart-income-caption" class="font-medium">
-          {{ t('chart.incomeExpense') }}
+      <ul
+        class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+        role="list"
+        data-test="home-figures"
+      >
+        <li
+          v-for="f in figures"
+          :key="f.key"
+          class="ui-card p-4 space-y-1"
+          :data-figure="f.key"
+          data-test="figure"
+        >
+          <p class="text-sm text-text-muted">{{ f.label }}</p>
+          <p class="text-figure font-semibold tnum">
+            <span class="whitespace-nowrap">{{ amt(f.amount) }}</span
+            >{{ ' '
+            }}<span class="text-sm font-normal text-text-muted">{{
+              currency
+            }}</span>
+          </p>
+          <p class="text-sm text-text-muted">{{ f.note }}</p>
+        </li>
+      </ul>
+      <!-- 1. Net profit by month, at full width (the Home Screen). -->
+      <figure class="space-y-2 min-w-0" data-test="chart-net">
+        <figcaption id="chart-net-caption" class="font-medium">
+          {{ t('chart.netByMonth') }}
         </figcaption>
-        <ul class="chart-legend" :aria-label="t('chart.legend')">
-          <li>
-            <svg width="16" height="12" aria-hidden="true">
-              <rect
-                x="0.75"
-                y="0.75"
-                width="14.5"
-                height="10.5"
-                class="chart-fill-1 chart-stroke-1"
-                stroke-width="1.5"
-              />
-            </svg>
-            {{ t('chart.income') }}
-          </li>
-          <li>
-            <svg width="16" height="12" aria-hidden="true">
-              <rect
-                x="0.75"
-                y="0.75"
-                width="14.5"
-                height="10.5"
-                fill="url(#chart-income-hatch-2)"
-                class="chart-stroke-2"
-                stroke-width="1.5"
-              />
-            </svg>
-            {{ t('chart.expenseHatched') }}
-          </li>
-        </ul>
+        <p class="text-sm text-text-muted">{{ t('chart.netHint') }}</p>
         <ChartSvg
-          id-base="chart-income"
-          labelledby="chart-income-caption"
+          id-base="chart-net"
+          labelledby="chart-net-caption"
           :categories="categories"
-          :series="incomeSeries"
+          :series="netSeries"
           :tick="tick"
           :format="format"
         />
-        <details data-test="chart-income-figures">
+        <details data-test="chart-net-figures">
           <summary class="link cursor-pointer text-sm">
             {{ t('chart.figures') }}
           </summary>
@@ -201,28 +231,23 @@ const cashSeries = computed<ChartSeries[]>(() => {
             class="overflow-x-auto mt-2"
             role="region"
             tabindex="0"
-            :aria-label="
-              t('statement.frame', { title: t('chart.incomeExpense') })
-            "
+            :aria-label="t('statement.frame', { title: t('chart.netByMonth') })"
           >
             <table
               class="tbl tbl-cards"
               role="table"
-              data-test="chart-income-table"
+              data-test="chart-net-table"
             >
               <caption class="sr-only">
                 {{
-                  t('chart.incomeExpense')
+                  t('chart.netByMonth')
                 }}
               </caption>
               <thead role="rowgroup">
                 <tr role="row">
                   <th role="columnheader">{{ t('chart.month') }}</th>
                   <th class="num" role="columnheader">
-                    {{ t('chart.income') }}
-                  </th>
-                  <th class="num" role="columnheader">
-                    {{ t('chart.expense') }}
+                    {{ t('chart.net') }}
                   </th>
                 </tr>
               </thead>
@@ -231,11 +256,8 @@ const cashSeries = computed<ChartSeries[]>(() => {
                   <td class="tnum whitespace-nowrap" role="cell">
                     {{ c.long }}
                   </td>
-                  <td class="num" role="cell" :data-label="t('chart.income')">
-                    {{ amt(data.data.value.profit.income[i]) }}
-                  </td>
-                  <td class="num" role="cell" :data-label="t('chart.expense')">
-                    {{ amt(data.data.value.profit.expense[i]) }}
+                  <td class="num" role="cell" :data-label="t('chart.net')">
+                    {{ amt(data.data.value.profit.net[i]) }}
                   </td>
                 </tr>
               </tbody>
@@ -245,21 +267,49 @@ const cashSeries = computed<ChartSeries[]>(() => {
       </figure>
 
       <div class="grid gap-6 home-chart-pair">
-        <!-- 2. Net profit by month. -->
-        <figure class="space-y-2 min-w-0" data-test="chart-net">
-          <figcaption id="chart-net-caption" class="font-medium">
-            {{ t('chart.netByMonth') }}
+        <!-- 2. Income and expenses by month. -->
+        <figure class="space-y-2 min-w-0" data-test="chart-income">
+          <figcaption id="chart-income-caption" class="font-medium">
+            {{ t('chart.incomeExpense') }}
           </figcaption>
-          <p class="text-sm text-text-muted">{{ t('chart.netHint') }}</p>
+          <ul class="chart-legend" :aria-label="t('chart.legend')">
+            <li>
+              <svg width="16" height="12" aria-hidden="true">
+                <rect
+                  x="0.75"
+                  y="0.75"
+                  width="14.5"
+                  height="10.5"
+                  class="chart-fill-1 chart-stroke-1"
+                  stroke-width="1.5"
+                />
+              </svg>
+              {{ t('chart.income') }}
+            </li>
+            <li>
+              <svg width="16" height="12" aria-hidden="true">
+                <rect
+                  x="0.75"
+                  y="0.75"
+                  width="14.5"
+                  height="10.5"
+                  fill="url(#chart-income-hatch-2)"
+                  class="chart-stroke-2"
+                  stroke-width="1.5"
+                />
+              </svg>
+              {{ t('chart.expenseHatched') }}
+            </li>
+          </ul>
           <ChartSvg
-            id-base="chart-net"
-            labelledby="chart-net-caption"
+            id-base="chart-income"
+            labelledby="chart-income-caption"
             :categories="categories"
-            :series="netSeries"
+            :series="incomeSeries"
             :tick="tick"
             :format="format"
           />
-          <details data-test="chart-net-figures">
+          <details data-test="chart-income-figures">
             <summary class="link cursor-pointer text-sm">
               {{ t('chart.figures') }}
             </summary>
@@ -268,24 +318,27 @@ const cashSeries = computed<ChartSeries[]>(() => {
               role="region"
               tabindex="0"
               :aria-label="
-                t('statement.frame', { title: t('chart.netByMonth') })
+                t('statement.frame', { title: t('chart.incomeExpense') })
               "
             >
               <table
                 class="tbl tbl-cards"
                 role="table"
-                data-test="chart-net-table"
+                data-test="chart-income-table"
               >
                 <caption class="sr-only">
                   {{
-                    t('chart.netByMonth')
+                    t('chart.incomeExpense')
                   }}
                 </caption>
                 <thead role="rowgroup">
                   <tr role="row">
                     <th role="columnheader">{{ t('chart.month') }}</th>
                     <th class="num" role="columnheader">
-                      {{ t('chart.net') }}
+                      {{ t('chart.income') }}
+                    </th>
+                    <th class="num" role="columnheader">
+                      {{ t('chart.expense') }}
                     </th>
                   </tr>
                 </thead>
@@ -294,8 +347,15 @@ const cashSeries = computed<ChartSeries[]>(() => {
                     <td class="tnum whitespace-nowrap" role="cell">
                       {{ c.long }}
                     </td>
-                    <td class="num" role="cell" :data-label="t('chart.net')">
-                      {{ amt(data.data.value.profit.net[i]) }}
+                    <td class="num" role="cell" :data-label="t('chart.income')">
+                      {{ amt(data.data.value.profit.income[i]) }}
+                    </td>
+                    <td
+                      class="num"
+                      role="cell"
+                      :data-label="t('chart.expense')"
+                    >
+                      {{ amt(data.data.value.profit.expense[i]) }}
                     </td>
                   </tr>
                 </tbody>

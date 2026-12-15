@@ -15,6 +15,7 @@ export const COMPANY: CompanyView = {
   fiscalYearStart: '2026-01-01',
   fiscalYearEnd: '2026-12-31',
   lockDate: null,
+  booksStart: '2026-01-02',
   reportingPack: null,
   // Issues 107 and 98 (core r95): a US company on the Standard chart.
   organizationType: 'c-corp',

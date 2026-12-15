@@ -224,6 +224,23 @@ test('a refund, Polish wording, and the language rule', async (t) => {
   });
   t.ok(refund.texts.includes('Biên nhận hoàn tiền'), 'a refund receipt');
   t.ok(refund.texts.includes('-563.480'), 'the refund, negative');
+  // Issue 120 (L43): a refund's discounts give part of it back, so they
+  // are drawn without a minus, the line's and the Discount row alike.
+  t.deepEqual(
+    [
+      refund.texts.slice(refund.texts.indexOf('270.000') + 1).slice(0, 2),
+      refund.texts.slice(refund.texts.indexOf('Trước thuế')).slice(0, 4),
+    ],
+    [
+      ['Chiết khấu', '30.000'],
+      ['Trước thuế', '590.000', 'Chiết khấu', '59.000'],
+    ],
+    'the line’s discount 30.000 and the Discount row 59.000, without a minus'
+  );
+  t.notOk(
+    refund.texts.includes('-30.000') || refund.texts.includes('-59.000'),
+    'no -30.000 or -59.000 on the refund'
+  );
   t.deepEqual(claims(refund.texts, vnSale), []);
 
   const pl = await renderReceipt({

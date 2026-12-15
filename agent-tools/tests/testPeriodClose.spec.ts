@@ -128,6 +128,11 @@ test('setup: tokens, a customer, and a year of activity', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
   await V.write('create_party', { name: 'KH Chốt Sổ', role: 'Customer' });
+  t.equal(
+    (await V.read('get_company_context', {})).booksStart,
+    null,
+    'task hm6: nothing posted yet, so the books have no start (booksStart null)'
+  );
   docs.capital = await V.je('2026-01-02', 'CAP', [
     { account: '1111', debit: '500000000' },
     { account: '4111', credit: '500000000' },
@@ -146,6 +151,11 @@ test('setup: tokens, a customer, and a year of activity', async (t) => {
   ]);
   await V.post([docs.capital, docs.may, docs.june, docs.cogs]);
   t.pass('posted Jan–June');
+  t.equal(
+    (await V.read('get_company_context', {})).booksStart,
+    '2026-01-02',
+    'task hm6: booksStart is the first posted day (Home counts "behind" from it with no lock)'
+  );
 });
 
 const lockRoute = (

@@ -104,6 +104,13 @@ const charts =
           currency: o.currency ?? 'VND',
           bankAccounts: o.banks ?? VN_BANKS,
           bankFailed: o.bankFailed ?? false,
+          cash: o.bankFailed
+            ? null
+            : {
+                amount:
+                  (o.currency ?? 'VND') === 'USD' ? US_YEAR.cash : VN_YEAR.cash,
+                accounts: (o.banks ?? VN_BANKS).length,
+              },
         })
       )
     );
@@ -114,7 +121,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'HomeCharts.vue',
   about:
-    'Home’s charts for the fiscal year to today: income and expenses, net profit by month (a loss in red, below the line), and cash in the bank accounts at each month’s end. Each has its figures as a table (Show the figures). Here the profit and loss and the bank ledgers are answered from sample data (Home’s Screen figures). A year with nothing posted says what to do first.',
+    'Home’s year so far (task hm6): the four figures (income, expenses, net profit, cash in bank), then net profit by month at full width, then income and expenses and cash side by side from 960 px of content. The charts for the fiscal year to today: income and expenses, net profit by month (a loss in red, below the line), and cash in the bank accounts at each month’s end. Each has its figures as a table (Show the figures). Here the profit and loss and the bank ledgers are answered from sample data (Home’s Screen figures). A year with nothing posted says what to do first.',
   states: [
     {
       id: 'default',

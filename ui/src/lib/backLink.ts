@@ -46,6 +46,10 @@ const RECORD_TITLES: Record<string, (p: Record<string, string>) => string> = {
   // a customer's loyalty points by the customer, as their headers say.
   'price-list': (p) => p.name,
   'customer-loyalty': (p) => t('loyalty.customerTitle', { party: p.party }),
+  // Task ga5 (G3 area 4, issue 160): a till session is a place to go back
+  // to, named as its page is ("Till session TILL-0001"), so an invoice
+  // opened from it goes back to it.
+  'till-session': (p) => t('till.session.title', { session: p.name }),
 };
 
 /**
@@ -62,7 +66,6 @@ export const NUMBER_ONLY = new Set(['SalesInvoice', 'PurchaseInvoice']);
 const NOT_A_PLACE = new Set([
   'signin',
   'setup-company',
-  'till-session',
   'new-journal-entry',
   'new-sales-invoice',
   'new-purchase-invoice',

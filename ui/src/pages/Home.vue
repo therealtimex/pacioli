@@ -1,14 +1,29 @@
 <script setup lang="ts">
 /**
- * Home: the company, what waits for approval, the bank accounts (ledger
- * next to statement, a difference as a warning), the charts for the fiscal
- * year so far (loaded last) and the agent's last actions. Each part loads on its own, so one failing does not hide the rest.
+ * Home, on its template (task hm6, G3 area 6: the Home Screen,
+ * ui/gallery/screens/HomePage.vue; Product/UX's answers in
+ * team/productux/PRODUCTUX-g3-home-area6.md and team/task/hm6/PRODUCTUX-1.md):
+ *
+ * - **PageHeader:** the company's name; country, currency and fiscal year.
+ *   Under it the agent-access alerts as one `stop` Notice (a block each,
+ *   with its action and Dismiss), and the time zone `note`.
+ * - **Needs you:** up to four cards, most urgent first (lib/home
+ *   CARD_ORDER): connect your agent, approvals (the count and the oldest,
+ *   never a money total), the month to close, the household's next return,
+ *   its e-invoice threshold, customers overdue. One loading state until
+ *   every read has settled; the approvals read failing is the block's
+ *   error; another failing leaves its card out and says so in one line with
+ *   Try again (never "Nothing needs you" then); a read this sign-in may not
+ *   make leaves its card out quietly. The owner's other companies, an
+ *   `attention` Notice, sit under the cards.
+ * - **Where your books are** (StatusBand): books closed, bank reconciled,
+ *   the household's next return, the agent's last recorded action.
+ * - **The year so far** (HomeCharts): the four figures and three charts.
  */
-import { computed, onMounted, ref } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { RouterLink } from 'vue-router';
 import {
   actionKey,
-  alertReasonKey,
   alertWordsKey,
   openAlerts,
   REPLACE_KEY_DOC,
@@ -22,33 +37,52 @@ import {
   workspaceAttention,
 } from '../lib/companies';
 import { pack } from '../locales';
-import {
-  bankAccountInUse,
-  referenceLink,
-  type AgentActionsView,
-  type BankView,
-  type CompanyView,
-} from '../lib/views';
-import { session, t, tn } from '../lib/session';
+import { bankAccountInUse } from '../lib/views';
+import type { AgentActionsView, BankView, CompanyView } from '../lib/views';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { approvalOutOfDate, batchOutOfDate } from '../lib/view';
-import { day, num, today, when } from '../lib/format';
-import { isHousehold, type HouseholdView } from '../lib/household';
+import { amt, day, num, today, when } from '../lib/format';
+import { isHousehold } from '../lib/household';
+import type { HouseholdView } from '../lib/household';
 import { api, handleError, token } from '../lib/useApi';
+import { ApiError } from '../lib/api';
 import { useLoad } from '../lib/useLoad';
+import { inboxRow, inboxWhat, inboxWho } from '../lib/inbox';
+import type { InboxListRow } from '../lib/inbox';
+import { checkItems } from '../lib/periodClose';
+import type { PeriodCloseCheck } from '../lib/periodClose';
+import type { OverdueView } from '../lib/statement';
+import {
+  bankFact,
+  cashInBank,
+  daysSince,
+  firstOpenMonth,
+  isBehind,
+  monthEnded,
+  monthLead,
+  monthWords,
+  nextReturn,
+  orderCards,
+  overdueFacts,
+  RETURN_CARD_DAYS,
+} from '../lib/home';
+import type { BandItem, HomeCard } from '../lib/home';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
-import Card from '../components/ui/Card.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Label from '../components/ui/Label.vue';
+import NeedsYou from '../components/ui/NeedsYou.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import StatusBand from '../components/ui/StatusBand.vue';
 import Textarea from '../components/ui/Textarea.vue';
-import BankAccounts from '../components/BankAccounts.vue';
 import HomeCharts from '../components/HomeCharts.vue';
 import { countryZoneCase } from '../lib/zone';
 import { countryName } from '../lib/countryName';
 
-const router = useRouter();
 /**
  * ui r135 (Product/UX S4 5): why the company's times are in UTC, naming
  * its country and its case when the server says (r105's `countryTimeZones`).
@@ -71,22 +105,68 @@ const company = useLoad(async () => {
   session.companyView = c;
   return c;
 });
-const waiting = useLoad(async () => {
-  const [b, a] = await Promise.all([
-    api.listBatches(token(), 'pending'),
-    api.listApprovals(token(), 'pending'),
-  ]);
-  // #86 S4 (lead r173): how many of them changed since the request; ui
-  // r167 (Product/UX r125 S2, r166 S3): a year-end close out of date isn't.
-  const changed = [
-    ...b.batches.filter((r) => !batchOutOfDate(r)),
-    ...a.approvals.filter((r) => !approvalOutOfDate(r)),
-  ].filter((r) => r.effectiveStatus === 'stale').length;
-  return { batches: b.batches.length, singles: a.approvals.length, changed };
+/**
+ * Task hm6: a read Needs you waits on. `refused`: this sign-in may not make
+ * it (403): its card is left out, quietly. `failed`: its card is left out
+ * and the "couldn't check" line names it.
+ */
+type ReadState = 'idle' | 'loading' | 'ok' | 'failed' | 'refused';
+interface Read<T> {
+  state: ReadState;
+  data: T | null;
+}
+const blank = <T,>(): Read<T> => ({ state: 'idle', data: null });
+async function readInto<T>(r: Read<T>, fn: () => Promise<T>) {
+  r.state = 'loading';
+  try {
+    r.data = await fn();
+    r.state = 'ok';
+  } catch (err) {
+    r.data = null;
+    r.state =
+      err instanceof ApiError && err.status === 403 ? 'refused' : 'failed';
+  }
+}
+
+interface Waiting {
+  batches: number;
+  singles: number;
+  changed: number;
+  /** The oldest request, as the inbox lists it (oldest first). */
+  oldest: InboxListRow | null;
+}
+const reads = reactive({
+  waiting: blank<Waiting>(),
+  close: blank<PeriodCloseCheck | null>(),
+  overdue: blank<OverdueView>(),
+  household: blank<HouseholdView>(),
 });
-const bank = useLoad(() => api.view<BankView>(token(), 'bank'));
-// #68 (lead r90, Product/UX S3 3): the heading first, above the alerts; the
-// session's name until the company view answers.
+/** What waits for approval: the count, the changed ones, the oldest. */
+function readWaiting() {
+  return readInto(reads.waiting, async () => {
+    const [b, a, oldest] = await Promise.all([
+      api.listBatches(token(), 'pending'),
+      api.listApprovals(token(), 'pending'),
+      api
+        .listInbox(token(), { waiting: true, order: 'asc', limit: 1, offset: 0 })
+        .then((x) => (x.requests[0] ? inboxRow(x.requests[0]) : null))
+        .catch(() => null),
+    ]);
+    // #86 S4 (lead r173): how many of them changed since the request; ui
+    // r167 (Product/UX r125 S2, r166 S3): a year-end close out of date isn't.
+    const changed = [
+      ...b.batches.filter((r) => !batchOutOfDate(r)),
+      ...a.approvals.filter((r) => !approvalOutOfDate(r)),
+    ].filter((r) => r.effectiveStatus === 'stale').length;
+    return {
+      batches: b.batches.length,
+      singles: a.approvals.length,
+      changed,
+      oldest,
+    };
+  });
+}
+// Home's company name until the company view answers: the session's.
 const homeName = computed(
   () =>
     company.data.value?.companyName ||
@@ -94,34 +174,96 @@ const homeName = computed(
     session.company?.id ||
     ''
 );
-// Accounts never used (no statement, no lines, no balance) stay on the Bank page.
+const homeIntro = computed(() => {
+  const c = company.data.value;
+  if (!c) return '';
+  const country = countryName(c.country, session.lang) || c.country;
+  return c.fiscalYearStart && c.fiscalYearEnd
+    ? t('home.intro', {
+        country,
+        currency: c.currency,
+        from: day(c.fiscalYearStart),
+        to: day(c.fiscalYearEnd),
+      })
+    : `${country} · ${c.currency}`;
+});
+const bank = useLoad(() => api.view<BankView>(token(), 'bank'));
 const bankShown = computed(() =>
   (bank.data.value?.accounts ?? []).filter(bankAccountInUse)
 );
-const bankHidden = computed(
-  () => (bank.data.value?.accounts.length ?? 0) - bankShown.value.length
-);
-/**
- * "2 batches and 1 single approval", leaving out a part that is zero; #86
- * S4: ", 1 of them changed since the request" when one is stale.
- */
-const waitingText = computed(() => {
-  const w = waiting.data.value;
-  if (!w) return '';
-  const parts = [
-    w.batches ? tn('count.batch', w.batches) : '',
-    w.singles ? tn('count.single', w.singles) : '',
-  ].filter(Boolean);
-  const what = parts.join(t('list.and'));
-  return w.changed
-    ? t('home.waitingCountChanged', { what, changed: w.changed })
-    : t('home.waitingCount', { what });
-});
-// #35: the books closed up to …, and the way to month end.
-const lock = useLoad(async () => (await api.periodLock(token())).periodLock);
 const actions = useLoad(() =>
-  api.view<AgentActionsView>(token(), 'agent-actions', { limit: '5' })
+  api.view<AgentActionsView>(token(), 'agent-actions', { limit: '1' })
 );
+
+/** The first month the books leave open (lib/home), today. */
+const openMonth = computed(() => {
+  const c = company.data.value;
+  return c ? firstOpenMonth(c.lockDate, c.booksStart, today()) : null;
+});
+const openEnded = computed(
+  () => !!openMonth.value && monthEnded(openMonth.value, today())
+);
+const behind = computed(
+  () => openEnded.value && isBehind(openMonth.value!, today())
+);
+const openMonthWords = computed(() =>
+  openMonth.value ? monthWords(openMonth.value, session.lang) : ''
+);
+/** The same, opening a sentence. */
+const openMonthLead = computed(() =>
+  openMonth.value ? monthLead(openMonth.value, session.lang) : ''
+);
+/** Month end's check for the first open month, once it has ended (§3). */
+function readClose() {
+  const m = openMonth.value;
+  if (!m || !openEnded.value) {
+    reads.close.state = 'ok';
+    reads.close.data = null;
+    return Promise.resolve();
+  }
+  return readInto(reads.close, async () =>
+    (
+      await api.view<{ periodClose: PeriodCloseCheck }>(
+        token(),
+        'period-close',
+        { from: m.from, to: m.to }
+      )
+    ).periodClose
+  );
+}
+/** Customers who owe, overdue today (§3). */
+function readOverdue() {
+  return readInto(reads.overdue, async () =>
+    (
+      await api.view<{ overdue: OverdueView }>(token(), 'overdue', {
+        asOf: today(),
+        side: 'receivable',
+      })
+    ).overdue
+  );
+}
+// issue 112 v2 (Product/UX S3-2): a household's revenue against the
+// 1-billion threshold; task hm6: and its returns calendar's next return.
+// The household view for today alone: its threshold is the year to date.
+// An approver's read (a viewer's is refused).
+function readHousehold() {
+  if (!isHousehold(company.data.value) || session.role !== 'approver') {
+    reads.household.state = 'ok';
+    reads.household.data = null;
+    return Promise.resolve();
+  }
+  const d = today();
+  return readInto(
+    reads.household,
+    async () =>
+      (
+        await api.view<{ household: HouseholdView }>(token(), 'household', {
+          from: d,
+          to: d,
+        })
+      ).household
+  );
+}
 
 // #68: the agent's refused calls (S1-1): one alert per open scope, the
 // company's, then the installation's (the owner's only). A failed read
@@ -240,21 +382,10 @@ async function sendDismiss() {
   }
 }
 
-// issue 112 v2 (Product/UX S3-2): a household's revenue against the
-// 1-billion threshold, said on Home once near or over it, with the way to
-// its page (the e-invoice duty). The household view for today alone: its
-// threshold is the year to date. An approver's read (a viewer's is refused).
-const household = useLoad(async () => {
-  const d = today();
-  const out = await api.view<{ household: HouseholdView }>(
-    token(),
-    'household',
-    { from: d, to: d }
-  );
-  return out.household.threshold;
-});
+/** The household's threshold line (issue 112 v2), now its card's detail. */
+const threshold = computed(() => reads.household.data?.threshold ?? null);
 const householdLine = computed(() => {
-  const th = household.data.value;
+  const th = threshold.value;
   if (!th) return '';
   if (th.status === 'crossed' || th.status === 'overAllYear')
     return th.crossedOn
@@ -264,306 +395,589 @@ const householdLine = computed(() => {
     return t('home.household.near', { percent: num(th.percentOfThreshold) });
   return '';
 });
+const next = computed(() =>
+  nextReturn(reads.household.data?.returns?.calendar, today())
+);
+const returnName = (e: NonNullable<typeof next.value>['entry']) =>
+  `${e.formWords[session.lang]}, ${e.period.words[session.lang]}`;
+
+/**
+ * "Connect your agent" (§4, PRODUCTUX-1 P1: first): for the owner's
+ * sign-in (who can show the key), while the agent has never sent its key,
+ * and only when no agent-access alert says so already.
+ */
+const agentCard = computed(
+  () =>
+    isOwnerSignIn() &&
+    !!access.data.value &&
+    !access.data.value.company.keyInUseAt &&
+    !alerts.value.length
+);
+
+/** The approvals card (§1): the count and the oldest, never a money total. */
+function approvalCard(w: Waiting): HomeCard | null {
+  const count = w.batches + w.singles;
+  if (!count) return null;
+  const o = w.oldest;
+  const money = (a: string, c: string) => `${amt(a, c)} ${c}`;
+  const what = o ? inboxWhat(t, tn, o, money) : '';
+  const who = o ? inboxWho(t, o.overview) : '';
+  const asked = o ? when(o.requestedAt) : '';
+  const about = (one: boolean) =>
+    !o
+      ? ''
+      : t(
+          `home.approval.${one ? 'one' : 'oldest'}${who ? 'Detail' : 'DetailNoParty'}`,
+          { what, who, when: asked }
+        );
+  const changed = w.changed
+    ? ` ${tn('home.approval.changed', w.changed)}`
+    : '';
+  if (count === 1) {
+    const total = o?.overview.total;
+    const docs = o?.kind === 'batch' ? o.overview.documents : 0;
+    return {
+      key: 'approval',
+      icon: 'seal-check',
+      title: t('home.approval.oneTitle'),
+      figure: total
+        ? amt(total.amount, total.currency)
+        : docs
+        ? String(docs)
+        : '',
+      unit: total
+        ? total.currency
+        : docs
+        ? tn('home.approval.documents', docs)
+        : '',
+      detail: about(true) + changed,
+      action: t('home.approval.review'),
+      to: o ? { name: 'detail', params: { id: o.id } } : { name: 'list' },
+    };
+  }
+  const parts = [
+    w.batches ? tn('count.batch', w.batches) : '',
+    w.singles ? tn('count.single', w.singles) : '',
+  ].filter(Boolean);
+  const days = o ? daysSince(o.requestedAt, Date.now()) : null;
+  return {
+    key: 'approval',
+    icon: 'seal-check',
+    title: t('home.waitingCount', { what: parts.join(t('list.and')) }),
+    figure:
+      days === null
+        ? ''
+        : days
+        ? tn('home.approval.waited', days)
+        : t('home.approval.waitedToday'),
+    unit:
+      days === null
+        ? ''
+        : days
+        ? t('home.approval.oldestUnit')
+        : t('home.approval.askedUnit'),
+    detail: (about(false) + changed).trim(),
+    action: t('home.approval.reviewAll'),
+    to: { path: '/approvals', query: { status: 'pending' } },
+  };
+}
+
+/** The close card (§2, §3): the first open month, once it has ended. */
+function closeCard(c: PeriodCloseCheck): HomeCard {
+  const open = checkItems(c).filter((i) => !i.ok);
+  const count = open.reduce((n, i) => n + i.count, 0);
+  const month = openMonthWords.value;
+  const named = open.map((i) =>
+    i.key === 'trialBalance'
+      ? t('home.close.item.trialBalance')
+      : tn(`home.close.item.${i.key}`, i.count)
+  );
+  const what = listNames(named, pack(session.lang).locale);
+  const behindWords = behind.value
+    ? `${t('home.close.behind', { month: openMonthLead.value })} `
+    : '';
+  return {
+    key: 'close',
+    icon: 'calendar-check',
+    title: count
+      ? t('home.close.title', { month })
+      : t('home.close.ready', { month: openMonthLead.value }),
+    figure: count ? String(count) : '',
+    unit: count ? tn('home.close.unit', count) : '',
+    detail:
+      behindWords +
+      (count ? t('home.close.open', { what }) : t('home.close.readyDetail')),
+    action: t('home.close.action'),
+    to: {
+      name: 'month-end',
+      query: { from: c.fromDate, to: c.toDate },
+    },
+    tone: behind.value ? 'attention' : 'default',
+  };
+}
+
+const cards = computed<HomeCard[]>(() => {
+  const out: HomeCard[] = [];
+  if (agentCard.value)
+    out.push({
+      key: 'agent',
+      icon: 'robot',
+      title: t('home.agent.title'),
+      detail: t('home.agent.detail'),
+      action: t('home.agent.action'),
+      to: { name: 'agent-key' },
+    });
+  // PRODUCTUX-1: a viewer can't approve, so no approvals card: loadNeeds
+  // doesn't read what waits for a viewer.
+  if (reads.waiting.data) {
+    const a = approvalCard(reads.waiting.data);
+    if (a) out.push(a);
+  }
+  if (reads.close.data) out.push(closeCard(reads.close.data));
+  const n = next.value;
+  if (n && n.days >= 0 && n.days <= RETURN_CARD_DAYS)
+    out.push({
+      key: 'return',
+      icon: 'file-text',
+      title: returnName(n.entry),
+      figure: day(n.entry.due),
+      unit: t('home.return.unit'),
+      detail: n.days
+        ? tn('home.return.inDays', n.days)
+        : t('home.return.today'),
+      action: t('home.return.action'),
+      to: { name: 'household', query: { return: n.entry.key } },
+      tone: 'attention',
+    });
+  const th = threshold.value;
+  if (th && householdLine.value) {
+    const near = th.status === 'near';
+    out.push({
+      key: 'threshold',
+      icon: 'receipt',
+      title: t('home.threshold.title'),
+      figure: near
+        ? `${num(th.percentOfThreshold)}%`
+        : th.crossedOn
+        ? day(th.crossedOn)
+        : '',
+      unit: near
+        ? t('home.threshold.ofUnit')
+        : th.crossedOn
+        ? t('home.threshold.crossedUnit')
+        : '',
+      detail: householdLine.value,
+      action: t('home.household.open'),
+      to: { name: 'household' },
+      tone: near ? 'default' : 'attention',
+    });
+  }
+  const o = overdueFacts(reads.overdue.data);
+  if (o) {
+    const currency = company.data.value?.currency ?? '';
+    out.push({
+      key: 'overdue',
+      icon: 'clock',
+      title: tn('home.overdue.title', o.customers),
+      figure: amt(o.total, currency),
+      unit: currency,
+      detail: o.oldest
+        ? tn('home.overdue.oldest', o.oldest.days, { invoice: o.oldest.name })
+        : '',
+      action: t('home.overdue.action'),
+      to: { name: 'overdue' },
+    });
+  }
+  return orderCards(out);
+});
+
+type NeedRead = 'close' | 'overdue' | 'household';
+/**
+ * The reads Try again is asking again: still named in the line (with the
+ * button loading) until they answer, so Needs you never says "Nothing
+ * needs you" meanwhile (verdict v1, S2).
+ */
+const retryingKeys = ref<NeedRead[]>([]);
+/** The reads that failed, in words, for the one "couldn't check" line. */
+const failed = computed(() =>
+  (['close', 'overdue', 'household'] as const).filter(
+    (k) => reads[k].state === 'failed' || retryingKeys.value.includes(k)
+  )
+);
+const failedWords = computed(() =>
+  listNames(
+    failed.value.map((k) => t(`home.unchecked.${k}`)),
+    pack(session.lang).locale
+  )
+);
+const retrying = ref(false);
+async function retryFailed() {
+  const keys = [...failed.value];
+  const go = { close: readClose, overdue: readOverdue, household: readHousehold };
+  retryingKeys.value = keys;
+  retrying.value = true;
+  try {
+    await Promise.all(keys.map((k) => go[k]()));
+  } finally {
+    retryingKeys.value = [];
+    retrying.value = false;
+  }
+  // PRODUCTUX-2 S3-1: the button was disabled while it ran, so focus fell
+  // to the page. Still failing: back to Try again; answered: the line goes
+  // with its button, on to Needs you, so the next Tab reaches the new card.
+  void focusAfter(
+    failed.value.length
+      ? '[data-test=home-unchecked-retry]'
+      : '#needs-you-heading'
+  );
+}
+
+/** Needs you's one state: loading until every read it waits on settles. */
+const companySettled = ref(false);
+const accessSettled = ref(false);
+const needsState = computed<'loading' | 'error' | 'ready'>(() => {
+  const waiting = session.role === 'viewer' ? 'ok' : reads.waiting.state;
+  if (waiting === 'failed') return 'error';
+  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state];
+  if (
+    !companySettled.value ||
+    !accessSettled.value ||
+    all.some((x) => x === 'idle' || x === 'loading')
+  )
+    return retrying.value ? 'ready' : 'loading';
+  return 'ready';
+});
+const waitingError = computed(() => t('home.approval.failed'));
+
+/** Where the books are (StatusBand). */
+const band = computed<BandItem[]>(() => {
+  const c = company.data.value;
+  if (!c) return [];
+  const items: BandItem[] = [];
+  const m = openMonth.value;
+  items.push({
+    key: 'closed',
+    icon: 'lock-simple',
+    label: t('home.band.closed'),
+    value: c.lockDate
+      ? t('home.band.to', { date: day(c.lockDate) })
+      : t('home.band.notYet'),
+    note: !m
+      ? undefined
+      : openEnded.value
+      ? t('home.band.stillOpen', { month: openMonthLead.value })
+      : c.lockDate
+      ? t('home.band.upToDate')
+      : c.booksStart
+      ? t('home.band.booksStart', { date: day(c.booksStart) })
+      : undefined,
+    warn: behind.value,
+    to: { name: 'month-end' },
+    link: t('home.monthEnd'),
+  });
+  if (bank.data.value) {
+    const f = bankFact(bank.data.value.accounts ?? []);
+    items.push({
+      key: 'bank',
+      icon: 'bank',
+      label: t('home.band.bank'),
+      value: f.to ? t('home.band.to', { date: day(f.to) }) : t('home.band.notYet'),
+      note: f.differs.length === 1
+        ? t('home.band.differs', { account: f.differs[0] })
+        : f.differs.length
+        ? tn('home.band.differsMany', f.differs.length)
+        : f.linesOpen
+        ? tn('home.band.linesOpen', f.linesOpen)
+        : !f.anyStatement
+        ? t('home.band.noStatement')
+        : tn('home.band.accounts', f.accounts),
+      warn: f.differs.length > 0,
+      to: '/bank',
+      link: t('home.band.bankLink'),
+    });
+  }
+  const n = next.value;
+  if (n)
+    items.push({
+      key: 'return',
+      icon: 'calendar-blank',
+      label: t('home.band.return'),
+      value: t('home.band.due', { date: day(n.entry.due) }),
+      note: returnName(n.entry),
+    });
+  const last = actions.data.value?.actions?.[0];
+  if (actions.data.value)
+    items.push({
+      key: 'agent',
+      icon: 'robot',
+      label: t('home.band.agent'),
+      value: last
+        ? t('home.band.lastRecorded', { when: when(last.created) })
+        : access.data.value && !access.data.value.company.keyInUseAt
+        ? t('home.band.notConnected')
+        : t('home.band.nothingYet'),
+      // PRODUCTUX-1: only while the card it points at is there.
+      note: agentCard.value ? t('home.band.connectAbove') : undefined,
+      to: '/activity',
+      link: t('home.band.activity'),
+    });
+  return items;
+});
+const cash = computed(() =>
+  bank.data.value ? cashInBank(bank.data.value.accounts ?? []) : null
+);
+
+/** Needs you's reads; Try again on the block's error reads them all again. */
+async function loadNeeds(companyRead: Promise<unknown> = Promise.resolve()) {
+  const steps: Promise<unknown>[] = [readOverdue()];
+  if (session.role !== 'viewer') steps.push(readWaiting());
+  await Promise.all([
+    ...steps,
+    companyRead.then(() => Promise.all([readClose(), readHousehold()])),
+  ]);
+}
 
 // The charts (#26) start only once the company, what waits for approval
 // and the bank have answered, so they never hold those up.
 const chartsReady = ref(false);
 onMounted(() => {
-  const first = [company.load(), waiting.load(), bank.load()];
-  void first[0].then(() => {
-    if (session.role === 'approver' && isHousehold(company.data.value))
-      void household.load();
-  });
+  const companyRead = company.load();
+  const first = [companyRead, loadNeeds(companyRead), bank.load()];
+  void companyRead.finally(() => (companySettled.value = true));
   void actions.load();
-  void lock.load();
-  void access.load().then(() => {
-    if (access.data.value?.owner) void listed.load();
-  });
+  void access
+    .load()
+    .then(() => {
+      if (access.data.value?.owner) void listed.load();
+    })
+    .finally(() => (accessSettled.value = true));
   void Promise.allSettled(first).then(() => (chartsReady.value = true));
 });
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="home">
-    <h1 v-if="homeName" class="text-2xl font-semibold" data-test="home-name">
-      {{ homeName }}
-    </h1>
-    <Alert
-      v-for="a in alerts"
-      :key="a.scope"
-      tone="warn"
-      :data-scope="a.scope"
-      :data-reason="a.reason"
-      data-test="home-agent-alert"
-    >
-      <p data-test="home-agent-alert-words">{{ alertWords(a) }}</p>
-      <p class="text-sm" data-test="home-agent-alert-count">
-        {{ tn('agentAccess.count', a.count, { first: when(a.firstAt) }) }}
-      </p>
-      <div class="mt-2 flex flex-wrap items-center gap-2">
-        <!-- lead r97 (Product/UX r3 S3): once the agent sends its own key,
-             replacing the approver key is what's left: the button. A link
-             out (the docs), so Button's look on an anchor. -->
-        <a
-          v-if="a.agentConnected && !a.askOwner"
-          :href="REPLACE_KEY_DOC"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="ui-btn"
-          data-variant="primary"
-          data-size="sm"
-          data-test="home-agent-alert-action"
-          >{{ t('agentAccess.howReplace') }}</a
-        >
-        <!-- lead r122 (#83 reading 3a): Companies opens on its "Connect your
-             agents" step (?agents=1) only for that action's reasons (no key,
-             an unknown key); a workspace refusal or a refused folder isn't
-             about connecting agents. -->
-        <p
-          v-else-if="askOwner(a)"
-          class="text-sm"
-          data-test="home-agent-alert-ask-owner"
-        >
-          {{
-            t(
-              a.tied
-                ? 'agentAccess.askOwnerTied'
-                : a.reason === 'workspace_has_company'
-                ? 'agentAccess.askOwnerHasCompany'
-                : 'agentAccess.askOwner'
-            )
-          }}
-        </p>
-        <!-- tools r116 (Product/UX's new S3): a tie that ended with this
-             company linked: its words say to dismiss it once the agent
-             works, so there's nothing to open. -->
-        <!-- ui r175 (Product/UX r171 S3): a further company's approver
-             whose agent now sends its own key: nothing to open; the words
-             (ask the owner) and Dismiss are the next step. -->
-        <Button
-          v-else-if="!a.settledAt && !(a.agentConnected && a.askOwner)"
-          :to="alertTo(a)"
-          size="sm"
-          data-test="home-agent-alert-action"
-          >{{ t(actionKey(a.reason)) }}</Button
-        >
-        <Button
-          variant="outline"
-          size="sm"
-          data-test="home-agent-alert-dismiss"
-          @click="askDismiss(a)"
-          >{{ t('agentAccess.dismiss') }}</Button
-        >
-      </div>
-      <!-- lead r99 addendum 2: the alert says the reason in words; a raw
-           code (company_token_required) means nothing to the owner, so
-           Details is there only for what it adds (Agent activity keeps the
-           code). -->
-      <details
-        v-if="a.reason === 'approver_key' && !a.agentConnected && !a.askOwner"
-        class="mt-2 text-sm"
-        data-test="home-agent-alert-details"
+  <main class="p-3 sm:p-6 space-y-6" data-test="home">
+    <PageHeader>
+      <template #title
+        ><span data-test="home-name">{{ homeName }}</span></template
       >
-        <summary class="cursor-pointer">{{ t('agentAccess.details') }}</summary>
-        <a
-          :href="REPLACE_KEY_DOC"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="link block mt-1"
-          data-test="home-agent-alert-replace"
-          >{{ t('agentAccess.howReplace') }}</a
-        >
-      </details>
-    </Alert>
-    <!-- #83 P4 (S3-5): further companies' workspace refusals, and ties,
-         the owner's only: one line each, to the company's row. -->
-    <Alert
-      v-if="attention.length"
-      tone="warn"
-      data-test="home-workspace-others"
-    >
-      <ul class="space-y-1">
-        <!-- lead r113 (S4-1): one line per tie, naming its companies and
-             workspace; (S4-2) a refusal before a first call's link says so.
-             tools r116 (Product/UX S4-2): a tie of two says "neither". -->
-        <li
-          v-for="x in attention"
-          :key="x.slug ?? x.id"
-          :data-company="x.id"
-          :data-why="x.why"
-          data-test="home-workspace-other"
-        >
-          {{
-            t(
-              x.why === 'contest' && x.names.length === 2
-                ? 'agentAccess.other.contestTwo'
-                : `agentAccess.other.${x.why}`,
-              {
-                name: x.names[0],
-                names: namesWords(x.names),
-                slug: x.slug ?? '',
-              }
-            )
-          }}{{ ' '
-          }}<RouterLink
-            class="link"
-            :to="{ name: 'companies', query: { company: x.id } }"
-            data-test="home-workspace-other-open"
-            >{{ t('agentAccess.do.companies') }}</RouterLink
-          >
-        </li>
-      </ul>
-    </Alert>
-
-    <Card class="p-4 sm:p-6 space-y-1" data-test="home-company">
-      <Alert v-if="company.error.value" tone="error">{{
-        company.error.value
-      }}</Alert>
-      <template v-if="company.data.value">
-        <p class="text-text-muted">
-          {{ company.data.value.country }} · {{ company.data.value.currency }}
-          <template v-if="company.data.value.fiscalYearStart">
-            · {{ t('home.fiscalYear') }}
-            {{ day(company.data.value.fiscalYearStart) }} –
-            {{ day(company.data.value.fiscalYearEnd) }}
-          </template>
-        </p>
-        <p v-if="lock.data.value" class="text-sm" data-test="home-lock">
-          {{
-            lock.data.value.lockDate
-              ? t('close.lockedTo', { date: lock.data.value.lockDate })
-              : t('close.notLocked')
-          }}
-          <router-link :to="{ name: 'month-end' }" class="link ml-1">{{
-            t('home.monthEnd')
-          }}</router-link>
-        </p>
-        <p
-          v-if="householdLine"
-          class="text-sm"
-          data-test="home-household-threshold"
-        >
-          {{ householdLine }}
-          <router-link
-            :to="{ name: 'household' }"
-            class="link ml-1"
-            data-test="home-household-open"
-            >{{ t('home.household.open') }}</router-link
-          >
-        </p>
-        <!-- #84: a company whose country gives no one zone shows its times
-             in UTC: said here, on Home only, until a zone is picked. -->
-        <p
-          v-if="company.data.value.timeZoneSource === 'fallback'"
-          class="text-sm"
-          data-test="home-zone-fallback"
-        >
-          {{ zoneFallbackWords(company.data.value) }}
-          <router-link
-            :to="{ name: 'settings', query: { focus: 'zone' } }"
-            class="link ml-1"
-            data-test="home-zone-pick"
-            >{{ t('home.zone.pick') }}</router-link
-          >
-        </p>
-      </template>
-      <p v-else-if="company.loading.value" class="text-text-muted">
-        {{ t('app.loading') }}
-      </p>
-    </Card>
-
-    <Card class="p-4 sm:p-6 space-y-2" data-test="home-waiting">
-      <h2 class="font-semibold text-lg">{{ t('home.waiting') }}</h2>
-      <Alert v-if="waiting.error.value" tone="error">{{
-        waiting.error.value
-      }}</Alert>
-      <template v-else-if="waiting.data.value">
-        <router-link
-          v-if="waiting.data.value.batches + waiting.data.value.singles > 0"
-          :to="{ path: '/approvals', query: { status: 'pending' } }"
-          class="
-            inline-block
-            rounded-md
-            border-2 border-status-warn-border
-            bg-status-warn-surface
-            text-status-warn-fg
-            px-3
-            py-2
-            font-semibold
-          "
-          data-test="waiting-link"
-        >
-          {{ waitingText }}
-          →
-        </router-link>
-        <p v-else class="text-text-muted">{{ t('list.emptyPending') }}</p>
-      </template>
-    </Card>
-
-    <Card class="p-4 sm:p-6 space-y-2" data-test="home-bank">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="font-semibold text-lg">{{ t('home.bank') }}</h2>
-        <router-link to="/bank" class="text-sm link">{{
-          t('home.allBank')
-        }}</router-link>
-      </div>
-      <Alert v-if="bank.error.value" tone="error">{{ bank.error.value }}</Alert>
-      <BankAccounts
-        v-if="bankShown.length"
-        :accounts="bankShown"
-        @pick="(a) => router.push({ path: '/bank', query: { account: a } })"
-      />
-      <p
-        v-if="bankHidden"
-        class="text-sm text-text-muted"
-        data-test="bank-hidden"
+      <template v-if="homeIntro" #intro
+        ><span data-test="home-company">{{ homeIntro }}</span></template
       >
-        {{ tn('home.bankHidden', bankHidden) }}
-      </p>
-    </Card>
-
-    <Card v-if="chartsReady && company.data.value" class="p-4 sm:p-6">
-      <HomeCharts
-        :fiscal-year-start="company.data.value.fiscalYearStart ?? null"
-        :fiscal-year-end="company.data.value.fiscalYearEnd ?? null"
-        :currency="company.data.value.currency"
-        :bank-accounts="bankShown.map((a) => a.account)"
-        :bank-failed="Boolean(bank.error.value)"
-      />
-    </Card>
-
-    <Card class="p-4 sm:p-6 space-y-2" data-test="home-activity">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="font-semibold text-lg">{{ t('home.activity') }}</h2>
-        <router-link to="/activity" class="text-sm link">{{
-          t('home.allActivity')
-        }}</router-link>
-      </div>
-      <Alert v-if="actions.error.value" tone="error">{{
-        actions.error.value
-      }}</Alert>
-      <ul v-if="actions.data.value" class="divide-y divide-border-subtle">
-        <li
-          v-for="a in actions.data.value.actions"
-          :key="a.idempotencyKey"
-          class="py-2"
+    </PageHeader>
+    <!-- One stop under the header (docs/design.md, Notices): the agent's
+         refused calls, one block per open scope, each with its action and
+         Dismiss (PRODUCTUX-1 Q4). -->
+    <Notice v-if="alerts.length" level="stop" data-test="home-agent-alerts">
+      <div class="home-alert-blocks">
+        <div
+          v-for="a in alerts"
+          :key="a.scope"
+          class="home-alert-block"
+          :data-scope="a.scope"
+          :data-reason="a.reason"
+          data-test="home-agent-alert"
+          tabindex="-1"
         >
-          <span class="text-sm text-text-muted">{{ when(a.created) }}</span>
-          {{ ' ' }}
-          <span class="ml-1 font-medium">{{ a.tool }}</span>
-          {{ ' ' }}
-          <router-link
-            v-if="referenceLink(a.referenceType, a.referenceName)"
-            :to="referenceLink(a.referenceType, a.referenceName)!"
-            class="ml-1 link"
-            >{{ a.referenceName }}</router-link
+          <p data-test="home-agent-alert-words">{{ alertWords(a) }}</p>
+          <p class="text-sm" data-test="home-agent-alert-count">
+            {{ tn('agentAccess.count', a.count, { first: when(a.firstAt) }) }}
+          </p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <!-- lead r97 (Product/UX r3 S3): once the agent sends its own key,
+                 replacing the approver key is what's left: the button. A link
+                 out (the docs), so Button's look on an anchor. -->
+            <a
+              v-if="a.agentConnected && !a.askOwner"
+              :href="REPLACE_KEY_DOC"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ui-btn"
+              data-variant="primary"
+              data-size="sm"
+              data-test="home-agent-alert-action"
+              >{{ t('agentAccess.howReplace') }}</a
+            >
+            <!-- lead r122 (#83 reading 3a): Companies opens on its "Connect your
+                 agents" step (?agents=1) only for that action's reasons (no key,
+                 an unknown key); a workspace refusal or a refused folder isn't
+                 about connecting agents. -->
+            <p
+              v-else-if="askOwner(a)"
+              class="text-sm"
+              data-test="home-agent-alert-ask-owner"
+            >
+              {{
+                t(
+                  a.tied
+                    ? 'agentAccess.askOwnerTied'
+                    : a.reason === 'workspace_has_company'
+                    ? 'agentAccess.askOwnerHasCompany'
+                    : 'agentAccess.askOwner'
+                )
+              }}
+            </p>
+            <!-- tools r116 (Product/UX's new S3): a tie that ended with this
+                 company linked: its words say to dismiss it once the agent
+                 works, so there's nothing to open. -->
+            <!-- ui r175 (Product/UX r171 S3): a further company's approver
+                 whose agent now sends its own key: nothing to open; the words
+                 (ask the owner) and Dismiss are the next step. -->
+            <Button
+              v-else-if="!a.settledAt && !(a.agentConnected && a.askOwner)"
+              :to="alertTo(a)"
+              size="sm"
+              data-test="home-agent-alert-action"
+              >{{ t(actionKey(a.reason)) }}</Button
+            >
+            <Button
+              variant="outline"
+              size="sm"
+              data-test="home-agent-alert-dismiss"
+              @click="askDismiss(a)"
+              >{{ t('agentAccess.dismiss') }}</Button
+            >
+          </div>
+          <!-- lead r99 addendum 2: the alert says the reason in words; a raw
+               code (company_token_required) means nothing to the owner, so
+               Details is there only for what it adds (Agent activity keeps the
+               code). -->
+          <details
+            v-if="
+              a.reason === 'approver_key' && !a.agentConnected && !a.askOwner
+            "
+            class="mt-2 text-sm"
+            data-test="home-agent-alert-details"
           >
-          <span class="block text-sm text-text-muted break-words">{{
-            a.reason
-          }}</span>
-        </li>
-      </ul>
-    </Card>
+            <summary class="cursor-pointer">
+              {{ t('agentAccess.details') }}
+            </summary>
+            <a
+              :href="REPLACE_KEY_DOC"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link block mt-1"
+              data-test="home-agent-alert-replace"
+              >{{ t('agentAccess.howReplace') }}</a
+            >
+          </details>
+        </div>
+      </div>
+    </Notice>
+    <!-- #84: a company whose country gives no one zone shows its times in
+         UTC: said here, on Home only, until a zone is picked. -->
+    <Notice
+      v-if="company.data.value?.timeZoneSource === 'fallback'"
+      level="note"
+      data-test="home-zone-fallback"
+    >
+      {{ zoneFallbackWords(company.data.value) }}
+      <template #action
+        ><router-link
+          :to="{ name: 'settings', query: { focus: 'zone' } }"
+          class="link"
+          data-test="home-zone-pick"
+          >{{ t('home.zone.pick') }}</router-link
+        ></template
+      >
+    </Notice>
+    <Alert v-if="company.error.value" tone="error">{{
+      company.error.value
+    }}</Alert>
+
+    <!-- Needs you: one StateBlock throughout, so it says "Loaded" once
+         it's in; NeedsYou brings its own heading when ready. -->
+    <div class="space-y-3" data-test="home-waiting">
+      <h2
+        v-if="needsState !== 'ready'"
+        id="home-needs-wait"
+        class="text-lg font-semibold"
+      >
+        {{ t('needsYou.heading') }}
+      </h2>
+      <StateBlock
+        :state="needsState"
+        :rows="2"
+        :error="waitingError"
+        retry-focus="block"
+        @retry="loadNeeds()"
+      >
+        <NeedsYou :items="cards" :incomplete="failed.length > 0">
+          <p
+            v-if="failed.length"
+            class="home-unchecked"
+            data-test="home-unchecked"
+          >
+            <span>{{ t('home.uncheckedLine', { what: failedWords }) }}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              :loading="retrying"
+              data-test="home-unchecked-retry"
+              @click="retryFailed"
+              >{{ t('app.retry') }}</Button
+            >
+          </p>
+          <!-- #83 P4 (S3-5), PRODUCTUX-1 S3-1: further companies' workspace
+               refusals and ties, the owner's only: an attention here, in
+               the section about where the owner is needed. -->
+          <Notice
+            v-if="attention.length"
+            level="attention"
+            data-test="home-workspace-others"
+          >
+            <ul class="space-y-1">
+              <!-- lead r113 (S4-1): one line per tie, naming its companies and
+                   workspace; (S4-2) a refusal before a first call's link says so.
+                   tools r116 (Product/UX S4-2): a tie of two says "neither". -->
+              <li
+                v-for="x in attention"
+                :key="x.slug ?? x.id"
+                :data-company="x.id"
+                :data-why="x.why"
+                data-test="home-workspace-other"
+              >
+                {{
+                  t(
+                    x.why === 'contest' && x.names.length === 2
+                      ? 'agentAccess.other.contestTwo'
+                      : `agentAccess.other.${x.why}`,
+                    {
+                      name: x.names[0],
+                      names: namesWords(x.names),
+                      slug: x.slug ?? '',
+                    }
+                  )
+                }}{{ ' '
+                }}<RouterLink
+                  class="link"
+                  :to="{ name: 'companies', query: { company: x.id } }"
+                  data-test="home-workspace-other-open"
+                  >{{ t('agentAccess.do.companies') }}</RouterLink
+                >
+              </li>
+            </ul>
+          </Notice>
+        </NeedsYou>
+      </StateBlock>
+    </div>
+
+    <StateBlock
+      v-if="!company.data.value && company.loading.value"
+      state="loading"
+      :rows="1"
+    />
+    <StatusBand v-else-if="band.length" :items="band" data-test="home-band" />
+
+    <HomeCharts
+      v-if="chartsReady && company.data.value"
+      :fiscal-year-start="company.data.value.fiscalYearStart ?? null"
+      :fiscal-year-end="company.data.value.fiscalYearEnd ?? null"
+      :currency="company.data.value.currency"
+      :bank-accounts="bankShown.map((a) => a.account)"
+      :bank-failed="Boolean(bank.error.value)"
+      :cash="cash"
+    />
 
     <Dialog
       id="home-agent-dismiss"
@@ -643,3 +1057,23 @@ onMounted(() => {
     </Dialog>
   </main>
 </template>
+
+<style>
+/* Two alerts in one stop: each block apart, so their buttons never read
+   as one row (PRODUCTUX-1 Q4). */
+.home-alert-blocks > .home-alert-block + .home-alert-block {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid currentColor;
+  border-top-color: color-mix(in srgb, currentColor 25%, transparent);
+}
+.home-alert-block:focus {
+  outline: none;
+}
+.home-unchecked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+</style>

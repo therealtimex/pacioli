@@ -280,6 +280,19 @@ export abstract class Invoice extends Transactional {
       return undefined;
     }
 
+    // Task w1215 item 1b: a stored after-tax return's discount is read from
+    // its stored totals whatever the setting says (#158,
+    // getCarvedTotalDiscount), so its grand total comes out the same "on"
+    // and "off" and can't tell. The stored totals tell directly: a discount
+    // was posted only with discounting on. None posted while its lines
+    // carry one: off. Neither: the setting, as before.
+    if (this.isReturn && this.discountAfterTax && this.keepsStoredAmounts) {
+      if (!postedDiscount(this).isZero()) {
+        return true;
+      }
+      return this.carriesDiscount() ? false : undefined;
+    }
+
     const saved = this._postedDiscounting;
     const savedBase = this._taxBase;
     let on: Money;
@@ -307,6 +320,20 @@ export abstract class Invoice extends Transactional {
       return false;
     }
     return undefined;
+  }
+
+  /** Whether its lines or the invoice carry a discount, with discounting on. */
+  carriesDiscount(): boolean {
+    const saved = this._postedDiscounting;
+    try {
+      this._postedDiscounting = true;
+      return (
+        (this.items ?? []).some((i) => !this.getDiscountAmount(i).isZero()) ||
+        !this.getInvoiceDiscountAmount().isZero()
+      );
+    } finally {
+      this._postedDiscounting = saved;
+    }
   }
 
   /**

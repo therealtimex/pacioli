@@ -99,6 +99,45 @@ export default defineEntry({
         ),
     },
     {
+      id: 'incomplete',
+      kind: 'other',
+      label:
+        'A read failed (task hm6): its card is left out, one line says so with Try again, never “Nothing needs you”',
+      render: () =>
+        as(SIGNED_IN.vnOwner, () =>
+          h(NeedsYou, { items: [FOUR[0]], incomplete: true }, () =>
+            h('p', { class: 'flex flex-wrap items-center gap-2' }, [
+              h(
+                'span',
+                'Pacioli couldn’t check month end and overdue invoices.'
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'ui-btn',
+                  'data-variant': 'outline',
+                  'data-size': 'sm',
+                },
+                'Try again'
+              ),
+            ])
+          )
+        ),
+    },
+    {
+      id: 'incomplete-none',
+      kind: 'other',
+      label:
+        'Nothing else to show and a read failed: no “Nothing needs you” line',
+      render: () =>
+        as(SIGNED_IN.vnOwner, () =>
+          h(NeedsYou, { items: [], incomplete: true }, () =>
+            h('p', 'Pacioli couldn’t check overdue invoices.')
+          )
+        ),
+    },
+    {
       id: 'focus',
       kind: 'focus',
       label: 'Keyboard focus on the first card’s action',
