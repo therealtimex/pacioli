@@ -70,6 +70,9 @@
  *   GET /api/view/invoicenow-older-identity?party  #120 inf0 (lic): one
  *                                                party's older invoices whose
  *                                                UEN the owner confirms
+ *   GET /api/view/party-gst-correction?party     task gn1: what the owner's
+ *                                                correction of a party's GST
+ *                                                number changes
  *   GET /api/view/gst-f5?period&fromDate&toDate  get_gst_f5_return (#120 SG7,
  *                                                preview), and beside it
  *                                                check_invoicenow_readiness
@@ -186,6 +189,7 @@ import { landlordView } from './landlordTax';
 import { householdReturnsCard } from './householdReturns';
 import { companyToday } from 'models/companyTimeZone';
 import { olderIdentityOf } from './invoiceNowOlderIdentity';
+import { partyGstCorrectionOf } from './partyGstCorrection';
 import {
   JOURNAL_ENTRY,
   PAYMENT,
@@ -468,6 +472,9 @@ export const VIEW_ROUTES = [
   // #120 task inf0 (lic): one party's older invoices whose UEN the owner
   // confirms (agent-tools/invoiceNowOlderIdentity.ts).
   'invoicenow-older-identity',
+  // task gn1 (#120): what the owner's correction of a party's GST number
+  // changes and doesn't (agent-tools/partyGstCorrection.ts).
+  'party-gst-correction',
   'sales-tax',
   '1099-totals',
   'form-990-summary',
@@ -2963,6 +2970,21 @@ const ROUTES: Record<
     );
     return {
       olderIdentity: await serialized(() => olderIdentityOf(fyo, q.party)),
+    };
+  },
+
+  // task gn1 (#120): the owner's page to correct or remove a party's GST
+  // registration number. The write stays the owner's
+  // POST /api/approvals/settings (partyGstRegistrationCorrection).
+  async 'party-gst-correction'(fyo, query) {
+    const q = parse<InferShape<typeof olderIdentityQuery.shape>>(
+      olderIdentityQuery,
+      query
+    );
+    return {
+      partyGstCorrection: await serialized(() =>
+        partyGstCorrectionOf(fyo, q.party)
+      ),
     };
   },
 
