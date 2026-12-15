@@ -137,12 +137,13 @@ export function overpaidOffset(
   upTo: number
 ) {
   const shown = !!cut && cut.applies && !cut.amount.isZero();
+  // When the block shows, its figure is the year's: overpaid when negative
+  // (then [20] is 0 or less than it; still due means nothing overpaid).
   const after = shown ? left.sub(cut.amount) : null;
-  const fromBlock = !!after && after.isNegative();
   const l20 = left.isNegative() ? left.neg() : left.mul(0);
-  const amount = after && fromBlock ? after.neg() : l20;
+  const amount = after ? after.neg() : l20;
   if (!amount.isPositive() || amount.gt(upTo)) return null;
-  const on: '20' | 'reduction' = fromBlock ? 'reduction' : '20';
+  const on: '20' | 'reduction' = after ? 'reduction' : '20';
   return { amount, on };
 }
 

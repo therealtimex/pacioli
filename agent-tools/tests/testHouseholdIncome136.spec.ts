@@ -954,6 +954,48 @@ test('the lock holds through "not subject" (verifier v3 S3-1)', async (t) => {
 /* Hộ Lỗ 136: a mixed year with a loss, stock in Section B             */
 /* ------------------------------------------------------------------ */
 
+test('vn8: overpaid 24,500 on a loss: offset, not refunded; [21]–[24] not offered', async (t) => {
+  const X = await company('Hộ Lỗ Nhỏ 136');
+  t.equal((await status(X, 'revenuePercent', '2026-01-01')).status, 200);
+  await item(X, 'Sửa Lỗ Nhỏ 136', 'Sửa chữa', '5113');
+  t.equal((await groups(X, [['Sửa chữa', 'services']])).status, 200);
+  await sale(X, '2026-02-10', 'Sửa Lỗ Nhỏ 136', 1001.75);
+  await journal(X, '2026-03-10', 'Thuê ngoài', [
+    ['6422', 1100],
+    ['331', -1100],
+  ]);
+  t.equal((await status(X, 'taxableIncome', '2026-07-01')).status, 200);
+  const s = (await householdIncomeSettlement(X, 2026, TODAY)) as Any;
+  t.deepEqual(
+    codes(s, ['13', '15', '17', '18', '20']),
+    [M(0), '24500.00', M(0), M(0), '24500.00'],
+    'a loss: [13] 0; [15] Q1’s 2 % × 1.75 m less 30 % = 24,500, all overpaid'
+  );
+  t.deepEqual(
+    [s.offset?.amount, s.offset?.on, s.offset?.basis, s.offset?.url],
+    [
+      '24500.00',
+      '20',
+      'Decree 252/2026/NĐ-CP Art. 29(4)(b)',
+      HOUSEHOLD_GAZETTE.nd252,
+    ],
+    '50,000 or less: offset, on [20]'
+  );
+  const w = (s.notes as Any[]).find((n) => n.key === 'smallOverpaid')?.words;
+  t.deepEqual(
+    [
+      keys(s).includes('refundOwner'),
+      !!w &&
+        w.vi.includes('24.500 đồng') &&
+        w.vi.includes('Nghị định 252/2026/NĐ-CP Điều 29 khoản 4 điểm b') &&
+        w.en.includes('[21]–[24]'),
+    ],
+    [false, true],
+    'said with the amount and the article, in place of “[21]–[24] are yours”'
+  );
+  t.end();
+});
+
 test('a mixed year with a loss: [11] negative, [13] 0, [20] overpaid; Section B; not an income year', async (t) => {
   const X = await company('Hộ Lỗ 136');
   t.equal((await status(X, 'revenuePercent', '2026-01-01')).status, 200);
