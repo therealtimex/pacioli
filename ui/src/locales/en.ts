@@ -487,8 +487,10 @@ export default language({
     'overdue.minDaysRefused': 'Enter a whole number of days from 1 to {max}.',
     // Task vf1 (issue 153): a view's refusal of a field, by its rule.
     'fieldRefused.required': 'Fill this in.',
-    'fieldRefused.minLength': 'Enter at least {min} characters.',
-    'fieldRefused.maxLength': 'Enter at most {max} characters.',
+    'fieldRefused.minLength.one': 'Enter at least {min} character.',
+    'fieldRefused.minLength.other': 'Enter at least {min} characters.',
+    'fieldRefused.maxLength.one': 'Enter at most {max} character.',
+    'fieldRefused.maxLength.other': 'Enter at most {max} characters.',
     'fieldRefused.year': 'Enter a year, such as {year}.',
     'fieldRefused.pattern': 'Enter it in the form the field shows.',
     'fieldRefused.date': 'Enter a date.',
@@ -503,8 +505,10 @@ export default language({
     'fieldRefused.money': 'Enter an amount, such as {example}.',
     'fieldRefused.boolean': 'Choose yes or no.',
     'fieldRefused.enum': 'Choose one of the options.',
-    'fieldRefused.minItems': 'Choose at least {min}.',
-    'fieldRefused.maxItems': 'Choose at most {max}.',
+    'fieldRefused.minItems.one': 'Choose at least {min} option.',
+    'fieldRefused.minItems.other': 'Choose at least {min} options.',
+    'fieldRefused.maxItems.one': 'Choose at most {max} option.',
+    'fieldRefused.maxItems.other': 'Choose at most {max} options.',
     'fieldRefused.onOrAfter':
       'Pick an end date on or after the start date, {date}.',
     'fieldRefused.unknown':
@@ -3076,6 +3080,8 @@ export default language({
     'settings.orgType.clashFor.account': 'an account',
     'sCorp.shareholders.title': 'Shareholders',
     'sCorp.shareholders.on': 'On',
+    'sCorp.shareholders.onDay': 'Who holds the shares on {date}',
+    'sCorp.shareholders.who': 'Who holds the shares',
     'sCorp.shareholders.name': 'Shareholder',
     'sCorp.shareholders.shares': 'Shares',
     'sCorp.shareholders.percent': 'Share of the total',
@@ -3408,6 +3414,13 @@ export default language({
     'householdTax.col.vat': 'VAT',
     'householdTax.col.vatSpan': 'VAT ({span})',
     'householdTax.col.pit': 'PIT',
+    'householdTax.col.pitProvisional': 'Provisional PIT',
+    'householdTax.col.pitProvisionalSpan': 'Provisional PIT ({span})',
+    'householdTax.mustSwitchChange': 'Change the status in Settings',
+    'householdTax.reductionOff': '30% off PIT (Decree 398/2026)',
+    'householdTax.reductionPayBack': '30% paid back (form 03)',
+    'householdTax.reductionNet': 'PIT after the reduction',
+    'householdTax.reductionToPay': 'PIT to pay',
     'householdTax.ratesBoth': 'VAT {vat}% · PIT {pit}%',
     'householdTax.ratesVat': 'VAT {vat}%',
     'householdTax.noLineShort': 'revenue with no business line',
@@ -3470,6 +3483,24 @@ export default language({
     'householdReturns.vat': 'VAT',
     'householdReturns.pit': 'PIT',
     'householdReturns.notCovered': 'What Pacioli doesn’t work out',
+    'householdReturns.reductionTitle': '30% off PIT (Decree 398/2026, form 01)',
+    'householdReturns.payBackTitle': '30% paid back (Decree 398/2026, form 03)',
+    'householdReturns.reductionAmount': 'Reduction',
+    'householdReturns.payBack': 'Paid back',
+    'householdReturns.pitAfter': 'PIT to pay',
+    'householdReturns.qtt.line': 'Code and line',
+    'householdReturns.qtt.amount': 'Amount (đồng)',
+    'householdReturns.qtt.reductionTitle': '30% off [13] (Decree 398/2026)',
+    'householdReturns.qtt.stillDue': 'Still due after it',
+    'householdReturns.qtt.overpaid': 'Paid more than due',
+    'householdReturns.qtt.sectionB': 'B. Stock over the year ({n} items)',
+    'householdReturns.qtt.noStock': 'No stock over the year.',
+    'householdReturns.qtt.bTotal': 'Total',
+    'householdReturns.qtt.tieRevenue': '[09] {shown} doesn’t match the year’s revenue in the books, {worked}.',
+    'householdReturns.qtt.tieLine4': '[13] {shown} doesn’t match S2c-HKD line 4, {worked}.',
+    'householdReturns.qtt.tieNoLine4': '[13] {shown}, but S2c-HKD has no line 4 for the year.',
+    'householdReturns.qtt.tieStock': 'Section B: opening + in − out = {shown}, but the closing stock is {worked}.',
+    'householdReturns.qtt.tieBook': 'S2c-HKD doesn’t tie to the ledger: open the book to see where.',
     'citQuarters.show': 'Show the quarters',
     'citQuarters.estimate': 'The year’s estimated CIT',
     'citQuarters.estimateHelp': 'Optional, in whole đồng. The books don’t know it: with it (or the finalised tax), the quarters are measured against 80% of it.',
@@ -5400,6 +5431,9 @@ export default language({
     'till.refusal.TILL_NOT_FOUND': 'That till does not exist.',
     'till.refusal.TILL_CUSTOMER_ACCOUNTING':
       'Goods under customer accounting (SRCA-S) need a tax invoice with the customer’s GST registration number, and a till receipt isn’t one. Nothing was recorded: sell them on a sales invoice or, for a return, make a credit note against the original invoice.',
+    'till.refusal.customerAccountingItems':
+      'Under customer accounting (SRCA-S): {items}. Such goods need a tax invoice with the customer’s GST registration number, and a till receipt isn’t one. Nothing was recorded: sell them on a sales invoice or, for a return, make a credit note against the original invoice.',
+    'till.refusal.itemQuoted': '“{item}”',
     'till.refusal.CUSTOMER_REQUIRED':
       'Choose a customer. If this till should have a default one, ask the owner to set it.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':
@@ -6152,11 +6186,15 @@ export default language({
       'Who holds the company’s shares on any day, and every change.',
     'shareholders.notSCorp':
       'This company isn’t an S corporation, so it keeps no shareholders register. Its organization type is in Settings.',
+    'shareholders.notSCorpApprover':
+      'This company isn’t an S corporation, so it keeps no shareholders register. The owner sets its organization type in Settings.',
     'shareholders.aaaLink': 'Opening AAA in Settings',
     'partners.intro':
       'The partners and each one’s share of profit and of losses from the day a change counts. Form 1065 and each partner’s K-1 split the year by these shares.',
     'partners.notPartnership':
       'This company isn’t a partnership, so it keeps no partners register. Its organization type is in Settings.',
+    'partners.notPartnershipApprover':
+      'This company isn’t a partnership, so it keeps no partners register. The owner sets its organization type in Settings.',
     'partners.allocLink':
       'Splitting a year when shares change, in Settings',
     'partners.ownerOnly':
@@ -6985,6 +7023,7 @@ export default language({
     'books.row.opening': 'Opening balance',
     'books.row.priceDifference': 'Weighted-average cost less the ledger’s',
     'books.row.payablePit': 'Personal income tax payable',
+    'books.row.pitReduction': 'PIT reduced by 30% (Decree 398/2026)',
     'books.row.payableVat': 'VAT payable',
     'books.row.groupPit': 'Personal income tax',
     'books.row.groupVat': 'VAT',

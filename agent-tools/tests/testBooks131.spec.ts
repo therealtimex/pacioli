@@ -34,7 +34,6 @@ const APPROVER_TOKEN = 'test-approver-token-books131-0123456789';
 process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
 
 const M = (n: number) => `${n * 1000}.00`;
-const DECREE_68 = 'Chưa xác nhận thuế suất (Nghị định 68/2026)';
 /** #134 (task hh2): S2b-HKD's VAT rows with no sector group chosen. */
 const NO_GROUP = 'Chưa chọn nhóm ngành nghề';
 
@@ -403,7 +402,7 @@ test('r131 S2b-HKD: revenue by business line, each group’s VAT; the VAT payabl
   t.end();
 });
 
-test('r131 S2c-HKD: revenue; six kinds of costs; (3) = (1) − (2); the PIT waits for Decree 68; ties', async (t) => {
+test('r131 S2c-HKD: revenue; six kinds of costs; (3) = (1) − (2); the PIT 0 on a loss (#136); ties', async (t) => {
   const b = await book(H, 'VN-S2c-HKD', ...Y);
   t.deepEqual(
     b.sections.map((s: Any) => [
@@ -459,7 +458,8 @@ test('r131 S2c-HKD: revenue; six kinds of costs; (3) = (1) − (2); the PIT wait
         ],
       ],
       ['3. Chênh', [['groupTotal', M(-34)]]],
-      ['4. Tổng ', [['payablePit', DECREE_68]]],
+      // #136 (task hh4): the rate is read; a loss pays none.
+      ['4. Tổng ', [['payablePit', M(0)]]],
     ],
     'the rice used 80 (a), wages 8 (b), power 6 (d), interest 1 (đ); the fine 2 and the two taxes 3 + 4 in e; 70 − 104 = −34, a loss; the bank interest (515) is not line 1’s sales'
   );

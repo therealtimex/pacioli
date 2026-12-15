@@ -20,6 +20,7 @@ TZ=Asia/Ho_Chi_Minh ./scripts/test.sh --shards=12 --ahead=367
   - The clock is shifted, not frozen: time still moves, so names unique per millisecond and timeouts behave.
   - A date built from a value (`new Date('2026-01-01')`, `new Date(ms)`) is untouched.
 - **Unset:** nothing changes. `Date` is the original, and the regular matrix doesn't use the clock.
+- **Out of its reach:** a file that calls `pinClock` (tests/pinClock.ts) runs on its own clock, so `--ahead` doesn't move it. Keep `pinClock` for files whose fixtures sit in one year, each with a line saying why.
 - **Child processes** that inherit the environment get the same clock and offset, through `NODE_OPTIONS` and `PACIOLI_TEST_CLOCK_OFFSET`. That covers a server, `scenario.mjs` and the RTA CLI.
   - A spec that starts a child with a fresh environment passes `clockEnv()` from `tests/helpers.ts` (with `TZ`), as `server/tests/testPluginStart.spec.ts` does.
   - `PACIOLI_TEST_CLOCK_OFFSET` is `<pin>|<offset>`. It is used only when its pin is this run's; a stale one (another pin's, a bare number) is replaced.

@@ -1984,6 +1984,7 @@ function zoneChange(a: ApproverAction): string {
         <template #body>
           <SCorpCard
             part="aaa"
+            in-row
             :shareholding="shareholding"
             :figures="sCorpFigures"
             :owner="isOwnerSignIn()"

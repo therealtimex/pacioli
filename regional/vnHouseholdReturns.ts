@@ -34,6 +34,7 @@
  * period when last year's revenue was over 50 billion (L-4). A preview
  * until a Vietnamese accountant has checked it.
  */
+import { HOUSEHOLD_INCOME_WORDS } from 'regional/vnHouseholdTax';
 import type {
   HouseholdSectorGroup,
   HouseholdWords,
@@ -69,6 +70,8 @@ export const HOUSEHOLD_RETURN_FORMS = [
   '01/CNKD',
   '01/TKN-CNKD',
   '01/BK-STK',
+  // #136 (task hh4): the yearly PIT settlement under the income method.
+  '02/CNKD-TNCN-QTT',
 ] as const;
 export type HouseholdReturnForm = typeof HOUSEHOLD_RETURN_FORMS[number];
 
@@ -90,6 +93,11 @@ export const HOUSEHOLD_RETURN_FORM_WORDS: Record<
     vi: 'Thông báo số tài khoản/số hiệu ví điện tử',
     en: 'Bank accounts and e-wallets notice',
     pl: 'Zgłoszenie rachunków i portfeli elektronicznych',
+  },
+  '02/CNKD-TNCN-QTT': {
+    vi: 'Tờ khai quyết toán thuế TNCN',
+    en: 'PIT settlement return',
+    pl: 'Roczne rozliczenie PIT',
   },
 };
 
@@ -381,6 +389,11 @@ export type HouseholdReturnNote =
   | 'givenBack'
   | 'backUnder'
   | 'pitOnIncome'
+  // #136 (task hh4): the income method's provisional PIT; Decree 398/2026.
+  | 'provisionalOnIncome'
+  | 'reduction398'
+  | 'reductionLost'
+  | 'reductionNone10bn'
   | 'taxCodeMissing'
   | 'monthly'
   | 'quarterly'
@@ -441,9 +454,9 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     pl: 'Przychód {amount} nie ma grupy, więc nie ma wiersza: {lines}. Właściciel wybiera grupę dla każdej działalności na stronie gospodarstwa.',
   },
   notCovered: {
-    en: 'Not worked out by Pacioli: extra business locations, e-commerce platforms, one-off invoices, special consumption, resource and environmental taxes, the exemption line, and Decree 398/2026’s 30% PIT cut. Fill them in with your accountant.',
-    vi: 'Pacioli chưa tính: địa điểm kinh doanh khác, sàn thương mại điện tử, hóa đơn theo từng lần phát sinh, thuế TTĐB, tài nguyên, bảo vệ môi trường, dòng số thuế được miễn, và giảm 30% thuế TNCN theo Nghị định 398/2026. Hãy điền cùng kế toán.',
-    pl: 'Pacioli nie liczy: dodatkowych miejsc działalności, platform e-commerce, faktur jednorazowych, akcyzy, podatku od zasobów i środowiskowego, wiersza zwolnienia ani obniżki PIT o 30% z dekretu 398/2026. Uzupełnij je z księgowym.',
+    en: 'Not worked out by Pacioli: extra business locations, e-commerce platforms, one-off invoices, special consumption, resource and environmental taxes, and the exemption line. Fill them in with your accountant.',
+    vi: 'Pacioli chưa tính: địa điểm kinh doanh khác, sàn thương mại điện tử, hóa đơn theo từng lần phát sinh, thuế TTĐB, tài nguyên, bảo vệ môi trường, và dòng số thuế được miễn. Hãy điền cùng kế toán.',
+    pl: 'Pacioli nie liczy: dodatkowych miejsc działalności, platform e-commerce, faktur jednorazowych, akcyzy, podatku od zasobów i środowiskowego ani wiersza zwolnienia. Uzupełnij je z księgowym.',
   },
   givenBack: {
     en: 'The year’s revenue ended at 1 billion đồng or less after the returns to {through} declared {vat} đồng VAT and {pit} đồng PIT. The 01/CNKD for {by} gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant.',
@@ -460,6 +473,10 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     vi: 'Hộ nộp thuế TNCN theo thu nhập tính thuế: các cột thuế TNCN tính theo chi phí trên sổ S2c-HKD, không tính ở đây. Cột thuế GTGT đã có số.',
     pl: 'Twój status to PIT od dochodu: kolumny PIT liczy się z kosztów na S2c-HKD, nie tutaj. VAT jest wypełniony.',
   },
+  provisionalOnIncome: HOUSEHOLD_INCOME_WORDS.provisionalOnIncome,
+  reduction398: HOUSEHOLD_INCOME_WORDS.reduction398,
+  reductionLost: HOUSEHOLD_INCOME_WORDS.reductionLost,
+  reductionNone10bn: HOUSEHOLD_INCOME_WORDS.reductionNone10bn,
   taxCodeMissing: {
     en: 'The tax code isn’t set: add it in Settings → Company.',
     vi: 'Chưa có mã số thuế: hãy nhập ở Cài đặt → Công ty.',

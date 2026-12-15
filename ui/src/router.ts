@@ -4,6 +4,7 @@
  * that shows approvals or the books is rendered.
  */
 import { createRouter, createWebHashHistory } from 'vue-router';
+import { keepPlace } from './lib/keepPlace';
 import { isNamedApprover, session } from './lib/session';
 import { setupNeeded } from './lib/setupGate';
 import { cashierMayOpen } from './lib/cashiers';
@@ -98,6 +99,9 @@ const tillPages = () => import('./pages/tillPages');
 
 export const router = createRouter({
   history: createWebHashHistory(),
+  // Task gp3 item 3: Back and Forward return to the place on the page, once
+  // it has loaded (lib/keepPlace); a new visit doesn't scroll, as before.
+  scrollBehavior: keepPlace(),
   routes: [
     { path: '/signin', name: 'signin', component: SignIn },
     // #25: the company, created once, while the server has none.

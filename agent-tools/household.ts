@@ -33,6 +33,12 @@ import {
   HOUSEHOLD_THRESHOLDS,
   HOUSEHOLD_THRESHOLD_CHECKED,
 } from 'regional/vnHousehold';
+import { fillReturnWords } from 'regional/vnHouseholdReturns';
+import {
+  HOUSEHOLD_INCOME_METHOD_YEARS,
+  HOUSEHOLD_INCOME_WORDS,
+  HOUSEHOLD_REVENUE_METHOD_LIMIT,
+} from 'regional/vnHouseholdTax';
 import { accountCodes, revenueVouchers } from './books/revenue';
 import { AgentToolError, fieldError } from './errors';
 import { moneyToString } from './money';
@@ -296,6 +302,8 @@ export async function setHouseholdTaxStatus(
       changed: false,
       actionId: null,
     };
+  if (status === 'revenuePercent')
+    await requireRevenueMethodAllowed(fyo, input.effectiveFrom);
   // Its own transaction (a savepoint inside the settings route's), so a
   // direct caller never keeps the action without its row (core-dev v1 S4-1).
   const actionId = await withDbTransaction(fyo, async () => {
@@ -329,6 +337,90 @@ export async function setHouseholdTaxStatus(
     changed: true,
     actionId,
   };
+}
+
+/** "1.234.567" (vi grouping) for the words. */
+const groupedAmount = (m: Money) =>
+  String(Math.round(m.float)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+/**
+ * #136 (task hh4): Decree 68/2026 Art. 4(5)(d). PIT on revenue from
+ * `effectiveFrom` is refused
+ * - while the income method's latest run on or before that day is inside
+ *   its 2 years in a row, even with "not subject" after it (sentence 1;
+ *   the lead's L-3: it locks leaving the income method only):
+ *   INCOME_METHOD_LOCKED, free from 1 January of the third year counted
+ *   from the run's first year;
+ * - in a year after one whose revenue was over 3 billion (sentence 2,
+ *   "phải chuyển"; the lead's L-4): REVENUE_METHOD_ENDED.
+ * Not subject and the income method are never refused here.
+ */
+export async function requireRevenueMethodAllowed(
+  fyo: Fyo,
+  effectiveFrom: string
+): Promise<void> {
+  const history = await householdTaxStatusHistory(fyo);
+  if (history.length) {
+    const spans = householdStatusSpans(
+      history,
+      history[0].effectiveFrom < effectiveFrom
+        ? history[0].effectiveFrom
+        : effectiveFrom,
+      effectiveFrom
+    );
+    // Verifier v3 S3-1: the latest run of the income method on or before
+    // the day, whatever came after it. A "not subject" row inside the two
+    // years doesn't end them (Art. 4(5)(d) counts from the first year the
+    // method is applied), so it can't be used to step around the lock.
+    const last = spans.filter((x) => x.status === 'taxableIncome').pop();
+    if (last) {
+      const startYear = Number(last.from.slice(0, 4));
+      const free = startYear + HOUSEHOLD_INCOME_METHOD_YEARS;
+      if (effectiveFrom < `${free}-01-01`)
+        throw new AgentToolError(
+          'BUSINESS_RULE_VIOLATION',
+          `PIT on taxable income started on ${last.from} and stays for ${HOUSEHOLD_INCOME_METHOD_YEARS} years in a row (Decree 68/2026 Art. 4(5)(d)): it can change to PIT on revenue from ${free}-01-01 at the earliest, not from ${effectiveFrom}. Nothing was changed.`,
+          {
+            reason: 'INCOME_METHOD_LOCKED',
+            field: 'householdTaxStatus.effectiveFrom',
+            since: last.from,
+            freeFrom: `${free}-01-01`,
+            basis: 'Decree 68/2026 Art. 4(5)(d)',
+            words: fillReturnWords(HOUSEHOLD_INCOME_WORDS.incomeMethodLocked, {
+              year: String(startYear),
+              free: String(free),
+            }),
+          }
+        );
+    }
+  }
+  const year = Number(effectiveFrom.slice(0, 4));
+  let prev = fyo.pesa(0);
+  for (const v of await revenueVouchers(
+    fyo,
+    `${year - 1}-01-01`,
+    `${year - 1}-12-31`
+  ))
+    prev = prev.add(v.net);
+  if (prev.gt(fyo.pesa(HOUSEHOLD_REVENUE_METHOD_LIMIT)))
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${year - 1}'s revenue was ${moneyToString(
+        prev
+      )} đồng, over 3 billion, so from ${year} PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)); PIT on revenue can't be set from ${effectiveFrom}. Nothing was changed.`,
+      {
+        reason: 'REVENUE_METHOD_ENDED',
+        field: 'householdTaxStatus.status',
+        year: year - 1,
+        revenue: moneyToString(prev),
+        basis: 'Decree 68/2026 Art. 4(5)(d)',
+        words: fillReturnWords(HOUSEHOLD_INCOME_WORDS.revenueMethodEnded, {
+          prev: String(year - 1),
+          year: String(year),
+          revenue: groupedAmount(prev),
+        }),
+      }
+    );
 }
 
 /** The settings' answer for a household (nothing for any other company). */

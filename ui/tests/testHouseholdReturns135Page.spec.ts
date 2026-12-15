@@ -34,7 +34,11 @@ import {
   RETURNS_BANK_VIEWER,
   RETURNS_BEFORE,
   RETURNS_CROSSING,
+  RETURNS_INCOME_Q3,
   RETURNS_NEXT,
+  RETURNS_NO_QTT,
+  RETURNS_QTT,
+  RETURNS_QTT_LOSS,
   RETURNS_REFUND,
   RETURNS_UNDER,
 } from '../gallery/sample/householdReturns';
@@ -518,6 +522,179 @@ test('issue 135 8: the words in en, vi and pl; no plural-category key names', (t
     [],
     'no key ends in a plural category'
   );
+  t.end();
+});
+
+test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-TNCN-QTT opened', async (t) => {
+  const E = en();
+  // 01/CNKD under the income method: [15]–[17] filled, the block under.
+  const q3 = await card(RETURNS_INCOME_Q3);
+  const pit = q3
+    .byTest('household-returns-cnkd-row')
+    .map((r) =>
+      r.children
+        .filter((c) => c.kind === 'element' && c.props['data-col'] === 'pit')
+        .map((c) => flat(c))
+    );
+  t.deepEqual(pit, [[money('8000000.00')]], '[17] the provisional PIT');
+  t.equal(
+    q3.one('household-returns-reduction')?.props['data-kind'],
+    'off',
+    'the 30% block'
+  );
+  t.ok(
+    q3.text('household-returns-reduction').includes(money('2400000.00')) &&
+      q3.text('household-returns-reduction').includes(money('5600000.00')),
+    'the reduction and the PIT to pay'
+  );
+  t.deepEqual(
+    q3
+      .byTest('household-returns-note')
+      .map((n) => n.props['data-key'])
+      .filter((k) => k === 'provisionalOnIncome' || k === 'reduction398'),
+    ['provisionalOnIncome', 'reduction398'],
+    'its notes under the table'
+  );
+  q3.unmount();
+
+  // (e) PIT on revenue all year: no settlement row.
+  const e = await card(RETURNS_NO_QTT);
+  t.notOk(
+    e
+      .byTest('household-returns-entry')
+      .some((x) => x.props['data-form'] === '02/CNKD-TNCN-QTT'),
+    'no 02/CNKD-TNCN-QTT row'
+  );
+  e.unmount();
+
+  // The settlement: Section A as one code list, then the muted lines, the
+  // block, the notes, B and "not worked out" collapsed (Product/UX Q3).
+  const m = await card(RETURNS_QTT);
+  t.ok(
+    m
+      .byTest('household-returns-entry')
+      .some((x) => x.props['data-form'] === '02/CNKD-TNCN-QTT'),
+    'its row in the list'
+  );
+  const codes = m
+    .byTest('household-returns-qtt-row')
+    .map((r) => r.props['data-code']);
+  t.equal(codes[0], '09', 'from [09]');
+  t.equal(codes[codes.length - 1], '20', 'to [20]');
+  const amount = (code: string) =>
+    flat(
+      m
+        .byTest('household-returns-qtt-row')
+        .find((r) => r.props['data-code'] === code)!
+        .children.filter((c) => c.kind === 'element')[1]
+    );
+  t.deepEqual(
+    ['11', '12', '13', '15', '17'].map(amount),
+    [
+      money('1720000000.00'),
+      '15%',
+      money('258000000.00'),
+      money('14700000.00'),
+      money('243300000.00'),
+    ],
+    'worked by hand (testHouseholdIncome136)'
+  );
+  t.ok(
+    m
+      .byTest('household-returns-qtt-row')
+      .filter((r) => /^10[a-eđ]$/.test(String(r.props['data-code'])))
+      .every((r) =>
+        String(
+          r.children.find((c) => c.kind === 'element')!.props.class
+        ).includes('hh-qtt-sub')
+      ),
+    '[10a]–[10e] indented under [10]'
+  );
+  t.ok(
+    m.before('household-returns-qtt', 'household-returns-qtt-after') &&
+      m.before('household-returns-qtt-after', 'household-returns-qtt-refund') &&
+      m.before(
+        'household-returns-qtt-refund',
+        'household-returns-qtt-reduction'
+      ) &&
+      m.before(
+        'household-returns-qtt-reduction',
+        'household-returns-qtt-b-toggle'
+      ) &&
+      m.before(
+        'household-returns-qtt-b-toggle',
+        'household-returns-not-covered-toggle'
+      ),
+    'the order: table, [15] line, [21]–[24] line, the block, B, not worked out'
+  );
+  t.ok(
+    m.text('household-returns-qtt-reduction').includes(money('77400000.00')) &&
+      m.text('household-returns-qtt-reduction').includes(money('165900000.00')),
+    'the 30% of [13] and what is still due'
+  );
+  const b = m.one('household-returns-qtt-b-toggle')!;
+  t.deepEqual(
+    [b.props['aria-expanded'], b.props['aria-controls']],
+    ['false', 'household-returns-qtt-b'],
+    'B collapsed, a disclosure'
+  );
+  t.equal(
+    flat(b),
+    fill(E['householdReturns.qtt.sectionB'], { n: '0' }),
+    'its count in the label'
+  );
+  t.notOk(m.one('household-returns-attention'), 'every check ties: nothing');
+  m.unmount();
+
+  // Product/UX ask 2 S3-1: a failing tie in the reader's words and amounts.
+  const set = RETURNS_QTT.settlement!;
+  const nt = await card(
+    {
+      ...RETURNS_QTT,
+      settlement: {
+        ...set,
+        checks: (set.checks ?? []).map((c) =>
+          c.id === 'line4'
+            ? {
+                ...c,
+                ties: false,
+                differences: ['[13] 258000000.00, S2c-HKD line 4 257500000.00'],
+                items: [{ shown: '258000000.00', worked: '257500000.00' }],
+              }
+            : c
+        ),
+      },
+    },
+    { lang: 'vi' }
+  );
+  t.equal(
+    nt.text('household-returns-tie'),
+    fill(words('vi')['householdReturns.qtt.tieLine4'], {
+      shown: amt('258000000.00', 'VND'),
+      worked: amt('257500000.00', 'VND'),
+    }),
+    'the line-4 difference worded in vi, amounts formatted'
+  );
+  t.notOk(
+    /258000000\.00|line 4/.test(nt.text('household-returns-tie')),
+    'no raw figures, no English'
+  );
+  nt.unmount();
+
+  // (d) a mixed year with a loss: the note under [13]; [20] overpaid.
+  const l = await card(RETURNS_QTT_LOSS);
+  t.ok(
+    l.before('household-returns-qtt-row', 'household-returns-qtt-line13'),
+    'the loss note under [13]'
+  );
+  t.ok(
+    l
+      .byTest('household-returns-note')
+      .some((n) => n.props['data-key'] === 'mixedYear'),
+    'the mixed year said above'
+  );
+  t.notOk(l.one('household-returns-qtt-reduction'), 'no 30% on a 0');
+  l.unmount();
   t.end();
 });
 

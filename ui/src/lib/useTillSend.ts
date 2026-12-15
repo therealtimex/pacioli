@@ -15,8 +15,21 @@ import {
   tillRefusalKey,
 } from './till';
 import { tillWaitOf } from './tillWait';
+import { listNames } from './companies';
+import { pack } from '../locales';
 import type { OnceSender } from './till';
 import { session, t } from './session';
+
+/** TILL_CUSTOMER_ACCOUNTING's items (details.items), or null. */
+function customerAccountingItems(err: ApiError): string[] | null {
+  if (err.code !== 'TILL_CUSTOMER_ACCOUNTING') return null;
+  const items = (err.details as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return null;
+  const names = items.filter(
+    (i): i is string => typeof i === 'string' && i.trim() !== ''
+  );
+  return names.length ? names : null;
+}
 
 export type TillWhat = 'sale' | 'open' | 'close' | 'discard' | 'return';
 
@@ -54,6 +67,16 @@ export function tillRefusalText(
   if (customer) return customer;
   const k = tillRefusalKey(err.code);
   if (!k) return null;
+  // Issue 120 (sg L17 verifier S3-1): the SRCA-S items by name, in the
+  // owner's language, not the server's English after the words.
+  const items = customerAccountingItems(err);
+  if (items)
+    return t('till.refusal.customerAccountingItems', {
+      items: listNames(
+        items.map((i) => t('till.refusal.itemQuoted', { item: i })),
+        pack(session.lang).locale
+      ),
+    });
   const detail =
     TILL_REFUSAL_DETAIL.includes(err.code) && err.message
       ? ` ${t('till.refusal.detail', { message: err.message })}`

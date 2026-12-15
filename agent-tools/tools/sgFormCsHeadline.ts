@@ -21,53 +21,53 @@
  *   investment holding, dormancy, last year's form) comes back as owner
  *   questions, never answered here. A year with no posted entries is
  *   refused without calling the company dormant.
+ * - The company check, the year, the refusals, item 1 and the warnings
+ *   about the year are ../sgCitBooks.ts's, shared with the Form C-S tax
+ *   adjustments (sgFormCsTaxAdjustments.ts).
  */
-import type { Fyo } from 'fyo';
-import { DateTime } from 'luxon';
-import { companyToday } from 'models/companyTimeZone';
+import { parseUnits, Units, ZERO } from '../decimal';
 import {
-  FiscalYear,
-  fiscalYearOf,
-  isTwelveMonths,
-  previousFiscalYear,
-  statedFiscalYear,
-} from 'models/fiscalYear';
-import { calendarDateString } from 'models/posting/postingContent';
-import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
-import { ModelNameEnum } from 'models/types';
-import type { Money } from 'pesa';
-import { isSingaporeCompany } from 'regional/sg';
-import {
-  formatUnits,
-  parseUnits,
-  roundHalfAwayFromZero,
-  Units,
-  ZERO,
-} from '../decimal';
-import { AgentToolError } from '../errors';
-import {
-  dueDateOf,
   SG_CIT_DEFAULTS,
   SG_CIT_SOURCE,
   SG_CIT_SOURCES,
-  SG_CIT_YA_FIRST,
-  SG_CIT_YA_LAST,
-  SG_CIT_YA_NOTES_READ,
   SG_FORM_CS_LABELS,
   SG_FORM_CS_LITE_THRESHOLD,
   SG_FORM_CS_NOT_FILLED,
   SG_FORM_CS_THRESHOLD,
   SG_FORM_CS_WORDS,
   SG_OWNER_QUESTIONS,
+  sgFormCsNotSgdWords,
   SgCitSource,
   SgFormCsSummary,
   SgOwnerQuestion,
-  yearOfAssessment,
 } from '../sgCit';
+import {
+  booksCurrencyOf,
+  cents,
+  exactOf,
+  fromMoney,
+  inWords,
+  item1Of,
+  MEDICAL_ACCOUNTS,
+  medicalWarningOf,
+  plReaderOf,
+  REMUNERATION_ACCOUNTS,
+  REVENUE_GROUP,
+  sgCitBooksOf,
+  sgCitYearOf,
+  SgFormCsAccount,
+  SgFormCsLeftOut,
+  SgFormCsWarning,
+  wholeOf,
+  yearOut,
+  yearWarningsOf,
+} from '../sgCitBooks';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { GST_F5_PREVIEW_NOTE } from './sgGstF5';
-import { balanceSheetAt, profitAndLoss } from './statements';
+import { balanceSheetAt } from './statements';
+
+export type { SgFormCsAccount, SgFormCsLeftOut, SgFormCsWarning };
 
 export const sgFormCsHeadlineInput = s.object({
   fiscalYearEnd: s.optional(
@@ -81,9 +81,7 @@ export type SgFormCsHeadlineArgs = InferShape<
 >;
 
 /** Default account names on the Singapore chart, by item. */
-const REVENUE_GROUP = 'Direct Income';
 const COST_GROUP = 'Expenses-Direct';
-const TAX_GROUP = 'Tax Expenses';
 const CARD_GROUP = 'Accounts Receivable';
 const PL_ITEMS: {
   item: number;
@@ -94,17 +92,11 @@ const PL_ITEMS: {
   { item: 26, names: ['Directors Fees'], default: 'CIT-6' },
   {
     item: 27,
-    names: [
-      'Salaries',
-      'Bonuses',
-      'CPF',
-      'Incentives',
-      'Staff Commission Paid',
-    ],
+    names: REMUNERATION_ACCOUNTS,
     leftOut: ['SDF', 'FWL', 'Staff Welfare'],
     default: 'CIT-6',
   },
-  { item: 28, names: ['Medical Expenses'], default: 'CIT-7' },
+  { item: 28, names: MEDICAL_ACCOUNTS, default: 'CIT-7' },
   {
     item: 29,
     names: ['Travel Expenses', 'Staff Transport'],
@@ -122,72 +114,6 @@ const BS_ITEMS: { item: number; accountType: string; default: string }[] = [
   { item: 32, accountType: 'Receivable', default: 'CIT-8' },
 ];
 
-const day = (iso: string) => DateTime.fromISO(iso, { zone: 'utc' });
-const isoOf = (d: DateTime) => d.toISODate()!;
-/** "1 April 2025": dates in the owner's words. */
-const inWords = (iso: string) => day(iso).toFormat('d LLLL yyyy');
-const fromMoney = (m: Money | undefined | null): Units =>
-  m ? parseUnits(m.toString()) ?? ZERO : ZERO;
-const cents = (u: Units) => roundHalfAwayFromZero(u, 2);
-const exactOf = (u: Units) => formatUnits(cents(u), 2);
-/** Whole dollars, half away from zero (CIT-14). */
-const wholeOf = (u: Units) => formatUnits(roundHalfAwayFromZero(u, 0), 0);
-
-/**
- * A year's length by its dates, not a rounded month count: whole months,
- * then the days after them. k months from a start end the day before its
- * date k months on, so 12 months from 29 February end on 28 February
- * (models/fiscalYear.ts isTwelveMonths, whose 12-month years are 12 and 0).
- * 21 March 2025 to 31 March 2026 is 12 months and 11 days; 12 January to
- * 31 December 2025 is 11 months and 20 days.
- */
-function lengthOf(fy: FiscalYear): {
-  months: number;
-  days: number;
-  is: 'over' | 'under' | 'twelve';
-} {
-  if (isTwelveMonths(fy.start, fy.end))
-    return { months: 12, days: 0, is: 'twelve' };
-  const [y, m, d] = fy.start.split('-').map(Number);
-  const endOf = (k: number) =>
-    new Date(Date.UTC(y, m - 1 + k, d - 1)).toISOString().slice(0, 10);
-  let months = 0;
-  while (endOf(months + 1) <= fy.end) months++;
-  const days = Math.round(day(fy.end).diff(day(endOf(months)), 'days').days);
-  const over = months > 12 || (months === 12 && days > 0);
-  return { months, days, is: over ? 'over' : 'under' };
-}
-
-/** "12 months and 11 days", "9 months", "1 month and 1 day". */
-const lengthInWords = (l: { months: number; days: number }) =>
-  [
-    l.months || !l.days ? `${l.months} month${l.months === 1 ? '' : 's'}` : '',
-    l.days ? `${l.days} day${l.days === 1 ? '' : 's'}` : '',
-  ]
-    .filter(Boolean)
-    .join(' and ');
-
-function refuse(
-  reason: string,
-  message: string,
-  more: Record<string, unknown> = {}
-) {
-  return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
-    reason,
-    preview: GST_F5_PREVIEW_NOTE,
-    ...more,
-  });
-}
-
-export interface SgFormCsAccount {
-  account: string;
-  amount: string;
-}
-
-export interface SgFormCsLeftOut extends SgFormCsAccount {
-  why: string;
-}
-
 export interface SgFormCsItem {
   item: number;
   label: string;
@@ -198,114 +124,6 @@ export interface SgFormCsItem {
   leftOut?: SgFormCsLeftOut[];
   source: SgCitSource;
   default: string;
-}
-
-export interface SgFormCsWarning {
-  code: string;
-  message: string;
-  [key: string]: unknown;
-}
-
-interface ChartAccount {
-  name: string;
-  parentAccount: string | null;
-  rootType: string;
-  accountType: string | null;
-  isGroup: boolean;
-}
-
-/** The chart: each account, and the leaves under a name (itself if a leaf). */
-async function chartOf(fyo: Fyo) {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name', 'parentAccount', 'rootType', 'accountType', 'isGroup'],
-  })) as unknown as ChartAccount[];
-  const byName = new Map(rows.map((r) => [r.name, r]));
-  const ancestors = (name: string): string[] => {
-    const out: string[] = [];
-    let at = byName.get(name);
-    const seen = new Set<string>();
-    while (at && !seen.has(at.name)) {
-      seen.add(at.name);
-      out.push(at.name);
-      at = at.parentAccount ? byName.get(at.parentAccount) : undefined;
-    }
-    return out;
-  };
-  const leaves = rows.filter((r) => !r.isGroup);
-  return {
-    has: (name: string) => byName.has(name),
-    leaves,
-    /** Leaves under `name`, itself included; null when not in the chart. */
-    under(name: string): ChartAccount[] | null {
-      if (!byName.has(name)) return null;
-      return leaves.filter((l) => ancestors(l.name).includes(name));
-    },
-  };
-}
-
-/**
- * Live ledger rows in from..to, closing entries left out: none means the
- * year is refused (no figures to show), never called dormant.
- */
-async function postedRowsIn(fyo: Fyo, from: string, to: string) {
-  const closing = await closingEntryNamesForStatements(fyo);
-  const lo = isoOf(day(from).minus({ days: 1 }));
-  const hi = isoOf(day(to).plus({ days: 2 }));
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['date', 'referenceType', 'referenceName'],
-    filters: { reverted: false, date: ['>=', lo, '<', hi] } as never,
-  })) as { date: unknown; referenceType: string; referenceName: string }[];
-  return rows.filter((r) => {
-    const d = calendarDateString(r.date) ?? '';
-    if (d < from || d > to) return false;
-    return !(
-      r.referenceType === ModelNameEnum.JournalEntry &&
-      closing.has(r.referenceName)
-    );
-  }).length;
-}
-
-/** The year asked for, or the latest that has ended; refusals as they apply. */
-async function yearAsked(
-  fyo: Fyo,
-  args: SgFormCsHeadlineArgs,
-  today: string
-): Promise<FiscalYear> {
-  if (args.fiscalYearEnd) {
-    const date = args.fiscalYearEnd;
-    const fy = await fiscalYearOf(fyo, date);
-    if (fy.end === date) return fy;
-    const before = isoOf(day(fy.start).minus({ days: 1 }));
-    const nearest =
-      day(fy.end).diff(day(date), 'days').days <=
-      day(date).diff(day(before), 'days').days
-        ? fy.end
-        : before;
-    throw refuse(
-      'SG_FORM_CS_NOT_A_YEAR_END',
-      `${inWords(
-        date
-      )} isn't the last day of one of the company's financial years. The nearest is ${inWords(
-        nearest
-      )}: ask for that one, or check the financial year in Settings.`,
-      { field: 'fiscalYearEnd', nearestYearEnd: nearest }
-    );
-  }
-  const current = await fiscalYearOf(fyo, today);
-  const stated = await statedFiscalYear(fyo);
-  const last = await previousFiscalYear(fyo, current);
-  if (stated && last.end < stated.start) {
-    throw refuse(
-      'SG_FORM_CS_NO_ENDED_YEAR',
-      `None of the company's financial years has ended yet: the current one runs from ${inWords(
-        current.start
-      )} to ${inWords(current.end)}. Give fiscalYearEnd ${
-        current.end
-      } for that year's figures to date.`,
-      { field: 'fiscalYearEnd', currentYearEnd: current.end }
-    );
-  }
-  return last;
 }
 
 /**
@@ -319,94 +137,22 @@ export async function sgFormCsHeadlineOf(
   opts: { today?: string } = {}
 ) {
   const { fyo } = ctx;
-  if (!isSingaporeCompany(fyo)) {
-    const country = (await fyo.getValue('AccountingSettings', 'country')) as
-      | string
-      | undefined;
-    throw refuse(
-      'SG_FORM_CS_NOT_SINGAPORE',
-      `Form C-S is Singapore's corporate income tax return, and this company isn't set up as a Singapore company${
-        country && country !== 'Singapore' ? ` (its country is ${country})` : ''
-      }, so Pacioli doesn't prepare its figures. Nothing was read. Open a Singapore company's books to see them.`,
-      { field: 'fiscalYearEnd' }
-    );
-  }
-  const today = opts.today ?? (await companyToday(fyo));
-  const fy = await yearAsked(fyo, args, today);
-  const period = `${inWords(fy.start)} to ${inWords(fy.end)}`;
-
-  const length = lengthOf(fy);
-  if (length.is === 'over') {
-    throw refuse(
-      'SG_FORM_CS_YEAR_OVER_12_MONTHS',
-      `The financial year ${period} is ${lengthInWords(
-        length
-      )}, longer than 12 months. IRAS's notes have the company attribute a first year like this to two years of assessment, as "the basis period for each YA should not exceed 12 months"; Pacioli doesn't attribute it: the accountant does. Nothing was read.`,
-      {
-        field: 'fiscalYearEnd',
-        financialYear: { start: fy.start, end: fy.end },
-        months: length.months,
-        days: length.days,
-        default: { question: 'CIT-16', assumed: SG_CIT_DEFAULTS['CIT-16'] },
-        source: SG_CIT_SOURCES.twelveMonths,
-      }
-    );
-  }
-
-  const ya = yearOfAssessment(fy.end);
-  if (ya < SG_CIT_YA_FIRST || ya > SG_CIT_YA_LAST) {
-    throw refuse(
-      'SG_FORM_CS_YA_NOT_READ',
-      `The financial year ${period} is for the year of assessment ${ya}. Pacioli has read IRAS's notes for Form C-S for ${SG_CIT_YA_FIRST} only, and answers for the years of assessment ${SG_CIT_YA_FIRST} and ${SG_CIT_YA_LAST}. Nothing was read; ask the accountant for that year.`,
-      { field: 'fiscalYearEnd', ya }
-    );
-  }
-
-  const ended = fy.end < today;
-  const figuresTo = ended ? fy.end : today;
-  const posted =
-    figuresTo < fy.start ? 0 : await postedRowsIn(fyo, fy.start, figuresTo);
-  if (!posted) {
-    throw refuse(
-      'SG_FORM_CS_NO_POSTED_ENTRIES',
-      `No entries are posted in the financial year ${period}${
-        ended ? '' : ` up to ${inWords(figuresTo)}`
-      } (drafts and cancelled documents don't count), so there are no figures to show. That alone doesn't make the company dormant: only the owner can say. Ask the owner whether the company carried on business or had any income that year; the accountant then confirms which form applies, as IRAS has a form for dormant companies.`,
-      {
-        field: 'fiscalYearEnd',
-        financialYear: { start: fy.start, end: fy.end },
-        ownerQuestion: SG_OWNER_QUESTIONS.dormant,
-      }
-    );
-  }
+  const year = await sgCitYearOf(fyo, args, opts);
+  const { figuresTo } = year;
 
   // The figures: the profit and loss and the balance sheet as statements.ts
   // reads them (closing entries left out of the profit and loss).
-  const chart = await chartOf(fyo);
-  const pl = await profitAndLoss(fyo, {
-    fromDate: fy.start,
-    toDate: figuresTo,
-    wholeRange: true,
-  });
-  const plAmount = new Map<string, Units>();
-  for (const r of [...pl.income.accounts, ...pl.expense.accounts]) {
-    plAmount.set(r.account, fromMoney(r.total));
-  }
+  const { chart, pl, plAmount } = await sgCitBooksOf(fyo, year);
   const bs = await balanceSheetAt(fyo, [
-    { date: figuresTo, periodStart: fy.start },
+    { date: figuresTo, periodStart: year.fy.start },
   ]);
   const bsAmount = new Map<string, Units>();
   for (const r of bs.asset) bsAmount.set(r.account, fromMoney(r.balances[0]));
 
   const warnings: SgFormCsWarning[] = [];
   const used = new Set<string>(['CIT-14']);
-  const missing = (item: number, account: string, extra = '') =>
-    warnings.push({
-      code: 'ACCOUNT_NOT_IN_CHART',
-      message: `Item ${item} reads the account "${account}", which isn't in the chart (renamed or removed), so it counts 0 for it.${extra} The accountant can say which account holds it now.`,
-      item,
-      account,
-    });
+  const reader = plReaderOf({ chart, plAmount }, warnings);
+  const { fromPl, leftOutOf } = reader;
   const noTyped = (item: number, accountType: string) =>
     warnings.push({
       code: 'ACCOUNT_NOT_IN_CHART',
@@ -415,31 +161,6 @@ export async function sgFormCsHeadlineOf(
       accountType,
     });
 
-  /** The leaves under `names`, their P&L amounts and total. */
-  const fromPl = (item: number, names: string[], extra = '') => {
-    const accounts: SgFormCsAccount[] = [];
-    let total = ZERO;
-    for (const name of names) {
-      const leaves = chart.under(name);
-      if (!leaves) {
-        missing(item, name, extra);
-        continue;
-      }
-      for (const l of leaves) {
-        const a = plAmount.get(l.name) ?? ZERO;
-        total += a;
-        accounts.push({ account: l.name, amount: exactOf(a) });
-      }
-    }
-    return { accounts, total };
-  };
-  const leftOutOf = (names: string[], why: string): SgFormCsLeftOut[] =>
-    names.flatMap((name) =>
-      (chart.under(name) ?? [])
-        .map((l) => ({ l, a: plAmount.get(l.name) ?? ZERO }))
-        .filter(({ a }) => cents(a) !== ZERO)
-        .map(({ l, a }) => ({ account: l.name, amount: exactOf(a), why }))
-    );
   const row = (
     item: number,
     total: Units,
@@ -512,33 +233,20 @@ export async function sgFormCsHeadlineOf(
   );
 
   // Item 1 (CIT-2): the profit for the year plus Tax Expenses.
-  const profit = fromMoney(pl.netProfit.total);
-  const tax = fromPl(1, [TAX_GROUP]);
+  const one = item1Of(reader, pl, warnings);
   const item1 = row(
     1,
-    profit + tax.total,
-    `The profit for the year in the profit and loss, ${exactOf(
-      profit
-    )}, with the accounts listed here (income tax booked as an expense) added back.`,
-    tax.accounts,
+    one.total,
+    one.how,
+    one.tax.accounts,
     'CIT-2',
     SG_CIT_SOURCES.partB
   );
-  const addedBack = tax.accounts.filter((a) => a.amount !== '0.00');
-  if (cents(tax.total) !== ZERO) {
-    warnings.push({
-      code: 'TAX_EXPENSES_ADDED_BACK',
-      message: `Item 1 adds back the accounts under Tax Expenses, on the view that they hold income tax and nothing else: ${addedBack
-        .map((a) => `${a.account} ${a.amount}`)
-        .join(
-          ', '
-        )}. Ask the owner to confirm it. Any other tax or cost booked there, such as property tax, stamp duty or GST that can't be claimed, would make item 1 too high.`,
-      accounts: addedBack,
-    });
-  }
 
+  const plTotals = new Map<number, Units>();
   const plRows = PL_ITEMS.map((spec) => {
     const read = fromPl(spec.item, spec.names);
+    plTotals.set(spec.item, read.total);
     return row(
       spec.item,
       read.total,
@@ -552,6 +260,13 @@ export async function sgFormCsHeadlineOf(
       )
     );
   });
+
+  // Item 28 above 1% of item 27 (CIT-7): a hint only; no figure moves.
+  const medical = medicalWarningOf(
+    plTotals.get(28) ?? ZERO,
+    plTotals.get(27) ?? ZERO
+  );
+  if (medical) warnings.push(medical);
 
   // Items 31 and 32 (CIT-8): the balances at the end of the period read.
   const bsRows = BS_ITEMS.map((spec) => {
@@ -590,64 +305,36 @@ export async function sgFormCsHeadlineOf(
     );
   });
 
-  // Eligibility: on the exact revenue to the cent, "or below".
+  // Eligibility: on the exact revenue to the cent, "or below". Books not in
+  // SGD aren't compared (issue 120): the limits are in Singapore dollars,
+  // so each test is null (not known) and the summary is 'not-sgd'.
+  const currency = booksCurrencyOf(fyo);
+  const sgd = currency === 'SGD';
   const exact = cents(rev.total);
-  const lite = exact <= parseUnits(SG_FORM_CS_LITE_THRESHOLD)!;
-  const cs = exact <= parseUnits(SG_FORM_CS_THRESHOLD)!;
-  const summary: SgFormCsSummary = lite
+  const lite = sgd ? exact <= parseUnits(SG_FORM_CS_LITE_THRESHOLD)! : null;
+  const cs = sgd ? exact <= parseUnits(SG_FORM_CS_THRESHOLD)! : null;
+  const summary: SgFormCsSummary = !sgd
+    ? 'not-sgd'
+    : lite
     ? 'lite-or-cs-if'
     : cs
     ? 'cs-if'
     : 'form-c-unless-concession';
   const q = SG_OWNER_QUESTIONS;
+  // The concession question: above $5 million, or not known (books not in
+  // SGD), as it may apply once the revenue is in Singapore dollars.
   const ownerQuestions: SgOwnerQuestion[] = [
     q.incorporated,
     q.normalIncome,
     q.claims,
     q.investmentHolding,
     q.dormant,
-    ...(cs ? [] : [q.concession]),
+    ...(cs === true ? [] : [q.concession]),
   ];
 
   // Warnings about the year and the books.
-  if (!ended) {
-    warnings.push({
-      code: 'YEAR_NOT_ENDED',
-      message: `The financial year ${period} hasn't ended: the figures are to ${inWords(
-        figuresTo
-      )}, today, and will change.`,
-      figuresTo,
-    });
-  }
-  if (ya > SG_CIT_YA_NOTES_READ) {
-    warnings.push({
-      code: 'YA_NOTES_NOT_PUBLISHED',
-      message: `This is the year of assessment ${ya}. Pacioli has read IRAS's notes for ${SG_CIT_YA_NOTES_READ} only (IRAS hadn't published those for ${ya} when this was built), so the items follow the ${SG_CIT_YA_NOTES_READ} notes; the accountant checks them against ${ya}'s.`,
-      ya,
-    });
-  }
-  if (length.is === 'under') {
-    warnings.push({
-      code: 'SHORT_YEAR',
-      message: `The financial year ${period} is ${lengthInWords(
-        length
-      )}, shorter than 12 months.`,
-      months: length.months,
-      days: length.days,
-    });
-  }
-  const dueDate = dueDateOf(ya);
-  if (dueDate < today) {
-    warnings.push({
-      code: 'DUE_DATE_PASSED',
-      message: `IRAS's due date for the year of assessment ${ya}, ${inWords(
-        dueDate
-      )}, has passed.`,
-      dueDate,
-    });
-  }
-  const currency = (fyo.singles.SystemSettings?.currency as string) || '';
-  if (currency !== 'SGD') {
+  warnings.push(...yearWarningsOf(year));
+  if (!sgd) {
     used.add('CIT-15');
     warnings.push({
       code: 'BOOKS_NOT_SGD',
@@ -667,27 +354,17 @@ export async function sgFormCsHeadlineOf(
     form: 'Form C-S headline figures',
     source: SG_CIT_SOURCE,
     currency,
-    financialYear: {
-      start: fy.start,
-      end: fy.end,
-      months: length.months,
-      days: length.days,
-      ended,
-      figuresTo,
-    },
-    ya: {
-      year: ya,
-      dueDate,
-      basis: SG_CIT_SOURCES.financialYear,
-      dueDateSource: SG_CIT_SOURCES.dueDate,
-    },
+    ...yearOut(year),
     revenue,
     eligibility: {
       lite: { threshold: SG_FORM_CS_LITE_THRESHOLD, withinRevenue: lite },
       cs: { threshold: SG_FORM_CS_THRESHOLD, withinRevenue: cs },
-      formC: { aboveCsThreshold: !cs },
+      formC: { aboveCsThreshold: cs === null ? null : !cs },
       summary,
-      words: SG_FORM_CS_WORDS[summary],
+      words:
+        summary === 'not-sgd'
+          ? sgFormCsNotSgdWords(currency)
+          : SG_FORM_CS_WORDS[summary],
       source: SG_CIT_SOURCES.eligibility,
     },
     ownerQuestions,
@@ -702,7 +379,7 @@ export const getSgFormCsHeadlineTool: ReadTool = {
   name: 'get_sg_form_cs_headline',
   kind: 'read',
   description:
-    'Singapore, preview: the headline figures of Form C-S, the corporate income tax return for small companies, for one financial year, read-only from the books. It prepares figures only: it never files, submits or sends anything, and gives no tax figure (no chargeable income, tax, exemption, rebate or tax payable). `fiscalYearEnd` ("YYYY-MM-DD"): the last day of one of the company’s financial years, as set in Settings (never assumed to end in December); left out, the latest financial year that has ended before the company’s today. Answer: `preview`; `source` (IRAS’s pages); `currency`; `financialYear` {start, end, months, days, ended, figuresTo} (its length by its dates: whole months, then days); `ya` {year (the year of assessment: the year after the financial year ends), dueDate (30 November), basis, dueDateSource}; `revenue` (item 24); `eligibility` {lite and cs, each {threshold, withinRevenue} tested on the exact revenue to the cent, "or below" ($200,000 and $5 million); formC {aboveCsThreshold}; summary: lite-or-cs-if, cs-if or form-c-unless-concession; words; source}; `ownerQuestions` [{id, question, why, source}]: ask the owner, never answer them from the books (incorporated in Singapore, only normally taxed income, no excluded claims, investment holding, dormant, and above $5 million whether it filed Form C-S the year before); `items`, items 1 and 24 to 32 in IRAS’s order, each {item, label, exact (to the cent), toEnter (whole dollars, half away from zero), how, accounts [{account, amount}], leftOut? [{account, amount, why}], source, default}; `notFilled` (Part B items 2 to 20, items 21 to 23 and Part C items 33 to 48, with why); `defaults` [{question, assumed}], each assumed answer to the accountant’s question it is labelled with (CIT-n); `warnings` [{code, message, ...}]: YEAR_NOT_ENDED (a year in progress, figures to date), YA_NOTES_NOT_PUBLISHED, SHORT_YEAR, DUE_DATE_PASSED, BOOKS_NOT_SGD, ACCOUNT_NOT_IN_CHART (a default account renamed or removed: it counts 0, named), INCOME_LEFT_OUT_OF_REVENUE, TAX_EXPENSES_ADDED_BACK (item 1 adds back the Tax Expenses accounts, named: the owner confirms they hold only income tax). Refused (BUSINESS_RULE_VIOLATION, details.reason, details.preview): SG_FORM_CS_NOT_SINGAPORE, SG_FORM_CS_NOT_A_YEAR_END (details.nearestYearEnd), SG_FORM_CS_NO_ENDED_YEAR, SG_FORM_CS_YEAR_OVER_12_MONTHS (a first year over 12 months, by its dates: the accountant attributes it to two years of assessment), SG_FORM_CS_YA_NOT_READ (years of assessment 2026 and 2027 only), SG_FORM_CS_NO_POSTED_ENTRIES (no posted entry in the year; this never means the company is dormant: ask the owner).',
+    'Singapore, preview: the headline figures of Form C-S, the corporate income tax return for small companies, for one financial year, read-only from the books. It prepares figures only: it never files, submits or sends anything, and gives no tax figure (no chargeable income, tax, exemption, rebate or tax payable). `fiscalYearEnd` ("YYYY-MM-DD"): the last day of one of the company’s financial years, as set in Settings (never assumed to end in December); left out, the latest financial year that has ended before the company’s today. Answer: `preview`; `source` (IRAS’s pages); `currency`; `financialYear` {start, end, months, days, ended, figuresTo} (its length by its dates: whole months, then days); `ya` {year (the year of assessment: the year after the financial year ends), dueDate (30 November), basis, dueDateSource}; `revenue` (item 24); `eligibility` {lite and cs, each {threshold, withinRevenue} tested on the exact revenue to the cent, "or below" ($200,000 and $5 million); formC {aboveCsThreshold}; summary: lite-or-cs-if, cs-if, form-c-unless-concession or not-sgd (books not in SGD: nothing is compared, as the limits are in Singapore dollars, so withinRevenue and aboveCsThreshold are null); words; source}; `ownerQuestions` [{id, question, why, source}]: ask the owner, never answer them from the books (incorporated in Singapore, only normally taxed income, no excluded claims, investment holding, dormant, and, above $5 million or when the books aren’t in SGD, whether it filed Form C-S the year before); `items`, items 1 and 24 to 32 in IRAS’s order, each {item, label, exact (to the cent), toEnter (whole dollars, half away from zero), how, accounts [{account, amount}], leftOut? [{account, amount, why}], source, default}; `notFilled` (Part B items 2 to 20, items 21 to 23 and Part C items 33 to 48, with why); `defaults` [{question, assumed}], each assumed answer to the accountant’s question it is labelled with (CIT-n); `warnings` [{code, message, ...}]: YEAR_NOT_ENDED (a year in progress, figures to date), YA_NOTES_NOT_PUBLISHED, SHORT_YEAR, DUE_DATE_PASSED, BOOKS_NOT_SGD, ACCOUNT_NOT_IN_CHART (a default account renamed or removed: it counts 0, named), INCOME_LEFT_OUT_OF_REVENUE, TAX_EXPENSES_ADDED_BACK (item 1 adds back the Tax Expenses accounts, named: the owner confirms they hold only income tax), MEDICAL_ABOVE_ONE_PERCENT (item 28 is more than 1% of item 27, the cap IRAS puts on deductible medical expenses; a hint for the tax computation, labelled CIT-7: no figure moves). Refused (BUSINESS_RULE_VIOLATION, details.reason, details.preview): SG_FORM_CS_NOT_SINGAPORE, SG_FORM_CS_NOT_A_YEAR_END (details.nearestYearEnd), SG_FORM_CS_NO_ENDED_YEAR, SG_FORM_CS_YEAR_OVER_12_MONTHS (a first year over 12 months, by its dates: the accountant attributes it to two years of assessment), SG_FORM_CS_YA_NOT_READ (years of assessment 2026 and 2027 only), SG_FORM_CS_NO_POSTED_ENTRIES (no posted entry in the year; this never means the company is dormant: ask the owner).',
   input: sgFormCsHeadlineInput,
   run: (ctx, args: SgFormCsHeadlineArgs) => sgFormCsHeadlineOf(ctx, args),
 };

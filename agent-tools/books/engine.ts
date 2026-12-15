@@ -99,6 +99,8 @@ export type BookRowKind =
   | 'groupPit'
   | 'payableVat'
   | 'payablePit'
+  // #136 (task hh4): S2c-HKD's Decree 398/2026 30 % under line 4.
+  | 'pitReduction'
   // #116 (116-3): S2c-DNSN's weighted-average cost of what went out less
   // the ledger's.
   | 'priceDifference';

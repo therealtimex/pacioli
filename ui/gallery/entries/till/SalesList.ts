@@ -42,6 +42,17 @@ export default defineEntry({
       render: () => as(SIGNED_IN.cashier, () => list(true, [])),
     },
     {
+      id: 'no-list',
+      kind: 'other',
+      // task sw2 (issue 156): a session view held after a refused open
+      // came without its sales; the list says none instead of stopping.
+      label: 'A session view without its sales list: “No sales yet”',
+      render: () =>
+        as(SIGNED_IN.cashier, () =>
+          h(SalesList, { sales: undefined, currency: 'USD', open: true })
+        ),
+    },
+    {
       id: 'long',
       kind: 'long',
       // ui r140: with an unbroken word (task 77 S3: it pushed 390 and 560).
