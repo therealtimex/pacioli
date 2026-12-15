@@ -301,15 +301,18 @@ async function saveStatus(reason: string) {
       householdRefusalWords(err, session.lang) ??
       handleError(err);
     // The lock refused a row that may still be corrected: say how.
-    if (
-      correctable.value &&
-      !correction.value &&
-      (err as { details?: { reason?: unknown } })?.details?.reason ===
-        'INCOME_METHOD_LOCKED'
-    )
-      statusError.value += ` ${t('household.taxStatusCorrectionHint', {
-        day: correctable.value.effectiveFrom,
-      })}`;
+    const refused = (err as { details?: { reason?: unknown } })?.details
+      ?.reason;
+    if (correctable.value && !correction.value) {
+      if (refused === 'INCOME_METHOD_LOCKED')
+        statusError.value += ` ${t('household.taxStatusCorrectionHint', {
+          day: correctable.value.effectiveFrom,
+        })}`;
+      // task hh7: the server's words already say "correct it today"; the
+      // row adds how: the tick on this row.
+      else if (refused === 'STATUS_DATE_TAKEN')
+        statusError.value += ` ${t('household.taxStatusCorrectionTick')}`;
+    }
   } finally {
     statusSaving.value = false;
   }

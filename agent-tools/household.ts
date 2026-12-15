@@ -17,6 +17,9 @@
  *   (`correct_household_tax_status`), a new row naming the one it corrects
  *   (`corrects`); the old row is kept. A corrected row no longer counts for
  *   the income method's lock; a real choice, kept past its day, still does.
+ *   task hh7 (#136): outside a correction, a date that already has a row
+ *   keeps its status (STATUS_DATE_TAKEN): a change is recorded from a
+ *   later day, where the lock judges it.
  * - **The threshold** (regional/vnHousehold.ts): revenue for the calendar
  *   year to date (the revenue accounts' credits − debits, agent-tools/books/
  *   revenue.ts) against the dated threshold; `near` from 80 % of it
@@ -54,6 +57,7 @@ import {
   HOUSEHOLD_INCOME_METHOD_YEARS,
   HOUSEHOLD_INCOME_WORDS,
   HOUSEHOLD_REVENUE_METHOD_LIMIT,
+  HOUSEHOLD_STATUS_DATE_WORDS,
 } from 'regional/vnHouseholdTax';
 import { accountCodes, revenueVouchers } from './books/revenue';
 import { AgentToolError, fieldError } from './errors';
@@ -334,6 +338,13 @@ export async function setHouseholdTaxStatus(
     };
   if (status === 'revenuePercent')
     await requireRevenueMethodAllowed(fyo, input.effectiveFrom);
+  // task hh7 (#136, the lead's fix (a)): a recorded status stands. Another
+  // status from the very day a row already starts on would replace it (the
+  // newest row on a day is in force), which is a correction by definition,
+  // with its own rules; on this path it is refused. After the lock, so a
+  // change to PIT on revenue keeps the lock's own refusal.
+  if (inForce && inForce.effectiveFrom === input.effectiveFrom)
+    await refuseStatusDateTaken(fyo, inForce);
   // Its own transaction (a savepoint inside the settings route's), so a
   // direct caller never keeps the action without its row (core-dev v1 S4-1).
   const actionId = await withDbTransaction(fyo, async () => {
@@ -367,6 +378,47 @@ export async function setHouseholdTaxStatus(
     changed: true,
     actionId,
   };
+}
+
+/** dd/mm/yyyy, as the words write a day. */
+const ddmmyyyy = (d: string) =>
+  `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
+/**
+ * task hh7: STATUS_DATE_TAKEN, naming the way out: the correction when the
+ * row may still be corrected today, otherwise a later day.
+ */
+async function refuseStatusDateTaken(
+  fyo: Fyo,
+  existing: HouseholdTaxStatusRow
+): Promise<never> {
+  const correctable =
+    (await householdTaxStatusCorrectable(fyo))?.seq === existing.seq;
+  const day = ddmmyyyy(existing.effectiveFrom);
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `A tax status from ${existing.effectiveFrom} is already recorded (${
+      existing.status
+    }); a second one for the same day isn't added. ${
+      correctable
+        ? 'If that entry was a mistake, correct it today (correction: true); otherwise record the new status from a later day.'
+        : 'Record the new status from a later day; the usual rules then apply.'
+    } Nothing was changed.`,
+    {
+      reason: 'STATUS_DATE_TAKEN',
+      field: 'householdTaxStatus.effectiveFrom',
+      existing: {
+        seq: existing.seq,
+        status: existing.status,
+        effectiveFrom: existing.effectiveFrom,
+      },
+      correctable,
+      words: fillReturnWords(
+        HOUSEHOLD_STATUS_DATE_WORDS[correctable ? 'takenToday' : 'taken'],
+        { day, status: HOUSEHOLD_TAX_STATUS_WORDS[existing.status] }
+      ),
+    }
+  );
 }
 
 /**
@@ -430,8 +482,6 @@ async function correctHouseholdTaxStatus(
         : {}),
       words: fillReturnWords(HOUSEHOLD_CORRECTION_WORDS[words], vars),
     });
-  const ddmmyyyy = (d: string) =>
-    `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
   if (!latest || latest.effectiveFrom !== effectiveFrom)
     throw refuse(
       'CORRECTION_NOT_LATEST',
@@ -526,13 +576,24 @@ export async function requireRevenueMethodAllowed(
   /** task hh6: the row a correction replaces, left out of the lock. */
   without?: number
 ): Promise<void> {
-  // task hh6: a corrected row never locks: its correction has the same
-  // day and comes later, so the newest row on that day is in force and
-  // the corrected one is never a span. While a correction is being made,
-  // the row it replaces is left out here (`without`).
-  const history = (await householdTaxStatusHistory(fyo)).filter(
-    (h) => h.seq !== without
-  );
+  // task hh6: a corrected row never locks; while a correction is being
+  // made, the row it replaces is left out here (`without`).
+  // task hh7: rows a correction replaced are left out outright. A pair stored before
+  // hh7 (one day, the income method and another status, neither correcting
+  // the other: the normal path took it) still holds a real choice, so for
+  // the lock an income-method row is in force on its own day: put last
+  // among its day's rows (the sort is stable). What's shown is unchanged.
+  const all = await householdTaxStatusHistory(fyo);
+  const corrected = new Set(all.map((h) => h.corrects).filter((n) => n));
+  const history = all
+    .filter((h) => h.seq !== without && !corrected.has(h.seq))
+    .sort(
+      (a, b) =>
+        a.effectiveFrom.localeCompare(b.effectiveFrom) ||
+        Number(a.status === 'taxableIncome') -
+          Number(b.status === 'taxableIncome') ||
+        a.seq - b.seq
+    );
   if (history.length) {
     const spans = householdStatusSpans(
       history,

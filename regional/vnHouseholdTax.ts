@@ -577,6 +577,27 @@ export const HOUSEHOLD_CORRECTION_WORDS: Record<
   },
 };
 
+/**
+ * task hh7 (#136): a second status for an effective date that already has
+ * one, on the normal path, is refused: a recorded status stands. `{status}`
+ * is the status already there, in the same language.
+ */
+export const HOUSEHOLD_STATUS_DATE_WORDS: Record<
+  'taken' | 'takenToday',
+  HouseholdWords
+> = {
+  taken: {
+    en: 'An entry from {day} is already recorded: {status}. A recorded status stands, so a second one for the same day isn’t added. To change the status, record the new one from a later day; the usual rules then apply. Nothing was changed.',
+    vi: 'Đã có dòng từ ngày {day}: {status}. Tình trạng đã ghi được giữ nguyên, nên không thêm dòng thứ hai cho cùng ngày. Muốn đổi tình trạng, hãy ghi tình trạng mới từ một ngày sau đó; khi đó áp dụng các quy định thông thường. Chưa thay đổi gì.',
+    pl: 'Wpis od {day} jest już zapisany: {status}. Zapisany status obowiązuje, więc drugiego na ten sam dzień nie dodajemy. Aby zmienić status, zapisz nowy od późniejszego dnia; obowiązują wtedy zwykłe zasady. Nic nie zmieniono.',
+  },
+  takenToday: {
+    en: 'An entry from {day} is already recorded today: {status}. A second one for the same day isn’t added. If that entry was a mistake, correct it today; otherwise record the new status from a later day. Nothing was changed.',
+    vi: 'Hôm nay đã ghi dòng từ ngày {day}: {status}. Không thêm dòng thứ hai cho cùng ngày. Nếu dòng đó nhập nhầm, hãy sửa lại ngay trong hôm nay; nếu không, hãy ghi tình trạng mới từ một ngày sau đó. Chưa thay đổi gì.',
+    pl: 'Wpis od {day} zapisano już dziś: {status}. Drugiego na ten sam dzień nie dodajemy. Jeśli ten wpis był błędem, popraw go dziś; w przeciwnym razie zapisz nowy status od późniejszego dnia. Nic nie zmieniono.',
+  },
+};
+
 export const HOUSEHOLD_INCOME_WORDS: Record<
   | 'provisionalOnIncome'
   | 'underOnIncome'
