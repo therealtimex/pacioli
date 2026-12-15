@@ -1794,15 +1794,10 @@ const OWN_H1 = [
   'GstF5Return.vue',
   'Household.vue',
   'MonthEnd.vue',
-  'ReceivedNotBilled.vue',
   'Schedules.vue',
   'Settings.vue',
   'SetupCompany.vue',
   'SignIn.vue',
-  'StockBalance.vue',
-  'StockLedger.vue',
-  'StockTie.vue',
-  'StockTrace.vue',
 ];
 
 test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still write their own are listed, and the list only shrinks', (t) => {

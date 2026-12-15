@@ -138,8 +138,11 @@ const CASES: PageCase[] = [
       message: 'is not a valid calendar date: 2026-02-30',
       rule: 'calendarDate',
     },
-    at: 'fromDate',
-    key: 'fieldRefused.calendarDate',
+    // Task ga7: a DateField now; 2026-02-30 has the form but no such day,
+    // so the field says that, once (Product/UX w1212 S2-1, w1215 sw2 FU 1).
+    at: 'stock-from',
+    key: 'date.noSuchDay',
+    values: () => ({ date: '2026-02-30' }),
     focus: '#stock-from',
   },
   {
@@ -181,9 +184,11 @@ const CASES: PageCase[] = [
       message: 'is not a valid calendar date: 2026-02-30',
       rule: 'calendarDate',
     },
-    at: 'asOf',
-    key: 'fieldRefused.calendarDate',
-    focus: '#tie-as-of',
+    // Task ga7: As at in StatementBar applies on change: no Apply; its
+    // DateField says there is no such day, once.
+    at: 'tie-date',
+    key: 'date.noSuchDay',
+    values: () => ({ date: '2026-02-30' }),
   },
   {
     page: 'GeneralLedger',
@@ -229,7 +234,7 @@ const CASES: PageCase[] = [
     },
     at: 'asOf',
     key: 'fieldRefused.date',
-    focus: '#rnb-as-of',
+    // Task ga7: As at in StatementBar applies on change: no Apply.
   },
   {
     page: 'DelinquentUnits',
