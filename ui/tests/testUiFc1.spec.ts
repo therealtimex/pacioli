@@ -1011,7 +1011,21 @@ test('w1215b (fc1 FU 6): ticked on with nobody to include, Save says so and send
     [en()['fct.contractors.nothingToInclude'], 'error', ''],
     'the error Alert says why and the way out; the status says nothing'
   );
-  t.equal(lastFocus(s)?.props.tabindex, '-1', 'focus on the refusal');
+  // w1215b verdict v2 FU 1 (m11): focus is on the box holding the Alert,
+  // not the status line (which has tabindex -1 too).
+  const focused = lastFocus(s);
+  t.deepEqual(
+    [
+      focused?.props.tabindex,
+      focused?.props.role ?? null,
+      !!focused &&
+        allNodes(focused).some(
+          (n) => n.props['data-test'] === 'fct-contractors-save-failed'
+        ),
+    ],
+    ['-1', null, true],
+    'focus on the refusal: the box holding the Alert'
+  );
   t.equal(
     page.one('fct-contractors')!.props['data-open'],
     'true',
