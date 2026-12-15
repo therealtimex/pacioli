@@ -89,6 +89,12 @@ import {
   splitLines,
 } from 'models/closing/partnershipClose';
 import { PARTNERS_CAPITAL } from 'models/partnership/accounts';
+import {
+  isSoleProprietorOn,
+  OWNER_CAPITAL,
+  ownerAccounts,
+} from 'models/soleProprietor/accounts';
+import { loadClassification } from 'models/statements/classification';
 import type { PartnerType } from 'models/partnership/partners';
 import { formatOwnerAmount, fromCents } from 'regional/forms/us990';
 import { remarkDate, remarkPair } from 'utils/remarks';
@@ -398,6 +404,12 @@ export interface ClosingPlan {
    * partner's capital, by days, and their drawings closed to it.
    */
   partners?: ClosingPartners;
+  /**
+   * Issue 170: a sole proprietor's draws for the year (each account the
+   * company classifies capital / distributions), closed into the owner's
+   * capital in the same entry; absent elsewhere and when there are none.
+   */
+  draws?: { accounts: { account: string; amount: Money }[]; total: Money };
 }
 
 export interface ClosingPartners {
@@ -480,6 +492,23 @@ async function movements(
   return out;
 }
 
+/**
+ * Issue 170: the accounts a sole proprietor's close takes as draws: each
+ * leaf classified capital / distributions (Owner's Draws, or one the
+ * company marks so), by its classification, never by its name.
+ */
+async function drawsAccounts(fyo: Fyo): Promise<string[]> {
+  return [...(await loadClassification(fyo)).accounts.values()]
+    .filter(
+      (a) =>
+        !a.isGroup &&
+        a.equity?.component === 'capital' &&
+        a.equity.movement === 'distributions'
+    )
+    .map((a) => a.account)
+    .sort();
+}
+
 /** #90: separates an account from its restriction in a movement key. */
 const RESTRICTION_KEY = '\u0001';
 
@@ -528,8 +557,52 @@ export async function planYearEndClosing(
       { field: 'retainedEarningsAccount', reason: 'CLOSING_PARTNERSHIP_TARGET' }
     );
   if (partnership) await asClosing(() => assertPartnersRecorded(fyo, toDate));
+  // Issue 170: a sole proprietor's year closes into the owner's capital
+  // (its link, never a name), with the draws.
+  const sole =
+    pack.kind === 'generic' &&
+    !pack.usNonprofit &&
+    !pack.usHoa &&
+    !partnership &&
+    (await isSoleProprietorOn(fyo, toDate));
+  const soleDraws = sole ? await drawsAccounts(fyo) : [];
+  const ownerCapital = sole ? (await ownerAccounts(fyo)).capital : null;
+  if (sole && !ownerCapital && !input.retainedEarningsAccount)
+    throw new ClosingError(
+      'CLOSING_RETAINED_EARNINGS_REQUIRED',
+      `A sole proprietor's year closes into the owner's capital, and this company has no ${OWNER_CAPITAL} yet: set_up_owner_accounts makes it. Nothing was drafted.`,
+      { field: 'retainedEarningsAccount', candidates: [] }
+    );
+  if (sole && input.retainedEarningsAccount) {
+    const named = (await loadClassification(fyo)).accounts.get(
+      input.retainedEarningsAccount
+    );
+    // us1 verify S3: nor the draws account (capital / distributions),
+    // which the close empties into the capital.
+    const draws = named?.equity?.movement === 'distributions';
+    if (named?.isGroup || named?.equity?.component !== 'capital' || draws) {
+      const into = ownerCapital ?? OWNER_CAPITAL;
+      throw new ClosingError(
+        'CLOSING_SOLE_PROPRIETOR_TARGET',
+        `A sole proprietor's year closes into the owner's capital, ${into}, not into "${
+          input.retainedEarningsAccount
+        }": ${
+          draws
+            ? "that account holds the owner's draws, which the close moves into the capital"
+            : 'a sole proprietorship has no retained earnings'
+        }. Leave the account out and the year's result and the owner's draws close into ${into}, or name another account in the owner's capital. Nothing was drafted.`,
+        {
+          field: 'retainedEarningsAccount',
+          reason: 'CLOSING_SOLE_PROPRIETOR_TARGET',
+          closesInto: into,
+        }
+      );
+    }
+  }
   const retained = partnership
     ? PARTNERS_CAPITAL
+    : sole
+    ? input.retainedEarningsAccount ?? ownerCapital!
     : input.retainedEarningsAccount ?? pack.retained;
   if (!retained && pack.usNonprofit) {
     // #90 (reading note on #89): the pack's own account, by its number.
@@ -619,7 +692,15 @@ export async function planYearEndClosing(
     toDate,
     !!pack.usNonprofit
   );
-  const before = await movements(fyo, names, null, addDays(fromDate, -1));
+  const before = await movements(
+    fyo,
+    [...names, ...soleDraws],
+    null,
+    addDays(fromDate, -1)
+  );
+  // Issue 170: the draws' movement for the year (before it: listed in
+  // unclosedBefore, never moved, as a partnership's drawings).
+  const drawsYear = await movements(fyo, soleDraws, fromDate, toDate);
   const zero = fyo.pesa(0);
   const sorted = (m: Map<string, Money>) =>
     [...m.entries()]
@@ -665,10 +746,12 @@ export async function planYearEndClosing(
           pack.summary
         ) ?? fyo.pesa(0)
       : fyo.pesa(0);
+  const drawsOpen = sorted(drawsYear);
   if (
     !open.length &&
     vnHeld.isZero() &&
-    !split?.partners.some((p) => p.drawings)
+    !split?.partners.some((p) => p.drawings) &&
+    !drawsOpen.length
   ) {
     throw new ClosingError(
       'CLOSING_NOTHING_TO_CLOSE',
@@ -874,12 +957,22 @@ export async function planYearEndClosing(
     });
   } else {
     const lines = open.map(([account, net]) => closeLine(account, net));
+    // Issue 170: a sole proprietor's draws close into the capital with
+    // the year's result, in the same entry.
+    const drawLines = drawsOpen.map(([account, net]) =>
+      closeLine(account, net)
+    );
+    lines.push(...drawLines);
     // Task en1: with its English copy.
     const { userRemark: remark, remarkEn } = remarkPair(fyo, (language) =>
       language === 'en'
-        ? `Closing the income and expense accounts for ${fromDate}..${toDate} to ${retained}`
+        ? `Closing the income and expense accounts${
+            drawLines.length ? " and the owner's draws" : ''
+          } for ${fromDate}..${toDate} to ${retained}`
         : // Task lr1: vi or pl.
-          REMARK_WORDS.yearEndClose[language](
+          (drawLines.length
+            ? REMARK_WORDS.yearEndCloseWithDraws
+            : REMARK_WORDS.yearEndClose)[language](
             remarkDate(language, fromDate),
             remarkDate(language, toDate),
             retained
@@ -924,6 +1017,17 @@ export async function planYearEndClosing(
     })),
     alreadyPosted: await closingEntryNames(fyo, { date: toDate }),
     ...(yearStart ? { yearStart } : {}),
+    ...(drawsOpen.length
+      ? {
+          draws: {
+            accounts: drawsOpen.map(([account, net]) => ({
+              account,
+              amount: net,
+            })),
+            total: drawsOpen.reduce((t, [, v]) => t.add(v), zero),
+          },
+        }
+      : {}),
     ...(split
       ? {
           partners: {
@@ -1077,8 +1181,18 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
   if (pack.kind !== 'generic') return assertVnCloseCurrent(doc);
   const { fromDate } = await fiscalYearEndingOn(fyo, date);
   const byRestriction = !!pack.usNonprofit;
-  const pl = [...accounts.values()].filter((a) =>
-    PL_ROOTS.includes(a.rootType)
+  // Issue 170: a sole proprietor's draws are closed with the year, so a
+  // draw posted since makes the close stale too.
+  const draws = new Set(
+    !pack.usNonprofit && !pack.usHoa && (await isSoleProprietorOn(fyo, date))
+      ? await drawsAccounts(fyo)
+      : []
+  );
+  const tracked = (account: string) =>
+    PL_ROOTS.includes(accounts.get(account)?.rootType ?? '') ||
+    draws.has(account);
+  const pl = [...accounts.values()].filter(
+    (a) => PL_ROOTS.includes(a.rootType) || draws.has(a.name)
   );
   const cents = (m: Money) => BigInt(m.mul(100).round(0));
   // The year as posted (this draft is not), debit − credit.
@@ -1095,7 +1209,7 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
   const moves = new Map<string, bigint>();
   for (const row of (doc.accounts as Doc[] | undefined) ?? []) {
     const account = String(row.account ?? '');
-    if (!PL_ROOTS.includes(accounts.get(account)?.rootType ?? '')) continue;
+    if (!tracked(account)) continue;
     const key =
       account +
       (byRestriction

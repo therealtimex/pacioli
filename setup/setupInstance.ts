@@ -36,6 +36,10 @@ import {
   setupOrganizationType,
 } from 'models/organizationType';
 import { ensureFoundationAccounts } from 'models/foundation/accounts';
+import {
+  ensureOwnerAccounts,
+  SOLE_PROPRIETOR,
+} from 'models/soleProprietor/accounts';
 import { SetupWizardOptions } from './types';
 import { withDbTransaction } from 'models/dbTransaction';
 
@@ -111,6 +115,8 @@ async function storeOrganizationType(
   // #105-1: a private foundation's own accounts, beside the nonprofit
   // chart's (models/foundation/accounts.ts).
   if (type === PRIVATE_FOUNDATION) await ensureFoundationAccounts(fyo);
+  // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws.
+  if (type === SOLE_PROPRIETOR) await ensureOwnerAccounts(fyo);
 }
 
 async function createDefaultEntries(fyo: Fyo) {

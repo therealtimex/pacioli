@@ -1,0 +1,3 @@
+### Added
+
+- **United States: a sole proprietor's Owner's Capital and Owner's Draws** (Refs #170). Setting up, or changing to, a sole proprietor or single-member LLC adds both accounts beside Capital Stock; a company that is one already gets them the first time the agent records the owner's money or closes the year, and keeps its own capital and draws accounts if it already marked them. Money you put in goes to Owner's Capital and what you take out to Owner's Draws, never to an expense. Schedule C lists your draws by how each account is classified, not by its name. The year-end close now moves the year's profit and your draws into Owner's Capital in one entry, and refuses Retained Earnings: a sole proprietorship has none. Years you already closed stay as they were.

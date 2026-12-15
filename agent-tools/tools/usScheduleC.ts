@@ -25,6 +25,7 @@
 import { formatOwnerAmount } from 'regional/forms/us990';
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
+import { loadClassification } from 'models/statements/classification';
 import { ModelNameEnum } from 'models/types';
 import {
   companyCountryCode,
@@ -310,6 +311,7 @@ export async function scheduleCSummary(
   const fromDate = `${table.year}-01-01`;
   const toDate = `${table.year}-12-31`;
   const chart = await chartRows(fyo);
+  const classes = await loadClassification(fyo);
   const tb = (await getTrialBalance.run(ctx as never, {
     bookStartOpening: false,
     fromDate,
@@ -343,10 +345,12 @@ export async function scheduleCSummary(
       stockOpening += toCents(r.openingDebit) - toCents(r.openingCredit);
       stockClosing += toCents(r.closingDebit) - toCents(r.closingCredit);
     }
+    // Issue 170: the owner's draws by the account's classification
+    // (equity movement "distributions": Owner's Draws, or any account the
+    // company marks so), never by its name.
     if (
-      r.rootType === 'Equity' &&
       dr !== 0n &&
-      /draw|withdraw|distribution/i.test(r.account)
+      classes.accounts.get(r.account)?.equity?.movement === 'distributions'
     )
       draws.push({
         account: r.account,
@@ -670,7 +674,7 @@ export function scheduleCCsv(r: ScheduleCSummary): string {
 export const getScheduleCSummary: ReadTool = {
   name: 'get_schedule_c_summary',
   kind: 'read',
-  description: `United States sole proprietors and single-member LLCs (#99, preview): the year's books on Schedule C (Form 1040), Profit or Loss From Business. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a tax year in Pacioli's dated table (2026, from the IRS's 2026 form and instructions; VALIDATION_ERROR on year otherwise). The calendar year. \`lines\`: Part I (1 to 7), Part II (8 to 31, as printed: 16a/16b/16c, 20a/20b, 24a/24b, 27a/27b) and Part III (35, 36-39 together, 40 to 42), each with its amount and its accounts; an account's \`by\` says why it is there: "company" (set with set_account_schedule_c_line, or on a group above it, \`from\`), "type" (cost of goods sold and stock types on 4, depreciation on 13), "standard" (the Standard chart's own accounts by name) or "name" (words in a company's own account's name). Line 2 takes income accounts' debits (returns); line 30 is listed, never computed (amount null), and line 31 is before it. \`meals\`: line 24b at the year's percent (50%), the total, the deductible and the other half, with the rule and source. \`tie\`: line 31 against the year's P&L net profit (closing entries left out), each difference named (the meals not deductible, accounts \`outside\` Schedule C such as entertainment and the owner's own health insurance, \`unmapped\` accounts), \`ties\` and \`difference\`; \`tie.unplaced\` ({accounts, amount}, null when none) and \`complete\` false while any account is on no line: line 31 then isn't final (its note and the tie's say so), and \`ties\` only means the arithmetic holds. \`unmapped\`: income and expense accounts with figures on no line, by name and amount (never guessed). \`draws\`: the owner's draws (equity), never on Schedule C. \`forThePreparer\`: the home office (line 30), the vehicle method (with the year's standard mileage rates, never applied), depreciation (the books' figure is the book figure), self-employment tax (Schedule SE) and the 80% meals exception: listed, never decided. \`received1099\`: the 1099-NEC and 1099-K amounts from the forms the owner received, given in the call (the books record none), listed against line 1. Amounts are decimal strings in dollars. ${SCHEDULE_C_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States sole proprietors and single-member LLCs (#99, preview): the year's books on Schedule C (Form 1040), Profit or Loss From Business. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a tax year in Pacioli's dated table (2026, from the IRS's 2026 form and instructions; VALIDATION_ERROR on year otherwise). The calendar year. \`lines\`: Part I (1 to 7), Part II (8 to 31, as printed: 16a/16b/16c, 20a/20b, 24a/24b, 27a/27b) and Part III (35, 36-39 together, 40 to 42), each with its amount and its accounts; an account's \`by\` says why it is there: "company" (set with set_account_schedule_c_line, or on a group above it, \`from\`), "type" (cost of goods sold and stock types on 4, depreciation on 13), "standard" (the Standard chart's own accounts by name) or "name" (words in a company's own account's name). Line 2 takes income accounts' debits (returns); line 30 is listed, never computed (amount null), and line 31 is before it. \`meals\`: line 24b at the year's percent (50%), the total, the deductible and the other half, with the rule and source. \`tie\`: line 31 against the year's P&L net profit (closing entries left out), each difference named (the meals not deductible, accounts \`outside\` Schedule C such as entertainment and the owner's own health insurance, \`unmapped\` accounts), \`ties\` and \`difference\`; \`tie.unplaced\` ({accounts, amount}, null when none) and \`complete\` false while any account is on no line: line 31 then isn't final (its note and the tie's say so), and \`ties\` only means the arithmetic holds. \`unmapped\`: income and expense accounts with figures on no line, by name and amount (never guessed). \`draws\`: the owner's draws (equity), never on Schedule C: every account classified as equity distributions (issue 170: Owner's Draws, made with the type, or one the company marks so with set_statement_classification), by its classification, never by its name. \`forThePreparer\`: the home office (line 30), the vehicle method (with the year's standard mileage rates, never applied), depreciation (the books' figure is the book figure), self-employment tax (Schedule SE) and the 80% meals exception: listed, never decided. \`received1099\`: the 1099-NEC and 1099-K amounts from the forms the owner received, given in the call (the books record none), listed against line 1. Amounts are decimal strings in dollars. ${SCHEDULE_C_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await scheduleCSummary(ctx, args);

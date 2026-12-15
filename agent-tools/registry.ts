@@ -115,6 +115,7 @@ import { getMicroStatusTool } from './tools/microStatus';
 import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
 import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
 import { draftShareholderDistributionTool } from './tools/shareholderDistribution';
+import { setUpOwnerAccountsTool } from './tools/ownerAccounts';
 import {
   draftIncomeDistributionTool,
   getIncomeDistributionTool,
@@ -605,6 +606,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCashFlowStatementTool,
     getChangesInEquityTool,
     setStatementClassificationTool,
+    // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws.
+    setUpOwnerAccountsTool,
     createFixedAssetTool,
     getFixedAssetRegisterTool,
     getIndivisibleBookTool,

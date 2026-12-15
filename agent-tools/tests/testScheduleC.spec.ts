@@ -137,7 +137,7 @@ test('setup: a sole proprietor on the Standard US chart (the consultant)', async
   );
   await ownAccount(fyo, 'Software Subscriptions', 'Indirect Expenses');
   await ownAccount(fyo, 'Client Meals', 'Indirect Expenses');
-  await ownAccount(fyo, "Owner's Draws", 'Equity');
+  // Issue 170: Owner's Draws comes with the type, classified as draws.
   await post(fyo, '2026-03-31', [
     ['Cash', 96000, 0],
     ['Service', 0, 96000],

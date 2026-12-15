@@ -739,18 +739,59 @@ test('3h. #99: c-corp ↔ sole-proprietor keeps the Standard chart, so posted en
     `changed (${JSON.stringify(out.payload.error ?? '')})`
   );
   t.equal(await stored(fyo), 'sole-proprietor', 'stored');
-  t.deepEqual(await chartState(fyo), before, 'the chart untouched');
+  // Issue 170: the owner's two accounts are added beside Capital Stock,
+  // and linked; nothing else in the chart changes.
+  const withOwner = {
+    ...before,
+    accounts: [
+      ...before.accounts,
+      "Owner's Capital | Equity | Equity | Equity | 0 | ",
+      "Owner's Draws | Equity | Equity | Equity | 0 | ",
+    ].sort(),
+    named: before.named.map((n: string) =>
+      n === 'AccountingSettings.ownerCapitalAccount='
+        ? "AccountingSettings.ownerCapitalAccount=Owner's Capital"
+        : n === 'AccountingSettings.ownerDrawsAccount='
+        ? "AccountingSettings.ownerDrawsAccount=Owner's Draws"
+        : n
+    ),
+  };
+  t.deepEqual(
+    await chartState(fyo),
+    withOwner,
+    "the chart untouched, but for Owner's Capital and Owner's Draws (issue 170)"
+  );
   const action = (await actions(fyo)).find(
     (a) => a.action === 'set_organization_type'
   );
   t.deepEqual(
-    [action?.detail?.from, action?.detail?.to, action?.detail?.chart],
-    ['c-corp', 'sole-proprietor', undefined],
-    'recorded, with no chart replaced'
+    [
+      action?.detail?.from,
+      action?.detail?.to,
+      action?.detail?.chart,
+      action?.detail?.ownerAccounts,
+    ],
+    [
+      'c-corp',
+      'sole-proprietor',
+      undefined,
+      ["Owner's Capital", "Owner's Draws"],
+    ],
+    'recorded, with no chart replaced, and the accounts made'
+  );
+  t.ok(
+    /Added for the owner: Owner's Capital, Owner's Draws\./.test(
+      out.payload.words ?? JSON.stringify(out.payload)
+    ),
+    'the answer says what was added'
   );
   const back = await change(fyo, 'c-corp');
   t.equal(back.status, 200, 'and back to c-corp');
-  t.deepEqual(await chartState(fyo), before, 'the chart still untouched');
+  t.deepEqual(
+    await chartState(fyo),
+    withOwner,
+    'the chart still as it was: the owner’s accounts stay'
+  );
 });
 
 test('3d. refused once there are posted entries, when the chart would change; says why', async (t) => {
@@ -813,7 +854,11 @@ test('3f. Vietnam: tt133, tt99 (#110), micro (#116), household (#112) and the co
   );
   // #113 C1 (core r139): into the cooperative, on the same chart.
   const out = await change(fyo, 'cooperative');
-  t.equal(out.status, 200, `cooperative: 200 (${JSON.stringify(out.payload.error ?? '')})`);
+  t.equal(
+    out.status,
+    200,
+    `cooperative: 200 (${JSON.stringify(out.payload.error ?? '')})`
+  );
   t.equal(await stored(fyo), 'cooperative', 'now a cooperative');
 });
 
