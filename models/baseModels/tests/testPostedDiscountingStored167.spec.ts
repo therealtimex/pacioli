@@ -28,6 +28,7 @@ import {
   ledgerReadings,
   readPostedDiscounting,
 } from 'models/baseModels/Invoice/postedDiscounting';
+import { Transactional } from 'models/Transactional/Transactional';
 import { ModelNameEnum } from 'models/types';
 import { postedDiscountingOnOpen } from 'server/postedDiscountingOnOpen';
 import setupInstance from 'setup/setupInstance';
@@ -327,6 +328,11 @@ for (const c of COUNTRIES) {
     const draft = sale([{ rate: 200, percent: 10 }]);
     draft.postedDiscounting = 'Off';
     await draft.runFormulas();
+    t.equal(
+      await draft.postedWithDiscounting(),
+      true,
+      'a value given on a draft is never read (its totals: on)'
+    );
     await draft.sync();
     t.equal(
       await valueOf(SI, draft.name!),
@@ -653,27 +659,83 @@ for (const c of COUNTRIES) {
       t.end();
     });
 
-    test('Singapore: an invoice that cannot be read is left empty and named; the open goes on and the next open reads it', async (t) => {
+    test('Singapore (the sg lane’s cache order): read, then the open-time read, then read again in one process: as posted; the point value moved back and forth never moves it', async (t) => {
+      const name = named['Y_off Q4'];
+      const program = await fyo.doc.getDoc(
+        ModelNameEnum.LoyaltyProgram,
+        PROGRAM
+      );
+      await program.setAndSync('conversionFactor', 0.2);
+      // As a file from before pd1: no value. Read through the document cache,
+      // as a report does: it reads on (the bug), and that answer is cached
+      // by the invoice's stored state.
+      await fyo.db.update(SI, { name, postedDiscounting: null } as DocValueMap);
+      fyo.doc.removeFromCache(SI, name);
+      const first = (await fyo.doc.getDoc(SI, name)) as Invoice;
+      const key = first.storedStateKey();
+      t.equal(first.enableDiscounting, true, 'first read: on (the bug)');
+      t.equal(
+        first.getTotalDiscount().float.toFixed(2),
+        '20.00',
+        'first read: 20.00 off'
+      );
+
+      await backfillPostedDiscounting(fyo);
+      const cached = (await fyo.doc.getDoc(SI, name)) as Invoice;
+      t.equal(
+        cached.storedStateKey(),
+        key,
+        'the same stored state (cache key)'
+      );
+      t.equal(cached.enableDiscounting, false, 'read again, same process: off');
+      t.equal(
+        cached.getTotalDiscount().float.toFixed(2),
+        '0.00',
+        'no discount, as posted'
+      );
+      t.deepEqual(
+        await reads(SI, name),
+        asPosted200,
+        'a fresh read: as posted'
+      );
+
+      for (const factor of [0.5, 1, 0.1, 0.2, 1]) {
+        await program.setAndSync('conversionFactor', factor);
+        t.deepEqual(
+          await reads(SI, name),
+          asPosted200,
+          `point value ${factor}: as posted`
+        );
+        t.equal(
+          ((await fyo.doc.getDoc(SI, name)) as Invoice).enableDiscounting,
+          false,
+          `point value ${factor}: the cached instance reads off`
+        );
+      }
+      t.end();
+    });
+
+    test('Singapore: an invoice whose posting cannot be rebuilt is left empty and named; the open goes on and the next open reads it', async (t) => {
       await emptyAll();
-      const broken = named['sale on'];
-      const getAllRaw = fyo.db.getAllRaw.bind(fyo.db);
-      fyo.db.getAllRaw = async (schema: string, options: Any) => {
-        if (
-          schema === ModelNameEnum.AccountingLedgerEntry &&
-          options?.filters?.referenceName === broken
-        )
-          throw new Error('synthetic: cannot read');
-        return await getAllRaw(schema, options);
+      // Its discount account is Round Off (the totals test): its rows alone
+      // don't tell, so its posting is rebuilt, and that fails here.
+      const broken = named.totals;
+      const getPosting = Transactional.prototype.getPosting;
+      Transactional.prototype.getPosting = async function (
+        this: Transactional
+      ) {
+        if (this.name === broken) throw new Error('synthetic: cannot rebuild');
+        return await getPosting.call(this);
       };
       let first;
       try {
         first = await postedDiscountingOnOpen(fyo, ':memory:');
       } finally {
-        fyo.db.getAllRaw = getAllRaw;
+        Transactional.prototype.getPosting = getPosting;
       }
       t.deepEqual(
         first!.failed,
-        [{ name: `${SI} ${broken}`, error: 'synthetic: cannot read' }],
+        [{ name: `${SI} ${broken}`, error: 'synthetic: cannot rebuild' }],
         'named, with its error'
       );
       t.equal(await valueOf(SI, broken), null, 'left empty');
@@ -686,6 +748,55 @@ for (const c of COUNTRIES) {
       const next = await postedDiscountingOnOpen(fyo, ':memory:');
       t.equal(next!.empty, 1, 'the next open finds only it');
       t.equal(await valueOf(SI, broken), 'On', 'and reads it');
+      t.end();
+    });
+
+    test('Singapore: a batch whose rows cannot be read is left empty and named; the other batches are read', async (t) => {
+      await emptyAll();
+      const getAllRaw = fyo.db.getAllRaw.bind(fyo.db);
+      let calls = 0;
+      fyo.db.getAllRaw = async (schema: string, options: Any) => {
+        if (schema === `${SI}Item` && calls++ === 0)
+          throw new Error('synthetic: cannot read');
+        return await getAllRaw(schema, options);
+      };
+      let run;
+      try {
+        run = await backfillPostedDiscounting(fyo, { batchSize: 3 });
+      } finally {
+        fyo.db.getAllRaw = getAllRaw;
+      }
+      t.equal(run!.failed.length, 3, 'the first batch of three is named');
+      t.ok(
+        run!.failed.every((f) => f.error === 'synthetic: cannot read'),
+        'with its error'
+      );
+      t.ok(run!.written > 0, `the rest are read (${run!.written})`);
+      const next = await backfillPostedDiscounting(fyo);
+      t.equal(next.written, 3, 'the next open reads the three');
+      t.end();
+    });
+
+    test('Singapore: a read that fails as a whole never stops the open', async (t) => {
+      await emptyAll();
+      const getAllRaw = fyo.db.getAllRaw.bind(fyo.db);
+      fyo.db.getAllRaw = async (schema: string, options: Any) => {
+        if (schema === SI && options?.filters?.postedDiscounting === null)
+          throw new Error('synthetic: no such column');
+        return await getAllRaw(schema, options);
+      };
+      let out: unknown = 'not run';
+      let thrown: unknown;
+      try {
+        out = await postedDiscountingOnOpen(fyo, ':memory:');
+      } catch (error) {
+        thrown = error;
+      } finally {
+        fyo.db.getAllRaw = getAllRaw;
+      }
+      t.equal(thrown, undefined, 'nothing thrown: the open goes on');
+      t.equal(out, null, 'logged, nothing read');
+      await backfillPostedDiscounting(fyo);
       t.end();
     });
 

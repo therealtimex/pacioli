@@ -103,7 +103,7 @@ async function ledgerTells(invoice: Invoice): Promise<boolean | undefined> {
   const posted = await postedRows(invoice);
   if (!posted.size) return undefined;
   const skip = await skippedAccounts(invoice);
-  const quick = quickLedgerTells(invoice, posted, skip);
+  const quick = quickLedgerTells(shapeOf(invoice), posted, skip);
   if (quick !== undefined) return quick;
   return await rebuiltLedgerTells(invoice, posted, skip);
 }
@@ -118,7 +118,7 @@ export async function ledgerReadings(
   const posted = await postedRows(invoice);
   const skip = await skippedAccounts(invoice);
   return {
-    quick: quickLedgerTells(invoice, posted, skip),
+    quick: quickLedgerTells(shapeOf(invoice), posted, skip),
     rebuilt: await rebuiltLedgerTells(invoice, posted, skip),
   };
 }
@@ -140,25 +140,24 @@ export async function ledgerReadings(
  *   rebuilt.
  */
 function quickLedgerTells(
-  invoice: Invoice,
+  shape: PostedShape,
   posted: Map<string, Money>,
   skip: Set<string>
 ): boolean | undefined {
-  if (invoice.isMultiCurrency) return undefined;
-  const fyo = invoice.fyo;
+  if (shape.multiCurrency) return undefined;
+  const fyo = shape.fyo;
   const zero = fyo.pesa(0);
   const others = new Set<string>(skip);
-  if (invoice.account) others.add(invoice.account);
-  for (const tax of invoice.taxes ?? [])
-    if (tax.account) others.add(tax.account);
+  if (shape.account) others.add(shape.account);
+  for (const account of shape.taxAccounts) others.add(account);
   const gross = new Map<string, Money>();
-  for (const item of invoice.items ?? []) {
+  for (const item of shape.items) {
     const account = item.account;
     if (!account || others.has(account)) return undefined;
-    gross.set(account, (gross.get(account) ?? zero).add(item.amount ?? zero));
+    gross.set(account, (gross.get(account) ?? zero).add(item.amount));
   }
   const settingsAccount = fyo.singles.AccountingSettings?.discountAccount;
-  const discountAccounts = [invoice.discountAccount, settingsAccount].filter(
+  const discountAccounts = [shape.discountAccount, settingsAccount].filter(
     (a): a is string => typeof a === 'string' && !!a
   );
 
@@ -168,7 +167,7 @@ function quickLedgerTells(
   }
 
   if (discountAccounts.some((d) => others.has(d))) return undefined;
-  const sign = invoice.schemaName === ModelNameEnum.SalesInvoice ? -1 : 1;
+  const sign = shape.schemaName === ModelNameEnum.SalesInvoice ? -1 : 1;
   for (const [account, net] of posted) {
     if (net.isZero()) continue;
     if (!known(account)) return undefined;
@@ -177,6 +176,35 @@ function quickLedgerTells(
     if (!(posted.get(account) ?? zero).eq(amount.mul(sign))) return undefined;
   }
   return false;
+}
+
+/** What the quick reading needs of a posted invoice. */
+interface PostedShape {
+  fyo: Fyo;
+  schemaName: string;
+  multiCurrency: boolean;
+  account?: string | null;
+  discountAccount?: string | null;
+  taxAccounts: string[];
+  items: { account?: string | null; amount: Money }[];
+}
+
+function shapeOf(invoice: Invoice): PostedShape {
+  const zero = invoice.fyo.pesa(0);
+  return {
+    fyo: invoice.fyo,
+    schemaName: invoice.schemaName,
+    multiCurrency: invoice.isMultiCurrency,
+    account: invoice.account,
+    discountAccount: invoice.discountAccount,
+    taxAccounts: (invoice.taxes ?? [])
+      .map((t) => t.account)
+      .filter((a): a is string => !!a),
+    items: (invoice.items ?? []).map((i) => ({
+      account: i.account,
+      amount: i.amount ?? zero,
+    })),
+  };
 }
 
 /** The posting rebuilt both ways and compared with the ledger. */
@@ -222,8 +250,19 @@ async function postedRows(invoice: Invoice): Promise<Map<string, Money>> {
     credit: unknown;
     reverts?: unknown;
   }[];
+  return netByAccount(invoice.fyo, rows);
+}
+
+type LedgerRaw = {
+  account: string;
+  debit: unknown;
+  credit: unknown;
+  reverts?: unknown;
+};
+
+/** Rows net by account (debit − credit), a cancel's reversal rows left out. */
+function netByAccount(fyo: Fyo, rows: LedgerRaw[]): Map<string, Money> {
   const out = new Map<string, Money>();
-  const fyo = invoice.fyo;
   for (const row of rows) {
     if (row.reverts) continue;
     const net = fyo
@@ -260,8 +299,16 @@ async function rebuiltRows(
   }
 }
 
+/** What skippedAccounts reads of an invoice (loaded, or its stored row). */
+type LoyaltyOf = {
+  fyo: Fyo;
+  redeemLoyaltyPoints?: unknown;
+  loyaltyExpenseAccount?: string | null;
+  loyaltyProgram?: string;
+};
+
 /** Round Off, and the account a redemption's points post to. */
-async function skippedAccounts(invoice: Invoice): Promise<Set<string>> {
+async function skippedAccounts(invoice: LoyaltyOf): Promise<Set<string>> {
   const fyo = invoice.fyo;
   const skip = new Set<string>();
   const roundOff = fyo.singles.AccountingSettings?.roundOffAccount;
@@ -351,13 +398,37 @@ export async function backfillPostedDiscounting(
         disagrees: boolean;
       }[] = [];
       const slice = names.slice(i, i + batchSize);
-      const discounted = await carryingDiscount(fyo, schemaName, slice);
+      let raw: Map<string, RawInvoice>;
+      try {
+        raw = await rawInvoices(fyo, schemaName, slice);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        for (const name of slice)
+          result.failed.push({ name: `${schemaName} ${name}`, error: message });
+        continue;
+      }
       for (const name of slice) {
         let reading: PostedDiscountingReading;
         try {
-          if (!discounted.has(name)) {
+          const r = raw.get(name);
+          const quick =
+            r?.carries && !dryRun
+              ? quickLedgerTells(
+                  r.shape,
+                  r.posted,
+                  await skippedAccounts(r.row)
+                )
+              : undefined;
+          if (r && !r.mayCarry) {
             // No discount on it or its lines: nothing to load.
             reading = { value: 'Unknown', reason: 'no-discount' };
+          } else if (quick !== undefined) {
+            // Its stored rows and ledger tell, without loading it.
+            reading = {
+              value: quick ? 'On' : 'Off',
+              reason: 'ledger',
+              ledger: quick,
+            };
           } else {
             const invoice = await loadUncached(fyo, schemaName, name);
             reading = await readPostedDiscounting(invoice, {
@@ -432,42 +503,151 @@ async function loadUncached(
   return doc;
 }
 
+interface RawInvoice {
+  row: LoyaltyOf;
+  shape: PostedShape;
+  posted: Map<string, Money>;
+  /**
+   * A discount field on it or a line isn't zero (an amount or a percentage):
+   * one with none is read without loading it (Invoice.carriesDiscount: no
+   * discount gives zero either way).
+   */
+  mayCarry: boolean;
+  /**
+   * A discount that comes to something on its own row: an amount, or a
+   * percentage of an amount that isn't zero. Only then is it read from its
+   * raw rows; else it is loaded (Invoice.carriesDiscount decides).
+   */
+  carries: boolean;
+}
+
 /**
- * Of `names`, those whose stored row or lines carry a discount (an amount or
- * a percentage that isn't zero): the rest are read without loading them, as
- * Invoice.carriesDiscount would (no discount gives zero either way).
+ * The stored rows of a batch of posted invoices, their lines, their tax rows
+ * and their ledger rows, in five queries: what the quick ledger reading
+ * needs, so most invoices are read without loading them (about 2 ms each).
  */
-async function carryingDiscount(
+async function rawInvoices(
   fyo: Fyo,
   schemaName: string,
   names: string[]
-): Promise<Set<string>> {
-  const out = new Set<string>();
+): Promise<Map<string, RawInvoice>> {
+  const out = new Map<string, RawInvoice>();
   if (!names.length) return out;
-  const nonZero = (v: unknown) =>
-    v !== null && v !== undefined && v !== '' && !fyo.pesa(String(v)).isZero();
+  const zero = fyo.pesa(0);
+  const money = (v: unknown) =>
+    v === null || v === undefined || v === '' ? zero : fyo.pesa(String(v));
+  const nonZero = (v: unknown) => !money(v).isZero();
+  const company = fyo.singles.SystemSettings?.currency;
+
+  // Only the columns its schema has (a bill has no loyalty fields).
+  const has = (schema: string) => {
+    const fields = new Set(
+      (fyo.schemaMap[schema]?.fields ?? []).map((f) => f.fieldname)
+    );
+    return (names: string[]) => names.filter((n) => fields.has(n));
+  };
+  type Row = Record<string, unknown> & { name: string };
   const rows = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['name', 'discountAmount', 'discountPercent'],
+    fields: has(schemaName)([
+      'name',
+      'account',
+      'currency',
+      'discountAccount',
+      'setDiscountAmount',
+      'discountAmount',
+      'discountPercent',
+      'netTotal',
+      'redeemLoyaltyPoints',
+      'loyaltyExpenseAccount',
+      'loyaltyProgram',
+    ]),
     filters: { name: ['in', names] },
-  })) as { name: string; discountAmount: unknown; discountPercent: unknown }[];
-  for (const r of rows)
-    if (nonZero(r.discountAmount) || nonZero(r.discountPercent))
-      out.add(r.name);
+  })) as Row[];
+  type Line = Record<string, unknown> & { parent: string };
   const lines = (await fyo.db.getAllRaw(`${schemaName}Item`, {
-    fields: ['parent', 'itemDiscountAmount', 'itemDiscountPercent'],
+    fields: has(`${schemaName}Item`)([
+      'parent',
+      'account',
+      'amount',
+      'quantity',
+      'setItemDiscountAmount',
+      'itemDiscountAmount',
+      'itemDiscountPercent',
+    ]),
     filters: { parent: ['in', names] },
-  })) as {
-    parent: string;
-    itemDiscountAmount: unknown;
-    itemDiscountPercent: unknown;
-  }[];
-  for (const l of lines)
-    if (nonZero(l.itemDiscountAmount) || nonZero(l.itemDiscountPercent))
-      out.add(l.parent);
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Line[];
+  const taxes = (await fyo.db.getAllRaw(ModelNameEnum.TaxSummary, {
+    fields: ['parent', 'account'],
+    filters: { parent: ['in', names], parentSchemaName: schemaName },
+  })) as { parent: string; account: string }[];
+  const ledger = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['referenceName', 'account', 'debit', 'credit', 'reverts'],
+    filters: { referenceType: schemaName, referenceName: ['in', names] },
+  })) as (LedgerRaw & { referenceName: string })[];
+
+  const group = <T>(list: T[], key: (t: T) => string) => {
+    const m = new Map<string, T[]>();
+    for (const x of list) m.set(key(x), [...(m.get(key(x)) ?? []), x]);
+    return m;
+  };
+  const linesOf = group(lines, (l) => l.parent);
+  const taxesOf = group(taxes, (t) => t.parent);
+  const ledgerOf = group(ledger, (l) => l.referenceName);
+
+  for (const r of rows) {
+    const own = linesOf.get(r.name) ?? [];
+    const mayCarry =
+      nonZero(r.discountAmount) ||
+      nonZero(r.discountPercent) ||
+      own.some(
+        (l) => nonZero(l.itemDiscountAmount) || nonZero(l.itemDiscountPercent)
+      );
+    const carries =
+      (r.setDiscountAmount
+        ? nonZero(r.discountAmount)
+        : nonZero(r.discountPercent) && nonZero(r.netTotal)) ||
+      own.some((l) =>
+        l.setItemDiscountAmount
+          ? nonZero(l.itemDiscountAmount) && nonZero(l.quantity)
+          : nonZero(l.itemDiscountPercent) && nonZero(l.amount)
+      );
+    const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
+    out.set(r.name, {
+      row: {
+        fyo,
+        redeemLoyaltyPoints: !!r.redeemLoyaltyPoints,
+        loyaltyExpenseAccount: text(r.loyaltyExpenseAccount),
+        loyaltyProgram: text(r.loyaltyProgram) ?? undefined,
+      },
+      shape: {
+        fyo,
+        schemaName,
+        multiCurrency:
+          !!text(r.currency) && !!company && r.currency !== company,
+        account: text(r.account),
+        discountAccount: text(r.discountAccount),
+        taxAccounts: (taxesOf.get(r.name) ?? []).map((t) => t.account),
+        items: own.map((l) => ({
+          account: text(l.account),
+          amount: money(l.amount),
+        })),
+      },
+      posted: netByAccount(fyo, ledgerOf.get(r.name) ?? []),
+      mayCarry,
+      carries,
+    });
+  }
   return out;
 }
 
-/** One transaction: each value written only where it is still empty. */
+/**
+ * One transaction per batch. Each invoice was selected with no value, and the
+ * read runs as the company opens, before the server takes any request, so
+ * nothing else writes one in between: no row is read again before it is
+ * written.
+ */
 async function writeBatch(
   fyo: Fyo,
   schemaName: string,
@@ -475,11 +655,6 @@ async function writeBatch(
 ) {
   await withDbTransaction(fyo, async () => {
     for (const { name, value } of batch) {
-      const [row] = (await fyo.db.getAllRaw(schemaName, {
-        fields: ['postedDiscounting', 'submitted'],
-        filters: { name },
-      })) as { postedDiscounting?: unknown; submitted?: unknown }[];
-      if (!row?.submitted || row.postedDiscounting) continue;
       await fyo.db.update(schemaName, { name, postedDiscounting: value });
     }
   });
