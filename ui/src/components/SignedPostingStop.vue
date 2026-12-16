@@ -70,6 +70,15 @@ const closeOthers = computed(() =>
     .filter((id) => id !== props.approval.id)
 );
 /**
+ * Issue 138 (task vn9): a household's year start drafted before households
+ * stopped having one. It is named, with its own way out: no new close.
+ */
+const householdYearStart = computed(
+  () =>
+    props.approval.closingStale?.code === 'CLOSING_YEAR_START_HOUSEHOLD' &&
+    !closeOther.value
+);
+/**
  * ui r173 (core2 r170b; Product/UX words-r173): only an approved year
  * start reads its close's staleness, through the result it carries
  * forward: the title says it won't post, then why, once. Its way out
@@ -121,6 +130,21 @@ const diffAccount = computed(() =>
     <strong>{{ t('signedPosting.pricingTitle') }}</strong>
     {{ ' ' }}
     {{ pricingText }}
+  </div>
+  <div
+    v-else-if="state === 'closing' && householdYearStart"
+    data-test="household-year-start"
+    :data-when="closingApproved ? 'approved' : 'pending'"
+  >
+    <strong>{{ t('signedPosting.householdYearStartTitle') }}</strong>
+    {{ ' ' }}
+    {{
+      t(
+        closingApproved
+          ? 'signedPosting.householdYearStartWayOutApproved'
+          : 'signedPosting.householdYearStartWayOut'
+      )
+    }}
   </div>
   <div
     v-else-if="state === 'closing'"

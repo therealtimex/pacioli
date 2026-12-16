@@ -4,11 +4,13 @@
  * first day) for the types core r100's pins didn't cover, and the ledger
  * book's rows.
  *
- * - A household business (Circular 152) and a micro-enterprise (Circular
- *   58): both keep TT133's chart hidden underneath, so the close and its
- *   year start are TT133's. Two closings each: 4211 and 4212 after each,
- *   nothing missing. The micro balance sheet (B01-DNSN 420, 421 whole)
+ * - A micro-enterprise (Circular 58) keeps TT133's chart hidden underneath,
+ *   so the close and its year start are TT133's. Two closings: 4211 and 4212
+ *   after each, nothing missing. Its balance sheet (B01-DNSN 420, 421 whole)
  *   doesn't move with the year start.
+ * - A household business (Circular 152) keeps that chart too, but gets no
+ *   year start since issue 138 (Q-111-b, a preview until an accountant
+ *   answers): its results stay on 4212, and nothing is missing.
  * - S03b (Sổ Cái): TT133's S03b-DNN and Circular 99's S03b-DN keep one page
  *   for 421 (4211 and 4212 both), so the year start shows as two rows on
  *   it, each against the other sub-account; its opening and closing are as
@@ -177,11 +179,42 @@ async function twoClosings(
   );
 }
 
-test('a household business (Circular 152): two closings, the year start each time', async (t) => {
+test('a household business (Circular 152): two closings, no year start (issue 138)', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   const fyo = await company('household');
-  await twoClosings(t, helpers(fyo, 'hh'));
+  const h = helpers(fyo, 'hh');
+  await h.year(2025, '1000000', '400000');
+  const c25 = await h.close(2025);
+  await h.year(2026, '2000000', '500000');
+  const c26 = await h.close(2026);
+  t.deepEqual(
+    [c25.purposes, c25.yearStart ?? null, c26.purposes, c26.yearStart ?? null],
+    [
+      ['income', 'expense', 'result'],
+      null,
+      ['income', 'expense', 'result'],
+      null,
+    ],
+    'three drafts each, no year start'
+  );
+  t.deepEqual(
+    [
+      await h.credit('4211', '2027-01-01'),
+      await h.credit('4212', '2027-01-01'),
+    ],
+    [0, 2100000],
+    'both results stay on 4212'
+  );
+  const check = await h.read('get_period_close_check', {
+    fromDate: '2027-01-01',
+    toDate: '2027-01-31',
+  });
+  t.deepEqual(
+    check.yearStart?.missing ?? [],
+    [],
+    'get_period_close_check: no year start missing'
+  );
   t.end();
 });
 
