@@ -7,8 +7,8 @@
  * On the United States, India and Vietnam (TT133):
  * - an asset and a prepaid schedule are brought in as at the day before;
  *   more than the opening entry holds is refused;
- * - only the Opening Entry that starts the books counts: not another entry
- *   of the same day, not a second Opening Entry;
+ * - every Opening Entry of the books' first day counts (an opening split in
+ *   two), not another entry of that day, not an Opening Entry dated later;
  * - nothing is counted twice, whichever of the two dates comes first;
  * - the first depreciation and allocation are the first month's, once.
  *
@@ -194,7 +194,7 @@ for (const c of CASES) {
       ],
       'Opening Entry'
     );
-    // The same day: a purchase, and an opening entry brought in afterwards.
+    // The same day: a purchase, and the rest of the opening in a second entry.
     await je(c.start, [
       [c.cost, 5000],
       [c.prepaid, 700],
@@ -204,23 +204,33 @@ for (const c of CASES) {
       c.start,
       [
         [c.cost, 900],
-        [c.prepaid, 80],
-        [c.capital, -980],
+        [c.prepaid, 60],
+        [c.capital, -960],
+      ],
+      'Opening Entry'
+    );
+    // An opening entry dated the next day: a movement, not the opening.
+    await je(
+      `${c.start.slice(0, 8)}02`,
+      [
+        [c.cost, 300],
+        [c.prepaid, 40],
+        [c.capital, -340],
       ],
       'Opening Entry'
     );
     t.equal(
       await fyo.db.count('JournalEntry', { filters: { submitted: true } }),
-      3,
-      'three entries posted on the first day'
+      4,
+      'four entries posted'
     );
   });
 
   test(`${c.country}: more than that entry holds is refused`, async (t) => {
     t.equal(
-      await refused('create_fixed_asset', asset('X1', { cost: '36001' })),
+      await refused('create_fixed_asset', asset('X1', { cost: '36901' })),
       HELD,
-      'a cost of 36,001: neither the purchase nor the second opening entry counts'
+      'a cost of 36,901: neither the purchase nor the later opening entry counts'
     );
     t.equal(
       await refused(
@@ -233,10 +243,10 @@ for (const c of CASES) {
     t.equal(
       await refused(
         'create_allocation_schedule',
-        prepaid('X3', { total: '6001' })
+        prepaid('X3', { total: '6061' })
       ),
       HELD,
-      'a prepaid balance of 6,001'
+      'a prepaid balance of 6,061'
     );
     const earlier = new Date(`${c.eve.slice(0, 8)}01T00:00:00Z`);
     earlier.setUTCDate(0);
@@ -281,11 +291,27 @@ for (const c of CASES) {
 
   test(`${c.country}: brought in as at ${c.eve}; nothing twice`, async (t) => {
     const before = await fyo.db.count('AccountingLedgerEntry');
+    const second = { cost: '900', openingAccumulatedDepreciation: '0' };
     const a = await write('create_fixed_asset', asset('A1'));
     t.equal(Number(a.netBookValue), 21600, 'the asset: 36,000 − 14,400');
     const p = await write('create_allocation_schedule', prepaid('P1'));
     t.equal(Number(p.remaining), 6000, 'the prepaid balance: 6,000');
     t.equal(p.startMonth, c.months[0], 'from the first month');
+    await write('create_fixed_asset', asset('B1', second));
+    await write('create_allocation_schedule', prepaid('Q1', { total: '60' }));
+    t.equal(
+      await refused('create_fixed_asset', asset('B2', second)),
+      HELD,
+      'the second entry’s asset: once, not twice'
+    );
+    t.equal(
+      await refused(
+        'create_allocation_schedule',
+        prepaid('Q2', { total: '60' })
+      ),
+      HELD,
+      'and its prepaid balance'
+    );
     t.equal(
       await fyo.db.count('AccountingLedgerEntry'),
       before,
@@ -329,15 +355,21 @@ for (const c of CASES) {
       const d = await write('create_draft_depreciation', { month });
       t.deepEqual(
         d.lines.map((l: Any) => [l.asset, Number(l.amount)]),
-        [['A1', 600]],
-        `${month}: 21,600 ÷ 36`
+        [
+          ['A1', 600],
+          ['B1', 25],
+        ],
+        `${month}: 21,600 ÷ 36 and 900 ÷ 36`
       );
       await post(d.journalEntry.name);
       const a = await write('create_draft_allocations', { month });
       t.deepEqual(
         a.lines.map((l: Any) => [l.schedule, Number(l.amount)]),
-        [['P1', 1000]],
-        `${month}: 6,000 ÷ 6`
+        [
+          ['P1', 1000],
+          ['Q1', 10],
+        ],
+        `${month}: 6,000 ÷ 6 and 60 ÷ 6`
       );
       await post(a.journalEntry.name);
       t.deepEqual(

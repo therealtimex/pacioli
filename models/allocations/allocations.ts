@@ -395,7 +395,7 @@ export async function allocationStates(
  * still hold. Nothing is posted for it.
  *
  * Task vn10: as for a fixed asset, the day before the books start holds
- * what their Opening Entry brings in, and the openings already registered
+ * what their Opening Entries bring in, and the openings already registered
  * at a later date are checked at theirs too.
  */
 export async function assertOpeningInLedger(

@@ -865,7 +865,7 @@ export async function validateFixedAssetLines(entry: {
  * registered there as at that date hold. Nothing is posted for it.
  *
  * Task vn10: the ledger as at the day before the books start holds what
- * their Opening Entry brings in (balanceWithBookStart). An asset already
+ * their Opening Entries bring in (balanceWithBookStart). An asset already
  * brought in with a later opening isn't in the register at this one's date,
  * so the later dates are checked too: the same balance isn't counted twice,
  * whichever date comes first.
