@@ -34,7 +34,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { csvLine } from './vnReports';
 
-async function requireUs(fyo: Fyo, field: string) {
+export async function requireUs(fyo: Fyo, field: string) {
   const country = (await fyo.getValue('AccountingSettings', 'country')) as
     | string
     | undefined;
@@ -58,6 +58,74 @@ export function payee1099Of(doc: Doc) {
     box1099: (doc.box1099 as string) || null,
     tinLast4: tin ? tin.slice(-4) : null,
   };
+}
+
+/** What a 1099 change asks: the tool's input and the owner's alike. */
+export interface Payee1099Change {
+  is1099Payee: boolean;
+  form?: Form1099;
+  box?: string;
+  /** A TIN (dashes and spaces dropped), null to remove it, or absent: keep. */
+  tin?: string | null;
+}
+
+/**
+ * task n99: the party's 1099 fields after `input`, checked as the agent's
+ * tool always checked them (its words; the TIN never in a message), and
+ * whether anything changes. Shared by set_party_1099 and the owner's form
+ * (agent-tools/payee1099Owner.ts). Throws a field error (form, box, tin,
+ * is1099Payee).
+ */
+export function nextPayee1099(doc: Doc, input: Payee1099Change) {
+  const before = payee1099Of(doc);
+  let tin = (doc.tin as string) || null;
+  if (typeof input.tin === 'string') {
+    tin = input.tin.replace(/[\s-]/g, '');
+    if (!/^\d{9}$/.test(tin)) {
+      throw fieldError(
+        'tin',
+        'a TIN is 9 digits (an SSN, EIN or ITIN; dashes and spaces are dropped)'
+      );
+    }
+  } else if (input.tin === null) {
+    tin = null;
+  }
+  const form = input.form ?? ((doc.form1099 as string) || null);
+  let box = input.box ?? ((doc.box1099 as string) || null);
+  // A new form without a box: the old box isn't the new form's.
+  if (input.form && !input.box && box && !(box in BOXES_1099[input.form])) {
+    box = null;
+  }
+  const problem = payee1099Problem({
+    is1099Payee: input.is1099Payee,
+    form1099: form,
+    box1099: box,
+    tin,
+    role: (doc.role as string) || null,
+  });
+  if (problem) {
+    throw fieldError(
+      problem[0] === 'form1099'
+        ? 'form'
+        : problem[0] === 'box1099'
+        ? 'box'
+        : problem[0],
+      problem[1]
+    );
+  }
+  const after = {
+    is1099Payee: input.is1099Payee,
+    form1099: form,
+    box1099: box,
+    tinLast4: tin ? tin.slice(-4) : null,
+  };
+  const tinChanged = tin !== ((doc.tin as string) || null);
+  const same =
+    !tinChanged &&
+    after.is1099Payee === before.is1099Payee &&
+    after.form1099 === before.form1099 &&
+    after.box1099 === before.box1099;
+  return { before, after, tin, form, box, tinChanged, same };
 }
 
 const BOX_LIST = (Object.keys(BOXES_1099) as Form1099[])
@@ -117,54 +185,10 @@ export const setParty1099: WriteTool = {
       }
     }
 
-    let tin = (doc.tin as string) || null;
-    if (typeof input.tin === 'string') {
-      tin = input.tin.replace(/[\s-]/g, '');
-      if (!/^\d{9}$/.test(tin)) {
-        throw fieldError(
-          'tin',
-          'a TIN is 9 digits (an SSN, EIN or ITIN; dashes and spaces are dropped)'
-        );
-      }
-    } else if (input.tin === null) {
-      tin = null;
-    }
-    const form = input.form ?? ((doc.form1099 as string) || null);
-    let box = input.box ?? ((doc.box1099 as string) || null);
-    // A new form without a box: the old box isn't the new form's.
-    if (input.form && !input.box && box && !(box in BOXES_1099[input.form])) {
-      box = null;
-    }
-    const problem = payee1099Problem({
-      is1099Payee: input.is1099Payee,
-      form1099: form,
-      box1099: box,
-      tin,
-      role: (doc.role as string) || null,
-    });
-    if (problem) {
-      throw fieldError(
-        problem[0] === 'form1099'
-          ? 'form'
-          : problem[0] === 'box1099'
-          ? 'box'
-          : problem[0],
-        problem[1]
-      );
-    }
-
-    const after = {
-      is1099Payee: input.is1099Payee,
-      form1099: form,
-      box1099: box,
-      tinLast4: tin ? tin.slice(-4) : null,
-    };
-    const tinChanged = tin !== ((doc.tin as string) || null);
-    const same =
-      !tinChanged &&
-      after.is1099Payee === before.is1099Payee &&
-      after.form1099 === before.form1099 &&
-      after.box1099 === before.box1099;
+    const { tin, form, box, after, tinChanged, same } = nextPayee1099(
+      doc,
+      input
+    );
     if (same) {
       return {
         result: {

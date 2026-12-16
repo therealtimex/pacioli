@@ -10,7 +10,10 @@
  *   owner's Set (nothing stated) or Change; a named approver or viewer
  *   reads "Only the owner states these." in its place.
  * - Line I is the books' (the suppliers marked as needing a 1099), never
- *   editable, and has no link (S2-1: the 1099 totals have no page yet).
+ *   editable. Task n99 (Product/UX n99 S3-3): its link to the Forms 1099
+ *   page for the year, and its way out, fit who reads: the owner marks
+ *   suppliers there; a named approver asks the owner; a viewer, who
+ *   doesn't get that page, has no link.
  * - The owner's form: one radio group each for F (with the "Which
  *   method?" field under it, Other only), inventory and J (only when I is
  *   yes), one option per line, "Not set" last (S4-3). Save POSTs only the
@@ -19,6 +22,7 @@
  *   Esc → back to Change; Save → the notice; a refusal → its field.
  */
 import { computed, nextTick, ref, watch } from 'vue';
+import { RouterLink } from 'vue-router';
 import { ownerAct } from '../lib/companies';
 import { day } from '../lib/format';
 import { ApiError } from '../lib/api';
@@ -63,7 +67,16 @@ const anyStated = computed(
 
 /* ---- the read state ---- */
 const rows = computed(() => headerRows(h.value, props.year, day));
-const say = (w: Said) => t(w.key, w.vars);
+/** Task n99 S3-3: who reads the card. */
+const viewer = computed(() => session.role === 'viewer');
+const NONE_MARKED = 'scheduleC.hdr.iNoneMarked';
+const say = (w: Said) =>
+  t(
+    w.key === NONE_MARKED && !props.owner
+      ? `${NONE_MARKED}${viewer.value ? 'Viewer' : 'Approver'}`
+      : w.key,
+    w.vars
+  );
 
 /* ---- the owner's form ---- */
 const open = ref(false);
@@ -201,6 +214,13 @@ const FILED = [
             class="block text-text-muted"
             :data-test="`sc-hdr-${r.id}-more`"
             >{{ say(r.more) }}</span
+          >
+          <RouterLink
+            v-if="r.id === 'i' && !viewer"
+            class="block link"
+            :to="{ path: '/form-1099', query: { year } }"
+            data-test="sc-hdr-i-link"
+            >{{ t('scheduleC.hdr.iLink', { year }) }}</RouterLink
           >
         </dd>
       </template>
