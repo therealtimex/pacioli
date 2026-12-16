@@ -16,7 +16,9 @@ import {
   TAX_CARD_MUST_SWITCH_NO_GROUP,
   TAX_CARD_NO_CUT,
   TAX_CARD_OWN,
+  TAX_CARD_2027,
   TAX_CARD_REFUSED,
+  TAX_CARD_TAKE_BACK,
   TAX_CARD_REVENUE_CUT,
   TAX_CARD_UNDER,
 } from '../sample/householdTax';
@@ -98,7 +100,7 @@ export default defineEntry({
     {
       id: 'error',
       kind: 'error',
-      label: 'A 2027 quarter: the rate table covers 2026 only',
+      label: 'A 2028 quarter: the rate table covers 2026 and 2027',
       render: () => card(TAX_CARD_REFUSED, { status: 'revenuePercent' }),
     },
     {
@@ -106,6 +108,25 @@ export default defineEntry({
       kind: 'long',
       label: 'A long business line name with an unbroken word',
       render: () => card(LONG),
+    },
+    {
+      id: 'take-back',
+      kind: 'other',
+      label:
+        'Issue 189: the method for 2027 is unsure, and a change made for it can be taken back (the owner)',
+      render: () => card(TAX_CARD_TAKE_BACK),
+    },
+    {
+      id: 'take-back-viewer',
+      kind: 'other',
+      label: 'The same for a viewer, without the link to Settings',
+      render: () => card(TAX_CARD_TAKE_BACK, { canEdit: false }),
+    },
+    {
+      id: 'quarter-2027',
+      kind: 'other',
+      label: 'Q1 2027, under 1 billion so far, with last year over it',
+      render: () => card(TAX_CARD_2027),
     },
     {
       id: 'under',

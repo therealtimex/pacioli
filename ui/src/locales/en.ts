@@ -3633,7 +3633,7 @@ export default language({
     'household.moneyOut': 'Money out',
     'household.cashNote': 'Cash and bank, for the period. Money moved between them (the till’s cash banked) is neither in nor out.',
     'household.threshold': 'Revenue against the 1-billion threshold',
-    'household.thresholdNoYear': 'The threshold is checked for 2026 only; Pacioli shows no threshold for this year.',
+    'household.thresholdNoYear': 'The threshold is checked for 2026 and 2027; Pacioli shows no threshold for this year.',
     'household.revenueToDate': 'Revenue in {year} up to {day}: {amount}',
     'household.revenueToToday': 'Revenue in {year} up to today ({day}): {amount}',
     'household.status.under': 'Under the threshold',
@@ -3647,6 +3647,11 @@ export default language({
     'household.taxStatusCorrectionHelp': 'Only today, the day it was entered. The old entry is kept, and the correction is recorded with your reason. To change your method, leave this unticked.',
     'household.taxStatusCorrectionHint': 'If the entry from {day} was a mistake made today, tick “This corrects the entry” and save again.',
     'household.taxStatusCorrectionTick': 'To correct it, tick “This corrects the entry” and save again.',
+    'household.taxStatusTakeBack': 'Take back “{status}” from {day}',
+    'household.taxStatusTakeBackPick': 'To take back “{status}” from {day}, choose another status. You can do this until {until}.',
+    'household.taxStatusTakeBackHelp': 'You can do this until {until}, as long as you haven’t filed a 2027 return with it. Pacioli doesn’t know what you filed. The old entry is kept, and this is recorded with your reason.',
+    'household.taxStatusTakenBack': 'Taken back. From {day}: {status}. Recorded in the actions log.',
+    'household.taxStatusTakeBackTick': 'An entry from {day} is already there. To replace it, tick “Take back” above, then save.',
     'household.priorYearOver': 'Last year ({year}) the revenue was {amount}, over the threshold.',
     'household.taxStatus': 'Tax status',
     'household.since': 'since {day}',
@@ -3686,7 +3691,7 @@ export default language({
     'householdTax.needsStatus': 'Choose the tax status first, with Change above: it decides which tax is worked out here.',
     'householdTax.notSubject': 'Not subject to VAT or PIT: nothing to pay for this quarter.',
     'householdTax.needsStatusOther': 'No tax status yet: the owner chooses it in Settings, and it decides which tax is worked out here.',
-    'householdTax.nothingYet': 'Due by {date}. Nothing is worked out yet: no business line has a sector group.',
+    'householdTax.nothingYet': 'Due by {date}. Nothing is worked out yet: no business line has a sector group for {year}.',
     'householdTax.unchanged': 'Nothing changed: the sector groups are as they were. Nothing was recorded.',
     'householdTax.askedIgnored': 'The address asked for {quarter}, which can’t be shown; this is the quarter due next.',
     'householdTax.payBy': 'To pay by {date}:',
@@ -3694,8 +3699,8 @@ export default language({
     'householdTax.pit': 'PIT',
     'householdTax.summaryWithout': '(without {what})',
     'householdTax.soFar': 'so far, to {date}',
-    'householdTax.noGroupOwner': 'No sector group yet for {lines}, so their tax isn’t in the figures. Choose a group for each.',
-    'householdTax.noGroupOther': 'No sector group yet for {lines}, so their tax isn’t in the figures. The owner chooses the groups on this page.',
+    'householdTax.noGroupOwner': 'No sector group for {year} yet for {lines}, so their tax isn’t in the figures. Groups are chosen for each year: choose one for each.',
+    'householdTax.noGroupOther': 'No sector group for {year} yet for {lines}, so their tax isn’t in the figures. The owner chooses the groups for each year on this page.',
     'householdTax.noLineOwner': 'Revenue of {amount} has items with no business line, so its tax isn’t in the figures. Ask your agent to give those items a business line; then choose its group here.',
     'householdTax.noLineOther': 'Revenue of {amount} has items with no business line, so its tax isn’t in the figures.',
     'householdTax.col.group': 'Sector group',
@@ -3974,8 +3979,8 @@ export default language({
     'citReturn.problem.notUnder635': '{code} isn’t under 635. Tick the 635 accounts that hold loan interest.',
     'citReturn.problem.notUnder515': '{code} isn’t under 515. Tick the 515 accounts that hold interest on deposits and loans.',
     'citReturn.cap.title': 'Interest cap (Decree 255/2026, Art. 16(3))',
-    'citReturn.cap.why': 'Shown because the company has related parties: the cap applies to a company with related-party transactions.',
-    'citReturn.cap.help': 'Not for credit institutions, insurers, or ODA and preferential government loans.',
+    'citReturn.cap.why': 'Shown because a party was related to the company in the year. The cap is for a company with related-party transactions: with none in the year, it doesn’t apply.',
+    'citReturn.cap.help': 'Not for credit institutions or insurers, nor for ODA loans, preferential loans the Government borrowed abroad and lends on, and loans for national target programmes or the State’s social welfare projects (such as resettlement, worker, student and social housing).',
     'citReturn.cap.prompt': 'Tick the accounts that hold loan interest above to see the cap.',
     'citReturn.cap.row.profit': 'Net profit from business activities',
     'citReturn.cap.row.interestAccountsTotal': 'On the ticked 635 accounts',
@@ -4553,6 +4558,26 @@ export default language({
     'close.openTb': 'Open the trial balance',
     'close.tbSplit': 'Debit balances at the start {opening}, debits in the period {period}, debit balances at the end {closing}.',
     'close.tbOpeningIncludes': 'As on the trial balance, the start includes the opening entry the books start with:',
+    // Issue 186: balances in another currency at no revaluation's rate.
+    'close.rates.title': 'Balances in another currency to check: {count}',
+    'close.rates.see': 'See them',
+    'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',
+    'close.rates.owes': '{amount} owed',
+    'close.rates.locked': 'The books are closed up to {lock}, so nothing dated {date} can be posted now.',
+    'close.rates.helpLocked': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, reopen the books to a date before {date}, at the bottom of this page, then ask your agent to revalue them.',
+    'close.rates.helpAskOwner': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask the owner to reopen the books to a date before {date}, then ask your agent to revalue them.',
+    'close.rates.ownerCanClose': 'The owner can still close the period.',
+    'close.rates.closingAgain': 'The year’s closing entries are already posted. After a revaluation, ask your agent to draft closing entries again, so the exchange gain or loss is closed too.',
+    'close.rates.canClose': 'You can still close the period.',
+    'close.rates.accounts': 'Accounts ({count})',
+    'close.rates.invoices': 'Open invoices ({count})',
+    'close.rates.balance': 'Balance',
+    'close.rates.inBooks': 'In the books',
+    'close.rates.revaluation': 'Revaluation',
+    'close.rates.noneFound': 'None found',
+    'close.rates.changedSince': 'Changed since',
+    'close.rates.owed': 'Still owed',
+    'close.rates.showAll': 'Show all ({count})',
     'close.yearEnd':
       "{date} is the fiscal year's last day. Closing entries posted: {posted}. Closing entries in draft: {drafts}.",
     'close.yearEndFirst': '{end} is the last day of the first fiscal year, {start} – {end}. Closing entries posted: {posted}. Closing entries in draft: {drafts}.',
@@ -5645,7 +5670,42 @@ export default language({
     'till.return.sameSession':
       '{invoice} is a sale of this session: discard it in the list above instead of returning it.',
     'till.return.redeemedPoints':
-      '{invoice} can’t be returned in Pacioli yet, because it was paid with loyalty points. Pay nothing back, and ask the owner.',
+      '{invoice} can’t be returned in Pacioli yet, because it was paid with loyalty points.',
+    'till.return.redeemedPointsDo':
+      'Pay nothing back, and ask the owner.',
+    'till.return.redeemedPointsDoOwner':
+      'Pay nothing back.',
+    'till.held.what':
+      '{invoice} is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet. {paid} was paid back for it, {over} of it too much.',
+    'till.held.askOwner':
+      'Ask the owner to discard it.',
+    'till.held.discard':
+      'Discard {invoice}, then close the session. What was paid back in cash will show as a shortage at the count.',
+    'till.held.discardAsk':
+      'Discard {invoice}, then ask for approval again. What was paid back in cash will show as a shortage.',
+    'till.held.post':
+      'Post the approved batch: it stops at {invoice}. Then discard {invoice} on this session’s page.',
+    'till.held.keyReplaced':
+      'This session was approved with an approver key that has been replaced since, so its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
+    'till.outsideBooks':
+      '{amount} was paid back by {method} for {sale}. The return, {invoice}, couldn’t post and was discarded, and that didn’t record the money.',
+    'till.outsideBooks.record':
+      'If it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.outside':
+      '{amount} of it was paid back by {method}. Discarding doesn’t record that: if it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.after':
+      'Discard {first} first. Then {invoice} can be discarded here too.',
+    'till.held.openBatch': 'Open batch {batch}',
+    'till.held.reject':
+      'Reject the session’s batch, then discard {invoice} on this session’s page.',
+    'till.held.button':
+      'Discard the return',
+    'till.held.title':
+      'Discard return {invoice}?',
+    'till.held.body':
+      'The return and its refund are removed, and who did it and why is recorded. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
+    'till.held.bodyApproved':
+      'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.return.notPosted':
       '{invoice} isn’t posted yet. It can be returned once its session’s closing is approved and posted.',
     'till.return.of': 'Return against {invoice} ({customer})',
@@ -5711,6 +5771,12 @@ export default language({
     'till.section.when': '{from} – {to}',
     'till.section.over': 'Cash over by {amount}',
     'till.section.short': 'Cash short by {amount}',
+    'till.section.pointsReturn':
+      '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded, so the cash is short by {cash}.',
+    'till.section.pointsReturnNotCash':
+      '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded.',
+    'till.section.pointsReturnCounted':
+      'These figures still count {invoice}, a return of {sale} that couldn’t post and was discarded, so they no longer hold. {paid} was paid back for it, {over} of it too much.',
     'till.section.even': 'The cash count equals what was expected.',
     'till.section.sales': 'Sales',
     'till.section.salesCount.one': '{count} sale',
@@ -5792,6 +5858,8 @@ export default language({
       'Batch {batch} was replaced by a newer request and can no longer be decided. The one to decide:',
     'till.session.asked': 'Asked for approval again:',
     'till.session.requestAgain': 'Ask for approval again',
+    'till.session.asksAgain':
+      '{name} closed this session and the cash was over or short, or some was taken out, so only {name} can ask for approval again. If {name} isn’t available, this session can’t be finished yet.',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
@@ -5843,6 +5911,11 @@ export default language({
     'till.close.closedEmpty':
       'Session {session} is closed. Nothing was sold and the count ({amount}) is even, so there is nothing to approve or post.',
     'till.close.toSession': 'The session',
+    'till.session.closedLeft':
+      'Closed: nothing was left to approve or post, and the count ({amount}) was even.',
+    'till.session.nothingLeft':
+      'Nothing is left to approve or post, and the cash count is even. You can finish the session now.',
+    'till.session.finish': 'Finish the session',
     'till.session.closedEmpty':
       'Closed with nothing to approve or post: nothing was sold, and the count ({amount}) was even.',
     'till.status.closed': 'Closed (nothing to post)',
@@ -5889,6 +5962,10 @@ export default language({
       'More is asked back than is left to return on that sale. Nothing was recorded.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back, and ask the owner.',
+    'till.refusal.returnRedeemedPointsOwner':
+      'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back.',
+    'till.refusal.SESSION_HOLDS_POINTS_RETURN':
+      'This session holds a return of a sale paid with loyalty points, which Pacioli can’t post yet. Open the session’s page to see what to do. Nothing was posted.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'That sale hasn’t posted yet, so it can’t be returned. A sale of this session is discarded instead.',
     'till.refusal.SESSION_DOCUMENTS':
@@ -6190,10 +6267,12 @@ export default language({
       'Fixed assets were billed by a supplier who had been paid in advance. The advance is on line 21 with the bill. It was paid in an earlier period, or is not linked to the bill.',
     'forms.cashLines.openAdvance':
       'A supplier was paid in advance and has no bill yet. The advance is in payables. If it was for building work, it belongs on line 21 in the period it was paid: correct the form before you file it. Pacioli moves it there when the contractor’s bill is posted. If it was for anything else, leave it.',
+    'forms.cashLines.advanceFreed':
+      'This entry shows that an earlier payment to the supplier has no bill yet. From this entry on it is an advance, in payables. If it was for building work, it belongs on line 21 in this period: correct the form before you file it. Pacioli moves it there when the contractor’s bill is posted. If it was for anything else, leave it.',
     'forms.cashLines.correctedHere':
       'Line 21 is put right here: this entry shows that an earlier payment, linked to nothing, paid for something other than Pacioli had taken it to. A form you have already filed stays as it is.',
     'forms.cashLines.advanceBilledLater':
-      'An advance to a building contractor is on line 21 in the period it was paid, because of a bill dated after that period. Before the bill was posted it was in payables. A form you have already filed shows the old split; the totals are the same.',
+      'An advance to a building contractor is on line 21 because of a bill dated after this period. Before the bill was posted it was in payables. A form you have already filed shows the old split; the totals are the same.',
     'forms.cashLines.moved': '{amount} moved from payables to line 21 by the bill',
     'forms.cashLines.assetByJournal':
       'A supplier owed for fixed assets and for other things was paid. The payment is on line 21, up to the amount of the assets.',
@@ -7547,6 +7626,8 @@ export default language({
     'books.row.payablePit': 'Personal income tax payable',
     'books.row.pitReduction': 'PIT reduced by 30% (Decree 398/2026)',
     'books.row.payableVat': 'VAT payable',
+    'books.row.payableVatCutBack': 'The VAT cut to 31/12/2026 isn’t taken off: if you filed with it, less comes back',
+    'books.row.payableVatCut': 'The VAT cut to 31/12/2026 isn’t taken off: up to a fifth may not be owed, if the invoice shows the cut',
     'books.row.groupPit': 'Personal income tax',
     'books.row.groupVat': 'VAT',
     'books.row.groupTotal': 'Total',
@@ -8900,6 +8981,73 @@ export default language({
     "books.intro.landlord": "An individual landlord keeps a lease register, not enterprise books: Circular 133’s books are not listed. Its rent and tax are on the Rent and leases page. A preview: Pacioli never files.",
     "books.notOwn.landlord": "{book} is a Circular 133/2016 book for an enterprise. An individual landlord is not one: its leases are on the Rent and leases page.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
+    // issue 111 (task vn11): the Related parties page.
+    'nav.relatedParties': 'Related parties',
+    'nav.about.relatedParties': 'Who is related to your company, for the interest cap on the CIT return.',
+    'related.title': 'Related parties',
+    'related.intro': 'The customers, suppliers and others related to your company, for the CIT return.',
+    'related.preview': 'A preview: an accountant must confirm the relationships before you file.',
+    'related.notVietnam': 'Related parties here are for companies in Vietnam; this company isn’t in Vietnam.',
+    'related.list': 'Marked as related',
+    'related.none': 'No party is marked as related.',
+    'related.ended': 'Ended {until}',
+    'related.dates.both': 'Related from {since} until {until}',
+    'related.dates.since': 'Related from {since}',
+    'related.dates.until': 'Related until {until}',
+    'related.dates.none': 'No dates: related the whole time',
+    'related.mark': 'Mark a related party',
+    'related.ownerOnly': 'Only the owner marks related parties.',
+    'related.f.title': 'Relationship with {party}',
+    'related.f.party': 'Party',
+    'related.f.relationship': 'Relationship',
+    'related.f.another': 'Choose another',
+    'related.f.several': 'If more than one applies, choose one here and tick the others on Appendix I yourself.',
+    'related.f.since': 'Related from (optional)',
+    'related.f.until': 'Related until (optional)',
+    'related.f.datesHelp': 'Leave a date empty if it has no start or no end you know of: with both empty, every year counts.',
+    'related.f.add': 'Add {party} and save',
+    'related.f.adding': '{party} will be added when you save, so it can also be picked as a customer or supplier.',
+    'related.years.shows': 'The interest cap will now show on the CIT return for {years}.',
+    'related.years.hides': 'The interest cap will no longer show on the CIT return for {years}.',
+    'related.years.filed': 'If you have already filed one, ask your accountant first.',
+    'related.remove.help': 'Marked by mistake? Remove the mark. If the relationship has ended, fill in “Related until” instead: the interest cap still applies to that year.',
+    'related.remove.button': 'Remove this mark',
+    'related.remove.ask': 'Remove the mark from {party}?',
+    'related.remove.ended': 'Only if it was never related. Its relationship and dates are cleared. If the relationship has ended, keep the mark and fill in “Related until”.',
+    'related.remove.yes': 'Remove the mark',
+    'related.remove.no': 'Keep it',
+    'related.saved.marked': 'Saved: {party} is marked as related. Recorded as {id}.',
+    'related.saved.added': 'Saved: {party} was added and marked as related. Recorded as {id}.',
+    'related.saved.removed': 'Saved: {party} is no longer marked as related. Recorded as {id}.',
+    'related.stale': 'The page couldn’t be read again, so the list below is from before your save.',
+    'related.backToCit': 'Back to the CIT return',
+    'related.r.party': 'Type the party’s name.',
+    'related.r.noParty': 'There’s no customer or supplier named {party}. Pick one from the list, or add it.',
+    'related.r.similar': '{other} already has this name, apart from capitals or spaces. Pick it from the list.',
+    'related.r.lead': 'An open lead is named {other}. Ask your agent to convert it to a customer, then pick it here.',
+    'related.r.relationship': 'Choose the relationship.',
+    'related.r.date': 'Give the date as YYYY-MM-DD, or leave it empty.',
+    'related.r.until': '“Related until” is before “Related from”. Correct one of them.',
+    'related.group.ownership': 'Ownership',
+    'related.group.money': 'Loans and transfers',
+    'related.group.people': 'Who runs it',
+    'related.group.branches': 'Branches and banks',
+    'related.rel.dHelp': 'Not (d): a bank or other credit institution that takes no part in running, controlling or owning the borrower, and isn’t under the same control as it. Nor a wholly State-owned debt-trading organization with no such part in it.',
+    'citReturn.cap.none': 'The interest cap isn’t shown because no party is marked as related for this year.',
+    'citReturn.cap.except': 'When the cap doesn’t apply',
+    'related.rel.a': '(a) Holds 25% or more of this company’s contributed capital, directly or indirectly, or this company holds that much of its capital',
+    'related.rel.b': '(b) The same third party holds 25% or more of the contributed capital of both companies, directly or indirectly',
+    'related.rel.c': '(c) The largest shareholder of this company, holding 10% or more of its shares, directly or indirectly, or the other way round',
+    'related.rel.d': '(d) Lends to or guarantees this company, or the other way round: the debt to the lender or guarantor is at least 25% of the borrower’s contributed capital, and more than half of its medium- and long-term debt',
+    'related.rel.dd': '(đ) Appoints more than half of this company’s managers or controllers, or one who decides its financial policies or business, or the other way round',
+    'related.rel.e': '(e) The same third party appointed more than half of the managers of both companies, or one manager at each who decides its financial policies or business',
+    'related.rel.g': '(g) Both companies are run or controlled by people who are family of each other',
+    'related.rel.h': '(h) One is the head office and the other its permanent establishment, or both are permanent establishments of the same foreign organization or person',
+    'related.rel.i': '(i) Controlled by the same individual as this company, through that person’s capital or by running it',
+    'related.rel.k': '(k) Any other case where it manages, controls or decides for this company in fact, or the other way round',
+    'related.rel.l': '(l) In the tax period: a transfer of 25% or more of this company’s contributed capital; or money or assets worth 10% or more of it, lent to or borrowed from a person who runs or controls this company, or their family',
+    'related.rel.m': '(m) A credit institution of which this company is a subsidiary, parent or affiliate, or the other way round',
+    'related.rel.de': '(đ) or (e): choose which',
     // issue 111 (task vn11): the Foreign contractor tax page.
     'nav.contractorTax': 'Foreign contractor tax',
     'nav.about.contractorTax':
@@ -8911,6 +9059,8 @@ export default language({
       'A preview: a Vietnamese accountant must review the terms and the tax before you use them.',
     'fctTerms.notVietnam':
       'Foreign contractor tax is for companies in Vietnam; this company isn’t in Vietnam.',
+    'fctTerms.vatCut':
+      'For 2026, the VAT is at the full rate. Whether the temporary VAT cut reaches a contractor whose tax is withheld isn’t settled: ask your accountant.',
     'fctTerms.notVndBooks':
       'Your books are in {currency}, so Pacioli doesn’t draft this tax with a payment. The returns still use these terms.',
     'fctTerms.marked': 'Contractors you withhold tax for',

@@ -23,6 +23,7 @@ import { focusAfter } from '../lib/focusHeading';
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import {
+  samePerson,
   canRequestAgain,
   sign,
   type CloseResult,
@@ -48,6 +49,8 @@ import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
 import CashierMark from '../components/till/CashierMark.vue';
+import HeldPointsReturn from '../components/till/HeldPointsReturn.vue';
+import OutsideBooks from '../components/till/OutsideBooks.vue';
 import SalesList from '../components/till/SalesList.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { useTillNotes } from '../lib/useTillNotes';
@@ -120,6 +123,8 @@ const again = computed(
   () =>
     !cashier.value &&
     !!s.data.value &&
+    // Task lp1 (issue 180): not while a return in it can't post.
+    !s.data.value.heldPointsReturns?.length &&
     !batch.loading.value &&
     canRequestAgain(s.data.value, batch.data.value ?? null)
 );
@@ -129,7 +134,8 @@ const again = computed(
  */
 const statusWords = computed(() => {
   const st = s.data.value?.status ?? '';
-  return st === 'approved' && again.value
+  return st === 'approved' &&
+    (again.value || batch.data.value?.effectiveStatus === 'lapsed')
     ? t('status.unverifiable')
     : t(tillStatusKey(st) ?? st);
 });
@@ -138,6 +144,52 @@ const requester = send.sender<Record<string, unknown>, CloseResult>(
   'request',
   (body) => api.till.close(token(), props.name, body)
 );
+/** Issue 182: someone else must ask again; their name, or null. */
+const asksAgain = computed(() => {
+  const by = s.data.value?.asksAgain;
+  return by && !cashier.value && !samePerson(by, signedIn.name) ? by : null;
+});
+/** Task lp1 (issue 180): a return that can't post, discarded from here. */
+const discarder = send.sender(
+  'discard',
+  (b: { invoice: string } & Record<string, unknown>) =>
+    api.till.discard(token(), props.name, b.invoice, b)
+);
+const discardingHeld = ref('');
+const heldError = ref<{ invoice: string; words: string } | null>(null);
+async function discardHeld(invoice: string, reason: string) {
+  discardingHeld.value = invoice;
+  heldError.value = null;
+  try {
+    await send.run(
+      discarder,
+      { invoice, discardedBy: signedIn.name, reason },
+      'discard'
+    );
+    await s.load();
+    await batch.load();
+    void focusAfter('[data-test="till-session-line"]');
+  } catch (err) {
+    // Discarded already, in another tab: the page, read again, shows what
+    // is next (Product/UX, ask 3).
+    if (err instanceof ApiError && err.status === 409) {
+      await s.load();
+      await batch.load();
+      const now = s.data.value;
+      if (now && !now.heldPointsReturns?.some((h) => h.invoice === invoice)) {
+        void focusAfter('[data-test="till-session-line"]');
+        return;
+      }
+    }
+    heldError.value = {
+      invoice,
+      words: tillRefusalText(err) ?? handleError(err),
+    };
+  } finally {
+    discardingHeld.value = '';
+  }
+}
+
 const asking = ref(false);
 const askError = ref('');
 const asked = ref('');
@@ -158,7 +210,11 @@ async function requestAgain() {
     asked.value = out.batch?.id ?? '';
     await s.load();
     // #87 S3-4 (Product/UX r168): focus goes to the line that says so.
-    void focusAfter('[data-test="till-session-asked"]');
+    void focusAfter(
+      out.closed
+        ? '[data-test="till-session-closed-empty"]'
+        : '[data-test="till-session-asked"]'
+    );
   } catch (err) {
     askError.value =
       tillRefusalText(err) ??
@@ -223,7 +279,31 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
     >
       <template #empty>{{ t('page.notFound') }}</template>
       <div v-if="s.data.value" class="space-y-4">
-        <p class="text-sm text-text-muted" data-test="till-session-line">
+        <HeldPointsReturn
+          v-for="h in s.data.value.heldPointsReturns ?? []"
+          :key="h.invoice"
+          :held="h"
+          :batch="s.data.value.batch"
+          :status="s.data.value.status"
+          :currency="s.data.value.currency"
+          :cashier="cashier"
+          :sending="discardingHeld === h.invoice"
+          :error="heldError?.invoice === h.invoice ? heldError.words : ''"
+          @discard="(reason) => discardHeld(h.invoice, reason)"
+        />
+        <!-- Said before a return is discarded too: who must come after. -->
+        <p
+          v-if="s.data.value.heldPointsReturns?.length && asksAgain"
+          class="text-sm"
+          data-test="till-session-asks-next"
+        >
+          {{ t('till.session.asksAgain', { name: asksAgain }) }}
+        </p>
+        <p
+          class="text-sm text-text-muted"
+          tabindex="-1"
+          data-test="till-session-line"
+        >
           {{
             t('till.sessionLine', {
               session: s.data.value.name,
@@ -283,13 +363,23 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
         <Alert
           v-if="s.data.value.status === 'closed'"
           tone="ok"
+          tabindex="-1"
           data-test="till-session-closed-empty"
-          >{{
-            t('till.session.closedEmpty', {
-              amount: amt(s.data.value.closingTotal ?? '0', cur),
-            })
-          }}</Alert
         >
+          {{
+            t(
+              s.data.value.batch
+                ? 'till.session.closedLeft'
+                : 'till.session.closedEmpty',
+              { amount: amt(s.data.value.closingTotal ?? '0', cur) }
+            )
+          }}
+        </Alert>
+
+        <OutsideBooks
+          :rows="s.data.value.outsideBooks ?? []"
+          :currency="s.data.value.currency"
+        />
 
         <!-- r29: a superseded batch offers nothing; its replacement is decided. -->
         <Alert
@@ -322,12 +412,34 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           >
         </Alert>
         <Card v-if="again" class="p-4 space-y-2" data-test="till-session-again">
-          <p>{{ t('till.session.againHelp') }}</p>
+          <p>
+            {{
+              t(
+                s.data.value.nothingLeft
+                  ? 'till.session.nothingLeft'
+                  : 'till.session.againHelp'
+              )
+            }}
+          </p>
+          <p
+            v-if="asksAgain"
+            class="font-bold"
+            data-test="till-session-asks-again"
+          >
+            {{ t('till.session.asksAgain', { name: asksAgain }) }}
+          </p>
           <Button
+            v-else
             :loading="asking"
             data-test="till-session-request-again"
             @click="requestAgain"
-            >{{ t('till.session.requestAgain') }}</Button
+            >{{
+              t(
+                s.data.value.nothingLeft
+                  ? 'till.session.finish'
+                  : 'till.session.requestAgain'
+              )
+            }}</Button
           >
           <Alert
             v-if="askError"

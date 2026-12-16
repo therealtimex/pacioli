@@ -154,6 +154,7 @@ for (const type of ['tt133', 'tt99'] as const) {
   let unbilled: Any;
   /** 2030's and 2031's, before the next year's entries. */
   const filed: Record<number, Any> = {};
+  let closed = 0;
 
   test(`${type} entries: setup`, async () => {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -316,7 +317,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       FIFTH,
       SIXTH,
       THIRD_OWNER,
-      ...[1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13].map(supplier),
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14].map(supplier),
     ])
       await write('create_party', {
         name,
@@ -631,6 +632,31 @@ for (const type of ['tt133', 'tt99'] as const) {
       ['331', 50, settles(supplier(13), made.machine13)],
       ['1111', -50],
     ]);
+    // A contractor paid in stages. 2033: stage 1 billed 70, 30 paid with no
+    // link, and the year closed. 2034: the 70 paid, linked, so the 30 is an
+    // advance from then. 2035: stage 2 billed 30.
+    made.stage1 = await bill('2033-06-01', supplier(14), [['2412', 70]]);
+    made.unlinked14 = await je('2033-08-10', [
+      ['331', 30, { party: supplier(14) }],
+      ['1111', -30],
+    ]);
+    // Something for the close to close.
+    await je('2033-09-10', [
+      ['1111', 5],
+      ['5111', -5],
+    ]);
+    filed[2033] = await form('2033-01-01', '2033-12-31');
+    const close = await write('create_draft_closing_entries', {
+      toDate: '2033-12-31',
+    });
+    for (const d of close.drafts) await post(d.schemaName, d.name);
+    closed = close.drafts.length;
+    made.paid14 = await je('2034-03-10', [
+      ['331', 70, settles(supplier(14), made.stage1)],
+      ['1111', -70],
+    ]);
+    filed[2034] = await form('2034-01-01', '2034-12-31');
+    made.stage2 = await bill('2035-03-10', supplier(14), [['2412', 30]]);
   });
 
   const LATER: [number, string, Lines, () => [string, string[]][]][] = [
@@ -978,6 +1004,72 @@ for (const type of ['tt133', 'tt99'] as const) {
       );
   });
 
+  test(`${type} entries: a contractor paid in stages, with the first year closed`, async (t) => {
+    const line = (out: Any, code: string, key = 'current') =>
+      Number(out.lines.find((l: Any) => l.code === code).amounts[key]) / M;
+    const said = (out: Any, key = 'current') =>
+      out.warnings
+        .filter((w: Any) => w.column === key)
+        .flatMap((w: Any) =>
+          w.entries.map((e: Any) => [
+            w.code.replace('CASH_LINES_', ''),
+            e.referenceName,
+            ...(e.bill ? [e.bill.referenceName, Number(e.amount) / M] : []),
+          ])
+        );
+    t.ok(closed > 0, `2033 closed: ${closed} entries`);
+    const of: Record<number, Any> = {};
+    for (const y of [2033, 2034, 2035])
+      of[y] = await form(`${y}-01-01`, `${y}-12-31`);
+    t.deepEqual(
+      [
+        [filed[2033], of[2033]].map((f) => line(f, '21')),
+        [filed[2034], of[2034]].map((f) => line(f, '21')),
+        line(of[2035], '21'),
+      ],
+      [[-30, -30], [-40, -70], 0],
+      'the 30 stays in 2033; stage 2 takes it to 21 in 2034, where it came off'
+    );
+    t.deepEqual(
+      of[2033].lines.map((l: Any) => [l.code, l.amounts.current]),
+      filed[2033].lines.map((l: Any) => [l.code, l.amounts.current]),
+      "2033: every line as filed, whatever came after and the year's close"
+    );
+    t.deepEqual(
+      [2033, 2034].map((y) => line(of[y + 1], '21', 'comparative')),
+      [-30, -70],
+      "each next year's last-year column is that year's form"
+    );
+    t.deepEqual(
+      said(of[2033]),
+      [['unlinkedPayment', made.unlinked14]],
+      '2033 never names the 30 as an advance: it is on 21'
+    );
+    t.deepEqual(
+      said(filed[2034]),
+      [
+        ['correctedHere', made.paid14],
+        ['advanceFreed', made.paid14],
+      ],
+      'before stage 2 is billed, 2034 says the 30 is an advance from here'
+    );
+    const later = ['advanceBilledLater', made.paid14, made.stage2, 30];
+    t.deepEqual(
+      [said(of[2034]).sort(), said(of[2035], 'comparative').sort()],
+      [
+        [later, ['correctedHere', made.paid14]],
+        [later, ['correctedHere', made.paid14]],
+      ],
+      'and after it, the bill and the amount, in 2035 too'
+    );
+    t.deepEqual(said(of[2035]), [], "2035's own: nothing");
+    for (const y of [2033, 2034, 2035])
+      t.ok(
+        of[y].checks.length && of[y].checks.every((c: Any) => c.ties),
+        `${y}: 50, 60 and 70 tie`
+      );
+  });
+
   test(`${type} entries: each month and year is the same with only what was known by its last day`, async (t) => {
     const numbers = new Map(
       (
@@ -1008,7 +1100,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       }
     };
     const spans: [string, string][] = [];
-    for (let year = 2026; year <= 2032; year++) {
+    for (let year = 2026; year <= 2035; year++) {
       spans.push([`${year}-01-01`, `${year}-12-31`]);
       for (let m = 1; m <= 12; m++) {
         const p = `${year}-${String(m).padStart(2, '0')}`;
@@ -1067,7 +1159,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       )
         different.push(`${fromDate} to ${toDate}: the statement's lines`);
     }
-    t.equal(spans.length, 91, 'seven years and their months');
+    t.equal(spans.length, 130, 'ten years and their months');
     t.ok(hidden > 1000, 'the later rows were left out');
     t.deepEqual(different, [], 'none differs by anything else');
     t.deepEqual(
@@ -1076,8 +1168,10 @@ for (const type of ['tt133', 'tt99'] as const) {
         ['2028-12-31', made.advance6, 25],
         ['2028-12-31', made.advance6, 25],
         ['2029-02-28', made.advance7, 5],
+        ['2034-12-31', made.paid14, 30],
+        ['2034-03-31', made.paid14, 30],
       ],
-      'the advances: 2028 and its December, and February 2029'
+      'the advances: 2028 and its December, February 2029, 2034 and its March'
     );
   });
 

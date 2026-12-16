@@ -28,16 +28,20 @@ import {
   HOUSEHOLD_INCOME_SOURCES,
   HOUSEHOLD_INCOME_WORDS,
   HOUSEHOLD_PIT_REDUCTION,
-  HOUSEHOLD_REVENUE_METHOD_LIMIT,
   HOUSEHOLD_SECTOR_GROUPS,
   HOUSEHOLD_SECTOR_GROUP_ROWS,
   HOUSEHOLD_TAX_CHECKED,
   HOUSEHOLD_TAX_READING,
   HOUSEHOLD_TAX_SOURCES,
   HOUSEHOLD_TAX_WORDS,
+  HOUSEHOLD_METHOD_LAW33,
+  HOUSEHOLD_METHOD_TAKE_BACK,
+  HOUSEHOLD_VAT_CUT,
   HouseholdSectorGroup,
   HouseholdSectorGroupRow,
   HouseholdWords,
+  householdMethodLimitWords,
+  householdMethodRule,
 } from 'regional/vnHouseholdTax';
 import {
   businessLineShares,
@@ -46,7 +50,11 @@ import {
 } from './books/revenue';
 import { fieldError } from './errors';
 import { companyCurrency } from './helpers';
-import { householdTaxStatusOn, requireHousehold } from './household';
+import {
+  householdTaxStatusCorrectable,
+  householdTaxStatusOn,
+  requireHousehold,
+} from './household';
 import { moneyToString } from './money';
 import { recordApproverAction } from './selfApproval';
 
@@ -522,6 +530,12 @@ export type HouseholdTaxNote =
   | 'backUnder'
   | 'allowanceMoved'
   | 'overLimit'
+  // Task vn12 (#188, #189): 2027's method limit, the VAT cut.
+  | 'methodUnsure'
+  | 'methodTakeBack'
+  | 'lastYearOver'
+  | 'vatCut'
+  | 'mealsExempt'
   | 'pitOnIncome'
   | 'notSubject';
 
@@ -534,7 +548,9 @@ export async function householdTax(
   fyo: Fyo,
   fromDate: string,
   toDate: string,
-  field = 'fromDate'
+  field = 'fromDate',
+  /** The company's day (default: today in its zone). */
+  today?: string
 ) {
   await requireHousehold(fyo);
   if (fromDate > toDate)
@@ -738,8 +754,10 @@ export async function householdTax(
       }
     : null;
 
-  // #136 (task hh4, the lead's L-4): last year over 3 billion and still
-  // PIT on revenue: this year it must be on taxable income.
+  // #136 (task hh4, the lead's L-4): last year over the limit and still
+  // PIT on revenue: this year it must be on taxable income. Task vn12
+  // (#189): the limit is the year's own, and between 2027's two limits
+  // nothing is a must.
   let lastYear = zero;
   for (const v of await revenueVouchers(
     fyo,
@@ -749,7 +767,7 @@ export async function householdTax(
     lastYear = lastYear.add(v.net);
   const mustSwitch =
     status === 'revenuePercent' &&
-    lastYear.gt(fyo.pesa(HOUSEHOLD_REVENUE_METHOD_LIMIT));
+    householdMethodRule(year, lastYear.float) === 'income';
   const vatComplete =
     !unassigned.length &&
     !hasNoLine &&
@@ -771,6 +789,7 @@ export async function householdTax(
     });
   if (unassigned.length)
     note('noGroup', {
+      year: String(year),
       lines: unassigned
         .map((u) => `"${u.businessLine}" ${u.revenueYearToDate}`)
         .join(', '),
@@ -783,6 +802,15 @@ export async function householdTax(
   const catchUp = A.over && !B.over && before.total.gt(zero);
   const backUnder = B.over && !A.over;
   if (under) note('under');
+  // Task vn12: Decree 68 Art. 8(1)(b), by the owner's own estimate.
+  // Said in the first quarter of 2027 on: its return is the one in question.
+  if (
+    under &&
+    year >= HOUSEHOLD_METHOD_LAW33.fromYear &&
+    fromDate <= `${year}-03-31` &&
+    lastYear.gt(threshold)
+  )
+    note('lastYearOver', { date: ddmmyyyy(quarterOf(`${year}-03-31`).due) });
   if (under && !pitOnRevenue) note('underOnIncome');
   if (catchUp) note('catchUp', { date: ddmmyyyy(crossedOn!) });
   if (backUnder) note('backUnder');
@@ -827,10 +855,56 @@ export async function householdTax(
     });
   if (status === 'notSubject' && A.over) note('notSubject');
   const overLimit =
-    pitOnRevenue && end.total.gt(fyo.pesa(HOUSEHOLD_REVENUE_METHOD_LIMIT));
+    pitOnRevenue && householdMethodRule(year + 1, end.total.float) === 'income';
+  // Task vn12 (#189): the year whose method is unsure, this one or the next.
+  const unsureFor =
+    householdMethodRule(year, lastYear.float) === 'unsure'
+      ? year
+      : householdMethodRule(year + 1, end.total.float) === 'unsure'
+      ? year + 1
+      : null;
+  // A change made on Pacioli's advice, while it can still be taken back.
+  const latest = await householdTaxStatusCorrectable(fyo, undefined, today);
+  const takeBack =
+    unsureFor === HOUSEHOLD_METHOD_LAW33.fromYear &&
+    latest?.status === 'taxableIncome' &&
+    latest.until &&
+    // Already on income before that day: the lock is the earlier run's.
+    (await householdTaxStatusOn(fyo, dayBefore(latest.effectiveFrom))).inForce
+      ?.status !== 'taxableIncome'
+      ? latest
+      : null;
+  const methodUnsure =
+    !mustSwitch && unsureFor !== null && (pitOnRevenue || !!takeBack);
   // Product/UX hh4 Q4: one notice; mustSwitch replaces overLimit.
-  if (mustSwitch) note('mustSwitch');
-  else if (overLimit) note('overLimit');
+  if (mustSwitch) note('mustSwitch', householdMethodLimitWords(year));
+  else if (overLimit) note('overLimit', householdMethodLimitWords(year + 1));
+  if (methodUnsure)
+    note('methodUnsure', {
+      year: String(unsureFor - 1),
+      next: String(unsureFor),
+    });
+  if (takeBack)
+    note('methodTakeBack', {
+      day: ddmmyyyy(takeBack.effectiveFrom),
+      until: ddmmyyyy(HOUSEHOLD_METHOD_TAKE_BACK.through),
+    });
+  // Task vn12 (#188): the figure is at the full rate; no cut after 2026.
+  if (fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero())
+    notes.push({
+      key: 'vatCut',
+      words: vatTotal.isNegative()
+        ? HOUSEHOLD_TAX_WORDS.vatCutBack
+        : HOUSEHOLD_TAX_WORDS.vatCut,
+    });
+  // Law 33/2026 Art. 3(1): meals are in the production and food group.
+  if (
+    year >= HOUSEHOLD_METHOD_LAW33.fromYear &&
+    groups.some(
+      (g) => g.group === 'production' && g.pit !== null && Number(g.pit) !== 0
+    )
+  )
+    note('mealsExempt');
   if (reduction && !pitTotal.isZero()) {
     if (lostInPeriod)
       note('reductionLost', {
@@ -892,9 +966,15 @@ export async function householdTax(
       ? {
           year: year - 1,
           revenue: money(lastYear),
-          words: fill(HOUSEHOLD_INCOME_WORDS.mustSwitch, {}),
+          words: fillReturnWords(
+            HOUSEHOLD_INCOME_WORDS.mustSwitch,
+            householdMethodLimitWords(year)
+          ),
           /** For a viewer or named approver, who can't open Settings. */
-          factWords: fill(HOUSEHOLD_INCOME_WORDS.mustSwitchFact, {}),
+          factWords: fillReturnWords(
+            HOUSEHOLD_INCOME_WORDS.mustSwitchFact,
+            householdMethodLimitWords(year)
+          ),
         }
       : null,
     flags: {
@@ -903,6 +983,8 @@ export async function householdTax(
       backUnder,
       overLimit: overLimit && !mustSwitch,
       mustSwitch,
+      /** Task vn12 (#189): between the two limits; no method is named. */
+      methodUnsure,
     },
     totals: {
       vat: money(vatTotal),
@@ -1127,7 +1209,7 @@ export async function householdTaxCard(
   return {
     quarter,
     quarters: options,
-    tax: await householdTax(fyo, chosen.from, asOf, 'quarter'),
+    tax: await householdTax(fyo, chosen.from, asOf, 'quarter', today),
     refused: null,
     askedIgnored,
     setup: await householdTaxSetupView(fyo, setupDay),

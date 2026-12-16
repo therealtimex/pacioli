@@ -12,7 +12,7 @@
  * per rate in Vietnam), so invoicing an order never re-prices it. Orders
  * carry no discounts.
  */
-import { DocValue } from 'fyo/core/types';
+import { DocValue, DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
   FormulaMap,
@@ -82,6 +82,18 @@ export abstract class Order extends Doc {
 
   get companyCurrency() {
     return (this.fyo.singles.SystemSettings?.currency as string) ?? 'USD';
+  }
+
+  /**
+   * Issue 190: the lines as loaded or just saved are saved lines. Frappe
+   * Books leaves every child `notInserted`, so a line's formulas (OrderItem)
+   * took it for a new one and filled its rate, tax and factor again.
+   */
+  override async _syncValues(data: DocValueMap) {
+    await super._syncValues(data);
+    for (const line of this.items ?? []) {
+      line._notInserted = false;
+    }
   }
 
   get hasStatusPermit() {
@@ -198,6 +210,9 @@ export abstract class Order extends Doc {
     // still confirms, closes and cancels. An amendment's new line is
     // checked.
     await assertLineDimensions(this);
+    // Closing and cancelling don't save the order (orderActions.ts), so they
+    // stay open to one saved with a zero line.
+    this.assertLineQuantities();
     if (this.hasStatusPermit) {
       return;
     }
@@ -237,6 +252,33 @@ export abstract class Order extends Doc {
       (row.currency ?? null) !== (this.currency ?? null)
     ) {
       await this.assertPartyCurrency();
+    }
+  }
+
+  /**
+   * Issue 190: a line in a unit its item has no conversion for comes to a
+   * quantity of 0, so the order's total would be wrong. Refused when a
+   * draft is saved, and when an order is confirmed or amended.
+   */
+  assertLineQuantities() {
+    const messages: string[] = [];
+    for (const [i, line] of (this.items ?? []).entries()) {
+      if (!line.item || Number(line.quantity) > 0) {
+        continue;
+      }
+      const unit = line.unit ?? '';
+      messages.push(
+        line.transferUnit && line.transferUnit !== line.unit
+          ? this.fyo.t`Row ${i + 1}: item ${
+              line.item
+            } has no conversion for the unit ${
+              line.transferUnit
+            }. Add it to the item's unit conversions, or enter the line in ${unit}.`
+          : this.fyo.t`An order line's quantity must be above zero.`
+      );
+    }
+    if (messages.length) {
+      throw new ValidationError(messages.join(' '));
     }
   }
 

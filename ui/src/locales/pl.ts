@@ -3876,7 +3876,7 @@ export default language({
     'household.moneyOut': 'Wydatki',
     'household.cashNote': 'Gotówka i bank w okresie. Przeniesienia między nimi (gotówka z kasy wpłacona do banku) nie są ani wpływem, ani wydatkiem.',
     'household.threshold': 'Przychód wobec progu 1 mld',
-    'household.thresholdNoYear': 'Próg jest sprawdzony tylko dla 2026; Pacioli nie pokazuje progu dla tego roku.',
+    'household.thresholdNoYear': 'Próg jest sprawdzony dla 2026 i 2027; Pacioli nie pokazuje progu dla tego roku.',
     'household.revenueToDate': 'Przychód w {year} do {day}: {amount}',
     'household.revenueToToday': 'Przychód w {year} do dziś ({day}): {amount}',
     'household.status.under': 'Poniżej progu',
@@ -3890,6 +3890,11 @@ export default language({
     'household.taxStatusCorrectionHelp': 'Tylko dziś, w dniu wpisania. Stary wpis zostaje, a poprawka jest zapisana z twoim uzasadnieniem. Aby zmienić metodę, zostaw to pole puste.',
     'household.taxStatusCorrectionHint': 'Jeśli wpis od {day} był dziś błędnie wprowadzony, zaznacz „To poprawka wpisu” i zapisz ponownie.',
     'household.taxStatusCorrectionTick': 'Aby go poprawić, zaznacz „To poprawka wpisu” i zapisz ponownie.',
+    'household.taxStatusTakeBack': 'Cofnij „{status}” od {day}',
+    'household.taxStatusTakeBackPick': 'Aby cofnąć „{status}” od {day}, wybierz inny status. Możesz to zrobić do {until}.',
+    'household.taxStatusTakeBackHelp': 'Możesz to zrobić do {until}, o ile nie złożono jeszcze żadnej deklaracji za 2027 według tego wpisu. Pacioli nie wie, co złożono. Stary wpis zostaje, a cofnięcie jest zapisane z twoim uzasadnieniem.',
+    'household.taxStatusTakenBack': 'Cofnięto. Od {day}: {status}. Zapisano w dzienniku działań.',
+    'household.taxStatusTakeBackTick': 'Wpis od {day} już istnieje. Aby go zastąpić, zaznacz „Cofnij” powyżej i zapisz.',
     'household.priorYearOver': 'W zeszłym roku ({year}) przychód wyniósł {amount}, powyżej progu.',
     'household.taxStatus': 'Status podatkowy',
     'household.since': 'od {day}',
@@ -3929,7 +3934,7 @@ export default language({
     'householdTax.needsStatus': 'Najpierw wybierz status podatkowy przyciskiem Zmień powyżej: od niego zależy, jaki podatek jest tu liczony.',
     'householdTax.notSubject': 'Bez VAT i PIT: za ten kwartał nic do zapłaty.',
     'householdTax.needsStatusOther': 'Brak statusu podatkowego: wybiera go właściciel w Ustawieniach, a od niego zależy, jaki podatek jest tu liczony.',
-    'householdTax.nothingYet': 'Termin {date}. Nic jeszcze nie jest wyliczone: żaden rodzaj działalności nie ma grupy branżowej.',
+    'householdTax.nothingYet': 'Termin {date}. Nic jeszcze nie jest wyliczone: żaden rodzaj działalności nie ma grupy branżowej na rok {year}.',
     'householdTax.unchanged': 'Nic się nie zmieniło: grupy branżowe są jak były. Nic nie zapisano w dzienniku.',
     'householdTax.askedIgnored': 'Adres wskazywał {quarter}, którego nie da się pokazać; to kwartał z najbliższym terminem.',
     'householdTax.payBy': 'Do zapłaty do {date}:',
@@ -3937,8 +3942,8 @@ export default language({
     'householdTax.pit': 'PIT',
     'householdTax.summaryWithout': '(bez {what})',
     'householdTax.soFar': 'na razie, do {date}',
-    'householdTax.noGroupOwner': 'Brak grupy branżowej dla {lines}, więc ich podatku nie ma w kwotach. Wybierz grupę dla każdego.',
-    'householdTax.noGroupOther': 'Brak grupy branżowej dla {lines}, więc ich podatku nie ma w kwotach. Grupy wybiera właściciel na tej stronie.',
+    'householdTax.noGroupOwner': 'Brak grupy branżowej na rok {year} dla {lines}, więc ich podatku nie ma w kwotach. Grupy wybiera się na każdy rok: wybierz grupę dla każdego.',
+    'householdTax.noGroupOther': 'Brak grupy branżowej na rok {year} dla {lines}, więc ich podatku nie ma w kwotach. Grupy na każdy rok wybiera właściciel na tej stronie.',
     'householdTax.noLineOwner': 'Przychód {amount} ma towary bez rodzaju działalności, więc jego podatku nie ma w kwotach. Poproś agenta o nadanie tym towarom rodzaju; potem wybierz tu jego grupę.',
     'householdTax.noLineOther': 'Przychód {amount} ma towary bez rodzaju działalności, więc jego podatku nie ma w kwotach.',
     'householdTax.col.group': 'Grupa branżowa',
@@ -4217,8 +4222,8 @@ export default language({
     'citReturn.problem.notUnder635': '{code} nie należy do konta 635. Zaznacz konta 635 z odsetkami od pożyczek.',
     'citReturn.problem.notUnder515': '{code} nie należy do konta 515. Zaznacz konta 515 z odsetkami od lokat i pożyczek.',
     'citReturn.cap.title': 'Limit kosztów odsetek (rozporządzenie 255/2026, art. 16 ust. 3)',
-    'citReturn.cap.why': 'Pokazane, bo spółka ma podmioty powiązane: limit dotyczy spółki z transakcjami z podmiotami powiązanymi.',
-    'citReturn.cap.help': 'Nie dotyczy instytucji kredytowych, ubezpieczycieli ani pożyczek ODA i preferencyjnych pożyczek rządowych.',
+    'citReturn.cap.why': 'Pokazane, bo w tym roku spółka miała podmiot powiązany. Limit dotyczy spółki z transakcjami z podmiotami powiązanymi: jeśli w roku nie było żadnej, nie ma zastosowania.',
+    'citReturn.cap.help': 'Nie dotyczy instytucji kredytowych i ubezpieczycieli, a także pożyczek ODA, preferencyjnych pożyczek zaciągniętych przez rząd za granicą i udzielanych dalej przedsiębiorstwom oraz pożyczek na krajowe programy docelowe i państwowe projekty socjalne (np. mieszkania dla przesiedlonych, pracowników, studentów i mieszkania socjalne).',
     'citReturn.cap.prompt': 'Zaznacz powyżej konta z odsetkami od pożyczek, aby zobaczyć limit.',
     'citReturn.cap.row.profit': 'Zysk netto z działalności gospodarczej',
     'citReturn.cap.row.interestAccountsTotal': 'Na zaznaczonych kontach 635',
@@ -4860,6 +4865,26 @@ export default language({
     'close.openTb': 'Otwórz zestawienie obrotów i sald',
     'close.tbSplit': 'Salda Wn na początek {opening}, obroty Wn w okresie {period}, salda Wn na koniec {closing}.',
     'close.tbOpeningIncludes': 'Jak w zestawieniu obrotów i sald, początek obejmuje zapis bilansu otwarcia, od którego zaczynają się księgi:',
+    // Issue 186: balances in another currency at no revaluation's rate.
+    'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
+    'close.rates.see': 'Pokaż je',
+    'close.rates.help': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś agenta o ich przeszacowanie.',
+    'close.rates.owes': '{amount} długu',
+    'close.rates.locked': 'Księgi są zamknięte do {lock}, więc teraz nie można zaksięgować niczego z datą {date}.',
+    'close.rates.helpLocked': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie otwórz księgi ponownie do daty sprzed {date}, na dole tej strony, a potem poproś agenta o przeszacowanie.',
+    'close.rates.helpAskOwner': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś właściciela o ponowne otwarcie ksiąg do daty sprzed {date}, a potem poproś agenta o przeszacowanie.',
+    'close.rates.ownerCanClose': 'Właściciel nadal może zamknąć okres.',
+    'close.rates.closingAgain': 'Zapisy zamykające rok są już zaksięgowane. Po przeszacowaniu poproś agenta o ponowne przygotowanie zapisów zamykających, aby objęły też zysk lub stratę kursową.',
+    'close.rates.canClose': 'Nadal możesz zamknąć okres.',
+    'close.rates.accounts': 'Konta ({count})',
+    'close.rates.invoices': 'Nierozliczone faktury ({count})',
+    'close.rates.balance': 'Saldo',
+    'close.rates.inBooks': 'W księgach',
+    'close.rates.revaluation': 'Przeszacowanie',
+    'close.rates.noneFound': 'Nie znaleziono',
+    'close.rates.changedSince': 'Zmienione po',
+    'close.rates.owed': 'Pozostało do zapłaty',
+    'close.rates.showAll': 'Pokaż wszystkie ({count})',
     'close.yearEnd':
       '{date} to ostatni dzień roku obrotowego. Zaksięgowane zapisy zamykające: {posted}. Zapisy zamykające w szkicu: {drafts}.',
     'close.yearEndFirst': '{end} to ostatni dzień pierwszego roku obrotowego, {start} – {end}. Zaksięgowane zapisy zamykające: {posted}. Zapisy zamykające w szkicu: {drafts}.',
@@ -6019,7 +6044,42 @@ export default language({
     'till.return.sameSession':
       '{invoice} to sprzedaż z tej zmiany: zamiast zwrotu odrzuć ją na liście powyżej.',
     'till.return.redeemedPoints':
-      'Sprzedaży {invoice} nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nie wypłacaj pieniędzy i zapytaj właściciela.',
+      'Sprzedaży {invoice} nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi.',
+    'till.return.redeemedPointsDo':
+      'Nie wypłacaj pieniędzy i zapytaj właściciela.',
+    'till.return.redeemedPointsDoOwner':
+      'Nie wypłacaj pieniędzy.',
+    'till.held.what':
+      '{invoice} to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu. Wypłacono za niego {paid}, z tego {over} za dużo.',
+    'till.held.askOwner':
+      'Poproś właściciela o jego odrzucenie.',
+    'till.held.discard':
+      'Odrzuć {invoice}, a potem zamknij zmianę. To, co wypłacono gotówką, pokaże się przy liczeniu jako brak.',
+    'till.held.discardAsk':
+      'Odrzuć {invoice}, a potem ponownie poproś o zatwierdzenie. To, co wypłacono gotówką, pokaże się jako brak.',
+    'till.held.post':
+      'Zaksięguj zatwierdzoną partię: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie tej zmiany.',
+    'till.held.keyReplaced':
+      'Tę zmianę zatwierdzono kluczem, który od tego czasu zastąpiono, więc jej pakietu nie da się zaksięgować, a {invoice} nie da się odrzucić. Tej zmiany nie można jeszcze zakończyć.',
+    'till.outsideBooks':
+      'Wypłacono {amount} ({method}) za {sale}. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, a to nie księguje tej wypłaty.',
+    'till.outsideBooks.record':
+      'Jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.outside':
+      'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje: jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.after':
+      'Najpierw odrzuć {first}. Potem będzie można odrzucić tutaj także {invoice}.',
+    'till.held.openBatch': 'Otwórz pakiet {batch}',
+    'till.held.reject':
+      'Odrzuć partię tej zmiany, a potem odrzuć {invoice} na stronie tej zmiany.',
+    'till.held.button':
+      'Odrzuć zwrot',
+    'till.held.title':
+      'Odrzucić zwrot {invoice}?',
+    'till.held.body':
+      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
+    'till.held.bodyApproved':
+      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.return.notPosted':
       '{invoice} nie jest jeszcze zaksięgowana. Zwrot będzie możliwy, gdy zamknięcie jej zmiany zostanie zatwierdzone i zaksięgowane.',
     'till.return.of': 'Zwrot do {invoice} ({customer})',
@@ -6085,6 +6145,12 @@ export default language({
     'till.section.when': '{from} – {to}',
     'till.section.over': 'Nadwyżka gotówki: {amount}',
     'till.section.short': 'Niedobór gotówki: {amount}',
+    'till.section.pointsReturn':
+      'Wypłacono {paid} za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc w kasie brakuje {cash}.',
+    'till.section.pointsReturnNotCash':
+      'Wypłacono {paid} za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony.',
+    'till.section.pointsReturnCounted':
+      'Te kwoty nadal uwzględniają {invoice}, zwrot do {sale}, którego nie dało się zaksięgować i który odrzucono, więc nie są już aktualne. Wypłacono za niego {paid}, w tym {over} za dużo.',
     'till.section.even': 'Policzona gotówka równa się oczekiwanej.',
     'till.section.sales': 'Sprzedaże',
     'till.section.salesCount.one': '{count} sprzedaż',
@@ -6172,6 +6238,8 @@ export default language({
       'Pakiet {batch} zastąpiono nowszym wnioskiem i nie można go już rozstrzygnąć. Do rozstrzygnięcia:',
     'till.session.asked': 'Ponownie poproszono o zatwierdzenie:',
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'till.session.asksAgain':
+      'Osoba, która zamknęła tę zmianę: {name}. Gotówki było za dużo, za mało albo część wyjęto, więc tylko ta osoba może ponownie poprosić o zatwierdzenie. Bez niej zmiany nie da się jeszcze zakończyć.',
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
@@ -6224,6 +6292,11 @@ export default language({
     'till.close.closedEmpty':
       'Zmiana {session} jest zamknięta. Nic nie sprzedano, a policzona gotówka ({amount}) się zgadza, więc nie ma czego zatwierdzać ani księgować.',
     'till.close.toSession': 'Zmiana',
+    'till.session.closedLeft':
+      'Zamknięta: nie zostało nic do zatwierdzenia ani zaksięgowania, a policzona gotówka ({amount}) się zgadzała.',
+    'till.session.nothingLeft':
+      'Nie zostało nic do zatwierdzenia ani zaksięgowania, a policzona gotówka się zgadza. Możesz teraz zakończyć zmianę.',
+    'till.session.finish': 'Zakończ zmianę',
     'till.session.closedEmpty':
       'Zamknięta bez niczego do zatwierdzenia ani księgowania: nic nie sprzedano, a policzona gotówka ({amount}) się zgadzała.',
     'till.status.closed': 'Zamknięta (nic do księgowania)',
@@ -6270,6 +6343,10 @@ export default language({
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy i zapytaj właściciela.',
+    'till.refusal.returnRedeemedPointsOwner':
+      'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy.',
+    'till.refusal.SESSION_HOLDS_POINTS_RETURN':
+      'Ta zmiana zawiera zwrot do sprzedaży opłaconej punktami lojalnościowymi, którego Pacioli nie może jeszcze zaksięgować. Otwórz stronę zmiany, aby zobaczyć, co zrobić. Nic nie zaksięgowano.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'Ta sprzedaż nie jest jeszcze zaksięgowana, więc nie można jej zwrócić. Sprzedaż tej zmiany się odrzuca.',
     'till.refusal.SESSION_DOCUMENTS':
@@ -6576,10 +6653,12 @@ export default language({
       'Środki trwałe zafakturował dostawca, który dostał wcześniej zaliczkę. Zaliczka jest w pozycji 21 razem z fakturą. Zapłacono ją w poprzednim okresie albo nie jest powiązana z fakturą.',
     'forms.cashLines.openAdvance':
       'Dostawca dostał zaliczkę i nie ma jeszcze faktury. Zaliczka jest w zobowiązaniach. Jeśli dotyczyła robót budowlanych, należy do pozycji 21 w okresie, w którym ją zapłacono: popraw formularz przed złożeniem. Pacioli przeniesie ją tam po zaksięgowaniu faktury wykonawcy. Jeśli dotyczyła czegoś innego, zostaw ją bez zmian.',
+    'forms.cashLines.advanceFreed':
+      'Z tego zapisu wynika, że wcześniejsza płatność dla dostawcy nie ma jeszcze faktury. Od tego zapisu jest zaliczką, w zobowiązaniach. Jeśli dotyczyła budowy, należy do pozycji 21 w tym okresie: popraw formularz przed złożeniem. Pacioli przeniesie ją tam po zaksięgowaniu faktury wykonawcy. Jeśli dotyczyła czegoś innego, zostaw ją.',
     'forms.cashLines.correctedHere':
       'Pozycja 21 jest tu skorygowana: ten zapis pokazuje, że wcześniejsza płatność, niepowiązana z żadną fakturą, dotyczyła czegoś innego, niż przyjęło Pacioli. Złożony już formularz pozostaje bez zmian.',
     'forms.cashLines.advanceBilledLater':
-      'Zaliczka dla wykonawcy budowy jest w pozycji 21 w okresie, w którym ją zapłacono, z powodu faktury z datą po tym okresie. Przed zaksięgowaniem faktury była w zobowiązaniach. Złożony już formularz pokazuje dawny podział; sumy są takie same.',
+      'Zaliczka dla wykonawcy budowy jest w pozycji 21 z powodu faktury z datą po tym okresie. Przed zaksięgowaniem faktury była w zobowiązaniach. Złożony już formularz pokazuje dawny podział; sumy są takie same.',
     'forms.cashLines.moved': '{amount} przeniesiono z zobowiązań do pozycji 21 na podstawie faktury',
     'forms.cashLines.assetByJournal':
       'Zapłacono dostawcy, któremu należało się za środki trwałe i za coś innego. Płatność jest w pozycji 21, do wartości środków trwałych.',
@@ -8003,6 +8082,8 @@ export default language({
     'books.row.payablePit': 'Podatek dochodowy od osób fizycznych należny',
     'books.row.pitReduction': 'PIT obniżony o 30% (dekret 398/2026)',
     'books.row.payableVat': 'VAT należny',
+    'books.row.payableVatCutBack': 'Bez obniżki VAT do 31.12.2026: jeśli złożono deklaracje z obniżką, wraca mniej',
+    'books.row.payableVatCut': 'Bez obniżki VAT do 31.12.2026: nawet jedna piąta może nie być należna, jeśli faktura pokazuje obniżkę',
     'books.row.groupPit': 'Podatek dochodowy od osób fizycznych',
     'books.row.groupVat': 'VAT',
     'books.row.groupTotal': 'Razem',
@@ -9413,6 +9494,73 @@ export default language({
     "books.intro.landlord": "Osoba wynajmująca prowadzi rejestr umów, nie księgi przedsiębiorstwa: księgi okólnika 133 nie są wymienione. Czynsz i podatek są na stronie Wynajem. Podgląd: Pacioli niczego nie składa.",
     "books.notOwn.landlord": "{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Osoba wynajmująca nim nie jest: jej umowy są na stronie Wynajem.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
+    // issue 111 (task vn11): the Related parties page.
+    'nav.relatedParties': 'Podmioty powiązane',
+    'nav.about.relatedParties': 'Podmioty powiązane ze spółką, na potrzeby limitu odsetek w zeznaniu CIT.',
+    'related.title': 'Podmioty powiązane',
+    'related.intro': 'Klienci, dostawcy i inni powiązani ze spółką, na potrzeby zeznania CIT.',
+    'related.preview': 'Podgląd: księgowy musi potwierdzić powiązania przed złożeniem zeznania.',
+    'related.notVietnam': 'Ta strona dotyczy firm w Wietnamie; ta firma nie jest w Wietnamie.',
+    'related.list': 'Oznaczone jako powiązane',
+    'related.none': 'Nie oznaczono żadnego podmiotu powiązanego.',
+    'related.ended': 'Zakończone {until}',
+    'related.dates.both': 'Powiązanie od {since} do {until}',
+    'related.dates.since': 'Powiązanie od {since}',
+    'related.dates.until': 'Powiązanie do {until}',
+    'related.dates.none': 'Bez dat: powiązanie przez cały czas',
+    'related.mark': 'Oznacz podmiot powiązany',
+    'related.ownerOnly': 'Tylko właściciel oznacza podmioty powiązane.',
+    'related.f.title': 'Powiązanie: {party}',
+    'related.f.party': 'Nazwa podmiotu',
+    'related.f.relationship': 'Rodzaj powiązania',
+    'related.f.another': 'Wybierz inne',
+    'related.f.several': 'Jeśli pasuje więcej niż jedna, wybierz tu jedną, a pozostałe zaznacz samodzielnie w Załączniku I.',
+    'related.f.since': 'Powiązanie od (opcjonalnie)',
+    'related.f.until': 'Powiązanie do (opcjonalnie)',
+    'related.f.datesHelp': 'Zostaw puste, jeśli nie ma początku lub końca: gdy oba pola są puste, liczy się każdy rok.',
+    'related.f.add': 'Dodaj {party} i zapisz',
+    'related.f.adding': '{party} zostanie dodany przy zapisie i będzie można go wybrać jako klienta lub dostawcę.',
+    'related.years.shows': 'Limit kosztów odsetek pojawi się w zeznaniu CIT za {years}.',
+    'related.years.hides': 'Limit kosztów odsetek zniknie z zeznania CIT za {years}.',
+    'related.years.filed': 'Jeśli któreś jest już złożone, najpierw zapytaj księgowego.',
+    'related.remove.help': 'Oznaczono przez pomyłkę? Usuń oznaczenie. Jeśli powiązanie się skończyło, wypełnij pole „Powiązanie do”: limit odsetek nadal obowiązuje za ten rok.',
+    'related.remove.button': 'Usuń to oznaczenie',
+    'related.remove.ask': 'Usunąć oznaczenie: {party}?',
+    'related.remove.ended': 'Tylko jeśli nigdy nie było powiązania. Rodzaj powiązania i daty zostaną usunięte. Jeśli powiązanie się skończyło, zachowaj oznaczenie i wypełnij pole „Powiązanie do”.',
+    'related.remove.yes': 'Usuń oznaczenie',
+    'related.remove.no': 'Zachowaj',
+    'related.saved.marked': 'Zapisano: {party} jest oznaczony jako powiązany. Zarejestrowano jako {id}.',
+    'related.saved.added': 'Zapisano: {party} dodano i oznaczono jako powiązany. Zarejestrowano jako {id}.',
+    'related.saved.removed': 'Zapisano: {party} nie jest już oznaczony jako powiązany. Zarejestrowano jako {id}.',
+    'related.stale': 'Nie udało się ponownie odczytać strony, więc lista poniżej jest sprzed zapisu.',
+    'related.backToCit': 'Wróć do zeznania CIT',
+    'related.r.party': 'Wpisz nazwę podmiotu.',
+    'related.r.noParty': 'Nie ma klienta ani dostawcy o nazwie {party}. Wybierz z listy albo dodaj.',
+    'related.r.similar': '{other} ma już tę nazwę, różnią się tylko wielkość liter lub odstępy. Wybierz z listy.',
+    'related.r.lead': '{other} to otwarty lead. Poproś agenta o przekształcenie go w klienta, a potem wybierz go tutaj.',
+    'related.r.relationship': 'Wybierz rodzaj powiązania.',
+    'related.r.date': 'Podaj datę w formacie RRRR-MM-DD albo zostaw puste.',
+    'related.r.until': '„Powiązanie do” jest wcześniejsze niż „Powiązanie od”. Popraw jedną z dat.',
+    'related.group.ownership': 'Własność',
+    'related.group.money': 'Pożyczki i przeniesienia',
+    'related.group.people': 'Kto zarządza',
+    'related.group.branches': 'Zakłady i banki',
+    'related.rel.dHelp': 'Nie dotyczy (d): banku lub innej instytucji kredytowej, która nie uczestniczy w zarządzaniu pożyczkobiorcą, kontroli nad nim ani w jego kapitale i nie podlega wspólnej z nim kontroli; ani organizacji w całości należącej do państwa, zajmującej się obrotem długami i bez takiego udziału.',
+    'citReturn.cap.none': 'Limit kosztów odsetek nie jest pokazany, bo na ten rok nie oznaczono żadnego podmiotu powiązanego.',
+    'citReturn.cap.except': 'Kiedy limit nie obowiązuje',
+    'related.rel.a': '(a) Posiada, bezpośrednio lub pośrednio, co najmniej 25% kapitału wniesionego spółki, albo odwrotnie',
+    'related.rel.b': '(b) Ten sam podmiot trzeci posiada, bezpośrednio lub pośrednio, co najmniej 25% kapitału wniesionego obu spółek',
+    'related.rel.c': '(c) Największy akcjonariusz spółki, posiadający bezpośrednio lub pośrednio co najmniej 10% jej akcji, albo odwrotnie',
+    'related.rel.d': '(d) Udziela spółce pożyczek lub poręczeń, albo odwrotnie: dług wobec pożyczkodawcy lub poręczyciela to co najmniej 25% kapitału wniesionego pożyczkobiorcy i ponad połowa jego zadłużenia średnio- i długoterminowego',
+    'related.rel.dd': '(đ) Powołuje ponad połowę osób zarządzających spółką lub ją kontrolujących albo jedną osobę decydującą o jej polityce finansowej lub działalności, albo odwrotnie',
+    'related.rel.e': '(e) Ten sam podmiot trzeci powołał ponad połowę osób zarządzających w obu spółkach albo w każdej z nich jedną osobę decydującą o polityce finansowej lub działalności',
+    'related.rel.g': '(g) Obie spółki są zarządzane lub kontrolowane przez osoby ze sobą spokrewnione lub spowinowacone',
+    'related.rel.h': '(h) Jedna jest centralą, a druga jej stałym zakładem, albo obie są stałymi zakładami tej samej zagranicznej organizacji lub osoby',
+    'related.rel.i': '(i) Kontrolowana przez tę samą osobę fizyczną co spółka, przez jej kapitał lub bezpośredni udział w zarządzaniu',
+    'related.rel.k': '(k) Każdy inny przypadek, gdy faktycznie zarządza spółką, kontroluje ją lub za nią decyduje, albo odwrotnie',
+    'related.rel.l': '(l) W okresie podatkowym: przeniesienie co najmniej 25% kapitału wniesionego spółki; albo pieniądze lub rzeczy o wartości co najmniej 10% tego kapitału pożyczone osobie zarządzającej spółką lub ją kontrolującej albo członkowi jej rodziny, lub od nich',
+    'related.rel.m': '(m) Instytucja kredytowa, której spółka jest podmiotem zależnym, kontrolującym lub stowarzyszonym, albo odwrotnie',
+    'related.rel.de': '(đ) lub (e): wybierz jedną',
     // issue 111 (task vn11): the Foreign contractor tax page.
     'nav.contractorTax': 'Podatek od wykonawców zagranicznych',
     'nav.about.contractorTax':
@@ -9424,6 +9572,8 @@ export default language({
       'Podgląd: wietnamski księgowy musi sprawdzić warunki i podatek, zanim ich użyjesz.',
     'fctTerms.notVietnam':
       'Podatek od wykonawców zagranicznych dotyczy firm w Wietnamie; ta firma nie jest w Wietnamie.',
+    'fctTerms.vatCut':
+      'Za 2026 rok VAT jest liczony według pełnej stawki. Nie wiadomo na pewno, czy czasowa obniżka VAT dotyczy wykonawcy, od którego podatek jest potrącany: zapytaj swojego księgowego.',
     'fctTerms.notVndBooks':
       'Księgi są w {currency}, więc Pacioli nie przygotowuje tego podatku przy płatności. Deklaracje nadal korzystają z tych warunków.',
     'fctTerms.marked': 'Wykonawcy, od których pobierasz podatek',

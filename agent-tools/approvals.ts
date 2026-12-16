@@ -104,6 +104,7 @@ import {
 } from './tools/pricingApply';
 import { customerAccountingNotOverThreshold } from './tools/sgGstF5';
 import { srcaSNoCustomerGst } from 'models/baseModels/Invoice/invoiceNow';
+import { assertNotRedeemedReturn, assertRedeemedReturnNotApproved } from './redeemedReturn';
 import {
   documentFacts,
   overviewOf,
@@ -1911,6 +1912,9 @@ export async function requestApproval(
   // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
   // side's VAT template; the core refuses it at submit.
   if (action === 'submit') assertVatSideRequestable(doc, 'name');
+  // Task lp1 (#179): a return of a sale that redeemed points; the core
+  // refuses it at submit.
+  if (action === 'submit') assertNotRedeemedReturn(doc, 'name');
   // task gstn (#120, L-gstn-1 = A): a Singapore SRCA-S sale whose customer
   // has no GST registration number; the core refuses it at submit.
   if (action === 'submit') {
@@ -2134,6 +2138,14 @@ async function assertConfirmRequestable(doc: Doc): Promise<void> {
       field: 'name',
     });
   }
+  // Issue 190: confirm_order refuses a line at 0, so nobody is asked first.
+  try {
+    order.assertLineQuantities();
+  } catch (err) {
+    throw new AgentToolError('BUSINESS_RULE_VIOLATION', `name: ${(err as Error).message} No approval was requested.`, {
+      field: 'name',
+    });
+  }
   let requirement: Awaited<ReturnType<typeof signOffRequirement>>;
   try {
     await order.assertPartyCurrency();
@@ -2340,6 +2352,10 @@ export async function decideApproval(
       { field: 'id', action: approval.action }
     );
   }
+
+  // Task lp1 (#179): nor a return of a sale that redeemed points, asked for
+  // before its request was refused.
+  if (input.decision === 'approve' && approval.action === 'submit') assertRedeemedReturnNotApproved(doc, `Approval ${id}`, false);
 
   const currentContent = approvalContent(doc, approval.action);
   if (input.decision === 'approve') await assertPeriodOpenFor(fyo, currentContent, 'id');

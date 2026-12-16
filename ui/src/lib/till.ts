@@ -205,6 +205,12 @@ export interface TillSection {
   expectedFrom?: string | null;
   expectedAtOpen?: string | null;
   openingDifference?: string | null;
+  /**
+   * Task lp1 (issue 180): returns discarded after the till paid them back,
+   * which the count is short by if it was cash. From the session, not signed.
+   * stillCounted: the section's figures are from before the discard.
+   */
+  pointsReturns?: (PointsReturn & { stillCounted?: true })[];
 }
 
 /**
@@ -238,8 +244,72 @@ export interface TillTie {
   }[];
 }
 
+/** Task lp1 (issue 180): a till's return of a sale paid with points. */
+export interface PointsReturn {
+  invoice: string;
+  returnAgainst: string;
+  /** What the till paid back, and what of it was more than was due. */
+  paidBack: string;
+  tooMuch: string;
+  /** What of it was paid from the drawer: the count is short by it. */
+  inCash?: string;
+  /** What of it wasn't, by payment method. */
+  outsideDrawer?: { method: string; amount: string }[];
+}
+/**
+ * Money paid back outside the drawer for a return that was then discarded:
+ * the books don't hold it.
+ */
+export interface OutsideBooks {
+  invoice: string;
+  returnAgainst: string;
+  method: string;
+  amount: string;
+}
+export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
+  rows.flatMap((r) =>
+    (r.outsideDrawer ?? []).map((o) => ({
+      invoice: r.invoice,
+      returnAgainst: r.returnAgainst,
+      ...o,
+    }))
+  );
+/** One the session holds: it can't post. */
+export interface HeldPointsReturn extends PointsReturn {
+  canDiscard: boolean;
+  /** The next step. keyReplaced: none, the session can't be finished yet. */
+  step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced';
+  /** after: the return that goes first. */
+  first?: string;
+  /** Discarding it ends the session's approval. */
+  endsApproval?: true;
+}
+
+/**
+ * Issue 182: the same person, as the server tells them apart
+ * (agent-tools/selfApproval.ts principalKey).
+ */
+export function samePerson(a: string, b: string): boolean {
+  const key = (n: string) =>
+    n
+      .normalize('NFKC')
+      .replace(/\p{Cf}/gu, '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+  return key(a) === key(b);
+}
+
 export interface TillSession {
   name: string;
+  /** Returns it holds that can't post (absent: none). */
+  heldPointsReturns?: HeldPointsReturn[];
+  /** Issue 182: only this person can ask for its approval again (absent: anyone). */
+  asksAgain?: string;
+  /** Issue 180: nothing left to post, the count even: asking again closes it. */
+  nothingLeft?: true;
+  /** Issue 180: paid back outside the drawer, not in the books (absent: none). */
+  outsideBooks?: OutsideBooks[];
   till: string | null;
   cashier: string;
   status: TillStatus;
@@ -471,6 +541,8 @@ export interface ClosePreview {
   sgUncoded?: { item: string; sales: number; code?: 'SRCA-S' }[];
   /** What the approval will show; null for an empty session (no batch). */
   section: TillSection | null;
+  /** Issue 180: paid back outside the drawer, not in the books. */
+  outsideBooks?: OutsideBooks[];
 }
 
 /** An empty session closed: nothing to approve or post. */
@@ -1219,6 +1291,7 @@ export const TILL_REFUSAL_CODES = [
   'SALE_POSTED',
   'SESSION_CASHIER_ONLY',
   'SESSION_DOCUMENTS',
+  'SESSION_HOLDS_POINTS_RETURN',
   'SESSION_LOCKED',
   'SESSION_NOT_COUNTED',
   'SESSION_NOT_FOUND',
@@ -1369,6 +1442,8 @@ export function canRequestAgain(
   // #87 (verifier-2 r117): approved under an approver key replaced since,
   // it posts nothing until a new request is approved.
   if (batch.effectiveStatus === 'unverifiable') return true;
+  // Task lp1 (issue 180): lapsed when its points sale's return was discarded.
+  if (batch.effectiveStatus === 'lapsed') return true;
   return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
 }
 

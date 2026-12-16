@@ -29,7 +29,9 @@ import {
   termsLink,
   vatReturnBack,
 } from '../src/lib/fctTerms';
+import { saysVatCut } from '../src/lib/fctTerms';
 import type { FctTerms, ForeignContractors } from '../src/lib/fctTerms';
+import { today } from '../src/lib/format';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
@@ -268,6 +270,11 @@ test('vn11 1: the owner reads: terms with the percent first, what is undecided, 
   );
   t.equal(p.one('ctax-owner-only'), null);
   t.equal(p.one('ctax-books'), null, 'VND books: no books line');
+  t.equal(
+    p.one('ctax-vat-cut') && p.text('ctax-vat-cut'),
+    saysVatCut(today()) ? w('fctTerms.vatCut') : null,
+    'the 2026 VAT cut isn’t settled (H-111-11)'
+  );
   p.unmount();
 });
 
@@ -649,4 +656,13 @@ test('vn11: teardown', (t) => {
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
+});
+
+test('the VAT cut sentence: for 2026, until its last return is due', (t) => {
+  t.deepEqual(['2026-12-16', '2027-01-31', '2027-02-01'].map(saysVatCut), [
+    true,
+    true,
+    false,
+  ]);
+  t.end();
 });

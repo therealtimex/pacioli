@@ -198,10 +198,10 @@ const settings = (fyo: Fyo, body: unknown) =>
 /**
  * #152 (found by ck1's shifted-clock runs): Settings shows the setup of the
  * company's current year (approverHttp: householdTaxSetupSettings at
- * companyToday), and this spec writes 2026, the one year in the table. From
+ * companyToday), and this spec writes 2026. From
  * 2027-01-01 the route shows an empty 2027. So: the route must give what
  * the helper gives on the company's today (checked on any day), and the
- * 2026 setup is read through that same helper on the table's last day.
+ * 2026 setup is read through that same helper on 2026's last day.
  */
 async function setupOf2026(t: test.Test, fyo: Fyo) {
   const route = (await settings(fyo, undefined)).payload.settings
@@ -209,7 +209,7 @@ async function setupOf2026(t: test.Test, fyo: Fyo) {
   const now = (await householdTaxSetupSettings(fyo, await companyToday(fyo)))
     .householdTaxSetup;
   t.deepEqual(route, now, "Settings reads the setup of the company's today");
-  return (await householdTaxSetupSettings(fyo, HOUSEHOLD_TAX_CHECKED.through))
+  return (await householdTaxSetupSettings(fyo, '2026-12-31'))
     .householdTaxSetup as Any;
 }
 
@@ -266,8 +266,8 @@ test('the 2026 rate table: seven groups, each citing VAT48 12(2), TT69 Appendix 
   );
   t.deepEqual(
     HOUSEHOLD_TAX_CHECKED,
-    { from: '2026-01-01', through: '2026-12-31' },
-    'checked for 2026 only'
+    { from: '2026-01-01', through: '2027-12-31' },
+    'checked for 2026 and 2027 (task vn12)'
   );
   t.ok(
     [
@@ -508,7 +508,7 @@ test("the owner's setup: refused when wrong, nothing changed; an agent can't set
     sectorGroup,
   });
   await bad(
-    { year: 2027, lines: [line('Bán tạp hóa', 'goods')] },
+    { year: 2028, lines: [line('Bán tạp hóa', 'goods')] },
     /YEAR_NOT_IN_TABLE/,
     'a year outside the table'
   );
@@ -692,6 +692,7 @@ test("setup 1, the lowest-tax spread saved: the crossing quarter carries the yea
         backUnder: false,
         overLimit: false,
         mustSwitch: false,
+        methodUnsure: false,
       },
     ],
     'the VAT column covers the year so far (Product/UX Q4)'
@@ -934,7 +935,7 @@ test("S2a-HKD's tax rows carry the figures, by sector group; the book ties", asy
   });
   t.equal(
     (old.sections as Any[]).find((s) => s.key === 'payable').credit,
-    'Năm ngoài bảng thuế suất (chỉ có năm 2026)',
+    'Năm ngoài bảng thuế suất (có năm 2026 và 2027)',
     'a year outside the table: the book says so, no figure'
   );
 });
@@ -947,22 +948,22 @@ test('get_household_tax_status gives the quarter as a preview; a year outside th
     'the quarter of asOf, a preview'
   );
   const old = await shop.read('get_household_tax_status', {
-    asOf: '2027-01-15',
+    asOf: '2028-01-15',
   });
   t.deepEqual(
     [
       old.quarter,
       old.quarterRefused.reason,
-      /2027/.test(old.quarterRefused.words.vi),
+      /2028/.test(old.quarterRefused.words.vi),
     ],
     [null, 'YEAR_NOT_IN_TABLE', true],
     'outside the table: no quarter, the refusal in words'
   );
   t.ok(
     /YEAR_NOT_IN_TABLE/.test(
-      await shop.refusal('get_household_tax', { quarter: '2027-Q1' })
+      await shop.refusal('get_household_tax', { quarter: '2028-Q1' })
     ),
-    'get_household_tax refuses 2027'
+    'get_household_tax refuses 2028'
   );
   t.ok(
     /YEAR_NOT_IN_TABLE/.test(
@@ -1030,10 +1031,10 @@ test('an agent: VAT not confirmed (no figure), PIT on the excess at 5 %; over 3 
   t.deepEqual(
     [
       q1.totals.complete,
-      (q1.notes as Any[]).map((n) => n.key).includes('overLimit'),
+      (q1.notes as Any[]).map((n) => n.key).includes('methodUnsure'),
     ],
     [false, true],
-    'incomplete (VAT unconfirmed); over 3 bn: the income method from next year'
+    'incomplete (VAT unconfirmed); over 3 bn: next year’s method unsure (#189)'
   );
   t.deepEqual(
     [q1.unassigned, q1.noLine?.revenue],
@@ -1137,13 +1138,13 @@ test("the page's tax card: its own quarter, the next due by default, none in the
     ['2026-Q4', ['2026-Q4', '2027-Q1']],
     '20/01/2027: Q4 2026 (due 31/01) by default'
   );
-  const q127 = await householdTaxCard(shop.fyo, '2027-01-20', '2027-Q1');
+  const q128 = await householdTaxCard(shop.fyo, '2028-01-20', '2028-Q1');
   t.deepEqual(
-    [q127.tax, q127.refused?.reason, /2027/.test(q127.refused?.words.en ?? '')],
+    [q128.tax, q128.refused?.reason, /2028/.test(q128.refused?.words.en ?? '')],
     [null, 'YEAR_NOT_IN_TABLE', true],
-    'a 2027 quarter: said, no figures'
+    'a 2028 quarter: said, no figures'
   );
-  t.equal(q127.setup, null, 'no form for a year the table lacks');
+  t.equal(q128.setup, null, 'no form for a year the table lacks');
   // Product/UX hh2 ask 2 S3-4: an address the select never gives doesn't
   // fail the page.
   for (const [asked, why] of [

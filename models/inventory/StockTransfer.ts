@@ -763,6 +763,15 @@ export abstract class StockTransfer extends Transfer {
         item,
         quantity,
         unit,
+        // Issue 190: the quantity is in the stock unit, not the schema's
+        // default "Unit".
+        ...(unit
+          ? {
+              transferUnit: unit,
+              transferQuantity: quantity,
+              unitConversionFactor: 1,
+            }
+          : {}),
         rate,
         batch,
         hsnCode,

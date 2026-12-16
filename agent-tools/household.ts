@@ -20,6 +20,10 @@
  *   task hh7 (#136): outside a correction, a date that already has a row
  *   keeps its status (STATUS_DATE_TAKEN): a change is recorded from a
  *   later day, where the lock judges it.
+ *   task vn12 (#189): a row that starts on 2027-01-01 may be corrected
+ *   through 2027-04-30, not only on the day it was recorded, as Pacioli
+ *   told households to make that change (HOUSEHOLD_METHOD_TAKE_BACK). The
+ *   same action and audit record; every other date keeps the rule above.
  * - **The threshold** (regional/vnHousehold.ts): revenue for the calendar
  *   year to date (the revenue accounts' credits − debits, agent-tools/books/
  *   revenue.ts) against the dated threshold; `near` from 80 % of it
@@ -56,8 +60,10 @@ import {
   HOUSEHOLD_CORRECTION_WORDS,
   HOUSEHOLD_INCOME_METHOD_YEARS,
   HOUSEHOLD_INCOME_WORDS,
-  HOUSEHOLD_REVENUE_METHOD_LIMIT,
+  HOUSEHOLD_METHOD_TAKE_BACK,
   HOUSEHOLD_STATUS_DATE_WORDS,
+  householdMethodLimitWords,
+  householdMethodRule,
 } from 'regional/vnHouseholdTax';
 import { accountCodes, revenueVouchers } from './books/revenue';
 import { AgentToolError, fieldError } from './errors';
@@ -305,6 +311,8 @@ export async function setHouseholdTaxStatus(
     reason: string;
     /** task hh6: corrects the latest row, entered by mistake today. */
     correction?: boolean;
+    /** The company's day (default: today in its zone). */
+    today?: string;
   }
 ): Promise<{
   status: HouseholdTaxStatusValue;
@@ -344,7 +352,7 @@ export async function setHouseholdTaxStatus(
   // with its own rules; on this path it is refused. After the lock, so a
   // change to PIT on revenue keeps the lock's own refusal.
   if (inForce && inForce.effectiveFrom === input.effectiveFrom)
-    await refuseStatusDateTaken(fyo, inForce);
+    await refuseStatusDateTaken(fyo, inForce, input.today);
   // Its own transaction (a savepoint inside the settings route's), so a
   // direct caller never keeps the action without its row (core-dev v1 S4-1).
   const actionId = await withDbTransaction(fyo, async () => {
@@ -390,17 +398,21 @@ const ddmmyyyy = (d: string) =>
  */
 async function refuseStatusDateTaken(
   fyo: Fyo,
-  existing: HouseholdTaxStatusRow
+  existing: HouseholdTaxStatusRow,
+  today?: string
 ): Promise<never> {
-  const correctable =
-    (await householdTaxStatusCorrectable(fyo))?.seq === existing.seq;
+  const way = await householdTaxStatusCorrectable(fyo, undefined, today);
+  const correctable = way?.seq === existing.seq;
+  const until = correctable ? way.until : null;
   const day = ddmmyyyy(existing.effectiveFrom);
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `A tax status from ${existing.effectiveFrom} is already recorded (${
       existing.status
     }); a second one for the same day isn't added. ${
-      correctable
+      until
+        ? `Until ${until} the owner can take it back (correction: true), as long as no 2027 return has been filed with it.`
+        : correctable
         ? 'If that entry was a mistake, correct it today (correction: true); otherwise record the new status from a later day.'
         : 'Record the new status from a later day; the usual rules then apply.'
     } Nothing was changed.`,
@@ -414,8 +426,14 @@ async function refuseStatusDateTaken(
       },
       correctable,
       words: fillReturnWords(
-        HOUSEHOLD_STATUS_DATE_WORDS[correctable ? 'takenToday' : 'taken'],
-        { day, status: HOUSEHOLD_TAX_STATUS_WORDS[existing.status] }
+        HOUSEHOLD_STATUS_DATE_WORDS[
+          until ? 'takenTakeBack' : correctable ? 'takenToday' : 'taken'
+        ],
+        {
+          day,
+          status: HOUSEHOLD_TAX_STATUS_WORDS[existing.status],
+          ...(until ? { until: ddmmyyyy(until) } : {}),
+        }
       ),
     }
   );
@@ -424,21 +442,31 @@ async function refuseStatusDateTaken(
 /**
  * task hh6 (hh4 follow-up 11, the lead's Q-1 answer A): what a correction
  * may replace now: the latest row, if it was recorded today in the
- * company's zone; null when there is nothing to correct today.
+ * company's zone; null when there is nothing to correct today. Task vn12
+ * (#189): or a row from 2027-01-01, through `until`.
  */
 export async function householdTaxStatusCorrectable(
   fyo: Fyo,
-  history?: HouseholdTaxStatusRow[]
-): Promise<HouseholdTaxStatusRow | null> {
+  history?: HouseholdTaxStatusRow[],
+  today?: string
+): Promise<(HouseholdTaxStatusRow & { until: string | null }) | null> {
   const rows = history ?? (await householdTaxStatusHistory(fyo));
   const latest = latestRow(rows);
-  if (!latest?.recordedAt) return null;
+  if (!latest) return null;
+  const day = today ?? (await companyToday(fyo));
+  if (takeBackOpen(latest.effectiveFrom, day))
+    return { ...latest, until: HOUSEHOLD_METHOD_TAKE_BACK.through };
+  if (!latest.recordedAt) return null;
   const { timeZone } = await companyTimeZone(fyo);
-  return dateIn(new Date(latest.recordedAt), timeZone) ===
-    (await companyToday(fyo))
-    ? latest
+  return dateIn(new Date(latest.recordedAt), timeZone) === day
+    ? { ...latest, until: null }
     : null;
 }
+
+/** Task vn12 (#189): the one start date, and the days it can be taken back. */
+const takeBackOpen = (effectiveFrom: string, today: string) =>
+  effectiveFrom === HOUSEHOLD_METHOD_TAKE_BACK.effectiveFrom &&
+  today <= HOUSEHOLD_METHOD_TAKE_BACK.through;
 
 /** The latest row: by effective date, then the order recorded. */
 function latestRow(history: HouseholdTaxStatusRow[]) {
@@ -457,6 +485,7 @@ async function correctHouseholdTaxStatus(
     approverId: string;
     approverKind: 'human' | 'delegate';
     reason: string;
+    today?: string;
   }
 ) {
   const { status, effectiveFrom } = input;
@@ -502,7 +531,18 @@ async function correctHouseholdTaxStatus(
   const recordedOn = latest.recordedAt
     ? dateIn(new Date(latest.recordedAt), timeZone)
     : null;
-  if (!recordedOn || recordedOn !== (await companyToday(fyo)))
+  const today = input.today ?? (await companyToday(fyo));
+  const takeBack = HOUSEHOLD_METHOD_TAKE_BACK;
+  if (takeBackOpen(effectiveFrom, today)) {
+    // Task vn12 (#189): no day-of-entry rule for this date.
+  } else if (recordedOn !== today && effectiveFrom === takeBack.effectiveFrom)
+    throw refuse(
+      'CORRECTION_TOO_LATE',
+      `The row from ${effectiveFrom} could be taken back until ${takeBack.through}; today is ${today}. Record a change of method instead, under the usual rules. Nothing was changed.`,
+      'takeBackEnded',
+      { day: ddmmyyyy(effectiveFrom), until: ddmmyyyy(takeBack.through) }
+    );
+  else if (!recordedOn || recordedOn !== today)
     throw refuse(
       'CORRECTION_TOO_LATE',
       `The row from ${effectiveFrom} was recorded on ${
@@ -566,8 +606,10 @@ const groupedAmount = (m: Money) =>
  *   the lead's L-3: it locks leaving the income method only):
  *   INCOME_METHOD_LOCKED, free from 1 January of the third year counted
  *   from the run's first year;
- * - in a year after one whose revenue was over 3 billion (sentence 2,
- *   "phải chuyển"; the lead's L-4): REVENUE_METHOD_ENDED.
+ * - in a year after one whose revenue was over the year's limit (sentence
+ *   2, "phải chuyển"; the lead's L-4): REVENUE_METHOD_ENDED. 3 billion for
+ *   2026; from 2027 only over 10 billion (#189: between the two the law may
+ *   leave the choice, so Pacioli refuses nothing there).
  * Not subject and the income method are never refused here.
  */
 export async function requireRevenueMethodAllowed(
@@ -636,22 +678,27 @@ export async function requireRevenueMethodAllowed(
     `${year - 1}-12-31`
   ))
     prev = prev.add(v.net);
-  if (prev.gt(fyo.pesa(HOUSEHOLD_REVENUE_METHOD_LIMIT)))
+  const { limit, basis } = householdMethodLimitWords(year);
+  if (householdMethodRule(year, prev.float) === 'income')
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
-      `${year - 1}'s revenue was ${moneyToString(
-        prev
-      )} đồng, over 3 billion, so from ${year} PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)); PIT on revenue can't be set from ${effectiveFrom}. Nothing was changed.`,
+      `${year - 1}'s revenue was ${moneyToString(prev)} đồng, over ${
+        limit.en
+      }, so from ${year} PIT must be on taxable income (${
+        basis.en
+      }); PIT on revenue can't be set from ${effectiveFrom}. Nothing was changed.`,
       {
         reason: 'REVENUE_METHOD_ENDED',
         field: 'householdTaxStatus.status',
         year: year - 1,
         revenue: moneyToString(prev),
-        basis: 'Decree 68/2026 Art. 4(5)(d)',
+        basis: basis.en,
         words: fillReturnWords(HOUSEHOLD_INCOME_WORDS.revenueMethodEnded, {
           prev: String(year - 1),
           year: String(year),
           revenue: groupedAmount(prev),
+          limit,
+          basis,
         }),
       }
     );
@@ -676,7 +723,12 @@ export async function householdTaxStatusSettings(fyo: Fyo, asOf: string) {
       correctable: await (async () => {
         const c = await householdTaxStatusCorrectable(fyo, history);
         return c
-          ? { seq: c.seq, status: c.status, effectiveFrom: c.effectiveFrom }
+          ? {
+              seq: c.seq,
+              status: c.status,
+              effectiveFrom: c.effectiveFrom,
+              until: c.until,
+            }
           : null;
       })(),
     },

@@ -34,6 +34,8 @@ export type ConfigAuditKind =
   | 'Party1099Changed'
   // #111 P4: a Vietnamese party's foreign contractor tax defaults.
   | 'PartyFctChanged'
+  // #111 (task vn11): the owner's mark of a related party.
+  | 'RelatedPartyChanged'
   | 'RecurringTemplateChanged'
   // #52: set_shipping_bill (the Human's delete is the core's ShippingBillDeleted).
   | 'ShippingBillAdded'

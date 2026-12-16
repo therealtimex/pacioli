@@ -120,6 +120,12 @@ import {
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
 import { notPostable, outflowRefusal } from './outflowsPostable';
+import {
+  assertRedeemedReturnNotApproved,
+  discardedPointsReturns,
+  outsideBooksOf,
+  redeemedReturnRefusal,
+} from './redeemedReturn';
 import { dimensionRefusal } from './lineDimensions';
 import {
   agentVatSideWords,
@@ -1059,6 +1065,14 @@ export async function requestBatchApproval(
         message: notPostable(doc, agentVatSideWords(vatWrong)),
         coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
       });
+    // Task lp1 (#179): a return of a sale that redeemed points, as
+    // request_approval refuses it.
+    const redeemedReturn = redeemedReturnRefusal(doc);
+    if (redeemedReturn)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, redeemedReturn),
+      });
     // #111 P5 (core2 r185): a profit remittance not yet paid whose year
     // doesn't allow it.
     const remittanceRefused = await remittanceRefusedWords(doc);
@@ -1550,6 +1564,11 @@ export async function describeBatch(
           await methodTypes(fyo)
         ),
         ...(await sessionOpeningOf(fyo, batch.till.session)),
+        // Task lp1 (#180): why the count is short: read from the session,
+        // not signed, as the opening above.
+        ...(await discardedPointsReturns(fyo, batch.till.session, items).then(
+          (r) => (r.length ? { pointsReturns: r } : {})
+        )),
       }
     : null;
 
@@ -1787,6 +1806,13 @@ export async function requestTillSessionBatch(
   const closed = await closeEmptyTillSession(fyo, {
     session: args.session,
     by: args.closedBy ?? args.draftedBy,
+    // Task lp1 (#180): its batch was rejected or has lapsed, so it posts
+    // nothing any more; with nothing left to post, no new one is needed.
+    spent:
+      !!prevBatch &&
+      (s.status === 'rejected' ||
+        (s.status === 'approved' && !!(await lapseOf(fyo, prevBatch.id)))),
+    outsideBooks: await outsideBooksOf(fyo, args.session),
   });
   if (closed) return { batch: null, items: [], created: false, closed };
   if (s.status === 'approved' && prevBatch) {
@@ -1943,13 +1969,21 @@ async function methodTypes(fyo: Fyo): Promise<Record<string, string>> {
 /** The till section of a batch, or null for any other batch. */
 export async function tillSectionOfBatch(
   fyo: Fyo,
-  batch: BatchRecord
+  batch: BatchRecord,
+  /** Task lp1 (#180): only what it posted, for a session closed after it. */
+  postedOnly = false
 ): Promise<TillSection | null> {
   if (!batch.till) return null;
   return tillSectionOf(
     fyo,
     batch.till,
-    await tillSectionItems(fyo, batch.till, await getBatchItems(fyo, batch.id)),
+    await tillSectionItems(
+      fyo,
+      batch.till,
+      (
+        await getBatchItems(fyo, batch.id)
+      ).filter((i) => !postedOnly || i.consumedAt)
+    ),
     await methodTypes(fyo)
   );
 }
@@ -2358,6 +2392,8 @@ export async function decideBatch(
     for (const i of items) {
       const doc = await loadProjected(fyo, i.schemaName, i.name, 'id');
       if (!doc.submitted && !doc.cancelled) {
+        // Task lp1 (#179): nor a return of a sale that redeemed points.
+        assertRedeemedReturnNotApproved(doc, `Approval batch ${id}`, true);
         // Core r117: nor anything inside a closed partnership year.
         await assertPartnersYearOpenFor(
           doc,

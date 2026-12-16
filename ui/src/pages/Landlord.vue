@@ -10,7 +10,7 @@
  *   returns the owner files under the filing in force (S2-2: twice, the
  *   halves; once or at or under 1 billion, the year), each with its due
  *   date; it opens on the one due next. The period is in the address
- *   (`?period=`); the year is the view's (the table covers 2026 only).
+ *   (`?period=`); the year is the view's (the table covers 2026 and 2027).
  * - Card 1, the year and the return (LandlordTaxCard), with the owner's
  *   form in place of its button (Q4); card 2, 01/BK-BĐS split
  *   (LandlordAppendixCard, S2-1); card 3, the leases the tenant files for

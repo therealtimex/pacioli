@@ -363,12 +363,14 @@ export const NOTE_PLACES = {
   attention: ['noGroup'],
   /** Under the table. */
   below: [
+    'vatCut',
     'agentsNoRow',
     'allowanceLeft',
     'pitOnIncome',
     'provisionalOnIncome',
     'reduction398',
     'reductionNone10bn',
+    'mealsExempt',
     'revenueOnly',
     'monthly',
     'quarterly',
