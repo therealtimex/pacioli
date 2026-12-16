@@ -594,8 +594,18 @@ for (const c of COUNTRIES) {
   test(`${c.country}: an invoice from before #122 whose tax differs keeps it, its stated tax and its notes too`, async (t) => {
     const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
     const was = proto.taxBaseWay;
-    for (const state of [undefined, unitMore]) {
-      // 10% off, the tax worked out on the full price, as before #122.
+    const OLD: [string, Line[], Record<string, unknown>, typeof unitMore?][] = [
+      ['computed', TWO, TEN],
+      ['stated', TWO, TEN, unitMore],
+      // Half of it is too small to tell by its own tax: it follows its invoice.
+      [
+        'its tax a unit off, half of it not',
+        [[c.rate, 2, true]],
+        off(c.unit * 10),
+      ],
+    ];
+    for (const [label, lines, more, state] of OLD) {
+      // The tax worked out on the full price, as before #122.
       proto.taxBaseWay = async function (this: Invoice) {
         return this.submitted && !this._submitting && !this._posting
           ? await was.call(this)
@@ -603,11 +613,10 @@ for (const c of COUNTRIES) {
       };
       let invoice: Awaited<ReturnType<typeof post>>;
       try {
-        invoice = await post(draft(SI, '2026-09-10', TWO, TEN), state);
+        invoice = await post(draft(SI, '2026-09-10', lines, more), state);
       } finally {
         proto.taxBaseWay = was;
       }
-      const label = state ? 'stated' : 'computed';
       const doc = await stored(SI, invoice.name);
       t.equal(await doc.taxBaseWay(), 'old', `${label}: read as it posted`);
       const half = await post(await note(SI, invoice.name, '2026-09-12', 1));
