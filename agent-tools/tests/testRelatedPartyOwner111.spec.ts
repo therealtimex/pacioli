@@ -349,6 +349,16 @@ test('a parent that was never a customer or supplier is added by the owner’s s
     'one there already is only marked'
   );
   await save({ party: NEW, relationship: null });
+
+  // A name an open lead has: the refusal says it is a lead's, so the page
+  // doesn't send the owner to the list of customers and suppliers.
+  const LEAD = 'Upsilon Lead (synthetic)';
+  await write('create_lead', { name: LEAD });
+  const taken = (await save({ party: LEAD, addParty: true, relationship: 'a' }))
+    .payload;
+  const holder = (taken.error?.details ?? taken.details)?.existing;
+  t.deepEqual([holder?.schemaName, holder?.name], ['Lead', LEAD]);
+  t.notOk((await names()).includes(LEAD), 'and no party is added');
 });
 
 test('only the keys given change; nothing changed records nothing; clearing takes the dates', async (t) => {
