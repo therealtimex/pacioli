@@ -607,5 +607,109 @@ test('pin: a legacy line with empty discount fields, second: a note without a di
   );
 });
 
+// Task-verifier ld1's pins (verdict-v1 follow-up 2): each kills a mutant of
+// the key the pins above let live.
+test('pin (verifier W1, the key in P2): a legacy note at another cost centre still counts against its own discount line', async (t) => {
+  const sale = await sg.invoice([
+    [2, 'SR'],
+    [3, 'SR', { percent: 10 }],
+  ]);
+  const first = await sg.toolNote(sale, [{ line: 2, quantity: 3 }]);
+  const row = (first.doc.items ?? [])[0];
+  await sg.fyo.doc
+    .getNewDoc(ModelNameEnum.CostCenter, {
+      name: 'Ld1 Centres (synthetic)',
+      isGroup: true,
+    })
+    .sync();
+  await sg.fyo.doc
+    .getNewDoc(ModelNameEnum.CostCenter, {
+      name: 'Legacy Centre (synthetic)',
+      parentCostCenter: 'Ld1 Centres (synthetic)',
+    })
+    .sync();
+  await sg.fyo.db.update('SalesInvoiceItem', {
+    name: row.name!,
+    costCenter: 'Legacy Centre (synthetic)',
+  });
+  sg.fyo.doc.removeFromCache('SalesInvoice', first.doc.name!);
+  t.deepEqual(
+    await sale.getReturnableByLine(),
+    [2, 0],
+    "the 10% note at another centre takes the 10% line's 3 units"
+  );
+});
+
+test('pin (verifier W2, the key in strict P1): the rest note with its rows out of sale order (10% row first) is exact and nets to 0', async (t) => {
+  const sale = await sg.invoice([
+    [2, 'SR'],
+    [3, 'SR', { percent: 10 }],
+  ]);
+  const first = await sg.toolNote(sale, [{ line: 1, quantity: 1 }]);
+  const rest = await sg.coreNote(sale, null, async (doc) => {
+    const rows = doc.items as Doc[];
+    const data = rows[0].getValidDict(true, true) as DocValueMap;
+    for (const f of [
+      'name',
+      'idx',
+      'parent',
+      'parentSchemaName',
+      'parentFieldname',
+    ])
+      delete data[f];
+    await doc.remove('items', 0);
+    await doc.append('items', data);
+  });
+  t.deepEqual(
+    sg.linesOf(rest.doc),
+    ['-3 SR 10%', '-1 SR 0%'],
+    'rows: the 10% row first'
+  );
+  t.equal(rest.exact, true, 'exact');
+  t.deepEqual(
+    await sg.net([sale.name!, first.doc.name!, rest.doc.name!]),
+    {},
+    'nets to 0'
+  );
+});
+
+for (const [label, fields] of [
+  ['a negative percentage', { itemDiscountPercent: -10 }],
+  ['a negative amount', { itemDiscountAmount: '-5' }],
+] as const) {
+  test(`pin (verifier W3, magnitudes): a posted note row stored with ${label} still counts against its own discount line`, async (t) => {
+    const amount = 'itemDiscountAmount' in fields;
+    const sale = await sg.invoice([
+      [2, 'SR'],
+      [3, 'SR', amount ? { amount: 5 } : { percent: 10 }],
+    ]);
+    const first = await sg.toolNote(sale, [{ line: 2, quantity: 3 }]);
+    const row = (first.doc.items ?? [])[0];
+    await sg.fyo.db.update('SalesInvoiceItem', {
+      name: row.name!,
+      ...fields,
+    } as Any);
+    sg.fyo.doc.removeFromCache('SalesInvoice', first.doc.name!);
+    t.deepEqual(
+      await sale.getReturnableByLine(),
+      [2, 0],
+      "takes the discount line's 3 units"
+    );
+  });
+}
+
+test('pin (verifier W4, exact percentages): 8% and 7.5% are different discounts', async (t) => {
+  const sale = await sg.invoice([
+    [2, 'SR', { percent: 8 }],
+    [3, 'SR', { percent: 7.5 }],
+  ]);
+  await sg.toolNote(sale, [{ line: 2, quantity: 3 }]);
+  t.deepEqual(
+    await sale.getReturnableByLine(),
+    [2, 0],
+    "the 7.5% note takes the 7.5% line's 3 units"
+  );
+});
+
 closeTestFyo(sg.fyo, __filename);
 closeTestFyo(vn.fyo, __filename);
