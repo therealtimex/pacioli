@@ -2,6 +2,7 @@ import { t } from 'fyo';
 import { DocValue } from 'fyo/core/types';
 import {
   ChangeArg,
+  DefaultMap,
   FiltersMap,
   FormulaMap,
   HiddenMap,
@@ -62,6 +63,10 @@ export class StockMovementItem extends TransferItem {
   get isManufacture() {
     return this.parentdoc?.movementType === MovementTypeEnum.Manufacture;
   }
+
+  // Issue 190: not the schema's "Unit", so a line made in one go (from an
+  // invoice or an order) that names no unit takes its item's own.
+  static defaults: DefaultMap = { transferUnit: () => undefined };
 
   static filters: FiltersMap = {
     item: () => ({ trackItem: true }),

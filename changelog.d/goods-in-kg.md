@@ -1,0 +1,3 @@
+### Fixed
+
+- **Goods kept in Kg, or any unit other than "Unit", can be ordered, and shipped or received from their invoice or order** (Refs #190). Making the shipment or receipt from an invoice was refused with "no conversion for the unit Unit", and a sales or purchase order was saved with a quantity of 0 and a total of 0.00. A line that doesn't name a unit is now in the item's own. An order line that would come to 0 is refused when the order is saved and when it is confirmed. **Check your orders:** a confirmed order with a line saved at 0 is now among the open orders, and the agent can tell you what it should total. Cancel it and make it again; Pacioli doesn't change it for you.

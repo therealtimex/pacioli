@@ -1,6 +1,7 @@
 import { DocValue } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
+  DefaultMap,
   FiltersMap,
   FormulaMap,
   HiddenMap,
@@ -445,6 +446,10 @@ export class StockTransferItem extends TransferItem {
         );
     },
   };
+
+  // Issue 190: not the schema's "Unit", so a line made in one go (from an
+  // invoice or an order) that names no unit takes its item's own.
+  static defaults: DefaultMap = { transferUnit: () => undefined };
 
   static filters: FiltersMap = {
     item: (doc: Doc) => {
