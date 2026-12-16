@@ -26,7 +26,7 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -377,7 +377,7 @@ test("core2 r109 (verifier-2 r105 note 1): the session closed short at 23:30 in 
       [
         /short/.test(String(je?.userRemark)),
         toCalendarDate(je?.date),
-        sales.map((x) => toCalendarDate(x.date)),
+        sales.map((x) => storedCalendarDate(x.date)),
         Number(je?.submitted),
       ],
       [true, day, [day], 0],

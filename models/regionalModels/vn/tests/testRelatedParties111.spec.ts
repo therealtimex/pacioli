@@ -1,5 +1,5 @@
 /**
- * #111 P2 (core2 r181): related parties under Decree 132 Art. 5.2.
+ * #111 P2 (core2 r181): related parties under Decree 255/2026 Art. 5(2).
  * - `Party.relatedParty`/`relatedSince`/`relatedUntil` on Vietnam
  *   companies, checked on save (Product/UX words-core2-r181).
  * - relatedPartySummary: sales and purchases before VAT (returns netted),
@@ -9,7 +9,11 @@
  */
 import type { DocValueMap } from 'fyo/core/types';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { relatedPartySummary } from 'models/regionalModels/vn/relatedParties';
+import {
+  letterOf,
+  relatedPartySummary,
+  RELATED_PARTY_CHOICES,
+} from 'models/regionalModels/vn/relatedParties';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, TEST_RETURN_REASON } from 'tests/helpers';
@@ -144,8 +148,18 @@ test('W2: the related fields are checked on save, in Product/UX words', async (t
   ) as unknown as { options: { value: string }[] };
   t.deepEqual(
     field.options.map((o) => o.value),
-    ['a', 'b', 'c', 'd', 'de', 'g', 'h', 'i', 'k', 'l', 'm'],
-    'the Art. 5.2 letters, in order'
+    [...'abcd', 'dd', ...'eghiklm', 'de'],
+    'the 12 points of Art. 5(2) in order, then the old (đ) or (e)'
+  );
+  t.deepEqual(
+    [...RELATED_PARTY_CHOICES, 'de'],
+    field.options.map((o) => o.value),
+    'the 12 to pick from; de is stored only'
+  );
+  t.deepEqual(
+    (['d', 'dd', 'e', 'de'] as const).map(letterOf),
+    ['d', 'đ', 'e', 'đ/e'],
+    "Appendix I's columns"
   );
 });
 

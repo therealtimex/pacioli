@@ -98,6 +98,24 @@ export interface PeriodCloseCheck {
     otherLength?: true;
     closingEntries: unknown[];
     closingDrafts: unknown[];
+    /** Open invoices in another currency no revaluation that day covers. */
+    foreignInvoicesNotRevalued?: {
+      schemaName: string;
+      name: string;
+      party: string;
+      currency: string;
+      owed: string;
+    }[];
+    /** Issue 186: the accounts; changedSince names the revaluation. */
+    foreignAccountsNotRevalued?: {
+      account: string;
+      currency: string;
+      foreignBalance: string;
+      bookBalance: string;
+      /** A loan or a payable: its credit balance is what is owed. */
+      liability?: boolean;
+      changedSince: string | null;
+    }[];
   } | null;
   /**
    * v121 (issue 124): a company in Vietnam: what the period's statements

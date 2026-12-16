@@ -3905,8 +3905,8 @@ export default language({
     'citReturn.problem.notUnder635': '{code} không thuộc tài khoản 635. Hãy đánh dấu các tài khoản 635 ghi chi phí lãi vay.',
     'citReturn.problem.notUnder515': '{code} không thuộc tài khoản 515. Hãy đánh dấu các tài khoản 515 ghi lãi tiền gửi và lãi cho vay.',
     'citReturn.cap.title': 'Giới hạn chi phí lãi vay (Nghị định 255/2026/NĐ-CP, khoản 3 Điều 16)',
-    'citReturn.cap.why': 'Hiển thị vì công ty có bên liên kết: mức trần áp dụng cho doanh nghiệp có giao dịch liên kết.',
-    'citReturn.cap.help': 'Không áp dụng cho tổ chức tín dụng, doanh nghiệp bảo hiểm, và các khoản vay ODA, vay ưu đãi của Chính phủ.',
+    'citReturn.cap.why': 'Hiển thị vì trong năm công ty có bên liên kết. Mức trần áp dụng cho doanh nghiệp có giao dịch liên kết: nếu trong năm không phát sinh giao dịch nào thì không áp dụng.',
+    'citReturn.cap.help': 'Không áp dụng cho tổ chức tín dụng, tổ chức kinh doanh bảo hiểm; các khoản vay ODA, vay ưu đãi của Chính phủ theo phương thức Chính phủ đi vay nước ngoài cho doanh nghiệp vay lại; các khoản vay thực hiện chương trình mục tiêu quốc gia hoặc dự án phúc lợi xã hội của Nhà nước (nhà ở tái định cư, nhà ở công nhân, sinh viên, nhà ở xã hội và dự án phúc lợi công cộng khác).',
     'citReturn.cap.prompt': 'Đánh dấu các tài khoản ghi chi phí lãi vay ở trên để xem mức trần.',
     'citReturn.cap.row.profit': 'Lợi nhuận thuần từ hoạt động kinh doanh',
     'citReturn.cap.row.interestAccountsTotal': 'Trên các tài khoản 635 đã chọn',
@@ -4441,6 +4441,26 @@ export default language({
     'close.openTb': 'Mở bảng cân đối số phát sinh',
     'close.tbSplit': 'Số dư Nợ đầu kỳ {opening}, phát sinh Nợ trong kỳ {period}, số dư Nợ cuối kỳ {closing}.',
     'close.tbOpeningIncludes': 'Như trên bảng cân đối số phát sinh, số dư đầu kỳ gồm bút toán số dư đầu kỳ mở sổ:',
+    // Issue 186: balances in another currency at no revaluation's rate.
+    'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',
+    'close.rates.see': 'Xem danh sách',
+    'close.rates.help': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy nhờ agent của bạn đánh giá lại.',
+    'close.rates.owes': '{amount} còn nợ',
+    'close.rates.locked': 'Sổ đã khóa đến hết ngày {lock}, nên hiện không thể ghi sổ bút toán nào ngày {date}.',
+    'close.rates.helpLocked': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy mở lại sổ về một ngày trước {date} ở cuối trang này, rồi nhờ agent của bạn đánh giá lại.',
+    'close.rates.helpAskOwner': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy đề nghị chủ sở hữu mở lại sổ về một ngày trước {date}, rồi nhờ agent của bạn đánh giá lại.',
+    'close.rates.ownerCanClose': 'Chủ sở hữu vẫn có thể khóa sổ kỳ này.',
+    'close.rates.closingAgain': 'Bút toán kết chuyển của năm đã ghi sổ. Sau khi đánh giá lại, hãy nhờ agent của bạn lập lại bút toán kết chuyển để kết chuyển cả phần lãi hoặc lỗ tỷ giá.',
+    'close.rates.canClose': 'Bạn vẫn có thể khóa sổ kỳ này.',
+    'close.rates.accounts': 'Tài khoản ({count})',
+    'close.rates.invoices': 'Hóa đơn chưa thanh toán ({count})',
+    'close.rates.balance': 'Số dư',
+    'close.rates.inBooks': 'Trên sổ sách',
+    'close.rates.revaluation': 'Đánh giá lại',
+    'close.rates.noneFound': 'Không tìm thấy',
+    'close.rates.changedSince': 'Đã thay đổi sau',
+    'close.rates.owed': 'Còn phải thanh toán',
+    'close.rates.showAll': 'Xem tất cả ({count})',
     'close.yearEnd':
       '{date} là ngày cuối năm tài chính. Bút toán kết chuyển đã ghi sổ: {posted}. Bút toán kết chuyển còn nháp: {drafts}.',
     'close.yearEndFirst': '{end} là ngày cuối cùng của năm tài chính đầu tiên, {start} – {end}. Bút toán kết chuyển đã ghi sổ: {posted}. Bút toán kết chuyển còn nháp: {drafts}.',
@@ -5489,7 +5509,42 @@ export default language({
     'till.return.sameSession':
       '{invoice} là lượt bán trong ca này: hãy hủy bỏ nó ở danh sách phía trên thay vì trả lại.',
     'till.return.redeemedPoints':
-      '{invoice} chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
+      '{invoice} chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng.',
+    'till.return.redeemedPointsDo':
+      'Đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
+    'till.return.redeemedPointsDoOwner':
+      'Đừng hoàn tiền.',
+    'till.held.what':
+      '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
+    'till.held.askOwner':
+      'Hãy nhờ chủ cửa hàng hủy bỏ phiếu này.',
+    'till.held.discard':
+      'Hãy hủy bỏ {invoice}, rồi đóng ca. Số đã hoàn bằng tiền mặt sẽ hiện là tiền thiếu khi kiểm đếm.',
+    'till.held.discardAsk':
+      'Hãy hủy bỏ {invoice}, rồi yêu cầu phê duyệt lại. Số đã hoàn bằng tiền mặt sẽ hiện là tiền thiếu.',
+    'till.held.post':
+      'Hãy ghi sổ lô đã duyệt: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca này.',
+    'till.held.keyReplaced':
+      'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
+    'till.outsideBooks':
+      'Đã hoàn {amount} qua {method} cho {sale}. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ; việc hủy bỏ không ghi sổ khoản tiền này.',
+    'till.outsideBooks.record':
+      'Nếu sổ sách chưa có khoản này, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.outside':
+      'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này: nếu sổ sách chưa có, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.after':
+      'Hãy hủy bỏ {first} trước. Sau đó {invoice} cũng có thể hủy bỏ tại đây.',
+    'till.held.openBatch': 'Mở lô {batch}',
+    'till.held.reject':
+      'Hãy từ chối lô của ca, rồi hủy bỏ {invoice} trên trang của ca này.',
+    'till.held.button':
+      'Hủy bỏ phiếu trả hàng',
+    'till.held.title':
+      'Hủy bỏ phiếu trả hàng {invoice}?',
+    'till.held.body':
+      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
+    'till.held.bodyApproved':
+      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.return.notPosted':
       '{invoice} chưa được ghi sổ. Có thể trả lại khi việc đóng ca của nó đã được phê duyệt và ghi sổ.',
     'till.return.of': 'Trả lại theo {invoice} ({customer})',
@@ -5555,6 +5610,12 @@ export default language({
     'till.section.when': '{from} – {to}',
     'till.section.over': 'Thừa tiền mặt {amount}',
     'till.section.short': 'Thiếu tiền mặt {amount}',
+    'till.section.pointsReturn':
+      'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên tiền mặt bị thiếu {cash}.',
+    'till.section.pointsReturnNotCash':
+      'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
+    'till.section.pointsReturnCounted':
+      'Các số liệu này vẫn tính cả {invoice}, phiếu trả hàng của {sale} không thể ghi sổ và đã bị hủy bỏ, nên không còn đúng nữa. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.section.even': 'Số tiền mặt đếm được bằng số dự kiến.',
     'till.section.sales': 'Bán hàng',
     'till.section.salesCount.other': '{count} lượt bán',
@@ -5633,6 +5694,8 @@ export default language({
       'Lô {batch} đã được thay bằng một yêu cầu mới hơn và không thể duyệt nữa. Lô cần duyệt:',
     'till.session.asked': 'Đã xin duyệt lại:',
     'till.session.requestAgain': 'Xin duyệt lại',
+    'till.session.asksAgain':
+      '{name} đã đóng ca này và tiền mặt bị thừa, thiếu hoặc có rút ra, nên chỉ {name} mới có thể yêu cầu phê duyệt lại. Nếu {name} không có mặt thì chưa thể hoàn tất ca này.',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).
@@ -5684,6 +5747,11 @@ export default language({
     'till.close.closedEmpty':
       'Ca {session} đã đóng. Ca không bán gì và tiền đếm ({amount}) khớp, nên không có gì để phê duyệt hay ghi sổ.',
     'till.close.toSession': 'Xem ca',
+    'till.session.closedLeft':
+      'Đã đóng: không còn gì để phê duyệt hay ghi sổ, và tiền đếm ({amount}) khớp.',
+    'till.session.nothingLeft':
+      'Không còn gì để phê duyệt hay ghi sổ, và tiền đếm khớp. Bạn có thể hoàn tất ca ngay.',
+    'till.session.finish': 'Hoàn tất ca',
     'till.session.closedEmpty':
       'Đã đóng, không có gì để phê duyệt hay ghi sổ: ca không bán gì và tiền đếm ({amount}) khớp.',
     'till.status.closed': 'Đã đóng (không ghi sổ)',
@@ -5730,6 +5798,10 @@ export default language({
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
+    'till.refusal.returnRedeemedPointsOwner':
+      'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền.',
+    'till.refusal.SESSION_HOLDS_POINTS_RETURN':
+      'Ca này có phiếu trả hàng của một giao dịch đã thanh toán bằng điểm thưởng, Pacioli chưa thể ghi sổ. Hãy mở trang của ca để xem cần làm gì. Chưa có gì được ghi sổ.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'Giao dịch đó chưa ghi sổ nên chưa thể trả lại. Giao dịch của ca này thì hủy bỏ thay vì trả lại.',
     'till.refusal.SESSION_DOCUMENTS':
@@ -8675,6 +8747,73 @@ export default language({
     "books.intro.landlord": "Cá nhân cho thuê bất động sản ghi sổ hợp đồng cho thuê, không ghi sổ kế toán doanh nghiệp: sổ theo Thông tư 133 không có trong danh sách. Tiền thuê và thuế ở trang Cho thuê bất động sản. Bản xem trước: Pacioli không nộp hồ sơ.",
     "books.notOwn.landlord": "{book} là sổ theo Thông tư 133/2016, dành cho doanh nghiệp. Cá nhân cho thuê bất động sản không phải doanh nghiệp: hợp đồng cho thuê ở trang Cho thuê bất động sản.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
+    // issue 111 (task vn11): the Related parties page.
+    'nav.relatedParties': 'Bên liên kết',
+    'nav.about.relatedParties': 'Các bên liên kết với công ty, dùng cho mức trần lãi vay trên quyết toán thuế TNDN.',
+    'related.title': 'Bên liên kết',
+    'related.intro': 'Các khách hàng, nhà cung cấp và bên khác có quan hệ liên kết với công ty, dùng cho quyết toán thuế TNDN.',
+    'related.preview': 'Bản xem trước: kế toán cần xác nhận các quan hệ liên kết trước khi nộp tờ khai.',
+    'related.notVietnam': 'Trang bên liên kết này dành cho công ty tại Việt Nam; công ty này không ở Việt Nam.',
+    'related.list': 'Đã đánh dấu là bên liên kết',
+    'related.none': 'Chưa đánh dấu bên liên kết nào.',
+    'related.ended': 'Kết thúc ngày {until}',
+    'related.dates.both': 'Liên kết từ ngày {since} đến hết ngày {until}',
+    'related.dates.since': 'Liên kết từ ngày {since}',
+    'related.dates.until': 'Liên kết đến hết ngày {until}',
+    'related.dates.none': 'Không có ngày: liên kết trong toàn bộ thời gian',
+    'related.mark': 'Đánh dấu bên liên kết',
+    'related.ownerOnly': 'Chỉ chủ sở hữu được đánh dấu bên liên kết.',
+    'related.f.title': 'Quan hệ liên kết với {party}',
+    'related.f.party': 'Tên bên liên kết',
+    'related.f.relationship': 'Quan hệ liên kết',
+    'related.f.another': 'Chọn quan hệ khác',
+    'related.f.several': 'Nếu thuộc nhiều trường hợp, hãy chọn một ở đây và tự đánh dấu các trường hợp còn lại trên Phụ lục I.',
+    'related.f.since': 'Liên kết từ ngày (không bắt buộc)',
+    'related.f.until': 'Liên kết đến hết ngày (không bắt buộc)',
+    'related.f.datesHelp': 'Để trống nếu không có ngày bắt đầu hoặc ngày kết thúc: nếu cả hai đều trống, mọi năm đều được tính.',
+    'related.f.add': 'Thêm {party} và lưu',
+    'related.f.adding': '{party} sẽ được thêm khi lưu, và có thể được chọn làm khách hàng hoặc nhà cung cấp.',
+    'related.years.shows': 'Mức trần chi phí lãi vay sẽ hiển thị trên quyết toán thuế TNDN năm {years}.',
+    'related.years.hides': 'Mức trần chi phí lãi vay sẽ không còn hiển thị trên quyết toán thuế TNDN năm {years}.',
+    'related.years.filed': 'Nếu đã nộp quyết toán cho năm nào trong số này, hãy hỏi kế toán trước.',
+    'related.remove.help': 'Đánh dấu nhầm? Hãy bỏ đánh dấu. Nếu quan hệ đã kết thúc, hãy điền “Liên kết đến hết ngày”: mức trần lãi vay vẫn áp dụng cho năm đó.',
+    'related.remove.button': 'Bỏ đánh dấu này',
+    'related.remove.ask': 'Bỏ đánh dấu {party}?',
+    'related.remove.ended': 'Chỉ khi bên này chưa từng có quan hệ liên kết. Quan hệ và các ngày sẽ bị xóa. Nếu quan hệ đã kết thúc, hãy giữ đánh dấu và điền “Liên kết đến hết ngày”.',
+    'related.remove.yes': 'Bỏ đánh dấu',
+    'related.remove.no': 'Giữ lại',
+    'related.saved.marked': 'Đã lưu: {party} được đánh dấu là bên liên kết. Ghi nhận là {id}.',
+    'related.saved.added': 'Đã lưu: {party} đã được thêm và đánh dấu là bên liên kết. Ghi nhận là {id}.',
+    'related.saved.removed': 'Đã lưu: {party} không còn được đánh dấu là bên liên kết. Ghi nhận là {id}.',
+    'related.stale': 'Không đọc lại được trang, nên danh sách bên dưới là trước khi lưu.',
+    'related.backToCit': 'Quay lại quyết toán thuế TNDN',
+    'related.r.party': 'Nhập tên bên liên kết.',
+    'related.r.noParty': 'Không có khách hàng hay nhà cung cấp nào tên {party}. Hãy chọn trong danh sách, hoặc thêm mới.',
+    'related.r.similar': '{other} đã có tên này, chỉ khác chữ hoa hoặc khoảng trắng. Hãy chọn trong danh sách.',
+    'related.r.lead': '{other} đang là khách tiềm năng. Hãy nhờ agent của bạn chuyển thành khách hàng, rồi chọn ở đây.',
+    'related.r.relationship': 'Chọn quan hệ liên kết.',
+    'related.r.date': 'Nhập ngày theo dạng YYYY-MM-DD, hoặc để trống.',
+    'related.r.until': '“Liên kết đến hết ngày” trước “Liên kết từ ngày”. Hãy sửa một trong hai.',
+    'related.group.ownership': 'Sở hữu vốn',
+    'related.group.money': 'Vay vốn và chuyển nhượng',
+    'related.group.people': 'Điều hành và kiểm soát',
+    'related.group.branches': 'Trụ sở, cơ sở thường trú và ngân hàng',
+    'related.rel.dHelp': 'Không thuộc (d): tổ chức tín dụng không tham gia điều hành, kiểm soát, góp vốn, đầu tư vào bên đi vay và không cùng chịu sự điều hành, kiểm soát, góp vốn, đầu tư của một bên khác với bên đi vay; tổ chức do Nhà nước sở hữu 100% vốn điều lệ có chức năng mua, bán, xử lý nợ không tham gia điều hành, kiểm soát, góp vốn, đầu tư vào bên nợ.',
+    'citReturn.cap.none': 'Mức trần chi phí lãi vay không hiển thị vì chưa đánh dấu bên liên kết nào cho năm này.',
+    'citReturn.cap.except': 'Khi nào mức trần không áp dụng',
+    'related.rel.a': '(a) Nắm giữ trực tiếp hoặc gián tiếp ít nhất 25% vốn góp của chủ sở hữu của công ty, hoặc ngược lại',
+    'related.rel.b': '(b) Một bên thứ ba nắm giữ trực tiếp hoặc gián tiếp ít nhất 25% vốn góp của chủ sở hữu của cả hai doanh nghiệp',
+    'related.rel.c': '(c) Là cổ đông lớn nhất về vốn góp của chủ sở hữu của công ty và nắm giữ trực tiếp hoặc gián tiếp ít nhất 10% tổng số cổ phần, hoặc ngược lại',
+    'related.rel.d': '(d) Bảo lãnh hoặc cho công ty vay vốn, hoặc ngược lại: tổng dư nợ vay với bên đó ít nhất bằng 25% vốn góp của chủ sở hữu của bên đi vay và chiếm trên 50% tổng dư nợ trung và dài hạn của bên đi vay',
+    'related.rel.dd': '(đ) Chỉ định trên 50% thành viên ban lãnh đạo điều hành hoặc nắm quyền kiểm soát của công ty, hoặc một thành viên có quyền quyết định chính sách tài chính hoặc hoạt động kinh doanh, hoặc ngược lại',
+    'related.rel.e': '(e) Hai doanh nghiệp cùng có trên 50% thành viên ban lãnh đạo, hoặc cùng có một thành viên ban lãnh đạo có quyền quyết định chính sách tài chính hoặc hoạt động kinh doanh, do một bên thứ ba chỉ định',
+    'related.rel.g': '(g) Hai doanh nghiệp được điều hành hoặc chịu sự kiểm soát về nhân sự, tài chính và hoạt động kinh doanh bởi các cá nhân có quan hệ gia đình với nhau',
+    'related.rel.h': '(h) Có quan hệ trụ sở chính và cơ sở thường trú, hoặc cùng là cơ sở thường trú của một tổ chức, cá nhân nước ngoài',
+    'related.rel.i': '(i) Cùng chịu sự kiểm soát của một cá nhân với công ty, thông qua vốn góp của cá nhân đó hoặc do cá nhân đó trực tiếp tham gia điều hành',
+    'related.rel.k': '(k) Trường hợp khác: trên thực tế điều hành, kiểm soát, quyết định hoạt động sản xuất kinh doanh của công ty, hoặc ngược lại',
+    'related.rel.l': '(l) Trong kỳ tính thuế: nhượng, nhận chuyển nhượng ít nhất 25% vốn góp của chủ sở hữu của công ty; hoặc vay, cho vay, mượn, cho mượn ít nhất 10% vốn góp của chủ sở hữu tại thời điểm phát sinh giao dịch với cá nhân điều hành, kiểm soát công ty hoặc người có quan hệ gia đình với cá nhân đó',
+    'related.rel.m': '(m) Tổ chức tín dụng với công ty con, công ty kiểm soát hoặc công ty liên kết của tổ chức tín dụng đó',
+    'related.rel.de': '(đ) hoặc (e): hãy chọn một',
     // issue 111 (task vn11): the Foreign contractor tax page.
     'nav.contractorTax': 'Thuế nhà thầu nước ngoài',
     'nav.about.contractorTax':
@@ -8686,6 +8825,8 @@ export default language({
       'Bản xem trước: kế toán tại Việt Nam cần kiểm tra các điều khoản và số thuế trước khi sử dụng.',
     'fctTerms.notVietnam':
       'Thuế nhà thầu nước ngoài dành cho công ty tại Việt Nam; công ty này không ở Việt Nam.',
+    'fctTerms.vatCut':
+      'Với năm 2026, thuế GTGT được tính theo tỷ lệ đầy đủ. Chưa rõ việc giảm thuế GTGT tạm thời có áp dụng cho nhà thầu bị khấu trừ thuế hay không: hãy hỏi kế toán của bạn.',
     'fctTerms.notVndBooks':
       'Sổ sách của công ty ghi bằng {currency} nên Pacioli không tự lập bút toán thuế này khi thanh toán. Các tờ khai vẫn dùng những điều khoản này.',
     'fctTerms.marked': 'Nhà thầu mà công ty khấu trừ thuế',

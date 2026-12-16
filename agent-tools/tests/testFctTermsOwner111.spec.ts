@@ -271,7 +271,11 @@ test('the owner sets the terms: one action, its AuditRecord; the answer names it
 });
 
 test('only the keys given change; null clears one; nothing changed records nothing', async (t) => {
+  const party = () =>
+    rows('Party', ['modified', 'modifiedBy'], { name: ALPHA });
+  const was = await party();
   const same = await save({ party: ALPHA, vatGroup: 'services' });
+  t.deepEqual(await party(), was, 'the party isn’t saved again');
   t.deepEqual(
     [
       same.payload.foreignContractorTermsRequest.changed,

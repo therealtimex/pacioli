@@ -45,6 +45,7 @@ import CitReturn from './pages/CitReturn.vue';
 import PayrollTaxes from './pages/PayrollTaxes.vue';
 import Form1099 from './pages/Form1099.vue';
 import ContractorTax from './pages/ContractorTax.vue';
+import RelatedParties from './pages/RelatedParties.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
 import Landlord from './pages/Landlord.vue';
@@ -218,6 +219,12 @@ export const router = createRouter({
       path: '/contractor-tax',
       name: 'contractor-tax',
       component: ContractorTax,
+    },
+    // issue 111 (task vn11): who is related to a Vietnamese company.
+    {
+      path: '/related-parties',
+      name: 'related-parties',
+      component: RelatedParties,
     },
     // issue 114 (task 114p): Vietnam's e-invoices, and one invoice's.
     { path: '/einvoices', name: 'einvoices', component: EInvoices },

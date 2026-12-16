@@ -17,7 +17,7 @@ import {
   unitLabel,
 } from '../../lib/till';
 import { toUnits } from '../../lib/money';
-import { t } from '../../lib/session';
+import { session as signedIn, t } from '../../lib/session';
 import { amt } from '../../lib/format';
 import { api, handleError, token } from '../../lib/useApi';
 import Alert from '../ui/Alert.vue';
@@ -146,10 +146,21 @@ defineExpose({
         v-else-if="source.redeemedPoints"
         tone="warn"
         data-test="till-return-points"
-        >{{
-          t('till.return.redeemedPoints', { invoice: source.invoice })
-        }}</Alert
       >
+        <p>
+          {{ t('till.return.redeemedPoints', { invoice: source.invoice }) }}
+        </p>
+        <!-- Product/UX ask 2, S3-1: what to do, on its own line. -->
+        <p class="font-bold">
+          {{
+            t(
+              signedIn.role === 'cashier'
+                ? 'till.return.redeemedPointsDo'
+                : 'till.return.redeemedPointsDoOwner'
+            )
+          }}
+        </p>
+      </Alert>
       <Alert
         v-else-if="!source.posted"
         tone="warn"

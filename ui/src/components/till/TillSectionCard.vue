@@ -14,6 +14,7 @@ import {
   countTotal,
   minus,
   openingLineOf,
+  outsideBooks,
   plus,
   sectionProblems,
   magnitude,
@@ -24,6 +25,7 @@ import {
 import { t, tn } from '../../lib/session';
 import { amt, when } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
+import OutsideBooks from './OutsideBooks.vue';
 import Card from '../ui/Card.vue';
 
 const props = defineProps<{
@@ -61,6 +63,9 @@ const allTotals = computed(
   () => onlyTotal(lines.value.opening) && onlyTotal(lines.value.closing)
 );
 const cur = computed(() => s.value.currency);
+const outdated = computed(() =>
+  (s.value.pointsReturns ?? []).some((r) => r.stillCounted)
+);
 const problems = computed(() => sectionProblems(s.value));
 const openingLine = computed(() =>
   props.opening
@@ -138,13 +143,44 @@ const cashTaken = computed(() =>
       </ul>
     </Alert>
 
+    <!-- Task lp1 (issue 180): figures from before a return was discarded
+         don't say how the count stands now. -->
     <p
+      v-if="!outdated"
       class="text-lg font-semibold tnum"
       :class="{ 'text-status-warn-fg': sign(s.difference) !== 0 }"
       data-test="till-section-difference"
     >
       {{ t(diffKey, { amount: amt(absDiff, cur) }) }}
     </p>
+
+    <!-- Task lp1 (issue 180): why it is short, read from the session. -->
+    <p
+      v-for="r in s.pointsReturns ?? []"
+      :key="r.invoice"
+      class="tnum text-status-warn-fg"
+      :class="r.stillCounted ? 'font-semibold' : 'text-sm'"
+      data-test="till-section-points-return"
+    >
+      {{
+        t(
+          r.stillCounted
+            ? 'till.section.pointsReturnCounted'
+            : sign(r.inCash) > 0
+            ? 'till.section.pointsReturn'
+            : 'till.section.pointsReturnNotCash',
+          {
+            invoice: r.invoice,
+            sale: r.returnAgainst,
+            paid: amt(r.paidBack, cur),
+            over: amt(r.tooMuch, cur),
+            cash: amt(r.inCash, cur),
+          }
+        )
+      }}
+    </p>
+
+    <OutsideBooks :rows="outsideBooks(s.pointsReturns ?? [])" :currency="cur" />
 
     <!-- #73 (lead r127): the opening against the till's last close, read
          from the session (agent r155), not part of the signed section. -->

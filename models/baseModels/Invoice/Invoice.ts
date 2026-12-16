@@ -972,15 +972,23 @@ export abstract class Invoice extends Transactional {
     return copy;
   }
 
+  /**
+   * Why a return of a sale that redeemed points can't post; null for any
+   * other document. Pacioli (Spike 03 / WP1.1): upstream computes such a
+   * return's total from loyalty points as if they were money and posts the
+   * redemption on the wrong side. Refused until that is fixed. Asked by the
+   * submit, and (task lp1, #179) when an approval is requested or given, so
+   * nobody is asked to approve figures that can't post.
+   */
+  redeemedReturnRefusal(): string | null {
+    return this.isReturn && this.redeemLoyaltyPoints
+      ? t`Returns of invoices that redeemed loyalty points are not supported yet.`
+      : null;
+  }
+
   async beforeSubmit() {
-    if (this.isReturn && this.redeemLoyaltyPoints) {
-      // Pacioli (Spike 03 / WP1.1): upstream computes such a return's total
-      // from loyalty points as if they were money and posts the redemption
-      // on the wrong side. Refused until that is fixed (team/core-dev/notes.md).
-      throw new ValidationError(
-        t`Returns of invoices that redeemed loyalty points are not supported yet.`
-      );
-    }
+    const redeemedReturn = this.redeemedReturnRefusal();
+    if (redeemedReturn) throw new ValidationError(redeemedReturn);
 
     // Pacioli (#114 round 6a): a sales credit note isn't posted while the
     // e-invoice it would adjust isn't issued (models/einvoice/einvoiceBlock.ts).

@@ -292,6 +292,9 @@ async function fiscalYearStartsJanuary(ctx: ToolContext): Promise<boolean> {
   return !start || start.slice(5) === '01-01';
 }
 
+/** The first year finalised on Circular 89/2026's 03/TNDN. */
+export const CIT_RETURN_FROM_YEAR = 2026;
+
 export const getCitReturnTool: ReadTool = {
   name: 'get_cit_return',
   kind: 'read',
@@ -317,7 +320,7 @@ export const getCitReturnTool: ReadTool = {
         `${args.year}-12-31`
       );
     const y = args.year;
-    if (y < 2026)
+    if (y < CIT_RETURN_FROM_YEAR)
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
         `${y} is before 2026: its finalisation was due before Circular 89/2026 took effect and uses the earlier form, which Pacioli has not checked against its text, so it gives no return for it.`,
@@ -433,7 +436,7 @@ export const getCitReturnTool: ReadTool = {
 
     // #111 P3 (core2 r184): the interest cap, a block beside the form; no
     // figure on the form moves (H-111-2).
-    const interestCap = !(await hasRelatedParty(fyo))
+    const interestCap = !(await hasRelatedParty(fyo, from, to))
       ? null
       : await sayingSavedChoice(chosen.report, async () =>
           interestCapBlock(fyo, {
@@ -455,6 +458,7 @@ export const getCitReturnTool: ReadTool = {
               }
             ).accounts,
             profit: line('30'),
+            year: { from, to },
             ...(!figures ? { from, to } : {}),
             interestAccounts: chosen.interestAccounts,
             interestIncomeAccounts: chosen.interestIncomeAccounts,
