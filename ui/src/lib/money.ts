@@ -134,3 +134,14 @@ export function formatAmount(
 export function formatNumber(value: unknown, lang: Lang = 'en'): string {
   return formatAmount(value, 0, lang);
 }
+
+/**
+ * A dollar amount typed on a page ("5,000.00", " 300 ") as plain digits:
+ * 0 or more, at most two decimals; null when it isn't one. Schedule C's
+ * 1099 forms and Form 1120's tax depreciation read it.
+ */
+export function typedAmount(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const s = v.replace(/[,\s]/g, '');
+  return /^\d+(\.\d{1,2})?$/.test(s) ? s : null;
+}

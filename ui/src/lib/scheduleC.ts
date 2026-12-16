@@ -5,6 +5,7 @@
  * totals in the address, the refusals in words and the CSV's file name.
  */
 import { isUs } from './donors';
+import { typedAmount } from './money';
 import type { CompanyView } from './views';
 
 /** The first tax year Pacioli has Schedule C for (its dated table). */
@@ -164,7 +165,7 @@ export function receivedDraft(f?: ReceivedForm1099 | null): ReceivedDraft {
 
 /** A typed amount as the server keeps it ("5,000" → "5000.00"); null when it isn't one above 0. */
 export function receivedAmount(v: unknown): string | null {
-  const a = amount1099(v);
+  const a = typedAmount(v);
   if (!a) return null;
   const [whole, part = ''] = a.split('.');
   const out = `${whole.replace(/^0+(?=\d)/, '')}.${part.padEnd(2, '0')}`;
@@ -445,13 +446,6 @@ export function scheduleCYears(today: string, shown: string): string[] {
   const out: string[] = [];
   for (let y = last; y >= SCHEDULE_C_FIRST_YEAR; y--) out.push(String(y));
   return out;
-}
-
-/** A 1099 total typed on the page: "" (none) or a plain amount. */
-export function amount1099(v: unknown): string | null {
-  if (typeof v !== 'string') return null;
-  const s = v.replace(/[,\s]/g, '');
-  return /^\d+(\.\d{1,2})?$/.test(s) ? s : null;
 }
 
 /**

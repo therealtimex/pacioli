@@ -623,6 +623,13 @@ test("setup 1, the lowest-tax spread saved: the crossing quarter carries the yea
     [200, true],
     'the owner sets it'
   );
+  const apa = r.payload.householdTaxSetupRequest.actionId;
+  t.ok(apa, 'recorded');
+  t.deepEqual(
+    [r.payload.changed, r.payload.actionId, r.payload.actionIds],
+    [true, apa, [apa]],
+    'usu1: the top level says changed and names the action'
+  );
   const again = await setup(shop.fyo, {
     year: 2026,
     lines: [
@@ -635,6 +642,11 @@ test("setup 1, the lowest-tax spread saved: the crossing quarter carries the yea
     again.payload.householdTaxSetupRequest?.changed,
     false,
     'the same again (in another order): nothing added'
+  );
+  t.deepEqual(
+    [again.payload.changed, again.payload.actionId, again.payload.actionIds],
+    [false, null, []],
+    'usu1: nor does the top level say otherwise'
   );
   const q2 = await shop.read('get_household_tax', { quarter: '2026-Q2' });
   t.deepEqual(

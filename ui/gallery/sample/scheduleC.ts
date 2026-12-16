@@ -963,7 +963,7 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
       label: 'Net profit or (loss)',
       kind: 'total',
       amount: '26900.00',
-      note: 'Not final: 1 account on no line (unmapped), 700.00 in all, is left out of line 31 until it is placed. line 29 less line 30, with line 30 not taken: the preparer enters it',
+      note: 'Not final: 1 account on no line (unmapped) is left out of line 31 until it is placed, which makes it 700.00 higher. line 29 less line 30, with line 30 not taken: the preparer enters it',
       accounts: [],
     },
     {
@@ -1048,7 +1048,7 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
     ties: true,
     difference: '0.00',
     unplaced: { accounts: 1, amount: '700.00' },
-    note: 'Not final: line 31 leaves out 1 account on no line (unmapped), 700.00 in all; place each, then read again. line 31 = the year’s P&L net profit (closing entries left out) plus each difference',
+    note: 'Not final: line 31 leaves out 1 account on no line (unmapped), which makes it 700.00 higher; place each, then read again. line 31 = the year’s P&L net profit (closing entries left out) plus each difference',
   },
   outside: [
     {

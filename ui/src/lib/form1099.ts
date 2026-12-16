@@ -51,6 +51,8 @@ export interface Form1099Totals {
   reportable: Form1099Payee[];
   belowThreshold: Form1099Payee[];
   nonPayeesPaid: string[];
+  /** The same suppliers with what each was paid, refunds taken off. */
+  nonPayeeTotals: { party: string; total: string }[];
   warnings: Form1099Warning[];
   note: string;
 }

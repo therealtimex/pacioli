@@ -3061,6 +3061,8 @@ async function handleDrafting(
           orgType?.changed ||
           taxGroup?.changed ||
           taxStatus?.changed ||
+          taxSetup?.changed ||
+          landlordYear?.changed ||
           shares?.changed ||
           withdrawn?.changed ||
           partnerShares?.changed ||
@@ -3074,6 +3076,7 @@ async function handleDrafting(
           payrollCode?.changed ||
           einvoice?.changed ||
           kind?.changed ||
+          lateFee?.changed ||
           // #104 P5b, and 105-3a's value (a value-only POST said false).
           valuation?.changed ||
           count?.changed ||
@@ -3102,6 +3105,8 @@ async function handleDrafting(
         orgType?.actionId ??
         taxGroup?.actionId ??
         taxStatus?.actionId ??
+        taxSetup?.actionId ??
+        landlordYear?.actionId ??
         shares?.actionId ??
         withdrawn?.actionId ??
         partnerShares?.actionId ??
@@ -3127,8 +3132,10 @@ async function handleDrafting(
         taxCode?.actionId ??
         contact?.actionId ??
         citChoices?.actionId ??
+        fctChoices?.actionId ??
         taxDep?.actionId ??
         scheduleC?.actionId ??
+        payee1099?.actionId ??
         received?.actionId ??
         sgCit?.actionId ??
         null,
@@ -3141,6 +3148,8 @@ async function handleDrafting(
         orgType?.actionId,
         taxGroup?.actionId,
         taxStatus?.actionId,
+        taxSetup?.actionId,
+        landlordYear?.actionId,
         shares?.actionId,
         withdrawn?.actionId,
         partnerShares?.actionId,
@@ -3165,8 +3174,10 @@ async function handleDrafting(
         taxCode?.actionId,
         contact?.actionId,
         citChoices?.actionId,
+        fctChoices?.actionId,
         taxDep?.actionId,
         scheduleC?.actionId,
+        payee1099?.actionId,
         received?.actionId,
         sgCit?.actionId,
       ].filter((id): id is string => Boolean(id)),

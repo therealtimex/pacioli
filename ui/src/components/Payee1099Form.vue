@@ -13,7 +13,9 @@
  *   (`-webkit-text-security`), not `type="password"`, so the browser never
  *   offers the sign-in key for it nor saves an SSN over it; autocomplete,
  *   spellcheck and capitals off. Never filled from the server (the last
- *   four only, under it); cleared on Save, Cancel and Esc.
+ *   four only, under it); cleared on Save, Cancel and Esc. Show (task
+ *   usu1) lifts the dots so the owner can check the 9 digits, and is off
+ *   again whenever the TIN is cleared or hidden.
  *
  * Save sends only what changed (`payee1099`, one approver action);
  * nothing changed sends nothing. A refusal goes under its field, with
@@ -64,6 +66,8 @@ const picks = ref<PayeePicks>(picksOf(props.now));
 const issue = ref<{ field: string; key: string } | null>(null);
 const error = ref('');
 const sending = ref(false);
+/** Show is on: the typed TIN reads as digits. */
+const tinShown = ref(false);
 
 const found = partySuggester(async (text) => {
   const out = await api.partyNames(token(), text);
@@ -116,6 +120,11 @@ async function focusField(field: string) {
 function forgetTin() {
   picks.value.tin = '';
   picks.value.removeTin = false;
+  tinShown.value = false;
+}
+function pickNeeds(yes: boolean) {
+  picks.value.is1099Payee = yes;
+  tinShown.value = false;
 }
 
 async function save() {
@@ -248,7 +257,7 @@ onMounted(() =>
           :checked="picks.is1099Payee === (v === 'yes')"
           autocomplete="off"
           :data-test="`p1099-needs-${v}`"
-          @change="picks.is1099Payee = v === 'yes'"
+          @change="pickNeeds(v === 'yes')"
         />
         <span class="min-w-0 flex-1">{{ t(key) }}</span>
       </label>
@@ -307,22 +316,40 @@ onMounted(() =>
 
       <div class="space-y-1 sm:max-w-sm" data-test="p1099-tin-field">
         <Label :for="id('tin')">{{ t('form1099.f.tin') }}</Label>
-        <Input
-          :id="id('tin')"
-          v-model="picks.tin"
-          type="text"
-          class="p1099-tin"
-          autocomplete="off"
-          inputmode="numeric"
-          spellcheck="false"
-          autocapitalize="off"
-          maxlength="20"
-          :aria-invalid="issueFor('tin') ? true : undefined"
-          :aria-describedby="`${id('tin-help')}${
-            issueFor('tin') ? ` ${id('tin-issue')}` : ''
-          }`"
-          data-test="p1099-tin"
-        />
+        <div class="flex items-center gap-2">
+          <Input
+            :id="id('tin')"
+            v-model="picks.tin"
+            type="text"
+            :class="['min-w-0 flex-1', { 'p1099-tin': !tinShown }]"
+            autocomplete="off"
+            inputmode="numeric"
+            spellcheck="false"
+            autocapitalize="off"
+            maxlength="20"
+            :aria-invalid="issueFor('tin') ? true : undefined"
+            :aria-describedby="`${id('tin-help')}${
+              issueFor('tin') ? ` ${id('tin-issue')}` : ''
+            }`"
+            data-test="p1099-tin"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            class="p1099-show shrink-0"
+            :aria-label="
+              t(
+                tinShown ? 'form1099.f.tinHideLabel' : 'form1099.f.tinShowLabel'
+              )
+            "
+            :aria-controls="id('tin')"
+            data-test="p1099-tin-show"
+            @click="tinShown = !tinShown"
+            >{{
+              t(tinShown ? 'form1099.f.tinHide' : 'form1099.f.tinShow')
+            }}</Button
+          >
+        </div>
         <FieldError
           v-if="issueFor('tin')"
           :id="id('tin-issue')"
@@ -383,6 +410,11 @@ onMounted(() =>
    past it (the gallery's long state at 390). */
 .p1099-title {
   overflow-wrap: anywhere;
+}
+/* Product/UX usu1 S4-1: wide enough for Show and Hide in every language,
+   so the field beside it keeps its width. */
+.p1099-show {
+  min-width: 5rem;
 }
 /* Product/UX n99 S2-2: dots, without being a password field. */
 .p1099-tin {

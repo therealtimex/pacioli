@@ -520,6 +520,26 @@ test('an account on no Schedule C line: the summary itself says not final, and c
     'Not final: 1 account is on no Schedule C line yet. Without it, this business shows no profit from 2026-01-01 to 2026-07-31; placing it can change whether there is self-employment tax.',
     'no profit: not final, and no "there is no self-employment tax"'
   );
+  // task usu1: Schedule C's notes say what leaving it out does to line 31.
+  const notes = async () => {
+    const c = (
+      await invokeAgentTool(loss, 'get_schedule_c_summary', { year: '2026' })
+    ).result as Any;
+    return [
+      c.tie.unplaced.amount,
+      c.lines.find((l: Any) => l.line === '31').note.split('. ')[0],
+      c.tie.note.split(';')[0],
+    ];
+  };
+  t.deepEqual(
+    await notes(),
+    [
+      '-60000.00',
+      'Not final: 1 account on no line (unmapped) is left out of line 31 until it is placed, which makes it 60,000.00 lower',
+      'Not final: line 31 leaves out 1 account on no line (unmapped), which makes it 60,000.00 lower',
+    ],
+    'income left out: lower, no bare minus'
+  );
   await sale(loss, '2026-08-01', 300);
   const under = await read('2026-08-31');
   t.equal(

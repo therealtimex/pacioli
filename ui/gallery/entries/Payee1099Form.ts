@@ -86,7 +86,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'Payee1099Form.vue',
   about:
-    'On the Forms 1099 page, under the payee’s row (Change), beside a supplier paid but not marked (Mark), or after the lists (“Mark a supplier”, the name typed with suggestions). Needs a 1099, the form, the form’s box with the IRS’s words, and the TIN: masked, never read back beyond its last four, cleared on Save, Cancel and Esc. With No, the form, box and TIN hide (they’re kept). The owner’s only. Here the saves are answered from sample data.',
+    'On the Forms 1099 page, under the payee’s row (Change), beside a supplier paid but not marked (Mark), or after the lists (“Mark a supplier”, the name typed with suggestions). Needs a 1099, the form, the form’s box with the IRS’s words, and the TIN: masked (Show lifts the dots while it’s on), never read back beyond its last four, cleared on Save, Cancel and Esc. With No, the form, box and TIN hide (they’re kept). The owner’s only. Here the saves are answered from sample data.',
   states: [
     {
       id: 'default',
@@ -132,6 +132,21 @@ export default defineEntry({
       label: 'Keyboard focus on the TIN field',
       focus: '[data-test=p1099-tin]',
       render: form({ setApprovalSettings: ANSWER }, { now: PAYEE }),
+    },
+    {
+      id: 'tin-shown',
+      kind: 'other',
+      label: 'Show: the typed TIN reads as digits until Hide, Save or Cancel',
+      render: form(
+        { setApprovalSettings: ANSWER },
+        {
+          now: PAYEE,
+          act: [
+            ['[data-test=p1099-tin]', '912345678'],
+            '[data-test=p1099-tin-show]',
+          ],
+        }
+      ),
     },
     {
       id: 'tin-refused',

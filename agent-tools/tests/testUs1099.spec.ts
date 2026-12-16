@@ -433,6 +433,7 @@ test('get_1099_totals 2026: payments by payment date, refunds netted, cancelled 
     "Beta: the payment and the journal entry through Cash; not the contra"
   );
   t.deepEqual(r.nonPayeesPaid, ['Plain Supplier'], 'a supplier paid that is not a payee');
+  t.deepEqual(r.nonPayeeTotals, [{ party: 'Plain Supplier', total: '400.00' }], 'usu1: and what it was paid');
   t.deepEqual(
     r.warnings.map((w: Any) => [w.code, w.party]),
     [['TIN_MISSING', 'Royalty Gamma']],
@@ -603,6 +604,36 @@ test('get_1099_totals 2029: a party\'s own correction offsets nobody (#62, verif
     'Beta: its rows net to nothing, so it was paid nothing and lists no document'
   );
   t.deepEqual(r.nonPayeesPaid, [], 'and no one else was paid');
+});
+
+test('get_1099_totals 2030: a supplier not marked, its total less its refunds (usu1)', async (t) => {
+  // Paid 400.00, 100.25 back through Cash, then 50.00: as a payee's total.
+  await journal('2030-02-01', [
+    { account: payable, debit: '400.00', party: 'Plain Supplier' },
+    { account: 'Cash', credit: '400.00' },
+  ]);
+  await journal('2030-03-01', [
+    { account: payable, credit: '100.25', party: 'Plain Supplier' },
+    { account: 'Cash', debit: '100.25' },
+  ]);
+  await journal('2030-04-01', [
+    { account: payable, debit: '50.00', party: 'Plain Supplier' },
+    { account: 'Cash', credit: '50.00' },
+  ]);
+  const thresholds = { 'NEC-1a': '2000.00', 'MISC-1': '2000.00', 'MISC-2': '10.00' };
+  const r = await totals({ year: 2030, thresholds });
+  t.deepEqual(
+    [r.nonPayeesPaid, r.nonPayeeTotals],
+    [['Plain Supplier'], [{ party: 'Plain Supplier', total: '349.75' }]],
+    '400.00 − 100.25 + 50.00'
+  );
+  // Only a refund in a year: not paid, so not listed.
+  await journal('2031-03-01', [
+    { account: payable, credit: '20.00', party: 'Plain Supplier' },
+    { account: 'Cash', debit: '20.00' },
+  ]);
+  const only = await totals({ year: 2031, thresholds });
+  t.deepEqual([only.nonPayeesPaid, only.nonPayeeTotals], [[], []], 'a refund alone lists nobody');
 });
 
 test('journalPartyAmounts: the amounts add up to the cash paid out (#62, verifier-2 r29, 2,000 seeded entries)', async (t) => {

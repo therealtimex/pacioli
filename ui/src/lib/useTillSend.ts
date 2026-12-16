@@ -44,10 +44,13 @@ function draftTotalChanged(err: ApiError): Record<string, string> | null {
     return null;
   const abs = (v: unknown) => amt(String(v).replace(/^-/, ''));
   return {
-    kind: d.isReturn ? 'refund' : 'sale',
+    kind: `${d.isReturn ? 'Refund' : 'Sale'}${d.counted ? 'Counted' : ''}`,
+    // Task lp1 (issue 178): paid with loyalty points, which can be why.
+    points: d.points ? 'yes' : '',
     document: document as string,
     saved: abs(saved),
-    now: abs(now),
+    // A sale's can be below zero: its points worth more than it came to.
+    now: d.isReturn ? abs(now) : amt(now as string),
     paid: abs(paid),
   };
 }
@@ -90,12 +93,12 @@ export function tillRefusalText(
   if (!k) return null;
   const changed = draftTotalChanged(err);
   if (changed)
-    return t(
-      changed.kind === 'refund'
-        ? 'till.refusal.draftTotalChangedRefund'
-        : 'till.refusal.draftTotalChangedSale',
-      changed
-    );
+    return [
+      t(`till.refusal.draftTotalChanged${changed.kind}`, changed),
+      changed.points ? t('till.refusal.draftTotalChangedPoints') : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
   // Issue 120 (sg L17 verifier S3-1): the SRCA-S items by name, in the
   // owner's language, not the server's English after the words.
   const items = customerAccountingItems(err);

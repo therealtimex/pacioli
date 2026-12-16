@@ -444,8 +444,8 @@ test('outside Schedule C, unmapped, stock and the received 1099s', async (t) => 
     [
       false,
       { accounts: 1, amount: '700.00' },
-      'Not final: 1 account on no line (unmapped), 700.00 in all, is left out of line 31 until it is placed. line 29 less line 30, with line 30 not taken: the preparer enters it',
-      'Not final: line 31 leaves out 1 account on no line (unmapped), 700.00 in all; place each, then read again. line 31 = the year’s P&L net profit (closing entries left out) plus each difference',
+      'Not final: 1 account on no line (unmapped) is left out of line 31 until it is placed, which makes it 700.00 higher. line 29 less line 30, with line 30 not taken: the preparer enters it',
+      'Not final: line 31 leaves out 1 account on no line (unmapped), which makes it 700.00 higher; place each, then read again. line 31 = the year’s P&L net profit (closing entries left out) plus each difference',
     ],
     'v2 (Product/UX S2): an account on no line: not complete, and line 31 and the tie say so with the amount'
   );
