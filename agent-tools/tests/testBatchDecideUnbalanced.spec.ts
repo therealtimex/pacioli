@@ -133,6 +133,15 @@ const storeAsBefore = async (id: string) => {
   fyo.doc.removeFromCache(AGENT_APPROVAL_BATCH, id);
 };
 
+/** Task w1216 (gb1 S4-2): every approver-action row, so none is written. */
+const actionRows = async () =>
+  (
+    (await fyo.db.getAllRaw('ApproverAction', {
+      fields: ['name'],
+      orderBy: 'name',
+    })) as { name: string }[]
+  ).map((r) => r.name);
+
 const notDecided = async (t: test.Test, id: string, label: string) => {
   const row = await batchRow(id);
   t.deepEqual(
@@ -159,6 +168,7 @@ test('a batch holding an entry that does not balance: approve refused by the rou
   const id = await requestBatch([name]);
   await unbalance(name, '90.00');
   await storeAsBefore(id);
+  const actionsBefore = await actionRows();
 
   const r = await viaRoute(id, 'approve');
   t.deepEqual(
@@ -196,6 +206,11 @@ test('a batch holding an entry that does not balance: approve refused by the rou
     );
   }
   await notDecided(t, id, 'decideBatch');
+  t.deepEqual(
+    await actionRows(),
+    actionsBefore,
+    'no approver-action row written (route and decideBatch)'
+  );
 
   // An owner can always say no.
   const no = await viaRoute(id, 'reject');
@@ -294,6 +309,7 @@ const singleRow = async (id: string) => {
 test('a single approval of an entry that does not balance: approve refused, nothing decided; reject works', async (t) => {
   const name = await entry('GB1-SINGLE');
   const id = await singleAsBefore(name, '90.00');
+  const actionsBefore = await actionRows();
 
   const r = await viaRoute(id, 'approve');
   t.deepEqual(
@@ -311,6 +327,11 @@ test('a single approval of an entry that does not balance: approve refused, noth
     [row.status, row.approverId ?? null, row.signature ?? null],
     ['pending', null, null],
     'nothing decided, nothing signed'
+  );
+  t.deepEqual(
+    await actionRows(),
+    actionsBefore,
+    'no approver-action row written'
   );
 
   const no = await viaRoute(id, 'reject');
