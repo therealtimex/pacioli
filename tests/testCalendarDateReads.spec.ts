@@ -31,10 +31,7 @@ const NOW = 'now: today on this computer';
 const READS: Record<string, [number, string]> = {
   'agent-tools/investmentValuation.ts': [1, `${DATE_FIELD} (fiscalYearStart)`],
   'agent-tools/invoiceSettlements.ts': [1, NOW],
-  'agent-tools/micro.ts': [
-    2,
-    `${DATE_FIELD} (effectiveFrom, fiscalYearStart)`,
-  ],
+  'agent-tools/micro.ts': [2, `${DATE_FIELD} (effectiveFrom, fiscalYearStart)`],
   'agent-tools/money.ts': [2, `${STORED_FIRST} (dateToISO)`],
   'agent-tools/recurring/recurring.ts': [
     1,
@@ -183,6 +180,14 @@ test('the count sees calls, references and an import under another name; not pla
 const ZONES = ['America/Los_Angeles', 'UTC', 'Asia/Ho_Chi_Minh'];
 const STORED = '2026-01-01T00:00:00.000Z';
 
+const dayOrError = (text: string) => {
+  try {
+    return toCalendarDate(text);
+  } catch (e) {
+    return String(e);
+  }
+};
+
 /** Runs `body` in each zone with the flag as given, then puts both back. */
 function inEachZone(flag: string | undefined, body: (zone: string) => void) {
   const was = { zone: process.env.TZ, flag: process.env[FLAG] };
@@ -241,7 +246,7 @@ test("off, as in an owner's app: never throws, and gives what it gave before", (
   for (const flag of [undefined, '', '0', 'true'])
     inEachZone(flag, (zone) =>
       t.equal(
-        toCalendarDate(STORED),
+        dayOrError(STORED),
         BEFORE[zone],
         `${zone}, the flag ${JSON.stringify(flag) ?? 'unset'}`
       )
@@ -258,9 +263,7 @@ test('in a browser, with no process: never throws', (t) => {
       value,
     });
     try {
-      return toCalendarDate(STORED);
-    } catch (e) {
-      return String(e);
+      return dayOrError(STORED);
     } finally {
       Object.defineProperty(globalThis, 'process', own);
     }

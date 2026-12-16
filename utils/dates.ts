@@ -95,10 +95,6 @@ export function toCalendarDate(
     return null;
   }
 
-  if (isCalendarDateString(value)) {
-    return value;
-  }
-
   if (
     typeof value === 'string' &&
     STORED_MIDNIGHT.test(value) &&
@@ -107,6 +103,10 @@ export function toCalendarDate(
     throw new Error(
       `toCalendarDate was given a day as stored (${value}); west of UTC it would read as the day before. Use storedCalendarDate from utils/dates.`
     );
+  }
+
+  if (isCalendarDateString(value)) {
+    return value;
   }
 
   let dt: DateTime;
