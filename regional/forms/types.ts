@@ -244,6 +244,13 @@ export interface FormLine {
    */
   checkOnly?: boolean;
   /**
+   * Task vn10 (#108): a line the printed form doesn't have, shown only when
+   * it has something to say: left out of the result, and so of the page, the
+   * CSV and the PDF, when its figure (unrounded) is zero in every column.
+   * Totals and checks read it either way.
+   */
+  onlyWithBalance?: true;
+  /**
    * #108: the columns the line is filled in; blank in the others (B09-DNN's
    * net book value: at the period's start and end, not its movements).
    */

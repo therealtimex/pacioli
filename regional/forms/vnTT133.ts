@@ -1428,12 +1428,13 @@ export const VN_B01B_DNN: FormDefinition = {
  * training site, ketoanthienung.net, whose copy names Mẫu số B09-DNN under
  * TT133). The review should check every table against the Ministry's form.
  *
- * Pacioli fills the tables the books can: V.3 receivables, V.5 fixed asset
- * movements, V.9 payables, V.10 taxes, V.11 borrowings, V.13 owners'
- * equity, and VI's revenue and expense details. VN-B09-DNN itself lists
- * every section: the narrative ones (I–IV, VII, VIII, V.14–16) are headings
- * for the accountant to write, and so are the tables Pacioli does not fill
- * yet (V.1, V.2, V.4, V.6–8, V.12).
+ * Pacioli fills the tables the books can: V.1 to V.13, and VI's revenue and
+ * expense details. VN-B09-DNN itself lists every section: the narrative ones
+ * (I–IV, VII, VIII, V.14–16) are headings for the accountant to write. In a
+ * table, a line the books can't tell apart says so and who fills it.
+ *
+ * Task vn10: V.1, V.2, V.4, V.6–8 and V.12, whose layout was read in the
+ * circular's own file as VCCI publishes it (Phụ lục 2).
  */
 const B09_BASIS =
   'Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN';
@@ -1472,8 +1473,6 @@ const heading = (
 });
 const NARRATIVE =
   'Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it.';
-const NOT_YET =
-  'Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant.';
 const filledBy = (id: string) =>
   `Pacioli lập bảng này: ${id} (get_statutory_form). Pacioli fills this table: ${id}.`;
 const RELATED =
@@ -1538,13 +1537,13 @@ export const VN_B09_DNN: FormDefinition = {
       'V.1',
       '1. Tiền và tương đương tiền',
       '1. Cash and cash equivalents',
-      NOT_YET
+      filledBy('VN-B09-DNN-V01')
     ),
     heading(
       'V.2',
       '2. Các khoản đầu tư tài chính',
       '2. Financial investments',
-      NOT_YET
+      filledBy('VN-B09-DNN-V02')
     ),
     heading(
       'V.3',
@@ -1552,7 +1551,12 @@ export const VN_B09_DNN: FormDefinition = {
       '3. Receivables',
       filledBy('VN-B09-DNN-V03')
     ),
-    heading('V.4', '4. Hàng tồn kho', '4. Inventories', NOT_YET),
+    heading(
+      'V.4',
+      '4. Hàng tồn kho',
+      '4. Inventories',
+      filledBy('VN-B09-DNN-V04')
+    ),
     heading(
       'V.5',
       '5. Tăng, giảm tài sản cố định',
@@ -1563,15 +1567,20 @@ export const VN_B09_DNN: FormDefinition = {
       'V.6',
       '6. Tăng, giảm bất động sản đầu tư',
       '6. Investment property movements',
-      NOT_YET
+      filledBy('VN-B09-DNN-V06')
     ),
     heading(
       'V.7',
       '7. Xây dựng cơ bản dở dang',
       '7. Construction in progress',
-      NOT_YET
+      filledBy('VN-B09-DNN-V07')
     ),
-    heading('V.8', '8. Tài sản khác', '8. Other assets', NOT_YET),
+    heading(
+      'V.8',
+      '8. Tài sản khác',
+      '8. Other assets',
+      filledBy('VN-B09-DNN-V08')
+    ),
     heading(
       'V.9',
       '9. Các khoản phải trả',
@@ -1590,7 +1599,12 @@ export const VN_B09_DNN: FormDefinition = {
       '11. Borrowings and finance lease liabilities',
       filledBy('VN-B09-DNN-V11')
     ),
-    heading('V.12', '12. Dự phòng phải trả', '12. Provisions', NOT_YET),
+    heading(
+      'V.12',
+      '12. Dự phòng phải trả',
+      '12. Provisions',
+      filledBy('VN-B09-DNN-V12')
+    ),
     heading(
       'V.13',
       '13. Vốn chủ sở hữu',
@@ -1649,7 +1663,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
   ),
   basis: B09_BASIS,
   status: 'preview',
-  statusNote: `${B09_NOTE} V.3: no line for related parties or bad debts (Pacioli knows neither).`,
+  statusNote: `${B09_NOTE} V.3: no line for related parties or bad debts (Pacioli knows neither). Loans made are kept in 1288 under TT133, so they are in V.2 b), not in V.3 c).`,
   kind: 'position',
   columns: ['current', 'opening'],
   columnLabels: {
@@ -1823,6 +1837,363 @@ export const VN_B09_DNN_V05: FormDefinition = {
     },
   ],
 };
+
+/* Task vn10 (#108): the other tables of V the books fill. */
+
+const PLEDGED =
+  'Pacioli does not record what is pledged or mortgaged: for the accountant.';
+/** A position table of the notes: the end and the beginning of the year. */
+const positionNote = (
+  no: string,
+  local: string,
+  en: string,
+  statusNote: string,
+  lines: FormLine[],
+  checks: FormDefinition['checks'] = []
+): FormDefinition => ({
+  ...VN_B09_DNN_V03,
+  id: `VN-B09-DNN-V${no.padStart(2, '0')}`,
+  name: L(
+    `Thuyết minh BCTC (B09-DNN) V.${no}: ${local}`,
+    `Notes (B09-DNN) V.${no}: ${en}`
+  ),
+  statusNote: `${B09_NOTE} V.${no}: ${statusNote}`,
+  lines,
+  checks,
+});
+/** The table's total and its accounts' balance, which must be equal. */
+const ownCheck = (
+  id: string,
+  total: string,
+  code: string,
+  accounts: string,
+  terms: AccountTerm[]
+) => ({
+  line: {
+    ...acc(
+      code,
+      `Kiểm tra: TK ${accounts}`,
+      `Check: accounts ${accounts}`,
+      terms
+    ),
+    checkOnly: true,
+  },
+  check: {
+    id,
+    label: L(`Cộng = TK ${accounts}`, `Total = accounts ${accounts}`),
+    lines: [total, code] as [string, string],
+  },
+});
+
+const V01 = ownCheck('cash-equals-11', '1T', 'K11', '11x', [net(['11'])]);
+/** B09-DNN V.1, Tiền và tương đương tiền (as B01b-DNN's 110). */
+export const VN_B09_DNN_V01 = positionNote(
+  '1',
+  'Tiền và tương đương tiền',
+  'cash and cash equivalents',
+  'cash equivalents are for the accountant: Pacioli keeps no term on a deposit, so they are in V.2 b).',
+  [
+    acc('1a', '- Tiền mặt', '- Cash on hand', [net(['111'])]),
+    acc(
+      '1b',
+      '- Tiền gửi ngân hàng không kỳ hạn',
+      '- Demand deposits at banks',
+      [net(['112'])]
+    ),
+    heading(
+      '1c',
+      '- Tương đương tiền',
+      '- Cash equivalents',
+      'Pacioli does not tell a deposit of up to 3 months from a longer one: both are in account 128 (V.2 b).',
+      2
+    ),
+    sum('1T', 'Cộng', 'Total', '1a + 1b', { level: 0, top: true }),
+    V01.line,
+  ],
+  [V01.check]
+);
+
+const V02B = ownCheck('held-to-maturity-equals-128', '2b', 'K128', '128', [
+  net(['128']),
+]);
+const V02C = ownCheck(
+  'investment-provisions-equal-229',
+  '2c',
+  'K229',
+  '229 (trừ 2293, 2294 / except 2293, 2294)',
+  [{ ...net(['229'], -1), exclude: ['2293', '2294'] }]
+);
+const INSIDE_121 =
+  'The chart has no sub-account for it: 121 holds shares, bonds and other securities together.';
+/** B09-DNN V.2, Các khoản đầu tư tài chính (B01b-DNN's 121–123, 251–253). */
+export const VN_B09_DNN_V02 = positionNote(
+  '2',
+  'Các khoản đầu tư tài chính',
+  'financial investments',
+  "a)'s total and the line for investments in other entities (228) are Pacioli's own: the printed form has neither. Ask your accountant how to show them. Loans made are kept in 1288 under TT133, so they are in b). Provisions are shown as positive amounts.",
+  [
+    acc(
+      '2a',
+      'a) Chứng khoán kinh doanh (số tổng do Pacioli thêm)',
+      'a) Trading securities (a total Pacioli adds)',
+      [net(['121'])],
+      1
+    ),
+    heading('2a1', '- Tổng giá trị cổ phiếu', '- Shares', INSIDE_121, 2),
+    heading('2a2', '- Tổng giá trị trái phiếu', '- Bonds', INSIDE_121, 2),
+    heading(
+      '2a3',
+      '- Các loại chứng khoán khác',
+      '- Other securities',
+      INSIDE_121,
+      2
+    ),
+    sum(
+      '2b',
+      'b) Đầu tư nắm giữ đến ngày đáo hạn',
+      'b) Held-to-maturity investments',
+      '2b1 + 2b2',
+      { top: true }
+    ),
+    acc('2b1', '- Tiền gửi có kỳ hạn', '- Term deposits', [net(['1281'])]),
+    acc(
+      '2b2',
+      '- Các khoản đầu tư khác nắm giữ đến ngày đáo hạn',
+      '- Other held-to-maturity investments',
+      [net(['1288'])]
+    ),
+    {
+      ...acc(
+        '2k',
+        'Đầu tư góp vốn vào đơn vị khác (dòng do Pacioli thêm; mẫu in không có, hãy hỏi kế toán)',
+        'Investments in other entities (a line Pacioli adds; the printed form has none, so ask your accountant)',
+        [net(['228'])],
+        1
+      ),
+      onlyWithBalance: true,
+    },
+    sum(
+      '2c',
+      'c) Dự phòng tổn thất đầu tư tài chính',
+      'c) Provisions for investment losses',
+      '2c1 + 2c2',
+      { top: true }
+    ),
+    acc(
+      '2c1',
+      '- Dự phòng giảm giá chứng khoán kinh doanh',
+      '- Provision for trading securities',
+      [net(['2291'], -1)]
+    ),
+    acc(
+      '2c2',
+      '- Dự phòng tổn thất đầu tư vào đơn vị khác',
+      '- Provision for investments in other entities',
+      [net(['2292'], -1)]
+    ),
+    V02B.line,
+    V02C.line,
+  ],
+  [V02B.check, V02C.check]
+);
+
+const V04 = ownCheck('inventories-equal-15', '4T', 'K15', '15x', [net(['15'])]);
+/** B09-DNN V.4, Hàng tồn kho (B01b-DNN's 141, before the provision). */
+export const VN_B09_DNN_V04 = positionNote(
+  '4',
+  'Hàng tồn kho',
+  'inventories',
+  'at cost, before the provision (2294, B01b-DNN line 142); slow or damaged stock, pledged stock and the two reasons are for the accountant.',
+  [
+    acc('4a', '- Hàng đang đi trên đường', '- Goods in transit', [
+      net(['151']),
+    ]),
+    acc('4b', '- Nguyên liệu, vật liệu', '- Raw materials', [net(['152'])]),
+    acc('4c', '- Công cụ, dụng cụ', '- Tools and supplies', [net(['153'])]),
+    acc('4d', '- Chi phí sản xuất kinh doanh dở dang', '- Work in progress', [
+      net(['154']),
+    ]),
+    acc('4e', '- Thành phẩm', '- Finished goods', [net(['155'])]),
+    acc('4g', '- Hàng hóa', '- Merchandise', [net(['156'])]),
+    acc('4h', '- Hàng gửi đi bán', '- Goods on consignment', [net(['157'])]),
+    sum('4T', 'Cộng', 'Total', '4a + 4b + 4c + 4d + 4e + 4g + 4h', {
+      level: 0,
+      top: true,
+    }),
+    heading(
+      '4m1',
+      'Trong đó: - Giá trị hàng tồn kho ứ đọng, kém, mất phẩm chất không có khả năng tiêu thụ',
+      'Of which: slow-moving, damaged or unsaleable stock',
+      'Pacioli does not judge the condition of stock: for the accountant.',
+      2
+    ),
+    heading(
+      '4m2',
+      '- Giá trị hàng tồn kho dùng để thế chấp, cầm cố bảo đảm các khoản nợ phải trả',
+      '- Stock pledged as security for liabilities',
+      PLEDGED,
+      2
+    ),
+    heading(
+      '4m3',
+      '- Nguyên nhân và hướng xử lý đối với hàng tồn kho ứ đọng, kém, mất phẩm chất',
+      '- Why stock is slow-moving or damaged, and what will be done',
+      NARRATIVE,
+      2
+    ),
+    heading(
+      '4m4',
+      '- Lý do dẫn đến việc trích lập thêm hoặc hoàn nhập dự phòng giảm giá hàng tồn kho',
+      '- Why the provision for stock was raised or reversed',
+      NARRATIVE,
+      2
+    ),
+    V04.line,
+  ],
+  [V04.check]
+);
+
+const INSIDE_217 =
+  'The chart has no sub-account for it: 217 holds property that is let and property held to gain value together.';
+/**
+ * B09-DNN V.6, Tăng, giảm bất động sản đầu tư: 217's and 2147's movements
+ * (B01b-DNN's 161 and 162). No check: each line is one whole account.
+ */
+export const VN_B09_DNN_V06: FormDefinition = {
+  ...VN_B09_DNN_V05,
+  id: 'VN-B09-DNN-V06',
+  name: L(
+    'Thuyết minh BCTC (B09-DNN) V.6: Tăng, giảm bất động sản đầu tư',
+    'Notes (B09-DNN) V.6: investment property movements'
+  ),
+  statusNote: `${B09_NOTE} V.6: the first three lines, all investment property together, are Pacioli's own: the printed form has only a) and b), which the accountant splits. Increases and decreases are the period's debits and credits on 217 (cost) and credits and debits on 2147 (depreciation).`,
+  columnLabels: {
+    periodOpening: L('Số đầu năm', 'Opening balance'),
+    increase: L('Tăng trong năm', 'Increases'),
+    decrease: L('Giảm trong năm', 'Decreases'),
+    periodClosing: L('Số cuối năm', 'Closing balance'),
+  },
+  lines: [
+    heading(
+      '6',
+      'Tất cả bất động sản đầu tư (dòng do Pacioli thêm)',
+      'All investment property (lines Pacioli adds)',
+      'Section heading.'
+    ),
+    acc('6.1', '- Nguyên giá', '- Cost', [byCol(['217'])]),
+    acc('6.2', '- Giá trị hao mòn lũy kế', '- Accumulated depreciation', [
+      byCol(['2147'], 'credit'),
+    ]),
+    sum('6.3', '- Giá trị còn lại', '- Net book value', '6.1 - 6.2', {
+      level: 2,
+      top: true,
+      onlyColumns: ['periodOpening', 'periodClosing'],
+    }),
+    heading(
+      '6a',
+      'a) Bất động sản đầu tư cho thuê: nguyên giá, hao mòn lũy kế, giá trị còn lại',
+      'a) Property that is let: cost, depreciation, net book value',
+      INSIDE_217
+    ),
+    heading(
+      '6b',
+      'b) Bất động sản đầu tư nắm giữ chờ tăng giá: nguyên giá, hao mòn lũy kế, tổn thất do suy giảm giá trị, giá trị còn lại',
+      'b) Property held to gain value: cost, depreciation, impairment, net book value',
+      INSIDE_217
+    ),
+    heading(
+      '6c',
+      '- Giá trị còn lại cuối kỳ của BĐSĐT dùng để thế chấp, cầm cố đảm bảo khoản vay',
+      '- Net book value of property pledged for loans',
+      PLEDGED
+    ),
+    heading(
+      '6d',
+      '- Nguyên giá BĐSĐT đã khấu hao hết nhưng vẫn cho thuê hoặc nắm giữ chờ tăng giá',
+      '- Cost of fully depreciated property still let or held',
+      'Pacioli does not list fully depreciated property here: for the accountant, from the asset register.'
+    ),
+    heading(
+      '6e',
+      '- Thuyết minh số liệu và giải trình khác',
+      '- Other explanations',
+      NARRATIVE
+    ),
+  ],
+  checks: [],
+};
+
+const V07 = ownCheck('construction-equals-241', '7T', 'K241', '241', [
+  net(['241']),
+]);
+/** B09-DNN V.7, Xây dựng cơ bản dở dang (B01b-DNN's 240). */
+export const VN_B09_DNN_V07 = positionNote(
+  '7',
+  'Xây dựng cơ bản dở dang',
+  'construction in progress',
+  "by 241's sub-accounts.",
+  [
+    acc('7a', '- Mua sắm', '- Purchases', [net(['2411'])]),
+    acc('7b', '- XDCB', '- Construction', [net(['2412'])]),
+    acc('7c', '- Sửa chữa lớn TSCĐ', '- Major repairs of fixed assets', [
+      net(['2413']),
+    ]),
+    sum('7T', 'Cộng', 'Total', '7a + 7b + 7c', { level: 0, top: true }),
+    V07.line,
+  ],
+  [V07.check]
+);
+
+/**
+ * B09-DNN V.8, Tài sản khác (B01b-DNN's 151 + 152, and 260, which is always
+ * empty). No check: each line is whole accounts.
+ */
+export const VN_B09_DNN_V08 = positionNote(
+  '8',
+  'Tài sản khác',
+  'other assets',
+  'prepaid expenses (242) are not split into short and long term: Pacioli keeps no due dates. What the State owes is deductible VAT (133) and taxes paid over (333, by account).',
+  [
+    acc('8a', '- Chi phí trả trước', '- Prepaid expenses', [net(['242'])]),
+    acc(
+      '8b',
+      '- Các khoản phải thu của Nhà nước',
+      '- Receivables from the State',
+      [net(['133']), side(['333'], 'debit')]
+    ),
+  ]
+);
+
+const V12 = ownCheck('provisions-equal-352', '12T', 'K352', '352', [
+  net(['352'], -1),
+]);
+/** B09-DNN V.12, Dự phòng phải trả (B01b-DNN's 417). */
+export const VN_B09_DNN_V12 = positionNote(
+  '12',
+  'Dự phòng phải trả',
+  'provisions',
+  "by 352's sub-accounts.",
+  [
+    acc(
+      '12a',
+      '- Dự phòng bảo hành sản phẩm hàng hóa',
+      '- Product warranties',
+      [net(['3521'], -1)]
+    ),
+    acc(
+      '12b',
+      '- Dự phòng bảo hành công trình xây dựng',
+      '- Construction warranties',
+      [net(['3522'], -1)]
+    ),
+    acc('12c', '- Dự phòng phải trả khác', '- Other provisions', [
+      net(['3524'], -1),
+    ]),
+    sum('12T', 'Cộng', 'Total', '12a + 12b + 12c', { level: 0, top: true }),
+    V12.line,
+  ],
+  [V12.check]
+);
 
 /** B09-DNN V.9, Các khoản phải trả (as B01b-DNN's 411, 412, 415). */
 export const VN_B09_DNN_V09: FormDefinition = {

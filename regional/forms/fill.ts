@@ -76,6 +76,22 @@ export function fillFor(reason: string): Label | undefined {
       'Kế toán điền; thuế Nhà nước còn phải trả lại đang là số âm ở phần a).',
       'The accountant fills this in; a tax the State owes shows as a negative in part a).'
     );
+  // Task vn10 (#108): B09-DNN V.4 and V.6.
+  if (/does not record what is pledged/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không ghi nhận tài sản thế chấp, cầm cố.',
+      'The accountant fills this in; Pacioli does not record what is pledged.'
+    );
+  if (/does not judge the condition of stock/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không đánh giá phẩm chất hàng tồn kho.',
+      'The accountant fills this in; Pacioli does not judge the condition of stock.'
+    );
+  if (/does not list fully depreciated property/.test(reason))
+    return L(
+      'Kế toán điền theo sổ tài sản cố định.',
+      'The accountant fills this in from the asset register.'
+    );
   const table = /Pacioli fills this table: ([A-Z0-9.-]+?)\.(?: |$)/.exec(
     reason
   );

@@ -597,6 +597,12 @@ const FILL_KEYS: Record<string, string> = {
     'forms.fill.taxOwed',
   'The accountant fills this in; Pacioli does not know related parties.':
     'forms.fill.related',
+  'The accountant fills this in; Pacioli does not record what is pledged.':
+    'forms.fill.pledged',
+  'The accountant fills this in; Pacioli does not judge the condition of stock.':
+    'forms.fill.stock',
+  'The accountant fills this in from the asset register.':
+    'forms.fill.register',
 };
 /**
  * ui r149 (Product/UX r149 S3, S4): a fill line in the reader's words:

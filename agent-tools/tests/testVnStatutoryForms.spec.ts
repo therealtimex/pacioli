@@ -284,11 +284,18 @@ test('the forms are listed for this company, as previews', async (t) => {
       // #108
       ['VN-B03-DNN', true, 'preview'],
       ['VN-B09-DNN', true, 'preview'],
+      ['VN-B09-DNN-V01', true, 'preview'],
+      ['VN-B09-DNN-V02', true, 'preview'],
       ['VN-B09-DNN-V03', true, 'preview'],
+      ['VN-B09-DNN-V04', true, 'preview'],
       ['VN-B09-DNN-V05', true, 'preview'],
+      ['VN-B09-DNN-V06', true, 'preview'],
+      ['VN-B09-DNN-V07', true, 'preview'],
+      ['VN-B09-DNN-V08', true, 'preview'],
       ['VN-B09-DNN-V09', true, 'preview'],
       ['VN-B09-DNN-V10', true, 'preview'],
       ['VN-B09-DNN-V11', true, 'preview'],
+      ['VN-B09-DNN-V12', true, 'preview'],
       ['VN-B09-DNN-V13', true, 'preview'],
       ['VN-B09-DNN-VI', true, 'preview'],
       // #110 part 2 (core2 r123): Circular 99's, not for a TT133 company.
@@ -340,7 +347,16 @@ test('the forms are listed for this company, as previews', async (t) => {
       ],
       // #108 (r121): B09-DNN's tables tie to their accounts and B02-DNN.
       ['VN-B09-DNN', []],
+      ['VN-B09-DNN-V01', [['1T', 'K11']]],
+      [
+        'VN-B09-DNN-V02',
+        [
+          ['2b', 'K128'],
+          ['2c', 'K229'],
+        ],
+      ],
       ['VN-B09-DNN-V03', []],
+      ['VN-B09-DNN-V04', [['4T', 'K15']]],
       [
         'VN-B09-DNN-V05',
         [
@@ -348,9 +364,13 @@ test('the forms are listed for this company, as previews', async (t) => {
           ['KHM', 'K214'],
         ],
       ],
+      ['VN-B09-DNN-V06', []],
+      ['VN-B09-DNN-V07', [['7T', 'K241']]],
+      ['VN-B09-DNN-V08', []],
       ['VN-B09-DNN-V09', []],
       ['VN-B09-DNN-V10', [['10T', 'K333']]],
       ['VN-B09-DNN-V11', [['11T', 'K341']]],
+      ['VN-B09-DNN-V12', [['12T', 'K352']]],
       ['VN-B09-DNN-V13', []],
       [
         'VN-B09-DNN-VI',

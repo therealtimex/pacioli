@@ -34,6 +34,7 @@
  *
  * All names and figures are made up (shared rule 9).
  */
+import { createHash } from 'crypto';
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
@@ -303,6 +304,31 @@ test('listed: B01-DN, B02-DN, B03-DN apply to the tt99 company only', async (t) 
     [b01.status, /secondary/.test(b01.statusNote), b01.checks[0].lines],
     ['preview', true, ['280', '440']],
     'a preview, its source secondary, 280 = 440'
+  );
+  t.end();
+});
+
+test('task vn10: a form with no onlyWithBalance line is, byte for byte, what it was before the flag', async (t) => {
+  // The accounts no line takes come in the order setup made them, which
+  // varies: put in order here, so the pin is on the form.
+  const hash = async (args: Record<string, unknown>) => {
+    const out = await read(tt99, 'get_statutory_form', {
+      form: 'VN-B01-DN',
+      ...END,
+      ...args,
+    });
+    for (const list of Object.values(out.coverage ?? {}))
+      if (Array.isArray(list))
+        list.sort((a: Any, b: Any) => (a.account < b.account ? -1 : 1));
+    return createHash('sha256')
+      .update(out.csv ?? JSON.stringify(out))
+      .digest('hex')
+      .slice(0, 16);
+  };
+  t.deepEqual(
+    [await hash({}), await hash({ format: 'csv' })],
+    ['8305054c064200f1', 'b9720af7014e1b58'],
+    "B01-DN's result and CSV (change these only with the form)"
   );
   t.end();
 });

@@ -1181,7 +1181,18 @@ export async function evaluateForm(
   }
   // #110 (core2 r136): a condensed form gives its own lines, in its order,
   // and the lines only a check reads.
-  const lines: EvaluatedLine[] = def.shownLines
+  // Task vn10: a line shown only with a balance, with none in any column.
+  const empty = new Set(
+    def.lines
+      .filter(
+        (l) =>
+          l.onlyWithBalance &&
+          !unknownIn.has(l.code) &&
+          spans.every((s) => values.get(l.code)!.get(s.key)!.isZero())
+      )
+      .map((l) => l.code)
+  );
+  const every: EvaluatedLine[] = def.shownLines
     ? [
         ...def.shownLines.map((c) => allLines.find((l) => l.code === c)!),
         ...allLines.filter(
@@ -1189,6 +1200,7 @@ export async function evaluateForm(
         ),
       ]
     : allLines;
+  const lines = every.filter((l) => !empty.has(l.code));
   // #116 (116-4): when B01/B02-DNSN are due, for the micro tax group at
   // the period's end.
   const filing = def.microStatements

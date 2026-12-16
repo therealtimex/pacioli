@@ -9396,11 +9396,18 @@ test('ui r15: the report and list views through the UI client, on a real server'
       // #108: B03-DNN and F01-DNN; (r121) B01b-DNN, B09-DNN's outline and tables.
       ['VN-B03-DNN', 'preview', false],
       ['VN-B09-DNN', 'preview', false],
+      ['VN-B09-DNN-V01', 'preview', false],
+      ['VN-B09-DNN-V02', 'preview', false],
       ['VN-B09-DNN-V03', 'preview', false],
+      ['VN-B09-DNN-V04', 'preview', false],
       ['VN-B09-DNN-V05', 'preview', false],
+      ['VN-B09-DNN-V06', 'preview', false],
+      ['VN-B09-DNN-V07', 'preview', false],
+      ['VN-B09-DNN-V08', 'preview', false],
       ['VN-B09-DNN-V09', 'preview', false],
       ['VN-B09-DNN-V10', 'preview', false],
       ['VN-B09-DNN-V11', 'preview', false],
+      ['VN-B09-DNN-V12', 'preview', false],
       ['VN-B09-DNN-V13', 'preview', false],
       ['VN-B09-DNN-VI', 'preview', false],
       // #110 part 2 (core2 r123): Circular 99's B01-DN, B02-DN, B03-DN.
