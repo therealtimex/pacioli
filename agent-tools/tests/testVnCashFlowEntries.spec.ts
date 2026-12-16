@@ -184,14 +184,19 @@ for (const type of ['tt133', 'tt99'] as const) {
         expenseAccount: await named(t99 ? '6427' : '6422'),
         tax,
       });
-    // What the books open with: in no month's lines, nor the year's.
+    for (const k of [9, 10])
+      await write('create_party', { name: supplier(k), role: 'Supplier' });
+    // What the books open with: in no month's lines, nor the year's. Two
+    // suppliers had been paid in advance (billed in 2029).
     await je(
       '2026-01-01',
       [
         ['1111', 50],
         [asset, 200],
+        ['331', 7, { party: supplier(9) }],
+        ['331', 6, { party: supplier(10) }],
         ['3411', -80],
-        [capital, -170],
+        [capital, -183],
       ],
       'Opening Entry'
     );
@@ -307,7 +312,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       FIFTH,
       SIXTH,
       THIRD_OWNER,
-      ...[1, 2, 3, 4, 5, 6].map(supplier),
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map(supplier),
     ])
       await write('create_party', {
         name,
@@ -561,6 +566,24 @@ for (const type of ['tt133', 'tt99'] as const) {
         ['1111', m - total],
       ]);
     }
+    // Feb 2029: a contractor and a machine's supplier paid in advance. Mar:
+    // their bills, which nobody set the advances against.
+    for (const [k, m] of [
+      [7, 5],
+      [8, 4],
+    ])
+      made[`advance${k}`] = await je('2029-02-10', [
+        ['331', m, { party: supplier(k) }],
+        ['1111', -m],
+      ]);
+    // Apr and May: the bills of the suppliers paid before the books.
+    for (const [k, date, account, total] of [
+      [7, '2029-03-10', '2412', 5],
+      [8, '2029-03-10', asset, 4],
+      [9, '2029-04-10', asset, 7],
+      [10, '2029-05-10', '2412', 6],
+    ] as [number, string, string, number][])
+      made[`billed${k}`] = await bill(date, supplier(k), [[account, total]]);
   });
 
   const LATER: [number, string, Lines, () => [string, string[]][]][] = [
@@ -599,6 +622,12 @@ for (const type of ['tt133', 'tt99'] as const) {
   ];
   const none: [string, string[]][] = [];
   const CASES: [number, string, Lines, () => [string, string[]][]][] = [
+    [
+      1,
+      'the first month: nothing of what the books opened with',
+      { '01': 300, [receivables]: -300, '31': 1000, '33': 300 },
+      () => none,
+    ],
     [
       2,
       "a customer's debt against a loan: both sides (1.11)",
@@ -731,6 +760,25 @@ for (const type of ['tt133', 'tt99'] as const) {
       { '21': -125, [payables]: 40 },
       () => [['CASH_LINES_paidInAdvance', [made.billed5]]],
     ],
+    [
+      2,
+      "two advances, not set against their bills: the contractor's on 21 already",
+      { '21': -5, [payables]: -4 },
+      () => [['CASH_LINES_advanceBilledLater', [made.advance7]]],
+    ],
+    [
+      3,
+      "their bills: the machine's advance on 21 now, and named",
+      { '21': -4, [payables]: 4 },
+      () => [['CASH_LINES_paidInAdvance', [made.billed8]]],
+    ],
+    [
+      4,
+      'a machine paid for before the books: on 21 with its bill, and named',
+      { '21': -7, [payables]: 7 },
+      () => [['CASH_LINES_paidInAdvance', [made.billed9]]],
+    ],
+    [5, 'a contractor paid before the books: in no period', {}, () => none],
   ];
   for (const [year, m, what, lines, names] of [
     ...CASES.map((c) => [2026, ...c] as const),
@@ -777,7 +825,8 @@ for (const type of ['tt133', 'tt99'] as const) {
       after,
       "2029's last-year column is 2028's form"
     );
-    t.equal(column(second, 'current')['21'], -125, "2029 hasn't the 25 again");
+    // 2029's own: 125 in January, then 5, 4 and 7.
+    t.equal(column(second, 'current')['21'], -141, "2029 hasn't the 25 again");
     for (const f of [unbilled, first, second])
       t.ok(
         f.checks.length && f.checks.every((c: Any) => c.ties),
