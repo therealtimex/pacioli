@@ -9,7 +9,7 @@
  * nothing: there is no posting preview, and the card says so.
  */
 import { computed } from 'vue';
-import { contentOf, type Approval } from '../lib/view';
+import { contentOf, taxRowsByRate, type Approval } from '../lib/view';
 import { signOffCompare } from '../lib/orders';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
@@ -31,7 +31,10 @@ const str = (v: unknown) =>
   typeof v === 'string' || typeof v === 'number' ? String(v) : '';
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
 const items = computed(() => rows(c.value.items));
-const taxes = computed(() => rows(c.value.taxes));
+// Task pr1 (issue 175): one row per account and rate (rates not signed).
+const taxes = computed(() =>
+  taxRowsByRate(rows(c.value.taxes), props.approval.taxRates)
+);
 /** The order's own currency; empty in the snapshot: the company's. */
 const orderCurrency = computed(() => str(c.value.currency) || null);
 const currency = computed(
@@ -166,10 +169,12 @@ const compare = computed(() =>
         >
           <dt class="text-text-muted">
             {{
-              t('confirm.taxRow', {
-                account: str(x.account),
-                rate: str(x.rate),
-              })
+              x.rate === null
+                ? str(x.account)
+                : t('confirm.taxRow', {
+                    account: str(x.account),
+                    rate: num(x.rate),
+                  })
             }}
           </dt>
           <dd class="tnum">{{ amt(x.amount, currency) }}</dd>

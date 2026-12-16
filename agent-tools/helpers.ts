@@ -23,7 +23,7 @@ import { AgentToolError, fieldError } from './errors';
 import { postingContentHash as documentHash } from 'models/posting/postingContent';
 import { dateToISO, ledgerDateToISO, moneyToString } from './money';
 import { stockLinksOf } from './stockLinkView';
-import { taxRowRates } from './taxRowRates';
+import { readTaxRows } from './taxRowRates';
 
 export const SALES_INVOICE = 'SalesInvoice';
 export const PAYMENT = 'Payment';
@@ -243,16 +243,7 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
 
   // gst1 (Refs #175): a row's stored rate is one line's when its lines are
   // at different rates; `rate` and `rates` are read from the lines.
-  const taxes = (await taxRowRates(doc)).map((row) => ({
-    account: row.account,
-    rate: row.rate,
-    amount: moneyToString(row.amount),
-    rates: row.parts.map((p) => ({
-      rate: p.rate,
-      base: p.base ? moneyToString(p.base) : null,
-      amount: moneyToString(p.amount),
-    })),
-  }));
+  const taxes = await readTaxRows(doc);
 
   const submitted = Boolean(doc.submitted);
   const ledgerEntries = submitted

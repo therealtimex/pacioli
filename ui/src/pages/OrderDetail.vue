@@ -22,6 +22,7 @@ import {
 import { canPrint } from '../lib/print';
 import { usePageSide } from '../lib/nav';
 import { documentTypeName } from '../lib/docTypes';
+import { taxRowsByRate } from '../lib/view';
 import { t } from '../lib/session';
 import { amt, day, num } from '../lib/format';
 import { unitLabel } from '../lib/till';
@@ -493,8 +494,8 @@ const printing = printState();
               <dd class="tnum">{{ amt(o.netTotal) }}</dd>
             </div>
             <div
-              v-for="tx in o.taxes"
-              :key="tx.account"
+              v-for="(tx, i) in taxRowsByRate(o.taxes)"
+              :key="i"
               class="flex justify-between gap-4"
             >
               <dt class="text-text-muted break-words">

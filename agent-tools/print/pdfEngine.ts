@@ -1314,7 +1314,19 @@ function draw(
         l.y -= 10;
       }
       const discount = sl ? sl.discount : line.discount;
-      if (discount && !simplified) {
+      // Task pr1: a line's percentage, as given ("Discount 10%"). A
+      // Singapore tax invoice's line keeps its own figure (sgTaxInvoice.ts).
+      const percent = sl ? undefined : line.discountPercent;
+      if (percent) {
+        l.text(
+          fillIn(t.discount, {
+            amount: `${rateText(percent, m.numberStyle)}%`,
+          }),
+          cols.item,
+          { color: GREY, size: 8 }
+        );
+        l.y -= 10;
+      } else if (discount && !simplified) {
         // Task rd2 (#133): a line's discount given as an amount is the
         // amount off each unit (InvoiceItem.itemDiscountAmount), so it says
         // so. Print sweep 2 (B): an SG line's too, by its `discountPerUnit`;

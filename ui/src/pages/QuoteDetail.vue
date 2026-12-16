@@ -11,6 +11,7 @@
  */
 import { computed, onMounted, watch } from 'vue';
 import type { QuoteView } from '../lib/catalog';
+import { taxRowsByRate } from '../lib/view';
 import { t, tn } from '../lib/session';
 import { documentStatusKey } from '../lib/views';
 import { orderShownKey } from '../lib/orders';
@@ -236,12 +237,12 @@ const orderWords = (o: { status: string; state?: string }) => {
               </dd>
             </div>
             <div
-              v-for="(x, i) in quote.data.value.taxes"
+              v-for="(x, i) in taxRowsByRate(quote.data.value.taxes)"
               :key="i"
               class="flex justify-between gap-4"
             >
               <dt class="break-words min-w-0">
-                {{ x.account }} ({{ x.rate }}%)
+                {{ x.account }} ({{ num(x.rate) }}%)
               </dt>
               <dd class="tnum">
                 {{ amt(x.amount, quote.data.value.currency) }}

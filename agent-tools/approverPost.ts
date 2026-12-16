@@ -19,6 +19,7 @@ import {
   describeApproval,
   getApproval,
 } from './approvals';
+import { withTaxRates } from './approvalTaxRates';
 import {
   BatchDocumentRef,
   consumeApprovalRef,
@@ -101,7 +102,11 @@ export async function requestFromUi(
     kind: 'approval' as const,
     created: out.created,
     superseded: out.superseded,
-    approval: await describeApproval(fyo, out.record),
+    approval: {
+      ...(await describeApproval(fyo, out.record)),
+      // Task pr1: each rate in its tax rows; outside what is signed.
+      ...(await withTaxRates(fyo, out.record)),
+    },
   };
 }
 

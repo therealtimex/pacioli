@@ -38,6 +38,46 @@ const ORDER = {
   grandTotal: '36334540',
   companyTotal: '36334540',
 };
+/**
+ * Task pr1 (issue 175): lines at 0, 8 and 9% on one tax account share a
+ * signed row, whose rate is the first line's; the rates come beside it.
+ */
+const MIXED = {
+  ...ORDER,
+  currency: 'SGD',
+  items: [
+    { ...ITEMS[0], quantity: 10, rate: '100.00', amount: '1000.00', tax: 'ZR' },
+    { ...ITEMS[1], quantity: 10, rate: '50.00', amount: '500.00', tax: 'SR' },
+    {
+      ...ITEMS[1],
+      item: 'Pallets',
+      quantity: 4,
+      rate: '50.00',
+      amount: '200.00',
+      tax: 'SR 8%',
+    },
+  ],
+  taxes: [{ account: 'GST-Input', rate: '0', amount: '61.00' }],
+  netTotal: '1700.00',
+  grandTotal: '1761.00',
+  companyTotal: '1761.00',
+};
+const MIXED_RATES = [
+  { rate: 0, base: '1000.00', amount: '0.00' },
+  { rate: 8, base: '200.00', amount: '16.00' },
+  { rate: 9, base: '500.00', amount: '45.00' },
+];
+const mixedCard = (rates: typeof MIXED_RATES | null) => (): VNodeChild =>
+  as({ ...SIGNED_IN.owner }, () =>
+    h(OrderConfirmCard, {
+      approval: {
+        ...confirm(MIXED),
+        taxRates: [{ account: 'GST-Input', rate: null, rates }],
+      },
+      threshold: '1000.00',
+      companyCurrency: 'SGD',
+    })
+  );
 const confirm = (document: Record<string, unknown>) =>
   approval({
     id: 'APR-1071',
@@ -133,6 +173,18 @@ export default defineEntry({
         },
         '50000000'
       ),
+    },
+    {
+      id: 'mixed-rates',
+      kind: 'other',
+      label: 'Lines at 0, 8 and 9% on one tax account: a row per rate',
+      render: mixedCard(MIXED_RATES),
+    },
+    {
+      id: 'mixed-rates-changed',
+      kind: 'other',
+      label: 'The same, the order changed since: no rate beside its tax',
+      render: mixedCard(null),
     },
     {
       id: 'vi',

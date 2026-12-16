@@ -10,6 +10,7 @@ import {
   documentView,
   SHIPPING_BILL_NONE,
   taxRowsByRate,
+  type SignedTaxRate,
   type Imbalance,
   type Snapshot,
 } from '../lib/view';
@@ -50,6 +51,11 @@ const props = withDefaults(
      * cancel request's own panel says it (the approval page).
      */
     cancelNote?: boolean;
+    /**
+     * Task pr1 (issue 175): on an approval, each rate inside the signed tax
+     * rows, when a row mixes them. Not signed; the amounts add up to what is.
+     */
+    taxRates?: SignedTaxRate[] | null;
   }>(),
   {
     warning: null,
@@ -58,6 +64,7 @@ const props = withDefaults(
     enteredOnApproval: false,
     hideOutstanding: false,
     cancelNote: true,
+    taxRates: null,
   }
 );
 
@@ -85,7 +92,9 @@ const hasParty = computed(() => view.value.lines.some((l) => l.party));
 // Stated VAT is on an approval snapshot only (the document page has none).
 const hasStated = computed(() => view.value.taxes.some((r) => r.statedAmount !== undefined));
 // Task gst1 (issue 175): one row per account and rate, from the lines.
-const taxRows = computed(() => taxRowsByRate(view.value.taxes));
+const taxRows = computed(() =>
+  taxRowsByRate(view.value.taxes, props.taxRates)
+);
 // Invoice items and totals are in the invoice currency; everything else
 // (journal lines, payment amounts) in the company currency.
 const docCurrency = computed(() => {
