@@ -13,13 +13,14 @@ import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import {
   docKey,
+  newEdit,
   inDong,
   isFar,
   meanwhileOf,
   SOURCE_MAX,
   typedRate,
 } from '../lib/vndRates';
-import type { RecordedGroup } from '../lib/vndRates';
+import type { RateEdit, RecordedGroup } from '../lib/vndRates';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -29,10 +30,12 @@ import Label from './ui/Label.vue';
 import VndRateDocs from './VndRateDocs.vue';
 import WholeText from './WholeText.vue';
 
-defineProps<{
+const props = defineProps<{
   groups: RecordedGroup[];
   booksCurrency: string;
   owner: boolean;
+  /** Held by the page: it outlives this list. */
+  edit: RateEdit;
 }>();
 const emit = defineEmits<{
   (e: 'saved', out: { count: number; actionId: string | null }): void;
@@ -40,8 +43,13 @@ const emit = defineEmits<{
 
 const STEP = 25;
 const limit = ref(STEP);
-const open = ref<RecordedGroup | null>(null);
-const form = ref({ rate: '', source: '', why: '', sure: false });
+/** The row being changed, when this period has it. */
+const open = computed(() =>
+  props.groups.some((g) => g.key === props.edit.group?.key)
+    ? props.edit.group
+    : null
+);
+const form = computed(() => props.edit);
 const tried = ref(false);
 const sending = ref(false);
 const error = ref('');
@@ -88,15 +96,20 @@ async function focus(target: string) {
 const openerId = (g: RecordedGroup) =>
   `rates-change-${g.key.replace(/[^\w-]/g, '_')}`;
 function start(g: RecordedGroup) {
-  open.value = { ...g, docs: g.docs.map((d) => ({ ...d })) };
-  form.value = { rate: num(g.rate), source: g.source, why: '', sure: false };
+  Object.assign(props.edit, {
+    group: { ...g, docs: g.docs.map((d) => ({ ...d })) },
+    rate: num(g.rate),
+    source: g.source,
+    why: '',
+    sure: false,
+  });
   tried.value = false;
   error.value = '';
   void focus('rates-new-rate');
 }
 async function cancel() {
   const g = open.value;
-  open.value = null;
+  Object.assign(props.edit, newEdit());
   if (g) await focus(openerId(g));
 }
 function typed(v: string) {
@@ -126,7 +139,7 @@ async function save() {
       },
       ...ownerAct(session.name, form.value.why.trim() || NO_REASON_GIVEN),
     });
-    open.value = null;
+    Object.assign(props.edit, newEdit());
     emit('saved', {
       count: out.vndRatesRequest?.recorded ?? 0,
       actionId: out.vndRatesRequest?.actionId ?? null,

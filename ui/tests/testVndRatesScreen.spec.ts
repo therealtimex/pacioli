@@ -406,6 +406,8 @@ test('vn11 rates 4: a number that reads two ways, and doubts, stop the save at t
     p.one(`rates-sure-${IN}`)?.props.checked,
     'the other rate changed: asked again'
   );
+  await click(p, 'rates-save');
+  t.equal(posts.length, 0, 'and not saved before');
   await pick(p, `rates-sure-${IN}`);
   answer = () => ok(2);
   await click(p, 'rates-save');
@@ -501,6 +503,35 @@ test('vn11 rates 6: typed rates live through periods and tabs; leaving asks; a f
   await click(p, 'rates-leave-yes');
   t.equal(p.router.currentRoute.value.path, '/reports', 'left');
   p.unmount();
+});
+
+test('vn11 rates 6b: signed out with rates typed, or the sign-in expired: the page goes, nothing asked', async (t) => {
+  for (const expired of [false, true]) {
+    view = () => viewOf({ choice: ONE });
+    const p = await page();
+    const s = ses();
+    await rate(p, key('2026-08-03', 'both'), '25,400');
+    if (expired) {
+      // As lib/useApi does on a 401: signed out, then to the sign-in page.
+      answer = () => {
+        s.signOut();
+        void p.router.push('/signin');
+        return new ApiError(401, 'UNAUTHORIZED', 'expired');
+      };
+      await click(p, 'rates-save');
+    } else {
+      s.signOut();
+      await p.router.push('/signin');
+    }
+    await settle(8);
+    const how = expired ? 'expired' : 'signed out';
+    t.equal(p.router.currentRoute.value.path, '/signin', how);
+    t.notOk(p.text('rates-leave').trim(), `${how}: nothing asked`);
+    const left = textOf(p.root);
+    for (const x of ['SINV-1001', 'PINV-1001', 'Harbor Buyer', '1,200.00'])
+      t.notOk(left.includes(x), `${how}: the page holds no ${x}`);
+    p.unmount();
+  }
 });
 
 test('vn11 rates 7: more than one save takes: said before pressing; 25 days, then more in place', async (t) => {
@@ -634,6 +665,53 @@ test('vn11 rates 9: Recorded: a row per day, rate and source; Change says how ma
   );
   t.match(p.text('rates-notice'), /Saved: 2 documents/);
   p.unmount();
+});
+
+test('vn11 rates 9b: a change being typed lives through tabs and periods, and leaving asks', async (t) => {
+  view = () =>
+    viewOf({ choice: ONE, missing: [J1], recorded: [saved(S1, '25400')] });
+  const p = await page();
+  const tab = async (name: string) => {
+    const n = allNodes(p.root).find((x) => x.props.id === `rates-tab-${name}`);
+    await (n!.props.onClick as () => unknown)();
+    await settle(8);
+  };
+  await tab('recorded');
+  await click(p, 'rates-change');
+  await p.router.push('/credits').catch(() => undefined);
+  await settle(8);
+  t.notEqual(
+    p.router.currentRoute.value.path,
+    '/vnd-rates',
+    'untouched: no ask'
+  );
+  p.unmount();
+
+  const q = await page();
+  const n = allNodes(q.root).find((x) => x.props.id === 'rates-tab-recorded');
+  await (n!.props.onClick as () => unknown)();
+  await settle(8);
+  await click(q, 'rates-change');
+  await type(q, 'rates-new-rate', '25,500');
+  await type(q, 'rates-why', 'the bank corrected it');
+  await q.router.push('/vnd-rates?from=2026-08-02&to=2026-08-31');
+  await settle(8);
+  t.deepEqual(
+    [q.one('rates-new-rate')?.props.value, q.one('rates-why')?.props.value],
+    ['25,500', 'the bank corrected it'],
+    'another period and back: kept'
+  );
+  await q.router.push('/reports').catch(() => undefined);
+  await settle(8);
+  t.equal(q.router.currentRoute.value.path, '/vnd-rates', 'held');
+  t.ok(
+    q.text('rates-leave').includes(w('rates.leave.what.one', { count: '1' }))
+  );
+  await click(q, 'rates-leave-stay');
+  await click(q, 'rates-change-cancel');
+  await q.router.push('/reports');
+  t.equal(q.router.currentRoute.value.path, '/reports', 'given up: no ask');
+  q.unmount();
 });
 
 test('vn11 rates 10: an advance, an approver, other books, an own source', async (t) => {

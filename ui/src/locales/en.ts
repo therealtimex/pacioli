@@ -8958,7 +8958,7 @@ export default language({
     'rates.tab.recorded': 'Recorded ({count})',
     'rates.none': 'Every document in this period has its rate.',
     'rates.noneRecorded': 'No rates recorded for this period yet.',
-    'rates.ownerOnly': 'Only the owner records the rates.',
+    'rates.ownerOnly': 'The owner, or the owner’s agent, records the rates.',
     'rates.chooseFirst': 'Choose which rate to use above, then type each day’s rate.',
     'rates.method': 'Which rate',
     'rates.which.single':

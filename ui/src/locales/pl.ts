@@ -9471,7 +9471,7 @@ export default language({
     'rates.tab.recorded': 'Zapisane ({count})',
     'rates.none': 'Każdy dokument z tego okresu ma kurs.',
     'rates.noneRecorded': 'Nie zapisano jeszcze kursów dla tego okresu.',
-    'rates.ownerOnly': 'Kursy zapisuje tylko właściciel.',
+    'rates.ownerOnly': 'Kursy zapisuje właściciel lub jego agent.',
     'rates.chooseFirst':
       'Wybierz powyżej, którego kursu użyć, a potem wpisz kurs na każdy dzień.',
     'rates.method': 'Który kurs',

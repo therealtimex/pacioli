@@ -1,6 +1,6 @@
-import { h } from 'vue';
+import { h, reactive } from 'vue';
 import VndRatesRecorded from '../../src/components/VndRatesRecorded.vue';
-import { recordedGroups } from '../../src/lib/vndRates';
+import { newEdit, recordedGroups } from '../../src/lib/vndRates';
 import type { RecordedRate } from '../../src/lib/vndRates';
 import { as, SIGNED_IN, steps } from '../as';
 import { answered, refused, WAITING } from '../sampleApi';
@@ -39,18 +39,21 @@ const show =
       lang?: 'vi';
     } = {}
   ) =>
-  () =>
-    as({ ...SIGNED_IN.vnOwner, lang: o.lang }, () =>
+  () => {
+    const edit = reactive(newEdit());
+    return as({ ...SIGNED_IN.vnOwner, lang: o.lang }, () =>
       answered(o.answers ?? SAVED, () =>
         steps(o.act ?? [], () =>
           h(VndRatesRecorded, {
             groups: recordedGroups(o.rows ?? ROWS),
             booksCurrency: 'USD',
             owner: o.owner ?? true,
+            edit,
           })
         )
       )
     );
+  };
 
 export default defineEntry({
   id: 'vnd-rates-recorded',

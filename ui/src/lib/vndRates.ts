@@ -416,6 +416,29 @@ export function recordedGroups(rows: RecordedRate[]): RecordedGroup[] {
   return [...out.values()];
 }
 
+/**
+ * A recorded rate being changed. The page holds it, so it lives through a
+ * change of tab or period, and leaving asks about it (Product/UX 4).
+ */
+export interface RateEdit {
+  group: RecordedGroup | null;
+  rate: string;
+  source: string;
+  why: string;
+  sure: boolean;
+}
+export const newEdit = (): RateEdit => ({
+  group: null,
+  rate: '',
+  source: '',
+  why: '',
+  sure: false,
+});
+/** Whether anything was typed, against the rate as the page wrote it. */
+export const edited = (e: RateEdit, rateText: string) =>
+  !!e.group &&
+  (e.rate !== rateText || e.source !== e.group.source || !!e.why.trim());
+
 /* ---- the returns' link, and the way back ---- */
 
 export const RETURNS = {

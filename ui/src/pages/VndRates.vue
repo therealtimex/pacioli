@@ -34,9 +34,11 @@ import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
   docKey,
+  edited,
   fromReturn,
   meanwhileOf,
   newDraft,
+  newEdit,
   periodDays,
   rateDays,
   ratesBody,
@@ -94,7 +96,10 @@ const view = useLoad<Answer>(async () => {
   }
 });
 const v = computed(() =>
-  view.data.value && 'v' in view.data.value ? view.data.value.v : null
+  // Nobody signed in: no documents, whatever answer still arrives.
+  session.token && view.data.value && 'v' in view.data.value
+    ? view.data.value.v
+    : null
 );
 const refused = computed(() =>
   view.data.value && 'refused' in view.data.value
@@ -140,9 +145,13 @@ const count = computed(() =>
 );
 const tooMany = computed(() => count.value > (v.value?.perSave ?? 500));
 const groups = computed(() => recordedGroups(v.value?.recorded ?? []));
+/** A recorded rate being changed. */
+const edit = reactive(newEdit());
 /** Rates typed and not saved, in any period: leaving asks first. */
 const unsaved = computed(
-  () => Object.values(draft.typed).filter((x) => x?.trim()).length
+  () =>
+    Object.values(draft.typed).filter((x) => x?.trim()).length +
+    (edited(edit, num(edit.group?.rate)) ? 1 : 0)
 );
 
 const tab = ref<'missing' | 'recorded'>('missing');
@@ -314,6 +323,9 @@ async function changed(out: { count: number; actionId: string | null }) {
 const leaving = ref<RouteLocationRaw | null>(null);
 let leaveAnyway = false;
 const stopGuard = router.beforeEach((to, from) => {
+  // Nobody is signed in any more: the page goes, with what it shows
+  // (Product/UX 4, S2).
+  if (!session.token) return true;
   if (to.path === from.path || !unsaved.value || leaveAnyway) return true;
   leaving.value = to.fullPath;
   return false;
@@ -336,6 +348,21 @@ const periodName = (p: string) => {
     ? t('rates.quarter', { n: part.slice(1), year })
     : t('rates.month', { n: part, year });
 };
+// Signed out, or the sign-in expired: nothing of the company stays here.
+watch(
+  () => session.token,
+  (token) => {
+    if (token) return;
+    view.data.value = null;
+    Object.assign(draft, newDraft());
+    Object.assign(edit, newEdit());
+    error.value = '';
+    refusal.value = null;
+    notice.value = null;
+    leaving.value = null;
+  }
+);
+
 const back = computed(() =>
   asked.value
     ? { to: asked.value.back, label: t(RETURNS[asked.value.kind].key) }
@@ -536,7 +563,7 @@ onBeforeUnmount(() => {
               </div>
             </template>
           </div>
-          <template v-if="tab === 'recorded'">
+          <div v-show="tab === 'recorded'" class="space-y-4">
             <p
               v-if="!groups.length"
               class="text-sm text-text-muted"
@@ -549,9 +576,10 @@ onBeforeUnmount(() => {
               :groups="groups"
               :books-currency="v.booksCurrency"
               :owner="owner"
+              :edit="edit"
               @saved="changed"
             />
-          </template>
+          </div>
         </div>
       </div>
     </StateBlock>

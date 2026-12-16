@@ -8743,7 +8743,7 @@ export default language({
     'rates.tab.recorded': 'Đã ghi ({count})',
     'rates.none': 'Mọi chứng từ trong kỳ này đã có tỷ giá.',
     'rates.noneRecorded': 'Chưa ghi tỷ giá nào cho kỳ này.',
-    'rates.ownerOnly': 'Chỉ chủ sở hữu ghi tỷ giá.',
+    'rates.ownerOnly': 'Chủ sở hữu hoặc agent của chủ sở hữu ghi các tỷ giá này.',
     'rates.chooseFirst': 'Hãy chọn loại tỷ giá ở trên, rồi nhập tỷ giá từng ngày.',
     'rates.method': 'Dùng tỷ giá nào',
     'rates.which.single':
