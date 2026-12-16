@@ -398,6 +398,7 @@ test('vn11 rates 4: a number that reads two ways, and doubts, stop the save at t
   await pick(p, `rates-sure-${IN}`);
   await rate(p, IN, '25,801');
   await rate(p, IN, '25,800');
+  await fire(p, `rates-rate-${IN}`, 'onBlur');
   t.notOk(p.one(`rates-sure-${IN}`)?.props.checked, 'typed again: asked again');
   await pick(p, `rates-sure-${IN}`);
   await rate(p, OUT, '25,300');
