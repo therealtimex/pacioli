@@ -562,7 +562,7 @@ export async function vndFiguresFor(
 }
 
 /** An invoice's grand total in its currency; otherwise its debits. */
-async function documentAmount(fyo: Fyo, ref: DocRef): Promise<string> {
+export async function documentAmount(fyo: Fyo, ref: DocRef): Promise<string> {
   if (isInvoice(ref.referenceType)) {
     const rows = (await fyo.db.getAllRaw(ref.referenceType, {
       fields: ['grandTotal'],

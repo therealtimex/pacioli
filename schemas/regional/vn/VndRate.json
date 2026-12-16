@@ -62,6 +62,13 @@
       "label": "Agent Call",
       "fieldtype": "Data",
       "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Owner Action",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "The owner's save that recorded it (an Approver Action); empty when an agent did."
     }
   ],
   "quickEditFields": ["referenceType", "referenceName", "rate", "source", "recordedBy"]

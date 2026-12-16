@@ -73,7 +73,7 @@ const view = (r: VndRateRow | null) =>
     recordedAt: r.recordedAt,
   };
 
-function requireForeignBooks(fyo: Parameters<typeof booksInVnd>[0]) {
+export function requireForeignBooks(fyo: Parameters<typeof booksInVnd>[0]) {
   if (
     fyo.singles.SystemSettings?.countryCode !== 'vn' ||
     !fyo.schemaMap[VND_RATE]
