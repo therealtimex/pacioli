@@ -310,18 +310,22 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
           >
             <thead>
               <tr>
-                <th scope="col">{{ t('form1099.col.party') }}</th>
-                <th scope="col">{{ t('form1099.col.formBox') }}</th>
+                <th scope="col" class="f1099-w-name">
+                  {{ t('form1099.col.party') }}
+                </th>
+                <th scope="col" class="f1099-w-name">
+                  {{ t('form1099.col.formBox') }}
+                </th>
                 <th scope="col" class="f1099-w-tin">
                   {{ t('form1099.col.tin') }}
                 </th>
                 <th scope="col" class="f1099-w-count text-right">
                   {{ t('form1099.col.payments') }}
                 </th>
-                <th scope="col" class="f1099-w-amount text-right">
+                <th scope="col" class="f1099-w-refunds text-right">
                   {{ t('form1099.col.refunds') }}
                 </th>
-                <th scope="col" class="f1099-w-amount text-right">
+                <th scope="col" class="f1099-w-total text-right">
                   {{ t('form1099.col.total', { year }) }}
                 </th>
                 <th
@@ -522,21 +526,31 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
   overflow-wrap: anywhere;
 }
 /* Task usu1 (Product/UX n99 ask 2 S4-1): both tables take the same column
-   widths, whatever is in them; the supplier and the form and box share
-   what's left. As cards (display: block) none of this applies. */
+   widths, whatever is in them. Every column has its share: one without a
+   width would still be sized by its content. For a named approver (and in
+   print) the last column is gone and the others grow alike. As cards
+   (display: block) none of this applies. */
 .f1099-table {
   table-layout: fixed;
   width: 100%;
 }
-.f1099-table .f1099-w-tin,
-.f1099-table .f1099-w-amount {
-  width: 8rem;
+.f1099-table .f1099-w-name {
+  width: 17%;
+}
+.f1099-table .f1099-w-tin {
+  width: 14%;
 }
 .f1099-table .f1099-w-count {
-  width: 6.5rem;
+  width: 11.5%;
+}
+.f1099-table .f1099-w-refunds {
+  width: 12.5%;
+}
+.f1099-table .f1099-w-total {
+  width: 14.5%;
 }
 .f1099-table .f1099-w-action {
-  width: 7rem;
+  width: 13.5%;
 }
 .f1099-print-only {
   display: none;

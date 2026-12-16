@@ -326,15 +326,15 @@ test('n99 1: the page: preview, the two tables, TIN as last four or missing, thr
   t.deepEqual(
     [widths('f1099-need-table'), widths('f1099-below-table')],
     Array(2).fill([
-      null,
-      null,
+      'f1099-w-name',
+      'f1099-w-name',
       'f1099-w-tin',
       'f1099-w-count',
-      'f1099-w-amount',
-      'f1099-w-amount',
+      'f1099-w-refunds',
+      'f1099-w-total',
       'f1099-w-action',
     ]),
-    'usu1: both tables take the same column widths'
+    'usu1: both tables take the same column widths, every column its own'
   );
   const mark = p.one('f1099-mark-Cleaner Co (sample)')!;
   t.equal(
