@@ -489,14 +489,16 @@ test('refusals: another year, a day outside it, a year not started, a company th
       (await get(fyo, { year: '2026', asOf: '2027-01-01' }))?.slice(0, 2),
       (await get(fyo, { year: '2026' }, at('2025-12-30')))?.slice(0, 2),
       (await get(corp, { year: '2026' }))?.slice(0, 2),
+      (await get(corp, { year: '2025' }))?.slice(0, 2),
     ],
     [
       ['VALIDATION_ERROR', 'asOf'],
       ['VALIDATION_ERROR', 'asOf'],
       ['VALIDATION_ERROR', 'year'],
       ['BUSINESS_RULE_VIOLATION', 'SCHEDULE_C_NOT_A_SOLE_PROPRIETOR'],
+      ['BUSINESS_RULE_VIOLATION', 'SCHEDULE_C_NOT_A_SOLE_PROPRIETOR'],
     ],
-    'a day outside the year; a year not started; a C corporation'
+    'a day outside the year; a year not started; a C corporation, told of its type before the year'
   );
   t.end();
 });
