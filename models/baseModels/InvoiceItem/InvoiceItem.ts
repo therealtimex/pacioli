@@ -741,7 +741,12 @@ export abstract class InvoiceItem extends Doc {
       );
     },
     itemDiscountPercent: (value: DocValue) => {
-      if ((value as number) < 100) {
+      // Task w1216 (sg lane Q4 P3): 100% is taken, as the words read.
+      // Upstream refused it (`< 100`); the one division by 1 − percent / 100
+      // is a rate worked back from a typed-in total (getRate), and at 100%
+      // that formula throws, which Doc._getValueFromFormula takes as "no
+      // value", so the line keeps its rate. Postings only multiply by it.
+      if ((value as number) <= 100) {
         return;
       }
 
