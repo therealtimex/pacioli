@@ -21,6 +21,7 @@ const OTHER = 'NCC Máy Khác Mẫu';
 const BUYER = 'Khách Mẫu';
 const OWNER = 'Chủ Vốn Mẫu';
 const THIRD = 'NCC Ba Mẫu';
+const SECOND = 'Chủ Vốn Hai Mẫu';
 const ABROAD = 'NCC Nước Ngoài Mẫu';
 const FOURTH = 'NCC Bốn Mẫu';
 const ITEMS = ['Hàng mẫu', 'Hàng mẫu hai'];
@@ -63,9 +64,10 @@ for (const type of ['tt133', 'tt99'] as const) {
     if (out.posted !== 1) throw new Error(JSON.stringify(out.stoppedAt));
   };
   type Line = [string, number, Record<string, unknown>?];
-  const je = async (date: string, lines: Line[]) => {
+  const je = async (date: string, lines: Line[], entryType?: string) => {
     const d = await write('create_draft_journal_entry', {
       date,
+      ...(entryType ? { entryType } : {}),
       lines: lines.map(([account, m, more]) => ({
         account,
         [m > 0 ? 'debit' : 'credit']: String(Math.abs(m) * M),
@@ -164,7 +166,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       'enablePartialPayment',
       true
     );
-    for (const name of [MACHINES, OTHER, OWNER])
+    for (const name of [MACHINES, OTHER, OWNER, SECOND])
       await write('create_party', { name, role: 'Both' });
     await write('create_party', { name: BUYER, role: 'Customer' });
     for (const name of ITEMS)
@@ -176,6 +178,17 @@ for (const type of ['tt133', 'tt99'] as const) {
         expenseAccount: await named(t99 ? '6427' : '6422'),
         tax,
       });
+    // What the books open with: in no month's lines, nor the year's.
+    await je(
+      '2026-01-01',
+      [
+        ['1111', 50],
+        [asset, 200],
+        ['3411', -80],
+        [capital, -170],
+      ],
+      'Opening Entry'
+    );
     await je('2026-01-02', [
       ['1111', 1000],
       [capital, -1000],
@@ -262,6 +275,20 @@ for (const type of ['tt133', 'tt99'] as const) {
       ['4212', 10],
       [dividends, -10, { party: OWNER }],
     ]);
+    // The year closed by hand, in TT133's three entries.
+    await je('2026-12-31', [
+      ['5111', 300],
+      ['911', -300],
+    ]);
+    await je('2026-12-31', [
+      ['911', 12],
+      ['635', -7],
+      [t99 ? '6427' : '6422', -5],
+    ]);
+    await je('2026-12-31', [
+      ['911', 288],
+      ['4212', -288],
+    ]);
     await je('2027-01-20', [
       [dividends, 13, { party: OWNER }],
       ['1111', -13],
@@ -336,6 +363,82 @@ for (const type of ['tt133', 'tt99'] as const) {
     await refund.sync();
     await post('Payment', refund.name);
     made.linkedRefund = refund.name;
+    // Aug 2027: a finance lease: taking on the debt itself (1.7), no cash.
+    await je('2027-08-10', [
+      [t99 ? '212' : '2112', 21],
+      ['3412', -21],
+    ]);
+    // Sep 2027: two owners' profit, 10 each; one is paid 14, the other 5.
+    for (const party of [OWNER, SECOND])
+      await je('2027-09-01', [
+        ['4212', 10],
+        [dividends, -10, { party }],
+      ]);
+    for (const [party, m] of [
+      [OWNER, 14],
+      [SECOND, 5],
+    ] as [string, number][])
+      await je('2027-09-20', [
+        [dividends, m, { party }],
+        ['1111', -m],
+      ]);
+    // Oct and Nov 2027: a machine bought for 24, then sold for 20.
+    await je('2027-10-01', [
+      [asset, 24],
+      ['1111', -24],
+    ]);
+    await write('create_fixed_asset', {
+      code: 'MAY-01',
+      name: 'Máy bán lại mẫu',
+      assetAccount: await named(asset),
+      accumulatedDepreciationAccount: await named('2141'),
+      depreciationExpenseAccount: await named(t99 ? '6424' : '6422'),
+      cost: String(24 * M),
+      usefulLifeMonths: 24,
+      inServiceDate: '2027-10-01',
+    });
+    const worn = await write('create_draft_depreciation', { month: '2027-10' });
+    await post('JournalEntry', worn.journalEntry.name);
+    const sold = await write('create_draft_asset_disposal', {
+      asset: 'MAY-01',
+      date: '2027-11-15',
+      proceeds: String(20 * M),
+      proceedsAccount: await named('1111'),
+      gainAccount: await named('711'),
+      lossAccount: await named('811'),
+    });
+    await post('JournalEntry', sold.journalEntry.name);
+    // Dec 2027: a loan revalued, up 3.
+    // (The tools draft one only from foreign balances.)
+    const up = await write('create_draft_journal_entry', {
+      date: '2027-12-31',
+      lines: [
+        { account: '635', debit: String(3 * M) },
+        { account: '3411', credit: String(3 * M) },
+      ],
+    });
+    const upDoc = (await fyo.doc.getDoc('JournalEntry', up.name)) as Any;
+    await upDoc.set('entryType', 'Exchange Rate Revaluation');
+    await upDoc.sync();
+    await post('JournalEntry', up.name);
+    // Jan and Feb 2028: a machine 20 and goods 10 on one bill, the goods
+    // credited before the rest is paid: all of the payment is the machine's.
+    const jan = await bill('2028-01-05', THIRD, [
+      [asset, 20],
+      ['1561', 10],
+    ]);
+    const credited = await write('create_draft_credit_note', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: jan,
+      date: '2028-01-10',
+      returnReason: 'Hàng lỗi',
+      lines: [{ item: ITEMS[1], quantity: 1 }],
+    });
+    await post('PurchaseInvoice', credited.name);
+    await je('2028-02-10', [
+      ['331', 20, settles(THIRD, jan)],
+      ['1111', -20],
+    ]);
   });
 
   const LATER: [number, string, Lines, () => [string, string[]][]][] = [
@@ -357,6 +460,19 @@ for (const type of ['tt133', 'tt99'] as const) {
       'a refund paid on the credit note itself: the same',
       { [payables]: 16 },
       () => [['CASH_LINES_refund', [made.linkedRefund]]],
+    ],
+    [8, 'a machine on a finance lease: no line', {}, () => none],
+    [
+      9,
+      "two owners' profit: each up to what was declared for them",
+      t99 ? { '36': -19 } : { '35': -15, [payables]: -4 },
+      () => none,
+    ],
+    [
+      12,
+      'a loan revalued: an unrealised difference, no borrowing',
+      { '01': -3, [t99 ? '04' : '05']: 3 },
+      () => none,
     ],
   ];
   const none: [string, string[]][] = [];
@@ -421,10 +537,20 @@ for (const type of ['tt133', 'tt99'] as const) {
       { '01': -5, '21': -20, [payables]: 5 },
       () => none,
     ],
+    [12, 'profit declared and the year closed: no line', {}, () => none],
+  ];
+  const NEXT: typeof LATER = [
+    [
+      2,
+      'what is left of a bill after a credit note: the machine only',
+      { '21': -20 },
+      () => none,
+    ],
   ];
   for (const [year, m, what, lines, names] of [
     ...CASES.map((c) => [2026, ...c] as const),
     ...LATER.map((c) => [2027, ...c] as const),
+    ...NEXT.map((c) => [2028, ...c] as const),
   ])
     test(`${type} entries ${year}-${m}: ${what}`, async (t) => {
       const out = await month(year, m);
@@ -450,6 +576,38 @@ for (const type of ['tt133', 'tt99'] as const) {
         .map((x: Any) => [x.referenceName, Number(x.amount) / M]),
       [[made.mixed, -20]],
       'the entry, the rule and the amount'
+    );
+  });
+
+  test(`${type} entries: an asset sold keeps the statement's lines`, async (t) => {
+    const out = await month(2027, 11);
+    const all = linesOf(out);
+    const dates = {
+      fromDate: '2027-11-01',
+      toDate: '2027-11-30',
+      periodicity: 'yearly',
+    };
+    const cf = await read('get_cash_flow_statement', dates);
+    const of = (key: string) =>
+      Number(
+        cf.operating.adjustments.find((l: Any) => l.line === key)?.total
+          .total ??
+          cf.operating.adjustments.find((l: Any) => l.line === key)?.total
+      ) / M;
+    t.deepEqual(
+      [all['21'], all['22']],
+      [undefined, 20],
+      'the proceeds on 22, nothing on 21'
+    );
+    t.deepEqual(
+      t99 ? [all['02'], all['05']] : [all['03'], all['06']],
+      [of('depreciation'), of('disposalGainLoss')],
+      "its depreciation and its loss are the statement's"
+    );
+    t.deepEqual(
+      out.checks.filter((c: Any) => !c.ties),
+      [],
+      '50, 60 and 70 tie'
     );
   });
 
@@ -488,9 +646,9 @@ for (const type of ['tt133', 'tt99'] as const) {
     );
     const all = linesOf(out);
     t.deepEqual(
-      ['31', '33', '34'].map((c) => all[c]),
-      [1000, 300, -40],
-      'capital, loans received and repaid: gross'
+      ['01', t99 ? '07' : '08', '31', '33', '34', profit].map((c) => all[c]),
+      [288, 7, 1000, 300, -40, -12],
+      'profit before the close; capital and loans gross; the profit set against a debt'
     );
   });
 

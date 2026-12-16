@@ -993,25 +993,22 @@ watch(
               data-test="form-preview"
             >
               <!-- ui r153 (verifier-2 r113 S4-2): the server's source note is
-             English; on a vi or pl page it sits under "Notes on the
-             layout", marked as English, as the household page's. -->
-              <template v-if="form.data.value.form.statusNote">
-                <p v-if="session.lang === 'en'" class="mt-1">
+             English; it sits under "Notes on the layout", marked as
+             English, as the household page's. Task vn10 (Product/UX ask 2,
+             S4-1): in English too, so what to check is on a phone's first
+             screen. -->
+              <details
+                v-if="form.data.value.form.statusNote"
+                class="mt-1 text-sm"
+                data-test="form-preview-note"
+              >
+                <summary class="cursor-pointer">
+                  {{ t('forms.layoutNotes') }}
+                </summary>
+                <p class="mt-1" lang="en">
                   <WholeText :text="form.data.value.form.statusNote" />
                 </p>
-                <details
-                  v-else
-                  class="mt-1 text-sm"
-                  data-test="form-preview-note"
-                >
-                  <summary class="cursor-pointer">
-                    {{ t('forms.layoutNotes') }}
-                  </summary>
-                  <p class="mt-1" lang="en">
-                    <WholeText :text="form.data.value.form.statusNote" />
-                  </p>
-                </details>
-              </template>
+              </details>
             </Notice>
 
             <!-- ui r181 (issue 105; Product/UX 105-1 S3): a private foundation's
@@ -1125,12 +1122,14 @@ watch(
                     </span>
                   </template>
                   <template v-else-if="w.entries">
-                    {{ `${columnLabel(w.column)}: ${warningText(w)}` }}
+                    <WholeText
+                      :text="`${columnLabel(w.column)}: ${warningText(w)}`"
+                    />
                     <span class="block">
                       <template v-for="(e, j) in w.entries" :key="j"
                         ><template v-if="j">{{ ', ' }}</template
                         ><router-link
-                          class="link id"
+                          class="link id whitespace-nowrap"
                           :to="{
                             name: 'document',
                             params: {
