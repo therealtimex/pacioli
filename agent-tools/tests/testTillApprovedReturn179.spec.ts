@@ -1,0 +1,1313 @@
+/**
+ * Task lp1 (Refs #179, #180): a till session approved before the update, with
+ * a return of a sale that redeemed points in it. The return can't post, so the
+ * session could never end and the till never open again.
+ *
+ * The way out is lapse.ts's discard rule as it stands: the batch is posted, it
+ * stops at the return (recorded), the return is discarded, the batch lapses
+ * whole, and what is left needs a new batch and a new approval. Synthetic
+ * companies, US and Vietnam.
+ */
+import type { DocValueMap } from 'fyo/core/types';
+import { ValidationError } from 'fyo/utils/errors';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
+import setupInstance from 'setup/setupInstance';
+import test, { Test } from 'tape';
+import {
+  closeTestFyo,
+  getTestFyo,
+  getTestSetupWizardOptions,
+} from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
+import { postUiBatch, requestFromUi } from '../approverPost';
+import { decideApproval, requestApproval } from '../approvals';
+import { decideBatch, describeBatch, getBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { lapseOf } from '../approvalEvents';
+import { tillSessionView } from '../till/tillViews';
+import { discardCovers } from '../lapse';
+import {
+  closeSession,
+  discardSale,
+  previewClose,
+  recordReturn,
+  recordSale,
+  tillError,
+} from '../till/tillWrites';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const TOKEN = 'test-approver-token-till-points-179-0001';
+const SI = 'SalesInvoice';
+const WORDS = /loyalty points are not supported yet/;
+let seq = 0;
+const key = (what: string) => `tp179-${what}-${++seq}-abcdefgh`;
+
+const COUNTRIES = [
+  {
+    country: 'United States',
+    currency: 'USD',
+    chart: 'Standard Chart of Accounts',
+    k: 1,
+  },
+  {
+    country: 'Vietnam',
+    currency: 'VND',
+    chart: 'Vietnam - Hệ thống tài khoản TT133',
+    k: 1000,
+  },
+];
+
+/** 2 × 100 each (Vietnam: × 1,000). Taxed at 10%, or not. */
+const SALES = {
+  'partly in points': { item: 'Taxed Cup', points: 10, due: 210 },
+  'partly in points, a line at 10% off': {
+    item: 'Taxed Cup',
+    points: 10,
+    due: 188,
+    percent: 10,
+  },
+  'wholly in points': { item: 'Plain Cup', points: 200, due: 0 },
+} as Record<
+  string,
+  { item: string; points: number; due: number; percent?: number }
+>;
+
+for (const c of COUNTRIES) {
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const raw = async (schema: string, options: Any) =>
+    (await fyo.db.getAllRaw(schema, options)) as Any[];
+  const leaf = async (filters: Record<string, unknown>) =>
+    (
+      await raw('Account', {
+        fields: ['name'],
+        filters: { ...filters, isGroup: false },
+        orderBy: 'name',
+        order: 'asc',
+      })
+    ).map((r) => r.name as string);
+  const tool = async (name: string, input: Record<string, unknown>) =>
+    (
+      await invokeAgentTool(fyo, name, {
+        idempotencyKey: key(name),
+        agentId: 'tp179-agent',
+        reason: 'tp179 test',
+        ...input,
+      })
+    ).result as Any;
+  /** What a return would write: invoices, payments, goods, audit, ledger. */
+  const written = async () =>
+    JSON.stringify(
+      await Promise.all(
+        [SI, 'Payment', 'Shipment', 'AccountingLedgerEntry'].map((schema) =>
+          raw(schema, { fields: ['*'], orderBy: 'name', order: 'asc' })
+        )
+      )
+    );
+  const decide = (batch: string) =>
+    decideBatch(
+      fyo,
+      batch,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+  const refusal = async (call: () => Promise<unknown>) => {
+    try {
+      await call();
+      return null;
+    } catch (e) {
+      return tillError(e) as Any;
+    }
+  };
+
+  let cash = 100;
+  const open = async () =>
+    (
+      await openTillSession(fyo, {
+        cashier: 'Dee',
+        openingCount: [
+          { denomination: c.k / 100, count: Math.round(cash * 100) },
+        ],
+      })
+    ).session;
+  const ring = async (
+    session: string,
+    s: { item: string; points: number; due: number; percent?: number }
+  ) => {
+    const { sale } = (await recordSale(fyo, session, {
+      idempotencyKey: key('sale'),
+      draftedBy: 'Dee',
+      customer: 'Member',
+      lines: [
+        {
+          item: s.item,
+          quantity: 2,
+          ...(s.percent ? { discountPercent: s.percent } : {}),
+        },
+      ],
+      ...(s.points ? { redeemLoyaltyPoints: s.points * c.k } : {}),
+      payments: s.due ? [{ method: 'Cash', amount: String(s.due * c.k) }] : [],
+    })) as Any;
+    cash += s.due;
+    return sale.invoice as string;
+  };
+  const body = (expectedDifference = '0') => ({
+    idempotencyKey: key('close'),
+    closingCount: [
+      { denomination: String(c.k), count: Math.floor(cash + 1e-6) },
+      {
+        denomination: String(c.k / 100),
+        count: Math.round((cash - Math.floor(cash + 1e-6)) * 100),
+      },
+    ],
+    cashOut: null,
+    closedBy: 'Dee',
+    expectedDifference,
+  });
+  const close = async (session: string) =>
+    ((await closeSession(fyo, session, body())) as Any).batch.id as string;
+  const posts = async (t: Test, batch: string, msg: string) => {
+    const { result } = (await postUiBatch(fyo, batch, 'Dee')) as Any;
+    t.ok(result.complete, `${msg} ${JSON.stringify(result.stoppedAt ?? '')}`);
+  };
+  /** Approved and posted, with the count as expected. */
+  const finish = async (t: Test, session: string, msg: string) => {
+    const batch = await close(session);
+    await decide(batch);
+    await posts(t, batch, msg);
+  };
+  test(`${c.country}: setup; each sale with the point value unchanged`, async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    await setupInstance(
+      ':memory:',
+      {
+        ...getTestSetupWizardOptions(),
+        companyName: 'Sample Cafe (synthetic)',
+        country: c.country,
+        currency: c.currency,
+        bankName: 'Sample Bank',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+        chartOfAccounts: c.chart,
+      } as Any,
+      fyo
+    );
+    const own = (n: string) => !/discount|round|521|chiết khấu/i.test(n);
+    const incomeAccount = (await leaf({ rootType: 'Income' })).find(own)!;
+    const [, expenseAccount, discountAccount] = (
+      await leaf({ rootType: 'Expense' })
+    ).filter(own);
+    const [{ name: parentAccount }] = await raw('Account', {
+      fields: ['name'],
+      filters: { rootType: 'Liability', isGroup: true },
+      orderBy: 'name',
+      order: 'asc',
+    });
+    await fyo.doc
+      .getNewDoc('Account', {
+        name: 'Output Tax (synthetic)',
+        parentAccount,
+        rootType: 'Liability',
+        accountType: 'Tax',
+        isGroup: false,
+      } as DocValueMap)
+      .sync();
+    await tool('update_accounting_settings', {
+      enableDiscounting: true,
+      discountAccount,
+    });
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name: 'T10',
+        details: [{ account: 'Output Tax (synthetic)', rate: 10 }],
+      } as DocValueMap)
+      .sync();
+    for (const [name, tax] of [
+      ['Taxed Cup', 'T10'],
+      ['Plain Cup', ''],
+    ])
+      await fyo.doc
+        .getNewDoc('Item', {
+          name,
+          rate: fyo.pesa(100 * c.k),
+          for: 'Both',
+          itemType: 'Service',
+          incomeAccount,
+          ...(tax ? { tax } : {}),
+        } as DocValueMap)
+        .sync();
+    const program = fyo.doc.getNewDoc('LoyaltyProgram', {
+      name: 'Club',
+      isEnabled: true,
+      fromDate: parseCalendarDate('2020-01-01'),
+      toDate: parseCalendarDate('2099-12-31'),
+      expiryDuration: 36500,
+      conversionFactor: 1,
+      expenseAccount,
+    });
+    await program.append('collectionRules', {
+      tierName: 'Member',
+      collectionFactor: 1,
+      minimumTotalSpent: 0,
+    });
+    await program.sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Member',
+        role: 'Customer',
+        loyaltyProgram: 'Club',
+        defaultAccount: (await leaf({ accountType: 'Receivable' }))[0],
+      })
+      .sync();
+    const earns = fyo.doc.getNewDoc(SI, {
+      party: 'Member',
+      date: parseCalendarDate('2026-01-05'),
+      items: [{ item: 'Plain Cup', quantity: 500, rate: fyo.pesa(100 * c.k) }],
+    } as DocValueMap);
+    await earns.sync();
+    const { batch } = await tool('request_batch_approval', {
+      documents: [{ schemaName: SI, name: earns.name }],
+    });
+    await decide(batch.id);
+    await tool('submit_batch', { batchId: batch.id });
+  });
+
+  /** As before the update: the till took such a return and paid it back. */
+  const oldReturn = async (
+    session: string,
+    source: string,
+    refundMethod = 'Cash'
+  ) => {
+    const orig = (await fyo.doc.getDoc(SI, source)) as Any;
+    const value = orig.redeemLoyaltyPoints;
+    let reads = 0;
+    Object.defineProperty(orig, 'redeemLoyaltyPoints', {
+      configurable: true,
+      get: () => (reads++ === 0 ? false : value),
+      set() {},
+    });
+    try {
+      const { sale } = (await recordReturn(fyo, session, {
+        idempotencyKey: key('return'),
+        draftedBy: 'Dee',
+        returnAgainst: source,
+        lines: [{ item: 'Taxed Cup', quantity: 2 }],
+        refundMethod,
+      })) as Any;
+      const paid = Number(sale.payments[0].amount) / c.k;
+      if (refundMethod === 'Cash') cash -= paid;
+      return { name: sale.invoice as string, paid };
+    } finally {
+      Object.defineProperty(orig, 'redeemLoyaltyPoints', {
+        configurable: true,
+        writable: true,
+        value,
+      });
+    }
+  };
+  /** Requested and approved before the update, when nothing refused it. */
+  const asBefore = async <T>(call: () => Promise<T>): Promise<T> => {
+    const own = Invoice.prototype.redeemedReturnRefusal;
+    Invoice.prototype.redeemedReturnRefusal = () => null;
+    try {
+      return await call();
+    } finally {
+      Invoice.prototype.redeemedReturnRefusal = own;
+    }
+  };
+  const discard = (session: string, invoice: string, actor?: Any) =>
+    refusal(() =>
+      discardSale(
+        fyo,
+        session,
+        invoice,
+        {
+          idempotencyKey: key('discard'),
+          discardedBy: 'Owner',
+          reason: 'cannot post',
+        },
+        actor
+      )
+    );
+  const status = async (session: string) =>
+    (
+      await raw('TillSession', {
+        fields: ['status'],
+        filters: { name: session },
+      })
+    )[0].status as string;
+  /** The session page's held returns: can each be discarded now? */
+  const shown = async (session: string) =>
+    (
+      ((await tillSessionView(fyo, session)).session as Any)
+        .heldPointsReturns ?? []
+    ).map((h: Any) => h.canDiscard as boolean);
+  const batchRow = async (name: string) =>
+    JSON.stringify(
+      await raw('AgentApprovalBatch', { fields: ['*'], filters: { name } })
+    );
+  const posted = async (name: string) =>
+    Number(
+      (await raw(SI, { fields: ['submitted'], filters: { name } }))[0]
+        ?.submitted ?? 0
+    );
+  const actor = { login: 'fay', fullName: 'Fay', till: null } as Any;
+
+  test(`${c.country}: an approved session holding such a return ends, under a new approval`, async (t) => {
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    const plain = await ring(first, { item: 'Plain Cup', points: 0, due: 200 });
+    await finish(t, first, 'the sale with points posts');
+
+    const session = await open();
+    const before = await ring(session, {
+      item: 'Taxed Cup',
+      points: 0,
+      due: 220,
+    });
+    const ret = await oldReturn(session, source);
+    // An ordinary return, which posts after the one that can't.
+    const { sale: other } = (await recordReturn(fyo, session, {
+      idempotencyKey: key('return'),
+      draftedBy: 'Dee',
+      returnAgainst: plain,
+      lines: [{ item: 'Plain Cup', quantity: 1 }],
+      refundMethod: 'Cash',
+    })) as Any;
+    cash -= 100;
+    const left = other.invoice as string;
+    t.ok(ret.paid > 210, `paid back ${ret.paid} of 210`);
+    const held = await refusal(() => closeSession(fyo, session, body()));
+    t.deepEqual(
+      [held?.code, held?.details?.paidBack, held?.details?.tooMuch],
+      [
+        'SESSION_HOLDS_POINTS_RETURN',
+        (ret.paid * c.k).toFixed(2),
+        ((ret.paid - 210) * c.k).toFixed(2),
+      ],
+      String(held?.message)
+    );
+    const old = await asBefore(async () => {
+      const batch = await close(session);
+      await decide(batch);
+      return batch;
+    });
+    t.equal(await status(session), 'approved', 'approved before the update');
+    const decision = await batchRow(old);
+    t.deepEqual(await shown(session), [false], 'its page: no discard yet');
+
+    // Not tried yet: locked, with the way out.
+    const untried = await discard(session, ret.name);
+    t.equal(untried?.code, 'SESSION_LOCKED', 'not posted yet: still locked');
+    t.ok(
+      /Post the batch: it stops at/.test(String(untried?.message)),
+      String(untried?.message)
+    );
+
+    const { result } = (await postUiBatch(fyo, old, 'Dee')) as Any;
+    t.deepEqual(
+      [result.complete, result.stoppedAt?.name],
+      [false, ret.name],
+      'posting stops at the return'
+    );
+    t.deepEqual(
+      [await posted(before), await posted(left)],
+      [1, 0],
+      'the sale posted; the ordinary return is left'
+    );
+
+    t.deepEqual(await shown(session), [true], 'its page: the discard now');
+
+    // Nobody but the owner's side, and nothing but the return.
+    t.equal(
+      (await discard(session, ret.name, actor))?.code,
+      'SESSION_LOCKED',
+      "a cashier's sign-in can't end the owner's approval"
+    );
+    t.equal(
+      (await discard(session, left))?.code,
+      'SESSION_LOCKED',
+      'an ordinary return of it stays locked'
+    );
+    t.notOk(await lapseOf(fyo, old), 'and nothing lapsed by those');
+
+    // Only the lapsed batch lets go: another one holding the refund doesn't,
+    // and then nothing lapses either (one transaction).
+    const [refund] = await raw('PaymentFor', {
+      fields: ['parent'],
+      filters: { referenceName: ret.name },
+    });
+    const [inBatch] = await raw('AgentApprovalBatchItem', {
+      fields: ['*'],
+      filters: { batch: old, referenceName: refund.parent },
+    });
+    const [whole] = await raw('AgentApprovalBatch', {
+      fields: ['*'],
+      filters: { name: old },
+    });
+    await fyo.db.insert('AgentApprovalBatch', {
+      ...whole,
+      name: 'APB-9001',
+      status: 'pending',
+    });
+    await fyo.db.insert('AgentApprovalBatchItem', {
+      ...inBatch,
+      name: 'APB-9001-1',
+      batch: 'APB-9001',
+    });
+    t.equal(
+      (await discard(session, ret.name))?.code,
+      'IN_APPROVAL',
+      'its refund is in another batch: not discarded'
+    );
+    t.notOk(await lapseOf(fyo, old), 'and nothing lapsed');
+    await fyo.db.delete('AgentApprovalBatchItem', 'APB-9001-1');
+    await fyo.db.delete('AgentApprovalBatch', 'APB-9001');
+
+    t.equal(await discard(session, ret.name), null, 'the return is discarded');
+    t.ok(await lapseOf(fyo, old), 'its batch lapsed');
+    t.equal(await batchRow(old), decision, 'the decision is as it was');
+    t.deepEqual(
+      [
+        (await raw(SI, { fields: ['name'], filters: { name: ret.name } }))
+          .length,
+        (
+          await raw('PaymentFor', {
+            fields: ['name'],
+            filters: { referenceName: ret.name },
+          })
+        ).length,
+      ],
+      [0, 0],
+      'with its refund'
+    );
+
+    // Nothing of the lapsed batch posts, together or singly.
+    const again = await postUiBatch(fyo, old, 'Dee').then(
+      (r: Any) => r.result.complete as boolean,
+      () => false
+    );
+    t.deepEqual(
+      [again, await posted(left)],
+      [false, 0],
+      'the lapsed batch posts nothing'
+    );
+    const single = await refusal(() =>
+      tool('submit_document', { schemaName: SI, name: left })
+    );
+    t.deepEqual(
+      [Boolean(single), await posted(left)],
+      [true, 0],
+      `nor does the return that is left, singly: ${String(single?.code)}`
+    );
+
+    // The rest: a new batch, short by the refund, and its own approval.
+    const short = (-ret.paid * c.k).toFixed(2);
+    const next = ((await closeSession(fyo, session, body(short))) as Any).batch
+      .id as string;
+    t.notEqual(next, old, 'a new batch');
+    const seen = (await describeBatch(
+      fyo,
+      (await getBatch(fyo, next))!
+    )) as Any;
+    t.deepEqual(
+      [
+        seen.summary.till.pointsReturns,
+        Number(seen.summary.till.difference).toFixed(2),
+      ],
+      [
+        [
+          {
+            invoice: ret.name,
+            returnAgainst: source,
+            paidBack: (ret.paid * c.k).toFixed(2),
+            tooMuch: ((ret.paid - 210) * c.k).toFixed(2),
+            inCash: (ret.paid * c.k).toFixed(2),
+          },
+        ],
+        short,
+      ],
+      'the approver reads why it is short, and by how much too much was paid'
+    );
+    const was = (await describeBatch(fyo, (await getBatch(fyo, old))!)) as Any;
+    t.deepEqual(
+      was.summary.till.pointsReturns.map((r: Any) => [
+        r.invoice,
+        r.stillCounted,
+      ]),
+      [[ret.name, true]],
+      "the old batch's figures still count it, and say so"
+    );
+    const items = (
+      await raw('AgentApprovalBatchItem', {
+        fields: ['referenceName'],
+        filters: { batch: next },
+      })
+    ).map((r) => r.referenceName as string);
+    t.deepEqual(
+      [items.includes(left), items.includes(before), items.includes(ret.name)],
+      [true, false, false],
+      'with what is left, not what posted, nor the return'
+    );
+    const unapproved = await postUiBatch(fyo, next, 'Dee').then(
+      (r: Any) => r.result.complete as boolean,
+      () => false
+    );
+    t.deepEqual(
+      [unapproved, await posted(left)],
+      [false, 0],
+      'not approved: nothing posts'
+    );
+    await decide(next);
+    await posts(t, next, 'approved, it posts');
+    t.equal(await status(session), 'posted', 'the session ends');
+    t.deepEqual(
+      [await posted(before), await posted(left)],
+      [1, 1],
+      'all of it posted'
+    );
+
+    const rows = await raw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit', 'referenceName'],
+    });
+    t.equal(
+      rows.filter((r) => r.referenceName === ret.name).length,
+      0,
+      'the return has no ledger row'
+    );
+    const cashAccount = (
+      await raw('TillSession', {
+        fields: ['cashAccount'],
+        filters: { name: session },
+      })
+    )[0].cashAccount as string;
+    const balance = rows
+      .filter((r) => r.account === cashAccount)
+      .reduce((a, r) => a + Number(r.debit) - Number(r.credit), 0);
+    // The drawer's opening 100 was never posted.
+    t.equal(
+      (balance / c.k + 100).toFixed(2),
+      cash.toFixed(2),
+      'cash in the books is the cash counted'
+    );
+    const onward = await open();
+    t.equal(await status(onward), 'open', 'the till opens again');
+    const sale = await ring(onward, { item: 'Plain Cup', points: 0, due: 200 });
+    t.equal(
+      (await discardCovers(fyo, SI, sale)).lapsing.length,
+      0,
+      'and sells'
+    );
+    await finish(t, onward, 'and that session posts');
+  });
+
+  test(`${c.country}: a session counted before the update`, async (t) => {
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    await finish(t, first, 'the sale posts');
+    const session = await open();
+    const ret = await oldReturn(session, source);
+    // Asked for before the update: it can't be approved, only rejected.
+    const waiting = await asBefore(() => close(session));
+    const approve = await refusal(() => decide(waiting));
+    t.ok(
+      WORDS.test(String(approve?.message)) &&
+        /reject the batch/.test(String(approve?.message)),
+      `a waiting batch can't be approved: ${String(approve?.message)}`
+    );
+    t.equal(await status(session), 'closingRequested', 'and still waits');
+    t.deepEqual(await shown(session), [false], 'its page: no discard yet');
+    t.equal(
+      (await discard(session, ret.name))?.code,
+      'SESSION_LOCKED',
+      'a counted session: locked until its batch is rejected'
+    );
+    const again = await refusal(() => closeSession(fyo, session, body()));
+    t.ok(
+      /Reject the session's batch/.test(String(again?.message)),
+      'closing it again says to reject the batch'
+    );
+    await decideBatch(
+      fyo,
+      waiting,
+      {
+        decision: 'reject',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'holds a return that cannot post',
+      },
+      TOKEN
+    );
+    t.deepEqual(await shown(session), [true], 'rejected: the discard');
+    t.equal(await discard(session, ret.name), null, 'discarded');
+    t.deepEqual(await shown(session), [], 'nothing held any more');
+    const next = (
+      (await closeSession(
+        fyo,
+        session,
+        body((-ret.paid * c.k).toFixed(2))
+      )) as Any
+    ).batch.id as string;
+    await decide(next);
+    await posts(t, next, 'and it posts under a new approval');
+  });
+
+  test(`${c.country}: paid back by bank or in cash: who can ask again, and the shortage`, async (t) => {
+    const bank = await fyo.doc.getDoc('PaymentMethod', 'Bank');
+    if (!bank.account)
+      await bank.setAndSync(
+        'account',
+        (
+          await leaf({ accountType: 'Bank' })
+        )[0]
+      );
+    const first = await open();
+    const sources = {
+      Bank: await ring(first, SALES['partly in points']),
+      Cash: await ring(first, SALES['partly in points']),
+    };
+    await finish(t, first, 'the sales post');
+    for (const method of ['Bank', 'Cash'] as const) {
+      const session = await open();
+      await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+      const ret = await oldReturn(session, sources[method], method);
+      const waiting = await asBefore(() => close(session));
+      await decideBatch(
+        fyo,
+        waiting,
+        {
+          decision: 'reject',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'holds a return that cannot post',
+        },
+        TOKEN
+      );
+      const asks = async () =>
+        ((await tillSessionView(fyo, session)).session as Any).asksAgain;
+      const named = method === 'Cash' ? 'Dee' : undefined;
+      t.equal(await asks(), named, `${method}: who must ask, said before`);
+      t.equal(await discard(session, ret.name), null, 'discarded');
+      t.equal(await asks(), named, 'the same after');
+      const short = method === 'Cash' ? (-ret.paid * c.k).toFixed(2) : '0';
+      const other = await refusal(() =>
+        closeSession(fyo, session, { ...body(short), closedBy: 'Owner' })
+      );
+      t.equal(
+        other?.code ?? null,
+        named ? 'VALIDATION_ERROR' : null,
+        `${method}: another person asking: ${String(
+          other?.message ?? 'accepted, with no shortage'
+        )}`
+      );
+      if (other) await closeSession(fyo, session, body(short));
+      const [{ batch }] = await raw('TillSession', {
+        fields: ['batch'],
+        filters: { name: session },
+      });
+      await decide(batch as string);
+      await posts(t, batch as string, 'and it posts');
+    }
+  });
+
+  const view = async (session: string) =>
+    (await tillSessionView(fyo, session)).session as Any;
+  const audits = async (session: string, kind: string) =>
+    (
+      await raw('AuditRecord', {
+        fields: ['note', 'before'],
+        filters: { targetType: 'TillSession', targetName: session, kind },
+      })
+    ).map((r) => ({
+      note: JSON.parse(String(r.note)),
+      before: JSON.parse(String(r.before ?? 'null')),
+    })) as Any[];
+  const reject = (batch: string) =>
+    decideBatch(
+      fyo,
+      batch,
+      {
+        decision: 'reject',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'holds a return that cannot post',
+      },
+      TOKEN
+    );
+  const approvedBefore = (session: string) =>
+    asBefore(async () => {
+      const b = await close(session);
+      await decide(b);
+      return b;
+    });
+  const ledger = async () =>
+    JSON.stringify(
+      await raw('AccountingLedgerEntry', {
+        fields: ['*'],
+        orderBy: 'name',
+        order: 'asc',
+      })
+    );
+
+  test(`${c.country}: two such returns in one approved session`, async (t) => {
+    const first = await open();
+    const sources = [
+      await ring(first, SALES['partly in points']),
+      await ring(first, SALES['partly in points']),
+    ];
+    await finish(t, first, 'the sales post');
+    const session = await open();
+    const one = await oldReturn(session, sources[0]);
+    const two = await oldReturn(session, sources[1]);
+    const old = await approvedBefore(session);
+    const steps = async () =>
+      ((await view(session)).heldPointsReturns ?? []).map((h: Any) => [
+        h.invoice,
+        h.step,
+        h.first ?? null,
+        Boolean(h.endsApproval),
+      ]);
+    t.deepEqual(
+      await steps(),
+      [
+        [one.name, 'post', null, false],
+        [two.name, 'after', one.name, false],
+      ],
+      'approved: the batch stops at the first'
+    );
+    // Its content changed after the approval (no route does that to a till's
+    // draft): no refusal of it is recorded, so it stays locked.
+    const changed = await fyo.doc.getDoc(SI, one.name, {
+      skipDocumentCache: true,
+    });
+    const { date } = changed;
+    await changed.setAndSync('date', parseCalendarDate('2026-12-01'));
+    t.equal(
+      (await discard(session, one.name))?.code,
+      'SESSION_LOCKED',
+      'changed and not refused: still locked'
+    );
+    await changed.setAndSync('date', date as Date);
+    const { result } = (await postUiBatch(fyo, old, 'Dee')) as Any;
+    t.equal(result.stoppedAt?.name, one.name, 'and it does');
+    t.deepEqual(
+      await steps(),
+      [
+        [one.name, 'discard', null, true],
+        [two.name, 'after', one.name, false],
+      ],
+      'the first is discarded first'
+    );
+    const early = await discard(session, two.name);
+    t.deepEqual(
+      [
+        early?.code,
+        String(early?.message).includes(`${one.name}, in the same`),
+      ],
+      ['SESSION_LOCKED', true],
+      String(early?.message)
+    );
+    t.equal((await view(session)).asksAgain, undefined, 'no one is named');
+    t.equal(await discard(session, one.name), null, 'the first is discarded');
+    t.deepEqual(
+      await steps(),
+      [[two.name, 'discard', null, false]],
+      'now the second, whose approval has ended already'
+    );
+    const closing = await refusal(() => closeSession(fyo, session, body()));
+    t.ok(
+      /Discard \S+, then close\./.test(String(closing?.message)),
+      `the close says the same: ${String(closing?.message)}`
+    );
+    t.equal(
+      (await discard(session, two.name, actor))?.code,
+      'SESSION_LOCKED',
+      'not for a cashier'
+    );
+    t.equal(await discard(session, two.name), null, 'the second is discarded');
+    const before = await ledger();
+    t.ok(
+      await refusal(() => postUiBatch(fyo, old, 'Dee')),
+      'the batch is over'
+    );
+    t.equal(await ledger(), before, 'the lapsed batch posts nothing');
+    t.equal((await view(session)).asksAgain, undefined, 'still no one named');
+    const short = (-(one.paid + two.paid) * c.k).toFixed(2);
+    const next = (
+      (await closeSession(fyo, session, {
+        ...body(short),
+        closedBy: 'Sam',
+      })) as Any
+    ).batch.id as string;
+    const unapproved = await refusal(() => postUiBatch(fyo, next, 'Dee'));
+    t.ok(unapproved, 'the new batch needs its own approval');
+    await decide(next);
+    await posts(t, next, 'approved, it posts');
+    const end = await view(session);
+    t.deepEqual([end.status, end.tie.ties], ['posted', true], 'and it ties');
+  });
+
+  for (const [label, state, sale] of [
+    ['approved, with a sale that posts', 'approved', true],
+    ['approved, only the return', 'approved', false],
+    ['rejected, only the return', 'rejected', false],
+  ] as const)
+    test(`${c.country}: paid back by bank, nothing left to post: ${label}`, async (t) => {
+      const first = await open();
+      const source = await ring(first, SALES['partly in points']);
+      await finish(t, first, 'the sale posts');
+      const session = await open();
+      if (sale) await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+      const ret = await oldReturn(session, source, 'Bank');
+      const amount = (ret.paid * c.k).toFixed(2);
+      const row = {
+        invoice: ret.name,
+        returnAgainst: source,
+        method: 'Bank',
+        amount,
+      };
+      let old: string;
+      if (state === 'approved') {
+        old = await approvedBefore(session);
+        await postUiBatch(fyo, old, 'Dee');
+      } else {
+        old = await asBefore(() => close(session));
+        await reject(old);
+      }
+      t.notOk((await view(session)).nothingLeft, 'not while it holds one');
+      const out = (await discardSale(fyo, session, ret.name, {
+        idempotencyKey: key('discard'),
+        discardedBy: 'Owner',
+        reason: 'cannot post',
+      })) as Any;
+      t.deepEqual(out.sale.outsideBooks, [row], 'the discard says it left');
+      t.ok(
+        /by Bank .*the books don't hold it/.test(String(out.sale.message)),
+        String(out.sale.message)
+      );
+      let now = await view(session);
+      t.deepEqual(
+        [now.nothingLeft, now.outsideBooks, now.asksAgain],
+        [true, [row], undefined],
+        'nothing is left, what left the bank is said, and no one is named'
+      );
+      // Not closed this way with cash taken out: that needs an approval.
+      const [account] = await leaf({ rootType: 'Equity' });
+      const taken = (
+        (await previewClose(fyo, session, {
+          ...body(),
+          cashOut: { account, amount: String(c.k) },
+        })) as Any
+      ).preview;
+      t.ok(taken.section?.cashOut, 'cash taken out still goes to a batch');
+      const before = await ledger();
+      const done = (await closeSession(fyo, session, {
+        ...body(),
+        closedBy: 'Sam',
+      })) as Any;
+      t.deepEqual(
+        [done.batch, done.session.status, done.preview.outsideBooks],
+        [null, 'closed', [row]],
+        String(done.closed?.message)
+      );
+      t.ok(
+        /nothing is left .*by Bank .*the books don't hold it/.test(
+          String(done.closed.message)
+        ),
+        'the close says so too'
+      );
+      t.equal(await ledger(), before, 'nothing posts');
+      now = await view(session);
+      t.deepEqual(
+        [now.status, now.outsideBooks, now.tie.ties, Number(now.difference)],
+        ['closed', [row], true, 0],
+        'it stays on the page, and what had posted ties'
+      );
+      t.deepEqual(
+        now.section.pointsReturns.map((r: Any) => [
+          r.stillCounted ?? false,
+          Number(r.inCash),
+        ]),
+        [[false, 0]],
+        'the figures no longer count the return, and no cash is short'
+      );
+      t.equal(
+        now.tie.rows.length > 0,
+        true,
+        'what posted is compared with the ledger'
+      );
+      const [gone] = await audits(session, 'TillSaleDiscarded');
+      t.deepEqual(
+        gone.note.pointsReturn.outsideDrawer,
+        [{ method: 'Bank', amount }],
+        "the discard's record"
+      );
+      const [end] = await audits(session, 'TillSessionClosed');
+      t.deepEqual(
+        [end.before.status, end.note.outsideBooks, end.note.by],
+        [state, [row], 'Sam'],
+        "the close's record"
+      );
+      t.ok(
+        String(end.note.message).startsWith(
+          `Nothing left to post after batch ${old}`
+        ),
+        String(end.note.message)
+      );
+      await refusal(() => postUiBatch(fyo, old, 'Dee'));
+      t.equal(
+        await status(session),
+        'closed',
+        'the old batch cannot reopen it'
+      );
+      await finish(t, await openWithSale(), 'the till opens and sells again');
+    });
+  const openWithSale = async () => {
+    const session = await open();
+    await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+    return session;
+  };
+
+  for (const rejected of [true, false])
+    test(`${c.country}: a card sale discarded ${
+      rejected ? 'after a rejection' : 'while open'
+    }, then closed without a batch: the close lists it`, async (t) => {
+      const session = await open();
+      const { sale } = (await recordSale(fyo, session, {
+        idempotencyKey: key('sale'),
+        draftedBy: 'Dee',
+        customer: 'Member',
+        lines: [{ item: 'Plain Cup', quantity: 2 }],
+        payments: [{ method: 'Bank', amount: String(200 * c.k) }],
+      } as Any)) as Any;
+      if (rejected) await reject(await close(session));
+      t.equal(await discard(session, sale.invoice), null, 'discarded');
+      const done = (await closeSession(fyo, session, body())) as Any;
+      t.notOk(done.batch, 'closed without a batch');
+      t.equal((await view(session)).status, 'closed', 'closed');
+      const [end] = await audits(session, 'TillSessionClosed');
+      t.deepEqual(
+        (end.note.discarded ?? []).map((d: Any) => [
+          d.documents
+            .filter((x: Any) => x.schemaName === SI)
+            .map((x: Any) => [x.name, Number(x.grandTotal)]),
+          d.documents
+            .filter((x: Any) => x.schemaName === 'Payment')
+            .map((x: Any) => Number(x.amount)),
+          !!d.by && !!d.reason && !!d.auditRecord,
+        ]),
+        [[[[sale.invoice, 200 * c.k]], [200 * c.k], true]],
+        "the close's record names the sale, its money, who and why"
+      );
+    });
+
+  for (const sale of [true, false])
+    test(`${c.country}: paid back by bank, discarded while open, ${
+      sale ? 'with' : 'without'
+    } a sale`, async (t) => {
+      const first = await open();
+      const source = await ring(first, SALES['partly in points']);
+      await finish(t, first, 'the sale posts');
+      const session = sale ? await openWithSale() : await open();
+      const ret = await oldReturn(session, source, 'Bank');
+      const row = {
+        invoice: ret.name,
+        returnAgainst: source,
+        method: 'Bank',
+        amount: (ret.paid * c.k).toFixed(2),
+      };
+      t.equal(await discard(session, ret.name), null, 'discarded');
+      t.deepEqual((await view(session)).outsideBooks, [row], 'said while open');
+      const done = (await closeSession(fyo, session, body())) as Any;
+      t.deepEqual(done.preview.outsideBooks, [row], 'the close says it');
+      const [count] = await audits(session, 'TillSessionCounted');
+      t.deepEqual(count.note.outsideBooks, [row], "the count's record too");
+      if (sale) {
+        const seen = (await describeBatch(
+          fyo,
+          (await getBatch(fyo, done.batch.id))!
+        )) as Any;
+        t.deepEqual(
+          seen.summary.till.pointsReturns[0].outsideDrawer,
+          [{ method: 'Bank', amount: row.amount }],
+          'and the approver reads it'
+        );
+        await decide(done.batch.id);
+        await posts(t, done.batch.id, 'it posts');
+      }
+      const end = await view(session);
+      t.deepEqual(
+        [end.status, end.outsideBooks],
+        [sale ? 'posted' : 'closed', [row]],
+        'it stays on the page'
+      );
+    });
+
+  test(`${c.country}: an approved session names only who is needed`, async (t) => {
+    const first = await open();
+    const sources = [
+      await ring(first, SALES['partly in points']),
+      await ring(first, SALES['partly in points']),
+      await ring(first, { item: 'Plain Cup', points: 0, due: 200 }),
+    ];
+    await finish(t, first, 'the sales post');
+    for (const later of [false, true]) {
+      const session = await open();
+      const ret = await oldReturn(session, sources[later ? 1 : 0]);
+      if (later) {
+        // After the held one in the batch's order, so it is still unposted.
+        const { sale } = (await recordReturn(fyo, session, {
+          idempotencyKey: key('return'),
+          draftedBy: 'Dee',
+          returnAgainst: sources[2],
+          lines: [{ item: 'Plain Cup', quantity: 1 }],
+          refundMethod: 'Cash',
+        })) as Any;
+        cash -= Number(sale.payments[0].amount) / c.k;
+      }
+      const old = await approvedBefore(session);
+      t.equal((await view(session)).asksAgain, undefined, 'not before the try');
+      await postUiBatch(fyo, old, 'Dee');
+      const named = later ? 'Dee' : undefined;
+      const what = later ? 'another draft is left' : 'nothing else is left';
+      t.equal((await view(session)).asksAgain, named, `${what}: stopped`);
+      t.equal(await discard(session, ret.name), null, 'discarded');
+      t.equal((await view(session)).asksAgain, named, `${what}: after`);
+      const short = (-ret.paid * c.k).toFixed(2);
+      const other = await refusal(() =>
+        closeSession(fyo, session, { ...body(short), closedBy: 'Sam' })
+      );
+      t.equal(Boolean(other), later, `Sam asks: ${String(other?.message)}`);
+      if (other) await closeSession(fyo, session, body(short));
+      const next = (await view(session)).batch as string;
+      await decide(next);
+      await posts(t, next, 'and it posts');
+    }
+  });
+
+  test(`${c.country}: the approver key replaced before the first try`, async (t) => {
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    await finish(t, first, 'the sale posts');
+    const session = await open();
+    const ret = await oldReturn(session, source);
+    const old = await approvedBefore(session);
+    process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+    try {
+      const now = await view(session);
+      t.deepEqual(
+        [now.heldPointsReturns[0].step, now.heldPointsReturns[0].canDiscard],
+        ['keyReplaced', false],
+        'the page does not say to post it'
+      );
+      for (const [what, r] of [
+        ['discard', await discard(session, ret.name)],
+        ['close', await refusal(() => closeSession(fyo, session, body()))],
+      ] as const)
+        t.ok(
+          /key that has been replaced/.test(String(r?.message)) &&
+            !/Post the/.test(String(r?.message)),
+          `${what}: ${String(r?.message)}`
+        );
+    } finally {
+      process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    }
+    // With the key back it goes on as usual.
+    await postUiBatch(fyo, old, 'Dee');
+    t.equal(await discard(session, ret.name), null, 'discarded');
+    const short = (-ret.paid * c.k).toFixed(2);
+    await closeSession(fyo, session, body(short));
+    const next = (await view(session)).batch as string;
+    await decide(next);
+    await posts(t, next, 'and it posts');
+  });
+
+  test(`${c.country}: an approved session refused for another reason stays locked`, async (t) => {
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    await finish(t, first, 'the sale posts');
+    const session = await open();
+    const sale = await ring(session, {
+      item: 'Plain Cup',
+      points: 0,
+      due: 200,
+    });
+    const ret = await oldReturn(session, source);
+    const batch = await asBefore(async () => {
+      const b = await close(session);
+      await decide(b);
+      return b;
+    });
+    // The posting stops at the ordinary sale, before it reaches the return.
+    const own = Invoice.prototype.beforeSubmit;
+    Invoice.prototype.beforeSubmit = async function (this: Invoice) {
+      if (this.name === sale) throw new ValidationError('synthetic refusal');
+      return await own.call(this);
+    };
+    const { result } = (await postUiBatch(fyo, batch, 'Dee').finally(() => {
+      Invoice.prototype.beforeSubmit = own;
+    })) as Any;
+    t.equal(result.stoppedAt?.name, sale, 'stopped at the sale');
+    for (const [what, name] of [
+      ['the sale', sale],
+      ['the return, not reached yet', ret.name],
+    ])
+      t.equal(
+        (await discard(session, name))?.code,
+        'SESSION_LOCKED',
+        `${what}: still locked`
+      );
+    t.notOk(await lapseOf(fyo, batch), 'nothing lapsed');
+    t.equal(await status(session), 'approved', 'still approved');
+  });
+
+  test(`${c.country}: a return drafted outside the till: no request, no approval`, async (t) => {
+    await fyo.doc
+      // The same receivable account as the member's.
+      .getNewDoc('Party', {
+        name: 'No Program',
+        role: 'Customer',
+        defaultAccount: (await fyo.getValue(
+          'Party',
+          'Member',
+          'defaultAccount'
+        )) as string,
+      } as DocValueMap)
+      .sync();
+    const invoice = async (party: string, points: number) => {
+      const doc = fyo.doc.getNewDoc(SI, {
+        party,
+        date: new Date(),
+        items: [
+          {
+            item: 'Taxed Cup',
+            quantity: 2,
+            rate: fyo.pesa(100 * c.k),
+            tax: 'T10',
+          },
+        ],
+        ...(points
+          ? { redeemLoyaltyPoints: true, loyaltyPoints: points * c.k }
+          : {}),
+      } as Any);
+      await doc.sync();
+      const name = doc.name as string;
+      const { batch } = await tool('request_batch_approval', {
+        documents: [{ schemaName: SI, name }],
+      });
+      await decide(batch.id);
+      await tool('submit_batch', { batchId: batch.id });
+      t.equal(await posted(name), 1, `${party}, ${points} points: posted`);
+      const ret = (await (
+        (await fyo.doc.getDoc(SI, name, { skipDocumentCache: true })) as Invoice
+      ).getReturnDoc())!;
+      await ret.set('returnReason', 'Sent back (synthetic)');
+      await ret.sync();
+      return ret.name as string;
+    };
+    const decideOne = (
+      id: string,
+      decision: 'approve' | 'reject'
+    ): Promise<unknown> =>
+      decideApproval(
+        fyo,
+        id,
+        {
+          decision,
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'checked',
+        } as Any,
+        TOKEN
+      );
+    const counts = async () =>
+      [
+        (await raw('AgentApproval', { fields: ['name'] })).length,
+        (await raw('AgentApprovalBatch', { fields: ['name'] })).length,
+      ].join();
+
+    const name = await invoice('Member', 10);
+    const one = { schemaName: SI, name };
+    const person = { draftedBy: 'Owner', reason: 'asked on the page' };
+    const asks: [string, () => Promise<unknown>][] = [
+      [
+        'an agent, single',
+        () => tool('request_approval', { ...one, action: 'submit' }),
+      ],
+      [
+        'an agent, batch',
+        () => tool('request_batch_approval', { documents: [one] }),
+      ],
+      [
+        'the owner, single',
+        () => requestFromUi(fyo, { ...person, ...one } as Any),
+      ],
+      [
+        'the owner, batch',
+        () => requestFromUi(fyo, { ...person, documents: [one] } as Any),
+      ],
+    ];
+    const before = await counts();
+    for (const [who, ask] of asks) {
+      const r = await refusal(ask);
+      t.ok(WORDS.test(String(r?.message)), `${who}: ${String(r?.message)}`);
+    }
+    t.equal(await counts(), before, 'nothing was requested');
+    const submit = await refusal(() => tool('submit_document', one));
+    t.ok(submit, `nor submitted: ${String(submit?.message)}`);
+
+    // Waiting since before the update.
+    const { record } = (await asBefore(() =>
+      requestApproval(fyo, {
+        ...one,
+        action: 'submit',
+        agentId: 'tp179-agent',
+        reason: 'before the update',
+        key: key('request'),
+      } as Any)
+    )) as Any;
+    const approve = await refusal(() => decideOne(record.id, 'approve'));
+    t.ok(
+      WORDS.test(String(approve?.message)) &&
+        /reject it/.test(String(approve?.message)),
+      `a waiting approval can't be approved: ${String(approve?.message)}`
+    );
+    t.equal(
+      await refusal(() => decideOne(record.id, 'reject')),
+      null,
+      'it can be rejected'
+    );
+
+    for (const party of ['Member', 'No Program']) {
+      const fine = await invoice(party, 0);
+      const r = (await tool('request_approval', {
+        schemaName: SI,
+        name: fine,
+        action: 'submit',
+      })) as Any;
+      const id = (r.approval?.id ?? r.id ?? r.approvalId) as string;
+      await decideOne(id, 'approve');
+      await tool('submit_document', { schemaName: SI, name: fine });
+      t.equal(
+        await posted(fine),
+        1,
+        `${party}, no points used: returned as before`
+      );
+    }
+  });
+
+  closeTestFyo(fyo, `${__filename}-${c.country}`);
+}
+
+test('cleanup: the approver token', (t) => {
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  t.end();
+});

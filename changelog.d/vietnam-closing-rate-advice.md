@@ -1,0 +1,3 @@
+### Fixed
+
+- **Vietnam: which exchange rate to use for the year-end revaluation** (Refs #111). Pacioli told your agent that the usual choice was the bank's buying rate for what you own and its selling rate for what you owe. Circular 133 (Article 52) and Circular 99 (account 413) use one rate for both: the average of your bank's transfer buying and selling rates on the closing date. Under Circular 99, a foreign-currency demand deposit uses the average of the bank that holds it. Only the advice changed, not how Pacioli calculates. A revaluation you already posted with buying and selling rates keeps its figures; ask your accountant whether to redo it.

@@ -1,0 +1,121 @@
+import { h } from 'vue';
+import HeldPointsReturn from '../../../src/components/till/HeldPointsReturn.vue';
+import type { HeldPointsReturn as Held } from '../../../src/lib/till';
+import { as, SIGNED_IN } from '../../as';
+import { defineEntry } from '../../types';
+
+const HELD: Held = {
+  invoice: 'SINV-1005',
+  returnAgainst: 'SINV-1002',
+  paidBack: '218.18',
+  tooMuch: '8.18',
+  canDiscard: true,
+  step: 'discard',
+};
+const notice =
+  (
+    status: string,
+    o: {
+      held?: Partial<Held>;
+      cashier?: boolean;
+      sending?: boolean;
+      error?: string;
+      lang?: 'vi';
+    } = {}
+  ) =>
+  () =>
+    as({ ...SIGNED_IN.owner, lang: o.lang }, () =>
+      h(HeldPointsReturn, {
+        held: { ...HELD, ...o.held },
+        batch: 'APB-0003',
+        status,
+        currency: 'USD',
+        cashier: o.cashier ?? false,
+        sending: o.sending ?? false,
+        error: o.error ?? '',
+      })
+    );
+
+export default defineEntry({
+  id: 'till-held-points-return',
+  title: 'Till: a return that can’t post',
+  group: 'Till',
+  source: 'till/HeldPointsReturn.vue',
+  about:
+    'On a till session’s page: a return of a sale paid with loyalty points, recorded before the till refused them. It can’t post, so the notice says what was paid back, what to do next, and offers to discard it once that is allowed.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'Rejected, or refused at posting: it can be discarded',
+      render: notice('rejected'),
+    },
+    {
+      id: 'counted',
+      kind: 'other',
+      label: 'Waiting for approval: reject it first',
+      render: notice('closingRequested', {
+        held: { canDiscard: false, step: 'reject' },
+      }),
+    },
+    {
+      id: 'approved',
+      kind: 'other',
+      label: 'Approved, not posted yet: post it first',
+      render: notice('approved', {
+        held: { canDiscard: false, step: 'post' },
+      }),
+    },
+    {
+      id: 'after',
+      kind: 'other',
+      label: 'A second one in the same approved session: the first goes first',
+      render: notice('approved', {
+        held: { canDiscard: false, step: 'after', first: 'SINV-1004' },
+      }),
+    },
+    {
+      id: 'key-replaced',
+      kind: 'other',
+      label: 'Approved with a key replaced since: no way out yet',
+      render: notice('approved', {
+        held: { canDiscard: false, step: 'keyReplaced' },
+      }),
+    },
+    {
+      id: 'cashier',
+      kind: 'other',
+      label: 'For a cashier: ask the owner',
+      render: notice('approved', { cashier: true }),
+    },
+    {
+      id: 'focus',
+      kind: 'focus',
+      label: 'Keyboard focus on the discard',
+      focus: '[data-test=till-held-discard]',
+      render: notice('rejected'),
+    },
+    {
+      id: 'disabled',
+      kind: 'disabled',
+      label: 'Being discarded: the button waits',
+      render: notice('rejected', { sending: true }),
+    },
+    {
+      id: 'error',
+      kind: 'error',
+      label: 'The discard was refused',
+      render: notice('approved', {
+        error: 'The session’s batch is waiting for approval.',
+      }),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'In Vietnamese',
+      alone: true,
+      render: notice('rejected', { lang: 'vi' }),
+    },
+  ],
+  notApplicable: { loading: 'shown with its session, which loads first' },
+});

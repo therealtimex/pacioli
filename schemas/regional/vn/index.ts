@@ -4,6 +4,7 @@ import AnnualFiling from './AnnualFiling.json';
 import CitReturnChoice from './CitReturnChoice.json';
 import FctReturnChoice from './FctReturnChoice.json';
 import FixedAsset from './FixedAsset.json';
+import HouseholdOwnerAnswer from './HouseholdOwnerAnswer.json';
 import Invoice from './Invoice.json';
 import JournalEntry from './JournalEntry.json';
 import Party from './Party.json';
@@ -16,7 +17,7 @@ import VndRate from './VndRate.json';
  * einvoiceFrom is set).
  * #114 round 2: a sales invoice's e-invoice snapshot, signed by its approval
  * (models/einvoice/einvoiceBlock.ts).
- * #111 P2: a party's related-party relationship (Decree 132 Art. 5.2).
+ * #111 P2: a party's related-party relationship (Decree 255/2026 Art. 5(2)).
  * #111 P5 (core2 r185): a profit remittance's year and notice date on a
  * journal entry, and the year's filings (AnnualFiling, a whole schema only
  * a Vietnamese company has).
@@ -27,6 +28,8 @@ import VndRate from './VndRate.json';
  * page (CitReturnChoice, append-only; the latest per choice and year).
  * #128 (task fc1): the foreign contractor choices the owner saved on the VAT
  * return and CIT quarters pages (FctReturnChoice, append-only).
+ * #138 (task vn9): whether an entry is a household owner's own money, as the
+ * owner or a named approver answered (HouseholdOwnerAnswer, append-only).
  */
 export default [
   Invoice,
@@ -37,6 +40,7 @@ export default [
   AnnualFiling,
   CitReturnChoice,
   FctReturnChoice,
+  HouseholdOwnerAnswer,
   FixedAsset,
   VndRate,
 ] as SchemaStub[];

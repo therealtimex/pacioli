@@ -9,7 +9,10 @@
  * `beside`; the form's figures and its ties to the ledger don't move. A
  * word match is a question to the owner: it changes no figure (the lead's
  * L-1). The PIT shown is for every entry of a group together: the costs'
- * and the sales' apart, never netted (they move the tax opposite ways).
+ * and the sales' apart, never netted (they move the tax opposite ways). An
+ * entry answered "the business's" leaves the question and its figures
+ * (householdOwnerAnswers.ts); one answered "the owner's" stays counted
+ * until it is corrected.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -49,6 +52,8 @@ import {
   pitReduction,
   yearRevenueTo,
 } from './householdIncomePit';
+import { correctionOf, ownerAnswers } from './householdOwnerAnswers';
+import type { OwnerAnswerRow } from './householdOwnerAnswers';
 import { remarksOf } from './ledgerAccounts';
 import { moneyToString } from './money';
 import { foldText } from './textSearch';
@@ -206,6 +211,10 @@ export interface OwnerMoneyOut extends OwnerMoneyDocument {
 export interface OwnerMoneyToCheck extends OwnerMoneyDocument {
   /** The words that raised the question, as Pacioli lists them. */
   matched: string[];
+  /** What the owner or a named approver answered; null: not yet. */
+  answer: OwnerAnswerRow | null;
+  /** The request to cancel it, waiting for a decision or approved. */
+  correction: { approval: string; status: 'pending' | 'approved' } | null;
 }
 /**
  * PIT on taxable income for the book's dates, as booked and if every entry
@@ -242,10 +251,15 @@ export interface HouseholdOwnerBeside {
   };
   /** A question to the owner, never a finding; no figure counts it. */
   toCheck: {
+    /** Not answered "the business's": still counted as booked. */
     count: number;
+    /** Of those, the ones nobody has answered yet. */
+    unanswered: number;
     total: string;
     costs: OwnerMoneyAsked;
     revenue: OwnerMoneyAsked;
+    /** Answered "the business's": left out of everything above. */
+    answered: (OwnerMoneyToCheck & { side: 'costs' | 'revenue' })[];
     limit: HouseholdWords;
   };
   source: typeof HOUSEHOLD_OWNER_SOURCE;
@@ -301,11 +315,13 @@ export async function ownerMoneyBeside(
     { bookWords: true }
   );
   const bank = await bankTexts(fyo, heads);
+  const answers = await ownerAnswers(fyo);
 
   const putIn: OwnerMoneyDocument[] = [];
   const takenOut: OwnerMoneyOut[] = [];
   const costs: OwnerMoneyToCheck[] = [];
   const revenue: OwnerMoneyToCheck[] = [];
+  const answered: HouseholdOwnerBeside['toCheck']['answered'] = [];
   const t = {
     putIn: zero(),
     takenOut: zero(),
@@ -382,17 +398,27 @@ export async function ownerMoneyBeside(
       const asked = insured.isNegative() ? cost : cost.sub(insured);
       const matched = match(onOwner ? { skipStrong: true } : {});
       if (matched.length && !asked.isNegative() && !asked.isZero()) {
-        costs.push({ ...doc(asked), matched });
-        t.costs = t.costs.add(asked);
+        const q = await question(fyo, doc(asked), matched, answers);
+        if (q.answer?.answer === 'business')
+          answered.push({ ...q, side: 'costs' });
+        else {
+          costs.push(q);
+          t.costs = t.costs.add(asked);
+        }
       }
     }
     const income = sum(rows, (_e, c) => isOf(c, REVENUE)).neg();
     if (!income.isZero() && !income.isNegative()) {
       const matched = match({ strongOnly: true });
       if (matched.length) {
-        revenue.push({ ...doc(income), matched });
-        t.revenue = t.revenue.add(income);
-        t.sales = t.sales.sub(sum(rows, (_e, c) => isOf(c, SALES)));
+        const q = await question(fyo, doc(income), matched, answers);
+        if (q.answer?.answer === 'business')
+          answered.push({ ...q, side: 'revenue' });
+        else {
+          revenue.push(q);
+          t.revenue = t.revenue.add(income);
+          t.sales = t.sales.sub(sum(rows, (_e, c) => isOf(c, SALES)));
+        }
       }
     }
   }
@@ -437,6 +463,7 @@ export async function ownerMoneyBeside(
     },
     toCheck: {
       count: costs.length + revenue.length,
+      unanswered: [...costs, ...revenue].filter((d) => !d.answer).length,
       total: moneyToString(t.costs.add(t.revenue)),
       costs: await group(HOUSEHOLD_OWNER_WORDS.toCheckCosts, t.costs, costs, {
         costs: t.costs,
@@ -448,10 +475,27 @@ export async function ownerMoneyBeside(
         revenue,
         { costs: zero(), sales: t.sales }
       ),
+      answered,
       limit: HOUSEHOLD_OWNER_WORDS.limit,
     },
     source: HOUSEHOLD_OWNER_SOURCE,
     preview: HOUSEHOLD_OWNER_WORDS.preview,
+  };
+}
+
+/** An entry asked about, with its answer and the request to cancel it. */
+async function question(
+  fyo: Fyo,
+  doc: OwnerMoneyDocument,
+  matched: string[],
+  answers: Map<string, OwnerAnswerRow>
+): Promise<OwnerMoneyToCheck> {
+  const { referenceType, referenceName } = doc;
+  return {
+    ...doc,
+    matched,
+    answer: answers.get(`${referenceType}:${referenceName}`) ?? null,
+    correction: await correctionOf(fyo, referenceType, referenceName),
   };
 }
 
