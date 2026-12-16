@@ -1,3 +1,0 @@
-### Changed
-
-- **Vietnam: the Household business books page works like the other reports** (Refs #169). It has a link back to Reports, and the preview note sits under the period. A read that fails says why in words and offers Try again. A period before the company became a household business says so, and you choose another period. If changing the tax card's quarter or the opened return fails, that card says so and offers Try again. It no longer shows the old quarter's figures under the new quarter. A book with no entries in the period says so instead of showing an empty table, and you can still download its PDF. Book codes such as S2a-HKD and dates still stay on one line, and copying them no longer brings invisible characters along.
