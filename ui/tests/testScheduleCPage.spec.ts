@@ -26,6 +26,7 @@ import {
   SCHEDULE_C_REFUSAL,
   SCHEDULE_C_SHOP,
 } from '../gallery/sample/scheduleC';
+import { SCHEDULE_SE_TAX } from '../gallery/sample/scheduleSe';
 import { allNodes, forgetCompiled, mountPage } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -97,6 +98,9 @@ function mocks(answer: (query: Record<string, unknown>) => unknown) {
   const api = {
     view: async (_token: string, name: string, query: Any = {}) => {
       reads.push({ name, query });
+      // issue 177: the self-employment tax section's own read.
+      if (name === 'schedule-se-preview')
+        return { scheduleSe: SCHEDULE_SE_TAX };
       const out = answer(query);
       if (out instanceof Error) throw out;
       return out;
@@ -493,8 +497,11 @@ test('task 99 3: the page: the year, the 1099 totals, the preview on top, the re
   });
   t.deepEqual(
     reads,
-    [{ name: 'schedule-c-summary', query: { year: '2026' } }],
-    'reads the view for the address’s year'
+    [
+      { name: 'schedule-c-summary', query: { year: '2026' } },
+      { name: 'schedule-se-preview', query: { year: '2026' } },
+    ],
+    'reads the view for the address’s year, then issue 177’s section its own'
   );
   t.equal(
     page.text('schedule-c-preview'),
@@ -521,10 +528,13 @@ test('task 99 3: the page: the year, the 1099 totals, the preview on top, the re
   await (await import('./sfc')).settle(4);
   t.deepEqual(
     [old.route().query, reads.map((r) => r.query)],
-    [{ year: '2026' }, [{ year: '2026' }]],
+    [{ year: '2026' }, [{ year: '2026' }, { year: '2026' }]],
     'an old link: ?nec= and ?k= neither read nor kept'
   );
-  t.ok(old.one('schedule-c-sheet') && !old.one('schedule-c-refused'), 'no error');
+  t.ok(
+    old.one('schedule-c-sheet') && !old.one('schedule-c-refused'),
+    'no error'
+  );
   old.unmount();
   const yearPage = await mountPage(PAGE, {
     route: '/schedule-c?year=2026',
@@ -539,7 +549,10 @@ test('task 99 3: the page: the year, the 1099 totals, the preview on top, the re
     'a year not in the table: the refusal in words'
   );
   t.notOk(page2.one('schedule-c-sheet'), 'no summary');
-  t.notOk(page2.one('csv') || page2.one('schedule-c-print'), 'nothing to print');
+  t.notOk(
+    page2.one('csv') || page2.one('schedule-c-print'),
+    'nothing to print'
+  );
   t.equal(
     page2.text('schedule-c-preview'),
     en()['scheduleC.preview'],

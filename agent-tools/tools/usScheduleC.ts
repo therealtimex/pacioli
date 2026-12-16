@@ -830,7 +830,7 @@ export async function scheduleCSummary(
         item: 'self-employment-tax',
         line: '31',
         amount: fromCents(l31),
-        note: 'Self-employment tax is figured on Schedule SE from line 31 (after line 30). Your agent can read you a preview of it, from line 31 to date; the return’s figure is the preparer’s.',
+        note: 'Self-employment tax is figured on Schedule SE from line 31 (after line 30). The Schedule C page shows a preview of it, from line 31 to date; the return’s figure is the preparer’s.',
       },
       {
         item: 'meals-80-percent',

@@ -241,7 +241,11 @@ test('task ga4 B: every row that applies on change stays mounted through its rea
   signIn('United States');
   for (const p of US_FORMS) {
     let reads = 0;
-    const { api } = stubApi(() => (++reads === 1 ? p.answer() : HOLD()));
+    // Issue 177: the Schedule C page's self-employment tax section has its
+    // own read; only the form's own reads are counted here.
+    const { api } = stubApi((v) =>
+      v === 'schedule-se-preview' || ++reads > 1 ? HOLD() : p.answer()
+    );
     const m = await mountPage(path.join(pages, p.file), {
       route: p.route,
       mocks: mocks(api),

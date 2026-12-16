@@ -337,7 +337,14 @@ async function copyDraft() {
       class="space-y-1"
       data-test="schedule-c-unmapped"
     >
-      <h2 class="text-lg font-semibold">{{ t('scheduleC.unmappedTitle') }}</h2>
+      <!-- issue 177: the self-employment tax section's link focuses this. -->
+      <h2
+        id="schedule-c-unmapped-title"
+        class="text-lg font-semibold"
+        tabindex="-1"
+      >
+        {{ t('scheduleC.unmappedTitle') }}
+      </h2>
       <p class="text-sm">{{ t('scheduleC.unmappedWhy') }}</p>
       <ul class="list-disc space-y-1 pl-5 text-sm">
         <li v-for="u in sc.unmapped" :key="u.account" :data-account="u.account">

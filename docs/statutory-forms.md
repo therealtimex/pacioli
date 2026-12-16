@@ -605,6 +605,7 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 - **Net earnings under $400** (line 4c, to the cent): the form stops, so there's no tax figure. **A loss or zero:** no figure but line 31, and the words that there is no self-employment tax from this business.
 - **While an account is on no Schedule C line,** `complete` is false, and `summary` itself starts "Not final" and never says there's no self-employment tax: income left out of line 31 could turn it into tax.
 - **`leavesOut` names what the books don't have:** wages from a job (they use up the social security maximum first), other businesses, a spouse's business, the 0.9% Additional Medicare Tax, church employees, the optional methods, line 30 and tax depreciation, and income the tax doesn't apply to.
+- **On the Schedule C page** (`/schedule-c`), a section under the sheet shows it, with its own read (`ui/src/components/ScheduleSeSection.vue`). A link under the year goes to it. It isn't in the print or the CSV, and it isn't shown where Schedule C is refused.
 - **Form 1040-ES's four dates** are each payment's 15th, moved past a Saturday, Sunday or legal holiday to the next business day. A spec pins them to the dates the form prints.
 - **Status: preview, needs local review** (a US preparer, through the Human).
 

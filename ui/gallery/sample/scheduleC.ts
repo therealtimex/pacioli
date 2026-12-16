@@ -525,7 +525,7 @@ export const SCHEDULE_C_CONSULTANT: ScheduleC = {
       item: 'self-employment-tax',
       line: '31',
       amount: '91000.00',
-      note: 'Self-employment tax is figured on Schedule SE from line 31 (after line 30). Pacioli doesn’t compute it.',
+      note: 'Self-employment tax is figured on Schedule SE from line 31 (after line 30). The Schedule C page shows a preview of it, from line 31 to date; the return’s figure is the preparer’s.',
     },
     {
       item: 'meals-80-percent',
@@ -1100,7 +1100,7 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
       item: 'self-employment-tax',
       line: '31',
       amount: '26900.00',
-      note: 'Self-employment tax is figured on Schedule SE from line 31 (after line 30). Pacioli doesn’t compute it.',
+      note: 'Self-employment tax is figured on Schedule SE from line 31 (after line 30). The Schedule C page shows a preview of it, from line 31 to date; the return’s figure is the preparer’s.',
     },
     {
       item: 'meals-80-percent',
