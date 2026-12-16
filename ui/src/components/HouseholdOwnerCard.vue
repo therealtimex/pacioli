@@ -224,7 +224,7 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
     </p>
 
     <template v-if="recorded">
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div class="grid max-w-3xl gap-4 sm:grid-cols-2">
         <div>
           <h3 class="text-sm text-text-muted">{{ t('ownerMoney.putIn') }}</h3>
           <p
@@ -268,7 +268,7 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
 
     <section
       v-if="groups.length"
-      class="space-y-3"
+      class="max-w-3xl space-y-3"
       aria-labelledby="household-owner-ask"
       data-test="household-owner-ask"
     >
@@ -284,7 +284,7 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
       <div
         v-for="g in groups"
         :key="g.side"
-        class="space-y-2"
+        class="space-y-2 pb-3"
         data-test="household-owner-group"
         :data-side="g.side"
       >
