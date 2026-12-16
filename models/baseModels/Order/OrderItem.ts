@@ -6,7 +6,7 @@
  */
 import { DocValue } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
-import { FormulaMap, ValidationMap } from 'fyo/model/types';
+import { DefaultMap, FormulaMap, ValidationMap } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
@@ -32,14 +32,25 @@ export abstract class OrderItem extends Doc {
     return this.parentdoc as Order | undefined;
   }
 
+  // Issue 190: not the schema's "Unit". A line that names no unit is in its
+  // item's own (the formula below); on an item kept in Kg the default had no
+  // conversion, so the line was saved with a quantity of 0.
+  static defaults: DefaultMap = { transferUnit: () => undefined };
+
   // No `dependsOn`: fyo re-applies a child's formula without it on every
-  // pass. The derived fields always compute; `rate` and `tax` fill from the
-  // item only on a line never saved and only while unset, so a deliberate
+  // pass. `quantity` and `amount` always compute; `rate` and `tax` fill from
+  // the item only on a line never saved and only while unset, so a deliberate
   // zero rate (free goods) or a cleared tax on a saved line stays.
+  // Issue 190: so do a saved line's unit and factor, until its own item or
+  // unit is changed. A conversion changed on the item since (set_item_units
+  // says drafts already made keep their quantities) doesn't reach it. A
+  // factor of 0 is no factor: it is worked out again.
   formulas: FormulaMap = {
     unit: {
-      formula: async () =>
-        this.item
+      formula: async (fieldname) =>
+        this.inserted && fieldname !== 'item' && this.unit
+          ? this.unit
+          : this.item
           ? ((await this.fyo.getValue(
               ModelNameEnum.Item,
               this.item,
@@ -48,16 +59,27 @@ export abstract class OrderItem extends Doc {
           : this.unit,
     },
     transferUnit: {
-      formula: () => this.transferUnit || this.unit,
+      // A new item on the line: the old item's unit may not be its own.
+      formula: (fieldname) =>
+        fieldname === 'item' ? this.unit : this.transferUnit || this.unit,
     },
     unitConversionFactor: {
-      formula: async () => {
+      formula: async (fieldname) => {
         if (
           !this.item ||
           !this.transferUnit ||
           this.transferUnit === this.unit
         ) {
           return 1;
+        }
+        const stored = Number(this.unitConversionFactor ?? 0);
+        if (
+          this.inserted &&
+          fieldname !== 'item' &&
+          fieldname !== 'transferUnit' &&
+          stored > 0
+        ) {
+          return stored;
         }
         const rows = await this.fyo.db.getAll(ModelNameEnum.UOMConversionItem, {
           fields: ['conversionFactor'],

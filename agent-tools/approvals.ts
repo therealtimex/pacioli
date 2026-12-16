@@ -2138,6 +2138,14 @@ async function assertConfirmRequestable(doc: Doc): Promise<void> {
       field: 'name',
     });
   }
+  // Issue 190: confirm_order refuses a line at 0, so nobody is asked first.
+  try {
+    order.assertLineQuantities();
+  } catch (err) {
+    throw new AgentToolError('BUSINESS_RULE_VIOLATION', `name: ${(err as Error).message} No approval was requested.`, {
+      field: 'name',
+    });
+  }
   let requirement: Awaited<ReturnType<typeof signOffRequirement>>;
   try {
     await order.assertPartyCurrency();

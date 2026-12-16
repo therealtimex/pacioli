@@ -20,7 +20,11 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { checkConfirmGate, getPostingGate } from 'models/posting/gate';
-import { orderContent } from 'models/posting/postingContent';
+import {
+  contentHashOf,
+  orderContent,
+  PostingContent,
+} from 'models/posting/postingContent';
 import { Order, OrderStatus, withOrderPermit } from './Order';
 import { orderHasPosted, orderProgress } from './orderProgress';
 import { assertAmendCovered, signOffRequirement } from './orderSignoff';
@@ -58,6 +62,50 @@ async function load(fyo: Fyo, ref: OrderRef) {
   return (await fyo.doc.getDoc(ref.schemaName, ref.name, {
     skipDocumentCache: true,
   })) as Order;
+}
+
+/**
+ * Issue 190: what is stored is what was checked. The save runs the order's
+ * formulas again, so the stored order is read back and compared, inside the
+ * transaction: anything else than the content the sign-off saw is refused
+ * and undone, whatever changed it.
+ */
+async function assertStoredAs(order: Order, checked: PostingContent) {
+  const stored = orderContent(
+    await load(order.fyo, {
+      schemaName: order.schemaName,
+      name: order.name!,
+    } as OrderRef)
+  );
+  if (contentHashOf(stored) === contentHashOf(checked)) {
+    return;
+  }
+  throw new ValidationError(
+    order.fyo
+      .t`Order ${order.name!} would be saved with other figures than were checked (a total of ${String(
+      stored.grandTotal
+    )}, not ${String(
+      checked.grandTotal
+    )}). Nothing was changed; read it again before you go on.`
+  );
+}
+
+/**
+ * Closing and cancelling write the status and its reason, and nothing else:
+ * a full save would work the lines and totals out again.
+ */
+async function writeStatus(order: Order, status: OrderStatus, reason: string) {
+  order._updateModifiedMetaValues();
+  await order.fyo.db.update(order.schemaName, {
+    name: order.name!,
+    status,
+    statusReason: reason,
+    modified: order.modified as Date,
+    modifiedBy: order.modifiedBy as string,
+  });
+  order.status = status;
+  order.statusReason = reason;
+  void order.fyo.doc.observer.trigger(`sync:${order.schemaName}`, order.name);
 }
 
 function snapshot(order: Order) {
@@ -140,6 +188,11 @@ export async function confirmOrder(fyo: Fyo, ref: OrderRef & Who) {
       fyo.t`Order ${order.name!} has no lines to confirm.`
     );
   }
+  // Issue 190: as the save will write it, so what is checked below is what is
+  // stored (request_approval and get_order project a draft the same way).
+  await order.runFormulas();
+  // Before anyone is asked about a total a line at 0 leaves wrong.
+  order.assertLineQuantities();
   // #53: a purchase order above the sign-off threshold is confirmed only
   // with an approval the gate allows (fail closed); below it, a current
   // approval is still used and named (lead r52 D4).
@@ -155,6 +208,7 @@ export async function confirmOrder(fyo: Fyo, ref: OrderRef & Who) {
       status: 'confirmed',
       statusReason: ref.reason ?? '',
     });
+    await assertStoredAs(order, content);
     if (approval) {
       await getPostingGate(fyo)?.confirmed?.(fyo, approval, {
         agentId: ref.by,
@@ -177,6 +231,16 @@ export async function amendOrder(
   expect(fyo, order, ['confirmed'], 'amended');
   if (!(ref.reason ?? '').trim()) {
     throw new ValidationError(fyo.t`An amendment needs a reason.`);
+  }
+  // Issue 190: an order an earlier version saved with a line at 0 isn't put
+  // right by the way, whichever line is amended and whatever conversions its
+  // item has by now.
+  const zero = (order.items ?? []).findIndex((l) => !(Number(l.quantity) > 0));
+  if (zero >= 0) {
+    throw new ValidationError(
+      fyo.t`Row ${zero + 1} (${order.items![zero]
+        .item!}) was saved with a quantity of 0, so this order can't be amended. Cancel it and make it again; if part of it has been delivered or billed, close it and order the rest again.`
+    );
   }
   const progress = new Map(
     (await orderProgress(fyo, order)).map((p) => [p.orderItem, p])
@@ -236,7 +300,9 @@ export async function amendOrder(
     }
     await order.runFormulas();
     await assertAmendCovered(order, was);
+    const content = orderContent(order);
     await order.sync();
+    await assertStoredAs(order, content);
   });
 }
 
@@ -247,7 +313,7 @@ export async function closeOrder(fyo: Fyo, ref: OrderRef & Who) {
     throw new ValidationError(fyo.t`Closing an order needs a reason.`);
   }
   return record(fyo, order, 'close', ref, async () => {
-    await order.setAndSync({ status: 'closed', statusReason: ref.reason });
+    await writeStatus(order, 'closed', ref.reason ?? '');
   });
 }
 
@@ -260,10 +326,7 @@ export async function cancelOrder(fyo: Fyo, ref: OrderRef & Who) {
     );
   }
   return record(fyo, order, 'cancel', ref, async () => {
-    await order.setAndSync({
-      status: 'cancelled',
-      statusReason: ref.reason ?? '',
-    });
+    await writeStatus(order, 'cancelled', ref.reason ?? '');
     // #53: its open confirm approvals lapse.
     await getPostingGate(fyo)?.orderClosed?.(
       fyo,
