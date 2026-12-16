@@ -208,7 +208,7 @@ const summaryInput = s.object({
       {
         max: 50,
         description:
-          'For this read only: the 1099-NEC and 1099-K forms received for the year, as on the forms, used in place of the ones saved (an empty list counts: none). Leave it out to read the saved forms (the owner\'s, on the Schedule C page, and record_1099_received\'s). Matched to line 1, never booked.',
+          "For this read only: the 1099-NEC and 1099-K forms received for the year, as on the forms, used in place of the ones saved (an empty list counts: none). Leave it out to read the saved forms (the owner's, on the Schedule C page, and record_1099_received's). Matched to line 1, never booked.",
       }
     )
   ),
@@ -499,8 +499,16 @@ async function received1099Of(
     match: {
       line1: fromCents(line1),
       difference: fromCents(total - line1),
-      refunds: { line: '2', amount: fromCents(of('2')), accounts: accountsOf('2') },
-      fees: { line: '10', amount: fromCents(of('10')), accounts: accountsOf('10') },
+      refunds: {
+        line: '2',
+        amount: fromCents(of('2')),
+        accounts: accountsOf('2'),
+      },
+      fees: {
+        line: '10',
+        amount: fromCents(of('10')),
+        accounts: accountsOf('10'),
+      },
       note: "A 1099-K counts card and app payments gross: refunds, fees and sales tax included. Line 2's refunds and line 10's fees are shown beside it so the preparer can match them; Pacioli doesn't adjust line 1 (US-Q6).",
     },
     statement,
@@ -917,7 +925,13 @@ export function scheduleCCsv(r: ScheduleCSummary): string {
     ...r.forThePreparer.map((x) =>
       csvLine(['preparer', x.item, x.line, x.amount ?? '', x.note])
     ),
-    csvLine(['received1099', 'from', r.received1099.from, '', r.received1099.note]),
+    csvLine([
+      'received1099',
+      'from',
+      r.received1099.from,
+      '',
+      r.received1099.note,
+    ]),
     ...r.received1099.forms.map((x) =>
       csvLine([
         'received1099',

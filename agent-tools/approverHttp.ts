@@ -1016,7 +1016,7 @@ const settingsSpec = s.object({
   // null note clears it) and remove, by entry id.
   received1099: s.optional(
     s.object({
-      year: s.string({ max: 4, description: "The tax year, YYYY." }),
+      year: s.string({ max: 4, description: 'The tax year, YYYY.' }),
       add: s.optional(
         s.array(
           s.object({
