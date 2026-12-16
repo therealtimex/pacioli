@@ -138,12 +138,19 @@ export function relatedRefusal(err: unknown): [string, string, string] | null {
   if (!(err instanceof ApiError)) return null;
   const d = (err.details ?? {}) as {
     field?: unknown;
-    existing?: { name?: unknown };
+    existing?: { name?: unknown; schemaName?: unknown };
   };
   const field = String(d.field ?? '').replace(/^relatedParty\.?/, '');
   if (field === 'party')
     return err.code === 'CONFLICT'
-      ? [field, 'related.r.similar', String(d.existing?.name ?? '')]
+      ? [
+          field,
+          // An open lead isn't in the list of customers and suppliers.
+          d.existing?.schemaName === 'Lead'
+            ? 'related.r.lead'
+            : 'related.r.similar',
+          String(d.existing?.name ?? ''),
+        ]
       : [field, 'related.r.noParty', ''];
   if (field === 'until') return [field, 'related.r.until', ''];
   if (field === 'relationship') return [field, 'related.r.relationship', ''];

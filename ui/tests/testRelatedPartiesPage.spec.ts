@@ -455,6 +455,22 @@ test('vn11 related 6: a name nobody has: one press adds it and saves (S4-4, ask 
   );
   t.equal(p.one('related-add'), null, 'no adding a second one');
 
+  // An open lead has the name: it isn't in the list, so not "pick it".
+  answer = none;
+  await submit(p);
+  answer = () =>
+    new ApiError(409, 'CONFLICT', 'x', {
+      field: 'relatedParty.party',
+      existing: { schemaName: 'Lead', name: NEW, status: 'Open' },
+    });
+  await p.click('related-add');
+  t.equal(
+    p.text('related-party-issue'),
+    w('related.r.lead', { other: NEW }),
+    'the way out for a lead (verifier v3)'
+  );
+  posts.splice(2);
+
   // The save fails: the next Save still adds it, for this name only.
   answer = none;
   await submit(p);
