@@ -42,6 +42,7 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import {
   savedTaxDepreciation,
+  setTaxDepreciation,
   TAX_DEPRECIATION_FIGURE,
 } from '../taxDepreciationFigures';
 import { aaaFor } from '../tools/usForm1120S';
@@ -878,6 +879,43 @@ test('a file made before the table: reading it finds nothing; opening makes it, 
     await again.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+  t.end();
+});
+
+test('all or nothing (task w1216, us2 S4): a row that fails to save leaves no action and no row', async (t) => {
+  // Called directly: the route's own transaction would hide a missing one.
+  const before = [await rows(C), await actions(C)];
+  const doc = C.doc as Any;
+  const was = doc.getNewDoc;
+  doc.getNewDoc = function (schemaName: string, ...rest: unknown[]) {
+    const d = was.call(this, schemaName, ...rest);
+    if (schemaName === TAX_DEPRECIATION_FIGURE)
+      d.sync = async () => {
+        throw new Error('synthetic: the row fails');
+      };
+    return d;
+  };
+  let failed = '';
+  try {
+    await setTaxDepreciation(C, {
+      taxYear: '2025',
+      amount: '1234.56',
+      source: 'Form 4562, 2025 (w1216 pin)',
+      approverId: owner.approverId,
+      approverKind: 'human',
+      reason: owner.reason,
+    });
+  } catch (e) {
+    failed = (e as Error).message;
+  } finally {
+    doc.getNewDoc = was;
+  }
+  t.match(failed, /the row fails/, 'the save failed');
+  t.deepEqual(
+    [await rows(C), await actions(C)],
+    before,
+    'no action and no row: what was saved stays'
+  );
   t.end();
 });
 

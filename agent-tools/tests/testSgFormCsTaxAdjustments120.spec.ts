@@ -56,7 +56,7 @@ import {
   getSgFormCsTaxAdjustmentsTool,
   sgFormCsTaxAdjustmentsOf,
 } from '../tools/sgFormCsTaxAdjustments';
-import { setSgCitChoices } from '../sgCitChoices';
+import { setSgCitChoices, SG_CIT_CHOICE } from '../sgCitChoices';
 import { GST_F5_PREVIEW_NOTE } from '../tools/sgGstF5';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -612,6 +612,53 @@ test("IRAS's worked example from the owner's saved lists: the same answer as by 
     after.choices.separateSourceAccounts.from,
     'argument',
     'cleared again'
+  );
+  t.end();
+});
+
+test('all or nothing (task w1216, us2 S4): a list that fails to save leaves no action and no list', async (t) => {
+  // Called directly: the route's own transaction would hide a missing one.
+  const listRows = async () =>
+    (await A.db.getAllRaw(SG_CIT_CHOICE, {
+      fields: ['name', 'choice', 'value', 'actionId'],
+      orderBy: 'name',
+    })) as Any[];
+  const actionRows = async () =>
+    (await A.db.getAllRaw('ApproverAction', {
+      fields: ['name'],
+      filters: { action: 'set_sg_cit_choices' },
+    })) as Any[];
+  const before = [await listRows(), await actionRows()];
+  const doc = A.doc as Any;
+  const was = doc.getNewDoc;
+  let made = 0;
+  doc.getNewDoc = function (schemaName: string, ...rest: unknown[]) {
+    const d = was.call(this, schemaName, ...rest);
+    if (schemaName === SG_CIT_CHOICE && ++made === 2)
+      d.sync = async () => {
+        throw new Error('synthetic: the second list fails');
+      };
+    return d;
+  };
+  let failed = '';
+  try {
+    await setSgCitChoices(A, {
+      ...EXAMPLE_LISTS,
+      approverId: 'owner',
+      approverKind: 'human',
+      reason: 'w1216 pin',
+    });
+  } catch (e) {
+    failed = (e as Error).message;
+  } finally {
+    doc.getNewDoc = was;
+  }
+  t.match(failed, /the second list fails/, 'the save failed');
+  t.ok(made >= 2, 'it reached the second list');
+  t.deepEqual(
+    [await listRows(), await actionRows()],
+    before,
+    'no action and no list: what was saved stays'
   );
   t.end();
 });
