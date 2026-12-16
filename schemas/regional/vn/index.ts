@@ -4,6 +4,7 @@ import AnnualFiling from './AnnualFiling.json';
 import CitReturnChoice from './CitReturnChoice.json';
 import FctReturnChoice from './FctReturnChoice.json';
 import FixedAsset from './FixedAsset.json';
+import HouseholdOwnerAnswer from './HouseholdOwnerAnswer.json';
 import Invoice from './Invoice.json';
 import JournalEntry from './JournalEntry.json';
 import Party from './Party.json';
@@ -27,6 +28,8 @@ import VndRate from './VndRate.json';
  * page (CitReturnChoice, append-only; the latest per choice and year).
  * #128 (task fc1): the foreign contractor choices the owner saved on the VAT
  * return and CIT quarters pages (FctReturnChoice, append-only).
+ * #138 (task vn9): whether an entry is a household owner's own money, as the
+ * owner or a named approver answered (HouseholdOwnerAnswer, append-only).
  */
 export default [
   Invoice,
@@ -37,6 +40,7 @@ export default [
   AnnualFiling,
   CitReturnChoice,
   FctReturnChoice,
+  HouseholdOwnerAnswer,
   FixedAsset,
   VndRate,
 ] as SchemaStub[];

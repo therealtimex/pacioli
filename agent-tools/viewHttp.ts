@@ -84,6 +84,7 @@
  *   POST /api/view/pit-finalisation {year, runs, filedQuarters?, pitAccount?}
  *                                                get_pit_finalisation (#109
  *                                                part 4; POST, as pit-return)
+ *   GET  /api/view/foreign-contractors
  *   POST /api/view/fct-return {period, contractors, vatAccount?, citAccount?}
  *                                                get_fct_return (#109 part 4;
  *                                                POST, as pit-return)
@@ -140,6 +141,7 @@
  * details }) and money as decimal strings in the company currency (foreign
  * amounts in the account's currency where named so).
  */
+import { foreignContractorsView } from './fctTermsOwner';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import { getBankLine } from 'models/bank/bankStatement';
@@ -186,6 +188,7 @@ import {
 } from './household';
 import { householdTaxCard } from './householdTax';
 import { landlordView } from './landlordTax';
+import { householdOwnerCard } from './householdOwnerCard';
 import { householdReturnsCard } from './householdReturns';
 import { companyToday } from 'models/companyTimeZone';
 import { olderIdentityOf } from './invoiceNowOlderIdentity';
@@ -463,6 +466,8 @@ export const VIEW_ROUTES = [
   // #109 part 4 (task 109q): 05/QTT-TNCN and 01/NTNN, read with a body.
   'pit-finalisation',
   'fct-return',
+  // #111 (task vn11): foreign contractors and their terms.
+  'foreign-contractors',
   // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
   'einvoices',
   'gst-register',
@@ -2583,6 +2588,13 @@ const ROUTES: Record<
               }),
       });
     }
+    const now = await companyToday(fyo);
+    const returns = await householdReturnsCard(
+      fyo,
+      now,
+      q.return,
+      who?.kind === 'owner'
+    );
     return {
       household: {
         from: q.from,
@@ -2609,12 +2621,9 @@ const ROUTES: Record<
         ),
         // #135 (task hh3): the returns card, a preview. The bank numbers
         // whole for the owner only (lead's L-1); others read the last four.
-        returns: await householdReturnsCard(
-          fyo,
-          await companyToday(fyo),
-          q.return,
-          who?.kind === 'owner'
-        ),
+        returns,
+        // Issue 138 (task vn9): the owner's money, over the returns' year.
+        ownerMoney: await householdOwnerCard(fyo, now, returns.year),
       },
     };
   },
@@ -3048,6 +3057,17 @@ const ROUTES: Record<
           vatAccount: b.vatAccount,
           citAccount: b.citAccount,
         })
+      ),
+    };
+  },
+
+  // #111 (task vn11): the Foreign contractor tax page. A viewer gets the
+  // marked contractors and their terms, as on the VAT return page; the
+  // other suppliers are the owner's and an approver's.
+  async 'foreign-contractors'(fyo, _query, _params, _cred, _body, who) {
+    return {
+      foreignContractors: await serialized(() =>
+        foreignContractorsView(fyo, who?.kind === 'viewer')
       ),
     };
   },

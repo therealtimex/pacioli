@@ -31,6 +31,7 @@ TZ=Asia/Ho_Chi_Minh ./scripts/test.sh --shards=12 --ahead=367
 - **The core isn't changed.** It reads "today" as it always has (`new Date()`, luxon), and fyo stores a Date field as its local calendar date.
 - **Writing a spec:**
   - Take "today" as the core does: the local calendar date, `toCalendarDate(new Date())` from `utils/dates`.
+  - Read a date stored in a ledger entry, invoice, quote or payment with `storedCalendarDate`. In a test run `toCalendarDate` throws on one (`PACIOLI_TEST_REFUSE_STORED_DAYS`, issue 183): west of UTC it would give the day before. `tests/testCalendarDateReads.spec.ts` lists each product file that uses it, with what the value is.
   - Never `new Date().toISOString().slice(0, 10)`: that is the UTC date, which is yesterday before 07:00 in Asia/Ho_Chi_Minh and tomorrow after 16:00 in Los Angeles.
   - Date arithmetic on `YYYY-MM-DD` strings with `Date.UTC(...)` and UTC getters is fine.
 - **A failure under a pin** that is the core's (a UTC date in a model, report or tool) is a finding for the lead, with file and line. Don't work around it in the spec.

@@ -71,6 +71,10 @@ export function register(router: Router) {
   router.post('/api/approvals/donor-letter', (ctx) =>
     respond(ctx, 'donor-letter')
   );
+  // Issue 138 (task vn9): is an entry the household owner's own money?
+  router.post('/api/approvals/household-owner-answer', (ctx) =>
+    respond(ctx, 'household-owner-answer')
+  );
   router.post('/api/approvals/:id/decide', (ctx) =>
     respond(ctx, ctx.params.id, 'decide')
   );

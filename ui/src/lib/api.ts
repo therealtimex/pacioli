@@ -16,6 +16,7 @@ import { inboxSearch } from './inbox';
 import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
+import type { FctTerms, FctTermsBody } from './fctTerms';
 import type { CardClearingOn, PayoutAnswer } from './cardClearing';
 import type {
   EInvoicePreview,
@@ -1219,6 +1220,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           filed1099?: 'yes' | 'no' | null;
         };
         /**
+         * issue 111 (task vn11): the owner sets a foreign contractor's
+         * terms. Only the keys given change; null: not decided yet.
+         */
+        foreignContractorTerms?: FctTermsBody;
+        /**
          * Task n99: the owner marks a supplier as needing a 1099, or not.
          * The TIN is write-only: absent keeps it, null removes it.
          */
@@ -1421,6 +1427,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           actionId: string | null;
           words: string;
         };
+        /** issue 111 (task vn11): what saving a contractor's terms did. */
+        foreignContractorTermsRequest?: {
+          party: string;
+          changed: boolean;
+          actionId: string | null;
+          after: FctTerms;
+        };
         /** Task n99: what marking a 1099 payee did (the TIN's last four). */
         payee1099Request?: {
           party: string;
@@ -1510,6 +1523,28 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         token,
         'POST',
         'api/approvals/contribution-value',
+        body
+      ),
+
+    /**
+     * issue 138 (task vn9): whether an entry is the household owner's own
+     * money; the owner's or a named approver's. Posts and approves nothing.
+     */
+    householdOwnerAnswer: (
+      token: string,
+      body: {
+        schemaName: string;
+        name: string;
+        answer: 'owner' | 'business' | 'undone';
+        approverId: string;
+        approverKind: 'human';
+        reason: string;
+      }
+    ) =>
+      call<{ ownerAnswer: { changed: boolean } }>(
+        token,
+        'POST',
+        'api/approvals/household-owner-answer',
         body
       ),
 

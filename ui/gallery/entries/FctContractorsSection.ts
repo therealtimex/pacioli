@@ -58,6 +58,7 @@ const section =
               !!o.noneMarked
             ),
             year: '2026',
+            period: '2026-08',
             owner: (o.who ?? 'vnOwner') === 'vnOwner',
             reload: () => Promise.resolve(),
           })
@@ -97,6 +98,7 @@ const withForm = () =>
         h(FctContractorsSection, {
           ret: WITH_FORM,
           year: '2026',
+          period: '2026-08',
           owner: true,
           reload: () => Promise.resolve(),
         }),

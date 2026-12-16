@@ -412,6 +412,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `annualFiling` | Vietnam: the year's CIT finalization and audited statements, as filed (#111) | `set_annual_filing` |
 | `citReturnChoices` | Vietnam: the CIT return's choices (#130) | `set_cit_return_choices` |
 | `fctChoices` | Vietnam: the foreign contractor choices (#128) | `set_fct_choices` |
+| `foreignContractorTerms` | Vietnam: a foreign contractor's tax terms: withheld or not, VAT group, CIT line, price, treaty relief and the account for tax the company bears (#111). The agent's `set_party_foreign_contractor` sets the same | `set_party_foreign_contractor` |
 | `cooperativeCharter` | Vietnam, a cooperative: its charter's rules from a day (#113) | `set_cooperative_charter` |
 | `withdrawCooperativeCharter` | takes back the charter's latest change | `withdraw_cooperative_charter` |
 | `cooperativeMember` | Vietnam, a cooperative: one member admitted, changed or leaving (#113) | `record_cooperative_member` |
@@ -649,6 +650,10 @@ Signed in, the UI also shows the books, read-only, from the `/api/view/…` rout
 | Agent activity: newest first, paged, each action linking to what it touched | `#/activity` | `agent-actions` |
 
 Balances, totals and differences are shown as the API returns them. The only arithmetic in the browser is a consistency check of a ledger against itself: the opening, plus every line, must give each running balance and the closing, in the company currency and on a foreign account in its own. If it doesn't, the page shows a warning. The approvals list moved from `#/` to `#/approvals`.
+
+## A household owner's answers (#138)
+
+- `POST /api/approvals/household-owner-answer` `{ schemaName, name, answer, approverId, approverKind, reason }` (#138): whether an entry of a household is the owner's own money (`owner`), the business's (`business`), or the answer taken back (`undone`). The owner's or a named approver's; no agent tool sets one. `approverKind` is recorded as given (`human`, or `delegate` for a Delegate with the owner's key); a named approver's is always `human`. Recorded as `answer_household_owner_money`. Posts, approves and cancels nothing. Refused for an entry Pacioli doesn't ask about (`NOT_ASKED`), and for one whose cancel is waiting or approved (`CORRECTION_WAITING`). Answers `{ ownerAnswer: { schemaName, name, answer, changed, actionId } }`.
 
 ## Donor values and letters (#91)
 

@@ -3,7 +3,8 @@
  * issue 128 (task fc1): the VAT return page's "Foreign contractors": the
  * owner's on/off for foreign contractor VAT in [23]/[24], with the parties
  * marked as foreign contractors (always in when on; their terms are on the
- * party, set by the agent) and the other suppliers with VAT withheld in
+ * party, set by the owner on the Foreign contractor tax page: a term not
+ * decided links there, task vn11) and the other suppliers with VAT withheld in
  * the period (ticked to include). Saved with "Save and show" (POST
  * /api/approvals/settings `fctChoices`, one approver action), for the
  * period's year and later years until changed. A named approver and a
@@ -35,6 +36,7 @@ import {
   type FctCandidate,
   type VatFctPart,
 } from '../lib/fctChoices';
+import { termsLink } from '../lib/fctTerms';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
@@ -44,6 +46,8 @@ const props = defineProps<{
   /** The period's year: the list is saved for it (and later years). */
   year: string;
   owner: boolean;
+  /** The return's period, for the way back from a contractor's terms. */
+  period: string;
   /** Reads the return again, keeping what's shown meanwhile. */
   reload: () => Promise<unknown>;
 }>();
@@ -108,6 +112,9 @@ const TERM_KEYS: Record<string, string> = {
   'CIT rate': 'fct.term.citRate',
   'contract price': 'fct.term.price',
 };
+/** A viewer reads only the marked contractors' terms: no link to others. */
+const viewer = computed(() => session.role === 'viewer');
+const undecided = (c: FctCandidate) => c.notDecided.length > 0 || !c.terms;
 /** A party's terms in words, or what isn't decided yet. */
 function termsWords(c: FctCandidate) {
   if (c.notDecided.length || !c.terms)
@@ -281,7 +288,30 @@ async function save() {
                   >{{ t('fct.contractors.withheldHere') }}</Badge
                 >
               </span>
-              <span class="block text-text-muted">{{ termsWords(c) }}</span>
+              <span class="block text-text-muted"
+                >{{ termsWords(c) }}{{ ' '
+                }}<RouterLink
+                  v-if="undecided(c) && (c.marked || !viewer)"
+                  :to="termsLink(c.party, period)"
+                  class="link"
+                  :aria-label="
+                    t(
+                      owner
+                        ? 'fct.contractors.setTermsFor'
+                        : 'fct.contractors.seeTermsFor',
+                      { party: c.party }
+                    )
+                  "
+                  :data-test="`fct-contractors-terms-${c.party}`"
+                  >{{
+                    t(
+                      owner
+                        ? 'fct.contractors.setTerms'
+                        : 'fct.contractors.seeTerms'
+                    )
+                  }}</RouterLink
+                ></span
+              >
             </li>
           </ul>
         </div>
@@ -289,37 +319,59 @@ async function save() {
           <h3 class="text-sm font-semibold">
             {{ t('fct.contractors.othersTitle') }}
           </h3>
-          <label
-            v-for="c in lists.others"
-            :key="c.party"
-            class="flex items-start gap-2 text-sm"
-            :data-party="c.party"
-            data-test="fct-contractors-other"
-          >
-            <input
-              :ref="(el) => setBox(c.party, el)"
-              type="checkbox"
-              class="mt-1"
-              :checked="ticked.has(c.party)"
-              :disabled="!owner || !on"
-              @change="
+          <div v-for="c in lists.others" :key="c.party" class="space-y-0.5">
+            <label
+              class="flex items-start gap-2 text-sm"
+              :data-party="c.party"
+              data-test="fct-contractors-other"
+            >
+              <input
+                :ref="(el) => setBox(c.party, el)"
+                type="checkbox"
+                class="mt-1"
+                :checked="ticked.has(c.party)"
+                :disabled="!owner || !on"
+                @change="
                 toggle(c.party, ($event.target as HTMLInputElement).checked)
               "
-            />
-            <span>
-              <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span class="wrap-anywhere">{{ c.party }}</span>
-                <Badge
-                  v-if="c.withheldInPeriod"
-                  variant="outline"
-                  size="compact"
-                  data-test="fct-contractors-withheld"
-                  >{{ t('fct.contractors.withheldHere') }}</Badge
-                >
+              />
+              <span>
+                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span class="wrap-anywhere">{{ c.party }}</span>
+                  <Badge
+                    v-if="c.withheldInPeriod"
+                    variant="outline"
+                    size="compact"
+                    data-test="fct-contractors-withheld"
+                    >{{ t('fct.contractors.withheldHere') }}</Badge
+                  >
+                </span>
+                <span class="block text-text-muted">{{ termsWords(c) }}</span>
               </span>
-              <span class="block text-text-muted">{{ termsWords(c) }}</span>
-            </span>
-          </label>
+            </label>
+            <p v-if="undecided(c) && !viewer" class="pl-6 text-sm">
+              <RouterLink
+                :to="termsLink(c.party, period)"
+                class="link"
+                :aria-label="
+                  t(
+                    owner
+                      ? 'fct.contractors.setTermsFor'
+                      : 'fct.contractors.seeTermsFor',
+                    { party: c.party }
+                  )
+                "
+                :data-test="`fct-contractors-terms-${c.party}`"
+                >{{
+                  t(
+                    owner
+                      ? 'fct.contractors.setTerms'
+                      : 'fct.contractors.seeTerms'
+                  )
+                }}</RouterLink
+              >
+            </p>
+          </div>
         </div>
         <p
           v-if="source?.gone?.length"
