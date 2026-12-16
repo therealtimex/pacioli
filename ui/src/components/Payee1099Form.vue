@@ -337,7 +337,9 @@ onMounted(() =>
             type="button"
             variant="outline"
             :aria-label="
-              t(tinShown ? 'form1099.f.tinHideLabel' : 'form1099.f.tinShowLabel')
+              t(
+                tinShown ? 'form1099.f.tinHideLabel' : 'form1099.f.tinShowLabel'
+              )
             "
             :aria-controls="id('tin')"
             data-test="p1099-tin-show"
