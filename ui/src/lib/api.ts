@@ -1524,6 +1524,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         name: string;
         answer: 'owner' | 'business' | 'undone';
         approverId: string;
+        approverKind: 'human';
         reason: string;
       }
     ) =>

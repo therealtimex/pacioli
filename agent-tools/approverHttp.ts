@@ -353,6 +353,7 @@ const householdOwnerAnswerSpec = s.object({
     "owner: the owner's own money; business: the business's; undone: take the answer back."
   ),
   approverId: s.string({ max: 200, description: 'Who answers.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000, description: 'Why; recorded.' }),
 });
 
@@ -2280,7 +2281,8 @@ function withOwnName(
       );
     }
   }
-  if (request.action === 'decide') {
+  const ownerAnswer = request.id === HOUSEHOLD_OWNER_ANSWER_ID;
+  if (request.action === 'decide' || ownerAnswer) {
     if (body.approverKind !== undefined && body.approverKind !== 'human') {
       throw new AgentToolError(
         'VALIDATION_ERROR',
@@ -2299,7 +2301,6 @@ function withOwnName(
     if (body.askedBy !== undefined) body.askedBy = who.fullName;
   }
   if (request.action === 'post') body.postedBy = who.fullName;
-  if (request.id === HOUSEHOLD_OWNER_ANSWER_ID) body.approverId = who.fullName;
   return { ...request, body };
 }
 

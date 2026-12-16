@@ -56,11 +56,12 @@ export async function answerHouseholdOwnerMoney(
     name: string;
     answer: OwnerAnswer;
     approverId: string;
+    approverKind: 'human' | 'delegate';
     reason: string;
   }
 ) {
   await requireHousehold(fyo, 'Nothing was changed.');
-  return setOwnerAnswer(fyo, { ...input, approverKind: 'human' }, async () => {
+  return setOwnerAnswer(fyo, input, async () => {
     const [row] = (await fyo.db.getAllRaw(input.schemaName, {
       fields: ['date'],
       filters: { name: input.name },

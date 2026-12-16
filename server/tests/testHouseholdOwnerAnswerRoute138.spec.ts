@@ -82,6 +82,7 @@ const answer = (token: string | null, value: string, more: Any = {}) =>
     name: entry,
     answer: value,
     approverId: 'Chủ Hộ',
+    approverKind: 'human',
     reason: 'trả lời trên trang',
     ...more,
   });
@@ -184,6 +185,7 @@ test('the owner and a named approver can, and the page shows it', async (t) => {
   );
   const named = await answer(signIn.approver, 'owner', {
     approverId: undefined,
+    approverKind: undefined,
   });
   t.deepEqual(
     [named.status, named.json.ownerAnswer?.changed, await onPage()],

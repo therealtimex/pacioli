@@ -223,10 +223,13 @@ test('issue 138: an answer is sent once, the row stays with Undo, focus goes to 
   );
   t.equal(
     m.focused[m.focused.length - 1],
-    '#household-owner-JournalEntry_JV-1003',
+    '#household-owner-costs-JournalEntry_JV-1003',
     'focus: the next row itself'
   );
-  t.equal(m.row('JV-1003')?.props.id, 'household-owner-JournalEntry_JV-1003');
+  t.equal(
+    m.row('JV-1003')?.props.id,
+    'household-owner-costs-JournalEntry_JV-1003'
+  );
   t.equal(m.row('JV-1003')?.props.tabindex, '-1', 'which can take it');
   t.ok(
     /If all 2 are/.test(flat(m.page.byTest('household-owner-effect')[0])),
@@ -258,6 +261,33 @@ test('issue 138: an answer is sent once, the row stays with Undo, focus goes to 
     'opened again: under Answered'
   );
   again.page.unmount();
+  t.end();
+});
+
+test('issue 138: one entry asked about as a cost and as a sale: two rows, one answer', async (t) => {
+  signIn('owner');
+  const m = await open(asking([CASH_ROW, SCHOOL_ROW], [CASH_ROW]), () =>
+    asking(
+      [{ ...CASH_ROW, answer: { answer: 'owner', ...by } }, SCHOOL_ROW],
+      [{ ...CASH_ROW, answer: { answer: 'owner', ...by } }]
+    )
+  );
+  const ids = m.page.byTest('household-owner-row').map((n) => n.props.id);
+  t.equal(new Set(ids).size, 3, 'each row its own id');
+  const sale = m.page.byTest('household-owner-row')[2];
+  const mine = allNodes(sale).find(
+    (n) => n.tag === 'button' && n.props['data-answer'] === 'owner'
+  );
+  (mine!.props.onClick as () => void)();
+  await m.drain();
+  t.equal(m.sent.length, 1, 'answered once');
+  t.equal(m.sent[0].approverKind, 'human', 'by a person');
+  t.equal(
+    m.focused[m.focused.length - 1],
+    '#household-owner-costs-JournalEntry_JV-1002',
+    'focus: the one still unanswered, not the same entry’s other row'
+  );
+  m.page.unmount();
   t.end();
 });
 
@@ -318,7 +348,7 @@ test('issue 138: a failed save: on its row, both buttons kept; a failed reread: 
   t.equal(m.page.byTest('household-owner-row-error').length, 1, 'on it alone');
   t.equal(
     m.focused[m.focused.length - 1],
-    '#household-owner-JournalEntry_JV-1001 button[data-answer="owner"]',
+    '#household-owner-costs-JournalEntry_JV-1001 button[data-answer="owner"]',
     'focus: back on the button pressed'
   );
   m.page.unmount();
@@ -366,7 +396,7 @@ test('issue 138: ten rows first, then all', async (t) => {
   t.equal(m.rows().length, 12, 'all twelve');
   t.equal(
     m.focused[m.focused.length - 1],
-    `#household-owner-JournalEntry_${String(m.rows()[10])}`,
+    `#household-owner-costs-JournalEntry_${String(m.rows()[10])}`,
     'focus: the eleventh row'
   );
   m.page.unmount();
@@ -390,7 +420,7 @@ test('issue 138: Undo under Answered: the row is back in the list, with focus', 
   t.ok(m.row('JV-1002'), 'in the list, even past the tenth row and unread');
   t.equal(
     m.focused[m.focused.length - 1],
-    '#household-owner-JournalEntry_JV-1002',
+    '#household-owner-costs-JournalEntry_JV-1002',
     'focus on it'
   );
   m.failReads(false);

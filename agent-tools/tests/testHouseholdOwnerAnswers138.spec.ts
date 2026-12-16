@@ -65,6 +65,7 @@ const answer = (fyo: Fyo, name: string, value: string, more: Any = {}) =>
         name,
         answer: value,
         approverId: 'Chủ Hộ',
+        approverKind: 'human',
         reason: 'trả lời trên trang',
         ...more.body,
       },
@@ -333,6 +334,34 @@ test('who may answer, and what about', async (t) => {
     'nor one that doesn’t exist'
   );
   t.equal((await answer(fyo, cash, 'maybe')).status, 400, 'nor another answer');
+  // Recorded as who it was: never a Delegate's answer as a person's.
+  const kinds = async () =>
+    (
+      (await fyo.db.getAllRaw('ApproverAction', {
+        fields: ['name', 'approverKind', 'approverId'],
+        filters: { action: 'answer_household_owner_money' },
+        orderBy: 'name',
+        order: 'asc',
+      })) as Any[]
+    ).map((r) => [r.approverKind, r.approverId]);
+  const as = (approverKind: string, approverId: string, value: string) =>
+    answer(fyo, cash, value, { body: { approverKind, approverId } });
+  t.equal((await as('delegate', 'delegate-thu', 'owner')).status, 200);
+  t.equal((await as('human', 'Chủ Hộ', 'undone')).status, 200);
+  t.deepEqual(
+    await kinds(),
+    [
+      ['delegate', 'delegate-thu'],
+      ['human', 'Chủ Hộ'],
+    ],
+    'a Delegate’s answer as a Delegate’s, the owner’s as a person’s'
+  );
+  t.equal(
+    (await answer(fyo, cash, 'owner', { body: { approverKind: undefined } }))
+      .status,
+    400,
+    'and with the owner’s key, who answers must be said'
+  );
 
   await runInCompany(
     {
@@ -376,13 +405,24 @@ test('who may answer, and what about', async (t) => {
       );
       const ok = await answer(fyo, cash, 'owner', {
         token: approver,
-        body: { approverId: undefined },
+        body: { approverId: undefined, approverKind: undefined },
       });
       t.equal(ok.status, 200, 'a named approver can');
       t.equal(
         (await page(fyo)).ownerMoney.toCheck.costs.documents[0].answer.by,
         'Lan Mẫu',
         'in their sign-in’s name'
+      );
+      t.equal((await kinds()).pop()?.[0], 'human', 'as a person');
+      t.equal(
+        (
+          await answer(fyo, cash, 'undone', {
+            token: approver,
+            body: { approverId: undefined, approverKind: 'delegate' },
+          })
+        ).status,
+        400,
+        'never as a Delegate'
       );
       t.equal(
         (

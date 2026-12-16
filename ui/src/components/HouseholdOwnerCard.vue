@@ -133,7 +133,7 @@ const unanswered = computed(() => shownCard.value.toCheck.unanswered);
 const failedAt = computed(() =>
   props.failed &&
   groups.value.some((g) =>
-    g.shown.some((r) => ownerRowKey(r) === lastSaved.value)
+    g.shown.some((r) => rowAt(g.side, r) === lastSaved.value)
   )
     ? lastSaved.value
     : ''
@@ -190,22 +190,32 @@ watch(failedAt, async (at) => {
 const saving = ref('');
 const rowError = ref<{ key: string; words: string } | null>(null);
 const said = ref('');
-const rowId = (r: OwnerMoneyRow) =>
-  `household-owner-${ownerRowKey(r).replace(/[^A-Za-z0-9-]/g, '_')}`;
+/** A row: one entry can be asked about as a cost and as a sale. */
+const rowAt = (side: OwnerMoneySide, r: OwnerMoneyRow) =>
+  `${side}-${ownerRowKey(r)}`;
+const rowId = (side: OwnerMoneySide, r: OwnerMoneyRow) =>
+  `household-owner-${rowAt(side, r).replace(/[^A-Za-z0-9-]/g, '_')}`;
 
 /** Where focus goes after an answer: the next unanswered row on screen. */
-function nextAfter(key: string): string {
-  const shown = groups.value.flatMap((g) => g.shown);
-  const i = shown.findIndex((r) => ownerRowKey(r) === key);
-  const next = [...shown.slice(i + 1), ...shown.slice(0, Math.max(i, 0))].find(
-    (r) => !r.answer && ownerRowKey(r) !== key
+function nextAfter(side: OwnerMoneySide, row: OwnerMoneyRow): string {
+  const key = ownerRowKey(row);
+  const shown = groups.value.flatMap((g) =>
+    g.shown.map((r) => ({ r, side: g.side }))
   );
-  if (next) return `#${rowId(next)}`;
+  const i = shown.findIndex((x) => x.side === side && ownerRowKey(x.r) === key);
+  const next = [...shown.slice(i + 1), ...shown.slice(0, Math.max(i, 0))].find(
+    ({ r }) => !r.answer && ownerRowKey(r) !== key
+  );
+  if (next) return `#${rowId(next.side, next.r)}`;
   const more = groups.value.find((g) => g.rows.length > g.shown.length);
   return more ? `#household-owner-all-${more.side}` : '#household-owner-ask';
 }
 
-async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
+async function send(
+  side: OwnerMoneySide,
+  row: OwnerMoneyRow,
+  answer: OwnerAnswer | 'undone'
+) {
   if (saving.value) return;
   const key = ownerRowKey(row);
   saving.value = key;
@@ -217,11 +227,12 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
       name: row.referenceName,
       answer,
       approverId: session.name,
+      approverKind: 'human',
       reason: t('ownerMoney.reason'),
     });
   } catch (err) {
     rowError.value = {
-      key,
+      key: rowAt(side, row),
       words: t('ownerMoney.notSaved', { why: errorWords(handleError(err)) }),
     };
   } finally {
@@ -233,10 +244,10 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
       answer === 'undone'
         ? '[data-test="household-owner-undo"]'
         : `[data-answer="${answer}"]`;
-    void focusAfterIfStill(`#${rowId(row)} button${button}`, CARD);
+    void focusAfterIfStill(`#${rowId(side, row)} button${button}`, CARD);
     return;
   }
-  lastSaved.value = key;
+  lastSaved.value = rowAt(side, row);
   saved.value = {
     ...saved.value,
     [key]: answer === 'undone' ? null : { answer, by: session.name, at: null },
@@ -252,7 +263,8 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
     for (const g of groups.value)
       if (g.rows.findIndex((r) => ownerRowKey(r) === key) >= OWNER_ROWS_FIRST)
         all.value[g.side] = true;
-  const to = answer === 'undone' ? `#${rowId(row)}` : nextAfter(key);
+  const to =
+    answer === 'undone' ? `#${rowId(side, row)}` : nextAfter(side, row);
   emit('answered');
   await nextTick();
   void focusAfterIfStill(to, CARD);
@@ -262,7 +274,7 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
 async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
   all.value[g.side] = true;
   await nextTick();
-  void focusAfterIfStill(`#${rowId(g.rows[OWNER_ROWS_FIRST])}`, CARD);
+  void focusAfterIfStill(`#${rowId(g.side, g.rows[OWNER_ROWS_FIRST])}`, CARD);
 }
 </script>
 
@@ -361,7 +373,7 @@ async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
         <ul class="divide-y divide-border border-y border-border">
           <li
             v-for="r in g.shown"
-            :id="rowId(r)"
+            :id="rowId(g.side, r)"
             :key="ownerRowKey(r)"
             tabindex="-1"
             class="py-3 space-y-2"
@@ -407,7 +419,7 @@ async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
                   :aria-label="answerLabel(a, r)"
                   data-test="household-owner-answer"
                   :data-answer="a"
-                  @click="send(r, a)"
+                  @click="send(g.side, r, a)"
                   >{{ answerWords(a) }}</Button
                 >
               </div>
@@ -445,18 +457,18 @@ async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
                 :disabled="saving === ownerRowKey(r)"
                 :aria-label="t('ownerMoney.undoLabel', { entry: named(r) })"
                 data-test="household-owner-undo"
-                @click="send(r, 'undone')"
+                @click="send(g.side, r, 'undone')"
                 >{{ t('ownerMoney.undo') }}</Button
               >
             </template>
             <Alert
-              v-if="rowError?.key === ownerRowKey(r)"
+              v-if="rowError?.key === rowAt(g.side, r)"
               tone="error"
               data-test="household-owner-row-error"
               >{{ rowError.words }}</Alert
             >
             <Alert
-              v-if="failedAt === ownerRowKey(r)"
+              v-if="failedAt === rowAt(g.side, r)"
               tone="error"
               data-test="household-card-failed"
             >
@@ -516,8 +528,8 @@ async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
       <ul class="divide-y divide-border">
         <li
           v-for="r in answered"
-          :id="rowId(r)"
-          :key="ownerRowKey(r)"
+          :id="rowId(r.side, r)"
+          :key="rowAt(r.side, r)"
           tabindex="-1"
           class="py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
           data-test="household-owner-answered-row"
@@ -537,10 +549,10 @@ async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
             :disabled="saving === ownerRowKey(r)"
             :aria-label="t('ownerMoney.undoLabel', { entry: named(r) })"
             data-test="household-owner-undo"
-            @click="send(r, 'undone')"
+            @click="send(r.side, r, 'undone')"
             >{{ t('ownerMoney.undo') }}</Button
           >
-          <Alert v-if="rowError?.key === ownerRowKey(r)" tone="error">{{
+          <Alert v-if="rowError?.key === rowAt(r.side, r)" tone="error">{{
             rowError.words
           }}</Alert>
         </li>
