@@ -182,6 +182,11 @@ test('mark a supplier: one action, its AuditRecord, the TIN as its last four', a
   );
   t.equal(r.payload.changed, true, 'the settings answer says changed');
   t.deepEqual(
+    [r.payload.actionId, r.payload.actionIds],
+    [p.actionId, [p.actionId]],
+    'usu1: and names the action at the top level, as every other member does'
+  );
+  t.deepEqual(
     await stored(US, 'Ada Contractor'),
     [true, 'NEC', '1a', TIN_A_DIGITS],
     'the party holds the TIN, dashes dropped'
@@ -223,8 +228,10 @@ test('nothing changed records nothing; the same TIN again is no change', async (
         r.payload.payee1099Request.changed,
         r.payload.payee1099Request.actionId,
         r.payload.changed,
+        r.payload.actionId,
+        r.payload.actionIds,
       ],
-      [200, false, null, false],
+      [200, false, null, false, null, []],
       JSON.stringify(body)
     );
   }

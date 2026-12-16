@@ -3123,6 +3123,7 @@ async function handleDrafting(
         citChoices?.actionId ??
         taxDep?.actionId ??
         scheduleC?.actionId ??
+        payee1099?.actionId ??
         received?.actionId ??
         sgCit?.actionId ??
         null,
@@ -3161,6 +3162,7 @@ async function handleDrafting(
         citChoices?.actionId,
         taxDep?.actionId,
         scheduleC?.actionId,
+        payee1099?.actionId,
         received?.actionId,
         sgCit?.actionId,
       ].filter((id): id is string => Boolean(id)),
