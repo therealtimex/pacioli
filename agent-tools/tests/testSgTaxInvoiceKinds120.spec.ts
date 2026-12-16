@@ -462,8 +462,13 @@ for (const c of CASES)
       [note, c.months[1], c.credited ?? c, '-'],
     ] as [Invoice, string, Case, string][]) {
       const on = s ? 'the credit note: ' : '';
-      const { sg, rows } = await totalsOf(doc.name!);
+      const { sg, rows, texts } = await totalsOf(doc.name!);
       const codes = Object.keys(want.kinds);
+      t.deepEqual(
+        texts.filter((x) => Object.values(LABEL).includes(x)),
+        codes.map((code) => LABEL[code]),
+        `${on}each type once`
+      );
       t.deepEqual(
         rows,
         [
@@ -804,6 +809,32 @@ test('(issue 120) an invoice saved before #122, its GST on the full price, keeps
       t.equal(sg.totalBeforeDiscount, null, `${when}: none before discount`);
     }
   }
+  // Its way tells, not only how far the discount is from the bases: 0.02
+  // off is within a cent a line.
+  const small = await savedBefore122(() =>
+    sale('2027-07-12', TWO, {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(0.02),
+    })
+  );
+  const { rows, sg } = await totalsOf(
+    small.name!,
+    'en',
+    'Standard-rated supplies'
+  );
+  t.deepEqual(
+    [rows.slice(0, 4), sg.totalBeforeDiscount],
+    [
+      [
+        ['Standard-rated supplies', '200.00', 0],
+        ['Zero-rated supplies', '200.00', 0],
+        ['Discount', '0.02', 0],
+        ['Total excluding GST', '399.98', 0],
+      ],
+      null,
+    ],
+    '0.02 off before tax: today’s rows'
+  );
   t.end();
 });
 
