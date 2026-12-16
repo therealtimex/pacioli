@@ -151,6 +151,12 @@ export type TaxBaseState = {
     loyaltyExTax: Money;
   }[];
   carve: { discount: Money; loyalty: Money };
+  /**
+   * #181: a Vietnam company's invoice discount before tax went on the
+   * discount account, not into the lines (getPostedLineAmounts), though its
+   * tax was worked out on the discounted price.
+   */
+  linesInFull?: boolean;
 };
 
 export type TaxDetail = {
@@ -1259,8 +1265,12 @@ export abstract class Invoice extends Transactional {
 
   async loadTaxBase(): Promise<TaxBaseState> {
     const way = await this.taxBaseWay();
-    this._taxBase = await this.computeTaxBase(way);
-    return this._taxBase;
+    const state = await this.computeTaxBase(way);
+    if (way === 'spread' && (await this.postsLinesInFull(state))) {
+      state.linesInFull = true;
+    }
+    this._taxBase = state;
+    return state;
   }
 
   /** The state with nothing taken off (the old way). */
@@ -1631,8 +1641,6 @@ export abstract class Invoice extends Transactional {
     // Both or neither, and nothing carved out of the discount or points: the
     // grand total is the same both ways, so it can't tell (#181).
     if (spread.carve.discount.isZero() && spread.carve.loyalty.isZero()) {
-      const told = await this.wayItsLedgerTells(spread);
-      if (told) return told;
       // Not told by its rows: a return was worked out the way its invoice
       // was (taxBaseWay), so it still takes back what the invoice shows.
       if (this.isReturn && this.returnAgainst) {
@@ -1667,6 +1675,32 @@ export abstract class Invoice extends Transactional {
     return oldGrand.eq((this.grandTotal ?? this.fyo.pesa(0)).abs())
       ? 'old'
       : 'spread';
+  }
+
+  /**
+   * #181: whether this invoice, its tax worked out on the discounted price,
+   * posted its lines in full and the discount on the discount account: a
+   * Vietnam company's, posted before this fix. A return does as its
+   * invoice did, so it takes the discount account back to zero.
+   */
+  async postsLinesInFull(spread: TaxBaseState): Promise<boolean> {
+    if (
+      !isVietnamCompany(this.fyo) ||
+      this.discountAfterTax ||
+      spread.lines.every((l) => l.beforeTaxShare.isZero())
+    ) {
+      return false;
+    }
+    const told = this.keepsStoredAmounts
+      ? await this.wayItsLedgerTells(spread)
+      : undefined;
+    if (told) return told === 'old';
+    if (!this.isReturn || !this.returnAgainst) return false;
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    return !!(await original.loadTaxBase()).linesInFull;
   }
 
   /**
@@ -2361,7 +2395,11 @@ export abstract class Invoice extends Transactional {
       const amount = item.amount!;
       const discount = this.getDiscountAmount(item)
         .abs()
-        .add(state.lines[i].beforeTaxShare.abs());
+        .add(
+          state.linesInFull
+            ? this.fyo.pesa(0)
+            : state.lines[i].beforeTaxShare.abs()
+        );
       netted = netted.add(discount);
       return amount.isNegative() ? amount.add(discount) : amount.sub(discount);
     });
