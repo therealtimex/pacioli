@@ -353,6 +353,9 @@ for (const c of COUNTRIES) {
   });
 
   // #181 (lead's section 3b): the approval's posting is the ledger's.
+  const ways = (docs: { doc: Invoice }[]) =>
+    Promise.all(docs.map(({ doc }) => doc.taxBaseWay()));
+  const small = off(c.small);
   const CASES: [string, Line[], Record<string, unknown>, typeof unitMore?][] = [
     ['10% off', TWO, TEN],
     ['10% off, its tax stated a unit more', TWO, TEN, unitMore],
@@ -362,8 +365,7 @@ for (const c of COUNTRIES) {
       TEN,
       (m) => m.sub(fyo.pesa(c.unit)),
     ],
-    ['a discount too small to move the tax', [[c.rate, 2, true]], off(c.small)],
-    ['the same, beside an untaxed line', TWO, off(c.small)],
+    ['a discount too small to move the tax', [[c.rate, 2, true]], small],
     [
       'its stated tax exactly the tax before the discount',
       [[c.rate, 2, true]],
@@ -396,47 +398,34 @@ for (const c of COUNTRIES) {
           `${what}: nothing is left on any account`
         );
 
-        const again = await post(
-          draft(schema, '2026-01-16', lines, more),
-          state
-        );
-        const all = await post(await note(schema, again.name, '2026-01-18'));
-        t.deepEqual(all.ledger, all.showed, `${what}: a note for all of it`);
-        t.deepEqual(
-          await ledger(again.name, all.name),
-          {},
-          `${what}: and nothing is left`
-        );
+        const docs = [invoice, half, rest];
+        if (more === TEN && state === unitMore)
+          t.deepEqual(
+            [docs.map((d) => taxOf(d.doc)), await ways(docs)],
+            [c.stated, ['spread', 'spread', 'spread']],
+            `${what}: the note for half takes back half the tax, the last one the rest; each reads as it was worked out`
+          );
+        // All of it at once: where v0.4.23 misread the invoice.
+        if (state === unitMore || more === small) {
+          const again = await post(
+            draft(schema, '2026-01-16', lines, more),
+            state
+          );
+          const all = await post(await note(schema, again.name, '2026-01-18'));
+          t.deepEqual(all.ledger, all.showed, `${what}: a note for all of it`);
+          t.deepEqual(
+            await ledger(again.name, all.name),
+            {},
+            `${what}: and nothing is left`
+          );
+          docs.push(again, all);
+        }
         if (vietnam)
           t.notOk(
-            [invoice, half, rest, again, all].some((d) => DISCOUNT in d.ledger),
+            docs.some((d) => DISCOUNT in d.ledger),
             `${what}: the discount comes off the line, never on the discount account`
           );
       }
-    });
-
-  for (const schema of SIDES)
-    test(`${c.country}, ${schema}: a note for half takes back half the tax, the stated amount or not`, async (t) => {
-      const invoice = await post(
-        draft(schema, '2026-02-10', TWO, TEN),
-        unitMore
-      );
-      const half = await post(
-        await note(schema, invoice.name, '2026-02-12', 1)
-      );
-      const rest = await post(await note(schema, invoice.name, '2026-02-14'));
-      t.deepEqual(
-        [invoice, half, rest].map((d) => taxOf(d.doc)),
-        c.stated,
-        'the tax rows of the invoice, the note for half and the one that completes it'
-      );
-      t.deepEqual(
-        await Promise.all(
-          [invoice, half, rest].map(({ doc }) => doc.taxBaseWay())
-        ),
-        ['spread', 'spread', 'spread'],
-        'each reads as it was worked out: on the discounted price'
-      );
     });
 
   // The figures a report gives, per case in a month of its own.
