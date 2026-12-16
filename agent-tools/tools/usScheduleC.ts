@@ -16,8 +16,17 @@
  * - Listed for the preparer, never decided: line 30 (home office), the
  *   vehicle method, depreciation (the books' figure is the book figure),
  *   self-employment tax, the meals exception.
- * - The 1099-NEC and 1099-K amounts come per call from the forms the owner
- *   received; they are listed against line 1, never booked.
+ * - The 1099-NEC and 1099-K forms the owner received: the year's saved
+ *   forms (#174, agent-tools/received1099.ts), or the ones passed in the
+ *   call (argument > saved > none). Matched to line 1, with line 2's
+ *   refunds and line 10's fees shown apart; never booked, and line 1 never
+ *   moves for them (US-Q6). When the 1099-NEC total is above line 1, the
+ *   2026 instructions' Line 1 sentence is given ("If the total amounts that
+ *   were reported in box 1a of Forms 1099-NEC are more than the total you
+ *   are reporting on line 1, attach a statement explaining the
+ *   difference."), with a draft. For 1099-K the instructions ask no
+ *   statement: Part I points to the form's Instructions for Payee and
+ *   IRS.gov/Gig.
  *
  * A preview: every answer and the CSV say to review it with a US preparer.
  * Reads only; the write tool changes one setting and posts nothing.
@@ -47,6 +56,7 @@ import {
   unmappedWhy,
 } from 'regional/forms/usScheduleC';
 import { configAuditName, recordConfigAudit } from '../auditLog';
+import { savedReceived1099 } from '../received1099';
 import {
   ACCOUNTING_METHODS,
   checkHeaderArgs,
@@ -192,13 +202,13 @@ const summaryInput = s.object({
         }),
         amount: s.money({
           description:
-            'Box 1 of a 1099-NEC, box 1a of a 1099-K, in dollars, as on the form.',
+            'Box 1a (nonemployee compensation) of a 1099-NEC, box 1a (gross amount) of a 1099-K, in dollars, as on the form.',
         }),
       }),
       {
         max: 50,
         description:
-          'The 1099-NEC and 1099-K forms the owner received for the year, as on the forms: the books record none, so they come with the call. Listed against line 1, never booked.',
+          "For this read only: the 1099-NEC and 1099-K forms received for the year, as on the forms, used in place of the ones saved (an empty list counts: none). Leave it out to read the saved forms (the owner's, on the Schedule C page, and record_1099_received's). Matched to line 1, never booked.",
       }
     )
   ),
@@ -335,12 +345,175 @@ export interface ScheduleCSummary {
     amount: string | null;
     note: string;
   }[];
-  received1099: {
-    forms: { form: string; payer: string; amount: string }[];
-    total: string;
+  received1099: Received1099Out;
+}
+
+/** #174 (task us6): the forms received, matched to line 1. */
+export interface Received1099Out {
+  /** argument > saved > none. */
+  from: 'argument' | 'saved' | 'none';
+  forms: {
+    entry: string | null;
+    form: string;
+    payer: string;
+    amount: string;
+    note: string | null;
+    recordedBy: 'owner' | 'agent' | null;
+    savedOn: string | null;
+  }[];
+  totals: { nec: string; k: string };
+  total: string;
+  line1: string;
+  overLine1: boolean;
+  match: {
     line1: string;
-    overLine1: boolean;
+    /** total less line 1: negative when the forms are below it. */
+    difference: string;
+    /** Shown apart, never taken off: the books' returns and allowances. */
+    refunds: { line: '2'; amount: string; accounts: ScheduleCAccount[] };
+    /** Shown apart, never taken off: commissions and fees. */
+    fees: { line: '10'; amount: string; accounts: ScheduleCAccount[] };
     note: string;
+  };
+  /** Only when the 1099-NEC total is above line 1 (the instructions, Line 1). */
+  statement: {
+    form: '1099-NEC';
+    necTotal: string;
+    line1: string;
+    over: string;
+    instruction: string;
+    source: string;
+    draft: string;
+  } | null;
+  /** When the forms are above line 1 and a 1099-K is among them. */
+  k: { over: string; instruction: string; source: string; note: string } | null;
+  note: string;
+}
+
+/** The forms received for the summary: argument > saved > none. */
+async function received1099Of(
+  fyo: Fyo,
+  table: ScheduleCYear,
+  args: SummaryInput,
+  line1: bigint,
+  accountsOf: (line: string) => ScheduleCAccount[],
+  of: (line: string) => bigint
+): Promise<Received1099Out> {
+  const year = String(table.year);
+  const saved = await savedReceived1099(fyo, year);
+  const given = args.received1099 !== undefined;
+  const forms: Received1099Out['forms'] = given
+    ? (args.received1099 ?? []).map((x) => ({
+        entry: null,
+        form: x.form,
+        payer: x.payer,
+        amount: fromCents(toCents(String(x.amount))),
+        note: null,
+        recordedBy: null,
+        savedOn: null,
+      }))
+    : saved.map((x) => ({
+        entry: x.entry,
+        form: x.form,
+        payer: x.payer,
+        amount: x.amount,
+        note: x.note,
+        recordedBy: x.recordedBy,
+        savedOn: x.savedOn,
+      }));
+  const from = given ? 'argument' : saved.length ? 'saved' : 'none';
+  const sum = (f: string) =>
+    forms
+      .filter((x) => x.form === f)
+      .reduce((a, x) => a + toCents(x.amount), 0n);
+  const nec = sum('1099-NEC');
+  const k = sum('1099-K');
+  const total = nec + k;
+  const n = (c: number) => `${c} form${c === 1 ? '' : 's'}`;
+  const byOwner = saved.filter((x) => x.recordedBy === 'owner').length;
+  const whose =
+    byOwner === saved.length
+      ? ''
+      : byOwner === 0
+      ? ', all by the agent'
+      : ` (${byOwner} by the owner, ${saved.length - byOwner} by the agent)`;
+  const fromNote =
+    from === 'argument'
+      ? `From the ${n(forms.length)} passed in this call; ${
+          saved.length
+            ? `${n(saved.length)} ${
+                saved.length === 1 ? 'is' : 'are'
+              } saved for ${year} and weren't used.`
+            : `nothing is saved for ${year}.`
+        }`
+      : from === 'saved'
+      ? `From the ${n(saved.length)} saved for ${year}${whose}.`
+      : `No 1099-NEC or 1099-K is saved for ${year}, and none was passed. The owner enters them on the Schedule C page, or the agent with record_1099_received.`;
+  const words = table.received1099;
+  const statement =
+    nec > line1
+      ? {
+          form: '1099-NEC' as const,
+          necTotal: fromCents(nec),
+          line1: fromCents(line1),
+          over: fromCents(nec - line1),
+          instruction: words.statement,
+          source: words.statementSource,
+          draft: [
+            `Statement for Schedule C (Form 1040) ${year}, line 1. The Forms 1099-NEC received total $${formatOwnerAmount(
+              nec
+            )}. Line 1 reports gross receipts of $${formatOwnerAmount(
+              line1
+            )}, $${formatOwnerAmount(
+              nec - line1
+            )} less. The difference: ____ (to be explained by the owner or preparer).`,
+            ...forms
+              .filter((x) => x.form === '1099-NEC')
+              .map(
+                (x) =>
+                  `- ${x.payer}: $${formatOwnerAmount(x.amount)}${
+                    x.note ? ` (${x.note})` : ''
+                  }`
+              ),
+          ].join('\n'),
+        }
+      : null;
+  const kOut =
+    total > line1 && k > 0n
+      ? {
+          over: fromCents(total - line1),
+          instruction: words.k,
+          source: words.kSource,
+          note: `The forms together come to ${formatOwnerAmount(
+            total - line1
+          )} more than line 1. The instructions ask for a statement only for Forms 1099-NEC; for a 1099-K they point to the form's Instructions for Payee and IRS.gov/Gig. The refunds and fees are shown apart; how a 1099-K is matched is the preparer's (US-Q6).`,
+        }
+      : null;
+  return {
+    from,
+    forms,
+    totals: { nec: fromCents(nec), k: fromCents(k) },
+    total: fromCents(total),
+    line1: fromCents(line1),
+    overLine1: total > line1,
+    match: {
+      line1: fromCents(line1),
+      difference: fromCents(total - line1),
+      refunds: {
+        line: '2',
+        amount: fromCents(of('2')),
+        accounts: accountsOf('2'),
+      },
+      fees: {
+        line: '10',
+        amount: fromCents(of('10')),
+        accounts: accountsOf('10'),
+      },
+      note: "A 1099-K counts card and app payments gross: refunds, fees and sales tax included. Line 2's refunds and line 10's fees are shown beside it so the preparer can match them; Pacioli doesn't adjust line 1 (US-Q6).",
+    },
+    statement,
+    k: kOut,
+    note: `${fromNote} The forms are as on paper; the books record none, and line 1 is the books' own figure.`,
   };
 }
 
@@ -568,12 +741,14 @@ export async function scheduleCSummary(
       } placed.${l31Line.note ? ` ${l31Line.note}` : ''}`;
   }
 
-  const received = (args.received1099 ?? []).map((x) => ({
-    form: x.form,
-    payer: x.payer,
-    amount: fromCents(toCents(String(x.amount))),
-  }));
-  const receivedTotal = received.reduce((a, x) => a + toCents(x.amount), 0n);
+  const received1099 = await received1099Of(
+    fyo,
+    table,
+    args,
+    of('1'),
+    (line) => byName([...(accountsOf.get(line) ?? [])]),
+    of
+  );
   const rates = table.mileage
     .map((m) => `${m.centsPerMile}¢ a mile from ${m.from} to ${m.to}`)
     .join(', ');
@@ -662,13 +837,7 @@ export async function scheduleCSummary(
         note: table.meals.exception,
       },
     ],
-    received1099: {
-      forms: received,
-      total: fromCents(receivedTotal),
-      line1: fromCents(of('1')),
-      overLine1: receivedTotal > of('1'),
-      note: 'From the 1099-NEC and 1099-K forms the owner received, as given; the books record none. A 1099-K counts card and app payments gross (refunds, fees and sales tax included), so it may differ from line 1; the preparer reconciles them.',
-    },
+    received1099,
   };
 }
 
@@ -756,16 +925,65 @@ export function scheduleCCsv(r: ScheduleCSummary): string {
     ...r.forThePreparer.map((x) =>
       csvLine(['preparer', x.item, x.line, x.amount ?? '', x.note])
     ),
+    csvLine([
+      'received1099',
+      'from',
+      r.received1099.from,
+      '',
+      r.received1099.note,
+    ]),
     ...r.received1099.forms.map((x) =>
-      csvLine(['received1099', x.form, x.payer, x.amount, r.received1099.note])
+      csvLine([
+        'received1099',
+        x.entry ?? '',
+        x.form,
+        x.payer,
+        x.amount,
+        x.note ?? '',
+        x.recordedBy ?? '',
+      ])
     ),
+    csvLine(['match', 'total', r.received1099.total]),
+    csvLine(['match', '1', r.received1099.match.line1]),
+    csvLine([
+      'match',
+      'difference',
+      r.received1099.match.difference,
+      '',
+      r.received1099.match.note,
+    ]),
+    csvLine([
+      'match',
+      'refunds (line 2)',
+      r.received1099.match.refunds.amount,
+      nums(r.received1099.match.refunds.accounts),
+    ]),
+    csvLine([
+      'match',
+      'fees (line 10)',
+      r.received1099.match.fees.amount,
+      nums(r.received1099.match.fees.accounts),
+    ]),
+    ...(r.received1099.statement
+      ? [
+          csvLine([
+            'statement',
+            r.received1099.statement.instruction,
+            r.received1099.statement.source,
+            r.received1099.statement.draft,
+          ]),
+        ]
+      : []),
+    ...(r.received1099.k
+      ? [csvLine(['1099-K', r.received1099.k.note, r.received1099.k.source])]
+      : []),
   ].join('\n')}\n`;
 }
 
 export const getScheduleCSummary: ReadTool = {
   name: 'get_schedule_c_summary',
   kind: 'read',
-  description: `United States sole proprietors and single-member LLCs (#99, preview): the year's books on Schedule C (Form 1040), Profit or Loss From Business. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a tax year in Pacioli's dated table (2026, from the IRS's 2026 form and instructions; VALIDATION_ERROR on year otherwise). The calendar year. \`lines\`: Part I (1 to 7), Part II (8 to 31, as printed: 16a/16b/16c, 20a/20b, 24a/24b, 27a/27b) and Part III (35, 36-39 together, 40 to 42), each with its amount and its accounts; an account's \`by\` says why it is there: "company" (set with set_account_schedule_c_line, or on a group above it, \`from\`), "type" (cost of goods sold and stock types on 4, depreciation on 13), "standard" (the Standard chart's own accounts by name) or "name" (words in a company's own account's name). Line 2 takes income accounts' debits (returns); line 30 is listed, never computed (amount null), and line 31 is before it. \`meals\`: line 24b at the year's percent (50%), the total, the deductible and the other half, with the rule and source. \`tie\`: line 31 against the year's P&L net profit (closing entries left out), each difference named (the meals not deductible, accounts \`outside\` Schedule C such as entertainment and the owner's own health insurance, \`unmapped\` accounts), \`ties\` and \`difference\`; \`tie.unplaced\` ({accounts, amount}, null when none) and \`complete\` false while any account is on no line: line 31 then isn't final (its note and the tie's say so), and \`ties\` only means the arithmetic holds. \`unmapped\`: income and expense accounts with figures on no line, by name and amount (never guessed). \`draws\`: the owner's draws (equity), never on Schedule C: every account classified as equity distributions (issue 170: Owner's Draws, made with the type, or one the company marks so with set_statement_classification), by its classification, never by its name. \`forThePreparer\`: the home office (line 30), the vehicle method (with the year's standard mileage rates, never applied), depreciation (the books' figure is the book figure), self-employment tax (Schedule SE) and the 80% meals exception: listed, never decided. \`received1099\`: the 1099-NEC and 1099-K amounts from the forms the owner received, given in the call (the books record none), listed against line 1. \`header\` (issue 172): \`lineF\` (the accounting method: cash, accrual or other with words), \`inventory471c\` (the small business taxpayer's inventory treatment: "inventory" keeps one, "supplies" treats it as nonincidental materials and supplies, "books" follows the books' own treatment) and \`lineJ\` (Forms 1099 filed, or to be filed: yes or no; \`asked\` only when line I is yes) are the owner's stated answers, saved by the owner on the Schedule C page; each has \`from\` ("saved", "argument" when passed in this call, or "none": not set, nothing assumed) and a \`note\`. Line F and 471(c) carry to later years until the owner changes them (\`statedFor\` says the year stated). \`lineI\` is the books': yes when a supplier marked as a 1099 payee (set_party_1099) was paid at or above its box's threshold (get_1099_totals), otherwise no, from the marked suppliers only. Only the owner saves an answer; the agent never does. Amounts are decimal strings in dollars. ${SCHEDULE_C_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States sole proprietors and single-member LLCs (#99, preview): the year's books on Schedule C (Form 1040), Profit or Loss From Business. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a tax year in Pacioli's dated table (2026, from the IRS's 2026 form and instructions; VALIDATION_ERROR on year otherwise). The calendar year. \`lines\`: Part I (1 to 7), Part II (8 to 31, as printed: 16a/16b/16c, 20a/20b, 24a/24b, 27a/27b) and Part III (35, 36-39 together, 40 to 42), each with its amount and its accounts; an account's \`by\` says why it is there: "company" (set with set_account_schedule_c_line, or on a group above it, \`from\`), "type" (cost of goods sold and stock types on 4, depreciation on 13), "standard" (the Standard chart's own accounts by name) or "name" (words in a company's own account's name). Line 2 takes income accounts' debits (returns); line 30 is listed, never computed (amount null), and line 31 is before it. \`meals\`: line 24b at the year's percent (50%), the total, the deductible and the other half, with the rule and source. \`tie\`: line 31 against the year's P&L net profit (closing entries left out), each difference named (the meals not deductible, accounts \`outside\` Schedule C such as entertainment and the owner's own health insurance, \`unmapped\` accounts), \`ties\` and \`difference\`; \`tie.unplaced\` ({accounts, amount}, null when none) and \`complete\` false while any account is on no line: line 31 then isn't final (its note and the tie's say so), and \`ties\` only means the arithmetic holds. \`unmapped\`: income and expense accounts with figures on no line, by name and amount (never guessed). \`draws\`: the owner's draws (equity), never on Schedule C: every account classified as equity distributions (issue 170: Owner's Draws, made with the type, or one the company marks so with set_statement_classification), by its classification, never by its name. \`forThePreparer\`: the home office (line 30), the vehicle method (with the year's standard mileage rates, never applied), depreciation (the books' figure is the book figure), self-employment tax (Schedule SE) and the 80% meals exception: listed, never decided. \`received1099\` (issue 174): the 1099-NEC and 1099-K forms received, as on the forms, never booked: the year's saved forms (entered by the owner on the Schedule C page, or by the agent with record_1099_received), or the ones passed in this call (\`from\`: "argument" > "saved" > "none"); \`totals\` by form; \`match\` against line 1 (\`difference\`, and line 2's refunds and line 10's fees with their accounts, shown apart, never taken off: line 1 is never adjusted, US-Q6); \`statement\` only when the 1099-NEC total is above line 1: the 2026 instructions' Line 1 sentence (attach a statement explaining the difference), its source and a \`draft\` with the figures, the explanation left blank; \`k\` when the forms are above line 1 with a 1099-K among them: the instructions ask no statement for 1099-K (Part I points to the form's Instructions for Payee and IRS.gov/Gig). \`header\` (issue 172): \`lineF\` (the accounting method: cash, accrual or other with words), \`inventory471c\` (the small business taxpayer's inventory treatment: "inventory" keeps one, "supplies" treats it as nonincidental materials and supplies, "books" follows the books' own treatment) and \`lineJ\` (Forms 1099 filed, or to be filed: yes or no; \`asked\` only when line I is yes) are the owner's stated answers, saved by the owner on the Schedule C page; each has \`from\` ("saved", "argument" when passed in this call, or "none": not set, nothing assumed) and a \`note\`. Line F and 471(c) carry to later years until the owner changes them (\`statedFor\` says the year stated). \`lineI\` is the books': yes when a supplier marked as a 1099 payee (set_party_1099) was paid at or above its box's threshold (get_1099_totals), otherwise no, from the marked suppliers only. Only the owner saves an answer; the agent never does. Amounts are decimal strings in dollars. ${SCHEDULE_C_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await scheduleCSummary(ctx, args);

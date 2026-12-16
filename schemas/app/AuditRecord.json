@@ -177,6 +177,7 @@
         { "value": "AccountContributionChanged", "label": "Account Contribution Changed" },
         { "value": "AccountInvestmentShareChanged", "label": "Account Investment Share Changed" },
         { "value": "AccountScheduleCLineChanged", "label": "Account Schedule C Line Changed" },
+        { "value": "Received1099Changed", "label": "1099 Forms Received Changed" },
         { "value": "AccountForm1120LineChanged", "label": "Account Form 1120 Line Changed" },
         { "value": "AccountForm1120SLineChanged", "label": "Account Form 1120-S Line Changed" },
         { "value": "ContributionValueChanged", "label": "Contribution Value Changed" },

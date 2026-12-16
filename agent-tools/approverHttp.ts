@@ -150,6 +150,8 @@ import {
   scheduleCChoiceSettings,
   setScheduleCChoices,
 } from './scheduleCChoices';
+import { setPayee1099ByOwner } from './payee1099Owner';
+import { saveReceived1099 } from './received1099';
 import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
 import { setFctChoices } from './fctChoices';
 import {
@@ -1007,6 +1009,63 @@ const settingsSpec = s.object({
       filed1099: s.optional(
         s.nullable(s.enum(['yes', 'no'] as const, 'Line J.'))
       ),
+    })
+  ),
+  // task n99 (#172 follow-ups): the owner marks a US supplier as a 1099
+  // payee, or not, on the Forms 1099 page (agent-tools/payee1099Owner.ts);
+  // the agent's set_party_1099 checks the same. The TIN is write-only.
+  payee1099: s.optional(
+    s.object({
+      party: s.string({ min: 1, max: 200 }),
+      is1099Payee: s.boolean('true: the supplier needs a 1099.'),
+      form: s.optional(
+        s.enum(['NEC', 'MISC'] as const, '1099-NEC or 1099-MISC.')
+      ),
+      box: s.optional(
+        s.enum(
+          ['1a', '1', '2', '3', '6', '10'] as const,
+          'The box on its form.'
+        )
+      ),
+      tin: s.optional(
+        s.nullable(
+          s.string({ max: 20 }),
+          '9 digits (SSN, EIN or ITIN); absent keeps it, null removes it. Never read back.'
+        )
+      ),
+    })
+  ),
+  // #174 (task us6): the 1099-NEC and 1099-K forms a US sole proprietor
+  // received for a year, entered by the owner on the Schedule C page
+  // (agent-tools/received1099.ts): add, change (only the keys given; a
+  // null note clears it) and remove, by entry id.
+  received1099: s.optional(
+    s.object({
+      year: s.string({ max: 4, description: 'The tax year, YYYY.' }),
+      add: s.optional(
+        s.array(
+          s.object({
+            form: s.string({ max: 20, description: '1099-NEC or 1099-K.' }),
+            payer: s.string({ min: 0, max: 400 }),
+            amount: s.string({ min: 0, max: 40 }),
+            note: s.optional(s.nullable(s.string({ min: 0, max: 600 }))),
+          }),
+          { max: 50 }
+        )
+      ),
+      change: s.optional(
+        s.array(
+          s.object({
+            entry: s.string({ max: 40 }),
+            form: s.optional(s.string({ max: 20 })),
+            payer: s.optional(s.string({ min: 0, max: 400 })),
+            amount: s.optional(s.string({ min: 0, max: 40 })),
+            note: s.optional(s.nullable(s.string({ min: 0, max: 600 }))),
+          }),
+          { max: 50 }
+        )
+      ),
+      remove: s.optional(s.array(s.string({ max: 40 }), { max: 50 })),
     })
   ),
   // #120 CIT slice 2b (task c2b): a Singapore company's account lists for
@@ -2598,11 +2657,13 @@ async function handleDrafting(
     input.fctChoices === undefined &&
     input.taxDepreciation === undefined &&
     input.scheduleCChoices === undefined &&
+    input.payee1099 === undefined &&
+    input.received1099 === undefined &&
     input.sgCitChoices === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, taxDepreciation, scheduleCChoices, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2816,6 +2877,19 @@ async function handleDrafting(
             ...input.scheduleCChoices,
             ...who,
           });
+    // task n99: the owner marks a 1099 payee.
+    const payee1099 =
+      input.payee1099 === undefined
+        ? null
+        : await setPayee1099ByOwner(fyo, input.payee1099, who);
+    // #174 (task us6): the 1099 forms received.
+    const received =
+      input.received1099 === undefined
+        ? null
+        : await saveReceived1099(fyo, input.received1099, {
+            kind: 'owner',
+            ...who,
+          });
     // #120 CIT 2b (task c2b): Singapore's Form C-S account lists.
     const sgCit =
       input.sgCitChoices === undefined
@@ -2967,6 +3041,8 @@ async function handleDrafting(
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(taxDep ? { taxDepreciationRequest: taxDep } : {}),
       ...(scheduleC ? { scheduleCChoicesRequest: scheduleC } : {}),
+      ...(payee1099 ? { payee1099Request: payee1099 } : {}),
+      ...(received ? { received1099Request: received } : {}),
       ...(sgCit ? { sgCitChoicesRequest: sgCit } : {}),
       changed: Boolean(
         second?.changed ||
@@ -3004,6 +3080,8 @@ async function handleDrafting(
           fctChoices?.changed ||
           taxDep?.changed ||
           scheduleC?.changed ||
+          payee1099?.changed ||
+          received?.changed ||
           sgCit?.changed
       ),
       // The first action recorded (as before when only one is given).
@@ -3043,6 +3121,7 @@ async function handleDrafting(
         citChoices?.actionId ??
         taxDep?.actionId ??
         scheduleC?.actionId ??
+        received?.actionId ??
         sgCit?.actionId ??
         null,
       actionIds: [
@@ -3080,6 +3159,7 @@ async function handleDrafting(
         citChoices?.actionId,
         taxDep?.actionId,
         scheduleC?.actionId,
+        received?.actionId,
         sgCit?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };

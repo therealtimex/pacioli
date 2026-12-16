@@ -310,6 +310,15 @@ const REPORTS: Link[] = [
     part: 'tax',
     about: 'nav.about.payrollTaxes',
   },
+  // task n99 (issue 172 follow-ups): Forms 1099, what each supplier marked as
+  // needing one was paid; the owner marks them there. Not a viewer's.
+  {
+    to: '/form-1099',
+    key: 'nav.form1099',
+    us: true,
+    part: 'tax',
+    about: 'nav.about.form1099',
+  },
   // #90: donor restrictions, for a company on the US nonprofit pack only.
   {
     to: '/restrictions',
@@ -792,6 +801,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'income-distribution': 'dist.title',
   'cit-return': 'citReturn.title',
   'payroll-taxes': 'payrollTaxes.title',
+  'form-1099': 'form1099.title',
   einvoices: 'einv.title',
   einvoice: 'einv.title',
   'schedule-c': 'scheduleC.title',
@@ -913,6 +923,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   // the same width; at full, AppShell's statement rule made the quarter
   // 48 rem and the year 64.
   'payroll-taxes': '72',
+  'form-1099': '72',
   donors: '72',
   restrictions: '72',
   foundation: '72',
