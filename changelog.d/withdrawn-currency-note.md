@@ -1,3 +1,0 @@
-### Added
-
-- **A company kept in a currency no longer in use says so** (Refs #168). Home shows it first in Needs you, and Settings under the company's currency. For a Bulgarian company in lev (BGN), it says that Bulgaria has used the euro since 1 January 2026 and that Pacioli can't change a company's currency. The owner can set up a company in euro from there, with its name, country and fiscal year filled in, and ask their accountant how to bring 2026 across. Other old codes (HRK, MRO and the rest) point to the owner's accountant. Each person can dismiss it on Home; Settings keeps it. Agents see it as `currencyWithdrawn` on `get_company_context` and `get_setup_status`.
