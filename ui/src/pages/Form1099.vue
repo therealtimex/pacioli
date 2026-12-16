@@ -454,7 +454,10 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
               :data-test="`f1099-unmarked-${name}`"
             >
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <WholeText class="f1099-name min-w-0" :text="name" />
+                <WholeText
+                  class="f1099-name w-full min-w-0 sm:w-auto"
+                  :text="name"
+                />
                 <span
                   class="tnum whitespace-nowrap text-sm"
                   :data-test="`f1099-unmarked-paid-${name}`"

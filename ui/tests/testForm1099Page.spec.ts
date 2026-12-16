@@ -319,6 +319,16 @@ test('n99 1: the page: preview, the two tables, TIN as last four or missing, thr
     w('form1099.paid', { amount: '1,450.00' }),
     'usu1: what an unmarked supplier was paid, beside its name'
   );
+  const unmarked = allNodes(p.one('f1099-unmarked-Cleaner Co (sample)')!).find(
+    (n) => String(n.props.class).includes('f1099-name')
+  );
+  t.deepEqual(
+    ['w-full', 'sm:w-auto'].map((c) =>
+      String(unmarked?.props.class).split(' ').includes(c)
+    ),
+    [true, true],
+    'Product/UX usu1 S3-1: below 640 the name has its own line, so Mark stays in one place'
+  );
   const widths = (id: string) =>
     allNodes(p.one(id)!)
       .filter((n) => n.tag === 'th')

@@ -336,6 +336,7 @@ onMounted(() =>
           <Button
             type="button"
             variant="outline"
+            class="p1099-show shrink-0"
             :aria-label="
               t(
                 tinShown ? 'form1099.f.tinHideLabel' : 'form1099.f.tinShowLabel'
@@ -409,6 +410,11 @@ onMounted(() =>
    past it (the gallery's long state at 390). */
 .p1099-title {
   overflow-wrap: anywhere;
+}
+/* Product/UX usu1 S4-1: wide enough for Show and Hide in every language,
+   so the field beside it keeps its width. */
+.p1099-show {
+  min-width: 5rem;
 }
 /* Product/UX n99 S2-2: dots, without being a password field. */
 .p1099-tin {
