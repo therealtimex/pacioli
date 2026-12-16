@@ -4784,6 +4784,7 @@ export default language({
     'forms.col.code': 'Mã số',
     'forms.col.note': 'Thuyết minh',
     'forms.col.trace': 'Nguồn số liệu',
+    'forms.checkLines': 'Phần kiểm tra của Pacioli, không thuộc mẫu in',
     'forms.showTrace': 'Xem nguồn',
     'forms.hideTrace': 'Ẩn',
     'forms.traceOf': 'Chỉ tiêu {code}: nguồn của từng số',

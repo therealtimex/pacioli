@@ -1103,6 +1103,68 @@ const b03 = {
 };
 
 for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`task vn10: ${lang}: a form's checks stand apart from its lines, and a heading has no source`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const made = (code: string, more: Any) => ({
+      ...b03.lines[0],
+      code,
+      label: { local: code, en: code },
+      trace: [{ column: 'current', none: 'words' }],
+      ...more,
+    });
+    const note = {
+      ...b03,
+      lines: [
+        made('HEAD', { source: { kind: 'none', reason: 'Section heading.' } }),
+        made('CHECK', { checkOnly: true }),
+        made('OWN', { source: { kind: 'none', reason: 'Own words.' } }),
+      ],
+    };
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B03-DNN&from=2026-01-01&to=2026-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) =>
+          name === 'statutory-form'
+            ? { statutoryForm: note }
+            : name === 'statutory-forms'
+            ? {
+                statutoryForms: {
+                  count: 1,
+                  forms: [{ ...b03.form, applies: true }],
+                },
+              }
+            : {},
+      }),
+    });
+    try {
+      await settle(10);
+      const rows = allNodes(page.root).filter((n: Any) =>
+        ['form-line', 'form-checks-heading'].includes(n.props?.['data-test'])
+      );
+      t.deepEqual(
+        rows.map((n: Any) => n.props['data-code'] ?? textOf(n).trim()),
+        ['HEAD', 'OWN', words(lang)['forms.checkLines'], 'CHECK'],
+        'the form, then the checks under their own heading'
+      );
+      t.deepEqual(
+        rows
+          .filter((n: Any) =>
+            allNodes(n).some(
+              (x: Any) => x.props?.['data-test'] === 'trace-toggle'
+            )
+          )
+          .map((n: Any) => n.props['data-code']),
+        ['OWN', 'CHECK'],
+        'every line has its source but the heading'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
+for (const lang of ['en', 'vi', 'pl'] as const)
   test(`task vn10: ${lang}: B03 names the entries it can't place, by column, each linked`, async (t) => {
     const s = signedIn(lang);
     s.companyView = COMPANY_VIEW as Any;

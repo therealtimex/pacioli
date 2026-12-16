@@ -607,6 +607,8 @@ export interface FormLine {
   note: string | null;
   top?: boolean;
   memo?: boolean;
+  /** Read by the form's checks only: not a line of the form. */
+  checkOnly?: true;
   source:
     | { kind: 'accounts'; terms: FormTerm[] }
     | { kind: 'formula'; expression: string }
@@ -802,7 +804,19 @@ export function traceFor(line: FormLine, column: string): FormTrace | null {
  * measured), which is what a reviewer checks.
  */
 export function hasTrace(line: FormLine): boolean {
-  return line.trace.length > 0;
+  // A section's heading has no figure to trace (task vn10).
+  return (
+    line.trace.length > 0 &&
+    !(line.source?.kind === 'none' && line.source.reason === 'Section heading.')
+  );
+}
+
+/** A form's lines, then those only its checks read, which it doesn't print. */
+export function linesInOrder(lines: FormLine[]): FormLine[] {
+  return [
+    ...lines.filter((l) => !l.checkOnly),
+    ...lines.filter((l) => l.checkOnly),
+  ];
 }
 
 /** How many coverage findings there are (unmapped, overlapping, one-sided, left out). */

@@ -4903,6 +4903,7 @@ export default language({
     'forms.col.code': 'Code',
     'forms.col.note': 'Note',
     'forms.col.trace': 'Where it comes from',
+    'forms.checkLines': 'Pacioli’s checks, not part of the printed form',
     'forms.showTrace': 'See its source',
     'forms.hideTrace': 'Hide',
     'forms.traceOf': 'Line {code}: where each figure comes from',

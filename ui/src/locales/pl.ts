@@ -5226,6 +5226,7 @@ export default language({
     'forms.col.code': 'Kod',
     'forms.col.note': 'Nota',
     'forms.col.trace': 'Skąd pochodzi',
+    'forms.checkLines': 'Kontrole Pacioli, spoza drukowanego formularza',
     'forms.showTrace': 'Pokaż źródło',
     'forms.hideTrace': 'Ukryj',
     'forms.traceOf': 'Pozycja {code}: skąd pochodzi każda kwota',

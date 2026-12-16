@@ -35,6 +35,7 @@ import {
   isOtherTypeForm,
   tieLines,
   hasTrace,
+  linesInOrder,
   termParts,
   traceFor,
   type FormLine,
@@ -635,6 +636,8 @@ function fillWords(l: FormLine): { text: string; form?: string } | null {
   const k = FILL_KEYS[l.fill.en];
   return { text: k ? t(k) : l.fill.en };
 }
+const shownLines = computed(() => linesInOrder(form.data.value?.lines ?? []));
+const firstCheck = computed(() => shownLines.value.find((l) => l.checkOnly));
 const firstColumn = (key: string) => key === form.data.value?.columns[0]?.key;
 const fillOf = (l: FormLine, key: string) =>
   (firstColumn(key) && fillWords(l)?.text) || '';
@@ -1272,7 +1275,22 @@ watch(
                   </tr>
                 </thead>
                 <tbody role="rowgroup">
-                  <template v-for="l in form.data.value.lines" :key="l.code">
+                  <template v-for="l in shownLines" :key="l.code">
+                    <!-- As on the PDF: the checks apart from the form. -->
+                    <tr
+                      v-if="l === firstCheck"
+                      role="row"
+                      class="bg-surface-subtle"
+                      data-test="form-checks-heading"
+                    >
+                      <td
+                        role="cell"
+                        :colspan="form.data.value.columns.length + 3"
+                        class="text-sm font-semibold"
+                      >
+                        {{ t('forms.checkLines') }}
+                      </td>
+                    </tr>
                     <tr
                       role="row"
                       :class="{
