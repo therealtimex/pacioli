@@ -494,6 +494,8 @@ export interface AccountingBookDefinition {
       yearNotInTable: Label;
       /** Task vn12 (#188): a row under the VAT payable in the cut's years. */
       vatCut: Label;
+      /** The same where the period's VAT is negative: it comes back. */
+      vatCutBack: Label;
       /** PIT under the taxableIncome status: S2c-HKD's. */
       pitOnIncome: Label;
       /** Added to a payable total when some revenue has no figure. */

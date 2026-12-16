@@ -891,7 +891,12 @@ export async function householdTax(
     });
   // Task vn12 (#188): the figure is at the full rate; no cut after 2026.
   if (fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero())
-    note('vatCut');
+    notes.push({
+      key: 'vatCut',
+      words: vatTotal.isNegative()
+        ? HOUSEHOLD_TAX_WORDS.vatCutBack
+        : HOUSEHOLD_TAX_WORDS.vatCut,
+    });
   // Law 33/2026 Art. 3(1): meals are in the production and food group.
   if (
     year >= HOUSEHOLD_METHOD_LAW33.fromYear &&

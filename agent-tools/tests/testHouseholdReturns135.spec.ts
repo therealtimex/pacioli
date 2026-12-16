@@ -678,6 +678,35 @@ test('back under at year end (verdict-v1 S2-1): Q2–Q4 listed; Q4 gives it back
     'the returns and the notice give back no more than was declared'
   );
   t.ok(keys(y).includes('givenBack'), 'said once, naming Q4');
+  // Task vn12 (#188): what comes back is at the full rate, said its own way.
+  const said = (x: Any, key: string) =>
+    (x.notes as Any[]).find((n) => n.key === key)?.words.en ?? '';
+  t.match(said(y, 'givenBack'), /less comes back/, 'on the notice');
+  t.match(
+    said(await householdReturn(back.fyo, { quarter: '2026-Q4' }, TODAY), 'vatCut'),
+    /less comes back/,
+    'on the 01/CNKD that gives it back'
+  );
+  t.match(
+    said(await householdReturn(back.fyo, { quarter: '2026-Q2' }, TODAY), 'vatCut'),
+    /up to a fifth/,
+    'not on the one that declared it'
+  );
+  const book = (
+    await invokeAgentTool(back.fyo, 'get_accounting_book', {
+      book: 'VN-S2a-HKD',
+      fromDate: '2026-10-01',
+      toDate: '2026-12-31',
+    })
+  ).result as Any;
+  t.deepEqual(
+    (book.sections as Any[])
+      .flatMap((x) => x.rows)
+      .filter((r) => /^payableVatCut/.test(r.kind))
+      .map((r) => [r.kind, r.cells.amount]),
+    [['payableVatCutBack', '']],
+    'and in S2a, with no amount'
+  );
   const q4 = (await householdReturn(back.fyo, { quarter: '2026-Q4' }, TODAY)) as Any;
   t.ok(keys(q4).includes('backUnder'), "Q4's note");
 });

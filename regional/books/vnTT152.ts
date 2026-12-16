@@ -74,6 +74,10 @@ const householdTaxRows = (
     'Chưa trừ phần giảm thuế GTGT đến 31/12/2026 (Nghị định 174/2025): có thể tới 1/5 không phải nộp, nếu hóa đơn ghi số được giảm',
     'The VAT cut to 31/12/2026 isn’t taken off (Decree 174/2025): up to a fifth may not be owed, if the invoice shows the cut'
   ),
+  vatCutBack: L(
+    'Chưa trừ phần giảm thuế GTGT đến 31/12/2026 (Nghị định 174/2025): nếu đã khai có trừ phần này thì số được giảm lại ít hơn',
+    'The VAT cut to 31/12/2026 isn’t taken off (Decree 174/2025): if you filed with it, less comes back'
+  ),
   pitOnIncome: L(
     'Theo thu nhập tính thuế (sổ S2c-HKD)',
     'On taxable income (S2c-HKD)'

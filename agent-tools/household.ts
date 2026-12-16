@@ -411,7 +411,7 @@ async function refuseStatusDateTaken(
       existing.status
     }); a second one for the same day isn't added. ${
       until
-        ? `Until ${until} the owner can take it back (correction: true), as long as no 2027 return has been made with it.`
+        ? `Until ${until} the owner can take it back (correction: true), as long as no 2027 return has been filed with it.`
         : correctable
         ? 'If that entry was a mistake, correct it today (correction: true); otherwise record the new status from a later day.'
         : 'Record the new status from a later day; the usual rules then apply.'

@@ -352,7 +352,7 @@ const NOTES = {
   methodTakeBack: {
     key: 'methodTakeBack' as const,
     words: {
-      en: 'Your tax status is PIT on taxable income from 01/01/2027. If you changed it because Pacioli said you must, the owner can take it back in Settings until 30/04/2027, as long as no 2027 return has been made with it.',
+      en: 'Your tax status is PIT on taxable income from 01/01/2027. If you changed it because Pacioli said you must, the owner can take it back in Settings until 30/04/2027, as long as you haven’t filed a 2027 return with it.',
       vi: 'Tình trạng thuế của hộ là nộp thuế TNCN theo thu nhập tính thuế từ ngày 01/01/2027. Nếu bạn đổi vì Pacioli báo là phải đổi, chủ hộ có thể đổi lại ở Cài đặt đến hết ngày 30/04/2027, miễn là chưa khai kỳ nào của năm 2027 theo phương pháp này.',
       pl: 'Twój status to PIT od dochodu od 01/01/2027. Jeśli zmieniono go, bo Pacioli podał, że trzeba, właściciel może to cofnąć w Ustawieniach do 30/04/2027, o ile nie złożono jeszcze żadnej deklaracji za 2027 tą metodą.',
     },
@@ -360,9 +360,9 @@ const NOTES = {
   vatCut: {
     key: 'vatCut' as const,
     words: {
-      en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
-      vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
-      pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości i towarów z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
+      en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods and services under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
+      vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng hóa, dịch vụ chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
+      pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości oraz towarów i usług z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
     },
   },
   lastYearOver: {

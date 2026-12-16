@@ -422,6 +422,7 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   | 'methodTakeBack'
   | 'lastYearOver'
   | 'vatCut'
+  | 'vatCutBack'
   | 'mealsExempt'
   | 'pitOnIncome'
   | 'notSubject'
@@ -487,7 +488,7 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     pl: 'Przychód za {year} przekracza 3 mld đồng, ale nie 10 mld. Według dekretu 68/2026 PIT za {next} musiałby być od dochodu. Ustawa 33/2026/QH16 ma według przedruków pozwalać na wybór do 10 mld od roku podatkowego 2027. Pacioli nie czytał podpisanego tekstu, więc nie wskazuje metody: zapytaj księgowego, zanim zmienisz status podatkowy.',
   },
   methodTakeBack: {
-    en: 'Your tax status is PIT on taxable income from {day}. If you changed it because Pacioli said you must, the owner can take it back in Settings until {until}, as long as no 2027 return has been made with it.',
+    en: 'Your tax status is PIT on taxable income from {day}. If you changed it because Pacioli said you must, the owner can take it back in Settings until {until}, as long as you haven’t filed a 2027 return with it.',
     vi: 'Tình trạng thuế của hộ là nộp thuế TNCN theo thu nhập tính thuế từ ngày {day}. Nếu bạn đổi vì Pacioli báo là phải đổi, chủ hộ có thể đổi lại ở Cài đặt đến hết ngày {until}, miễn là chưa khai kỳ nào của năm 2027 theo phương pháp này.',
     pl: 'Twój status to PIT od dochodu od {day}. Jeśli zmieniono go, bo Pacioli podał, że trzeba, właściciel może to cofnąć w Ustawieniach do {until}, o ile nie złożono jeszcze żadnej deklaracji za 2027 tą metodą.',
   },
@@ -497,11 +498,17 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     vi: 'Doanh thu năm trước trên 01 tỷ đồng. Nếu bạn tự xác định năm nay cũng trên 01 tỷ đồng thì có thể phải khai, nộp thuế ngay từ quý 1 (Nghị định 68/2026 Điều 8 khoản 1 điểm b). Pacioli chỉ tính thuế khi doanh thu năm đã vượt 01 tỷ đồng: hãy hỏi kế toán trước ngày {date}.',
     pl: 'Przychód za zeszły rok przekroczył 1 mld đồng. Jeśli spodziewasz się tego także w tym roku, być może trzeba składać i płacić już od pierwszego kwartału (dekret 68/2026 art. 8 ust. 1 lit. b). Pacioli liczy podatek dopiero po przekroczeniu 1 mld: zapytaj księgowego przed {date}.',
   },
+  // Task vn12 (#188, verifier 4): the same where VAT comes back.
+  vatCutBack: {
+    en: 'This VAT is at the full rate: if you filed with the temporary cut (to 31/12/2026, Decree 174/2025), less comes back. Ask your accountant.',
+    vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ: nếu bạn đã khai có trừ phần giảm thuế (đến 31/12/2026, Nghị định 174/2025) thì số được giảm lại ít hơn. Hãy hỏi kế toán.',
+    pl: 'Ten VAT policzono według pełnej stawki: jeśli złożono deklaracje z czasową obniżką (do 31.12.2026, dekret 174/2025), wraca mniej. Zapytaj księgowego.',
+  },
   // Task vn12 (#188): beside every household VAT figure the cut can touch.
   vatCut: {
-    en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
-    vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
-    pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości i towarów z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
+    en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods and services under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
+    vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng hóa, dịch vụ chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
+    pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości oraz towarów i usług z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
   },
   mealsExempt: {
     en: 'If you supply meals to schools, hospitals or clinics: from 01/01/2027 that income is reported to be free of PIT (Law 33/2026/QH16 Art. 3(1); Pacioli hasn’t read its signed text). Pacioli doesn’t take it out of this figure: ask your accountant.',
@@ -728,7 +735,7 @@ export const HOUSEHOLD_STATUS_DATE_WORDS: Record<
 > = {
   // Task vn12 (#189): the day whose change may still be taken back.
   takenTakeBack: {
-    en: 'An entry from {day} is already recorded: {status}. A second one for the same day isn’t added. Until {until}, the owner can take that entry back with a correction, as long as no 2027 return has been made with it. Nothing was changed.',
+    en: 'An entry from {day} is already recorded: {status}. A second one for the same day isn’t added. Until {until}, the owner can take that entry back with a correction, as long as no 2027 return has been filed with it. Nothing was changed.',
     vi: 'Đã có dòng từ ngày {day}: {status}. Không thêm dòng thứ hai cho cùng ngày. Đến hết ngày {until}, chủ hộ có thể đổi lại dòng đó bằng cách sửa lại, miễn là chưa khai kỳ nào của năm 2027 theo dòng này. Chưa thay đổi gì.',
     pl: 'Wpis od {day} jest już zapisany: {status}. Drugiego na ten sam dzień nie dodajemy. Do {until} właściciel może cofnąć ten wpis poprawką, o ile nie złożono jeszcze żadnej deklaracji za 2027 według niego. Nic nie zmieniono.',
   },

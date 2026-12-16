@@ -106,6 +106,7 @@ export type BookRowKind =
   | 'payableVat'
   // Task vn12 (issue 188): the VAT is at the full rate.
   | 'payableVatCut'
+  | 'payableVatCutBack'
   | 'payablePit'
   // #136 (task hh4): S2c-HKD's Decree 398/2026 30 % under line 4.
   | 'pitReduction'
@@ -1625,7 +1626,11 @@ async function revenueBook(
             // Task vn12 (#188): the figure is at the full rate. A sentence
             // in the wide column (Product/UX ask 1 S3-3), no amount.
             ...(args.fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero()
-              ? [fixed('payableVatCut', hh.vatCut, '')]
+              ? [
+                  vatTotal.isNegative()
+                    ? fixed('payableVatCutBack', hh.vatCutBack, '')
+                    : fixed('payableVatCut', hh.vatCut, ''),
+                ]
               : []),
             ...(g.payablePit && hh.taxes === 'vatAndPit'
               ? [

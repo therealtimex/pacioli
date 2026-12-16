@@ -40,6 +40,8 @@ import {
   TKN_LINES,
 } from 'regional/vnHouseholdReturns';
 import {
+  HOUSEHOLD_TAX_WORDS,
+  HOUSEHOLD_VAT_CUT,
   HOUSEHOLD_SETTLEMENT_FORM,
   HOUSEHOLD_TAX_CHECKED,
   HouseholdSectorGroup,
@@ -855,6 +857,15 @@ async function tknSection(
           by: periodWords(by),
           vat: amountWords(last.vat),
           pit: last.pit === null ? '—' : amountWords(last.pit),
+          // Task vn12 (#188): what comes back is at the full rate too.
+          cut:
+            period.from <= HOUSEHOLD_VAT_CUT.through && !P(last.vat).isZero()
+              ? {
+                  en: ` ${HOUSEHOLD_TAX_WORDS.vatCutBack.en}`,
+                  vi: ` ${HOUSEHOLD_TAX_WORDS.vatCutBack.vi}`,
+                  pl: ` ${HOUSEHOLD_TAX_WORDS.vatCutBack.pl}`,
+                }
+              : '',
         })
       );
       if (givenBack.offset)

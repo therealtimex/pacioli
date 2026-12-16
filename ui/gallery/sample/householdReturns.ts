@@ -443,9 +443,9 @@ export const RETURNS_CROSSING: HouseholdReturnsCard = {
       {
         key: 'vatCut',
         words: {
-          en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
-          vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
-          pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości i towarów z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
+          en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods and services under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
+          vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng hóa, dịch vụ chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
+          pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości oraz towarów i usług z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
         },
       },
       {
@@ -1609,7 +1609,7 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
   tableOnly: {
     en: 'Pacioli’s household tax table covers 2026, 2027 only, so this card stays on 2027.',
     vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, 2027, nên thẻ này vẫn hiển thị năm 2027.',
-    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, 2027, więc ta karta zostaje przy roku 2027.',
+    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko lata 2026, 2027, więc ta karta zostaje przy roku 2027.',
   },
   calendar: {
     year: 2027,
@@ -2855,9 +2855,9 @@ export const RETURNS_REFUND: HouseholdReturnsCard = {
       {
         key: 'givenBack',
         words: {
-          en: 'The year’s revenue ended at 1 billion đồng or less after the returns to Q3 2026 declared 11.000.000 đồng VAT and 500.000 đồng PIT. The 01/CNKD for Q4 2026 gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant.',
-          vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến quý 3/2026 đã khai thuế GTGT 11.000.000 đồng, thuế TNCN 500.000 đồng. Tờ khai 01/CNKD quý 4/2026 giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống. Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán.',
-          pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do 3. kwartał 2026 wykazały VAT 11.000.000 đồng i PIT 500.000 đồng. Deklaracja 01/CNKD za 4. kwartał 2026 je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta. Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego.',
+          en: 'The year’s revenue ended at 1 billion đồng or less after the returns to Q3 2026 declared 11.000.000 đồng VAT and 500.000 đồng PIT. The 01/CNKD for Q4 2026 gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant. This VAT is at the full rate: if you filed with the temporary cut (to 31/12/2026, Decree 174/2025), less comes back. Ask your accountant.',
+          vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến quý 3/2026 đã khai thuế GTGT 11.000.000 đồng, thuế TNCN 500.000 đồng. Tờ khai 01/CNKD quý 4/2026 giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống. Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán. Số thuế GTGT này tính theo tỷ lệ đầy đủ: nếu bạn đã khai có trừ phần giảm thuế (đến 31/12/2026, Nghị định 174/2025) thì số được giảm lại ít hơn. Hãy hỏi kế toán.',
+          pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do 3. kwartał 2026 wykazały VAT 11.000.000 đồng i PIT 500.000 đồng. Deklaracja 01/CNKD za 4. kwartał 2026 je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta. Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego. Ten VAT policzono według pełnej stawki: jeśli złożono deklaracje z czasową obniżką (do 31.12.2026, dekret 174/2025), wraca mniej. Zapytaj księgowego.',
         },
       },
       {
