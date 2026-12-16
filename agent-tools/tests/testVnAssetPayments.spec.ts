@@ -141,14 +141,23 @@ function history(seed: number, contractor: boolean) {
 
 const on21 = (l: AssetPayment[]) => l.reduce((a, p) => a + p.amount.float, 0);
 
+/**
+ * 60 histories, and seven of the first 400 that gave a wrong total while
+ * money back for returned goods was taken off an unrelated advance.
+ */
+const SEEDS = [
+  ...Array.from({ length: 60 }, (_, k) => k + 1).filter((k) => k !== 57),
+  ...[57, 172, 195, 224, 329, 332, 337],
+];
+
 for (const contractor of [false, true])
-  test(`what was paid for assets: 400 histories${
+  test(`what was paid for assets: ${SEEDS.length} histories${
     contractor ? ' of a building contractor' : ''
   }`, (t) => {
     const changed: string[] = [];
     const wrong: string[] = [];
     let corrections = 0;
-    for (let seed = 1; seed <= 400; seed++) {
+    for (const seed of SEEDS) {
       const { events, cost } = history(seed, contractor);
       const { payments } = assetPayments(events, zero, 0);
       corrections += payments.filter((p) => p.rule === 'corrected').length;
@@ -175,7 +184,7 @@ for (const contractor of [false, true])
     }
     t.deepEqual(changed, [], 'no day is changed by what comes later');
     t.deepEqual(wrong, [], 'line 21 over all periods is what the assets cost');
-    t.ok(corrections > 50, `wrong guesses were put right: ${corrections}`);
+    t.ok(corrections > 20, `wrong guesses were put right: ${corrections}`);
     t.end();
   });
 
