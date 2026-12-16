@@ -8466,7 +8466,7 @@ export default language({
     "pitReturn.problem.entryRequired": "{code} ({month}): ghi chứng từ lương tương ứng.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Các chứng từ này còn là bản nháp: sổ ghi nhận sau khi được duyệt và ghi sổ.",
     "vatReturn.issue.fctDeduction": "Thuế GTGT nhà thầu tại [24] là {declared} VND; chứng từ gốc ghi Nợ 1331 là {booked} VND. Nhờ kế toán kiểm tra khoản khấu trừ.",
-    "vatReturn.issue.fctUndecided": "Thông tin nhà thầu còn thiếu cho {parties}; chưa tính thuế GTGT của họ cho đến khi trợ lý hoặc kế toán bổ sung.",
+    "vatReturn.issue.fctUndecided": "Thông tin nhà thầu {parties} chưa đầy đủ; thuế GTGT của họ chưa được tính cho đến khi thiết lập điều khoản trên trang Thuế nhà thầu nước ngoài.",
     "citVnd.units": "Tờ khai và lựa chọn: VND. Đối chiếu sổ: {currency}.",
     "citVnd.counts": "{entered} chứng từ giữ số VND đã nhập; {converted} chứng từ quy đổi theo tỷ giá riêng.",
     "citVnd.sources": "Nguồn tỷ giá VND",
@@ -8606,6 +8606,122 @@ export default language({
     "books.intro.landlord": "Cá nhân cho thuê bất động sản ghi sổ hợp đồng cho thuê, không ghi sổ kế toán doanh nghiệp: sổ theo Thông tư 133 không có trong danh sách. Tiền thuê và thuế ở trang Cho thuê bất động sản. Bản xem trước: Pacioli không nộp hồ sơ.",
     "books.notOwn.landlord": "{book} là sổ theo Thông tư 133/2016, dành cho doanh nghiệp. Cá nhân cho thuê bất động sản không phải doanh nghiệp: hợp đồng cho thuê ở trang Cho thuê bất động sản.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
+    // issue 111 (task vn11): the Foreign contractor tax page.
+    'nav.contractorTax': 'Thuế nhà thầu nước ngoài',
+    'nav.about.contractorTax':
+      'Nhà thầu nước ngoài mà công ty khấu trừ thuế, và các điều khoản để tính thuế.',
+    'fctTerms.title': 'Thuế nhà thầu nước ngoài',
+    'fctTerms.intro':
+      'Các nhà thầu nước ngoài mà công ty khấu trừ thuế, và các điều khoản dùng để tính thuế.',
+    'fctTerms.preview':
+      'Bản xem trước: kế toán tại Việt Nam cần kiểm tra các điều khoản và số thuế trước khi sử dụng.',
+    'fctTerms.notVietnam':
+      'Thuế nhà thầu nước ngoài dành cho công ty tại Việt Nam; công ty này không ở Việt Nam.',
+    'fctTerms.notVndBooks':
+      'Sổ sách của công ty ghi bằng {currency} nên Pacioli không tự lập bút toán thuế này khi thanh toán. Các tờ khai vẫn dùng những điều khoản này.',
+    'fctTerms.marked': 'Nhà thầu mà công ty khấu trừ thuế',
+    'fctTerms.none': 'Công ty chưa khấu trừ thuế cho nhà cung cấp nào.',
+    'fctTerms.col.party': 'Nhà cung cấp',
+    'fctTerms.col.vat': 'Thuế GTGT',
+    'fctTerms.col.cit': 'Thuế TNDN',
+    'fctTerms.col.price': 'Giá hợp đồng',
+    'fctTerms.col.relief': 'Miễn giảm TNDN',
+    'fctTerms.col.actions': 'Thao tác',
+    'fctTerms.price.includes': 'Đã gồm thuế',
+    'fctTerms.price.excludes': 'Chưa gồm thuế',
+    'fctTerms.price.excludesOn':
+      'Chưa gồm thuế; phần thuế công ty chịu ghi vào {account}',
+    'fctTerms.note.undecided':
+      'Khi chưa xác định, Pacioli không lập thuế khi thanh toán và không đưa nhà thầu này vào các tờ khai.',
+    'fctTerms.note.account':
+      'Khi chưa chọn tài khoản ghi phần thuế công ty chịu, Pacioli không lập thuế khi thanh toán.',
+    'fctTerms.changed': '{who} thay đổi ngày {date}.',
+    'fctTerms.changedWhy': '{who} thay đổi ngày {date}: {why}',
+    'fctTerms.changedByAgent': 'Trợ lý {who} thay đổi ngày {date}.',
+    'fctTerms.changedByAgentWhy': 'Trợ lý {who} thay đổi ngày {date}: {why}',
+    'fctTerms.others': 'Nhà cung cấp khác có thể là nhà thầu nước ngoài',
+    'fctTerms.othersHelp':
+      'Chưa đánh dấu, nhưng đã khấu trừ thuế GTGT, có trong danh sách trên tờ khai GTGT, đã lưu điều khoản, hoặc được thanh toán bằng ngoại tệ.',
+    'fctTerms.why.withheld': 'Đã khấu trừ thuế GTGT',
+    'fctTerms.why.onVatReturn': 'Trong danh sách tờ khai GTGT',
+    'fctTerms.why.currency': 'Thanh toán bằng {currency}',
+    'fctTerms.showAll': 'Hiện tất cả ({count})',
+    'fctTerms.mark': 'Đánh dấu',
+    'fctTerms.markFor': 'Đánh dấu: {party}',
+    'fctTerms.change': 'Thay đổi',
+    'fctTerms.changeFor': 'Thay đổi: {party}',
+    'fctTerms.markOther': 'Đánh dấu nhà cung cấp khác',
+    'fctTerms.ownerOnly': 'Chỉ chủ sở hữu được thay đổi các điều khoản này.',
+    'fctTerms.f.title': 'Điều khoản của {party}',
+    'fctTerms.f.party': 'Nhà cung cấp',
+    'fctTerms.f.withhold':
+      'Công ty có khấu trừ thuế khi thanh toán cho họ không?',
+    'fctTerms.f.yes': 'Có',
+    'fctTerms.f.no': 'Không',
+    'fctTerms.f.vat': 'Tỷ lệ thuế GTGT',
+    'fctTerms.f.cit': 'Tỷ lệ thuế TNDN',
+    'fctTerms.f.undecided': 'Chưa xác định',
+    'fctTerms.f.price': 'Giá hợp đồng',
+    'fctTerms.f.includes': 'Đã gồm thuế (nhà thầu nhận ít hơn)',
+    'fctTerms.f.excludes': 'Chưa gồm thuế (công ty trả thêm phần thuế)',
+    'fctTerms.f.account': 'Tài khoản ghi phần thuế công ty chịu',
+    'fctTerms.f.relief':
+      'Miễn giảm thuế TNDN theo hiệp định, tính theo phần trăm',
+    'fctTerms.f.reliefHelp':
+      'Để 0 nếu chưa nộp hồ sơ thông báo áp dụng hiệp định thuế cho nhà thầu.',
+    'fctTerms.f.why': 'Lý do (không bắt buộc)',
+    'fctTerms.f.posted':
+      'Các khoản thanh toán đã ghi sổ giữ nguyên số thuế đã ghi.',
+    'fctTerms.f.save': 'Lưu',
+    'fctTerms.f.cancel': 'Hủy',
+    'fctTerms.months.range': '{from} đến {to}',
+    'fctTerms.months.change':
+      'Các tờ khai sau sẽ thay đổi nếu mở lại: {months}.',
+    'fctTerms.months.all': 'Hiện tất cả các tháng',
+    'fctTerms.months.filed':
+      'Nếu đã nộp tờ khai nào trong số này, hãy hỏi kế toán trước.',
+    'fctTerms.saved.nothing': 'Không có gì thay đổi.',
+    'fctTerms.saved.marked': 'Đã lưu điều khoản của {party}. Ghi nhận là {id}.',
+    'fctTerms.saved.unmarked':
+      'Đã lưu: công ty không còn khấu trừ thuế cho {party}. Các điều khoản vẫn được giữ. Ghi nhận là {id}.',
+    'fctTerms.stale':
+      'Không đọc lại được trang, nên các điều khoản bên dưới là trước khi lưu.',
+    'fctTerms.backToVat': 'Quay lại tờ khai GTGT',
+    'fctTerms.r.party': 'Nhập tên nhà cung cấp.',
+    'fctTerms.r.noParty':
+      'Không có nhà cung cấp nào tên {party}. Hãy chọn trong danh sách.',
+    'fctTerms.r.relief': 'Nhập số phần trăm nguyên từ 0 đến 100.',
+    'fctTerms.r.account':
+      'Tài khoản này không dùng để ghi thuế được. Hãy chọn tài khoản khác.',
+    'fctTerms.vat.goods.name': 'Hàng hóa',
+    'fctTerms.vat.services.name': 'Dịch vụ',
+    'fctTerms.vat.productionTransportConstructionWithMaterials.name':
+      'Sản xuất, vận tải, dịch vụ có gắn với hàng hóa, xây dựng có bao thầu nguyên vật liệu',
+    'fctTerms.vat.other.name': 'Hoạt động kinh doanh khác',
+    'fctTerms.vat.notSubject.name': 'Không thuộc diện chịu thuế GTGT này',
+    'fctTerms.cit.services.name': 'Dịch vụ',
+    'fctTerms.cit.hotelRestaurantCasinoManagement.name':
+      'Quản lý nhà hàng, khách sạn, casino',
+    'fctTerms.cit.servicesWithGoodsUnsplit.name':
+      'Dịch vụ có gắn với hàng hóa, không tách riêng giá trị',
+    'fctTerms.cit.goods.name': 'Cung cấp, phân phối hàng hóa tại Việt Nam',
+    'fctTerms.cit.royalties.name': 'Tiền bản quyền',
+    'fctTerms.cit.aircraftShipLease.name':
+      'Thuê tàu bay, động cơ, phụ tùng tàu bay, tàu biển',
+    'fctTerms.cit.machineryLease.name':
+      'Thuê giàn khoan, máy móc, thiết bị, phương tiện vận tải',
+    'fctTerms.cit.interest.name': 'Lãi tiền vay',
+    'fctTerms.cit.securitiesReinsurance.name':
+      'Chuyển nhượng chứng khoán, tái bảo hiểm ra nước ngoài',
+    'fctTerms.cit.derivatives.name': 'Dịch vụ tài chính phái sinh',
+    'fctTerms.cit.capitalTransfer.name': 'Chuyển nhượng vốn',
+    'fctTerms.cit.constructionTransportOther.name':
+      'Xây dựng, vận tải và hoạt động khác',
+    'fctTerms.cit.notSubject.name': 'Không thuộc diện chịu thuế TNDN này',
+    'fct.contractors.setTerms': 'Thiết lập điều khoản',
+    'fct.contractors.seeTerms': 'Xem điều khoản',
+    'fct.contractors.setTermsFor': 'Thiết lập điều khoản: {party}',
+    'fct.contractors.seeTermsFor': 'Xem điều khoản: {party}',
     'fct.contractors.title': 'Nhà thầu nước ngoài',
     'fct.contractors.nothingToInclude':
       'Chưa lưu gì: ô đã được đánh dấu nhưng không có nhà thầu nào để đưa vào (chưa có nhà thầu nào được đánh dấu và chưa chọn nhà cung cấp nào). Hãy chọn một nhà cung cấp ở trên nếu có, hoặc bỏ đánh dấu ô để lưu danh sách là tắt.',
@@ -8625,7 +8741,7 @@ export default language({
     'fct.contractors.priceIncludes': 'giá đã gồm thuế',
     'fct.contractors.priceExcludes': 'giá chưa gồm thuế (công ty chịu thuế)',
     'fct.contractors.undecided':
-      'Chưa xác định: {fields}. Nhờ trợ lý thiết lập cho nhà thầu; trước đó thuế GTGT của nhà thầu này chưa được tính.',
+      'Chưa xác định: {fields}. Trước khi xác định, thuế GTGT của nhà thầu này chưa được tính.',
     'fct.contractors.withheldHere': 'Có thuế GTGT khấu trừ trong kỳ này',
     'fct.term.vatRate': 'thuế suất GTGT',
     'fct.term.citRate': 'tỷ lệ thuế TNDN',

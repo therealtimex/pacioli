@@ -1,0 +1,305 @@
+/**
+ * issue 111 (task vn11; Product/UX vn11 ask 1): what the Foreign contractor
+ * tax page and the owner's form share. The view is
+ * `GET /api/view/foreign-contractors`, the save `foreignContractorTerms` on
+ * POST /api/approvals/settings (agent-tools/fctTermsOwner.ts).
+ */
+import { ApiError } from './api';
+import { pack } from '../locales';
+
+export type UndecidedTerm =
+  | 'vatGroup'
+  | 'citLine'
+  | 'priceIncludesTax'
+  | 'borneTaxAccount';
+export interface FctTerms {
+  foreignContractor: boolean;
+  vatGroup: string | null;
+  citLine: string | null;
+  priceIncludesTax: boolean | null;
+  treatyCitReliefPercent: number;
+  borneTaxAccount: string | null;
+}
+export interface FctContractor {
+  party: string;
+  terms: FctTerms;
+  vatPercent: number | null;
+  citPercent: number | null;
+  notDecided: UndecidedTerm[];
+  returnMonths: string[];
+  lastChange: {
+    on: string | null;
+    by: string | null;
+    byOwner: boolean;
+    reason: string | null;
+  } | null;
+}
+export interface FctOther {
+  party: string;
+  currency: string | null;
+  withheld: boolean;
+  onVatReturn: boolean;
+  terms: FctTerms;
+  returnMonths: string[];
+}
+export interface FctRate {
+  key: string;
+  percent: number | null;
+}
+export interface ForeignContractors {
+  contractors: FctContractor[];
+  others: FctOther[] | null;
+  paidMonths: { party: string; returnMonths: string[] }[] | null;
+  booksCurrency: string;
+  vatRates: FctRate[];
+  citRates: FctRate[];
+  borneTaxAccounts: string[];
+}
+
+/** A supplier the page knows nothing about: nothing decided. */
+export const NO_TERMS: FctTerms = {
+  foreignContractor: false,
+  vatGroup: null,
+  citLine: null,
+  priceIncludesTax: null,
+  treatyCitReliefPercent: 0,
+  borneTaxAccount: null,
+};
+
+/** A supplier as the form opens on it. */
+export interface FctNow {
+  party: string;
+  terms: FctTerms;
+  returnMonths: string[];
+}
+
+const sameName = (a: string, b: string) => a.trim() === b.trim();
+/** What the page knows of `party`: its terms and its months. */
+export function knownAs(v: ForeignContractors, party: string): FctNow {
+  const found =
+    v.contractors.find((c) => sameName(c.party, party)) ??
+    v.others?.find((c) => sameName(c.party, party));
+  if (found)
+    return {
+      party: found.party,
+      terms: found.terms,
+      returnMonths: found.returnMonths,
+    };
+  return {
+    party,
+    terms: NO_TERMS,
+    returnMonths:
+      v.paidMonths?.find((c) => sameName(c.party, party))?.returnMonths ?? [],
+  };
+}
+
+/* ---- words ---- */
+
+type Words = (key: string, params?: Record<string, string>) => string;
+
+/** "0,1%" in Vietnamese, "0.1%" in English. */
+export const percentWords = (n: number, lang: string) =>
+  `${n.toLocaleString(pack(lang).locale, { maximumFractionDigits: 2 })}%`;
+
+/**
+ * "5% · Services": the percent first (Product/UX S2-1), since a closed
+ * Select cuts the end off.
+ */
+export function rateWords(
+  kind: 'vat' | 'cit',
+  key: string,
+  percent: number | null,
+  lang: string,
+  t: Words
+): string {
+  const what = t(`fctTerms.${kind}.${key}.name`);
+  return percent === null ? what : `${percentWords(percent, lang)} · ${what}`;
+}
+
+/** Runs of months in a row: ["2026-08","2026-09","2026-12"] → 2 runs. */
+export function monthRuns(months: string[]): { from: string; to: string }[] {
+  const n = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7));
+  const out: { from: string; to: string }[] = [];
+  for (const m of [...new Set(months)].sort()) {
+    const last = out[out.length - 1];
+    if (last && n(m) === n(last.to) + 1) last.to = m;
+    else out.push({ from: m, to: m });
+  }
+  return out;
+}
+
+/** "August 2026", "March to October 2026", "December 2026 to May 2027". */
+export function runWords(
+  run: { from: string; to: string },
+  lang: string,
+  t: Words
+): string {
+  const words = (m: string, year: boolean) => {
+    const out = new Date(`${m}-01T00:00:00Z`).toLocaleString(
+      pack(lang).locale,
+      {
+        month: 'long',
+        ...(year ? { year: 'numeric' } : {}),
+        timeZone: 'UTC',
+      }
+    );
+    // Inside a sentence: "Tháng 8" alone has a capital, "tháng 8 năm 2026"
+    // hasn't; only English writes months with one.
+    return lang === 'en' ? out : out.charAt(0).toLowerCase() + out.slice(1);
+  };
+  if (run.from === run.to) return words(run.from, true);
+  return t('fctTerms.months.range', {
+    from: words(run.from, run.from.slice(0, 4) !== run.to.slice(0, 4)),
+    to: words(run.to, true),
+  });
+}
+
+/** Product/UX S3-3: more groups than this and the rest open on request. */
+export const MONTH_GROUPS_SHOWN = 3;
+
+/**
+ * Recorded when the owner types no reason: an approver action must have one,
+ * and Pacioli never writes one for them. The server reads it back as none
+ * (agent-tools/fctTermsOwner.ts NO_REASON_GIVEN, the same words).
+ */
+export const NO_REASON_GIVEN = 'No reason given.';
+
+/* ---- the owner's form ---- */
+
+export interface FctPicks {
+  party: string;
+  foreignContractor: boolean;
+  /** "" is "Not decided yet". */
+  vatGroup: string;
+  citLine: string;
+  price: '' | 'includes' | 'excludes';
+  relief: string;
+  borneTaxAccount: string;
+  why: string;
+}
+
+/** The form opens on Yes: it's opened to mark a supplier, or change one. */
+export const picksOf = (now: FctNow): FctPicks => ({
+  party: now.party,
+  foreignContractor: true,
+  vatGroup: now.terms.vatGroup ?? '',
+  citLine: now.terms.citLine ?? '',
+  price:
+    now.terms.priceIncludesTax === null
+      ? ''
+      : now.terms.priceIncludesTax
+      ? 'includes'
+      : 'excludes',
+  relief: String(now.terms.treatyCitReliefPercent),
+  borneTaxAccount: now.terms.borneTaxAccount ?? '',
+  why: '',
+});
+
+const RELIEF = /^\d{1,3}$/;
+/** What's wrong before sending, as [field, i18n key], or null. */
+export function picksProblem(p: FctPicks): [string, string] | null {
+  if (!p.party.trim()) return ['party', 'fctTerms.r.party'];
+  if (!p.foreignContractor) return null;
+  const relief = p.relief.trim();
+  if (relief && (!RELIEF.test(relief) || Number(relief) > 100))
+    return ['treatyCitReliefPercent', 'fctTerms.r.relief'];
+  return null;
+}
+
+export interface FctTermsBody {
+  party: string;
+  foreignContractor?: boolean;
+  vatGroup?: string | null;
+  citLine?: string | null;
+  priceIncludesTax?: boolean | null;
+  treatyCitReliefPercent?: number;
+  borneTaxAccount?: string | null;
+}
+
+/**
+ * The save's body: only what changed, or null when nothing did. With No,
+ * the terms aren't sent (the server keeps them).
+ */
+export function fctTermsBody(was: FctTerms, p: FctPicks): FctTermsBody | null {
+  const out: FctTermsBody = { party: p.party.trim() };
+  if (p.foreignContractor !== was.foreignContractor)
+    out.foreignContractor = p.foreignContractor;
+  if (p.foreignContractor) {
+    if ((p.vatGroup || null) !== was.vatGroup)
+      out.vatGroup = p.vatGroup || null;
+    if ((p.citLine || null) !== was.citLine) out.citLine = p.citLine || null;
+    const price = p.price === '' ? null : p.price === 'includes';
+    if (price !== was.priceIncludesTax) out.priceIncludesTax = price;
+    const relief = Number(p.relief.trim() || '0');
+    if (relief !== was.treatyCitReliefPercent)
+      out.treatyCitReliefPercent = relief;
+    // The account is asked only when the price excludes the taxes.
+    if (
+      p.price === 'excludes' &&
+      (p.borneTaxAccount || null) !== was.borneTaxAccount
+    )
+      out.borneTaxAccount = p.borneTaxAccount || null;
+  }
+  return Object.keys(out).length > 1 ? out : null;
+}
+
+/**
+ * The months whose returns read differently once this is saved. The account
+ * for the tax the company bears is for the drafted entry only: no return
+ * reads it.
+ */
+export function monthsChanged(now: FctNow, p: FctPicks): string[] {
+  const body = fctTermsBody(now.terms, p);
+  if (!body) return [];
+  const moves = Object.keys(body).some(
+    (k) => k !== 'party' && k !== 'borneTaxAccount'
+  );
+  return moves ? now.returnMonths : [];
+}
+
+/** The first term still to decide, for focus from the VAT page's link. */
+export function firstUndecided(p: FctPicks): UndecidedTerm | null {
+  if (!p.vatGroup) return 'vatGroup';
+  if (!p.citLine) return 'citLine';
+  if (!p.price) return 'priceIncludesTax';
+  if (p.price === 'excludes' && !p.borneTaxAccount) return 'borneTaxAccount';
+  return null;
+}
+
+/** The server's refusal, as [field, i18n key], or null (an error). */
+export function fctTermsRefusal(err: unknown): [string, string] | null {
+  if (!(err instanceof ApiError)) return null;
+  const d = (err.details ?? {}) as Record<string, unknown>;
+  const field = String(d.field ?? '').replace(/^foreignContractorTerms\.?/, '');
+  if (field === 'party') return ['party', 'fctTerms.r.noParty'];
+  if (field === 'treatyCitReliefPercent') return [field, 'fctTerms.r.relief'];
+  if (field === 'borneTaxAccount') return [field, 'fctTerms.r.account'];
+  return null;
+}
+
+/** The read's refusal shown as a note: a company outside Vietnam. */
+export const contractorsRefusalKey = (err: unknown): string | null =>
+  err instanceof ApiError && err.code === 'BUSINESS_RULE_VIOLATION'
+    ? 'fctTerms.notVietnam'
+    : null;
+
+/* ---- the VAT return page's link ---- */
+
+/** The page at `party`, remembering the VAT return's period for the way back. */
+export const termsLink = (party: string, period: string) => ({
+  path: '/contractor-tax',
+  query: { party, from: 'vat-return', period },
+});
+/** The VAT return it was opened from, or null. */
+export function vatReturnBack(
+  query: Record<string, unknown>
+): { path: string; query: Record<string, string> } | null {
+  if (query.from !== 'vat-return') return null;
+  const period = String(query.period ?? '');
+  return {
+    path: '/vat-return',
+    query: /^\d{4}-(\d{2}|Q[1-4])$/.test(period) ? { period } : {},
+  };
+}
+/** Product/UX S3-4: other suppliers shown before "Show all". */
+export const OTHERS_SHOWN = 10;

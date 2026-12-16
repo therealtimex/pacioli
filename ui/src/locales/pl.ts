@@ -9191,7 +9191,7 @@ export default language({
     "pitReturn.problem.entryRequired": "{code} ({month}): podaj zapis księgowy tej listy płac.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Te zapisy są szkicami: księga uwzględni je po zatwierdzeniu i zaksięgowaniu.",
     "vatReturn.issue.fctDeduction": "VAT wykonawców w [24] wynosi {declared} VND; dokumenty źródłowe obciążają 1331 kwotą {booked} VND. Poproś księgowego o sprawdzenie odliczenia.",
-    "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT pozostaje pominięty, dopóki agent lub księgowy ich nie uzupełni.",
+    "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT jest pominięty, dopóki nie ustalisz warunków na stronie Podatek od wykonawców zagranicznych.",
     "citVnd.units": "Formularz i wybory: VND. Kontrola księgi: {currency}.",
     "citVnd.counts": "{entered} dokumentów wprowadzonych w VND; {converted} przeliczonych według własnego kursu.",
     "citVnd.sources": "Źródła kursów VND",
@@ -9334,6 +9334,121 @@ export default language({
     "books.intro.landlord": "Osoba wynajmująca prowadzi rejestr umów, nie księgi przedsiębiorstwa: księgi okólnika 133 nie są wymienione. Czynsz i podatek są na stronie Wynajem. Podgląd: Pacioli niczego nie składa.",
     "books.notOwn.landlord": "{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Osoba wynajmująca nim nie jest: jej umowy są na stronie Wynajem.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
+    // issue 111 (task vn11): the Foreign contractor tax page.
+    'nav.contractorTax': 'Podatek od wykonawców zagranicznych',
+    'nav.about.contractorTax':
+      'Zagraniczni dostawcy, od których pobierasz podatek, i warunki jego obliczania.',
+    'fctTerms.title': 'Podatek od wykonawców zagranicznych',
+    'fctTerms.intro':
+      'Zagraniczni dostawcy, od których pobierasz podatek, i warunki, według których jest obliczany.',
+    'fctTerms.preview':
+      'Podgląd: wietnamski księgowy musi sprawdzić warunki i podatek, zanim ich użyjesz.',
+    'fctTerms.notVietnam':
+      'Podatek od wykonawców zagranicznych dotyczy firm w Wietnamie; ta firma nie jest w Wietnamie.',
+    'fctTerms.notVndBooks':
+      'Księgi są w {currency}, więc Pacioli nie przygotowuje tego podatku przy płatności. Deklaracje nadal korzystają z tych warunków.',
+    'fctTerms.marked': 'Wykonawcy, od których pobierasz podatek',
+    'fctTerms.none': 'Nie pobierasz jeszcze podatku od żadnego dostawcy.',
+    'fctTerms.col.party': 'Dostawca',
+    'fctTerms.col.vat': 'VAT',
+    'fctTerms.col.cit': 'CIT',
+    'fctTerms.col.price': 'Cena umowna',
+    'fctTerms.col.relief': 'Ulga w CIT',
+    'fctTerms.col.actions': 'Działania',
+    'fctTerms.price.includes': 'Zawiera podatki',
+    'fctTerms.price.excludes': 'Nie zawiera podatków',
+    'fctTerms.price.excludesOn':
+      'Nie zawiera podatków; ponoszone przez firmę na koncie {account}',
+    'fctTerms.note.undecided':
+      'Dopóki tego nie ustalisz, podatek nie jest przygotowywany przy płatnościach, a wykonawca jest pomijany w deklaracjach.',
+    'fctTerms.note.account':
+      'Dopóki nie wybierzesz konta na podatek ponoszony przez firmę, podatek nie jest przygotowywany przy płatnościach.',
+    'fctTerms.changed': 'Zmiana {date}: {who}.',
+    'fctTerms.changedWhy': 'Zmiana {date}, {who}: {why}',
+    'fctTerms.changedByAgent': 'Zmiana {date}, agent {who}.',
+    'fctTerms.changedByAgentWhy': 'Zmiana {date}, agent {who}: {why}',
+    'fctTerms.others':
+      'Inni dostawcy, którzy mogą być wykonawcami zagranicznymi',
+    'fctTerms.othersHelp':
+      'Nieoznaczeni, ale pobrano od nich VAT, są na liście w deklaracji VAT, mają zapisane warunki albo zapłacono im w walucie obcej.',
+    'fctTerms.why.withheld': 'Pobrano VAT',
+    'fctTerms.why.onVatReturn': 'Na liście w deklaracji VAT',
+    'fctTerms.why.currency': 'Zapłacono w {currency}',
+    'fctTerms.showAll': 'Pokaż wszystkich ({count})',
+    'fctTerms.mark': 'Oznacz',
+    'fctTerms.markFor': 'Oznacz: {party}',
+    'fctTerms.change': 'Zmień',
+    'fctTerms.changeFor': 'Zmień: {party}',
+    'fctTerms.markOther': 'Oznacz innego dostawcę',
+    'fctTerms.ownerOnly': 'Tylko właściciel zmienia te warunki.',
+    'fctTerms.f.title': 'Warunki: {party}',
+    'fctTerms.f.party': 'Dostawca',
+    'fctTerms.f.withhold': 'Czy pobierasz podatek, gdy im płacisz?',
+    'fctTerms.f.yes': 'Tak',
+    'fctTerms.f.no': 'Nie',
+    'fctTerms.f.vat': 'Stawka VAT',
+    'fctTerms.f.cit': 'Stawka CIT',
+    'fctTerms.f.undecided': 'Jeszcze nieustalone',
+    'fctTerms.f.price': 'Cena umowna',
+    'fctTerms.f.includes': 'Zawiera podatki (wykonawca otrzymuje mniej)',
+    'fctTerms.f.excludes': 'Nie zawiera podatków (firma płaci je dodatkowo)',
+    'fctTerms.f.account': 'Konto na podatek ponoszony przez firmę',
+    'fctTerms.f.relief': 'Ulga w CIT z umowy międzynarodowej, w procentach',
+    'fctTerms.f.reliefHelp':
+      'Zostaw 0, jeśli nie złożono zawiadomienia o zastosowaniu umowy dla wykonawcy.',
+    'fctTerms.f.why': 'Dlaczego (opcjonalnie)',
+    'fctTerms.f.posted':
+      'Zaksięgowane płatności zachowują podatek, z którym je zaksięgowano.',
+    'fctTerms.f.save': 'Zapisz',
+    'fctTerms.f.cancel': 'Anuluj',
+    'fctTerms.months.range': '{from}–{to}',
+    'fctTerms.months.change':
+      'Te deklaracje zmienią się po ponownym otwarciu: {months}.',
+    'fctTerms.months.all': 'Pokaż wszystkie miesiące',
+    'fctTerms.months.filed':
+      'Jeśli któraś jest już złożona, najpierw zapytaj księgowego.',
+    'fctTerms.saved.nothing': 'Nic się nie zmieniło.',
+    'fctTerms.saved.marked':
+      'Zapisano warunki: {party}. Zarejestrowano jako {id}.',
+    'fctTerms.saved.unmarked':
+      'Zapisano: nie pobierasz już podatku od {party}. Warunki zachowano. Zarejestrowano jako {id}.',
+    'fctTerms.stale':
+      'Nie udało się ponownie odczytać strony, więc warunki poniżej są sprzed zapisu.',
+    'fctTerms.backToVat': 'Wróć do deklaracji VAT',
+    'fctTerms.r.party': 'Wpisz nazwę dostawcy.',
+    'fctTerms.r.noParty': 'Nie ma dostawcy o nazwie {party}. Wybierz z listy.',
+    'fctTerms.r.relief': 'Wpisz pełny procent od 0 do 100.',
+    'fctTerms.r.account':
+      'Na tym koncie nie można zapisać podatku. Wybierz inne.',
+    'fctTerms.vat.goods.name': 'Towary',
+    'fctTerms.vat.services.name': 'Usługi',
+    'fctTerms.vat.productionTransportConstructionWithMaterials.name':
+      'Produkcja, transport, usługi z towarami, budowa z materiałami',
+    'fctTerms.vat.other.name': 'Inna działalność',
+    'fctTerms.vat.notSubject.name': 'Nie podlega temu VAT',
+    'fctTerms.cit.services.name': 'Usługi',
+    'fctTerms.cit.hotelRestaurantCasinoManagement.name':
+      'Zarządzanie restauracjami, hotelami, kasynami',
+    'fctTerms.cit.servicesWithGoodsUnsplit.name':
+      'Usługi z towarami, bez podziału wartości',
+    'fctTerms.cit.goods.name': 'Towary dostarczane lub dystrybuowane w Wietnamie',
+    'fctTerms.cit.royalties.name': 'Należności licencyjne',
+    'fctTerms.cit.aircraftShipLease.name':
+      'Najem samolotów, ich silników i części oraz statków',
+    'fctTerms.cit.machineryLease.name':
+      'Najem platform wiertniczych, maszyn, sprzętu i pojazdów',
+    'fctTerms.cit.interest.name': 'Odsetki od pożyczek',
+    'fctTerms.cit.securitiesReinsurance.name':
+      'Zbycie papierów wartościowych, reasekuracja za granicą',
+    'fctTerms.cit.derivatives.name': 'Finansowe usługi pochodne',
+    'fctTerms.cit.capitalTransfer.name': 'Zbycie udziałów w kapitale',
+    'fctTerms.cit.constructionTransportOther.name':
+      'Budownictwo, transport i inna działalność',
+    'fctTerms.cit.notSubject.name': 'Nie podlega temu CIT',
+    'fct.contractors.setTerms': 'Ustal warunki',
+    'fct.contractors.seeTerms': 'Zobacz warunki',
+    'fct.contractors.setTermsFor': 'Ustal warunki: {party}',
+    'fct.contractors.seeTermsFor': 'Zobacz warunki: {party}',
     'fct.contractors.title': 'Zagraniczni wykonawcy',
     'fct.contractors.nothingToInclude':
       'Nic nie zapisano: pole jest zaznaczone, ale nie ma wykonawcy do uwzględnienia (żaden nie jest oznaczony i nie zaznaczono żadnego dostawcy). Zaznacz dostawcę powyżej, jeśli jest na liście, albo odznacz pole, aby zapisać listę jako wyłączoną.',
@@ -9353,7 +9468,7 @@ export default language({
     'fct.contractors.priceIncludes': 'cena zawiera podatki',
     'fct.contractors.priceExcludes': 'cena bez podatków (ponosisz je ty)',
     'fct.contractors.undecided':
-      'Jeszcze nieustalone: {fields}. Poproś agenta o ustawienie ich dla wykonawcy; do tego czasu jego VAT jest pominięty.',
+      'Jeszcze nieustalone: {fields}. Do tego czasu jego VAT jest pominięty.',
     'fct.contractors.withheldHere': 'VAT pobrany w tym okresie',
     'fct.term.vatRate': 'stawka VAT',
     'fct.term.citRate': 'stawka CIT',
