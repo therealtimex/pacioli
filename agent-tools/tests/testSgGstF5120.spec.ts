@@ -940,6 +940,14 @@ test('2027-01, verifier S2-1: discounting switched off after posting changes not
   t.end();
 });
 
+/**
+ * F1's July 2027 sale and purchase, as the desktop holds them, and their
+ * discounting and tax base right after F1 posted them (F2).
+ */
+let f1Held: Invoice[] = [];
+let f1Posted: unknown[][] = [];
+const heldState = (d: Invoice) => [d._postedDiscounting, (d as Any)._taxBase];
+
 test('F1 (issue 120, Q4 sweep), 2027-07 and 2027-08: a sale and a purchase drafted with a 10% line discount while discounting is on, posted after it is switched off, count at what they posted, the setting off or on; after tax, no INVOICE_DISCOUNT_GST', async (t) => {
   // Mutations caught: a posted invoice read with discounting always on
   // (Boxes 1, 2 and 5 at 180 and Box 4 at 360; after tax, the sale and the
@@ -978,9 +986,12 @@ test('F1 (issue 120, Q4 sweep), 2027-07 and 2027-08: a sale and a purchase draft
   await write('update_accounting_settings', { enableDiscounting: false });
   try {
     for (const doc of drafted) await doc.submit();
-    // F2 reads the July sale and purchase again.
+    // F2 reads the July sale and purchase again, against how the desktop
+    // holds them now, right after posting, before any read below.
     names.f1Sale = drafted[0].name!;
     names.f1Purchase = drafted[1].name!;
+    f1Held = drafted.slice(0, 2);
+    f1Posted = f1Held.map(heldState);
     t.deepEqual(
       drafted.map((d) => (d.grandTotal as Any).float),
       [418, 218, 418, 218],
@@ -1014,10 +1025,15 @@ test('F1 (issue 120, Q4 sweep), 2027-07 and 2027-08: a sale and a purchase draft
   t.end();
 });
 
-test('F2 (issue 120, Q4 sweep): reading F1’s July 2027 sale and purchase for the F5 leaves the documents the desktop holds as they were: their discounting and tax base unchanged, the setting off or on', async (t) => {
+test('F2 (issue 120, Q4 sweep): reading F1’s July 2027 sale and purchase for the F5 leaves the documents the desktop holds as F1 posted them: their discounting (off, as they posted) and tax base unchanged by F1’s reads and by these, the setting off or on', async (t) => {
   // Mutation caught: the reading made on the held document itself, not a
-  // view of it (its discounting set to what it posted, its tax base worked
-  // out again).
+  // view of it (its tax base worked out again, already by F1's reads).
+  // Verifier S4-1: the state compared is the one right after F1 posted
+  // them, so a change F1's own reads made shows too. Their discounting
+  // there is the model's own reading, as a fresh load gives it: a posted
+  // invoice reads as it posted (Invoice.load and getPosting set it), here
+  // off. The reading copied onto them writes that same value, so only a
+  // different one shows.
   const held = [
     (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, names.f1Sale)) as Invoice,
     (await fyo.doc.getDoc(
@@ -1025,8 +1041,44 @@ test('F2 (issue 120, Q4 sweep): reading F1’s July 2027 sale and purchase for t
       names.f1Purchase
     )) as Invoice,
   ];
-  const state = (d: Invoice) => [d._postedDiscounting, (d as Any)._taxBase];
-  const before = held.map(state);
+  const fresh: unknown[] = [];
+  for (const d of held) {
+    const doc = fyo.doc.getNewDoc(
+      d.schemaName,
+      { name: d.name },
+      false
+    ) as Invoice;
+    await doc.load();
+    fresh.push(doc._postedDiscounting);
+  }
+  t.deepEqual(
+    {
+      held: held.map((d, i) => d === f1Held[i]),
+      posted: f1Posted.map((s) => s[0]),
+      fresh,
+    },
+    { held: [true, true], posted: [false, false], fresh: [false, false] },
+    'the sale and the purchase are the documents held since F1 posted them; right after posting, each read discounting off, as it posted and as a fresh load reads it'
+  );
+  const asPosted = async () => {
+    const now = [];
+    for (const [i, d] of held.entries())
+      now.push([
+        (await fyo.doc.getDoc(d.schemaName, d.name!)) === d,
+        heldState(d)[0] === f1Posted[i][0],
+        heldState(d)[1] === f1Posted[i][1],
+      ]);
+    return now;
+  };
+  const unchanged = [
+    [true, true, true],
+    [true, true, true],
+  ];
+  t.deepEqual(
+    await asPosted(),
+    unchanged,
+    'after F1’s reads: still held, their discounting and tax base as right after posting'
+  );
   try {
     for (const on of [false, true]) {
       await write('update_accounting_settings', { enableDiscounting: on });
@@ -1035,22 +1087,12 @@ test('F2 (issue 120, Q4 sweep): reading F1’s July 2027 sale and purchase for t
         '200',
         `the F5 read, discounting ${on ? 'switched on' : 'off'}: Box 1 at 200`
       );
-      const now = [];
-      for (const [i, d] of held.entries())
-        now.push([
-          (await fyo.doc.getDoc(d.schemaName, d.name!)) === d,
-          state(d)[0] === before[i][0],
-          state(d)[1] === before[i][1],
-        ]);
       t.deepEqual(
-        now,
-        [
-          [true, true, true],
-          [true, true, true],
-        ],
+        await asPosted(),
+        unchanged,
         `discounting ${
           on ? 'switched on' : 'off'
-        }: the sale and the purchase still held, their discounting and tax base as before the read`
+        }: the sale and the purchase still held, their discounting and tax base as right after posting`
       );
     }
   } finally {

@@ -689,30 +689,25 @@ function lineIssue(
  * (till/tillWrites.ts), and a draft discounted while it was on posts with
  * none once it is off. Both post at full price while their lines still
  * carry the discount, so they read 10% lower than they posted.
- * - A submitted or cancelled invoice is read by its own stored totals
- *   (Invoice.postedWithDiscounting): on where they say its discount
- *   posted, off where they say it didn't, and on, as before, where they
- *   can't tell. One that carries no discount reads the same either way, so
- *   it is read on without working out the two totals (carriesDiscount).
- * - A draft is read as it will post (Invoice.loadPostedDiscounting): a
- *   saved till sale by its saved totals, a return as its invoice posted,
- *   any other by the setting.
- * It is a view: the invoice itself, the cached document and the setting
- * are unchanged. The receipt (sgReceipt.ts) reads the model's
- * loadPostedDiscounting, which leaves a posted invoice that is neither a
- * till sale nor a return to the setting. A models follow-up (issue 120
- * follow-up) is queued to extend loadPostedDiscounting to every stored,
- * submitted invoice; this helper then collapses to the model's reading.
+ *
+ * It is the model's reading (Invoice.loadPostedDiscounting), the one the
+ * posting and the receipt (sgReceipt.ts) read, taken on a view:
+ * - A posted invoice, cancelled or not, is read by the discounting it
+ *   stored when it was submitted, or that was read from its ledger when
+ *   the company was opened (Invoice.postedDiscounting, task pd1 of issue
+ *   167). Where that doesn't tell, by its own stored totals
+ *   (Invoice.postedWithDiscountingFromTotals): on where they say its
+ *   discount posted, off where they say it didn't; then on. One that
+ *   carries no discount reads the same either way, so it is read on
+ *   without working any of that out (carriesDiscount).
+ * - A draft is read as it will post: a saved till sale by its saved
+ *   totals, a return as its invoice posted, any other by the setting.
+ * The view takes the reading and every tax base worked out on it, so the
+ * invoice itself, the cached document and the setting are unchanged.
  */
 export async function asPosted(invoice: Invoice): Promise<Invoice> {
   const view = Object.create(invoice) as Invoice;
-  if (!invoice.submitted && !invoice.cancelled) {
-    await view.loadPostedDiscounting();
-    return view;
-  }
-  view._postedDiscounting = view.carriesDiscount()
-    ? (await view.postedWithDiscounting()) ?? true
-    : true;
+  await view.loadPostedDiscounting();
   return view;
 }
 
