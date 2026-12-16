@@ -124,6 +124,11 @@ fi
 
 export IS_TEST=true
 
+# Issue 183: in a test run, utils/dates.ts's toCalendarDate throws on a day
+# as stored (midnight UTC), in every time zone. Read that with
+# storedCalendarDate: toCalendarDate gives the day before west of UTC.
+export PACIOLI_TEST_REFUSE_STORED_DAYS=1
+
 # core r103 (brief 10, H2): the tests run transpile-only (scripts/runner.sh),
 # so the full run type-checks once first: the server, agent-tools, the
 # tests and ui/tests (tsconfig.typecheck.json). A type error fails the run
