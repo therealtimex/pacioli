@@ -3679,6 +3679,7 @@ export default language({
     'ownerMoney.effectNone': 'Chưa tính ảnh hưởng đến thuế TNCN: chỉ tính khi hộ nộp thuế theo thu nhập tính thuế, trong năm Pacioli có bảng thuế suất.',
     'ownerMoney.answered': 'Đã trả lời: của việc kinh doanh ({count})',
     'ownerMoney.notSaved': 'Câu trả lời chưa được lưu. {why}',
+    'ownerMoney.notRead': 'Đã lưu, nhưng chưa cập nhật được trang. {why}',
     'ownerMoney.said': 'Đã lưu câu trả lời. {entry}: {answer}.',
     'ownerMoney.saidUndone': 'Đã hoàn tác câu trả lời: {entry}.',
     'ownerMoney.reason': 'Trả lời trên trang Hộ kinh doanh',

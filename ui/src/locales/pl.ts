@@ -4015,6 +4015,7 @@ export default language({
     'ownerMoney.effectNone': 'Wpływu na PIT nie policzono: dotyczy to podatku od dochodu, w roku, dla którego Pacioli ma stawki.',
     'ownerMoney.answered': 'Odpowiedź: firmowe ({count})',
     'ownerMoney.notSaved': 'Odpowiedź nie została zapisana. {why}',
+    'ownerMoney.notRead': 'Zapisano, ale nie udało się odświeżyć strony. {why}',
     'ownerMoney.said': 'Zapisano odpowiedź. {entry}: {answer}.',
     'ownerMoney.saidUndone': 'Cofnięto odpowiedź: {entry}.',
     'ownerMoney.reason': 'Odpowiedź na stronie gospodarstwa',

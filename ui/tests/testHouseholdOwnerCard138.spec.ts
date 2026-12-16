@@ -21,7 +21,7 @@ import type { Lang } from '../src/lib/i18n';
 import type { OwnerMoneyCard } from '../src/lib/householdOwner';
 import { HOUSEHOLD_S2A } from '../gallery/sample/household';
 import { TAX_CARD_CROSSING } from '../gallery/sample/householdTax';
-import { RETURNS_NEXT } from '../gallery/sample/householdReturns';
+import { RETURNS_NEXT, RETURNS_QTT } from '../gallery/sample/householdReturns';
 import {
   asking,
   CASH_ROW,
@@ -78,7 +78,8 @@ function signIn(as: 'owner' | 'approver' | 'viewer', lang: Lang = 'en') {
 /** The page, the server holding `card`; each answer goes through `server`. */
 async function open(
   first: OwnerMoneyCard,
-  server: (body: Any) => OwnerMoneyCard | Error = () => first
+  server: (body: Any) => OwnerMoneyCard | Error = () => first,
+  returns: Any = RETURNS_NEXT
 ) {
   let card: OwnerMoneyCard = first;
   let readFails = false;
@@ -104,7 +105,7 @@ async function open(
               household: {
                 ...HOUSEHOLD_S2A,
                 taxCard: TAX_CARD_CROSSING,
-                returns: RETURNS_NEXT,
+                returns,
                 ownerMoney: card,
               },
             };
@@ -315,12 +316,33 @@ test('issue 138: a failed save: on its row, both buttons kept; a failed reread: 
     'both buttons still there'
   );
   t.equal(m.page.byTest('household-owner-row-error').length, 1, 'on it alone');
+  t.equal(
+    m.focused[m.focused.length - 1],
+    '#household-owner-JournalEntry_JV-1001 button[data-answer="owner"]',
+    'focus: back on the button pressed'
+  );
   m.page.unmount();
 
   const r = await open(OWNER_ASKING);
   r.failReads(true);
   await r.press('JV-1001', 'household-owner-answer', 'owner');
-  t.equal(r.page.byTest('household-card-failed').length, 1, 'said at the card');
+  t.equal(r.page.byTest('household-card-failed').length, 1, 'said once');
+  t.ok(
+    /It’s saved, but .*Try again/.test(flat(r.row('JV-1001'))),
+    'on the row just answered, with Try again'
+  );
+  t.ok(
+    /Answered: the owner’s money \(Lan Mẫu\)/.test(flat(r.row('JV-1001'))) &&
+      !allNodes(r.row('JV-1001')!).some(
+        (n) => n.props['data-test'] === 'household-owner-answer'
+      ),
+    'which shows its answer, and isn’t asked again'
+  );
+  t.equal(
+    flat(r.page.one('household-owner-unanswered')),
+    'To answer: 3',
+    'one less to answer'
+  );
   t.equal(
     r.page.byTest('household-owner-effect').length,
     0,
@@ -342,7 +364,83 @@ test('issue 138: ten rows first, then all', async (t) => {
   await m.page.click('household-owner-all');
   await m.drain();
   t.equal(m.rows().length, 12, 'all twelve');
+  t.equal(
+    m.focused[m.focused.length - 1],
+    `#household-owner-JournalEntry_${String(m.rows()[10])}`,
+    'focus: the eleventh row'
+  );
   m.page.unmount();
+  t.end();
+});
+
+test('issue 138: Undo under Answered: the row is back in the list, with focus', async (t) => {
+  signIn('owner');
+  const was = { ...SCHOOL_ROW, answer: { answer: 'business' as const, ...by } };
+  const eleven = OWNER_MANY.toCheck.costs.documents;
+  const m = await open(asking(eleven, [], [{ ...was, side: 'costs' }]), () =>
+    asking([SCHOOL_ROW, ...eleven])
+  );
+  const undo = allNodes(m.page.one('household-owner-answered')!).find(
+    (n) => n.tag === 'button' && n.props['data-test'] === 'household-owner-undo'
+  );
+  m.failReads(true);
+  (undo!.props.onClick as () => void)();
+  await m.drain();
+  t.equal(m.page.byTest('household-owner-answered').length, 0, 'not there');
+  t.ok(m.row('JV-1002'), 'in the list, even past the tenth row and unread');
+  t.equal(
+    m.focused[m.focused.length - 1],
+    '#household-owner-JournalEntry_JV-1002',
+    'focus on it'
+  );
+  m.failReads(false);
+  await m.page.click('household-card-retry');
+  await m.drain();
+  t.ok(m.row('JV-1002'), 'and after the page is read again');
+  t.equal(m.page.byTest('household-card-failed').length, 0);
+  m.page.unmount();
+  t.end();
+});
+
+test('issue 138: the settlement’s note: first and attention while one is unanswered, then a note', async (t) => {
+  signIn('owner');
+  const note = {
+    key: 'ownerToCheck',
+    words: { en: 'Entries to check.', vi: 'Cần kiểm tra.', pl: 'Sprawdź.' },
+  };
+  const returns = {
+    ...RETURNS_QTT,
+    settlement: {
+      ...RETURNS_QTT.settlement!,
+      notes: [...RETURNS_QTT.settlement!.notes, note],
+    },
+  };
+  for (const [card, level] of [
+    [OWNER_ASKING, 'attention'],
+    [OWNER_ANSWERED, 'note'],
+  ] as const) {
+    const m = await open(card, undefined, returns);
+    const all = m.page.byTest('household-returns-note');
+    const mine = all.filter((n) => n.props['data-key'] === 'ownerToCheck');
+    t.equal(mine.length, 1, `${level}: once`);
+    t.equal(mine[0].props['data-level'], level, level);
+    t.equal(all[0] === mine[0], level === 'attention', 'first only then');
+    const order = allNodes(m.page.root);
+    const table = order.find(
+      (n) => n.props['data-test'] === 'household-returns-qtt'
+    )!;
+    t.equal(
+      order.indexOf(mine[0]) < order.indexOf(table),
+      level === 'attention',
+      'above the figures only then'
+    );
+    t.equal(
+      m.page.byTest('household-returns-owner-money').length >= 1,
+      true,
+      'with its link'
+    );
+    m.page.unmount();
+  }
   t.end();
 });
 

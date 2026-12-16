@@ -3772,6 +3772,7 @@ export default language({
     'ownerMoney.effectNone': 'The effect on personal income tax isn’t worked out: that needs tax on taxable income, in a year Pacioli has rates for.',
     'ownerMoney.answered': 'Answered: the business’s ({count})',
     'ownerMoney.notSaved': 'Your answer wasn’t saved. {why}',
+    'ownerMoney.notRead': 'It’s saved, but the page couldn’t be updated. {why}',
     'ownerMoney.said': 'Answer saved. {entry}: {answer}.',
     'ownerMoney.saidUndone': 'Answer taken back: {entry}.',
     'ownerMoney.reason': 'Answered on the Household page',

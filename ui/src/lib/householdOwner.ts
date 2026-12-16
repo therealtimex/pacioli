@@ -81,3 +81,47 @@ export function ownerRows(
     return r ? [r] : [];
   });
 }
+
+/** Answers saved on this visit that the page hasn't read back yet. */
+export type SavedAnswers = Readonly<Record<string, OwnerMoneyRow['answer']>>;
+
+/**
+ * The card with those answers on their rows (Product/UX ask 2 S3-2): a
+ * saved answer shows at once, and still does when the page can't be read
+ * again. Only the rows and the number unanswered; the figures stay the
+ * server's. An answer taken back puts its row in its group again.
+ */
+export function withSaved(
+  card: OwnerMoneyCard,
+  saved: SavedAnswers
+): OwnerMoneyCard {
+  if (!Object.keys(saved).length) return card;
+  const mark = <T extends OwnerMoneyRow>(r: T): T => {
+    const k = ownerRowKey(r);
+    return k in saved ? { ...r, answer: saved[k] } : r;
+  };
+  const answered = card.toCheck.answered.map(mark);
+  const side = (s: OwnerMoneySide) => ({
+    ...card.toCheck[s],
+    documents: [
+      ...card.toCheck[s].documents.map(mark),
+      ...answered.filter(
+        (r) => r.side === s && r.answer?.answer !== 'business'
+      ),
+    ],
+  });
+  const costs = side('costs');
+  const revenue = side('revenue');
+  return {
+    ...card,
+    toCheck: {
+      ...card.toCheck,
+      costs,
+      revenue,
+      answered: answered.filter((r) => r.answer?.answer === 'business'),
+      unanswered: [...costs.documents, ...revenue.documents].filter(
+        (r) => !r.answer
+      ).length,
+    },
+  };
+}

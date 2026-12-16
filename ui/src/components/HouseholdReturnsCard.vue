@@ -70,8 +70,10 @@ const props = withDefaults(
     failed?: string;
     /** Task ga8: the return the owner asked for ('' for the next due). */
     asked?: string;
+    /** issue 138: entries the owner hasn't answered yet, for this year. */
+    ownerUnanswered?: number;
   }>(),
-  { canEdit: false, busy: false, failed: '', asked: '' }
+  { canEdit: false, busy: false, failed: '', asked: '', ownerUnanswered: 0 }
 );
 const emit = defineEmits<{
   /** The owner's link to the tax card's sector groups form (S3-5). */
@@ -243,7 +245,16 @@ const qttAbove = computed(() => qttNotesIn(SETTLEMENT_NOTES.above));
 const qttLine13 = computed(() => qttNotesIn(SETTLEMENT_NOTES.line13));
 const qttAfter = computed(() => qttNotesIn(SETTLEMENT_NOTES.after));
 const qttInBlock = computed(() => qttNotesIn(SETTLEMENT_NOTES.reduction));
-const qttBelow = computed(() => qttNotesIn(SETTLEMENT_NOTES.below));
+/**
+ * issue 138 (Product/UX vn9 ask 2 S3-3): while an entry is unanswered, the
+ * owner's money note comes first, above the figures, as attention.
+ */
+const qttOwner = computed(() =>
+  props.ownerUnanswered > 0 ? qttNote('ownerToCheck') : null
+);
+const qttBelow = computed(() =>
+  qttNotesIn(SETTLEMENT_NOTES.below).filter((n) => n !== qttOwner.value)
+);
 const qttNotCovered = computed(() => qttNote('notCovered'));
 /** [21]–[24]: the muted line after [15]'s (verifier v3 S4-2: one wording). */
 const qttRefund = computed(() => qttNote('refundOwner'));
@@ -1012,6 +1023,21 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               </p>
             </Notice>
 
+            <Notice
+              v-if="qttOwner"
+              level="attention"
+              data-test="household-returns-note"
+              :data-key="qttOwner.key"
+              ><WholeText :text="w(qttOwner.words)" /><template #action
+                ><Button
+                  variant="link"
+                  size="sm"
+                  data-test="household-returns-owner-money"
+                  @click="emit('owner-money')"
+                  >{{ t('ownerMoney.fromReturn') }}</Button
+                ></template
+              ></Notice
+            >
             <Notice
               v-for="n in qttAbove"
               :key="n.key"

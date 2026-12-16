@@ -215,7 +215,7 @@ test('on 1 January the card still asks about 2026, the year whose settlement is 
 });
 
 test('an answer: recorded, read by the agent, and nothing in the books moves', async (t) => {
-  const { fyo, cash, school } = await household('Hộ Thử Trả Lời');
+  const { fyo, cash, school, sale } = await household('Hộ Thử Trả Lời');
   const books = async () => [
     await count(fyo, 'AccountingLedgerEntry'),
     await count(fyo, 'JournalEntry'),
@@ -260,6 +260,21 @@ test('an answer: recorded, read by the agent, and nothing in the books moves', a
   );
 
   await answer(fyo, cash, 'owner');
+  // The settlement's note says how many of them are still to answer.
+  const note = async () =>
+    (
+      await tool(fyo, 'get_household_income_settlement', { year: 2026 })
+    ).notes.find((n: Any) => n.key === 'ownerToCheck').words.en as string;
+  t.ok(
+    /^2 entries .*before you file\. 1 still to answer\.$/.test(await note()),
+    'one of two answered the owner’s'
+  );
+  await answer(fyo, sale, 'owner');
+  t.ok(
+    /before you file\. Answered: the owner’s money\./.test(await note()),
+    'both: none still to answer'
+  );
+  await answer(fyo, sale, 'undone');
   q = (await page(fyo)).ownerMoney.toCheck;
   t.deepEqual(
     [q.costs.documents[0].answer.answer, q.count, q.unanswered],
@@ -292,7 +307,7 @@ test('an answer: recorded, read by the agent, and nothing in the books moves', a
         order: 'asc',
       })) as Any[]
     ).map((x) => x.answer),
-    ['business', 'owner', 'undone'],
+    ['business', 'owner', 'owner', 'undone', 'undone'],
     'each answer kept, none rewritten'
   );
   t.deepEqual(await books(), before, 'no posting, draft or approval moved');

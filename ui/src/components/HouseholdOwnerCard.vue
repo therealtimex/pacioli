@@ -14,6 +14,10 @@
  * - An answered row keeps its place, with its answer and Undo, until the
  *   page is opened again (S3-2). Focus goes to the next unanswered row, not
  *   its button, so a second Enter answers nothing.
+ * - A saved answer shows on its row before the page is read again; when that
+ *   fails, the row says so, with Try again (ask 2 S3-2). A failed save
+ *   gives focus back to the button pressed, "Show all" to the first row it
+ *   shows, and Undo under "Answered" to the row in the list (ask 2 S3-1).
  * - The tax line is for all of a group's entries together, with their
  *   number; costs and sales never netted (they move it opposite ways).
  */
@@ -29,12 +33,14 @@ import {
   OWNER_ROWS_FIRST,
   ownerRowKey,
   ownerRows,
+  withSaved,
 } from '../lib/householdOwner';
 import type {
   OwnerAnswer,
   OwnerMoneyCard,
   OwnerMoneyRow,
   OwnerMoneySide,
+  SavedAnswers,
 } from '../lib/householdOwner';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
@@ -78,8 +84,17 @@ const all = ref<Record<OwnerMoneySide, boolean>>({
   costs: false,
   revenue: false,
 });
+/** Answers saved here, until the page is read again. */
+const saved = ref<SavedAnswers>({});
+const shownCard = computed(() => withSaved(props.card, saved.value));
+/** The row answered last: where a failed reread is said. */
+const lastSaved = ref('');
 watch(
   () => props.card,
+  () => (saved.value = {})
+);
+watch(
+  shownCard,
   (card, before) => {
     if (card.year !== before?.year) {
       kept.value = { costs: [], revenue: [] };
@@ -95,7 +110,7 @@ watch(
 const groups = computed(() =>
   (['costs', 'revenue'] as const)
     .map((side) => {
-      const rows = ownerRows(props.card, side, kept.value[side]);
+      const rows = ownerRows(shownCard.value, side, kept.value[side]);
       const open = props.card.toCheck[side];
       return {
         side,
@@ -109,11 +124,20 @@ const groups = computed(() =>
 );
 /** Answered "the business's" before this visit. */
 const answered = computed(() =>
-  props.card.toCheck.answered.filter(
+  shownCard.value.toCheck.answered.filter(
     (r) => !kept.value[r.side].includes(ownerRowKey(r))
   )
 );
-const unanswered = computed(() => props.card.toCheck.unanswered);
+const unanswered = computed(() => shownCard.value.toCheck.unanswered);
+/** The failed reread, at the row answered last if it is on screen. */
+const failedAt = computed(() =>
+  props.failed &&
+  groups.value.some((g) =>
+    g.shown.some((r) => ownerRowKey(r) === lastSaved.value)
+  )
+    ? lastSaved.value
+    : ''
+);
 
 const named = (r: OwnerMoneyRow) => r.description || r.referenceName;
 const answerWords = (a: OwnerAnswer) =>
@@ -187,10 +211,23 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
       key,
       words: t('ownerMoney.notSaved', { why: errorWords(handleError(err)) }),
     };
-    return;
   } finally {
     saving.value = '';
   }
+  if (rowError.value) {
+    await nextTick();
+    const button =
+      answer === 'undone'
+        ? '[data-test="household-owner-undo"]'
+        : `[data-answer="${answer}"]`;
+    void focusAfterIfStill(`#${rowId(row)} button${button}`, CARD);
+    return;
+  }
+  lastSaved.value = key;
+  saved.value = {
+    ...saved.value,
+    [key]: answer === 'undone' ? null : { answer, by: session.name, at: null },
+  };
   said.value =
     answer === 'undone'
       ? t('ownerMoney.saidUndone', { entry: named(row) })
@@ -198,10 +235,21 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
           entry: named(row),
           answer: answerWords(answer),
         });
+  if (answer === 'undone')
+    for (const g of groups.value)
+      if (g.rows.findIndex((r) => ownerRowKey(r) === key) >= OWNER_ROWS_FIRST)
+        all.value[g.side] = true;
   const to = answer === 'undone' ? `#${rowId(row)}` : nextAfter(key);
   emit('answered');
   await nextTick();
   void focusAfterIfStill(to, CARD);
+}
+
+/** Show all: focus on the first row it adds. */
+async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
+  all.value[g.side] = true;
+  await nextTick();
+  void focusAfterIfStill(`#${rowId(g.rows[OWNER_ROWS_FIRST])}`, CARD);
 }
 </script>
 
@@ -382,6 +430,21 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
               data-test="household-owner-row-error"
               >{{ rowError.words }}</Alert
             >
+            <Alert
+              v-if="failedAt === ownerRowKey(r)"
+              tone="error"
+              data-test="household-card-failed"
+            >
+              <p>{{ t('ownerMoney.notRead', { why: failed }) }}</p>
+              <Button
+                class="ui-state-retry"
+                variant="outline"
+                size="sm"
+                data-test="household-card-retry"
+                @click="emit('retry')"
+                >{{ t('app.retry') }}</Button
+              >
+            </Alert>
           </li>
         </ul>
         <Button
@@ -390,7 +453,7 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
           variant="ghost"
           size="sm"
           data-test="household-owner-all"
-          @click="all[g.side] = true"
+          @click="showAll(g)"
           >{{ t('ownerMoney.showAll', { count: g.rows.length }) }}</Button
         >
         <p
@@ -401,7 +464,11 @@ async function send(row: OwnerMoneyRow, answer: OwnerAnswer | 'undone') {
           {{ effectWords(g) }}
         </p>
       </div>
-      <Alert v-if="failed" tone="error" data-test="household-card-failed">
+      <Alert
+        v-if="failed && !failedAt"
+        tone="error"
+        data-test="household-card-failed"
+      >
         <p>{{ failed }}</p>
         <Button
           class="ui-state-retry"

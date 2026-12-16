@@ -304,6 +304,7 @@ async function savePdf(part: HouseholdPart) {
             :busy="view.loading.value"
             :failed="cardFailed?.at === 'returns' ? cardFailed.words : ''"
             :asked="returnKey"
+            :owner-unanswered="h.ownerMoney?.toCheck.unanswered ?? 0"
             @groups="toGroups"
             @owner-money="toOwnerMoney"
             @retry="retryCard('returns')"
