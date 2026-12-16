@@ -79,7 +79,13 @@ export interface QuoteView extends QuoteOrdered {
   currency: string;
   items: QuoteLine[];
   netTotal: string;
-  taxes: { account: string; rate: number; amount: string }[];
+  /** Task pr1: `rate` is null when the row's lines are at different rates. */
+  taxes: {
+    account: string;
+    rate: number | null;
+    amount: string;
+    rates?: { rate: number; base: string | null; amount: string }[];
+  }[];
   grandTotal: string;
   terms: string | null;
   priceList: string | null;

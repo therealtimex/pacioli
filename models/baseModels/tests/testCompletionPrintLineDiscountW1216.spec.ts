@@ -14,7 +14,8 @@
  * - Vietnam (10%, 2 × 100,000, 20,000 off): each posts 19,091 and prints
  *   it (was 10,000 and 20,000, the issue's "Discount 20,000.00").
  * - Both as a draft (what it will post) and once posted.
- * - The sale's own print is unchanged (its invoice-level discount).
+ * - The sale prints every discount it posts (task pr1), which its two notes
+ *   take back between them: 29.17 and 38,182.
  *
  * All names and figures are made up (shared rule 9).
  */
@@ -201,9 +202,10 @@ for (const c of COUNTRIES) {
     const sale = await printed(doc.name!);
     t.equal(
       sale.totals.discount,
-      fyo.pesa(c.discount).float.toFixed(2),
-      'the sale prints its invoice discount, as before'
+      fyo.pesa(c.posted[0]).add(fyo.pesa(c.posted[1])).float.toFixed(2),
+      'the sale prints every discount it posts, what its two notes take back'
     );
+    addsUp(t, sale, -1, 'the sale');
 
     for (const half of [true, false]) {
       const label = half ? 'the half note' : 'the completing note';

@@ -236,6 +236,7 @@ import { partiesOf } from './approvalOverview';
 import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
+import { withTaxRates } from './approvalTaxRates';
 import { bearerOf } from './http';
 import {
   getPeriodLock,
@@ -2421,7 +2422,10 @@ export async function handleApprovalsRequest(
           success: true,
           ...answer<ApprovalDetailAnswer>({
             replayed: out.replayed,
-            approval: await serialized(() => describeApproval(fyo, out.record)),
+            approval: await serialized(async () => ({
+              ...(await describeApproval(fyo, out.record)),
+              ...(await withTaxRates(fyo, out.record)),
+            })),
           }),
         },
       };
@@ -2446,6 +2450,8 @@ export async function handleApprovalsRequest(
               ...(await describeApproval(fyo, record)),
               // #96: a claim's lines without a receipt; outside what is signed.
               claimReceipts: await claimReceiptsOf(fyo, record.schemaName, record.name),
+              // Task pr1: each rate in its tax rows; outside what is signed.
+              ...(await withTaxRates(fyo, record)),
             })),
           }),
         },
@@ -3269,6 +3275,17 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   // #96: a claim document's lines without a receipt (not signed either).
   for (const item of items)
     (item as Record<string, unknown>).claimReceipts = await claimReceiptsOf(fyo, item.schemaName, item.name);
+  // Task pr1: each rate in a shown item's tax rows (not signed either).
+  for (const item of items as {
+    schemaName: string;
+    name: string;
+    snapshot?: Record<string, unknown>;
+  }[])
+    if (item.snapshot)
+      Object.assign(
+        item,
+        await withTaxRates(fyo, { ...item, action: 'submit' })
+      );
   return described;
 }
 

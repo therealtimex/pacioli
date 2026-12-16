@@ -237,6 +237,7 @@ function cancel() {
         <DocumentContent
           :snapshot="approval.snapshot"
           :warning="approvalImbalance(approval)"
+          :tax-rates="approval.taxRates"
         />
         <Alert v-if="blockers.length" tone="error" data-test="own-blockers">
           <p class="font-semibold">{{ t('decide.blocked') }}</p>

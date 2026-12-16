@@ -915,6 +915,7 @@ const typeName = (
                     :snapshot="item.snapshot"
                     :warning="itemWarning(warnings, item)"
                     :entered="entered.get(item.position) ?? null"
+                    :tax-rates="item.taxRates"
                     entered-on-approval
                   />
                   <SourceFiles

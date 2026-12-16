@@ -74,6 +74,7 @@ import {
 import { outflowWarnings } from '../outflowsPostable';
 import { isStockSchema } from './stock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
+import { readTaxRows } from '../taxRowRates';
 import { InferShape, s, writeFields } from '../spec';
 import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, ToolContext, WriteTool } from '../types';
@@ -280,11 +281,8 @@ export async function serializeOrder(fyo: Fyo, doc: Doc) {
       project: (l.project as string) || null,
     })),
     netTotal: moneyToString(o.netTotal),
-    taxes: ((o.taxes ?? []) as Doc[]).map((t) => ({
-      account: t.account as string,
-      rate: num(t.rate),
-      amount: moneyToString(t.amount),
-    })),
+    // Task pr1 (Refs #175): each rate from the lines, as an invoice's read.
+    taxes: await readTaxRows(o),
     grandTotal: moneyToString(o.grandTotal),
   };
 }
@@ -786,7 +784,7 @@ export const getOrderTool: ReadTool = {
   name: 'get_order',
   kind: 'read',
   description:
-    "#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed; #75: for an order with no stock-tracked line, `deliverySide` false, to bill, partly billed, completed; a closed or cancelled order: closed or cancelled, whatever its lines, which keep the detail), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, and an order with none of them (`deliverySide` false) follows billing alone: to bill, partly billed, completed (#75).",
+    "#47: one order: header, lines, totals (a `taxes` row's `rate` is null when its lines are at different rates; `rates` gives each with its base and tax), status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed; #75: for an order with no stock-tracked line, `deliverySide` false, to bill, partly billed, completed; a closed or cancelled order: closed or cancelled, whatever its lines, which keep the detail), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, and an order with none of them (`deliverySide` false) follows billing alone: to bill, partly billed, completed (#75).",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const ref = await orderRef(ctx.fyo, input.order, 'order');

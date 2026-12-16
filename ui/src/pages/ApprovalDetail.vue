@@ -815,6 +815,7 @@ usePageTitle(() =>
                 :snapshot="approval.snapshot"
                 :warning="null"
                 :entered="entered"
+                :tax-rates="approval.taxRates"
                 :lines="!approval.posting?.length"
                 :cancel-note="false"
                 entered-on-approval

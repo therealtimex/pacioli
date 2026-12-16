@@ -139,7 +139,13 @@ export interface OrderView {
   paymentTermDays: number | null;
   lines: OrderLine[];
   netTotal: string;
-  taxes: { account: string; rate: number; amount: string }[];
+  /** Task pr1: `rate` is null when the row's lines are at different rates. */
+  taxes: {
+    account: string;
+    rate: number | null;
+    amount: string;
+    rates?: { rate: number; base: string | null; amount: string }[];
+  }[];
   grandTotal: string;
   progress: {
     lines: OrderLineProgress[];

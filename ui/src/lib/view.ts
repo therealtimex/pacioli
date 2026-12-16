@@ -110,6 +110,18 @@ export function settlesOf(
   );
 }
 
+/**
+ * Task pr1 (issue 175): each rate inside one signed tax row, from the
+ * server (agent-tools/approvalTaxRates.ts); not signed. `rates` null: the
+ * row's lines are at different rates and the document changed since, so the
+ * row shows no rate.
+ */
+export interface SignedTaxRate {
+  account: string;
+  rate: number | null;
+  rates: { rate: number; base: string | null; amount: string }[] | null;
+}
+
 export interface BatchItem {
   id?: string;
   position: number;
@@ -127,6 +139,8 @@ export interface BatchItem {
   importSource?: import('./imports').ImportSource | null;
   /** #96: a claim document's receipt lines (not signed). */
   claimReceipts?: ClaimReceipts | null;
+  /** Task pr1: its tax rows' rates, when a row mixes them (not signed). */
+  taxRates?: SignedTaxRate[];
   /**
    * #70 B (agent r128): date, party, total and currency from the signed
    * snapshot (the server's documentFacts); absent from an older server.
@@ -415,6 +429,8 @@ export interface Approval {
   unused?: Unused | null;
   /** #96: an expense claim's receipt lines (the detail only; not signed). */
   claimReceipts?: ClaimReceipts | null;
+  /** Task pr1: its tax rows' rates, when a row mixes them (not signed). */
+  taxRates?: SignedTaxRate[];
   /** #70 (agent r128): kind, total, parties, dates, from what is signed. */
   overview?: Overview;
   /** #70 B: a cancel's document as signed. */
@@ -1501,15 +1517,23 @@ export function documentView(
  * per account and rate. A stored row is one per tax account outside
  * Vietnam, and its `rate` is one line's when the lines' rates differ; the
  * read gives each rate in `rates` (rate, base, amount; they add up to the
- * row), and its `rate` is null then. Rows without `rates` (an approval's
- * snapshot, a payment's write-off) show as they are. A 0% part with no tax
- * beside other rates (a nil-rated line) gets no row of its own, as on the
- * print.
+ * row), and its `rate` is null then. Rows without `rates` (a payment's
+ * write-off) show as they are. A 0% part with no tax beside other rates (a
+ * nil-rated line) gets no row of its own, as on the print.
+ *
+ * Task pr1: an approval's signed rows take their rates from `signed`
+ * (`taxRates`), by position; the amounts stay the signed ones' parts.
  */
 export function taxRowsByRate(
-  taxes: Record<string, unknown>[]
+  taxes: object[],
+  signed?: SignedTaxRate[] | null
 ): Record<string, unknown>[] {
-  return taxes.flatMap((row) => {
+  return (taxes as Record<string, unknown>[]).flatMap((stored, i) => {
+    const given = signed?.[i];
+    const row =
+      given && given.account === stored.account
+        ? { ...stored, rate: given.rate, rates: given.rates }
+        : stored;
     const rates = Array.isArray(row.rates)
       ? (row.rates as Record<string, unknown>[])
       : null;

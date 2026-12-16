@@ -5705,8 +5705,13 @@ test('other countries: a Vietnamese and a United States print, as on master', as
       more.discount.m.lines.map((l: PrintLine) => l.discount),
       more.discount.m.totals?.discount,
     ],
-    [['120.00', null], '50.00'],
-    'a line discount of 120.00 and an invoice discount of 50.00, printed (a percentage one never is, on master too)'
+    [['120.00', null], '300.00'],
+    'a line discount of 120.00 a unit, and every discount posted: 240.00 + 10.00 (10% of 99.99) + 50.00 (task pr1; master printed 50.00)'
+  );
+  t.equal(
+    more.discount.m.lines[1].discountPercent,
+    10,
+    'and its percentage line says so'
   );
   t.deepEqual(
     more.foreign.m.lines.map((l: PrintLine) => l.discount),
@@ -5725,8 +5730,23 @@ test('other countries: a Vietnamese and a United States print, as on master', as
   );
   for (const [k, v] of Object.entries(more)) {
     t.notOk('sgTaxInvoice' in v.m, `${k}: no sgTaxInvoice key`);
-    t.deepEqual(v.texts, MORE_US[k].texts, `${k}: the PDF text as on master`);
-    t.equal(v.hash, MORE_US[k].hash, `${k}: the model as on master`);
+    t.deepEqual(
+      v.texts,
+      MORE_US[k].texts,
+      `${k}: the PDF text as on master, plus its whole discount (task pr1)`
+    );
+    // Task pr1: only the discount changed. With the line's percentage out and
+    // master's Discount row back, the model is master's, byte for byte.
+    const before = {
+      ...v.m,
+      lines: v.m.lines.map(({ discountPercent: _, ...line }) => line),
+      totals: { ...v.m.totals, discount: k === 'discount' ? '50.00' : null },
+    };
+    t.equal(
+      createHash('sha256').update(JSON.stringify(before)).digest('hex'),
+      MORE_US[k].hash,
+      `${k}: the model as on master, its discount aside`
+    );
   }
   t.end();
 });
@@ -5906,10 +5926,11 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       '1 Unit',
       '99.99',
       '99.99',
+      'Discount 10%',
       'Net total',
       '899.99',
       'Discount',
-      '50.00',
+      '300.00',
       'Grand total (USD)',
       '599.99',
       'Outstanding',
@@ -5946,6 +5967,8 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       'Discount 5.00 per unit',
       'Net total',
       '1,049.99',
+      'Discount',
+      '20.00',
       'Grand total (EUR)',
       '1,029.99',
       'Outstanding (USD)',
@@ -5983,6 +6006,8 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       'Discount 5.00 per unit',
       'Net total',
       '-383.33',
+      'Discount',
+      '20.00',
       'Grand total (EUR)',
       '-363.33',
       'Outstanding (USD)',

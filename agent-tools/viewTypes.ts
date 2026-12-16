@@ -57,6 +57,15 @@ export type ApprovalAction = 'submit' | 'cancel' | 'confirm';
 export type ApproverKind = 'human' | 'delegate';
 export type BatchStatus = 'pending' | 'approved' | 'rejected';
 
+/** Task pr1: the rates of one signed tax row (approvalTaxRates.ts). */
+export interface ApprovalTaxRate {
+  account: string;
+  /** The row's one rate; null when its lines are at different rates. */
+  rate: number | null;
+  /** Each rate with its base and tax; null when they can't be read now. */
+  rates: { rate: number; base: string | null; amount: string }[] | null;
+}
+
 /** What a submit approval posts, per account and party (signed). */
 export interface PostingLine {
   account: string;
@@ -498,6 +507,13 @@ export interface ApprovalView {
   /** #96: an expense claim's receipt lines (the detail only). */
   claimReceipts?: ClaimReceiptsView | null;
   /**
+   * Task pr1 (Refs #175): each rate inside the signed tax rows, in their
+   * order, only when a row's lines are at different rates
+   * (approvalTaxRates.ts). Display only: not in contentHash, the snapshot,
+   * the posting or the signature.
+   */
+  taxRates?: ApprovalTaxRate[];
+  /**
    * #120 SG9a part 2: a Singapore sale under review (an open submit) whose
    * SRCA-S lines come to S$10,000 or less excluding GST, in SGD
    * (tools/sgGstF5.ts customerAccountingNotOverThreshold), for the page's
@@ -618,6 +634,13 @@ export interface BatchItemView extends DocumentFacts {
   } | null;
   /** #96: an expense claim's receipt lines (the approver's detail only). */
   claimReceipts?: ClaimReceiptsView | null;
+  /**
+   * Task pr1 (Refs #175): each rate inside the signed tax rows, in their
+   * order, only when a row's lines are at different rates
+   * (approvalTaxRates.ts). Display only: not in contentHash, the snapshot,
+   * the posting or the signature.
+   */
+  taxRates?: ApprovalTaxRate[];
 }
 
 export interface BatchView {
