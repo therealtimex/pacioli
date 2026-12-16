@@ -376,7 +376,7 @@ Everything else is as for any approval: the content hash, stale refusals, `APPRO
 - **`POST /api/approvals/request` `{ draftedBy, reason, documents: [{ schemaName, name }] }`:** a batch of UI drafts, giving an APB with `draftedBy`. #87 (lead r167): the same rule per draft. Drafts whose drafters differ are refused (`VALIDATION_ERROR` on `documents`, naming who drafted which): a batch has one drafter.
 - **`POST /api/approvals/:id/post` `{ postedBy }`** (and `limit` for a batch): post an approved UI request through the posting gate. `posted.by` is the person, and posting again is a replay.
 - **`GET /api/approvals?selfApproved=1`** (or `0`), also with `kind=batch`: self-approvals only, or none.
-- **`GET /api/approvals/settings`** and **`POST /api/approvals/settings` `{ requireSecondApprover?, purchaseOrderApprovalAbove?, timeZone?, ownerApproverName?, agentDraftsFor?, organizationType?, approverId, approverKind, reason }`:** read or change the settings (at least one). Each change is recorded as an approver action. `purchaseOrderApprovalAbove` is #53's threshold; `null` clears it. `timeZone` (#84) is the company's IANA time zone, kept as the IANA name given, in IANA's spelling (`asia/bangkok` → `Asia/Bangkok`), never resolved to an alias (`Asia/Ho_Chi_Minh` stays). `VALIDATION_ERROR`, saying why: an offset (`+07:00`, and `Etc/GMT+7`, whose IANA sign is inverted: use a place name such as `Asia/Ho_Chi_Minh`), an alias that stands for another name (`US/Pacific`: the answer names `America/Los_Angeles`), or an unknown name. `UTC` and `Etc/UTC` are taken. `null` goes back to the country's. The answer's `settings` carry `timeZone` and `timeZoneSource` (`set`, `country`, or `fallback`: UTC, because the country has several zones and none was chosen, or the country has none). No agent tool changes it.
+- **`GET /api/approvals/settings`** and **`POST /api/approvals/settings` `{ requireSecondApprover?, purchaseOrderApprovalAbove?, timeZone?, ownerApproverName?, agentDraftsFor?, organizationType?, approverId, approverKind, reason }`:** read or change the settings (at least one; every member is in [the table below](#the-settings-routes-members)). Each change is recorded as an approver action. `purchaseOrderApprovalAbove` is #53's threshold; `null` clears it. `timeZone` (#84) is the company's IANA time zone, kept as the IANA name given, in IANA's spelling (`asia/bangkok` → `Asia/Bangkok`), never resolved to an alias (`Asia/Ho_Chi_Minh` stays). `VALIDATION_ERROR`, saying why: an offset (`+07:00`, and `Etc/GMT+7`, whose IANA sign is inverted: use a place name such as `Asia/Ho_Chi_Minh`), an alias that stands for another name (`US/Pacific`: the answer names `America/Los_Angeles`), or an unknown name. `UTC` and `Etc/UTC` are taken. `null` goes back to the country's. The answer's `settings` carry `timeZone` and `timeZoneSource` (`set`, `country`, or `fallback`: UTC, because the country has several zones and none was chosen, or the country has none). No agent tool changes it.
 - **`GET /api/approvals/actions`:** the approver actions, newest first.
 
 The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as the agent tools, then `POST /api/approvals/request`. No agent tool accepts `draftedBy`, `createdBy` or `selfApproved`: the inputs refuse unknown fields.
@@ -387,6 +387,55 @@ The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as t
 - **Approve and post** is request → decide (as the Human) → post. Its confirmation shows the request's stored snapshot and content hash, never the form. **Ask for approval** stops after the request; once someone else approves it, its approval page offers **Post it**.
 - The list's **Self-approved** tab, its badge, and the decision record's "Drafted and approved by <name> (Human, self-approved)" all read the record's signed `selfApproved`.
 - **Settings** turns Require a second approver on or off with a reason, as the signed-in Human, and lists the approver actions.
+
+### The settings route's members
+
+`POST /api/approvals/settings` takes any of these, with `approverId`, `approverKind` and `reason`. **The owner's key only:** a named approver gets `OWNER_ONLY`, a viewer `VIEWER_NOT_ALLOWED` and the agent key `FORBIDDEN`, with nothing written. Each change is recorded as an approver action; a save that changes nothing records none.
+
+The answer gives `changed`, `actionId` (the first action recorded, or `null`) and `actionIds` (one per member changed) for the whole request. Most members also answer `<member>Request`: what that one did.
+
+| Member | What it sets | Recorded as |
+|---|---|---|
+| `requireSecondApprover` | nobody approves a draft they made in the UI | `set_require_second_approver` |
+| `purchaseOrderApprovalAbove` | purchase order sign-off above this total (#53) | `set_purchase_order_approval_above` |
+| `timeZone` | the company's time zone (#84) | `set_company_time_zone` |
+| `ownerApproverName` | the name the owner's key decides as (#95) | `set_owner_approver_name` |
+| `agentDraftsFor` | whom the agent drafts for (#95) | `set_agent_drafts_for` |
+| `organizationType` | the organization's type (#107); with `organizationTypeFrom` for an S corporation or a private foundation | `set_organization_type` |
+| `companyTaxCode` | the company's tax code (#129) | `set_company_tax_code` |
+| `companyContact` | the company's contact details (#129) | `set_company_contact` |
+| `einvoice` | Vietnam: the e-invoice template and series (#114) | `set_einvoice_settings` |
+| `microTaxGroup` | Vietnam, a micro-enterprise: its tax group from a day (#116) | `set_micro_tax_group` |
+| `householdTaxStatus` | Vietnam, a household business: its tax status from a day (#112) | `set_household_tax_status` |
+| `householdTaxSetup` | Vietnam, a household business: the year's sector groups and allowances (#134) | `set_household_tax_setup` |
+| `landlordYear` | Vietnam, a landlord: the year's filing and allowances (#139) | `set_landlord_year` |
+| `annualFiling` | Vietnam: the year's CIT finalization and audited statements, as filed (#111) | `set_annual_filing` |
+| `citReturnChoices` | Vietnam: the CIT return's choices (#130) | `set_cit_return_choices` |
+| `fctChoices` | Vietnam: the foreign contractor choices (#128) | `set_fct_choices` |
+| `cooperativeCharter` | Vietnam, a cooperative: its charter's rules from a day (#113) | `set_cooperative_charter` |
+| `withdrawCooperativeCharter` | takes back the charter's latest change | `withdraw_cooperative_charter` |
+| `cooperativeMember` | Vietnam, a cooperative: one member admitted, changed or leaving (#113) | `record_cooperative_member` |
+| `withdrawCooperativeMember` | takes back a member's latest change | `withdraw_cooperative_member` |
+| `scheduleCChoices` | US, a sole proprietor: Schedule C's line F, 471(c) treatment and line J (#172) | `set_schedule_c_choices` |
+| `payee1099` | US: a supplier needs a 1099, or not, with its form, box and TIN (#172). The TIN is write-only: the answer and the action carry its last four at most | `set_party_1099` |
+| `received1099` | US, a sole proprietor: the 1099-NEC and 1099-K forms received, added, changed or removed (#174) | `set_received_1099` |
+| `taxDepreciation` | US, a corporation: the year's tax depreciation (#143) | `set_tax_depreciation` |
+| `shareholding` | US, an S corporation: its shareholders from a day (#101) | `set_shareholding` |
+| `withdrawShareholding` | takes back the latest shareholders' change | `withdraw_shareholding` |
+| `sCorpOpeningAAA` | US, an S corporation: the opening accumulated adjustments account (#101) | `set_s_corp_opening_aaa` |
+| `shareholderPayrollCode` | US, an S corporation: the payroll code of a shareholder's wages (#101) | `set_shareholder_payroll_code` |
+| `partnerShares` | US, a partnership: its partners from a day (#100) | `set_partner_shares` |
+| `withdrawPartnerShares` | takes back the latest partners' change | `withdraw_partner_shares` |
+| `partnershipAllocation` | US, a partnership: how a year with a change of shares is split (#123) | `set_partnership_allocation` |
+| `associationKind` | US, an association: its kind (#104) | `set_association_kind` |
+| `lateFeeRule` | US, an association: its late-fee rule; `null` clears it (#104) | `set_late_fee_rule` |
+| `form1120hCount` | US, an association: how an account counts on Form 1120-H (#104) | `set_form_1120h_count` |
+| `investmentValuation` | US, a private foundation: an investment's value at a month end (#105) | `set_investment_valuation` |
+| `form990pfFigure` | US, a private foundation: a figure from its preparer (#105) | `set_form_990pf_figure` |
+| `sgIdentifiers` | Singapore: the company's UEN and GST registration number (#120) | `set_sg_identifiers` |
+| `sgCitChoices` | Singapore: Form C-S's account lists (#120) | `set_sg_cit_choices` |
+| `partyGstRegistrationCorrection` | Singapore: a party's GST number corrected after posting (#120) | `correct_party_gst_registration_number` |
+| `invoiceNowLegacyIdentity` | Singapore: the company's identity on older sales, confirmed (#120) | `confirm_invoicenow_legacy_identity` |
 
 ## The organization's type (#107, #98)
 
