@@ -338,6 +338,26 @@ test('to date: line 31 up to asOf, and the three cases from the books', async (t
   t.end();
 });
 
+test('the dates’ state is by today, not by asOf', async (t) => {
+  const r = await scheduleSePreview(
+    { fyo },
+    { year: '2026', asOf: '2026-03-31' },
+    DEC
+  );
+  t.deepEqual(
+    [r.asOf, r.estimatedTax.today, r.estimatedTax.dates.map((d) => d.state)],
+    ['2026-03-31', '2026-12-15', ['passed', 'passed', 'passed', 'next']],
+    'figures to March 31, read on December 15: three dates have passed'
+  );
+  t.ok(
+    /the \$400 test is on the total/.test(
+      r.leavesOut.find((x) => x.item === 'other-businesses')?.note ?? ''
+    ),
+    'other businesses: the $400 test is on the total of them'
+  );
+  t.end();
+});
+
 test('a preview: the note, what it leaves out, the dates, the sources; nothing else is worked out', async (t) => {
   const r = await scheduleSePreview({ fyo }, { year: '2026' }, DEC);
   t.deepEqual(
@@ -439,32 +459,66 @@ test('a loss, and exactly zero: no self-employment tax, and no other figure', as
   t.end();
 });
 
-test('an account on no Schedule C line: not final', async (t) => {
-  const parent = await loss.doc.getDoc('Account', 'Indirect Expenses');
-  await loss.doc
-    .getNewDoc('Account', {
-      name: 'Gizmo Costs',
-      parentAccount: 'Indirect Expenses',
-      rootType: parent.rootType as string,
-      isGroup: false,
-    })
-    .sync();
-  await sale(loss, '2026-07-01', 10000);
-  await post(loss, '2026-07-02', [
+test('an account on no Schedule C line: the summary itself says not final, and concludes nothing', async (t) => {
+  const own = async (name: string, parentAccount: string) => {
+    const parent = await loss.doc.getDoc('Account', parentAccount);
+    await loss.doc
+      .getNewDoc('Account', {
+        name,
+        parentAccount,
+        rootType: parent.rootType as string,
+        isGroup: false,
+      })
+      .sync();
+  };
+  const read = (asOf: string) =>
+    scheduleSePreview({ fyo: loss }, { year: '2026', asOf }, DEC);
+  // Income on no line (verifier v1): the business really made money.
+  await own('Widgets', 'Direct Income');
+  await post(loss, '2026-07-01', [
+    ['Cash', 60000, 0],
+    ['Widgets', 0, 60000],
+  ]);
+  const none = await read('2026-07-31');
+  t.deepEqual(
+    [none.outcome, none.line31, none.complete, none.unplaced],
+    ['no-profit', '0.00', false, { accounts: 1, amount: '-60000.00' }],
+    'line 31 is zero without the 60,000.00 of income'
+  );
+  t.equal(
+    none.summary,
+    'Not final: 1 account is on no Schedule C line yet. Without it, this business shows no profit from 2026-01-01 to 2026-07-31; placing it can change whether there is self-employment tax.',
+    'no profit: not final, and no "there is no self-employment tax"'
+  );
+  await sale(loss, '2026-08-01', 300);
+  const under = await read('2026-08-31');
+  t.equal(
+    under.summary,
+    'Not final: 1 account is on no Schedule C line yet. Without it, net earnings from 2026-01-01 to 2026-08-31 are $277.05, under $400.00; placing it can change whether there is self-employment tax.',
+    'under $400: the same'
+  );
+  await own('Gizmo Costs', 'Indirect Expenses');
+  await sale(loss, '2026-09-01', 90700);
+  await post(loss, '2026-09-02', [
     ['Gizmo Costs', 700, 0],
     ['Cash', 0, 700],
   ]);
-  const r = await scheduleSePreview(
-    { fyo: loss },
-    { year: '2026', asOf: '2026-07-31' },
-    DEC
-  );
+  const tax = await read('2026-09-30');
   t.deepEqual(
-    [r.complete, r.unplaced, r.line31],
-    [false, { accounts: 1, amount: '700.00' }, '10000.00'],
-    'complete false, the account and its amount named'
+    [tax.outcome, tax.line31, tax.summary],
+    [
+      'tax',
+      '91000.00',
+      "Not final: 2 accounts are on no Schedule C line yet. Without them, self-employment tax on this business's profit from 2026-01-01 to 2026-09-30, for this business alone, is $12,857.89.",
+    ],
+    'a tax figure: not final either; two accounts'
   );
-  t.ok(/^Not final: 1 account is on no/.test(r.notes[0]), 'said first');
+  for (const r of [none, under, tax])
+    t.ok(
+      /^Not final: .* left out of line 31 until/.test(r.notes[0]) &&
+        !/there is no self-employment tax/.test(JSON.stringify(r)),
+      `${r.outcome}: the first note says so too, and nothing concludes there is no tax`
+    );
   t.end();
 });
 

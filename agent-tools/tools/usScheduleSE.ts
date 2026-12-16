@@ -79,6 +79,7 @@ export interface ScheduleSePreview {
     floor: string;
     wageBase: string;
   };
+  /** As the Schedule C summary's: expenses less income, so income is negative. */
   unplaced: { accounts: number; amount: string } | null;
   notes: string[];
   leavesOut: { item: LeftOutItem; note: string }[];
@@ -142,22 +143,49 @@ function lastDay(
 const percent = (tenThousandths: bigint) => `${Number(tenThousandths) / 100}%`;
 const usd = (cents: bigint) => `$${formatOwnerAmount(cents)}`;
 
+/** "1 account is on no Schedule C line yet", and "it" or "them". */
+function unplacedWords(n: number) {
+  return {
+    are: `${n} account${n === 1 ? ' is' : 's are'} on no Schedule C line yet`,
+    them: n === 1 ? 'it' : 'them',
+  };
+}
+
+/**
+ * The outcome for the owner. While an account is on no line, it says "Not
+ * final" itself and concludes nothing (verifier v1): income left out of
+ * line 31 can turn "no tax" into tax.
+ */
 function summaryWords(
   y: ScheduleSeYear,
   f: ScheduleSeFigures,
-  asOf: string
+  asOf: string,
+  unplaced: number
 ): string {
+  const span = `from ${y.year}-01-01 to ${asOf}`;
+  if (unplaced) {
+    const { are, them } = unplacedWords(unplaced);
+    const start = `Not final: ${are}. Without ${them}, `;
+    const change = `placing ${them} can change whether there is self-employment tax.`;
+    if (f.outcome === 'no-profit')
+      return `${start}this business shows no profit ${span}; ${change}`;
+    if (f.outcome === 'under-400')
+      return `${start}net earnings ${span} are ${usd(
+        f.netEarnings
+      )}, under ${usd(y.floor)}; ${change}`;
+    return `${start}self-employment tax on this business's profit ${span}, for this business alone, is ${usd(
+      f.tax
+    )}.`;
+  }
   if (f.outcome === 'no-profit')
-    return `No profit from ${y.year}-01-01 to ${asOf}, so there is no self-employment tax from this business.`;
+    return `No profit ${span}, so there is no self-employment tax from this business.`;
   if (f.outcome === 'under-400')
-    return `Net earnings from ${y.year}-01-01 to ${asOf} are ${usd(
-      f.netEarnings
-    )}, under ${usd(
+    return `Net earnings ${span} are ${usd(f.netEarnings)}, under ${usd(
       y.floor
     )}: Schedule SE stops there (line 4c), so there is no self-employment tax from this business so far.`;
-  return `Self-employment tax on this business's profit from ${
-    y.year
-  }-01-01 to ${asOf}, for this business alone: ${usd(f.tax)}.`;
+  return `Self-employment tax on this business's profit ${span}, for this business alone: ${usd(
+    f.tax
+  )}.`;
 }
 
 export async function scheduleSePreview(
@@ -177,16 +205,12 @@ export async function scheduleSePreview(
     cents === null || cents === undefined ? null : fromCents(cents);
   const unplaced = c.tie.unplaced;
   const notes: string[] = [];
-  if (unplaced)
+  if (unplaced) {
+    const { are, them } = unplacedWords(unplaced.accounts);
     notes.push(
-      `Not final: ${unplaced.accounts} account${
-        unplaced.accounts === 1 ? ' is' : 's are'
-      } on no Schedule C line yet (${formatOwnerAmount(
-        unplaced.amount
-      )} in all), so line 31 leaves ${
-        unplaced.accounts === 1 ? 'it' : 'them'
-      } out. Place each (get_schedule_c_summary lists them), then read again.`
+      `Not final: ${are}, left out of line 31 until placed. Place ${them} (get_schedule_c_summary lists ${them}), then read again.`
     );
+  }
   if (tax?.overWageBase)
     notes.push(
       `Net earnings are over the year's social security maximum: the ${percent(
@@ -207,7 +231,7 @@ export async function scheduleSePreview(
     asOf,
     currency: c.currency,
     outcome: f.outcome,
-    summary: summaryWords(y, f, asOf),
+    summary: summaryWords(y, f, asOf, unplaced?.accounts ?? 0),
     line31: c.tie.line31,
     netEarnings: out(net),
     socialSecurity: out(tax?.socialSecurity),
@@ -246,7 +270,7 @@ export async function scheduleSePreview(
 export const getScheduleSePreview: ReadTool = {
   name: 'get_schedule_se_preview',
   kind: 'read',
-  description: `United States sole proprietors and single-member LLCs (#177, preview): what this business's books give Schedule SE (Form 1040), Self-Employment Tax, for a year to date, and Form 1040-ES's four payment dates. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a year in Pacioli's dated table (2026; VALIDATION_ERROR on year otherwise). \`line31\` is get_schedule_c_summary's line 31 from January 1 to \`asOf\` (today in the company's time zone when left out, December 31 once the year has ended). \`outcome\`: "tax": \`netEarnings\` (92.35% of line 31), \`socialSecurity\` (12.4%, up to the year's $184,500), \`medicare\` (2.9% on all of it), \`selfEmploymentTax\` (their sum) and \`deductibleHalf\`; "under-400": \`netEarnings\` only, the tax figures null, because the form stops there and no tax is owed; "no-profit" (a loss or zero): every figure but line31 is null, and there is no self-employment tax from this business. Say \`summary\` to the owner. \`complete\` false, with \`unplaced\`: an account is on no Schedule C line, so nothing here is final. \`leavesOut\` names what the books don't have and what each would change (wages from a job, which use up the social security maximum first; other businesses; a spouse's business; the 0.9% Additional Medicare Tax; church employees; the optional methods; line 30 and tax depreciation; income not subject to the tax): always pass these on with a figure. \`estimatedTax.dates\`: each payment's \`due\` date, moved past a weekend or legal holiday, and its \`state\` by today (passed, next, later). Dates only: this gives no income tax, no safe harbour and no amount to pay, so never work one out from it. To date, never annualized. Amounts are decimal strings in dollars. Reads only. ${SCHEDULE_SE_PREVIEW_NOTE}`,
+  description: `United States sole proprietors and single-member LLCs (#177, preview): what this business's books give Schedule SE (Form 1040), Self-Employment Tax, for a year to date, and Form 1040-ES's four payment dates. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a year in Pacioli's dated table (2026; VALIDATION_ERROR on year otherwise). \`line31\` is get_schedule_c_summary's line 31 from January 1 to \`asOf\` (today in the company's time zone when left out, December 31 once the year has ended). \`outcome\`: "tax": \`netEarnings\` (92.35% of line 31), \`socialSecurity\` (12.4%, up to the year's $184,500), \`medicare\` (2.9% on all of it), \`selfEmploymentTax\` (their sum) and \`deductibleHalf\`; "under-400": \`netEarnings\` only, the tax figures null, because the form stops there and no tax is owed; "no-profit" (a loss or zero): every figure but line31 is null, and there is no self-employment tax from this business. Say \`summary\` to the owner. \`complete\` false, with \`unplaced\` (its \`amount\` is the expenses less the income left out, so income reads negative): an account is on no Schedule C line, so nothing here is final, \`summary\` says so, and you must not say there is no self-employment tax. \`leavesOut\` names what the books don't have and what each would change (wages from a job, which use up the social security maximum first; other businesses; a spouse's business; the 0.9% Additional Medicare Tax; church employees; the optional methods; line 30 and tax depreciation; income not subject to the tax): always pass these on with a figure. \`estimatedTax.dates\`: each payment's \`due\` date, moved past a weekend or legal holiday, and its \`state\` by today (passed, next, later). Dates only: this gives no income tax, no safe harbour and no amount to pay, so never work one out from it. To date, never annualized. Amounts are decimal strings in dollars. Reads only. ${SCHEDULE_SE_PREVIEW_NOTE}`,
   input,
   run: (ctx, args: Input) => scheduleSePreview(ctx, args),
 };

@@ -603,7 +603,7 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 - **Line 31 is the Schedule C summary's own,** from January 1 to `asOf`: today when left out, or December 31 once the year has ended. Nothing is annualized: the year's whole wage base is set against the profit so far.
 - **The lines:** 4a is line 31 × 92.35%; 10 is 12.4% of that up to the wage base; 11 is 2.9% of all of it; 12 is their sum; 13 is half of 12. Each is rounded half up to the cent, and the next line reads the rounded one.
 - **Net earnings under $400** (line 4c, to the cent): the form stops, so there's no tax figure. **A loss or zero:** no figure but line 31, and the words that there is no self-employment tax from this business.
-- **While an account is on no Schedule C line,** `complete` is false and the notes say the figures aren't final.
+- **While an account is on no Schedule C line,** `complete` is false, and `summary` itself starts "Not final" and never says there's no self-employment tax: income left out of line 31 could turn it into tax.
 - **`leavesOut` names what the books don't have:** wages from a job (they use up the social security maximum first), other businesses, a spouse's business, the 0.9% Additional Medicare Tax, church employees, the optional methods, line 30 and tax depreciation, and income the tax doesn't apply to.
 - **Form 1040-ES's four dates** are each payment's 15th, moved past a Saturday, Sunday or legal holiday to the next business day. A spec pins them to the dates the form prints.
 - **Status: preview, needs local review** (a US preparer, through the Human).

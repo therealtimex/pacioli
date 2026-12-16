@@ -203,7 +203,7 @@ export const SCHEDULE_SE_LEAVES_OUT: readonly {
   },
   {
     item: 'other-businesses',
-    note: 'Other businesses, farms and partnerships of the same person: one Schedule SE combines them, and a loss in one reduces the others.',
+    note: 'Other businesses, farms and partnerships of the same person: one Schedule SE combines them, so a loss in one reduces the others, and the $400 test is on the total.',
   },
   {
     item: 'spouse',
