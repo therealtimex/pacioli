@@ -160,7 +160,10 @@ const tabs = computed(() => [
 ]);
 
 /* ---- saving ---- */
-const list = ref<InstanceType<typeof VndRateDays> | null>(null);
+/** The days, for the focus on a refused save (VndRateDays' `show`). */
+const list = ref<{
+  show: (key: string, part?: string) => Promise<void>;
+} | null>(null);
 const tried = ref(false);
 const needsSource = ref(false);
 const sending = ref(false);

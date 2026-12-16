@@ -272,7 +272,8 @@ const pickSide = (key: string, side: Side) => (props.draft.sides[key] = side);
                       }}</label>
                       <Input
                         :id="id(f, 'source')"
-                        v-model="draft.own[f.key] as string"
+                        :model-value="draft.own[f.key] ?? ''"
+                        @update:model-value="draft.own[f.key] = $event"
                         size="sm"
                         class="scroll-mb-40"
                         autocomplete="off"
