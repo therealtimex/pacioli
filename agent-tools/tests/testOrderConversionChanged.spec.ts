@@ -182,6 +182,67 @@ test('an order over the limit: approved, and confirmed as approved', async (t) =
   }
 });
 
+test('an item kept in "Unit", bought by the box: the same', async (t) => {
+  const c = await company();
+  try {
+    await limit(c.fyo);
+    const { stored, status } = await crates(c);
+    await said(() => c.write('create_unit', { name: 'Box', whole: true }));
+    let n = 0;
+    const boxes = async (each: number) => {
+      const item = `Part ${++n}`;
+      await c.item(item, 'Unit');
+      const holds = (factor: number) =>
+        c.write('set_item_units', {
+          item,
+          conversions: [{ unit: 'Box', factor }],
+        });
+      await holds(12);
+      const { name } = await c.write('create_draft_purchase_order', {
+        party: 'Maker',
+        date: '2026-03-04',
+        items: [
+          line(item, { quantity: 2, unit: 'Box', rate: `${each * 12}.00` }),
+        ],
+      });
+      return { name: name as string, holds };
+    };
+    const under = await boxes(3);
+    const was = await stored('PurchaseOrder', under.name);
+    t.deepEqual(
+      [Number(was.lines[0].quantity), Number(was.order.grandTotal)],
+      [24, 72],
+      '2 boxes of 12 at 3.00 each: 24, 72.00, under the limit'
+    );
+    await under.holds(120);
+    await c.write('confirm_order', { order: under.name });
+    t.deepEqual(
+      await stored('PurchaseOrder', under.name),
+      was,
+      'a box set to hold 120: confirmed as 24, 72.00'
+    );
+
+    const over = await boxes(10);
+    const before = await stored('PurchaseOrder', over.name);
+    t.equal(Number(before.order.grandTotal), 240, '240.00, over the limit');
+    await over.holds(120);
+    const e = await said(() => c.write('confirm_order', { order: over.name }));
+    t.equal(e?.code, 'APPROVAL_REQUIRED', 'refused without an approval');
+    await over.holds(12);
+    await c.approve('PurchaseOrder', over.name, 'confirm');
+    await over.holds(120);
+    await c.write('confirm_order', { order: over.name });
+    t.equal(await status(over.name), 'confirmed', 'approved: confirmed');
+    t.deepEqual(
+      await stored('PurchaseOrder', over.name),
+      before,
+      'as approved, 24 and 240.00'
+    );
+  } finally {
+    await c.fyo.close();
+  }
+});
+
 test("a saved line takes today's conversion when its own unit or item changes", async (t) => {
   const c = await company();
   try {
