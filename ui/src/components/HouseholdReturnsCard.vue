@@ -76,6 +76,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** The owner's link to the tax card's sector groups form (S3-5). */
   (e: 'groups'): void;
+  /** issue 138: to the owner's money card (Product/UX vn9 ask 1 S3-1). */
+  (e: 'owner-money'): void;
   (e: 'retry'): void;
 }>();
 /** Task ga8: the return marked opened: the one asked for, while it failed. */
@@ -1168,8 +1170,18 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               level="note"
               data-test="household-returns-note"
               :data-key="n.key"
-              ><WholeText :text="w(n.words)"
-            /></Notice>
+              ><WholeText :text="w(n.words)" /><template
+                v-if="n.key === 'ownerToCheck'"
+                #action
+                ><Button
+                  variant="link"
+                  size="sm"
+                  data-test="household-returns-owner-money"
+                  @click="emit('owner-money')"
+                  >{{ t('ownerMoney.fromReturn') }}</Button
+                ></template
+              ></Notice
+            >
 
             <div v-if="qtt.sectionB">
               <Button

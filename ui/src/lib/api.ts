@@ -1514,6 +1514,27 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       ),
 
     /**
+     * issue 138 (task vn9): whether an entry is the household owner's own
+     * money; the owner's or a named approver's. Posts and approves nothing.
+     */
+    householdOwnerAnswer: (
+      token: string,
+      body: {
+        schemaName: string;
+        name: string;
+        answer: 'owner' | 'business' | 'undone';
+        approverId: string;
+        reason: string;
+      }
+    ) =>
+      call<{ ownerAnswer: { changed: boolean } }>(
+        token,
+        'POST',
+        'api/approvals/household-owner-answer',
+        body
+      ),
+
+    /**
      * ui r172 (core2 r169, #90): add a donor restriction or change one
      * (retire it, bring it back); owner only; recorded, posts nothing.
      */
