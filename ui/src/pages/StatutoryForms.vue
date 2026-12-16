@@ -1124,7 +1124,7 @@ watch(
                   <template v-else-if="w.entries">
                     <WholeText
                       :text="`${columnLabel(w.column)}: ${warningText(w)}`"
-                    />
+                    />{{ ' ' }}
                     <span class="block">
                       <template v-for="(e, j) in w.entries" :key="j"
                         ><template v-if="j">{{ ', ' }}</template
