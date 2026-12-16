@@ -8,7 +8,11 @@
  * **Beside S2c-HKD, never in it.** The lists come with the book as
  * `beside`; the form's figures and its ties to the ledger don't move. A
  * word match is a question to the owner: it changes no figure (the lead's
- * L-1), and the PIT shown is for every matched entry together.
+ * L-1). The PIT shown is for every entry of a group together: the costs'
+ * and the sales' apart, never netted (they move the tax opposite ways). An
+ * entry answered "the business's" leaves the question and its figures
+ * (householdOwnerAnswers.ts); one answered "the owner's" stays counted
+ * until it is corrected.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -48,6 +52,8 @@ import {
   pitReduction,
   yearRevenueTo,
 } from './householdIncomePit';
+import { correctionOf, ownerAnswers } from './householdOwnerAnswers';
+import type { OwnerAnswerRow } from './householdOwnerAnswers';
 import { remarksOf } from './ledgerAccounts';
 import { moneyToString } from './money';
 import { foldText } from './textSearch';
@@ -167,6 +173,28 @@ export interface OwnerMoneyOut extends OwnerMoneyDocument {
 export interface OwnerMoneyToCheck extends OwnerMoneyDocument {
   /** The words that raised the question, as Pacioli lists them. */
   matched: string[];
+  /** What the owner or a named approver answered; null: not yet. */
+  answer: OwnerAnswerRow | null;
+  /** The request to cancel it, waiting for a decision or approved. */
+  correction: { approval: string; status: 'pending' | 'approved' } | null;
+}
+/**
+ * PIT on taxable income for the book's dates, as booked and if every entry
+ * of the group were the owner's (after Decree 398/2026's 30 %): for all of
+ * them together, not tax owed. Null when there is none, or (`effectWords`
+ * says so) it isn't worked out.
+ */
+export interface OwnerMoneyEffect {
+  pitAsBooked: string;
+  pitIfAllOwners: string;
+  difference: string;
+}
+export interface OwnerMoneyAsked {
+  words: HouseholdWords;
+  total: string;
+  documents: OwnerMoneyToCheck[];
+  effect: OwnerMoneyEffect | null;
+  effectWords: HouseholdWords | null;
 }
 
 export interface HouseholdOwnerBeside {
@@ -185,30 +213,15 @@ export interface HouseholdOwnerBeside {
   };
   /** A question to the owner, never a finding; no figure counts it. */
   toCheck: {
+    /** Not answered "the business's": still counted as booked. */
     count: number;
+    /** Of those, the ones nobody has answered yet. */
+    unanswered: number;
     total: string;
-    costs: {
-      words: HouseholdWords;
-      total: string;
-      documents: OwnerMoneyToCheck[];
-    };
-    revenue: {
-      words: HouseholdWords;
-      total: string;
-      documents: OwnerMoneyToCheck[];
-    };
-    /**
-     * PIT on taxable income for the book's dates, as booked and if every
-     * entry listed were the owner's (after Decree 398/2026's 30 %): for
-     * all of them together, not tax owed. Null when there is nothing to
-     * check, or (`effectWords` says so) it isn't worked out.
-     */
-    effect: {
-      pitAsBooked: string;
-      pitIfAllOwners: string;
-      difference: string;
-    } | null;
-    effectWords: HouseholdWords | null;
+    costs: OwnerMoneyAsked;
+    revenue: OwnerMoneyAsked;
+    /** Answered "the business's": left out of everything above. */
+    answered: (OwnerMoneyToCheck & { side: 'costs' | 'revenue' })[];
     limit: HouseholdWords;
   };
   source: typeof HOUSEHOLD_OWNER_SOURCE;
@@ -264,11 +277,13 @@ export async function ownerMoneyBeside(
     { bookWords: true }
   );
   const bank = await bankTexts(fyo, heads);
+  const answers = await ownerAnswers(fyo);
 
   const putIn: OwnerMoneyDocument[] = [];
   const takenOut: OwnerMoneyOut[] = [];
   const costs: OwnerMoneyToCheck[] = [];
   const revenue: OwnerMoneyToCheck[] = [];
+  const answered: HouseholdOwnerBeside['toCheck']['answered'] = [];
   const t = {
     putIn: zero(),
     takenOut: zero(),
@@ -345,26 +360,51 @@ export async function ownerMoneyBeside(
       const asked = insured.isNegative() ? cost : cost.sub(insured);
       const matched = match(onOwner ? { skipStrong: true } : {});
       if (matched.length && !asked.isNegative() && !asked.isZero()) {
-        costs.push({ ...doc(asked), matched });
-        t.costs = t.costs.add(asked);
+        const q = await question(fyo, doc(asked), matched, answers);
+        if (q.answer?.answer === 'business')
+          answered.push({ ...q, side: 'costs' });
+        else {
+          costs.push(q);
+          t.costs = t.costs.add(asked);
+        }
       }
     }
     const income = sum(rows, (_e, c) => isOf(c, REVENUE)).neg();
     if (!income.isZero() && !income.isNegative()) {
       const matched = match({ strongOnly: true });
       if (matched.length) {
-        revenue.push({ ...doc(income), matched });
-        t.revenue = t.revenue.add(income);
-        t.sales = t.sales.sub(sum(rows, (_e, c) => isOf(c, SALES)));
+        const q = await question(fyo, doc(income), matched, answers);
+        if (q.answer?.answer === 'business')
+          answered.push({ ...q, side: 'revenue' });
+        else {
+          revenue.push(q);
+          t.revenue = t.revenue.add(income);
+          t.sales = t.sales.sub(sum(rows, (_e, c) => isOf(c, SALES)));
+        }
       }
     }
   }
 
-  const count = costs.length + revenue.length;
-  const effect = count
-    ? await pitEffect(fyo, args, read, { costs: t.costs, sales: t.sales })
-    : null;
-  const shown = (v: string) => householdAmountWords(v);
+  // Costs and sales apart: they move the tax opposite ways.
+  const group = async (
+    words: HouseholdWords,
+    total: Money,
+    documents: OwnerMoneyToCheck[],
+    asked: { costs: Money; sales: Money }
+  ): Promise<OwnerMoneyAsked> => {
+    const effect = documents.length
+      ? await pitEffect(fyo, args, read, asked)
+      : null;
+    return {
+      words,
+      total: moneyToString(total),
+      documents,
+      effect,
+      effectWords: documents.length
+        ? effectWordsOf(fyo, effect, documents.length)
+        : null,
+    };
+  };
   return {
     title: HOUSEHOLD_OWNER_WORDS.title,
     accounts,
@@ -384,37 +424,65 @@ export async function ownerMoneyBeside(
       documents: takenOut,
     },
     toCheck: {
-      count,
+      count: costs.length + revenue.length,
+      unanswered: [...costs, ...revenue].filter((d) => !d.answer).length,
       total: moneyToString(t.costs.add(t.revenue)),
-      costs: {
-        words: HOUSEHOLD_OWNER_WORDS.toCheckCosts,
-        total: moneyToString(t.costs),
-        documents: costs,
-      },
-      revenue: {
-        words: HOUSEHOLD_OWNER_WORDS.toCheckRevenue,
-        total: moneyToString(t.revenue),
-        documents: revenue,
-      },
-      effect,
-      effectWords: !count
-        ? null
-        : !effect
-        ? HOUSEHOLD_OWNER_WORDS.effectNotWorked
-        : fillReturnWords(
-            fyo.pesa(effect.difference).isZero()
-              ? HOUSEHOLD_OWNER_WORDS.noEffect
-              : HOUSEHOLD_OWNER_WORDS.effect,
-            {
-              now: shown(effect.pitAsBooked),
-              then: shown(effect.pitIfAllOwners),
-            }
-          ),
+      costs: await group(HOUSEHOLD_OWNER_WORDS.toCheckCosts, t.costs, costs, {
+        costs: t.costs,
+        sales: zero(),
+      }),
+      revenue: await group(
+        HOUSEHOLD_OWNER_WORDS.toCheckRevenue,
+        t.revenue,
+        revenue,
+        { costs: zero(), sales: t.sales }
+      ),
+      answered,
       limit: HOUSEHOLD_OWNER_WORDS.limit,
     },
     source: HOUSEHOLD_OWNER_SOURCE,
     preview: HOUSEHOLD_OWNER_WORDS.preview,
   };
+}
+
+/** An entry asked about, with its answer and the request to cancel it. */
+async function question(
+  fyo: Fyo,
+  doc: OwnerMoneyDocument,
+  matched: string[],
+  answers: Map<string, OwnerAnswerRow>
+): Promise<OwnerMoneyToCheck> {
+  const { referenceType, referenceName } = doc;
+  return {
+    ...doc,
+    matched,
+    answer: answers.get(`${referenceType}:${referenceName}`) ?? null,
+    correction: await correctionOf(fyo, referenceType, referenceName),
+  };
+}
+
+function effectWordsOf(
+  fyo: Fyo,
+  effect: OwnerMoneyEffect | null,
+  count: number
+): HouseholdWords {
+  if (!effect) return HOUSEHOLD_OWNER_WORDS.effectNotWorked;
+  const none = fyo.pesa(effect.difference).isZero();
+  const one = count === 1;
+  return fillReturnWords(
+    none
+      ? one
+        ? HOUSEHOLD_OWNER_WORDS.noEffectOne
+        : HOUSEHOLD_OWNER_WORDS.noEffect
+      : one
+      ? HOUSEHOLD_OWNER_WORDS.effectOne
+      : HOUSEHOLD_OWNER_WORDS.effect,
+    {
+      count: String(count),
+      now: householdAmountWords(effect.pitAsBooked),
+      then: householdAmountWords(effect.pitIfAllOwners),
+    }
+  );
 }
 
 /** The remark with its own party's name taken out (a shop's "Gia Đình"). */
@@ -456,7 +524,7 @@ async function pitEffect(
   args: { fromDate: string; toDate: string },
   read: { revenue: Money; costs: Money },
   asked: { costs: Money; sales: Money }
-): Promise<HouseholdOwnerBeside['toCheck']['effect']> {
+): Promise<OwnerMoneyEffect | null> {
   if (
     !incomeYearInTable(args.toDate) ||
     args.fromDate.slice(0, 4) !== args.toDate.slice(0, 4) ||

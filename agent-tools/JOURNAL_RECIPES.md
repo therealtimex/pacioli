@@ -271,7 +271,8 @@ The tool makes `4111-01` on first use. Then `request_approval` and `submit_docum
 - **The owner's and members' compulsory insurance is a cost.** Point c leaves it out of the ban. Book it through 338x so that it lands with the insurance in S2c-HKD (kind b): debit `6422`, credit `3383` (or `3384`, `3385`), then debit `338x`, credit the bank when it is paid. Don't put the owner in the payroll run.
 - **A business bill the owner paid from their own pocket** is two entries: `putIn` for the amount, into cash (`1111`), then the bill paid from that cash. One entry, debit the cost and credit `4111`, is a cost too, but S2c-HKD shows it under "other" (kind e).
 - **Already posted as a cost or as revenue?** `get_household_owner_money` lists entries whose words suggest it, under `toCheck`. They are questions, so ask the owner about each. If one is theirs: `request_approval` with `action: "cancel"`, `cancel_document`, then draft it again with the tool. If a bank line is reconciled to it, `unreconcile_bank_line` first; the line can then be used again. In a closed period an approver has to reopen it first. Don't correct it with an entry from `4111` to `6422`: the total comes right, but the cost stays in its S2c-HKD kind with a negative line in another.
-- **The PIT effect in `toCheck`** is for all the listed entries together. Quote it that way, never as tax the owner owes.
+- **The owner can also answer on the Household page.** `answer.answer` is then `owner` (correct it as above) or `business` (it moves to `answered`: leave it). You can't set an answer, and an answer changes nothing in the books.
+- **The PIT effect in `toCheck`** is for all the entries of one group together: `costs.effect` for the costs, `revenue.effect` for the sales. Quote it that way, never as tax the owner owes, and never add or net the two.
 - **Nothing is drafted at the year end** for `4111` and `4111-01`, and a household has no year start (4212 to 4211).
 
 ## Checks after each month

@@ -811,6 +811,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // #134: a household business's sector groups and allowance spread.
   set_household_tax_setup:
     "set_household_tax_setup is not an agent tool: only the owner chooses a household business's sector groups and how the 1-billion allowance is spread, on the approver surface (POST /api/approvals/settings householdTaxSetup). Agents read them with get_household_tax.",
+  // Issue 138 (task vn9): whether an entry is the owner's own money.
+  answer_household_owner_money:
+    "answer_household_owner_money is not an agent tool: only the owner or a named approver answers whether an entry is the owner's own money, on the Household page (POST /api/approvals/household-owner-answer). Agents read the answers with get_household_owner_money (toCheck).",
   // #139 (task hh5): a landlord's filing choice and allowance spread.
   set_landlord_year:
     'set_landlord_year is not an agent tool: only the owner chooses whether a landlord files once or twice a year and how the 1-billion allowance is spread over the leases, on the approver surface (POST /api/approvals/settings landlordYear). Agents read them with get_landlord_tax.',

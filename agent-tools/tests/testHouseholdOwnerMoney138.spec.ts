@@ -292,7 +292,11 @@ test('the owner’s money: four kinds, none a cost, and the books say so', async
     'the owner’s pay: their compulsory insurance can be deducted'
   );
   t.equal(r.toCheck.count, 0, 'nothing to check');
-  t.equal(r.toCheck.effect, null, 'so no PIT effect');
+  t.deepEqual(
+    [r.toCheck.costs.effect, r.toCheck.revenue.effect],
+    [null, null],
+    'so no PIT effect'
+  );
   t.deepEqual(f.book.beside.putIn, r.putIn, 'S2c-HKD carries the same lists');
   t.notOk(
     f.settlement.notes.some((n: Any) => n.key === 'ownerToCheck'),
@@ -375,7 +379,7 @@ test('booked as costs or revenue: a question, its PIT for all of them, and no fi
     'with the words that matched'
   );
   t.deepEqual(
-    c.effect,
+    c.costs.effect,
     {
       pitAsBooked: M(57.225),
       pitIfAllOwners: M(63),
@@ -384,8 +388,8 @@ test('booked as costs or revenue: a question, its PIT for all of them, and no fi
     'PIT as booked and if all of them are the owner’s'
   );
   t.ok(
-    /all of them together/.test(c.effectWords.en) &&
-      /not tax you owe/.test(c.effectWords.en),
+    /all of them together/.test(c.costs.effectWords.en) &&
+      /not tax you owe/.test(c.costs.effectWords.en),
     'the figure says it is for all together and not tax owed'
   );
   t.ok(
@@ -424,7 +428,7 @@ test('revenue: the owner’s money booked as sales', async (t) => {
     'both found; a sale to someone’s family is not'
   );
   t.deepEqual(
-    [r.effect.pitAsBooked, r.effect.pitIfAllOwners],
+    [r.revenue.effect.pitAsBooked, r.revenue.effect.pitIfAllOwners],
     [M(68.355), M(63.105)],
     'only 511 counts in the PIT'
   );

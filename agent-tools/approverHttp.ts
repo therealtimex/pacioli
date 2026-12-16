@@ -272,6 +272,11 @@ import {
   produceDonorLetter,
   setContributionValue,
 } from './tools/donors';
+import { OWNER_ANSWERS } from './householdOwnerAnswers';
+import {
+  answerHouseholdOwnerMoney,
+  OWNER_ANSWER_SCHEMAS,
+} from './householdOwnerCard';
 
 export interface ApprovalsRequest {
   method: string;
@@ -338,6 +343,47 @@ async function handlePeriodLock(
  * approval: a value in return (never changes the posting) and a donor
  * letter (records that it was produced). The same functions as the
  * agent's set_contribution_value and print_donor_letter. */
+/**
+ * Issue 138 (task vn9): what the owner or a named approver answered about an
+ * entry that may be the owner's own money. Posts and approves nothing; no
+ * agent tool sets one.
+ */
+export const HOUSEHOLD_OWNER_ANSWER_ID = 'household-owner-answer';
+const householdOwnerAnswerSpec = s.object({
+  schemaName: s.enum(OWNER_ANSWER_SCHEMAS),
+  name: s.string({ max: 200 }),
+  answer: s.enum(
+    OWNER_ANSWERS,
+    "owner: the owner's own money; business: the business's; undone: take the answer back."
+  ),
+  approverId: s.string({ max: 200, description: 'Who answers.' }),
+  reason: s.string({ max: 2000, description: 'Why; recorded.' }),
+});
+
+async function handleHouseholdOwnerAnswer(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${HOUSEHOLD_OWNER_ANSWER_ID}/${request.action} does not exist; POST /api/approvals/${HOUSEHOLD_OWNER_ANSWER_ID}`
+    );
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${HOUSEHOLD_OWNER_ANSWER_ID}`
+    );
+  const input = parse<InferShape<typeof householdOwnerAnswerSpec.shape>>(
+    householdOwnerAnswerSpec,
+    request.body
+  );
+  const ownerAnswer = await serialized(() =>
+    answerHouseholdOwnerMoney(fyo, input)
+  );
+  return { status: 200, payload: { success: true, ownerAnswer } };
+}
+
 export const CONTRIBUTION_VALUE_ID = 'contribution-value';
 export const DONOR_LETTER_ID = 'donor-letter';
 
@@ -2253,6 +2299,7 @@ function withOwnName(
     if (body.askedBy !== undefined) body.askedBy = who.fullName;
   }
   if (request.action === 'post') body.postedBy = who.fullName;
+  if (request.id === HOUSEHOLD_OWNER_ANSWER_ID) body.approverId = who.fullName;
   return { ...request, body };
 }
 
@@ -2327,6 +2374,10 @@ export async function handleApprovalsRequest(
 
     if (request.id === PROPERTY_UNITS_ID) {
       return await handlePropertyUnitWrite(fyo, request);
+    }
+
+    if (request.id === HOUSEHOLD_OWNER_ANSWER_ID) {
+      return await handleHouseholdOwnerAnswer(fyo, request);
     }
 
     if (

@@ -186,6 +186,7 @@ import {
 } from './household';
 import { householdTaxCard } from './householdTax';
 import { landlordView } from './landlordTax';
+import { householdOwnerCard } from './householdOwnerCard';
 import { householdReturnsCard } from './householdReturns';
 import { companyToday } from 'models/companyTimeZone';
 import { olderIdentityOf } from './invoiceNowOlderIdentity';
@@ -2583,6 +2584,13 @@ const ROUTES: Record<
               }),
       });
     }
+    const now = await companyToday(fyo);
+    const returns = await householdReturnsCard(
+      fyo,
+      now,
+      q.return,
+      who?.kind === 'owner'
+    );
     return {
       household: {
         from: q.from,
@@ -2609,12 +2617,9 @@ const ROUTES: Record<
         ),
         // #135 (task hh3): the returns card, a preview. The bank numbers
         // whole for the owner only (lead's L-1); others read the last four.
-        returns: await householdReturnsCard(
-          fyo,
-          await companyToday(fyo),
-          q.return,
-          who?.kind === 'owner'
-        ),
+        returns,
+        // Issue 138 (task vn9): the owner's money, over the returns' year.
+        ownerMoney: await householdOwnerCard(fyo, now, returns.year),
       },
     };
   },
