@@ -568,6 +568,39 @@ for (const c of COUNTRIES) {
     cash -= 20;
   });
 
+  // As it is today, also before issue 182; a change here is the Human's call.
+  for (const [what, sold, off, maker, approver] of [
+    ['an exact count, no cash taken out', true, 0, 'Dee', 'Owner'],
+    ['only the cash difference left to post', false, -5, 'Owner', 'Dee'],
+  ] as const)
+    test(`${c.country}: one maker: ${what}`, async (t) => {
+      const session = await open();
+      if (sold) await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+      cash += off;
+      const sent = { ...body(), expectedDifference: String(off * c.k) };
+      const { batch } = (await closeSession(fyo, session, sent)) as Any;
+      await say(batch.id, 'human-1', 'reject');
+      const page = (await tillSessionView(fyo, session)).session as Any;
+      t.notOk(page.asksAgain, 'the page does not say both are recorded');
+      const again = { ...sent, idempotencyKey: key('close') };
+      await closeSession(fyo, session, { ...again, closedBy: 'Owner' });
+      const next = (await getBatch(fyo, await batchNow(session)))!;
+      t.deepEqual(
+        [next.draftedBy, next.till?.alsoMadeBy],
+        [maker, undefined],
+        `only ${maker} is recorded`
+      );
+      await second(true);
+      t.equal(
+        (await refusal(() => say(next.id, maker)))?.code,
+        'SECOND_APPROVER_REQUIRED',
+        `${maker} can't approve it`
+      );
+      await say(next.id, approver);
+      await posts(t, next.id, `${approver} can, and it posts`);
+      await second(false);
+    });
+
   const askAs = async (session: string, closedBy: string) => {
     await closeSession(fyo, session, {
       ...body(),

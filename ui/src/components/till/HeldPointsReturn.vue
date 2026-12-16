@@ -109,9 +109,14 @@ function send() {
         t('till.held.title', { invoice: held.invoice })
       }}</template>
       <template #description>{{
-        t(held.endsApproval ? 'till.held.bodyApproved' : 'till.held.body', {
-          paid: amt(held.paidBack, currency),
-        })
+        t(
+          held.keyReplaced
+            ? 'till.held.bodyKeyReplaced'
+            : held.endsApproval
+            ? 'till.held.bodyApproved'
+            : 'till.held.body',
+          { paid: amt(held.paidBack, currency) }
+        )
       }}</template>
       <p
         v-for="o in held.outsideDrawer ?? []"

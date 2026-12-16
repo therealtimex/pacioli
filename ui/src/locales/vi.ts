@@ -4064,7 +4064,7 @@ export default language({
       'Lập tại đây và được duyệt bằng mã người duyệt trước đây: chưa thể ghi sổ như hiện tại. Hãy xin duyệt lại, rồi duyệt yêu cầu mới.',
     'own.requestAgain': 'Xin duyệt lại',
     'own.twoMakers':
-      'Cả hai người cùng lập lô này. Nếu công ty yêu cầu người duyệt thứ hai, cả hai đều không được duyệt: phải là người thứ ba.',
+      'Cả hai người cùng lập lô này.',
     'own.askedAgainFor':
       '{by} đã xin duyệt lại lúc {at}, cho bản nháp của {drafter}.',
     'own.askedAgainBy': '{by} đã xin duyệt lại lúc {at}.',
@@ -4078,6 +4078,8 @@ export default language({
       'Bạn đã lập chứng từ này. Tự duyệt sẽ được ghi lại là tự duyệt, kèm tên bạn.',
     'own.note.second':
       'Bạn đã lập chứng từ này, và công ty yêu cầu người duyệt thứ hai: người khác phải duyệt. Bạn duyệt sẽ bị từ chối.',
+    'own.note.twoWayOut':
+      'Nếu chỉ có hai người có quyền duyệt, hãy từ chối lô này. Sau đó {name} yêu cầu phê duyệt lại trên trang của ca, và {second} có thể duyệt lô mới.',
     'own.note.delegate':
       'Delegate không thể duyệt chứng từ do chính chủ thể của mình lập ({name}). Một Human, hoặc người duyệt khác, quyết định.',
     'own.refused.selfApproval':
@@ -5541,7 +5543,13 @@ export default language({
     'till.held.discarded':
       'Đã hủy bỏ {invoice}. Không tải lại được ca này.',
     'till.held.inBatch':
-      '{invoice} trong lô này là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy, nên lô này không thể ghi sổ hết các chứng từ. Trang của ca cho biết cần làm gì tiếp theo.',
+      '{invoice} trong lô này là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy, nên lô này không thể ghi sổ hết các chứng từ.',
+    'till.held.inBatchReject':
+      'Hãy từ chối lô này, rồi hủy bỏ {invoice} trên trang của ca.',
+    'till.held.inBatchPost':
+      'Hãy ghi sổ lô này trước: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca.',
+    'till.held.inBatchSession':
+      'Trang của ca cho biết cần làm gì tiếp theo.',
     'till.held.openSession':
       'Mở ca {session}',
     'till.held.after':
@@ -5557,6 +5565,8 @@ export default language({
       'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.held.bodyApproved':
       'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
+    'till.held.bodyKeyReplaced':
+      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt hẳn phê duyệt của ca, kể cả khi dùng lại mã cũ: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.return.notPosted':
       '{invoice} chưa được ghi sổ. Có thể trả lại khi việc đóng ca của nó đã được phê duyệt và ghi sổ.',
     'till.return.of': 'Trả lại theo {invoice} ({customer})',
@@ -5707,7 +5717,9 @@ export default language({
     'till.session.asked': 'Đã xin duyệt lại:',
     'till.session.requestAgain': 'Xin duyệt lại',
     'till.session.asksAgain':
-      '{name} đã đóng ca này. Nếu bạn yêu cầu phê duyệt lại, cả bạn và {name} đều được ghi là người lập yêu cầu. Nếu công ty yêu cầu người duyệt thứ hai, cả hai đều không được duyệt: phải là người thứ ba.',
+      '{name} đã đóng ca này. Nếu bạn yêu cầu phê duyệt lại, cả bạn và {name} đều được ghi là người lập yêu cầu.',
+    'till.session.asksAgainSecond':
+      'Công ty này yêu cầu người duyệt thứ hai, nên cả hai đều không được duyệt: phải là người thứ ba. Nếu {name} yêu cầu thay bạn thì bạn có thể duyệt.',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).

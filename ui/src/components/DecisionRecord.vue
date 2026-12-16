@@ -32,6 +32,8 @@ const props = defineProps<{
    */
   againVia?: 'agent' | 'till' | 'ui' | null;
   tillSession?: string | null;
+  /** Issue 182: it can't be asked for again yet (a held return goes first). */
+  notYet?: boolean;
   /**
    * Product/UX r173 S4 3: a newer request already exists (an approval's
    * askedAgainAs, a batch's supersededBy): the sentence ends "…then approve
@@ -77,7 +79,7 @@ const uncheckableText = computed(() => {
 const againText = computed<string | null>(() => {
   if (!uncheckableText.value || props.effectiveStatus !== 'unverifiable')
     return null;
-  if (props.againVia === 'ui') return null;
+  if (props.againVia === 'ui' || props.notYet) return null;
   const key =
     props.againVia === 'till' && props.tillSession
       ? 'decision.approveAgainTill'

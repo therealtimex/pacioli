@@ -366,6 +366,11 @@ for (const c of COUNTRIES) {
                   { getFyo: () => fyo }
                 ).then(ok as Any);
               },
+              approvalSettings: async () => ({
+                settings: {
+                  requireSecondApprover: await requiresSecondApprover(fyo),
+                },
+              }),
               getBatchItems: async (_: string, id: string) => ({
                 batch: await describeBatch(fyo, (await getBatch(fyo, id))!),
               }),
@@ -493,6 +498,11 @@ for (const c of COUNTRIES) {
         `and the batch's page names it, and the session: ${held}`
       );
       t.equal(onBatch.byTest('batch-held-session').length, 1, 'with the way');
+      t.equal(
+        textOf(onBatch.byTest('batch-held-step')[0]).trim(),
+        words(state === 'counted' ? 'inBatchReject' : 'inBatchPost', ret.name),
+        'and the next step, on this page'
+      );
       onBatch.unmount?.();
 
       if (state === 'counted')
@@ -507,7 +517,17 @@ for (const c of COUNTRIES) {
           },
           TOKEN
         );
-      else await postUiBatch(fyo, old, 'Owner');
+      else {
+        await postUiBatch(fyo, old, 'Owner');
+        const stopped = await batchPageOf(old);
+        await waitFor(() => stopped.byTest('batch-held-step').length > 0);
+        t.equal(
+          textOf(stopped.byTest('batch-held-step')[0]).trim(),
+          words('inBatchSession', ret.name),
+          'stopped at it: the session is next'
+        );
+        stopped.unmount?.();
+      }
 
       // A cashier: told to ask, and the route refuses them.
       signedIn.role = 'cashier';
@@ -774,6 +794,13 @@ for (const c of COUNTRIES) {
   });
 
   test(`${c.country}: two people ask: said before the button, and on the batch (issue 182)`, async (t) => {
+    const second = (on: boolean) =>
+      setRequireSecondApprover(fyo, {
+        value: on,
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'the rule under test',
+      });
     signedIn.role = 'approver';
     const session = await open();
     await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
@@ -792,13 +819,16 @@ for (const c of COUNTRIES) {
       },
       TOKEN
     );
-    for (const [name, told] of [
-      [' dee ', false],
-      ['Owner', true],
+    for (const [name, told, on] of [
+      [' dee ', false, true],
+      ['Owner', true, true],
+      ['Owner', true, false],
     ] as const) {
+      await second(on);
       signedIn.name = name;
       const page = await pageOf(session);
       await waitFor(() => page.byTest('till-session-again').length > 0);
+      await settle(5);
       const said = page.byTest('till-session-asks-again');
       t.deepEqual(
         [
@@ -807,13 +837,20 @@ for (const c of COUNTRIES) {
         ],
         [
           told
-            ? [translate('en', 'till.session.asksAgain', { name: 'Dee' })]
+            ? [
+                [
+                  'till.session.asksAgain',
+                  ...(on ? ['till.session.asksAgainSecond'] : []),
+                ]
+                  .map((k) => translate('en', k as Any, { name: 'Dee' }))
+                  .join(' '),
+              ]
             : [],
           1,
         ],
         told ? 'anyone else reads that both made it' : 'Dee just asks'
       );
-      if (told) {
+      if (told && !on) {
         await click(page, 'till-session-request-again');
         await waitFor(() => page.byTest('till-session-asked').length > 0);
       }
@@ -828,13 +865,6 @@ for (const c of COUNTRIES) {
     t.notEqual(next, first, 'Owner asked');
 
     // The batch's page: both named, and each told before they decide.
-    const second = (on: boolean) =>
-      setRequireSecondApprover(fyo, {
-        value: on,
-        approverId: 'human-1',
-        approverKind: 'human',
-        reason: 'the rule under test',
-      });
     for (const on of [true, false]) {
       await second(on);
       for (const [name, note] of [
@@ -850,6 +880,7 @@ for (const c of COUNTRIES) {
           [
             textOf(page.byTest('drafted-by')[0]).trim(),
             page.byTest('own-note').map((n) => textOf(n).trim()),
+            page.byTest('own-note-way-out').length,
             textOf(page.byTest('asked-again-by')[0]).includes(
               translate('en', 'own.twoMakers')
             ),
@@ -859,7 +890,18 @@ for (const c of COUNTRIES) {
               name: 'Dee',
               second: 'Owner',
             }),
-            note ? [translate('en', `own.note.${note}`, { name: 'Dee' })] : [],
+            note
+              ? [
+                  translate('en', `own.note.${note}`, { name: 'Dee' }) +
+                    (on
+                      ? translate('en', 'own.note.twoWayOut', {
+                          name: 'Dee',
+                          second: 'Owner',
+                        })
+                      : ''),
+                ]
+              : [],
+            note && on ? 1 : 0,
             true,
           ],
           `${name}, a second approver ${on ? 'required' : 'not required'}`

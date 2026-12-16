@@ -149,6 +149,25 @@ const asksAgain = computed(() => {
   const by = s.data.value?.asksAgain;
   return by && !cashier.value && !samePerson(by, signedIn.name) ? by : null;
 });
+/** Both will have made it: who can approve it then, if a second one must. */
+const secondRequired = ref(false);
+watch(asksAgain, async (by) => {
+  if (!by) return;
+  try {
+    secondRequired.value = (
+      await api.approvalSettings(token())
+    ).settings.requireSecondApprover;
+  } catch {
+    /* not said here then; the batch's page says it, and the server decides */
+  }
+});
+const asksAgainWords = computed(() => {
+  const name = asksAgain.value ?? '';
+  const words = t('till.session.asksAgain', { name });
+  return secondRequired.value
+    ? `${words} ${t('till.session.asksAgainSecond', { name })}`
+    : words;
+});
 /** Task lp1 (issue 180): a return that can't post, discarded from here. */
 const discarder = send.sender(
   'discard',
@@ -313,7 +332,7 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           class="text-sm"
           data-test="till-session-asks-next"
         >
-          {{ t('till.session.asksAgain', { name: asksAgain }) }}
+          {{ asksAgainWords }}
         </p>
         <p
           class="text-sm text-text-muted"
@@ -442,7 +461,7 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
             class="font-bold"
             data-test="till-session-asks-again"
           >
-            {{ t('till.session.asksAgain', { name: asksAgain }) }}
+            {{ asksAgainWords }}
           </p>
           <Button
             :loading="asking"

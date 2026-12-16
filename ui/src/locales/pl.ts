@@ -4411,7 +4411,7 @@ export default language({
       'Przygotowany tutaj i zatwierdzony wcześniejszym kluczem zatwierdzającego: w tej postaci nie zostanie zaksięgowany. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
     'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'own.twoMakers':
-      'Ten pakiet przygotowały obie te osoby. Jeśli firma wymaga drugiego zatwierdzającego, żadna z nich nie może go zatwierdzić: musi to zrobić ktoś trzeci.',
+      'Ten pakiet przygotowały obie te osoby.',
     'own.askedAgainFor':
       '{by} ponownie poprosił(a) o zatwierdzenie {at}, dla szkicu, który przygotował(a) {drafter}.',
     'own.askedAgainBy': '{by} ponownie poprosił(a) o zatwierdzenie {at}.',
@@ -4426,6 +4426,8 @@ export default language({
       'To Ty przygotowałeś ten szkic. Zatwierdzenie go samodzielnie zostanie zapisane jako zatwierdzenie przez siebie, z Twoim nazwiskiem.',
     'own.note.second':
       'To Ty przygotowałeś ten szkic, a ta firma wymaga drugiego zatwierdzającego: musi go zatwierdzić ktoś inny. Twoje zatwierdzenie zostałoby odrzucone.',
+    'own.note.twoWayOut':
+      'Jeśli zatwierdzać możecie tylko Wy dwoje, odrzuć ten pakiet. Potem {name} ponownie prosi o zatwierdzenie na stronie zmiany, a {second} może zatwierdzić nowy pakiet.',
     'own.note.delegate':
       'Pełnomocnik nie może zatwierdzić szkicu przygotowanego przez swojego mocodawcę ({name}). Decyduje Człowiek lub inny zatwierdzający.',
     'own.refused.selfApproval':
@@ -6061,7 +6063,13 @@ export default language({
     'till.held.discarded':
       'Odrzucono {invoice}. Nie udało się ponownie wczytać zmiany.',
     'till.held.inBatch':
-      '{invoice} w tym pakiecie to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu, więc ten pakiet nie zaksięguje wszystkich dokumentów. Strona zmiany mówi, co zrobić dalej.',
+      '{invoice} w tym pakiecie to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu, więc ten pakiet nie zaksięguje wszystkich dokumentów.',
+    'till.held.inBatchReject':
+      'Odrzuć ten pakiet, a potem odrzuć {invoice} na stronie zmiany.',
+    'till.held.inBatchPost':
+      'Najpierw zaksięguj ten pakiet: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie zmiany.',
+    'till.held.inBatchSession':
+      'Strona zmiany mówi, co zrobić dalej.',
     'till.held.openSession':
       'Otwórz zmianę {session}',
     'till.held.after':
@@ -6077,6 +6085,8 @@ export default language({
       'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.held.bodyApproved':
       'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
+    'till.held.bodyKeyReplaced':
+      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany na dobre, nawet jeśli stary klucz wróci: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.return.notPosted':
       '{invoice} nie jest jeszcze zaksięgowana. Zwrot będzie możliwy, gdy zamknięcie jej zmiany zostanie zatwierdzone i zaksięgowane.',
     'till.return.of': 'Zwrot do {invoice} ({customer})',
@@ -6236,7 +6246,9 @@ export default language({
     'till.session.asked': 'Ponownie poproszono o zatwierdzenie:',
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.asksAgain':
-      'Osoba, która zamknęła tę zmianę: {name}. Jeśli teraz Ty ponownie poprosisz o zatwierdzenie, obie osoby zostaną zapisane jako autorzy prośby. Jeśli firma wymaga drugiego zatwierdzającego, żadna z nich nie może jej zatwierdzić: musi to zrobić ktoś trzeci.',
+      'Osoba, która zamknęła tę zmianę: {name}. Jeśli teraz Ty ponownie poprosisz o zatwierdzenie, obie osoby zostaną zapisane jako autorzy prośby.',
+    'till.session.asksAgainSecond':
+      'Ta firma wymaga drugiego zatwierdzającego, więc żadna z tych osób nie może jej zatwierdzić: musi to zrobić ktoś trzeci. Jeśli zamiast Ciebie poprosi {name}, Ty możesz zatwierdzić.',
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).

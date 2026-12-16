@@ -131,5 +131,13 @@ test('issue 182: a held return approved with a key replaced since', async (t) =>
     'what it ends is said before the button is pressed'
   );
   t.equal(page.byTest('till-held-discard').length, 1, 'with the discard');
+  (page.byTest('till-held-discard')[0].props.onClick as () => void)();
+  await settle(2);
+  t.ok(
+    textOf(page.byTest('till-held-confirm')[0]).includes(
+      translate('en', 'till.held.bodyKeyReplaced', { paid: '218.18' })
+    ),
+    'and the dialog says it ends for good'
+  );
   page.unmount?.();
 });

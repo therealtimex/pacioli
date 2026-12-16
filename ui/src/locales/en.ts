@@ -4161,7 +4161,7 @@ export default language({
       "Drafted here and approved with an earlier approver key: it doesn't post as it stands. Ask for approval again, then approve the new request.",
     'own.requestAgain': 'Ask for approval again',
     'own.twoMakers':
-      'Both of them made this batch. If this company requires a second approver, neither of them can approve it: a third person must.',
+      'Both of them made this batch.',
     'own.askedAgainFor': 'Asked again by {by} at {at}, for {drafter}’s draft.',
     'own.askedAgainBy': 'Asked again by {by} at {at}.',
     'own.earlierKey': '{id} was approved with an earlier approver key.',
@@ -4174,6 +4174,8 @@ export default language({
       'You drafted this. Approving it yourself is recorded as self-approved, with your name.',
     'own.note.second':
       'You drafted this, and this company requires a second approver: someone else must approve it. Your approval would be refused.',
+    'own.note.twoWayOut':
+      'If only the two of you can approve, reject this batch. Then {name} asks for approval again on the session’s page, and {second} can approve that one.',
     'own.note.delegate':
       'A Delegate cannot approve a draft its own principal made ({name}). A Human, or another approver, decides it.',
     'own.refused.selfApproval':
@@ -5687,7 +5689,13 @@ export default language({
     'till.held.discarded':
       '{invoice} was discarded. The session couldn’t be loaded again.',
     'till.held.inBatch':
-      '{invoice} in this batch is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet, so this batch can’t post all of its documents. The session’s page says what to do next.',
+      '{invoice} in this batch is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet, so this batch can’t post all of its documents.',
+    'till.held.inBatchReject':
+      'Reject this batch, then discard {invoice} on the session’s page.',
+    'till.held.inBatchPost':
+      'Post this batch first: it stops at {invoice}. Then discard {invoice} on the session’s page.',
+    'till.held.inBatchSession':
+      'The session’s page says what to do next.',
     'till.held.openSession':
       'Open session {session}',
     'till.held.after':
@@ -5703,6 +5711,8 @@ export default language({
       'The return and its refund are removed, and who did it and why is recorded. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.held.bodyApproved':
       'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
+    'till.held.bodyKeyReplaced':
+      'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval for good, even if the old key comes back: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.return.notPosted':
       '{invoice} isn’t posted yet. It can be returned once its session’s closing is approved and posted.',
     'till.return.of': 'Return against {invoice} ({customer})',
@@ -5856,7 +5866,9 @@ export default language({
     'till.session.asked': 'Asked for approval again:',
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.asksAgain':
-      '{name} closed this session. If you ask for approval again, you and {name} are both recorded as having made the request. If this company requires a second approver, neither of you can approve it: a third person must.',
+      '{name} closed this session. If you ask for approval again, you and {name} are both recorded as having made the request.',
+    'till.session.asksAgainSecond':
+      'This company requires a second approver, so neither of you can approve it: a third person must. If {name} asks instead, you can approve it.',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).

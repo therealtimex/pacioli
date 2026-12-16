@@ -437,7 +437,18 @@ async function send() {
         v-if="ownNote"
         :tone="ownNote === 'own.note.self' ? 'warn' : 'error'"
         data-test="own-note"
-        >{{ t(ownNote, { name: draftedBy ?? '' }) }}</Alert
+        >{{ t(ownNote, { name: draftedBy ?? '' })
+        }}<span
+          v-if="ownNote === 'own.note.second' && alsoMadeBy"
+          class="block mt-1"
+          data-test="own-note-way-out"
+          >{{
+            t('own.note.twoWayOut', {
+              name: draftedBy ?? '',
+              second: alsoMadeBy,
+            })
+          }}</span
+        ></Alert
       >
       <!-- Task os1: the reasons are in the page's stop; one line here. -->
       <Notice

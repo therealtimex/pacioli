@@ -329,6 +329,7 @@ const askedAgainText = computed(() => {
   const g = batch.value?.askedAgain;
   if (!g) return '';
   const words = askedAgainWords(g, t, when, (w) => cashierName(w) ?? w);
+  // Who can approve it is said in the decide panel, while it is undecided.
   return batch.value?.alsoMadeBy ? `${words} ${t('own.twoMakers')}` : words;
 });
 /** Issue 182: returns in it that can't post; what's next is on the session. */
@@ -336,6 +337,21 @@ const till = computed(() =>
   batch.value ? tillSectionOf(batch.value.summary) : null
 );
 const heldReturns = computed(() => till.value?.heldReturns ?? []);
+/** Its posting stopped at one of them: posting again only stops there again. */
+const heldStopped = computed(() =>
+  (batch.value?.submitRefusals ?? []).some((r) =>
+    heldReturns.value.some((h) => h.invoice === r.name)
+  )
+);
+/** The next step: here while it waits or wasn't posted, else on the session. */
+const heldStep = computed(() => {
+  const b = batch.value;
+  if (b?.status === 'pending') return 'till.held.inBatchReject';
+  return !heldStopped.value &&
+    ['approved', 'partly-posted'].includes(b?.effectiveStatus ?? '')
+    ? 'till.held.inBatchPost'
+    : 'till.held.inBatchSession';
+});
 const posting = computed(() =>
   batch.value && !batch.value.draftedBy ? postingNotice(batch.value) : null
 );
@@ -713,9 +729,14 @@ const typeName = (
               })
             }}
           </p>
+          <p class="font-bold mt-1" data-test="batch-held-step">
+            {{ t(heldStep, { invoice: heldReturns[0].invoice }) }}
+          </p>
           <Button
             class="mt-2"
-            variant="outline"
+            :variant="
+              heldStep === 'till.held.inBatchSession' ? 'primary' : 'outline'
+            "
             size="sm"
             :to="{ name: 'till-session', params: { name: till!.session } }"
             data-test="batch-held-session"
@@ -734,6 +755,7 @@ const typeName = (
             <span>{{ t('own.readyToPost') }}</span>
             <Button
               size="sm"
+              :variant="heldStopped ? 'outline' : 'primary'"
               :loading="postingOwn"
               data-test="own-post-send"
               @click="postOwn"
@@ -1070,6 +1092,7 @@ const typeName = (
               :also-made-by="batch.alsoMadeBy"
               :effective-status="batch.effectiveStatus"
               :again-via="batchAgainVia(batch)"
+              :not-yet="heldReturns.length > 0"
               :till-session="tillSectionOf(batch.summary)?.session ?? null"
               :newer="batch.supersededBy ?? null"
             />
