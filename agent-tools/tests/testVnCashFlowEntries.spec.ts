@@ -964,6 +964,13 @@ for (const type of ['tt133', 'tt99'] as const) {
       [[], [made.paid11, made.returned12], [made.paid13]],
       'each correction named in the year it is in'
     );
+    // July 2030 to June 2031 has the payments and what corrects them.
+    const both = await form('2030-07-01', '2031-06-30');
+    t.deepEqual(
+      [column(both, 'current')['21'], corrected(both, 'current')],
+      [-90, []],
+      'in one form with both, line 21 is right and nothing is named'
+    );
     for (const y of [2030, 2031, 2032])
       t.ok(
         of[y].checks.length && of[y].checks.every((c: Any) => c.ties),
