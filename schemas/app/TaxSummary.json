@@ -23,7 +23,8 @@
       "label": "Tax Rate",
       "fieldtype": "Float",
       "required": true,
-      "readOnly": true
+      "readOnly": true,
+      "description": "One line's rate when the row's lines are at different rates (one row per tax account outside Vietnam); readers take each rate from the lines (task gst1, #175)."
     },
     {
       "fieldname": "amount",

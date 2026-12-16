@@ -1496,6 +1496,33 @@ export function documentView(
   };
 }
 
+/**
+ * Task gst1 (issue 175): an invoice's tax rows as the page shows them, one
+ * per account and rate. A stored row is one per tax account outside
+ * Vietnam, and its `rate` is one line's when the lines' rates differ; the
+ * read gives each rate in `rates` (rate, base, amount; they add up to the
+ * row), and its `rate` is null then. Rows without `rates` (an approval's
+ * snapshot, a payment's write-off) show as they are. A 0% part with no tax
+ * beside other rates (a nil-rated line) gets no row of its own, as on the
+ * print.
+ */
+export function taxRowsByRate(
+  taxes: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  return taxes.flatMap((row) => {
+    const rates = Array.isArray(row.rates)
+      ? (row.rates as Record<string, unknown>[])
+      : null;
+    if (!rates || !rates.length) return [row];
+    return rates
+      .filter(
+        (p, _, all) =>
+          all.length === 1 || Number(p.rate) !== 0 || toUnits(p.amount) !== 0n
+      )
+      .map((p) => ({ ...row, rate: p.rate, amount: p.amount }));
+  });
+}
+
 function sameNumber(a: unknown, b: unknown) {
   const x = toUnits(a);
   const y = toUnits(b);

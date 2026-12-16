@@ -93,6 +93,15 @@ async function approved(
   return run(tool, { idempotencyKey: k('s'), ...who, schemaName, name });
 }
 
+/** The read's tax rows as the print gives them: one per account and rate. */
+const perRate = (taxes: Any[]) =>
+  taxes.flatMap((x) =>
+    (x.rates as Any[])
+      .filter(
+        (p, _, all) => all.length === 1 || p.rate !== 0 || Number(p.amount) !== 0
+      )
+      .map((p) => ({ account: x.account, rate: p.rate, amount: p.amount }))
+  );
 const print = (schemaName: string, name: string) =>
   run('get_print_data', { schemaName, name });
 
@@ -239,7 +248,27 @@ test('a draft prints with a DRAFT watermark and its own values', async (t) => {
     d.items.map((l: Any) => [l.item, l.quantity, l.rate, l.amount, l.tax]),
     'lines as drafted'
   );
-  t.deepEqual(m.taxes, d.taxes, 'tax rows as drafted');
+  // gst1 (Refs #175): GST-18 and GST-5 share CGST and SGST; the print has
+  // a row per account and rate, the read's `rates` (its `rate` is null).
+  t.deepEqual(m.taxes, perRate(d.taxes), 'tax rows as drafted, per rate');
+  t.deepEqual(
+    m.taxes.map((x: Any) => [x.account, x.rate]),
+    [
+      ['CGST', 2.5],
+      ['CGST', 9],
+      ['SGST', 2.5],
+      ['SGST', 9],
+    ],
+    'each rate of the lines, not the first line\'s alone'
+  );
+  t.deepEqual(
+    d.taxes.map((x: Any) => [x.account, x.rate]),
+    [
+      ['CGST', null],
+      ['SGST', null],
+    ],
+    "the read's row rate is null when its lines' rates differ"
+  );
   t.deepEqual(
     [m.totals.netTotal, m.totals.grandTotal, m.totals.outstanding],
     [d.netTotal, d.grandTotal, null],
@@ -267,7 +296,7 @@ test('posted: no watermark, exactly the posted values and the addresses', async 
     doc.items.map((l: Any) => [l.item, l.quantity, l.rate, l.amount, l.tax]),
     'lines = the posted document'
   );
-  t.deepEqual(m.taxes, doc.taxes, 'tax rows = the posted document');
+  t.deepEqual(m.taxes, perRate(doc.taxes), 'tax rows = the posted document');
   t.deepEqual(
     [m.totals.netTotal, m.totals.grandTotal, m.totals.outstanding],
     [doc.netTotal, doc.grandTotal, doc.outstandingAmount],
@@ -284,11 +313,14 @@ test('posted: no watermark, exactly the posted values and the addresses', async 
     m.totals.grandTotal,
     'grand total = the receivable debit'
   );
-  for (const tax of m.taxes as Any[]) {
+  for (const account of new Set((m.taxes as Any[]).map((x) => x.account))) {
     const moved = rows
-      .filter((r) => r.account === tax.account)
+      .filter((r) => r.account === account)
       .reduce((s, r) => s + Number(r.credit) - Number(r.debit), 0);
-    t.equal(moved.toFixed(2), tax.amount, `${tax.account} = the ledger`);
+    const printed = (m.taxes as Any[])
+      .filter((x) => x.account === account)
+      .reduce((s, x) => s + Number(x.amount), 0);
+    t.equal(moved.toFixed(2), printed.toFixed(2), `${account} = the ledger`);
   }
 
   t.deepEqual(
