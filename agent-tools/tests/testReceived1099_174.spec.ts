@@ -522,6 +522,19 @@ test('argument > saved > none: the note says which', async (t) => {
     s.received1099.note,
     "From the 1 form passed in this call; 2 forms are saved for 2026 and weren't used. The forms are as on paper; the books record none, and line 1 is the books' own figure."
   );
+  // iSC26: a statement when the 1099-NEC total is more than line 1, not
+  // when it equals it.
+  const at = (amount: string) =>
+    summary(SP, {
+      received1099: [
+        { form: '1099-NEC', payer: 'Equal Co (synthetic)', amount },
+      ],
+    }).then((r) => r.received1099.statement?.over ?? null);
+  t.deepEqual(
+    [await at('58900.00'), await at('58900.01')],
+    [null, '0.01'],
+    'equal to line 1: no statement; a cent more: one'
+  );
   const empty = await summary(SP, { received1099: [] });
   t.deepEqual(
     [
@@ -611,6 +624,29 @@ test('the agent: its own forms, a config audit with before and after, a repeated
   );
   t.deepEqual(replay.entries, ['R1099-0004']);
   t.deepEqual(await written(SP), n, 'a repeated key writes once');
+  // An interrupted call (its record written, its answer not) run again:
+  // the tool finds its own audit record and writes nothing more.
+  await SP.db.update('AgentToolCall', {
+    name: 'us6-agent-add-1',
+    status: 'pending',
+    bootId: 'an-earlier-boot',
+    response: null,
+  });
+  const resumed = await record(
+    SP,
+    {
+      add: [
+        { form: '1099-K', payer: 'App Market (synthetic)', amount: '2400.5' },
+      ],
+    },
+    'us6-agent-add-1'
+  );
+  t.deepEqual(
+    [resumed.resumed, resumed.auditRecord],
+    [true, a.auditRecord],
+    'an interrupted call run again: its own record'
+  );
+  t.deepEqual(await written(SP), n, 'and nothing written again');
 
   const c = await record(SP, {
     change: [{ entry: 'R1099-0004', amount: '2500', note: 'corrected form' }],
