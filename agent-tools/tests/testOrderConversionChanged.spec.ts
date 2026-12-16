@@ -182,6 +182,71 @@ test('an order over the limit: approved, and confirmed as approved', async (t) =
   }
 });
 
+test("a saved line takes today's conversion when its own unit or item changes", async (t) => {
+  const c = await company();
+  try {
+    const { units, draft, stored } = await crates(c);
+    await c.write('create_unit', { name: 'Pallet', whole: true });
+    await c.item('Other', 'Kg');
+    await units('Other', 7);
+    for (const [side, schemaName] of [
+      ['purchase', 'PurchaseOrder'],
+      ['sales', 'SalesOrder'],
+    ]) {
+      const { item, name } = await draft(side, 4, 10);
+      await c.write('set_item_units', {
+        item,
+        conversions: [
+          { unit: 'Crate', factor: 5 },
+          { unit: 'Pallet', factor: 30 },
+        ],
+      });
+      const read = async () => {
+        const { order, lines } = await stored(schemaName, name);
+        const [l] = lines;
+        return [
+          Number(l.quantity),
+          Number(l.transferQuantity),
+          l.transferUnit,
+          Number(l.unitConversionFactor),
+          Number(order.grandTotal),
+        ];
+      };
+      for (const [field, value, expected, what] of [
+        [
+          'transferQuantity',
+          3,
+          [12, 3, 'Crate', 4, 120],
+          'quantity: kept at 4',
+        ],
+        ['transferUnit', 'Pallet', [90, 3, 'Pallet', 30, 900], 'unit: 30'],
+        ['transferUnit', 'Kg', [3, 3, 'Kg', 1, 30], 'its own unit: 1'],
+        ['transferUnit', 'Crate', [15, 3, 'Crate', 5, 150], 'and back: 5 now'],
+      ] as [string, Any, Any[], string][]) {
+        const doc = (await c.fyo.doc.getDoc(schemaName, name, {
+          skipDocumentCache: true,
+        } as Any)) as Any;
+        await doc.items[0].set(field, value);
+        await doc.sync();
+        t.deepEqual(await read(), expected, `${side}, ${what}`);
+      }
+      const doc = (await c.fyo.doc.getDoc(schemaName, name, {
+        skipDocumentCache: true,
+      } as Any)) as Any;
+      await doc.items[0].set('item', 'Other');
+      await doc.items[0].set('transferUnit', 'Crate');
+      await doc.sync();
+      t.deepEqual(
+        (await read()).slice(0, 4),
+        [21, 3, 'Crate', 7],
+        `${side}, another item: its own 7`
+      );
+    }
+  } finally {
+    await c.fyo.close();
+  }
+});
+
 test('closing and cancelling write the status only; amending, the line named', async (t) => {
   const c = await company();
   try {
