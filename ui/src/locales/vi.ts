@@ -5978,6 +5978,12 @@ export default language({
       'Nhà cung cấp hoàn tiền tài sản cố định trả lại. Khoản hoàn tiền đang nằm trong các khoản phải trả, chưa trừ khỏi mã số 21.',
     'forms.cashLines.unlinkedPayment':
       'Khoản trả cho nhà cung cấp còn hóa đơn tài sản cố định chưa thanh toán nhưng không gắn với hóa đơn nào, nên đang nằm trong các khoản phải trả. Nếu đây là tiền mua tài sản, hãy gắn với hóa đơn để chuyển sang mã số 21.',
+    'forms.cashLines.paidInAdvance':
+      'Tài sản cố định mua của nhà cung cấp đã được ứng trước tiền, hoặc khoản ứng trước được bù trừ với hóa đơn. Khoản ứng trước đang nằm trong các khoản phải trả, không ở mã số 21.',
+    'forms.cashLines.assetByJournal':
+      'Đã trả tiền cho nhà cung cấp về tài sản cố định ghi bằng bút toán, không có hóa đơn. Khoản thanh toán đang nằm trong các khoản phải trả, không ở mã số 21.',
+    'forms.cashLines.assetOtherAccount':
+      'Tài sản cố định được ghi đối ứng với tài khoản không phải của nhà cung cấp, như tạm ứng cho nhân viên hoặc thuế nhập khẩu. Số tiền đã trả nằm ở mã số của tài khoản đó, không ở mã số 21.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Đơn hàng',

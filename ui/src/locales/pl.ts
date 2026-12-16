@@ -6520,6 +6520,12 @@ export default language({
       'Dostawca zwrócił pieniądze za oddane środki trwałe. Zwrot jest w zobowiązaniach i nie pomniejsza pozycji 21.',
     'forms.cashLines.unlinkedPayment':
       'Płatność dla dostawcy, który ma niezapłaconą fakturę za środki trwałe, nie jest powiązana z żadną fakturą, więc jest w zobowiązaniach. Jeśli dotyczyła środka trwałego, powiąż ją z fakturą, a przejdzie do pozycji 21.',
+    'forms.cashLines.paidInAdvance':
+      'Środki trwałe zafakturował dostawca, który dostał wcześniej zaliczkę, albo zaliczkę rozliczono z fakturą. Zaliczka jest w zobowiązaniach, a nie w pozycji 21.',
+    'forms.cashLines.assetByJournal':
+      'Dostawcy zapłacono za środki trwałe ujęte zapisem księgowym, bez faktury. Płatność jest w zobowiązaniach, a nie w pozycji 21.',
+    'forms.cashLines.assetOtherAccount':
+      'Środki trwałe ujęto w korespondencji z kontem, które nie jest kontem dostawcy, np. zaliczką dla pracownika lub cłem importowym. To, co za nie zapłacono, jest w pozycji tego konta, a nie w pozycji 21.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Zamówienia',

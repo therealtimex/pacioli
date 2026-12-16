@@ -24,6 +24,9 @@ const THIRD = 'NCC Ba Mẫu';
 const SECOND = 'Chủ Vốn Hai Mẫu';
 const ABROAD = 'NCC Nước Ngoài Mẫu';
 const FOURTH = 'NCC Bốn Mẫu';
+const FIFTH = 'NCC Năm Mẫu';
+const SIXTH = 'NCC Sáu Mẫu';
+const THIRD_OWNER = 'Chủ Vốn Ba Mẫu';
 const ITEMS = ['Hàng mẫu', 'Hàng mẫu hai'];
 
 for (const type of ['tt133', 'tt99'] as const) {
@@ -294,7 +297,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       ['1111', -13],
     ]);
     // Feb 2027: a Payment document, not a journal entry, pays a machine.
-    for (const name of [THIRD, ABROAD, FOURTH])
+    for (const name of [THIRD, ABROAD, FOURTH, FIFTH, SIXTH, THIRD_OWNER])
       await write('create_party', {
         name,
         role: 'Supplier',
@@ -439,6 +442,59 @@ for (const type of ['tt133', 'tt99'] as const) {
       ['331', 20, settles(THIRD, jan)],
       ['1111', -20],
     ]);
+    // Mar 2028 (verifier v1 S2 a): a deposit, the bill, then the deposit
+    // set against it and the rest paid.
+    await je('2028-03-01', [
+      ['331', 30, { party: FIFTH }],
+      ['1111', -30],
+    ]);
+    made.deposited = await bill('2028-03-10', FIFTH, [[asset, 100]]);
+    made.offset = await je('2028-03-15', [
+      ['331', 30, settles(FIFTH, made.deposited)],
+      ['331', -30, { party: FIFTH }],
+    ]);
+    await je('2028-03-20', [
+      ['331', 70, settles(FIFTH, made.deposited)],
+      ['1111', -70],
+    ]);
+    // Apr (b): a machine on credit by journal entry, paid; then the same
+    // supplier paid for something else.
+    await je('2028-04-01', [
+      [asset, 50],
+      ['331', -50, { party: SIXTH }],
+    ]);
+    made.journalPaid = await je('2028-04-10', [
+      ['331', 50, { party: SIXTH }],
+      ['1111', -50],
+    ]);
+    await bill('2028-04-11', SIXTH, [['1561', 6]]);
+    await je('2028-04-20', [
+      ['331', 6, { party: SIXTH }],
+      ['1111', -6],
+    ]);
+    // May (c): a machine bought with a staff advance.
+    await je('2028-05-01', [
+      ['141', 12, { party: SIXTH }],
+      ['1111', -12],
+    ]);
+    made.advance = await je('2028-05-10', [
+      [asset, 12],
+      ['141', -12, { party: SIXTH }],
+    ]);
+    // Jun (verifier v1 S3): profit of 20 turned into capital; 20 paid to
+    // that owner afterwards isn't profit.
+    await je('2028-06-01', [
+      ['4212', 20],
+      [dividends, -20, { party: THIRD_OWNER }],
+    ]);
+    await je('2028-06-10', [
+      [dividends, 20, { party: THIRD_OWNER }],
+      [capital, -20],
+    ]);
+    await je('2028-06-20', [
+      ['3388', 20, { party: THIRD_OWNER }],
+      ['1111', -20],
+    ]);
   });
 
   const LATER: [number, string, Lines, () => [string, string[]][]][] = [
@@ -544,6 +600,30 @@ for (const type of ['tt133', 'tt99'] as const) {
       2,
       'what is left of a bill after a credit note: the machine only',
       { '21': -20 },
+      () => none,
+    ],
+    [
+      3,
+      'a deposit, then its bill: the deposit in payables, and named',
+      { '21': -70, [payables]: -30 },
+      () => [['CASH_LINES_paidInAdvance', [made.deposited, made.offset]]],
+    ],
+    [
+      4,
+      'a machine on credit by journal entry, paid: in payables, and named; not the next payment',
+      { [stock]: -6, [payables]: -50 },
+      () => [['CASH_LINES_assetByJournal', [made.journalPaid]]],
+    ],
+    [
+      5,
+      'a machine bought with a staff advance: in receivables, and named',
+      { [receivables]: -12 },
+      () => [['CASH_LINES_assetOtherAccount', [made.advance]]],
+    ],
+    [
+      6,
+      'profit turned into capital, then the owner paid for something else',
+      { [payables]: -20 },
       () => none,
     ],
   ];

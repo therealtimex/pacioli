@@ -6134,6 +6134,12 @@ export default language({
       'A supplier refunded returned fixed assets. The refund is in payables and is not taken off line 21.',
     'forms.cashLines.unlinkedPayment':
       'A payment to a supplier with an unpaid invoice for fixed assets is not linked to an invoice, so it is in payables. If it paid for the asset, link it to the invoice and it moves to line 21.',
+    'forms.cashLines.paidInAdvance':
+      'Fixed assets were billed by a supplier who had already been paid in advance, or the advance was set against the bill. The advance is in payables, not on line 21.',
+    'forms.cashLines.assetByJournal':
+      'A supplier was paid for fixed assets recorded by journal entry, with no invoice. The payment is in payables, not on line 21.',
+    'forms.cashLines.assetOtherAccount':
+      'Fixed assets were recorded against an account that is not a supplier’s, such as a staff advance or import duty. What was paid for them is on that account’s line, not on line 21.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Orders',

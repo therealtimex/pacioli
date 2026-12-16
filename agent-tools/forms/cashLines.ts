@@ -76,7 +76,10 @@ export type UnplacedReason =
   | 'foreignInvoice'
   | 'partlyCash'
   | 'refund'
-  | 'unlinkedPayment';
+  | 'unlinkedPayment'
+  | 'paidInAdvance'
+  | 'assetByJournal'
+  | 'assetOtherAccount';
 
 /** In words, for the agent; the page has its own (forms.cashLines.*). */
 export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
@@ -92,6 +95,12 @@ export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
     "A supplier's refund on returned fixed assets is in payables; it isn't taken off line 21.",
   unlinkedPayment:
     "A payment to a supplier with an unpaid invoice for fixed assets isn't linked to an invoice: it is in payables, not on line 21. Link it to the invoice if it paid for the asset.",
+  paidInAdvance:
+    'Fixed assets were billed by a supplier who had been paid in advance, or the advance was set against the bill: the advance is in payables, not on line 21.',
+  assetByJournal:
+    'A payment to a supplier owed for fixed assets that were recorded by journal entry, with no invoice: it is in payables, not on line 21.',
+  assetOtherAccount:
+    "Fixed assets were recorded against an account that isn't a supplier's, such as a staff advance or import duty: what was paid for them is on that account's line, not on line 21.",
 };
 
 export interface CashLineMove {
@@ -117,7 +126,7 @@ export interface CashLines {
 interface Row extends StatementRow {
   party: string | null;
 }
-/** One account of an entry (and party, on a profit payable). */
+/** One account of an entry (and party, on 331 and a profit payable). */
 interface Node {
   account: string;
   code: string;
@@ -147,6 +156,7 @@ const INTEREST = ['635', '335'];
 const CUSTOMER_DEBT = ['131', '136', '138'];
 const TRADING_SECURITIES = ['121'];
 const PROFIT_PAYABLE = ['3388'];
+const SUPPLIERS = ['331'];
 const DEFERRED_TAX = ['243', '347'];
 
 export async function cashLines(
@@ -193,10 +203,11 @@ export async function cashLines(
     .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
 
   // What the statement reads apart.
+  const opening = bookStartOpenings(rows, await openingEntriesOf(fyo));
   const apart = new Set<string>(
     [
       ...(await closingEntriesOf(fyo, rows, classification)).map((c) => c.name),
-      ...bookStartOpenings(rows, await openingEntriesOf(fyo)),
+      ...opening,
       ...(
         (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
           fields: ['name'],
@@ -236,6 +247,18 @@ export async function cashLines(
   const profitPaid = new Map<string, Money>();
   /** Profit declared on 3388 and not yet paid, per party. */
   const declared = new Map<string, Money>();
+  /** On 331, per supplier: what it was paid less what it billed. */
+  const advanced = new Map<string, Money>();
+  const advance = (r: Row) =>
+    advanced.set(
+      r.party ?? '',
+      (advanced.get(r.party ?? '') ?? zero()).add(r.debit).sub(r.credit)
+    );
+  const onSuppliers = (r: Row) => starts(codeOf(r.account) ?? '', SUPPLIERS);
+  for (const r of rows)
+    if (opening.has(r.referenceName) && onSuppliers(r)) advance(r);
+  /** Assets on 331 with no invoice, not paid yet, per supplier. */
+  const journalAssets = new Map<string, Money>();
 
   for (const [key, own] of entries) {
     const { date, referenceType, referenceName } = own[0];
@@ -344,9 +367,23 @@ export async function cashLines(
           (a, b) =>
             Number(b.code.startsWith('3')) - Number(a.code.startsWith('3'))
         );
+    let [otherAccount, paidBefore] = [false, false];
     const take = (item: Node, other: Node, v: Money) => {
       const back = other.cd.isPositive() ? v.neg() : v;
       if (inSpan) delta(other.account, back);
+      if (item.asset && item.cd.isNegative()) {
+        if (!starts(other.code, SUPPLIERS)) {
+          if (!isProfitOrLoss(other.account) && !other.code.startsWith('214'))
+            otherAccount = true;
+        } else {
+          if (advanced.get(other.party)?.isPositive()) paidBefore = true;
+          if (referenceType !== ModelNameEnum.PurchaseInvoice)
+            journalAssets.set(
+              other.party,
+              (journalAssets.get(other.party) ?? zero()).add(v)
+            );
+        }
+      }
       move('noCash', item.account, back.neg());
       if (
         item.code.startsWith('421') &&
@@ -357,6 +394,9 @@ export async function cashLines(
     };
     pair(items(uses), payablesFirst(sources), take);
     pair(items(sources), payablesFirst(uses), take);
+    if (otherAccount) leave('assetOtherAccount');
+    if (paidBefore) leave('paidInAdvance');
+    own.filter(onSuppliers).forEach(advance);
     // Against income tax, which the form reads from the trial balance: as
     // the statement has it.
     if (items(nodes).some((n) => !n.rest.isZero())) {
@@ -376,8 +416,14 @@ export async function cashLines(
       const linked = settled
         .filter((s) => invoices.partyOf(s.invoice) === party)
         .reduce((sum, s) => sum.add(s.amount), zero());
-      if (paid.gt(linked) && paid.isPositive())
+      if (paid.gt(linked) && paid.isPositive()) {
+        const owed = journalAssets.get(party) ?? zero();
         if (invoices.unpaidAssets(party, date)) leave('unlinkedPayment');
+        else if (owed.isPositive()) {
+          leave('assetByJournal');
+          journalAssets.set(party, owed.sub(min(owed, paid.sub(linked))));
+        }
+      }
       // A refund of returned assets, linked to nothing (linked: below).
       if (paid.isNegative() && cash.isPositive() && !settled.length)
         if (invoices.returnedAssets(party, date)) leave('refund');
@@ -397,9 +443,15 @@ export async function cashLines(
       }
       const payable = uses.find(
         (n) =>
-          n.code.startsWith('331') && (!s.account || n.account === s.account)
+          n.party === invoice.party &&
+          starts(n.code, SUPPLIERS) &&
+          (!s.account || n.account === s.account)
       );
-      if (!payable) continue;
+      if (!payable) {
+        // An advance set against the bill: 331 on both sides.
+        leave('paidInAdvance');
+        continue;
+      }
       if (payable.shown.lt(payable.cd.abs())) {
         leave('partlyCash');
         continue;
@@ -412,12 +464,13 @@ export async function cashLines(
       }
     }
 
-    // 4. Profit declared on 3388, paid.
+    // 4. Profit declared on 3388, paid; or settled without cash (turned
+    // into capital), and then not owed any more.
     for (const n of uses.filter((x) => starts(x.code, PROFIT_PAYABLE))) {
-      const v = min(n.shown, declared.get(n.party) ?? zero());
-      if (v.isZero()) continue;
-      declared.set(n.party, declared.get(n.party)!.sub(v));
-      if (!inSpan) continue;
+      const owed = declared.get(n.party) ?? zero();
+      const v = min(n.shown, owed);
+      declared.set(n.party, owed.sub(min(n.cd.abs(), owed)));
+      if (!inSpan || v.isZero()) continue;
       delta(n.account, v);
       profitPaid.set(n.account, (profitPaid.get(n.account) ?? zero()).sub(v));
       move('profitPaid', n.account, v.neg());
@@ -455,7 +508,9 @@ export async function cashLines(
       const section = sectionOf(r.account);
       if (section === 'cash') continue;
       const code = codeOf(r.account) ?? '';
-      const party = starts(code, PROFIT_PAYABLE) ? r.party ?? '' : '';
+      const party = starts(code, [...SUPPLIERS, ...PROFIT_PAYABLE])
+        ? r.party ?? ''
+        : '';
       const key = `${r.account}\u0000${party}`;
       let n = map.get(key);
       if (!n) {
