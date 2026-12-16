@@ -391,7 +391,7 @@ const closingInput = s.object({
   ),
   yearStartOnly: s.optional(
     s.boolean(
-      "Vietnam (TT133, Circular 99): draft only the year start after the fiscal year ending toDate (4212 → 4211, dated the next day), for a year closed without it. Oldest first: refused while an earlier one is missing (get_period_close_check `yearStart.missing`), when the year isn't closed, or when the day is locked."
+      "Vietnam (TT133, Circular 99): draft only the year start after the fiscal year ending toDate (4212 → 4211, dated the next day), for a year closed without it. Oldest first: refused while an earlier one is missing (get_period_close_check `yearStart.missing`), when the year isn't closed, or when the day is locked. A household business has no year start: refused."
     )
   ),
 });

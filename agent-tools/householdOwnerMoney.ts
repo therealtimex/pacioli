@@ -75,7 +75,6 @@ const PHRASES = OWNER_MONEY_PHRASES.map((p) => ({
 const INSURANCE = OWNER_INSURANCE_PHRASES.map(wordsOf);
 const PAY = OWNER_PAY_PHRASES.map(wordsOf);
 /** The income tax's own name isn't the owner's spending. */
-const NOT_OWNER = ['thuế thu nhập cá nhân', 'personal income tax'].map(wordsOf);
 
 /**
  * The phrases in `text` that may mean the owner's own money, as shown.
@@ -88,10 +87,9 @@ export function ownerWordsIn(
   opts: { strongOnly?: boolean; skipStrong?: boolean } = {}
 ): string[] {
   if (!text?.trim()) return [];
-  let t = wordsOf(text);
+  const t = wordsOf(text);
   if (INSURANCE.some((p) => t.includes(p)) && !PAY.some((p) => t.includes(p)))
     return [];
-  for (const p of NOT_OWNER) t = t.split(p).join(' | ');
   return PHRASES.filter(
     (p) =>
       (!opts.strongOnly || p.strong) &&

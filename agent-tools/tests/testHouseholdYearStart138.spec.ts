@@ -14,6 +14,7 @@
  * Synthetic names and amounts only (rule 9).
  */
 import { Fyo } from 'fyo';
+import { yearStartTransfer } from 'models/closing/yearEnd';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -156,6 +157,11 @@ test('a household: no year start, not missed, refused when asked for', async (t)
     (await check(fyo, 2026)).yearStart,
     { missing: [] },
     'none is missed'
+  );
+  t.equal(
+    await yearStartTransfer(fyo, 2027),
+    null,
+    'no transfer to read for 2027'
   );
   const no = await refused(() =>
     write(fyo, 'create_draft_closing_entries', {
