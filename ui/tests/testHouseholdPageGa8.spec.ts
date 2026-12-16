@@ -347,14 +347,46 @@ test('task ga8 piece 3 (Product/UX ga8 ask 4, 4b): a failed quarter change is sa
 test('task ga8 piece 3 (4b): a failed return change is said at the returns card, in place of the opened return; the list stays, the return asked for marked', async (t) => {
   asOwner();
   reads = [];
+  let failReturn = true;
   const page = await mountPage(PAGE, {
     route: ROUTE,
-    mocks: mocks((q) => (q.return === '2026-Q3' ? failure() : view(q))),
+    mocks: mocks((q) =>
+      q.return === '2026-Q3' && failReturn ? failure() : view(q)
+    ),
   });
+  const g = globalThis as Any;
+  const doc = g.document;
+  // Product/UX ga8 ask 5: where the page scrolls and puts focus.
+  const scrolled: unknown[] = [];
+  const focused: string[] = [];
+  const ERROR =
+    '[data-test="household-returns-card"] [data-test="household-card-failed"]';
+  const HEADING = '[data-test="household-returns-opened-heading"]';
+  g.document = {
+    ...doc,
+    activeElement: null,
+    querySelector: (sel: string) =>
+      sel === ERROR
+        ? { scrollIntoView: (o: unknown) => scrolled.push(o) }
+        : sel === HEADING
+        ? {
+            tagName: 'H3',
+            focus: () => focused.push(sel),
+            setAttribute: () => {},
+            hasAttribute: () => true,
+          }
+        : null,
+  };
   try {
     await drain();
     await page.push(`${ROUTE}&return=2026-Q3`);
     await drain();
+    t.deepEqual(
+      scrolled,
+      [{ block: 'nearest' }],
+      'S3-2: the error scrolled into view, the least needed (on a phone it can sit below the screen)'
+    );
+    t.deepEqual(focused, [], 'focus left on the link the owner tapped');
     const card = page.one('household-returns-card')!;
     const has = (id: string) =>
       allNodes(card).some((n) => n.props['data-test'] === id);
@@ -377,7 +409,21 @@ test('task ga8 piece 3 (4b): a failed return change is said at the returns card,
       ),
       'not the tax card'
     );
+
+    // S3-1: Try again loads the return; focus on its heading, not the page.
+    failReturn = false;
+    await page.click('household-card-retry');
+    await drain();
+    await new Promise((r) => setTimeout(r, 5));
+    t.ok(page.one('household-returns-opened'), 'loaded: the return is back');
+    t.deepEqual(
+      focused,
+      [HEADING],
+      'S3-1: focus on the opened return’s heading'
+    );
+    t.equal(scrolled.length, 1, 'no scroll for a return that loaded');
   } finally {
+    g.document = doc;
     page.unmount();
   }
   t.end();

@@ -20,6 +20,7 @@ import path from 'path';
 import test from 'tape';
 import { translate } from '../src/lib/i18n';
 import {
+  SEARCH_DELAY,
   keepSearch,
   searchEcho,
   searchOf,
@@ -301,6 +302,34 @@ async function type(m: Mounted, id: string, text: string) {
   const el = input(m, id);
   (el?.props.onInput as (e: unknown) => void)({ target: { value: text } });
 }
+/**
+ * Task ga8 follow-up 20: run `act` with the list box's timers (those of
+ * SEARCH_DELAY) held instead of set, and settle; resolves with those still
+ * due, each to run by hand. Other timers run as ever.
+ */
+async function heldTimers(act: () => Promise<void>) {
+  const g = globalThis as Any;
+  const realSet = g.setTimeout;
+  const realClear = g.clearTimeout;
+  const due = new Map<number, { ms: number; run: () => void }>();
+  let id = 1e9;
+  g.setTimeout = (fn: () => void, ms?: number, ...rest: unknown[]) => {
+    if (ms !== SEARCH_DELAY) return realSet(fn, ms, ...rest);
+    const n = ++id;
+    due.set(n, { ms, run: () => (due.delete(n), fn()) });
+    return n;
+  };
+  g.clearTimeout = (n: unknown) =>
+    typeof n === 'number' && due.has(n) ? due.delete(n) : realClear(n);
+  try {
+    await act();
+    await settle();
+  } finally {
+    g.setTimeout = realSet;
+    g.clearTimeout = realClear;
+  }
+  return [...due.values()];
+}
 async function enter(m: Mounted) {
   const form = m.one('list-search');
   (form?.props.onSubmit as (e: unknown) => void)({ preventDefault() {} });
@@ -370,13 +399,15 @@ test('each page: 400 ms after the last key, the search goes in; the box keeps wh
     });
     try {
       await waitFor(() => rowsOf(m, p.row) > 0);
-      await type(m, p.box, 'ngu');
-      await new Promise((r) => setTimeout(r, 150));
-      t.equal(
-        m.route().query.search,
-        undefined,
+      // Task ga8 follow-up 20: the box's timer held, not a wall clock. A
+      // real 150 ms wait ran past 400 ms on a loaded runner (dtf 467227).
+      const due = await heldTimers(() => type(m, p.box, 'ngu'));
+      t.deepEqual(
+        [due.map((d) => d.ms), m.route().query.search],
+        [[SEARCH_DELAY], undefined],
         `${p.file}: not before 400 ms`
       );
+      due[0]?.run();
       await waitFor(() => m.route().query.search === 'ngu');
       // Enter puts "ngu y" in; before the address has it, more is typed:
       // when "ngu y" arrives, the box keeps "ngu yen" (not written back).
