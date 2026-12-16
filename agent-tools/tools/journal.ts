@@ -486,14 +486,14 @@ const revaluationInput = s.object({
         s.money({
           positive: true,
           description:
-            "Closing rate for assets (receivables, foreign bank and cash accounts), e.g. the bank's buying rate. With payable, instead of rate.",
+            "Closing rate for assets (receivables, foreign bank and cash accounts), only where the company's accounting rules use a different rate for each side. With payable, instead of rate. A Vietnamese company on TT133 or TT99 gives rate instead.",
         })
       ),
       payable: s.optional(
         s.money({
           positive: true,
           description:
-            "Closing rate for liabilities (payables, foreign loans), e.g. the bank's selling rate. With receivable, instead of rate.",
+            "Closing rate for liabilities (payables, foreign loans), only where the company's accounting rules use a different rate for each side. With receivable, instead of rate. A Vietnamese company on TT133 or TT99 gives rate instead.",
         })
       ),
     }),
@@ -501,7 +501,7 @@ const revaluationInput = s.object({
       min: 1,
       max: 20,
       description:
-        "Closing rates per currency: one rate for both sides, or receivable and payable. In Vietnam the usual reading of TT200 Art. 69 §1.5 (as amended by TT53/2016) and TT133 Art. 52 is the bank's buying rate for assets and its selling rate for liabilities (to be confirmed against the circular). A balance or open invoice in a currency with no rate for its side refuses the whole revaluation.",
+        "Closing rates per currency: one rate for both sides, or receivable and payable where the company's accounting rules use two. A Vietnamese company on TT133 (Art. 52) or TT99 (account 413) gives one rate for both sides: the average of the transfer buying and selling rates, at the closing date, of the bank it usually deals with. Under TT99 a foreign-currency demand deposit takes the average of the bank that holds it: with several banks, make one draft per bank with accounts. The usual bank's draft also names every other foreign-currency account (cash, term deposits, loans) and is the only one with invoices: true. An account no draft names isn't revalued. A balance or open invoice in a currency with no rate for its side refuses the whole revaluation.",
     }
   ),
   invoices: s.optional(

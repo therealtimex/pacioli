@@ -896,10 +896,10 @@ export async function assertNoForeignAccounts(
 /**
  * A closing rate (company currency per unit): one for both sides, or one
  * for receivables (assets: a receivable, a foreign bank or cash account)
- * and one for payables (liabilities). In Vietnam, by the usual reading of
- * TT200 Art. 69 §1.5 (as amended by TT53/2016) and TT133 Art. 52, the
- * bank's buying rate for assets and its selling rate for liabilities; to
- * be confirmed against the circular. The caller always gives the rates.
+ * and one for payables (liabilities), for accounting rules that use two.
+ * In Vietnam TT133 (Art. 52) and TT99 (account 413) use one for both: the
+ * average of the bank's transfer buying and selling rates at the closing
+ * date. The caller always gives the rates.
  */
 export type RevaluationRate =
   | string
