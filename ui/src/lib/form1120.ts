@@ -8,7 +8,7 @@
  * same parts.
  */
 import { isUs } from './donors';
-import { amount1099 } from './scheduleC';
+import { typedAmount } from './money';
 import type { CompanyView } from './views';
 
 /** The first tax year Pacioli has Form 1120 for (its dated table). */
@@ -292,7 +292,7 @@ export interface TaxDepreciationFrom {
 }
 
 /** The tax depreciation typed or in the address: a plain dollar amount. */
-export const taxDepreciationOf = (v: unknown): string | null => amount1099(v);
+export const taxDepreciationOf = (v: unknown): string | null => typedAmount(v);
 
 /** The view's query: the year, and the tax depreciation when given. */
 export function form1120Query(

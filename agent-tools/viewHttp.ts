@@ -1670,8 +1670,6 @@ const scheduleCQuery = s.object({
     patternHint: 'a tax year, e.g. 2026',
   }),
   format: s.optional(s.enum(['json', 'csv'] as const)),
-  nec: s.optional(s.money({})),
-  k: s.optional(s.money({})),
 });
 // #177 (task us3): Schedule SE to date, as get_schedule_se_preview.
 const scheduleSeQuery = s.object({
@@ -3382,27 +3380,11 @@ const ROUTES: Record<
       scheduleCQuery,
       query
     );
-    const received = (
-      [
-        ['1099-NEC', q.nec],
-        ['1099-K', q.k],
-      ] as const
-    )
-      .filter(([, amount]) => amount !== undefined)
-      .map(([form, amount]) => ({
-        form,
-        payer: 'as entered on the page',
-        amount,
-      }));
     return {
       scheduleC: await read(
         fyo,
         'get_schedule_c_summary',
-        defined({
-          year: q.year,
-          format: q.format,
-          received1099: received.length ? received : undefined,
-        })
+        defined({ year: q.year, format: q.format })
       ),
     };
   },

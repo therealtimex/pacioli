@@ -20,6 +20,7 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import type { Lang } from '../src/lib/i18n';
+import { typedAmount } from '../src/lib/money';
 import { LANGUAGES } from '../src/locales';
 import {
   SCHEDULE_C_CONSULTANT,
@@ -178,11 +179,11 @@ test('task 99 1: the helpers: the year, the 1099 totals, the refusals, who sees 
   );
   t.deepEqual(
     [
-      l.amount1099('5,000.00'),
-      l.amount1099(' 300 '),
-      l.amount1099('5.001'),
-      l.amount1099('-5'),
-      l.amount1099(''),
+      typedAmount('5,000.00'),
+      typedAmount(' 300 '),
+      typedAmount('5.001'),
+      typedAmount('-5'),
+      typedAmount(''),
       l.scheduleCQuery('2026'),
     ],
     ['5000.00', '300', null, null, null, { year: '2026' }],
