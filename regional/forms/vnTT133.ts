@@ -1867,20 +1867,21 @@ const ownCheck = (
   total: string,
   code: string,
   accounts: string,
-  terms: AccountTerm[]
+  terms: AccountTerm[],
+  accountsEn = accounts
 ) => ({
   line: {
     ...acc(
       code,
       `Kiểm tra: TK ${accounts}`,
-      `Check: accounts ${accounts}`,
+      `Check: account ${accountsEn}`,
       terms
     ),
     checkOnly: true,
   },
   check: {
     id,
-    label: L(`Cộng = TK ${accounts}`, `Total = accounts ${accounts}`),
+    label: L(`Cộng = TK ${accounts}`, `Total = account ${accountsEn}`),
     lines: [total, code] as [string, string],
   },
 });
@@ -1920,8 +1921,9 @@ const V02C = ownCheck(
   'investment-provisions-equal-229',
   '2c',
   'K229',
-  '229 (trừ 2293, 2294 / except 2293, 2294)',
-  [{ ...net(['229'], -1), exclude: ['2293', '2294'] }]
+  '229 (trừ 2293 và 2294)',
+  [{ ...net(['229'], -1), exclude: ['2293', '2294'] }],
+  '229 (except 2293 and 2294)'
 );
 const INSIDE_121 =
   'The chart has no sub-account for it: 121 holds shares, bonds and other securities together.';
@@ -2109,19 +2111,22 @@ export const VN_B09_DNN_V06: FormDefinition = {
       '6c',
       '- Giá trị còn lại cuối kỳ của BĐSĐT dùng để thế chấp, cầm cố đảm bảo khoản vay',
       '- Net book value of property pledged for loans',
-      PLEDGED
+      PLEDGED,
+      2
     ),
     heading(
       '6d',
       '- Nguyên giá BĐSĐT đã khấu hao hết nhưng vẫn cho thuê hoặc nắm giữ chờ tăng giá',
       '- Cost of fully depreciated property still let or held',
-      'Pacioli does not list fully depreciated property here: for the accountant, from the asset register.'
+      'Pacioli does not list fully depreciated property here: for the accountant, from the asset register.',
+      2
     ),
     heading(
       '6e',
       '- Thuyết minh số liệu và giải trình khác',
       '- Other explanations',
-      NARRATIVE
+      NARRATIVE,
+      2
     ),
   ],
   checks: [],
