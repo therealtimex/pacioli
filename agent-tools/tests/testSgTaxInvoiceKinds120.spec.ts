@@ -1160,6 +1160,55 @@ test('(issue 120) a credit note whose posted discount isn’t its lines’ (afte
     ],
     'the note completing it: the lines’ amounts too'
   );
+
+  // The verifier's: the same with 0.60 off each SR unit and 0.1% off ZR, and
+  // six more ZR lines. The old note is 0.20 off on eight lines. So is the
+  // note completing it, on five (its equal lines come back as one of two).
+  // Counting the lines of all three (21) would let that pass for rounding,
+  // and the paper would say so.
+  const many = await sale(
+    '2028-08-10',
+    [
+      [
+        100,
+        'SR',
+        2,
+        { setItemDiscountAmount: true, itemDiscountAmount: fyo.pesa(0.6) },
+      ],
+      [100, 'ZR', 2, 0.1],
+      ...Array.from({ length: 6 }, (): Line => [50, 'ZR', 2]),
+    ],
+    { discountAfterTax: true }
+  );
+  const before = await noteBefore158(many, '2028-08-11');
+  const completing = await creditNote(many, '2028-08-12');
+  for (const [doc, what, lines] of [
+    [before, 'the old note', 8],
+    [completing, 'the note completing it', 5],
+  ] as [Invoice, string, number][]) {
+    const paper = await totalsOf(doc.name!, 'en', 'Standard-rated supplies');
+    t.deepEqual(
+      [
+        paper.rows.slice(0, 2),
+        paper.sg.totalBeforeDiscount,
+        paper.sg.kindsRounded,
+      ],
+      [
+        [
+          ['Standard-rated supplies', '-100.00', 0],
+          ['Zero-rated supplies', '-400.00', 0],
+        ],
+        null,
+        false,
+      ],
+      `${what}, 0.20 off on ${lines} lines: the lines’ amounts, and nothing about rounding`
+    );
+    t.equal(
+      await sgRoundingLimit(doc),
+      (BigInt(lines) * WHOLE) / 100n,
+      `${what}: its own lines only`
+    );
+  }
   t.end();
 });
 

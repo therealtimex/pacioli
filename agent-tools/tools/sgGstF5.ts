@@ -688,18 +688,34 @@ function lineIssue(
  *
  * A credit note that completes its invoice takes what is left of both
  * figures (#167), so it carries the rounding of the invoice and of each note
- * before it: their lines count too.
+ * before it: their lines count too. Not when one of those is itself further
+ * apart than its own rounding (a note after tax posted before #158): the
+ * completing note then carries that, which isn't rounding either.
  *
  * Further apart, the document's discount isn't the one its bases leave out.
  */
 export async function sgRoundingLimit(invoice: Invoice): Promise<Units> {
-  const completion = await invoice.completionContext();
-  const documents = completion
-    ? [invoice, completion.original, ...completion.earlier]
-    : [invoice];
-  const lines = documents.reduce((n, d) => n + (d.items?.length ?? 0), 0);
   const decimals = invoice.minorUnitDecimals ?? 2;
-  return (WHOLE / 10n ** BigInt(decimals)) * BigInt(lines);
+  const unit = WHOLE / 10n ** BigInt(decimals);
+  const own = unit * BigInt(invoice.items?.length ?? 0);
+  const completion = await invoice.completionContext();
+  if (!completion) return own;
+  let limit = own;
+  // Each stood before this one, so this ends.
+  for (const before of [completion.original, ...completion.earlier]) {
+    const its = await sgRoundingLimit(before);
+    if (!sgIsRounding(await discountGap(before), its)) return own;
+    limit += its;
+  }
+  return limit;
+}
+
+/** A document's lines' GST bases less what it posted excluding GST. */
+async function discountGap(invoice: Invoice): Promise<Units> {
+  const bases = invoice.basesOf(await invoice.loadTaxBase());
+  const posted = invoice.netTotal!.sub(invoice.getCarvedTotalDiscount());
+  const units = (m: Money) => parseUnits(m.toString()) ?? ZERO;
+  return bases.reduce((a, b) => a + units(b), ZERO) - units(posted);
 }
 
 /** Whether `difference` is within `limit` (sgRoundingLimit), either way. */
