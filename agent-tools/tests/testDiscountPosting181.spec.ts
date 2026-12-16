@@ -373,6 +373,15 @@ for (const c of COUNTRIES) {
       off(c.unit * 10),
       unitMore,
     ],
+    [
+      'its stated tax nearer to the tax before the discount',
+      [
+        [c.rate, 2, true],
+        [c.rate, 2, true],
+      ],
+      off(c.unit * 10),
+      (m) => m.add(fyo.pesa(c.unit * 2)),
+    ],
   ];
   for (const schema of SIDES)
     test(`${c.country}, ${schema}: what its approval showed is what posts, and every account is back at 0 once it is all returned`, async (t) => {
@@ -406,7 +415,7 @@ for (const c of COUNTRIES) {
             `${what}: the note for half takes back half the tax, the last one the rest; each reads as it was worked out`
           );
         // All of it at once: where v0.4.23 misread the invoice.
-        if (state === unitMore || more === small) {
+        if (state === unitMore || more !== TEN) {
           const again = await post(
             draft(schema, '2026-01-16', lines, more),
             state
@@ -659,6 +668,58 @@ for (const c of COUNTRIES) {
         `${what}: ${state ? 'refused, nothing posted' : 'as it showed'}`
       );
     }
+  });
+
+  test(`${c.country}: a last note reads as its invoice, though what's left of the tax is exactly the other way's`, async (t) => {
+    // Three at 10.09 less 0.12 carry 2.72 of tax before the discount, 2.71
+    // after it. A note for one takes 0.91, which leaves the 1.81 that two
+    // carry after it (other countries alike).
+    const odd = { 'United States': 10.1, Vietnam: 100008 }[c.country] ?? 10.09;
+    const two: Line[] = [[c.rate, 2, true]];
+    const RUNS: [string, Line[], typeof post, unknown, typeof unitMore?][] = [
+      // 17.98 on 199.80, stated 17.99: a note for one takes 8.99, which
+      // leaves the 9.00 that one carries before the discount.
+      ['stated tax', two, post, off(c.unit * 20), unitMore],
+      ['before #122', [[odd, 3, true]], before122, off(c.unit * 12)],
+      // The tax is the one before the discount, so only the total tells.
+      [
+        'after tax, stated tax',
+        two,
+        post,
+        { ...off(c.unit * 8), discountAfterTax: true },
+        unitMore,
+      ],
+    ];
+    for (const schema of SIDES)
+      for (const [what, lines, how, more, state] of RUNS) {
+        const label = `${schema}, ${what}`;
+        const invoice = await how(
+          draft(schema, '2026-01-20', lines, more as Record<string, unknown>),
+          state
+        );
+        const docs = [invoice];
+        for (const quantity of [1, undefined]) {
+          const n = await post(
+            await note(schema, invoice.name, '2026-01-21', quantity)
+          );
+          t.deepEqual(n.ledger, n.showed, `${label}: a note as approved`);
+          docs.push(n);
+        }
+        const way = how === before122 ? 'old' : 'spread';
+        t.deepEqual(await ways(docs), [way, way, way], `${label}: all ${way}`);
+        let left = fyo.pesa(0);
+        for (const { doc } of docs)
+          for (const base of await doc.postedBases()) left = left.add(base);
+        t.ok(
+          left.isZero(),
+          `${label}: no taxable value is left (${left.float})`
+        );
+        t.deepEqual(
+          await ledger(...docs.map((d) => d.name)),
+          {},
+          `${label}: every account is back at 0`
+        );
+      }
   });
 
   // The last note takes what's left of a tax that was typed, so its own tax

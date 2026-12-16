@@ -1643,18 +1643,28 @@ export abstract class Invoice extends Transactional {
     const oldRows = await this.taxRowsOn(this.basesOf(this.zeroTaxBase()));
     const spreadMatch = matches(spreadRows);
     const oldMatch = matches(oldRows);
-    if (spreadMatch && !oldMatch) return 'spread';
-    if (oldMatch && !spreadMatch) {
-      // #181: a tax that was computed is the old way's. One that wasn't can
-      // be exactly that by chance: a stated tax, or what a return that
-      // completes its invoice took of it. Where its ledger rows show the
-      // discount in the lines, it posted `spread`.
-      const original = await this.returnedInvoice();
-      const computed = original
-        ? (await original.taxBaseWay()) === 'old'
-        : !(this.taxes ?? []).some((t) => t.statedAmount?.isZero() === false);
-      if (computed) return 'old';
-      return (await this.wayItsLedgerTells(spread)) ?? 'old';
+    const original = await this.returnedInvoice();
+    if (spreadMatch !== oldMatch) {
+      const way = spreadMatch ? 'spread' : 'old';
+      const its = original ? await original.taxBaseWay() : 'spread';
+      if (way === its) return way;
+      // #181: a computed tax is that way's. One that was typed can be it by
+      // chance, and so can what was left of its invoice's tax for a return
+      // that completes it (getReturnCompletion).
+      const typed = (this.taxes ?? []).some(
+        (t) => t.statedAmount?.isZero() === false
+      );
+      if (!typed) {
+        const left = (await this.completionContext())?.completion.taxes;
+        const tookTheRest =
+          !!left &&
+          matches(
+            new Map(
+              left.map((t) => [taxRowKey(perRate, t.account, t.rate), t.amount])
+            )
+          );
+        return tookTheRest ? its : way;
+      }
     }
     // With no tax either way the posting is identical. Discounts still
     // reduce the reportable base, including on historical tax-free sales.
@@ -1692,18 +1702,20 @@ export abstract class Invoice extends Transactional {
 
     // #181: nothing is carved out, so the total is this both ways and can't
     // tell. A return was worked out as its invoice was (taxBaseWay).
-    const original = await this.returnedInvoice();
     if (original) return await original.taxBaseWay();
     // Otherwise the way whose tax is nearer to the stored one (a stated
     // amount is a minor unit or so from what was computed), and `spread` when
-    // both are as near: a discount too small to move the rounded tax.
+    // both are as near: a discount too small to move the rounded tax. Nearer
+    // to `old` by chance, its ledger rows can still show the discount in the
+    // lines.
     const distance = (rows: Map<string, Money>) =>
       [...new Set([...rows.keys(), ...stored.keys()])].reduce(
         (sum, key) =>
           sum.add((rows.get(key) ?? zero).sub(stored.get(key) ?? zero).abs()),
         zero
       );
-    return distance(oldRows).lt(distance(spreadRows)) ? 'old' : 'spread';
+    if (!distance(oldRows).lt(distance(spreadRows))) return 'spread';
+    return (await this.wayItsLedgerTells(spread)) ?? 'old';
   }
 
   /**
