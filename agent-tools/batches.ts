@@ -61,6 +61,7 @@ import {
   alreadyDecided,
   listApprovalRecords,
   distributionStaleView,
+  notDraftedAgain,
 } from './approvals';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import type { DistributionStaleView, SignatureCheck } from './approvals';
@@ -2609,8 +2610,16 @@ export async function decideBatch(
       throw new AgentToolError(
         'APPROVAL_STALE',
         closes.length
-          ? `${reasons} Once batch ${id} is rejected, the agent discards ${closeNames} and drafts the close again${
-              others.length ? ', then requests a new batch' : ''
+          ? `${reasons} Once batch ${id} is rejected, the agent discards ${closeNames}${
+              // Task lp1 (vn9 follow-up 1): nothing replaces a household's
+              // year start; the batch's other documents are asked for again.
+              closes.every((n) => notDraftedAgain(n.closingStale!))
+                ? items.length > closes.length
+                  ? ' and requests a new batch with the rest'
+                  : ''
+                : ` and drafts the close again${
+                    others.length ? ', then requests a new batch' : ''
+                  }`
             }.`
           : `Approval batch ${id}: ${otherWords}. Nothing was approved; ${
               batch.till

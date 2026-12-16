@@ -210,6 +210,12 @@ test('a household’s year start draft from before: named, refused, discarded', 
     /a household has no year start/.test(String(decision?.message)),
     'it can’t be approved by mistake'
   );
+  t.ok(
+    String(decision?.message).endsWith(
+      `Once ${id} is rejected, the agent discards ${waiting}.`
+    ),
+    `nothing is drafted in its place: ${String(decision?.message)}`
+  );
   const held = await refused(() =>
     write(fyo, 'discard_draft', { schemaName: 'JournalEntry', name: waiting })
   );
@@ -266,6 +272,48 @@ test('one already approved: the rest of its batch posts, it doesn’t, and it ca
   );
   await write(fyo, 'discard_draft', { schemaName: 'JournalEntry', name: ys });
   t.notOk(await fyo.db.exists('JournalEntry', ys), 'and is discarded');
+  await fyo.close();
+  t.end();
+});
+
+test('a batch waiting when the company became a household: the year start goes, the rest is asked for again', async (t) => {
+  const fyo = await company('Hộ Thử Lô Chờ', 'tt133');
+  await sell(fyo, 2026, 600);
+  const c = await write(fyo, 'create_draft_closing_entries', {
+    toDate: '2026-12-31',
+  });
+  const names = c.drafts.map((d: Any) => d.name) as string[];
+  const ys = names[names.length - 1];
+  const ask = async (list: string[]) =>
+    (
+      await write(fyo, 'request_batch_approval', {
+        documents: list.map((name) => ({ schemaName: 'JournalEntry', name })),
+      })
+    ).batch.id as string;
+  const id = await ask(names);
+  await typeChange(fyo, '2027-01-01', 'tt133', 'household');
+  const no = await refused(() => decideBatch(fyo, id, approve, TOKEN));
+  t.equal(no?.code, 'APPROVAL_STALE', 'it can’t be approved');
+  t.ok(
+    String(no?.message).endsWith(
+      `Once batch ${id} is rejected, the agent discards ${ys} and requests a new batch with the rest.`
+    ),
+    String(no?.message)
+  );
+  // Those words work.
+  await decideBatch(fyo, id, { ...approve, decision: 'reject' }, TOKEN);
+  await write(fyo, 'discard_draft', { schemaName: 'JournalEntry', name: ys });
+  await post(fyo, names.slice(0, -1));
+  // On its own in a batch: only the discard.
+  const alone = await oldYearStart(fyo, '2027-01-01', 600);
+  const one = await ask([alone]);
+  const last = await refused(() => decideBatch(fyo, one, approve, TOKEN));
+  t.ok(
+    String(last?.message).endsWith(
+      `Once batch ${one} is rejected, the agent discards ${alone}.`
+    ),
+    String(last?.message)
+  );
   await fyo.close();
   t.end();
 });

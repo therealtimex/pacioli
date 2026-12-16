@@ -2552,6 +2552,13 @@ function andList(items: string[]): string {
 }
 
 /**
+ * Task lp1 (vn9 follow-up 1): a household's year start from before issue 138
+ * is discarded and nothing takes its place, so no draft follows it.
+ */
+export const notDraftedAgain = (stale: ClosingStale): boolean =>
+  stale.code === 'CLOSING_YEAR_START_HOUSEHOLD';
+
+/**
  * core r125 (#118; Product/UX words-r125 Q3): the decision's refusal for a
  * year-end close posting would refuse as stale; one sentence for the agent
  * and the page.
@@ -2566,7 +2573,9 @@ export function closingStaleAtDecision(
       'APPROVAL_STALE',
       `Year-end close ${approval.name} can't be posted: ${stale.since}. ` +
         `Nothing was approved. Once ${approval.id} is rejected, the agent ` +
-        `discards ${approval.name} and drafts the close again.`,
+        `discards ${approval.name}${
+          notDraftedAgain(stale) ? '' : ' and drafts the close again'
+        }.`,
       details
     );
   // core2 r170 (Product/UX words-core2-r170): a Vietnamese close is one
