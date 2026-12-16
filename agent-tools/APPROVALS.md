@@ -652,6 +652,10 @@ Signed in, the UI also shows the books, read-only, from the `/api/view/…` rout
 
 Balances, totals and differences are shown as the API returns them. The only arithmetic in the browser is a consistency check of a ledger against itself: the opening, plus every line, must give each running balance and the closing, in the company currency and on a foreign account in its own. If it doesn't, the page shows a warning. The approvals list moved from `#/` to `#/approvals`.
 
+## A household owner's answers (#138)
+
+- `POST /api/approvals/household-owner-answer` `{ schemaName, name, answer, approverId, approverKind, reason }` (#138): whether an entry of a household is the owner's own money (`owner`), the business's (`business`), or the answer taken back (`undone`). The owner's or a named approver's; no agent tool sets one. `approverKind` is recorded as given (`human`, or `delegate` for a Delegate with the owner's key); a named approver's is always `human`. Recorded as `answer_household_owner_money`. Posts, approves and cancels nothing. Refused for an entry Pacioli doesn't ask about (`NOT_ASKED`), and for one whose cancel is waiting or approved (`CORRECTION_WAITING`). Answers `{ ownerAnswer: { schemaName, name, answer, changed, actionId } }`.
+
 ## Donor values and letters (#91)
 
 Two approver-token POSTs for the Donors page. Neither posts nor changes an approval; both leave an `AuditRecord`.

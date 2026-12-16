@@ -599,11 +599,10 @@ test('(issue 120, w1216 follow-up) SR 2 × 100 at 100% beside ZR 2 × 100, befor
 
     const p = await paper(doc.name!);
     // The GST row's base is the SR line's GST base, 0.00 (Box 1). The
-    // kinds are the lines' amounts as the paper shows them: before tax
-    // after the line's own discount (0.00); after tax at full amount
-    // (200.00), the discount then shown once before GST, so the
-    // Standard-rated subtotal isn't Box 1 there (the paper's way with any
-    // discount after tax), while the GST base is.
+    // kinds are Box 1 and Box 2 either way: before tax the line's own
+    // discount is off its amount (0.00); after tax the lines are at full
+    // amount, the discount shown once before GST, and each kind is less
+    // its share of it (testSgTaxInvoiceKinds120).
     t.deepEqual(
       {
         lines: p.lines,
@@ -623,7 +622,7 @@ test('(issue 120, w1216 follow-up) SR 2 × 100 at 100% beside ZR 2 × 100, befor
               ['ZR', '200.00', null],
             ],
         kinds: [
-          { kind: 'standard', amount: afterTax ? '200.00' : '0.00' },
+          { kind: 'standard', amount: '0.00' },
           { kind: 'zero', amount: '200.00' },
         ],
         discount: afterTax ? { amount: '200.00', applies: 'beforeGst' } : null,
@@ -636,7 +635,7 @@ test('(issue 120, w1216 follow-up) SR 2 × 100 at 100% beside ZR 2 × 100, befor
         },
       },
       `${when}: Standard-rated ${
-        afterTax ? '200.00 less a Discount of 200.00' : '0.00'
+        afterTax ? '0.00 after a Discount of 200.00' : '0.00'
       }, Zero-rated 200.00; GST 9% on 0.00 is 0.00; 200.00 in all`
     );
     t.equal(
