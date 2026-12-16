@@ -1,3 +1,0 @@
-### Fixed
-
-- **A till sale paid with loyalty points keeps the value its points had when it was rung up** (Refs #178), even if the program's point value changes before the session is posted. Before, a sale paid wholly in points could post as if the customer still owed money, or was owed some. One paid partly in points stopped its session from closing, and its reprinted receipt didn't add up. Nothing already posted changes. A sale still waiting when you update gets the value its own saved totals prove. If they can't prove it and its total has changed, the close stops on that sale and says what to do.
