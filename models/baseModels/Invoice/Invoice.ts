@@ -4606,7 +4606,6 @@ interface Allocation {
   remainingAmount: Money[];
 }
 
-/** Magnitude of the discount `invoice` posted, from its stored totals. */
 /**
  * Task w1216: what a stored document posted as discount, signed as
  * getTotalDiscount (a return's is negative, unless its discount went the
@@ -4619,6 +4618,7 @@ function postedDiscountSigned(invoice: Invoice): Money {
     .sub(invoice.grandTotal ?? zero);
 }
 
+/** Magnitude of the discount `invoice` posted, from its stored totals. */
 function postedDiscount(invoice: Invoice): Money {
   const zero = invoice.fyo.pesa(0);
   return (invoice.taxes ?? [])
