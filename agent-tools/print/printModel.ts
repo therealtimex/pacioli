@@ -425,9 +425,14 @@ async function printedDiscount(doc: Doc): Promise<string | null> {
     (r) =>
       !isZero(r.itemDiscountAmount) || Number(r.itemDiscountPercent ?? 0) !== 0
   );
+  // Task w1216 (tb1 follow-up 14): a credit note after tax prints what it
+  // posts (below) even when its lines carry a discount too: a completing
+  // one keeps the sale's entered terms, so the field is the sale's whole
+  // discount while the note posts what is left of every discount. A sale
+  // with line discounts still prints its invoice-level field.
   if (
     !doc.discountAfterTax ||
-    lineDiscounts ||
+    (lineDiscounts && !doc.isReturn) ||
     typeof invoice.loadTaxBase !== 'function'
   ) {
     return moneyToString(amount);

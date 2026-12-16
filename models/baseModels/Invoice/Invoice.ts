@@ -2178,7 +2178,11 @@ export abstract class Invoice extends Transactional {
     if (this.isReturn && this.discountAfterTax) {
       // Stored totals are authoritative, including a completion's rounding
       // residue. Draft completions already carry the net-of-tax remainder.
-      if (this.keepsStoredAmounts) return postedDiscount(this).neg();
+      // Task w1216 (ld1 follow-up 1): signed, as posted. A note completing
+      // a sale whose earlier note took more discount than its share has a
+      // remainder the other way round (it debits it back); the magnitude
+      // read it as a credit, and Rounded Off took twice the difference.
+      if (this.keepsStoredAmounts) return postedDiscountSigned(this);
       if (this._afterTaxCompletionDiscount)
         return this._afterTaxCompletionDiscount.neg();
     }
@@ -4607,6 +4611,18 @@ interface Allocation {
   lines: AllocLine[];
   remaining: number[];
   remainingAmount: Money[];
+}
+
+/**
+ * Task w1216: what a stored document posted as discount, signed as
+ * getTotalDiscount (a return's is negative, unless its discount went the
+ * other way round): net + Σ tax − grand.
+ */
+function postedDiscountSigned(invoice: Invoice): Money {
+  const zero = invoice.fyo.pesa(0);
+  return (invoice.taxes ?? [])
+    .reduce((a, tax) => a.add(tax.amount ?? zero), invoice.netTotal ?? zero)
+    .sub(invoice.grandTotal ?? zero);
 }
 
 /** Magnitude of the discount `invoice` posted, from its stored totals. */

@@ -347,13 +347,29 @@ async function invoiceByAccount(
   const discountAccount =
     text(doc.get('discountAccount')) ||
     text(fyo.singles.AccountingSettings?.discountAccount);
-  if (discountAccount && !vnd.discount.isZero())
-    add(out, fyo, discountAccount, vnd.discount.mul(-sign));
+  const ledger = await ledgerNet(fyo, ref);
+  if (discountAccount && !vnd.discount.isZero()) {
+    let discount = vnd.discount.mul(-sign);
+    // Task w1216 (lead): a note's discount can come out the other way round
+    // (it debits back what an earlier note over-credited). One posted
+    // before w1216 credited it anyway, with a round-off row; one posted
+    // since debits it. Their stored totals are the same, so the side is
+    // read from the note's own ledger row: its VND figures match what it
+    // posted, either way. Only when the discount account is its own row.
+    const booked = ledger[discountAccount];
+    if (
+      booked &&
+      !booked.isZero() &&
+      !(discountAccount in out) &&
+      booked.isNegative() !== discount.isNegative()
+    )
+      discount = discount.neg();
+    add(out, fyo, discountAccount, discount);
+  }
 
   // Rows the document doesn't give (loyalty points, a round-off): at the
   // rate for one unit of the books' currency.
   const party = text(doc.get('account'));
-  const ledger = await ledgerNet(fyo, ref);
   const perBooksUnit = fyo.pesa(rate).div(exchangeRate || 1);
   for (const [account, net] of Object.entries(ledger)) {
     if (account === party || account in out) continue;
