@@ -598,11 +598,11 @@ export abstract class Invoice extends Transactional {
   _submitting = false;
 
   /**
-   * #181: true while its submit writes its ledger rows. Its amounts are the
-   * stored ones by then, but the way its tax base is worked out is still its
-   * draft's (taxBaseWay), so it posts what its approval showed.
+   * #181: the way its tax base was worked out, while its submit writes its
+   * ledger rows: its amounts are the stored ones by then, and a stored
+   * invoice's totals can't always tell. So it posts what its approval showed.
    */
-  _posting = false;
+  _postingWay?: TaxBaseState['way'];
 
   /**
    * Pacioli (WP1.1): a submitted invoice is never rewritten. Upstream re-syncs
@@ -1046,12 +1046,14 @@ export abstract class Invoice extends Transactional {
   }
 
   async afterSubmit() {
-    this._submitting = false;
-    this._posting = true;
     try {
+      // Asked while it still submits: its draft's way.
+      this._postingWay = await this.taxBaseWay();
+      this._submitting = false;
       await super.afterSubmit();
     } finally {
-      this._posting = false;
+      this._submitting = false;
+      this._postingWay = undefined;
     }
     if (this.isReturn) {
       // Pacioli (#16): the return takes back its share of the points.
@@ -1581,9 +1583,8 @@ export abstract class Invoice extends Transactional {
    *   tax is nearer to the stored one, `spread` when both are (#181).
    */
   async taxBaseWay(): Promise<TaxBaseState['way']> {
-    if (this.keepsStoredAmounts && !this._posting) {
-      return await this.storedTaxBaseWay();
-    }
+    if (this._postingWay) return this._postingWay;
+    if (this.keepsStoredAmounts) return await this.storedTaxBaseWay();
     // A return follows its invoice as posted (as x125 does for discounting):
     // one posted before #122 had its tax worked out before its discounts and
     // points, so its credit note reverses that tax, never #122's.
@@ -1636,8 +1637,15 @@ export abstract class Invoice extends Transactional {
     const oldMatch = matches(oldRows);
     if (spreadMatch && !oldMatch) return 'spread';
     if (oldMatch && !spreadMatch) {
-      // #181: a stated tax can be exactly the tax before the discount. Where
-      // its ledger rows show the discount in the lines, it posted `spread`.
+      // #181: a tax that was computed is the old way's. One that wasn't can
+      // be exactly that by chance: a stated tax, or what a return that
+      // completes its invoice took of it. Where its ledger rows show the
+      // discount in the lines, it posted `spread`.
+      const original = await this.returnedInvoice();
+      const computed = original
+        ? (await original.taxBaseWay()) === 'old'
+        : !(this.taxes ?? []).some((t) => t.statedAmount?.isZero() === false);
+      if (computed) return 'old';
       return (await this.wayItsLedgerTells(spread)) ?? 'old';
     }
     // With no tax either way the posting is identical. Discounts still
@@ -1676,13 +1684,8 @@ export abstract class Invoice extends Transactional {
 
     // #181: nothing is carved out, so the total is this both ways and can't
     // tell. A return was worked out as its invoice was (taxBaseWay).
-    if (this.isReturn && this.returnAgainst) {
-      const original = (await this.fyo.doc.getDoc(
-        this.schemaName,
-        this.returnAgainst
-      )) as Invoice;
-      return (await original.taxBaseWay()) === 'old' ? 'old' : 'spread';
-    }
+    const original = await this.returnedInvoice();
+    if (original) return await original.taxBaseWay();
     // Otherwise the way whose tax is nearer to the stored one (a stated
     // amount is a minor unit or so from what was computed), and `spread` when
     // both are as near: a discount too small to move the rounded tax.
@@ -1705,19 +1708,24 @@ export abstract class Invoice extends Transactional {
    */
   async postsLinesInFull(spread: TaxBaseState): Promise<boolean> {
     if (!this.netsInvoiceDiscount(spread)) return false;
-    if (this.keepsStoredAmounts && !this._posting) {
+    if (this.keepsStoredAmounts && !this._postingWay) {
       const told = await this.wayItsLedgerTells(spread);
       if (told) return told === 'old';
     }
-    if (!this.isReturn || !this.returnAgainst) return false;
-    const original = (await this.fyo.doc.getDoc(
-      this.schemaName,
-      this.returnAgainst
-    )) as Invoice;
-    if ((await original.taxBaseWay()) === 'old') return false;
+    const original = await this.returnedInvoice();
+    if (!original || (await original.taxBaseWay()) === 'old') return false;
     return await original.postsLinesInFull(
       await original.computeTaxBase('spread')
     );
+  }
+
+  /** The invoice this one returns; undefined where it isn't a return. */
+  async returnedInvoice(): Promise<Invoice | undefined> {
+    if (!this.isReturn || !this.returnAgainst) return undefined;
+    return (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
   }
 
   /** A Vietnam company's invoice discount before tax: the two ways post it on
@@ -1735,6 +1743,10 @@ export abstract class Invoice extends Transactional {
    * less the invoice discount (`spread`) or in full (`old`). Undefined where
    * both ways post the same rows, where the rows are neither's, and where
    * there are none (not posted yet, or brought in without them).
+   *
+   * A line account its other rows can post to as well doesn't tell: with the
+   * discount on it too (TT133 has none of its own, so it can be 511), the
+   * lines in full less the discount are the lines netted.
    */
   async wayItsLedgerTells(
     spread: TaxBaseState
@@ -1760,8 +1772,18 @@ export abstract class Invoice extends Transactional {
     };
     const netted = linesOn(spread);
     const full = linesOn(this.zeroTaxBase());
+    const settings = this.fyo.singles.AccountingSettings;
+    const others = new Set<unknown>([
+      this.account,
+      this.discountAccount,
+      settings?.discountAccount,
+      settings?.roundOffAccount,
+      this.loyaltyExpenseAccount,
+      ...(this.taxes ?? []).map((t) => t.account),
+    ]);
     const accounts = [...full.keys()].filter(
-      (account) => !full.get(account)!.eq(netted.get(account)!)
+      (account) =>
+        !others.has(account) && !full.get(account)!.eq(netted.get(account)!)
     );
     if (!accounts.length) return undefined;
 

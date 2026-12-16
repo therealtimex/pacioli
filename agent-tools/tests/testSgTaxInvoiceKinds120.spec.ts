@@ -1050,31 +1050,58 @@ test('(issue 120) an invoice saved before #122, its GST on the full price, keeps
     }
   }
   // Its way tells, not only how far the discount is from the bases: 0.02
-  // off is within a cent a line.
-  const small = await savedBefore122(() =>
-    sale('2027-07-12', TWO, {
-      setDiscountAmount: true,
-      discountAmount: fyo.pesa(0.02),
-    })
-  );
-  const { rows, sg } = await totalsOf(
-    small.name!,
-    'en',
-    'Standard-rated supplies'
-  );
-  t.deepEqual(
-    [rows.slice(0, 4), sg.totalBeforeDiscount],
+  // off is within a cent a line. On 100.06 it moves the GST (9.01 to 9.00),
+  // so the GST tells. On 200.00 it doesn't, nothing tells, and it reads after
+  // the discount (issue 181).
+  const CENTS: [
+    string,
+    Line[],
+    string,
+    [string, string, number][],
+    string | null
+  ][] = [
     [
+      '2027-07-12',
       [
-        ['Standard-rated supplies', '200.00', 0],
-        ['Zero-rated supplies', '200.00', 0],
+        [100.06, 'SR', 1],
+        [100.06, 'ZR', 1],
+      ],
+      'its GST tells: today’s rows',
+      [
+        ['Standard-rated supplies', '100.06', 0],
+        ['Zero-rated supplies', '100.06', 0],
         ['Discount', '0.02', 0],
-        ['Total excluding GST', '399.98', 0],
+        ['Total excluding GST', '200.10', 0],
       ],
       null,
     ],
-    '0.02 off before tax: today’s rows'
-  );
+    [
+      '2027-07-13',
+      TWO,
+      'its GST can’t tell: after the discount',
+      [
+        ['Total before discount', '400.00', 0],
+        ['Discount', '0.02', 0],
+        ['Standard-rated supplies', '199.99', 60],
+        ['Zero-rated supplies', '199.99', 60],
+      ],
+      '400.00',
+    ],
+  ];
+  for (const [date, lines, what, want, before] of CENTS) {
+    const small = await savedBefore122(() =>
+      sale(date, lines, {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(0.02),
+      })
+    );
+    const { rows, sg } = await totalsOf(small.name!, 'en', want[0][0]);
+    t.deepEqual(
+      [rows.slice(0, 4), sg.totalBeforeDiscount],
+      [want, before],
+      `0.02 off before tax, ${what}`
+    );
+  }
   t.end();
 });
 

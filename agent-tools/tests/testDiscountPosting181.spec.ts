@@ -421,9 +421,13 @@ for (const c of COUNTRIES) {
           docs.push(again, all);
         }
         if (vietnam)
-          t.notOk(
-            docs.some((d) => DISCOUNT in d.ledger),
-            `${what}: the discount comes off the line, never on the discount account`
+          t.deepEqual(
+            [
+              docs.filter((d) => DISCOUNT in d.ledger),
+              new Set(await ways(docs)),
+            ],
+            [[], new Set(['spread'])],
+            `${what}: the discount comes off the line, never on the discount account, and each reads so`
           );
       }
     });
@@ -591,9 +595,73 @@ for (const c of COUNTRIES) {
     t.equal(await raw(), before, 'no stored figure and no ledger row changed');
   });
 
-  test(`${c.country}: an invoice from before #122 whose tax differs keeps it, its stated tax and its notes too`, async (t) => {
+  /** Runs `fn` with taxBaseWay answering `way`, where it gives one. */
+  const reading = async <T>(
+    way: (doc: Invoice) => 'old' | undefined,
+    fn: () => Promise<T>
+  ): Promise<T> => {
     const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
     const was = proto.taxBaseWay;
+    proto.taxBaseWay = async function (this: Invoice) {
+      return way(this) ?? (await was.call(this));
+    };
+    try {
+      return await fn();
+    } finally {
+      proto.taxBaseWay = was;
+      clearPostedReadingCaches();
+    }
+  };
+  /** As before #122: the tax worked out on the full price. */
+  const before122 = (doc: Invoice, state?: (m: Money) => Money) =>
+    reading(
+      (d) => (d.submitted && !d._submitting ? undefined : 'old'),
+      () => post(doc, state)
+    );
+
+  /** Posts `doc` as v0.4.23: by the old way, whatever its approval showed. */
+  const as0423 = (doc: Invoice, state?: (m: Money) => Money) =>
+    reading(
+      (d) => (d._postingWay ? 'old' : undefined),
+      () => post(doc, state)
+    );
+
+  test(`${c.country}: an approval v0.4.23 gave posts what it showed, or is refused: never a third figure`, async (t) => {
+    const CASES: [string, Line[], Record<string, unknown>, typeof unitMore?][] =
+      [
+        ['stated tax', TWO, TEN, unitMore],
+        ['a small discount', [[c.rate, 2, true]], off(c.small)],
+      ];
+    for (const [what, lines, more, state] of CASES) {
+      const invoice = await as0423(draft(SI, '2026-08-10', lines, more), state);
+      // v0.4.23 read the invoice the old way, so its note for half too.
+      const { of, showed } = await reading(
+        (d) => (d.name === invoice.name ? 'old' : undefined),
+        async () => {
+          const doc = await note(SI, invoice.name, '2026-08-12', 1);
+          await doc.sync();
+          const of = { schemaName: SI, name: doc.name! };
+          fyo.doc.removeFromCache(of.schemaName, of.name);
+          return { of, showed: net(await approve(of)) };
+        }
+      );
+      fyo.doc.removeFromCache(of.schemaName, of.name);
+      let code = 'posted';
+      try {
+        await tool('submit_document', of);
+      } catch (error) {
+        code = (error as Any).code;
+      }
+      // On a stated tax, it took back the tax on the full price.
+      t.deepEqual(
+        [code, await ledger(of.name)],
+        state ? ['APPROVAL_STALE', {}] : ['posted', showed],
+        `${what}: ${state ? 'refused, nothing posted' : 'as it showed'}`
+      );
+    }
+  });
+
+  test(`${c.country}: an invoice from before #122 whose tax differs keeps it, its stated tax and its notes too`, async (t) => {
     const OLD: [string, Line[], Record<string, unknown>, typeof unitMore?][] = [
       ['computed', TWO, TEN],
       ['stated', TWO, TEN, unitMore],
@@ -605,18 +673,10 @@ for (const c of COUNTRIES) {
       ],
     ];
     for (const [label, lines, more, state] of OLD) {
-      // The tax worked out on the full price, as before #122.
-      proto.taxBaseWay = async function (this: Invoice) {
-        return this.submitted && !this._submitting && !this._posting
-          ? await was.call(this)
-          : 'old';
-      };
-      let invoice: Awaited<ReturnType<typeof post>>;
-      try {
-        invoice = await post(draft(SI, '2026-09-10', lines, more), state);
-      } finally {
-        proto.taxBaseWay = was;
-      }
+      const invoice = await before122(
+        draft(SI, '2026-09-10', lines, more),
+        state
+      );
       const doc = await stored(SI, invoice.name);
       t.equal(await doc.taxBaseWay(), 'old', `${label}: read as it posted`);
       const half = await post(await note(SI, invoice.name, '2026-09-12', 1));
@@ -640,19 +700,6 @@ for (const c of COUNTRIES) {
   /** What v0.4.19 to v0.4.23 already posted in Vietnam. */
   function vietnamPosted() {
     const USD = { currency: 'USD', exchangeRate: 26000 };
-    /** Posts `doc` as v0.4.23: by the old way, whatever its approval showed. */
-    const as0423 = async (doc: Invoice, state?: (m: Money) => Money) => {
-      const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
-      const was = proto.taxBaseWay;
-      proto.taxBaseWay = async function (this: Invoice) {
-        return this._posting ? 'old' : await was.call(this);
-      };
-      try {
-        return await post(doc, state);
-      } finally {
-        proto.taxBaseWay = was;
-      }
-    };
     const POSTED: [
       string,
       Line[],
@@ -665,6 +712,17 @@ for (const c of COUNTRIES) {
     ][] = [
       ['10% off, stated VAT', TWO, TEN, unitMore, 4000000, 900000],
       ['4 đồng off', [[c.rate, 2, true]], off(4), undefined, 4, 1000000],
+      [
+        '10% off two lines on one account, one 10% off itself, stated VAT',
+        [
+          [c.rate, 2, true, { itemDiscountPercent: 10 }],
+          [c.rate, 2, false],
+        ],
+        TEN,
+        unitMore,
+        3800000,
+        810000,
+      ],
       [
         'USD, 10% off, stated VAT',
         [
@@ -728,7 +786,10 @@ for (const c of COUNTRIES) {
             );
             t.deepEqual(
               doc.getPostedLineAmounts().lines.map((m) => m.float),
-              (doc.items ?? []).map((i) => i.amount!.float),
+              (doc.items ?? []).map(
+                (i) =>
+                  i.amount!.float * (1 - (i.itemDiscountPercent ?? 0) / 100)
+              ),
               `${label}: its lines as its ledger has them`
             );
             const names = [invoice.name];
@@ -762,18 +823,130 @@ for (const c of COUNTRIES) {
           }
       });
 
-    test('Vietnam: one v0.4.23 posted on the discount account, cancelled: its own rows are reversed', async (t) => {
+    test('Vietnam: one v0.4.23 posted on the discount account, cancelled, or its note: each reverses its own rows', async (t) => {
+      const cancel = async (name: string) => {
+        const of = { schemaName: SI, name };
+        await approve({ ...of, action: 'cancel' });
+        await tool('cancel_document', of);
+      };
+      const reads = async (name: string) => {
+        const state = await (await stored(SI, name)).loadTaxBase();
+        return [state.way, state.linesInFull];
+      };
       const invoice = await as0423(draft(SI, '2026-10-20', TWO, TEN), unitMore);
-      const of = { schemaName: SI, name: invoice.name };
-      await approve({ ...of, action: 'cancel' });
-      await tool('cancel_document', of);
-      t.deepEqual(await ledger(invoice.name), {}, 'nothing is left');
-      const state = await (await stored(SI, invoice.name)).loadTaxBase();
+      const half = await post(await note(SI, invoice.name, '2026-10-21', 1));
+      await cancel(half.name);
+      t.deepEqual(await ledger(half.name), {}, 'the note: nothing is left');
       t.deepEqual(
-        [state.way, state.linesInFull],
-        ['spread', true],
-        'and it still reads as it posted, not by the rows that reversed it'
+        await ledger(invoice.name),
+        invoice.ledger,
+        'the invoice keeps its rows'
       );
+      const alone = await as0423(draft(SI, '2026-10-20', TWO, TEN), unitMore);
+      await cancel(alone.name);
+      t.deepEqual(await ledger(alone.name), {}, 'an invoice: nothing is left');
+      t.deepEqual(
+        [await reads(alone.name), await reads(half.name)],
+        [
+          ['spread', true],
+          ['spread', true],
+        ],
+        'both still read as they posted, not by the rows that reversed them'
+      );
+    });
+
+    // The lead's case: TT133 has no account for discounts given, so 511 can
+    // be both. "In full, less the discount" is then "netted" on it.
+    for (const schema of SIDES)
+      test(`Vietnam, ${schema}: the discount account is the lines' own account, so the ledger can't tell`, async (t) => {
+        const settings = fyo.singles.AccountingSettings!;
+        const own = schema === SI ? INCOME : EXPENSE;
+        await settings.setAndSync('discountAccount', own);
+        const full = c.rate * 4;
+        const runs: [string, typeof before122, typeof unitMore?, number?][] = [
+          ['before #122', before122, undefined, full],
+          ['before #122, stated VAT', before122, unitMore, full],
+          ['v0.4.23, stated VAT', as0423, unitMore, full * 0.9],
+        ];
+        for (const [what, how, state, taxable] of runs)
+          for (const quantity of [1, undefined]) {
+            const label = `${what}, ${quantity ? 'two notes' : 'one note'}`;
+            const invoice = await how(
+              draft(schema, '2026-12-01', TWO, TEN),
+              state
+            );
+            const doc = await stored(schema, invoice.name);
+            const bases = doc.basesOf(await doc.loadTaxBase());
+            t.equal(
+              bases.reduce((sum, m) => sum.add(m.abs()), fyo.pesa(0)).float,
+              taxable,
+              `${label}: its taxable value is the one its tax was worked out on`
+            );
+            const names = [invoice.name];
+            for (const q of quantity ? [quantity, undefined] : [undefined]) {
+              const n = await post(
+                await note(schema, invoice.name, '2026-12-03', q)
+              );
+              names.push(n.name);
+              t.deepEqual(n.ledger, n.showed, `${label}: a note as approved`);
+              if (q)
+                t.deepEqual(
+                  taxOf(n.doc),
+                  [taxable === full ? 1000000 : 900000],
+                  `${label}: half of it takes back half the VAT`
+                );
+            }
+            t.deepEqual(
+              await ledger(...names),
+              {},
+              `${label}: every account is back at 0`
+            );
+          }
+        // Another discount account since, and the invoice from before it
+        // kept its own: a computed tax still tells.
+        const { name } = await before122(draft(schema, '2026-12-01', TWO, TEN));
+        const half = await post(await note(schema, name, '2026-12-03', 1));
+        await settings.setAndSync('discountAccount', DISCOUNT);
+        for (const n of [name, half.name]) {
+          await fyo.db.update(schema, {
+            name: n,
+            discountAccount: null,
+          } as Any);
+          t.equal(
+            await (await stored(schema, n)).taxBaseWay(),
+            'old',
+            `its ${
+              n === name ? 'tax' : 'invoice'
+            } tells, whatever the discount account is now`
+          );
+        }
+      });
+
+    test("Vietnam: a line account its other rows post to doesn't tell", async (t) => {
+      const { name } = await post(draft(SI, '2026-12-05', TWO, TEN));
+      const settings = fyo.singles.AccountingSettings!;
+      const { roundOffAccount } = settings;
+      const told = async (share?: (doc: Any) => void) => {
+        const doc = await stored(SI, name);
+        share?.(doc);
+        const way = await doc.wayItsLedgerTells(
+          await doc.computeTaxBase('spread')
+        );
+        settings.roundOffAccount = roundOffAccount;
+        settings.discountAccount = DISCOUNT;
+        return way;
+      };
+      t.equal(await told(), 'spread', 'an account of its own tells');
+      const SHARED: [string, (doc: Any) => void][] = [
+        ['its discount', (d) => (d.discountAccount = INCOME)],
+        ["the settings' discount", () => (settings.discountAccount = INCOME)],
+        ['Round Off', () => (settings.roundOffAccount = INCOME)],
+        ['its points', (d) => (d.loyaltyExpenseAccount = INCOME)],
+        ['its customer', (d) => (d.account = INCOME)],
+        ['its VAT', (d) => (d.taxes[0].account = INCOME)],
+      ];
+      for (const [what, share] of SHARED)
+        t.equal(await told(share), undefined, `shared with ${what}: untold`);
     });
 
     test('Vietnam: one with no ledger rows (an older file) reads by its tax, and a note on it opens', async (t) => {
