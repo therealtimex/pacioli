@@ -42,6 +42,7 @@ import Input from './ui/Input.vue';
 import Label from './ui/Label.vue';
 import Select from './ui/Select.vue';
 import Textarea from './ui/Textarea.vue';
+import WholeText from './WholeText.vue';
 
 const props = defineProps<{
   setup: TaxSetupView;
@@ -218,12 +219,12 @@ async function save() {
       <dl class="mt-2 space-y-2">
         <div v-for="g in setup.groups" :key="g.group">
           <dt class="font-medium">
-            {{ w(g.words) }}
+            <WholeText :text="w(g.words)" />
             <span class="text-text-muted font-normal"
               >· {{ ratesOf(g.group) }}</span
             >
           </dt>
-          <dd class="text-text-muted">{{ w(g.examples) }}</dd>
+          <dd class="text-text-muted"><WholeText :text="w(g.examples)" /></dd>
         </div>
       </dl>
     </details>
@@ -272,7 +273,10 @@ async function save() {
           class="text-xs text-text-muted"
           data-test="household-tax-line-chosen"
         >
-          {{ w(groupRow(chosen[l.businessLine] as SectorGroup).words) }} ·
+          <WholeText
+            :text="w(groupRow(chosen[l.businessLine] as SectorGroup).words)"
+          />
+          ·
           {{ ratesOf(chosen[l.businessLine] as SectorGroup) }}
         </p>
       </div>
@@ -333,13 +337,15 @@ async function save() {
           :data-group="g"
         >
           <Label :for="`household-tax-amount-${i}`" class="break-words">
-            {{ w(groupRow(g).short) }} ·
-            {{
-              t('householdTax.amountFor', {
-                pit: percentText(groupRow(g).pitPercent, lang),
-                amount: money(revenueByGroup.get(g) ?? 0n),
-              })
-            }}
+            <WholeText :text="w(groupRow(g).short)" /> ·
+            <WholeText
+              :text="
+                t('householdTax.amountFor', {
+                  pit: percentText(groupRow(g).pitPercent, lang),
+                  amount: money(revenueByGroup.get(g) ?? 0n),
+                })
+              "
+            />
           </Label>
           <Input
             :id="`household-tax-amount-${i}`"

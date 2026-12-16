@@ -31,7 +31,6 @@
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import { amt, day, num, today } from '../lib/format';
-import { wholeBookNames } from '../lib/i18n';
 import {
   barWidth,
   householdParts,
@@ -47,6 +46,7 @@ import {
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import WholeText from './WholeText.vue';
 
 const props = withDefaults(
   defineProps<{ h: HouseholdView; canSetStatus?: boolean }>(),
@@ -68,14 +68,11 @@ const entries = (p: HouseholdPart) =>
   p.read.sections.flatMap((s) => s.rows).filter((r) => r.kind === 'entry')
     .length;
 /** "VN-S2a-HKD" → "S2a-HKD". */
-// task hh7 (Product/UX hh6 S4-2): a code ("S2b-HKD") never breaks at its
-// hyphen; for the words shown only, never the ids in links.
-// task hh7 (Product/UX hh7 S3-1): the date to register by never breaks at
-// its hyphens (en and vi keep ISO dates; t() has already written it).
-const wholeIsoDates = (text: string) =>
-  text.replace(/(\d{4})-(\d{2})-(\d{2})/g, '$1\u2060-\u2060$2\u2060-\u2060$3');
-const bookCode = (p: HouseholdPart) =>
-  wholeBookNames((p.book ?? '').replace(/^VN-/, ''));
+// task hh7 (Product/UX hh6 S4-2, hh7 S3-1): a code ("S2b-HKD") and the date
+// to register by never break at their hyphens. Task ga8 (Product/UX ga8
+// ask 1 (a), ask 4 Q2): shown in WholeText, whose spans keep them whole;
+// the ids in links stay as they are.
+const bookCode = (p: HouseholdPart) => (p.book ?? '').replace(/^VN-/, '');
 const untied = (p: HouseholdPart) => p.read.checks.filter((c) => !c.ties);
 /** Each change of status inside the period: where a part after the first starts. */
 const changes = computed(() => parts.value.slice(1));
@@ -165,13 +162,15 @@ const taxWords = computed(() => {
           />
         </div>
         <p class="text-sm" data-test="household-limit">
-          {{
-            t('household.limit', {
-              amount: money(th.threshold.amount),
-              percent: num(th.percentOfThreshold),
-              basis: wordsIn(th.threshold.basisWords, session.lang),
-            })
-          }}
+          <WholeText
+            :text="
+              t('household.limit', {
+                amount: money(th.threshold.amount),
+                percent: num(th.percentOfThreshold),
+                basis: wordsIn(th.threshold.basisWords, session.lang),
+              })
+            "
+          />
         </p>
         <p v-if="th.crossedOn" class="text-sm" data-test="household-crossed-on">
           {{ t('household.crossedOn', { day: day(th.crossedOn) }) }}
@@ -187,13 +186,13 @@ const taxWords = computed(() => {
         <!-- issue 140 (task hh6): the date to register by, once the year
           crosses; task hh7 (Product/UX hh6 S4-1): the alert's last sentence. -->
         <Alert v-if="th.duty.applies" tone="warn" data-test="household-duty"
-          >{{ wordsIn(th.duty.words, session.lang) }}
+          ><WholeText :text="wordsIn(th.duty.words, session.lang)" />
           <span
             v-if="th.duty.registration"
             class="font-medium"
             data-test="household-duty-register-by"
-            >{{
-              wholeIsoDates(
+            ><WholeText
+              :text="
                 t('household.einvoiceRegisterBy', {
                   by: th.duty.registration.by,
                   quarter: wordsIn(
@@ -201,24 +200,22 @@ const taxWords = computed(() => {
                     session.lang
                   ),
                 })
-              )
-            }}</span
-          ></Alert
-        >
+              " /></span
+        ></Alert>
         <!-- Decree 254's triggers, whatever the revenue, from 1 July 2026. -->
         <p
           v-if="th.duty.otherTriggers"
           class="text-xs text-text-muted"
           data-test="household-duty-other"
         >
-          {{ wordsIn(th.duty.otherTriggers, session.lang) }}
+          <WholeText :text="wordsIn(th.duty.otherTriggers, session.lang)" />
         </p>
         <p
           v-if="showNearRule(th)"
           class="text-xs text-text-muted"
           data-test="household-rule"
         >
-          {{ wordsIn(th.rule, session.lang) }}
+          <WholeText :text="wordsIn(th.rule, session.lang)" />
         </p>
       </template>
     </Card>
@@ -226,7 +223,7 @@ const taxWords = computed(() => {
     <Card class="p-4 space-y-1" data-test="household-tax-status">
       <h2 class="text-lg font-semibold">{{ t('household.taxStatus') }}</h2>
       <p v-if="h.taxStatus.status">
-        {{ taxWords }}
+        <WholeText :text="taxWords" />
         <span class="text-text-muted">{{
           t('household.since', { day: day(h.taxStatus.effectiveFrom!) })
         }}</span>
@@ -273,11 +270,11 @@ const taxWords = computed(() => {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="space-y-0.5">
           <h2 class="text-lg font-semibold" data-test="household-book-heading">
-            {{
-              p.book
-                ? `${localText(p.read.book.name)} (${bookCode(p)})`
-                : t('household.revenueLines')
-            }}
+            <template v-if="p.book"
+              >{{ localText(p.read.book.name) }} (<WholeText
+                :text="bookCode(p)"
+              />)</template
+            ><template v-else>{{ t('household.revenueLines') }}</template>
           </h2>
           <p
             v-if="split"
@@ -293,14 +290,15 @@ const taxWords = computed(() => {
         v-if="!p.status"
         tone="info"
         data-test="household-book-needs-status"
-        >{{
-          t(
-            canSetStatus
-              ? 'household.bookNeedsStatusOwner'
-              : 'household.bookNeedsStatusOther'
-          )
-        }}</Alert
-      >
+        ><WholeText
+          :text="
+            t(
+              canSetStatus
+                ? 'household.bookNeedsStatusOwner'
+                : 'household.bookNeedsStatusOther'
+            )
+          "
+      /></Alert>
       <Alert v-else-if="!p.book" tone="info" data-test="household-book-later">{{
         t('household.bookLater')
       }}</Alert>
@@ -312,8 +310,11 @@ const taxWords = computed(() => {
         data-test="household-untied"
         >{{ localText(c.label) }}: {{ c.differences.join('; ') }}</Alert
       >
-      <!-- #71: a statement scrolls in its own frame, focusable and named. -->
+      <!-- #71: a statement scrolls in its own frame, focusable and named.
+        Task ga8 (Product/UX ga8 ask 4, Q3): a book with no entries in the
+        period says so in the table's place: never an empty table. -->
       <div
+        v-if="entries(p)"
         class="overflow-x-auto"
         role="region"
         tabindex="0"
@@ -370,7 +371,7 @@ const taxWords = computed(() => {
           </tbody>
         </table>
       </div>
-      <p v-if="!entries(p)" class="text-text-muted">
+      <p v-else class="text-text-muted" data-test="household-book-empty">
         {{ t('household.bookEmpty') }}
       </p>
       <p
@@ -378,7 +379,7 @@ const taxWords = computed(() => {
         class="text-sm text-text-muted"
         data-test="household-book-note"
       >
-        {{ ownerNote(p) }}
+        <WholeText :text="ownerNote(p)" />
       </p>
       <!-- core2 r131b (Product/UX S2-1): the status's other books, each
         opened on this part's days (not the year's). -->
@@ -398,9 +399,9 @@ const taxWords = computed(() => {
               }"
               data-test="household-other-book"
               :data-book="b.id"
-              ><span lang="vi">{{ localText(b.name) }}</span> ({{
-                wholeBookNames(b.id.replace(/^VN-/, ''))
-              }})</router-link
+              ><span lang="vi">{{ localText(b.name) }}</span> (<WholeText
+                :text="b.id.replace(/^VN-/, '')"
+              />)</router-link
             >
           </li>
         </ul>
@@ -410,7 +411,7 @@ const taxWords = computed(() => {
           {{ t('household.technicalNote') }}
         </summary>
         <p class="mt-1" lang="en" data-test="household-book-status-note">
-          {{ wholeBookNames(p.read.book.statusNote ?? '') }}
+          <WholeText :text="p.read.book.statusNote ?? ''" />
         </p>
       </details>
     </Card>

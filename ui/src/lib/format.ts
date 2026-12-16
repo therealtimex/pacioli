@@ -156,7 +156,10 @@ export function dateRange(from: string | null, to: string | null) {
  * - a document number: capitals or digits joined by hyphens, ending in
  *   digits: SINV-1003, JV-SAMPLE-2001, HTX-PB-0001;
  * - a legal reference: 252/2026/NĐ-CP, 32(2)(b);
- * - a line range: [21]–[24].
+ * - a line range: [21]–[24];
+ * - a Vietnamese book's code: S2c-HKD, S1-DNSN (task ga8 piece 3, for
+ *   translate()'s word joiners, retired); not inside a book id
+ *   ("VN-S2a-HKD"), which is data, not words.
  * Ordinary hyphenated words ("non-taxable") keep breaking like words, and
  * a range's spaced dash ("2026-04 – 2027-03") and the space before a time
  * stay break points.
@@ -166,6 +169,7 @@ const WHOLE = new RegExp(
     String.raw`\d+(?:\/\d+)*\/\p{Lu}+(?:-\p{Lu}+)+`,
     String.raw`\d+(?:\([\p{L}\d]+\)){2,}`,
     String.raw`\[\d+\][–-]\[\d+\]`,
+    String.raw`(?<![\p{L}\d-])S\d+\p{Ll}?-(?:HKD|DNSN)(?![\p{L}\d])`,
     String.raw`\p{Lu}[\p{Lu}\d]*(?:-[\p{Lu}\d]+)*-\d[\p{Lu}\d]*`,
     String.raw`\d{4}-\d{2}(?:-\d{2})?(?![\d-])`,
   ].join('|'),

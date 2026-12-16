@@ -43,12 +43,18 @@ import {
   lowestTaxSplit,
   parseDong,
   pitToPay,
+  cardLabel,
   reductionRows,
-  wholeDates,
 } from '../src/lib/householdTax';
 import type { SectorGroup } from '../src/lib/householdTax';
 import type { HouseholdView } from '../src/lib/household';
-import { forgetCompiled, mountPage, settle, textOf } from './sfc';
+import {
+  allNodes,
+  forgetCompiled,
+  mountPage,
+  settle,
+  textOf,
+} from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -214,7 +220,7 @@ test('issue 134 1: the crossing quarter: summary, attention, VAT span, incomplet
   t.equal(
     c.text('household-tax-vat-head'),
     fill(en()['householdTax.col.vatSpan'], {
-      span: wholeDates(dateRange('2026-01-01', '2026-09-30')),
+      span: dateRange('2026-01-01', '2026-09-30'),
     }),
     'the VAT heading names its span (01/01–30/09)'
   );
@@ -898,15 +904,40 @@ test('issue 136 (task hh4): the provisional PIT, its span, Decree 398’s rows, 
 
   // The crossing quarter: the span from 1 January (S2-1), two rows (Q2).
   const a = await card({ card: TAX_CARD_INCOME });
-  const span = wholeDates(dateRange('2026-01-01', '2026-09-30'));
-  t.ok(
-    span.includes('\u2060-\u2060') && !/[^\u2060]-|-[^\u2060]/.test(span),
-    'Product/UX ask 3 S3-3: every date hyphen held by word joiners'
-  );
+  const span = dateRange('2026-01-01', '2026-09-30');
   t.equal(
     flat(a.one('household-tax-pit-head')),
     fill(E['householdTax.col.pitProvisionalSpan'], { span }),
     'the provisional PIT names its span'
+  );
+  // Product/UX ask 3 S3-3: the span's dates never break at their hyphens.
+  // Task ga8 (issue 169): in the heading by spans, no word joiners.
+  const spans = (n: TestNode | null | undefined) =>
+    n
+      ? allNodes(n)
+          .filter((x) =>
+            String(x.props.class ?? '')
+              .split(/\s+/)
+              .includes('whitespace-nowrap')
+          )
+          .map((x) => textOf(x))
+      : [];
+  t.deepEqual(
+    [a.one('household-tax-pit-head'), a.one('household-tax-vat-head')].map(
+      (n) => [/\u2060/.test(textOf(n!)), spans(n)]
+    ),
+    [
+      [false, ['2026-01-01', '2026-09-30']],
+      [false, ['2026-01-01', '2026-09-30']],
+    ],
+    'the headings: each date in its own nowrap span, no word joiner'
+  );
+  // A card's label is a ::before, which can't hold a span: word joiners
+  // there, at an ISO date's hyphens only (cardLabel).
+  t.equal(
+    cardLabel('PIT (2026-01-01 – 2026-09-30), non-final'),
+    'PIT (2026\u2060-\u206001\u2060-\u206001 – 2026\u2060-\u206009\u2060-\u206030), non-final',
+    'cardLabel: joiners at the dates’ hyphens, nowhere else'
   );
   t.ok(
     a
@@ -914,7 +945,7 @@ test('issue 136 (task hh4): the provisional PIT, its span, Decree 398’s rows, 
       .every(
         (c) =>
           c.props['data-label'] ===
-          fill(E['householdTax.col.pitProvisionalSpan'], { span })
+          cardLabel(fill(E['householdTax.col.pitProvisionalSpan'], { span }))
       ),
     'and the cards’ labels'
   );

@@ -845,6 +845,18 @@ test('tools r144 2b: Accounting books for a micro-enterprise: the same lines und
         ],
         `${lang}: Circular 132’s year, then the group’s books`
       );
+      // Task ga8 (issue 169): the book's code kept whole by a span, with
+      // no word joiner in the words.
+      const group = page.byTest('books-micro')[1];
+      t.ok(
+        !/\u2060/.test(textOf(group)) &&
+          allNodes(group).some(
+            (x) =>
+              String(x.props.class ?? '').includes('whitespace-nowrap') &&
+              textOf(x) === 'S1-DNSN'
+          ),
+        `${lang}: S1-DNSN kept whole, no joiner`
+      );
       const lines = page.byTest('books-micro').map(flat);
       t.ok(
         flat(page.one('accounting-books')).includes(

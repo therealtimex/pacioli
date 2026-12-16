@@ -300,20 +300,31 @@ test('r131b 2: the household page lists S2c, S2d and S2e-HKD under S2b-HKD, each
       `${lang}: each linked on the part’s own days`
     );
     // task hh7 (Product/UX hh6 S4-2): each shown code kept whole; the ids in
-    // the links stay plain.
+    // the links stay plain. Task ga8 (issue 169): by a nowrap span, no word
+    // joiners.
+    const whole = (n: TestNode) =>
+      allNodes(n)
+        .filter((x) =>
+          String(x.props.class ?? '')
+            .split(/\s+/)
+            .includes('whitespace-nowrap')
+        )
+        .map((x) => textOf(x));
     t.ok(
-      page
-        .byTest('household-other-book')
-        .every((n) =>
-          textOf(n).includes(
-            `(${String(n.props['data-book']).replace(/^VN-/, '').replace('-', '\u2060-\u2060')})`
-          )
-        ),
+      page.byTest('household-other-book').every((n) => {
+        const code = String(n.props['data-book']).replace(/^VN-/, '');
+        return (
+          textOf(n).includes(`(${code})`) &&
+          !/\u2060/.test(textOf(n)) &&
+          whole(n).includes(code)
+        );
+      }),
       `${lang}: the codes kept whole`
     );
-    t.equal(
-      textOf(page.byTest('household-book-status-note').pop()!).trim(),
-      'Mapped as S2b\u2060-\u2060HKD (synthetic)',
+    const note = page.byTest('household-book-status-note').pop()!;
+    t.deepEqual(
+      [textOf(note).trim(), whole(note)],
+      ['Mapped as S2b-HKD (synthetic)', ['S2b-HKD']],
       `${lang}: the note's code kept whole`
     );
     page.unmount();

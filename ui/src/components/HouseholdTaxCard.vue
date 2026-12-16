@@ -24,6 +24,10 @@
  * - The owner's form (HouseholdTaxSetupForm) opens in place of the button
  *   (S3-2); the page keeps one owner form open at a time (`open`). After a
  *   save the saved line is here, by the button, and takes focus.
+ * - Task ga8 (Product/UX ga8 ask 4, 4b): a reread after the owner's change
+ *   here that failed (`failed`, in words) is said here, in place of the
+ *   figures, with Try again (`retry`); the heading and the select say the
+ *   quarter asked for (`asked`), and focus stays on the select.
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
@@ -31,21 +35,23 @@ import { amt, day, dateRange } from '../lib/format';
 import { wordsIn } from '../lib/household';
 import type { HouseholdTaxStatusValue } from '../lib/household';
 import {
+  cardLabel,
   CARD_NOTES,
   percentText,
   pitToPay,
   quarterName,
   reductionRows,
-  wholeDates,
   type HouseholdTaxCard,
   type TaxGroupRow,
 } from '../lib/householdTax';
+import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import Label from './ui/Label.vue';
 import Notice from './ui/Notice.vue';
 import Select from './ui/Select.vue';
 import HouseholdTaxSetupForm from './HouseholdTaxSetupForm.vue';
+import WholeText from './WholeText.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -59,14 +65,19 @@ const props = withDefaults(
     saved?: string;
     /** A quarter read in progress (the select stays, figures dim). */
     busy?: boolean;
+    /** Task ga8: the reread after a change here failed, in words ('' none). */
+    failed?: string;
+    /** Task ga8: the quarter the owner asked for ('' for the next due). */
+    asked?: string;
   }>(),
-  { canEdit: false, open: false, saved: '', busy: false }
+  { canEdit: false, open: false, saved: '', busy: false, failed: '', asked: '' }
 );
 const emit = defineEmits<{
   (e: 'quarter', key: string): void;
   (e: 'open'): void;
   (e: 'close'): void;
   (e: 'saved', changed: boolean): void;
+  (e: 'retry'): void;
 }>();
 
 const tax = computed(() => props.card.tax);
@@ -77,7 +88,10 @@ const money = (v: string) => amt(v, 'VND');
 /** issue 136: both methods show PIT; the income method's is provisional. */
 const pitShown = computed(() => !!tax.value);
 const provisional = computed(() => tax.value?.pitMethod === 'taxableIncome');
-const quarterValue = computed(() => q.value.key);
+/** Task ga8: the quarter asked for while its read failed, else the card's. */
+const quarterValue = computed(() =>
+  props.failed && props.asked ? props.asked : q.value.key
+);
 const optionText = (o: { quarter: string; from: string; to: string }) =>
   `${quarterName(o.quarter)} · ${day(o.from)}–${day(o.to)}`;
 
@@ -112,7 +126,7 @@ const vatSpanOwn = computed(() => {
 const vatHeading = computed(() =>
   vatSpanOwn.value
     ? t('householdTax.col.vatSpan', {
-        span: wholeDates(dateRange(vatSpanOwn.value.from, vatSpanOwn.value.to)),
+        span: dateRange(vatSpanOwn.value.from, vatSpanOwn.value.to),
       })
     : t('householdTax.col.vat')
 );
@@ -129,7 +143,7 @@ const pitHeading = computed(() => {
   const s = pitSpanOwn.value;
   return s
     ? t('householdTax.col.pitProvisionalSpan', {
-        span: wholeDates(dateRange(s.from, s.to)),
+        span: dateRange(s.from, s.to),
       })
     : t('householdTax.col.pitProvisional');
 });
@@ -237,7 +251,7 @@ watch(
   >
     <div class="hh-tax-head">
       <h2 class="text-lg font-semibold" data-test="household-tax-heading">
-        {{ t('householdTax.title', { quarter: quarterName(q.key) }) }}
+        {{ t('householdTax.title', { quarter: quarterName(quarterValue) }) }}
       </h2>
       <div class="space-y-1">
         <Label for="household-tax-quarter">{{
@@ -261,30 +275,44 @@ watch(
     </div>
 
     <p
-      v-if="card.askedIgnored"
+      v-if="card.askedIgnored && !failed"
       class="text-sm text-text-muted"
       data-test="household-tax-asked-ignored"
     >
       {{ t('householdTax.askedIgnored', { quarter: card.askedIgnored }) }}
     </p>
 
-    <p v-if="card.refused" data-test="household-tax-refused">
-      {{ w(card.refused.words) }}
+    <Alert v-if="failed" tone="error" data-test="household-card-failed">
+      <p>{{ failed }}</p>
+      <Button
+        class="ui-state-retry"
+        variant="outline"
+        size="sm"
+        data-test="household-card-retry"
+        @click="emit('retry')"
+        >{{ t('app.retry') }}</Button
+      >
+    </Alert>
+
+    <p v-else-if="card.refused" data-test="household-tax-refused">
+      <WholeText :text="w(card.refused.words)" />
     </p>
 
     <template v-else-if="oneLine">
       <p data-test="household-tax-one-line">
-        {{
-          !status
-            ? t(
-                canEdit
-                  ? 'householdTax.needsStatus'
-                  : 'householdTax.needsStatusOther'
-              )
-            : notSubjectNote
-            ? w(notSubjectNote.words)
-            : t('householdTax.notSubject')
-        }}
+        <WholeText
+          :text="
+            !status
+              ? t(
+                  canEdit
+                    ? 'householdTax.needsStatus'
+                    : 'householdTax.needsStatusOther'
+                )
+              : notSubjectNote
+              ? w(notSubjectNote.words)
+              : t('householdTax.notSubject')
+          "
+        />
       </p>
     </template>
 
@@ -341,7 +369,7 @@ watch(
         level="attention"
         data-test="household-tax-must-switch"
       >
-        <p>{{ w(mustSwitch.factWords) }}</p>
+        <p><WholeText :text="w(mustSwitch.factWords)" /></p>
         <p v-if="canEdit">
           <router-link
             :to="{ name: 'settings', query: { focus: 'household-tax-status' } }"
@@ -355,8 +383,8 @@ watch(
         v-if="reductionLost"
         level="attention"
         data-test="household-tax-reduction-lost"
-        >{{ w(reductionLost.words) }}</Notice
-      >
+        ><WholeText :text="w(reductionLost.words)"
+      /></Notice>
 
       <Notice
         v-if="attention"
@@ -415,7 +443,7 @@ watch(
               :class="['num', vatSpanOwn ? 'th-wrap' : '']"
               data-test="household-tax-vat-head"
             >
-              {{ vatHeading }}
+              <WholeText :text="vatHeading" />
             </th>
             <th
               v-if="pitShown"
@@ -423,7 +451,7 @@ watch(
               :class="['num', pitSpanOwn ? 'th-wrap' : '']"
               data-test="household-tax-pit-head"
             >
-              {{ pitHeading }}
+              <WholeText :text="pitHeading" />
             </th>
           </tr>
         </thead>
@@ -436,7 +464,7 @@ watch(
             :data-group="g.group"
           >
             <td role="cell" class="hh-tax-group">
-              <span class="block">{{ w(g.words) }}</span>
+              <span class="block"><WholeText :text="w(g.words)" /></span>
               <span
                 class="block text-xs text-text-muted"
                 data-test="household-tax-rates"
@@ -453,7 +481,7 @@ watch(
             <td
               role="cell"
               :class="['num', g.vat === null ? 'hh-tax-words' : 'hh-tax-fig']"
-              :data-label="vatHeading"
+              :data-label="cardLabel(vatHeading)"
               data-test="household-tax-vat"
             >
               {{ vatCell(g) }}
@@ -462,7 +490,7 @@ watch(
               v-if="pitShown"
               role="cell"
               class="num hh-tax-fig"
-              :data-label="pitHeading"
+              :data-label="cardLabel(pitHeading)"
               data-test="household-tax-pit"
             >
               {{ g.pit === null ? '' : money(g.pit) }}
@@ -472,7 +500,7 @@ watch(
         <tfoot role="rowgroup">
           <tr role="row" class="font-semibold" data-test="household-tax-total">
             <td role="cell" data-test="household-tax-total-label">
-              {{ totalLabel }}
+              <WholeText :text="totalLabel" />
             </td>
             <td
               role="cell"
@@ -481,14 +509,18 @@ watch(
             >
               {{ money(quarterRevenue) }}
             </td>
-            <td role="cell" class="num hh-tax-fig" :data-label="vatHeading">
+            <td
+              role="cell"
+              class="num hh-tax-fig"
+              :data-label="cardLabel(vatHeading)"
+            >
               {{ money(tax.totals.vat) }}
             </td>
             <td
               v-if="pitShown"
               role="cell"
               class="num hh-tax-fig"
-              :data-label="pitHeading"
+              :data-label="cardLabel(pitHeading)"
             >
               {{ tax.totals.pit === null ? '' : money(tax.totals.pit) }}
             </td>
@@ -547,23 +579,20 @@ watch(
         level="note"
         data-test="household-tax-note"
         :data-key="n.key"
-        >{{ n.text }}</Notice
-      >
-      <Notice
-        v-if="allowanceWent"
-        level="note"
-        data-test="household-tax-went"
-        >{{ allowanceWent }}</Notice
-      >
+        ><WholeText :text="n.text"
+      /></Notice>
+      <Notice v-if="allowanceWent" level="note" data-test="household-tax-went"
+        ><WholeText :text="allowanceWent"
+      /></Notice>
       <Notice
         v-if="incomeReading"
         level="note"
         data-test="household-tax-income-reading"
-        >{{ w(incomeReading) }}</Notice
-      >
-      <Notice level="note" data-test="household-tax-reading">{{
-        w(tax.reading)
-      }}</Notice>
+        ><WholeText :text="w(incomeReading)"
+      /></Notice>
+      <Notice level="note" data-test="household-tax-reading"
+        ><WholeText :text="w(tax.reading)"
+      /></Notice>
     </template>
 
     <p
@@ -588,6 +617,7 @@ watch(
     <div
       v-else-if="
         canEdit &&
+        !failed &&
         card.setup &&
         card.setup.lines.length &&
         !card.refused &&

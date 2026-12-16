@@ -26,6 +26,10 @@
  *   settlement, opens as Section A's code list in a two-cell table (Q3),
  *   the [15] and [21]–[24] muted lines after it, the 30 % block, the notes,
  *   then Section B and "not worked out" collapsed (S4-4).
+ * - Task ga8 (Product/UX ga8 ask 4, 4b): a reread after the owner opened
+ *   another return that failed (`failed`, in words) is said in place of
+ *   the opened return, with Try again (`retry`); the list stays, marking
+ *   the return asked for (`asked`), and focus stays on its link.
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -48,10 +52,12 @@ import {
   type TknReturn,
 } from '../lib/householdReturns';
 import HouseholdCited from './HouseholdCited.vue';
+import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
+import WholeText from './WholeText.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -60,13 +66,22 @@ const props = withDefaults(
     canEdit?: boolean;
     /** A return read in progress (the list stays, the opened part dims). */
     busy?: boolean;
+    /** Task ga8: the reread after opening a return failed, in words. */
+    failed?: string;
+    /** Task ga8: the return the owner asked for ('' for the next due). */
+    asked?: string;
   }>(),
-  { canEdit: false, busy: false }
+  { canEdit: false, busy: false, failed: '', asked: '' }
 );
 const emit = defineEmits<{
   /** The owner's link to the tax card's sector groups form (S3-5). */
   (e: 'groups'): void;
+  (e: 'retry'): void;
 }>();
+/** Task ga8: the return marked opened: the one asked for, while it failed. */
+const currentKey = computed(() =>
+  props.failed && props.asked ? props.asked : props.card.openedKey
+);
 
 const route = useRoute();
 const lang = computed(() => session.lang);
@@ -341,11 +356,11 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
       class="text-sm text-text-muted"
       data-test="household-returns-table-only"
     >
-      {{ w(card.tableOnly) }}
+      <WholeText :text="w(card.tableOnly)" />
     </p>
 
     <p v-if="card.refused" data-test="household-returns-refused">
-      {{ w(card.refused.words) }}
+      <WholeText :text="w(card.refused.words)" />
     </p>
 
     <template v-else-if="cal">
@@ -362,12 +377,12 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
             :to="toEntry(e)"
             replace
             class="hh-ret-open"
-            :aria-current="e.key === card.openedKey ? 'true' : undefined"
+            :aria-current="e.key === currentKey ? 'true' : undefined"
             data-test="household-returns-open"
-            >{{ w(e.period.words) }} · {{ e.form }}</router-link
+            ><WholeText :text="w(e.period.words)" /> · {{ e.form }}</router-link
           >
           {{ ' ' }}
-          <span class="hh-ret-name">{{ w(e.formWords) }}</span>
+          <span class="hh-ret-name"><WholeText :text="w(e.formWords)" /></span>
           {{ ' ' }}
           <span
             :class="['hh-ret-due', e.when === 'past' ? 'text-text-muted' : '']"
@@ -386,8 +401,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
             v-if="bankEntryMissing(e)"
             class="hh-ret-missing text-sm"
             data-test="household-returns-bank-missing"
-            >{{ bankEntryMissing(e) }}</span
-          >
+            ><WholeText :text="bankEntryMissing(e)"
+          /></span>
         </li>
       </ul>
       <p
@@ -395,11 +410,22 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
         class="text-sm text-text-muted"
         data-test="household-returns-no-early"
       >
-        {{ noEarlyReturn }}
+        <WholeText :text="noEarlyReturn" />
       </p>
 
+      <Alert v-if="failed" tone="error" data-test="household-card-failed">
+        <p>{{ failed }}</p>
+        <Button
+          class="ui-state-retry"
+          variant="outline"
+          size="sm"
+          data-test="household-card-retry"
+          @click="emit('retry')"
+          >{{ t('app.retry') }}</Button
+        >
+      </Alert>
       <section
-        v-if="isBank || ret || qtt"
+        v-else-if="isBank || ret || qtt"
         class="hh-ret-opened space-y-3"
         data-test="household-returns-opened"
         :data-key="card.openedKey"
@@ -410,16 +436,16 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
           class="text-base font-semibold"
           data-test="household-returns-opened-heading"
         >
-          {{ openedHeading }}
+          <WholeText :text="openedHeading" />
         </h3>
 
         <!-- 01/BK-STK: the bank list -->
         <template v-if="isBank">
           <p v-if="!bank.rows.length" data-test="household-returns-bank-none">
-            {{ w(bank.words) }}
+            <WholeText :text="w(bank.words)" />
           </p>
           <template v-else>
-            <p class="text-sm">{{ w(bank.words) }}</p>
+            <p class="text-sm"><WholeText :text="w(bank.words)" /></p>
             <table
               class="tbl tbl-cards tbl-cards-wide"
               role="table"
@@ -501,7 +527,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                     :data-label="t('householdReturns.bank.status')"
                     data-test="household-returns-bank-status"
                   >
-                    {{ w(r.statusWords) }}
+                    <WholeText :text="w(r.statusWords)" />
                     <span
                       v-if="setLine(r)"
                       class="block text-xs text-text-muted"
@@ -551,14 +577,14 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               <dd data-test="household-returns-opened-due">
                 {{ day(ret.due.date) }}
                 <span class="text-text-muted"
-                  >({{ w(ret.due.basisWords) }})</span
+                  >(<WholeText :text="w(ret.due.basisWords)" />)</span
                 >
               </dd>
             </template>
           </dl>
 
           <p v-if="reasonNote" data-test="household-returns-none">
-            {{ w(reasonNote.words) }}
+            <WholeText :text="w(reasonNote.words)" />
           </p>
 
           <Notice
@@ -570,10 +596,10 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               v-if="reductionLost"
               data-test="household-returns-reduction-lost"
             >
-              {{ w(reductionLost.words) }}
+              <WholeText :text="w(reductionLost.words)" />
             </p>
             <p v-if="noGroup" data-test="household-returns-no-group">
-              {{ w(noGroup.words) }}
+              <WholeText :text="w(noGroup.words)" />
             </p>
             <p
               v-for="d in failing"
@@ -581,7 +607,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               data-test="household-returns-tie"
               :data-check="d.id"
             >
-              {{ d.text }}
+              <WholeText :text="d.text" />
             </p>
             <template v-if="canEdit && noGroup" #action>
               <Button
@@ -600,8 +626,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
             level="note"
             data-test="household-returns-note"
             :data-key="n.key"
-            >{{ w(n.words) }}</Notice
-          >
+            ><WholeText :text="w(n.words)"
+          /></Notice>
 
           <!-- 01/CNKD -->
           <template v-if="cnkd">
@@ -623,7 +649,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                     class="num th-wrap"
                     :data-col="k"
                   >
-                    {{ colHead(k) }}
+                    <WholeText :text="colHead(k)" />
                   </th>
                 </tr>
               </thead>
@@ -635,7 +661,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                     :data-row="r.row"
                   >
                     <td role="cell" class="hh-ret-wrap hh-ret-group">
-                      {{ groupCell(r) }}
+                      <WholeText :text="groupCell(r)" />
                     </td>
                     <td
                       v-for="k in drawn"
@@ -658,7 +684,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                       :colspan="drawn.length + 1"
                       class="text-sm text-text-muted hh-ret-wrap"
                     >
-                      {{ w(leasingNote.words) }}
+                      <WholeText :text="w(leasingNote.words)" />
                     </td>
                   </tr>
                 </template>
@@ -670,7 +696,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                   data-test="household-returns-cnkd-total"
                 >
                   <td role="cell" class="hh-ret-group">
-                    {{ cnkd.totals.total.code }} {{ w(cnkd.totals.total) }}
+                    {{ cnkd.totals.total.code }}
+                    <WholeText :text="w(cnkd.totals.total)" />
                   </td>
                   <td
                     v-for="k in drawn"
@@ -685,7 +712,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 <tr role="row" data-test="household-returns-cnkd-exempted">
                   <td role="cell" class="hh-ret-group">
                     {{ cnkd.totals.exempted.code }}
-                    {{ w(cnkd.totals.exempted) }}
+                    <WholeText :text="w(cnkd.totals.exempted)" />
                   </td>
                   <td
                     v-for="k in drawn"
@@ -714,7 +741,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                   data-test="household-returns-cnkd-due"
                 >
                   <td role="cell" class="hh-ret-group">
-                    {{ cnkd.totals.due.code }} {{ w(cnkd.totals.due) }}
+                    {{ cnkd.totals.due.code }}
+                    <WholeText :text="w(cnkd.totals.due)" />
                   </td>
                   <td
                     v-for="k in drawn"
@@ -806,7 +834,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                   :data-line="l.line"
                 >
                   <td role="cell" class="hh-ret-wrap">
-                    {{ l.line }} ({{ l.group }}) {{ w(l.words) }}
+                    {{ l.line }} ({{ l.group }})
+                    <WholeText :text="w(l.words)" />
                   </td>
                   <td
                     role="cell"
@@ -823,7 +852,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                   :data-line="tkn.agents.line"
                 >
                   <td role="cell" class="hh-ret-wrap">
-                    {{ tkn.agents.line }} {{ w(tkn.agents.words) }}
+                    {{ tkn.agents.line }}
+                    <WholeText :text="w(tkn.agents.words)" />
                   </td>
                   <td
                     role="cell"
@@ -840,7 +870,9 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                   class="font-semibold"
                   data-test="household-returns-tkn-total"
                 >
-                  <td role="cell">{{ tkn.total.code }} {{ w(tkn.total) }}</td>
+                  <td role="cell">
+                    {{ tkn.total.code }} <WholeText :text="w(tkn.total)" />
+                  </td>
                   <td
                     role="cell"
                     class="num hh-ret-fig"
@@ -880,7 +912,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 class="text-sm text-text-muted"
                 data-test="household-returns-given-back-words"
               >
-                {{ w(givenBackNote.words) }}
+                <WholeText :text="w(givenBackNote.words)" />
               </p>
               <p
                 v-if="givenBackSmall"
@@ -902,8 +934,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
             level="note"
             data-test="household-returns-note"
             :data-key="n.key"
-            >{{ w(n.words) }}</Notice
-          >
+            ><WholeText :text="w(n.words)"
+          /></Notice>
 
           <div v-if="notCovered">
             <Button
@@ -921,7 +953,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               class="text-sm text-text-muted"
               data-test="household-returns-not-covered"
             >
-              {{ w(notCovered.words) }}
+              <WholeText :text="w(notCovered.words)" />
             </p>
           </div>
         </template>
@@ -952,12 +984,14 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
             <dt>{{ t('householdReturns.due') }}</dt>
             <dd data-test="household-returns-opened-due">
               {{ day(qtt.due.date) }}
-              <span class="text-text-muted">({{ w(qtt.due.basisWords) }})</span>
+              <span class="text-text-muted"
+                >(<WholeText :text="w(qtt.due.basisWords)" />)</span
+              >
             </dd>
           </dl>
 
           <p v-if="!qtt.form" data-test="household-returns-none">
-            {{ qtt.notes.map((n) => w(n.words)).join(' ') }}
+            <WholeText :text="qtt.notes.map((n) => w(n.words)).join(' ')" />
           </p>
 
           <template v-else>
@@ -972,7 +1006,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 data-test="household-returns-tie"
                 :data-check="d.id"
               >
-                {{ d.text }}
+                <WholeText :text="d.text" />
               </p>
             </Notice>
 
@@ -982,8 +1016,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               level="note"
               data-test="household-returns-note"
               :data-key="n.key"
-              >{{ w(n.words) }}</Notice
-            >
+              ><WholeText :text="w(n.words)"
+            /></Notice>
 
             <table
               class="tbl hh-qtt"
@@ -1016,7 +1050,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                       role="cell"
                       :class="['hh-ret-wrap', l.sub ? 'hh-qtt-sub' : '']"
                     >
-                      [{{ l.code }}] {{ w(l.words) }}
+                      [{{ l.code }}] <WholeText :text="w(l.words)" />
                     </td>
                     <td role="cell" class="num hh-ret-fig">
                       {{ qttFigure(l) }}
@@ -1028,9 +1062,10 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                     data-test="household-returns-qtt-line13"
                   >
                     <td role="cell" colspan="2">
-                      <span class="hh-qtt-note text-sm text-text-muted">{{
-                        qttLine13.map((n) => w(n.words)).join(' ')
-                      }}</span>
+                      <span class="hh-qtt-note text-sm text-text-muted"
+                        ><WholeText
+                          :text="qttLine13.map((n) => w(n.words)).join(' ')"
+                      /></span>
                     </td>
                   </tr>
                   <tr
@@ -1071,14 +1106,14 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               data-test="household-returns-qtt-after"
               :data-key="n.key"
             >
-              {{ w(n.words) }}
+              <WholeText :text="w(n.words)" />
             </p>
             <p
               v-if="qttRefund"
               class="text-sm text-text-muted"
               data-test="household-returns-qtt-refund"
             >
-              {{ w(qttRefund.words) }}
+              <WholeText :text="w(qttRefund.words)" />
             </p>
 
             <div
@@ -1112,7 +1147,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 class="text-sm text-text-muted"
                 :data-key="n.key"
               >
-                {{ w(n.words) }}
+                <WholeText :text="w(n.words)" />
               </p>
               <p
                 v-if="qttSmall && qttSmall.on === 'reduction'"
@@ -1133,8 +1168,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               level="note"
               data-test="household-returns-note"
               :data-key="n.key"
-              >{{ w(n.words) }}</Notice
-            >
+              ><WholeText :text="w(n.words)"
+            /></Notice>
 
             <div v-if="qtt.sectionB">
               <Button
@@ -1156,14 +1191,16 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 class="space-y-2"
                 data-test="household-returns-qtt-b"
               >
-                <p class="text-sm">{{ w(qtt.sectionB.words) }}</p>
+                <p class="text-sm">
+                  <WholeText :text="w(qtt.sectionB.words)" />
+                </p>
                 <!-- task hh6 (hh4 follow-up 7): the stock ledger's items only. -->
                 <p
                   v-if="qtt.sectionB.note"
                   class="text-xs text-text-muted"
                   data-test="household-returns-qtt-b-note"
                 >
-                  {{ w(qtt.sectionB.note) }}
+                  <WholeText :text="w(qtt.sectionB.note)" />
                 </p>
                 <p
                   v-if="!qtt.sectionB.rows.length"
@@ -1253,7 +1290,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 class="text-sm text-text-muted"
                 data-test="household-returns-not-covered"
               >
-                {{ w(qttNotCovered.words) }}
+                <WholeText :text="w(qttNotCovered.words)" />
               </p>
             </div>
           </template>
@@ -1261,9 +1298,9 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
       </section>
     </template>
 
-    <Notice level="note" data-test="household-returns-reading">{{
-      w(card.reading)
-    }}</Notice>
+    <Notice level="note" data-test="household-returns-reading"
+      ><WholeText :text="w(card.reading)"
+    /></Notice>
   </Card>
 </template>
 

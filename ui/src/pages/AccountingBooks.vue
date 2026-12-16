@@ -78,6 +78,7 @@ import { reportState, reportsBack } from '../lib/reportPage';
 import CsvButton from '../components/CsvButton.vue';
 import AccountingBookList from '../components/AccountingBookList.vue';
 import AccountingBookSheet from '../components/AccountingBookSheet.vue';
+import WholeText from '../components/WholeText.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -536,7 +537,7 @@ const bookSaid = computed(
     <PageHeader :title="t('books.title')" :back="back">
       <template #intro>
         <template v-if="hidden">
-          {{ t(`books.intro.${hidden}`) }}
+          <WholeText :text="t(`books.intro.${hidden}`)" />
           <template v-if="hidden === 'micro' && microToday && !notKept">
             <template
               v-for="(line, i) in microBooksLines(
@@ -547,8 +548,8 @@ const bookSaid = computed(
               )"
               :key="i"
               >{{ ' '
-              }}<span data-test="books-micro">{{ line }}</span></template
-            >
+              }}<span data-test="books-micro"><WholeText :text="line" /></span
+            ></template>
             <!-- tools r146: where the owner sets a missing group. -->
             <template v-if="isOwnerSignIn() && microNeedsGroup(microToday)"
               >{{ ' '
@@ -851,7 +852,7 @@ const bookSaid = computed(
         </p>
         <Notice v-if="notKept" level="note" data-test="book-not-kept">
           <template v-for="(line, i) in notKept" :key="i"
-            >{{ i ? ' ' : '' }}{{ line }}</template
+            >{{ i ? ' ' : '' }}<WholeText :text="line" /></template
           ><template
             v-if="isOwnerSignIn() && microToday && microNeedsGroup(microToday)"
             >{{ ' '
