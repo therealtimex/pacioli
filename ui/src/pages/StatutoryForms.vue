@@ -624,6 +624,18 @@ const firstColumn = (key: string) => key === form.data.value?.columns[0]?.key;
 const fillOf = (l: FormLine, key: string) =>
   (firstColumn(key) && fillWords(l)?.text) || '';
 /**
+ * Task vn10: the words run across the figure columns, as on the PDF, so a
+ * line with them has that one cell. One column: no span.
+ */
+const fillSpan = computed(() => {
+  const n = form.data.value?.columns.length ?? 0;
+  return n > 1 ? n : undefined;
+});
+const cellColumns = (l: FormLine) => {
+  const columns = form.data.value?.columns ?? [];
+  return fillWords(l) ? columns.slice(0, 1) : columns;
+};
+/**
  * Product/UX r149 recheck S4: after a pointer is followed, focus is on the
  * form's choice, as after choosing a form there.
  */
@@ -1261,15 +1273,18 @@ watch(
                         {{ l.note ?? '' }}
                       </td>
                       <td
-                        v-for="c in form.data.value.columns"
+                        v-for="c in cellColumns(l)"
                         :key="c.key"
+                        :colspan="fillOf(l, c.key) ? fillSpan : undefined"
                         :class="{
                           num: !fillOf(l, c.key),
                           'cell-none': amountOf(l, c.key) === '',
-                          'text-sm min-w-[12rem]': !!fillOf(l, c.key),
+                          'text-sm font-normal': !!fillOf(l, c.key),
                         }"
                         role="cell"
-                        :data-label="c.label.local"
+                        :data-label="
+                          fillOf(l, c.key) ? undefined : c.label.local
+                        "
                         :data-test="
                           fillOf(l, c.key) ? 'form-line-fill' : undefined
                         "

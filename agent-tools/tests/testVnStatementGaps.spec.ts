@@ -163,11 +163,22 @@ for (const [type, b03, cashBooks, bankBook] of [
       [
         ['opening', '', '', '237500000.00', '9.500,00 USD'],
         ['movements', '', '', '', ''],
-        ['entry', '', '100000000.00', '137500000.00', '4.000,00 USD'],
+        ['entry', '', '100000000.00', '137500000.00', '-4.000,00 USD'],
         ['total', '0.00', '100000000.00', '', ''],
         ['closing', '', '', '137500000.00', '5.500,00 USD'],
       ],
-      'the USD of each row and of the balances, in the note'
+      'the USD of each row and of the balances, in the note; an entry’s with its sign'
+    );
+    t.deepEqual(
+      bank.sections[1].rows.map((r: Any) => r.foreign ?? null),
+      [
+        [{ currency: 'USD', amount: '9500.00' }],
+        null,
+        [{ currency: 'USD', amount: '-4000.00' }],
+        null,
+        [{ currency: 'USD', amount: '5500.00' }],
+      ],
+      'and beside the note, for a page to write in its reader’s format'
     );
     t.deepEqual(
       [...new Set(bank.sections[0].rows.map((r: Any) => r.cells.note))],
