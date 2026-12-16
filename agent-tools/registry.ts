@@ -156,6 +156,7 @@ import {
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
+import { record1099Received } from './tools/us1099Received';
 import { getForm990Summary } from './tools/us990';
 import { getInvestmentValues } from './tools/investmentValues';
 import { draftFairValueAdjustmentTool } from './tools/fairValueAdjustment';
@@ -434,6 +435,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setParty1099,
     // #99: an account's Schedule C line (master data, posts nothing).
     setAccountScheduleCLineTool,
+    // #174 (task us6): the 1099 forms received, the agent's own.
+    record1099Received,
     // #102: an account's Form 1120 / Schedule L line (master data).
     setAccountForm1120LineTool,
     // #101 part 2: an account's Form 1120-S / Schedule L line (master data).

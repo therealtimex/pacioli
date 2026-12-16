@@ -5,6 +5,7 @@ import Party from './Party.json';
 import SalesInvoice from './SalesInvoice.json';
 import TaxDetail from './TaxDetail.json';
 import ScheduleCChoice from './ScheduleCChoice.json';
+import Received1099 from './Received1099.json';
 
 /**
  * Pacioli (#30): US sales tax. A tax template row names its jurisdiction;
@@ -19,6 +20,9 @@ import ScheduleCChoice from './ScheduleCChoice.json';
  *
  * #172 (task us2): the owner's answers on Schedule C's header (line F,
  * 471(c), line J), append-only (ScheduleCChoice).
+ *
+ * #174 (task us6): the 1099-NEC and 1099-K forms received, per year,
+ * append-only (Received1099).
  */
 export default [
   TaxDetail,
@@ -27,4 +31,5 @@ export default [
   AccountingSettings,
   Account,
   ScheduleCChoice,
+  Received1099,
 ] as SchemaStub[];
