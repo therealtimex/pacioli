@@ -60,11 +60,33 @@ export function isLocalMidnight(date: Date): boolean {
   );
 }
 
+/** The stored form of a day in a `Datetime` field: midnight UTC. */
+const STORED_MIDNIGHT = /^\d{4}-\d{2}-\d{2}T00:00:00(\.000)?Z$/;
+
+/**
+ * Issue 183, test runs only: whether `toCalendarDate` refuses a stored day.
+ * scripts/test.sh turns it on by name; nothing else sets it, so an owner's
+ * app never throws here. This file is also built for the browser, where
+ * `process` doesn't exist.
+ */
+function refusesStoredDays(): boolean {
+  const { process } = globalThis as {
+    process?: { env?: Record<string, string | undefined> };
+  };
+  return process?.env?.PACIOLI_TEST_REFUSE_STORED_DAYS === '1';
+}
+
 /**
  * The calendar date a document date value denotes, as `YYYY-MM-DD`.
  * - `YYYY-MM-DD` strings are returned as they are (no timezone involved);
  * - a `Date` or `DateTime` gives its local calendar date;
  * - other strings (full ISO datetimes) are parsed as instants first.
+ *
+ * Not for a day as stored in a `Datetime` field (the date of a ledger entry,
+ * invoice, quote or payment read with getAllRaw): that is midnight UTC, the
+ * day before in local time west of UTC. Read it with `storedCalendarDate`.
+ * A test run throws on one (issue 183), and
+ * tests/testCalendarDateReads.spec.ts lists every file that calls this.
  */
 export function toCalendarDate(
   value: Date | DateTime | string | null | undefined
@@ -75,6 +97,16 @@ export function toCalendarDate(
 
   if (isCalendarDateString(value)) {
     return value;
+  }
+
+  if (
+    typeof value === 'string' &&
+    STORED_MIDNIGHT.test(value) &&
+    refusesStoredDays()
+  ) {
+    throw new Error(
+      `toCalendarDate was given a day as stored (${value}); west of UTC it would read as the day before. Use storedCalendarDate from utils/dates.`
+    );
   }
 
   let dt: DateTime;
