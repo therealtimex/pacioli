@@ -609,6 +609,8 @@ export async function tillReturnSourceView(
       customer: inv.party as string,
       sameSession: (inv.tillSession as string) === query.session,
       posted: Boolean(inv.submitted) && !inv.cancelled,
+      // Task lp1 (#180): it can't be returned yet (recordReturn refuses it).
+      ...(inv.redeemLoyaltyPoints ? { redeemedPoints: true } : {}),
       lines: ((inv.items as Doc[]) ?? []).map((l, i) => {
         const sold = Number(l.quantity);
         return {
