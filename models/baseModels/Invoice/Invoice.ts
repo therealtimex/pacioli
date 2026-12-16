@@ -220,6 +220,12 @@ export abstract class Invoice extends Transactional {
   companyAddressSnapshot?: string | null;
   /** #114 round 2: the VN e-invoice snapshot (models/einvoice/einvoiceBlock.ts). */
   einvoiceSnapshot?: string | null;
+  /**
+   * Task pd1 (Refs #167): the discounting it posted with, set by its submit
+   * and never changed; read from the ledger for one posted before
+   * (postedDiscounting.ts). Empty on a draft.
+   */
+  postedDiscounting?: PostedDiscountingValue | null;
   // Pacioli: postedAccounts.ts.
   discountAccount?: string | null;
   loyaltyExpenseAccount?: string | null;
@@ -277,6 +283,58 @@ export abstract class Invoice extends Transactional {
    * setting.
    */
   async postedWithDiscounting(): Promise<boolean | undefined> {
+    // Task pd1 (Refs #167): what its submit (or the open-time read of its
+    // ledger, postedDiscounting.ts) stored, first. A loyalty redemption's
+    // totals can't tell once the program's point value changes.
+    const kept = this.keptPostedDiscounting();
+    if (kept !== undefined) return kept;
+    return await this.postedWithDiscountingFromTotals();
+  }
+
+  /** The stored `postedDiscounting` of a stored, submitted invoice, if told. */
+  keptPostedDiscounting(): boolean | undefined {
+    if (!this.keepsStoredAmounts) return undefined;
+    if (this.postedDiscounting === 'On') return true;
+    if (this.postedDiscounting === 'Off') return false;
+    return undefined;
+  }
+
+  /**
+   * Task pd1: `postedDiscounting` is written by the submit's own save only.
+   * - A stored, submitted invoice keeps the stored value (re-read: a cached
+   *   instance loaded before the open-time read holds none, and a re-save of
+   *   it, an outstanding or a cancel, must not write that back).
+   * - The submit's save stores the discounting its posting reads
+   *   (`enableDiscounting` once loadPostedDiscounting has run: the setting,
+   *   a return's invoice as posted, a till sale's saved totals).
+   * - A draft holds none, whatever was given.
+   */
+  async keepPostedDiscounting(): Promise<void> {
+    if (!this.fieldMap.postedDiscounting) return;
+    const row = this.name
+      ? ((
+          await this.fyo.db.getAllRaw(this.schemaName, {
+            fields: ['submitted', 'postedDiscounting'],
+            filters: { name: this.name },
+          })
+        )[0] as
+          | { submitted?: unknown; postedDiscounting?: unknown }
+          | undefined)
+      : undefined;
+    if (row?.submitted) {
+      this.postedDiscounting = postedDiscountingValueOf(row.postedDiscounting);
+      return;
+    }
+    if (this.submitted && this._submitting) {
+      await this.loadPostedDiscounting();
+      this.postedDiscounting = this.enableDiscounting ? 'On' : 'Off';
+      return;
+    }
+    this.postedDiscounting = null;
+  }
+
+  /** postedWithDiscounting from the stored totals alone (as before pd1). */
+  async postedWithDiscountingFromTotals(): Promise<boolean | undefined> {
     const stored = this.grandTotal;
     if (!stored) {
       return undefined;
@@ -357,6 +415,12 @@ export abstract class Invoice extends Transactional {
     if (this.keepsStoredAmounts) {
       if (!this.carriesDiscount()) {
         this._postedDiscounting = true;
+        return;
+      }
+      // Task pd1: as stored, when it was (never cached: the value is there).
+      const kept = this.keptPostedDiscounting();
+      if (kept !== undefined) {
+        this._postedDiscounting = kept;
         return;
       }
       const key = this.storedStateKey();
@@ -841,6 +905,8 @@ export abstract class Invoice extends Transactional {
 
   duplicate(): Doc {
     const copy = super.duplicate();
+    // Task pd1: a copy is a draft; its submit sets its own.
+    if (copy.fieldMap.postedDiscounting) copy.postedDiscounting = null;
     for (const field of INVOICE_NOW_SYSTEM_FIELDS) {
       if (copy.fieldMap[field])
         copy[field] = field === 'invoiceNowGstAtPreparation' ? false : null;
@@ -3986,6 +4052,7 @@ export abstract class Invoice extends Transactional {
   async beforeSync(): Promise<void> {
     await super.beforeSync();
     await keepInvoiceNowSystemFields(this);
+    await this.keepPostedDiscounting();
 
     if (this.pricingRuleDetail?.length) {
       await this.applyProductDiscount();
@@ -4553,6 +4620,27 @@ const postedDiscountingCache = new Map<string, boolean>();
 
 /** Invoice.postedBases, by Invoice.storedStateKey. */
 const postedBasesCache = new Map<string, Money[]>();
+
+/**
+ * Task pd1: forget every cached posted reading (postedDiscounting.ts, after
+ * it stores values: they don't change `modified`, the caches' key).
+ */
+export function clearPostedReadingCaches(): void {
+  postedDiscountingCache.clear();
+  postedBasesCache.clear();
+}
+
+/** Task pd1: the stored values of Invoice.postedDiscounting. */
+export type PostedDiscountingValue = 'On' | 'Off' | 'Unknown';
+
+/** A stored value as one of those, or null (empty or anything else). */
+export function postedDiscountingValueOf(
+  value: unknown
+): PostedDiscountingValue | null {
+  return value === 'On' || value === 'Off' || value === 'Unknown'
+    ? value
+    : null;
+}
 
 function invoiceLinesOf(invoice: Invoice): AllocLine[] {
   return (invoice.items ?? []).map((row) => ({

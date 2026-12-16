@@ -65,6 +65,15 @@ async function ledger(fyo: Fyo, name: string): Promise<Record<string, number>> {
 }
 
 /** A sale's stored grand total, what it owes, and whether it is posted. */
+/** Task pd1: the discounting its submit stored (Invoice.postedDiscounting). */
+async function postedDiscounting(fyo: Fyo, name: string) {
+  const [row] = (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['postedDiscounting'],
+    filters: { name },
+  })) as Any[];
+  return row.postedDiscounting as unknown;
+}
+
 async function stored(fyo: Fyo, name: string) {
   const [row] = (await fyo.db.getAllRaw('SalesInvoice', {
     fields: ['grandTotal', 'outstandingAmount', 'submitted'],
@@ -344,6 +353,16 @@ for (const afterTax of [false, true]) {
       { Debtors: 396, [A.income]: -400, [A.tax]: -36, [A.discount]: 40 },
       'its ledger: as sold'
     );
+    t.equal(
+      await postedDiscounting(fyo, sold.name),
+      'On',
+      'task pd1: it keeps the discounting it was sold with: On'
+    );
+    t.equal(
+      await postedDiscounting(fyo, later.invoice),
+      'Off',
+      'and the sale rung up after the switch: Off'
+    );
     t.deepEqual(
       await ledger(fyo, sold.pay),
       { Cash: 396, Debtors: -396 },
@@ -389,6 +408,11 @@ for (const afterTax of [false, true]) {
       await ledger(fyo, sold.name),
       { Debtors: 440, [A.income]: -400, [A.tax]: -40 },
       'its ledger: no discount row'
+    );
+    t.equal(
+      await postedDiscounting(fyo, sold.name),
+      'Off',
+      'task pd1: it keeps the discounting it was sold with: Off'
     );
   });
 
