@@ -170,6 +170,12 @@ export interface PrintModel {
   totals: {
     netTotal: string;
     discount: string | null;
+    /**
+     * Task lp1 (Refs #176): the loyalty points the sale redeemed, and what
+     * they took off. Only when it redeemed some, so every other print's model
+     * is as before.
+     */
+    loyalty?: { points: string; amount: string };
     grandTotal: string;
     /** Submitted invoices: what is still owed, in the company's currency. */
     outstanding: string | null;
@@ -424,6 +430,35 @@ async function printedDiscount(doc: Doc): Promise<string | null> {
   return moneyToString(invoice.isReturn ? posted.neg() : posted);
 }
 
+/**
+ * Task lp1 (Refs #176): the points row. Without it net − discount + tax was
+ * more than the total by what the points took off.
+ *
+ * - The amount is what the points row posts, as on the till receipt. In the
+ *   US and India that is less than the points' value (10.00 of points print
+ *   9.09 at 10% tax): the tax rows are already lower by the rest (#122).
+ * - A posted sale is read at the value its points had when it posted.
+ * - A return has none: one of a sale that redeemed points isn't supported.
+ */
+async function printedLoyalty(
+  doc: Doc
+): Promise<{ loyalty?: { points: string; amount: string } }> {
+  const invoice = doc as Invoice;
+  if (
+    doc.schemaName !== ModelNameEnum.SalesInvoice ||
+    invoice.isReturn ||
+    !invoice.redeemsPoints
+  )
+    return {};
+  await invoice.loadTaxBase();
+  return {
+    loyalty: {
+      points: String(Number(invoice.loyaltyPoints)),
+      amount: moneyToString(await invoice.getPostedLoyaltyValue()),
+    },
+  };
+}
+
 /** Whether the document's discounts come off it (an order has none). */
 function takesDiscounts(doc: Doc): boolean {
   return (doc as Invoice).enableDiscounting !== false;
@@ -601,6 +636,7 @@ async function storedModel(
     totals: {
       netTotal: moneyToString(doc.netTotal),
       discount: await printedDiscount(doc),
+      ...(await printedLoyalty(doc)),
       grandTotal: moneyToString(doc.grandTotal),
       outstanding:
         status === 'submitted' && !isOrder

@@ -201,6 +201,8 @@ interface A4Labels {
   discount: string;
   /** Task rd2 (#133): a line's discount given as an amount, which is per unit. */
   discountPerUnit: string;
+  /** Task lp1 (#176): the points a sale redeemed, as the till receipt says it. */
+  loyaltyPoints: string;
   netTotal: string;
   grandTotal: string;
   outstanding: string;
@@ -318,6 +320,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     entered: '= {quantity} {unit} at {rate} (1 {entered} = {factor} {unit})',
     discount: 'Discount {amount}',
     discountPerUnit: 'Discount {amount} per unit',
+    loyaltyPoints: 'Loyalty points ({points})',
     netTotal: 'Net total',
     grandTotal: 'Grand total ({currency})',
     outstanding: 'Outstanding',
@@ -409,6 +412,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     entered: '= {quantity} {unit} giá {rate} (1 {entered} = {factor} {unit})',
     discount: 'Chiết khấu {amount}',
     discountPerUnit: 'Chiết khấu {amount} mỗi đơn vị',
+    loyaltyPoints: 'Điểm thưởng ({points})',
     netTotal: 'Cộng tiền hàng',
     grandTotal: 'Tổng cộng ({currency})',
     outstanding: 'Còn lại',
@@ -500,6 +504,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     entered: '= {quantity} {unit} po {rate} (1 {entered} = {factor} {unit})',
     discount: 'Rabat {amount}',
     discountPerUnit: 'Rabat {amount} za jednostkę',
+    loyaltyPoints: 'Punkty lojalnościowe ({points})',
     netTotal: 'Razem netto',
     grandTotal: 'Razem brutto ({currency})',
     outstanding: 'Pozostało do zapłaty',
@@ -1354,6 +1359,12 @@ function draw(
         rows.push([
           fillIn(t.discount, { amount: '' }).trim(),
           money(m.totals.discount),
+          false,
+        ]);
+      if (m.totals.loyalty)
+        rows.push([
+          fillIn(t.loyaltyPoints, { points: m.totals.loyalty.points }),
+          money(m.totals.loyalty.amount),
           false,
         ]);
       rows.push([

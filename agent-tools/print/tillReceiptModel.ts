@@ -7,8 +7,9 @@
  * - The lines, taxes and totals are the invoice's (the print model's), as
  *   the session's batch signs them: nothing is recomputed. The discount
  *   total is the invoice's own (`getTotalDiscount`); the loyalty amount is
- *   the redeemed points at the program's conversion factor, as the core
- *   values them; the grand total, stored, is after both.
+ *   what the redeemed points post (`getPostedLoyaltyValue`), at the value
+ *   they had when the sale was rung up; the grand total, stored, is after
+ *   both.
  * - The payments are the session's Payment documents against this invoice
  *   (split tender: one per method), cancelled ones left out.
  * - Cash tendered is stored on the session's cash payment (`Payment.
@@ -134,8 +135,8 @@ export async function tillReceiptModel(
         )
       : norm(moneyToString(sale.getCarvedTotalDiscount().abs()));
 
-  // Loyalty: the points redeemed, at the program's conversion factor, less
-  // the tax they carry (#122).
+  // Loyalty: the points redeemed, at the value they had when the sale was
+  // rung up (#176, #178), less the tax they carry (#122).
   let loyaltyRedeemed: ReceiptModel['loyaltyRedeemed'] = null;
   const points = Number(doc.loyaltyPoints ?? 0);
   if (
