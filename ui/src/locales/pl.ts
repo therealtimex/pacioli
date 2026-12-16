@@ -6525,7 +6525,10 @@ export default language({
     'forms.cashLines.paidInAdvance':
       'Środki trwałe zafakturował dostawca, który dostał wcześniej zaliczkę. Zaliczka jest w pozycji 21 razem z fakturą. Zapłacono ją w poprzednim okresie albo nie jest powiązana z fakturą.',
     'forms.cashLines.openAdvance':
-      'Dostawca dostał zaliczkę i nie ma jeszcze faktury. Zaliczka jest w zobowiązaniach. Zaliczka dla wykonawcy budowy należy do pozycji 21 i przejdzie tam po zaksięgowaniu faktury.',
+      'Dostawca dostał zaliczkę i nie ma jeszcze faktury. Zaliczka jest w zobowiązaniach. Zaliczka dla wykonawcy budowy należy do pozycji 21 w okresie, w którym ją zapłacono. Popraw formularz przed złożeniem. Pacioli przeniesie ją tam po zaksięgowaniu faktury.',
+    'forms.cashLines.advanceBilledLater':
+      'Zaliczka dla wykonawcy budowy jest w pozycji 21 w okresie, w którym ją zapłacono, z powodu faktury z datą po tym okresie. Przed zaksięgowaniem faktury była w zobowiązaniach. Złożony już formularz pokazuje dawny podział; sumy są takie same.',
+    'forms.cashLines.moved': '{amount} przeniesiono z zobowiązań do pozycji 21 na podstawie faktury',
     'forms.cashLines.assetByJournal':
       'Zapłacono dostawcy, któremu należało się za środki trwałe i za coś innego. Płatność jest w pozycji 21, do wartości środków trwałych.',
     'forms.statement.gstr3b': 'GSTR-3B',

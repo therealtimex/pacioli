@@ -6139,7 +6139,10 @@ export default language({
     'forms.cashLines.paidInAdvance':
       'Fixed assets were billed by a supplier who had been paid in advance. The advance is on line 21 with the bill. It was paid in an earlier period, or is not linked to the bill.',
     'forms.cashLines.openAdvance':
-      'A supplier was paid in advance and has no bill yet. The advance is in payables. One to a building contractor belongs on line 21, and moves there when the bill is posted.',
+      'A supplier was paid in advance and has no bill yet. The advance is in payables. One to a building contractor belongs on line 21 in the period it is paid. Correct the form before you file it. Pacioli moves it there when the bill is posted.',
+    'forms.cashLines.advanceBilledLater':
+      'An advance to a building contractor is on line 21 in the period it was paid, because of a bill dated after that period. Before the bill was posted it was in payables. A form you have already filed shows the old split; the totals are the same.',
+    'forms.cashLines.moved': '{amount} moved from payables to line 21 by the bill',
     'forms.cashLines.assetByJournal':
       'A supplier owed for fixed assets and for other things was paid. The payment is on line 21, up to the amount of the assets.',
     'forms.statement.gstr3b': 'GSTR-3B',

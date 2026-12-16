@@ -148,6 +148,8 @@ for (const type of ['tt133', 'tt99'] as const) {
     return form(`${year}-${p}-01`, `${year}-${p}-${end}`);
   };
   const made: Record<string, string> = {};
+  /** 2028's form before 2029's bills. */
+  let unbilled: Any;
 
   test(`${type} entries: setup`, async () => {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -542,10 +544,11 @@ for (const type of ['tt133', 'tt99'] as const) {
       [5, 40],
       [6, 25],
     ])
-      await je('2028-12-10', [
+      made[`advance${k}`] = await je('2028-12-10', [
         ['331', m, { party: supplier(k) }],
         ['1111', -m],
       ]);
+    unbilled = await form('2028-01-01', '2028-12-31');
     for (const [k, m, account, total] of [
       [5, 40, asset, 90],
       [6, 25, '2412', 60],
@@ -718,7 +721,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       12,
       "deposits billed the next year: the contractor's on 21, the machine's in payables",
       { '21': -25, [payables]: -40 },
-      () => none,
+      () => [['CASH_LINES_advanceBilledLater', [made.advance6]]],
     ],
   ];
   const LAST: typeof LATER = [
@@ -745,6 +748,80 @@ for (const type of ['tt133', 'tt99'] as const) {
       );
       t.deepEqual(named_(out), names(), 'the entries named');
     });
+
+  test(`${type} entries: an advance billed the next year: both years side by side`, async (t) => {
+    const first = await form('2028-01-01', '2028-12-31');
+    const second = await form('2029-01-01', '2029-12-31');
+    const column = (out: Any, key: string) =>
+      Object.fromEntries(
+        out.lines.map((l: Any) => [l.code, Number(l.amounts[key]) / M])
+      );
+    const [before, after] = [unbilled, first].map((f) => column(f, 'current'));
+    const changed = Object.keys(after)
+      .filter((c) => after[c] !== before[c])
+      .map((c) => [c, after[c] - before[c]]);
+    t.deepEqual(
+      Object.fromEntries(changed),
+      // TT133's 09 is the sum of its 10 to 18.
+      {
+        [payables]: 25,
+        ...(t99 ? {} : { '09': 25 }),
+        '20': 25,
+        '21': -25,
+        '30': -25,
+      },
+      "the bill moves the contractor's 25 in 2028, and nothing else"
+    );
+    t.deepEqual(
+      column(second, 'comparative'),
+      after,
+      "2029's last-year column is 2028's form"
+    );
+    t.equal(column(second, 'current')['21'], -125, "2029 hasn't the 25 again");
+    for (const f of [unbilled, first, second])
+      t.ok(
+        f.checks.length && f.checks.every((c: Any) => c.ties),
+        '50, 60 and 70 tie in each column'
+      );
+    const said = (out: Any, key: string, code: string) =>
+      out.warnings
+        .filter((w: Any) => w.column === key && w.code === `CASH_LINES_${code}`)
+        .flatMap((w: Any) => w.entries);
+    const notice = [
+      {
+        referenceType: 'JournalEntry',
+        referenceName: made.advance6,
+        date: '2028-12-10',
+        bill: {
+          referenceType: 'PurchaseInvoice',
+          referenceName: made.billed6,
+          date: '2029-01-10',
+        },
+        amount: '25000000',
+      },
+    ];
+    t.deepEqual(
+      said(first, 'current', 'advanceBilledLater'),
+      notice,
+      "2028's form names the advance, the bill and the amount"
+    );
+    t.deepEqual(
+      said(second, 'comparative', 'advanceBilledLater'),
+      notice,
+      "so does 2029's last-year column"
+    );
+    t.deepEqual(
+      said(second, 'current', 'advanceBilledLater'),
+      [],
+      "not 2029's own"
+    );
+    t.ok(
+      said(unbilled, 'current', 'openAdvance').some(
+        (e: Any) => e.referenceName === made.advance6
+      ),
+      'before the bill, the advance is named as one'
+    );
+  });
 
   test(`${type} entries: the mixed entry is in line 21's trace`, async (t) => {
     const out = await month(2026, 11);

@@ -736,10 +736,9 @@ export async function evaluateForm(
         message: UNPLACED_WORDS[reason],
         entries: unplaced
           .filter((u) => u.reason === reason)
-          .map(({ referenceType, referenceName, date }) => ({
-            referenceType,
-            referenceName,
-            date,
+          .map(({ referenceType, referenceName, date, bill, amount }) => ({
+            ...{ referenceType, referenceName, date },
+            ...(bill ? { bill, amount } : {}),
           })),
       });
     return { ...result, ...body };

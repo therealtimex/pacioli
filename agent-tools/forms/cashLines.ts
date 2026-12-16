@@ -63,6 +63,7 @@ import { assetPayments } from './assetPayments';
 import type {
   AssetPayment,
   AssetPaymentReason,
+  EntryRef,
   SupplierEvent,
 } from './assetPayments';
 
@@ -81,6 +82,7 @@ export type UnplacedReason =
   | 'materials'
   | 'assetOtherAccount'
   | 'incomeTax'
+  | 'advanceBilledLater'
   | AssetPaymentReason;
 
 /** In words, for the agent; the page has its own (forms.cashLines.*). */
@@ -102,7 +104,9 @@ export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
   paidInAdvance:
     'Fixed assets were billed by a supplier who had been paid in advance: the advance is on line 21 with the bill. It was paid in an earlier period, or is not linked to the bill.',
   openAdvance:
-    'A supplier was paid in advance and has no bill yet: the advance is in payables. One to a building contractor belongs on line 21; it moves there when the bill is posted.',
+    'A supplier was paid in advance and has no bill yet: the advance is in payables. One to a building contractor belongs on line 21 in the period it is paid: correct the form before you file it. Pacioli moves it there when the bill is posted.',
+  advanceBilledLater:
+    'An advance to a building contractor is on line 21 in the period it was paid, because of a bill dated after that period. Before the bill was posted it was in payables, so a form already filed shows the old split; the totals are the same.',
   assetByJournal:
     'A payment to a supplier owed for fixed assets and for other things: it is on line 21, up to the assets.',
 };
@@ -120,6 +124,9 @@ export interface CashLineUnplaced {
   referenceName: string;
   date: string;
   reason: UnplacedReason;
+  /** advanceBilledLater: the bill, and what it moved to line 21. */
+  bill?: EntryRef;
+  amount?: string;
 }
 export interface CashLines {
   body: CashFlowBody;
@@ -463,6 +470,8 @@ export async function cashLines(
   // 3, for every supplier: what was paid for the assets, when.
   const within = (date: string) => date >= span.fromDate && date <= span.toDate;
   const { payments, named } = assetPayments(suppliers, zero(), decimals);
+  /** Per advance and bill: what a bill after the span moved into it. */
+  const later = new Map<string, { at: EntryRef; bill: EntryRef; sum: Money }>();
   for (const p of payments) {
     if (!within(p.at.date)) continue;
     const f = flowOf(p.account);
@@ -478,7 +487,21 @@ export async function cashLines(
     // Paid in an earlier period than this one shows it in.
     if (p.rule === 'advance' && (p.paidOn ?? '') < span.fromDate)
       named.push({ at: p.at, reason: 'paidInAdvance' });
+    if (p.bill && p.bill.date > span.toDate) {
+      const key = [p.at, p.bill]
+        .flatMap((r) => [r.referenceType, r.referenceName])
+        .join('|');
+      const sum = later.get(key)?.sum ?? zero();
+      later.set(key, { at: p.at, bill: p.bill, sum: sum.add(p.amount) });
+    }
   }
+  for (const { at, bill, sum } of later.values())
+    unplaced.push({
+      ...at,
+      reason: 'advanceBilledLater',
+      bill,
+      amount: sum.round(decimals),
+    });
   for (const { at, reason } of named) {
     const same = (u: CashLineUnplaced) =>
       u.reason === reason &&

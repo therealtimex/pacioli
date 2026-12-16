@@ -1127,7 +1127,9 @@ watch(
                     />{{ ' ' }}
                     <span class="block">
                       <template v-for="(e, j) in w.entries" :key="j"
-                        ><template v-if="j">{{ ', ' }}</template
+                        ><br v-if="j && e.bill" /><template v-else-if="j">{{
+                          ', '
+                        }}</template
                         ><router-link
                           class="link id whitespace-nowrap"
                           :to="{
@@ -1139,6 +1141,25 @@ watch(
                           }"
                           data-test="form-warning-entry"
                           >{{ e.referenceName }}</router-link
+                        ><template v-if="e.bill"
+                          >{{ ' ' }}({{ day(e.date) }}):
+                          {{
+                            t('forms.cashLines.moved', {
+                              amount: amt(e.amount),
+                            })
+                          }}{{ ' '
+                          }}<router-link
+                            class="link id whitespace-nowrap"
+                            :to="{
+                              name: 'document',
+                              params: {
+                                schemaName: e.bill.referenceType,
+                                name: e.bill.referenceName,
+                              },
+                            }"
+                            data-test="form-warning-entry"
+                            >{{ e.bill.referenceName }}</router-link
+                          >{{ ' ' }}({{ day(e.bill.date) }})</template
                         ></template
                       >
                     </span>

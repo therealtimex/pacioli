@@ -1072,6 +1072,23 @@ const b03 = {
     {
       column: 'comparative',
       statement: 'cashFlow',
+      code: 'CASH_LINES_advanceBilledLater',
+      message: 'server words',
+      entries: [1, 2].map((k) => ({
+        referenceType: 'JournalEntry',
+        referenceName: `ADV-${k}`,
+        date: '2025-12-10',
+        bill: {
+          referenceType: 'PurchaseInvoice',
+          referenceName: `BILL-${k}`,
+          date: '2026-01-10',
+        },
+        amount: `${k}25000000`,
+      })),
+    },
+    {
+      column: 'comparative',
+      statement: 'cashFlow',
       code: 'CASH_LINES_materials',
       message: 'server words',
       entries: [
@@ -1111,7 +1128,17 @@ for (const lang of ['en', 'vi', 'pl'] as const)
       const items = allNodes(page.root)
         .filter((n: Any) => n.props?.['data-test'] === 'form-warning')
         .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim());
-      t.equal(items.length, REASONS.length + 1, 'one item a reason and column');
+      t.equal(items.length, REASONS.length + 2, 'one item a reason and column');
+      const moved = items[REASONS.length];
+      t.ok(
+        /Năm trước/.test(moved) &&
+          [1, 2].every((k) =>
+            new RegExp(
+              `ADV-${k} \\([^)]*2025[^)]*\\): ${k}25.000.000.* 21 .*BILL-${k} \\([^)]*2026[^)]*\\)`
+            ).test(moved)
+          ),
+        `the advance, the amount and the bill, each dated: ${moved}`
+      );
       REASONS.forEach((reason, k) => {
         const own = m[`forms.cashLines.${reason}`];
         t.ok(
@@ -1124,8 +1151,8 @@ for (const lang of ['en', 'vi', 'pl'] as const)
         );
       });
       t.ok(
-        /Năm trước/.test(items[REASONS.length]) &&
-          items[REASONS.length].endsWith('JV-LAST'),
+        /Năm trước/.test(items[REASONS.length + 1]) &&
+          items[REASONS.length + 1].endsWith('JV-LAST'),
         "last year's says so"
       );
       t.notOk(

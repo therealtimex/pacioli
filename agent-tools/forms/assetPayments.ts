@@ -13,7 +13,9 @@
  * "Số tiền ứng trước cho nhà thầu XDCB". So:
  * - an advance to a building contractor (its bill is on 241) is on 21 in the
  *   period it is paid, once the books say what it was for: the contractor's
- *   bill, in that period or a later one;
+ *   bill, in that period or a later one. A bill of a later period changes the
+ *   earlier one's form, which then names the advance, the bill and the amount
+ *   (`advanceBilledLater`, the lead, 2026-12-16): never in silence;
  * - of an advance to a supplier of finished assets (211, 213, 217) the text
  *   says nothing. It keeps the statement's line: on 21 with the bill, and
  *   the form names the bill.
@@ -103,6 +105,8 @@ export interface AssetPayment {
   rule: 'assetPaid' | 'advance' | 'refund';
   /** When the cash moved; null before the books. */
   paidOn: string | null;
+  /** The bill it paid; null for money given back. */
+  bill: EntryRef | null;
 }
 
 type Of<K extends SupplierEvent['kind']> = Extract<SupplierEvent, { kind: K }>;
@@ -236,6 +240,7 @@ export function assetPayments(
           amount: part.neg(),
           rule: 'refund',
           paidOn: e.date,
+          bill: null,
         });
         if (!e.linked) name(e, 'refund');
       }
@@ -330,6 +335,7 @@ export function assetPayments(
         amount: part,
         rule: early ? 'advance' : 'assetPaid',
         paidOn: e.opening ? null : e.date,
+        bill: ref(bill.event),
       });
       if (bill.event.foreign) name(at, 'foreignInvoice');
       if (e.unclear.isPositive()) name(at, 'partlyCash');
