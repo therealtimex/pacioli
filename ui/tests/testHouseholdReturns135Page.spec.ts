@@ -280,7 +280,7 @@ test('issue 135 2: the crossing quarter opened: codes in the heads, row number i
     .slice(1);
   t.deepEqual(
     below,
-    ['agentsNoRow', 'allowanceLeft'],
+    ['vatCut', 'agentsNoRow', 'allowanceLeft'],
     'under the table: agents (no row) and the allowance left'
   );
   t.ok(
@@ -454,8 +454,8 @@ test('issue 135 4: the tie failing, figures kept; PIT on taxable income; before 
   t.ok(after.one('household-returns-table-only'), 'the table-only line');
   t.equal(
     after.one('household-returns-card')?.props['data-year'],
-    2026,
-    '2026 stays'
+    2027,
+    '2027 stays'
   );
   t.equal(after.byTest('household-returns-next').length, 0, 'nothing next');
   after.unmount();

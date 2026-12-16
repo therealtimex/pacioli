@@ -790,7 +790,7 @@ test("the owner's choices: the approver surface only, audited, the figures follo
 });
 
 test('refusals: a year outside the table, a company that is not a landlord', async (t) => {
-  const y = await co.refusal('get_landlord_tax', { year: 2027 }, true);
+  const y = await co.refusal('get_landlord_tax', { year: 2028 }, true);
   t.equal(y.reason, 'YEAR_NOT_IN_TABLE');
   t.ok(y.words?.vi, 'in words');
   const shop = await company('Cửa Hàng Thử', 'household');
@@ -826,6 +826,38 @@ test('under 1 billion: revenue only, no tax, due 31/01', async (t) => {
   t.equal(lines(tax)['10'], M(360), 'the revenue');
   t.equal(lines(tax)['19'], M(0), 'no tax');
   t.equal(tax.due.date, '2027-01-31');
+  t.end();
+});
+
+test('2027: the same table, worked out on its own year (task vn12)', async (t) => {
+  // 100 m a month from 01/07/2026: 600 m in 2026, 1,200 m in 2027.
+  // 2027 by hand: VAT 5 % x 1,200 = 60 m; PIT 5 % x (1,200 - 1,000) = 10 m.
+  const two = await company('Nhà Hai Năm Thử');
+  await parties(two, ['Chị Thuê Thử']);
+  await two.write('create_rental_property', {
+    name: 'Nhà Thử',
+    address: '7 Ngõ Mẫu',
+    ward: 'Phường Mẫu Năm',
+    province: 'Đà Nẵng',
+    propertyType: 'house',
+  });
+  await two.write('create_lease', {
+    property: 'Nhà Thử',
+    tenant: 'Chị Thuê Thử',
+    tenantKind: 'individual',
+    fromDate: '2026-07-01',
+    toDate: '2027-12-31',
+    rent: M(100),
+    rentEvery: 1,
+  });
+  const y26 = await two.read('get_landlord_tax', { year: 2026 });
+  t.deepEqual([y26.box, y26.yearRevenue], ['notice', M(600)], '2026: under');
+  const y27 = await two.read('get_landlord_tax', { year: 2027 });
+  t.deepEqual(
+    [y27.yearRevenue, lines(y27)['12'], lines(y27)['13'], y27.due.date],
+    [M(1200), M(60), M(10), '2028-01-31'],
+    '2027: over, on its own revenue'
+  );
   t.end();
 });
 
@@ -866,7 +898,7 @@ test('the page reads the register, the year and its halves', async (t) => {
   t.equal(v.figures.year.lines['12'], M(33.125));
   t.equal(v.setup.setup.filing, 'once', "the owner's choices");
   t.equal(v.figures.H1.due.date, '2027-01-31', 'once a year: the year’s day');
-  const later = await view(co.fyo, { year: '2027' });
+  const later = await view(co.fyo, { year: '2028' });
   t.equal(later.status, 200, 'a year outside the table still reads');
   t.equal(later.payload.landlord.figures, null);
   t.equal(later.payload.landlord.refusal.reason, 'YEAR_NOT_IN_TABLE');

@@ -170,9 +170,9 @@ const REFUSED: Card = {
     reason: 'YEAR_NOT_IN_TABLE',
     year: 2025,
     words: {
-      en: '2025 isn’t in Pacioli’s household tax table, which covers 2026 only. No return is worked out.',
-      vi: 'Năm 2025 không có trong bảng thuế hộ kinh doanh của Pacioli (chỉ có năm 2026). Chưa tính tờ khai.',
-      pl: 'Roku 2025 nie ma w tabeli Pacioli dla gospodarstw (tylko 2026). Nie policzono deklaracji.',
+      en: '2025 isn’t in Pacioli’s household tax table, which covers 2026, 2027 only. No return is worked out.',
+      vi: 'Năm 2025 không có trong bảng thuế hộ kinh doanh của Pacioli (chỉ có năm 2026, 2027). Chưa tính tờ khai.',
+      pl: 'Roku 2025 nie ma w tabeli Pacioli dla gospodarstw (tylko 2026, 2027). Nie policzono deklaracji.',
     },
   },
 };
@@ -361,7 +361,7 @@ export default defineEntry({
     {
       id: 'after-table',
       kind: 'other',
-      label: 'February 2027: 2026 stays, the table covers 2026 only',
+      label: 'February 2028: 2027 stays, the table covers 2026 and 2027',
       render: () => card(RETURNS_AFTER_TABLE),
     },
     {

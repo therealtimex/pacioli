@@ -131,7 +131,12 @@ test('a mistake corrected the same day: the lock it made goes, the old row stays
   const s0 = (await settings(H)).payload.settings.householdTaxStatus;
   t.deepEqual(
     s0.correctable,
-    { seq: 1, status: 'taxableIncome', effectiveFrom: '2026-01-01' },
+    {
+      seq: 1,
+      status: 'taxableIncome',
+      effectiveFrom: '2026-01-01',
+      until: null,
+    },
     'settings: the row the owner may correct today'
   );
   const fixed = await correct(H, 'revenuePercent', '2026-01-01');

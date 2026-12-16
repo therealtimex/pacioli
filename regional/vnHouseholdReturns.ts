@@ -39,7 +39,10 @@ import {
   HOUSEHOLD_GAZETTE_CHECKED_ON,
   householdNotFound,
 } from 'regional/vnHousehold';
-import { HOUSEHOLD_INCOME_WORDS } from 'regional/vnHouseholdTax';
+import {
+  HOUSEHOLD_INCOME_WORDS,
+  HOUSEHOLD_TAX_WORDS,
+} from 'regional/vnHouseholdTax';
 import type {
   HouseholdSectorGroup,
   HouseholdWords,
@@ -440,6 +443,9 @@ export type HouseholdReturnNote =
   | 'reduction398'
   | 'reductionLost'
   | 'reductionNone10bn'
+  // Task vn12 (#188): the tax card's words.
+  | 'vatCut'
+  | 'mealsExempt'
   | 'taxCodeMissing'
   | 'monthly'
   | 'quarterly'
@@ -449,6 +455,7 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
   | HouseholdReturnNote
   | 'due'
   | 'dueWithFirst'
+  | 'dueIfNotSent'
   | 'bkstk'
   | 'bkstkMissing'
   | 'bkstkNone',
@@ -511,9 +518,9 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     pl: 'Pacioli nie liczy: dodatkowych miejsc działalności, platform e-commerce, faktur jednorazowych, akcyzy, podatku od zasobów i środowiskowego ani wiersza zwolnienia. Uzupełnij je z księgowym.',
   },
   givenBack: {
-    en: 'The year’s revenue ended at 1 billion đồng or less after the returns to {through} declared {vat} đồng VAT and {pit} đồng PIT. The 01/CNKD for {by} gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant.',
-    vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến {through} đã khai thuế GTGT {vat} đồng, thuế TNCN {pit} đồng. Tờ khai 01/CNKD {by} giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống. Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán.',
-    pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do {through} wykazały VAT {vat} đồng i PIT {pit} đồng. Deklaracja 01/CNKD za {by} je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta. Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego.',
+    en: 'The year’s revenue ended at 1 billion đồng or less after the returns to {through} declared {vat} đồng VAT and {pit} đồng PIT. The 01/CNKD for {by} gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant.{cut}',
+    vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến {through} đã khai thuế GTGT {vat} đồng, thuế TNCN {pit} đồng. Tờ khai 01/CNKD {by} giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống. Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán.{cut}',
+    pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do {through} wykazały VAT {vat} đồng i PIT {pit} đồng. Deklaracja 01/CNKD za {by} je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta. Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego.{cut}',
   },
   /**
    * Task vn8 (Decree 252/2026 Art. 29(4)(b); the lead's L-1: each tax on
@@ -538,6 +545,8 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
   reduction398: HOUSEHOLD_INCOME_WORDS.reduction398,
   reductionLost: HOUSEHOLD_INCOME_WORDS.reductionLost,
   reductionNone10bn: HOUSEHOLD_INCOME_WORDS.reductionNone10bn,
+  vatCut: HOUSEHOLD_TAX_WORDS.vatCut,
+  mealsExempt: HOUSEHOLD_TAX_WORDS.mealsExempt,
   taxCodeMissing: {
     en: 'The tax code isn’t set: add it in Settings → Company.',
     vi: 'Chưa có mã số thuế: hãy nhập ở Cài đặt → Công ty.',
@@ -568,10 +577,16 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     vi: 'Gửi cùng tờ khai đầu tiên của năm, hạn {date} ({basis}). Pacioli không gửi thông báo.',
     pl: 'Z pierwszą deklaracją roku, termin {date} ({basis}). Pacioli jej nie wysyła.',
   },
+  // Task vn12: a household already trading before the year (from 2027).
+  dueIfNotSent: {
+    en: 'It is sent once. If you haven’t sent it, or an account’s details have changed, do it no later than the year’s first return, due by {date} ({basis}; for a change the date is Pacioli’s reading). Pacioli doesn’t send it.',
+    vi: 'Chỉ gửi một lần. Nếu hộ chưa gửi hoặc thông tin tài khoản đã thay đổi, hãy gửi chậm nhất cùng tờ khai đầu tiên của năm, hạn {date} ({basis}; hạn khi thay đổi là cách Pacioli hiểu). Pacioli không gửi thông báo.',
+    pl: 'Wysyła się je raz. Jeśli go nie wysłano lub dane rachunku się zmieniły, zrób to najpóźniej z pierwszą deklaracją roku, termin {date} ({basis}; termin przy zmianie to odczyt Pacioli). Pacioli go nie wysyła.',
+  },
   bkstk: {
-    en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-    vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-    pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+    en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+    vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+    pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
   },
   bkstkMissing: {
     en: '{account}: the account number, holder or bank isn’t recorded yet. Your agent adds them.',

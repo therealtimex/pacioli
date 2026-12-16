@@ -37,7 +37,12 @@ const CIT: NonNullable<ApprovalSettings['citReturnChoices']> = {
 const HOUSEHOLD: {
   status: string | null;
   effectiveFrom: string | null;
-  correctable?: { seq: number; status: string; effectiveFrom: string } | null;
+  correctable?: {
+    seq: number;
+    status: string;
+    effectiveFrom: string;
+    until?: string | null;
+  } | null;
 } = {
   status: 'revenuePercent',
   effectiveFrom: '2026-01-01',
@@ -61,6 +66,23 @@ const DATE_TAKEN = {
   en: `An entry from 01/01/2026 is already recorded: ${INCOME_WORDS.en}. A recorded status stands, so a second one for the same day isn’t added. To change the status, record the new one from a later day; the usual rules then apply. Nothing was changed.`,
   vi: `Đã có dòng từ ngày 01/01/2026: ${INCOME_WORDS.vi}. Tình trạng đã ghi được giữ nguyên, nên không thêm dòng thứ hai cho cùng ngày. Muốn đổi tình trạng, hãy ghi tình trạng mới từ một ngày sau đó; khi đó áp dụng các quy định thông thường. Chưa thay đổi gì.`,
   pl: `Wpis od 01/01/2026 jest już zapisany: ${INCOME_WORDS.pl}. Zapisany status obowiązuje, więc drugiego na ten sam dzień nie dodajemy. Aby zmienić status, zapisz nowy od późniejszego dnia; obowiązują wtedy zwykłe zasady. Nic nie zmieniono.`,
+};
+/** Task vn12 (issue 189): PIT on income from 2027, recorded on advice. */
+const TAKE_BACK = {
+  ...HOUSEHOLD,
+  correctable: {
+    seq: 2,
+    status: 'taxableIncome',
+    effectiveFrom: '2027-01-01',
+    until: '2027-04-30',
+  },
+};
+/** The same in January 2027: the status to take back is the one in force. */
+const TAKE_BACK_JANUARY = {
+  ...TAKE_BACK,
+  asOf: '2027-01-05',
+  status: 'taxableIncome',
+  effectiveFrom: '2027-01-01',
 };
 /** Not subject from the same day, not ticked as a correction, saved. */
 const SAVE_SAME_DAY: (string | [string, string])[] = [
@@ -126,6 +148,7 @@ const group =
       a?: Answers;
       act?: (string | [string, string])[];
       lang?: 'vi' | 'pl';
+      yearStart?: string;
     } = {}
   ) =>
   () =>
@@ -136,7 +159,7 @@ const group =
           steps(o.act ?? [], () =>
             h(TaxGroup, {
               microGroup: o.micro === undefined ? MICRO : o.micro,
-              thisYearStart: '2026-01-01',
+              thisYearStart: o.yearStart ?? '2026-01-01',
               household: o.household ?? null,
               cit: o.cit === undefined ? CIT : o.cit,
               taxDep: o.taxDep ?? null,
@@ -218,6 +241,43 @@ export default defineEntry({
         household: { ...ON_INCOME, correctable: null },
         a: dateTaken(false),
         act: SAVE_SAME_DAY,
+      }),
+    },
+    {
+      id: 'household-take-back',
+      kind: 'other',
+      label:
+        'Issue 189: in December 2026, taking back a change that starts on 01/01/2027; the tick and its last day',
+      render: group({
+        micro: null,
+        cit: null,
+        household: TAKE_BACK,
+        act: ['#household-tax-status-change'],
+      }),
+    },
+    {
+      id: 'household-take-back-january',
+      kind: 'other',
+      label:
+        'The same from 1 January: the row opens on that status, with how to take it back',
+      render: group({
+        micro: null,
+        cit: null,
+        household: TAKE_BACK_JANUARY,
+        yearStart: '2027-01-01',
+        act: ['#household-tax-status-change'],
+      }),
+    },
+    {
+      id: 'household-take-back-pl',
+      kind: 'other',
+      label: 'The same, in Polish: the longest words',
+      render: group({
+        micro: null,
+        cit: null,
+        household: TAKE_BACK,
+        act: ['#household-tax-status-change'],
+        lang: 'pl',
       }),
     },
     {

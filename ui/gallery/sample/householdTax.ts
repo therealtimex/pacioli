@@ -336,9 +336,41 @@ const NOTES = {
   overLimit: {
     key: 'overLimit' as const,
     words: {
-      en: 'The year’s revenue is over 3 billion đồng: from next year, PIT must be on taxable income, not on revenue (Decree 68/2026 Art. 4(5)(d)).',
-      vi: 'Doanh thu năm vượt 03 tỷ đồng: từ năm sau phải nộp thuế TNCN theo thu nhập tính thuế, không theo doanh thu (Nghị định 68/2026 Điều 4 khoản 5 điểm d).',
-      pl: 'Przychód roczny przekracza 3 mld đồng: od przyszłego roku PIT od dochodu, nie od przychodu (dekret 68/2026 art. 4 ust. 5 lit. d).',
+      en: 'The year’s revenue is over 10 billion đồng: from next year, PIT must be on taxable income, not on revenue (Decree 68/2026 Art. 4(5)(d); Law 33/2026 Art. 3(2)).',
+      vi: 'Doanh thu năm vượt 10 tỷ đồng: từ năm sau phải nộp thuế TNCN theo thu nhập tính thuế, không theo doanh thu (Nghị định 68/2026 Điều 4 khoản 5 điểm d; Luật 33/2026 Điều 3 khoản 2).',
+      pl: 'Przychód roczny przekracza 10 mld đồng: od przyszłego roku PIT od dochodu, nie od przychodu (dekret 68/2026 art. 4 ust. 5 lit. d; ustawa 33/2026 art. 3 ust. 2).',
+    },
+  },
+  methodUnsure: {
+    key: 'methodUnsure' as const,
+    words: {
+      en: 'Revenue for 2026 is over 3 billion đồng but not over 10 billion. Under Decree 68/2026, PIT for 2027 would have to be on taxable income. Law 33/2026/QH16 is reported to let you choose up to 10 billion from tax year 2027. Pacioli hasn’t read its signed text, so it doesn’t say which method to use: ask your accountant before you change your tax status.',
+      vi: 'Doanh thu năm 2026 trên 03 tỷ đồng nhưng không quá 10 tỷ đồng. Theo Nghị định 68/2026 thì năm 2027 phải nộp thuế TNCN theo thu nhập tính thuế. Luật 33/2026/QH16 được đăng lại là cho phép lựa chọn đến 10 tỷ đồng từ kỳ tính thuế năm 2027. Pacioli chưa đọc được văn bản ký nên không nêu phải dùng phương pháp nào: hãy hỏi kế toán trước khi đổi tình trạng thuế.',
+      pl: 'Przychód za 2026 przekracza 3 mld đồng, ale nie 10 mld. Według dekretu 68/2026 PIT za 2027 musiałby być od dochodu. Ustawa 33/2026/QH16 ma według przedruków pozwalać na wybór do 10 mld od roku podatkowego 2027. Pacioli nie czytał podpisanego tekstu, więc nie wskazuje metody: zapytaj księgowego, zanim zmienisz status podatkowy.',
+    },
+  },
+  methodTakeBack: {
+    key: 'methodTakeBack' as const,
+    words: {
+      en: 'Your tax status is PIT on taxable income from 01/01/2027. If you changed it because Pacioli said you must, the owner can take it back in Settings until 30/04/2027, as long as you haven’t filed a 2027 return with it.',
+      vi: 'Tình trạng thuế của hộ là nộp thuế TNCN theo thu nhập tính thuế từ ngày 01/01/2027. Nếu bạn đổi vì Pacioli báo là phải đổi, chủ hộ có thể đổi lại ở Cài đặt đến hết ngày 30/04/2027, miễn là chưa khai kỳ nào của năm 2027 theo phương pháp này.',
+      pl: 'Twój status to PIT od dochodu od 01/01/2027. Jeśli zmieniono go, bo Pacioli podał, że trzeba, właściciel może to cofnąć w Ustawieniach do 30/04/2027, o ile nie złożono jeszcze żadnej deklaracji za 2027 tą metodą.',
+    },
+  },
+  vatCut: {
+    key: 'vatCut' as const,
+    words: {
+      en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods and services under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
+      vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng hóa, dịch vụ chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
+      pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości oraz towarów i usług z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
+    },
+  },
+  lastYearOver: {
+    key: 'lastYearOver' as const,
+    words: {
+      en: 'Last year’s revenue was over 1 billion đồng. If you expect this year’s to be too, you may have to file and pay from the first quarter (Decree 68/2026 Art. 8(1)(b)). Pacioli works out tax only once the year passes 1 billion: ask your accountant before 30/04/2027.',
+      vi: 'Doanh thu năm trước trên 01 tỷ đồng. Nếu bạn tự xác định năm nay cũng trên 01 tỷ đồng thì có thể phải khai, nộp thuế ngay từ quý 1 (Nghị định 68/2026 Điều 8 khoản 1 điểm b). Pacioli chỉ tính thuế khi doanh thu năm đã vượt 01 tỷ đồng: hãy hỏi kế toán trước ngày 30/04/2027.',
+      pl: 'Przychód za zeszły rok przekroczył 1 mld đồng. Jeśli spodziewasz się tego także w tym roku, być może trzeba składać i płacić już od pierwszego kwartału (dekret 68/2026 art. 8 ust. 1 lit. b). Pacioli liczy podatek dopiero po przekroczeniu 1 mld: zapytaj księgowego przed 30/04/2027.',
     },
   },
   pitOnIncome: {
@@ -532,7 +564,7 @@ export const TAX_CARD_CROSSING: HouseholdTaxCard = {
         { group: 'production', amount: '400000000.00' },
       ],
     },
-    notes: [NOTES.catchUp, NOTES.defaultSpread],
+    notes: [NOTES.catchUp, NOTES.defaultSpread, NOTES.vatCut],
   }),
   refused: null,
   setup: setup(),
@@ -634,7 +666,7 @@ export const TAX_CARD_OWN: HouseholdTaxCard = {
         { group: 'production', amount: '50000000.00' },
       ],
     },
-    notes: [NOTES.chosenSpread],
+    notes: [NOTES.chosenSpread, NOTES.vatCut],
   }),
   refused: null,
   setup: setup({
@@ -740,7 +772,7 @@ export const TAX_CARD_AGENTS: HouseholdTaxCard = {
       ),
     ],
     noLine: { revenue: '20000000.00', revenueYearToDate: '20000000.00' },
-    flags: { under: false, catchUp: false, backUnder: false, overLimit: true },
+    flags: { under: false, catchUp: false, backUnder: false, overLimit: false },
     totals: { vat: '0.00', pit: '60000000.00', complete: false },
     allowance: {
       amount: '1000000000.00',
@@ -748,7 +780,7 @@ export const TAX_CARD_AGENTS: HouseholdTaxCard = {
       chosen: true,
       used: [{ group: 'agents', amount: '1000000000.00' }],
     },
-    notes: [NOTES.overLimit],
+    notes: [NOTES.methodUnsure],
   }),
   refused: null,
   setup: setup({
@@ -765,35 +797,35 @@ export const TAX_CARD_AGENTS: HouseholdTaxCard = {
   }),
 };
 
-/** 2027 Q1: a year the rate table lacks. */
+/** 2028 Q1: a year the rate table lacks. */
 export const TAX_CARD_REFUSED: HouseholdTaxCard = {
   quarter: {
-    key: '2027-Q1',
-    from: '2027-01-01',
-    to: '2027-03-31',
+    key: '2028-Q1',
+    from: '2028-01-01',
+    to: '2028-03-31',
     inProgress: true,
-    asOf: '2027-02-10',
-    dueDate: '2027-04-30',
+    asOf: '2028-02-10',
+    dueDate: '2028-04-30',
     dueWords: DUE_Q3,
   },
   quarters: [
     ...QUARTERS,
     {
-      quarter: '2027-Q1',
-      from: '2027-01-01',
-      to: '2027-03-31',
-      due: '2027-04-30',
+      quarter: '2028-Q1',
+      from: '2028-01-01',
+      to: '2028-03-31',
+      due: '2028-04-30',
       inTable: false,
     },
   ],
   tax: null,
   refused: {
     reason: 'YEAR_NOT_IN_TABLE',
-    year: 2027,
+    year: 2028,
     words: {
-      en: '2027 isn’t in Pacioli’s household tax table, which covers 2026 only. Nothing was worked out.',
-      vi: 'Năm 2027 không có trong bảng thuế suất hộ kinh doanh của Pacioli (chỉ có năm 2026). Chưa tính thuế.',
-      pl: 'Roku 2027 nie ma w tabeli stawek Pacioli dla gospodarstw (tylko 2026). Nic nie policzono.',
+      en: '2028 isn’t in Pacioli’s household tax table, which covers 2026 and 2027. Nothing was worked out.',
+      vi: 'Năm 2028 không có trong bảng thuế suất hộ kinh doanh của Pacioli (có năm 2026 và 2027). Chưa tính thuế.',
+      pl: 'Roku 2028 nie ma w tabeli stawek Pacioli dla gospodarstw (są lata 2026 i 2027). Nic nie policzono.',
     },
   },
   setup: null,
@@ -849,7 +881,11 @@ export const TAX_CARD_INCOME_Q4: HouseholdTaxCard = {
     flags: { under: false, catchUp: false, backUnder: false, overLimit: false },
     totals: { vat: '6000000.00', pit: '3000000.00', complete: true },
     reduction: reduction('900000.00', '2100000.00'),
-    notes: [INCOME_NOTES.provisionalQ4, INCOME_NOTES.reduction398],
+    notes: [
+      INCOME_NOTES.provisionalQ4,
+      INCOME_NOTES.reduction398,
+      NOTES.vatCut,
+    ],
   },
 };
 
@@ -883,7 +919,11 @@ export const TAX_CARD_10BN: HouseholdTaxCard = {
       payBack: '13500000.00',
       lostOn: '2026-08-10',
     }),
-    notes: [INCOME_NOTES.provisionalQ3, INCOME_NOTES.reductionLost],
+    notes: [
+      INCOME_NOTES.provisionalQ3,
+      INCOME_NOTES.reductionLost,
+      NOTES.vatCut,
+    ],
   },
 };
 
@@ -909,7 +949,11 @@ export const TAX_CARD_10BN_AFTER: HouseholdTaxCard = {
       applies: false,
       lostOn: '2026-08-10',
     }),
-    notes: [INCOME_NOTES.provisionalQ4, INCOME_NOTES.reductionNone10bn],
+    notes: [
+      INCOME_NOTES.provisionalQ4,
+      INCOME_NOTES.reductionNone10bn,
+      NOTES.vatCut,
+    ],
   },
 };
 
@@ -959,5 +1003,56 @@ export const TAX_CARD_MUST_SWITCH_NO_GROUP: HouseholdTaxCard = {
       overLimit: false,
       mustSwitch: true,
     },
+  },
+};
+
+/**
+ * Task vn12 (issue 189): Q4 2026 after the owner moved to PIT on income from
+ * 01/01/2027 on Pacioli's advice: why it is unsure, and that it can be taken
+ * back.
+ */
+export const TAX_CARD_TAKE_BACK: HouseholdTaxCard = {
+  ...TAX_CARD_OWN,
+  tax: {
+    ...TAX_CARD_OWN.tax!,
+    flags: { ...TAX_CARD_OWN.tax!.flags, overLimit: false, methodUnsure: true },
+    notes: [
+      ...TAX_CARD_OWN.tax!.notes,
+      NOTES.methodUnsure,
+      NOTES.methodTakeBack,
+    ],
+  },
+};
+
+/** Task vn12: Q1 2027, under 1 billion so far, with 2026 over it. */
+export const TAX_CARD_2027: HouseholdTaxCard = {
+  ...TAX_CARD_UNDER,
+  quarter: {
+    key: '2027-Q1',
+    from: '2027-01-01',
+    to: '2027-03-31',
+    inProgress: true,
+    asOf: '2027-02-10',
+    dueDate: '2027-04-30',
+    dueWords: DUE_Q3,
+  },
+  quarters: [
+    ...QUARTERS,
+    {
+      quarter: '2027-Q1',
+      from: '2027-01-01',
+      to: '2027-03-31',
+      due: '2027-04-30',
+      inTable: true,
+    },
+  ],
+  tax: {
+    ...TAX_CARD_UNDER.tax!,
+    fromDate: '2027-01-01',
+    toDate: '2027-02-10',
+    year: 2027,
+    quarter: '2027-Q1',
+    vatSpan: { from: '2027-01-01', to: '2027-02-10' },
+    notes: [NOTES.under, NOTES.lastYearOver],
   },
 };
