@@ -623,11 +623,11 @@ for (const c of COUNTRIES) {
 
     // Working it out reads the books, and a report asks several times.
     const proto = Invoice.prototype as {
-      storedTaxBaseWay: Invoice['storedTaxBaseWay'];
+      wayItsRowsTell: Invoice['wayItsRowsTell'];
     };
-    const was = proto.storedTaxBaseWay;
+    const was = proto.wayItsRowsTell;
     const asked: string[] = [];
-    proto.storedTaxBaseWay = async function (this: Invoice) {
+    proto.wayItsRowsTell = async function (this: Invoice) {
       asked.push(this.name!);
       return await was.call(this);
     };
@@ -636,7 +636,7 @@ for (const c of COUNTRIES) {
       for (const [, schema, period] of done) await bases(schema, period);
       for (const [, schema, period] of done) await bases(schema, period);
     } finally {
-      proto.storedTaxBaseWay = was;
+      proto.wayItsRowsTell = was;
     }
     t.ok(asked.length, 'the reports ask which price a tax was worked out on');
     t.equal(asked.length, new Set(asked).size, 'once for each document');

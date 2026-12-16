@@ -1592,17 +1592,7 @@ export abstract class Invoice extends Transactional {
    */
   async taxBaseWay(): Promise<TaxBaseState['way']> {
     if (this._postingWay) return this._postingWay;
-    if (this.keepsStoredAmounts) {
-      const key = this.storedStateKey();
-      const known = postedWayCache.get(key);
-      if (known) return known;
-      const way = await this.storedTaxBaseWay();
-      if (this.readsAsStored) {
-        if (postedWayCache.size >= 5000) postedWayCache.clear();
-        postedWayCache.set(key, way);
-      }
-      return way;
-    }
+    if (this.keepsStoredAmounts) return await this.storedTaxBaseWay();
     // A return follows its invoice as posted (as x125 does for discounting):
     // one posted before #122 had its tax worked out before its discounts and
     // points, so its credit note reverses that tax, never #122's.
@@ -1622,6 +1612,26 @@ export abstract class Invoice extends Transactional {
   }
 
   async storedTaxBaseWay(): Promise<TaxBaseState['way']> {
+    if (!this.readsAsStored) return await this.wayItsRowsTell();
+    // With the figures it's read from, should they be changed in memory.
+    const key = [
+      this.storedStateKey(),
+      this.netTotal?.store,
+      this.grandTotal?.store,
+      ...(this.taxes ?? []).map((t) => t.amount?.store),
+    ].join('|');
+    let way = postedWayCache.get(key);
+    if (!way) {
+      way = await this.wayItsRowsTell();
+      if (postedWayCache.size >= 5000) postedWayCache.clear();
+      postedWayCache.set(key, way);
+    }
+    return way;
+  }
+
+  /** storedTaxBaseWay, worked out: it reads its invoice, and can read its
+   * ledger rows and the returns before it. */
+  async wayItsRowsTell(): Promise<TaxBaseState['way']> {
     const spread = await this.computeTaxBase('spread');
     const nothingOff = spread.lines.every(
       (l) =>
@@ -5001,7 +5011,7 @@ const postedDiscountingCache = new Map<string, boolean>();
 /** Invoice.postedBases, by Invoice.storedStateKey. */
 const postedBasesCache = new Map<string, Money[]>();
 
-/** Invoice.taxBaseWay of a posted one, by Invoice.storedStateKey. */
+/** Invoice.storedTaxBaseWay, by Invoice.storedStateKey and its totals. */
 const postedWayCache = new Map<string, TaxBaseState['way']>();
 
 /**
