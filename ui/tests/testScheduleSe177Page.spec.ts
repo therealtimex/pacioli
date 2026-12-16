@@ -369,6 +369,12 @@ test('issue 177 5: what it leaves out: closed, the first two named and the rest 
     'each in words'
   );
   t.ok(/\$400 test is on the total/.test(flat(items[1])));
+  t.ok(
+    flat(details).endsWith(
+      'From the 2026 Schedule SE and its instructions, the Social Security Administration’s notice for 2026 and Form 1040-ES (2026), checked 2026-12-15.'
+    ),
+    'its sources, for the answer’s own year'
+  );
   page.unmount();
 });
 

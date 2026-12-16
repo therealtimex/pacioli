@@ -2609,7 +2609,7 @@ export default language({
     'scheduleC.se.out.optional-methods': 'The farm and nonfarm optional methods.',
     'scheduleC.se.out.line-31': 'What your preparer still changes on line 31: the home office isn’t taken off, and depreciation is the books’ figure, not the tax figure.',
     'scheduleC.se.out.not-subject': 'Schedule C income this tax doesn’t apply to: a statutory employee’s, and a notary public’s fees.',
-    'scheduleC.se.source': 'From the 2026 Schedule SE and its instructions, the Social Security Administration’s notice for 2026 and Form 1040-ES (2026), checked {checked}.',
+    'scheduleC.se.source': 'From the {year} Schedule SE and its instructions, the Social Security Administration’s notice for {year} and Form 1040-ES ({year}), checked {checked}.',
     'scheduleC.source': 'From the IRS’s form and instructions, checked {checked}:',
     'scheduleC.line.1': 'Gross receipts or sales',
     'scheduleC.line.2': 'Returns and allowances',

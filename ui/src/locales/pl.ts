@@ -3415,7 +3415,7 @@ export default language({
     'scheduleC.se.out.optional-methods': 'Metody opcjonalne dla gospodarstw rolnych i innych działalności.',
     'scheduleC.se.out.line-31': 'To, co doradca jeszcze zmienia w wierszu 31: biuro w domu nie jest odjęte, a amortyzacja to kwota z ksiąg, nie podatkowa.',
     'scheduleC.se.out.not-subject': 'Dochód w Schedule C nieobjęty tym podatkiem: pracownika ustawowego (statutory employee) i opłaty notariusza.',
-    'scheduleC.se.source': 'Na podstawie Schedule SE 2026 z instrukcją, obwieszczenia Social Security Administration na 2026 i Form 1040-ES (2026), sprawdzono {checked}.',
+    'scheduleC.se.source': 'Na podstawie Schedule SE {year} z instrukcją, obwieszczenia Social Security Administration na {year} i Form 1040-ES ({year}), sprawdzono {checked}.',
     'scheduleC.source': 'Z formularza i instrukcji IRS, sprawdzone {checked}:',
     'scheduleC.line.1': 'Przychody brutto ze sprzedaży',
     'scheduleC.line.2': 'Zwroty i rabaty',

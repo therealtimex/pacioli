@@ -222,7 +222,10 @@ function toUnplaced() {
           </ul>
           <p class="mt-2 text-xs text-text-muted">
             {{
-              t('scheduleC.se.source', { checked: day(se.source.checkedOn) })
+              t('scheduleC.se.source', {
+                year: se.year,
+                checked: day(se.source.checkedOn),
+              })
             }}
           </p>
         </details>
