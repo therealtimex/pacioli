@@ -661,6 +661,86 @@ for (const c of COUNTRIES) {
     }
   });
 
+  // The last note takes what's left of a tax that was typed, so its own tax
+  // can be exactly either way's, and the ledger can't tell on a shared
+  // account. It follows its invoice.
+  for (const schema of SIDES)
+    test(`${c.country}, ${schema}: a stated tax, the discount on the lines' own account, two part notes and the one that completes it, cancelled and posted again`, async (t) => {
+      const settings = fyo.singles.AccountingSettings!;
+      await settings.setAndSync(
+        'discountAccount',
+        schema === SI ? INCOME : EXPENSE
+      );
+      const THREE: Line[] = [
+        [c.rate, 3, true],
+        [c.rate, 3, false],
+      ];
+      const part = c.stated[1];
+      const RUNS: [string, typeof before122, 'old' | 'spread', number[]][] = [
+        ['before #122', before122, 'old', part.map((m) => m / 0.9)],
+        ['v0.4.23', as0423, 'spread', part],
+      ];
+      for (const [what, how, way, tax] of RUNS) {
+        const invoice = await how(
+          draft(schema, '2026-08-16', THREE, TEN),
+          unitMore
+        );
+        const exact = (more: number) =>
+          tax.map((m, i) =>
+            fyo
+              .pesa(m)
+              .add(i ? 0 : more)
+              .round(2)
+          );
+        const names = [invoice.name];
+        const add = async (date: string, quantity?: number) => {
+          const n = await post(
+            await note(schema, invoice.name, date, quantity)
+          );
+          names.push(n.name);
+          t.deepEqual(n.ledger, n.showed, `${what}: a note as approved`);
+          t.deepEqual(
+            [
+              (n.doc.taxes ?? []).map((r) => r.amount!.abs().round(2)),
+              await n.doc.taxBaseWay(),
+            ],
+            [exact(quantity ? 0 : c.unit), way],
+            `${what}: ${
+              quantity ? 'a third of the computed tax' : "what's left of it"
+            }, read as its invoice`
+          );
+          return n;
+        };
+        await add('2026-08-17', 1);
+        await add('2026-08-18', 1);
+        const before = await ledger(...names);
+        const last = await add('2026-08-19');
+        t.deepEqual(await ledger(...names), {}, `${what}: all returned: 0`);
+
+        const of = { schemaName: schema, name: last.name };
+        await approve({ ...of, action: 'cancel' });
+        await tool('cancel_document', of);
+        t.deepEqual(
+          await ledger(...names),
+          before,
+          `${what}: the last note cancelled: as before it`
+        );
+        t.equal(
+          await (await stored(schema, invoice.name)).taxBaseWay(),
+          way,
+          `${what}: its invoice still reads the same`
+        );
+        const again = await add('2026-08-20');
+        t.deepEqual(
+          again.ledger,
+          last.ledger,
+          `${what}: posted again: the same rows`
+        );
+        t.deepEqual(await ledger(...names), {}, `${what}: and back at 0`);
+      }
+      await settings.setAndSync('discountAccount', DISCOUNT);
+    });
+
   test(`${c.country}: an invoice from before #122 whose tax differs keeps it, its stated tax and its notes too`, async (t) => {
     const OLD: [string, Line[], Record<string, unknown>, typeof unitMore?][] = [
       ['computed', TWO, TEN],
