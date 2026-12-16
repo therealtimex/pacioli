@@ -384,6 +384,11 @@ for (const c of COUNTRIES) {
     const p = 10 * c.k;
     const plain = await draft([{ rate: 200 }], 'Plain', p);
     plain.postedLoyaltyValue = '7';
+    t.equal(
+      (await plain.redeemedLoyaltyValue()).float,
+      p,
+      'a value given on a draft is never read'
+    );
     await plain.sync();
     t.equal(
       await valueOf(plain.name!),
@@ -430,6 +435,14 @@ for (const c of COUNTRIES) {
         discountAfterTax: true,
       })
     );
+    await post(
+      'shared account, amounts',
+      await draft([{ rate: 200 }], 'Shared', p, {
+        discountAfterTax: true,
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(15 * c.k),
+      })
+    );
     await post('round-off account', await draft([{ rate: 200 }], 'Round', p));
 
     // Drafted with a discount, posted after discounting was switched off.
@@ -449,6 +462,15 @@ for (const c of COUNTRIES) {
       await old.runFormulas();
       await post(key, old);
     }
+
+    // The same, its points on Round Off: that row takes any difference, so
+    // only its total tells the value.
+    const oldRound = await draft([{ rate: 200, percent: 10 }], 'Round', p, {
+      discountPercent: 5,
+    });
+    oldRound.taxBaseWay = async () => 'old';
+    await oldRound.runFormulas();
+    await post('old way, round-off account', oldRound);
 
     const cancelled = await draft([{ rate: 200 }], 'Plain', p);
     await post('cancelled', cancelled);
@@ -556,8 +578,8 @@ for (const c of COUNTRIES) {
     }
     t.deepEqual(
       loadedOnly,
-      ['shared account', 'round-off account'],
-      'only shared accounts need loading'
+      ['shared account', 'old way, round-off account'],
+      'only a shared account with a percentage after tax, or of the invoice, needs loading'
     );
 
     const rows = await rowsAsStored();
@@ -675,6 +697,24 @@ for (const c of COUNTRIES) {
       } finally {
         fyo.db.getAllRaw = getAllRaw;
       }
+      t.end();
+    });
+
+    test('United States: a ledger that disagrees with the sale’s totals proves nothing', async (t) => {
+      await emptyAll();
+      // Its stored total a unit more, as damaged data can be.
+      const total = (await fresh(names.plain)).grandTotal!;
+      const setTotal = async (grandTotal: Money) =>
+        await fyo.db.update(SI, { name: names.plain, grandTotal } as Any);
+      await setTotal(total.add(1));
+      const raws = await rawRedemptions(fyo, [names.plain]);
+      t.equal(quickLoyaltyValue(raws.get(names.plain)!), undefined, 'quick');
+      t.deepEqual(
+        await readPostedLoyaltyValue(await fresh(names.plain)),
+        { value: 'Unknown', reason: 'not-proven' },
+        'loaded'
+      );
+      await setTotal(total);
       t.end();
     });
 

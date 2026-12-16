@@ -14,9 +14,9 @@
  *    was worked out one of two ways (before or since #122), so there are two
  *    candidates. Where its discounting isn't known, each is worked out with
  *    discounting on and off.
- * 2. **Proven on its ledger:** read with that value, its tax rows are the
- *    stored ones, its grand total is the stored one, and its rebuilt posting
- *    equals the rows its submit posted on every account, the loyalty account
+ * 2. **Proven on its ledger:** read with that value, its grand total is the
+ *    stored one (so the tax worked out on it is the stored tax), and its
+ *    rebuilt posting equals the rows its submit posted on every account, the loyalty account
  *    and Round Off included (a cancel's reversal rows left out).
  * 3. Exactly one value proven is stored (`ledger`). None (`not-proven`: the
  *    tax template's rates were changed since, say), or more than one
@@ -152,16 +152,7 @@ async function provenOn(
   invoice._triedLoyaltyValue = value;
   const state = await invoice.loadTaxBase();
 
-  // Where points reduce the tax base, the tax rows tell the value too.
-  if (!invoice.pointsArePayment) {
-    const stored = new Map<string, Money>();
-    for (const row of invoice.taxes ?? []) {
-      const key = taxRowKey(false, row.account as string, row.rate as number);
-      stored.set(key, (stored.get(key) ?? zero).add(row.amount ?? zero));
-    }
-    const rows = await invoice.taxRowsOn(invoice.basesOf(state));
-    if (!sameRows(stored, rows, new Set(), fyo)) return false;
-  }
+  // Its stored tax, less the tax taken out of the points, gives its total.
   const grand = await invoice.getLPAddedBaseGrandTotal();
   if (!grand.eq(invoice.grandTotal ?? zero)) return false;
   // The posting reads the tax base just worked out, not once more.
@@ -180,7 +171,7 @@ async function provenOn(
  * value only where every stored figure is met exactly: its tax rows, one way
  * and not the other, and every ledger row by account. Anything else is
  * undefined, and the sale is loaded: another currency, discounting not known,
- * two kinds of row on one account, an amount finer than the unit, a tax
+ * two kinds of row on one account (but for exact discounts), an amount finer than the unit, a tax
  * stated rather than worked out. So where its own rounding of a percentage
  * could differ from the invoice's, it doesn't settle it, never wrongly.
  */
@@ -202,8 +193,13 @@ export function quickLoyaltyValue(raw: RawRedemption): string | undefined {
   const on = carries && discounting === true;
   const { afterTax } = raw;
   const scale = 10 ** decimals;
-  const part = (amount: bigint, fraction: number) =>
-    BigInt(Math.round(Number(amount) * fraction));
+  // Rounded as the invoice does, unless it's too near a half to be sure.
+  let unsure = false;
+  const rounded = (amount: number) => {
+    const off = Math.abs(amount - Math.floor(amount) - 0.5);
+    if (off < 1e-4 && off !== 0) unsure = true;
+    return BigInt(Math.round(amount));
+  };
   const lines: (TaxBaseLine & { full: bigint; own: bigint })[] = [];
   let left = 0;
   for (const l of raw.lines) {
@@ -216,9 +212,13 @@ export function quickLoyaltyValue(raw: RawRedemption): string | undefined {
     const own = !on
       ? 0n
       : l.discount.set
-      ? BigInt(Math.round(l.discount.amount * l.quantity * scale))
-      : part(full, inclusive * percent);
-    left += Number(full) * inclusive - (afterTax ? 0 : Number(own));
+      ? rounded(l.discount.amount * l.quantity * scale)
+      : rounded(Number(full) * inclusive * percent);
+    left += afterTax
+      ? Number(full) * inclusive
+      : l.discount.set
+      ? Number(full) - Number(own)
+      : Number(full) * (1 - percent);
     lines.push({
       full,
       own,
@@ -230,8 +230,9 @@ export function quickLoyaltyValue(raw: RawRedemption): string | undefined {
   const ofInvoice = !on
     ? 0n
     : raw.discount.set
-    ? BigInt(Math.round(raw.discount.amount * scale))
-    : BigInt(Math.round((left * raw.discount.percent) / 100));
+    ? rounded(raw.discount.amount * scale)
+    : rounded((left * raw.discount.percent) / 100);
+  if (unsure) return undefined;
 
   // Each tax row on `bases`, rounded as the invoice rounds it.
   const taxOn = (bases: bigint[]) => {
@@ -305,7 +306,18 @@ export function quickLoyaltyValue(raw: RawRedemption): string | undefined {
   if (points < 0n) return undefined;
   discountRow -= netted.reduce((a, b) => a + b, 0n);
 
-  // Its ledger, every row: each kind on accounts of its own.
+  // Its ledger, every row: each kind on accounts of its own, so each amount
+  // is met. The points may share the discount's (Vietnam's 6421 is both) or
+  // Round Off's, where one row holds the sum: then only with a discount that
+  // is exact, not a percentage of a total worked out from unrounded lines.
+  const exact =
+    !on ||
+    ((raw.discount.set || !raw.discount.percent) &&
+      (!afterTax ||
+        raw.lines.every((l) => l.discount.set || !l.discount.percent)));
+  const [pointsKind, roundOffKind, discountKind] = exact
+    ? ['shared', 'shared', 'shared']
+    : ['points', 'round-off', 'discount'];
   const expected = new Map<string, bigint>();
   const kinds = new Map<string, string>();
   const put = (kind: string, account: string | null, amount: bigint) => {
@@ -317,9 +329,9 @@ export function quickLoyaltyValue(raw: RawRedemption): string | undefined {
   };
   let apart =
     put('party', raw.account, grand) &&
-    put('points', raw.pointsAccount, pointsRow) &&
-    put('round-off', raw.roundOffAccount, 0n) &&
-    put('discount', raw.discountAccount, discountRow);
+    put(pointsKind, raw.pointsAccount, pointsRow) &&
+    put(roundOffKind, raw.roundOffAccount, 0n) &&
+    put(discountKind, raw.discountAccount, discountRow);
   for (const [i, l] of raw.lines.entries()) {
     apart &&= put('line', l.account, netted[i] - lines[i].full);
   }
