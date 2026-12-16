@@ -1667,13 +1667,14 @@ export abstract class Invoice extends Transactional {
       }
     }
     // With no tax either way the posting is identical. Discounts still
-    // reduce the reportable base, including on historical tax-free sales.
+    // reduce the reportable base, including on historical tax-free sales. A
+    // return of an invoice's untaxed lines takes back what it reported.
     if (
       [...stored.values(), ...spreadRows.values(), ...oldRows.values()].every(
         (amount) => amount.isZero()
       )
     )
-      return 'spread';
+      return original ? await original.taxBaseWay() : 'spread';
 
     // #167: a return that completes its invoice took what was left of the
     // invoice's tax (getReturnCompletion), which neither way may round to.

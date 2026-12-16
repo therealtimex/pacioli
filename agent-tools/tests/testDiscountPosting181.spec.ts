@@ -582,6 +582,24 @@ for (const c of COUNTRIES) {
       ],
     ],
   };
+  /** 400.00 from before #122, half of it untaxed, 10% off, and half of the
+   * untaxed returned. Before: Box 2 110.00, India 310.00. The US and Vietnam
+   * lists read the same before. */
+  const UNTAXED_RETURNED: Record<string, unknown> = {
+    Singapore: [
+      [1, '200.00'],
+      [2, '100.00'],
+      [4, '300.00'],
+      [6, '18.00'],
+    ],
+    India: ['300.00'],
+    'United States': [['200.00', '16.00']],
+    Vietnam: [
+      ['18000000', '2000000'],
+      ['9000000', '0'],
+    ],
+  };
+
   test(`${c.country}: reports take the taxable value after the discount, and reading changes nothing stored`, async (t) => {
     const raw = async () =>
       JSON.stringify(
@@ -634,6 +652,57 @@ for (const c of COUNTRIES) {
       (d) => (d._postingWay ? 'old' : undefined),
       () => post(doc, state)
     );
+
+  test(`${c.country}: a note with only untaxed lines reads as its invoice`, async (t) => {
+    const RUNS: [string, typeof post, 'old' | 'spread', number][] = [
+      ['before #122', before122, 'old', 2],
+      ['a new one', post, 'spread', 1.8],
+    ];
+    for (const schema of SIDES)
+      for (const [what, how, way, off10] of RUNS) {
+        const label = `${schema}, ${what}`;
+        const invoice = await how(draft(schema, '2026-02-10', TWO, TEN));
+        const docs = [invoice];
+        const add = async (
+          kind: string,
+          lines: number[],
+          change: (n: Invoice) => Promise<unknown>
+        ) => {
+          const doc = await note(schema, invoice.name, '2026-02-11');
+          await change(doc);
+          const n = await post(doc);
+          docs.push(n);
+          t.deepEqual(n.ledger, n.showed, `${label}, ${kind}: as approved`);
+          t.deepEqual(
+            [
+              await n.doc.taxBaseWay(),
+              (await n.doc.postedBases()).map((m) => Math.abs(m.float)),
+            ],
+            [way, lines.map((q) => (q * off10 * c.rate) / 2)],
+            `${label}, ${kind}: reads ${way}`
+          );
+        };
+        await add('one untaxed', [1], async (n) => {
+          await n.remove('items', 0);
+          await (n.items as Doc[])[0].set('quantity', -1);
+        });
+        if (schema === SI && way === 'old')
+          t.deepEqual(
+            await bases(schema, '2026-02'),
+            UNTAXED_RETURNED[c.country],
+            `${label}: the report takes back what it reported`
+          );
+        await add('one taxed, one untaxed', [1, 1], async (n) => {
+          await (n.items as Doc[])[0].set('quantity', -1);
+        });
+        await add('the last one, taxed', [1], async () => undefined);
+        t.deepEqual(
+          await ledger(...docs.map((d) => d.name)),
+          {},
+          `${label}: every account is back at 0`
+        );
+      }
+  });
 
   test(`${c.country}: an approval v0.4.23 gave posts what it showed, or is refused: never a third figure`, async (t) => {
     const CASES: [string, Line[], Record<string, unknown>, typeof unitMore?][] =
