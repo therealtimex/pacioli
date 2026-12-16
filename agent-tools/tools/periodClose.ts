@@ -28,6 +28,7 @@ import {
   draftClosingEntries,
   isFiscalYearEnd,
   missingYearStarts,
+  unneededYearStarts,
   planYearEndClosing,
   planYearStartOnly,
 } from 'models/closing/yearEnd';
@@ -320,6 +321,7 @@ export async function periodCloseCheck(
     : null;
   // core r100: Vietnam (TT133, TT99) only: closed years with no year start.
   const pack = (await closingPack(fyo)).kind;
+  const unneeded = await unneededYearStarts(fyo);
   const yearStart =
     pack === 'TT133' || pack === 'TT99'
       ? {
@@ -328,6 +330,8 @@ export async function periodCloseCheck(
             date: m.date,
             amount: moneyToString(m.amount),
           })),
+          // Issue 138: a household's drafts of one, not needed any more.
+          ...(unneeded.length ? { notNeeded: unneeded } : {}),
         }
       : null;
   const openCount = approvals.singles.length + approvals.batches.length;

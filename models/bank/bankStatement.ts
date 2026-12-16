@@ -70,6 +70,9 @@ import { BankCsvMapping, ParsedBankLine, parseBankCsv } from './csv';
 import { BankError } from './errors';
 import { inDbTransaction } from 'models/dbTransaction';
 import { remarkPair } from 'utils/remarks';
+import type { RemarkPair } from 'utils/remarks';
+import { OWNER_MONEY_FIELD } from 'models/regionalModels/vn/householdOwnerMoney';
+import type { OwnerMoneyKind } from 'models/regionalModels/vn/householdOwnerMoney';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 export const MATCH_WINDOW_DAYS = 3;
@@ -1253,6 +1256,12 @@ export type DraftInput =
        * rate.
        */
       exchangeRate?: string | number;
+      /**
+       * Issue 138 (task vn9): a household owner's own money, from
+       * create_draft_household_owner_money only: its kind and its remark
+       * (instead of the bank's description).
+       */
+      ownerMoney?: { kind: OwnerMoneyKind; remark: RemarkPair };
     };
 
 export interface DraftResult {
@@ -1457,7 +1466,12 @@ async function draftJournalEntry(
     referenceDate: line.date,
     // Task lr1: the remark in the company's language; en1: and its English
     // copy. The bank's own description is passed through, single.
-    ...(line.description
+    ...(input.ownerMoney
+      ? {
+          ...input.ownerMoney.remark,
+          [OWNER_MONEY_FIELD]: input.ownerMoney.kind,
+        }
+      : line.description
       ? { userRemark: line.description }
       : remarkPair(fyo, (language) =>
           language === 'en'

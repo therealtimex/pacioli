@@ -406,6 +406,11 @@ export interface AccountingBookDefinition {
    * kinds.
    */
   costKinds?: { key: string; label: Label }[];
+  /**
+   * Issue 138 (task vn9), a household's S2c-HKD and S2e-HKD: the owner's own
+   * money is said, beside the form (S2c) or in a row's description (S2e).
+   */
+  ownerMoney?: true;
   costRows?: {
     revenue: Label;
     costs: Label;

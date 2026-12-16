@@ -69,6 +69,8 @@ import {
 } from '../householdTax';
 import type { HouseholdSectorGroup } from 'regional/vnHouseholdTax';
 import { isMicroBook, microBook, MicroBookScope } from './microSpans';
+import { ownerRowWords } from '../householdOwnerMoney';
+import type { HouseholdOwnerBeside } from '../householdOwnerMoney';
 import { taxDue, vatBook } from './vat';
 import { costsBook } from './costs';
 import { stockBook } from './stock';
@@ -184,6 +186,11 @@ export interface EvaluatedBook {
    * documents) and the other revenue (the rest of the ledger's).
    */
   tie?: { till: string; other: string; total: string };
+  /**
+   * Issue 138 (task vn9), S2c-HKD: the owner's own money, put in, taken
+   * out and to check, outside the form: no figure of the book counts it.
+   */
+  beside?: HouseholdOwnerBeside;
 }
 
 /* ------------------------------------------------------------------ */
@@ -394,6 +401,32 @@ async function ledgerBook(
       .filter(Boolean)
       .join(' – ');
 
+  // Issue 138 (task vn9), S2e-HKD: a row of the owner's money says so,
+  // whoever wrote the remark (the entry that starts the books doesn't).
+  const ownerWords = def.ownerMoney
+    ? await ownerRowWords(
+        fyo,
+        inPeriod
+          .filter((e) => e.referenceType === 'JournalEntry')
+          .map((e) => e.referenceName)
+      )
+    : null;
+  const describeRow = (e: LedgerEntry) => {
+    const text = describe(e);
+    if (
+      !ownerWords ||
+      e.referenceType !== 'JournalEntry' ||
+      starters.has(e.referenceName)
+    )
+      return text;
+    const inflow = !netOf(e).isNegative();
+    const contra = (vouchers.get(`${day(e)}\u0000${voucherOf(e)}`) ?? [])
+      .filter((r) => !netOf(r).isZero() && !netOf(r).isNegative() !== inflow)
+      .map((r) => r.account);
+    const words = ownerWords(e.referenceName, contra, inflow);
+    return !words || text.startsWith(words) ? text : `${words}: ${text}`;
+  };
+
   const split = def.columns.some((c) => c.key === 'contraAccount');
   /** A row's lines: split by contra account when it is its side's only row. */
   const partsOf = (e: LedgerEntry): Part[] => {
@@ -453,7 +486,7 @@ async function ledgerBook(
     c.voucherNo = e.referenceName;
     if (has('receiptNo') && inflow) c.receiptNo = e.referenceName;
     if (has('paymentNo') && !inflow) c.paymentNo = e.referenceName;
-    c.description = describe(e);
+    c.description = describeRow(e);
     c.postedToLedger = 'x';
     c.journalLine = String(lineOf.get(e.name) ?? '');
     c.account = codeOrName(e.account);

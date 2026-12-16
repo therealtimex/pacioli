@@ -37,6 +37,7 @@ import {
   pitReduction,
   yearRevenueTo,
 } from '../householdIncomePit';
+import { ownerMoneyBeside } from '../householdOwnerMoney';
 import { remarksOf } from '../ledgerAccounts';
 import { moneyToString } from '../money';
 import { ledgerRows } from '../tools/statements';
@@ -70,7 +71,7 @@ export async function costsBook(
   ctx: ToolContext,
   def: AccountingBookDefinition,
   args: BookArgs
-): Promise<Pick<EvaluatedBook, 'sections' | 'totals' | 'checks'>> {
+): Promise<Pick<EvaluatedBook, 'sections' | 'totals' | 'checks' | 'beside'>> {
   const { fyo } = ctx;
   const reads = def.reads as Extract<
     AccountingBookDefinition['reads'],
@@ -385,5 +386,16 @@ export async function costsBook(
     sections,
     totals: { debit: money(bookCosts), credit: money(rev.total) },
     checks,
+    // Issue 138 (task vn9): the owner's own money, beside the form.
+    ...(def.ownerMoney
+      ? {
+          beside: await ownerMoneyBeside(fyo, args, {
+            vouchers: byVoucher,
+            code: chart.code,
+            revenue: rev.total,
+            costs: bookCosts,
+          }),
+        }
+      : {}),
   };
 }

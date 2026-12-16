@@ -29,6 +29,7 @@ import {
   stockValueTie,
 } from 'models/inventory/stockReads';
 import { VN_S2C_HKD } from 'regional/books/vnTT152';
+import { HOUSEHOLD_OWNER_WORDS } from 'regional/vnHouseholdOwner';
 import { basisWords, fillReturnWords } from 'regional/vnHouseholdReturns';
 import {
   HOUSEHOLD_STOCK_LEDGER_WORDS,
@@ -75,6 +76,7 @@ export type HouseholdSettlementNote =
   | 'underOnIncome'
   | 'loss'
   | 'outsideCosts'
+  | 'ownerToCheck'
   | 'provisionalWorkedOut'
   | 'reduction398'
   | 'reductionNone10bn'
@@ -360,6 +362,13 @@ export async function householdIncomeSettlement(
   if (!outside.isZero())
     note('outsideCosts', HOUSEHOLD_INCOME_WORDS.outsideCosts, {
       amount: amountText(outside),
+    });
+  // Issue 138 (task vn9): entries that may be the owner's own money.
+  const toCheck = book.beside?.toCheck;
+  if (toCheck?.count)
+    note('ownerToCheck', HOUSEHOLD_OWNER_WORDS.settlement, {
+      count: String(toCheck.count),
+      amount: householdAmountWords(toCheck.total),
     });
   note('provisionalWorkedOut', HOUSEHOLD_INCOME_WORDS.provisionalWorkedOut);
 

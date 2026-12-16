@@ -14,6 +14,7 @@
 import { IndivisibleError } from 'models/cooperative/indivisible';
 import { assertNoIndivisibleAccountToMember } from 'models/cooperative/indivisibleBook';
 import { Fyo } from 'fyo';
+import type { OwnerMoneyKind } from 'models/regionalModels/vn/householdOwnerMoney';
 import { parseCsv } from 'models/bank/csv';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { Units, ZERO, formatUnits } from '../decimal';
@@ -90,6 +91,11 @@ export async function createDraftJournalEntry(
     lines: DraftLine[];
     /** #111 P5: a Vietnamese profit remittance's year and notice date. */
     remittance?: { year: string; noticeDate: string | null };
+    /**
+     * Issue 138 (task vn9): the kind of a household owner's own money. Only
+     * create_draft_household_owner_money passes it; no input schema has it.
+     */
+    householdOwnerMoney?: OwnerMoneyKind;
   }
 ): Promise<string> {
   // Task c113 items 4-5: every journal entry drafted here (the journal
@@ -116,6 +122,9 @@ export async function createDraftJournalEntry(
             ? dateFromISO(args.remittance.noticeDate)
             : null,
         }
+      : {}),
+    ...(args.householdOwnerMoney
+      ? { householdOwnerMoney: args.householdOwnerMoney }
       : {}),
     accounts: args.lines.map((l) => {
       const debitSide =

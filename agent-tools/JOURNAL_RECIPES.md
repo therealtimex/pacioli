@@ -101,6 +101,7 @@ Money the owner puts into the company can be booked in three ways. Which one is 
 - A moves money between the company's own accounts and adds nothing to its funds. It is only correct if cash on hand (1111) really holds that much. If 1111 would go negative, stop and report it.
 - B is a debt to the owner. A repayment debits `3388-xx`.
 - C changes the charter capital, so it needs the decision behind it.
+- **A household business** (organization type `household`) has no charter capital: use §11 instead.
 
 ## 7. Quarter-end VAT offset (voucher KC)
 
@@ -251,6 +252,27 @@ These are for a company whose organization type is `sole-proprietor` (issue 170)
 - **A personal cost the business account paid** (groceries, a personal phone, the owner's own health insurance) is a draw, never an expense: it isn't a business deduction, and it must stay off Schedule C. `get_schedule_c_summary` lists draws under `draws`, by the account's classification.
 - **Money the owner lends the business,** to be paid back, is not a contribution. Book it on a liability account, and ask the owner which it is if it's unclear.
 - **At the year end** `create_draft_closing_entries` closes the year's result and the draws into Owner's Capital, in one entry. Retained Earnings is refused: a sole proprietorship has none.
+
+## 11. A household owner's own money (Vietnam)
+
+These are for a company whose organization type is `household` (issue 138). Decree 68/2026 Art. 6(2) keeps the owner's own money out of the costs.
+
+**First, ask the owner: "Is this your own money, or the business's?"** Never decide it yourself, whatever the description says. Then use `create_draft_household_owner_money` with the kind they give, from the bank line when there is one:
+
+| What the owner says | `kind` | Debit | Credit |
+|---|---|---|---|
+| I put my own money in | `putIn` | cash or bank | `4111` |
+| I took cash out | `takenOut` (point a) | `4111-01` | cash or bank |
+| The business paid something personal or for the family | `personalSpending` (point g) | `4111-01` | cash or bank |
+| The business paid me, or a household member, for our work | `ownerPay` (point c) | `4111-01` | cash or bank |
+
+The tool makes `4111-01` on first use. Then `request_approval` and `submit_document`, as for any entry, and `reconcile_bank_line` for a bank line.
+
+- **The owner's and members' compulsory insurance is a cost.** Point c leaves it out of the ban. Book it through 338x so that it lands with the insurance in S2c-HKD (kind b): debit `6422`, credit `3383` (or `3384`, `3385`), then debit `338x`, credit the bank when it is paid. Don't put the owner in the payroll run.
+- **A business bill the owner paid from their own pocket** is two entries: `putIn` for the amount, into cash (`1111`), then the bill paid from that cash. One entry, debit the cost and credit `4111`, is a cost too, but S2c-HKD shows it under "other" (kind e).
+- **Already posted as a cost or as revenue?** `get_household_owner_money` lists entries whose words suggest it, under `toCheck`. They are questions, so ask the owner about each. If one is theirs: `request_approval` with `action: "cancel"`, `cancel_document`, then draft it again with the tool. If a bank line is reconciled to it, `unreconcile_bank_line` first; the line can then be used again. In a closed period an approver has to reopen it first. Don't correct it with an entry from `4111` to `6422`: the total comes right, but the cost stays in its S2c-HKD kind with a negative line in another.
+- **The PIT effect in `toCheck`** is for all the listed entries together. Quote it that way, never as tax the owner owes.
+- **Nothing is drafted at the year end** for `4111` and `4111-01`, and a household has no year start (4212 to 4211).
 
 ## Checks after each month
 

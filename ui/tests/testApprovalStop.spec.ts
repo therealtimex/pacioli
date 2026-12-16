@@ -883,3 +883,45 @@ for (const lang of LANGS) {
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
 });
+
+for (const lang of LANGS)
+  test(`issue 138 (${lang}): a household’s year start draft: not needed, with its own way out`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const stale = {
+      code: 'CLOSING_YEAR_START_HOUSEHOLD',
+      since: 'this company is a household business on 2027-01-01',
+    };
+    for (const status of ['pending', 'approved'] as const) {
+      const m = await mount(
+        'ApprovalDetail.vue',
+        'APR-0301',
+        () => single({ status, effectiveStatus: 'stale', closingStale: stale }),
+        lang
+      );
+      try {
+        const box = m.one('household-year-start');
+        t.ok(box, `${status}: said`);
+        const text = box ? flat(box) : '';
+        t.ok(
+          text.includes(T('signedPosting.householdYearStartTitle')) &&
+            text.includes(
+              T(
+                status === 'approved'
+                  ? 'signedPosting.householdYearStartWayOutApproved'
+                  : 'signedPosting.householdYearStartWayOut'
+              )
+            ),
+          `${status}: what it is and the way out`
+        );
+        t.equal(
+          m.byTest('closing-stale').length,
+          0,
+          `${status}: no word of drafting the close again`
+        );
+        t.notOk(approveOffered(m), `${status}: Approve not offered`);
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });

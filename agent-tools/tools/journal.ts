@@ -34,6 +34,7 @@ import { revalueForeignCurrencyAccounts } from 'models/baseModels/JournalEntry/f
 import type { RevaluationRate } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
+import { ownerMoneyDraftWarnings } from '../householdOwnerMoney';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
 
 const ENTRY_TYPES = [
@@ -448,8 +449,13 @@ export const createDraftJournalEntryTool: WriteTool = {
     });
     await call.attach(JOURNAL_ENTRY, name);
     const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+    // Issue 138 (task vn9): a household owner's own money booked as a cost.
+    const warnings = await ownerMoneyDraftWarnings(fyo, doc);
     return {
-      result: await serializeJournalEntry(fyo, doc),
+      result: {
+        ...(await serializeJournalEntry(fyo, doc)),
+        ...(warnings.length ? { warnings } : {}),
+      },
       reference: { schemaName: JOURNAL_ENTRY, name },
     };
   },
