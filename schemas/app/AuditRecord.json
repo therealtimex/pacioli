@@ -155,6 +155,10 @@
           "label": "Till Session Closed"
         },
         {
+          "value": "TillSessionAskedAgain",
+          "label": "Till Session Asked Again"
+        },
+        {
           "value": "TillSaleDiscarded",
           "label": "Till Sale Discarded"
         },

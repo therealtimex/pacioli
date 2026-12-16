@@ -11,7 +11,8 @@ import {
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
 import { lapseOf } from '../approvalEvents';
-import { describeBatch, getBatch } from '../batches';
+import { approverToken } from '../approvals';
+import { batchSignatureCheck, describeBatch, getBatch } from '../batches';
 import { discardCovers } from '../lapse';
 import type { DiscardCovers } from '../lapse';
 import { moneyToString } from '../money';
@@ -105,7 +106,8 @@ export async function lapsingBatch(
   invoice: string
 ): Promise<DiscardCovers['lapsing'] | null> {
   const covers = await discardCovers(fyo, ModelNameEnum.SalesInvoice, invoice);
-  if (covers.approvals.length || covers.batches.length) return null;
+  if (covers.approvals.length || covers.batches.length)
+    return await replacedKeyLapse(fyo, batch, invoice);
   const lapsing = covers.lapsing.filter(
     (l) => l.id === batch && l.kind === 'batch' && !l.closing
   );
@@ -113,20 +115,55 @@ export async function lapsingBatch(
 }
 
 /**
+ * Task lp1 (#182; the Human's decision of 2026-12-16, for these returns
+ * only): the session's approved batch was signed with an approver key
+ * replaced since, so today's key can't check it and it posts nothing. Its
+ * approval then counts as ended: the discard of the return lapses it, and
+ * it stays so even with the old key back. Only `earlierKey`: one that names
+ * no key, or was changed, stays locked as before. Null otherwise.
+ */
+async function replacedKeyLapse(
+  fyo: Fyo,
+  id: string,
+  invoice: string
+): Promise<DiscardCovers['lapsing'] | null> {
+  const covers = await discardCovers(fyo, ModelNameEnum.SalesInvoice, invoice);
+  if (
+    covers.approvals.length ||
+    covers.batches.length !== 1 ||
+    covers.batches[0].id !== id ||
+    covers.batches[0].status !== 'approved'
+  )
+    return null;
+  const token = approverToken();
+  const batch = await getBatch(fyo, id);
+  if (!token || !batch) return null;
+  if (batchSignatureCheck(token, batch) !== 'earlierKey') return null;
+  // Intact and as it was approved, apart from the key.
+  const shown = await describeBatch(fyo, batch, { checkCurrent: true });
+  if (shown.effectiveStatus !== 'unverifiable') return null;
+  return [
+    { id, kind: 'batch', code: 'APPROVER_KEY_REPLACED', earlierKey: true },
+  ];
+}
+
+/**
  * The next step for a return the session holds, said alike by its page, the
  * close and the discard:
- * - `discard`: now (`endsApproval`: that ends the session's approval);
+ * - `discard`: now (`endsApproval`: that ends the session's approval;
+ *   `keyReplaced`: one given with an approver key replaced since);
  * - `reject` the waiting batch first;
  * - `post` the approved batch first: it stops at the return;
  * - `after`: another held return (`first`) goes first: the batch stops at the
  *   first one it comes to;
- * - `keyReplaced`: none. The batch was approved under an approver key
- *   replaced since, so it can't post, and that refusal isn't recorded.
+ * - `keyReplaced`: none. Today's key can't check the approval, and the batch
+ *   doesn't name the key it was signed with, so it isn't known to be replaced.
  */
 export type HeldWayOut = {
   step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced';
   first?: string;
   endsApproval?: true;
+  keyReplaced?: true;
 };
 
 export async function heldWayOut(
@@ -143,6 +180,9 @@ export async function heldWayOut(
     return {
       step: 'discard',
       ...(lapsing.length ? { endsApproval: true as const } : {}),
+      ...(lapsing.some((l) => l.earlierKey)
+        ? { keyReplaced: true as const }
+        : {}),
     };
   const batch = await getBatch(fyo, s.batch);
   const shown = batch ? await describeBatch(fyo, batch) : null;

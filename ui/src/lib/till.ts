@@ -211,6 +211,8 @@ export interface TillSection {
    * stillCounted: the section's figures are from before the discard.
    */
   pointsReturns?: (PointsReturn & { stillCounted?: true })[];
+  /** Issue 182: returns this batch holds that it can't post (absent: none). */
+  heldReturns?: { invoice: string; returnAgainst: string }[];
 }
 
 /**
@@ -277,12 +279,14 @@ export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
 /** One the session holds: it can't post. */
 export interface HeldPointsReturn extends PointsReturn {
   canDiscard: boolean;
-  /** The next step. keyReplaced: none, the session can't be finished yet. */
+  /** The next step. keyReplaced: none: which key approved it isn't known. */
   step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced';
   /** after: the return that goes first. */
   first?: string;
   /** Discarding it ends the session's approval. */
   endsApproval?: true;
+  /** That approval was given with an approver key replaced since. */
+  keyReplaced?: true;
 }
 
 /**
@@ -304,7 +308,7 @@ export interface TillSession {
   name: string;
   /** Returns it holds that can't post (absent: none). */
   heldPointsReturns?: HeldPointsReturn[];
-  /** Issue 182: only this person can ask for its approval again (absent: anyone). */
+  /** Issue 182: who closed it; someone else asking again is its second maker (absent: they aren't). */
   asksAgain?: string;
   /** Issue 180: nothing left to post, the count even: asking again closes it. */
   nothingLeft?: true;
@@ -1264,6 +1268,7 @@ export const TILL_REFUSAL_CODES = [
   'CASHIER_REQUIRED',
   'CASH_ACCOUNT_IS_GROUP',
   'CASH_ACCOUNT_MISSING',
+  'CASH_OUT_RECORDED',
   'CASH_TENDERED_NOT_CASH',
   'CASH_TENDERED_SHORT',
   'COUNT_RECORDED',

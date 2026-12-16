@@ -266,11 +266,17 @@ export function batchStopText(
  */
 export function ownDraftNote(args: {
   draftedBy: string | null | undefined;
+  /** Issue 182: a till batch's second maker. */
+  alsoMadeBy?: string | null;
   approverKind: 'human' | 'delegate';
   approverId: string;
   requireSecondApprover: boolean;
 }): string | null {
-  if (!samePrincipal(args.draftedBy, args.approverId)) return null;
+  if (
+    !samePrincipal(args.draftedBy, args.approverId) &&
+    !samePrincipal(args.alsoMadeBy, args.approverId)
+  )
+    return null;
   if (args.approverKind === 'delegate') return 'own.note.delegate';
   return args.requireSecondApprover ? 'own.note.second' : 'own.note.self';
 }

@@ -137,6 +137,8 @@ export default language({
     'status.lapsed': 'Lapsed',
     'lapsed.title':
       'This approval cannot post: its draft was discarded after its submit was refused.',
+    'lapsed.batchKeyReplacedTitle':
+      'This batch cannot post: one of its drafts was discarded after the approver key it was approved with was replaced.',
     'lapsed.batchTitle':
       'This batch cannot post: one of its drafts was discarded after its submit was refused.',
     'lapsed.what': '{document} was discarded {at} by {by}.',
@@ -4163,6 +4165,8 @@ export default language({
     'own.requestAgainText':
       "Drafted here and approved with an earlier approver key: it doesn't post as it stands. Ask for approval again, then approve the new request.",
     'own.requestAgain': 'Ask for approval again',
+    'own.twoMakers':
+      'Both of them made this batch.',
     'own.askedAgainFor': 'Asked again by {by} at {at}, for {drafter}’s draft.',
     'own.askedAgainBy': 'Asked again by {by} at {at}.',
     'own.earlierKey': '{id} was approved with an earlier approver key.',
@@ -4175,6 +4179,8 @@ export default language({
       'You drafted this. Approving it yourself is recorded as self-approved, with your name.',
     'own.note.second':
       'You drafted this, and this company requires a second approver: someone else must approve it. Your approval would be refused.',
+    'own.note.twoWayOut':
+      'If only the two of you can approve, reject this batch. Then {name} asks for approval again on the session’s page, and {second} can approve that one.',
     'own.note.delegate':
       'A Delegate cannot approve a draft its own principal made ({name}). A Human, or another approver, decides it.',
     'own.refused.selfApproval':
@@ -5686,13 +5692,27 @@ export default language({
     'till.held.post':
       'Post the approved batch: it stops at {invoice}. Then discard {invoice} on this session’s page.',
     'till.held.keyReplaced':
-      'This session was approved with an approver key that has been replaced since, so its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
+      'The approver key in use now can’t check this session’s approval, and which key approved it wasn’t recorded. So its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
     'till.outsideBooks':
       '{amount} was paid back by {method} for {sale}. The return, {invoice}, couldn’t post and was discarded, and that didn’t record the money.',
     'till.outsideBooks.record':
       'If it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
     'till.held.outside':
       '{amount} of it was paid back by {method}. Discarding doesn’t record that: if it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.discardKeyReplaced':
+      'This session was approved with an approver key that has been replaced since, so nothing posts under that approval. Discarding {invoice} ends it for good, even if the old key comes back. Then ask for approval again: what is left needs a new one.',
+    'till.held.discarded':
+      '{invoice} was discarded. The session couldn’t be loaded again.',
+    'till.held.inBatch':
+      '{invoice} in this batch is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet, so this batch can’t post all of its documents.',
+    'till.held.inBatchReject':
+      'Reject this batch, then discard {invoice} on the session’s page.',
+    'till.held.inBatchPost':
+      'Post this batch first: it stops at {invoice}. Then discard {invoice} on the session’s page.',
+    'till.held.inBatchSession':
+      'The session’s page says what to do next.',
+    'till.held.openSession':
+      'Open session {session}',
     'till.held.after':
       'Discard {first} first. Then {invoice} can be discarded here too.',
     'till.held.openBatch': 'Open batch {batch}',
@@ -5706,6 +5726,8 @@ export default language({
       'The return and its refund are removed, and who did it and why is recorded. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.held.bodyApproved':
       'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
+    'till.held.bodyKeyReplaced':
+      'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval for good, even if the old key comes back: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.return.notPosted':
       '{invoice} isn’t posted yet. It can be returned once its session’s closing is approved and posted.',
     'till.return.of': 'Return against {invoice} ({customer})',
@@ -5859,7 +5881,9 @@ export default language({
     'till.session.asked': 'Asked for approval again:',
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.asksAgain':
-      '{name} closed this session and the cash was over or short, or some was taken out, so only {name} can ask for approval again. If {name} isn’t available, this session can’t be finished yet.',
+      '{name} closed this session. If you ask for approval again, you and {name} are both recorded as having made the request.',
+    'till.session.asksAgainSecond':
+      'This company requires a second approver, so neither of you can approve it: a third person must. If {name} asks instead, you can approve it.',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
@@ -5928,6 +5952,8 @@ export default language({
       'Cash handed over goes with a cash payment, and this sale has none. Take it in cash, or leave the cash handed over out.',
     'till.refusal.CASH_TENDERED_SHORT':
       'The cash handed over is less than the cash part of the sale. Count it again.',
+    'till.refusal.CASH_OUT_RECORDED':
+      'Cash was taken out when this session was counted. Ask again with that cash-out.',
     'till.refusal.COUNT_RECORDED':
       'This session was counted already, with another count. The recorded count stands: ask again with it.',
     'till.refusal.DIFFERENCE_CHANGED':
@@ -6739,6 +6765,8 @@ export default language({
       'Drafted at the till by {name}, with their cashier sign-in',
     'own.draftedAtTill': 'drafted at the till by a cashier',
     // Product/UX r173 S4 2: an owner's till batch.
+    'own.draftedAtTillByTwo':
+      'Closed at the till by {name}, asked for again by {second}',
     'own.draftedAtTillBy': 'Drafted at the till by {name}',
     'till.signInMark': 'cashier sign-in',
     'till.cashierOnly':
