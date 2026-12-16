@@ -62,10 +62,15 @@ import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { balanceWithBookStart } from 'models/openings/bookStart';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
-import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  parseCalendarDate,
+  storedCalendarDate,
+  toCalendarDate,
+} from 'utils/dates';
 import { RemarkLanguage, remarkMonth, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
@@ -315,7 +320,7 @@ export async function linesOf(fyo: Fyo, asset: string): Promise<AssetLine[]> {
       const e = entries.get(String(l.parent))!;
       return {
         entry: String(l.parent),
-        date: toCalendarDate(e.date as string) ?? '',
+        date: storedCalendarDate(e.date as string) ?? '',
         submitted: Boolean(e.submitted),
         entryType: String(e.entryType ?? ''),
         account: String(l.account),
@@ -704,20 +709,6 @@ export interface Register {
   };
 }
 
-/** Ledger balance of an account as at a date (debit − credit, live rows). */
-async function balanceOf(fyo: Fyo, account: string, asOf: string) {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['debit', 'credit', 'date'],
-    filters: { account, reverted: false },
-  })) as Record<string, unknown>[];
-  return rows
-    .filter((r) => (toCalendarDate(r.date as string) ?? '') <= asOf)
-    .reduce(
-      (a, r) => a.add(money(fyo, r.debit)).sub(money(fyo, r.credit)),
-      fyo.pesa(0)
-    );
-}
-
 /** The register as at `asOf`, and how it ties to the ledger. */
 export async function fixedAssetRegister(
   fyo: Fyo,
@@ -786,7 +777,9 @@ export async function fixedAssetRegister(
     const accounts = [...new Set(lines.map((l) => l.accounts[key]))].sort();
     const out = [];
     for (const account of accounts) {
-      const balance = (await balanceOf(fyo, account, asOf)).mul(sign);
+      const balance = (await balanceWithBookStart(fyo, account, asOf)).mul(
+        sign
+      );
       const register = sum(
         value,
         live.filter((l) => l.accounts[key] === account)
@@ -870,6 +863,12 @@ export async function validateFixedAssetLines(entry: {
  * account's balance, and its opening accumulated depreciation within the
  * accumulated account's credit balance, beyond what the assets already
  * registered there as at that date hold. Nothing is posted for it.
+ *
+ * Task vn10: the ledger as at the day before the books start holds what
+ * their Opening Entry brings in (balanceWithBookStart). An asset already
+ * brought in with a later opening isn't in the register at this one's date,
+ * so the later dates are checked too: the same balance isn't counted twice,
+ * whichever date comes first.
  */
 export async function assertOpeningInLedger(
   fyo: Fyo,
@@ -882,18 +881,42 @@ export async function assertOpeningInLedger(
     accumulatedDepreciationAccount: string;
   }
 ): Promise<void> {
-  const register = await fixedAssetRegister(fyo, input.openingDate);
+  const onAccounts = (await fixedAssets(fyo)).filter(
+    (a) =>
+      a.assetAccount === input.assetAccount ||
+      a.accumulatedDepreciationAccount === input.accumulatedDepreciationAccount
+  );
+  const later = onAccounts
+    .filter(
+      (a) =>
+        a.openingDate &&
+        a.openingDate > input.openingDate &&
+        a.inServiceDate <= input.openingDate
+    )
+    .map((a) => a.openingDate!);
+  for (const asOf of [input.openingDate, ...new Set(later.sort())]) {
+    await assertHeldAsAt(fyo, input, asOf);
+  }
+}
+
+/** assertOpeningInLedger at one date. */
+async function assertHeldAsAt(
+  fyo: Fyo,
+  input: Parameters<typeof assertOpeningInLedger>[1],
+  asOf: string
+): Promise<void> {
+  const register = await fixedAssetRegister(fyo, asOf);
   // Only what the ledger can hold at the opening date: assets in service
   // by then (an asset bought later and registered first is not in the
   // balance as at the opening; verifier-2 r16). Assets brought in with a
   // later opening are not in the register at that date.
   const live = register.lines.filter(
-    (l) => l.status !== 'Disposed' && l.inServiceDate <= input.openingDate
+    (l) => l.status !== 'Disposed' && l.inServiceDate <= asOf
   );
   const checks: [string, Money, Money, string][] = [
     [
       input.assetAccount,
-      await balanceOf(fyo, input.assetAccount, input.openingDate),
+      await balanceWithBookStart(fyo, input.assetAccount, asOf),
       live
         .filter((l) => l.accounts.asset === input.assetAccount)
         .reduce((a, l) => a.add(l.cost), fyo.pesa(0))
@@ -903,10 +926,10 @@ export async function assertOpeningInLedger(
     [
       input.accumulatedDepreciationAccount,
       (
-        await balanceOf(
+        await balanceWithBookStart(
           fyo,
           input.accumulatedDepreciationAccount,
-          input.openingDate
+          asOf
         )
       ).neg(),
       live
@@ -922,7 +945,7 @@ export async function assertOpeningInLedger(
     if (registered.gt(ledger)) {
       throw new FixedAssetError(
         'OPENING_NOT_IN_LEDGER',
-        `${input.code}: as at ${input.openingDate}, ${account} holds ` +
+        `${input.code}: as at ${asOf}, ${account} holds ` +
           `${ledger.round(
             companyDecimals(fyo)
           )}, less than the register would hold ` +

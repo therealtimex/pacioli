@@ -38,7 +38,8 @@ import type { FormDefinition, Label } from '../forms/types';
  *   debit; `receivable…` / `payable…` (S4a-DNSN): the debit, credit and
  *   balance of a receivable (131) or a payable (331) section, each only
  *   in its own sections (BookColumnSpec.from);
- * - `note`: blank, for the accountant;
+ * - `note`: blank, for the accountant; with `foreignNote`, a row's amount in
+ *   its foreign currency;
  * - a VAT book's (#116, Circular 58's S3b-DNSN): `vatInput`, the input VAT
  *   (a debit on 133 less a credit there, but a refund); `vatOutput`, the
  *   output VAT (a credit on 33311 less a debit there, but a payment);
@@ -360,6 +361,12 @@ export interface AccountingBookDefinition {
    * `none` (#116, S4d-DNSN): only on the opening and closing rows.
    */
   balanceEach?: 'row' | 'day' | 'none';
+  /**
+   * Task vn10 (#108 G3): the note column says the foreign amount of a row
+   * on an account kept in a foreign currency, and of its section's opening
+   * and closing balances ("1.234,50 USD").
+   */
+  foreignNote?: boolean;
   /**
    * #116, S2d-DNSN: a book of accounts in parts (cash; non-term deposits),
    * each section in the first part whose accounts take it, with that

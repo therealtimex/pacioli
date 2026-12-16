@@ -570,6 +570,24 @@ const FILL_KEYS: Record<string, string> = {
   'The accountant writes this note.': 'forms.fill.writes',
   'The accountant prepares this table; Pacioli does not fill it yet.':
     'forms.fill.prepares',
+  'The accountant fills this in; Pacioli keeps no due dates, so the amount is in the short-term part.':
+    'forms.fill.term',
+  'The accountant fills this in; Pacioli does not tell overdue or doubtful debts here.':
+    'forms.fill.overdue',
+  'The accountant fills this in; Pacioli does not separate deposits of up to 3 months.':
+    'forms.fill.deposits',
+  'The accountant fills in the detail; the chart has no account of its own for it, so it is in the total.':
+    'forms.fill.noAccount',
+  'The accountant fills this in from the loan records; interest is inside account 635.':
+    'forms.fill.interest',
+  'The accountant fills in the detail; Pacioli gives the total.':
+    'forms.fill.detail',
+  'The accountant fills this in; the sale of investment property is inside accounts 511 and 632.':
+    'forms.fill.property',
+  'The accountant fills this in; a tax the State owes shows as a negative in part a).':
+    'forms.fill.taxOwed',
+  'The accountant fills this in; Pacioli does not know related parties.':
+    'forms.fill.related',
 };
 /**
  * ui r149 (Product/UX r149 S3, S4): a fill line in the reader's words:

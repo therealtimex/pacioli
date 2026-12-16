@@ -40,10 +40,15 @@ import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { balanceWithBookStart } from 'models/openings/bookStart';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
-import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  parseCalendarDate,
+  storedCalendarDate,
+  toCalendarDate,
+} from 'utils/dates';
 import { remarkMonth, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
@@ -143,7 +148,7 @@ export async function allocationSchedules(fyo: Fyo): Promise<ScheduleRow[]> {
     })) as Record<string, unknown>[]) {
       sourceDates.set(
         `${String(type)}|${String(d.name)}`,
-        toCalendarDate(d.date as string) ?? ''
+        storedCalendarDate(d.date as string) ?? ''
       );
     }
   }
@@ -219,7 +224,7 @@ export async function bookedFor(
       drafts.add(String(e.name));
     } else {
       postedEntries.add(String(e.name));
-      if ((toCalendarDate(e.date as string) ?? '') <= asOf) {
+      if ((storedCalendarDate(e.date as string) ?? '') <= asOf) {
         posted = posted.add(amount);
       }
     }
@@ -367,16 +372,7 @@ export async function allocationStates(
   ].sort();
   const ledger = [];
   for (const account of accounts) {
-    const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-      fields: ['debit', 'credit', 'date'],
-      filters: { account, reverted: false },
-    })) as Record<string, unknown>[];
-    const net = rows
-      .filter((r) => (toCalendarDate(r.date as string) ?? '') <= asOf)
-      .reduce(
-        (a, r) => a.add(money(fyo, r.debit)).sub(money(fyo, r.credit)),
-        fyo.pesa(0)
-      );
+    const net = await balanceWithBookStart(fyo, account, asOf);
     const on = states.filter((s) => s.schedule.balanceAccount === account);
     // A prepaid account is debit-normal, a deferred one credit-normal.
     const balance =
@@ -397,6 +393,10 @@ export async function allocationStates(
  * account's balance (debit for a prepaid account, credit for a deferred
  * one), beyond what the schedules registered there as at that date
  * still hold. Nothing is posted for it.
+ *
+ * Task vn10: as for a fixed asset, the day before the books start holds
+ * what their Opening Entry brings in, and the openings already registered
+ * at a later date are checked at theirs too.
  */
 export async function assertOpeningInLedger(
   fyo: Fyo,
@@ -408,28 +408,36 @@ export async function assertOpeningInLedger(
     balanceAccount: string;
   }
 ): Promise<void> {
-  const states = await allocationStates(fyo, input.openingDate);
+  const later = (await allocationSchedules(fyo))
+    .filter(
+      (s) =>
+        s.balanceAccount === input.balanceAccount &&
+        s.openingDate &&
+        s.openingDate > input.openingDate
+    )
+    .map((s) => s.openingDate!);
+  for (const asOf of [input.openingDate, ...new Set(later.sort())]) {
+    await assertHeldAsAt(fyo, input, asOf);
+  }
+}
+
+/** assertOpeningInLedger at one date. */
+async function assertHeldAsAt(
+  fyo: Fyo,
+  input: Parameters<typeof assertOpeningInLedger>[1],
+  asOf: string
+): Promise<void> {
+  const states = await allocationStates(fyo, asOf);
   const registered = states.schedules
     .filter((s) => s.schedule.balanceAccount === input.balanceAccount)
     .reduce((a, s) => a.add(s.remaining), fyo.pesa(0))
     .add(input.total);
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['debit', 'credit', 'date'],
-    filters: { account: input.balanceAccount, reverted: false },
-  })) as Record<string, unknown>[];
-  const net = rows
-    .filter(
-      (r) => (toCalendarDate(r.date as string) ?? '') <= input.openingDate
-    )
-    .reduce(
-      (a, r) => a.add(money(fyo, r.debit)).sub(money(fyo, r.credit)),
-      fyo.pesa(0)
-    );
+  const net = await balanceWithBookStart(fyo, input.balanceAccount, asOf);
   const balance = input.kind === 'Deferred Revenue' ? net.neg() : net;
   if (registered.gt(balance)) {
     throw new AllocationError(
       'OPENING_NOT_IN_LEDGER',
-      `${input.code}: as at ${input.openingDate}, ${input.balanceAccount} ` +
+      `${input.code}: as at ${asOf}, ${input.balanceAccount} ` +
         `holds ${balance.round(decimals(fyo))}, less than the schedules ` +
         `registered on it would hold with this one (${registered.round(
           decimals(fyo)
