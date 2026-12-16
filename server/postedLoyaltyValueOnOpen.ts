@@ -16,6 +16,7 @@
 import type { Fyo } from 'fyo';
 import {
   backfillPostedLoyaltyValues,
+  keepWaitingTillValues,
   PostedLoyaltyBackfill,
 } from 'models/baseModels/Invoice/postedLoyaltyValue';
 
@@ -57,4 +58,38 @@ export async function postedLoyaltyValueOnOpen(
     );
   }
   return result;
+}
+
+/**
+ * Task lp1 (Refs #178): and every till sale still waiting for its session
+ * whose points' value isn't kept, from its own saved figures. Under the same
+ * rules: only an empty value, and never stops the open. Done here, before any
+ * close or approval, so a session counted or approved before this release
+ * still posts under what was signed.
+ */
+export async function waitingTillValuesOnOpen(
+  fyo: Fyo,
+  dbPath: string
+): Promise<void> {
+  try {
+    const { kept, unproven } = await keepWaitingTillValues(fyo);
+    for (const { name, value } of kept)
+      console.log(
+        `[pacioli] redeemed points: ${name}, waiting for its till session, ` +
+          `keeps the ${fyo.pesa(value).round(2)} its saved totals say its ` +
+          'points were worth'
+      );
+    for (const name of unproven)
+      console.warn(
+        `[pacioli] redeemed points: ${name}, waiting for its till session: ` +
+          "its saved totals don't tell what its points were worth; read at " +
+          "the program's point value today"
+      );
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.warn(
+      `[pacioli] redeemed points: the till sales waiting in ${dbPath} were ` +
+        `not read (${detail}); the next open tries again`
+    );
+  }
 }

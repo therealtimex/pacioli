@@ -95,6 +95,18 @@ const flat = (n: TestNode | null | undefined) =>
         .replace(/\s+/g, ' ')
         .trim()
     : '';
+/**
+ * Task ga8 (issue 169): a value kept whole by a nowrap span (WholeText),
+ * with no word joiner left in what the node shows.
+ */
+const wholeIn = (n: TestNode | null | undefined, value: string) =>
+  !!n &&
+  !/\u2060/.test(textOf(n)) &&
+  allNodes(n).some(
+    (x) =>
+      String(x.props.class ?? '').split(/\s+/).includes('whitespace-nowrap') &&
+      textOf(x) === value
+  );
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
 
@@ -317,10 +329,15 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
   t.equal(
     vi.text('household-duty-register-by'),
     words('vi')['household.einvoiceRegisterBy']
-      // task hh7 (Product/UX hh7 S3-1): the date's hyphens joined.
-      .replace('{by}', '2027\u2060-\u206001\u2060-\u206030')
+      .replace('{by}', '2027-01-30')
       .replace('{quarter}', 'quý IV/2026'),
-    'register by 2027-01-30 (kept whole), after quý IV/2026'
+    'register by 2027-01-30, after quý IV/2026'
+  );
+  // task hh7 (Product/UX hh7 S3-1): the date kept whole; task ga8: by a
+  // span, not word joiners.
+  t.ok(
+    wholeIn(vi.one('household-duty-register-by'), '2027-01-30'),
+    'the register-by date kept whole'
   );
   t.ok(
     /254\/2026/.test(vi.text('household-duty-other')),
@@ -370,9 +387,7 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
   // task hh7 (Product/UX hh7 S3-1): in English too, the date kept whole.
   const enCrossed = await sheet(HOUSEHOLD_CROSSED);
   t.ok(
-    enCrossed
-      .text('household-duty-register-by')
-      .includes('2027\u2060-\u206001\u2060-\u206030'),
+    wholeIn(enCrossed.one('household-duty-register-by'), '2027-01-30'),
     'en: the register-by date never breaks at its hyphens'
   );
   enCrossed.unmount();
@@ -396,6 +411,16 @@ test('issue 112 4: words in an amount cell stay words; a check that does not tie
           key: 'x',
           heading: '',
           rows: [
+            // task ga8 (Product/UX ga8 ask 4 Q3): a book with no entries
+            // shows no table, so one entry here.
+            {
+              kind: 'entry',
+              cells: {
+                postingDate: '2026-11-03',
+                description: 'Bán hàng (synthetic)',
+                amount: '1.00',
+              },
+            },
             {
               kind: 'groupVat',
               cells: {
@@ -465,9 +490,14 @@ test('issue 112 5: Reports → the household page, for a household business only
 test('issue 112 v2 1: % of revenue: S2a-HKD by business line, the change said; vi: the threshold line in Vietnamese', async (t) => {
   const s = await sheet(HOUSEHOLD_S2A);
   t.ok(
-    // task hh7 (Product/UX hh6 S4-2): the code kept whole (word joiners).
-    s.text('household-book-heading').endsWith('(S2a\u2060-\u2060HKD)'),
-    `the status's book, its code whole: ${s.text('household-book-heading')}`
+    s.text('household-book-heading').endsWith('(S2a-HKD)'),
+    `the status's book, its code: ${s.text('household-book-heading')}`
+  );
+  t.ok(
+    // task hh7 (Product/UX hh6 S4-2): the code kept whole; task ga8
+    // (Product/UX ga8 ask 4 Q2): a span on the code only.
+    wholeIn(s.one('household-book-heading'), 'S2a-HKD'),
+    'the code kept whole'
   );
   t.notOk(s.one('household-book-needs-status'), 'no "choose a status" line');
   const heads = allNodes(s.one('household-book-table')!)

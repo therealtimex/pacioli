@@ -232,7 +232,8 @@ export abstract class Invoice extends Transactional {
    * and never changed; worked out from its totals and proven on its ledger
    * for one posted before (postedLoyaltyValue.ts), `Unknown` where that can't
    * be. Text, not Currency: an empty Currency loads and saves as 0, so "not
-   * read yet" and "worth 0.00" would look the same. Empty on a draft.
+   * read yet" and "worth 0.00" would look the same. Empty on a draft, but for
+   * a till sale waiting for its session (task lp1, #178: waitingTillValue).
    */
   postedLoyaltyValue?: string | null;
   // Pacioli: postedAccounts.ts.
@@ -357,6 +358,9 @@ export abstract class Invoice extends Transactional {
    * same stored row: the submit's save stores the value its grand total took
    * off, for a sale that redeems points; a stored one keeps its own; a draft
    * (and a sale that redeems none) holds none.
+   *
+   * Task lp1 (#178): a till sale's draft holds it too, once its save has
+   * worked out its points (validate; waitingTillValue: when it is kept).
    */
   async keepPostedLoyaltyValue(
     row: { submitted?: unknown; postedLoyaltyValue?: unknown } | undefined
@@ -646,6 +650,16 @@ export abstract class Invoice extends Transactional {
 
   async validate() {
     await super.validate();
+    // Task lp1 (#178): what a till sale's points are worth, kept from the save
+    // that rings it up. Here, not at keepPostedLoyaltyValue, which runs before
+    // the formulas that fill in its loyalty program.
+    if (
+      this.tillSession &&
+      this.redeemsPoints &&
+      !this.submitted &&
+      !this.postedLoyaltyValue
+    )
+      this.postedLoyaltyValue = (await this.redeemedLoyaltyValue()).store;
     // #42 P2: the lines' cost centres and projects; a quote's too (lead
     // core2-task r86), its lines stored unchanged left alone.
     await assertLineDimensions(this);
@@ -1304,8 +1318,9 @@ export abstract class Invoice extends Transactional {
 
   /**
    * Task ly1 (Refs #176): what its points are worth: a posted sale's, as it
-   * posted (`postedLoyaltyValue`); a draft's, and a posted one's whose value
-   * isn't known, at the program's point value today. A past sale read at
+   * posted (`postedLoyaltyValue`); a till sale's waiting for its session, as
+   * it was rung up (waitingTillValue); any other draft's, and a posted one's
+   * whose value isn't known, at the program's point value today. A past sale read at
    * today's value had another tax base (US, India), and its rebuilt posting
    * put the difference on Round Off.
    */
@@ -1313,6 +1328,7 @@ export abstract class Invoice extends Transactional {
     return (
       this._triedLoyaltyValue ??
       this.keptLoyaltyValue() ??
+      (await this.waitingTillValue()) ??
       (await getAddedLPWithGrandTotal(
         this.fyo,
         this.loyaltyProgram as string,
@@ -1328,6 +1344,55 @@ export abstract class Invoice extends Transactional {
   keptLoyaltyValue(): Money | undefined {
     if (!this.keepsStoredAmounts || !this.redeemsPoints) return undefined;
     return postedLoyaltyValueOf(this.fyo, this.postedLoyaltyValue);
+  }
+
+  /**
+   * Task lp1 (Refs #178): the value the points of a till sale had when it was
+   * rung up, while it waits for its session to post it. It was paid at its
+   * saved total, so a point value changed since must not move that total
+   * (#159's rule for its discounting). It posts at the same value.
+   *
+   * Read from the sale's stored row, never from this instance, so a value set
+   * by hand is neither used nor saved. Only for:
+   * - a sales invoice that redeems points and isn't a return;
+   * - stored as a draft (being submitted counts: its row is still one);
+   * - in a till session, the one its row holds;
+   * - with the points and the program its row holds. Once either is edited,
+   *   its points are worth today's value, which its next save stores.
+   *
+   * Undefined for anything else, and for one rung up before this was kept
+   * whose saved figures don't prove it when the company opens
+   * (postedLoyaltyValue.ts, keepWaitingTillValues).
+   */
+  async waitingTillValue(): Promise<Money | undefined> {
+    if (
+      !this.tillSession ||
+      !this.inserted ||
+      this.keepsStoredAmounts ||
+      !this.redeemsPoints
+    )
+      return undefined;
+    const [row] = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: [
+        'submitted',
+        'tillSession',
+        'redeemLoyaltyPoints',
+        'loyaltyPoints',
+        'loyaltyProgram',
+        'postedLoyaltyValue',
+      ],
+      filters: { name: this.name as string },
+    })) as Record<string, unknown>[];
+    if (
+      !row ||
+      row.submitted ||
+      !row.redeemLoyaltyPoints ||
+      row.tillSession !== this.tillSession ||
+      row.loyaltyProgram !== this.loyaltyProgram ||
+      Number(row.loyaltyPoints) !== this.loyaltyPoints
+    )
+      return undefined;
+    return postedLoyaltyValueOf(this.fyo, row.postedLoyaltyValue);
   }
 
   /** The line's total tax rate, in percent (0 with no tax). */

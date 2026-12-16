@@ -6187,10 +6187,16 @@ export default language({
       'Różnica zmieniła się od sprawdzenia (w międzyczasie zapisano sprzedaż lub zwrot). Sprawdź liczenie ponownie i zamknij.',
     'till.refusal.DRAFT_TOTAL_CHANGED':
       'Suma szkicu z tej zmiany zmieniła się od zapisania i zapłaty, więc płatność już się z nią nie zgadza. Anuluj ten szkic i zapisz go ponownie, a potem zamknij zmianę. Nic nie zaksięgowano.',
+    'till.refusal.draftTotalChangedPoints':
+      'Zapłacono za nią punktami lojalnościowymi, które teraz mogą być warte inną kwotę: zapisz ją z punktami lub płatnością, jakich wymaga dzisiaj. Albo, jeśli zmieniono wartość punktu, przywróć poprzednią, a zmiana zaksięguje się bez zmian.',
     'till.refusal.draftTotalChangedRefund':
       'Zwrot {document} zapisano na {saved}, ale teraz wychodzi {now}, więc wypłacone {paid} się nie zgadza. Anuluj szkic zwrotu i zapisz go ponownie, a potem zamknij zmianę. Nic nie zaksięgowano.',
+    'till.refusal.draftTotalChangedRefundCounted':
+      'Zwrot {document} zapisano na {saved}, ale teraz wychodzi {now}, więc wypłacone {paid} się nie zgadza. Ta zmiana jest już przeliczona: odrzuć jej paczkę, odrzuć zwrot, zamknij zmianę ponownie i zapisz zwrot na następnej zmianie. Nic nie zaksięgowano.',
     'till.refusal.draftTotalChangedSale':
       'Sprzedaż {document} zapisano na {saved}, ale teraz wychodzi {now}, więc zapłacone {paid} się nie zgadza. Anuluj szkic sprzedaży i zapisz go ponownie, a potem zamknij zmianę. Nic nie zaksięgowano.',
+    'till.refusal.draftTotalChangedSaleCounted':
+      'Sprzedaż {document} zapisano na {saved}, ale teraz wychodzi {now}, więc zapłacone {paid} się nie zgadza. Ta zmiana jest już przeliczona: odrzuć jej paczkę, odrzuć sprzedaż, zamknij zmianę ponownie i zapisz sprzedaż na następnej zmianie. Nic nie zaksięgowano.',
     'till.refusal.HUMAN_ONLY':
       'O partii zmiany kasowej decyduje człowiek, nigdy Delegate.',
     'till.refusal.IDEMPOTENCY_CONFLICT':

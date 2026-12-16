@@ -57,7 +57,10 @@ import packageJson from '../package.json';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
 import { repairWriteOffsOnOpen } from './writeOffRepairOnOpen';
 import { postedDiscountingOnOpen } from './postedDiscountingOnOpen';
-import { postedLoyaltyValueOnOpen } from './postedLoyaltyValueOnOpen';
+import {
+  postedLoyaltyValueOnOpen,
+  waitingTillValuesOnOpen,
+} from './postedLoyaltyValueOnOpen';
 import { setupCurrencyRefusal } from './setupCurrency';
 
 /** Options for a company created on first start. All optional. */
@@ -353,6 +356,8 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // Task ly1 (Refs #176): then what the points of a past redemption were
   // worth, read with that discounting. Never stops the open.
   await postedLoyaltyValueOnOpen(fyo, dbPath);
+  // Task lp1 (Refs #178): and those of a till sale waiting for its session.
+  await waitingTillValuesOnOpen(fyo, dbPath);
 }
 
 /**

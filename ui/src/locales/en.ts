@@ -5806,10 +5806,16 @@ export default language({
       'The difference changed since the check (a sale or a return was recorded meanwhile). Check the count again, then close.',
     'till.refusal.DRAFT_TOTAL_CHANGED':
       'The total of a draft in this session changed since it was saved and paid, so the payment no longer matches it. Cancel that draft and record it again, then close. Nothing was posted.',
+    'till.refusal.draftTotalChangedPoints':
+      'It was paid with loyalty points, which may be worth another amount now: ring it up with the points or the payment it takes today. Or, if the value of a point was changed, set it back to what it was, and the session posts as it is.',
     'till.refusal.draftTotalChangedRefund':
       'Refund {document} was saved at {saved} but works out at {now} now, so the {paid} paid out no longer matches. Cancel the draft refund and record it again, then close the session. Nothing was posted.',
+    'till.refusal.draftTotalChangedRefundCounted':
+      'Refund {document} was saved at {saved} but works out at {now} now, so the {paid} paid out no longer matches. This session is already counted: reject its batch, discard the refund, close the session again, and record the refund in the next session. Nothing was posted.',
     'till.refusal.draftTotalChangedSale':
       'Sale {document} was saved at {saved} but works out at {now} now, so the {paid} paid no longer matches. Cancel the draft sale and record it again, then close the session. Nothing was posted.',
+    'till.refusal.draftTotalChangedSaleCounted':
+      'Sale {document} was saved at {saved} but works out at {now} now, so the {paid} paid no longer matches. This session is already counted: reject its batch, discard the sale, close the session again, and ring the sale up in the next session. Nothing was posted.',
     'till.refusal.HUMAN_ONLY':
       'A till session’s batch is decided by a person, never by a Delegate.',
     'till.refusal.IDEMPOTENCY_CONFLICT':
