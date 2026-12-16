@@ -537,8 +537,10 @@ const bookSaid = computed(
     <PageHeader :title="t('books.title')" :back="back">
       <template #intro>
         <template v-if="hidden">
-          <WholeText :text="t(`books.intro.${hidden}`)" />
-          <template v-if="hidden === 'micro' && microToday && !notKept">
+          <!-- Task ga8 (verifier v5): one real space after the intro, before
+            the micro lines or the household's or landlord's link. -->
+          <WholeText :text="t(`books.intro.${hidden}`)" />{{ ' '
+          }}<template v-if="hidden === 'micro' && microToday && !notKept">
             <template
               v-for="(line, i) in microBooksLines(
                 microToday,
@@ -547,7 +549,7 @@ const bookSaid = computed(
                 today()
               )"
               :key="i"
-              >{{ ' '
+              >{{ i ? ' ' : ''
               }}<span data-test="books-micro"><WholeText :text="line" /></span
             ></template>
             <!-- tools r146: where the owner sets a missing group. -->

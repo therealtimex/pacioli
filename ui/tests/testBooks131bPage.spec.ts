@@ -210,6 +210,14 @@ test('r131b 1: a household’s own books first, the others folded; a status book
       flat(others).includes(m['books.others.household'].replace('{n}', '1')),
       `${lang}: the fold says why, with its count`
     );
+    // Task ga8 (verifier v5): the intro (WholeText) and the household
+    // page's link stay two sentences, a space apart.
+    t.ok(
+      flat(page.root).includes(
+        `${m['books.intro.household']} ${m['forms.householdLink']}`
+      ),
+      `${lang}: the intro, a space, then the household page's link`
+    );
     const link = (id: string) =>
       hrefs(page.where('data-book', id)[0]).find((h) => h.includes('book='));
     t.deepEqual(

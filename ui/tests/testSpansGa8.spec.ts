@@ -391,6 +391,7 @@ test('task ga8 piece 3 (as-built shot: "doanh thutừ ngày"): in the files piec
     'components/HouseholdSheet.vue',
     'components/HouseholdTaxCard.vue',
     'components/HouseholdTaxSetupForm.vue',
+    'pages/AccountingBooks.vue',
     'pages/Companies.vue',
     'pages/Household.vue',
     'pages/Settings.vue',
