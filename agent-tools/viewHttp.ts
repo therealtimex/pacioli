@@ -85,6 +85,7 @@
  *                                                get_pit_finalisation (#109
  *                                                part 4; POST, as pit-return)
  *   GET  /api/view/foreign-contractors
+ *   GET  /api/view/related-parties
  *   POST /api/view/fct-return {period, contractors, vatAccount?, citAccount?}
  *                                                get_fct_return (#109 part 4;
  *                                                POST, as pit-return)
@@ -142,6 +143,7 @@
  * amounts in the account's currency where named so).
  */
 import { foreignContractorsView } from './fctTermsOwner';
+import { relatedPartiesView } from './relatedPartyOwner';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import { getBankLine } from 'models/bank/bankStatement';
@@ -467,6 +469,8 @@ export const VIEW_ROUTES = [
   'fct-return',
   // #111 (task vn11): foreign contractors and their terms.
   'foreign-contractors',
+  // #111 (task vn11): the related parties (not a viewer's).
+  'related-parties',
   // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
   'einvoices',
   'gst-register',
@@ -3064,6 +3068,13 @@ const ROUTES: Record<
       foreignContractors: await serialized(() =>
         foreignContractorsView(fyo, who?.kind === 'viewer')
       ),
+    };
+  },
+
+  // #111 (task vn11): the Related parties page; not in VIEWER_VIEWS.
+  async 'related-parties'(fyo) {
+    return {
+      relatedParties: await serialized(() => relatedPartiesView(fyo)),
     };
   },
 

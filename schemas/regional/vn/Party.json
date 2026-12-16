@@ -8,35 +8,39 @@
       "options": [
         {
           "value": "a",
-          "label": "(a) Owns 25% or more of this company, or this company owns 25% or more of it"
+          "label": "(a) Holds 25% or more of this company's contributed capital, directly or indirectly, or this company holds that much of its capital"
         },
         {
           "value": "b",
-          "label": "(b) Has the same 25%-or-more owner as this company"
+          "label": "(b) The same third party holds 25% or more of the contributed capital of both companies, directly or indirectly"
         },
         {
           "value": "c",
-          "label": "(c) This company's largest owner, with 10% or more, or the other way round"
+          "label": "(c) The largest shareholder of this company, holding 10% or more of its shares, directly or indirectly, or the other way round"
         },
         {
           "value": "d",
-          "label": "(d) Lends to or guarantees this company: at least 25% of its equity and more than half its long-term debt"
+          "label": "(d) Lends to or guarantees this company, or the other way round: at least 25% of the borrower's contributed capital, and more than half of its medium- and long-term debt"
         },
         {
-          "value": "de",
-          "label": "(đ/e) Appoints this company's management, or this company appoints its management"
+          "value": "dd",
+          "label": "(đ) Appoints more than half of this company's managers or controllers, or one who decides its financial policies or business, or the other way round"
+        },
+        {
+          "value": "e",
+          "label": "(e) The same third party appointed more than half of the managers of both companies, or one manager at each who decides its financial policies or business"
         },
         {
           "value": "g",
-          "label": "(g) Run by family of this company's managers"
+          "label": "(g) Both companies are run or controlled by people who are family of each other"
         },
         {
           "value": "h",
-          "label": "(h) This company's head office or branch abroad"
+          "label": "(h) One is the head office and the other its permanent establishment, or both are permanent establishments of the same foreign organization or person"
         },
         {
           "value": "i",
-          "label": "(i) Controlled by the same individual as this company"
+          "label": "(i) Controlled by the same individual as this company, through that person's capital or by running it"
         },
         {
           "value": "k",
@@ -44,15 +48,19 @@
         },
         {
           "value": "l",
-          "label": "(l) In the year, bought or sold 25% or more of this company's capital; or, as one of its managers or their family, lent it or borrowed from it 10% or more of its capital"
+          "label": "(l) In the tax period: a transfer of 25% or more of this company's contributed capital; or money or assets worth 10% or more of it, lent to or borrowed from a person who runs or controls this company, or their family"
         },
         {
           "value": "m",
           "label": "(m) A credit institution of which this company is a subsidiary, parent or affiliate, or the other way round"
+        },
+        {
+          "value": "de",
+          "label": "(đ) or (e): choose which"
         }
       ],
       "section": "Related party",
-      "description": "A related party under Decree 132/2020 Art. 5.2, as amended by Decree 20/2025 and Decree 255/2026 (a preview: the list is the accountant's to confirm), with the letter of the relationship. Empty: not related. Its transactions are listed for Appendix I of the CIT finalization (#111)."
+      "description": "A related party under Decree 255/2026/NĐ-CP Art. 5(2) (Official Gazette No. 410 of 18 July 2026), with the letter of the relationship (a preview: the wording is for an accountant to confirm). Empty: not related. Its transactions are listed for Appendix I of the CIT finalization (#111)."
     },
     {
       "fieldname": "relatedSince",

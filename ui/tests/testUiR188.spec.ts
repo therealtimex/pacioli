@@ -397,7 +397,7 @@ const box = (label: TestNode) =>
 /** Every word the view sends in English in the block, none on the page. */
 const VIEW_ENGLISH = [
   'Interest cap (Decree',
-  'Shown because the company',
+  'Shown because a party',
   'Not for credit institutions',
   'Net profit from business',
   'Over the cap',

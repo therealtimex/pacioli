@@ -598,6 +598,7 @@ test('core2 r184 (#111 P3): the related-party interest cap, a block beside the f
   const within = await interestCapBlock(fyo, {
     tb: [{ accountNumber: '635-07', debit: '100000000', credit: '0' }],
     profit: 2000000000n * 10n ** 12n,
+    year: { from: '2026-01-01', to: '2026-12-31' },
     interestAccounts: ['635-07'],
   });
   t.deepEqual(
@@ -634,6 +635,7 @@ test('core2 r184 (#111 P3): the related-party interest cap, a block beside the f
       { accountNumber: '2141', debit: '0', credit: '10000000' },
     ],
     profit: -500000000n * 10n ** 12n,
+    year: { from: '2026-01-01', to: '2026-12-31' },
     interestAccounts: ['635'],
   });
   const lr = Object.fromEntries(loss!.rows!.map((r) => [r.id, r.value]));

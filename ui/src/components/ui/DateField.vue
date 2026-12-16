@@ -42,7 +42,15 @@ const props = withDefaults(
     blankWhenInvalid: false,
   }
 );
-const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>();
+const emit = defineEmits<{
+  (e: 'update:modelValue', v: string): void;
+  /**
+   * task vn11: whether the text is a whole, real date (or empty, when
+   * optional). A form that saves an optional date refuses a half-typed
+   * one, which would otherwise save as the last good date, or as none.
+   */
+  (e: 'whole', v: boolean): void;
+}>();
 const attrs = useAttrs();
 /** task w1212: a form's own aria-invalid (a server issue) is kept. */
 const invalidFromForm = computed(() =>
@@ -57,6 +65,7 @@ watch(
     // The '' sent for a half-typed date keeps the text being typed.
     if (v === '' && props.blankWhenInvalid && !ok(text.value)) return;
     if (v !== text.value) text.value = v;
+    emit('whole', ok(text.value));
   }
 );
 const ok = (v: string) => isIsoDate(v) || (props.optional && v === '');
@@ -98,6 +107,7 @@ function paste(e: ClipboardEvent) {
 
 function set(v: string) {
   text.value = v;
+  emit('whole', ok(v));
   if (ok(v) && v !== props.modelValue) emit('update:modelValue', v);
   else if (!ok(v) && props.blankWhenInvalid && props.modelValue !== '')
     emit('update:modelValue', '');

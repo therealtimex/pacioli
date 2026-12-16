@@ -1,10 +1,10 @@
 /**
- * Pacioli (#111 P2, core2 r181): related parties under Decree 132/2020
- * Art. 5.2 (Vietnamese text read on expertis.vn), as amended by Decree
- * 20/2025 (points d and k amended, m added) and Decree 255/2026 (point l),
- * per the lead's reading (team/core-dev-2/lead-decree-20-255.md), for
- * Appendix I of the CIT finalization. A preview: the full list is the
- * accountant's to confirm (H-111-6). (k) is the law's catch-all.
+ * Pacioli (#111 P2, core2 r181; task vn11): related parties under Decree
+ * 255/2026/NĐ-CP Art. 5(2), read in the signed text (Official Gazette No.
+ * 410, 18 July 2026), for Appendix I of the CIT finalization. It applies
+ * from the 2026 CIT period and replaces Decrees 132/2020 and 20/2025, whose
+ * letters mean the same. A preview: an accountant confirms our wording
+ * (H-111-6). (k) is the law's catch-all.
  *
  * `Party.relatedParty` (schemas/regional/vn/Party.json) holds the letter of
  * the relationship; `relatedSince`/`relatedUntil` bound it. The summary is
@@ -24,13 +24,14 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 
-/** The Art. 5.2 letters as stored, in the Decree's order. */
-export const RELATED_PARTY_LETTERS = [
+/** The Art. 5(2) points an owner picks from, in the Decree's order. */
+export const RELATED_PARTY_CHOICES = [
   'a',
   'b',
   'c',
   'd',
-  'de',
+  'dd',
+  'e',
   'g',
   'h',
   'i',
@@ -38,10 +39,17 @@ export const RELATED_PARTY_LETTERS = [
   'l',
   'm',
 ] as const;
+/**
+ * Every value a party may hold: the choices, and 'de', the (đ) and (e) the
+ * list once gave as one. It stays valid and keeps its meaning, and can't be
+ * picked again (task vn11, the lead's call).
+ */
+export const RELATED_PARTY_LETTERS = [...RELATED_PARTY_CHOICES, 'de'] as const;
 export type RelatedPartyLetter = typeof RELATED_PARTY_LETTERS[number];
 
-/** The letter as Appendix I prints it. */
-export const letterOf = (v: RelatedPartyLetter) => (v === 'de' ? 'đ/e' : v);
+/** The letter as Appendix I prints it ('de': one of the two). */
+export const letterOf = (v: RelatedPartyLetter) =>
+  v === 'dd' ? 'đ' : v === 'de' ? 'đ/e' : v;
 
 const day = (v: unknown) =>
   storedCalendarDate(v as Date | string | null | undefined) ?? '';
@@ -66,13 +74,20 @@ export function assertRelatedParty(f: RelatedPartyFields) {
   }
   if (!(RELATED_PARTY_LETTERS as readonly string[]).includes(f.relatedParty))
     throw new ValidationError(
-      `"${f.relatedParty}" isn't a relationship under Decree 132 Art. 5.2.`
+      `"${f.relatedParty}" isn't a relationship under Decree 255/2026 Art. 5(2).`
     );
   if (since && until && until < since)
     throw new ValidationError(
       `Related until (${until}) is before Related since (${since}). Correct one of them, or clear Related until.`
     );
 }
+
+/** Whether the dates (empty: no bound) share a day with from..to. */
+export const relatedInPeriod = (
+  p: { since: string | null; until: string | null },
+  from: string,
+  to: string
+) => !(p.since && p.since > to) && !(p.until && p.until < from);
 
 export interface RelatedPartyRow {
   party: string;
@@ -127,7 +142,7 @@ export async function relatedPartySummary(
     if (!p.relatedParty) continue;
     const since = day(p.relatedSince);
     const until = day(p.relatedUntil);
-    if ((since && since > toDate) || (until && until < fromDate)) continue;
+    if (!relatedInPeriod({ since, until }, fromDate, toDate)) continue;
     const letter = String(p.relatedParty) as RelatedPartyLetter;
     related.set(String(p.name), {
       since: since && since > fromDate ? since : fromDate,
