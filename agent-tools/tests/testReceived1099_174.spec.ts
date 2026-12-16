@@ -113,8 +113,11 @@ const call = (
     (r) => r as { status: number; payload: Any },
     (e) => ({ status: 0, payload: { error: e } })
   );
-const save = (fyo: Fyo, received1099: Record<string, unknown>, token?: string) =>
-  call(fyo, 'POST', { received1099, ...owner }, token);
+const save = (
+  fyo: Fyo,
+  received1099: Record<string, unknown>,
+  token?: string
+) => call(fyo, 'POST', { received1099, ...owner }, token);
 /** A refusal: its code, reason and message, thrown or answered. */
 const errOf = (r: { status: number; payload: Any }) => {
   const p = r.payload;
@@ -228,8 +231,26 @@ test('nothing saved: from none, the note says where they are entered', async (t)
   noForms = await summary(SP);
   const r = noForms.received1099;
   t.deepEqual(
-    [r.from, r.forms, r.totals, r.total, r.line1, r.overLine1, r.statement, r.k],
-    ['none', [], { nec: '0.00', k: '0.00' }, '0.00', '58900.00', false, null, null]
+    [
+      r.from,
+      r.forms,
+      r.totals,
+      r.total,
+      r.line1,
+      r.overLine1,
+      r.statement,
+      r.k,
+    ],
+    [
+      'none',
+      [],
+      { nec: '0.00', k: '0.00' },
+      '0.00',
+      '58900.00',
+      false,
+      null,
+      null,
+    ]
   );
   t.equal(
     r.note,
@@ -243,7 +264,11 @@ test('the owner adds two forms: one action, one row each, the summary matches th
   const r = await save(SP, {
     year: '2026',
     add: [
-      { form: '1099-NEC', payer: 'Harbor Design LLC (synthetic)', amount: '12500' },
+      {
+        form: '1099-NEC',
+        payer: 'Harbor Design LLC (synthetic)',
+        amount: '12500',
+      },
       {
         form: '1099-K',
         payer: 'Example Pay Inc. (synthetic)',
@@ -298,7 +323,14 @@ test('the owner adds two forms: one action, one row each, the summary matches th
   const s = await summary(SP);
   const rc = s.received1099;
   t.deepEqual(forms(s), [
-    ['R1099-0001', '1099-NEC', 'Harbor Design LLC (synthetic)', '12500.00', null, 'owner'],
+    [
+      'R1099-0001',
+      '1099-NEC',
+      'Harbor Design LLC (synthetic)',
+      '12500.00',
+      null,
+      'owner',
+    ],
     [
       'R1099-0002',
       '1099-K',
@@ -344,7 +376,11 @@ test('the owner adds two forms: one action, one row each, the summary matches th
   t.deepEqual(s.lines, noForms.lines, 'every line as without the forms');
   t.deepEqual(s.tie, noForms.tie, 'the tie as without the forms');
   t.equal(lineAmount(s, '1'), '58900.00');
-  t.equal(rc.statement, null, 'the 1099-NEC total is below line 1: no statement');
+  t.equal(
+    rc.statement,
+    null,
+    'the 1099-NEC total is below line 1: no statement'
+  );
   t.deepEqual(rc.k, {
     over: '1810.33',
     instruction:
@@ -366,11 +402,17 @@ test('a change keeps the entry id; the 1099-NEC total above line 1 gives the sta
     year: '2026',
     change: [{ entry: 'R1099-0001', amount: '60000.00', note: 'two invoices' }],
   });
-  t.equal(r.payload.received1099Request?.changed, true, JSON.stringify(r.payload).slice(0, 300));
+  t.equal(
+    r.payload.received1099Request?.changed,
+    true,
+    JSON.stringify(r.payload).slice(0, 300)
+  );
   const after = await rows(SP);
   t.deepEqual(after.slice(0, before.length), before, 'nothing rewritten');
   t.deepEqual(
-    after.slice(before.length).map((x) => [x.entry, x.amount, x.note, x.removed]),
+    after
+      .slice(before.length)
+      .map((x) => [x.entry, x.amount, x.note, x.removed]),
     [['R1099-0001', '60000.00', 'two invoices', 0]],
     'one new row, the same entry'
   );
@@ -410,11 +452,25 @@ test('nothing changed records nothing', async (t) => {
   const before = await written(SP);
   const r = await save(SP, {
     year: '2026',
-    change: [{ entry: 'R1099-0001', amount: '60000', payer: 'Harbor Design LLC (synthetic)' }],
+    change: [
+      {
+        entry: 'R1099-0001',
+        amount: '60000',
+        payer: 'Harbor Design LLC (synthetic)',
+      },
+    ],
   });
   t.deepEqual(
-    [r.payload.changed, r.payload.received1099Request.changed, r.payload.received1099Request.words],
-    [false, false, 'Nothing changed: the forms received for 2026 are already as given.']
+    [
+      r.payload.changed,
+      r.payload.received1099Request.changed,
+      r.payload.received1099Request.words,
+    ],
+    [
+      false,
+      false,
+      'Nothing changed: the forms received for 2026 are already as given.',
+    ]
   );
   t.deepEqual(await written(SP), before, 'no row, no action');
   t.end();
@@ -423,7 +479,9 @@ test('nothing changed records nothing', async (t) => {
 test('a removal is a row; the form drops out', async (t) => {
   await save(SP, {
     year: '2026',
-    add: [{ form: '1099-NEC', payer: 'Short Job Co (synthetic)', amount: '800' }],
+    add: [
+      { form: '1099-NEC', payer: 'Short Job Co (synthetic)', amount: '800' },
+    ],
   });
   const r = await save(SP, { year: '2026', remove: ['R1099-0003'] });
   t.equal(
@@ -438,17 +496,27 @@ test('a removal is a row; the form drops out', async (t) => {
     ['R1099-0001', 'R1099-0002']
   );
   const again = await save(SP, { year: '2026', remove: ['R1099-0003'] });
-  t.deepEqual(errOf(again)?.slice(0, 2), ['VALIDATION_ERROR', 'RECEIVED_1099_NO_ENTRY'], 'a removed entry is gone');
+  t.deepEqual(
+    errOf(again)?.slice(0, 2),
+    ['VALIDATION_ERROR', 'RECEIVED_1099_NO_ENTRY'],
+    'a removed entry is gone'
+  );
   t.end();
 });
 
 test('argument > saved > none: the note says which', async (t) => {
   const s = await summary(SP, {
-    received1099: [{ form: '1099-K', payer: 'Other Pay (synthetic)', amount: '100.00' }],
+    received1099: [
+      { form: '1099-K', payer: 'Other Pay (synthetic)', amount: '100.00' },
+    ],
   });
   t.deepEqual(
     [s.received1099.from, forms(s), s.received1099.statement],
-    ['argument', [[null, '1099-K', 'Other Pay (synthetic)', '100.00', null, null]], null]
+    [
+      'argument',
+      [[null, '1099-K', 'Other Pay (synthetic)', '100.00', null, null]],
+      null,
+    ]
   );
   t.equal(
     s.received1099.note,
@@ -456,7 +524,11 @@ test('argument > saved > none: the note says which', async (t) => {
   );
   const empty = await summary(SP, { received1099: [] });
   t.deepEqual(
-    [empty.received1099.from, empty.received1099.forms, empty.received1099.total],
+    [
+      empty.received1099.from,
+      empty.received1099.forms,
+      empty.received1099.total,
+    ],
     ['argument', [], '0.00'],
     'an empty list counts: none for this read'
   );
@@ -464,15 +536,22 @@ test('argument > saved > none: the note says which', async (t) => {
 });
 
 test('the CSV: the forms, the match and the statement', async (t) => {
-  const csv = scheduleCCsv(await summary(SP)).trim().split('\n');
+  const csv = scheduleCCsv(await summary(SP))
+    .trim()
+    .split('\n');
   const of = (k: string) => csv.filter((l) => l.startsWith(`${k},`));
   t.deepEqual(of('received1099'), [
     'received1099,from,saved,,"From the 2 forms saved for 2026. The forms are as on paper; the books record none, and line 1 is the books\' own figure."',
     'received1099,R1099-0001,1099-NEC,Harbor Design LLC (synthetic),60000.00,two invoices,owner',
     'received1099,R1099-0002,1099-K,Example Pay Inc. (synthetic),48210.33,includes $310 refunded in March,owner',
   ]);
-  t.deepEqual(of('match').slice(0, 2), ['match,total,108210.33', 'match,1,58900.00']);
-  t.ok(of('match').some((l) => l.startsWith('match,refunds (line 2),1200.00,')));
+  t.deepEqual(of('match').slice(0, 2), [
+    'match,total,108210.33',
+    'match,1,58900.00',
+  ]);
+  t.ok(
+    of('match').some((l) => l.startsWith('match,refunds (line 2),1200.00,'))
+  );
   t.ok(of('match').some((l) => l.startsWith('match,fees (line 10),1540.00,')));
   t.equal(of('statement').length, 1);
   t.ok(of('statement')[0].includes(ISC26_LINE1));
@@ -480,15 +559,26 @@ test('the CSV: the forms, the match and the statement', async (t) => {
   t.end();
 });
 
-test("the agent: its own forms, a config audit with before and after, a repeated key writes once", async (t) => {
-  const a = await record(SP, {
-    add: [{ form: '1099-K', payer: 'App Market (synthetic)', amount: '2400.5' }],
-  }, 'us6-agent-add-1');
+test('the agent: its own forms, a config audit with before and after, a repeated key writes once', async (t) => {
+  const a = await record(
+    SP,
+    {
+      add: [
+        { form: '1099-K', payer: 'App Market (synthetic)', amount: '2400.5' },
+      ],
+    },
+    'us6-agent-add-1'
+  );
   t.deepEqual([a.changed, a.entries], [true, ['R1099-0004']]);
   const au = await audits(SP);
   t.equal(au.length, 1, 'one audit record');
   t.deepEqual(
-    [au[0].targetType, au[0].targetName, JSON.parse(au[0].before), JSON.parse(au[0].after)],
+    [
+      au[0].targetType,
+      au[0].targetName,
+      JSON.parse(au[0].before),
+      JSON.parse(au[0].after),
+    ],
     [
       RECEIVED_1099,
       '2026',
@@ -510,9 +600,15 @@ test("the agent: its own forms, a config audit with before and after, a repeated
   );
   // The same key and input again: the first answer, nothing written.
   const n = await written(SP);
-  const replay = await record(SP, {
-    add: [{ form: '1099-K', payer: 'App Market (synthetic)', amount: '2400.5' }],
-  }, 'us6-agent-add-1');
+  const replay = await record(
+    SP,
+    {
+      add: [
+        { form: '1099-K', payer: 'App Market (synthetic)', amount: '2400.5' },
+      ],
+    },
+    'us6-agent-add-1'
+  );
   t.deepEqual(replay.entries, ['R1099-0004']);
   t.deepEqual(await written(SP), n, 'a repeated key writes once');
 
@@ -542,7 +638,10 @@ test("the agent: its own forms, a config audit with before and after, a repeated
       },
     ]
   );
-  t.equal((await summary(SP)).received1099.note.split('.')[0], 'From the 3 forms saved for 2026 (2 by the owner, 1 by the agent)');
+  t.equal(
+    (await summary(SP)).received1099.note.split('.')[0],
+    'From the 3 forms saved for 2026 (2 by the owner, 1 by the agent)'
+  );
   t.end();
 });
 
@@ -556,12 +655,17 @@ test("the agent is refused on the owner's form, nothing written", async (t) => {
     t.deepEqual(await thrown(record(SP, input)), [
       'BUSINESS_RULE_VIOLATION',
       'RECEIVED_1099_OWNERS_ENTRY',
-      `${input.change ? 'R1099-0001' : 'R1099-0002'} was entered by the owner; only the owner changes it, on the Schedule C page. Nothing was saved.`,
+      `${
+        input.change ? 'R1099-0001' : 'R1099-0002'
+      } was entered by the owner; only the owner changes it, on the Schedule C page. Nothing was saved.`,
     ]);
   t.deepEqual(await written(SP), before, 'no row, no action, no audit');
   t.deepEqual(await rows(SP), rowsBefore);
   // The owner changes the agent's form: it is the owner's from then on.
-  await save(SP, { year: '2026', change: [{ entry: 'R1099-0004', payer: 'App Market LLC (synthetic)' }] });
+  await save(SP, {
+    year: '2026',
+    change: [{ entry: 'R1099-0004', payer: 'App Market LLC (synthetic)' }],
+  });
   t.deepEqual(
     (await thrown(record(SP, { remove: ['R1099-0004'] })))?.slice(0, 2),
     ['BUSINESS_RULE_VIOLATION', 'RECEIVED_1099_OWNERS_ENTRY'],
@@ -583,22 +687,88 @@ test('refusals save nothing', async (t) => {
   const corp = await company('C corporation 174', 'c-corp');
   const before = await written(SP);
   const cases: [Record<string, unknown>, string, string][] = [
-    [{ year: '2025', add: [{ form: '1099-NEC', payer: 'X', amount: '1' }] }, 'RECEIVED_1099_BAD_YEAR', 'received1099.year: Pacioli has Schedule C for 2026 only; "2025" isn\'t in its table. Nothing was saved.'],
-    [{ year: '2026' }, 'RECEIVED_1099_NOTHING', 'received1099.year: Give add, change or remove with the year. Nothing was saved.'],
-    [{ year: '2026', add: [{ form: '1099-NEC', payer: 'X', amount: '0' }] }, 'RECEIVED_1099_BAD_AMOUNT', 'received1099.add.0.amount: Give the amount as on the form, above 0, with at most two decimals, e.g. 5000.00. Nothing was saved.'],
-    [{ year: '2026', add: [{ form: '1099-NEC', payer: 'X', amount: '-5' }] }, 'RECEIVED_1099_BAD_AMOUNT', ''],
-    [{ year: '2026', add: [{ form: '1099-NEC', payer: 'X', amount: '1.234' }] }, 'RECEIVED_1099_BAD_AMOUNT', ''],
-    [{ year: '2026', add: [{ form: '1099-NEC', payer: 'X', amount: '5,000' }] }, 'RECEIVED_1099_BAD_AMOUNT', ''],
-    [{ year: '2026', add: [{ form: '1099-MISC', payer: 'X', amount: '1' }] }, 'RECEIVED_1099_BAD_FORM', 'received1099.add.0.form: The form is 1099-NEC or 1099-K; "1099-MISC" isn\'t one of them. Nothing was saved.'],
-    [{ year: '2026', add: [{ form: '1099-K', payer: '  ', amount: '1' }] }, 'RECEIVED_1099_NO_PAYER', 'received1099.add.0.payer: Type who sent the form. Nothing was saved.'],
-    [{ year: '2026', add: [{ form: '1099-K', payer: 'X', amount: '1', note: 'n'.repeat(301) }] }, 'RECEIVED_1099_NOTE', 'received1099.add.0.note: Keep the note to 300 characters. Nothing was saved.'],
-    [{ year: '2026', change: [{ entry: 'R1099-9999', amount: '1' }] }, 'RECEIVED_1099_NO_ENTRY', 'received1099.change.0.entry: No form R1099-9999 is saved for 2026. Nothing was saved.'],
-    [{ year: '2026', change: [{ entry: 'R1099-0001', amount: '1' }], remove: ['R1099-0001'] }, 'RECEIVED_1099_TWICE', 'received1099.remove.0: R1099-0001 is given twice; give each form once. Nothing was saved.'],
+    [
+      { year: '2025', add: [{ form: '1099-NEC', payer: 'X', amount: '1' }] },
+      'RECEIVED_1099_BAD_YEAR',
+      'received1099.year: Pacioli has Schedule C for 2026 only; "2025" isn\'t in its table. Nothing was saved.',
+    ],
+    [
+      { year: '2026' },
+      'RECEIVED_1099_NOTHING',
+      'received1099.year: Give add, change or remove with the year. Nothing was saved.',
+    ],
+    [
+      { year: '2026', add: [{ form: '1099-NEC', payer: 'X', amount: '0' }] },
+      'RECEIVED_1099_BAD_AMOUNT',
+      'received1099.add.0.amount: Give the amount as on the form, above 0, with at most two decimals, e.g. 5000.00. Nothing was saved.',
+    ],
+    [
+      { year: '2026', add: [{ form: '1099-NEC', payer: 'X', amount: '-5' }] },
+      'RECEIVED_1099_BAD_AMOUNT',
+      '',
+    ],
+    [
+      {
+        year: '2026',
+        add: [{ form: '1099-NEC', payer: 'X', amount: '1.234' }],
+      },
+      'RECEIVED_1099_BAD_AMOUNT',
+      '',
+    ],
+    [
+      {
+        year: '2026',
+        add: [{ form: '1099-NEC', payer: 'X', amount: '5,000' }],
+      },
+      'RECEIVED_1099_BAD_AMOUNT',
+      '',
+    ],
+    [
+      { year: '2026', add: [{ form: '1099-MISC', payer: 'X', amount: '1' }] },
+      'RECEIVED_1099_BAD_FORM',
+      'received1099.add.0.form: The form is 1099-NEC or 1099-K; "1099-MISC" isn\'t one of them. Nothing was saved.',
+    ],
+    [
+      { year: '2026', add: [{ form: '1099-K', payer: '  ', amount: '1' }] },
+      'RECEIVED_1099_NO_PAYER',
+      'received1099.add.0.payer: Type who sent the form. Nothing was saved.',
+    ],
+    [
+      {
+        year: '2026',
+        add: [
+          { form: '1099-K', payer: 'X', amount: '1', note: 'n'.repeat(301) },
+        ],
+      },
+      'RECEIVED_1099_NOTE',
+      'received1099.add.0.note: Keep the note to 300 characters. Nothing was saved.',
+    ],
+    [
+      { year: '2026', change: [{ entry: 'R1099-9999', amount: '1' }] },
+      'RECEIVED_1099_NO_ENTRY',
+      'received1099.change.0.entry: No form R1099-9999 is saved for 2026. Nothing was saved.',
+    ],
+    [
+      {
+        year: '2026',
+        change: [{ entry: 'R1099-0001', amount: '1' }],
+        remove: ['R1099-0001'],
+      },
+      'RECEIVED_1099_TWICE',
+      'received1099.remove.0: R1099-0001 is given twice; give each form once. Nothing was saved.',
+    ],
   ];
   // One more than 50 with the forms already saved.
   const have = (await summary(SP)).received1099.forms.length;
   cases.push([
-    { year: '2026', add: Array.from({ length: 51 - have }, (_, i) => ({ form: '1099-K', payer: `P${i}`, amount: '1' })) },
+    {
+      year: '2026',
+      add: Array.from({ length: 51 - have }, (_, i) => ({
+        form: '1099-K',
+        payer: `P${i}`,
+        amount: '1',
+      })),
+    },
     'RECEIVED_1099_TOO_MANY',
     'received1099.add: 2026 would have 51 forms; Pacioli keeps up to 50 a year. Nothing was saved.',
   ]);
@@ -608,15 +778,25 @@ test('refusals save nothing', async (t) => {
     if (words) t.equal(e?.[2], words, `${reason}: the words`);
   }
   const c = errOf(
-    await save(corp, { year: '2026', add: [{ form: '1099-NEC', payer: 'X', amount: '1' }] })
+    await save(corp, {
+      year: '2026',
+      add: [{ form: '1099-NEC', payer: 'X', amount: '1' }],
+    })
   );
-  t.deepEqual(c?.slice(0, 2), ['BUSINESS_RULE_VIOLATION', 'RECEIVED_1099_NOT_A_SOLE_PROPRIETOR']);
+  t.deepEqual(c?.slice(0, 2), [
+    'BUSINESS_RULE_VIOLATION',
+    'RECEIVED_1099_NOT_A_SOLE_PROPRIETOR',
+  ]);
   t.equal(
     c?.[2],
     'The 1099 forms received are saved for a US sole proprietor or single-member LLC only; this company is a C corporation. Nothing was saved.'
   );
   t.deepEqual(
-    (await thrown(record(corp, { add: [{ form: '1099-NEC', payer: 'X', amount: '1' }] })))?.slice(0, 2),
+    (
+      await thrown(
+        record(corp, { add: [{ form: '1099-NEC', payer: 'X', amount: '1' }] })
+      )
+    )?.slice(0, 2),
     ['BUSINESS_RULE_VIOLATION', 'RECEIVED_1099_NOT_A_SOLE_PROPRIETOR']
   );
   t.deepEqual(await written(SP), before, 'nothing written');
@@ -657,7 +837,10 @@ test('all or nothing: a row that fails to save leaves no action and no row', asy
   t.match(failed, /the second row fails/, 'the route: failed');
   t.deepEqual(await written(SP), before, 'the route: nothing written');
   failSecond();
-  const direct = await saveReceived1099(SP, two, { kind: 'owner', ...owner } as Any).then(
+  const direct = await saveReceived1099(SP, two, {
+    kind: 'owner',
+    ...owner,
+  } as Any).then(
     () => '',
     (e: Error) => e.message
   );
@@ -668,7 +851,11 @@ test('all or nothing: a row that fails to save leaves no action and no row', asy
   const agent = await thrown(record(SP, { add: two.add }));
   doc.getNewDoc = was;
   t.match(String(agent?.[2]), /./, 'the agent: failed');
-  t.deepEqual(await written(SP), before, 'the agent: nothing written, no audit');
+  t.deepEqual(
+    await written(SP),
+    before,
+    'the agent: nothing written, no audit'
+  );
   t.end();
 });
 

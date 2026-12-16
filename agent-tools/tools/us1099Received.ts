@@ -25,7 +25,10 @@ import {
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 
-const formField = s.enum(RECEIVED_FORMS, 'The form received: "1099-NEC" or "1099-K".');
+const formField = s.enum(
+  RECEIVED_FORMS,
+  'The form received: "1099-NEC" or "1099-K".'
+);
 const payerField = s.string({
   max: PAYER_MAX,
   description: 'Who sent it, as on the form.',

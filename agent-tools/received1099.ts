@@ -108,7 +108,8 @@ const dayOf = (v: unknown, timeZone: string): string | null => {
   return Number.isNaN(d.getTime()) ? null : dateIn(d, timeZone);
 };
 
-const entryNumber = (entry: string) => Number(/^R1099-(\d+)$/.exec(entry)?.[1] ?? 0);
+const entryNumber = (entry: string) =>
+  Number(/^R1099-(\d+)$/.exec(entry)?.[1] ?? 0);
 
 /** The forms in force for `year`, by entry. */
 export async function savedReceived1099(
@@ -353,14 +354,18 @@ export async function saveReceived1099(
     const f = existing(`change.${i}.entry`, c.entry);
     const before = fieldsOf(f);
     const after: Fields = {
-      form: c.form === undefined ? before.form : formOf(`change.${i}.form`, c.form),
+      form:
+        c.form === undefined ? before.form : formOf(`change.${i}.form`, c.form),
       payer:
-        c.payer === undefined ? before.payer : payerOf(`change.${i}.payer`, c.payer),
+        c.payer === undefined
+          ? before.payer
+          : payerOf(`change.${i}.payer`, c.payer),
       amount:
         c.amount === undefined
           ? before.amount
           : moneyOf(`change.${i}.amount`, c.amount),
-      note: c.note === undefined ? before.note : noteOf(`change.${i}.note`, c.note),
+      note:
+        c.note === undefined ? before.note : noteOf(`change.${i}.note`, c.note),
     };
     if (!same(before, after)) changes.push({ entry: f.entry, before, after });
   });
@@ -396,7 +401,11 @@ export async function saveReceived1099(
       () => `R1099-${String(++next).padStart(4, '0')}`
     );
     const allChanges: Received1099Change[] = [
-      ...added.map((a, i) => ({ entry: newEntries[i], before: null, after: a })),
+      ...added.map((a, i) => ({
+        entry: newEntries[i],
+        before: null,
+        after: a,
+      })),
       ...changes,
     ];
     const id =
@@ -424,8 +433,12 @@ export async function saveReceived1099(
             reason: who.reason,
             targetType: RECEIVED_1099,
             targetName: y,
-            before: Object.fromEntries(allChanges.map((c) => [c.entry, c.before])),
-            after: Object.fromEntries(allChanges.map((c) => [c.entry, c.after])),
+            before: Object.fromEntries(
+              allChanges.map((c) => [c.entry, c.before])
+            ),
+            after: Object.fromEntries(
+              allChanges.map((c) => [c.entry, c.after])
+            ),
           });
     for (const c of allChanges) {
       const f = c.after ?? c.before!;
