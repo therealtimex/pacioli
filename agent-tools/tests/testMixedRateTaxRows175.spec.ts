@@ -288,12 +288,19 @@ test('the month: sales, purchases and their notes, posted', async (t) => {
     { item: 'Mix Five', quantity: 1 },
     { item: 'Mix Eighteen', quantity: 1 },
   ]);
+  // S.e returned whole: -0.025 and -8.9955, posted -9.02; rounded apart
+  // -0.03 + -9.00, so +0.01 goes to the largest by size, the 9% part.
+  S.en = await note('SalesInvoice', S.e, [
+    { item: 'Mix Five', quantity: 1 },
+    { item: 'Mix Eighteen', quantity: 1 },
+  ]);
   P.dn = await note('PurchaseInvoice', P.a, [
     { item: 'Mix Eighteen', quantity: 1 },
     { item: 'Mix Five', quantity: 1 },
   ]);
   await post([
     { schemaName: 'SalesInvoice', name: S.cn },
+    { schemaName: 'SalesInvoice', name: S.en },
     { schemaName: 'PurchaseInvoice', name: P.dn },
   ]);
   t.pass('posted');
@@ -503,6 +510,17 @@ test("the agent's read: each rate from the lines, adding up to the row", async (
       ],
     ],
     'the debit note'
+  );
+  t.deepEqual(
+    parts(await readTaxes('SalesInvoice', S.en)).map((r) => [r[2], r[3]]),
+    ['CGST', 'SGST'].map(() => [
+      '-9.02',
+      [
+        [2.5, '-1.00', '-0.03'],
+        [9, '-99.95', '-8.99'],
+      ],
+    ]),
+    "a note's residue goes to the largest part by size, not by value"
   );
 
   // Every posted invoice: parts add up to the row, rows to the ledger.
