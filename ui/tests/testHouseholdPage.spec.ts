@@ -824,7 +824,12 @@ test('task vn12 (issue 189): a change that hasn’t started is taken back, to th
     const row = flat(page.byTest('household-tax-status-correction')[0]);
     t.ok(
       row.includes(
-        en()['household.taxStatusTakeBack'].replace('{day}', '2027-01-01')
+        en()
+          ['household.taxStatusTakeBack'].replace('{day}', '2027-01-01')
+          .replace(
+            '{status}',
+            en()['household.taxStatusName.taxableIncome']
+          )
       ) &&
         row.includes(
           en()['household.taxStatusTakeBackHelp'].replace(
@@ -858,6 +863,20 @@ test('task vn12 (issue 189): a change that hasn’t started is taken back, to th
       'ticked, it is an edit and stays'
     );
     fillRowReason(page, 'household-tax-status', 'đổi lại (synthetic)');
+    // Not ticked: said at the tick, nothing sent (Product/UX ask 1 S3-2).
+    (box.props['onUpdate:modelValue'] as (v: boolean) => void)(false);
+    await settle();
+    await saveRow(page, 'household-tax-status');
+    t.deepEqual(
+      [posts.length, rowError(page)],
+      [
+        0,
+        en()['household.taxStatusTakeBackTick'].replace('{day}', '2027-01-01'),
+      ],
+      'without the tick nothing is sent, and the row says what to tick'
+    );
+    (box.props['onUpdate:modelValue'] as (v: boolean) => void)(true);
+    await settle();
     await saveRow(page, 'household-tax-status');
     for (let i = 0; i < 10; i++) await settle(2);
     t.deepEqual(
@@ -873,6 +892,75 @@ test('task vn12 (issue 189): a change that hasn’t started is taken back, to th
     );
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('task vn12 (Product/UX ask 1b S3-4): from 1 January the row says how to take the status back', async (t) => {
+  asOwner();
+  const page = await statusRow(async () => ({ settings: {}, changed: true }), {
+    thisFiscalYearStart: '2027-01-01',
+    householdTaxStatus: {
+      asOf: '2027-01-05',
+      status: 'taxableIncome',
+      effectiveFrom: '2027-01-01',
+      correctable: {
+        seq: 2,
+        status: 'taxableIncome',
+        effectiveFrom: '2027-01-01',
+        until: '2027-04-30',
+      },
+    },
+  });
+  try {
+    const pick = page.byTest('household-tax-status-take-back-pick');
+    t.equal(
+      flat(pick[0]),
+      en()
+        ['household.taxStatusTakeBackPick'].replace(
+          '{status}',
+          en()['household.taxStatusName.taxableIncome']
+        )
+        .replace('{day}', '2027-01-01')
+        .replace('{until}', '2027-04-30'),
+      'opened on the status in force: choose another one first'
+    );
+    const choice = page.byTest('household-tax-status-choice')[1];
+    (choice.props.onChange as (e: unknown) => void)({});
+    await settle();
+    t.ok(
+      page.byTest('household-tax-status-correction-box')[0],
+      'another status: the tick'
+    );
+    t.notOk(
+      page.byTest('household-tax-status-take-back-pick')[0],
+      'in place of the line'
+    );
+  } finally {
+    page.unmount();
+  }
+  // Already taken back: nothing is offered as if it were still to do.
+  const done = await statusRow(async () => ({ settings: {}, changed: true }), {
+    thisFiscalYearStart: '2027-01-01',
+    householdTaxStatus: {
+      asOf: '2027-01-05',
+      status: 'revenuePercent',
+      effectiveFrom: '2027-01-01',
+      correctable: {
+        seq: 3,
+        status: 'revenuePercent',
+        effectiveFrom: '2027-01-01',
+        until: '2027-04-30',
+      },
+    },
+  });
+  try {
+    t.notOk(
+      done.byTest('household-tax-status-take-back-pick')[0],
+      'taken back: no such line'
+    );
+  } finally {
+    done.unmount();
   }
   t.end();
 });

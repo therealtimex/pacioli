@@ -276,6 +276,21 @@ const correctable = computed(() => {
       : null
     : null;
 });
+/**
+ * Task vn12 (Product/UX ask 1b): from its first day the status to take back is
+ * the one in force, so the row opens on it and no tick fits yet: say what to
+ * do first.
+ */
+const takeBackPick = computed(() => {
+  const c = props.household?.correctable;
+  // Not once it was taken back: the row from that day is then the owner's own.
+  return c?.until &&
+    c.status === 'taxableIncome' &&
+    statusFrom.value === c.effectiveFrom &&
+    status.value === c.status
+    ? c
+    : null;
+});
 function openStatus() {
   status.value = (props.household?.status as HouseholdTaxStatusValue) ?? '';
   // Task vn12 (issue 189): a change that can be taken back opens on its day.
@@ -294,6 +309,16 @@ async function saveStatus(reason: string) {
     void focusAfter('[data-test=household-tax-status-choice]');
     return;
   }
+  // Product/UX vn12 ask 1 S3-2: say it at the tick, with nothing sent; the
+  // server would refuse with the 2-year lock, which isn't the point here.
+  const back = correctable.value?.until ? correctable.value : null;
+  if (back && !correction.value) {
+    statusError.value = t('household.taxStatusTakeBackTick', {
+      day: back.effectiveFrom,
+    });
+    return;
+  }
+  const saved = status.value;
   statusSaving.value = true;
   try {
     const out = await api.setApprovalSettings(token(), {
@@ -305,9 +330,14 @@ async function saveStatus(reason: string) {
       ...ownerAct(session.name, reason),
     });
     await props.reload();
-    statusSaved.value = out.changed
-      ? t('household.taxStatusSaved')
-      : t('settings.unchanged');
+    statusSaved.value = !out.changed
+      ? t('settings.unchanged')
+      : back
+      ? t('household.taxStatusTakenBack', {
+          day: back.effectiveFrom,
+          status: t(`household.taxStatusName.${saved}`),
+        })
+      : t('household.taxStatusSaved');
   } catch (err) {
     // ui r153/r154: the server's NOT_HOUSEHOLD in words, with the day the
     // company becomes one when known.
@@ -325,10 +355,7 @@ async function saveStatus(reason: string) {
     // The lock refused a row that may still be corrected: say how.
     const refused = (err as { details?: { reason?: unknown } })?.details
       ?.reason;
-    if (correctable.value?.until && !correction.value) {
-      if (refused === 'INCOME_METHOD_LOCKED' || refused === 'STATUS_DATE_TAKEN')
-        statusError.value += ` ${t('household.taxStatusTakeBackTick')}`;
-    } else if (correctable.value && !correction.value) {
+    if (correctable.value && !correction.value) {
       if (refused === 'INCOME_METHOD_LOCKED')
         statusError.value += ` ${t('household.taxStatusCorrectionHint', {
           day: correctable.value.effectiveFrom,
@@ -536,7 +563,10 @@ defineExpose({
               correctable.until
                 ? 'household.taxStatusTakeBack'
                 : 'household.taxStatusCorrection',
-              { day: correctable.effectiveFrom }
+              {
+                day: correctable.effectiveFrom,
+                status: t(`household.taxStatusName.${correctable.status}`),
+              }
             )
           }}</Label>
         </div>
@@ -546,6 +576,19 @@ defineExpose({
             : t('household.taxStatusCorrectionHelp')
         }}</HelpText>
       </div>
+      <p
+        v-else-if="takeBackPick"
+        class="text-sm"
+        data-test="household-tax-status-take-back-pick"
+      >
+        {{
+          t('household.taxStatusTakeBackPick', {
+            status: t(`household.taxStatusName.${takeBackPick.status}`),
+            day: takeBackPick.effectiveFrom,
+            until: takeBackPick.until ?? '',
+          })
+        }}
+      </p>
     </SettingsRow>
 
     <SettingsRow

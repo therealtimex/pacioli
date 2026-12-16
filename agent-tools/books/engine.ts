@@ -1622,9 +1622,10 @@ async function revenueBook(
           g.payableHeading!.local,
           [
             fixed('payableVat', g.payableVat!, `${money(vatTotal)}${more}`),
-            // Task vn12 (#188): the figure is at the full rate.
+            // Task vn12 (#188): the figure is at the full rate. A sentence
+            // in the wide column (Product/UX ask 1 S3-3), no amount.
             ...(args.fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero()
-              ? [fixed('payableVatCut', hh.vatCut, hh.vatCutValue.local)]
+              ? [fixed('payableVatCut', hh.vatCut, '')]
               : []),
             ...(g.payablePit && hh.taxes === 'vatAndPit'
               ? [

@@ -43,6 +43,7 @@ import {
   reductionRows,
   type HouseholdTaxCard,
   type TaxGroupRow,
+  type TaxNoteKey,
 } from '../lib/householdTax';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
@@ -204,7 +205,13 @@ const SPREAD_NOTES = ['defaultSpread', 'lowestTaxChosen', 'chosenSpread'];
 const notes = computed(() => {
   const x = tax.value;
   if (!x) return [];
-  return CARD_NOTES.flatMap((k) =>
+  // Product/UX vn12 ask 1b: in the year whose method is unsure, that comes
+  // first; in 2026 it's about next year, after the figures' own notes.
+  const order: readonly TaxNoteKey[] =
+    x.year > 2026
+      ? ['methodUnsure', ...CARD_NOTES.filter((k) => k !== 'methodUnsure')]
+      : CARD_NOTES;
+  return order.flatMap((k) =>
     k === 'notSubject' ||
     (k === 'methodUnsure' && takeBack.value) ||
     (nothingYet.value && SPREAD_NOTES.includes(k))
@@ -335,7 +342,12 @@ watch(
         class="hh-tax-summary"
         data-test="household-tax-summary"
       >
-        {{ t('householdTax.nothingYet', { date: day(q.dueDate) }) }}
+        {{
+          t('householdTax.nothingYet', {
+            date: day(q.dueDate),
+            year: String(tax.year),
+          })
+        }}
       </p>
       <p v-else class="hh-tax-summary" data-test="household-tax-summary">
         <span>{{ t('householdTax.payBy', { date: day(q.dueDate) }) }}</span>
@@ -398,7 +410,7 @@ watch(
         level="attention"
         data-test="household-tax-take-back"
       >
-        <p v-for="n in takeBack" :key="n.key">
+        <p v-for="n in takeBack" :key="n.key" class="mb-2">
           <WholeText :text="w(n.words)" />
         </p>
         <p v-if="canEdit">

@@ -71,12 +71,8 @@ const householdTaxRows = (
   ),
   // Task vn12 (#188): under the VAT payable, while the cut is in force.
   vatCut: L(
-    'Chưa trừ phần giảm thuế GTGT đến 31/12/2026 (Nghị định 174/2025)',
-    'The VAT cut to 31/12/2026 isn’t taken off (Decree 174/2025)'
-  ),
-  vatCutValue: L(
-    'Có thể tới 1/5 không phải nộp, nếu hóa đơn ghi số được giảm',
-    'Up to a fifth may not be owed, if the invoice shows the cut'
+    'Chưa trừ phần giảm thuế GTGT đến 31/12/2026 (Nghị định 174/2025): có thể tới 1/5 không phải nộp, nếu hóa đơn ghi số được giảm',
+    'The VAT cut to 31/12/2026 isn’t taken off (Decree 174/2025): up to a fifth may not be owed, if the invoice shows the cut'
   ),
   pitOnIncome: L(
     'Theo thu nhập tính thuế (sổ S2c-HKD)',

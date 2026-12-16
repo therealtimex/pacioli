@@ -736,7 +736,10 @@ test('Product/UX hh2 ask 2 S3-1..S3-4: nothing worked out yet; others told the f
   const n = await card({ card: none });
   t.equal(
     n.text('household-tax-summary'),
-    fill(en()['householdTax.nothingYet'], { date: day('2026-10-31') }),
+    fill(en()['householdTax.nothingYet'], {
+      date: day('2026-10-31'),
+      year: '2026',
+    }),
     'S3-1: no bold zeros, nothing worked out yet'
   );
   t.notOk(
@@ -918,6 +921,24 @@ test('task vn12: the VAT cut, the unsure method and taking a change back (issues
   const y27 = await card({ card: TAX_CARD_2027 });
   t.deepEqual(noteKeys(y27), ['under', 'lastYearOver'], 'Q1 2027: no VAT cut');
   y27.unmount();
+  const unsure27 = await card({
+    card: {
+      ...TAX_CARD_2027,
+      tax: {
+        ...TAX_CARD_2027.tax!,
+        notes: [
+          ...TAX_CARD_2027.tax!.notes,
+          ...TAX_CARD_AGENTS.tax!.notes.filter((n) => n.key === 'methodUnsure'),
+        ],
+      },
+    },
+  });
+  t.equal(
+    noteKeys(unsure27)[0],
+    'methodUnsure',
+    '2027: the unsure method first (Product/UX ask 1b S3-5)'
+  );
+  unsure27.unmount();
   t.end();
 });
 
