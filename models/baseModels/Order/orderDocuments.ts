@@ -189,7 +189,18 @@ function asOrdered(line: OrderItem, quantity: number) {
     line.transferUnit === line.unit ||
     Math.abs(inUnit - Math.round(inUnit)) > 1e-9
   ) {
-    return { quantity };
+    // Issue 190: said outright, as an invoice line left without it keeps the
+    // schema's "Unit", and its approval shows that instead of Kg.
+    return {
+      ...(line.unit
+        ? {
+            transferUnit: line.unit,
+            transferQuantity: quantity,
+            unitConversionFactor: 1,
+          }
+        : {}),
+      quantity,
+    };
   }
   return {
     transferUnit: line.transferUnit,

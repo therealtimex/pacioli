@@ -47,6 +47,10 @@ const READS: Record<string, [number, string]> = {
   ],
   'agent-tools/tools/recurring.ts': [1, NOW],
   'agent-tools/viewHttp.ts': [1, NOW],
+  'backend/database/bespoke.ts': [
+    2,
+    'a moment: the bounds getStockQuantity is given',
+  ],
   'fyo/core/converter.ts': [1, `${IN_MEMORY}, about to be stored`],
   'models/Transactional/LedgerPosting.ts': [1, `${IN_MEMORY}, being posted`],
   'models/allocations/allocations.ts': [1, `${DATE_FIELD} (openingDate)`],
@@ -58,7 +62,7 @@ const READS: Record<string, [number, string]> = {
   ],
   'models/baseModels/Invoice/dueDate.ts': [1, IN_MEMORY],
   'models/baseModels/JournalEntry/foreignCurrency.ts': [
-    6,
+    5,
     `a journal entry's date, ${DATE_FIELD}; the revaluation's date as given`,
   ],
   'models/baseModels/Order/orderDocuments.ts': [3, NOW],

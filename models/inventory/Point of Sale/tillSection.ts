@@ -337,10 +337,13 @@ export async function tillSessionTie(
   if (!sess) throw new Error(`Till session ${session} does not exist.`);
   // Lead r12: closed with nothing to post (no documents, the count even):
   // nothing was approved and nothing posted, so the tie is equal.
-  if (sess.status === 'closed') {
+  // Task lp1 (#180): one closed after its batch was rejected or lapsed may
+  // have posted before that. What it posted is compared, and only that.
+  const closed = sess.status === 'closed';
+  const batchId = (sess.batch as string) || null;
+  if (closed && !batchId) {
     return { session, batch: null, posted: true, ties: true, rows: [] };
   }
-  const batchId = (sess.batch as string) || null;
   const batchRow = batchId
     ? s(
         (await fyo.db.getAllRaw('AgentApprovalBatch', {
@@ -353,18 +356,20 @@ export async function tillSessionTie(
     return { session, batch: batchId, posted: false, ties: false, rows: [] };
   }
   const header = JSON.parse(String(batchRow.till)) as TillHeader;
-  const itemRows = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
-    fields: [
-      'referenceType',
-      'referenceName',
-      'snapshot',
-      'posting',
-      'consumedAt',
-    ],
-    filters: { batch: batchId! },
-    orderBy: 'position',
-    order: 'asc',
-  })) as Record<string, unknown>[];
+  const itemRows = (
+    (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+      fields: [
+        'referenceType',
+        'referenceName',
+        'snapshot',
+        'posting',
+        'consumedAt',
+      ],
+      filters: { batch: batchId! },
+      orderBy: 'position',
+      order: 'asc',
+    })) as Record<string, unknown>[]
+  ).filter((r) => !closed || !!r.consumedAt);
   const parse = (v: unknown) => {
     try {
       return v ? (JSON.parse(String(v)) as unknown) : null;

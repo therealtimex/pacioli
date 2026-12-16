@@ -55,6 +55,7 @@ import {
   confirmApprovalOf,
   signOffRequirement,
 } from 'models/baseModels/Order/orderSignoff';
+import { zeroLinesOf } from 'models/baseModels/Order/orderZeroLines';
 import { PostingRefusedError } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import {
@@ -63,6 +64,7 @@ import {
   describeApproval,
   getApproval,
   listApprovalRecords,
+  projectForPosting,
 } from '../approvals';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import {
@@ -319,11 +321,17 @@ function progressOf(progress: OrderLineProgress[], status: string) {
   // now follows billing alone.
   const deliverySide = lines.some((l) => l.deliveryTracked);
   const ended = status === 'closed' || status === 'cancelled';
+  // Issue 190: a line saved at 0 left nothing to deliver or bill, so the
+  // order read as completed and dropped out of the open ones. It is open
+  // until it is cancelled.
+  const zero = status === 'confirmed' && progress.some((p) => !(p.ordered > 0));
   return {
     lines,
     deliverySide,
     state: ended
       ? status
+      : zero && delivered && billed
+      ? 'open'
       : !deliverySide
       ? billed
         ? 'completed'
@@ -390,11 +398,14 @@ async function madeFrom(fyo: Fyo, o: Order) {
 
 async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
   const o = await loadOrder(fyo, ref);
+  // Issue 190: a draft as confirm_order and request_approval take it.
+  if ((o.status ?? 'draft') === 'draft') await projectForPosting(o);
   const progress = progressOf(await orderProgress(fyo, o), o.status ?? 'draft');
   return {
     ...(await serializeOrder(fyo, o)),
     signOff: await signOffOf(fyo, o),
     progress,
+    zeroLines: await zeroLinesOf(fyo, o),
     ...(withDocs ? { documents: await madeFrom(fyo, o) } : {}),
   };
 }
@@ -840,7 +851,12 @@ export async function listOrders(
       if (filter !== 'all' && r.status !== 'confirmed') continue;
       if (!matchesSearch(words, [r.name, r.party])) continue;
       const v = await orderView(fyo, { schemaName, name: r.name }, false);
-      if (filter === 'open' && !v.progress.toDeliver && !v.progress.toBill)
+      if (
+        filter === 'open' &&
+        !v.progress.toDeliver &&
+        !v.progress.toBill &&
+        !v.zeroLines
+      )
         continue;
       if (filter === 'toDeliver' && !v.progress.toDeliver) continue;
       if (filter === 'toBill' && !v.progress.toBill) continue;
@@ -858,6 +874,7 @@ export async function listOrders(
         currency: v.currency,
         grandTotal: v.grandTotal,
         signOff: v.signOff,
+        zeroLines: v.zeroLines,
         lines: v.progress.lines.map((l) => ({
           orderItem: l.orderItem,
           item: l.item,
@@ -879,7 +896,7 @@ export const listOrdersTool: ReadTool = {
   name: 'list_orders',
   kind: 'read',
   description:
-    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order; (#148) search: part of the number or the party, capitals and accents ignored. Each with party, dates, status, state, deliverySide (#75), total, signOff (#53, as get_order: null on a sales order) and per line what is left to deliver and to bill.',
+    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order; (#148) search: part of the number or the party, capitals and accents ignored. Each with party, dates, status, state, deliverySide (#75), total, signOff (#53, as get_order: null on a sales order) and per line what is left to deliver and to bill. `zeroLines` (issue 190; null for almost every order): a confirmed order with a line saved at a quantity of 0 by a version before v0.4.25, with the quantity given for each such line, `rightTotal` (the order\'s total with them) and `needsApproval` (whether a purchase order of that total needs an approval now). Such orders are in the open ones. Tell the owner; the way out is cancel_order and a new order, or, when something made from it has posted, close_order and a new order for the rest.',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     return listOrders(ctx, input);

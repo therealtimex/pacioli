@@ -17,7 +17,7 @@ import VndRate from './VndRate.json';
  * einvoiceFrom is set).
  * #114 round 2: a sales invoice's e-invoice snapshot, signed by its approval
  * (models/einvoice/einvoiceBlock.ts).
- * #111 P2: a party's related-party relationship (Decree 132 Art. 5.2).
+ * #111 P2: a party's related-party relationship (Decree 255/2026 Art. 5(2)).
  * #111 P5 (core2 r185): a profit remittance's year and notice date on a
  * journal entry, and the year's filings (AnnualFiling, a whole schema only
  * a Vietnamese company has).

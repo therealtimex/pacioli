@@ -578,6 +578,24 @@ export interface TillSectionView extends TillOpeningView {
   difference: string;
   overShort: { account: string; amount: string } | null;
   cashOut: { account: string; amount: string } | null;
+  /**
+   * Task lp1 (#180), only when there are any: returns of points sales
+   * discarded from the session after the till paid them back. The count is
+   * short by what of `paidBack` was cash; `tooMuch` of it was more than was
+   * due. Not signed. `stillCounted`: this batch was asked for before the
+   * discard, so the section's own figures still count the return.
+   */
+  pointsReturns?: {
+    invoice: string;
+    returnAgainst: string;
+    paidBack: string;
+    tooMuch: string;
+    stillCounted?: true;
+    /** What of it was paid from the drawer: the count is short by it. */
+    inCash?: string;
+    /** What of it wasn't: not in the books. */
+    outsideDrawer?: { method: string; amount: string }[];
+  }[];
 }
 
 export interface BatchSummaryView {

@@ -413,6 +413,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `citReturnChoices` | Vietnam: the CIT return's choices (#130) | `set_cit_return_choices` |
 | `fctChoices` | Vietnam: the foreign contractor choices (#128) | `set_fct_choices` |
 | `foreignContractorTerms` | Vietnam: a foreign contractor's tax terms: withheld or not, VAT group, CIT line, price, treaty relief and the account for tax the company bears (#111). The agent's `set_party_foreign_contractor` sets the same | `set_party_foreign_contractor` |
+| `relatedParty` | Vietnam: a related party, with its relationship and dates (#111); `addParty` adds one that was never a customer or supplier. No agent tool writes it | `set_related_party` |
 | `cooperativeCharter` | Vietnam, a cooperative: its charter's rules from a day (#113) | `set_cooperative_charter` |
 | `withdrawCooperativeCharter` | takes back the charter's latest change | `withdraw_cooperative_charter` |
 | `cooperativeMember` | Vietnam, a cooperative: one member admitted, changed or leaving (#113) | `record_cooperative_member` |

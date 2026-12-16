@@ -44,6 +44,7 @@ import {
   tillStatusKey,
   type ClosePreview,
   type TillClosed,
+  type OutsideBooks as OutsideRows,
   type Till,
   type TillSession,
   type TillSessionRow,
@@ -70,6 +71,7 @@ import OwnerRunLine from '../components/till/OwnerRunLine.vue';
 import CashierMark from '../components/till/CashierMark.vue';
 import CountTable from '../components/till/CountTable.vue';
 import NotRecorded from '../components/till/NotRecorded.vue';
+import OutsideBooks from '../components/till/OutsideBooks.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 
 /** The core's till refusals in words; anything else as usual. */
@@ -159,7 +161,11 @@ const sgCustomerAccounting = computed(() =>
 const warnings = computed(() => preview.value?.warnings ?? []);
 const checking = ref(false);
 const error = ref('');
-const closedEmpty = ref<{ session: string; closed: TillClosed } | null>(null);
+const closedEmpty = ref<{
+  session: string;
+  closed: TillClosed;
+  outside: OutsideRows[];
+} | null>(null);
 watch([counts, cashOutAccount, cashOutAmount], () => (preview.value = null), {
   deep: true,
 });
@@ -242,7 +248,11 @@ async function close() {
       return;
     }
     if (out.closed) {
-      closedEmpty.value = { session: out.session.name, closed: out.closed };
+      closedEmpty.value = {
+        session: out.session.name,
+        closed: out.closed,
+        outside: out.preview.outsideBooks ?? [],
+      };
       await load();
     }
   } catch (err) {
@@ -309,6 +319,11 @@ async function close() {
               })
             }}<CashierMark :login="sess.cashierLogin" />
           </p>
+          <OutsideBooks
+            v-if="closedEmpty && closedEmpty.session === sess.name"
+            :rows="closedEmpty.outside"
+            :currency="cur"
+          />
           <Alert
             v-if="closedEmpty && closedEmpty.session === sess.name"
             tone="ok"
@@ -559,6 +574,12 @@ async function close() {
                   </p>
                 </div>
               </Alert>
+              <!-- The section says it when there is one. -->
+              <OutsideBooks
+                v-if="!preview.section"
+                :rows="preview.outsideBooks ?? []"
+                :currency="cur"
+              />
               <TillSectionCard
                 v-if="preview.section"
                 :section="preview.section"
