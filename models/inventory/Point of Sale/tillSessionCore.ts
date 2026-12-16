@@ -979,6 +979,33 @@ export async function discardTillSale(
   return { discarded, auditRecord };
 }
 
+/**
+ * Task lp1 (#180, lead): what was discarded from the session, from its
+ * `TillSaleDiscarded` records, for the record of a close without a batch:
+ * no approver sees that session, so the owner finds it there.
+ */
+async function discardedInSession(fyo: Fyo, session: string) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['name', 'before', 'note'],
+    filters: {
+      targetType: ModelNameEnum.TillSession,
+      targetName: session,
+      kind: 'TillSaleDiscarded',
+    },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  return rows.map((r) => {
+    const note = JSON.parse(String(r.note ?? '{}')) as Record<string, unknown>;
+    return {
+      auditRecord: String(r.name),
+      by: note.by ?? null,
+      reason: note.reason ?? null,
+      documents: JSON.parse(String(r.before ?? '[]')) as unknown[],
+    };
+  });
+}
+
 /** The session's shipment drafts made for `invoice`, a sale or a return. */
 export async function draftShipmentsOf(
   fyo: Fyo,
@@ -1574,6 +1601,7 @@ export async function closeEmptyTillSession(
   const closingTotal = money(fyo, s.closingTotal);
   if (!(await countIsEven(fyo, input.session, closingTotal))) return null;
 
+  const discarded = await discardedInSession(fyo, input.session);
   const at = (input.at ?? new Date()).toISOString();
   await fyo.db.update(ModelNameEnum.TillSession, {
     name: input.session,
@@ -1597,6 +1625,7 @@ export async function closeEmptyTillSession(
       ...(input.outsideBooks?.length
         ? { outsideBooks: input.outsideBooks }
         : {}),
+      ...(discarded.length ? { discarded } : {}),
     },
   });
   return {

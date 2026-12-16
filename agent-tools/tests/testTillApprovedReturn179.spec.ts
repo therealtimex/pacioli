@@ -976,6 +976,39 @@ for (const c of COUNTRIES) {
     return session;
   };
 
+  for (const rejected of [true, false])
+    test(`${c.country}: a card sale discarded ${
+      rejected ? 'after a rejection' : 'while open'
+    }, then closed without a batch: the close lists it`, async (t) => {
+      const session = await open();
+      const { sale } = (await recordSale(fyo, session, {
+        idempotencyKey: key('sale'),
+        draftedBy: 'Dee',
+        customer: 'Member',
+        lines: [{ item: 'Plain Cup', quantity: 2 }],
+        payments: [{ method: 'Bank', amount: String(200 * c.k) }],
+      } as Any)) as Any;
+      if (rejected) await reject(await close(session));
+      t.equal(await discard(session, sale.invoice), null, 'discarded');
+      const done = (await closeSession(fyo, session, body())) as Any;
+      t.notOk(done.batch, 'closed without a batch');
+      t.equal((await view(session)).status, 'closed', 'closed');
+      const [end] = await audits(session, 'TillSessionClosed');
+      t.deepEqual(
+        (end.note.discarded ?? []).map((d: Any) => [
+          d.documents
+            .filter((x: Any) => x.schemaName === SI)
+            .map((x: Any) => [x.name, Number(x.grandTotal)]),
+          d.documents
+            .filter((x: Any) => x.schemaName === 'Payment')
+            .map((x: Any) => Number(x.amount)),
+          !!d.by && !!d.reason && !!d.auditRecord,
+        ]),
+        [[[[sale.invoice, 200 * c.k]], [200 * c.k], true]],
+        "the close's record names the sale, its money, who and why"
+      );
+    });
+
   for (const sale of [true, false])
     test(`${c.country}: paid back by bank, discarded while open, ${
       sale ? 'with' : 'without'
