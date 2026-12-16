@@ -248,6 +248,10 @@ interface SgLabels {
   /** SG9a: an SRCA-S line's GST cell, its code under it. */
   customerAccounting: string;
   kinds: Record<SgSupplyKind, string>;
+  /** Issue 120: the lines' sum, above a discount shared over the kinds. */
+  totalBeforeDiscount: string;
+  /** Issue 120: under the totals, when the kinds' rounding shows. */
+  kindsRounded: string;
   totalExcl: string;
   gstWithBase: string;
   gstAlone: string;
@@ -351,6 +355,9 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
         customerAccounting: 'Supplies under customer accounting',
         none: 'Lines with no GST code',
       },
+      totalBeforeDiscount: 'Total before discount',
+      kindsRounded:
+        'Each type of supply is rounded separately, so together they differ slightly from Total excluding GST.',
       totalExcl: 'Total excluding GST',
       gstWithBase: 'GST {rate}% on {base}',
       gstAlone: 'GST {rate}%',
@@ -444,6 +451,9 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
         customerAccounting: 'Hàng hóa thuộc diện bên mua kê khai',
         none: 'Dòng chưa có mã GST',
       },
+      totalBeforeDiscount: 'Tổng cộng trước chiết khấu',
+      kindsRounded:
+        'Mỗi loại hàng hóa, dịch vụ được làm tròn riêng nên cộng lại hơi lệch so với Tổng cộng chưa GST.',
       totalExcl: 'Tổng cộng chưa GST',
       gstWithBase: 'GST {rate}% trên {base}',
       gstAlone: 'GST {rate}%',
@@ -538,6 +548,9 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
         customerAccounting: 'Dostawy objęte rozliczeniem przez nabywcę',
         none: 'Pozycje bez kodu GST',
       },
+      totalBeforeDiscount: 'Razem przed rabatem',
+      kindsRounded:
+        'Każdy rodzaj dostaw jest zaokrąglany osobno, dlatego ich suma nieco różni się od kwoty Razem bez GST.',
       totalExcl: 'Razem bez GST',
       gstWithBase: 'GST {rate}% od {base}',
       gstAlone: 'GST {rate}%',
@@ -917,11 +930,23 @@ function partyBlock(
   return used;
 }
 
+/** A totals row: label, value, bold, and how far left of its columns (pt). */
+type TotalsRow = [string, string, boolean, number?];
+
+/**
+ * Issue 120 (Product/UX): how far left a Singapore tax invoice's kinds move,
+ * label and amount together, when they come under a discount.
+ */
+const KIND_INSET = 60;
+
 /**
  * #120 SG6: a Singapore tax invoice's totals, in Product/UX's order: the
  * kinds (only when they mix), a discount before GST, the total excluding
  * GST, GST per rate (its base when kinds mix), the total including GST, a
  * discount after tax, the loyalty points redeemed and the amount payable.
+ * Issue 120 (Product/UX, option A): when that discount is shared over the
+ * kinds, the total before it and the discount come first, and the kinds are
+ * set in (KIND_INSET), so the amount column still adds straight down.
  * A simplified one: the total including GST (and a discount after tax or
  * points, with the amount payable).
  * "Outstanding" follows, as for every print; on a foreign-currency
@@ -931,7 +956,7 @@ function sgTotals(
   m: PrintModel,
   t: A4Labels,
   money: (v: string) => string
-): [string, string, boolean][] {
+): TotalsRow[] {
   const sg = m.sgTaxInvoice!;
   const s = t.sg;
   const currency = m.currency;
@@ -940,13 +965,23 @@ function sgTotals(
   // only for what its lines charge, no total including GST, and ends with
   // the amount payable, in bold.
   const ca = Boolean(sg.customerAccounting);
-  const rows: [string, string, boolean][] = [];
+  const rows: TotalsRow[] = [];
   if (!sg.simplified) {
     const mixed = sg.kinds.length > 0;
-    for (const k of sg.kinds)
-      rows.push([s.kinds[k.kind], money(k.amount), false]);
+    const before = sg.totalBeforeDiscount;
+    const kinds = sg.kinds.map(
+      (k): TotalsRow => [
+        s.kinds[k.kind],
+        money(k.amount),
+        false,
+        before ? KIND_INSET : 0,
+      ]
+    );
+    if (before) rows.push([s.totalBeforeDiscount, money(before), false]);
+    else rows.push(...kinds);
     if (sg.discount?.applies === 'beforeGst')
       rows.push([discount, money(sg.discount.amount), false]);
+    if (before) rows.push(...kinds);
     rows.push([s.totalExcl, money(sg.totals.excludingGst), false]);
     // Sweep-3a (SG6b-1 verifier S4-4): the rate in the paper's number
     // style, as its amounts are and as the till receipt writes it.
@@ -1355,7 +1390,7 @@ function draw(
     l.y -= 14;
 
     // Totals: the document's own figures.
-    const rows: [string, string, boolean][] = sg
+    const rows: TotalsRow[] = sg
       ? sgTotals(m, t, money)
       : [[t.netTotal, money(m.totals.netTotal), false]];
     if (!sg) {
@@ -1419,10 +1454,10 @@ function draw(
       !outstandingApart
     )
       rows.push([t.outstanding, money(m.totals.outstanding), false]);
-    for (const [i, [label, value, strong]] of rows.entries()) {
+    for (const [i, [label, value, strong, inset = 0]] of rows.entries()) {
       l.need(14);
-      l.text(label, cols.rate, { right: true, bold: strong });
-      l.text(value, cols.amount, { right: true, bold: strong });
+      l.text(label, cols.rate - inset, { right: true, bold: strong });
+      l.text(value, cols.amount - inset, { right: true, bold: strong });
       l.y -= 13;
       if (statement && i === statementAfter - 1) drawStatement(statement);
     }
@@ -1492,6 +1527,16 @@ function draw(
         });
         l.text(sgd(m.totals.outstanding), cols.amount, { right: true });
         l.y -= 13;
+      }
+    }
+    // Issue 120 (Product/UX S4-1): the last line under the totals, small and
+    // grey, so it stands between no two figures.
+    if (sg?.kindsRounded) {
+      l.y -= 4;
+      for (const part of l.wrap(s.kindsRounded, 8, cols.amount - MARGIN)) {
+        l.need(12);
+        l.text(part, cols.amount, { right: true, color: GREY, size: 8 });
+        l.y -= 11;
       }
     }
   }
