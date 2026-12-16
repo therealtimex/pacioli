@@ -49,6 +49,8 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
   | 'limit'
   | 'settlement'
   | 'settlementOne'
+  | 'settlementOpen'
+  | 'settlementAnswered'
   | 'preview',
   HouseholdWords
 > = {
@@ -109,6 +111,17 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
     en: '{count} entries in costs or revenue may be the owner’s own money ({amount} in all). They’re counted as booked until you correct them. Check them before you file.',
     vi: 'Có {count} bút toán trong chi phí hoặc doanh thu có thể là tiền riêng của chủ hộ (tổng {amount}). Số liệu vẫn tính theo sổ cho đến khi bạn sửa. Hãy kiểm tra trước khi nộp tờ khai.',
     pl: 'Zapisy w kosztach lub przychodach, które mogą dotyczyć prywatnych pieniędzy właściciela: {count} (łącznie {amount}). Do czasu poprawienia liczą się tak, jak zapisano. Sprawdź je przed złożeniem deklaracji.',
+  },
+  /** After the note, when some of the entries are answered "the owner's". */
+  settlementOpen: {
+    en: '{open} still to answer.',
+    vi: 'Còn {open} bút toán chưa trả lời.',
+    pl: 'Bez odpowiedzi: {open}.',
+  },
+  settlementAnswered: {
+    en: 'Answered: the owner’s money. The agent still has to make the correction.',
+    vi: 'Đã trả lời: tiền của chủ hộ. Agent còn phải sửa.',
+    pl: 'Odpowiedź: pieniądze właściciela. Agent musi to jeszcze poprawić.',
   },
   settlementOne: {
     en: '1 entry in costs or revenue may be the owner’s own money ({amount}). It’s counted as booked until you correct it. Check it before you file.',

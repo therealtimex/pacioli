@@ -4,6 +4,7 @@
  * revenue threshold (1 billion đồng, Decree 141/2026), the tax status,
  * money in and out, and the revenue book S1a-HKD. Read-only.
  */
+import type { OwnerMoneyCard } from './householdOwner';
 import type { CompanyView } from './views';
 import type { HouseholdTaxCard } from './householdTax';
 import type { HouseholdReturnsCard } from './householdReturns';
@@ -158,6 +159,8 @@ export interface HouseholdView {
   taxCard?: HouseholdTaxCard | null;
   /** issue 135 (task hh3): the returns card, a preview. */
   returns?: HouseholdReturnsCard | null;
+  /** issue 138 (task vn9): the owner's money, over the returns' year. */
+  ownerMoney?: OwnerMoneyCard | null;
 }
 
 export interface HouseholdPart {

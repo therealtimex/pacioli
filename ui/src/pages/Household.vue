@@ -30,6 +30,10 @@
  * owner's link to the sector groups moves focus to the tax card's button
  * (S3-5: one place to fix them).
  *
+ * issue 138 (task vn9): the owner's money card (HouseholdOwnerCard) just
+ * before the returns it changes, over their year; an answer rereads the
+ * view, keeping the page. The settlement's note leads to it.
+ *
  * Task ga8 (G3, issue 169; Product/UX ga8 ask 4): on the Report template.
  * The title in PageHeader, back to Reports; the period bar under it; the
  * preview an attention Notice under the bar; both stay put while the read
@@ -63,6 +67,7 @@ import WholeText from '../components/WholeText.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import HouseholdSheet from '../components/HouseholdSheet.vue';
 import HouseholdTaxCard from '../components/HouseholdTaxCard.vue';
+import HouseholdOwnerCard from '../components/HouseholdOwnerCard.vue';
 import HouseholdReturnsCard from '../components/HouseholdReturnsCard.vue';
 
 const period = usePeriod();
@@ -127,7 +132,7 @@ const pageState = computed<'loading' | 'empty' | 'error' | 'ready'>(() => {
 const pageError = computed(() => errorWords(view.error.value));
 
 /** A card whose change rereads the view, keeping the page. */
-type CardAt = 'tax' | 'returns';
+type CardAt = 'tax' | 'returns' | 'owner';
 /**
  * Task ga8 (Product/UX ga8 ask 4, 4b): the card whose reread failed, with
  * what failed in words; null while none has. It stays through Try again
@@ -160,19 +165,22 @@ function showReturnsError() {
 }
 /**
  * Try again at a card: the same reread; loaded, focus goes back to the tax
- * card's select or to the opened return's heading.
+ * card's select, the owner's question or the opened return's heading.
  */
 async function retryCard(at: CardAt) {
   await reread(at);
   await nextTick();
-  const card =
-    at === 'tax'
-      ? '[data-test="household-tax-card"]'
-      : '[data-test="household-returns-card"]';
+  const card = {
+    tax: '[data-test="household-tax-card"]',
+    returns: '[data-test="household-returns-card"]',
+    owner: '[data-test="household-owner-card"]',
+  }[at];
   if (cardFailed.value) {
     void focusAfterIfStill(`${card} [data-test="household-card-retry"]`, card);
   } else if (at === 'tax') {
     void focusAfterIfStill('#household-tax-quarter', card);
+  } else if (at === 'owner') {
+    void focusAfterIfStill('#household-owner-ask', card);
   } else {
     // Product/UX ga8 ask 5, S3-1: the card's own move to the opened
     // return ran while the error still stood (or never ran, the return
@@ -220,6 +228,14 @@ function toGroups() {
   if (!el) return;
   el.focus({ preventScroll: true });
   el.scrollIntoView?.({ block: 'center' });
+}
+/** issue 138: from the settlement's note to the owner's money card. */
+function toOwnerMoney() {
+  const el = document.querySelector<HTMLElement>('#household-owner-heading');
+  if (!el) return;
+  el.setAttribute('tabindex', '-1');
+  el.focus({ preventScroll: true });
+  el.scrollIntoView?.({ block: 'start' });
 }
 async function onTaxSaved(changed: boolean) {
   groupsOpen.value = false;
@@ -297,6 +313,16 @@ async function savePdf(part: HouseholdPart) {
             @saved="onTaxSaved"
             @retry="retryCard('tax')"
           />
+          <HouseholdOwnerCard
+            v-if="h.ownerMoney"
+            :card="h.ownerMoney"
+            :can-answer="canPdf"
+            :is-owner="canSetStatus"
+            :busy="view.loading.value"
+            :failed="cardFailed?.at === 'owner' ? cardFailed.words : ''"
+            @answered="reread('owner')"
+            @retry="retryCard('owner')"
+          />
           <HouseholdReturnsCard
             v-if="h.returns"
             :card="h.returns"
@@ -304,7 +330,9 @@ async function savePdf(part: HouseholdPart) {
             :busy="view.loading.value"
             :failed="cardFailed?.at === 'returns' ? cardFailed.words : ''"
             :asked="returnKey"
+            :owner-unanswered="h.ownerMoney?.toCheck.unanswered ?? 0"
             @groups="toGroups"
+            @owner-money="toOwnerMoney"
             @retry="retryCard('returns')"
           />
         </template>

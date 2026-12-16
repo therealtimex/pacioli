@@ -1,0 +1,58 @@
+{
+  "name": "HouseholdOwnerAnswer",
+  "label": "Household Owner Answer",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "referenceType",
+      "label": "Document Type",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Document",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "answer",
+      "label": "Answer",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        {
+          "value": "owner",
+          "label": "The owner's own money"
+        },
+        {
+          "value": "business",
+          "label": "The business's"
+        },
+        {
+          "value": "undone",
+          "label": "Taken back"
+        }
+      ]
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Answered By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["referenceName", "answer"],
+  "keywordFields": ["referenceName"]
+}
