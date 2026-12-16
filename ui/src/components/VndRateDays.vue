@@ -201,7 +201,8 @@ const pickSide = (key: string, side: Side) => (props.draft.sides[key] = side);
                     ><span aria-hidden="true"
                       >{{ f.slot === 'both' ? '' : t(`rates.side.${f.slot}`)
                       }}{{ several ? ` ${f.currency}` : '' }}</span
-                    ><span class="sr-only">{{ labelOf(f) }}</span></label
+                    >{{ ' '
+                    }}<span class="sr-only">{{ labelOf(f) }}</span></label
                   >
                   <Input
                     :id="id(f)"
