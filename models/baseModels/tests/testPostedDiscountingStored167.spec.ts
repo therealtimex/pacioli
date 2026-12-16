@@ -800,6 +800,24 @@ for (const c of COUNTRIES) {
       t.end();
     });
 
+    test('Singapore: a discount that comes to nothing (10% of a free line) reads Unknown, not Off', async (t) => {
+      const free = await post(
+        sale([{ rate: 100 }, { rate: 0, percent: 10 }]),
+        'free line'
+      );
+      await fyo.db.update(SI, {
+        name: free.name!,
+        postedDiscounting: null,
+      } as DocValueMap);
+      await backfillPostedDiscounting(fyo);
+      t.equal(
+        await valueOf(SI, free.name!),
+        'Unknown',
+        'Unknown: on and off post the same'
+      );
+      t.end();
+    });
+
     test('Singapore: where its ledger and its totals disagree, the ledger wins, and the dry run names it', async (t) => {
       // Posted with discounting off (200.00, no discount row), then its
       // stored grand total edited to what discounting on gives (as damaged
