@@ -297,6 +297,16 @@ test('issue 174 2: the list: one row per form, the form whole, the agent marked,
     'the agent’s form is marked'
   );
   t.equal(flat(page.byTest('sc-rcv-by-agent')[0]), w('scheduleC.rcv.byAgent'));
+  t.deepEqual(
+    page
+      .byTest('sc-rcv-note-cell')
+      .map((c: TestNode) => [flat(c), String(c.props.class ?? '')]),
+    [
+      ['—', 'cell-none'],
+      ['includes $310 refunded in March', ''],
+    ],
+    'S4: no note: a dash in the table, left out of a card (cell-none)'
+  );
   t.equal(
     flat(page.one('sc-rcv-totals')),
     w('scheduleC.received1099Total', {

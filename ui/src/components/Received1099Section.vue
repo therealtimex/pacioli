@@ -304,7 +304,14 @@ watch(
               >
                 {{ money(f.amount) }}
               </td>
-              <td role="cell" :data-label="t('scheduleC.rcv.noteCol')">
+              <!-- PUX us6 S4: a card leaves the note line out when there's
+                   no note; the table keeps its dash. -->
+              <td
+                role="cell"
+                :class="{ 'cell-none': !f.note }"
+                :data-label="t('scheduleC.rcv.noteCol')"
+                data-test="sc-rcv-note-cell"
+              >
                 <span class="break-words">{{ f.note ?? '—' }}</span>
               </td>
               <td v-if="owner" role="cell">
