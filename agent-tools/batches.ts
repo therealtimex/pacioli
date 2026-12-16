@@ -42,6 +42,8 @@ import {
   contentHashOf,
   contentMatches,
   journalImbalance,
+  unbalancedAtDecision,
+  unbalancedWords,
   keyIdFor,
   signatureCheckOf,
   signatureValidOf,
@@ -1002,11 +1004,7 @@ export async function requestBatchApproval(
     if (off) {
       unbalancedDrafts.push({
         field: `documents[${i}].name`,
-        message: `${d.schemaName} ${
-          d.name
-        } does not balance as it would post (debit ${off.debit}, credit ${
-          off.credit
-        })${off.cause ? `: ${off.cause}` : ''}`,
+        message: unbalancedWords(d.schemaName, d.name, off),
       });
       continue;
     }
@@ -2342,6 +2340,18 @@ export async function decideBatch(
   }
 
   if (target === 'approved') {
+    // Task gb1 (os1 FU 1): nor a batch holding a document that doesn't
+    // balance as it would post (as at request); its snapshots hash, above.
+    const unbalanced = items.flatMap((i) => {
+      const off = journalImbalance(i.snapshot);
+      return off ? [{ schemaName: i.schemaName, name: i.name, ...off }] : [];
+    });
+    if (unbalanced.length)
+      throw unbalancedAtDecision(
+        `Approval batch ${id}`,
+        unbalanced,
+        items.length
+      );
     // Spike 08 r3 (#35): nothing dated in a closed period can be approved.
     for (const i of items) await assertPeriodOpenFor(fyo, i.snapshot, 'id');
     // Core-task r9: nor anything posting to a disabled account.

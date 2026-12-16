@@ -2468,6 +2468,7 @@ export abstract class Invoice extends Transactional {
       costCenter: dimensionOf(d.costCenter),
       project: dimensionOf(d.project),
       tax: dimensionOf(d.tax),
+      discount: lineDiscountOf(d),
     }));
     const state = newAllocation(lines);
     for (const ret of await this.getSubmittedReturns()) {
@@ -4548,6 +4549,46 @@ interface AllocLine {
   project: string | null;
   /** #171: the line's tax template, or null. */
   tax: string | null;
+  /** #173: the line's own discount, as stored, or null (lineDiscountOf). */
+  discount: LineDiscount | null;
+}
+
+/**
+ * #173 (task ld1): a line's own discount as stored: a percentage, or an
+ * amount off each unit (setItemDiscountAmount; per unit since #133), before
+ * or after tax as the whole document is. Null when the line takes none: a
+ * zero or empty percentage or amount, or a legacy line with neither field.
+ * Magnitudes: a return's line may carry a negative percentage. Read from
+ * the stored fields, not today's discounting setting: a note's lines are
+ * copies of its invoice's, so the two agree whatever the setting is now,
+ * and switching it doesn't move the count of documents already posted.
+ */
+interface LineDiscount {
+  kind: 'percent' | 'amount';
+  value: Money | number;
+}
+
+function lineDiscountOf(row: {
+  setItemDiscountAmount?: unknown;
+  itemDiscountAmount?: unknown;
+  itemDiscountPercent?: unknown;
+}): LineDiscount | null {
+  if (row.setItemDiscountAmount) {
+    const amount = row.itemDiscountAmount as Money | undefined | null;
+    return amount && !amount.isZero()
+      ? { kind: 'amount', value: amount.abs() }
+      : null;
+  }
+  const percent = Math.abs(Number(row.itemDiscountPercent ?? 0) || 0);
+  return percent ? { kind: 'percent', value: percent } : null;
+}
+
+function sameDiscount(a: LineDiscount | null, b: LineDiscount | null) {
+  if (!a || !b) return a === b;
+  if (a.kind !== b.kind) return false;
+  return a.kind === 'amount'
+    ? (a.value as Money).eq(b.value as Money)
+    : a.value === b.value;
 }
 
 /** A line's cost centre or project as an allocation key: '' and null are none. */
@@ -4610,6 +4651,7 @@ function invoiceLinesOf(invoice: Invoice): AllocLine[] {
     costCenter: dimensionOf(row.costCenter),
     project: dimensionOf(row.project),
     tax: dimensionOf(row.tax),
+    discount: lineDiscountOf(row),
   }));
 }
 
@@ -4661,7 +4703,8 @@ function allocateReturnLines(
   const pass = (
     sameRate: boolean,
     sameDimensions: boolean,
-    sameTax: boolean
+    sameTax: boolean,
+    sameDisc: boolean
   ) => {
     returnLines.forEach((ret, j) => {
       state.lines.forEach((line, i) => {
@@ -4684,6 +4727,10 @@ function allocateReturnLines(
           return;
         }
 
+        if (sameDisc && !sameDiscount(line.discount, ret.discount)) {
+          return;
+        }
+
         const quantity = Math.min(state.remaining[i], left[j]);
         // The last share takes what is left, so the shares add up exactly.
         const amount =
@@ -4703,13 +4750,20 @@ function allocateReturnLines(
   // template, so one item on a standard-rate and a zero-rate line at one
   // price returns each line's own units (a zero-rate return took the
   // standard-rate line's, and the note completing the sale lost its tax).
-  pass(true, true, true);
-  pass(true, true, false);
+  // #173: then, within the template, the lines with the return line's own
+  // discount, so one item on a line without a discount and a line at 10% off
+  // returns each line's own units (the note completing the sale was not
+  // exact).
+  const step = (sameRate: boolean, sameDimensions: boolean) => {
+    pass(sameRate, sameDimensions, true, true);
+    pass(sameRate, sameDimensions, true, false);
+    pass(sameRate, sameDimensions, false, true);
+    pass(sameRate, sameDimensions, false, false);
+  };
+  step(true, true);
   if (!strict) {
-    pass(true, false, true);
-    pass(true, false, false);
-    pass(false, false, true);
-    pass(false, false, false);
+    step(true, false);
+    step(false, false);
   }
   return { leftover: left, takes };
 }
