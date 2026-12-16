@@ -1015,10 +1015,13 @@ test('task hh6 item 5 (hh4 follow-up 13), task ga8: a book code never splits at 
     'every book code, with or without a letter, HKD and DNSN'
   );
   t.deepEqual(
-    whole('VN-S2a-HKD /household?book=VN-S2c-HKD B02-DNSN S2c-HKDX'),
+    whole('VN-S2a-HKD /household?book=VN-S2c-HKD VN-B02-DNSN S2c-HKDX'),
     [],
-    'book ids, form codes and longer words untouched'
+    'book and form ids and longer words untouched'
   );
+  // Task ga8 follow-up (Product/UX ga8 ask 5 S4-2): a statement's code in
+  // words is kept whole too, as a book's.
+  t.deepEqual(whole('B02-DNSN'), ['B02-DNSN'], 'a form code in words');
   for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     const said = translate(lang, 'householdReturns.qtt.tieBook');
     t.ok(

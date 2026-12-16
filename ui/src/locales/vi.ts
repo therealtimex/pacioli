@@ -5445,6 +5445,8 @@ export default language({
     'till.return.find': 'Tìm',
     'till.return.sameSession':
       '{invoice} là lượt bán trong ca này: hãy hủy bỏ nó ở danh sách phía trên thay vì trả lại.',
+    'till.return.redeemedPoints':
+      '{invoice} chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.return.notPosted':
       '{invoice} chưa được ghi sổ. Có thể trả lại khi việc đóng ca của nó đã được phê duyệt và ghi sổ.',
     'till.return.of': 'Trả lại theo {invoice} ({customer})',
@@ -5683,6 +5685,8 @@ export default language({
       'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_REDEEMED_POINTS':
+      'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'Giao dịch đó chưa ghi sổ nên chưa thể trả lại. Giao dịch của ca này thì hủy bỏ thay vì trả lại.',
     'till.refusal.SESSION_DOCUMENTS':

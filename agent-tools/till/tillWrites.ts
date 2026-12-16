@@ -108,6 +108,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   SALE_POSTED: ['SALE_POSTED', 409],
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
+  RETURN_REDEEMED_POINTS: ['RETURN_REDEEMED_POINTS', 409],
   // Core's posting check (8220d3d2): a document of the session, or the
   // closing entry's cash out, posts to a disabled account.
   ACCOUNT_DISABLED: ['ACCOUNT_DISABLED', 409],
@@ -618,7 +619,7 @@ async function buildSaleInvoice(
  * What a sale prices at. The parts add up to the total, as the receipt
  * reads them (lead r46, ui-dev r33 finding 2): netTotal − discountTotal
  * (the invoice's line, rule and invoice discounts) + taxTotal −
- * loyalty.amount (the points at the program's conversion factor) =
+ * loyalty.amount (the points at the value they had when it was rung up) =
  * grandTotal. #122: a discount after tax and the points carry their own
  * tax, which comes off taxTotal, so discountTotal and loyalty.amount are
  * as posted, less that tax (getCarvedTotalDiscount,
@@ -1056,6 +1057,17 @@ export async function recordReturn(
             'RETURN_SOURCE_NOT_POSTED',
             `${source} is not posted: a sale of this session is discarded instead, and an unposted one is returned once posted.`,
             { field: 'returnAgainst' }
+          );
+        }
+        // Task lp1 (#180): the core can't post a return of a sale that
+        // redeemed points, and its total is wrong (218.18 for a sale paid
+        // 210.00). The refund is paid from that total here, long before the
+        // submit refuses it, so it is refused before anything is written.
+        if (orig.redeemLoyaltyPoints) {
+          throw refuse(
+            'RETURN_REDEEMED_POINTS',
+            `${source} was paid partly or wholly with loyalty points, and a return of such a sale isn't supported yet. Nothing was recorded: pay nothing back, and ask the owner.`,
+            { field: 'returnAgainst', invoice: source }
           );
         }
         // An item asked twice is asked once, summed.

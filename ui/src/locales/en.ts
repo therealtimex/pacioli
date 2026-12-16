@@ -5591,6 +5591,8 @@ export default language({
     'till.return.find': 'Find',
     'till.return.sameSession':
       '{invoice} is a sale of this session: discard it in the list above instead of returning it.',
+    'till.return.redeemedPoints':
+      '{invoice} can’t be returned in Pacioli yet, because it was paid with loyalty points. Pay nothing back, and ask the owner.',
     'till.return.notPosted':
       '{invoice} isn’t posted yet. It can be returned once its session’s closing is approved and posted.',
     'till.return.of': 'Return against {invoice} ({customer})',
@@ -5832,6 +5834,8 @@ export default language({
       'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_REDEEMED_POINTS':
+      'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back, and ask the owner.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'That sale hasn’t posted yet, so it can’t be returned. A sale of this session is discarded instead.',
     'till.refusal.SESSION_DOCUMENTS':

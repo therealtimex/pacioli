@@ -141,8 +141,27 @@ async function reread(at: CardAt) {
   if (n !== rereads) return;
   const e = view.error.value;
   cardFailed.value = e && view.data.value ? { at, words: errorWords(e) } : null;
+  if (cardFailed.value?.at === 'returns') {
+    await nextTick();
+    showReturnsError();
+  }
 }
-/** Try again at a card: the same reread; loaded, focus back on its select. */
+/**
+ * Task ga8 follow-up (Product/UX ga8 ask 5, S3-2): on a phone a return's
+ * error can sit below the screen, under the list the owner tapped in.
+ * Scroll it in, the least needed; focus stays on the link they tapped.
+ */
+function showReturnsError() {
+  if (typeof document === 'undefined') return;
+  const el = document.querySelector(
+    '[data-test="household-returns-card"] [data-test="household-card-failed"]'
+  ) as { scrollIntoView?(o: { block: 'nearest' }): void } | null;
+  el?.scrollIntoView?.({ block: 'nearest' });
+}
+/**
+ * Try again at a card: the same reread; loaded, focus goes back to the tax
+ * card's select or to the opened return's heading.
+ */
 async function retryCard(at: CardAt) {
   await reread(at);
   await nextTick();
@@ -154,8 +173,15 @@ async function retryCard(at: CardAt) {
     void focusAfterIfStill(`${card} [data-test="household-card-retry"]`, card);
   } else if (at === 'tax') {
     void focusAfterIfStill('#household-tax-quarter', card);
+  } else {
+    // Product/UX ga8 ask 5, S3-1: the card's own move to the opened
+    // return ran while the error still stood (or never ran, the return
+    // being the same one), so focus fell to the page.
+    void focusAfterIfStill(
+      '[data-test="household-returns-opened-heading"]',
+      card
+    );
   }
-  // The returns card moves focus to the opened return itself.
 }
 
 // A string, not an array: a new array each time re-read the view on any

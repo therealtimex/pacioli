@@ -616,8 +616,23 @@ for (const c of COUNTRIES) {
       'only a shared account with a percentage after tax, or of the invoice, needs loading'
     );
 
+    // Task lp1: a draft redeeming points, which the fill leaves alone, and a
+    // sale read before it, so held in the document cache.
+    const waiting = await draft([{ rate: 200 }], 'Plain', 10 * c.k);
+    await waiting.sync();
+    const worth = async () =>
+      ((await fyo.doc.getDoc(SI, names.plain)) as Invoice)
+        .redeemedLoyaltyValue()
+        .then((m) => m.float);
+    t.equal(await worth(), 5 * c.k, 'read at the point value today');
+
     const rows = await rowsAsStored();
     const dry = await backfillPostedLoyaltyValues(fyo, { dryRun: true });
+    t.equal(
+      dry.empty,
+      Object.values(stored).filter((v) => v !== null).length,
+      'only posted sales are looked at'
+    );
     t.comment(JSON.stringify({ ...dry, ms: undefined }));
     t.ok(
       Object.values(await values()).every((v) => v === null),
@@ -626,6 +641,8 @@ for (const c of COUNTRIES) {
     const run = await postedLoyaltyValueOnOpen(fyo, ':memory:');
     t.deepEqual(run!.counts, dry.counts, 'the open counts as the dry run');
     t.deepEqual([run!.failed, run!.unknown], [[], []], 'all told');
+    t.equal(await worth(), 10 * c.k, 'read as posted straight after the fill');
+    t.equal(await valueOf(waiting.name!), null, 'the draft is left empty');
     t.deepEqual(await values(), stored, 'what each submit had stored');
     t.deepEqual(await reads(), asPosted, 'every reader: as posted');
     t.deepEqual(
@@ -633,6 +650,8 @@ for (const c of COUNTRIES) {
       rows,
       'no ledger row, tax row or other invoice field moved (modified too)'
     );
+
+    await (await fresh(waiting.name!)).delete();
 
     // Only empties: a set value stays, and a second open writes nothing.
     await fyo.db.update(SI, {

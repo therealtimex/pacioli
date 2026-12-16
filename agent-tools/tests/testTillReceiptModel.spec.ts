@@ -322,7 +322,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     t.ok(texts.includes(`ca ${n.session}`), 'the session (no named till)');
     t.ok(texts.includes('Mã giảm giá BANH15'), 'the coupon');
     t.ok(texts.includes('-9.000'), "the line's discount");
-    t.ok(texts.includes('Điểm thưởng (1000)') && texts.includes('-1.000'));
+    t.ok(texts.includes('Điểm thưởng (1.000)') && texts.includes('-1.000'));
     t.ok(
       texts.includes('100.000') && texts.includes('50.000'),
       'tendered, change'
