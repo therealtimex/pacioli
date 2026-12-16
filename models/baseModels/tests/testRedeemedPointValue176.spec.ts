@@ -702,15 +702,16 @@ for (const c of COUNTRIES) {
 
     test('United States: a ledger that disagrees with the sale’s totals proves nothing', async (t) => {
       await emptyAll();
-      // Its stored total a unit more, as damaged data can be.
-      const total = (await fresh(names.plain)).grandTotal!;
+      // Its stored total a unit more, as damaged data can be. Untaxed, so
+      // only its ledger can tell.
+      const total = (await fresh(names.untaxed)).grandTotal!;
       const setTotal = async (grandTotal: Money) =>
-        await fyo.db.update(SI, { name: names.plain, grandTotal } as Any);
+        await fyo.db.update(SI, { name: names.untaxed, grandTotal } as Any);
       await setTotal(total.add(1));
-      const raws = await rawRedemptions(fyo, [names.plain]);
-      t.equal(quickLoyaltyValue(raws.get(names.plain)!), undefined, 'quick');
+      const raws = await rawRedemptions(fyo, [names.untaxed]);
+      t.equal(quickLoyaltyValue(raws.get(names.untaxed)!), undefined, 'quick');
       t.deepEqual(
-        await readPostedLoyaltyValue(await fresh(names.plain)),
+        await readPostedLoyaltyValue(await fresh(names.untaxed)),
         { value: 'Unknown', reason: 'not-proven' },
         'loaded'
       );
