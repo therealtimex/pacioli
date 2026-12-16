@@ -147,6 +147,8 @@ export default language({
     'status.lapsed': 'Wygasłe',
     'lapsed.title':
       'To zatwierdzenie nie może już zaksięgować: jego szkic usunięto po odmowie zaksięgowania.',
+    'lapsed.batchKeyReplacedTitle':
+      'Ten pakiet nie może już zaksięgować: jeden z jego szkiców usunięto po tym, jak zastąpiono klucz, którym go zatwierdzono.',
     'lapsed.batchTitle':
       'Ten pakiet nie może już zaksięgować: jeden z jego szkiców usunięto po odmowie zaksięgowania.',
     'lapsed.what': '{document}: usunięty {at} przez {by}.',
@@ -4413,6 +4415,8 @@ export default language({
     'own.requestAgainText':
       'Przygotowany tutaj i zatwierdzony wcześniejszym kluczem zatwierdzającego: w tej postaci nie zostanie zaksięgowany. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
     'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'own.twoMakers':
+      'Ten pakiet przygotowały obie te osoby.',
     'own.askedAgainFor':
       '{by} ponownie poprosił(a) o zatwierdzenie {at}, dla szkicu, który przygotował(a) {drafter}.',
     'own.askedAgainBy': '{by} ponownie poprosił(a) o zatwierdzenie {at}.',
@@ -4427,6 +4431,8 @@ export default language({
       'To Ty przygotowałeś ten szkic. Zatwierdzenie go samodzielnie zostanie zapisane jako zatwierdzenie przez siebie, z Twoim nazwiskiem.',
     'own.note.second':
       'To Ty przygotowałeś ten szkic, a ta firma wymaga drugiego zatwierdzającego: musi go zatwierdzić ktoś inny. Twoje zatwierdzenie zostałoby odrzucone.',
+    'own.note.twoWayOut':
+      'Jeśli zatwierdzać możecie tylko Wy dwoje, odrzuć ten pakiet. Potem {name} ponownie prosi o zatwierdzenie na stronie zmiany, a {second} może zatwierdzić nowy pakiet.',
     'own.note.delegate':
       'Pełnomocnik nie może zatwierdzić szkicu przygotowanego przez swojego mocodawcę ({name}). Decyduje Człowiek lub inny zatwierdzający.',
     'own.refused.selfApproval':
@@ -6050,13 +6056,27 @@ export default language({
     'till.held.post':
       'Zaksięguj zatwierdzoną partię: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie tej zmiany.',
     'till.held.keyReplaced':
-      'Tę zmianę zatwierdzono kluczem, który od tego czasu zastąpiono, więc jej pakietu nie da się zaksięgować, a {invoice} nie da się odrzucić. Tej zmiany nie można jeszcze zakończyć.',
+      'Obecny klucz zatwierdzającego nie może sprawdzić zatwierdzenia tej zmiany, a nie zapisano, którym kluczem ją zatwierdzono. Dlatego jej pakietu nie da się zaksięgować, a {invoice} nie da się odrzucić. Tej zmiany nie można jeszcze zakończyć.',
     'till.outsideBooks':
       'Wypłacono {amount} ({method}) za {sale}. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, a to nie księguje tej wypłaty.',
     'till.outsideBooks.record':
       'Jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.held.outside':
       'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje: jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.discardKeyReplaced':
+      'Tę zmianę zatwierdzono kluczem, który od tego czasu zastąpiono, więc na podstawie tego zatwierdzenia nic się nie zaksięguje. Odrzucenie {invoice} kończy je na dobre, nawet jeśli stary klucz wróci. Potem ponownie poproś o zatwierdzenie: reszta wymaga nowego.',
+    'till.held.discarded':
+      'Odrzucono {invoice}. Nie udało się ponownie wczytać zmiany.',
+    'till.held.inBatch':
+      '{invoice} w tym pakiecie to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu, więc ten pakiet nie zaksięguje wszystkich dokumentów.',
+    'till.held.inBatchReject':
+      'Odrzuć ten pakiet, a potem odrzuć {invoice} na stronie zmiany.',
+    'till.held.inBatchPost':
+      'Najpierw zaksięguj ten pakiet: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie zmiany.',
+    'till.held.inBatchSession':
+      'Strona zmiany mówi, co zrobić dalej.',
+    'till.held.openSession':
+      'Otwórz zmianę {session}',
     'till.held.after':
       'Najpierw odrzuć {first}. Potem będzie można odrzucić tutaj także {invoice}.',
     'till.held.openBatch': 'Otwórz pakiet {batch}',
@@ -6070,6 +6090,8 @@ export default language({
       'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.held.bodyApproved':
       'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
+    'till.held.bodyKeyReplaced':
+      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany na dobre, nawet jeśli stary klucz wróci: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.return.notPosted':
       '{invoice} nie jest jeszcze zaksięgowana. Zwrot będzie możliwy, gdy zamknięcie jej zmiany zostanie zatwierdzone i zaksięgowane.',
     'till.return.of': 'Zwrot do {invoice} ({customer})',
@@ -6229,7 +6251,9 @@ export default language({
     'till.session.asked': 'Ponownie poproszono o zatwierdzenie:',
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.asksAgain':
-      'Osoba, która zamknęła tę zmianę: {name}. Gotówki było za dużo, za mało albo część wyjęto, więc tylko ta osoba może ponownie poprosić o zatwierdzenie. Bez niej zmiany nie da się jeszcze zakończyć.',
+      'Osoba, która zamknęła tę zmianę: {name}. Jeśli teraz Ty ponownie poprosisz o zatwierdzenie, obie osoby zostaną zapisane jako autorzy prośby.',
+    'till.session.asksAgainSecond':
+      'Ta firma wymaga drugiego zatwierdzającego, więc żadna z tych osób nie może jej zatwierdzić: musi to zrobić ktoś trzeci. Jeśli zamiast Ciebie poprosi {name}, Ty możesz zatwierdzić.',
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
@@ -6299,6 +6323,8 @@ export default language({
       'Gotówka przekazana przez klienta dotyczy płatności gotówką, a ta sprzedaż jej nie ma. Przyjmij gotówkę albo pomiń przekazaną kwotę.',
     'till.refusal.CASH_TENDERED_SHORT':
       'Przekazana gotówka jest mniejsza niż część sprzedaży płacona gotówką. Przelicz ją ponownie.',
+    'till.refusal.CASH_OUT_RECORDED':
+      'Przy liczeniu tej zmiany wyjęto gotówkę. Poproś ponownie z tą wypłatą.',
     'till.refusal.COUNT_RECORDED':
       'Ta zmiana została już policzona, z innym wynikiem. Zapisane liczenie obowiązuje: poproś ponownie z nim.',
     'till.refusal.DIFFERENCE_CHANGED':
@@ -7125,6 +7151,8 @@ export default language({
     'own.draftedByCashier':
       'Przygotowane przy kasie, własnym logowaniem kasjera, przez: {name}',
     'own.draftedAtTill': 'przygotowane przy kasie przez kasjera',
+    'own.draftedAtTillByTwo':
+      'Zmianę zamknęła osoba: {name}; ponownie o zatwierdzenie prosi: {second}',
     'own.draftedAtTillBy': 'Przygotowane przy kasie przez: {name}',
     'till.signInMark': 'logowanie kasjera',
     'till.cashierOnly':

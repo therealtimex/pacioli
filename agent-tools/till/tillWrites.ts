@@ -107,6 +107,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   PAYMENT_MISMATCH: ['PAYMENT_MISMATCH', 400],
   DIFFERENCE_CHANGED: ['DIFFERENCE_CHANGED', 409],
   COUNT_RECORDED: ['COUNT_RECORDED', 409],
+  CASH_OUT_RECORDED: ['CASH_OUT_RECORDED', 409],
   // Task w1215 item 1c: a draft that works out at another total than it
   // was saved and paid at (a refund drafted before #158).
   DRAFT_TOTAL_CHANGED: ['DRAFT_TOTAL_CHANGED', 409],
@@ -1039,7 +1040,7 @@ export async function discardSale(
 
 /** Said where the session has no way out yet (heldWayOut). */
 const KEY_REPLACED = (invoice: string) =>
-  `The session was approved with an approver key that has been replaced since, so its batch can't post, and ${invoice} can't be discarded. This session can't be finished yet.`;
+  `The key in use now can't check this session's approval, and it can't be told whether the key was replaced, so its batch can't post, and ${invoice} can't be discarded. This session can't be finished yet.`;
 
 /**
  * Task lp1 (#179, #180): a session still holding such a return can't be
@@ -1054,7 +1055,11 @@ async function refuseHeldPointsReturn(
   const held = await heldPointsReturns(fyo, session);
   for (const r of held) {
     const name = r.invoice;
-    const { step: way, first } = await heldWayOut(
+    const {
+      step: way,
+      first,
+      keyReplaced,
+    } = await heldWayOut(
       fyo,
       s,
       name,
@@ -1063,7 +1068,9 @@ async function refuseHeldPointsReturn(
     const step = {
       reject: `Reject the session's batch, discard ${name}, then close again.`,
       post: `Post the approved batch: it stops at ${name}. Then discard ${name}, and close again for a new approval.`,
-      discard: `Discard ${name}, then close.`,
+      discard: keyReplaced
+        ? `The session was approved with an approver key that has been replaced since, so that approval posts nothing. Discard ${name}: that ends it, for good. Then close again for a new approval.`
+        : `Discard ${name}, then close.`,
       after: `Discard ${String(first)} first, then ${name}, and close again.`,
       keyReplaced: KEY_REPLACED(name),
     }[way];
@@ -1078,6 +1085,7 @@ async function refuseHeldPointsReturn(
         status: s.status,
         step: way,
         ...(first ? { first } : {}),
+        ...(keyReplaced ? { keyReplaced } : {}),
       }
     );
   }
@@ -1605,6 +1613,20 @@ async function closeInTransaction(
       throw refuse(
         'COUNT_RECORDED',
         `Till session ${session} was counted already, with another count; the batch is requested again with that count. Nothing was changed.`
+      );
+    }
+    // Task lp1 (#182): the cash taken out is recorded with that count. Left
+    // out, it would vanish, and with nothing else to post the session would
+    // close with no approver seeing it.
+    const earlier = s.batch ? await getBatch(fyo, String(s.batch)) : null;
+    const taken = earlier
+      ? (await tillSectionOfBatch(fyo, earlier))?.cashOut
+      : null;
+    if (taken && !body.cashOut) {
+      throw refuse(
+        'CASH_OUT_RECORDED',
+        `Till session ${session} was counted with ${taken.amount} taken out to ${taken.account}: ask again with that cash-out (cashOut). Nothing was changed.`,
+        { cashOut: taken }
       );
     }
   }

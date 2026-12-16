@@ -103,3 +103,41 @@ for (const [step, first, cashier, button] of [
     );
     page.unmount?.();
   });
+
+test('issue 182: a held return approved with a key replaced since', async (t) => {
+  const HERE = {
+    ...HELD,
+    canDiscard: true,
+    step: 'discard',
+    endsApproval: true,
+    keyReplaced: true,
+    outsideDrawer: [{ method: 'Transfer', amount: '218.18' }],
+  };
+  const page = await mountPage(path.join(dir, 'HeldPointsReturn.vue'), {
+    props: {
+      held: HERE,
+      batch: 'APB-0003',
+      status: 'approved',
+      currency: 'USD',
+      cashier: false,
+      sending: false,
+      error: '',
+    },
+  });
+  await settle(2);
+  t.equal(
+    textOf(page.byTest('till-held-step')[0]).trim(),
+    translate('en', 'till.held.discardKeyReplaced', { invoice: 'SINV-1005' }),
+    'what it ends is said before the button is pressed'
+  );
+  t.equal(page.byTest('till-held-discard').length, 1, 'with the discard');
+  (page.byTest('till-held-discard')[0].props.onClick as () => void)();
+  await settle(2);
+  t.ok(
+    textOf(page.byTest('till-held-confirm')[0]).includes(
+      translate('en', 'till.held.bodyKeyReplaced', { paid: '218.18' })
+    ),
+    'and the dialog says it ends for good'
+  );
+  page.unmount?.();
+});

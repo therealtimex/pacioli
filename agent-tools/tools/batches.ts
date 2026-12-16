@@ -246,7 +246,11 @@ export async function postApprovedBatch(
         ? `Approval batch ${batch.id} lapsed: the named approver who approved it was revoked before it posted (APPROVER_REVOKED); it posts nothing. Request a new batch: another approver decides it. Nothing was posted.`
         : `Approval batch ${batch.id} lapsed when ${lapse.schemaName} ${
             lapse.name
-          } was discarded after a refused submit (${String(
+          } was discarded after ${
+            lapse.code === 'APPROVER_KEY_REPLACED'
+              ? 'the approver key was replaced'
+              : 'a refused submit'
+          } (${String(
             lapse.code
           )}); it posts nothing. Request a new batch for its other drafts. Nothing was posted.`,
       {

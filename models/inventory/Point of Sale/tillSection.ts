@@ -51,6 +51,13 @@ export interface TillHeader {
    * in the section with this batch's. Empty for a session's first batch.
    */
   postedUnder?: string[];
+  /**
+   * Task lp1 (#182): who asked for this batch, when someone else closed the
+   * session and the drafts keep that person's name (draftedBy): both made
+   * it, and neither may be its second approver. Signed with the header.
+   * Absent on every other batch.
+   */
+  alsoMadeBy?: string;
 }
 
 export interface TillSectionItem {
