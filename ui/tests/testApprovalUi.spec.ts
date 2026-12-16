@@ -1013,6 +1013,8 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/credentials/:id/revoke',
       '/api/approvals/donor-letter',
       '/api/approvals/donor-restrictions',
+      // issue 138 (task vn9): the owner's or a named approver's answer.
+      '/api/approvals/household-owner-answer',
       '/api/approvals/period-lock',
       // core r138 (#104 P6): an association's units, the owner's
       // (testHoaUnits104, testCredentials95).
