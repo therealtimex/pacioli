@@ -5635,7 +5635,42 @@ export default language({
     'till.return.sameSession':
       '{invoice} is a sale of this session: discard it in the list above instead of returning it.',
     'till.return.redeemedPoints':
-      '{invoice} can’t be returned in Pacioli yet, because it was paid with loyalty points. Pay nothing back, and ask the owner.',
+      '{invoice} can’t be returned in Pacioli yet, because it was paid with loyalty points.',
+    'till.return.redeemedPointsDo':
+      'Pay nothing back, and ask the owner.',
+    'till.return.redeemedPointsDoOwner':
+      'Pay nothing back.',
+    'till.held.what':
+      '{invoice} is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet. {paid} was paid back for it, {over} of it too much.',
+    'till.held.askOwner':
+      'Ask the owner to discard it.',
+    'till.held.discard':
+      'Discard {invoice}, then close the session. What was paid back in cash will show as a shortage at the count.',
+    'till.held.discardAsk':
+      'Discard {invoice}, then ask for approval again. What was paid back in cash will show as a shortage.',
+    'till.held.post':
+      'Post the approved batch: it stops at {invoice}. Then discard {invoice} on this session’s page.',
+    'till.held.keyReplaced':
+      'This session was approved with an approver key that has been replaced since, so its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
+    'till.outsideBooks':
+      '{amount} was paid back by {method} for {sale}, and your books don’t hold it. The return, {invoice}, couldn’t post and was discarded.',
+    'till.outsideBooks.record':
+      'Record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.outside':
+      '{amount} of it was paid back by {method}. Your books won’t hold it: record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.after':
+      'Discard {first} first. Then {invoice} can be discarded here too.',
+    'till.held.openBatch': 'Open batch {batch}',
+    'till.held.reject':
+      'Reject the session’s batch, then discard {invoice} on this session’s page.',
+    'till.held.button':
+      'Discard the return',
+    'till.held.title':
+      'Discard return {invoice}?',
+    'till.held.body':
+      'The return and its refund are removed, and who did it and why is recorded. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
+    'till.held.bodyApproved':
+      'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.return.notPosted':
       '{invoice} isn’t posted yet. It can be returned once its session’s closing is approved and posted.',
     'till.return.of': 'Return against {invoice} ({customer})',
@@ -5701,6 +5736,12 @@ export default language({
     'till.section.when': '{from} – {to}',
     'till.section.over': 'Cash over by {amount}',
     'till.section.short': 'Cash short by {amount}',
+    'till.section.pointsReturn':
+      '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded, so the cash is short by {cash}.',
+    'till.section.pointsReturnNotCash':
+      '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded.',
+    'till.section.pointsReturnCounted':
+      'These figures still count {invoice}, a return of {sale} that couldn’t post and was discarded, so they no longer hold. {paid} was paid back for it, {over} of it too much.',
     'till.section.even': 'The cash count equals what was expected.',
     'till.section.sales': 'Sales',
     'till.section.salesCount.one': '{count} sale',
@@ -5782,6 +5823,8 @@ export default language({
       'Batch {batch} was replaced by a newer request and can no longer be decided. The one to decide:',
     'till.session.asked': 'Asked for approval again:',
     'till.session.requestAgain': 'Ask for approval again',
+    'till.session.asksAgain':
+      '{name} closed this session and the cash was over or short, or some was taken out, so only {name} can ask for approval again. If {name} isn’t available, this session can’t be finished yet.',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
@@ -5833,6 +5876,11 @@ export default language({
     'till.close.closedEmpty':
       'Session {session} is closed. Nothing was sold and the count ({amount}) is even, so there is nothing to approve or post.',
     'till.close.toSession': 'The session',
+    'till.session.closedLeft':
+      'Closed: nothing was left to approve or post, and the count ({amount}) was even.',
+    'till.session.nothingLeft':
+      'Nothing is left to approve or post, and the cash count is even. You can finish the session now.',
+    'till.session.finish': 'Finish the session',
     'till.session.closedEmpty':
       'Closed with nothing to approve or post: nothing was sold, and the count ({amount}) was even.',
     'till.status.closed': 'Closed (nothing to post)',
@@ -5879,6 +5927,10 @@ export default language({
       'More is asked back than is left to return on that sale. Nothing was recorded.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back, and ask the owner.',
+    'till.refusal.returnRedeemedPointsOwner':
+      'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back.',
+    'till.refusal.SESSION_HOLDS_POINTS_RETURN':
+      'This session holds a return of a sale paid with loyalty points, which Pacioli can’t post yet. Open the session’s page to see what to do. Nothing was posted.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'That sale hasn’t posted yet, so it can’t be returned. A sale of this session is discarded instead.',
     'till.refusal.SESSION_DOCUMENTS':

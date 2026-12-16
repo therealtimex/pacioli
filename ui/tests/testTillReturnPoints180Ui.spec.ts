@@ -7,6 +7,7 @@ import path from 'path';
 import test from 'tape';
 import type { ReturnSource } from '../src/lib/till';
 import { translate } from '../src/lib/i18n';
+import { session } from '../src/lib/session';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 
 const form = path.resolve(__dirname, '../src/components/till/ReturnForm.vue');
@@ -78,11 +79,31 @@ for (const [label, extra, shown] of [
         `${kind}: ${kind === shown ? 'shown' : 'not shown'}`
       );
     if (shown === 'points')
-      t.equal(
-        textOf(page.byTest('till-return-points')[0]).trim(),
-        translate('en', 'till.return.redeemedPoints', { invoice: 'SINV-1002' }),
-        'why, and what to do'
-      );
+      for (const role of ['cashier', 'approver'] as const) {
+        session.role = role;
+        await settle(2);
+        const [why, act] = allNodes(
+          page.byTest('till-return-points')[0]
+        ).filter((n) => n.tag === 'p');
+        t.deepEqual(
+          [
+            textOf(why).trim(),
+            textOf(act).trim(),
+            /bold/.test(String(act.props.class)),
+          ],
+          [
+            translate('en', 'till.return.redeemedPoints', {
+              invoice: 'SINV-1002',
+            }),
+            translate(
+              'en',
+              `till.return.redeemedPointsDo${role === 'cashier' ? '' : 'Owner'}`
+            ),
+            true,
+          ],
+          `why, then what to do on its own bold line, for the ${role}`
+        );
+      }
     t.equal(
       page.byTest('till-return-qty').length,
       shown ? 0 : 1,

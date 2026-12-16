@@ -5489,7 +5489,42 @@ export default language({
     'till.return.sameSession':
       '{invoice} là lượt bán trong ca này: hãy hủy bỏ nó ở danh sách phía trên thay vì trả lại.',
     'till.return.redeemedPoints':
-      '{invoice} chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
+      '{invoice} chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng.',
+    'till.return.redeemedPointsDo':
+      'Đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
+    'till.return.redeemedPointsDoOwner':
+      'Đừng hoàn tiền.',
+    'till.held.what':
+      '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
+    'till.held.askOwner':
+      'Hãy nhờ chủ cửa hàng hủy bỏ phiếu này.',
+    'till.held.discard':
+      'Hãy hủy bỏ {invoice}, rồi đóng ca. Số đã hoàn bằng tiền mặt sẽ hiện là tiền thiếu khi kiểm đếm.',
+    'till.held.discardAsk':
+      'Hãy hủy bỏ {invoice}, rồi yêu cầu phê duyệt lại. Số đã hoàn bằng tiền mặt sẽ hiện là tiền thiếu.',
+    'till.held.post':
+      'Hãy ghi sổ lô đã duyệt: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca này.',
+    'till.held.keyReplaced':
+      'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
+    'till.outsideBooks':
+      'Đã hoàn {amount} qua {method} cho {sale}, nhưng sổ sách chưa ghi khoản này. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
+    'till.outsideBooks.record':
+      'Hãy ghi sổ khoản này khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.outside':
+      'Trong đó {amount} đã hoàn qua {method}. Sổ sách sẽ không ghi khoản này: hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.after':
+      'Hãy hủy bỏ {first} trước. Sau đó {invoice} cũng có thể hủy bỏ tại đây.',
+    'till.held.openBatch': 'Mở lô {batch}',
+    'till.held.reject':
+      'Hãy từ chối lô của ca, rồi hủy bỏ {invoice} trên trang của ca này.',
+    'till.held.button':
+      'Hủy bỏ phiếu trả hàng',
+    'till.held.title':
+      'Hủy bỏ phiếu trả hàng {invoice}?',
+    'till.held.body':
+      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
+    'till.held.bodyApproved':
+      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.return.notPosted':
       '{invoice} chưa được ghi sổ. Có thể trả lại khi việc đóng ca của nó đã được phê duyệt và ghi sổ.',
     'till.return.of': 'Trả lại theo {invoice} ({customer})',
@@ -5555,6 +5590,12 @@ export default language({
     'till.section.when': '{from} – {to}',
     'till.section.over': 'Thừa tiền mặt {amount}',
     'till.section.short': 'Thiếu tiền mặt {amount}',
+    'till.section.pointsReturn':
+      'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên tiền mặt bị thiếu {cash}.',
+    'till.section.pointsReturnNotCash':
+      'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
+    'till.section.pointsReturnCounted':
+      'Các số liệu này vẫn tính cả {invoice}, phiếu trả hàng của {sale} không thể ghi sổ và đã bị hủy bỏ, nên không còn đúng nữa. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.section.even': 'Số tiền mặt đếm được bằng số dự kiến.',
     'till.section.sales': 'Bán hàng',
     'till.section.salesCount.other': '{count} lượt bán',
@@ -5633,6 +5674,8 @@ export default language({
       'Lô {batch} đã được thay bằng một yêu cầu mới hơn và không thể duyệt nữa. Lô cần duyệt:',
     'till.session.asked': 'Đã xin duyệt lại:',
     'till.session.requestAgain': 'Xin duyệt lại',
+    'till.session.asksAgain':
+      '{name} đã đóng ca này và tiền mặt bị thừa, thiếu hoặc có rút ra, nên chỉ {name} mới có thể yêu cầu phê duyệt lại. Nếu {name} không có mặt thì chưa thể hoàn tất ca này.',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).
@@ -5684,6 +5727,11 @@ export default language({
     'till.close.closedEmpty':
       'Ca {session} đã đóng. Ca không bán gì và tiền đếm ({amount}) khớp, nên không có gì để phê duyệt hay ghi sổ.',
     'till.close.toSession': 'Xem ca',
+    'till.session.closedLeft':
+      'Đã đóng: không còn gì để phê duyệt hay ghi sổ, và tiền đếm ({amount}) khớp.',
+    'till.session.nothingLeft':
+      'Không còn gì để phê duyệt hay ghi sổ, và tiền đếm khớp. Bạn có thể hoàn tất ca ngay.',
+    'till.session.finish': 'Hoàn tất ca',
     'till.session.closedEmpty':
       'Đã đóng, không có gì để phê duyệt hay ghi sổ: ca không bán gì và tiền đếm ({amount}) khớp.',
     'till.status.closed': 'Đã đóng (không ghi sổ)',
@@ -5730,6 +5778,10 @@ export default language({
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
+    'till.refusal.returnRedeemedPointsOwner':
+      'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền.',
+    'till.refusal.SESSION_HOLDS_POINTS_RETURN':
+      'Ca này có phiếu trả hàng của một giao dịch đã thanh toán bằng điểm thưởng, Pacioli chưa thể ghi sổ. Hãy mở trang của ca để xem cần làm gì. Chưa có gì được ghi sổ.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'Giao dịch đó chưa ghi sổ nên chưa thể trả lại. Giao dịch của ca này thì hủy bỏ thay vì trả lại.',
     'till.refusal.SESSION_DOCUMENTS':

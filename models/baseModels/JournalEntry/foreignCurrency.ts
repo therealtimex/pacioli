@@ -58,7 +58,11 @@ import {
   PendingSettlement,
   rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
-import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  parseCalendarDate,
+  storedCalendarDate,
+  toCalendarDate,
+} from 'utils/dates';
 import { remarkDate, remarkNumber, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
@@ -1198,7 +1202,9 @@ async function openForeignInvoices(
         !r.currency ||
         r.currency === base ||
         r.returnAgainst ||
-        (toCalendarDate(r.date as string) ?? '') > date
+        // Issue 183: as stored, midnight UTC; read in local time it is the
+        // day before, west of UTC.
+        (storedCalendarDate(r.date as string) ?? '') > date
       ) {
         continue;
       }

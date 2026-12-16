@@ -14,6 +14,7 @@
  * signature (they carry wall-clock time) and the random `name` of child rows;
  * add more with --ignore. The probe's idempotency keys
  * (`verifier:probe:<time>:…`) are compared without their time part.
+ * `documentUuid` is random per document: only whether it is set is compared.
  * Exit 0 = identical, 1 = differences, 2 = usage error.
  */
 import { DatabaseSync } from 'node:sqlite';
@@ -81,6 +82,11 @@ function dump(path) {
         const o = {};
         for (const [k, v] of Object.entries(r)) {
           if (IGNORE.has(k) || (child && k === 'name')) continue;
+          // a random id per document: that it has one is compared, not which
+          if (k === 'documentUuid') {
+            o[k] = v ? '<uuid>' : v;
+            continue;
+          }
           // check-invariants --probe keys carry the run's wall-clock time
           o[k] = typeof v === 'string' ? v.replace(/^verifier:probe:\d+:/, 'verifier:probe:<t>:') : v;
         }
