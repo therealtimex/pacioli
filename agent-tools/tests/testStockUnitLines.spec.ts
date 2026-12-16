@@ -15,6 +15,7 @@
  * A synthetic US company; all names and figures are made up (rule 9).
  */
 import type { Fyo } from 'fyo';
+import { Order } from 'models/baseModels/Order/Order';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -452,6 +453,35 @@ test('an item that converts from "Unit"; a line whose item is changed', async (t
   }
 });
 
+test('a stock movement given whole, with no unit named', async (t) => {
+  const c = await company();
+  try {
+    await c.item('Grain', 'Kg');
+    await c.item('Half', 'Kg');
+    await c.write('set_item_units', {
+      item: 'Half',
+      conversions: [{ unit: 'Unit', factor: 0.5 }],
+    });
+    for (const item of ['Grain', 'Half']) {
+      const doc = c.fyo.doc.getNewDoc('StockMovement', {
+        movementType: 'MaterialReceipt',
+        date: new Date('2026-03-04'),
+        items: [
+          { item, quantity: 20, rate: c.fyo.pesa(10), toLocation: 'Dock' },
+        ],
+      }) as Any;
+      await doc.sync();
+      t.deepEqual(
+        await storedLines(c.fyo, 'StockMovementItem', doc.name),
+        [[20, 'Kg', 'Kg', 1]],
+        `20 Kg of ${item}`
+      );
+    }
+  } finally {
+    await c.fyo.close();
+  }
+});
+
 test('an order saved before with a quantity of 0: refused, never rewritten', async (t) => {
   const c = await company();
   try {
@@ -585,6 +615,176 @@ test('an order saved before with a quantity of 0: refused, never rewritten', asy
           );
         }
       }
+  } finally {
+    await c.fyo.close();
+  }
+});
+
+/** A line of `name` as a version before this one stored it: 20 given, 0 saved. */
+async function spoilGrain(fyo: Fyo, schemaName: string, name: string) {
+  const rows = (await fyo.db.getAllRaw(`${schemaName}Item`, {
+    fields: ['name', 'item', 'amount'],
+    filters: { parent: name },
+  })) as Any[];
+  let total = 0;
+  for (const r of rows) {
+    if (r.item !== 'Grain') {
+      total += Number(r.amount);
+      continue;
+    }
+    await fyo.db.update(`${schemaName}Item`, {
+      name: r.name,
+      transferUnit: 'Unit',
+      unitConversionFactor: 0,
+      quantity: 0,
+      amount: fyo.pesa(0).store,
+    } as Any);
+  }
+  await fyo.db.update(schemaName, {
+    name,
+    netTotal: fyo.pesa(total).store,
+    grandTotal: fyo.pesa(total).store,
+  } as Any);
+  fyo.doc.removeFromCache(schemaName, name);
+}
+
+test('the ways out of an order saved before with a line at 0', async (t) => {
+  const c = await company();
+  try {
+    await c.item('Grain', 'Kg');
+    await c.item('Bolt', 'Unit');
+    const listed = async () =>
+      ((await invokeAgentTool(c.fyo, 'list_orders', {})).result as Any).orders
+        .filter((o: Any) => o.zeroLines)
+        .map((o: Any) => o.name);
+    const whole = async (schemaName: string, name: string) =>
+      JSON.stringify([
+        await storedLines(c.fyo, `${schemaName}Item`, name),
+        await c.fyo.db.getAllRaw(schemaName, {
+          fields: ['status', 'grandTotal'],
+          filters: { name },
+        }),
+      ]);
+    for (const [side, schemaName, party, tool, made] of [
+      [
+        'purchase',
+        'PurchaseOrder',
+        'Maker',
+        'draft_receipt_from_order',
+        'PurchaseReceipt',
+      ],
+      ['sales', 'SalesOrder', 'Buyer', 'draft_shipment_from_order', 'Shipment'],
+    ]) {
+      const input = {
+        party,
+        date: '2026-03-04',
+        items: [line('Bolt'), line('Grain')],
+      };
+      const draft = async () =>
+        (await c.write(`create_draft_${side}_order`, input)).name as string;
+
+      // An open draft: corrected by the agent, and on the line itself.
+      const byAgent = await draft();
+      await spoilGrain(c.fyo, schemaName, byAgent);
+      await c.write('update_draft_order', { name: byAgent, ...input });
+      t.equal(
+        (await c.order(byAgent)).order.grandTotal,
+        '400.00',
+        `${schemaName}: the agent corrects a draft`
+      );
+      await c.write('confirm_order', { order: byAgent });
+      const byHand = await draft();
+      await spoilGrain(c.fyo, schemaName, byHand);
+      const doc = (await c.fyo.doc.getDoc(schemaName, byHand)) as Any;
+      await doc.items[1].set('transferUnit', 'Kg');
+      await doc.sync();
+      t.equal(
+        (await c.order(byHand)).order.grandTotal,
+        '400.00',
+        'and so does its unit, set on the line'
+      );
+
+      // Confirmed: no amending while the line is at 0.
+      const partly = await draft();
+      await c.write('confirm_order', { order: partly });
+      const bolt = (await c.order(partly)).order.lines[0].orderItem;
+      const goods = await c.write(tool, {
+        order: partly,
+        date: '2026-03-05',
+        location: 'Dock',
+        lines: [{ orderItem: bolt, quantity: 5 }],
+      });
+      await spoilGrain(c.fyo, schemaName, partly);
+      const before = await whole(schemaName, partly);
+      const amended = await said(() =>
+        c.write('amend_order', {
+          order: partly,
+          lines: [{ orderItem: bolt, quantity: 30 }],
+        })
+      );
+      t.ok(
+        /Grain has no conversion/.test(String(amended?.message)),
+        'amending it is refused'
+      );
+      t.equal(await whole(schemaName, partly), before, 'and changes nothing');
+
+      // Partly delivered: closed, as it can't be cancelled.
+      await c.post(made, goods.draft.name);
+      const e = await said(() => c.write('cancel_order', { order: partly }));
+      t.ok(
+        /Close it instead/.test(String(e?.message)),
+        'partly delivered, it can not be cancelled'
+      );
+      t.deepEqual(await listed(), [partly], 'it is listed');
+      await c.write('close_order', { order: partly });
+      t.equal(
+        (await c.order(partly)).order.status,
+        'closed',
+        'it can be closed'
+      );
+      t.deepEqual(await listed(), [], 'and is listed no more');
+    }
+  } finally {
+    await c.fyo.close();
+  }
+});
+
+test('an approval given before for an order with a line at 0', async (t) => {
+  const c = await company();
+  try {
+    await limit(c.fyo);
+    await c.item('Grain', 'Kg');
+    await c.item('Bolt', 'Unit');
+    const po = await c.write('create_draft_purchase_order', {
+      party: 'Maker',
+      date: '2026-03-04',
+      items: [line('Bolt'), line('Grain')],
+    });
+    await spoilGrain(c.fyo, 'PurchaseOrder', po.name);
+    // The request as the version before took it, without the check.
+    const check = Order.prototype.assertLineQuantities;
+    Order.prototype.assertLineQuantities = () => undefined;
+    try {
+      await c.approve('PurchaseOrder', po.name, 'confirm');
+    } finally {
+      Order.prototype.assertLineQuantities = check;
+    }
+    const { signOff } = (await c.order(po.name)).order;
+    t.equal(
+      signOff.approval?.status,
+      'approved',
+      'approved, at the total that leaves the line out'
+    );
+    const e = await said(() => c.write('confirm_order', { order: po.name }));
+    t.ok(
+      /item Grain has no conversion for the unit Unit/.test(String(e?.message)),
+      'confirming it is refused, in the same words'
+    );
+    t.equal(
+      (await c.order(po.name)).order.status,
+      'draft',
+      'and it stays a draft'
+    );
   } finally {
     await c.fyo.close();
   }

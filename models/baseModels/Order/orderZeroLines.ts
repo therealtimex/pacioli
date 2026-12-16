@@ -5,7 +5,8 @@
  * unit, of an item not kept in "Unit", was saved as 0, with its amount at
  * 0.00. Such orders are listed for the owner, never rewritten: what was
  * ordered is only known from `transferQuantity`, and the order may have been
- * printed or sent since. The way out is to cancel it and make it again.
+ * printed or sent since. The way out is to cancel it and make it again, or,
+ * when something made from it has posted, to close it and order the rest.
  */
 import type { Fyo } from 'fyo';
 import { moneyString } from 'models/posting/postingContent';
