@@ -403,6 +403,22 @@ test('issue 138: ten rows first, then all', async (t) => {
   t.end();
 });
 
+test('issue 138: the card opens with a failed reread already showing', async (t) => {
+  signIn('owner');
+  const page = await mountPage(
+    path.resolve(__dirname, '../src/components/HouseholdOwnerCard.vue'),
+    {
+      route: '/household',
+      props: { card: OWNER_ASKING, canAnswer: true, failed: 'Busy.' },
+    }
+  );
+  await settle(2);
+  t.equal(page.byTest('household-owner-row').length, 4, 'every row');
+  t.equal(page.byTest('household-card-failed').length, 1, 'the error, once');
+  page.unmount();
+  t.end();
+});
+
 test('issue 138: Undo under Answered: the row is back in the list, with focus', async (t) => {
   signIn('owner');
   const was = { ...SCHOOL_ROW, answer: { answer: 'business' as const, ...by } };

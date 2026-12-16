@@ -87,6 +87,9 @@ const all = ref<Record<OwnerMoneySide, boolean>>({
 /** Answers saved here, until the page is read again. */
 const saved = ref<SavedAnswers>({});
 const shownCard = computed(() => withSaved(props.card, saved.value));
+/** A row: one entry can be asked about as a cost and as a sale. */
+const rowAt = (side: OwnerMoneySide, r: OwnerMoneyRow) =>
+  `${side}-${ownerRowKey(r)}`;
 /** The row answered last: where a failed reread is said. */
 const lastSaved = ref('');
 watch(
@@ -190,9 +193,6 @@ watch(failedAt, async (at) => {
 const saving = ref('');
 const rowError = ref<{ key: string; words: string } | null>(null);
 const said = ref('');
-/** A row: one entry can be asked about as a cost and as a sale. */
-const rowAt = (side: OwnerMoneySide, r: OwnerMoneyRow) =>
-  `${side}-${ownerRowKey(r)}`;
 const rowId = (side: OwnerMoneySide, r: OwnerMoneyRow) =>
   `household-owner-${rowAt(side, r).replace(/[^A-Za-z0-9-]/g, '_')}`;
 
