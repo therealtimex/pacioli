@@ -367,14 +367,18 @@ for (const c of COUNTRIES) {
           );
           t.equal(left?.code, 'CASH_OUT_RECORDED', String(left?.message));
         }
-        for (const amount of ['0', 0, '', null, '-1', '0.0001']) {
-          const zero = await refusal(() =>
-            closeSession(fyo, session, {
-              ...sent(),
-              cashOut: { account: safe, amount },
-            })
+        const bad: unknown[] = ['0', 0, '', null, '-1', '0.0001', 'abc', {}]
+          .map((amount) => ({ account: safe, amount } as unknown))
+          .concat([{}, [], 'x', 5, { amount: '20' }, { account: safe }]);
+        for (const cashOut of bad) {
+          const no = await refusal(() =>
+            closeSession(fyo, session, { ...sent(), cashOut })
           );
-          t.ok(zero, `${JSON.stringify(amount)}: ${String(zero?.code)}`);
+          t.deepEqual(
+            [no?.status, no?.code],
+            [400, 'INVALID_CASH_OUT'],
+            `${JSON.stringify(cashOut)}: ${String(no?.message)}`
+          );
         }
         const before = await refusal(() =>
           previewClose(fyo, session, { ...sent(), cashOut: null })
@@ -658,6 +662,53 @@ for (const c of COUNTRIES) {
     const dee = await askAs(session, 'Dee');
     await say(dee.id, 'human-1');
     await posts(t, dee.id, 'the closer can ask, and it posts');
+  });
+
+  test(`${c.country}: someone else's one draft that isn't the closing entry`, async (t) => {
+    const session = await open();
+    const item = { item: 'Plain Cup', points: 0, due: 200 };
+    const sale = await ring(session, item);
+    await ring(session, item);
+    // Zed asked for one of the sales first, outside the session: no route
+    // does that, so a request of Zed's is pointed at it.
+    const doc = fyo.doc.getNewDoc(SI, {
+      party: 'Member',
+      date: parseCalendarDate('2026-01-06'),
+      items: [{ item: 'Plain Cup', quantity: 1, rate: fyo.pesa(100 * c.k) }],
+    } as DocValueMap);
+    await doc.sync();
+    const zed = await requestBatchApproval(fyo, {
+      documents: [{ schemaName: SI, name: String(doc.name) }],
+      draftedBy: 'Zed',
+      agentId: 'ui:Zed',
+      reason: 'sold',
+      key: key('ask'),
+    });
+    await say(zed.batch.id, 'human-1', 'reject');
+    const sent = () => ({
+      ...body(),
+      expectedDifference: String(-5 * c.k),
+    });
+    cash -= 5;
+    const { batch } = (await closeSession(fyo, session, sent())) as Any;
+    await say(batch.id, 'human-1', 'reject');
+    const point = (name: string) =>
+      fyo.db.update('AgentApprovalBatchItem', {
+        name: zed.items[0].id,
+        referenceName: name,
+      } as Any);
+    await point(sale);
+    const no = await refusal(() => closeSession(fyo, session, sent()));
+    t.ok(
+      /different people: .*Zed \(SalesInvoice/.test(String(no?.message)),
+      `refused as before: ${String(no?.message)}`
+    );
+    t.equal(await batchNow(session), batch.id, 'nothing was asked for');
+    await point(String(doc.name));
+    await closeSession(fyo, session, sent());
+    const next = await batchNow(session);
+    await say(next, 'human-1');
+    await posts(t, next, 'without it, it goes on');
   });
 
   test(`${c.country}: only the closing entry may be someone else's`, async (t) => {

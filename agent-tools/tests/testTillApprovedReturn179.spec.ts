@@ -25,6 +25,7 @@ import { decideApproval, keyIdFor, requestApproval } from '../approvals';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { runAsApprover } from '../selfApproval';
 import { lapseOf } from '../approvalEvents';
 import { tillSessionView } from '../till/tillViews';
 import { discardCovers } from '../lapse';
@@ -1184,6 +1185,16 @@ for (const c of COUNTRIES) {
       t.ok(/key was replaced/.test(String(lapse?.message)), 'in words');
       t.equal(await inBatch(), undefined, 'and then no more');
 
+      const alone = await refusal(() =>
+        runAsApprover(async () => (await fyo.doc.getDoc(SI, sale)).submit())
+      );
+      t.ok(
+        /lapsed when .* after the approver key was replaced \(APPROVER_KEY_REPLACED\)/.test(
+          String(alone?.message)
+        ),
+        `the sale on its own: ${String(alone?.message)}`
+      );
+
       const ledger = async () =>
         JSON.stringify(
           await raw('AccountingLedgerEntry', {
@@ -1284,6 +1295,88 @@ for (const c of COUNTRIES) {
       await decideNow(last);
       t.ok(await refusal(() => postUiBatch(fyo, old, 'Dee')), 'never the old');
       await posts(t, last, 'and the session ends');
+    } finally {
+      process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    }
+  });
+
+  test(`${c.country}: two such returns: once it has lapsed, the batch names neither`, async (t) => {
+    const first = await open();
+    const sources = [
+      await ring(first, SALES['partly in points']),
+      await ring(first, SALES['partly in points']),
+    ];
+    await finish(t, first, 'the sales post');
+    const session = await open();
+    const one = await oldReturn(session, sources[0]);
+    const two = await oldReturn(session, sources[1]);
+    const old = await approvedBefore(session);
+    const named = async () =>
+      (
+        (await describeBatch(fyo, (await getBatch(fyo, old))!)).summary as Any
+      ).till.heldReturns?.map((h: Any) => h.invoice);
+    t.deepEqual(await named(), [one.name, two.name], 'both, while it stands');
+    process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+    try {
+      t.equal(await discard(session, one.name), null, 'the first goes');
+      t.ok(await fyo.db.exists(SI, two.name), 'the second is still there');
+      t.equal(await named(), undefined, 'the batch has lapsed: it names none');
+      t.equal(await discard(session, two.name), null, 'then the second');
+      const short = ((-one.paid - two.paid) * c.k).toFixed(2);
+      await closeSession(fyo, session, body(short));
+      const next = (await view(session)).batch as string;
+      await decideNow(next);
+      await posts(t, next, 'and the session ends');
+    } finally {
+      process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    }
+  });
+
+  test(`${c.country}: an approved batch that was refused, not lapsed, still holds a sale`, async (t) => {
+    const session = await open();
+    const sale = await ring(session, {
+      item: 'Plain Cup',
+      points: 0,
+      due: 200,
+    });
+    const old = await close(session);
+    await decide(old);
+    const own = Invoice.prototype.beforeSubmit;
+    Invoice.prototype.beforeSubmit = async function (this: Invoice) {
+      if (this.name === sale) throw new ValidationError('synthetic refusal');
+      return await own.call(this);
+    };
+    const { result } = (await postUiBatch(fyo, old, 'Dee').finally(() => {
+      Invoice.prototype.beforeSubmit = own;
+    })) as Any;
+    t.equal(result.stoppedAt?.name, sale, 'its refusal is recorded');
+    process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+    try {
+      const ask = async () => {
+        await closeSession(fyo, session, body());
+        return (await view(session)).batch as string;
+      };
+      const next = await ask();
+      await decideBatch(
+        fyo,
+        next,
+        {
+          decision: 'reject',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'look again',
+        },
+        `${TOKEN}-new`
+      );
+      t.notOk(await lapseOf(fyo, old), 'no discard ended the old one');
+      t.equal(
+        (await discard(session, sale))?.code,
+        'IN_APPROVAL',
+        'a refusal alone frees nothing'
+      );
+      const last = await ask();
+      await decideNow(last);
+      await posts(t, last, 'asking again ends the session');
     } finally {
       process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
     }
