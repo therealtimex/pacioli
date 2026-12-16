@@ -219,8 +219,8 @@ async function save() {
       <dl class="mt-2 space-y-2">
         <div v-for="g in setup.groups" :key="g.group">
           <dt class="font-medium">
-            <WholeText :text="w(g.words)" />
-            <span class="text-text-muted font-normal"
+            <WholeText :text="w(g.words)" />{{ ' '
+            }}<span class="text-text-muted font-normal"
               >· {{ ratesOf(g.group) }}</span
             >
           </dt>

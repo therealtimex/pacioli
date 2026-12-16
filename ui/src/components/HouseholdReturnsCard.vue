@@ -527,8 +527,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                     :data-label="t('householdReturns.bank.status')"
                     data-test="household-returns-bank-status"
                   >
-                    <WholeText :text="w(r.statusWords)" />
-                    <span
+                    <WholeText :text="w(r.statusWords)" />{{ ' '
+                    }}<span
                       v-if="setLine(r)"
                       class="block text-xs text-text-muted"
                       data-test="household-returns-bank-set"

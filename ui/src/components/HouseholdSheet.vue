@@ -186,8 +186,8 @@ const taxWords = computed(() => {
         <!-- issue 140 (task hh6): the date to register by, once the year
           crosses; task hh7 (Product/UX hh6 S4-1): the alert's last sentence. -->
         <Alert v-if="th.duty.applies" tone="warn" data-test="household-duty"
-          ><WholeText :text="wordsIn(th.duty.words, session.lang)" />
-          <span
+          ><WholeText :text="wordsIn(th.duty.words, session.lang)" />{{ ' '
+          }}<span
             v-if="th.duty.registration"
             class="font-medium"
             data-test="household-duty-register-by"
@@ -223,8 +223,8 @@ const taxWords = computed(() => {
     <Card class="p-4 space-y-1" data-test="household-tax-status">
       <h2 class="text-lg font-semibold">{{ t('household.taxStatus') }}</h2>
       <p v-if="h.taxStatus.status">
-        <WholeText :text="taxWords" />
-        <span class="text-text-muted">{{
+        <WholeText :text="taxWords" />{{ ' '
+        }}<span class="text-text-muted">{{
           t('household.since', { day: day(h.taxStatus.effectiveFrom!) })
         }}</span>
       </p>
