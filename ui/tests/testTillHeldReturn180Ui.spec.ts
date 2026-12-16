@@ -19,10 +19,10 @@ const HELD = {
 
 for (const [label, status, canDiscard, cashier, step, button] of [
   ['open', 'open', true, false, 'discard', 1],
-  ['rejected', 'rejected', true, false, 'discard', 1],
+  ['rejected', 'rejected', true, false, 'discardAsk', 1],
   ['counted', 'closingRequested', false, false, 'reject', 0],
   ['approved, not posted yet', 'approved', false, false, 'post', 0],
-  ['approved, refused at posting', 'approved', true, false, 'discard', 1],
+  ['approved, refused at posting', 'approved', true, false, 'discardAsk', 1],
   ['approved, refused, a cashier', 'approved', true, true, 'askOwner', 0],
   ['open, a cashier', 'open', true, true, 'askOwner', 0],
 ] as const)

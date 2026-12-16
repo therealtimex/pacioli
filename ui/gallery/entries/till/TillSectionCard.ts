@@ -68,8 +68,8 @@ export default defineEntry({
               {
                 invoice: 'SINV-1005',
                 returnAgainst: 'SINV-1002',
-                paidBack: '218.18',
-                tooMuch: '8.18',
+                paidBack: '0.05',
+                tooMuch: '0.01',
               },
             ],
           },

@@ -14,7 +14,7 @@ import {
   sessionDocuments,
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { firstDrafter } from '../approvals';
-import { heldPointsReturns } from './heldPointsReturn';
+import { heldPointsReturns, paidFor } from './heldPointsReturn';
 
 export async function mustAskAgain(
   fyo: Fyo,
@@ -40,9 +40,13 @@ export async function mustAskAgain(
     if (drafter) break;
   }
   if (!drafter) return null;
-  // A return that can't post is discarded first; the count is short by it.
-  if (held.length || s.cashOut) return drafter;
+  if (s.cashOut) return drafter;
   const [cash] = await expectedPerMethod(fyo, s.name);
-  const counted = fyo.pesa(s.closingTotal as string);
-  return cash && counted.eq(cash.expected) ? null : drafter;
+  if (!cash) return drafter;
+  // A return that can't post is discarded first; what it paid back in cash
+  // is then expected in the drawer again.
+  let expected = cash.expected;
+  for (const h of held)
+    expected = expected.add(await paidFor(fyo, s.name, h.invoice, cash.method));
+  return fyo.pesa(s.closingTotal as string).eq(expected) ? null : drafter;
 }

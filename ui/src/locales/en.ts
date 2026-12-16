@@ -5602,7 +5602,9 @@ export default language({
     'till.held.askOwner':
       'Ask the owner: only they can discard it.',
     'till.held.discard':
-      'Discard {invoice}, then close the session. The count will be short by what was paid back.',
+      'Discard {invoice}, then close the session. What was paid back in cash will show as a shortage at the count.',
+    'till.held.discardAsk':
+      'Discard {invoice}, then ask for approval again. What was paid back in cash will show as a shortage.',
     'till.held.post':
       'Post the approved batch: it stops at {invoice}. Then discard {invoice} on this session’s page.',
     'till.held.reject':
@@ -5612,9 +5614,9 @@ export default language({
     'till.held.title':
       'Discard return {invoice}?',
     'till.held.body':
-      'The return and its refund are removed, and who did it and why is recorded. The cash count will be short by {paid}, because that money has left the drawer.',
+      'The return and its refund are removed, and who did it and why is recorded. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.held.bodyApproved':
-      'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval: nothing more posts under it, and what is left needs a new one. The cash count will be short by {paid}, because that money has left the drawer.',
+      'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.return.notPosted':
       '{invoice} isn’t posted yet. It can be returned once its session’s closing is approved and posted.',
     'till.return.of': 'Return against {invoice} ({customer})',
@@ -5681,7 +5683,7 @@ export default language({
     'till.section.over': 'Cash over by {amount}',
     'till.section.short': 'Cash short by {amount}',
     'till.section.pointsReturn':
-      '{paid} of this was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. Its return, {invoice}, couldn’t post and was discarded.',
+      '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded, so if it was paid in cash, the cash is short by it.',
     'till.section.even': 'The cash count equals what was expected.',
     'till.section.sales': 'Sales',
     'till.section.salesCount.one': '{count} sale',

@@ -439,7 +439,13 @@ for (const c of COUNTRIES) {
 
       const page = await pageOf(session);
       await waitFor(() => page.byTest('till-held-discard').length > 0);
-      t.equal(step(page), words('discard', ret.name), step(page));
+      t.equal(step(page), words('discardAsk', ret.name), step(page));
+      await settle(20);
+      t.equal(
+        page.byTest('till-session-again').length,
+        0,
+        'not asked for again while it holds the return'
+      );
       await click(page, 'till-held-discard');
       const reason = page.byTest('till-held-reason')[0];
       for (const h of [

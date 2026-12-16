@@ -11,12 +11,22 @@ import type { DiscardCovers } from '../lapse';
 import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
 
-/** What the session's payments put against one of its documents. */
-export async function paidFor(fyo: Fyo, session: string, name: string) {
-  const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-    fields: ['name'],
-    filters: { tillSession: session, cancelled: false },
-  })) as { name: string }[];
+/**
+ * What the session's payments put against one of its documents; with `cash`
+ * (the till's cash method), only what went through the drawer.
+ */
+export async function paidFor(
+  fyo: Fyo,
+  session: string,
+  name: string,
+  cash?: string
+) {
+  const payments = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+      fields: ['name', 'paymentMethod'],
+      filters: { tillSession: session, cancelled: false },
+    })) as { name: string; paymentMethod?: string | null }[]
+  ).filter((p) => !cash || (p.paymentMethod || cash) === cash);
   if (!payments.length) {
     return fyo.pesa(0);
   }

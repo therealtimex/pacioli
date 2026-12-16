@@ -280,7 +280,11 @@ for (const c of COUNTRIES) {
   });
 
   /** As before the update: the till took such a return and paid it back. */
-  const oldReturn = async (session: string, source: string) => {
+  const oldReturn = async (
+    session: string,
+    source: string,
+    refundMethod = 'Cash'
+  ) => {
     const orig = (await fyo.doc.getDoc(SI, source)) as Any;
     const value = orig.redeemLoyaltyPoints;
     let reads = 0;
@@ -295,10 +299,10 @@ for (const c of COUNTRIES) {
         draftedBy: 'Dee',
         returnAgainst: source,
         lines: [{ item: 'Taxed Cup', quantity: 2 }],
-        refundMethod: 'Cash',
+        refundMethod,
       })) as Any;
       const paid = Number(sale.payments[0].amount) / c.k;
-      cash -= paid;
+      if (refundMethod === 'Cash') cash -= paid;
       return { name: sale.invoice as string, paid };
     } finally {
       Object.defineProperty(orig, 'redeemLoyaltyPoints', {
@@ -433,6 +437,39 @@ for (const c of COUNTRIES) {
       'an ordinary return of it stays locked'
     );
     t.notOk(await lapseOf(fyo, old), 'and nothing lapsed by those');
+
+    // Only the lapsed batch lets go: another one holding the refund doesn't,
+    // and then nothing lapses either (one transaction).
+    const [refund] = await raw('PaymentFor', {
+      fields: ['parent'],
+      filters: { referenceName: ret.name },
+    });
+    const [held] = await raw('AgentApprovalBatchItem', {
+      fields: ['*'],
+      filters: { batch: old, referenceName: refund.parent },
+    });
+    const [whole] = await raw('AgentApprovalBatch', {
+      fields: ['*'],
+      filters: { name: old },
+    });
+    await fyo.db.insert('AgentApprovalBatch', {
+      ...whole,
+      name: 'APB-9001',
+      status: 'pending',
+    });
+    await fyo.db.insert('AgentApprovalBatchItem', {
+      ...held,
+      name: 'APB-9001-1',
+      batch: 'APB-9001',
+    });
+    t.equal(
+      (await discard(session, ret.name))?.code,
+      'IN_APPROVAL',
+      'its refund is in another batch: not discarded'
+    );
+    t.notOk(await lapseOf(fyo, old), 'and nothing lapsed');
+    await fyo.db.delete('AgentApprovalBatchItem', 'APB-9001-1');
+    await fyo.db.delete('AgentApprovalBatch', 'APB-9001');
 
     t.equal(await discard(session, ret.name), null, 'the return is discarded');
     t.ok(await lapseOf(fyo, old), 'its batch lapsed');
@@ -610,6 +647,64 @@ for (const c of COUNTRIES) {
     ).batch.id as string;
     await decide(next);
     await posts(t, next, 'and it posts under a new approval');
+  });
+
+  test(`${c.country}: paid back by bank or in cash: who can ask again, and the shortage`, async (t) => {
+    const bank = await fyo.doc.getDoc('PaymentMethod', 'Bank');
+    if (!bank.account)
+      await bank.setAndSync(
+        'account',
+        (
+          await leaf({ accountType: 'Bank' })
+        )[0]
+      );
+    const first = await open();
+    const sources = {
+      Bank: await ring(first, SALES['partly in points']),
+      Cash: await ring(first, SALES['partly in points']),
+    };
+    await finish(t, first, 'the sales post');
+    for (const method of ['Bank', 'Cash'] as const) {
+      const session = await open();
+      await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+      const ret = await oldReturn(session, sources[method], method);
+      const waiting = await asBefore(() => close(session));
+      await decideBatch(
+        fyo,
+        waiting,
+        {
+          decision: 'reject',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'holds a return that cannot post',
+        },
+        TOKEN
+      );
+      const asks = async () =>
+        ((await tillSessionView(fyo, session)).session as Any).asksAgain;
+      const named = method === 'Cash' ? 'Dee' : undefined;
+      t.equal(await asks(), named, `${method}: who must ask, said before`);
+      t.equal(await discard(session, ret.name), null, 'discarded');
+      t.equal(await asks(), named, 'the same after');
+      const short = method === 'Cash' ? (-ret.paid * c.k).toFixed(2) : '0';
+      const other = await refusal(() =>
+        closeSession(fyo, session, { ...body(short), closedBy: 'Owner' })
+      );
+      t.equal(
+        other?.code ?? null,
+        named ? 'VALIDATION_ERROR' : null,
+        `${method}: another person asking: ${String(
+          other?.message ?? 'accepted, with no shortage'
+        )}`
+      );
+      if (other) await closeSession(fyo, session, body(short));
+      const [{ batch }] = await raw('TillSession', {
+        fields: ['batch'],
+        filters: { name: session },
+      });
+      await decide(batch as string);
+      await posts(t, batch as string, 'and it posts');
+    }
   });
 
   test(`${c.country}: an approved session refused for another reason stays locked`, async (t) => {

@@ -581,7 +581,8 @@ export interface TillSectionView extends TillOpeningView {
   /**
    * Task lp1 (#180), only when there are any: returns of points sales
    * discarded from the session after the till paid them back. The count is
-   * short by `paidBack`; `tooMuch` of it was more than was due. Not signed.
+   * short by what of `paidBack` was cash; `tooMuch` of it was more than was
+   * due. Not signed.
    */
   pointsReturns?: {
     invoice: string;

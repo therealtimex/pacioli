@@ -5976,7 +5976,9 @@ export default language({
     'till.held.askOwner':
       'Zapytaj właściciela: tylko on może go odrzucić.',
     'till.held.discard':
-      'Odrzuć {invoice}, a potem zamknij zmianę. W kasie zabraknie tego, co wypłacono.',
+      'Odrzuć {invoice}, a potem zamknij zmianę. To, co wypłacono gotówką, pokaże się przy liczeniu jako brak.',
+    'till.held.discardAsk':
+      'Odrzuć {invoice}, a potem ponownie poproś o zatwierdzenie. To, co wypłacono gotówką, pokaże się jako brak.',
     'till.held.post':
       'Zaksięguj zatwierdzoną partię: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie tej zmiany.',
     'till.held.reject':
@@ -5986,9 +5988,9 @@ export default language({
     'till.held.title':
       'Odrzucić zwrot {invoice}?',
     'till.held.body':
-      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. W kasie zabraknie {paid}, bo te pieniądze już z niej wyszły.',
+      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.held.bodyApproved':
-      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. W kasie zabraknie {paid}, bo te pieniądze już z niej wyszły.',
+      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.return.notPosted':
       '{invoice} nie jest jeszcze zaksięgowana. Zwrot będzie możliwy, gdy zamknięcie jej zmiany zostanie zatwierdzone i zaksięgowane.',
     'till.return.of': 'Zwrot do {invoice} ({customer})',
@@ -6055,7 +6057,7 @@ export default language({
     'till.section.over': 'Nadwyżka gotówki: {amount}',
     'till.section.short': 'Niedobór gotówki: {amount}',
     'till.section.pointsReturn':
-      'Z tego {paid} wypłacono za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony.',
+      'Wypłacono {paid} za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc jeśli wypłacono gotówką, tyle jej brakuje.',
     'till.section.even': 'Policzona gotówka równa się oczekiwanej.',
     'till.section.sales': 'Sprzedaże',
     'till.section.salesCount.one': '{count} sprzedaż',

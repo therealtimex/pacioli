@@ -1038,7 +1038,7 @@ async function refuseHeldPointsReturn(
         : `Discard ${name}, then close.`;
     throw refuse(
       'SESSION_HOLDS_POINTS_RETURN',
-      `${name} is a return of ${r.returnAgainst}, which was paid with loyalty points, and Pacioli can't post such a return yet. ${r.paidBack} was paid back for it, ${r.tooMuch} of it too much. ${step} The count will be short by the ${r.paidBack}. Nothing was posted.`,
+      `${name} is a return of ${r.returnAgainst}, which was paid with loyalty points, and Pacioli can't post such a return yet. ${r.paidBack} was paid back for it, ${r.tooMuch} of it too much. ${step} What was paid back in cash will show as a shortage at the count. Nothing was posted.`,
       { document: name, ...r, status }
     );
   }

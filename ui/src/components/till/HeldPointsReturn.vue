@@ -33,7 +33,9 @@ const step = computed(() =>
   props.cashier
     ? 'till.held.askOwner'
     : props.held.canDiscard
-    ? 'till.held.discard'
+    ? props.status === 'open'
+      ? 'till.held.discard'
+      : 'till.held.discardAsk'
     : props.status === 'approved'
     ? 'till.held.post'
     : 'till.held.reject'

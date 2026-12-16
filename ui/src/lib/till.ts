@@ -207,7 +207,7 @@ export interface TillSection {
   openingDifference?: string | null;
   /**
    * Task lp1 (issue 180): returns discarded after the till paid them back,
-   * which the count is short by. From the session, not signed.
+   * which the count is short by if it was cash. From the session, not signed.
    */
   pointsReturns?: PointsReturn[];
 }

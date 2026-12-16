@@ -5456,7 +5456,9 @@ export default language({
     'till.held.askOwner':
       'Hãy hỏi chủ cửa hàng: chỉ chủ mới có thể hủy bỏ phiếu này.',
     'till.held.discard':
-      'Hãy hủy bỏ {invoice}, rồi đóng ca. Số tiền kiểm đếm sẽ thiếu đúng số đã hoàn.',
+      'Hãy hủy bỏ {invoice}, rồi đóng ca. Số đã hoàn bằng tiền mặt sẽ hiện là tiền thiếu khi kiểm đếm.',
+    'till.held.discardAsk':
+      'Hãy hủy bỏ {invoice}, rồi yêu cầu phê duyệt lại. Số đã hoàn bằng tiền mặt sẽ hiện là tiền thiếu.',
     'till.held.post':
       'Hãy ghi sổ lô đã duyệt: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca này.',
     'till.held.reject':
@@ -5466,9 +5468,9 @@ export default language({
     'till.held.title':
       'Hủy bỏ phiếu trả hàng {invoice}?',
     'till.held.body':
-      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Số tiền kiểm đếm sẽ thiếu {paid}, vì số tiền đó đã ra khỏi két.',
+      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.held.bodyApproved':
-      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số tiền kiểm đếm sẽ thiếu {paid}, vì số tiền đó đã ra khỏi két.',
+      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.return.notPosted':
       '{invoice} chưa được ghi sổ. Có thể trả lại khi việc đóng ca của nó đã được phê duyệt và ghi sổ.',
     'till.return.of': 'Trả lại theo {invoice} ({customer})',
@@ -5535,7 +5537,7 @@ export default language({
     'till.section.over': 'Thừa tiền mặt {amount}',
     'till.section.short': 'Thiếu tiền mặt {amount}',
     'till.section.pointsReturn':
-      'Trong đó {paid} đã hoàn cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
+      'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên nếu hoàn bằng tiền mặt thì tiền mặt bị thiếu đúng số đó.',
     'till.section.even': 'Số tiền mặt đếm được bằng số dự kiến.',
     'till.section.sales': 'Bán hàng',
     'till.section.salesCount.other': '{count} lượt bán',
