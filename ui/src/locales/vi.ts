@@ -8686,6 +8686,8 @@ export default language({
       'Bản xem trước: kế toán tại Việt Nam cần kiểm tra các điều khoản và số thuế trước khi sử dụng.',
     'fctTerms.notVietnam':
       'Thuế nhà thầu nước ngoài dành cho công ty tại Việt Nam; công ty này không ở Việt Nam.',
+    'fctTerms.rateUsed':
+      'Với hóa đơn bằng ngoại tệ, Pacioli tính thuế này theo tỷ giá của khoản thanh toán. Việc tờ khai có cần tỷ giá khác hay không đang được xem xét: hãy hỏi kế toán trước khi nộp.',
     'fctTerms.notVndBooks':
       'Sổ sách của công ty ghi bằng {currency} nên Pacioli không tự lập bút toán thuế này khi thanh toán. Các tờ khai vẫn dùng những điều khoản này.',
     'fctTerms.marked': 'Nhà thầu mà công ty khấu trừ thuế',

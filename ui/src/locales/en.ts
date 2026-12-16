@@ -8901,6 +8901,8 @@ export default language({
       'A preview: a Vietnamese accountant must review the terms and the tax before you use them.',
     'fctTerms.notVietnam':
       'Foreign contractor tax is for companies in Vietnam; this company isn’t in Vietnam.',
+    'fctTerms.rateUsed':
+      'For an invoice in another currency, Pacioli works out this tax at the payment’s exchange rate. Whether the tax return needs another rate is under review: ask your accountant before you file.',
     'fctTerms.notVndBooks':
       'Your books are in {currency}, so Pacioli doesn’t draft this tax with a payment. The returns still use these terms.',
     'fctTerms.marked': 'Contractors you withhold tax for',

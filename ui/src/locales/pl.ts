@@ -9414,6 +9414,8 @@ export default language({
       'Podgląd: wietnamski księgowy musi sprawdzić warunki i podatek, zanim ich użyjesz.',
     'fctTerms.notVietnam':
       'Podatek od wykonawców zagranicznych dotyczy firm w Wietnamie; ta firma nie jest w Wietnamie.',
+    'fctTerms.rateUsed':
+      'Dla faktury w innej walucie Pacioli oblicza ten podatek po kursie płatności. Sprawdzamy, czy deklaracja wymaga innego kursu: zapytaj księgowego przed złożeniem.',
     'fctTerms.notVndBooks':
       'Księgi są w {currency}, więc Pacioli nie przygotowuje tego podatku przy płatności. Deklaracje nadal korzystają z tych warunków.',
     'fctTerms.marked': 'Wykonawcy, od których pobierasz podatek',

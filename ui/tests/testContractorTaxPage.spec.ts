@@ -268,6 +268,7 @@ test('vn11 1: the owner reads: terms with the percent first, what is undecided, 
   );
   t.equal(p.one('ctax-owner-only'), null);
   t.equal(p.one('ctax-books'), null, 'VND books: no books line');
+  t.equal(p.text('ctax-rate'), w('fctTerms.rateUsed'), 'which rate it uses');
   p.unmount();
 });
 
@@ -485,6 +486,7 @@ test('vn11 6: refusals at the field; a failed save keeps the form; not in Vietna
   t.equal(p.text('ctax-none'), w('fctTerms.none'));
   t.equal(p.one('ctax-others'), null);
   t.equal(p.text('ctax-books'), w('fctTerms.notVndBooks', { currency: 'USD' }));
+  t.equal(p.one('ctax-rate'), null, 'no tax is drafted on these books');
   t.ok(p.one('ctax-mark-other'));
   p.unmount();
   view = () => ({ foreignContractors: VIEW });
