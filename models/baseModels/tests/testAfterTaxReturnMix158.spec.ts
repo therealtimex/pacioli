@@ -271,21 +271,47 @@ function beforeTheFix(this: Invoice) {
   return sum.neg();
 }
 
-test('#158: a note posted before the fix keeps what it posted, and cancels', async (t) => {
-  const inv = await invoice(SI, MIX);
+/**
+ * Task w1216 (lead, option a): the posting as it was before w1216, which
+ * read a stored after-tax return's discount as a magnitude and dropped one
+ * that came out the other way round, so Round Off took it twice. Used only
+ * to post a note as it posted then.
+ */
+function postedTheOldWay(doc: Invoice) {
+  const build = doc.buildPosting.bind(doc);
+  doc.buildPosting = async () => {
+    const carved = doc.getCarvedTotalDiscount;
+    doc.getCarvedTotalDiscount = () => carved.call(doc).abs().neg();
+    try {
+      return await build();
+    } finally {
+      doc.getCarvedTotalDiscount = carved;
+    }
+  };
+}
+
+async function oldNote(inv: Invoice, w1216Before: boolean) {
   const before = withReturnReason(await inv.getReturnDoc())!;
   for (const item of before.items ?? []) await item.set('quantity', -1);
   before.getItemDiscountAmount = beforeTheFix.bind(before);
+  if (w1216Before) postedTheOldWay(before);
   before.date = DATE;
   await before.runFormulas();
   await before.sync();
   await before.submit();
+  return before;
+}
+
+test('#158: a note posted before the fix keeps what it posted, and cancels', async (t) => {
+  const inv = await invoice(SI, MIX);
+  const before = await oldNote(inv, true);
   const posted = await ledger(before.name!);
   t.deepEqual(
     [before.grandTotal!.float, posted.Debtors, posted['Round Off']],
     [-219, -219, 1.82],
     'posted the old way: Cr Debtors 219.00, Dr Round Off 1.82'
   );
+  t.equal(posted.Discounts, -0.91, 'and Cr Discounts 0.91');
 
   fyo.doc.removeFromCache(SI, before.name!);
   const stored = (await fyo.doc.getDoc(SI, before.name!)) as Invoice;
@@ -294,10 +320,15 @@ test('#158: a note posted before the fix keeps what it posted, and cancels', asy
     -219,
     'loaded fresh: its stored total stays'
   );
+  // w1216 (lead, option a): its discount went the other way round (+0.91),
+  // so read signed it rebuilds as it should have posted; its ledger keeps
+  // what posted (was: it would post what it posted, Round Off included).
+  const corrected: Record<string, number> = { ...posted, Discounts: 0.91 };
+  delete corrected['Round Off'];
   t.deepEqual(
     await postingOf(stored),
-    posted,
-    'it would post what it posted (Round Off included)'
+    corrected,
+    'its preview shows the corrected posting (Dr Discounts 0.91, no Round Off)'
   );
   await stored.runFormulas();
   t.deepEqual(
@@ -317,6 +348,23 @@ test('#158: a note posted before the fix keeps what it posted, and cancels', asy
 
   const now = await note(inv, 1);
   t.equal(now.grandTotal!.float, -199, 'returned again since the fix: -199.00');
+});
+
+test('#158 / w1216: such a note posted today takes its discount back the right way round, no Round Off', async (t) => {
+  const inv = await invoice(SI, MIX);
+  const before = await oldNote(inv, false);
+  const posted = await ledger(before.name!);
+  t.deepEqual(
+    [before.grandTotal!.float, posted.Debtors, posted.Discounts],
+    [-219, -219, 0.91],
+    'Cr Debtors 219.00, Dr Discounts 0.91'
+  );
+  t.notOk('Round Off' in posted, 'no Round Off row');
+  fyo.doc.removeFromCache(SI, before.name!);
+  const stored = (await fyo.doc.getDoc(SI, before.name!)) as Invoice;
+  t.deepEqual(await postingOf(stored), posted, 'it rebuilds as its ledger');
+  await stored.cancel();
+  t.deepEqual(await ledger(before.name!), {}, 'cancelled: reversed as posted');
 });
 
 /** A discount's magnitude, as getTotalDiscount gives it, its base loaded. */
