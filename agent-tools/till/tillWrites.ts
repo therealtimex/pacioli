@@ -39,9 +39,12 @@ import {
   tillSectionOfBatch,
 } from '../batches';
 import { AgentToolError, toAgentToolError } from '../errors';
+import { recordLapses } from '../lapse';
+import { redeemedReturnRefusal } from '../redeemedReturn';
 import { tillReceiptModel } from '../print/tillReceiptModel';
 import { printLanguage, type PrintLanguage } from '../print/language';
 import { sgUncodedSold } from '../print/sgReceipt';
+import { heldPointsReturns, lapsingBatch, paidFor } from './heldPointsReturn';
 import { lastCloseView, tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
@@ -109,6 +112,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
   RETURN_REDEEMED_POINTS: ['RETURN_REDEEMED_POINTS', 409],
+  SESSION_HOLDS_POINTS_RETURN: ['SESSION_HOLDS_POINTS_RETURN', 409],
   // Core's posting check (8220d3d2): a document of the session, or the
   // closing entry's cash out, posts to a disabled account.
   ACCOUNT_DISABLED: ['ACCOUNT_DISABLED', 409],
@@ -974,15 +978,28 @@ export async function discardSale(
     'discard',
     whoOf(actor, body.discardedBy),
     { ...body, session, invoice },
-    async () => {
-      const out = await withDbTransaction(fyo, () =>
-        discardTillSale(fyo, {
+    async (call) => {
+      const out = await withDbTransaction(fyo, async () => {
+        const lapsed = await lapseForRedeemedReturn(
+          fyo,
+          session,
+          invoice,
+          { agentId: by, key: call.key },
+          actor
+        );
+        // Said to the owner at the close: the count is short by it.
+        const pointsReturn = (await heldPointsReturns(fyo, session)).find(
+          (r) => r.invoice === invoice
+        );
+        return await discardTillSale(fyo, {
           session,
           invoice,
           by,
           reason: String(body.reason ?? ''),
-        })
-      );
+          ...(lapsed ? { lapsed } : {}),
+          ...(pointsReturn ? { pointsReturn } : {}),
+        });
+      });
       return {
         result: {
           sale: {
@@ -999,6 +1016,84 @@ export async function discardSale(
     },
     { actor, session }
   );
+}
+
+/**
+ * Task lp1 (#179, #180): a session still holding such a return can't be
+ * closed: no approval may be asked for it. Says which, what was paid back,
+ * what of it was too much, and the way out for the session as it stands.
+ */
+async function refuseHeldPointsReturn(
+  fyo: Fyo,
+  session: string,
+  status: string
+) {
+  for (const r of await heldPointsReturns(fyo, session)) {
+    const name = r.invoice;
+    const step =
+      status === 'closingRequested'
+        ? `Reject the session's batch, discard ${name}, then close again.`
+        : status === 'approved'
+        ? `Post the approved batch: it stops at ${name}. Then discard ${name}, and close again for a new approval.`
+        : `Discard ${name}, then close.`;
+    throw refuse(
+      'SESSION_HOLDS_POINTS_RETURN',
+      `${name} is a return of ${r.returnAgainst}, which was paid with loyalty points, and Pacioli can't post such a return yet. ${r.paidBack} was paid back for it, ${r.tooMuch} of it too much. ${step} The count will be short by the ${r.paidBack}. Nothing was posted.`,
+      { document: name, ...r, status }
+    );
+  }
+}
+
+/**
+ * Task lp1 (#179, #180): an approved session can hold a return of a sale that
+ * redeemed points, recorded before the till refused them. It can't post, so
+ * the session would never end. The discard rule of lapse.ts applies as it
+ * stands: once the batch's submit of it was refused and recorded, the batch
+ * lapses, whole, and the return can be discarded. What is left needs a new
+ * batch and a new approval. Returns that batch's id, or undefined for
+ * anything else, which stays locked as before.
+ *
+ * Not for a cashier's sign-in: it would end an owner's approval.
+ */
+async function lapseForRedeemedReturn(
+  fyo: Fyo,
+  session: string,
+  invoice: string,
+  by: { agentId: string; key: string | null },
+  actor?: TillActor
+): Promise<string | undefined> {
+  const s = await sessionRow(fyo, session);
+  if (s.status !== 'approved' || !s.batch) return undefined;
+  if (!(await fyo.db.exists(ModelNameEnum.SalesInvoice, invoice)))
+    return undefined;
+  const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, invoice, {
+    skipDocumentCache: true,
+  });
+  if (doc.tillSession !== session || doc.submitted || doc.cancelled)
+    return undefined;
+  if (!redeemedReturnRefusal(doc)) return undefined;
+  if (actor) {
+    throw refuse(
+      'TILL_SESSION_LOCKED',
+      `Till session ${session} is approved: only the owner, or their agent, can discard ${invoice} now, because that ends the approval. Nothing was discarded.`
+    );
+  }
+  const lapsing = await lapsingBatch(fyo, String(s.batch), invoice);
+  if (!lapsing.length) {
+    throw refuse(
+      'TILL_SESSION_LOCKED',
+      `Till session ${session} is approved, and its batch ${String(
+        s.batch
+      )} hasn't been refused at ${invoice} yet. Post the batch: it stops at ${invoice}, a return of a sale paid with loyalty points, which can't post. Then discard ${invoice}, and close the session again for a new approval. Nothing was discarded.`
+    );
+  }
+  await recordLapses(
+    fyo,
+    lapsing,
+    { schemaName: ModelNameEnum.SalesInvoice, name: invoice },
+    by
+  );
+  return String(s.batch);
 }
 
 /** task rsn: a till return's reason when the cashier gives none. */
@@ -1402,28 +1497,6 @@ async function refuseChangedDrafts(
   }
 }
 
-/** What the session's payments put against one of its documents. */
-async function paidFor(fyo: Fyo, session: string, name: string) {
-  const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-    fields: ['name'],
-    filters: { tillSession: session, cancelled: false },
-  })) as { name: string }[];
-  if (!payments.length) {
-    return fyo.pesa(0);
-  }
-  const rows = (await fyo.db.getAllRaw('PaymentFor', {
-    fields: ['amount'],
-    filters: {
-      parent: ['in', payments.map((p) => p.name)],
-      referenceName: name,
-    },
-  })) as { amount: unknown }[];
-  return rows.reduce(
-    (a, r) => a.add(fyo.pesa((r.amount as string) ?? 0)),
-    fyo.pesa(0)
-  );
-}
-
 /** Count (unless already counted the same), the closing entry, the batch. */
 async function closeInTransaction(
   fyo: Fyo,
@@ -1433,6 +1506,7 @@ async function closeInTransaction(
   actor?: TillActor
 ) {
   const s = await sessionRow(fyo, session);
+  await refuseHeldPointsReturn(fyo, session, String(s.status));
   await refuseChangedDrafts(fyo, session, !!s.closedAt);
   const count = countRows(body.closingCount);
   const by = nameOf(actor, body.closedBy);

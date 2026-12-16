@@ -32,6 +32,9 @@ import { stockBalance } from 'models/inventory/stockReads';
 import { ModelNameEnum } from 'models/types';
 import { companyToday } from 'models/companyTimeZone';
 import { getBatch, tillSectionOfBatch } from '../batches';
+import { discardedPointsReturns } from '../redeemedReturn';
+import { mustAskAgain } from './askAgain';
+import { heldPointsReturns, lapsingBatch } from './heldPointsReturn';
 import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
 import type {
@@ -447,8 +450,37 @@ export async function tillSessionView(fyo: Fyo, name: string) {
   const batch = s.batch ? await getBatch(fyo, s.batch as string) : null;
   const section =
     batch && status !== 'open' ? await tillSectionOfBatch(fyo, batch) : null;
+  // Task lp1 (#180): returns of points sales it holds and can't post, and
+  // whether each can be discarded now (the discard's own rule).
+  const held =
+    status === 'posted' || status === 'closed'
+      ? []
+      : await heldPointsReturns(fyo, name);
+  const heldReturns = [];
+  for (const r of held)
+    heldReturns.push({
+      ...r,
+      canDiscard:
+        status === 'open' ||
+        status === 'rejected' ||
+        (status === 'approved' &&
+          !!s.batch &&
+          (await lapsingBatch(fyo, s.batch as string, r.invoice)).length > 0),
+    });
+  // Task lp1 (#182): said before anyone presses "ask again".
+  const asksAgain = await mustAskAgain(fyo, {
+    name,
+    status,
+    cashierLogin: (s.cashierLogin as string) || null,
+    closingTotal: s.closingTotal,
+    closingEntry: (s.closingEntry as string) || null,
+    cashOut: Boolean(section?.cashOut),
+  });
+  const gone = section ? await discardedPointsReturns(fyo, name) : [];
   return {
     session: {
+      ...(heldReturns.length ? { heldPointsReturns: heldReturns } : {}),
+      ...(asksAgain ? { asksAgain } : {}),
       name,
       till: (s.till as string) || null,
       cashier: s.cashier as string,
@@ -493,7 +525,8 @@ export async function tillSessionView(fyo: Fyo, name: string) {
               expected: moneyToString(r.expected),
             }))
           : null,
-      section,
+      section:
+        section && gone.length ? { ...section, pointsReturns: gone } : section,
       // #73: per payment method, at every status (expected's taken and
       // refunded while open; the same after).
       ...(await takingsOf(fyo, name, (s.cashAccount as string) || null)),

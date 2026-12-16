@@ -120,6 +120,11 @@ import {
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
 import { notPostable, outflowRefusal } from './outflowsPostable';
+import {
+  assertRedeemedReturnNotApproved,
+  discardedPointsReturns,
+  redeemedReturnRefusal,
+} from './redeemedReturn';
 import { dimensionRefusal } from './lineDimensions';
 import {
   agentVatSideWords,
@@ -1059,6 +1064,14 @@ export async function requestBatchApproval(
         message: notPostable(doc, agentVatSideWords(vatWrong)),
         coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
       });
+    // Task lp1 (#179): a return of a sale that redeemed points, as
+    // request_approval refuses it.
+    const redeemedReturn = redeemedReturnRefusal(doc);
+    if (redeemedReturn)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, redeemedReturn),
+      });
     // #111 P5 (core2 r185): a profit remittance not yet paid whose year
     // doesn't allow it.
     const remittanceRefused = await remittanceRefusedWords(doc);
@@ -1550,6 +1563,11 @@ export async function describeBatch(
           await methodTypes(fyo)
         ),
         ...(await sessionOpeningOf(fyo, batch.till.session)),
+        // Task lp1 (#180): why the count is short: read from the session,
+        // not signed, as the opening above.
+        ...(await discardedPointsReturns(fyo, batch.till.session).then((r) =>
+          r.length ? { pointsReturns: r } : {}
+        )),
       }
     : null;
 
@@ -2358,6 +2376,8 @@ export async function decideBatch(
     for (const i of items) {
       const doc = await loadProjected(fyo, i.schemaName, i.name, 'id');
       if (!doc.submitted && !doc.cancelled) {
+        // Task lp1 (#179): nor a return of a sale that redeemed points.
+        assertRedeemedReturnNotApproved(doc, `Approval batch ${id}`, true);
         // Core r117: nor anything inside a closed partnership year.
         await assertPartnersYearOpenFor(
           doc,

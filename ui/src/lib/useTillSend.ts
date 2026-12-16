@@ -55,6 +55,34 @@ function draftTotalChanged(err: ApiError): Record<string, string> | null {
   };
 }
 
+/** Task lp1 (issue 180): the close's refusal, by the session's status. */
+function heldPointsReturn(err: ApiError): string | null {
+  if (err.code !== 'SESSION_HOLDS_POINTS_RETURN') return null;
+  const d = (err.details ?? {}) as Record<string, unknown>;
+  const { invoice, returnAgainst, paidBack, tooMuch, status } = d;
+  if (
+    ![invoice, returnAgainst, paidBack, tooMuch].every(
+      (v) => typeof v === 'string'
+    )
+  )
+    return null;
+  const step =
+    status === 'closingRequested'
+      ? 'till.held.reject'
+      : status === 'approved'
+      ? 'till.held.post'
+      : 'till.held.discard';
+  return [
+    t('till.held.what', {
+      invoice: invoice as string,
+      sale: returnAgainst as string,
+      paid: amt(paidBack as string),
+      over: amt(tooMuch as string),
+    }),
+    t(step, { invoice: invoice as string }),
+  ].join(' ');
+}
+
 export type TillWhat = 'sale' | 'open' | 'close' | 'discard' | 'return';
 
 function detailOf(err: unknown): string {
@@ -91,6 +119,10 @@ export function tillRefusalText(
   if (customer) return customer;
   const k = tillRefusalKey(err.code);
   if (!k) return null;
+  const held = heldPointsReturn(err);
+  if (held) return held;
+  if (err.code === 'RETURN_REDEEMED_POINTS' && session.role !== 'cashier')
+    return t('till.refusal.returnRedeemedPointsOwner');
   const changed = draftTotalChanged(err);
   if (changed)
     return [

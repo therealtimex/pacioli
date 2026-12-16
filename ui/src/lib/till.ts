@@ -205,6 +205,11 @@ export interface TillSection {
   expectedFrom?: string | null;
   expectedAtOpen?: string | null;
   openingDifference?: string | null;
+  /**
+   * Task lp1 (issue 180): returns discarded after the till paid them back,
+   * which the count is short by. From the session, not signed.
+   */
+  pointsReturns?: PointsReturn[];
 }
 
 /**
@@ -238,8 +243,40 @@ export interface TillTie {
   }[];
 }
 
+/** Task lp1 (issue 180): a till's return of a sale paid with points. */
+export interface PointsReturn {
+  invoice: string;
+  returnAgainst: string;
+  /** What the till paid back, and what of it was more than was due. */
+  paidBack: string;
+  tooMuch: string;
+}
+/** One the session holds: it can't post. */
+export interface HeldPointsReturn extends PointsReturn {
+  canDiscard: boolean;
+}
+
+/**
+ * Issue 182: the same person, as the server tells them apart
+ * (agent-tools/selfApproval.ts principalKey).
+ */
+export function samePerson(a: string, b: string): boolean {
+  const key = (n: string) =>
+    n
+      .normalize('NFKC')
+      .replace(/\p{Cf}/gu, '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+  return key(a) === key(b);
+}
+
 export interface TillSession {
   name: string;
+  /** Returns it holds that can't post (absent: none). */
+  heldPointsReturns?: HeldPointsReturn[];
+  /** Issue 182: only this person can ask for its approval again (absent: anyone). */
+  asksAgain?: string;
   till: string | null;
   cashier: string;
   status: TillStatus;
@@ -1219,6 +1256,7 @@ export const TILL_REFUSAL_CODES = [
   'SALE_POSTED',
   'SESSION_CASHIER_ONLY',
   'SESSION_DOCUMENTS',
+  'SESSION_HOLDS_POINTS_RETURN',
   'SESSION_LOCKED',
   'SESSION_NOT_COUNTED',
   'SESSION_NOT_FOUND',
@@ -1369,6 +1407,8 @@ export function canRequestAgain(
   // #87 (verifier-2 r117): approved under an approver key replaced since,
   // it posts nothing until a new request is approved.
   if (batch.effectiveStatus === 'unverifiable') return true;
+  // Task lp1 (issue 180): lapsed when its points sale's return was discarded.
+  if (batch.effectiveStatus === 'lapsed') return true;
   return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
 }
 

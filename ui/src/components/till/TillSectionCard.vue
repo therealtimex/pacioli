@@ -146,6 +146,23 @@ const cashTaken = computed(() =>
       {{ t(diffKey, { amount: amt(absDiff, cur) }) }}
     </p>
 
+    <!-- Task lp1 (issue 180): why it is short, read from the session. -->
+    <p
+      v-for="r in s.pointsReturns ?? []"
+      :key="r.invoice"
+      class="text-sm tnum text-status-warn-fg"
+      data-test="till-section-points-return"
+    >
+      {{
+        t('till.section.pointsReturn', {
+          invoice: r.invoice,
+          sale: r.returnAgainst,
+          paid: amt(r.paidBack, cur),
+          over: amt(r.tooMuch, cur),
+        })
+      }}
+    </p>
+
     <!-- #73 (lead r127): the opening against the till's last close, read
          from the session (agent r155), not part of the signed section. -->
     <p

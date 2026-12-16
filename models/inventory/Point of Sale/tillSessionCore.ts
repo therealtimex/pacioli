@@ -811,10 +811,23 @@ export async function sessionDocuments(
  * invoice draft, and the session's payment and shipment drafts made for
  * it. Refused once the invoice has posted (return it instead) or while the
  * session's batch is pending or approved. The discard is recorded.
+ *
+ * Task lp1 (#179, #180): `lapsed` is the session's approved batch when the
+ * caller has just lapsed it, by the discard rule in agent-tools/lapse.ts
+ * (which core doesn't judge). That batch posts nothing any more, so it alone
+ * no longer locks the session or holds the documents.
  */
 export async function discardTillSale(
   fyo: Fyo,
-  input: { session: string; invoice: string; by: string; reason?: string }
+  input: {
+    session: string;
+    invoice: string;
+    by: string;
+    reason?: string;
+    lapsed?: string;
+    /** Kept on the discard's record (task lp1: a points sale's return). */
+    pointsReturn?: Record<string, string>;
+  }
 ): Promise<{
   discarded: { schemaName: string; name: string }[];
   auditRecord: string;
@@ -826,7 +839,11 @@ export async function discardTillSale(
       `Till session ${input.session} does not exist.`
     );
   }
-  if (state.status !== 'open' && state.status !== 'rejected') {
+  if (
+    state.status !== 'open' &&
+    state.status !== 'rejected' &&
+    !(state.status === 'approved' && input.lapsed)
+  ) {
     throw new TillSessionError(
       'TILL_SESSION_LOCKED',
       `Till session ${input.session} is ${state.status}: its sales can't be discarded now.`
@@ -940,7 +957,8 @@ export async function discardTillSale(
   // batch that can still post it (it is decided there, or lapses there).
   const inApproval = await approvalsHolding(
     fyo,
-    discarded.map((d) => d.name)
+    discarded.map((d) => d.name),
+    input.lapsed
   );
   if (inApproval.length) {
     throw new TillSessionError(
@@ -985,7 +1003,11 @@ export async function discardTillSale(
       kind: 'TillSaleDiscarded',
       tag: `discard-${input.invoice}`,
       before,
-      note: { by: input.by, reason: input.reason ?? null },
+      note: {
+        by: input.by,
+        reason: input.reason ?? null,
+        ...(input.pointsReturn ? { pointsReturn: input.pointsReturn } : {}),
+      },
     });
   });
   return { discarded, auditRecord };
@@ -994,9 +1016,13 @@ export async function discardTillSale(
 /**
  * Approvals and batch items that can still post one of `names`: a single
  * approval pending or approved and not consumed, a batch item not consumed
- * in a pending or approved batch.
+ * in a pending or approved batch (but `lapsed`, which posts nothing).
  */
-async function approvalsHolding(fyo: Fyo, names: string[]): Promise<string[]> {
+async function approvalsHolding(
+  fyo: Fyo,
+  names: string[],
+  lapsed?: string
+): Promise<string[]> {
   const out: string[] = [];
   const singles = (await fyo.db.getAllRaw('AgentApproval', {
     fields: ['name', 'status', 'consumedAt'],
@@ -1012,7 +1038,7 @@ async function approvalsHolding(fyo: Fyo, names: string[]): Promise<string[]> {
     filters: { referenceName: ['in', names] },
   })) as Record<string, unknown>[];
   for (const i of items) {
-    if (i.consumedAt) continue;
+    if (i.consumedAt || i.batch === lapsed) continue;
     const b = (await fyo.db.getAllRaw('AgentApprovalBatch', {
       fields: ['status'],
       filters: { name: String(i.batch) },

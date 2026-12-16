@@ -1,0 +1,544 @@
+/**
+ * Task lp1 (Refs issues 179, 180): an owner gets out of a session that holds a
+ * return of a points sale from its page alone. The real page, mounted, on the
+ * server's own routes: counted (rejected first), and approved and refused at
+ * posting. A cashier gets no button, and the route refuses them. Synthetic
+ * companies, US and Vietnam.
+ */
+import type { DocValueMap } from 'fyo/core/types';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
+import setupInstance from 'setup/setupInstance';
+import path from 'path';
+import test, { Test } from 'tape';
+import {
+  closeTestFyo,
+  getTestFyo,
+  getTestSetupWizardOptions,
+} from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
+import { postUiBatch } from 'agent-tools/approverPost';
+import { decideBatch, describeBatch, getBatch } from 'agent-tools/batches';
+import { invokeAgentTool } from 'agent-tools/invoke';
+import { handleTillRequest } from 'agent-tools/till/tillHttp';
+import { handleViewRequest } from 'agent-tools/viewHttp';
+import { approvalsPostingGate } from 'agent-tools/postingGate';
+import {
+  closeSession,
+  recordReturn,
+  recordSale,
+  tillError,
+} from 'agent-tools/till/tillWrites';
+import { ApiError } from '../src/lib/api';
+import { translate } from '../src/lib/i18n';
+import { session as signedIn } from '../src/lib/session';
+import { mountPage, settle, textOf, waitFor } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const TOKEN = 'test-approver-token-till-page-179-0001';
+const SI = 'SalesInvoice';
+let seq = 0;
+const key = (what: string) => `up179-${what}-${++seq}-abcdefgh`;
+
+const COUNTRIES = [
+  {
+    country: 'United States',
+    currency: 'USD',
+    chart: 'Standard Chart of Accounts',
+    k: 1,
+  },
+  {
+    country: 'Vietnam',
+    currency: 'VND',
+    chart: 'Vietnam - Hệ thống tài khoản TT133',
+    k: 1000,
+  },
+];
+
+/** 2 × 100 each (Vietnam: × 1,000). Taxed at 10%, or not. */
+const SALES = {
+  'partly in points': { item: 'Taxed Cup', points: 10, due: 210 },
+  'partly in points, a line at 10% off': {
+    item: 'Taxed Cup',
+    points: 10,
+    due: 188,
+    percent: 10,
+  },
+  'wholly in points': { item: 'Plain Cup', points: 200, due: 0 },
+} as Record<
+  string,
+  { item: string; points: number; due: number; percent?: number }
+>;
+
+for (const c of COUNTRIES) {
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const raw = async (schema: string, options: Any) =>
+    (await fyo.db.getAllRaw(schema, options)) as Any[];
+  const leaf = async (filters: Record<string, unknown>) =>
+    (
+      await raw('Account', {
+        fields: ['name'],
+        filters: { ...filters, isGroup: false },
+        orderBy: 'name',
+        order: 'asc',
+      })
+    ).map((r) => r.name as string);
+  const tool = async (name: string, input: Record<string, unknown>) =>
+    (
+      await invokeAgentTool(fyo, name, {
+        idempotencyKey: key(name),
+        agentId: 'up179-agent',
+        reason: 'up179 test',
+        ...input,
+      })
+    ).result as Any;
+  const decide = (batch: string) =>
+    decideBatch(
+      fyo,
+      batch,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+  const refusal = async (call: () => Promise<unknown>) => {
+    try {
+      await call();
+      return null;
+    } catch (e) {
+      return tillError(e) as Any;
+    }
+  };
+
+  let cash = 100;
+  const open = async () =>
+    (
+      await openTillSession(fyo, {
+        cashier: 'Dee',
+        openingCount: [
+          { denomination: c.k / 100, count: Math.round(cash * 100) },
+        ],
+      })
+    ).session;
+  const ring = async (
+    session: string,
+    s: { item: string; points: number; due: number; percent?: number }
+  ) => {
+    const { sale } = (await recordSale(fyo, session, {
+      idempotencyKey: key('sale'),
+      draftedBy: 'Dee',
+      customer: 'Member',
+      lines: [
+        {
+          item: s.item,
+          quantity: 2,
+          ...(s.percent ? { discountPercent: s.percent } : {}),
+        },
+      ],
+      ...(s.points ? { redeemLoyaltyPoints: s.points * c.k } : {}),
+      payments: s.due ? [{ method: 'Cash', amount: String(s.due * c.k) }] : [],
+    })) as Any;
+    cash += s.due;
+    return sale.invoice as string;
+  };
+  const body = (expectedDifference = '0') => ({
+    idempotencyKey: key('close'),
+    closingCount: [
+      { denomination: String(c.k), count: Math.floor(cash + 1e-6) },
+      {
+        denomination: String(c.k / 100),
+        count: Math.round((cash - Math.floor(cash + 1e-6)) * 100),
+      },
+    ],
+    cashOut: null,
+    closedBy: 'Dee',
+    expectedDifference,
+  });
+  const close = async (session: string) =>
+    ((await closeSession(fyo, session, body())) as Any).batch.id as string;
+  const posts = async (t: Test, batch: string, msg: string) => {
+    const { result } = (await postUiBatch(fyo, batch, 'Dee')) as Any;
+    t.ok(result.complete, `${msg} ${JSON.stringify(result.stoppedAt ?? '')}`);
+  };
+  /** Approved and posted, with the count as expected. */
+  const finish = async (t: Test, session: string, msg: string) => {
+    const batch = await close(session);
+    await decide(batch);
+    await posts(t, batch, msg);
+  };
+  test(`${c.country}: setup; each sale with the point value unchanged`, async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    await setupInstance(
+      ':memory:',
+      {
+        ...getTestSetupWizardOptions(),
+        companyName: 'Sample Cafe (synthetic)',
+        country: c.country,
+        currency: c.currency,
+        bankName: 'Sample Bank',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+        chartOfAccounts: c.chart,
+      } as Any,
+      fyo
+    );
+    const own = (n: string) => !/discount|round|521|chiết khấu/i.test(n);
+    const incomeAccount = (await leaf({ rootType: 'Income' })).find(own)!;
+    const [, expenseAccount, discountAccount] = (
+      await leaf({ rootType: 'Expense' })
+    ).filter(own);
+    const [{ name: parentAccount }] = await raw('Account', {
+      fields: ['name'],
+      filters: { rootType: 'Liability', isGroup: true },
+      orderBy: 'name',
+      order: 'asc',
+    });
+    await fyo.doc
+      .getNewDoc('Account', {
+        name: 'Output Tax (synthetic)',
+        parentAccount,
+        rootType: 'Liability',
+        accountType: 'Tax',
+        isGroup: false,
+      } as DocValueMap)
+      .sync();
+    await tool('update_accounting_settings', {
+      enableDiscounting: true,
+      discountAccount,
+    });
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name: 'T10',
+        details: [{ account: 'Output Tax (synthetic)', rate: 10 }],
+      } as DocValueMap)
+      .sync();
+    for (const [name, tax] of [
+      ['Taxed Cup', 'T10'],
+      ['Plain Cup', ''],
+    ])
+      await fyo.doc
+        .getNewDoc('Item', {
+          name,
+          rate: fyo.pesa(100 * c.k),
+          for: 'Both',
+          itemType: 'Service',
+          incomeAccount,
+          ...(tax ? { tax } : {}),
+        } as DocValueMap)
+        .sync();
+    const program = fyo.doc.getNewDoc('LoyaltyProgram', {
+      name: 'Club',
+      isEnabled: true,
+      fromDate: parseCalendarDate('2020-01-01'),
+      toDate: parseCalendarDate('2099-12-31'),
+      expiryDuration: 36500,
+      conversionFactor: 1,
+      expenseAccount,
+    });
+    await program.append('collectionRules', {
+      tierName: 'Member',
+      collectionFactor: 1,
+      minimumTotalSpent: 0,
+    });
+    await program.sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Member',
+        role: 'Customer',
+        loyaltyProgram: 'Club',
+        defaultAccount: (await leaf({ accountType: 'Receivable' }))[0],
+      })
+      .sync();
+    const earns = fyo.doc.getNewDoc(SI, {
+      party: 'Member',
+      date: parseCalendarDate('2026-01-05'),
+      items: [{ item: 'Plain Cup', quantity: 500, rate: fyo.pesa(100 * c.k) }],
+    } as DocValueMap);
+    await earns.sync();
+    const { batch } = await tool('request_batch_approval', {
+      documents: [{ schemaName: SI, name: earns.name }],
+    });
+    await decide(batch.id);
+    await tool('submit_batch', { batchId: batch.id });
+  });
+
+  /** As before the update: the till took such a return and paid it back. */
+  const oldReturn = async (session: string, source: string) => {
+    const orig = (await fyo.doc.getDoc(SI, source)) as Any;
+    const value = orig.redeemLoyaltyPoints;
+    let reads = 0;
+    Object.defineProperty(orig, 'redeemLoyaltyPoints', {
+      configurable: true,
+      get: () => (reads++ === 0 ? false : value),
+      set() {},
+    });
+    try {
+      const { sale } = (await recordReturn(fyo, session, {
+        idempotencyKey: key('return'),
+        draftedBy: 'Dee',
+        returnAgainst: source,
+        lines: [{ item: 'Taxed Cup', quantity: 2 }],
+        refundMethod: 'Cash',
+      })) as Any;
+      const paid = Number(sale.payments[0].amount) / c.k;
+      cash -= paid;
+      return { name: sale.invoice as string, paid };
+    } finally {
+      Object.defineProperty(orig, 'redeemLoyaltyPoints', {
+        configurable: true,
+        writable: true,
+        value,
+      });
+    }
+  };
+  /** Requested and approved before the update, when nothing refused it. */
+  const asBefore = async <T>(call: () => Promise<T>): Promise<T> => {
+    const own = Invoice.prototype.redeemedReturnRefusal;
+    Invoice.prototype.redeemedReturnRefusal = () => null;
+    try {
+      return await call();
+    } finally {
+      Invoice.prototype.redeemedReturnRefusal = own;
+    }
+  };
+  const status = async (session: string) =>
+    (
+      await raw('TillSession', {
+        fields: ['status'],
+        filters: { name: session },
+      })
+    )[0].status as string;
+
+  /** The page, its api answered by the server's handlers on this company. */
+  const pageOf = async (session: string) => {
+    const headers = { authorization: `Bearer ${TOKEN}` };
+    const ok = (r: { status: number; payload: Any }) => {
+      if (r.status !== 200)
+        throw new ApiError(
+          r.status,
+          r.payload.code,
+          r.payload.error,
+          r.payload.details
+        );
+      return r.payload;
+    };
+    const till = (parts: string[], sent: Any) =>
+      handleTillRequest({ method: 'POST', parts, body: sent, headers } as Any, {
+        getFyo: () => fyo,
+      }).then(ok as Any);
+    return await mountPage(
+      path.resolve(__dirname, '../src/pages/TillSession.vue'),
+      {
+        props: { name: session },
+        route: `/till-sessions/${session}`,
+        mocks: {
+          'lib/useApi': {
+            token: () => TOKEN,
+            handleError: String,
+            api: {
+              view: (_: string, route: string, query = {}) => {
+                const [view, name] = route.split('/');
+                return handleViewRequest(
+                  {
+                    method: 'GET',
+                    route:
+                      view === 'till-sessions' && name ? 'till-session' : view,
+                    params: name ? { name: decodeURIComponent(name) } : {},
+                    query,
+                    headers,
+                  } as Any,
+                  { getFyo: () => fyo }
+                ).then(ok as Any);
+              },
+              getBatchItems: async (_: string, id: string) => ({
+                batch: await describeBatch(fyo, (await getBatch(fyo, id))!),
+              }),
+              till: {
+                discard: (_: string, sess: string, invoice: string, b: Any) =>
+                  till([sess, 'sales', invoice, 'discard'], b),
+                close: (_: string, sess: string, b: Any) =>
+                  till([sess, 'close'], b),
+              },
+            },
+          },
+        },
+      }
+    );
+  };
+  type Page = Awaited<ReturnType<typeof pageOf>>;
+  const click = async (page: Page, id: string) => {
+    const on = page.byTest(id)[0]?.props.onClick as unknown;
+    for (const h of Array.isArray(on) ? on : [on])
+      if (typeof h === 'function') (h as (e: unknown) => unknown)({});
+    await settle(3);
+  };
+  const step = (page: Page) => textOf(page.byTest('till-held-step')[0]).trim();
+  const words = (k: string, invoice: string) =>
+    translate('en', `till.held.${k}`, { invoice });
+
+  for (const state of ['counted', 'approved'])
+    test(`${c.country}: a ${state} session, from its page alone`, async (t) => {
+      signedIn.role = 'approver';
+      // The person who closed it. Someone else is in issue 182.
+      signedIn.name = 'Dee';
+      const first = await open();
+      const source = await ring(first, SALES['partly in points']);
+      await finish(t, first, 'the sale posts');
+      const session = await open();
+      await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+      const ret = await oldReturn(session, source);
+      const old = await asBefore(async () => {
+        const b = await close(session);
+        if (state === 'approved') await decide(b);
+        return b;
+      });
+
+      const early = await pageOf(session);
+      await waitFor(() => early.byTest('till-held-return').length > 0);
+      t.deepEqual(
+        [
+          step(early),
+          early.byTest('till-held-discard').length,
+          early.byTest('till-session-again').length,
+        ],
+        [words(state === 'counted' ? 'reject' : 'post', ret.name), 0, 0],
+        `first: ${step(early)}`
+      );
+      early.unmount?.();
+
+      if (state === 'counted')
+        await decideBatch(
+          fyo,
+          old,
+          {
+            decision: 'reject',
+            approverId: 'human-1',
+            approverKind: 'human',
+            reason: 'holds a return that cannot post',
+          },
+          TOKEN
+        );
+      else await postUiBatch(fyo, old, 'Owner');
+
+      // A cashier: told to ask, and the route refuses them.
+      signedIn.role = 'cashier';
+      const theirs = await pageOf(session);
+      await waitFor(() => theirs.byTest('till-held-return').length > 0);
+      t.deepEqual(
+        [step(theirs), theirs.byTest('till-held-discard').length],
+        [words('askOwner', ret.name), 0],
+        'a cashier is told to ask the owner'
+      );
+      theirs.unmount?.();
+      signedIn.role = 'approver';
+
+      const page = await pageOf(session);
+      await waitFor(() => page.byTest('till-held-discard').length > 0);
+      t.equal(step(page), words('discard', ret.name), step(page));
+      await click(page, 'till-held-discard');
+      const reason = page.byTest('till-held-reason')[0];
+      for (const h of [
+        reason.props['onUpdate:modelValue'],
+        reason.props.onInput,
+      ])
+        if (typeof h === 'function')
+          (h as (v: unknown) => unknown)(
+            h === reason.props.onInput
+              ? { target: { value: 'It cannot post' } }
+              : 'It cannot post'
+          );
+      await settle(2);
+      await click(page, 'till-held-send');
+      await waitFor(() => page.byTest('till-session-again').length > 0);
+      t.deepEqual(
+        [
+          page.byTest('till-held-return').length,
+          page.byTest('till-session-again').length,
+        ],
+        [0, 1],
+        'discarded: the notice goes, and the closing can be asked for again'
+      );
+      await click(page, 'till-session-request-again');
+      await waitFor(() => page.byTest('till-session-asked').length > 0);
+      t.deepEqual(
+        page.byTest('till-session-ask-error').map((n) => textOf(n).trim()),
+        [],
+        'asking again is not refused'
+      );
+      t.equal(await status(session), 'closingRequested', 'asked for again');
+      const line = textOf(page.byTest('till-section-points-return')[0]);
+      for (const part of [ret.name, source])
+        t.ok(line.includes(part), `the summary names ${part}: ${line}`);
+      page.unmount?.();
+
+      const [{ batch }] = await raw('TillSession', {
+        fields: ['batch'],
+        filters: { name: session },
+      });
+      t.notEqual(batch, old, 'a new batch');
+      await decide(batch as string);
+      await posts(t, batch as string, 'approved, it posts');
+      t.equal(await status(session), 'posted', 'and the session ends');
+    });
+
+  test(`${c.country}: who must ask again is said before the button (issue 182)`, async (t) => {
+    signedIn.role = 'approver';
+    const session = await open();
+    await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+    cash -= 5;
+    const first = (
+      (await closeSession(fyo, session, body((-5 * c.k).toFixed(2)))) as Any
+    ).batch.id as string;
+    await decideBatch(
+      fyo,
+      first,
+      {
+        decision: 'reject',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'count it again',
+      },
+      TOKEN
+    );
+    for (const [name, button] of [
+      ['Owner', 0],
+      [' dee ', 1],
+    ] as const) {
+      signedIn.name = name;
+      const page = await pageOf(session);
+      await waitFor(() => page.byTest('till-session-again').length > 0);
+      const said = page.byTest('till-session-asks-again');
+      t.deepEqual(
+        [
+          said.map((n) => textOf(n).trim()),
+          page.byTest('till-session-request-again').length,
+        ],
+        [
+          button
+            ? []
+            : [translate('en', 'till.session.asksAgain', { name: 'Dee' })],
+          button,
+        ],
+        button ? 'Dee has the button' : 'anyone else reads who must ask'
+      );
+      page.unmount?.();
+    }
+    const next = (
+      (await closeSession(fyo, session, body((-5 * c.k).toFixed(2)))) as Any
+    ).batch.id as string;
+    await decide(next);
+    await posts(t, next, 'and it posts');
+  });
+
+  closeTestFyo(fyo, `${__filename}-${c.country}`);
+}
+
+test('cleanup: the approver token', (t) => {
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  t.end();
+});

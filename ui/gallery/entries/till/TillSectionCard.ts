@@ -57,6 +57,27 @@ export default defineEntry({
         }),
     },
     {
+      id: 'points-return',
+      kind: 'other',
+      label: 'Short because a return of a sale paid with points was paid back',
+      render: () =>
+        h(TillSectionCard, {
+          section: {
+            ...SECTION,
+            pointsReturns: [
+              {
+                invoice: 'SINV-1005',
+                returnAgainst: 'SINV-1002',
+                paidBack: '218.18',
+                tooMuch: '8.18',
+              },
+            ],
+          },
+          source: 'stored',
+          denominations: USD_NOTES,
+        }),
+    },
+    {
       id: 'error',
       kind: 'error',
       label: 'Figures that don’t add up: said, not hidden',
