@@ -27,7 +27,8 @@
  *   (`getDiscountAmount`, the figure `getTaxItems` and the grand total use).
  *   With the discount after tax, the line's full amount: GST was on it.
  * - **The kinds** (standard-rated, zero-rated, exempt, out of scope, no
- *   code) are sums of those amounts, shown only when kinds mix.
+ *   code) are sums of those amounts, shown only when kinds mix; with a
+ *   discount before GST, less its share (`kindsOf`, below).
  * - **A discount before GST** is the invoice-level discount
  *   (`getInvoiceDiscountAmount`): the lines less it are the total excluding
  *   GST.
@@ -48,6 +49,17 @@
  * amount payable. Points redeemed stay a way of paying in Singapore until
  * plan-120 Q10 is answered (lead's L-1, amended): GST is on the full lines,
  * and their row, after the total including GST, is their value as posted.
+ *
+ * Issue 120 (Product/UX's option A): when kinds mix and there is a discount
+ * before GST, each kind is the sum of its lines' GST bases, so less its share
+ * of that discount. It is then what IRAS asks for, "A breakdown of exempt,
+ * zero-rated or other supplies, stating separately the gross total amount
+ * payable in respect of each type of supply" [S2 §7.1.4(k)], in Pacioli's
+ * reading: IRAS doesn't say how a discount on the whole invoice is split
+ * between types, so it stays a preview until an accountant answers. The
+ * standard-rated kind is then the base on its GST row, the F5's Box 1 and
+ * InvoiceNow's TaxableAmount. `totalBeforeDiscount`, the lines' sum, is the
+ * row above the discount.
  *
  * A document saved before #122 (Invoice.taxBaseWay 'old': an invoice-level
  * discount before tax saved before SG4b, or a discount after tax) had its
@@ -113,6 +125,7 @@ import {
   SgSalesCode,
 } from 'regional/sg';
 import { roundHalfAwayFromZero } from 'utils/currency';
+import { parseUnits, ZERO } from '../decimal';
 import { AgentToolError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
@@ -120,6 +133,8 @@ import { sgIdentifiers } from '../sgIdentifiers';
 import {
   asPosted,
   SG_CA_REGARDLESS_OF_VALUE,
+  sgIsRounding,
+  sgRoundingLimit,
   SRCA_S_THRESHOLD,
 } from '../tools/sgGstF5';
 import { formatAmount } from './numberFormat';
@@ -259,8 +274,24 @@ export interface SgTaxInvoice {
   /** print_document's `simplified`: a simplified tax invoice (IRAS 5.1.4). */
   simplified: boolean;
   lines: SgTaxInvoiceLine[];
-  /** The subtotal of each kind present, in order; [] unless kinds mix. */
+  /**
+   * The subtotal of each kind present, in order; [] unless kinds mix. With
+   * `totalBeforeDiscount`, each less its share of the discount (its lines'
+   * GST bases); otherwise the lines' amounts as shown.
+   */
   kinds: { kind: SgSupplyKind; amount: string }[];
+  /**
+   * Issue 120: the lines' sum, before `discount`, when kinds mix and each is
+   * shown less its share of it: the paper then starts with it, the discount
+   * under it, and sets the kinds in from the amount column. Null otherwise.
+   */
+  totalBeforeDiscount: string | null;
+  /**
+   * Issue 120: whether `kinds`, each rounded on its own, add up to a little
+   * more or less than `totals.excludingGst`. The paper then says so in a
+   * small line under its totals.
+   */
+  kindsRounded: boolean;
   /**
    * An invoice-level discount before GST (off the lines' sum), or a discount
    * after tax (off the total including GST); null when none.
@@ -864,6 +895,66 @@ function lineFigures(
 }
 
 /**
+ * The subtotals by kind, [] unless kinds mix, and whether each is `netted`:
+ * less its share of the discount before GST. `excluding` is the total
+ * excluding GST when there is such a discount to share (a document whose GST
+ * is on the discounted price, #122), else null.
+ *
+ * Issue 120: netted, a kind is the sum of its lines' GST bases. With the
+ * discount before tax those add up to `excluding`. After tax they can be a
+ * cent off it, and more with many lines: the invoice carves the GST out of
+ * the discount once, rounded (Invoice.getCarvedTotalDiscount), and each
+ * line's share is rounded on its own (taxBase.ts). That is left, never moved
+ * onto a kind, so the standard-rated kind stays the base its GST row and the
+ * F5 show; `rounded` has the paper say so under its totals (Product/UX S4-1).
+ *
+ * Further apart than rounding can put them (sgRoundingLimit), the discount
+ * posted isn't the one the bases leave out: a credit note after tax posted
+ * before #158, whose amount and percentage discounts netted, or the note that
+ * completes its invoice after one. Then the kinds are the lines' amounts, as
+ * without a discount.
+ */
+async function kindsOf(
+  invoice: Invoice,
+  kindOfLine: readonly SgSupplyKind[],
+  values: readonly Money[],
+  bases: readonly Money[],
+  excluding: Money | null
+): Promise<{
+  kinds: SgTaxInvoice['kinds'];
+  netted: boolean;
+  rounded: boolean;
+}> {
+  const { fyo } = invoice;
+  const present = SG_SUPPLY_KINDS.filter((k) => kindOfLine.includes(k));
+  if (present.length < 2) return { kinds: [], netted: false, rounded: false };
+  const netted =
+    excluding !== null &&
+    sgIsRounding(
+      parseUnits(
+        sum(fyo, [...bases])
+          .sub(excluding)
+          .toString()
+      ) ?? ZERO,
+      await sgRoundingLimit(invoice)
+    );
+  const of = netted ? bases : values;
+  return {
+    kinds: present.map((kind) => ({
+      kind,
+      amount: moneyToString(
+        sum(
+          fyo,
+          of.filter((_, i) => kindOfLine[i] === kind)
+        )
+      ),
+    })),
+    netted,
+    rounded: netted && !sum(fyo, [...bases]).eq(excluding!),
+  };
+}
+
+/**
  * `value` in SGD at the document's stored rate, to the cent, as the
  * customer-accounting statement's SGD figure is: only for a
  * foreign-currency document of a company in SGD; null otherwise.
@@ -1216,19 +1307,6 @@ export async function withSgTaxInvoice(
     bases.push(base);
   }
 
-  // The kinds, only when they mix.
-  const byKind = new Map<SgSupplyKind, Money>();
-  lines.forEach((l, i) =>
-    byKind.set(l.kind, (byKind.get(l.kind) ?? zero(fyo)).add(values[i]))
-  );
-  const kinds =
-    byKind.size > 1
-      ? SG_SUPPLY_KINDS.filter((k) => byKind.has(k)).map((kind) => ({
-          kind,
-          amount: moneyToString(byKind.get(kind)!),
-        }))
-      : [];
-
   // The discounts: an invoice-level one before GST, or every one after tax.
   // #122: a discount after tax carries its own GST, which the GST row
   // leaves out, so on an invoice posted since it is shown before GST at
@@ -1295,6 +1373,13 @@ export async function withSgTaxInvoice(
   }
 
   const excluding = linesTotal.sub(before);
+  const { kinds, netted, rounded } = await kindsOf(
+    invoice,
+    lines.map((l) => l.kind),
+    values,
+    bases,
+    spread && !before.isZero() ? excluding : null
+  );
   const including = excluding.add(taxes);
   const grandTotal = money(invoice.grandTotal, fyo);
   // Loyalty points redeemed (a sale's; the core refuses them on a return
@@ -1520,6 +1605,8 @@ export async function withSgTaxInvoice(
     simplified,
     lines,
     kinds,
+    totalBeforeDiscount: netted ? moneyToString(linesTotal) : null,
+    kindsRounded: rounded,
     discount: !before.isZero()
       ? { amount: moneyToString(before), applies: 'beforeGst' }
       : !after.isZero()
