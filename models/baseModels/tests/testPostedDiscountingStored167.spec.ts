@@ -28,6 +28,7 @@ import {
   ledgerReadings,
   readPostedDiscounting,
 } from 'models/baseModels/Invoice/postedDiscounting';
+import { backfillPostedLoyaltyValues } from 'models/baseModels/Invoice/postedLoyaltyValue';
 import { Transactional } from 'models/Transactional/Transactional';
 import { ModelNameEnum } from 'models/types';
 import { postedDiscountingOnOpen } from 'server/postedDiscountingOnOpen';
@@ -123,6 +124,14 @@ for (const c of COUNTRIES) {
       })) as { postedDiscounting: unknown }[]
     )[0].postedDiscounting ?? null;
 
+  /** One sale as in a file from before pd1 and ly1 (#176): neither kept. */
+  const emptyOne = async (name: string) =>
+    await fyo.db.update(SI, {
+      name,
+      postedDiscounting: null,
+      postedLoyaltyValue: null,
+    } as DocValueMap);
+
   /** Empties every posted invoice's value, as a file from before pd1. */
   const emptyAll = async () => {
     for (const schema of [SI, PI])
@@ -133,6 +142,7 @@ for (const c of COUNTRIES) {
         await fyo.db.update(schema, {
           name,
           postedDiscounting: null,
+          ...(schema === SI ? { postedLoyaltyValue: null } : {}),
         } as DocValueMap);
   };
 
@@ -182,15 +192,16 @@ for (const c of COUNTRIES) {
   };
 
   /**
-   * What a reader of the posted invoice sees: its discounts and lines. (Not
-   * its tax base: in the US and India the points' tax comes off the base, and
-   * that reads today's point value too, discounting aside; pd1 follow-up.)
+   * What a reader of the posted invoice sees: its discounts, its lines and
+   * its tax base (in the US and India the points' tax comes off the base, at
+   * the value they were redeemed at: task ly1, #176).
    */
   const reads = async (schema: string, name: string) => {
     const d = await fresh(schema, name);
-    await d.loadTaxBase();
+    const state = await d.loadTaxBase();
     const posted = d.getPostedLineAmounts();
     return {
+      taxBase: d.basesOf(state).map((m) => m.float.toFixed(2)),
       discounting: d.enableDiscounting,
       discount: d.getTotalDiscount().float.toFixed(2),
       lines: (d.items ?? []).map((i) =>
@@ -202,6 +213,11 @@ for (const c of COUNTRIES) {
   };
 
   const asPosted200 = {
+    // 200 less the 10 of points before tax: 10 / 1.0825, 10 / 1.18.
+    taxBase: [
+      { 'United States': '190.76', India: '191.53' }[c.country] ??
+        (200 * c.k).toFixed(2),
+    ],
     discounting: false,
     discount: '0.00',
     lines: ['0.00'],
@@ -432,23 +448,24 @@ for (const c of COUNTRIES) {
     await (
       await fyo.doc.getDoc(ModelNameEnum.LoyaltyProgram, PROGRAM)
     ).setAndSync('conversionFactor', 0.5);
-    const read = await fresh(SI, y.name!);
-    t.equal(
-      await read.postedWithDiscountingFromTotals(),
-      undefined,
-      'its stored totals tell neither way now'
-    );
     t.deepEqual(
       await reads(SI, y.name!),
       asPosted200,
-      'read as posted: 200, no discount'
+      'read as posted: 200, no discount, its tax base'
+    );
+    t.equal(
+      await (await fresh(SI, y.name!)).postedWithDiscountingFromTotals(),
+      false,
+      'with the value of its points kept (ly1), its totals tell Off too'
     );
 
-    // As in a file from before pd1: no stored value. The bug: discounted.
-    await fyo.db.update(SI, {
-      name: y.name!,
-      postedDiscounting: null,
-    } as DocValueMap);
+    // As in a file from before pd1 and ly1: neither kept. The bug: discounted.
+    await emptyOne(y.name!);
+    t.equal(
+      await (await fresh(SI, y.name!)).postedWithDiscountingFromTotals(),
+      undefined,
+      'its stored totals tell neither way now'
+    );
     const before = await reads(SI, y.name!);
     t.equal(before.discounting, true, 'an empty value reads as before pd1: on');
     t.equal(before.discount, (20 * c.k).toFixed(2), 'the bug: 20 off');
@@ -501,10 +518,17 @@ for (const c of COUNTRIES) {
         `${key}: ${String(want)}`
       );
     }
+    // The open reads the value of redeemed points next (ly1, #176).
+    const points = await backfillPostedLoyaltyValues(fyo);
+    t.deepEqual(
+      [points.written, points.failed, points.unknown],
+      [1, [], []],
+      'then the value of Y_off’s points'
+    );
     t.deepEqual(
       await reads(SI, named.Y_off),
       asPosted200,
-      'Y_off reads as posted after the read'
+      'Y_off reads as posted after the read, its tax base too'
     );
 
     // The quick ledger reading (no rebuild) never disagrees with the rebuilt
@@ -556,11 +580,7 @@ for (const c of COUNTRIES) {
         await fyo.doc.getDoc(ModelNameEnum.LoyaltyProgram, PROGRAM)
       ).setAndSync('conversionFactor', 0.5);
 
-      for (const name of [told.name!, unknown.name!])
-        await fyo.db.update(SI, {
-          name,
-          postedDiscounting: null,
-        } as DocValueMap);
+      for (const name of [told.name!, unknown.name!]) await emptyOne(name);
       t.deepEqual(
         await readPostedDiscounting(await fresh(SI, told.name!)),
         { value: 'On', reason: 'totals', totals: true },
@@ -634,10 +654,7 @@ for (const c of COUNTRIES) {
       t.deepEqual(await paper(), asPosted, 'the print: 200.00, GST 9% 18.00');
 
       // As a file from before pd1 (no value): the bug.
-      await fyo.db.update(SI, {
-        name: posted.name!,
-        postedDiscounting: null,
-      } as DocValueMap);
+      await emptyOne(posted.name!);
       fyo.doc.removeFromCache(SI, posted.name!);
       const before = await f5();
       t.notDeepEqual(
@@ -669,7 +686,7 @@ for (const c of COUNTRIES) {
       // As a file from before pd1: no value. Read through the document cache,
       // as a report does: it reads on (the bug), and that answer is cached
       // by the invoice's stored state.
-      await fyo.db.update(SI, { name, postedDiscounting: null } as DocValueMap);
+      await emptyOne(name);
       fyo.doc.removeFromCache(SI, name);
       const first = (await fyo.doc.getDoc(SI, name)) as Invoice;
       const key = first.storedStateKey();

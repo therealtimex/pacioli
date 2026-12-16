@@ -18,12 +18,14 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { postedLoyaltyValueOf } from 'models/baseModels/Invoice/Invoice';
 import {
   isLoyaltyProgramExpiredAndMaxed,
   loyaltyAmountOf,
   loyaltyProgramEarningStatus,
   redeemableLoyaltyPoints,
 } from 'models/helpers';
+import type { Money } from 'pesa';
 import { FieldIssue, validationError } from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import { disabledAccountMessage } from '../imports/accounts';
@@ -356,7 +358,7 @@ export const getCustomerLoyaltyTool: ReadTool = {
   name: 'get_customer_loyalty',
   kind: 'read',
   description:
-    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiry, invoiceTotal: the invoice's grand total; for a redemption, redeemedValue: what the points took off the invoice, points × the program's conversionFactor rounded to the currency's unit, as it posts; null for points earned).",
+    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiry, invoiceTotal: the invoice's grand total; for a redemption, redeemedValue: what the points took off the invoice when it posted, whatever the program's point value is now; null for points earned).",
   input: s.object({
     party: s.string({ max: 200, description: 'The customer.' }),
     asOf: s.optional(
@@ -411,6 +413,28 @@ export const getCustomerLoyaltyTool: ReadTool = {
     const programEnded = programName
       ? await isLoyaltyProgramExpiredAndMaxed(fyo, programName)
       : false;
+    // Task ly1 (Refs #176): what each redemption's points were worth when the
+    // sale posted (Invoice.postedLoyaltyValue); today's point value only
+    // where that isn't known.
+    const redeemedOn = [
+      ...new Set(
+        entries
+          .filter((e) => Number(e.loyaltyPoints ?? 0) < 0)
+          .map((e) => e.invoice as string)
+      ),
+    ];
+    const postedValues = new Map<string, Money>();
+    for (let i = 0; i < redeemedOn.length; i += 500) {
+      for (const row of (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['name', 'redeemLoyaltyPoints', 'postedLoyaltyValue'],
+        filters: { name: ['in', redeemedOn.slice(i, i + 500)] },
+      })) as Record<string, unknown>[]) {
+        const value = row.redeemLoyaltyPoints
+          ? postedLoyaltyValueOf(fyo, row.postedLoyaltyValue)
+          : undefined;
+        if (value) postedValues.set(row.name as string, value);
+      }
+    }
     return {
       party: input.party,
       program: programName,
@@ -454,16 +478,16 @@ export const getCustomerLoyaltyTool: ReadTool = {
             expiryDate: dateToISO(e.expiryDate),
             invoiceTotal: moneyToString(fyo.pesa(e.purchaseAmount as string)),
             // agent r214 (core2 r168 sweep): what a redemption took off the
-            // invoice, as it posts (loyaltyAmountOf, rounded to the
-            // currency's unit); null for points earned.
+            // invoice, as it posted; null for points earned.
             redeemedValue:
               entryPoints < 0
                 ? moneyToString(
-                    loyaltyAmountOf(
-                      fyo,
-                      -entryPoints,
-                      await factorOf(e.loyaltyProgram as string)
-                    )
+                    postedValues.get(e.invoice as string) ??
+                      loyaltyAmountOf(
+                        fyo,
+                        -entryPoints,
+                        await factorOf(e.loyaltyProgram as string)
+                      )
                   )
                 : null,
           };
