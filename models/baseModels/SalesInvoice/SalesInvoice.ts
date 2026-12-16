@@ -136,7 +136,11 @@ export class SalesInvoice extends Invoice {
       (this.fyo.singles.AccountingSettings?.discountAccount as
         | string
         | undefined);
-    if (discountAccount && discountAmount.isPositive()) {
+    // Task w1216 (ld1 follow-up 1): a discount that comes out the other way
+    // round (a completing note debiting back what an earlier note took too
+    // much of) is posted too; moveNegativesToOtherSide puts it on its side.
+    // It was dropped, and the round-off row took it.
+    if (discountAccount && !discountAmount.isZero()) {
       if (this.isReturn) {
         await posting.credit(
           discountAccount,
