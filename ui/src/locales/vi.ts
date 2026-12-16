@@ -4448,6 +4448,8 @@ export default language({
     'close.rates.owes': '{amount} còn nợ',
     'close.rates.locked': 'Sổ đã khóa đến hết ngày {lock}, nên hiện không thể ghi sổ bút toán nào ngày {date}.',
     'close.rates.helpLocked': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy mở lại sổ về một ngày trước {date} ở cuối trang này, rồi nhờ agent của bạn đánh giá lại.',
+    'close.rates.helpAskOwner': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy đề nghị chủ sở hữu mở lại sổ về một ngày trước {date}, rồi nhờ agent của bạn đánh giá lại.',
+    'close.rates.ownerCanClose': 'Chủ sở hữu vẫn có thể khóa sổ kỳ này.',
     'close.rates.closingAgain': 'Bút toán kết chuyển của năm đã ghi sổ. Sau khi đánh giá lại, hãy nhờ agent của bạn lập lại bút toán kết chuyển để kết chuyển cả phần lãi hoặc lỗ tỷ giá.',
     'close.rates.canClose': 'Bạn vẫn có thể khóa sổ kỳ này.',
     'close.rates.accounts': 'Tài khoản ({count})',

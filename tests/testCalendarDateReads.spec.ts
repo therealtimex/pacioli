@@ -58,7 +58,7 @@ const READS: Record<string, [number, string]> = {
   ],
   'models/baseModels/Invoice/dueDate.ts': [1, IN_MEMORY],
   'models/baseModels/JournalEntry/foreignCurrency.ts': [
-    6,
+    5,
     `a journal entry's date, ${DATE_FIELD}; the revaluation's date as given`,
   ],
   'models/baseModels/Order/orderDocuments.ts': [3, NOW],

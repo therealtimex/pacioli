@@ -96,11 +96,6 @@ const CIT_READ =
   'read in a reproduction of Decree 320/2025/NĐ-CP (15 December 2025) on a private host (luatnguyen.vn), not the gazette; it applies from the 2025 CIT period (Art. 24.1); Circular 20/2026/TT-BTC Art. 7.5(a) (expertis.vn reproduction) applies it to foreign contractors';
 
 /**
- * Circular 69/2025 Appendix I: the groups of VAT Law Art. 12.2(b), and the
- * case where VAT under this tax doesn't apply (Art. 9.2), for the
- * accountant to choose.
- */
-/**
  * The lead, 2026-12-16 (H-111-11): Decree 174/2025 Art. 1(2)(b) cuts a
  * percentage-of-revenue VAT by 20% until 31 December 2026 "when issuing an
  * invoice", and doesn't mention foreign contractors. Said for periods in
@@ -109,6 +104,11 @@ const CIT_READ =
 export const FCT_VAT_CUT_NOTE =
   "The VAT here is at the full rate. Until 31 December 2026 some goods and services have a temporary VAT cut (Decree 174/2025). Whether it reaches a foreign contractor whose tax is withheld isn't settled: ask your accountant.";
 
+/**
+ * Circular 69/2025 Appendix I: the groups of VAT Law Art. 12.2(b), and the
+ * case where VAT under this tax doesn't apply (Art. 9.2), for the
+ * accountant to choose.
+ */
 export const FCT_VAT_RATES: Record<string, Rate[]> = {
   goods: [
     {

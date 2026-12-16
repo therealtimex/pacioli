@@ -261,17 +261,19 @@ test('why the invoices go on one draft: accounts does not limit them', async (t)
   );
 });
 
+/** USD 10 into the cash account on the year's last day. */
+const move = async (exchangeRate: string, vnd: string) =>
+  (
+    await write('create_draft_journal_entry', {
+      date: DAY,
+      lines: [
+        { account: '1112-01', foreignDebit: '10', exchangeRate },
+        { account: '4111', credit: vnd },
+      ],
+    })
+  ).name as string;
+
 test('issue 186: a later entry dated in the year moves it off the rate; at the rate, it does not', async (t) => {
-  const move = async (exchangeRate: string, vnd: string) =>
-    (
-      await write('create_draft_journal_entry', {
-        date: DAY,
-        lines: [
-          { account: '1112-01', foreignDebit: '10', exchangeRate },
-          { account: '4111', credit: vnd },
-        ],
-      })
-    ).name as string;
   const same = await move('25600', '256000');
   await post([{ schemaName: 'JournalEntry', name: same }]);
   t.deepEqual((await listed()).rows, [], 'booked at the closing rate');
@@ -329,6 +331,15 @@ test('issue 186: after the closing entries, a revaluation posts and they can be 
   const second = await close();
   t.ok(second.length > 0, 'closing entries for the difference');
   t.equal(await postAll(second), second.length);
+  // 130 USD at 3,328,000 VND: the first revaluation's rate (25,600), not
+  // the last one's (25,700).
+  const back = await move('24400', '244000');
+  await post([{ schemaName: 'JournalEntry', name: back }]);
+  t.deepEqual(
+    (await listed()).rows,
+    [['1112-01', 'USD', '130.00', '3328000', rv.journalEntry.name]],
+    'two revaluations that day: the last one sets the rate, and is named'
+  );
 });
 
 test('cleanup', async () => {

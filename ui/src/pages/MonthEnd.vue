@@ -38,7 +38,7 @@ import {
   type StatementWarning,
 } from '../lib/periodClose';
 import { refusalText } from '../lib/ownDraft';
-import { session, t, tn } from '../lib/session';
+import { isNamedApprover, session, t, tn } from '../lib/session';
 import { focusAfter } from '../lib/focusHeading';
 import { documentTypeName } from '../lib/docTypes';
 import {
@@ -422,7 +422,11 @@ const typeName = (
               >
                 {{ t('close.rates.title', { count: String(ratesCount) }) }}.
                 <template v-if="!alreadyClosed">{{
-                  t('close.rates.canClose')
+                  t(
+                    isNamedApprover()
+                      ? 'close.rates.ownerCanClose'
+                      : 'close.rates.canClose'
+                  )
                 }}</template
                 >{{ ' '
                 }}<button

@@ -15,7 +15,7 @@ const en = (k: string, p?: Record<string, string | number>) =>
   translate('en', k, p);
 const END = '2026-12-31';
 
-function signIn() {
+function signIn(credential: string | null) {
   if (typeof navigator === 'undefined')
     Object.defineProperty(globalThis, 'navigator', {
       configurable: true,
@@ -26,6 +26,7 @@ function signIn() {
     require('../src/lib/session') as typeof import('../src/lib/session');
   Object.assign(session, {
     role: 'approver',
+    credential,
     name: 'Chu Mau (synthetic)',
     cashier: null,
     lang: 'en',
@@ -68,9 +69,10 @@ const checkOf = (yearEnd: Record<string, unknown> | null) => ({
 
 async function open(
   yearEnd: Record<string, unknown> | null,
-  lockDate = '2026-11-30'
+  lockDate = '2026-11-30',
+  credential: string | null = 'owner'
 ) {
-  signIn();
+  signIn(credential);
   const api = {
     periodLock: async () => ({
       periodLock: { lockDate, lastChange: null, history: [] },
@@ -225,6 +227,28 @@ test('nothing to check, no year end, or an older server: no lists; closed alread
   t.ok(closed.includes(en('close.rates.helpLocked', dates)), 'reopen first');
   t.notOk(closed.includes(en('close.rates.help', dates)));
   t.equal(m.one('year-end-invoices'), null, 'accounts alone');
+  m.unmount();
+});
+
+test('a named approver can’t close or reopen the books: the owner does, and they ask', async (t) => {
+  const year = { foreignAccountsNotRevalued: [account(1)] };
+  const before = await open(year, '2026-11-30', 'cred-synthetic-1');
+  const notice = flat(before.one('check-rates'));
+  t.ok(notice.includes(en('close.rates.ownerCanClose')));
+  t.notOk(notice.includes(en('close.rates.canClose')));
+  t.ok(
+    flat(before.one('year-end-rates')).includes(
+      en('close.rates.help', { date: day(END) })
+    ),
+    'not closed yet: the same words as the owner'
+  );
+  before.unmount();
+  const m = await open(year, END, 'cred-synthetic-1');
+  const closed = flat(m.one('year-end-rates'));
+  const dates = { date: day(END), lock: day(END) };
+  t.ok(closed.includes(en('close.rates.helpAskOwner', dates)));
+  t.notOk(closed.includes(en('close.rates.helpLocked', dates)));
+  t.notOk(flat(m.one('check-rates')).includes(en('close.rates.ownerCanClose')));
   m.unmount();
 });
 

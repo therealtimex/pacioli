@@ -1277,7 +1277,7 @@ export interface UnrevaluedAccount {
   bookBalance: string;
   /** A liability (a loan, a payable): its credit balance is what is owed. */
   liability: boolean;
-  /** The revaluation dated the day that covered it, when it changed since. */
+  /** The last revaluation that day to cover it, when it changed since. */
   changedSince: string | null;
 }
 
@@ -1285,7 +1285,7 @@ export interface UnrevaluedAccount {
  * Pacioli (issue 186): for the year-end checklist, the foreign-currency
  * accounts with a balance at `date` that aren't at a revaluation's rate: no
  * revaluation dated `date` covers the account, or one did and its book value
- * is no longer its foreign balance at that rate (`changedSince`). Pacioli
+ * is no longer its foreign balance at the last one's rate (`changedSince`). Pacioli
  * never knows the closing rate, and a revaluation that changes nothing
  * leaves no entry, so an account no revaluation covered is listed whatever
  * its rate: "none found", never "missing". A reminder, not a block.
@@ -1313,7 +1313,14 @@ export async function foreignAccountsNotRevalued(
     a.accountNumber || a.name;
   accounts.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 
-  const revaluations = await revaluationsDated(fyo, date);
+  // In the order they posted: the last that covers an account set its rate.
+  const revaluations = (
+    await Promise.all(
+      (
+        await revaluationsDated(fyo, date)
+      ).map(async (r) => ({ ...r, at: (await postedAt(fyo, r.name)) ?? '' }))
+    )
+  ).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const round = (m: Money) => roundHalfAwayFromZero(m, currencyDecimals(base));
   const out: UnrevaluedAccount[] = [];
   for (const account of accounts) {
@@ -1330,11 +1337,14 @@ export async function foreignAccountsNotRevalued(
           basis.accounts.includes(account.name) ||
           basis.accounts.includes(account.accountNumber ?? ''))
     );
-    const atItsRate = covering.some(({ basis }) =>
+    const last = covering[covering.length - 1];
+    const atItsRate =
+      !!last &&
       round(
-        balance.foreign.mul(rateString(rateFor(basis.rates[currency], side)!))
-      ).eq(balance.base)
-    );
+        balance.foreign.mul(
+          rateString(rateFor(last.basis.rates[currency], side)!)
+        )
+      ).eq(balance.base);
     if (atItsRate) {
       continue;
     }
@@ -1346,7 +1356,7 @@ export async function foreignAccountsNotRevalued(
         .toString(),
       bookBalance: balance.base.round(currencyDecimals(base)).toString(),
       liability: account.rootType === 'Liability',
-      changedSince: covering.length ? covering[covering.length - 1].name : null,
+      changedSince: last?.name ?? null,
     });
   }
   return out;

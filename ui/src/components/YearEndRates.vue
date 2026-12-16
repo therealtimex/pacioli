@@ -12,7 +12,7 @@ import { amt, day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
 import { focusAfter } from '../lib/focusHeading';
 import type { PeriodCloseCheck } from '../lib/periodClose';
-import { t } from '../lib/session';
+import { isNamedApprover, t } from '../lib/session';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import WholeText from './WholeText.vue';
@@ -46,6 +46,14 @@ const vars = computed(() => ({
   date: day(props.yearEnd.fiscalYearEnd),
   lock: day(props.lockedTo ?? ''),
 }));
+/** Only the owner reopens the books: a named approver asks them. */
+const help = computed(() =>
+  !props.lockedTo
+    ? 'close.rates.help'
+    : isNamedApprover()
+    ? 'close.rates.helpAskOwner'
+    : 'close.rates.helpLocked'
+);
 /** The year's closing entries posted: a revaluation needs new ones. */
 const closedEntries = computed(() => props.yearEnd.closingEntries.length > 0);
 
@@ -94,11 +102,7 @@ const entry = (schemaName: string, name: string) => ({
         <WholeText :text="t('close.rates.locked', vars)" />
       </p>
       <p class="text-sm">
-        <WholeText
-          :text="
-            t(lockedTo ? 'close.rates.helpLocked' : 'close.rates.help', vars)
-          "
-        />
+        <WholeText :text="t(help, vars)" />
       </p>
       <p v-if="closedEntries" class="text-sm" data-test="year-end-closed">
         {{ t('close.rates.closingAgain') }}

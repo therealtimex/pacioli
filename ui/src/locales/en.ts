@@ -4560,6 +4560,8 @@ export default language({
     'close.rates.owes': '{amount} owed',
     'close.rates.locked': 'The books are closed up to {lock}, so nothing dated {date} can be posted now.',
     'close.rates.helpLocked': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, reopen the books to a date before {date}, at the bottom of this page, then ask your agent to revalue them.',
+    'close.rates.helpAskOwner': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask the owner to reopen the books to a date before {date}, then ask your agent to revalue them.',
+    'close.rates.ownerCanClose': 'The owner can still close the period.',
     'close.rates.closingAgain': 'The year’s closing entries are already posted. After a revaluation, ask your agent to draft closing entries again, so the exchange gain or loss is closed too.',
     'close.rates.canClose': 'You can still close the period.',
     'close.rates.accounts': 'Accounts ({count})',
