@@ -20,6 +20,7 @@ import type { DocValueMap } from 'fyo/core/types';
 import { getCustomerLoyaltyTool } from 'agent-tools/tools/loyalty';
 import { gstF5ReturnOf } from 'agent-tools/tools/sgGstF5';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import {
   backfillPostedLoyaltyValues,
   quickLoyaltyValue,
@@ -767,6 +768,47 @@ for (const c of COUNTRIES) {
           }: 10% of 216.50`
         );
       }
+      // What its totals couldn't tell is not remembered: once the point value
+      // is what it was, they do, in the same process (the sg lane's S3-1).
+      for (const key of ['discounting off', 'plain'])
+        await fyo.db.update(SI, {
+          name: names[key],
+          postedLoyaltyValue: 'Unknown',
+          ...(key === 'plain' ? {} : { postedDiscounting: 'Unknown' }),
+        } as Any);
+      clearPostedReadingCaches();
+      const reading = async (key: string) => {
+        const d = await fresh(names[key]);
+        return {
+          on: d.enableDiscounting,
+          bases: (await d.postedBases()).map((b) => b.round(2)),
+        };
+      };
+      const then = {
+        off: await reading('discounting off'),
+        plain: await reading('plain'),
+      };
+      t.equal(then.off.on, true, 'can’t tell: read discounted');
+      await setPointValues(1);
+      const now = {
+        off: await reading('discounting off'),
+        plain: await reading('plain'),
+      };
+      t.equal(now.off.on, false, 'its totals tell now: posted with it off');
+      clearPostedReadingCaches();
+      t.deepEqual(
+        now,
+        {
+          off: await reading('discounting off'),
+          plain: await reading('plain'),
+        },
+        'and reads as it would after a restart, its tax base too'
+      );
+      t.notDeepEqual(
+        now.plain.bases,
+        then.plain.bases,
+        'a tax base at today’s point value follows it'
+      );
       for (const [key, value] of [
         ['discounting off', 'Off'],
         ['shared account', 'On'],

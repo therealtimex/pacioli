@@ -469,9 +469,11 @@ export abstract class Invoice extends Transactional {
         this._postedDiscounting = known;
         return;
       }
-      const told = (await this.postedWithDiscounting()) ?? true;
-      this._postedDiscounting = told;
-      if (this.modified) {
+      // Only what its totals told is kept (task ly1, the sg lane's S3-1): they
+      // can tell later, when a point value they were read at changes.
+      const told = await this.postedWithDiscounting();
+      this._postedDiscounting = told ?? true;
+      if (told !== undefined && this.modified) {
         if (postedDiscountingCache.size >= 5000) postedDiscountingCache.clear();
         postedDiscountingCache.set(key, told);
       }
@@ -1752,7 +1754,8 @@ export abstract class Invoice extends Transactional {
    * stored rows tell; a return, with the returns that stood before it).
    * Kept per company file, document and `modified`: they don't change while
    * it stays as stored, and a completing note's every formula pass reads
-   * those of each note before it.
+   * those of each note before it. Not kept where the value of its points isn't
+   * known (task ly1): they are read at today's.
    */
   async postedBases(): Promise<Money[]> {
     const key = this.storedStateKey();
@@ -1761,7 +1764,8 @@ export abstract class Invoice extends Transactional {
     const bases = this.basesOf(
       await this.computeTaxBase(await this.taxBaseWay())
     );
-    if (this.keepsStoredAmounts && this.modified) {
+    const asStored = !this.redeemsPoints || !!this.keptLoyaltyValue();
+    if (this.keepsStoredAmounts && this.modified && asStored) {
       if (postedBasesCache.size >= 5000) postedBasesCache.clear();
       postedBasesCache.set(key, bases);
     }
