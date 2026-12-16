@@ -9,6 +9,7 @@ import { ModelNameEnum } from '../../models/types';
 import DatabaseCore from './core';
 import { BespokeFunction } from './types';
 import { DocItem, ReturnDocItem } from 'models/inventory/types';
+import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 import { safeParseFloat } from 'utils/index';
 
 /** SQLite savepoint names: a plain identifier, never user input. */
@@ -175,6 +176,13 @@ export class BespokeQueries {
     `)) as unknown as TotalCreditAndDebit;
   }
 
+  /**
+   * The quantity in stock, all of it or between two moments, by calendar
+   * date: up to and on `toDate`'s day, and after `fromDate`'s day. null: no
+   * entries. Comparing moments refused a serial number received and shipped
+   * on one day. An entry's day may be stored as a moment or as the plain day
+   * (midnight UTC): storedCalendarDate reads both.
+   */
   static async getStockQuantity(
     db: DatabaseCore,
     item: string,
@@ -186,7 +194,7 @@ export class BespokeQueries {
   ): Promise<number | null> {
     /* eslint-disable @typescript-eslint/no-floating-promises */
     const query = db.knex!(ModelNameEnum.StockLedgerEntry)
-      .sum('quantity')
+      .select('date', 'quantity')
       .where('item', item);
 
     if (location) {
@@ -201,20 +209,20 @@ export class BespokeQueries {
       query.andWhere('serialNumber', 'in', serialNumbers);
     }
 
-    if (fromDate) {
-      query.andWhereRaw('datetime(date) > datetime(?)', [fromDate]);
-    }
-
-    if (toDate) {
-      query.andWhereRaw('datetime(date) < datetime(?)', [toDate]);
-    }
-
-    const value = (await query) as Record<string, number | null>[];
-    if (!value.length) {
+    // The bounds are moments (a document's date, or now), never a stored day.
+    const after = fromDate ? toCalendarDate(new Date(fromDate)) : null;
+    const upTo = toDate ? toCalendarDate(new Date(toDate)) : null;
+    const rows = ((await query) as { date: string; quantity: number }[]).filter(
+      (r) => {
+        const day = storedCalendarDate(r.date) ?? '';
+        return (!after || day > after) && (!upTo || day <= upTo);
+      }
+    );
+    if (!rows.length) {
       return null;
     }
 
-    return value[0][Object.keys(value[0])[0]];
+    return rows.reduce((sum, r) => sum + Number(r.quantity), 0);
   }
 
   static async getReturnBalanceItemsQty(
