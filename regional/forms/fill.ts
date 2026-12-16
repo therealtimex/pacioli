@@ -35,7 +35,50 @@ export function fillFor(reason: string): Label | undefined {
       'Kế toán điền chi tiết; Pacioli cho số tổng.',
       'The accountant fills in the detail; Pacioli gives the total.'
     );
-  const table = /Pacioli fills this table: ([A-Z0-9.-]+?)\.$/.exec(reason);
+  // Task vn10 (#108, #110): the other lines a note leaves empty.
+  if (/keeps no term/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không theo dõi kỳ hạn, nên số này đang nằm ở phần ngắn hạn.',
+      'The accountant fills this in; Pacioli keeps no due dates, so the amount is in the short-term part.'
+    );
+  if (/does not classify (debts|payables) as/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không xác định nợ quá hạn hay nợ khó đòi ở đây.',
+      'The accountant fills this in; Pacioli does not tell overdue or doubtful debts here.'
+    );
+  if (/does not tell a deposit of up to 3 months/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không tách tiền gửi có kỳ hạn gốc không quá 3 tháng.',
+      'The accountant fills this in; Pacioli does not separate deposits of up to 3 months.'
+    );
+  if (/(no sub-account for|no account per kind of)/.test(reason))
+    return L(
+      'Kế toán điền chi tiết; hệ thống tài khoản không có tài khoản riêng, số này nằm trong dòng tổng.',
+      'The accountant fills in the detail; the chart has no account of its own for it, so it is in the total.'
+    );
+  if (/keeps interest inside 635/.test(reason))
+    return L(
+      'Kế toán điền theo hồ sơ vay; lãi vay đang nằm chung trong TK 635.',
+      'The accountant fills this in from the loan records; interest is inside account 635.'
+    );
+  if (/items of 10% or more are for the accountant/.test(reason))
+    return L(
+      'Kế toán điền chi tiết; Pacioli cho số tổng.',
+      'The accountant fills in the detail; Pacioli gives the total.'
+    );
+  if (/sale of investment property is inside 511/.test(reason))
+    return L(
+      'Kế toán điền; doanh thu và giá vốn bán bất động sản đầu tư nằm trong TK 511 và 632.',
+      'The accountant fills this in; the sale of investment property is inside accounts 511 and 632.'
+    );
+  if (/a tax the State owes is a negative balance/.test(reason))
+    return L(
+      'Kế toán điền; thuế Nhà nước còn phải trả lại đang là số âm ở phần a).',
+      'The accountant fills this in; a tax the State owes shows as a negative in part a).'
+    );
+  const table = /Pacioli fills this table: ([A-Z0-9.-]+?)\.(?: |$)/.exec(
+    reason
+  );
   if (table) return L(`Xem ${table[1]}.`, `See ${table[1]}.`);
   return undefined;
 }

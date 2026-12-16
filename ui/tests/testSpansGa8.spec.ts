@@ -412,3 +412,92 @@ test('task ga8 piece 3 (as-built shot: "doanh thutừ ngày"): in the files piec
   t.deepEqual(found, [], "none: write {{ ' ' }} between them");
   t.end();
 });
+
+test('task ga8 follow-up (Product/UX ga8 ask 5 S4-2): a Vietnamese statement’s code is kept whole, as a book’s; not inside an id', (t) => {
+  t.deepEqual(
+    [
+      whole('B01-DNSN, B01a-DNN and B09a-DN; Notes (B09-DNN) V.13'),
+      whole('the form VN-B01-DNSN, a key'),
+      whole('S1-DNSN and 01/BK-BĐS'),
+    ],
+    [
+      ['B01-DNSN', 'B01a-DNN', 'B09a-DN', 'B09-DNN'],
+      [],
+      ['S1-DNSN', '01/BK-BĐS'],
+    ]
+  );
+  t.end();
+});
+
+test('task ga8 follow-up (Product/UX ga8 ask 5 S4-2): the lines and headings still splitting at a hyphen go through WholeText; the bank list’s headings break between words', (t) => {
+  const spots: [string, string, string][] = [
+    [
+      'components/HouseholdSheet.vue',
+      't( revenueTo?.isToday',
+      'the revenue “so far”',
+    ],
+    [
+      'components/HouseholdSheet.vue',
+      "t('household.since'",
+      'the tax status’s “since”',
+    ],
+    [
+      'components/HouseholdTaxCard.vue',
+      "t('householdTax.soFar'",
+      'the tax card’s “so far”',
+    ],
+    [
+      'components/HouseholdReturnsCard.vue',
+      'setLine(r)',
+      'the bank list’s “set by”',
+    ],
+    ['pages/StatutoryForms.vue', 'c.label.local', 'a column heading'],
+    ['pages/StatutoryForms.vue', 'c.label.en', 'a column heading in English'],
+    ['pages/StatutoryForms.vue', 'columnText(c)', 'a column’s period'],
+    [
+      'pages/StatutoryForms.vue',
+      'form.data.value.form.name.local',
+      'the form’s name',
+    ],
+    ['pages/StatutoryForms.vue', 'form.data.value.form.basis', 'its basis'],
+    [
+      'pages/StatutoryForms.vue',
+      't(`forms.hiddenChart.',
+      'the hidden-chart intro',
+    ],
+    [
+      'pages/StatutoryForms.vue',
+      'form.data.value.form.statusNote',
+      'the source note',
+    ],
+    ['pages/StatutoryForms.vue', 'readingText(r)', 'a reading'],
+    [
+      'pages/StatutoryForms.vue',
+      "t('forms.interim.indeterminate'",
+      'the dash’s reason',
+    ],
+    ['pages/StatutoryForms.vue', "t('forms.tt132NotPrinted'", 'the TT132 note'],
+    ['pages/StatutoryForms.vue', 'filingWords(', 'the filing line'],
+  ];
+  for (const [file, expr, what] of spots) {
+    const s = fs
+      .readFileSync(path.join(src, file), 'utf8')
+      .replace(/\s+/g, ' ');
+    t.ok(
+      s.includes(`<WholeText :text="${expr}`) ||
+        s.includes(`<WholeText :text=" ${expr}`),
+      `${file}: ${what}`
+    );
+  }
+  const card = fs.readFileSync(
+    path.join(src, 'components/HouseholdReturnsCard.vue'),
+    'utf8'
+  );
+  t.ok(
+    /class="[^"]*\bhh-ret-bank\b[^"]*"\s+role="table"\s+data-test="household-returns-bank-table"/.test(
+      card
+    ) && /\.hh-ret-bank thead th \{\s*overflow-wrap: break-word;/.test(card),
+    'the bank list’s headings: whole words (“Account (ledger)”), as 01/CNKD’s'
+  );
+  t.end();
+});

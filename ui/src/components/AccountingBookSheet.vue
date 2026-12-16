@@ -35,6 +35,7 @@ import {
   type BookCheck,
   type BookColumn,
   type BookLabel,
+  type BookRow,
 } from '../lib/accountingBooks';
 import Alert from './ui/Alert.vue';
 import Card from './ui/Card.vue';
@@ -61,6 +62,10 @@ function readerWords(label: BookLabel): string {
   return w && w !== key ? w : label.en;
 }
 const columnOf = (key: string) => byKey.value.get(key) as BookColumn;
+/** Task vn10: some row of the book has a foreign amount in its note. */
+const hasForeign = computed(() =>
+  props.book.sections.some((s) => s.rows.some((r) => r.foreign?.length))
+);
 /** A card's name for a cell: "Số phát sinh Nợ (Movements Debit)". */
 function cellLabel(c: BookColumn) {
   const local = [c.group ? localWords(c.group) : '', localWords(c.label)]
@@ -116,6 +121,20 @@ watch(() => [props.book, session.lang], measure, { flush: 'post' });
 function cell(c: BookColumn & { amount?: boolean }, v: string | undefined) {
   if (!v) return '';
   return c.amount ? amt(v, props.book.currency) : v;
+}
+/**
+ * Task vn10 (Product/UX S3-2, S3-3): the note's foreign amounts in the
+ * reader's number format, each on one line; an entry's with its sign, since
+ * it stands beside the balance.
+ */
+function noteText(r: BookRow) {
+  if (!r.foreign?.length) return r.cells.note;
+  return r.foreign
+    .map(({ currency, amount }) => {
+      const plus = r.kind === 'entry' && !amount.startsWith('-') ? '+' : '';
+      return `${plus}${amt(amount, currency)}\u00a0${currency}`;
+    })
+    .join('; ');
 }
 const microNotes = computed(() => microBookNotes(props.book, session.lang));
 /** The column a fixed row's words are in: the description, else the asset. */
@@ -200,7 +219,10 @@ function checkWords(c: BookCheck) {
                 role="columnheader"
                 scope="col"
                 :rowspan="grouped ? 2 : 1"
-                :class="{ num: columnOf(g.first).amount }"
+                :class="{
+                  num: columnOf(g.first).amount,
+                  'book-foreign': hasForeign && g.first === 'note',
+                }"
               >
                 <span class="th-wrap block" lang="vi">{{
                   localWords(columnOf(g.first).label)
@@ -281,6 +303,7 @@ function checkWords(c: BookCheck) {
                 num: c.amount,
                 'whitespace-nowrap':
                   c.key.endsWith('Date') || c.key === 'voucherNo' || c.amount,
+                'book-foreign': hasForeign && c.key === 'note',
                 'book-text': c.key === 'description' || c.key === 'assetName',
               }"
               :lang="c.key === 'description' ? 'vi' : undefined"
@@ -298,6 +321,9 @@ function checkWords(c: BookCheck) {
                 data-test="book-doc"
                 >{{ r.cells[c.key] }}</router-link
               >
+              <template v-else-if="c.key === 'note'">{{
+                noteText(r)
+              }}</template>
               <template v-else>{{ cell(c, r.cells[c.key]) }}</template>
               <!-- A fixed row's words in the reader's language, under the
                    form's (verifier 108b v2 S4: pl read English there). -->
@@ -387,6 +413,12 @@ function checkWords(c: BookCheck) {
 .book-table .book-text {
   min-width: 9rem;
   overflow-wrap: anywhere;
+}
+/* Task vn10 (Product/UX S4-1): a foreign amount apart from the balance. */
+@container content (min-width: 640px) {
+  .tbl.book-table:not(.book-cards) .book-foreign {
+    padding-left: 1rem;
+  }
 }
 /* A book wider than its panel: one card per row (the app's card rules,
    styles.css, as a class the sheet sets when it measures the table too

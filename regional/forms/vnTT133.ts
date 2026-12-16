@@ -1945,6 +1945,7 @@ export const VN_B09_DNN_V11: FormDefinition = {
     ]),
     {
       ...longTerm('11b', 'b) Vay dài hạn', 'b) Long-term borrowings'),
+      fill: fillFor(NO_TERM),
       level: 1,
     },
     acc('11c', 'c) Nợ gốc thuê tài chính', 'c) Finance lease principal', [

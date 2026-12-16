@@ -702,6 +702,55 @@ test('ui r149 2b: the words name the forms as a preview, for an accountant to co
 /* 3. B09-DNN's narrative rows                                         */
 /* ------------------------------------------------------------------ */
 
+test('task vn10: on a form with several columns the accountant’s words run across them, in one cell', async (t) => {
+  asOwner('en', 'tt133');
+  const b09 = R149.b09Dnn as Any;
+  const [first] = b09.columns;
+  const form = {
+    ...b09,
+    columns: [first, { ...first, key: 'second' }, { ...first, key: 'third' }],
+    lines: [
+      b09.lines.find((l: Any) => l.code === 'I'),
+      {
+        ...b09.lines.find((l: Any) => l.code === 'I'),
+        code: 'F1',
+        fill: null,
+        source: { kind: 'accounts', terms: [] },
+        amounts: { [first.key]: '1.00', second: '2.00', third: '3.00' },
+      },
+    ],
+  };
+  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+    route: '/forms?form=VN-B09-DNN&from=2026-01-01&to=2026-12-31',
+    mocks: formsMocks('tt133', [], () => form),
+  });
+  try {
+    await settle(10);
+    const cellsOf = (code: string) =>
+      allNodes(
+        allNodes(page.root).find(
+          (n) => n.tag === 'tr' && n.props['data-code'] === code
+        )!
+      )
+        .filter((n) => n.tag === 'td' && n.props['data-label'])
+        .slice(-3)
+        .map((n) => n.props.colspan ?? null);
+    const words1 = page.byTest('form-line-fill');
+    t.deepEqual(
+      [
+        words1.length,
+        words1[0].props.colspan,
+        words1[0].props['data-label'] ?? null,
+      ],
+      [1, 3, null],
+      'the words: one cell over the three figure columns, named by none of them'
+    );
+    t.deepEqual(cellsOf('F1'), [null, null, null], 'figures: a cell each');
+  } finally {
+    page.unmount();
+  }
+});
+
 for (const lang of LANGS) {
   test(`ui r149 3: B09-DNN in ${lang}: a narrative row says who writes it, in its first column, as CSV and PDF do; never 0`, async (t) => {
     asOwner(lang, 'tt133');
@@ -716,7 +765,7 @@ for (const lang of LANGS) {
       );
       const rowI = rows.find((r) => r.props['data-code'] === 'I');
       const cells = allNodes(rowI!)
-        .filter((n) => n.tag === 'td' && n.props['data-label'])
+        .filter((n) => n.tag === 'td')
         .map((n) => flat(n));
       const lineI = (R149.b09Dnn.lines as Any[]).find((l) => l.code === 'I');
       // Product/UX r149 S4: Polish in Polish (the server has vi and en).

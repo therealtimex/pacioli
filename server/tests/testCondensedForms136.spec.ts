@@ -653,10 +653,10 @@ test('r136b: the condensed set’s PDFs and the annual notes draw nothing over a
       ['VN-B02b-DN', 0],
       ['VN-B03b-DN', 0],
       ['VN-B09-DN', 0],
-      ['VN-B09-DN-V03', 2],
-      ['VN-B09-DN-VII', 2],
+      ['VN-B09-DN-V03', 3],
+      ['VN-B09-DN-VII', 10],
     ],
-    'the accountant’s words on a form with figures span its amount columns (two rows each on V03 and VII); B09-DN’s outline has no figures, so no span'
+    'the accountant’s words on a form with figures span its amount columns (task vn10: every line it fills: three on V03, ten on VII); B09-DN’s outline has no figures, so no span'
   );
   t.end();
 });
