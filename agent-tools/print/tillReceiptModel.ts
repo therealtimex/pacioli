@@ -103,10 +103,11 @@ export async function tillReceiptModel(
   // Issue 120 (L43): the lines, the Discount row and the points are all
   // read with the discounting the sale was made with, never today's
   // setting alone (the owner may have switched discounting off since), the
-  // way its posting reads it (Invoice.loadPostedDiscounting): a till sale,
-  // draft or posted, by its saved totals (#159); a return as its invoice
-  // posted while a draft, by its own totals once stored (#125); when they
-  // don't tell, the setting. A draft is read as the close will post it.
+  // way its posting reads it (Invoice.loadPostedDiscounting): a posted sale
+  // or return by the discounting it stored when posted (postedDiscounting,
+  // task pd1), else its stored totals, else on (#167); a till draft by its
+  // saved totals (#159); a return draft as its invoice posted (#125). A
+  // draft is read as the close will post it.
   // The doc is this read's own (loadDoc skips the cache).
   const sale = doc as Invoice;
   await sale.loadPostedDiscounting();

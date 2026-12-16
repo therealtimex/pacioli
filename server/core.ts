@@ -56,6 +56,7 @@ import { Creds } from 'utils/types';
 import packageJson from '../package.json';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
 import { repairWriteOffsOnOpen } from './writeOffRepairOnOpen';
+import { postedDiscountingOnOpen } from './postedDiscountingOnOpen';
 import { setupCurrencyRefusal } from './setupCurrency';
 
 /** Options for a company created on first start. All optional. */
@@ -333,6 +334,10 @@ async function openCompany(fyo: Fyo, dbPath: string) {
         `failed (${detail}).`
     );
   }
+
+  // Task pd1 (Refs #167): invoices posted before the discounting they posted
+  // with was kept get it from their ledger. Never stops the open.
+  await postedDiscountingOnOpen(fyo, dbPath);
 }
 
 /**
