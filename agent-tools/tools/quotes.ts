@@ -35,6 +35,7 @@ import {
   serializeInvoice,
 } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
+import { readTaxRows } from '../taxRowRates';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { InferShape, s, writeFields } from '../spec';
 import { matchesSearch, searchWords } from '../textSearch';
@@ -129,8 +130,12 @@ const orderedMore = (orders: { status: string }[]) =>
  * 59.9994 for 18% of 333.33, or 399.99999999984 for 4 Box of 12 at 100.00.
  */
 function quoteMoney(fyo: Fyo, value: unknown): string {
+  return moneyToString(roundQuote(fyo, value as Money));
+}
+
+function roundQuote(fyo: Fyo, value: Money): Money {
   const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
-  return moneyToString(roundHalfAwayFromZero(value as Money, decimals));
+  return roundHalfAwayFromZero(value, decimals);
 }
 
 export async function serializeQuote(fyo: Fyo, doc: Doc) {
@@ -152,11 +157,9 @@ export async function serializeQuote(fyo: Fyo, doc: Doc) {
       ...linePricing(doc, row),
     })),
     netTotal: quoteMoney(fyo, doc.netTotal),
-    taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
-      account: row.account as string,
-      rate: row.rate as number,
-      amount: quoteMoney(fyo, row.amount),
-    })),
+    // Task pr1 (Refs #175): each rate from the lines, as an invoice's read,
+    // rounded as the row is.
+    taxes: await readTaxRows(doc, (m) => roundQuote(fyo, m)),
     grandTotal: quoteMoney(fyo, doc.grandTotal),
     terms: (doc.terms as string) || null,
     priceList: (doc.priceList as string) || null,
@@ -527,7 +530,7 @@ export const getQuoteTool: ReadTool = {
   name: 'get_quote',
   kind: 'read',
   description:
-    'One sales quote: customer, date, lines, totals, terms, the invoices made from it (name, date, grand total, status), and (#75) the sales orders made from it (name, date, grand total, status, and its state as get_order gives it) with `orderedAs`, the order it became (the newest confirmed or closed one, else the newest draft; null: none, or all cancelled), `orderedAsStatus`, its status (confirmed, closed or draft; null), and `orderedMore`, how many other orders not cancelled.',
+    "One sales quote: customer, date, lines, totals (a `taxes` row's `rate` is null when its lines are at different rates; `rates` gives each with its base and tax), terms, the invoices made from it (name, date, grand total, status), and (#75) the sales orders made from it (name, date, grand total, status, and its state as get_order gives it) with `orderedAs`, the order it became (the newest confirmed or closed one, else the newest draft; null: none, or all cancelled), `orderedAsStatus`, its status (confirmed, closed or draft; null), and `orderedMore`, how many other orders not cancelled.",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     return serializeQuote(

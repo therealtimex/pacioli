@@ -127,6 +127,11 @@ export interface PrintLine {
   } | null;
   /** The amount off each unit, when the line's discount is an amount. */
   discount: string | null;
+  /**
+   * Task pr1: the line's discount as a percentage. Only when it has one, so
+   * every other line's model is as before.
+   */
+  discountPercent?: number;
   amount: string;
   tax: string | null;
 }
@@ -389,65 +394,60 @@ const isZero = (v: unknown) =>
     (v as { isZero: () => boolean }).isZero());
 
 /**
- * #122: an invoice-level discount after tax carries its own tax, which the
- * tax rows leave out, so it is printed as posted, less that tax, when it is
- * the invoice's only discount (the lines print their own): net − discount +
- * tax = total. Otherwise the amount as entered, as before.
+ * The discount a print shows: what the invoice posts, every discount of it
+ * (the lines' and the invoice's, amounts and percentages), before and after
+ * tax (Invoice.getCarvedTotalDiscount, which its grand total takes off).
+ * So net − discount + tax = total on the paper, short of redeemed points.
  *
- * #167: a credit note prints what it posts (getCarvedTotalDiscount), not
- * its field less the carve: one completing its sale keeps the sale's
- * discount as its terms, but posts what is left of it
- * (getReturnCompletion). #167 piece 2 (task tb1): so does every posted invoice,
- * now that it loads with the discounting it posted with, not today's setting
- * (Invoice.load). A draft keeps the reading above.
+ * Task pr1 (Refs #167): it was the `discountAmount` field, the invoice's
+ * own fixed amount, so a line's discount or a percentage printed no row,
+ * or only part of it. One after tax is less the tax it carries, which the
+ * tax rows leave out (#122).
+ *
+ * - A note prints it as a positive number (#167, task w1216). One that
+ *   gives back a discount an earlier note took too much of prints a minus.
+ * - One that doesn't post (posted, or drafted, with discounting off) prints
+ *   no row (#167 piece 2, task tb1; sg Q4 C).
+ * - Posted, it is read with the discounting it posted with (Invoice.load).
+ * - An order carries none.
  */
 async function printedDiscount(doc: Doc): Promise<string | null> {
-  const amount = doc.discountAmount as Money | undefined;
-  if (!amount || isZero(amount)) return null;
-  const invoice = doc as Doc &
-    Partial<
-      Pick<
-        Invoice,
-        | 'loadTaxBase'
-        | 'getCarvedTotalDiscount'
-        | 'keepsStoredAmounts'
-        | 'enableDiscounting'
-      >
-    >;
-  // #167 piece 2 (task tb1; sg Q4 C): a discount that doesn't post (posted,
-  // or drafted, with discounting off) prints no row, not its field or 0.00.
+  const invoice = doc as Invoice;
   if (
-    typeof invoice.getCarvedTotalDiscount === 'function' &&
-    invoice.enableDiscounting === false
+    typeof invoice.getCarvedTotalDiscount !== 'function' ||
+    !takesDiscounts(doc)
   )
     return null;
-  const lineDiscounts = ((doc.items as Doc[]) ?? []).some(
-    (r) =>
-      !isZero(r.itemDiscountAmount) || Number(r.itemDiscountPercent ?? 0) !== 0
-  );
-  // Task w1216 (tb1 follow-up 14): a credit note after tax prints what it
-  // posts (below) even when its lines carry a discount too: a completing
-  // one keeps the sale's entered terms, so the field is the sale's whole
-  // discount while the note posts what is left of every discount. A sale
-  // with line discounts still prints its invoice-level field.
-  if (
-    !doc.discountAfterTax ||
-    (lineDiscounts && !doc.isReturn) ||
-    typeof invoice.loadTaxBase !== 'function'
-  ) {
-    return moneyToString(amount);
-  }
-  const carve = (await invoice.loadTaxBase()).carve.discount;
-  if (
-    (doc.isReturn || invoice.keepsStoredAmounts) &&
-    typeof invoice.getCarvedTotalDiscount === 'function'
-  ) {
-    const posted = invoice.getCarvedTotalDiscount().abs();
-    return moneyToString(amount.isNegative() ? posted.neg() : posted);
-  }
-  return moneyToString(
-    amount.isNegative() ? amount.add(carve) : amount.sub(carve)
-  );
+  await invoice.loadTaxBase();
+  const posted = invoice.getCarvedTotalDiscount();
+  if (posted.isZero()) return null;
+  return moneyToString(invoice.isReturn ? posted.neg() : posted);
+}
+
+/** Whether the document's discounts come off it (an order has none). */
+function takesDiscounts(doc: Doc): boolean {
+  return (doc as Invoice).enableDiscounting !== false;
+}
+
+/**
+ * Task pr1: a line's discount, by the row's own rule: none when discounts
+ * don't come off. Task rd2 (#133): `discount` is the amount off each unit,
+ * only when the line takes its discount as an amount (a percentage line can
+ * keep a stale one); else `discountPercent`, only when it has one.
+ */
+function lineDiscount(
+  doc: Doc,
+  row: Doc
+): Pick<PrintLine, 'discount' | 'discountPercent'> {
+  if (!takesDiscounts(doc)) return { discount: null };
+  if (row.setItemDiscountAmount)
+    return {
+      discount: isZero(row.itemDiscountAmount)
+        ? null
+        : moneyToString(row.itemDiscountAmount),
+    };
+  const percent = Number(row.itemDiscountPercent ?? 0);
+  return { discount: null, ...(percent ? { discountPercent: percent } : {}) };
 }
 
 /**
@@ -579,12 +579,7 @@ async function storedModel(
       unit: str(row.unit),
       entered: lineInUnit(row).inUnit ?? null,
       rate: moneyToString(row.rate),
-      // Task rd2 (#133): the amount off each unit, only when the line takes
-      // its discount as an amount (a percentage line can keep a stale one).
-      discount:
-        !row.setItemDiscountAmount || isZero(row.itemDiscountAmount)
-          ? null
-          : moneyToString(row.itemDiscountAmount),
+      ...lineDiscount(doc, row),
       amount: moneyToString(row.amount),
       tax: str(row.tax),
     })),

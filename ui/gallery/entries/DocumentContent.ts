@@ -61,6 +61,55 @@ const MIXED_GST_INVOICE: SampleSnapshot = {
   outstandingAmount: '3450.00',
 };
 
+/**
+ * Task pr1 (issue 175): the same sale on its approval. What is signed has one
+ * row per account with the first line's rate (0%); the rates come beside it
+ * (`taxRates`, not signed), or none once the draft's tax changed.
+ */
+const SIGNED_MIXED: SampleSnapshot = {
+  ...MIXED_GST_INVOICE,
+  taxes: ['CGST', 'SGST'].map((account) => ({
+    account,
+    rate: '0',
+    amount: '175.00',
+  })),
+};
+const signedRates = (known: boolean) =>
+  ['CGST', 'SGST'].map((account) => ({
+    account,
+    rate: null,
+    rates: known
+      ? [
+          { rate: 0, base: '100.00', amount: '0.00' },
+          { rate: 2.5, base: '1000.00', amount: '25.00' },
+          { rate: 6, base: '1000.00', amount: '60.00' },
+          { rate: 9, base: '1000.00', amount: '90.00' },
+        ]
+      : null,
+  }));
+const onApproval = (known: boolean) =>
+  as(
+    {
+      ...SIGNED_IN.owner,
+      companyView: {
+        ...SIGNED_IN.vnOwner.companyView!,
+        currency: 'INR',
+        currencyDecimals: 2,
+        country: 'India',
+        companyName: 'Mixed Rate Synthetic Pvt Ltd',
+      },
+    },
+    () =>
+      h('div', { class: 'ui-card p-4' }, [
+        h(DocumentContent, {
+          snapshot: SIGNED_MIXED,
+          lines: false,
+          enteredOnApproval: true,
+          taxRates: signedRates(known),
+        }),
+      ])
+  );
+
 export default defineEntry({
   id: 'document-content',
   title: 'Document content',
@@ -143,6 +192,18 @@ export default defineEntry({
             ])
         ),
     })),
+    {
+      id: 'gst-mixed-approval',
+      kind: 'other',
+      label: 'India, on an approval: a row per rate beside the signed rows',
+      render: () => onApproval(true),
+    },
+    {
+      id: 'gst-mixed-approval-changed',
+      kind: 'other',
+      label: 'The same, the draft changed since: the rate is left empty',
+      render: () => onApproval(false),
+    },
     {
       id: 'payment',
       kind: 'other',

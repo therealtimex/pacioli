@@ -26,7 +26,7 @@ import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { Tax } from '../Tax/Tax';
-import type { TaxDetail } from '../Invoice/Invoice';
+import type { InvoiceTaxItem, TaxDetail } from '../Invoice/Invoice';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
 import { OrderError } from './orderDocuments';
 import { isVietnamCompany, taxRowKey } from '../Invoice/vietnamInvoice';
@@ -103,6 +103,32 @@ export abstract class Order extends Doc {
     return this._taxes[tax];
   }
 
+  /**
+   * Task pr1 (Refs #175): each line's template rows, with the amount taxed
+   * and its tax, unrounded, in the shape of Invoice.getTaxItems (an order
+   * carries no discounts, so a line is taxed on its whole amount). A tax
+   * row below is one per account outside Vietnam, with one line's rate when
+   * its lines' rates differ; a reader that shows a rate takes it from here
+   * (agent-tools/taxRowRates.ts). computeTaxes sums these same items.
+   */
+  async getTaxItems(): Promise<InvoiceTaxItem[]> {
+    const items: InvoiceTaxItem[] = [];
+    for (const item of this.items ?? []) {
+      if (!item.tax || !item.amount) {
+        continue;
+      }
+      const tax = await this.getTax(item.tax);
+      for (const details of (tax.details ?? []) as TaxDetail[]) {
+        items.push({
+          details,
+          fullAmount: item.amount,
+          taxAmount: item.amount.mul(details.rate / 100),
+        });
+      }
+    }
+    return items;
+  }
+
   /** The tax rows, keyed as an invoice keys them; rounded per row. */
   async computeTaxes() {
     const perRate = isVietnamCompany(this.fyo);
@@ -110,23 +136,16 @@ export abstract class Order extends Doc {
       string,
       { account: string; rate: number; amount: Money }
     >();
-    for (const item of this.items ?? []) {
-      if (!item.tax || !item.amount) {
-        continue;
-      }
-      const tax = await this.getTax(item.tax);
-      for (const d of (tax.details ?? []) as TaxDetail[]) {
-        const account = d.account;
-        const rate = d.rate;
-        const k = taxRowKey(perRate, account, rate);
-        const row = rows.get(k) ?? {
-          account,
-          rate,
-          amount: this.fyo.pesa(0),
-        };
-        row.amount = row.amount.add(item.amount.mul(rate / 100));
-        rows.set(k, row);
-      }
+    for (const { details, taxAmount } of await this.getTaxItems()) {
+      const { account, rate } = details;
+      const k = taxRowKey(perRate, account, rate);
+      const row = rows.get(k) ?? {
+        account,
+        rate,
+        amount: this.fyo.pesa(0),
+      };
+      row.amount = row.amount.add(taxAmount);
+      rows.set(k, row);
     }
     return [...rows.values()].map((r) => ({
       ...r,
