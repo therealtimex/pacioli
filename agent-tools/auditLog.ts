@@ -49,6 +49,8 @@ export type ConfigAuditKind =
   | 'AccountInvestmentShareChanged'
   // #99: an account's Schedule C line.
   | 'AccountScheduleCLineChanged'
+  // #174 (task us6): record_1099_received.
+  | 'Received1099Changed'
   | 'AccountForm1120LineChanged'
   | 'AccountForm1120SLineChanged'
   | 'ContributionValueChanged'

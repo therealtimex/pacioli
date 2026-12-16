@@ -535,11 +535,22 @@ export const SCHEDULE_C_CONSULTANT: ScheduleC = {
     },
   ],
   received1099: {
+    from: 'none',
     forms: [],
+    totals: { nec: '0.00', k: '0.00' },
     total: '0.00',
     line1: '96000.00',
     overLine1: false,
-    note: 'From the 1099-NEC and 1099-K forms the owner received, as given; the books record none. A 1099-K counts card and app payments gross (refunds, fees and sales tax included), so it may differ from line 1; the preparer reconciles them.',
+    match: {
+      line1: '96000.00',
+      difference: '-96000.00',
+      refunds: { line: '2', amount: '0.00', accounts: [] },
+      fees: { line: '10', amount: '0.00', accounts: [] },
+      note: "A 1099-K counts card and app payments gross: refunds, fees and sales tax included. Line 2's refunds and line 10's fees are shown beside it so the preparer can match them; Pacioli doesn't adjust line 1 (US-Q6).",
+    },
+    statement: null,
+    k: null,
+    note: "No 1099-NEC or 1099-K is saved for 2026, and none was passed. The owner enters them on the Schedule C page, or the agent with record_1099_received. The forms are as on paper; the books record none, and line 1 is the books' own figure.",
   },
 };
 
@@ -1099,22 +1110,91 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
     },
   ],
   received1099: {
+    from: 'saved',
     forms: [
       {
-        form: '1099-K',
-        payer: 'as entered on the page',
-        amount: '30000.00',
+        entry: 'R1099-0001',
+        form: '1099-NEC',
+        payer: 'Harbor Design LLC (sample)',
+        amount: '5000.00',
+        note: null,
+        recordedBy: 'owner',
+        savedOn: '2026-12-15',
       },
       {
-        form: '1099-NEC',
-        payer: 'as entered on the page',
-        amount: '5000.00',
+        entry: 'R1099-0002',
+        form: '1099-K',
+        payer: 'Example Pay Inc. (sample)',
+        amount: '30000.00',
+        note: 'includes $310 refunded in March',
+        recordedBy: 'agent',
+        savedOn: '2026-12-15',
       },
     ],
+    totals: { nec: '5000.00', k: '30000.00' },
     total: '35000.00',
     line1: '50000.00',
     overLine1: false,
-    note: 'From the 1099-NEC and 1099-K forms the owner received, as given; the books record none. A 1099-K counts card and app payments gross (refunds, fees and sales tax included), so it may differ from line 1; the preparer reconciles them.',
+    match: {
+      line1: '50000.00',
+      difference: '-15000.00',
+      refunds: {
+        line: '2',
+        amount: '1000.00',
+        accounts: [
+          {
+            account: 'Sales Returns',
+            accountNumber: null,
+            amount: '1000.00',
+            by: 'name',
+          },
+        ],
+      },
+      fees: { line: '10', amount: '0.00', accounts: [] },
+      note: "A 1099-K counts card and app payments gross: refunds, fees and sales tax included. Line 2's refunds and line 10's fees are shown beside it so the preparer can match them; Pacioli doesn't adjust line 1 (US-Q6).",
+    },
+    statement: null,
+    k: null,
+    note: "From the 2 forms saved for 2026 (1 by the owner, 1 by the agent). The forms are as on paper; the books record none, and line 1 is the books' own figure.",
+  },
+};
+
+/**
+ * issue 174 (task us6): the shop with its 1099-NEC above line 1: the
+ * statement to attach, and the 1099-K note.
+ */
+export const SCHEDULE_C_SHOP_OVER: typeof SCHEDULE_C_SHOP = {
+  ...SCHEDULE_C_SHOP,
+  received1099: {
+    ...SCHEDULE_C_SHOP.received1099,
+    forms: [
+      { ...SCHEDULE_C_SHOP.received1099.forms[0], amount: '52500.00' },
+      SCHEDULE_C_SHOP.received1099.forms[1],
+    ],
+    totals: { nec: '52500.00', k: '30000.00' },
+    total: '82500.00',
+    overLine1: true,
+    match: { ...SCHEDULE_C_SHOP.received1099.match, difference: '32500.00' },
+    statement: {
+      form: '1099-NEC',
+      necTotal: '52500.00',
+      line1: '50000.00',
+      over: '2500.00',
+      instruction:
+        'If the total amounts that were reported in box 1a of Forms 1099-NEC are more than the total you are reporting on line 1, attach a statement explaining the difference.',
+      source:
+        'Instructions for Schedule C (Form 1040) (2026), Line 1, irs.gov/instructions/i1040sc',
+      draft:
+        'Statement for Schedule C (Form 1040) 2026, line 1. The Forms 1099-NEC received total $52,500.00. Line 1 reports gross receipts of $50,000.00, $2,500.00 less. The difference: ____ (to be explained by the owner or preparer).\n- Harbor Design LLC (sample): $52,500.00',
+    },
+    k: {
+      over: '32500.00',
+      instruction:
+        '1099-K. For more information about what is reported on Form 1099-K, see the Instructions for Payee included on that form and go to IRS.gov/Gig.',
+      source:
+        'Instructions for Schedule C (Form 1040) (2026), Part I. Income, irs.gov/instructions/i1040sc',
+      note: "The forms together come to 32,500.00 more than line 1. The instructions ask for a statement only for Forms 1099-NEC; for a 1099-K they point to the form's Instructions for Payee and IRS.gov/Gig. The refunds and fees are shown apart; how a 1099-K is matched is the preparer's (US-Q6).",
+    },
   },
 };
 

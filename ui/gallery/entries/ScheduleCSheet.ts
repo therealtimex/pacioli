@@ -3,7 +3,11 @@ import ScheduleCSheet from '../../src/components/ScheduleCSheet.vue';
 import type { ScheduleC } from '../../src/lib/scheduleC';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
-import { SCHEDULE_C_CONSULTANT, SCHEDULE_C_SHOP } from '../sample/scheduleC';
+import {
+  SCHEDULE_C_CONSULTANT,
+  SCHEDULE_C_SHOP,
+  SCHEDULE_C_SHOP_OVER,
+} from '../sample/scheduleC';
 
 const sheet = (sc: ScheduleC) => h(ScheduleCSheet, { sc });
 
@@ -43,6 +47,20 @@ export default defineEntry({
       render: () => sheet(SCHEDULE_C_SHOP),
     },
     {
+      id: 'statement',
+      kind: 'other',
+      label:
+        'issue 174: the 1099-NEC above line 1: the match, the statement to attach with its draft, and the 1099-K note',
+      render: () => sheet(SCHEDULE_C_SHOP_OVER),
+    },
+    {
+      id: 'focus',
+      kind: 'focus',
+      label: 'Keyboard focus on the statement’s Copy',
+      focus: '[data-test=schedule-c-copy]',
+      render: () => sheet(SCHEDULE_C_SHOP_OVER),
+    },
+    {
       id: 'long',
       kind: 'long',
       label: 'A long, unbroken account name and a large amount (it wraps)',
@@ -51,7 +69,6 @@ export default defineEntry({
   ],
   notApplicable: {
     disabled: 'Nothing to act on: a read-only preview.',
-    focus: 'Nothing in it takes focus: no links or controls.',
     loading: 'Shown once the page has read the summary, never on its own.',
     error:
       'The page says the view’s refusal (a year not in the table, a company that isn’t a sole proprietor) and its errors above the sheet.',
