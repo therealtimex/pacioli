@@ -104,7 +104,9 @@ export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
   paidInAdvance:
     'Fixed assets were billed by a supplier who had been paid in advance: the advance is on line 21 with the bill. It was paid in an earlier period, or is not linked to the bill.',
   openAdvance:
-    'A supplier was paid in advance and has no bill yet: the advance is in payables. One to a building contractor belongs on line 21 in the period it is paid: correct the form before you file it. Pacioli moves it there when the bill is posted.',
+    "A supplier was paid in advance and has no bill yet. The advance is in payables. If it was for building work, it belongs on line 21 in the period it was paid: correct the form before you file it. Pacioli moves it there when the contractor's bill is posted. If it was for anything else, leave it.",
+  correctedHere:
+    "This entry shows that an earlier payment, linked to nothing, was for something else than Pacioli had taken it to pay. Line 21 is put right here, in this entry's period, so a form already filed stays as it is.",
   advanceBilledLater:
     'An advance to a building contractor is on line 21 in the period it was paid, because of a bill dated after that period. Before the bill was posted it was in payables, so a form already filed shows the old split; the totals are the same.',
   assetByJournal:
@@ -502,7 +504,9 @@ export async function cashLines(
       bill,
       amount: sum.round(decimals),
     });
-  for (const { at, reason } of named) {
+  for (const { at, reason, paidOn } of named) {
+    // Within one period a correction changes nothing that was filed.
+    if (reason === 'correctedHere' && (paidOn ?? '') >= span.fromDate) continue;
     const same = (u: CashLineUnplaced) =>
       u.reason === reason &&
       u.referenceType === at.referenceType &&

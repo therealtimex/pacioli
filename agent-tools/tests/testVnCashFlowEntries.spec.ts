@@ -7,8 +7,10 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
+import { storedCalendarDate } from 'utils/dates';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { cashLines } from '../forms/cashLines';
 import { approvalsPostingGate } from '../postingGate';
 
 const APPROVER_TOKEN = 'test-approver-token-vn-entries-0123456789';
@@ -150,6 +152,8 @@ for (const type of ['tt133', 'tt99'] as const) {
   const made: Record<string, string> = {};
   /** 2028's form before 2029's bills. */
   let unbilled: Any;
+  /** 2030's and 2031's, before the next year's entries. */
+  const filed: Record<number, Any> = {};
 
   test(`${type} entries: setup`, async () => {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -312,7 +316,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       FIFTH,
       SIXTH,
       THIRD_OWNER,
-      ...[1, 2, 3, 4, 5, 6, 7, 8].map(supplier),
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13].map(supplier),
     ])
       await write('create_party', {
         name,
@@ -584,6 +588,49 @@ for (const type of ['tt133', 'tt99'] as const) {
       [10, '2029-05-10', '2412', 6],
     ] as [number, string, string, number][])
       made[`billed${k}`] = await bill(date, supplier(k), [[account, total]]);
+    // 2030: two suppliers owed for a machine and for goods, paid the goods'
+    // amount, linked to nothing; a third paid in advance.
+    for (const [k, machine, goods] of [
+      [11, 70, 30],
+      [12, 20, 10],
+    ]) {
+      made[`machine${k}`] = await bill('2030-06-01', supplier(k), [
+        [asset, machine],
+      ]);
+      await bill('2030-06-01', supplier(k), [['1561', goods]]);
+      made[`unlinked${k}`] = await je('2030-07-10', [
+        ['331', goods, { party: supplier(k) }],
+        ['1111', -goods],
+      ]);
+    }
+    await je('2030-12-10', [
+      ['331', 20, { party: supplier(13) }],
+      ['1111', -20],
+    ]);
+    filed[2030] = await form('2030-01-01', '2030-12-31');
+    // 2031: the first machine paid, linked; the second given back, unpaid;
+    // the third supplier's machine and goods billed.
+    made.paid11 = await je('2031-02-10', [
+      ['331', 70, settles(supplier(11), made.machine11)],
+      ['1111', -70],
+    ]);
+    const returned = await write('create_draft_credit_note', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: made.machine12,
+      date: '2031-03-10',
+      returnReason: 'Máy lỗi',
+      lines: [{ item: ITEMS[0], quantity: 1 }],
+    });
+    await post('PurchaseInvoice', returned.name);
+    made.returned12 = returned.name;
+    made.machine13 = await bill('2031-05-10', supplier(13), [[asset, 50]]);
+    await bill('2031-05-10', supplier(13), [['1561', 20]]);
+    filed[2031] = await form('2031-01-01', '2031-12-31');
+    // 2032: that machine paid in full, linked.
+    made.paid13 = await je('2032-02-10', [
+      ['331', 50, settles(supplier(13), made.machine13)],
+      ['1111', -50],
+    ]);
   });
 
   const LATER: [number, string, Lines, () => [string, string[]][]][] = [
@@ -869,6 +916,161 @@ for (const type of ['tt133', 'tt99'] as const) {
         (e: Any) => e.referenceName === made.advance6
       ),
       'before the bill, the advance is named as one'
+    );
+  });
+
+  test(`${type} entries: a later payment or credit note leaves a filed year as it was`, async (t) => {
+    const column = (out: Any, key: string) =>
+      Object.fromEntries(
+        out.lines.map((l: Any) => [l.code, Number(l.amounts[key]) / M])
+      );
+    const corrected = (out: Any, key: string) =>
+      out.warnings
+        .filter(
+          (w: Any) => w.column === key && w.code === 'CASH_LINES_correctedHere'
+        )
+        .flatMap((w: Any) => w.entries.map((e: Any) => e.referenceName));
+    const of: Record<number, Any> = {};
+    for (const year of [2030, 2031, 2032])
+      of[year] = await form(`${year}-01-01`, `${year}-12-31`);
+    for (const year of [2030, 2031]) {
+      const was = column(filed[year], 'current');
+      t.deepEqual(column(of[year], 'current'), was, `${year}: as filed`);
+      t.deepEqual(
+        of[year].warnings.filter((w: Any) => w.column === 'current'),
+        filed[year].warnings
+          .filter((w: Any) => w.column === 'current')
+          .filter(
+            // The advance has its bill by now.
+            (w: Any) => w.code !== 'CASH_LINES_openAdvance'
+          ),
+        `${year}: the same notices, but for the advance billed since`
+      );
+      t.deepEqual(
+        column(of[year + 1], 'comparative'),
+        was,
+        `${year + 1}'s last-year column: the same`
+      );
+    }
+    // 2030: 30 and 10, guessed. 2031: 70 paid less 30 had, the 10 back, and
+    // 20 of an advance. 2032: 50 paid less the 20 had.
+    t.deepEqual(
+      [2030, 2031, 2032].map((y) => column(of[y], 'current')['21']),
+      [-40, -50, -30],
+      'line 21: -120 over the years, the 70 and the 50 paid for machines'
+    );
+    t.deepEqual(
+      [2030, 2031, 2032].map((y) => corrected(of[y], 'current')),
+      [[], [made.paid11, made.returned12], [made.paid13]],
+      'each correction named in the year it is in'
+    );
+    for (const y of [2030, 2031, 2032])
+      t.ok(
+        of[y].checks.length && of[y].checks.every((c: Any) => c.ties),
+        `${y}: 50, 60 and 70 tie`
+      );
+  });
+
+  test(`${type} entries: each month and year is the same with only what was known by its last day`, async (t) => {
+    const numbers = new Map(
+      (
+        (await fyo.db.getAllRaw('Account', {
+          fields: ['name', 'accountNumber'],
+        })) as { name: string; accountNumber: string | null }[]
+      ).map((a) => [a.name, a.accountNumber])
+    );
+    const codeOf = (a: string) => numbers.get(a) ?? null;
+    const classified = new Set(['211', '212', '213', '217', '241']);
+    const work = await named('2412');
+    /** Read with the ledger as it was at the end of a day. */
+    const asOf = async <T>(day: string, run: () => Promise<T>) => {
+      const all = fyo.db.getAllRaw.bind(fyo.db);
+      let later = 0;
+      fyo.db.getAllRaw = (async (schema: string, options: Any) => {
+        const rows = (await all(schema, options)) as Any[];
+        if (schema !== 'AccountingLedgerEntry') return rows;
+        const known = rows.filter((r) => storedCalendarDate(r.date)! <= day);
+        later += rows.length - known.length;
+        return known;
+      }) as typeof fyo.db.getAllRaw;
+      try {
+        return [await run(), later] as const;
+      } finally {
+        // The class's own again.
+        delete (fyo.db as Any).getAllRaw;
+      }
+    };
+    const spans: [string, string][] = [];
+    for (let year = 2026; year <= 2032; year++) {
+      spans.push([`${year}-01-01`, `${year}-12-31`]);
+      for (let m = 1; m <= 12; m++) {
+        const p = `${year}-${String(m).padStart(2, '0')}`;
+        const end = new Date(Date.UTC(year, m, 0)).getUTCDate();
+        spans.push([`${p}-01`, `${p}-${end}`]);
+      }
+    }
+    let hidden = 0;
+    const different: string[] = [];
+    const advances: [string, string, number][] = [];
+    for (const [fromDate, toDate] of spans) {
+      const span = { fromDate, toDate };
+      const cf = await read('get_cash_flow_statement', {
+        ...span,
+        periodicity: 'yearly',
+      });
+      const all = await cashLines(fyo, cf, span, codeOf);
+      const [known, later] = await asOf(toDate, () =>
+        cashLines(fyo, cf, span, codeOf)
+      );
+      hidden += later;
+      // A contractor's advance, the one exception, is named with its amount.
+      const named = all.unplaced.filter(
+        (u) => u.reason === 'advanceBilledLater'
+      );
+      for (const u of named)
+        advances.push([toDate, u.referenceName, Number(u.amount) / M]);
+      const per = (
+        l: { referenceName: string; account: string; amount: string }[]
+      ) => {
+        const out: Record<string, number> = {};
+        for (const m of l) {
+          const on21 = classified.has(codeOf(m.account)?.slice(0, 3) ?? '');
+          const k = `${m.referenceName} ${on21 ? '21' : m.account}`;
+          out[k] = (out[k] ?? 0) + Number(m.amount);
+        }
+        return Object.fromEntries(
+          Object.entries(out)
+            .filter(([, v]) => v)
+            .sort()
+        );
+      };
+      const without = per([
+        ...all.moves,
+        ...named.map((u) => ({
+          referenceName: u.referenceName,
+          account: work,
+          amount: u.amount!,
+        })),
+      ]);
+      if (JSON.stringify(without) !== JSON.stringify(per(known.moves)))
+        different.push(`${fromDate} to ${toDate}`);
+      if (
+        !named.length &&
+        JSON.stringify(all.body) !== JSON.stringify(known.body)
+      )
+        different.push(`${fromDate} to ${toDate}: the statement's lines`);
+    }
+    t.equal(spans.length, 91, 'seven years and their months');
+    t.ok(hidden > 1000, 'the later rows were left out');
+    t.deepEqual(different, [], 'none differs by anything else');
+    t.deepEqual(
+      advances,
+      [
+        ['2028-12-31', made.advance6, 25],
+        ['2028-12-31', made.advance6, 25],
+        ['2029-02-28', made.advance7, 5],
+      ],
+      'the advances: 2028 and its December, and February 2029'
     );
   });
 
