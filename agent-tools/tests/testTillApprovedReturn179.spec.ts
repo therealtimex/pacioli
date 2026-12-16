@@ -890,7 +890,9 @@ for (const c of COUNTRIES) {
       })) as Any;
       t.deepEqual(out.sale.outsideBooks, [row], 'the discard says it left');
       t.ok(
-        /by Bank .*the books don't hold it/.test(String(out.sale.message)),
+        /by Bank .*if the books don't have it yet, record it/.test(
+          String(out.sale.message)
+        ),
         String(out.sale.message)
       );
       let now = await view(session);
@@ -919,7 +921,7 @@ for (const c of COUNTRIES) {
         String(done.closed?.message)
       );
       t.ok(
-        /nothing is left .*by Bank .*the books don't hold it/.test(
+        /nothing is left .*by Bank .*if the books don't have it yet, record it/.test(
           String(done.closed.message)
         ),
         'the close says so too'

@@ -19,7 +19,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
-import { day } from '../lib/format';
+import { day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
@@ -34,6 +34,7 @@ import {
   type FctNow,
   type FctOther,
   type ForeignContractors,
+  saysVatCut,
 } from '../lib/fctTerms';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
@@ -303,6 +304,14 @@ const columns = computed(() => (owner.value ? 6 : 5));
         <!-- The lead, 2026-12-16: open question H-111-10. -->
         <p v-else class="text-sm text-text-muted" data-test="ctax-rate">
           {{ t('fctTerms.rateUsed') }}
+        </p>
+        <!-- The lead, 2026-12-16: open question H-111-11, for 2026 only. -->
+        <p
+          v-if="saysVatCut(today())"
+          class="text-sm text-text-muted"
+          data-test="ctax-vat-cut"
+        >
+          {{ t('fctTerms.vatCut') }}
         </p>
 
         <section

@@ -4553,6 +4553,26 @@ export default language({
     'close.openTb': 'Open the trial balance',
     'close.tbSplit': 'Debit balances at the start {opening}, debits in the period {period}, debit balances at the end {closing}.',
     'close.tbOpeningIncludes': 'As on the trial balance, the start includes the opening entry the books start with:',
+    // Issue 186: balances in another currency at no revaluation's rate.
+    'close.rates.title': 'Balances in another currency to check: {count}',
+    'close.rates.see': 'See them',
+    'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',
+    'close.rates.owes': '{amount} owed',
+    'close.rates.locked': 'The books are closed up to {lock}, so nothing dated {date} can be posted now.',
+    'close.rates.helpLocked': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, reopen the books to a date before {date}, at the bottom of this page, then ask your agent to revalue them.',
+    'close.rates.helpAskOwner': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask the owner to reopen the books to a date before {date}, then ask your agent to revalue them.',
+    'close.rates.ownerCanClose': 'The owner can still close the period.',
+    'close.rates.closingAgain': 'The year’s closing entries are already posted. After a revaluation, ask your agent to draft closing entries again, so the exchange gain or loss is closed too.',
+    'close.rates.canClose': 'You can still close the period.',
+    'close.rates.accounts': 'Accounts ({count})',
+    'close.rates.invoices': 'Open invoices ({count})',
+    'close.rates.balance': 'Balance',
+    'close.rates.inBooks': 'In the books',
+    'close.rates.revaluation': 'Revaluation',
+    'close.rates.noneFound': 'None found',
+    'close.rates.changedSince': 'Changed since',
+    'close.rates.owed': 'Still owed',
+    'close.rates.showAll': 'Show all ({count})',
     'close.yearEnd':
       "{date} is the fiscal year's last day. Closing entries posted: {posted}. Closing entries in draft: {drafts}.",
     'close.yearEndFirst': '{end} is the last day of the first fiscal year, {start} – {end}. Closing entries posted: {posted}. Closing entries in draft: {drafts}.',
@@ -5653,11 +5673,11 @@ export default language({
     'till.held.keyReplaced':
       'This session was approved with an approver key that has been replaced since, so its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
     'till.outsideBooks':
-      '{amount} was paid back by {method} for {sale}, and your books don’t hold it. The return, {invoice}, couldn’t post and was discarded.',
+      '{amount} was paid back by {method} for {sale}. The return, {invoice}, couldn’t post and was discarded, and that didn’t record the money.',
     'till.outsideBooks.record':
-      'Record it when the bank line comes in, or with a journal entry the owner approves.',
+      'If it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
     'till.held.outside':
-      '{amount} of it was paid back by {method}. Your books won’t hold it: record it when the bank line comes in, or with a journal entry the owner approves.',
+      '{amount} of it was paid back by {method}. Discarding doesn’t record that: if it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
     'till.held.after':
       'Discard {first} first. Then {invoice} can be discarded here too.',
     'till.held.openBatch': 'Open batch {batch}',
@@ -8996,6 +9016,8 @@ export default language({
       'Foreign contractor tax is for companies in Vietnam; this company isn’t in Vietnam.',
     'fctTerms.rateUsed':
       'For an invoice in another currency, Pacioli works out this tax at the payment’s exchange rate. Whether the tax return needs another rate is under review: ask your accountant before you file.',
+    'fctTerms.vatCut':
+      'For 2026, the VAT is at the full rate. Whether the temporary VAT cut reaches a contractor whose tax is withheld isn’t settled: ask your accountant.',
     'fctTerms.notVndBooks':
       'Your books are in {currency}, so Pacioli doesn’t draft this tax with a payment. The returns still use these terms.',
     'fctTerms.marked': 'Contractors you withhold tax for',

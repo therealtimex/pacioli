@@ -4441,6 +4441,26 @@ export default language({
     'close.openTb': 'Mở bảng cân đối số phát sinh',
     'close.tbSplit': 'Số dư Nợ đầu kỳ {opening}, phát sinh Nợ trong kỳ {period}, số dư Nợ cuối kỳ {closing}.',
     'close.tbOpeningIncludes': 'Như trên bảng cân đối số phát sinh, số dư đầu kỳ gồm bút toán số dư đầu kỳ mở sổ:',
+    // Issue 186: balances in another currency at no revaluation's rate.
+    'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',
+    'close.rates.see': 'Xem danh sách',
+    'close.rates.help': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy nhờ agent của bạn đánh giá lại.',
+    'close.rates.owes': '{amount} còn nợ',
+    'close.rates.locked': 'Sổ đã khóa đến hết ngày {lock}, nên hiện không thể ghi sổ bút toán nào ngày {date}.',
+    'close.rates.helpLocked': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy mở lại sổ về một ngày trước {date} ở cuối trang này, rồi nhờ agent của bạn đánh giá lại.',
+    'close.rates.helpAskOwner': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy đề nghị chủ sở hữu mở lại sổ về một ngày trước {date}, rồi nhờ agent của bạn đánh giá lại.',
+    'close.rates.ownerCanClose': 'Chủ sở hữu vẫn có thể khóa sổ kỳ này.',
+    'close.rates.closingAgain': 'Bút toán kết chuyển của năm đã ghi sổ. Sau khi đánh giá lại, hãy nhờ agent của bạn lập lại bút toán kết chuyển để kết chuyển cả phần lãi hoặc lỗ tỷ giá.',
+    'close.rates.canClose': 'Bạn vẫn có thể khóa sổ kỳ này.',
+    'close.rates.accounts': 'Tài khoản ({count})',
+    'close.rates.invoices': 'Hóa đơn chưa thanh toán ({count})',
+    'close.rates.balance': 'Số dư',
+    'close.rates.inBooks': 'Trên sổ sách',
+    'close.rates.revaluation': 'Đánh giá lại',
+    'close.rates.noneFound': 'Không tìm thấy',
+    'close.rates.changedSince': 'Đã thay đổi sau',
+    'close.rates.owed': 'Còn phải thanh toán',
+    'close.rates.showAll': 'Xem tất cả ({count})',
     'close.yearEnd':
       '{date} là ngày cuối năm tài chính. Bút toán kết chuyển đã ghi sổ: {posted}. Bút toán kết chuyển còn nháp: {drafts}.',
     'close.yearEndFirst': '{end} là ngày cuối cùng của năm tài chính đầu tiên, {start} – {end}. Bút toán kết chuyển đã ghi sổ: {posted}. Bút toán kết chuyển còn nháp: {drafts}.',
@@ -5507,11 +5527,11 @@ export default language({
     'till.held.keyReplaced':
       'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
     'till.outsideBooks':
-      'Đã hoàn {amount} qua {method} cho {sale}, nhưng sổ sách chưa ghi khoản này. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
+      'Đã hoàn {amount} qua {method} cho {sale}. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ; việc hủy bỏ không ghi sổ khoản tiền này.',
     'till.outsideBooks.record':
-      'Hãy ghi sổ khoản này khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+      'Nếu sổ sách chưa có khoản này, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.held.outside':
-      'Trong đó {amount} đã hoàn qua {method}. Sổ sách sẽ không ghi khoản này: hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+      'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này: nếu sổ sách chưa có, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.held.after':
       'Hãy hủy bỏ {first} trước. Sau đó {invoice} cũng có thể hủy bỏ tại đây.',
     'till.held.openBatch': 'Mở lô {batch}',
@@ -8781,6 +8801,8 @@ export default language({
       'Thuế nhà thầu nước ngoài dành cho công ty tại Việt Nam; công ty này không ở Việt Nam.',
     'fctTerms.rateUsed':
       'Với hóa đơn bằng ngoại tệ, Pacioli tính thuế này theo tỷ giá của khoản thanh toán. Việc tờ khai có cần tỷ giá khác hay không đang được xem xét: hãy hỏi kế toán trước khi nộp.',
+    'fctTerms.vatCut':
+      'Với năm 2026, thuế GTGT được tính theo tỷ lệ đầy đủ. Chưa rõ việc giảm thuế GTGT tạm thời có áp dụng cho nhà thầu bị khấu trừ thuế hay không: hãy hỏi kế toán của bạn.',
     'fctTerms.notVndBooks':
       'Sổ sách của công ty ghi bằng {currency} nên Pacioli không tự lập bút toán thuế này khi thanh toán. Các tờ khai vẫn dùng những điều khoản này.',
     'fctTerms.marked': 'Nhà thầu mà công ty khấu trừ thuế',

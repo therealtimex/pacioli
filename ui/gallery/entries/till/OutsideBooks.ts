@@ -16,11 +16,11 @@ const notice = (rows: typeof ROW[], lang?: 'vi') => () =>
 
 export default defineEntry({
   id: 'till-outside-books',
-  title: 'Till: paid back, but not in the books',
+  title: 'Till: paid back by bank, not recorded by the discard',
   group: 'Till',
   source: 'till/OutsideBooks.vue',
   about:
-    'A till paid money back by bank, transfer or card for a return that couldn’t post and was discarded. The cash count can’t show it and the books don’t hold it, so the session’s page, the close and the approver are told to record it.',
+    'A till paid money back by bank, transfer or card for a return that couldn’t post and was discarded. The cash count can’t show it and the discard doesn’t record it, so the session’s page, the close and the approver say to record it if the books don’t have it yet. The words stay true after it’s recorded.',
   states: [
     {
       id: 'default',
