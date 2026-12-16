@@ -1242,6 +1242,126 @@ async function postedAt(fyo: Fyo, name: string): Promise<string | null> {
   return times[0] ?? null;
 }
 
+/** The posted revaluations dated `date`, with what each was built from. */
+async function revaluationsDated(
+  fyo: Fyo,
+  date: string
+): Promise<{ name: string; basis: RevaluationBasis }[]> {
+  const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date', 'revaluationBasis'],
+    filters: { submitted: true, cancelled: false },
+  })) as { name: string; date: unknown; revaluationBasis?: string }[];
+  const out: { name: string; basis: RevaluationBasis }[] = [];
+  for (const e of entries) {
+    if (!e.revaluationBasis || storedCalendarDate(e.date as string) !== date) {
+      continue;
+    }
+    try {
+      out.push({
+        name: e.name,
+        basis: JSON.parse(e.revaluationBasis) as RevaluationBasis,
+      });
+    } catch {
+      // Not a basis: it covers nothing that can be read.
+    }
+  }
+  return out;
+}
+
+export interface UnrevaluedAccount {
+  account: string;
+  currency: string;
+  /** Debit positive, in the account's currency. */
+  foreignBalance: string;
+  /** Debit positive, in the company's currency. */
+  bookBalance: string;
+  /** A liability (a loan, a payable): its credit balance is what is owed. */
+  liability: boolean;
+  /** The last revaluation that day to cover it, when it changed since. */
+  changedSince: string | null;
+}
+
+/**
+ * Pacioli (issue 186): for the year-end checklist, the foreign-currency
+ * accounts with a balance at `date` that aren't at a revaluation's rate: no
+ * revaluation dated `date` covers the account, or one did and its book value
+ * is no longer its foreign balance at the last one's rate (`changedSince`). Pacioli
+ * never knows the closing rate, and a revaluation that changes nothing
+ * leaves no entry, so an account no revaluation covered is listed whatever
+ * its rate: "none found", never "missing". A reminder, not a block.
+ */
+export async function foreignAccountsNotRevalued(
+  fyo: Fyo,
+  date: string
+): Promise<UnrevaluedAccount[]> {
+  const base = companyCurrency(fyo);
+  const accounts = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name', 'accountNumber', 'currency', 'isGroup', 'rootType'],
+    })) as {
+      name: string;
+      accountNumber?: string;
+      currency?: string;
+      isGroup?: number;
+      rootType?: string;
+    }[]
+  ).filter((a) => !a.isGroup && a.currency && a.currency !== base);
+  if (!accounts.length) {
+    return [];
+  }
+  const key = (a: { name: string; accountNumber?: string }) =>
+    a.accountNumber || a.name;
+  accounts.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+
+  // In the order they posted: the last that covers an account set its rate.
+  const revaluations = (
+    await Promise.all(
+      (
+        await revaluationsDated(fyo, date)
+      ).map(async (r) => ({ ...r, at: (await postedAt(fyo, r.name)) ?? '' }))
+    )
+  ).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const round = (m: Money) => roundHalfAwayFromZero(m, currencyDecimals(base));
+  const out: UnrevaluedAccount[] = [];
+  for (const account of accounts) {
+    const currency = account.currency!;
+    const balance = await getForeignBalance(fyo, account.name, date);
+    if (balance.foreign.isZero()) {
+      continue;
+    }
+    const side = account.rootType === 'Asset' ? 'receivable' : 'payable';
+    const covering = revaluations.filter(
+      ({ basis }) =>
+        rateFor(basis.rates?.[currency], side) !== undefined &&
+        (!basis.accounts?.length ||
+          basis.accounts.includes(account.name) ||
+          basis.accounts.includes(account.accountNumber ?? ''))
+    );
+    const last = covering[covering.length - 1];
+    const atItsRate =
+      !!last &&
+      round(
+        balance.foreign.mul(
+          rateString(rateFor(last.basis.rates[currency], side)!)
+        )
+      ).eq(balance.base);
+    if (atItsRate) {
+      continue;
+    }
+    out.push({
+      account: account.name,
+      currency,
+      foreignBalance: balance.foreign
+        .round(currencyDecimals(currency))
+        .toString(),
+      bookBalance: balance.base.round(currencyDecimals(base)).toString(),
+      liability: account.rootType === 'Liability',
+      changedSince: last?.name ?? null,
+    });
+  }
+  return out;
+}
+
 export interface UnrevaluedInvoice {
   schemaName: string;
   name: string;
@@ -1264,23 +1384,9 @@ export async function foreignInvoicesNotRevalued(
   date: string
 ): Promise<UnrevaluedInvoice[]> {
   const base = companyCurrency(fyo);
-  const revaluations = (
-    (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-      fields: ['name', 'date', 'revaluationBasis'],
-      filters: { submitted: true, cancelled: false },
-    })) as { name: string; date: unknown; revaluationBasis?: string }[]
-  ).filter((e) => {
-    if (!e.revaluationBasis || toCalendarDate(e.date as string) !== date) {
-      return false;
-    }
-    try {
-      return Boolean(
-        (JSON.parse(e.revaluationBasis) as RevaluationBasis).invoices
-      );
-    } catch {
-      return false;
-    }
-  });
+  const revaluations = (await revaluationsDated(fyo, date)).filter((r) =>
+    Boolean(r.basis?.invoices)
+  );
   const named = new Set(
     revaluations.length
       ? (

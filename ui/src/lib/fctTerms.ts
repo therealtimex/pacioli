@@ -303,3 +303,9 @@ export function vatReturnBack(
 }
 /** Product/UX S3-4: other suppliers shown before "Show all". */
 export const OTHERS_SHOWN = 10;
+
+/**
+ * H-111-11: whether the 2026 VAT cut reaches a withheld contractor isn't
+ * settled. Said until the return of 2026's last month is due.
+ */
+export const saysVatCut = (today: string): boolean => today <= '2027-01-31';

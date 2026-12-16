@@ -4863,6 +4863,26 @@ export default language({
     'close.openTb': 'Otwórz zestawienie obrotów i sald',
     'close.tbSplit': 'Salda Wn na początek {opening}, obroty Wn w okresie {period}, salda Wn na koniec {closing}.',
     'close.tbOpeningIncludes': 'Jak w zestawieniu obrotów i sald, początek obejmuje zapis bilansu otwarcia, od którego zaczynają się księgi:',
+    // Issue 186: balances in another currency at no revaluation's rate.
+    'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
+    'close.rates.see': 'Pokaż je',
+    'close.rates.help': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś agenta o ich przeszacowanie.',
+    'close.rates.owes': '{amount} długu',
+    'close.rates.locked': 'Księgi są zamknięte do {lock}, więc teraz nie można zaksięgować niczego z datą {date}.',
+    'close.rates.helpLocked': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie otwórz księgi ponownie do daty sprzed {date}, na dole tej strony, a potem poproś agenta o przeszacowanie.',
+    'close.rates.helpAskOwner': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś właściciela o ponowne otwarcie ksiąg do daty sprzed {date}, a potem poproś agenta o przeszacowanie.',
+    'close.rates.ownerCanClose': 'Właściciel nadal może zamknąć okres.',
+    'close.rates.closingAgain': 'Zapisy zamykające rok są już zaksięgowane. Po przeszacowaniu poproś agenta o ponowne przygotowanie zapisów zamykających, aby objęły też zysk lub stratę kursową.',
+    'close.rates.canClose': 'Nadal możesz zamknąć okres.',
+    'close.rates.accounts': 'Konta ({count})',
+    'close.rates.invoices': 'Nierozliczone faktury ({count})',
+    'close.rates.balance': 'Saldo',
+    'close.rates.inBooks': 'W księgach',
+    'close.rates.revaluation': 'Przeszacowanie',
+    'close.rates.noneFound': 'Nie znaleziono',
+    'close.rates.changedSince': 'Zmienione po',
+    'close.rates.owed': 'Pozostało do zapłaty',
+    'close.rates.showAll': 'Pokaż wszystkie ({count})',
     'close.yearEnd':
       '{date} to ostatni dzień roku obrotowego. Zaksięgowane zapisy zamykające: {posted}. Zapisy zamykające w szkicu: {drafts}.',
     'close.yearEndFirst': '{end} to ostatni dzień pierwszego roku obrotowego, {start} – {end}. Zaksięgowane zapisy zamykające: {posted}. Zapisy zamykające w szkicu: {drafts}.',
@@ -9511,6 +9531,8 @@ export default language({
       'Podgląd: wietnamski księgowy musi sprawdzić warunki i podatek, zanim ich użyjesz.',
     'fctTerms.notVietnam':
       'Podatek od wykonawców zagranicznych dotyczy firm w Wietnamie; ta firma nie jest w Wietnamie.',
+    'fctTerms.vatCut':
+      'Za 2026 rok VAT jest liczony według pełnej stawki. Nie wiadomo na pewno, czy czasowa obniżka VAT dotyczy wykonawcy, od którego podatek jest potrącany: zapytaj swojego księgowego.',
     'fctTerms.notVndBooks':
       'Księgi są w {currency}, więc Pacioli nie przygotowuje tego podatku przy płatności. Deklaracje nadal korzystają z tych warunków.',
     'fctTerms.marked': 'Wykonawcy, od których pobierasz podatek',

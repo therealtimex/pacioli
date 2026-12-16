@@ -32,6 +32,7 @@ import { moneyToString } from '../money';
 import { approvalsPostingGate } from '../postingGate';
 import { fctPlanFor } from '../fct/fctVoucher';
 import { parseUnits } from '../decimal';
+import { FCT_VAT_CUT_NOTE } from '../tools/fctReturn';
 import { DateTime } from 'luxon';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -594,6 +595,11 @@ test('get_fct_return 2026-08 with no contractors named: the stored defaults; it 
     r.undecided.map((u: Any) => [u.party, u.missing, u.defaultsFrom]),
     [[GAMMA, ['citLine'], 'party']],
     'Gamma undecided, from its defaults'
+  );
+  t.equal(r.vatCut, FCT_VAT_CUT_NOTE, 'the 2026 VAT cut is not settled');
+  t.notOk(
+    'vatCut' in (await read('get_fct_return', { period: '2027-01' })),
+    'said for periods in 2026 only'
   );
   t.deepEqual(
     [
