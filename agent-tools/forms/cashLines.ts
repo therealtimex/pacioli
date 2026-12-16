@@ -105,10 +105,12 @@ export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
     'Fixed assets were billed by a supplier who had been paid in advance: the advance is on line 21 with the bill. It was paid in an earlier period, or is not linked to the bill.',
   openAdvance:
     "A supplier was paid in advance and has no bill yet. The advance is in payables. If it was for building work, it belongs on line 21 in the period it was paid: correct the form before you file it. Pacioli moves it there when the contractor's bill is posted. If it was for anything else, leave it.",
+  advanceFreed:
+    "This entry shows that an earlier payment to the supplier has no bill yet: it is an advance from this entry on, and is in payables. If it was for building work, it belongs on line 21 in this entry's period: correct the form before you file it. Pacioli moves it there when the contractor's bill is posted. If it was for anything else, leave it.",
   correctedHere:
     "This entry shows that an earlier payment, linked to nothing, was for something else than Pacioli had taken it to pay. Line 21 is put right here, in this entry's period, so a form already filed stays as it is.",
   advanceBilledLater:
-    'An advance to a building contractor is on line 21 in the period it was paid, because of a bill dated after that period. Before the bill was posted it was in payables, so a form already filed shows the old split; the totals are the same.',
+    'An advance to a building contractor is on line 21 because of a bill dated after this period. Before the bill was posted it was in payables, so a form already filed shows the old split; the totals are the same.',
   assetByJournal:
     'A payment to a supplier owed for fixed assets and for other things: it is on line 21, up to the assets.',
 };
@@ -486,8 +488,12 @@ export async function cashLines(
       account: p.account,
       amount: p.amount.neg().round(decimals),
     });
-    // Paid in an earlier period than this one shows it in.
-    if (p.rule === 'advance' && (p.paidOn ?? '') < span.fromDate)
+    // Shown with its bill, and paid in an earlier period.
+    if (
+      p.rule === 'advance' &&
+      p.at.referenceName === p.bill?.referenceName &&
+      (p.paidOn ?? '') < span.fromDate
+    )
       named.push({ at: p.at, reason: 'paidInAdvance' });
     if (p.bill && p.bill.date > span.toDate) {
       const key = [p.at, p.bill]

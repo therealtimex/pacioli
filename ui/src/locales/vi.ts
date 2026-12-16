@@ -6096,10 +6096,12 @@ export default language({
       'Tài sản cố định mua của nhà cung cấp đã được ứng trước tiền. Khoản ứng trước ở mã số 21 cùng với hóa đơn. Khoản này được trả từ kỳ trước, hoặc chưa gắn với hóa đơn.',
     'forms.cashLines.openAdvance':
       'Nhà cung cấp được ứng trước tiền nhưng chưa có hóa đơn. Khoản ứng trước đang nằm trong các khoản phải trả. Nếu ứng trước cho nhà thầu xây dựng, khoản này thuộc mã số 21 của kỳ trả tiền: hãy sửa trên biểu mẫu trước khi nộp. Pacioli sẽ chuyển sang đó khi ghi sổ hóa đơn của nhà thầu. Nếu ứng trước cho việc khác, giữ nguyên.',
+    'forms.cashLines.advanceFreed':
+      'Bút toán này cho thấy một khoản thanh toán trước đó cho nhà cung cấp chưa có hóa đơn. Từ bút toán này, đó là khoản ứng trước, nằm trong các khoản phải trả. Nếu là tiền ứng cho nhà thầu xây dựng, khoản này thuộc mã số 21 của kỳ này: hãy sửa biểu mẫu trước khi nộp. Pacioli sẽ chuyển khoản này sang mã số 21 khi ghi sổ hóa đơn của nhà thầu. Nếu là khoản khác thì giữ nguyên.',
     'forms.cashLines.correctedHere':
-      'Mã số 21 được điều chỉnh tại đây: bút toán này cho thấy một khoản trả trước đó, không gắn với hóa đơn nào, là trả cho khoản khác với khoản Pacioli đã tính. Biểu mẫu đã nộp giữ nguyên.',
+      'Mã số 21 được điều chỉnh tại đây: bút toán này cho thấy một khoản thanh toán trước đó, không gắn với hóa đơn nào, là trả cho khoản khác với khoản Pacioli đã tính. Biểu mẫu đã nộp giữ nguyên.',
     'forms.cashLines.advanceBilledLater':
-      'Khoản ứng trước cho nhà thầu xây dựng nằm ở mã số 21 của kỳ trả tiền, do có hóa đơn ghi ngày sau kỳ đó. Trước khi ghi sổ hóa đơn, khoản này nằm trong các khoản phải trả. Biểu mẫu đã nộp vẫn theo cách chia cũ; các số tổng không đổi.',
+      'Khoản ứng trước cho nhà thầu xây dựng nằm ở mã số 21 do có hóa đơn ghi ngày sau kỳ này. Trước khi ghi sổ hóa đơn, khoản này nằm trong các khoản phải trả. Biểu mẫu đã nộp vẫn theo cách chia cũ; các số tổng không đổi.',
     'forms.cashLines.moved': '{amount} chuyển từ các khoản phải trả sang mã số 21 theo hóa đơn',
     'forms.cashLines.assetByJournal':
       'Đã trả tiền cho nhà cung cấp còn nợ cả tiền tài sản cố định và khoản khác. Khoản thanh toán ở mã số 21, tối đa bằng giá trị tài sản.',

@@ -4,7 +4,10 @@
  * - a day's figures are the same whatever is entered for later days, but for
  *   a building contractor's advance;
  * - once everything is settled in cash, line 21 over all periods is what the
- *   assets cost, less those given back, whatever the guesses on the way.
+ *   assets cost, less those given back, whatever the guesses on the way;
+ * - up to any day, line 21 is never more than the supplier had been paid,
+ *   less what came back (but for money back before its credit note, until
+ *   the note says what it was for).
  */
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
@@ -31,12 +34,17 @@ interface Debt {
   goods: number;
   returned: boolean;
 }
-/** A supplier's bills, payments, links, credit notes and money back. */
-function history(seed: number, contractor: boolean) {
+/**
+ * A supplier's bills, payments, links, credit notes and money back; `early`:
+ * money also comes back before its credit note, and from advances.
+ */
+function history(seed: number, contractor: boolean, early = false) {
   const next = random(seed);
   const pick = (n: number) => Math.floor(next() * n);
   const events: SupplierEvent[] = [];
   const debts: Debt[] = [];
+  /** Money back, from its day to its credit note's. */
+  const waiting: { from: string; to: string; amount: number }[] = [];
   let [n, date, loose, owedBack] = [0, 0, 0, 0];
   const base = (referenceType: string) => {
     date += pick(3) * 20;
@@ -111,18 +119,34 @@ function history(seed: number, contractor: boolean) {
       owedBack += back;
       d.left = 0;
       d.returned = true;
+      const first = early && back && pick(2);
+      if (first) {
+        receipt(back);
+        owedBack -= back;
+      }
+      const note = base('PurchaseInvoice');
+      if (first)
+        waiting.push({
+          from: events[events.length - 1].date,
+          to: note.date,
+          amount: back,
+        });
       events.push({
-        ...base('PurchaseInvoice'),
+        ...note,
         kind: 'note',
         payable: '331',
         of: d.name,
         total: m(total),
         assets: new Map(d.assets ? [['asset', m(d.assets)]] : []),
       });
-      if (back && pick(2)) {
+      if (!first && back && pick(2)) {
         receipt(back);
         owedBack -= back;
       }
+    } else if (early && what === 5 && !d && loose) {
+      const v = 1 + pick(loose);
+      loose -= v;
+      receipt(v);
     }
   }
   // All of it settled: advances set or given back, the rest paid.
@@ -136,34 +160,61 @@ function history(seed: number, contractor: boolean) {
   const cost = debts
     .filter((d) => !d.returned)
     .reduce((a, d) => a + d.assets, 0);
-  return { events, cost };
+  return { events, cost, waiting };
 }
 
 const on21 = (l: AssetPayment[]) => l.reduce((a, p) => a + p.amount.float, 0);
 
 /**
- * 60 histories, and seven of the first 400 that gave a wrong total while
- * money back for returned goods was taken off an unrelated advance.
+ * 60 histories; seven of the first 400 that gave a wrong total while money
+ * back for returned goods was taken off an unrelated advance; and the others
+ * of the first 4000 that did, with money back early, while an advance set
+ * against one bill stayed on the bill it had been guessed to pay.
  */
 const SEEDS = [
   ...Array.from({ length: 60 }, (_, k) => k + 1).filter((k) => k !== 57),
   ...[57, 172, 195, 224, 329, 332, 337],
+  ...[445, 570, 789, 952, 3002],
 ];
 
-for (const contractor of [false, true])
+for (const [contractor, early] of [
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true],
+])
   test(`what was paid for assets: ${SEEDS.length} histories${
     contractor ? ' of a building contractor' : ''
-  }`, (t) => {
+  }${early ? ', with money back early' : ''}`, (t) => {
     const changed: string[] = [];
     const wrong: string[] = [];
+    const tooMuch: string[] = [];
     let corrections = 0;
     for (const seed of SEEDS) {
-      const { events, cost } = history(seed, contractor);
+      const { events, cost, waiting } = history(seed, contractor, early);
       const { payments } = assetPayments(events, zero, 0);
       corrections += payments.filter((p) => p.rule === 'corrected').length;
       if (on21(payments) !== cost)
         wrong.push(`${seed}: ${on21(payments)}, not ${cost}`);
       for (const last of new Set(events.map((e) => e.date))) {
+        const cash =
+          events
+            .filter((e) => e.date <= last)
+            .reduce(
+              (a, e) =>
+                e.kind === 'payment'
+                  ? a + e.amount.float
+                  : e.kind === 'receipt'
+                  ? a - e.amount.float
+                  : a,
+              0
+            ) +
+          waiting
+            .filter((w) => w.from <= last && last < w.to)
+            .reduce((a, w) => a + w.amount, 0);
+        const line = on21(payments.filter((p) => p.at.date <= last));
+        if (line > cash)
+          tooMuch.push(`${seed} at ${last}: ${line}, paid ${cash}`);
         const known = assetPayments(
           events.filter((e) => e.date <= last),
           zero,
@@ -184,6 +235,7 @@ for (const contractor of [false, true])
     }
     t.deepEqual(changed, [], 'no day is changed by what comes later');
     t.deepEqual(wrong, [], 'line 21 over all periods is what the assets cost');
+    t.deepEqual(tooMuch, [], 'line 21 is never more than was paid by then');
     t.ok(corrections > 20, `wrong guesses were put right: ${corrections}`);
     t.end();
   });
@@ -319,6 +371,77 @@ test('money back, before its credit note or of an advance already used', (t) => 
       ['cash', 'assetPaid', 50],
     ],
     'an advance given back: the machine is on line 21 once, 50 in all'
+  );
+  t.end();
+});
+
+test('an advance set against another bill than the one it was taken to pay', (t) => {
+  const at = (referenceName: string, date: string) => ({
+    ...{ referenceType: 'X', referenceName, date },
+    ...{ party: 'S', payable: '331' },
+  });
+  const bill = (name: string, date: string, assets: number): SupplierEvent => ({
+    ...at(name, date),
+    ...{ kind: 'bill', invoice: name, total: m(30), foreign: false },
+    assets: new Map(assets ? [['asset', m(assets)]] : []),
+    onSite: false,
+  });
+  const run = (first: number, second: number) =>
+    assetPayments(
+      [
+        bill('first', '2026-06-01', first),
+        bill('second', '2026-07-01', second),
+        {
+          ...at('cash', '2026-08-01'),
+          ...{ kind: 'payment', unclear: zero, set: zero, links: [] },
+          amount: m(30),
+          shown: m(30),
+          opening: false,
+        },
+        {
+          ...at('set', '2027-02-01'),
+          ...{ kind: 'payment', amount: zero, shown: zero, unclear: zero },
+          set: m(30),
+          links: [{ invoice: 'second', amount: m(30) }],
+          opening: false,
+        },
+      ],
+      zero,
+      0
+    );
+  const told = ({ payments, named }: ReturnType<typeof run>) => [
+    payments.map((p) => [
+      p.at.referenceName,
+      p.rule,
+      p.amount.float,
+      p.bill?.referenceName ?? null,
+    ]),
+    named.map((n) => [n.at.referenceName, n.reason]),
+  ];
+  const guessed = ['cash', 'unlinkedPayment'];
+  const corrected = ['set', 'correctedHere'];
+  t.deepEqual(
+    told(run(30, 0)),
+    [
+      [
+        ['cash', 'assetPaid', 30, 'first'],
+        ['set', 'corrected', -30, null],
+      ],
+      [guessed, corrected],
+    ],
+    'it was for goods: off line 21 in 2027, and named'
+  );
+  t.deepEqual(
+    told(run(30, 30)),
+    [
+      [
+        ['cash', 'assetPaid', 30, 'first'],
+        ['set', 'corrected', -30, null],
+        ['set', 'assetPaid', 30, 'second'],
+      ],
+      [guessed, corrected],
+    ],
+    'both machines: nothing changes on line 21'
   );
   t.end();
 });

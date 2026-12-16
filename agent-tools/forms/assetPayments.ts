@@ -30,10 +30,13 @@
  * - What is linked to an invoice pays it: the assets' share is payment × the
  *   assets' unpaid amount ÷ the invoice's, so the last payment takes the rest.
  * - What is linked to nothing is a guess: debts already there, assets first;
- *   what is left is an advance, for the bills that follow.
+ *   what is left is an advance, for the bills that follow. It is one from its
+ *   own date, or from the later entry that freed it (below): until then its
+ *   cash was on the line of what it was taken to pay.
  * - An entry that shows a guess was wrong (a link, a credit note, money back)
  *   puts it right in its own period, and is named (`correctedHere`). Over the
- *   periods line 21 has each asset's cash once.
+ *   periods line 21 has each asset's cash once, and up to any day never more
+ *   than the supplier had been paid by then.
  */
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
@@ -96,11 +99,15 @@ export type AssetPaymentReason =
   | 'unlinkedPayment'
   | 'paidInAdvance'
   | 'openAdvance'
+  | 'advanceFreed'
   | 'assetByJournal'
   | 'correctedHere';
 
 export interface AssetPayment {
-  /** Where the cash is shown: the payment, or the bill an advance was for. */
+  /**
+   * Where the cash is shown: the payment, the entry that freed it, or the
+   * bill an advance was for.
+   */
   at: EntryRef;
   account: string;
   payable: string;
@@ -122,6 +129,8 @@ interface Bill {
 interface Open {
   event: Of<'payment'>;
   left: Money;
+  /** The entry that made it an advance: itself, or the one that freed it. */
+  since: SupplierEvent;
 }
 /** What a payment linked to nothing was taken to pay. */
 interface Guess {
@@ -177,6 +186,9 @@ export function assetPayments(
     const returned = new Map<string | null, Money>();
     /** Money back before the credit note it is for. */
     const early: { event: Of<'receipt'>; left: Money }[] = [];
+    /** Advances that money back was taken to be of. */
+    const gone: { back: Of<'receipt'>; event: Of<'payment'>; left: Money }[] =
+      [];
 
     // A day's bills come before its payments, those with assets first.
     const rank = (e: SupplierEvent) =>
@@ -193,7 +205,8 @@ export function assetPayments(
     if (party)
       for (const p of open)
         if (p.left.isPositive() && p.event.shown.isPositive())
-          if (!p.event.opening) name(p.event, 'openAdvance');
+          if (!p.event.opening)
+            name(p.since, p.since === p.event ? 'openAdvance' : 'advanceFreed');
 
     function billed(event: Of<'bill'>) {
       const bill: Bill = {
@@ -208,10 +221,10 @@ export function assetPayments(
         p.left = p.left.sub(v);
         const assets = share(bill, v);
         guesses.push({ event: p.event, bill, amount: v, assets });
-        // A contractor's is on 21 when it was paid; before the books, never.
+        // A contractor's is on 21 from when it was one; before the books, never.
         if (!event.onSite) {
           if (pay(p.event, bill, assets, event)) name(event, 'paidInAdvance');
-        } else if (!p.event.opening) pay(p.event, bill, assets, p.event);
+        } else if (!p.event.opening) pay(p.event, bill, assets, p.since);
       }
     }
 
@@ -224,8 +237,7 @@ export function assetPayments(
         const advance = min(l.amount.sub(cash), set);
         set = set.sub(advance);
         if (!bill) continue;
-        // An advance set against its bill: what was guessed, confirmed.
-        if (advance.isPositive()) confirm(bill, advance);
+        if (advance.isPositive()) setAgainst(bill, advance, e);
         if (!cash.isPositive()) continue;
         freed.push(...makeRoom(bill, cash, e));
         const v = min(cash, bill.unpaid);
@@ -262,10 +274,14 @@ export function assetPayments(
         const v = min(left, p.left);
         left = left.sub(v);
         p.left = p.left.sub(v);
+        if (v.isPositive()) gone.push({ back: e, event: p.event, left: v });
       }
       // An advance returned that a bill was taken to have used.
       for (const bill of [...bills].reverse())
-        for (const f of undo(bill, left, e)) left = left.sub(f.left);
+        for (const f of undo((b) => b === bill, left, e)) {
+          left = left.sub(f.left);
+          gone.push({ back: e, event: f.event, left: f.left });
+        }
       if (left.isPositive()) early.push({ event: e, left });
     }
 
@@ -321,20 +337,25 @@ export function assetPayments(
       // Without cash, other debts go first.
       owed.forEach(shown ? assets : others);
       owed.forEach(shown ? others : assets);
-      if (left.isPositive()) open.push({ event: e, left });
+      if (left.isPositive()) open.push({ event: e, left, since: at });
     }
 
     /** Takes back guesses until `amount` of the bill is unpaid. */
     function makeRoom(bill: Bill, amount: Money, at: SupplierEvent) {
-      return undo(bill, amount.sub(bill.unpaid), at);
+      return undo((b) => b === bill, amount.sub(bill.unpaid), at);
     }
 
-    /** Takes back up to `amount` of the guesses on a bill, newest first. */
-    function undo(bill: Bill, amount: Money, at: SupplierEvent): Open[] {
+    /** Takes back up to `amount` of the guesses on such bills, newest first. */
+    function undo(
+      on: (bill: Bill) => boolean,
+      amount: Money,
+      at: SupplierEvent
+    ): Open[] {
       const freed: Open[] = [];
       let left = amount;
       for (const g of [...guesses].reverse()) {
-        const v = g.bill === bill ? min(left, g.amount) : zero;
+        const { bill } = g;
+        const v = on(bill) ? min(left, g.amount) : zero;
         if (!v.isPositive()) continue;
         left = left.sub(v);
         const parts = new Map<string, Money>();
@@ -362,12 +383,17 @@ export function assetPayments(
           });
           name(at, 'correctedHere', g.event.date);
         }
-        freed.push({ event: g.event, left: v });
+        freed.push({ event: g.event, left: v, since: at });
       }
       return freed;
     }
 
-    function confirm(bill: Bill, amount: Money) {
+    /**
+     * An advance set against a bill: what was guessed of it, confirmed. If
+     * the advance was taken to have paid another bill, or to have been given
+     * back, it wasn't: it pays this one, from here.
+     */
+    function setAgainst(bill: Bill, amount: Money, at: Of<'payment'>) {
       let left = amount;
       for (const g of guesses) {
         const v = g.bill === bill ? min(left, g.amount) : zero;
@@ -380,10 +406,32 @@ export function assetPayments(
           );
         g.amount = g.amount.sub(v);
       }
-      if (guesses.some((g) => g.bill === bill && g.amount.isPositive())) return;
-      named = named.filter(
-        (n) => n.reason !== 'paidInAdvance' || !sameEntry(n.at, bill.event)
-      );
+      if (!guesses.some((g) => g.bill === bill && g.amount.isPositive()))
+        named = named.filter(
+          (n) => n.reason !== 'paidInAdvance' || !sameEntry(n.at, bill.event)
+        );
+      left = min(left, bill.unpaid);
+      const settle = (event: Of<'payment'>, v: Money) => {
+        left = left.sub(v);
+        if (pay(event, bill, share(bill, v), at) && !event.opening)
+          name(at, 'correctedHere', event.date);
+      };
+      for (const p of open) {
+        const v = min(left, p.left);
+        if (!v.isPositive()) continue;
+        p.left = p.left.sub(v);
+        settle(p.event, v);
+      }
+      for (const f of undo((b) => b !== bill, left, at))
+        settle(f.event, f.left);
+      for (const r of [...gone].reverse()) {
+        const v = min(left, r.left);
+        if (!v.isPositive()) continue;
+        r.left = r.left.sub(v);
+        settle(r.event, v);
+        const rest = refund(r.back, v, at);
+        if (rest.isPositive()) early.push({ event: r.back, left: rest });
+      }
     }
   }
 
