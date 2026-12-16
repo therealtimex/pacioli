@@ -150,6 +150,7 @@ import {
   scheduleCChoiceSettings,
   setScheduleCChoices,
 } from './scheduleCChoices';
+import { setPayee1099ByOwner } from './payee1099Owner';
 import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
 import { setFctChoices } from './fctChoices';
 import {
@@ -1006,6 +1007,25 @@ const settingsSpec = s.object({
       ),
       filed1099: s.optional(
         s.nullable(s.enum(['yes', 'no'] as const, 'Line J.'))
+      ),
+    })
+  ),
+  // task n99 (#172 follow-ups): the owner marks a US supplier as a 1099
+  // payee, or not, on the Forms 1099 page (agent-tools/payee1099Owner.ts);
+  // the agent's set_party_1099 checks the same. The TIN is write-only.
+  payee1099: s.optional(
+    s.object({
+      party: s.string({ min: 1, max: 200 }),
+      is1099Payee: s.boolean('true: the supplier needs a 1099.'),
+      form: s.optional(s.enum(['NEC', 'MISC'] as const, '1099-NEC or 1099-MISC.')),
+      box: s.optional(
+        s.enum(['1a', '1', '2', '3', '6', '10'] as const, 'The box on its form.')
+      ),
+      tin: s.optional(
+        s.nullable(
+          s.string({ max: 20 }),
+          '9 digits (SSN, EIN or ITIN); absent keeps it, null removes it. Never read back.'
+        )
       ),
     })
   ),
@@ -2598,11 +2618,12 @@ async function handleDrafting(
     input.fctChoices === undefined &&
     input.taxDepreciation === undefined &&
     input.scheduleCChoices === undefined &&
+    input.payee1099 === undefined &&
     input.sgCitChoices === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, taxDepreciation, scheduleCChoices, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, taxDepreciation, scheduleCChoices, payee1099, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2816,6 +2837,11 @@ async function handleDrafting(
             ...input.scheduleCChoices,
             ...who,
           });
+    // task n99: the owner marks a 1099 payee.
+    const payee1099 =
+      input.payee1099 === undefined
+        ? null
+        : await setPayee1099ByOwner(fyo, input.payee1099, who);
     // #120 CIT 2b (task c2b): Singapore's Form C-S account lists.
     const sgCit =
       input.sgCitChoices === undefined
@@ -2967,6 +2993,7 @@ async function handleDrafting(
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(taxDep ? { taxDepreciationRequest: taxDep } : {}),
       ...(scheduleC ? { scheduleCChoicesRequest: scheduleC } : {}),
+      ...(payee1099 ? { payee1099Request: payee1099 } : {}),
       ...(sgCit ? { sgCitChoicesRequest: sgCit } : {}),
       changed: Boolean(
         second?.changed ||
@@ -3004,6 +3031,7 @@ async function handleDrafting(
           fctChoices?.changed ||
           taxDep?.changed ||
           scheduleC?.changed ||
+          payee1099?.changed ||
           sgCit?.changed
       ),
       // The first action recorded (as before when only one is given).
