@@ -412,7 +412,18 @@ const withoutDnsn = (out: Any) => {
     .map((b) => (/-HKD$/.test(b.id) ? asAtBase140(b) : b))
     // Task vn10 (#108): the cash and bank books take the foreign-currency
     // accounts too, and their notes say so; put back as at base.
-    .map((b) => ({ ...b, statusNote: asAtBaseVn10(b.statusNote) }));
+    .map((b) =>
+      /^VN-S0(4a|4b|5)-DNN$/.test(b.id)
+        ? {
+            ...b,
+            reads: {
+              ...b.reads,
+              accounts: b.reads.accounts.filter((c: string) => /1$/.test(c)),
+            },
+            statusNote: asAtBaseVn10(b.statusNote),
+          }
+        : b
+    );
   return { ...out, count: books.length, books };
 };
 /** core2 116-4: TT58's statements, which apply to a micro company only. */
