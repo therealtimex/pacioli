@@ -618,7 +618,7 @@ async function buildSaleInvoice(
  * What a sale prices at. The parts add up to the total, as the receipt
  * reads them (lead r46, ui-dev r33 finding 2): netTotal − discountTotal
  * (the invoice's line, rule and invoice discounts) + taxTotal −
- * loyalty.amount (the points at the program's conversion factor) =
+ * loyalty.amount (the points at the value they had when it was rung up) =
  * grandTotal. #122: a discount after tax and the points carry their own
  * tax, which comes off taxTotal, so discountTotal and loyalty.amount are
  * as posted, less that tax (getCarvedTotalDiscount,

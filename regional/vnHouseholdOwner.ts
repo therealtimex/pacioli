@@ -48,6 +48,7 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
   | 'effectNotWorked'
   | 'limit'
   | 'settlement'
+  | 'settlementOne'
   | 'preview',
   HouseholdWords
 > = {
@@ -109,6 +110,11 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
     vi: 'Có {count} bút toán trong chi phí hoặc doanh thu có thể là tiền riêng của chủ hộ (tổng {amount}). Số liệu vẫn tính theo sổ cho đến khi bạn sửa. Hãy kiểm tra trước khi nộp tờ khai.',
     pl: 'Zapisy w kosztach lub przychodach, które mogą dotyczyć prywatnych pieniędzy właściciela: {count} (łącznie {amount}). Do czasu poprawienia liczą się tak, jak zapisano. Sprawdź je przed złożeniem deklaracji.',
   },
+  settlementOne: {
+    en: '1 entry in costs or revenue may be the owner’s own money ({amount}). It’s counted as booked until you correct it. Check it before you file.',
+    vi: 'Có 1 bút toán trong chi phí hoặc doanh thu có thể là tiền riêng của chủ hộ ({amount}). Số liệu vẫn tính theo sổ cho đến khi bạn sửa. Hãy kiểm tra trước khi nộp tờ khai.',
+    pl: 'Jeden zapis w kosztach lub przychodach może dotyczyć prywatnych pieniędzy właściciela ({amount}). Do czasu poprawienia liczy się tak, jak zapisano. Sprawdź go przed złożeniem deklaracji.',
+  },
   preview: {
     en: 'Preview: how Pacioli reads the rules, not yet checked by an accountant.',
     vi: 'Bản xem trước: cách Pacioli đọc quy định, chưa được kế toán kiểm tra.',
@@ -123,14 +129,19 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
  * `strong` ones name the owner, and alone count for money coming in and
  * for a party's name ("gia đình" is in many shops' names).
  */
-export const OWNER_MONEY_PHRASES: { text: string; strong?: boolean }[] = [
+export const OWNER_MONEY_PHRASES: {
+  text: string;
+  strong?: boolean;
+  /** Not when it is only the start of these words. */
+  unless?: string;
+}[] = [
   { text: 'chủ hộ', strong: true },
   { text: 'thành viên hộ', strong: true },
   { text: 'thành viên gia đình', strong: true },
   { text: 'tiền riêng' },
   { text: 'gia đình' },
   { text: 'sinh hoạt' },
-  { text: 'tiền học' },
+  { text: 'tiền học', unless: 'tiền học liệu' },
   { text: 'học phí' },
   { text: 'chi tiêu cá nhân' },
   { text: 'tiêu dùng cá nhân' },

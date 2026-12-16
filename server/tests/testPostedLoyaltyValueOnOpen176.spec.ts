@@ -13,6 +13,7 @@ import path from 'path';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
 import { openCompanyFyo } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -24,6 +25,9 @@ const SI = ModelNameEnum.SalesInvoice;
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-points-'));
 const dbPath = path.join(tmpDir, 'points.books.db');
 let name = '';
+/** A draft wholly in points, untaxed: 100 points worth 100. */
+let waiting = '';
+let session = '';
 
 const raw = <T>(run: (db: Database.Database) => T): T => {
   const db = new Database(dbPath);
@@ -33,7 +37,7 @@ const raw = <T>(run: (db: Database.Database) => T): T => {
     db.close();
   }
 };
-const stored = () =>
+const stored = (of = name) =>
   raw(
     (db) =>
       db
@@ -41,7 +45,7 @@ const stored = () =>
           `select postedLoyaltyValue as points, postedDiscounting as discounting,
                   modified, grandTotal from SalesInvoice where name = ?`
         )
-        .get(name) as Record<string, string | null>
+        .get(of) as Record<string, string | null>
   );
 const ledger = () =>
   raw((db) =>
@@ -135,6 +139,21 @@ test('a company file with a redemption, then its point value halved', async (t) 
     await d.submit();
     name = d.name!;
   }
+  const d = fyo.doc.getNewDoc(SI, {
+    party: 'Sample Member',
+    account: (await leaf({ accountType: 'Receivable' }))[0],
+    date: parseCalendarDate('2026-09-16'),
+    items: [{ item: 'Sample Item', quantity: 1, rate: fyo.pesa(100) }],
+  } as DocValueMap) as Invoice;
+  await d.set('redeemLoyaltyPoints', true);
+  await d.set('loyaltyPoints', 100);
+  await d.runFormulas();
+  await d.sync();
+  waiting = d.name!;
+  ({ session } = await openTillSession(fyo, {
+    cashier: 'Dee',
+    openingCount: [{ denomination: 1, count: 100 }],
+  }));
   t.deepEqual(await taxBase(fyo), ['191.53'], 'posted on 191.53');
   await program.setAndSync('conversionFactor', 0.5);
   await fyo.close();
@@ -169,6 +188,25 @@ test('opened from before the column: filled, as posted; a second open writes not
   );
   await (await openCompanyFyo(dbPath)).close();
   t.equal(stored().points, '9', 'a second open leaves it alone');
+  t.end();
+});
+
+test('task lp1 (issue 178): a till sale waiting when the company opens keeps what its points were worth', async (t) => {
+  // As a build before this left it: no value kept.
+  raw((db) => {
+    db.pragma('foreign_keys = OFF');
+    db.prepare('update SalesInvoice set tillSession = ? where name = ?').run(
+      session,
+      waiting
+    );
+  });
+  t.deepEqual(
+    [Number(stored(waiting).grandTotal), stored(waiting).points],
+    [0, null],
+    'saved at 0.00, no value kept'
+  );
+  await (await openCompanyFyo(dbPath)).close();
+  t.equal(Number(stored(waiting).points), 100, 'kept by the open, not 50');
   t.end();
 });
 
