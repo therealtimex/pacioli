@@ -625,7 +625,9 @@ test('design: the theme choice is a preference only', (t) => {
   // (#76, task 76) the last sign-in name used on this device
   // (lib/signinName.ts; never the key, testOwnerPages76), and (#97, task
   // 97) whether the till's owner line was seen (lib/ownerRunSeen.ts: a flag
-  // per company, testTillSelling97).
+  // per company, testTillSelling97), and (issue 168, task cur2) whether
+  // this person dismissed Home's note on a currency no longer in use
+  // (lib/withdrawnCurrency.ts: a flag per company, person and code).
   const uses: string[] = [];
   for (const f of files(src))
     if (/localStorage/.test(fs.readFileSync(f, 'utf8')))
@@ -638,6 +640,7 @@ test('design: the theme choice is a preference only', (t) => {
       'lib/sidebar.ts',
       'lib/signinName.ts',
       'lib/theme.ts',
+      'lib/withdrawnCurrency.ts',
     ],
     'localStorage only in session.ts (language), theme.ts, sidebar.ts (Hide), signinName.ts (#76: the last sign-in name) and ownerRunSeen.ts (#97: the owner line seen)'
   );

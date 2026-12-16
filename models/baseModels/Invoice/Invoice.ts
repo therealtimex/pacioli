@@ -220,6 +220,12 @@ export abstract class Invoice extends Transactional {
   companyAddressSnapshot?: string | null;
   /** #114 round 2: the VN e-invoice snapshot (models/einvoice/einvoiceBlock.ts). */
   einvoiceSnapshot?: string | null;
+  /**
+   * Task pd1 (Refs #167): the discounting it posted with, set by its submit
+   * and never changed; read from the ledger for one posted before
+   * (postedDiscounting.ts). Empty on a draft.
+   */
+  postedDiscounting?: PostedDiscountingValue | null;
   // Pacioli: postedAccounts.ts.
   discountAccount?: string | null;
   loyaltyExpenseAccount?: string | null;
@@ -277,6 +283,58 @@ export abstract class Invoice extends Transactional {
    * setting.
    */
   async postedWithDiscounting(): Promise<boolean | undefined> {
+    // Task pd1 (Refs #167): what its submit (or the open-time read of its
+    // ledger, postedDiscounting.ts) stored, first. A loyalty redemption's
+    // totals can't tell once the program's point value changes.
+    const kept = this.keptPostedDiscounting();
+    if (kept !== undefined) return kept;
+    return await this.postedWithDiscountingFromTotals();
+  }
+
+  /** The stored `postedDiscounting` of a stored, submitted invoice, if told. */
+  keptPostedDiscounting(): boolean | undefined {
+    if (!this.keepsStoredAmounts) return undefined;
+    if (this.postedDiscounting === 'On') return true;
+    if (this.postedDiscounting === 'Off') return false;
+    return undefined;
+  }
+
+  /**
+   * Task pd1: `postedDiscounting` is written by the submit's own save only.
+   * - A stored, submitted invoice keeps the stored value (re-read: a cached
+   *   instance loaded before the open-time read holds none, and a re-save of
+   *   it, an outstanding or a cancel, must not write that back).
+   * - The submit's save stores the discounting its posting reads
+   *   (`enableDiscounting` once loadPostedDiscounting has run: the setting,
+   *   a return's invoice as posted, a till sale's saved totals).
+   * - A draft holds none, whatever was given.
+   */
+  async keepPostedDiscounting(): Promise<void> {
+    if (!this.fieldMap.postedDiscounting) return;
+    const row = this.name
+      ? ((
+          await this.fyo.db.getAllRaw(this.schemaName, {
+            fields: ['submitted', 'postedDiscounting'],
+            filters: { name: this.name },
+          })
+        )[0] as
+          | { submitted?: unknown; postedDiscounting?: unknown }
+          | undefined)
+      : undefined;
+    if (row?.submitted) {
+      this.postedDiscounting = postedDiscountingValueOf(row.postedDiscounting);
+      return;
+    }
+    if (this.submitted && this._submitting) {
+      await this.loadPostedDiscounting();
+      this.postedDiscounting = this.enableDiscounting ? 'On' : 'Off';
+      return;
+    }
+    this.postedDiscounting = null;
+  }
+
+  /** postedWithDiscounting from the stored totals alone (as before pd1). */
+  async postedWithDiscountingFromTotals(): Promise<boolean | undefined> {
     const stored = this.grandTotal;
     if (!stored) {
       return undefined;
@@ -357,6 +415,12 @@ export abstract class Invoice extends Transactional {
     if (this.keepsStoredAmounts) {
       if (!this.carriesDiscount()) {
         this._postedDiscounting = true;
+        return;
+      }
+      // Task pd1: as stored, when it was (never cached: the value is there).
+      const kept = this.keptPostedDiscounting();
+      if (kept !== undefined) {
+        this._postedDiscounting = kept;
         return;
       }
       const key = this.storedStateKey();
@@ -841,6 +905,8 @@ export abstract class Invoice extends Transactional {
 
   duplicate(): Doc {
     const copy = super.duplicate();
+    // Task pd1: a copy is a draft; its submit sets its own.
+    if (copy.fieldMap.postedDiscounting) copy.postedDiscounting = null;
     for (const field of INVOICE_NOW_SYSTEM_FIELDS) {
       if (copy.fieldMap[field])
         copy[field] = field === 'invoiceNowGstAtPreparation' ? false : null;
@@ -2402,6 +2468,7 @@ export abstract class Invoice extends Transactional {
       costCenter: dimensionOf(d.costCenter),
       project: dimensionOf(d.project),
       tax: dimensionOf(d.tax),
+      discount: lineDiscountOf(d),
     }));
     const state = newAllocation(lines);
     for (const ret of await this.getSubmittedReturns()) {
@@ -3985,6 +4052,7 @@ export abstract class Invoice extends Transactional {
   async beforeSync(): Promise<void> {
     await super.beforeSync();
     await keepInvoiceNowSystemFields(this);
+    await this.keepPostedDiscounting();
 
     if (this.pricingRuleDetail?.length) {
       await this.applyProductDiscount();
@@ -4481,6 +4549,46 @@ interface AllocLine {
   project: string | null;
   /** #171: the line's tax template, or null. */
   tax: string | null;
+  /** #173: the line's own discount, as stored, or null (lineDiscountOf). */
+  discount: LineDiscount | null;
+}
+
+/**
+ * #173 (task ld1): a line's own discount as stored: a percentage, or an
+ * amount off each unit (setItemDiscountAmount; per unit since #133), before
+ * or after tax as the whole document is. Null when the line takes none: a
+ * zero or empty percentage or amount, or a legacy line with neither field.
+ * Magnitudes: a return's line may carry a negative percentage. Read from
+ * the stored fields, not today's discounting setting: a note's lines are
+ * copies of its invoice's, so the two agree whatever the setting is now,
+ * and switching it doesn't move the count of documents already posted.
+ */
+interface LineDiscount {
+  kind: 'percent' | 'amount';
+  value: Money | number;
+}
+
+function lineDiscountOf(row: {
+  setItemDiscountAmount?: unknown;
+  itemDiscountAmount?: unknown;
+  itemDiscountPercent?: unknown;
+}): LineDiscount | null {
+  if (row.setItemDiscountAmount) {
+    const amount = row.itemDiscountAmount as Money | undefined | null;
+    return amount && !amount.isZero()
+      ? { kind: 'amount', value: amount.abs() }
+      : null;
+  }
+  const percent = Math.abs(Number(row.itemDiscountPercent ?? 0) || 0);
+  return percent ? { kind: 'percent', value: percent } : null;
+}
+
+function sameDiscount(a: LineDiscount | null, b: LineDiscount | null) {
+  if (!a || !b) return a === b;
+  if (a.kind !== b.kind) return false;
+  return a.kind === 'amount'
+    ? (a.value as Money).eq(b.value as Money)
+    : a.value === b.value;
 }
 
 /** A line's cost centre or project as an allocation key: '' and null are none. */
@@ -4513,6 +4621,27 @@ const postedDiscountingCache = new Map<string, boolean>();
 /** Invoice.postedBases, by Invoice.storedStateKey. */
 const postedBasesCache = new Map<string, Money[]>();
 
+/**
+ * Task pd1: forget every cached posted reading (postedDiscounting.ts, after
+ * it stores values: they don't change `modified`, the caches' key).
+ */
+export function clearPostedReadingCaches(): void {
+  postedDiscountingCache.clear();
+  postedBasesCache.clear();
+}
+
+/** Task pd1: the stored values of Invoice.postedDiscounting. */
+export type PostedDiscountingValue = 'On' | 'Off' | 'Unknown';
+
+/** A stored value as one of those, or null (empty or anything else). */
+export function postedDiscountingValueOf(
+  value: unknown
+): PostedDiscountingValue | null {
+  return value === 'On' || value === 'Off' || value === 'Unknown'
+    ? value
+    : null;
+}
+
 function invoiceLinesOf(invoice: Invoice): AllocLine[] {
   return (invoice.items ?? []).map((row) => ({
     item: row.item as string,
@@ -4522,6 +4651,7 @@ function invoiceLinesOf(invoice: Invoice): AllocLine[] {
     costCenter: dimensionOf(row.costCenter),
     project: dimensionOf(row.project),
     tax: dimensionOf(row.tax),
+    discount: lineDiscountOf(row),
   }));
 }
 
@@ -4573,7 +4703,8 @@ function allocateReturnLines(
   const pass = (
     sameRate: boolean,
     sameDimensions: boolean,
-    sameTax: boolean
+    sameTax: boolean,
+    sameDisc: boolean
   ) => {
     returnLines.forEach((ret, j) => {
       state.lines.forEach((line, i) => {
@@ -4596,6 +4727,10 @@ function allocateReturnLines(
           return;
         }
 
+        if (sameDisc && !sameDiscount(line.discount, ret.discount)) {
+          return;
+        }
+
         const quantity = Math.min(state.remaining[i], left[j]);
         // The last share takes what is left, so the shares add up exactly.
         const amount =
@@ -4615,13 +4750,20 @@ function allocateReturnLines(
   // template, so one item on a standard-rate and a zero-rate line at one
   // price returns each line's own units (a zero-rate return took the
   // standard-rate line's, and the note completing the sale lost its tax).
-  pass(true, true, true);
-  pass(true, true, false);
+  // #173: then, within the template, the lines with the return line's own
+  // discount, so one item on a line without a discount and a line at 10% off
+  // returns each line's own units (the note completing the sale was not
+  // exact).
+  const step = (sameRate: boolean, sameDimensions: boolean) => {
+    pass(sameRate, sameDimensions, true, true);
+    pass(sameRate, sameDimensions, true, false);
+    pass(sameRate, sameDimensions, false, true);
+    pass(sameRate, sameDimensions, false, false);
+  };
+  step(true, true);
   if (!strict) {
-    pass(true, false, true);
-    pass(true, false, false);
-    pass(false, false, true);
-    pass(false, false, false);
+    step(true, false);
+    step(false, false);
   }
   return { leftover: left, takes };
 }

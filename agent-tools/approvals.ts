@@ -1697,6 +1697,61 @@ export async function assertWithinOrders(
   }
 }
 
+/** One document's imbalance, in the request's words (batches.ts too). */
+export function unbalancedWords(
+  schemaName: unknown,
+  name: unknown,
+  off: { debit: string; credit: string; cause: string | null }
+): string {
+  return `${String(schemaName)} ${String(
+    name
+  )} does not balance as it would post (debit ${off.debit}, credit ${
+    off.credit
+  })${off.cause ? `: ${off.cause}` : ''}`;
+}
+
+/**
+ * Task gb1 (os1 FU 1, lead 12-15): approving is refused when what was
+ * requested doesn't balance as it would post, as the request is (a record
+ * stored before the request-time check, or changed outside Pacioli and
+ * still hashing). VALIDATION_ERROR, reason UNBALANCED; reject stays open.
+ * `what` is "Approval APR-…" or "Approval batch APB-…"; `of` the batch's
+ * document count (null for a single approval).
+ */
+export function unbalancedAtDecision(
+  what: string,
+  issues: {
+    schemaName: string;
+    name: string;
+    debit: string;
+    credit: string;
+    cause: string | null;
+  }[],
+  of: number | null
+): AgentToolError {
+  const listed = issues
+    .slice(0, 5)
+    .map((i) => unbalancedWords(i.schemaName, i.name, i))
+    .join('; ');
+  const many = issues.length > 1;
+  return new AgentToolError(
+    'VALIDATION_ERROR',
+    `${what} can't be approved: ${
+      // verify gb1 S4-1: a one-document batch says it as a single does.
+      of === null || of === 1
+        ? listed
+        : `${issues.length} of ${of} documents cannot be posted: ${listed}${
+            issues.length > 5 ? '; …' : ''
+          }`
+    }. Nothing was approved; reject ${
+      of === null ? 'it' : 'the batch'
+    }, and the agent corrects the ${
+      many ? 'entries' : 'entry'
+    } and requests a new ${of === null ? 'approval' : 'batch'}.`,
+    { field: 'id', reason: 'UNBALANCED', issues }
+  );
+}
+
 /** Throws unless the content would post balanced (see journalImbalance). */
 export function assertPostsBalanced(
   content: Record<string, unknown>,
@@ -2263,6 +2318,17 @@ export async function decideApproval(
       `Approval ${id} was superseded by a newer request for ${approval.schemaName} ${approval.name}; decide the newest one.`,
       { field: 'id', status: approval.status }
     );
+  }
+
+  // Task gb1: nor what doesn't balance as it would post (as at request).
+  if (input.decision === 'approve' && approval.action === 'submit') {
+    const off = journalImbalance(documentContentOf(approval.snapshot) ?? {});
+    if (off)
+      throw unbalancedAtDecision(
+        `Approval ${id}`,
+        [{ schemaName: approval.schemaName, name: approval.name, ...off }],
+        null
+      );
   }
 
   const doc = await loadProjected(fyo, approval.schemaName, approval.name, 'id');

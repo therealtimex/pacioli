@@ -4,6 +4,7 @@ import AccountingSettings from './AccountingSettings.json';
 import Party from './Party.json';
 import SalesInvoice from './SalesInvoice.json';
 import TaxDetail from './TaxDetail.json';
+import ScheduleCChoice from './ScheduleCChoice.json';
 
 /**
  * Pacioli (#30): US sales tax. A tax template row names its jurisdiction;
@@ -15,6 +16,9 @@ import TaxDetail from './TaxDetail.json';
  *
  * #99: the Schedule C line of an income or expense account
  * (Account.scheduleCLine), set by set_account_schedule_c_line.
+ *
+ * #172 (task us2): the owner's answers on Schedule C's header (line F,
+ * 471(c), line J), append-only (ScheduleCChoice).
  */
 export default [
   TaxDetail,
@@ -22,4 +26,5 @@ export default [
   SalesInvoice,
   AccountingSettings,
   Account,
+  ScheduleCChoice,
 ] as SchemaStub[];

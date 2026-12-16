@@ -98,12 +98,24 @@ interface Setup {
   lockDate?: string;
   /** A household over the threshold, its next return in 5 days. */
   household?: boolean;
+  /** Issue 168 (task cur2): the company's currency is no longer in use. */
+  withdrawn?: Record<string, unknown> | null;
+  /** The credential signed in (default the owner's key). */
+  credential?: string;
+  /** Routes whose answer never comes, from the start. */
+  hangFrom?: string[];
 }
 
 /** Mounts Home on synthetic answers; `reads` counts each route asked. */
 async function home(o: Setup = {}) {
   const s = ses();
-  s.signIn(TOKEN, 'Sample Owner', o.role ?? 'approver', null, 'owner');
+  s.signIn(
+    TOKEN,
+    'Sample Owner',
+    o.role ?? 'approver',
+    null,
+    o.credential ?? 'owner'
+  );
   const company = {
     companyName: 'Sample Trading (sample)',
     currency: 'USD',
@@ -111,6 +123,9 @@ async function home(o: Setup = {}) {
     organizationType: o.household ? 'household' : 'company',
     lockDate: o.lockDate ?? LOCK_BEHIND,
     booksStart: '2026-01-02',
+    fiscalYearStart: '2026-01-01',
+    fiscalYearEnd: '2026-12-31',
+    currencyWithdrawn: o.withdrawn ?? null,
   };
   Object.assign(s.session, {
     lang: 'en',
@@ -120,7 +135,7 @@ async function home(o: Setup = {}) {
   const reads: Record<string, number> = {};
   const fail = new Set(o.fail ?? []);
   /** Routes whose answer never comes (a read in flight). */
-  const hang = new Set<string>();
+  const hang = new Set<string>(o.hangFrom ?? []);
   /** What the page asked focusAfter to focus. */
   const focused: string[] = [];
   const refuse = new Set(o.refuse ?? []);
@@ -533,5 +548,216 @@ test('task hm6: the owner’s other companies sit in Needs you (PRODUCTUX-1 S3-1
     'an attention'
   );
   h.page.unmount();
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Issue 168 (task cur2, piece 2): a currency no longer in use          */
+/* ------------------------------------------------------------------ */
+
+const BGN = {
+  code: 'BGN',
+  country: 'Bulgaria',
+  replacedBy: 'EUR',
+  since: '2026-01',
+  euro: true,
+};
+const HRK = {
+  code: 'HRK',
+  country: 'Croatia',
+  replacedBy: 'EUR',
+  since: '2023-01',
+  euro: true,
+};
+
+test('issue 168: a BGN company’s attention is first in Needs you, before the cards (Product/UX cur2 ask 2 Q1)', async (t) => {
+  const h = await home({ withdrawn: BGN, approvals: 1 });
+  const box = h.page.one('home-currency-withdrawn');
+  t.deepEqual(
+    [
+      box?.props['data-level'],
+      box?.props['data-code'],
+      h.inside('needs-you', 'home-currency-withdrawn'),
+      h.page.before('home-currency-withdrawn', 'needs-you-card'),
+    ],
+    ['attention', 'BGN', true, true],
+    'an attention, inside Needs you, before the first card'
+  );
+  const parts = (text: string, list: string[]) => {
+    let at = 0;
+    for (const x of list) {
+      const i = text.indexOf(x, at);
+      if (i < 0) return false;
+      at = i + x.length;
+    }
+    return true;
+  };
+  t.ok(
+    parts(flat(box), [
+      EN('currencyWithdrawn.title'),
+      EN('currencyWithdrawn.euroNow')
+        .replace('{code}', 'BGN')
+        .replace('{country}', 'Bulgaria')
+        .replace(/\{year\}/g, '2026'),
+      EN('currencyWithdrawn.newCompany'),
+      EN('currencyWithdrawn.dismiss'),
+    ]),
+    `its title, words, the euro company and Dismiss, in that order (${flat(
+      box
+    )})`
+  );
+  const href = h.hrefIn(box!, 'home-currency-withdrawn-new') ?? '';
+  const q = new URLSearchParams(href.split('?')[1] ?? '');
+  t.deepEqual(
+    [
+      href.split('?')[0],
+      q.get('new'),
+      q.get('name'),
+      q.get('country'),
+      q.get('currency'),
+      q.get('fyStart'),
+      q.get('fyEnd'),
+    ],
+    [
+      '/companies',
+      'withdrawn',
+      'Sample Trading (sample) (EUR)',
+      'United States',
+      'EUR',
+      '2026-01-01',
+      '2026-12-31',
+    ],
+    'the link fills the New company form: name (EUR), country, EUR, the same fiscal year'
+  );
+  h.page.unmount();
+  t.end();
+});
+
+test('issue 168: the attention shows in every Needs you state, and never beside "Nothing needs you" (ask 2 Q1)', async (t) => {
+  const lastMonth = dayBefore(monthsBefore(TODAY, 0));
+  const loading = await home({ withdrawn: BGN, hangFrom: ['waiting'] });
+  t.deepEqual(
+    [
+      !!loading.page.one('home-currency-withdrawn'),
+      loading.page.before('home-currency-withdrawn', 'needs-you'),
+      !!loading.page.one('needs-you'),
+    ],
+    [true, false, false],
+    'loading: under the heading, before the block'
+  );
+  loading.page.unmount();
+
+  const failed = await home({ withdrawn: BGN, fail: ['waiting'] });
+  t.ok(
+    failed.page.one('home-currency-withdrawn'),
+    'the block’s error: still shown'
+  );
+  failed.page.unmount();
+
+  const nothing = await home({
+    withdrawn: BGN,
+    lockDate: lastMonth,
+    refuse: ['overdue'],
+  });
+  t.deepEqual(
+    [
+      nothing.cards(),
+      !!nothing.page.one('home-currency-withdrawn'),
+      !!nothing.page.one('needs-you-none'),
+    ],
+    [[], true, false],
+    'no cards: the attention, and no "Nothing needs you right now."'
+  );
+  nothing.page.unmount();
+
+  const current = await home({ lockDate: lastMonth, refuse: ['overdue'] });
+  t.deepEqual(
+    [
+      !!current.page.one('home-currency-withdrawn'),
+      !!current.page.one('needs-you-none'),
+    ],
+    [false, true],
+    'a current currency: no attention, "Nothing needs you" as before'
+  );
+  current.page.unmount();
+  t.end();
+});
+
+test('issue 168: an older code has no action; a named approver reads the words alone (ask 2 Q1, Q2)', async (t) => {
+  const old = await home({ withdrawn: HRK });
+  const box = old.page.one('home-currency-withdrawn');
+  t.deepEqual(
+    [
+      !!old.page.one('home-currency-withdrawn-new'),
+      !!old.page.one('home-currency-withdrawn-dismiss'),
+      flat(box).includes(
+        EN('currencyWithdrawn.euro')
+          .replace('{code}', 'HRK')
+          .replace('{country}', 'Croatia')
+          .replace('{year}', '2023')
+      ),
+    ],
+    [false, true, true],
+    'HRK: the accountant’s words, Dismiss, no euro company'
+  );
+  old.page.unmount();
+
+  const named = await home({ withdrawn: BGN, credential: 'APC-0001' });
+  t.deepEqual(
+    [
+      !!named.page.one('home-currency-withdrawn'),
+      !!named.page.one('home-currency-withdrawn-new'),
+    ],
+    [true, false],
+    'a named approver: the words, no link to make a company'
+  );
+  named.page.unmount();
+  t.end();
+});
+
+test('issue 168: Dismiss hides it for this person on this device, focus on Needs you (ask 2 Q3)', async (t) => {
+  const g = globalThis as Any;
+  const kept = new Map<string, string>();
+  const before = g.window.localStorage;
+  g.window.localStorage = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+  };
+  try {
+    const h = await home({ withdrawn: BGN, approvals: 1 });
+    await h.page.click('home-currency-withdrawn-dismiss');
+    for (let i = 0; i < 3; i++) await settle(2);
+    t.deepEqual(
+      [!!h.page.one('home-currency-withdrawn'), h.focused.slice(-1)],
+      [false, ['#needs-you-heading']],
+      'gone, focus on the Needs you heading'
+    );
+    t.deepEqual(
+      [...kept.keys()],
+      ['pacioli.ui.currencyWithdrawnSeen.main.owner.BGN'],
+      'remembered for this company, this sign-in and this code'
+    );
+    h.page.unmount();
+
+    const again = await home({ withdrawn: BGN, approvals: 1 });
+    t.notOk(
+      again.page.one('home-currency-withdrawn'),
+      'the same person, again: still dismissed'
+    );
+    again.page.unmount();
+
+    const other = await home({
+      withdrawn: BGN,
+      approvals: 1,
+      credential: 'APC-0001',
+    });
+    t.ok(
+      other.page.one('home-currency-withdrawn'),
+      'another person on this device: shown'
+    );
+    other.page.unmount();
+  } finally {
+    g.window.localStorage = before;
+  }
   t.end();
 });

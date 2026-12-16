@@ -84,6 +84,7 @@ import { checkZoneField } from '../lib/zone';
 import { today, when, whenBare, zoned } from '../lib/format';
 import { session, signOut, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import { newCompanyFill } from '../lib/withdrawnCurrency';
 import { focusAfter } from '../lib/focusHeading';
 import { errorWords } from '../lib/pageState';
 import { useLoad } from '../lib/useLoad';
@@ -115,6 +116,7 @@ const list = useLoad(async () => api.companies(token()));
 const landed = ref<string | null>(companyFromQuery(route.query.company));
 onMounted(async () => {
   await list.load();
+  if (await fillFromWithdrawn()) return;
   if (!landed.value) return;
   await nextTick();
   const row = document.querySelector<HTMLElement>(
@@ -124,6 +126,29 @@ onMounted(async () => {
   row.scrollIntoView?.({ block: 'center' });
   row.focus();
 });
+/**
+ * Issue 168 (task cur2, Product/UX cur2 ask 2 Q2): Home's "Set up a company
+ * in euro" fills the New company form from the company kept in a currency
+ * no longer in use (lib/withdrawnCurrency newCompanyLink): the country first
+ * (its chart and defaults), then its type, then the name, currency and
+ * fiscal year given. The owner checks it and presses Create. The form is
+ * below the first screen, so it's brought into view with focus on its
+ * first field. True when it was such a link and the form is here.
+ */
+async function fillFromWithdrawn(): Promise<boolean> {
+  const fill = newCompanyFill(route.query);
+  if (!fill) return false;
+  chooseCountry(fill.country);
+  if (fill.organizationType) chooseType(fill.organizationType);
+  const { country: _country, organizationType: _type, ...rest } = fill;
+  Object.assign(form, rest);
+  await nextTick();
+  const first = document.querySelector<HTMLElement>('#companies-name');
+  if (!first) return false;
+  first.scrollIntoView?.({ block: 'center' });
+  first.focus();
+  return true;
+}
 const view = computed<CompaniesView | null>(() => list.data.value);
 /** Task a5l: the list's StateBlock (a read again keeps the page). */
 const listState = computed(() =>
