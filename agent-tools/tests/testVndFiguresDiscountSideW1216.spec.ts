@@ -242,4 +242,39 @@ for (const afterTax of [true, false]) {
   }
 }
 
+test('the discount account is also the lines’ income account: the figures still match the ledger (verifier v1 m9)', async (t) => {
+  // The ledger nets the discount into the lines' row, so its side tells
+  // nothing about the discount's: invoiceByAccount keeps the document's.
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  const was = s.discountAccount as string;
+  const income = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountNumber: '5113' },
+    })) as Any[]
+  )[0].name as string;
+  await s.setAndSync('discountAccount', income);
+  try {
+    for (const afterTax of [true, false]) {
+      const inv = await sale(afterTax);
+      const doc = await note(inv, 'ordinary');
+      const ledger = await ledgerVnd(doc.name!);
+      t.notOk(was in ledger, 'nothing on the usual discount account');
+      t.deepEqual(
+        await vndFigures(doc.name!),
+        ledger,
+        `${afterTax ? 'after' : 'before'} tax: every account, to the đồng`
+      );
+      t.deepEqual(
+        await vndFigures(inv.name!),
+        await ledgerVnd(inv.name!),
+        'the sale too'
+      );
+    }
+  } finally {
+    await s.setAndSync('discountAccount', was);
+  }
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);
