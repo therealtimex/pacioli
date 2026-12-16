@@ -177,7 +177,7 @@ test('task hh6 item 2: the household lists read on the signed texts, the unfound
         ),
       `${name}: every primary entry is the Gazette's PDF, with its issue`
     );
-    t.equal(list.readOn, '2026-12-15', `${name}: checked on 2026-12-15`);
+    t.equal(list.readOn, '2026-12-16', `${name}: checked on 2026-12-16`);
     t.equal(
       list.kind,
       unfound.length ? 'mixed' : 'primary',
@@ -186,7 +186,7 @@ test('task hh6 item 2: the household lists read on the signed texts, the unfound
     const nf = String(list.notFound ?? '');
     t.ok(
       unfound.length
-        ? /wasn’t found on the Official Gazette .* as of 2026-12-15/.test(nf)
+        ? /wasn’t found on the Official Gazette .* as of 2026-12-16/.test(nf)
         : !list.notFound,
       `${name}: the not-found line (${nf.slice(0, 60)})`
     );

@@ -68,10 +68,16 @@ export const LANDLORD_TAX_SOURCES = {
   kind: 'primary' as const,
 };
 
-/** The table is checked from and through these days; other years are refused. */
+/**
+ * The table is checked from and through these days; other years are refused.
+ * Task vn12 (#112): 2027 read on 2026-12-16 (team/task/vn12/law-2027.md):
+ * the threshold, both rates, the form and the due days have no end date,
+ * and Law 33/2026 leaves Law 109 Art. 7(4) alone. The temporary VAT cut
+ * never reached rent on real estate (Decree 174/2025 Appendix I, 68103–4).
+ */
 export const LANDLORD_TAX_CHECKED = {
   from: '2026-01-01',
-  through: '2026-12-31',
+  through: '2027-12-31',
 };
 
 /**
@@ -218,9 +224,9 @@ export const LANDLORD_TAX_WORDS: Record<
     pl: 'Roczny czynsz liczony jest z umów zapisanych na dziś, łącznie z czynszem jeszcze niewymagalnym. Umowa dodana lub zakończona później go zmieni.',
   },
   yearNotInTable: {
-    en: '{year} isn’t in Pacioli’s landlord tax table, which covers 2026 only. Nothing was worked out.',
-    vi: 'Năm {year} không có trong bảng thuế cho thuê bất động sản của Pacioli (chỉ có năm 2026). Chưa tính thuế.',
-    pl: 'Roku {year} nie ma w tabeli Pacioli dla wynajmu (tylko 2026). Nic nie policzono.',
+    en: '{year} isn’t in Pacioli’s landlord tax table, which covers 2026 and 2027. Nothing was worked out.',
+    vi: 'Năm {year} không có trong bảng thuế cho thuê bất động sản của Pacioli (có năm 2026 và 2027). Chưa tính thuế.',
+    pl: 'Roku {year} nie ma w tabeli Pacioli dla wynajmu (są lata 2026 i 2027). Nic nie policzono.',
   },
   overAllowance: {
     en: 'The allowances add up to {total}, more than 1 billion đồng a year (Decree 68/2026 Art. 4(4)). Nothing was changed.',

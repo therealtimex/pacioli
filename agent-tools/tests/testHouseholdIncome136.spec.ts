@@ -716,13 +716,13 @@ test('the tool, and the years refused', async (t) => {
   t.deepEqual(
     [
       await refusal(householdIncomeSettlement(H, 2025, TODAY)),
-      await refusal(householdIncomeSettlement(H, 2027, '2027-02-15')),
+      await refusal(householdIncomeSettlement(H, 2028, '2028-02-15')),
     ],
     [
       'VALIDATION_ERROR/YEAR_NOT_IN_TABLE',
       'VALIDATION_ERROR/YEAR_NOT_IN_TABLE',
     ],
-    '2025 and 2027 are not in the table'
+    '2025 and 2028 are not in the table'
   );
   t.end();
 });

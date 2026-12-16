@@ -1,6 +1,6 @@
 /**
  * Pacioli (#134, task hh2): the rates of Vietnam's household businesses
- * paying VAT and PIT as a % of revenue, as a dated table for 2026. Read for
+ * paying VAT and PIT as a % of revenue, as a dated table for 2026 and 2027. Read for
  * a day only while the table is checked through it; any other year is
  * refused.
  *
@@ -303,14 +303,103 @@ export const HOUSEHOLD_SECTOR_GROUP_ROWS: readonly HouseholdSectorGroupRow[] = [
   },
 ];
 
-/** The table is checked from and through these days; other years are refused. */
+/**
+ * The table is checked from and through these days; other years are refused.
+ * Task vn12 (#112): 2027 read row by row on 2026-12-16
+ * (team/task/vn12/law-2027.md). The rates, bands and allowance have no end
+ * date and Law 33/2026 leaves them alone; what it changes for 2027 is
+ * `householdMethodRule`'s limit, and the temporary VAT cut ends with 2026.
+ */
 export const HOUSEHOLD_TAX_CHECKED = {
   from: '2026-01-01',
-  through: '2026-12-31',
+  through: '2027-12-31',
 };
 
 /** Above this a year, PIT must be on taxable income from the next year (ND68 Art. 4(5)(d)). */
 export const HOUSEHOLD_REVENUE_METHOD_LIMIT = 3_000_000_000;
+
+/**
+ * Task vn12 (#189): Law 33/2026/QH16 (passed 20/11/2026) Art. 3(2)(a), the
+ * new opening of the PIT law's Art. 7(3): from tax year 2027 (Art. 4(2)) an
+ * individual in business with revenue over the threshold and up to 10
+ * billion chooses PIT on income or on revenue. Read in a reproduction, the
+ * key sentence the same in a second one; the signed text was not on the
+ * Gazette or found on the Government's portal. Until it is read, Pacioli
+ * doesn't treat the new limit as confirmed: between the two limits it says
+ * so, picks no method and refuses none (the lead, 12-16).
+ */
+export const HOUSEHOLD_METHOD_LAW33 = {
+  fromYear: 2027,
+  limit: 10_000_000_000,
+  text: 'Law 33/2026/QH16, Art. 3(2)(a) and 4(2): from tax year 2027, revenue up to 10 billion đồng a year may choose the PIT method',
+  url: 'https://www.ketoanmaido.com/luat-so-332026qh16-sua-doi-bo-sung-luat-thue-tndn-thue-tncn-va-thue-su-dung-dat-phi-nong-nghiep',
+  kind: 'secondary' as const,
+  note: householdNotFound('Law 33/2026/QH16'),
+};
+
+/**
+ * Which PIT method a year allows, by the revenue of the year before it
+ * (Decree 68 Art. 4(5)(d)): `choice`, `income` (it must be on taxable
+ * income) or `unsure` (the decree says income, Law 33 is reported to let
+ * the owner choose).
+ */
+export type HouseholdMethodRule = 'choice' | 'unsure' | 'income';
+export function householdMethodRule(
+  year: number,
+  revenueBefore: number
+): HouseholdMethodRule {
+  if (revenueBefore <= HOUSEHOLD_REVENUE_METHOD_LIMIT) return 'choice';
+  if (year < HOUSEHOLD_METHOD_LAW33.fromYear) return 'income';
+  return revenueBefore > HOUSEHOLD_METHOD_LAW33.limit ? 'income' : 'unsure';
+}
+
+/** The limit a year's `income` rule names, for the words. */
+export const householdMethodLimitWords = (
+  year: number
+): { limit: HouseholdWords; basis: HouseholdWords } =>
+  year < HOUSEHOLD_METHOD_LAW33.fromYear
+    ? {
+        limit: { en: '3 billion', vi: '03 tỷ', pl: '3 mld' },
+        basis: {
+          en: 'Decree 68/2026 Art. 4(5)(d)',
+          vi: 'Nghị định 68/2026 Điều 4 khoản 5 điểm d',
+          pl: 'dekret 68/2026 art. 4 ust. 5 lit. d',
+        },
+      }
+    : {
+        limit: { en: '10 billion', vi: '10 tỷ', pl: '10 mld' },
+        basis: {
+          en: 'Decree 68/2026 Art. 4(5)(d); Law 33/2026 Art. 3(2)',
+          vi: 'Nghị định 68/2026 Điều 4 khoản 5 điểm d; Luật 33/2026 Điều 3 khoản 2',
+          pl: 'dekret 68/2026 art. 4 ust. 5 lit. d; ustawa 33/2026 art. 3 ust. 2',
+        },
+      };
+
+/**
+ * Task vn12 (#189, the lead 12-16): Pacioli told households over 3 billion
+ * to move to PIT on taxable income from 2027. A change that starts on this
+ * one day can be taken back until the first 2027 return is due (Q1's, by
+ * 30/04: Decree 68 Art. 8(3)(a)); every other day keeps the usual rules.
+ */
+export const HOUSEHOLD_METHOD_TAKE_BACK = {
+  effectiveFrom: '2027-01-01',
+  through: '2027-04-30',
+};
+
+/**
+ * Task vn12 (#188): the temporary VAT cut. Decree 174/2025 Art. 1(2)(b)
+ * takes 20 % off a household's % of revenue for eligible goods and services
+ * when the invoice shows it, to the end of 31/12/2026 (Art. 2(1);
+ * Resolution 204/2025/QH15 Art. 2). Words only: Pacioli's figures are at
+ * the full rate, and it doesn't know which sales are eligible.
+ */
+export const HOUSEHOLD_VAT_CUT = {
+  from: '2025-07-01',
+  through: '2026-12-31',
+  text: 'Decree 174/2025/NĐ-CP, Art. 1 and 2(1), under Resolution 204/2025/QH15 (Công báo No. 895+896, 15/07/2025)',
+  url: G.nd174,
+  kind: 'primary' as const,
+};
 
 export const HOUSEHOLD_TAX_READING: HouseholdWords = {
   en: 'Preview, read by Pacioli from Law 48/2024 Art. 12(2), Law 109/2025 Art. 7(3), Circular 69/2025 Appendix I and Decree 68/2026 Art. 3–4: once the year’s revenue is over 1 billion đồng, VAT is charged on all of it, and PIT on the part above the 1 billion allowance. Not yet checked by an accountant: review with yours before you pay. Pacioli files nothing.',
@@ -329,6 +418,11 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   | 'backUnder'
   | 'allowanceMoved'
   | 'overLimit'
+  | 'methodUnsure'
+  | 'methodTakeBack'
+  | 'lastYearOver'
+  | 'vatCut'
+  | 'mealsExempt'
   | 'pitOnIncome'
   | 'notSubject'
   | 'yearNotInTable'
@@ -382,9 +476,37 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     pl: 'Przychód innych grup wykorzystał większą część odliczenia 1 mld, więc wcześniejszy przychód {groups} jest opodatkowany teraz.',
   },
   overLimit: {
-    en: 'The year’s revenue is over 3 billion đồng: from next year, PIT must be on taxable income, not on revenue (Decree 68/2026 Art. 4(5)(d)).',
-    vi: 'Doanh thu năm vượt 03 tỷ đồng: từ năm sau phải nộp thuế TNCN theo thu nhập tính thuế, không theo doanh thu (Nghị định 68/2026 Điều 4 khoản 5 điểm d).',
-    pl: 'Przychód roczny przekracza 3 mld đồng: od przyszłego roku PIT od dochodu, nie od przychodu (dekret 68/2026 art. 4 ust. 5 lit. d).',
+    en: 'The year’s revenue is over {limit} đồng: from next year, PIT must be on taxable income, not on revenue ({basis}).',
+    vi: 'Doanh thu năm vượt {limit} đồng: từ năm sau phải nộp thuế TNCN theo thu nhập tính thuế, không theo doanh thu ({basis}).',
+    pl: 'Przychód roczny przekracza {limit} đồng: od przyszłego roku PIT od dochodu, nie od przychodu ({basis}).',
+  },
+  // Task vn12 (#189): between the two limits, no method of Pacioli's own.
+  methodUnsure: {
+    en: 'Revenue for {year} is over 3 billion đồng but not over 10 billion. Under Decree 68/2026, PIT for {next} would have to be on taxable income. Law 33/2026/QH16 is reported to let you choose up to 10 billion from tax year 2027. Pacioli hasn’t read its signed text, so it doesn’t say which method to use: ask your accountant before you change your tax status.',
+    vi: 'Doanh thu năm {year} trên 03 tỷ đồng nhưng không quá 10 tỷ đồng. Theo Nghị định 68/2026 thì năm {next} phải nộp thuế TNCN theo thu nhập tính thuế. Luật 33/2026/QH16 được đăng lại là cho phép lựa chọn đến 10 tỷ đồng từ kỳ tính thuế năm 2027. Pacioli chưa đọc được văn bản ký nên không nêu phải dùng phương pháp nào: hãy hỏi kế toán trước khi đổi tình trạng thuế.',
+    pl: 'Przychód za {year} przekracza 3 mld đồng, ale nie 10 mld. Według dekretu 68/2026 PIT za {next} musiałby być od dochodu. Ustawa 33/2026/QH16 ma według przedruków pozwalać na wybór do 10 mld od roku podatkowego 2027. Pacioli nie czytał podpisanego tekstu, więc nie wskazuje metody: zapytaj księgowego, zanim zmienisz status podatkowy.',
+  },
+  methodTakeBack: {
+    en: 'Your tax status is PIT on taxable income from {day}. If you changed it because Pacioli said you must, the owner can take it back in Settings until {until}, as long as no 2027 return has been made with it.',
+    vi: 'Tình trạng thuế của hộ là nộp thuế TNCN theo thu nhập tính thuế từ ngày {day}. Nếu bạn đổi vì Pacioli báo là phải đổi, chủ hộ có thể đổi lại ở Cài đặt đến hết ngày {until}, miễn là chưa khai kỳ nào của năm 2027 theo phương pháp này.',
+    pl: 'Twój status to PIT od dochodu od {day}. Jeśli zmieniono go, bo Pacioli podał, że trzeba, właściciel może to cofnąć w Ustawieniach do {until}, o ile nie złożono jeszcze żadnej deklaracji za 2027 tą metodą.',
+  },
+  // Task vn12: Decree 68 Art. 8(1)(b), which 2027 is the first year to meet.
+  lastYearOver: {
+    en: 'Last year’s revenue was over 1 billion đồng. If you expect this year’s to be too, you may have to file and pay from the first quarter (Decree 68/2026 Art. 8(1)(b)). Pacioli works out tax only once the year passes 1 billion: ask your accountant before {date}.',
+    vi: 'Doanh thu năm trước trên 01 tỷ đồng. Nếu bạn tự xác định năm nay cũng trên 01 tỷ đồng thì có thể phải khai, nộp thuế ngay từ quý 1 (Nghị định 68/2026 Điều 8 khoản 1 điểm b). Pacioli chỉ tính thuế khi doanh thu năm đã vượt 01 tỷ đồng: hãy hỏi kế toán trước ngày {date}.',
+    pl: 'Przychód za zeszły rok przekroczył 1 mld đồng. Jeśli spodziewasz się tego także w tym roku, być może trzeba składać i płacić już od pierwszego kwartału (dekret 68/2026 art. 8 ust. 1 lit. b). Pacioli liczy podatek dopiero po przekroczeniu 1 mld: zapytaj księgowego przed {date}.',
+  },
+  // Task vn12 (#188): beside every household VAT figure the cut can touch.
+  vatCut: {
+    en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
+    vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
+    pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości i towarów z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
+  },
+  mealsExempt: {
+    en: 'If you supply meals to schools, hospitals or clinics: from 01/01/2027 that income is reported to be free of PIT (Law 33/2026/QH16 Art. 3(1); Pacioli hasn’t read its signed text). Pacioli doesn’t take it out of this figure: ask your accountant.',
+    vi: 'Nếu hộ cung cấp suất ăn cho cơ sở giáo dục, cơ sở khám bệnh, chữa bệnh: từ ngày 01/01/2027, thu nhập này được đăng lại là miễn thuế TNCN (Luật 33/2026/QH16 Điều 3 khoản 1; Pacioli chưa đọc được văn bản ký). Pacioli chưa trừ phần này khỏi số thuế: hãy hỏi kế toán.',
+    pl: 'Jeśli dostarczasz posiłki szkołom, szpitalom lub przychodniom: od 01.01.2027 ten dochód ma być zwolniony z PIT (ustawa 33/2026/QH16 art. 3 ust. 1; Pacioli nie czytał podpisanego tekstu). Pacioli nie odejmuje go od tej kwoty: zapytaj księgowego.',
   },
   pitOnIncome: {
     en: 'Your tax status is PIT on taxable income: PIT is worked out from costs on S2c-HKD, not here. VAT is the same as on revenue.',
@@ -397,9 +519,9 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     pl: 'Twój status to „niepodlegające VAT ani PIT”, ale przychód roczny przekracza 1 mld đồng: poniższe kwoty to podatek wg prawa. Zapytaj księgowego i zmień status, jeśli się zgodzi.',
   },
   yearNotInTable: {
-    en: '{year} isn’t in Pacioli’s household tax table, which covers 2026 only. Nothing was worked out.',
-    vi: 'Năm {year} không có trong bảng thuế suất hộ kinh doanh của Pacioli (chỉ có năm 2026). Chưa tính thuế.',
-    pl: 'Roku {year} nie ma w tabeli stawek Pacioli dla gospodarstw (tylko 2026). Nic nie policzono.',
+    en: '{year} isn’t in Pacioli’s household tax table, which covers 2026 and 2027. Nothing was worked out.',
+    vi: 'Năm {year} không có trong bảng thuế suất hộ kinh doanh của Pacioli (có năm 2026 và 2027). Chưa tính thuế.',
+    pl: 'Roku {year} nie ma w tabeli stawek Pacioli dla gospodarstw (są lata 2026 i 2027). Nic nie policzono.',
   },
   due: {
     en: 'The quarter’s return and payment are due by {date} (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
@@ -564,7 +686,7 @@ export function householdAmountWords(value: string): HouseholdWords {
  * row entered by mistake, the refusals' words.
  */
 export const HOUSEHOLD_CORRECTION_WORDS: Record<
-  'nothing' | 'notLatest' | 'sameStatus' | 'tooLate',
+  'nothing' | 'notLatest' | 'sameStatus' | 'tooLate' | 'takeBackEnded',
   HouseholdWords
 > = {
   nothing: {
@@ -582,6 +704,12 @@ export const HOUSEHOLD_CORRECTION_WORDS: Record<
     vi: 'Dòng từ ngày {day} đã là tình trạng này: sửa lại là để đổi tình trạng. Chưa thay đổi gì.',
     pl: 'Wpis od {day} ma już ten status: poprawka go zmienia. Nic nie zmieniono.',
   },
+  // Task vn12 (#189): the window for a change from 01/01/2027 has closed.
+  takeBackEnded: {
+    en: 'The entry from {day} could be taken back until {until}, when the first 2027 return was due. Record a change of method instead, under the usual rules. Nothing was changed.',
+    vi: 'Dòng từ ngày {day} chỉ đổi lại được đến hết ngày {until}, hạn khai kỳ đầu tiên của năm 2027. Hãy ghi một lần đổi phương pháp theo quy định thông thường. Chưa thay đổi gì.',
+    pl: 'Wpis od {day} można było cofnąć do {until}, czyli do terminu pierwszej deklaracji za 2027. Zapisz zamiast tego zmianę metody, na zwykłych zasadach. Nic nie zmieniono.',
+  },
   tooLate: {
     en: 'The entry from {day} was recorded on {recorded}; it can only be corrected on the day it was entered. Record a change of method instead, under the usual rules. Nothing was changed.',
     vi: 'Dòng từ ngày {day} được ghi ngày {recorded}; chỉ sửa được trong chính ngày đã nhập. Hãy ghi một lần đổi phương pháp theo quy định thông thường. Chưa thay đổi gì.',
@@ -595,9 +723,15 @@ export const HOUSEHOLD_CORRECTION_WORDS: Record<
  * is the status already there, in the same language.
  */
 export const HOUSEHOLD_STATUS_DATE_WORDS: Record<
-  'taken' | 'takenToday',
+  'taken' | 'takenToday' | 'takenTakeBack',
   HouseholdWords
 > = {
+  // Task vn12 (#189): the day whose change may still be taken back.
+  takenTakeBack: {
+    en: 'An entry from {day} is already recorded: {status}. A second one for the same day isn’t added. Until {until}, the owner can take that entry back with a correction, as long as no 2027 return has been made with it. Nothing was changed.',
+    vi: 'Đã có dòng từ ngày {day}: {status}. Không thêm dòng thứ hai cho cùng ngày. Đến hết ngày {until}, chủ hộ có thể đổi lại dòng đó bằng cách sửa lại, miễn là chưa khai kỳ nào của năm 2027 theo dòng này. Chưa thay đổi gì.',
+    pl: 'Wpis od {day} jest już zapisany: {status}. Drugiego na ten sam dzień nie dodajemy. Do {until} właściciel może cofnąć ten wpis poprawką, o ile nie złożono jeszcze żadnej deklaracji za 2027 według niego. Nic nie zmieniono.',
+  },
   taken: {
     en: 'An entry from {day} is already recorded: {status}. A recorded status stands, so a second one for the same day isn’t added. To change the status, record the new one from a later day; the usual rules then apply. Nothing was changed.',
     vi: 'Đã có dòng từ ngày {day}: {status}. Tình trạng đã ghi được giữ nguyên, nên không thêm dòng thứ hai cho cùng ngày. Muốn đổi tình trạng, hãy ghi tình trạng mới từ một ngày sau đó; khi đó áp dụng các quy định thông thường. Chưa thay đổi gì.',
@@ -693,15 +827,15 @@ export const HOUSEHOLD_INCOME_WORDS: Record<
     pl: 'W {year} przez część dni obowiązywał inny status; rozliczenie bierze przychód i koszty całego roku, bo metoda dotyczy roku (dekret 68/2026 art. 4 ust. 5). Sprawdź z księgowym.',
   },
   mustSwitch: {
-    en: 'Last year’s revenue was over 3 billion đồng, so this year PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)). Change the status in Settings.',
-    vi: 'Doanh thu năm trước vượt 03 tỷ đồng nên năm nay phải nộp thuế TNCN theo thu nhập tính thuế (Nghị định 68/2026 Điều 4 khoản 5 điểm d). Hãy đổi trạng thái ở Cài đặt.',
-    pl: 'Przychód za poprzedni rok przekroczył 3 mld đồng, więc w tym roku PIT od dochodu (dekret 68/2026 art. 4 ust. 5 lit. d). Zmień status w Ustawieniach.',
+    en: 'Last year’s revenue was over {limit} đồng, so this year PIT must be on taxable income ({basis}). Change the status in Settings.',
+    vi: 'Doanh thu năm trước vượt {limit} đồng nên năm nay phải nộp thuế TNCN theo thu nhập tính thuế ({basis}). Hãy đổi trạng thái ở Cài đặt.',
+    pl: 'Przychód za poprzedni rok przekroczył {limit} đồng, więc w tym roku PIT od dochodu ({basis}). Zmień status w Ustawieniach.',
   },
   // Product/UX hh4 Q4: a viewer or named approver can't open Settings.
   mustSwitchFact: {
-    en: 'Last year’s revenue was over 3 billion đồng, so this year PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)).',
-    vi: 'Doanh thu năm trước vượt 03 tỷ đồng nên năm nay phải nộp thuế TNCN theo thu nhập tính thuế (Nghị định 68/2026 Điều 4 khoản 5 điểm d).',
-    pl: 'Przychód za poprzedni rok przekroczył 3 mld đồng, więc w tym roku PIT od dochodu (dekret 68/2026 art. 4 ust. 5 lit. d).',
+    en: 'Last year’s revenue was over {limit} đồng, so this year PIT must be on taxable income ({basis}).',
+    vi: 'Doanh thu năm trước vượt {limit} đồng nên năm nay phải nộp thuế TNCN theo thu nhập tính thuế ({basis}).',
+    pl: 'Przychód za poprzedni rok przekroczył {limit} đồng, więc w tym roku PIT od dochodu ({basis}).',
   },
   incomeMethodLocked: {
     en: 'PIT on taxable income started in {year} and stays for 2 years in a row (Decree 68/2026 Art. 4(5)(d)): it can change to PIT on revenue from 01/01/{free} at the earliest. Nothing was changed.',
@@ -709,9 +843,9 @@ export const HOUSEHOLD_INCOME_WORDS: Record<
     pl: 'PIT od dochodu obowiązuje od {year} przez 2 kolejne lata (dekret 68/2026 art. 4 ust. 5 lit. d): zmiana na PIT od przychodu najwcześniej od 01.01.{free}. Nic nie zmieniono.',
   },
   revenueMethodEnded: {
-    en: '{prev}’s revenue was over 3 billion đồng ({revenue}), so from {year} PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)); PIT on revenue can’t be set. Nothing was changed.',
-    vi: 'Doanh thu năm {prev} vượt 03 tỷ đồng ({revenue}) nên từ năm {year} phải nộp thuế TNCN theo thu nhập tính thuế (Nghị định 68/2026 Điều 4 khoản 5 điểm d); không thể chọn nộp theo doanh thu. Chưa thay đổi gì.',
-    pl: 'Przychód za {prev} przekroczył 3 mld đồng ({revenue}), więc od {year} PIT od dochodu (dekret 68/2026 art. 4 ust. 5 lit. d); nie można ustawić PIT od przychodu. Nic nie zmieniono.',
+    en: '{prev}’s revenue was over {limit} đồng ({revenue}), so from {year} PIT must be on taxable income ({basis}); PIT on revenue can’t be set. Nothing was changed.',
+    vi: 'Doanh thu năm {prev} vượt {limit} đồng ({revenue}) nên từ năm {year} phải nộp thuế TNCN theo thu nhập tính thuế ({basis}); không thể chọn nộp theo doanh thu. Chưa thay đổi gì.',
+    pl: 'Przychód za {prev} przekroczył {limit} đồng ({revenue}), więc od {year} PIT od dochodu ({basis}); nie można ustawić PIT od przychodu. Nic nie zmieniono.',
   },
   line4Note: {
     en: 'Rate by the year’s revenue (Law 109/2025 Art. 7(2)), no 1 billion allowance: Pacioli’s reading, not yet checked by an accountant.',

@@ -437,7 +437,10 @@ export async function householdReturn(
       n.key === 'provisionalOnIncome' ||
       n.key === 'reductionLost' ||
       n.key === 'reductionNone10bn' ||
-      n.key === 'reduction398'
+      n.key === 'reduction398' ||
+      // Task vn12 (#188): the VAT at the full rate; 2027's meals.
+      n.key === 'vatCut' ||
+      n.key === 'mealsExempt'
     )
       notes.push({ key: n.key, words: n.words });
   const section = cnkdSection(fyo, tax, catchUp, notes);
@@ -1032,11 +1035,22 @@ export async function householdReturnsCalendar(
           due: firstDue.due,
           dueBasis: HOUSEHOLD_RETURN_DUE.bkstkFirst,
         };
-  add('01/BK-STK', bk, under && year === 2026 ? W.due : W.dueWithFirst);
+  // Task vn12: Circular 18 Art. 4(1)(d) asks a household already trading for
+  // it once, with 2026's first return; "the first return of the year" is a
+  // new household's. So from 2027 one that traded before has the row only
+  // while an account isn't recorded as notified, and the words say once.
+  const bankList = await householdPaymentAccounts(fyo, day);
+  const traded =
+    year > 2026 &&
+    (await revenueVouchers(fyo, '1900-01-01', `${year - 1}-12-31`)).length > 0;
+  if (!traded || bankList.toNotify > 0)
+    add(
+      '01/BK-STK',
+      bk,
+      under && year === 2026 ? W.due : traded ? W.dueIfNotSent : W.dueWithFirst
+    );
   // #136 (task hh4): the PIT settlement, for a year whose status on 31/12
   // is PIT on taxable income (as known today), by 31/03 of the next year.
-  // Added after 01/BK-STK's row, which the bank list reads below.
-  const bkRow = entries.length - 1;
   if (
     (await householdTaxStatusOn(fyo, `${year}-12-31`)).inForce?.status ===
     'taxableIncome'
@@ -1046,10 +1060,11 @@ export async function householdReturnsCalendar(
       due: `${year + 1}-03-31`,
       dueBasis: HOUSEHOLD_SETTLEMENT_FORM.dueBasis,
     });
-  const bankList = await householdPaymentAccounts(fyo, day);
-  const bkEntry = entries[bkRow];
-  bkEntry.accounts = bankList.rows.length;
-  bkEntry.missing = bankList.rows.filter((r) => r.missing).length;
+  const bkEntry = entries.find((e) => e.form === '01/BK-STK');
+  if (bkEntry) {
+    bkEntry.accounts = bankList.rows.length;
+    bkEntry.missing = bankList.rows.filter((r) => r.missing).length;
+  }
   entries.sort(
     (a, b) => a.due.localeCompare(b.due) || a.form.localeCompare(b.form)
   );

@@ -492,6 +492,9 @@ export interface AccountingBookDefinition {
       groupHeading: Label;
       noGroup: Label;
       yearNotInTable: Label;
+      /** Task vn12 (#188): a row under the VAT payable in the cut's years. */
+      vatCut: Label;
+      vatCutValue: Label;
       /** PIT under the taxableIncome status: S2c-HKD's. */
       pitOnIncome: Label;
       /** Added to a payable total when some revenue has no figure. */

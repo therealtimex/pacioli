@@ -453,8 +453,8 @@ test('the card: the year of the next return due (January 2027 stays on 2026); th
   const jan = await householdReturnsCard(quan.fyo, '2027-01-10', undefined, false);
   t.deepEqual(
     [jan.year, jan.openedKey, jan.refused, !!jan.tableOnly],
-    [2026, '2026-Q4', null, true],
-    'January 2027: 2026, Q4 opened, the table-only line'
+    [2026, '2026-Q4', null, false],
+    'January 2027: 2026, Q4 opened; 2027 is in the table, so no such line'
   );
   t.deepEqual(
     jan.calendar!.entries.filter((e) => e.when === 'next').map((e) => e.key),
@@ -464,8 +464,14 @@ test('the card: the year of the next return due (January 2027 stays on 2026); th
   const feb = await householdReturnsCard(quan.fyo, '2027-02-15', undefined, false);
   t.deepEqual(
     [feb.year, feb.openedKey, feb.calendar!.entries.some((e) => e.when === 'next')],
-    [2026, '2026-Q4', false],
-    'after 31/01/2027: 2026 stays, the latest return opened, nothing next'
+    [2027, '2027', true],
+    'after 31/01/2027: 2027, whose notice comes next'
+  );
+  const late = await householdReturnsCard(quan.fyo, '2028-02-15', undefined, false);
+  t.deepEqual(
+    [late.year, late.openedKey, /2026, 2027/.test(late.tableOnly?.en ?? '')],
+    [2027, '2027', true],
+    'February 2028: 2027 stays, as 2028 is not in the table (task vn12)'
   );
   const bk = await householdReturnsCard(quan.fyo, TODAY, '2026-bkstk', true);
   t.deepEqual([bk.openedKey, bk.opened, bk.askedIgnored], ['2026-bkstk', null, null], 'the bank list opened by its key');
@@ -876,9 +882,9 @@ test('refused: other years, periods not started, a non-household; one period onl
     '2025 refused'
   );
   t.match(
-    await quan.refusal('get_household_return', { quarter: '2027-Q1' }),
+    await quan.refusal('get_household_return', { quarter: '2028-Q1' }),
     /YEAR_NOT_IN_TABLE/,
-    '2027 refused'
+    '2028 refused'
   );
   t.match(
     await quan.refusal('get_household_return', {

@@ -680,8 +680,8 @@ test('refusals: a year the table lacks; a company that is not a household', asyn
     'before 2026: refused'
   );
   t.ok(
-    /2027/.test(
-      await cafe.refusal('get_household_threshold', { asOf: '2027-01-31' })
+    /2028/.test(
+      await cafe.refusal('get_household_threshold', { asOf: '2028-01-31' })
     ),
     'after the table is checked: refused'
   );

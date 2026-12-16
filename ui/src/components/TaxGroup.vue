@@ -256,7 +256,11 @@ const statusValue = computed(() => {
   });
 });
 const statusDirty = computed(
-  () => status.value !== (props.household?.status ?? '')
+  () =>
+    status.value !== (props.household?.status ?? '') ||
+    // Task vn12 (issue 189): taking a change back may go to the status in
+    // force today; ticking the box is then the edit.
+    (!!correctable.value && correction.value)
 );
 /**
  * task hh6 (hh4 follow-up 11): the latest row, entered today, may be
@@ -274,7 +278,10 @@ const correctable = computed(() => {
 });
 function openStatus() {
   status.value = (props.household?.status as HouseholdTaxStatusValue) ?? '';
-  statusFrom.value = yearStart();
+  // Task vn12 (issue 189): a change that can be taken back opens on its day.
+  statusFrom.value = props.household?.correctable?.until
+    ? props.household.correctable.effectiveFrom
+    : yearStart();
   statusTried.value = false;
   statusError.value = '';
   statusSaved.value = '';
@@ -318,7 +325,10 @@ async function saveStatus(reason: string) {
     // The lock refused a row that may still be corrected: say how.
     const refused = (err as { details?: { reason?: unknown } })?.details
       ?.reason;
-    if (correctable.value && !correction.value) {
+    if (correctable.value?.until && !correction.value) {
+      if (refused === 'INCOME_METHOD_LOCKED' || refused === 'STATUS_DATE_TAKEN')
+        statusError.value += ` ${t('household.taxStatusTakeBackTick')}`;
+    } else if (correctable.value && !correction.value) {
       if (refused === 'INCOME_METHOD_LOCKED')
         statusError.value += ` ${t('household.taxStatusCorrectionHint', {
           day: correctable.value.effectiveFrom,
@@ -522,13 +532,18 @@ defineExpose({
             data-test="household-tax-status-correction-box"
           />
           <Label for="household-tax-status-correction" class="min-w-0">{{
-            t('household.taxStatusCorrection', {
-              day: correctable.effectiveFrom,
-            })
+            t(
+              correctable.until
+                ? 'household.taxStatusTakeBack'
+                : 'household.taxStatusCorrection',
+              { day: correctable.effectiveFrom }
+            )
           }}</Label>
         </div>
         <HelpText id="household-tax-status-correction-help" class="ps-6">{{
-          t('household.taxStatusCorrectionHelp')
+          correctable.until
+            ? t('household.taxStatusTakeBackHelp', { until: correctable.until })
+            : t('household.taxStatusCorrectionHelp')
         }}</HelpText>
       </div>
     </SettingsRow>

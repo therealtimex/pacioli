@@ -83,6 +83,8 @@ export type BookRowKind =
   | 'groupVat'
   | 'groupPit'
   | 'payableVat'
+  // Task vn12 (issue 188): the VAT is at the full rate.
+  | 'payableVatCut'
   | 'payablePit'
   // issue 136 (task hh4): S2c-HKD's Decree 398/2026 30 % under line 4.
   | 'pitReduction'

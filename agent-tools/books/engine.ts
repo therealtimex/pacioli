@@ -67,7 +67,10 @@ import {
   inTaxTable,
   sectorGroupRow,
 } from '../householdTax';
-import type { HouseholdSectorGroup } from 'regional/vnHouseholdTax';
+import {
+  HOUSEHOLD_VAT_CUT,
+  HouseholdSectorGroup,
+} from 'regional/vnHouseholdTax';
 import { isMicroBook, microBook, MicroBookScope } from './microSpans';
 import { ownerRowWords } from '../householdOwnerMoney';
 import type { HouseholdOwnerBeside } from '../householdOwnerMoney';
@@ -101,6 +104,8 @@ export type BookRowKind =
   | 'groupVat'
   | 'groupPit'
   | 'payableVat'
+  // Task vn12 (issue 188): the VAT is at the full rate.
+  | 'payableVatCut'
   | 'payablePit'
   // #136 (task hh4): S2c-HKD's Decree 398/2026 30 % under line 4.
   | 'pitReduction'
@@ -1617,6 +1622,10 @@ async function revenueBook(
           g.payableHeading!.local,
           [
             fixed('payableVat', g.payableVat!, `${money(vatTotal)}${more}`),
+            // Task vn12 (#188): the figure is at the full rate.
+            ...(args.fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero()
+              ? [fixed('payableVatCut', hh.vatCut, hh.vatCutValue.local)]
+              : []),
             ...(g.payablePit && hh.taxes === 'vatAndPit'
               ? [
                   fixed(
