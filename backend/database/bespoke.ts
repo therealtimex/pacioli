@@ -9,6 +9,8 @@ import { ModelNameEnum } from '../../models/types';
 import DatabaseCore from './core';
 import { BespokeFunction } from './types';
 import { DocItem, ReturnDocItem } from 'models/inventory/types';
+import { addDays } from 'models/ownership/dayShares';
+import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 import { safeParseFloat } from 'utils/index';
 
 /** SQLite savepoint names: a plain identifier, never user input. */
@@ -175,6 +177,16 @@ export class BespokeQueries {
     `)) as unknown as TotalCreditAndDebit;
   }
 
+  /**
+   * The quantity in stock, all of it or between two moments, by calendar
+   * date: up to and on `toDate`'s day, and after `fromDate`'s day. null: no
+   * entries. Comparing moments refused a serial number received and shipped
+   * on one day (issue 185).
+   *
+   * SQL sums what it can: an entry's stored text starts with its UTC date,
+   * at most a day from its own, so only entries within a day of a bound are
+   * read by day here (storedCalendarDate: a moment, or the plain day).
+   */
   static async getStockQuantity(
     db: DatabaseCore,
     item: string,
@@ -185,36 +197,60 @@ export class BespokeQueries {
     serialNumbers?: string[]
   ): Promise<number | null> {
     /* eslint-disable @typescript-eslint/no-floating-promises */
-    const query = db.knex!(ModelNameEnum.StockLedgerEntry)
-      .sum('quantity')
-      .where('item', item);
+    const entries = () => {
+      const query = db.knex!(ModelNameEnum.StockLedgerEntry).where(
+        'item',
+        item
+      );
+      if (location) {
+        query.andWhere('location', location);
+      }
+      if (batch) {
+        query.andWhere('batch', batch);
+      }
+      if (serialNumbers?.length) {
+        query.andWhere('serialNumber', 'in', serialNumbers);
+      }
+      return query;
+    };
 
-    if (location) {
-      query.andWhere('location', location);
+    // The bounds are moments (a document's date, or now), never a stored day.
+    const after = fromDate ? toCalendarDate(new Date(fromDate)) : null;
+    const upTo = toDate ? toCalendarDate(new Date(toDate)) : null;
+    const utcDate = 'substr(date, 1, 10)';
+
+    const inside = entries().sum({ quantity: 'quantity' });
+    const near = entries().select('date', 'quantity');
+    if (after) {
+      inside.andWhereRaw(`${utcDate} > ?`, [addDays(after, 1)]);
+      near.andWhereRaw(`${utcDate} >= ?`, [addDays(after, -1)]);
+    }
+    if (upTo) {
+      inside.andWhereRaw(`${utcDate} < ?`, [addDays(upTo, -1)]);
+      near.andWhereRaw(`${utcDate} <= ?`, [addDays(upTo, 1)]);
     }
 
-    if (batch) {
-      query.andWhere('batch', batch);
+    const [{ quantity }] = (await inside) as { quantity: number | null }[];
+    if (!after && !upTo) {
+      return quantity;
     }
 
-    if (serialNumbers?.length) {
-      query.andWhere('serialNumber', 'in', serialNumbers);
+    near.andWhere((q) => {
+      if (after) {
+        q.orWhereRaw(`${utcDate} <= ?`, [addDays(after, 1)]);
+      }
+      if (upTo) {
+        q.orWhereRaw(`${utcDate} >= ?`, [addDays(upTo, -1)]);
+      }
+    });
+    let total = quantity;
+    for (const r of (await near) as { date: string; quantity: number }[]) {
+      const day = storedCalendarDate(r.date) ?? '';
+      if ((!after || day > after) && (!upTo || day <= upTo)) {
+        total = (total ?? 0) + Number(r.quantity);
+      }
     }
-
-    if (fromDate) {
-      query.andWhereRaw('datetime(date) > datetime(?)', [fromDate]);
-    }
-
-    if (toDate) {
-      query.andWhereRaw('datetime(date) < datetime(?)', [toDate]);
-    }
-
-    const value = (await query) as Record<string, number | null>[];
-    if (!value.length) {
-      return null;
-    }
-
-    return value[0][Object.keys(value[0])[0]];
+    return total;
   }
 
   static async getReturnBalanceItemsQty(
