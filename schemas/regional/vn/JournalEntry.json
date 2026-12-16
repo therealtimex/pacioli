@@ -15,6 +15,32 @@
       "fieldtype": "Date",
       "section": "References",
       "description": "The day the tax office was notified of this remittance. The remittance is dated at least 7 working days later."
+    },
+    {
+      "fieldname": "householdOwnerMoney",
+      "label": "Owner's money",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "putIn",
+          "label": "Put in"
+        },
+        {
+          "value": "takenOut",
+          "label": "Taken out"
+        },
+        {
+          "value": "personalSpending",
+          "label": "Personal and family spending"
+        },
+        {
+          "value": "ownerPay",
+          "label": "Pay to the owner or household members"
+        }
+      ],
+      "readOnly": true,
+      "section": "References",
+      "description": "A household business's entry for the owner's own money: set when it's drafted, and fixed from then on."
     }
   ]
 }

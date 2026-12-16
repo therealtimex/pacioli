@@ -70,7 +70,11 @@ export const setUpOwnerAccountsTool: WriteTool = {
         'BUSINESS_RULE_VIOLATION',
         `Owner's Capital and Owner's Draws are a sole proprietor's accounts; this company is ${
           label ? `recorded as “${label}”` : 'of no organization type'
-        }. A partnership's accounts are made with its partners, an S corporation's with its first distribution. Nothing was made.`,
+        }. ${
+          type === 'household'
+            ? "For a household business's owner, use create_draft_household_owner_money: it makes their account by itself. "
+            : ''
+        }A partnership's accounts are made with its partners, an S corporation's with its first distribution. Nothing was made.`,
         { reason: 'NOT_A_SOLE_PROPRIETOR', organizationType: type }
       );
     }

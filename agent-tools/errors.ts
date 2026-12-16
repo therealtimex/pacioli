@@ -27,6 +27,7 @@ import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
 import { PeriodLockError } from 'models/closing/periodLock';
 import { ClosingError } from 'models/closing/yearEnd';
+import { HouseholdOwnerMoneyError } from 'models/regionalModels/vn/householdOwnerMoney';
 import { RemittanceError } from 'models/regionalModels/vn/profitRemittance';
 import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
@@ -405,6 +406,16 @@ export function toAgentToolError(err: unknown): AgentToolError {
 
   // #111 P5 (core2 r185): a profit remittance held until its year allows it.
   if (err instanceof RemittanceError) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      ...(err.more ?? {}),
+      reason: err.code,
+    });
+  }
+
+  // Issue 138 (task vn9): a household owner's own money: the kind is fixed,
+  // the entry isn't what its kind says, or the account is closed or missing.
+  if (err instanceof HouseholdOwnerMoneyError) {
     return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
       ...core,
       ...(err.more ?? {}),

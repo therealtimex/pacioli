@@ -241,7 +241,7 @@ export const VN_S2C_HKD: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 6 (Mẫu số S2c-HKD)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${READ_ON} ${TAXABLE_INCOME} "1. Doanh thu bán hàng hóa, dịch vụ" is the sales revenue accounts' (511) credits − debits, a line per document, as the form's line 1 says; financial income (515) and other income (711) are not in it (Q-112-6). "2. Chi phí hợp lý" is the cost accounts' debits − credits (632, 635, 642, 811), a line per document, in the form's six kinds a–đ, e, each posting's kind read from its other side as in S2b-DNSN (Pacioli's map, Q-116-6). Whether a cost is "hợp lý" (deductible) is the tax law's, which this book does not judge: a fine in 811 is in e (Q-112-6). "3. Chênh lệch" = (1) − (2). "4. Tổng số thuế TNCN phải nộp" = (3) × the rate, a preview (#136): the rate is 15%, 17% or 20% by the year's revenue to the book's last day (Law 109/2025 Art. 7(2)), with no 1 billion allowance, and the figure is 0 on a loss or while the year's revenue is 1 billion or less (Decree 68/2026 Art. 4(1), 4(5)(b)). That is Pacioli's reading, not yet checked by an accountant (VN-Q2). Decree 398/2026's 30% off (tax years 2026–2027, the year's revenue up to 10 billion) is on a row of its own under it. A year outside Pacioli's household tax table says the rate isn't confirmed instead of a figure. Closing entries, and an opening entry that starts the books on the period's first day, are not revenue or costs. ${ONE_LOCATION}`,
+  statusNote: `${READ_ON} ${TAXABLE_INCOME} "1. Doanh thu bán hàng hóa, dịch vụ" is the sales revenue accounts' (511) credits − debits, a line per document, as the form's line 1 says; financial income (515) and other income (711) are not in it (Q-112-6). "2. Chi phí hợp lý" is the cost accounts' debits − credits (632, 635, 642, 811), a line per document, in the form's six kinds a–đ, e, each posting's kind read from its other side as in S2b-DNSN (Pacioli's map, Q-116-6). Whether a cost is "hợp lý" (deductible) is the tax law's, which this book does not judge: a fine in 811 is in e (Q-112-6). "3. Chênh lệch" = (1) − (2). "4. Tổng số thuế TNCN phải nộp" = (3) × the rate, a preview (#136): the rate is 15%, 17% or 20% by the year's revenue to the book's last day (Law 109/2025 Art. 7(2)), with no 1 billion allowance, and the figure is 0 on a loss or while the year's revenue is 1 billion or less (Decree 68/2026 Art. 4(1), 4(5)(b)). That is Pacioli's reading, not yet checked by an accountant (VN-Q2). Decree 398/2026's 30% off (tax years 2026–2027, the year's revenue up to 10 billion) is on a row of its own under it. A year outside Pacioli's household tax table says the rate isn't confirmed instead of a figure. Closing entries, and an opening entry that starts the books on the period's first day, are not revenue or costs. The owner's own money (issue 138) comes beside the form, not in it: what they put in and took out, each with its rule (Decree 68/2026 Art. 6(2)(a), (c), (g)), and entries whose words may mean it but that are booked as costs or revenue; those stay counted until they are corrected. ${ONE_LOCATION}`,
   reads: {
     kind: 'costs',
     revenue: ['511'],
@@ -286,6 +286,7 @@ export const VN_S2C_HKD: AccountingBookDefinition = {
       'PIT reduced by 30% (Decree 398/2026)'
     ),
   },
+  ownerMoney: true,
   headings: {},
   appliesTo: APPLIES,
 };
@@ -348,7 +349,8 @@ export const VN_S2E_HKD: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 6 (Mẫu số S2e-HKD)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${READ_ON} ${TAXABLE_INCOME} S2d-DNSN's reading: two parts, cash (111, each fund) and non-term deposits (112, each account under 1121 or 1122, the form's "Ngân hàng…": the heading is the account's name, which should name the bank or payment provider). Column 1 is money received or deposited, column 2 paid or withdrawn. The form has no balance column, so each section's opening and closing are written in column 1 on their own rows, and the period's money in and out are each a row. Monetary gold (1113, 1123) and term deposits (128) are not in this book.`,
+  statusNote: `${READ_ON} ${TAXABLE_INCOME} S2d-DNSN's reading: two parts, cash (111, each fund) and non-term deposits (112, each account under 1121 or 1122, the form's "Ngân hàng…": the heading is the account's name, which should name the bank or payment provider). Column 1 is money received or deposited, column 2 paid or withdrawn. The form has no balance column, so each section's opening and closing are written in column 1 on their own rows, and the period's money in and out are each a row. Monetary gold (1113, 1123) and term deposits (128) are not in this book. A row of the owner's own money says so at the start of its description (issue 138).`,
+  ownerMoney: true,
   reads: {
     kind: 'accounts',
     accounts: ['111', '112'],

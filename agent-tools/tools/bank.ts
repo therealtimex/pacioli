@@ -54,6 +54,10 @@ import {
 } from 'models/bank/csv';
 import { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
+import {
+  ownerMoneyDraftWarnings,
+  ownerMoneyQuestion,
+} from '../householdOwnerMoney';
 import { AccountRefReason, resolveAccountRef } from '../imports/accounts';
 import {
   BANK_LAYOUTS,
@@ -957,7 +961,7 @@ async function partyNamed(fyo: Fyo, counterparty: string) {
 export const suggestMatchesTool: ReadTool = {
   name: 'suggest_matches',
   kind: 'read',
-  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount (on a foreign-currency account, the same signed foreign amount: the line's foreignAmount against what the document posted to the account in its currency, foreignDebit - foreignCredit; only journal entries post to a foreign account), dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line on this account. Best first: reference matches, then the line's party (partyMatches), then nearest date. counterparty is the other party's name: from a payment-app export (PayPal Name, Venmo From/To), or read from a Zelle line's description ("Zelle payment from …", "ZELLE TO … ON 01/15", "Zelle Transfer Conf# …; …"); partyMatch is the Party with that name (case and punctuation ignored), else null; with no candidate and a partyMatch, suggestedDraft is a Payment for that party, or (#96), for money out to a claimant the company owes exactly the line's amount on one untyped liability (a claims payable such as 3388 or "Volunteer Reimbursements": posted, less draft payments), a JournalEntry { type, account: that payable, party } to pass to create_draft_from_bank_line. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
+  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount (on a foreign-currency account, the same signed foreign amount: the line's foreignAmount against what the document posted to the account in its currency, foreignDebit - foreignCredit; only journal entries post to a foreign account), dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line on this account. Best first: reference matches, then the line's party (partyMatches), then nearest date. counterparty is the other party's name: from a payment-app export (PayPal Name, Venmo From/To), or read from a Zelle line's description ("Zelle payment from …", "ZELLE TO … ON 01/15", "Zelle Transfer Conf# …; …"); partyMatch is the Party with that name (case and punctuation ignored), else null; with no candidate and a partyMatch, suggestedDraft is a Payment for that party, or (#96), for money out to a claimant the company owes exactly the line's amount on one untyped liability (a claims payable such as 3388 or "Volunteer Reimbursements": posted, less draft payments), a JournalEntry { type, account: that payable, party } to pass to create_draft_from_bank_line. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. In a Vietnamese household business (issue 138), a line with no candidate whose words say the owner comes with ownerMoney: the question to ask them, and create_draft_household_owner_money with the kinds that fit. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
   input: suggestInput,
   async run(ctx, input: InferShape<typeof suggestInput.shape>) {
     const line = await bankCall(() => getBankLine(ctx.fyo, input.line));
@@ -991,12 +995,23 @@ export const suggestMatchesTool: ReadTool = {
         ? { type: JOURNAL_ENTRY, account: payable, party: partyMatch }
         : { type: PAYMENT, party: partyMatch };
     }
+    // Issue 138 (task vn9): a household's line whose words say the owner.
+    const ownerMoney = candidates.length
+      ? null
+      : await ownerMoneyQuestion(ctx.fyo, {
+          name: line.name,
+          date: line.date,
+          description: line.description,
+          counterparty: counterparty ?? null,
+          moneyIn: (line.foreignAmount ?? line.amount).isPositive(),
+        });
     return {
       line: serializeLine(ctx.fyo, line),
       windowDays,
       counterparty: counterparty ?? null,
       partyMatch,
       suggestedDraft,
+      ...(ownerMoney ? { ownerMoney } : {}),
       candidates: ranked.map(({ c, party }) => ({
         schemaName: c.schemaName,
         name: c.name,
@@ -1497,6 +1512,14 @@ export const createDraftFromBankLineTool: WriteTool = {
       result.schemaName === JOURNAL_ENTRY && args.party
         ? await moreThanOwed(fyo, result.name, args.party)
         : [];
+    // Issue 138 (task vn9): a household owner's own money booked as a cost.
+    if (result.schemaName === JOURNAL_ENTRY)
+      for (const message of await ownerMoneyDraftWarnings(
+        fyo,
+        await loadDoc(fyo, JOURNAL_ENTRY, result.name, 'line'),
+        [line.description]
+      ))
+        warnings.push({ code: 'MAY_BE_OWNERS_MONEY', message });
 
     return {
       result: {

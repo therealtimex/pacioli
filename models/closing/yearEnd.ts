@@ -50,10 +50,16 @@
  * then (CLOSING_YEAR_START_STALE). While it is posted, the closing entries
  * of the year before, and any earlier year start, aren't cancelled
  * (CLOSING_YEAR_START_POSTED). Other charts never get one.
+ * A household business gets none either (issue 138, Q-111-b: Circular
+ * 152/2025 has no such entry): judged on the year start's own day, so a
+ * household that becomes an enterprise moves 4212's whole balance at the
+ * first year start after. One drafted before is refused at posting
+ * (CLOSING_YEAR_START_HOUSEHOLD), with its way out; a posted one stays.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import {
@@ -1356,6 +1362,19 @@ async function yearStartsResult(
 }
 
 async function ownStaleness(doc: Doc): Promise<ClosingStale | null> {
+  // Issue 138 (task vn9): a household's year start draft never posts, so
+  // the approval says so before it is approved.
+  const day = toCalendarDate(doc.date as Date | string);
+  if (
+    day &&
+    (await isFiscalYearStart(doc.fyo, day)) &&
+    (await yearStartAccounts(doc.fyo)) &&
+    (await householdOn(doc.fyo, day))
+  )
+    return {
+      code: 'CLOSING_YEAR_START_HOUSEHOLD',
+      since: householdYearStartWords(day),
+    };
   try {
     await assertPartnershipClosePostable(doc);
     await assertCloseCurrent(doc);
@@ -1512,6 +1531,41 @@ async function balanceBefore(
   return (m.get(account) ?? fyo.pesa(0)).neg();
 }
 
+/** Issue 138 (Q-111-b): whether the company is a household on `day`. */
+const householdOn = async (fyo: Fyo, day: string): Promise<boolean> =>
+  (await organizationTypeOn(fyo, day)) === 'household';
+
+/** Why a household's year start isn't posted: one clause, no full stop. */
+const householdYearStartWords = (date: string) =>
+  `this company is a household business on ${date}, and a household has no year start (4212 to 4211), so this draft isn't needed and nothing takes its place`;
+
+/**
+ * Issue 138 (task vn9): year start drafts a household no longer needs (made
+ * before Pacioli stopped drafting them), each with its way out.
+ */
+export async function unneededYearStarts(
+  fyo: Fyo
+): Promise<{ name: string; date: string; words: string }[]> {
+  if (!(await yearStartAccounts(fyo))) return [];
+  const out: { name: string; date: string; words: string }[] = [];
+  for (const name of await yearStartEntryNames(fyo, { drafts: true })) {
+    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['date'],
+      filters: { name },
+    })) as Record<string, unknown>[];
+    const date = calendarDateString(row?.date);
+    if (!date || !(await householdOn(fyo, date))) continue;
+    out.push({
+      name,
+      date,
+      words: `${name} can't be posted: ${householdYearStartWords(
+        date
+      )}. Reject its approval if one is waiting, then discard it (discard_draft).`,
+    });
+  }
+  return out;
+}
+
 /** Year starts (Closing Entries dated a fiscal year's first day). */
 export async function yearStartEntryNames(
   fyo: Fyo,
@@ -1559,6 +1613,8 @@ export async function missingYearStarts(
   for (const end of [...ends].sort()) {
     const date = addDays(end, 1);
     if (options.before && date >= options.before) break;
+    // Issue 138: none for a household; its amount stays for the next one.
+    if (await householdOn(fyo, date)) continue;
     if ((await yearStartEntryNames(fyo, { date })).length) continue;
     const amount = (await balanceBefore(fyo, ys.from.name, date)).sub(pending);
     if (amount.isZero()) continue;
@@ -1581,6 +1637,7 @@ async function planYearStart(
   options: { extra: Money; inClose: boolean }
 ): Promise<YearStartPlan | null> {
   const date = addDays(toDate, 1);
+  if (await householdOn(fyo, date)) return null;
   const balance = (await balanceBefore(fyo, ys.from.name, date)).add(
     options.extra
   );
@@ -1668,6 +1725,12 @@ export async function planYearStartOnly(
     );
   }
   const date = addDays(toDate, 1);
+  if (await householdOn(fyo, date))
+    throw new ClosingError(
+      'CLOSING_YEAR_START_HOUSEHOLD',
+      `No year start is drafted: this company is a household business on ${date}, and a household has no year start (4212 to 4211). Its result stays on 4212. Nothing was drafted.`,
+      { field: 'yearStartOnly' }
+    );
   const drafts = [
     ...(await closingEntryNames(fyo, { date: toDate, drafts: true })),
     ...(await closingEntryNames(fyo, { date, drafts: true })),
@@ -1758,6 +1821,8 @@ export async function yearStartTransfer(
   // Before that day: a posted year start is dated on it, so not in it.
   const amount = await balanceBefore(fyo, ys.from.name, date);
   if (amount.isZero() && !posted.length) return null;
+  // Issue 138: a household has none; one already posted still reads.
+  if (!posted.length && (await householdOn(fyo, date))) return null;
   return {
     date,
     amount,
@@ -1836,6 +1901,17 @@ export async function assertYearStartPostable(doc: Doc): Promise<void> {
   if (!date || !(await isFiscalYearStart(fyo, date))) return;
   const ys = await yearStartAccounts(fyo);
   if (!ys) return;
+  // Issue 138 (task vn9): a draft made before households stopped having one.
+  if (await householdOn(fyo, date))
+    throw new ClosingError(
+      'CLOSING_YEAR_START_HOUSEHOLD',
+      `Year start ${String(
+        doc.name
+      )} can't be posted: ${householdYearStartWords(
+        date
+      )}. Discard it (discard_draft). Nothing was posted.`,
+      { field: 'name', since: householdYearStartWords(date) }
+    );
   const balance = await balanceBefore(fyo, ys.from.name, date);
   const moved = movedOutOf4212(doc, ys.from.name, fyo);
   const earlier = await missingYearStarts(fyo, { before: date });
