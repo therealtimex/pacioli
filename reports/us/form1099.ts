@@ -123,6 +123,8 @@ export interface Form1099Result {
   belowThreshold: Form1099Payee[];
   /** Suppliers paid in the year that aren't 1099 payees, by name. */
   nonPayeesPaid: string[];
+  /** The same suppliers with what each was paid, refunds taken off. */
+  nonPayeeTotals: { party: string; total: string }[];
   warnings: Form1099Warning[];
   note: string;
 }
@@ -349,8 +351,18 @@ export async function getForm1099Totals(
   const money = (v: unknown) => fyo.pesa((v as string | number) ?? 0);
   const docs = new Map<string, Form1099Document[]>();
   const nonPayees = new Set<string>();
+  const nonPayeeTotal = new Map<string, Money>();
   const add = (party: string, d: Form1099Document) =>
     docs.set(party, [...(docs.get(party) ?? []), d]);
+  // A supplier that isn't a payee: listed once something was paid to it,
+  // its total as a payee's is (refunds taken off).
+  const notPayee = (party: string, paid: Money) => {
+    if (paid.isPositive()) nonPayees.add(party);
+    nonPayeeTotal.set(
+      party,
+      (nonPayeeTotal.get(party) ?? zero).add(money(paid.round(decimals)))
+    );
+  };
 
   for (const [k, docRows] of byDoc) {
     const [referenceType, name] = k.split('\0') as [
@@ -370,8 +382,8 @@ export async function getForm1099Totals(
       if (paid.isZero()) continue;
       if (payeeOf.has(party)) {
         add(party, { referenceType, name, date, amount: paid.round(decimals) });
-      } else if (supplier.has(party) && paid.isPositive()) {
-        nonPayees.add(party);
+      } else if (supplier.has(party)) {
+        notPayee(party, paid);
       }
       continue;
     }
@@ -393,8 +405,8 @@ export async function getForm1099Totals(
       if (paid.isZero()) continue;
       if (payeeOf.has(party)) {
         add(party, { referenceType, name, date, amount: paid.round(decimals) });
-      } else if (supplier.has(party) && paid.isPositive()) {
-        nonPayees.add(party);
+      } else if (supplier.has(party)) {
+        notPayee(party, paid);
       }
     }
   }
@@ -477,6 +489,10 @@ export async function getForm1099Totals(
     reportable,
     belowThreshold,
     nonPayeesPaid: [...nonPayees].sort(),
+    nonPayeeTotals: [...nonPayees].sort().map((party) => ({
+      party,
+      total: (nonPayeeTotal.get(party) ?? zero).round(decimals),
+    })),
     warnings,
     note: FORM_1099_NOTE,
   };
