@@ -92,6 +92,8 @@ export interface BookRow {
   kind: BookRowKind;
   cells: Record<string, string>;
   reference?: { referenceType: string; referenceName: string };
+  /** Task vn10: the note's foreign amounts, an entry's with its sign. */
+  foreign?: { currency: string; amount: string }[];
 }
 
 export interface BookSection {

@@ -369,6 +369,33 @@ const asAtBase140 = (b: Any) => ({
       : c
   ),
 });
+const FOREIGN_WORDS =
+  / A fund or account in foreign currency is in its đồng value, .* is not in this book\.$/;
+const asAtBaseVn10 = (note: string | null) =>
+  note &&
+  note
+    .replace(
+      /(A row that is its entry's only one on its side is split by contra account\.) A fund or account in foreign currency .*$/,
+      '$1'
+    )
+    .replace(
+      'Cash (1111 in đồng, 1112 in foreign currency), one section per cash fund (each account under them).',
+      'Cash in đồng (1111), one section per cash fund (each account under 1111).'
+    )
+    .replace(
+      'cash (1111 in đồng, 1112 in foreign currency), one section per cash fund;',
+      'cash in đồng (1111), one section per cash fund;'
+    )
+    .replace(
+      'Deposits (1121 in đồng, 1122 in foreign currency), one section per bank account (each account under them;',
+      'Deposits in đồng (1121), one section per bank account (each account under 1121;'
+    )
+    .replace(
+      FOREIGN_WORDS,
+      /Deposits \(1121/.test(note)
+        ? ' Foreign currency deposits (1122) are not in this book.'
+        : ' Foreign currency cash (1112) is not in this book.'
+    );
 const withoutDnsn = (out: Any) => {
   const books = (out.books as Any[])
     .filter((b) => !DNSN_BOOKS.includes(b.id) && !R131_BOOKS.includes(b.id))
@@ -382,7 +409,21 @@ const withoutDnsn = (out: Any) => {
     // and the note's first sentence), and S2a-HKD's column B is the form's
     // "Ngày, tháng" (pinned in testHouseholdEinvoice140). Put back as at
     // base, so everything else is still checked byte for byte.
-    .map((b) => (/-HKD$/.test(b.id) ? asAtBase140(b) : b));
+    .map((b) => (/-HKD$/.test(b.id) ? asAtBase140(b) : b))
+    // Task vn10 (#108): the cash and bank books take the foreign-currency
+    // accounts too, and their notes say so; put back as at base.
+    .map((b) =>
+      /^VN-S0(4a|4b|5)-DNN$/.test(b.id)
+        ? {
+            ...b,
+            reads: {
+              ...b.reads,
+              accounts: b.reads.accounts.filter((c: string) => /1$/.test(c)),
+            },
+            statusNote: asAtBaseVn10(b.statusNote),
+          }
+        : b
+    );
   return { ...out, count: books.length, books };
 };
 /** core2 116-4: TT58's statements, which apply to a micro company only. */

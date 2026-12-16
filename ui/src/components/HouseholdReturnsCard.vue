@@ -447,7 +447,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
           <template v-else>
             <p class="text-sm"><WholeText :text="w(bank.words)" /></p>
             <table
-              class="tbl tbl-cards tbl-cards-wide"
+              class="tbl tbl-cards tbl-cards-wide hh-ret-bank"
               role="table"
               data-test="household-returns-bank-table"
             >
@@ -532,8 +532,8 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                       v-if="setLine(r)"
                       class="block text-xs text-text-muted"
                       data-test="household-returns-bank-set"
-                      >{{ setLine(r) }}</span
-                    >
+                      ><WholeText :text="setLine(r)"
+                    /></span>
                   </td>
                 </tr>
               </tbody>
@@ -1368,6 +1368,13 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
   .hh-ret-cnkd thead th {
     overflow-wrap: break-word;
   }
+}
+/* Task ga8 follow-up (Product/UX ga8 ask 5): the bank list's headings split
+   inside words ("Acco/unt", "(ledg/er)") in en at 640–1024 under the
+   card's `overflow-wrap: anywhere`; whole words, as 01/CNKD's (hh6 S3-1).
+   Below that the header row is hidden. */
+.hh-ret-bank thead th {
+  overflow-wrap: break-word;
 }
 .hh-ret-header {
   display: grid;

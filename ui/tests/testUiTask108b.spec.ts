@@ -19,8 +19,9 @@ import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
+import { formatAmount } from '../src/lib/money';
 import { LANGUAGES } from '../src/locales';
-import { mountPage, settle, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -605,6 +606,68 @@ test('task 108b 4: the book in its own columns and letters, the Vietnamese headi
     }
   }
   t.end();
+});
+
+test('task vn10: a note’s foreign amount in the reader’s format, an entry’s with its sign', async (t) => {
+  const row = (
+    kind: string,
+    balance: string,
+    amount: string,
+    note: string
+  ) => ({
+    kind,
+    cells: { description: kind, balance, note },
+    foreign: [{ currency: 'USD', amount }],
+  });
+  const base = s12();
+  const book = {
+    ...base,
+    columns: [
+      { key: 'description', code: 'D', label: L('Diễn giải', 'Description') },
+      {
+        key: 'balance',
+        code: '3',
+        label: L('Còn lại', 'Balance'),
+        amount: true,
+      },
+      { key: 'note', code: 'F', label: L('Ghi chú', 'Note') },
+    ].map((c) => ({ group: null, ...c })),
+    sections: [
+      {
+        ...base.sections[0],
+        rows: [
+          row('opening', '250000000.00', '10000.00', '10.000,00 USD'),
+          row('entry', '150000000.00', '-4000.00', '-4.000,00 USD'),
+          row('entry', '175000000.00', '1000.50', '+1.000,50 USD'),
+          row('closing', '175000000.00', '7000.50', '7.000,50 USD'),
+        ],
+      },
+    ],
+  };
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang);
+    const page = await mountPage(PAGE, {
+      route: S12_ROUTE,
+      mocks: apiMocks(recorder(book).api),
+    });
+    try {
+      await settle(8);
+      const f = (v: string) => `${formatAmount(v, 2, lang)}\u00a0USD`;
+      t.deepEqual(
+        page.byTest('book-row').map((r: Any) =>
+          textOf(
+            allNodes(r)
+              .filter((n: Any) => n.tag === 'td')
+              .pop()!
+          ).trim()
+        ),
+        [f('10000.00'), f('-4000.00'), `+${f('1000.50')}`, f('7000.50')],
+        `${lang}: ${f('-4000.00')}`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
 });
 
 test('task 108b 5: the self-check: ties, or doesn’t and why', async (t) => {

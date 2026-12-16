@@ -571,6 +571,24 @@ const FILL_KEYS: Record<string, string> = {
   'The accountant writes this note.': 'forms.fill.writes',
   'The accountant prepares this table; Pacioli does not fill it yet.':
     'forms.fill.prepares',
+  'The accountant fills this in; Pacioli keeps no due dates, so the amount is in the short-term part.':
+    'forms.fill.term',
+  'The accountant fills this in; Pacioli does not tell overdue or doubtful debts here.':
+    'forms.fill.overdue',
+  'The accountant fills this in; Pacioli does not separate deposits of up to 3 months.':
+    'forms.fill.deposits',
+  'The accountant fills in the detail; the chart has no account of its own for it, so it is in the total.':
+    'forms.fill.noAccount',
+  'The accountant fills this in from the loan records; interest is inside account 635.':
+    'forms.fill.interest',
+  'The accountant fills in the detail; Pacioli gives the total.':
+    'forms.fill.detail',
+  'The accountant fills this in; the sale of investment property is inside accounts 511 and 632.':
+    'forms.fill.property',
+  'The accountant fills this in; a tax the State owes shows as a negative in part a).':
+    'forms.fill.taxOwed',
+  'The accountant fills this in; Pacioli does not know related parties.':
+    'forms.fill.related',
 };
 /**
  * ui r149 (Product/UX r149 S3, S4): a fill line in the reader's words:
@@ -606,6 +624,18 @@ function fillWords(l: FormLine): { text: string; form?: string } | null {
 const firstColumn = (key: string) => key === form.data.value?.columns[0]?.key;
 const fillOf = (l: FormLine, key: string) =>
   (firstColumn(key) && fillWords(l)?.text) || '';
+/**
+ * Task vn10: the words run across the figure columns, as on the PDF, so a
+ * line with them has that one cell. One column: no span.
+ */
+const fillSpan = computed(() => {
+  const n = form.data.value?.columns.length ?? 0;
+  return n > 1 ? n : undefined;
+});
+const cellColumns = (l: FormLine) => {
+  const columns = form.data.value?.columns ?? [];
+  return fillWords(l) ? columns.slice(0, 1) : columns;
+};
 /**
  * Product/UX r149 recheck S4: after a pointer is followed, focus is on the
  * form's choice, as after choosing a form there.
@@ -779,10 +809,11 @@ watch(
     </PageHeader>
     <!-- task 112b: a hidden-chart type's books, not these forms. -->
     <Notice v-if="hidden" level="note" data-test="forms-hidden-chart">
-      {{ t(`forms.hiddenChart.${hidden}`) }}
       <!-- tools r144b: each sentence after a space (the template's own
-        whitespace between tags is dropped). -->
-      <template v-for="(line, i) in microLines" :key="i"
+        whitespace between tags is dropped), so none after the intro. -->
+      <WholeText :text="t(`forms.hiddenChart.${hidden}`)" /><template
+        v-for="(line, i) in microLines"
+        :key="i"
         >{{ ' '
         }}<span data-test="forms-micro-books"><WholeText :text="line" /></span
       ></template>
@@ -963,7 +994,7 @@ watch(
              layout", marked as English, as the household page's. -->
               <template v-if="form.data.value.form.statusNote">
                 <p v-if="session.lang === 'en'" class="mt-1">
-                  {{ form.data.value.form.statusNote }}
+                  <WholeText :text="form.data.value.form.statusNote" />
                 </p>
                 <details
                   v-else
@@ -974,7 +1005,7 @@ watch(
                     {{ t('forms.layoutNotes') }}
                   </summary>
                   <p class="mt-1" lang="en">
-                    {{ form.data.value.form.statusNote }}
+                    <WholeText :text="form.data.value.form.statusNote" />
                   </p>
                 </details>
               </template>
@@ -1011,7 +1042,7 @@ watch(
                 level="note"
                 data-test="form-interim-reading"
               >
-                {{ readingText(r) }}
+                <WholeText :text="readingText(r)" />
               </Notice>
               <!-- v121 (issue 121): why a column's figures show as a dash. -->
               <Notice
@@ -1020,22 +1051,24 @@ watch(
                 level="attention"
                 data-test="form-interim-indeterminate"
               >
-                {{
-                  t('forms.interim.indeterminate', {
-                    date: day(u.openingDate),
-                    period: interimInSentence(form.data.value.interim),
-                    from: day(u.fromDate),
-                    // Product/UX v121 S2-1: the opening named.
-                    entries: u.openingEntries.join(', '),
-                  })
-                }}
+                <WholeText
+                  :text="
+                    t('forms.interim.indeterminate', {
+                      date: day(u.openingDate),
+                      period: interimInSentence(form.data.value.interim),
+                      from: day(u.fromDate),
+                      // Product/UX v121 S2-1: the opening named.
+                      entries: u.openingEntries.join(', '),
+                    })
+                  "
+                />
               </Notice>
             </template>
             <!-- Product/UX r149 S2-2: a DNSN statement over a Circular 132 year:
            the figures on screen, not printed, in the books' words; no
            Circular 58 filing line. -->
             <Notice v-if="tt132Form" level="note" data-test="form-tt132">
-              {{ t('forms.tt132NotPrinted') }}
+              <WholeText :text="t('forms.tt132NotPrinted')" />
             </Notice>
             <!-- ui r149 (issue 116): who submits a DNSN statement, and by when. -->
             <Notice
@@ -1043,7 +1076,7 @@ watch(
               level="note"
               data-test="form-filing"
             >
-              {{ filingWords(form.data.value.filing) }}
+              <WholeText :text="filingWords(form.data.value.filing)" />
             </Notice>
 
             <!-- r40 (#24): what the preparer should check before filing
@@ -1121,7 +1154,7 @@ watch(
 
             <header class="space-y-1">
               <h2 class="text-xl font-semibold" :lang="localLang">
-                {{ form.data.value.form.name.local }}
+                <WholeText :text="form.data.value.form.name.local" />
               </h2>
               <p
                 v-if="
@@ -1131,10 +1164,10 @@ watch(
                 class="text-text-muted"
                 lang="en"
               >
-                {{ form.data.value.form.name.en }}
+                <WholeText :text="form.data.value.form.name.en" />
               </p>
               <p class="text-sm text-text-muted">
-                {{ form.data.value.form.basis }} ·
+                <WholeText :text="form.data.value.form.basis" />{{ ' ' }}·
                 {{ form.data.value.currency }}
               </p>
             </header>
@@ -1166,20 +1199,22 @@ watch(
                       class="num"
                       role="columnheader"
                     >
-                      <span class="th-wrap" :lang="localLang">{{
-                        c.label.local
-                      }}</span>
+                      <!-- Task ga8 follow-up (Product/UX ga8 ask 5, S4-2):
+                        a column's date kept whole. -->
+                      <span class="th-wrap" :lang="localLang"
+                        ><WholeText :text="c.label.local"
+                      /></span>
                       <span
                         v-if="c.label.en !== c.label.local"
                         class="th-wrap block text-xs font-normal"
                         lang="en"
-                        >{{ c.label.en }}</span
-                      >
+                        ><WholeText :text="c.label.en"
+                      /></span>
                       <span
                         v-if="!sharedPeriod"
                         class="th-wrap block text-xs font-normal"
-                        >{{ columnText(c) }}</span
-                      >
+                        ><WholeText :text="columnText(c)"
+                      /></span>
                     </th>
                   </tr>
                 </thead>
@@ -1244,15 +1279,18 @@ watch(
                         {{ l.note ?? '' }}
                       </td>
                       <td
-                        v-for="c in form.data.value.columns"
+                        v-for="c in cellColumns(l)"
                         :key="c.key"
+                        :colspan="fillOf(l, c.key) ? fillSpan : undefined"
                         :class="{
                           num: !fillOf(l, c.key),
                           'cell-none': amountOf(l, c.key) === '',
-                          'text-sm min-w-[12rem]': !!fillOf(l, c.key),
+                          'text-sm font-normal': !!fillOf(l, c.key),
                         }"
                         role="cell"
-                        :data-label="c.label.local"
+                        :data-label="
+                          fillOf(l, c.key) ? undefined : c.label.local
+                        "
                         :data-test="
                           fillOf(l, c.key) ? 'form-line-fill' : undefined
                         "

@@ -4,7 +4,8 @@
  * original invoice's number; the server says what can still be returned
  * (GET api/view/till-return-source). A sale of this session isn't
  * returned (it is discarded instead), and a sale whose session isn't
- * posted yet can't be. The refund's amount is Pacioli's, from the original
+ * posted yet can't be. Nor can one paid with loyalty points, for now (issue
+ * 180). The refund's amount is Pacioli's, from the original
  * sale's rates and taxes: the page sends the quantities and the method.
  */
 import { computed, ref } from 'vue';
@@ -87,6 +88,7 @@ const canSend = computed(
   () =>
     source.value &&
     !source.value.sameSession &&
+    !source.value.redeemedPoints &&
     source.value.posted &&
     lines.value.length > 0 &&
     !tooMany.value.length &&
@@ -139,6 +141,14 @@ defineExpose({
         tone="info"
         data-test="till-return-same"
         >{{ t('till.return.sameSession', { invoice: source.invoice }) }}</Alert
+      >
+      <Alert
+        v-else-if="source.redeemedPoints"
+        tone="warn"
+        data-test="till-return-points"
+        >{{
+          t('till.return.redeemedPoints', { invoice: source.invoice })
+        }}</Alert
       >
       <Alert
         v-else-if="!source.posted"

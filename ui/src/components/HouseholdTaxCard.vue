@@ -359,8 +359,9 @@ watch(
           class="text-text-muted"
           data-test="household-tax-so-far"
         >
-          {{ ' ' }}{{ t('householdTax.soFar', { date: day(q.asOf) }) }}</span
-        >
+          {{ ' '
+          }}<WholeText :text="t('householdTax.soFar', { date: day(q.asOf) })"
+        /></span>
       </p>
 
       <!-- issue 136 (Product/UX hh4 Q4): above the no-group attention. -->

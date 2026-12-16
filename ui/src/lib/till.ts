@@ -442,6 +442,8 @@ export interface ReturnSource {
   sameSession: boolean;
   /** Not posted yet (another session's sale awaiting approval). */
   posted: boolean;
+  /** Paid with loyalty points: it can't be returned yet (issue 180). */
+  redeemedPoints?: boolean;
   lines: {
     item: string;
     itemName: string;
@@ -1212,6 +1214,7 @@ export const TILL_REFUSAL_CODES = [
   'PAYMENT_SHARED',
   'PRICE_CHANGED',
   'RETURN_EXCEEDS_SOLD',
+  'RETURN_REDEEMED_POINTS',
   'RETURN_SOURCE_NOT_POSTED',
   'SALE_POSTED',
   'SESSION_CASHIER_ONLY',

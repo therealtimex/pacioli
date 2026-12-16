@@ -4790,6 +4790,15 @@ export default language({
     'forms.noteName.VN-B09-DNN-V03': 'Notes (B09-DNN) V.3: receivables',
     'forms.fill.prepares': 'The accountant prepares this table; Pacioli does not fill it yet.',
     'forms.fill.writes': 'The accountant writes this note.',
+    'forms.fill.term': 'The accountant fills this in; Pacioli keeps no due dates, so the amount is in the short-term part.',
+    'forms.fill.overdue': 'The accountant fills this in; Pacioli does not tell overdue or doubtful debts here.',
+    'forms.fill.deposits': 'The accountant fills this in; Pacioli does not separate deposits of up to 3 months.',
+    'forms.fill.noAccount': 'The accountant fills in the detail; the chart has no account of its own for it, so it is in the total.',
+    'forms.fill.interest': 'The accountant fills this in from the loan records; interest is inside account 635.',
+    'forms.fill.detail': 'The accountant fills in the detail; Pacioli gives the total.',
+    'forms.fill.property': 'The accountant fills this in; the sale of investment property is inside accounts 511 and 632.',
+    'forms.fill.taxOwed': 'The accountant fills this in; a tax the State owes shows as a negative in part a).',
+    'forms.fill.related': 'The accountant fills this in; Pacioli does not know related parties.',
     'forms.tt132NotPrinted': 'This period is in a fiscal year still on Circular 132/2018 (it began before 1 July 2026), so Pacioli shows Circular 58’s statement on screen but doesn’t print it or save it as a file: a printed Circular 58 statement would look filed under the wrong circular. Which statement this year files is a question for your accountant.',
     'forms.refused': 'The server refused this ({code}); nothing was saved or changed.',
     'forms.otherType.tt133': '{form} is a Circular 133/2016 form, for a company of that type. This company’s type: {type}. Its own forms are in the list.',
@@ -5585,6 +5594,8 @@ export default language({
     'till.return.find': 'Find',
     'till.return.sameSession':
       '{invoice} is a sale of this session: discard it in the list above instead of returning it.',
+    'till.return.redeemedPoints':
+      '{invoice} can’t be returned in Pacioli yet, because it was paid with loyalty points. Pay nothing back, and ask the owner.',
     'till.return.notPosted':
       '{invoice} isn’t posted yet. It can be returned once its session’s closing is approved and posted.',
     'till.return.of': 'Return against {invoice} ({customer})',
@@ -5826,6 +5837,8 @@ export default language({
       'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_REDEEMED_POINTS':
+      'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back, and ask the owner.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'That sale hasn’t posted yet, so it can’t be returned. A sale of this session is discarded instead.',
     'till.refusal.SESSION_DOCUMENTS':

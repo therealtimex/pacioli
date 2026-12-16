@@ -61,7 +61,7 @@ export default defineEntry({
   group: 'Till',
   source: 'till/ReturnForm.vue',
   about:
-    'A return at the till: the cashier finds the sale by its invoice number, then picks how many of each item come back and how the money goes back. Pacioli works the refund out from the original sale; a sale of this session is discarded instead, and one not posted yet can’t be returned. Here the lookup is answered from sample data.',
+    'A return at the till: the cashier finds the sale by its invoice number, then picks how many of each item come back and how the money goes back. Pacioli works the refund out from the original sale; a sale of this session is discarded instead, and one not posted yet, or paid with loyalty points, can’t be returned. Here the lookup is answered from sample data.',
   states: [
     {
       id: 'default',
@@ -80,6 +80,19 @@ export default defineEntry({
       kind: 'other',
       label: 'A sale of this session: discard it instead',
       render: form(found({ sameSession: true })),
+    },
+    {
+      id: 'points',
+      kind: 'other',
+      label: 'A sale paid with loyalty points: it can’t be returned yet',
+      render: form(found({ redeemedPoints: true })),
+    },
+    {
+      id: 'points-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      alone: true,
+      render: form(found({ redeemedPoints: true }), true, { lang: 'vi' }),
     },
     {
       id: 'unposted',
