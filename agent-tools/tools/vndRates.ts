@@ -115,15 +115,19 @@ export const setVndRates: WriteTool = {
     const done = (await fyo.db.getAllRaw(VND_RATE, {
       fields: ['name'],
       filters: { callKey: call.key },
-      limit: 1,
-    })) as unknown[];
+    })) as { name: string | number }[];
     const before = await vndRateHistory(fyo, args.rates);
     const resumed = done.length > 0;
+    // Resumed: answer as the first attempt would have, from the rates
+    // recorded before its own (v128 S4-1). Names are numbers, in order.
+    const own = resumed ? Math.min(...done.map((d) => Number(d.name))) : 0;
 
     const results: Record<string, unknown>[] = [];
     await withDbTransaction(fyo, async () => {
       for (const [i, r] of args.rates.entries()) {
-        const list = before.get(refKey(r)) ?? [];
+        const list = (before.get(refKey(r)) ?? []).filter(
+          (x) => !resumed || Number(x.name) < own
+        );
         const latest = list.length ? list[list.length - 1] : null;
         const same =
           latest &&
@@ -190,7 +194,7 @@ export const getVndRates: ReadTool = {
   name: 'get_vnd_rates',
   kind: 'read',
   description:
-    "Vietnam (#128, preview): the VND figures of documents, for a company in Vietnam keeping its books in another currency. Per document: `basis` (asEntered: a document in VND, its amounts as entered; recorded: at the rate set_vnd_rates recorded; lineRate: a journal entry at its VND lines' own rate), `rate` (đồng for one unit of `currency`), `source`, `history` (every rate recorded, oldest first) and `changed` (true when a rate was replaced since it was first recorded), `byAccount` (VND by account, debit positive, whole đồng) and `exchange` (exchange-difference rows, shown apart: H-128-3). `missing`: the documents with no VND figure (in another currency and no rate), each with its date, currency and amount; record a rate for each with set_vnd_rates. Refused on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION).",
+    "Vietnam (#128, preview): the VND figures of documents, for a company in Vietnam keeping its books in another currency. Per document: `basis` (asEntered: a document in VND, its amounts as entered; recorded: at the rate set_vnd_rates recorded; lineRate: a journal entry at its VND lines' own rate), `rate` (đồng for one unit of `currency`), `source`, `history` (every rate recorded, oldest first) and `changed` (true when a rate was replaced since it was first recorded), `notUsed` (only when the document is now in VND, so its recorded rate isn't used), `byAccount` (VND by account, debit positive, whole đồng) and `exchange` (exchange-difference rows, shown apart: H-128-3). `missing`: the documents with no VND figure (in another currency and no rate), each with its date, currency and amount; record a rate for each with set_vnd_rates. Refused on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION).",
   input: getInput,
   async run(ctx, args: GetArgs) {
     const { fyo } = ctx;
@@ -203,6 +207,13 @@ export const getVndRates: ReadTool = {
         ...d,
         history: d.history.map(view),
         changed: d.history.length > 1,
+        // v128 S4-2: recorded while the document was in another currency.
+        ...(d.basis === 'asEntered' && d.history.length
+          ? {
+              notUsed:
+                "The document is in VND, so its amounts are as entered and the recorded rate isn't used.",
+            }
+          : {}),
       })),
       missing,
       ...(missing.length
