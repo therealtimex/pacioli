@@ -166,12 +166,15 @@ const cashTaken = computed(() =>
         t(
           r.stillCounted
             ? 'till.section.pointsReturnCounted'
-            : 'till.section.pointsReturn',
+            : sign(r.inCash) > 0
+            ? 'till.section.pointsReturn'
+            : 'till.section.pointsReturnNotCash',
           {
             invoice: r.invoice,
             sale: r.returnAgainst,
             paid: amt(r.paidBack, cur),
             over: amt(r.tooMuch, cur),
+            cash: amt(r.inCash, cur),
           }
         )
       }}

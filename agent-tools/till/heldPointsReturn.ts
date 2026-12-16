@@ -76,12 +76,18 @@ export async function heldPointsReturns(
     const r = await pointsReturnOf(fyo, doc, await paidFor(fyo, session, name));
     if (!r) continue;
     const outsideDrawer = [];
+    let inCash = fyo.pesa(r.paidBack);
     for (const m of methods.slice(1)) {
       const amount = await paidFor(fyo, session, name, (p) => p === m.method);
-      if (!amount.isZero())
-        outsideDrawer.push({ method: m.method, amount: moneyToString(amount) });
+      if (amount.isZero()) continue;
+      outsideDrawer.push({ method: m.method, amount: moneyToString(amount) });
+      inCash = inCash.sub(amount);
     }
-    out.push({ ...r, ...(outsideDrawer.length ? { outsideDrawer } : {}) });
+    out.push({
+      ...r,
+      inCash: moneyToString(inCash),
+      ...(outsideDrawer.length ? { outsideDrawer } : {}),
+    });
   }
   return out;
 }
@@ -112,7 +118,8 @@ export async function lapsingBatch(
  * - `discard`: now (`endsApproval`: that ends the session's approval);
  * - `reject` the waiting batch first;
  * - `post` the approved batch first: it stops at the return;
- * - `after`: another held return (`first`), where the batch stops, goes first;
+ * - `after`: another held return (`first`) goes first: the batch stops at the
+ *   first one it comes to;
  * - `keyReplaced`: none. The batch was approved under an approver key
  *   replaced since, so it can't post, and that refusal isn't recorded.
  */
@@ -137,9 +144,6 @@ export async function heldWayOut(
       step: 'discard',
       ...(lapsing.length ? { endsApproval: true as const } : {}),
     };
-  for (const first of held)
-    if (first !== invoice && (await lapsingBatch(fyo, s.batch, first)))
-      return { step: 'after', first };
   const batch = await getBatch(fyo, s.batch);
   const shown = batch ? await describeBatch(fyo, batch) : null;
   if (shown?.effectiveStatus === 'unverifiable') return { step: 'keyReplaced' };

@@ -530,6 +530,7 @@ for (const c of COUNTRIES) {
             returnAgainst: source,
             paidBack: (ret.paid * c.k).toFixed(2),
             tooMuch: ((ret.paid - 210) * c.k).toFixed(2),
+            inCash: (ret.paid * c.k).toFixed(2),
           },
         ],
         short,
@@ -782,6 +783,19 @@ for (const c of COUNTRIES) {
       ],
       'approved: the batch stops at the first'
     );
+    // Its content changed after the approval (no route does that to a till's
+    // draft): no refusal of it is recorded, so it stays locked.
+    const changed = await fyo.doc.getDoc(SI, one.name, {
+      skipDocumentCache: true,
+    });
+    const { date } = changed;
+    await changed.setAndSync('date', parseCalendarDate('2026-12-01'));
+    t.equal(
+      (await discard(session, one.name))?.code,
+      'SESSION_LOCKED',
+      'changed and not refused: still locked'
+    );
+    await changed.setAndSync('date', date as Date);
     const { result } = (await postUiBatch(fyo, old, 'Dee')) as Any;
     t.equal(result.stoppedAt?.name, one.name, 'and it does');
     t.deepEqual(
@@ -918,9 +932,12 @@ for (const c of COUNTRIES) {
         'it stays on the page, and what had posted ties'
       );
       t.deepEqual(
-        now.section.pointsReturns.map((r: Any) => r.stillCounted ?? false),
-        [false],
-        'the figures no longer count the return'
+        now.section.pointsReturns.map((r: Any) => [
+          r.stillCounted ?? false,
+          Number(r.inCash),
+        ]),
+        [[false, 0]],
+        'the figures no longer count the return, and no cash is short'
       );
       t.equal(
         now.tie.rows.length > 0,

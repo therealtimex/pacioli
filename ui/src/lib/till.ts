@@ -251,7 +251,9 @@ export interface PointsReturn {
   /** What the till paid back, and what of it was more than was due. */
   paidBack: string;
   tooMuch: string;
-  /** What of it wasn't paid from the drawer, by payment method. */
+  /** What of it was paid from the drawer: the count is short by it. */
+  inCash?: string;
+  /** What of it wasn't, by payment method. */
   outsideDrawer?: { method: string; amount: string }[];
 }
 /**

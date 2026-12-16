@@ -528,6 +528,7 @@ for (const c of COUNTRIES) {
         [false, 1],
         'asked again: the new figures, and how the count stands'
       );
+      t.ok(/cash is short by/.test(line), 'by how much the cash is short');
       page.unmount?.();
 
       const [{ batch }] = await raw('TillSession', {
@@ -593,6 +594,8 @@ for (const c of COUNTRIES) {
       textOf(page.byTest('till-session-closed-empty')[0])
     );
     t.equal(says().length, 1, 'and it still says what left the bank');
+    const figures = textOf(page.byTest('till-section-points-return')[0]);
+    t.notOk(/short/.test(figures), `no cash is short: ${figures}`);
     page.unmount?.();
     t.notOk(
       (
