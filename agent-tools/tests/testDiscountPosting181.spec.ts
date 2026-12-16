@@ -768,6 +768,12 @@ for (const c of COUNTRIES) {
       await approve({ ...of, action: 'cancel' });
       await tool('cancel_document', of);
       t.deepEqual(await ledger(invoice.name), {}, 'nothing is left');
+      const state = await (await stored(SI, invoice.name)).loadTaxBase();
+      t.deepEqual(
+        [state.way, state.linesInFull],
+        ['spread', true],
+        'and it still reads as it posted, not by the rows that reversed it'
+      );
     });
 
     test('Vietnam: one with no ledger rows (an older file) reads by its tax, and a note on it opens', async (t) => {
