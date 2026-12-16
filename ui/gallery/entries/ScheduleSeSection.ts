@@ -123,4 +123,7 @@ export default defineEntry({
       ),
     },
   ],
+  notApplicable: {
+    disabled: 'Nothing on it can be disabled: it is read only.',
+  },
 });

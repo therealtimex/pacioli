@@ -265,7 +265,7 @@ test('issue 177 3: an account on no line: not final, and never "no tax"', async 
       page.text('schedule-se-not-final'),
       `Not final: accounts on no Schedule C line yet: ${
         se.unplaced!.accounts
-      }. Placing them can change this, and whether there is any tax (go to the list)`
+      }. Placing them can change this, and whether there is any tax. Go to the list`
     );
     t.notOk(
       /no self-employment tax/.test(flat(page.root)),
@@ -275,10 +275,7 @@ test('issue 177 3: an account on no line: not final, and never "no tax"', async 
   }
   const page = await section(SCHEDULE_SE_LOSS_UNPLACED);
   await withDocument(async (did) => {
-    const b = allNodes(page.one('schedule-se-not-final')!).find(
-      (n) => n.tag === 'button'
-    )!;
-    (b.props.onClick as () => void)();
+    await page.click('schedule-se-to-list');
     t.deepEqual(
       did,
       ['scroll schedule-c-unmapped-title', 'focus schedule-c-unmapped-title'],

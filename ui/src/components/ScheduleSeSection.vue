@@ -143,8 +143,14 @@ function toUnplaced() {
           class="text-sm font-semibold text-status-warn-fg"
           data-test="schedule-se-not-final"
         >
-          <button type="button" class="underline text-left" @click="toUnplaced">
-            {{ t('scheduleC.se.notFinal', { n: se.unplaced.accounts }) }}
+          {{ t('scheduleC.se.notFinal', { n: se.unplaced.accounts }) }}
+          <button
+            type="button"
+            class="link font-normal"
+            data-test="schedule-se-to-list"
+            @click="toUnplaced"
+          >
+            {{ t('scheduleC.se.toList') }}
           </button>
         </p>
         <dl
@@ -230,9 +236,11 @@ function toUnplaced() {
 .schedule-se dl.schedule-se-figures {
   display: grid;
   grid-template-columns: minmax(0, max-content) max-content;
-  gap: 0.125rem 1.5rem;
+  row-gap: 0.125rem;
 }
 .schedule-se dl.schedule-se-figures dd {
+  /* The space between is padding, so the tax's rule is one line. */
+  padding-left: 1.5rem;
   text-align: right;
 }
 .schedule-se dl.schedule-se-figures .schedule-se-tax {
