@@ -8,8 +8,14 @@
  * difference; the accounts outside Schedule C and those on no line; the
  * owner's draws; what the preparer decides; the 1099s received. On paper
  * (the page's Print) the preview sentence heads it.
+ *
+ * issue 174 (task us6; Product/UX us6 ask 1): the 1099s received matched
+ * to line 1 as a figures list (S4), refunds and fees shown apart; the
+ * statement to attach when the 1099-NEC total is above line 1 (the 2026
+ * instructions' Line 1 sentence, quoted, and a draft that wraps, S3-5,
+ * with Copy under it saying whether it copied); the 1099-K note.
  */
-import { computed } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import {
@@ -20,6 +26,7 @@ import {
   type ScheduleCLine,
 } from '../lib/scheduleC';
 import Badge from './ui/Badge.vue';
+import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 
 const props = defineProps<{ sc: ScheduleC }>();
@@ -94,6 +101,41 @@ const overBy = computed(() =>
       )
     : ''
 );
+/** issue 174: the match, as figures (Product/UX us6 ask 1, S4). */
+const figures = computed(() => {
+  const r = props.sc.received1099;
+  return [
+    ['nec', r.totals.nec],
+    ['k', r.totals.k],
+    ['together', r.total],
+    ['line1', r.match.line1],
+    ['difference', r.match.difference],
+    ['refunds', r.match.refunds.amount],
+    ['fees', r.match.fees.amount],
+  ] as const;
+});
+/** The quote and the draft stay English: a screen reader reads them so. */
+const english = computed(() => (session.lang === 'en' ? undefined : 'en'));
+/** S3-5: Copy says what happened; on a refusal the draft is selected. */
+const copied = ref('');
+async function copyDraft() {
+  const text = props.sc.received1099.statement?.draft ?? '';
+  try {
+    await navigator.clipboard.writeText(text);
+    copied.value = t('scheduleC.rcv.copied');
+  } catch {
+    copied.value = t('scheduleC.rcv.copyFailed');
+    await nextTick();
+    const el = document.getElementById('schedule-c-draft');
+    const sel = window.getSelection();
+    if (el && sel) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+}
 </script>
 
 <template>
@@ -358,7 +400,7 @@ const overBy = computed(() =>
 
     <section
       v-if="sc.received1099.forms.length"
-      class="space-y-1"
+      class="space-y-2"
       data-test="schedule-c-1099"
     >
       <h2 class="text-lg font-semibold">
@@ -370,17 +412,22 @@ const overBy = computed(() =>
           :key="i"
           :data-form="f.form"
         >
-          {{ f.form }} · {{ money(f.amount) }}
+          <span class="whitespace-nowrap">{{ f.form }}</span> ·
+          <span class="break-words">{{ f.payer }}</span> ·
+          <span class="tnum">{{ money(f.amount) }}</span
+          ><template v-if="f.note">
+            — <span class="break-words">{{ f.note }}</span></template
+          >
         </li>
       </ul>
-      <p class="text-sm">
-        {{
-          t('scheduleC.received1099Total', {
-            total: money(sc.received1099.total),
-            line1: money(sc.received1099.line1),
-          })
-        }}
-      </p>
+      <dl class="sc-rcv-figures text-sm" data-test="schedule-c-1099-figures">
+        <template v-for="[k, v] in figures" :key="k">
+          <dt>{{ t(`scheduleC.rcv.fig.${k}`) }}</dt>
+          <dd class="tnum" :data-test="`schedule-c-1099-${k}`">
+            {{ money(v) }}
+          </dd>
+        </template>
+      </dl>
       <p
         v-if="overBy"
         class="text-sm font-semibold text-status-warn-fg"
@@ -388,6 +435,53 @@ const overBy = computed(() =>
       >
         {{ t('scheduleC.overLine1', { amount: overBy }) }}
       </p>
+      <p
+        v-if="sc.received1099.k"
+        class="text-sm"
+        data-test="schedule-c-1099-k-note"
+      >
+        {{ t('scheduleC.rcv.kNote') }}
+      </p>
+      <div
+        v-if="sc.received1099.statement"
+        class="sc-rcv-statement space-y-2 rounded-md border border-border p-3"
+        data-test="schedule-c-statement"
+      >
+        <h3 id="schedule-c-statement" class="font-semibold" tabindex="-1">
+          {{ t('scheduleC.rcv.statementTitle') }}
+        </h3>
+        <p class="text-sm">{{ t('scheduleC.rcv.statementWhy') }}</p>
+        <blockquote
+          class="border-l-2 border-border pl-3 text-sm"
+          :lang="english"
+          data-test="schedule-c-statement-quote"
+        >
+          “{{ sc.received1099.statement.instruction }}”
+        </blockquote>
+        <p class="text-xs text-text-muted wrap-anywhere">
+          {{ sc.received1099.statement.source }}
+        </p>
+        <p class="text-sm">{{ t('scheduleC.rcv.statementDraft') }}</p>
+        <pre
+          id="schedule-c-draft"
+          class="sc-rcv-draft rounded-md bg-surface-subtle p-3 text-sm"
+          :lang="english"
+          data-test="schedule-c-draft"
+          >{{ sc.received1099.statement.draft }}</pre
+        >
+        <div class="schedule-c-no-print flex flex-wrap items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            data-test="schedule-c-copy"
+            @click="copyDraft"
+            >{{ t('scheduleC.rcv.copy') }}</Button
+          >
+          <span role="status" class="text-sm" data-test="schedule-c-copied">{{
+            copied
+          }}</span>
+        </div>
+      </div>
       <p class="text-xs text-text-muted">
         {{ t('scheduleC.received1099Why') }}
       </p>
@@ -411,6 +505,10 @@ const overBy = computed(() =>
 }
 /* Print: the browser's, the summary alone, headed by the preview sentence. */
 @media print {
+  /* PUX us6 ask 2 S4-2: the statement is what gets attached: one page. */
+  .sc-rcv-statement {
+    break-inside: avoid;
+  }
   body.schedule-c-printing * {
     visibility: hidden;
   }
@@ -435,5 +533,24 @@ const overBy = computed(() =>
   body.schedule-c-printing .schedule-c-sheet tr {
     break-inside: avoid;
   }
+  /* issue 174: the statement prints without its Copy button. */
+  body.schedule-c-printing .schedule-c-sheet .schedule-c-no-print {
+    display: none;
+  }
+}
+/* issue 174 (Product/UX us6 ask 1, S3-5): the draft wraps, on screen and
+   on paper; S4: the match's figures, amounts right-aligned. */
+.schedule-c-sheet pre.sc-rcv-draft {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+}
+.schedule-c-sheet dl.sc-rcv-figures {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content;
+  gap: 0.125rem 1.5rem;
+}
+.schedule-c-sheet dl.sc-rcv-figures dd {
+  text-align: right;
 }
 </style>

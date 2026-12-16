@@ -66,6 +66,21 @@ export interface ScheduleCYear {
     source: string;
     checkedOn: string;
   };
+  /**
+   * #174 (task us6): what the year's instructions say about the Forms 1099
+   * received, verbatim. Line 1 asks for a statement when the 1099-NEC
+   * total is above line 1; for 1099-K, Part I only points to the form's
+   * Instructions for Payee and IRS.gov/Gig (no statement is asked).
+   */
+  received1099: {
+    /** Line 1's sentence, as printed (it says "box 1a of Forms 1099-NEC"). */
+    statement: string;
+    statementSource: string;
+    /** Part I's 1099-K pointer, as printed. */
+    k: string;
+    kSource: string;
+    checkedOn: string;
+  };
 }
 
 const I2026 = 'https://www.irs.gov/instructions/i1040sc';
@@ -355,6 +370,17 @@ export const SCHEDULE_C_YEARS: readonly ScheduleCYear[] = [
       inventory471c:
         'Exception for small business taxpayers: keep an inventory; or keep none and treat inventory as nonincidental material or supplies, or conform to the financial accounting treatment of inventories',
       source: `Schedule C (Form 1040) 2026, https://www.irs.gov/pub/irs-pdf/f1040sc.pdf, lines F, I and J; ${I2026}, Line F, Line I, and Part III, Exception for small business taxpayers`,
+      checkedOn: '2026-12-15',
+    },
+    // Instructions for Schedule C (Form 1040) (2026), Part I. Income and
+    // Line 1, https://www.irs.gov/instructions/i1040sc ("Page Last Reviewed
+    // or Updated: 03-Dec-2026"), read 2026-12-15.
+    received1099: {
+      statement:
+        'If the total amounts that were reported in box 1a of Forms 1099-NEC are more than the total you are reporting on line 1, attach a statement explaining the difference.',
+      statementSource: `Instructions for Schedule C (Form 1040) (2026), Line 1, ${I2026}`,
+      k: '1099-K. For more information about what is reported on Form 1099-K, see the Instructions for Payee included on that form and go to IRS.gov/Gig.',
+      kSource: `Instructions for Schedule C (Form 1040) (2026), Part I. Income, ${I2026}`,
       checkedOn: '2026-12-15',
     },
   },

@@ -1,0 +1,108 @@
+{
+  "name": "Received1099",
+  "label": "1099 Form Received",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": false,
+  "create": false,
+  "description": "Pacioli (#174, task us6): the 1099-NEC and 1099-K forms a US sole proprietor received for a tax year, as on the forms (payer, form, amount, an optional note), entered by the owner on the Schedule C page or recorded by the agent (record_1099_received). Rows are never rewritten: the latest row for an entry is in force, and a row with removed set takes it out. Listed and matched against Schedule C line 1, never booked.",
+  "fields": [
+    {
+      "fieldname": "entry",
+      "label": "Entry",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "taxYear",
+      "label": "Tax Year",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "form",
+      "label": "Form",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "1099-NEC",
+          "label": "1099-NEC"
+        },
+        {
+          "value": "1099-K",
+          "label": "1099-K"
+        }
+      ],
+      "readOnly": true
+    },
+    {
+      "fieldname": "payer",
+      "label": "Payer",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "note",
+      "label": "Note",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "removed",
+      "label": "Removed",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true
+    },
+    {
+      "fieldname": "recordedBy",
+      "label": "Recorded By",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "owner",
+          "label": "Owner"
+        },
+        {
+          "value": "agent",
+          "label": "Agent"
+        }
+      ],
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Approver",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "agentId",
+      "label": "Agent",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ]
+}
