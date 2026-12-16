@@ -6118,6 +6118,19 @@ export default language({
     'gstr1.notFilled.14_15':
       'supplies through e-commerce operators: not recorded.',
     'forms.warningsTitle': 'To check before filing',
+    // Task vn10 (#108, #110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Materials from stock went into an asset. They are on line 21 as if paid for now, and off the change in inventories.',
+    'forms.cashLines.incomeTax':
+      'An investing or financing amount was set against income tax, with no cash. It is still on its line.',
+    'forms.cashLines.foreignInvoice':
+      'A foreign-currency invoice with fixed assets on it was paid. The payment is in payables, not on line 21.',
+    'forms.cashLines.partlyCash':
+      'An entry settled an invoice with fixed assets on it, all or partly without cash. None of it is on line 21.',
+    'forms.cashLines.refund':
+      'A supplier refunded returned fixed assets. The refund is in payables and is not taken off line 21.',
+    'forms.cashLines.unlinkedPayment':
+      'A payment to a supplier with an unpaid invoice for fixed assets is not linked to an invoice, so it is in payables. If it paid for the asset, link it to the invoice and it moves to line 21.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Orders',

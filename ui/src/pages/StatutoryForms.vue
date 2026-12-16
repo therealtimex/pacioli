@@ -306,6 +306,9 @@ const localLang = computed(() =>
 );
 /** GSTR-3B's warnings (and any form's), in words where known. */
 const warningText = (w: { code: string; message: string }) => {
+  // Task vn10 (#108, #110): B03's entries its cash lines can't place.
+  const cash = /^CASH_LINES_(\w+)$/.exec(w.code);
+  if (cash) return t(`forms.cashLines.${cash[1]}`);
   const k = gstIssueKey(w.code);
   return k ? t(k) : w.message;
 };
@@ -1117,6 +1120,26 @@ watch(
                           }"
                           data-test="form-warning-entry"
                           >{{ je }}</router-link
+                        ></template
+                      >
+                    </span>
+                  </template>
+                  <template v-else-if="w.entries">
+                    {{ `${columnLabel(w.column)}: ${warningText(w)}` }}
+                    <span class="block">
+                      <template v-for="(e, j) in w.entries" :key="j"
+                        ><template v-if="j">{{ ', ' }}</template
+                        ><router-link
+                          class="link id"
+                          :to="{
+                            name: 'document',
+                            params: {
+                              schemaName: e.referenceType,
+                              name: e.referenceName,
+                            },
+                          }"
+                          data-test="form-warning-entry"
+                          >{{ e.referenceName }}</router-link
                         ></template
                       >
                     </span>

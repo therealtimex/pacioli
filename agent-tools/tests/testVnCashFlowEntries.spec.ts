@@ -20,6 +20,9 @@ const MACHINES = 'NCC Máy Mẫu';
 const OTHER = 'NCC Máy Khác Mẫu';
 const BUYER = 'Khách Mẫu';
 const OWNER = 'Chủ Vốn Mẫu';
+const THIRD = 'NCC Ba Mẫu';
+const ABROAD = 'NCC Nước Ngoài Mẫu';
+const FOURTH = 'NCC Bốn Mẫu';
 const ITEMS = ['Hàng mẫu', 'Hàng mẫu hai'];
 
 for (const type of ['tt133', 'tt99'] as const) {
@@ -93,7 +96,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       items: lines.map(([, m], k) => ({
         item: ITEMS[k],
         quantity: 1,
-        rate: String(m * (more.currency ? 1 : M)),
+        rate: String(m * (more.exchangeRate ? 1 : M)),
         tax,
       })),
       // A party that is also a customer has no payable account of its own.
@@ -263,8 +266,99 @@ for (const type of ['tt133', 'tt99'] as const) {
       [dividends, 13, { party: OWNER }],
       ['1111', -13],
     ]);
+    // Feb 2027: a Payment document, not a journal entry, pays a machine.
+    for (const name of [THIRD, ABROAD, FOURTH])
+      await write('create_party', {
+        name,
+        role: 'Supplier',
+        ...(name === ABROAD ? { currency: 'USD' } : {}),
+      });
+    const pay = async (
+      date: string,
+      invoice: string,
+      amount: number,
+      more: Record<string, unknown> = {}
+    ) => {
+      const d = await write('create_draft_payment', {
+        invoiceType: 'PurchaseInvoice',
+        invoice,
+        amount: String(amount),
+        date,
+        cashAccount: await named('1111'),
+        paymentMethod: 'Cash',
+        ...more,
+      });
+      // A foreign-currency invoice is paid by a journal entry.
+      const doc = d.payment ?? d.journalEntry;
+      await post(d.payment ? 'Payment' : 'JournalEntry', doc.name);
+      return doc.name as string;
+    };
+    const feb = await bill('2027-02-01', THIRD, [[asset, 8]]);
+    await pay('2027-02-10', feb, 8 * M);
+    // Mar 2027: a machine billed in dollars, 1,000 at 25,000, paid at 26,000.
+    const usd = await bill('2027-03-01', ABROAD, [[asset, 1000]], {
+      exchangeRate: '25000',
+    });
+    made.foreign = await pay('2027-03-10', usd, 1000, {
+      exchangeRate: '26000',
+    });
+    // Apr 2027: a machine returned after it was paid, and refunded.
+    const apr = await bill('2027-04-01', FOURTH, [[asset, 14]]);
+    await pay('2027-04-02', apr, 14 * M);
+    const back = await write('create_draft_credit_note', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: apr,
+      date: '2027-04-05',
+      returnReason: 'Máy lỗi',
+      lines: [{ item: ITEMS[0], quantity: 1 }],
+    });
+    await post('PurchaseInvoice', back.name);
+    made.refund = await je('2027-05-10', [
+      ['1111', 14],
+      ['331', -14, { party: FOURTH }],
+    ]);
+    // Jun 2027: the same, refunded by a Payment on the credit note (the
+    // app's; the tools can't pay a return yet).
+    const jun = await bill('2027-06-01', FOURTH, [[asset, 16]]);
+    await pay('2027-06-02', jun, 16 * M);
+    const again = await write('create_draft_credit_note', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: jun,
+      date: '2027-06-05',
+      returnReason: 'Máy lỗi',
+      lines: [{ item: ITEMS[0], quantity: 1 }],
+    });
+    await post('PurchaseInvoice', again.name);
+    const note = (await fyo.doc.getDoc('PurchaseInvoice', again.name)) as Any;
+    const refund = note.getPayment();
+    await refund.set('date', '2027-07-10');
+    await refund.set('paymentMethod', 'Cash');
+    await refund.sync();
+    await post('Payment', refund.name);
+    made.linkedRefund = refund.name;
   });
 
+  const LATER: [number, string, Lines, () => [string, string[]][]][] = [
+    [2, 'a Payment document for a machine', { '21': -8 }, () => none],
+    [
+      3,
+      'a foreign-currency bill paid: in payables, and named',
+      { '01': -1, [payables]: -25 },
+      () => [['CASH_LINES_foreignInvoice', [made.foreign]]],
+    ],
+    [
+      5,
+      "a returned machine's refund: in payables, and named",
+      { [payables]: 14 },
+      () => [['CASH_LINES_refund', [made.refund]]],
+    ],
+    [
+      7,
+      'a refund paid on the credit note itself: the same',
+      { [payables]: 16 },
+      () => [['CASH_LINES_refund', [made.linkedRefund]]],
+    ],
+  ];
   const none: [string, string[]][] = [];
   const CASES: [number, string, Lines, () => [string, string[]][]][] = [
     [
@@ -328,9 +422,12 @@ for (const type of ['tt133', 'tt99'] as const) {
       () => none,
     ],
   ];
-  for (const [m, what, lines, names] of CASES)
-    test(`${type} entries ${m}: ${what}`, async (t) => {
-      const out = await month(2026, m);
+  for (const [year, m, what, lines, names] of [
+    ...CASES.map((c) => [2026, ...c] as const),
+    ...LATER.map((c) => [2027, ...c] as const),
+  ])
+    test(`${type} entries ${year}-${m}: ${what}`, async (t) => {
+      const out = await month(year, m);
       t.deepEqual(linesOf(out), lines, what);
       t.deepEqual(
         out.checks.filter((c: Any) => !c.ties),

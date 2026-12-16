@@ -5962,6 +5962,19 @@ export default language({
     'gstr1.notFilled.14_15':
       'giao dịch qua sàn thương mại điện tử: chưa ghi nhận.',
     'forms.warningsTitle': 'Cần kiểm tra trước khi nộp',
+    // Task vn10 (#108, #110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
+    'forms.cashLines.incomeTax':
+      'Một khoản đầu tư hoặc tài chính được bù trừ với thuế thu nhập doanh nghiệp, không phát sinh tiền. Khoản này vẫn nằm ở mã số của nó.',
+    'forms.cashLines.foreignInvoice':
+      'Đã thanh toán hóa đơn ngoại tệ có tài sản cố định. Khoản thanh toán đang nằm trong các khoản phải trả, không ở mã số 21.',
+    'forms.cashLines.partlyCash':
+      'Bút toán tất toán hóa đơn có tài sản cố định nhưng toàn bộ hoặc một phần không bằng tiền. Không có phần nào ở mã số 21.',
+    'forms.cashLines.refund':
+      'Nhà cung cấp hoàn tiền tài sản cố định trả lại. Khoản hoàn tiền đang nằm trong các khoản phải trả, chưa trừ khỏi mã số 21.',
+    'forms.cashLines.unlinkedPayment':
+      'Khoản trả cho nhà cung cấp còn hóa đơn tài sản cố định chưa thanh toán nhưng không gắn với hóa đơn nào, nên đang nằm trong các khoản phải trả. Nếu đây là tiền mua tài sản, hãy gắn với hóa đơn để chuyển sang mã số 21.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Đơn hàng',

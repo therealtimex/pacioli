@@ -6504,6 +6504,19 @@ export default language({
     'gstr1.notFilled.14_15':
       'dostawy przez operatorów e-commerce: nie są ewidencjonowane.',
     'forms.warningsTitle': 'Do sprawdzenia przed złożeniem',
+    // Task vn10 (#108, #110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Materiały z magazynu zużyto na środek trwały. Są w pozycji 21, jakby zapłacono za nie teraz, i poza zmianą stanu zapasów.',
+    'forms.cashLines.incomeTax':
+      'Kwotę inwestycyjną lub finansową rozliczono z podatkiem dochodowym, bez przepływu pieniędzy. Nadal jest w swojej pozycji.',
+    'forms.cashLines.foreignInvoice':
+      'Zapłacono fakturę w walucie obcej, na której są środki trwałe. Płatność jest w zobowiązaniach, a nie w pozycji 21.',
+    'forms.cashLines.partlyCash':
+      'Zapis rozliczył fakturę ze środkami trwałymi w całości lub częściowo bez pieniędzy. Nic z niego nie ma w pozycji 21.',
+    'forms.cashLines.refund':
+      'Dostawca zwrócił pieniądze za oddane środki trwałe. Zwrot jest w zobowiązaniach i nie pomniejsza pozycji 21.',
+    'forms.cashLines.unlinkedPayment':
+      'Płatność dla dostawcy, który ma niezapłaconą fakturę za środki trwałe, nie jest powiązana z żadną fakturą, więc jest w zobowiązaniach. Jeśli dotyczyła środka trwałego, powiąż ją z fakturą, a przejdzie do pozycji 21.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Zamówienia',

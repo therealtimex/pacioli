@@ -378,6 +378,9 @@ export async function cashLines(
         .reduce((sum, s) => sum.add(s.amount), zero());
       if (paid.gt(linked) && paid.isPositive())
         if (invoices.unpaidAssets(party, date)) leave('unlinkedPayment');
+      // A refund of returned assets, linked to nothing (linked: below).
+      if (paid.isNegative() && cash.isPositive() && !settled.length)
+        if (invoices.returnedAssets(party, date)) leave('refund');
     }
     for (const s of settled) {
       if (invoices.isReturnOfAssets(s.invoice)) {
@@ -623,6 +626,7 @@ interface AssetInvoices {
   partyOf(name: string): string | undefined;
   unpaidAssets(party: string, date: string): boolean;
   isReturnOfAssets(name: string): boolean;
+  returnedAssets(party: string, date: string): boolean;
 }
 
 /** The posted purchase invoices with fixed assets on them. */
@@ -695,6 +699,8 @@ async function assetInvoices(
     });
   }
   const byName = new Map(invoices.map((i) => [i.name, i]));
+  const isReturnOfAssets = (name: string) =>
+    !!byName.get(name)?.returnAgainst && read(name).assets.size > 0;
   return {
     get: (name) => out.get(name),
     partyOf: (name) => byName.get(name)?.party,
@@ -702,7 +708,13 @@ async function assetInvoices(
       [...out.values()].some(
         (i) => i.party === party && i.date <= date && i.open()
       ),
-    isReturnOfAssets: (name) =>
-      !!byName.get(name)?.returnAgainst && read(name).assets.size > 0,
+    isReturnOfAssets,
+    returnedAssets: (party, date) =>
+      invoices.some(
+        (i) =>
+          i.party === party &&
+          isReturnOfAssets(i.name) &&
+          read(i.name).date <= date
+      ),
   };
 }
