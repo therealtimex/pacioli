@@ -61,7 +61,13 @@ const route = useRoute();
 const router = useRouter();
 
 const year = computed(() => scheduleCYearOf(route.query.year, today()));
-const years = computed(() => scheduleCYears(today(), year.value));
+/** Product/UX n99 ask 2 S4-4: a year typed in the address shows in the select. */
+const years = computed(() => {
+  const ys = scheduleCYears(today(), year.value);
+  return ys.includes(year.value)
+    ? ys
+    : [...ys, year.value].sort((a, b) => Number(b) - Number(a));
+});
 function setYear(y: string) {
   if (y === year.value) return;
   void router.replace({ query: { ...route.query, year: y } });
@@ -518,6 +524,12 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
     left: 0;
     top: 0;
     width: 100%;
+  }
+  /* Product/UX n99 ask 2 S3-1: a Letter page is under the 52 rem the
+     content container turns tables into cards at, so the container is off
+     in print: the payees print as tables. */
+  body.form-1099-printing .shell-content {
+    container-type: normal;
   }
   body.form-1099-printing .f1099-print-only {
     display: block;

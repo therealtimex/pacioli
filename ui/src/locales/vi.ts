@@ -2931,7 +2931,7 @@ export default language({
     'form1099.negative': 'Số hoàn lại trong năm {year} lớn hơn số đã trả.',
     'form1099.thresholds': 'Ngưỡng áp dụng',
     'form1099.thresholdLine': '{formBox}: từ {amount} trở lên',
-    'form1099.source': 'Theo hướng dẫn của IRS cho mẫu 1099-MISC và 1099-NEC, bản 12/2026.',
+    'form1099.source': 'Theo hướng dẫn của IRS cho mẫu 1099‑MISC và 1099‑NEC, bản 12/2026.',
     'form1099.unmarked': 'Được trả trong năm {year}, chưa đánh dấu',
     'form1099.unmarkedHelp': 'Các nhà cung cấp này được trả tiền trong năm {year} nhưng chưa được đánh dấu cần 1099. Nhà thầu, bên cho thuê hoặc luật sư thường cần; phần lớn nhà cung cấp là công ty thì không.',
     'form1099.empty': 'Chưa có nhà cung cấp nào được đánh dấu cần 1099, và không nhà cung cấp nào được trả tiền trong năm {year}.',

@@ -728,6 +728,45 @@ test('n99 8: the form alone: the TIN is emptied on Cancel', async (t) => {
   f.unmount();
 });
 
+test('n99 8b: Product/UX ask 2: a typed year shows in the select; the TIN refusal under its field; print keeps the tables', async (t) => {
+  as('owner');
+  view = () =>
+    new ApiError(400, 'VALIDATION_ERROR', 'thresholds: no table', {
+      field: 'thresholds',
+    });
+  const p = await mountPage(PAGE, {
+    mocks: mocks(),
+    route: '/form-1099?year=2025',
+  });
+  const options = allNodes(p.one('f1099-year')!)
+    .filter((n) => n.tag === 'option')
+    .map((n) => n.props.value);
+  t.ok(options.includes('2025'), 'S4-4: 2025 is an option');
+  p.unmount();
+  view = () => ({ form1099: TOTALS });
+
+  const q = await page();
+  await q.click('f1099-change-Ada Contractor (sample)');
+  await type(q.root, 'p1099-tin', '12345');
+  await submit(q);
+  t.ok(
+    q.before('p1099-tin-issue', 'p1099-tin-help'),
+    'S4-2: the refusal straight under the field'
+  );
+  q.unmount();
+
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const fs = require('fs') as typeof import('fs');
+  const sfc = fs.readFileSync(PAGE, 'utf8');
+  t.match(
+    sfc,
+    /body\.form-1099-printing \.shell-content \{\s*container-type: normal;/,
+    'S3-1: in print the content container is off, so the payees print as tables'
+  );
+  const form = fs.readFileSync(FORM, 'utf8');
+  t.notOk(/class="checkbox/.test(form), 'S3-2: no undefined checkbox class');
+});
+
 test('n99 9: lib: only what changed; checks; refusals; thresholds in form order', (t) => {
   const was: PayeeNow = {
     party: 'A',

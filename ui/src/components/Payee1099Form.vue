@@ -323,6 +323,13 @@ onMounted(() =>
           }`"
           data-test="p1099-tin"
         />
+        <FieldError
+          v-if="issueFor('tin')"
+          :id="id('tin-issue')"
+          field="tin"
+          data-test="p1099-tin-issue"
+          >{{ issueFor('tin') }}</FieldError
+        >
         <p
           :id="id('tin-help')"
           class="text-sm text-text-muted"
@@ -336,7 +343,7 @@ onMounted(() =>
               : t('form1099.f.tinNone')
           }}
         </p>
-        <label v-if="now.tinLast4" class="checkbox text-sm">
+        <label v-if="now.tinLast4" class="flex items-center gap-2 text-sm">
           <input
             v-model="picks.removeTin"
             type="checkbox"
@@ -345,13 +352,6 @@ onMounted(() =>
           />
           <span>{{ t('form1099.f.tinRemove') }}</span>
         </label>
-        <FieldError
-          v-if="issueFor('tin')"
-          :id="id('tin-issue')"
-          field="tin"
-          data-test="p1099-tin-issue"
-          >{{ issueFor('tin') }}</FieldError
-        >
       </div>
     </template>
 

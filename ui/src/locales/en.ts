@@ -2458,7 +2458,7 @@ export default language({
     'form1099.negative': 'Refunds in {year} came to more than was paid.',
     'form1099.thresholds': 'Thresholds used',
     'form1099.thresholdLine': '{formBox}: {amount} or more',
-    'form1099.source': 'From the IRS instructions for Forms 1099-MISC and 1099-NEC, revision 12/2026.',
+    'form1099.source': 'From the IRS instructions for Forms 1099‑MISC and 1099‑NEC, revision 12/2026.',
     'form1099.unmarked': 'Paid in {year}, not marked',
     'form1099.unmarkedHelp': 'These suppliers were paid in {year} but aren’t marked as needing a 1099. A contractor, a landlord or an attorney often needs one; most incorporated suppliers don’t.',
     'form1099.empty': 'No supplier is marked as needing a 1099, and no supplier was paid in {year}.',

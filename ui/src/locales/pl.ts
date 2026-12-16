@@ -3264,7 +3264,7 @@ export default language({
     'form1099.negative': 'Zwroty w {year} przekroczyły to, co zapłacono.',
     'form1099.thresholds': 'Zastosowane progi',
     'form1099.thresholdLine': '{formBox}: {amount} lub więcej',
-    'form1099.source': 'Według instrukcji IRS do formularzy 1099-MISC i 1099-NEC, wydanie 12/2026.',
+    'form1099.source': 'Według instrukcji IRS do formularzy 1099‑MISC i 1099‑NEC, wydanie 12/2026.',
     'form1099.unmarked': 'Opłaceni w {year}, nieoznaczeni',
     'form1099.unmarkedHelp': 'Ci dostawcy otrzymali płatności w {year}, ale nie są oznaczeni jako wymagający 1099. Wykonawca, wynajmujący lub prawnik często go wymaga; większość dostawców będących korporacjami nie.',
     'form1099.empty': 'Żaden dostawca nie jest oznaczony jako wymagający 1099 i żaden nie otrzymał płatności w {year}.',
