@@ -408,6 +408,19 @@ for (const c of COUNTRIES) {
       await draft([{ rate: 200 }, { rate: 50, tax: '' }], 'Plain', p)
     );
     await post('untaxed', await draft([{ rate: 70, tax: '' }], 'Plain', p));
+    for (const [key, extra] of [
+      ['a line 100% off', {}],
+      ['a line 100% off, after tax', { discountAfterTax: true }],
+    ] as const)
+      await post(
+        key,
+        await draft(
+          [{ rate: 200 }, { rate: 90, percent: 100 }],
+          'Plain',
+          p,
+          extra
+        )
+      );
     // 333 × 0.015 = 4.995: worth 5.00 (VND 5); 0.001: worth nothing.
     await post('fine', await draft([{ rate: 200 }], 'Fine', 333));
     await post('worth nothing', await draft([{ rate: 200 }], 'Tiny', 1));
