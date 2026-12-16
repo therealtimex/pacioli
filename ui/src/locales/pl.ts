@@ -5956,6 +5956,8 @@ export default language({
     'till.return.find': 'Znajdź',
     'till.return.sameSession':
       '{invoice} to sprzedaż z tej zmiany: zamiast zwrotu odrzuć ją na liście powyżej.',
+    'till.return.redeemedPoints':
+      'Sprzedaży {invoice} nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.return.notPosted':
       '{invoice} nie jest jeszcze zaksięgowana. Zwrot będzie możliwy, gdy zamknięcie jej zmiany zostanie zatwierdzone i zaksięgowane.',
     'till.return.of': 'Zwrot do {invoice} ({customer})',
@@ -6204,6 +6206,8 @@ export default language({
       'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_REDEEMED_POINTS':
+      'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'Ta sprzedaż nie jest jeszcze zaksięgowana, więc nie można jej zwrócić. Sprzedaż tej zmiany się odrzuca.',
     'till.refusal.SESSION_DOCUMENTS':
