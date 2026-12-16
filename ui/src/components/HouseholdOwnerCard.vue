@@ -173,6 +173,19 @@ const effectWords = (g: { count: number; effect: OwnerMoneyEffect }) => {
 };
 type OwnerMoneyEffect = OwnerMoneyCard['toCheck']['costs']['effect'];
 
+/** The error box pushed the focused row down: keep it in view. */
+watch(failedAt, async (at) => {
+  if (!at || typeof document === 'undefined') return;
+  await nextTick();
+  // After the move to the next row, which is a turn later.
+  setTimeout(() => {
+    const row = document.activeElement?.closest?.(
+      `${CARD} [data-test="household-owner-row"]`
+    );
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, 0);
+});
+
 /** The row being saved, the row whose answer failed, and what was said. */
 const saving = ref('');
 const rowError = ref<{ key: string; words: string } | null>(null);
@@ -365,14 +378,40 @@ async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
                 money(r.amount)
               }}</span>
             </div>
-            <p class="break-words">
-              <router-link
-                class="link"
-                :to="referenceLink(r.referenceType, r.referenceName) ?? ''"
-                data-test="household-owner-entry"
-                >{{ named(r) }}</router-link
+            <!-- From 768 px the buttons sit on the description's line (ask 2 S4-1). -->
+            <div
+              class="
+                space-y-2
+                md:flex md:items-start md:justify-between md:gap-4 md:space-y-0
+              "
+            >
+              <p class="min-w-0 break-words">
+                <router-link
+                  class="link"
+                  :to="referenceLink(r.referenceType, r.referenceName) ?? ''"
+                  data-test="household-owner-entry"
+                  >{{ named(r) }}</router-link
+                >
+              </p>
+              <div
+                v-if="canAnswer && !r.correction && !r.answer"
+                class="flex shrink-0 flex-wrap gap-2"
+                data-test="household-owner-answers"
               >
-            </p>
+                <Button
+                  v-for="a in (['owner', 'business'] as const)"
+                  :key="a"
+                  variant="outline"
+                  size="sm"
+                  :disabled="saving === ownerRowKey(r)"
+                  :aria-label="answerLabel(a, r)"
+                  data-test="household-owner-answer"
+                  :data-answer="a"
+                  @click="send(r, a)"
+                  >{{ answerWords(a) }}</Button
+                >
+              </div>
+            </div>
             <p v-if="r.correction" class="text-sm">
               {{
                 t(
@@ -410,20 +449,6 @@ async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
                 >{{ t('ownerMoney.undo') }}</Button
               >
             </template>
-            <div v-else-if="canAnswer" class="flex flex-wrap gap-2">
-              <Button
-                v-for="a in (['owner', 'business'] as const)"
-                :key="a"
-                variant="outline"
-                size="sm"
-                :disabled="saving === ownerRowKey(r)"
-                :aria-label="answerLabel(a, r)"
-                data-test="household-owner-answer"
-                :data-answer="a"
-                @click="send(r, a)"
-                >{{ answerWords(a) }}</Button
-              >
-            </div>
             <Alert
               v-if="rowError?.key === ownerRowKey(r)"
               tone="error"
