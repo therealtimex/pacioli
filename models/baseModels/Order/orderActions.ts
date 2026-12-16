@@ -140,6 +140,8 @@ export async function confirmOrder(fyo: Fyo, ref: OrderRef & Who) {
       fyo.t`Order ${order.name!} has no lines to confirm.`
     );
   }
+  // Issue 190: before anyone is asked about a total a line at 0 leaves wrong.
+  order.assertLineQuantities();
   // #53: a purchase order above the sign-off threshold is confirmed only
   // with an approval the gate allows (fail closed); below it, a current
   // approval is still used and named (lead r52 D4).

@@ -506,6 +506,21 @@ test('an order saved before with a quantity of 0: refused, never rewritten', asy
           /Grain has no conversion for the unit Unit/.test(String(e?.message)),
           `${what}: confirming the draft is refused, naming the item and the unit`
         );
+        if (schemaName === 'PurchaseOrder') {
+          const asked = await said(() =>
+            c.write('request_approval', {
+              schemaName,
+              name: draft,
+              action: 'confirm',
+            })
+          );
+          t.ok(
+            /Grain has no conversion.*No approval was requested/.test(
+              String(asked?.message)
+            ),
+            'and nobody is asked to approve it'
+          );
+        }
         const doc = (await c.fyo.doc.getDoc(schemaName, draft, {
           skipDocumentCache: true,
         } as Any)) as Any;
