@@ -67,10 +67,12 @@ function ses() {
   }
   return shared;
 }
-function as(who: 'owner' | 'viewer', lang: Lang = 'en') {
+function as(who: 'owner' | 'viewer' | 'approver', lang: Lang = 'en') {
   const s = ses();
   if (who === 'owner')
     s.signIn(OWNER_TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  else if (who === 'approver')
+    s.signIn(VIEWER_TOKEN, 'Sample Bookkeeper', 'approver', null, 'apc-1');
   else s.signIn(VIEWER_TOKEN, 'Sample Viewer', 'viewer', null, 'v1');
   Object.assign(s.session, {
     lang,
@@ -93,6 +95,12 @@ const w = (
 ) => words(lang)[key].replace(/\{(\w+)\}/g, (_m, k: string) => String(vars[k]));
 const flat = (n: TestNode | null | undefined) =>
   n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+/** Line I's answer, without its link to the Forms 1099 page (task n99). */
+const lineI = (page: { one(id: string): TestNode | null }) => {
+  const all = flat(page.one('sc-hdr-i'));
+  const link = flat(page.one('sc-hdr-i-link'));
+  return link && all.endsWith(link) ? all.slice(0, -link.length).trim() : all;
+};
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
 const day = async (d: string) => (await import('../src/lib/format')).day(d);
@@ -145,9 +153,9 @@ function watchFocus() {
 let emitted: string[] = [];
 async function card(
   header: ScheduleCHeader,
-  o: { owner?: boolean; lang?: Lang } = {}
+  o: { owner?: boolean; lang?: Lang; who?: 'approver' } = {}
 ) {
-  as(o.owner === false ? 'viewer' : 'owner', o.lang);
+  as(o.who ?? (o.owner === false ? 'viewer' : 'owner'), o.lang);
   emitted = [];
   return mountPage(CARD, {
     props: {
@@ -192,7 +200,7 @@ test('issue 172 1: nothing stated: each row says "Not set"; line I names the age
     [
       flat(page.one('sc-hdr-f')),
       flat(page.one('sc-hdr-inv')),
-      flat(page.one('sc-hdr-i')),
+      lineI(page),
       flat(page.one('sc-hdr-j')),
       flat(page.one('sc-hdr-open')),
       page.one('sc-hdr-not-owner'),
@@ -208,13 +216,14 @@ test('issue 172 1: nothing stated: each row says "Not set"; line I names the age
   );
   t.match(
     w('scheduleC.hdr.iNoneMarked'),
-    /ask your agent to mark the suppliers who need a 1099/,
-    'S3-1: the way out names who acts, the agent'
+    /mark them on the Forms 1099 page, or ask your agent to/,
+    "S3-1, task n99: the way out names the owner's page and the agent"
   );
-  t.equal(
-    allNodes(page.one('sc-hdr')!).filter((n) => n.tag === 'a').length,
-    0,
-    'S2-1: no link (the 1099 totals have no page)'
+  const link = page.one('sc-hdr-i-link');
+  t.deepEqual(
+    [flat(link), link?.props.href],
+    [w('scheduleC.hdr.iLink', { year: '2026' }), '/form-1099?year=2026'],
+    'task n99 (us2 S2-1): line I links to the Forms 1099 page for the year'
   );
   t.ok(
     index(page.root, 'sc-hdr-open') > index(page.root, 'sc-hdr-list'),
@@ -229,7 +238,7 @@ test('issue 172 1: nothing stated: each row says "Not set"; line I names the age
     lineI: { ...NOTHING.lineI, markedPayees: 1 },
   });
   t.equal(
-    flat(marked.one('sc-hdr-i')),
+    lineI(marked),
     w('scheduleC.hdr.iNo'),
     'marked but none paid enough: "No", no way out'
   );
@@ -249,7 +258,7 @@ test('issue 172 2: stated: the answers in words, carried and saved-on lines; Cha
     [
       parts('sc-hdr-f'),
       parts('sc-hdr-inv'),
-      flat(page.one('sc-hdr-i')),
+      lineI(page),
       parts('sc-hdr-j'),
       flat(page.one('sc-hdr-open')),
     ],
@@ -285,9 +294,26 @@ test('issue 172 2: stated: the answers in words, carried and saved-on lines; Cha
   );
   viewer.unmount();
 
+  // Task n99 (Product/UX n99 S3-3): the way out and the link fit the
+  // reader: a named approver asks the owner; a viewer has no link.
+  const approver = await card(NOTHING, { owner: false, who: 'approver' });
+  t.deepEqual(
+    [lineI(approver), !!approver.one('sc-hdr-i-link')],
+    [w('scheduleC.hdr.iNoneMarkedApprover'), true],
+    'a named approver: ask the owner; the link (they read the page)'
+  );
+  approver.unmount();
+  const viewerNone = await card(NOTHING, { owner: false });
+  t.deepEqual(
+    [lineI(viewerNone), viewerNone.one('sc-hdr-i-link')],
+    [w('scheduleC.hdr.iNoneMarkedViewer'), null],
+    "a viewer: the owner or the agent marks them; no link (not a viewer's page)"
+  );
+  viewerNone.unmount();
+
   const vi = await card(NOTHING, { lang: 'vi' });
   t.equal(
-    flat(vi.one('sc-hdr-i')),
+    lineI(vi),
     w('scheduleC.hdr.iNoneMarked', {}, 'vi'),
     'vi: its own words'
   );
