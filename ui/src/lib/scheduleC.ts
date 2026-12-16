@@ -91,13 +91,164 @@ export interface ScheduleC {
     amount: string | null;
     note: string;
   }[];
-  received1099: {
-    forms: { form: string; payer: string; amount: string }[];
-    total: string;
+  /** issue 174 (task us6): the forms received, matched to line 1. */
+  received1099: Received1099;
+}
+
+/* ---- issue 174 (task us6): the 1099 forms received ---- */
+
+export const RECEIVED_FORMS = ['1099-NEC', '1099-K'] as const;
+export type ReceivedForm = typeof RECEIVED_FORMS[number];
+/** As the server keeps them (agent-tools/received1099.ts). */
+export const PAYER_MAX = 200;
+export const NOTE_MAX = 300;
+
+export interface ReceivedForm1099 {
+  /** null: passed in the call, not saved (the page never passes any). */
+  entry: string | null;
+  form: string;
+  payer: string;
+  amount: string;
+  note: string | null;
+  recordedBy: 'owner' | 'agent' | null;
+  savedOn: string | null;
+}
+export interface Received1099 {
+  from: 'argument' | 'saved' | 'none';
+  forms: ReceivedForm1099[];
+  totals: { nec: string; k: string };
+  total: string;
+  line1: string;
+  overLine1: boolean;
+  match: {
     line1: string;
-    overLine1: boolean;
+    difference: string;
+    refunds: { line: '2'; amount: string; accounts: ScheduleCAccount[] };
+    fees: { line: '10'; amount: string; accounts: ScheduleCAccount[] };
     note: string;
   };
+  statement: {
+    form: '1099-NEC';
+    necTotal: string;
+    line1: string;
+    over: string;
+    instruction: string;
+    source: string;
+    draft: string;
+  } | null;
+  k: { over: string; instruction: string; source: string; note: string } | null;
+  note: string;
+}
+
+/** What the owner's form holds while adding or changing one form. */
+export interface ReceivedDraft {
+  form: ReceivedForm;
+  payer: string;
+  amount: string;
+  note: string;
+}
+
+/** A new form's empty draft; or a saved one's, its amount as stored. */
+export function receivedDraft(f?: ReceivedForm1099 | null): ReceivedDraft {
+  // Product/UX us6 ask 1 S3-2: the stored decimal ("12500.00"), never the
+  // screen's ("12.500,00" in vi), so a note-only change isn't refused.
+  return f
+    ? {
+        form: f.form === '1099-K' ? '1099-K' : '1099-NEC',
+        payer: f.payer,
+        amount: f.amount,
+        note: f.note ?? '',
+      }
+    : { form: '1099-NEC', payer: '', amount: '', note: '' };
+}
+
+/** A typed amount as the server keeps it ("5,000" → "5000.00"); null when it isn't one above 0. */
+export function receivedAmount(v: unknown): string | null {
+  const a = amount1099(v);
+  if (!a) return null;
+  const [whole, part = ''] = a.split('.');
+  const out = `${whole.replace(/^0+(?=\d)/, '')}.${part.padEnd(2, '0')}`;
+  return out === '0.00' ? null : out;
+}
+
+/** What's wrong with the draft, field by field (the server says the same). */
+export function receivedIssues(d: ReceivedDraft): {
+  payer?: 'needPayer' | 'payerLong';
+  amount?: 'badAmount';
+  note?: 'noteLong';
+} {
+  const payer = d.payer.trim();
+  return {
+    ...(!payer
+      ? { payer: 'needPayer' as const }
+      : payer.length > PAYER_MAX
+      ? { payer: 'payerLong' as const }
+      : {}),
+    ...(receivedAmount(d.amount) ? {} : { amount: 'badAmount' as const }),
+    ...(d.note.trim().length > NOTE_MAX ? { note: 'noteLong' as const } : {}),
+  };
+}
+
+export type Received1099Body = {
+  year: string;
+  add?: { form: string; payer: string; amount: string; note?: string }[];
+  change?: {
+    entry: string;
+    form?: string;
+    payer?: string;
+    amount?: string;
+    note?: string | null;
+  }[];
+  remove?: string[];
+};
+
+/**
+ * The settings member for one save: a new form, a change to a saved one
+ * (only what differs, amounts compared by value), or a removal. null: a
+ * change that changes nothing.
+ */
+export function received1099Body(
+  year: string,
+  d: ReceivedDraft | null,
+  was: ReceivedForm1099 | null
+): Received1099Body | null {
+  if (!d) return was?.entry ? { year, remove: [was.entry] } : null;
+  const payer = d.payer.trim();
+  const amount = receivedAmount(d.amount) ?? d.amount.trim();
+  const note = d.note.trim();
+  if (!was?.entry)
+    return {
+      year,
+      add: [{ form: d.form, payer, amount, ...(note ? { note } : {}) }],
+    };
+  const c: NonNullable<Received1099Body['change']>[number] = {
+    entry: was.entry,
+  };
+  if (d.form !== was.form) c.form = d.form;
+  if (payer !== was.payer) c.payer = payer;
+  if (amount !== was.amount) c.amount = amount;
+  if (note !== (was.note ?? '')) c.note = note || null;
+  return Object.keys(c).length > 1 ? { year, change: [c] } : null;
+}
+
+/** A refusal's field and words key, by the server's reason. */
+export function received1099Refusal(
+  reason: string
+): { field: 'payer' | 'amount' | 'note' | null; key: string } | null {
+  switch (reason) {
+    case 'RECEIVED_1099_NO_PAYER':
+      return { field: 'payer', key: 'scheduleC.rcv.needPayer' };
+    case 'RECEIVED_1099_BAD_AMOUNT':
+      return { field: 'amount', key: 'scheduleC.badAmount' };
+    case 'RECEIVED_1099_NOTE':
+      return { field: 'note', key: 'scheduleC.rcv.noteLong' };
+    case 'RECEIVED_1099_TOO_MANY':
+      return { field: null, key: 'scheduleC.rcv.tooMany' };
+    case 'RECEIVED_1099_NO_ENTRY':
+      return { field: null, key: 'scheduleC.rcv.gone' };
+    default:
+      return null;
+  }
 }
 
 /* ---- issue 172 (task us2): Schedule C's header answers ---- */
@@ -301,17 +452,12 @@ export function amount1099(v: unknown): string | null {
   return /^\d+(\.\d{1,2})?$/.test(s) ? s : null;
 }
 
-/** The view's query: the year, and the 1099 totals given. */
-export function scheduleCQuery(
-  year: string,
-  nec: string | null,
-  k: string | null
-): Record<string, string> {
-  return {
-    year,
-    ...(nec ? { nec } : {}),
-    ...(k ? { k } : {}),
-  };
+/**
+ * The view's query: the year. issue 174 (task us6): the 1099 forms are
+ * saved, so an old link's ?nec= or ?k= is ignored (the lead's OK, point 5).
+ */
+export function scheduleCQuery(year: string): Record<string, string> {
+  return { year };
 }
 
 /** The view's refusals the page says in words (not as an error). */

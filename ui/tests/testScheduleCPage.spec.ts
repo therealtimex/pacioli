@@ -3,8 +3,9 @@
  * `GET /api/view/schedule-c-summary` (get_schedule_c_summary), the server
  * mocked, on synthetic summaries only (ui/gallery/sample/scheduleC.ts,
  * made with the tool itself; shared rule 9: every token a stand-in).
- * - the year in the address, the latest ended year by default; the 1099
- *   totals typed on the page go in the address and the view's query;
+ * - the year in the address, the latest ended year by default; issue 174
+ *   (task us6): an old link's 1099 totals (?nec=, ?k=) are ignored and
+ *   dropped from the address (the forms are saved now);
  * - Parts I, II and III by line, each with its accounts and why; 24b's
  *   halving; line 30 for the preparer; the tie to the P&L;
  * - the preview sentence on top, always; the refusals in words;
@@ -123,7 +124,7 @@ const answer = (q: Record<string, unknown>) =>
     ? yearRefusal()
     : q.format === 'csv'
     ? { scheduleC: { csv: 'key,value,source,note\nstatus,Preview\n' } }
-    : { scheduleC: q.nec || q.k ? SCHEDULE_C_SHOP : SCHEDULE_C_CONSULTANT };
+    : { scheduleC: SCHEDULE_C_CONSULTANT };
 
 const row = (root: TestNode, line: string) =>
   allNodes(root).find((n) => n.tag === 'tr' && n.props['data-line'] === line);
@@ -178,10 +179,10 @@ test('task 99 1: the helpers: the year, the 1099 totals, the refusals, who sees 
       l.amount1099('5.001'),
       l.amount1099('-5'),
       l.amount1099(''),
-      l.scheduleCQuery('2026', '5000.00', null),
+      l.scheduleCQuery('2026'),
     ],
-    ['5000.00', '300', null, null, null, { year: '2026', nec: '5000.00' }],
-    'a typed total: a plain amount or nothing'
+    ['5000.00', '300', null, null, null, { year: '2026' }],
+    'a typed amount: a plain amount or nothing; the query is the year only'
   );
   t.deepEqual(
     [
@@ -328,7 +329,7 @@ test('task 99 2: the sheet: the lines, their accounts, 24b halved, line 30 for t
     [
       ['Gizmo Costs'],
       ['Entertainment Expenses', 'Owner Health Insurance'],
-      ['1099-K', '1099-NEC'],
+      ['1099-NEC', '1099-K'],
     ],
     'the account on no line, those outside Schedule C, the 1099s received'
   );
@@ -417,8 +418,8 @@ test('task 99 v2 (Product/UX S2): an account on no line: line 31 and the tie say
   );
   c.unmount();
   t.ok(
-    /not saved/i.test(en()['scheduleC.received1099Help']),
-    'S4-3: the 1099 totals’ help says they aren’t saved'
+    /saved for the year/i.test(en()['scheduleC.received1099Help']),
+    'issue 174: the help says the forms are saved for the year'
   );
 });
 
@@ -503,47 +504,48 @@ test('task 99 3: the page: the year, the 1099 totals, the preview on top, the re
   t.ok(page.before('schedule-c-preview', 'schedule-c-sheet'), 'on top');
   t.ok(page.one('csv') && page.one('schedule-c-print'), 'CSV and Print');
 
-  await type(page.root, 'schedule-c-nec', '5,000.00');
-  await type(page.root, 'schedule-c-k', '30000');
-  const form = page.one('schedule-c-1099-form')!;
-  await (form.props.onSubmit as (e: unknown) => unknown)({
-    preventDefault() {},
+  t.notOk(
+    page.one('schedule-c-nec') || page.one('schedule-c-apply'),
+    'issue 174: no totals form'
+  );
+  t.ok(page.one('sc-rcv-empty'), 'the forms received: none saved');
+  page.unmount();
+
+  // issue 174 (the lead's OK, point 5): an old link's totals are ignored
+  // quietly, and dropped from the address.
+  reads = [];
+  const old = await mountPage(PAGE, {
+    route: '/schedule-c?year=2026&nec=5000.00&k=30000',
+    mocks: mocks(answer),
   });
   await (await import('./sfc')).settle(4);
   t.deepEqual(
-    [page.route().query, reads[reads.length - 1]],
-    [
-      { year: '2026', nec: '5000.00', k: '30000' },
-      {
-        name: 'schedule-c-summary',
-        query: { year: '2026', nec: '5000.00', k: '30000' },
-      },
-    ],
-    'Apply: the totals in the address and the view’s query'
+    [old.route().query, reads.map((r) => r.query)],
+    [{ year: '2026' }, [{ year: '2026' }]],
+    'an old link: ?nec= and ?k= neither read nor kept'
   );
-  await type(page.root, 'schedule-c-k', '30.000,5');
-  t.ok(
-    page.one('schedule-c-bad-amount') &&
-      allNodes(page.root).find(
-        (n) => n.props['data-test'] === 'schedule-c-apply'
-      )?.props.disabled,
-    'an amount that isn’t one: said, and Apply waits'
-  );
+  t.ok(old.one('schedule-c-sheet') && !old.one('schedule-c-refused'), 'no error');
+  old.unmount();
+  const yearPage = await mountPage(PAGE, {
+    route: '/schedule-c?year=2026',
+    mocks: mocks(answer),
+  });
+  const page2 = yearPage;
 
-  await choose(page.root, 'schedule-c-year', '2027');
+  await choose(page2.root, 'schedule-c-year', '2027');
   t.equal(
-    page.text('schedule-c-refused'),
+    page2.text('schedule-c-refused'),
     en()['scheduleC.refused.year'],
     'a year not in the table: the refusal in words'
   );
-  t.notOk(page.one('schedule-c-sheet'), 'no summary');
-  t.notOk(page.one('csv') || page.one('schedule-c-print'), 'nothing to print');
+  t.notOk(page2.one('schedule-c-sheet'), 'no summary');
+  t.notOk(page2.one('csv') || page2.one('schedule-c-print'), 'nothing to print');
   t.equal(
-    page.text('schedule-c-preview'),
+    page2.text('schedule-c-preview'),
     en()['scheduleC.preview'],
     'and the preview sentence still on top'
   );
-  page.unmount();
+  page2.unmount();
 
   const corp = await mountPage(PAGE, {
     route: '/schedule-c?year=2026',

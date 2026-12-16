@@ -3,8 +3,7 @@
  * issue 99 (task 99): Schedule C (Form 1040) for a US sole proprietor or
  * single-member LLC, a read-only preview from
  * `GET /api/view/schedule-c-summary` (agent-tools get_schedule_c_summary).
- * The year (?year=), and the totals of the 1099-NEC and 1099-K forms the
- * owner received (?nec=, ?k=: the books record none). The preview
+ * The year (?year=). The preview
  * sentence is always on top: Pacioli never files. Print is the browser's
  * (a print sheet keeps only the summary); the CSV is the server's.
  *
@@ -21,15 +20,19 @@
  * the 1099-received form (S4-1), which gets its own heading; the owner
  * states them there. A save rereads the summary and keeps the card (and
  * its notice) on screen.
+ *
+ * Issue 174 (task us6; Product/UX us6 ask 1): the 1099 forms received are
+ * saved per year (Received1099Section), in place of the totals form. An
+ * old link's ?nec= or ?k= is ignored quietly, and dropped from the address
+ * (S4), so it isn't copied into new links.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, t } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
-  amount1099,
   scheduleCFileName,
   scheduleCQuery,
   scheduleCRefusalKey,
@@ -40,8 +43,6 @@ import {
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import Button from '../components/ui/Button.vue';
-import FieldError from '../components/ui/FieldError.vue';
-import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -50,37 +51,24 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import ScheduleCSheet from '../components/ScheduleCSheet.vue';
 import ScheduleCChoicesCard from '../components/ScheduleCChoicesCard.vue';
+import Received1099Section from '../components/Received1099Section.vue';
 
 const route = useRoute();
 const router = useRouter();
 
 const year = computed(() => scheduleCYearOf(route.query.year, today()));
 const years = computed(() => scheduleCYears(today(), year.value));
-const nec = computed(() => amount1099(route.query.nec));
-const k = computed(() => amount1099(route.query.k));
-const query = computed(() => scheduleCQuery(year.value, nec.value, k.value));
+const query = computed(() => scheduleCQuery(year.value));
 
-/** What is typed in the 1099 fields, until Apply puts it in the address. */
-const necText = ref(nec.value ?? '');
-const kText = ref(k.value ?? '');
-const badAmount = computed(
-  () =>
-    (necText.value.trim() !== '' && amount1099(necText.value) === null) ||
-    (kText.value.trim() !== '' && amount1099(kText.value) === null)
-);
-
+/** The address without an old link's 1099 totals (issue 174). */
+function withoutTotals(q: typeof route.query) {
+  return Object.fromEntries(
+    Object.entries(q).filter(([key]) => key !== 'nec' && key !== 'k')
+  );
+}
 function setYear(y: string) {
   if (y === year.value) return;
-  void router.replace({ query: { ...route.query, year: y } });
-}
-function apply1099() {
-  if (badAmount.value) return;
-  const next: Record<string, string> = { year: year.value };
-  const n = amount1099(necText.value);
-  const kk = amount1099(kText.value);
-  if (n) next.nec = n;
-  if (kk) next.k = kk;
-  void router.replace({ query: next });
+  void router.replace({ query: { ...withoutTotals(route.query), year: y } });
 }
 
 type Answer = { sc: ScheduleC } | { refused: string };
@@ -135,7 +123,11 @@ const owner = computed(() => isOwnerSignIn());
 /** After a save: read again, keeping the card (and its notice) shown. */
 const reread = () => void view.load({ keep: true });
 
-onMounted(view.load);
+onMounted(() => {
+  if ('nec' in route.query || 'k' in route.query)
+    void router.replace({ query: withoutTotals(route.query) });
+  void view.load();
+});
 watch(
   () => JSON.stringify(query.value),
   () => void view.load()
@@ -185,58 +177,14 @@ watch(
       @saved="reread"
     />
 
-    <form
-      class="flex flex-wrap items-end gap-4"
-      aria-labelledby="schedule-c-1099-title"
-      data-test="schedule-c-1099-form"
-      @submit.prevent="apply1099"
-    >
-      <h2
-        id="schedule-c-1099-title"
-        class="w-full text-lg font-semibold"
-        data-test="schedule-c-1099-title"
-      >
-        {{ t('scheduleC.received1099Title') }}
-      </h2>
-      <p class="w-full text-sm text-text-muted">
-        {{ t('scheduleC.received1099Help') }}
-      </p>
-      <div class="space-y-1">
-        <Label for="schedule-c-nec">{{ t('scheduleC.nec') }}</Label>
-        <Input
-          id="schedule-c-nec"
-          v-model="necText"
-          inputmode="decimal"
-          size="sm"
-          data-test="schedule-c-nec"
-        />
-      </div>
-      <div class="space-y-1">
-        <Label for="schedule-c-k">{{ t('scheduleC.k') }}</Label>
-        <Input
-          id="schedule-c-k"
-          v-model="kText"
-          inputmode="decimal"
-          size="sm"
-          data-test="schedule-c-k"
-        />
-      </div>
-      <Button
-        type="submit"
-        variant="outline"
-        size="sm"
-        :disabled="badAmount"
-        data-test="schedule-c-apply"
-        >{{ t('scheduleC.apply') }}</Button
-      >
-      <FieldError
-        v-if="badAmount"
-        field="schedule-c-1099"
-        class="w-full"
-        data-test="schedule-c-bad-amount"
-        >{{ t('scheduleC.badAmount') }}</FieldError
-      >
-    </form>
+    <Received1099Section
+      v-if="sc"
+      :year="sc.year"
+      :received="sc.received1099"
+      :currency="sc.currency"
+      :owner="owner"
+      @saved="reread"
+    />
 
     <p role="status" class="sr-only" data-test="schedule-c-said">
       {{ refusedWords }}

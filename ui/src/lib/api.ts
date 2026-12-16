@@ -1219,6 +1219,28 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           filed1099?: 'yes' | 'no' | null;
         };
         /**
+         * issue 174 (task us6): the 1099 forms a US sole proprietor
+         * received, from the Schedule C page: add, change (only the keys
+         * given; a null note clears it) and remove, by entry id.
+         */
+        received1099?: {
+          year: string;
+          add?: {
+            form: string;
+            payer: string;
+            amount: string;
+            note?: string;
+          }[];
+          change?: {
+            entry: string;
+            form?: string;
+            payer?: string;
+            amount?: string;
+            note?: string | null;
+          }[];
+          remove?: string[];
+        };
+        /**
          * issue 120 (task cs1): Singapore's three Form C-S account lists,
          * from Settings' Tax group; only the keys given change ([] clears).
          */
@@ -1385,6 +1407,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         scheduleCChoicesRequest?: {
           taxYear: string;
           changed: boolean;
+          actionId: string | null;
+          words: string;
+        };
+        /** issue 174 (task us6): what saving the 1099 forms received did. */
+        received1099Request?: {
+          taxYear: string;
+          changed: boolean;
+          entries: string[];
           actionId: string | null;
           words: string;
         };
