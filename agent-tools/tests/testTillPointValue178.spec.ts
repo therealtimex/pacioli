@@ -558,6 +558,8 @@ for (const c of COUNTRIES) {
         for (const name of Object.values(names)) {
           await forget(name);
           before[name] = await row(name);
+          // Read before the fill, so held in the document cache.
+          await fyo.doc.getDoc(SI, name);
         }
         await pointValue(by);
         await upgrade();
@@ -567,6 +569,11 @@ for (const c of COUNTRIES) {
             Number(postedLoyaltyValue) / c.k,
             SALES[what].points,
             `${what}: proven from its own saved figures`
+          );
+          t.equal(
+            (await fyo.doc.getDoc(SI, name)).postedLoyaltyValue,
+            postedLoyaltyValue,
+            'and read so straight after'
           );
           t.deepEqual(
             { ...rest, postedLoyaltyValue: null },
@@ -813,6 +820,12 @@ for (const c of COUNTRIES) {
       [after.grandTotal, await keptOf(wholly)],
       [before.grandTotal, kept],
       'saved again: its points cover the sale as they did'
+    );
+    // Other points are worth today's 2 each: 150 would be worth 300.
+    const other = await fresh(wholly);
+    t.ok(
+      await refusal(() => other.set('loyaltyPoints', 150 * c.k)),
+      "a changed number of points is checked at today's value"
     );
     for (const [field, value] of [
       ['loyaltyProgram', 'Another'],
