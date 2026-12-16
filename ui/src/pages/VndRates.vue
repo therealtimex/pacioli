@@ -22,7 +22,8 @@ import {
   ref,
   watch,
 } from 'vue';
-import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import type { RouteLocationRaw } from 'vue-router';
 import { ownerAct } from '../lib/companies';
 import { NO_REASON_GIVEN } from '../lib/fctTerms';
 import { day, isIsoDate, num, today } from '../lib/format';
@@ -45,8 +46,8 @@ import {
   refusedRate,
   RETURNS,
   slotsOf,
-  type VndRatesView,
 } from '../lib/vndRates';
+import type { VndRatesView } from '../lib/vndRates';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Dialog from '../components/ui/Dialog.vue';
@@ -72,7 +73,8 @@ const period = computed(() => {
   const to = String(route.query.to ?? '');
   if (isIsoDate(from) && isIsoDate(to) && from <= to) return { from, to };
   const [y, m] = today().split('-').map(Number);
-  const last = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  const last =
+    m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
   return periodDays(last) as { from: string; to: string };
 });
 
@@ -208,7 +210,10 @@ async function save() {
   const all = [...reads.value.values()];
   const stopped = all.find((x) => x.stop);
   if (stopped) {
-    if (stopped.stop === 'source' && draft.own[stopped.field.key] === undefined) {
+    if (
+      stopped.stop === 'source' &&
+      draft.own[stopped.field.key] === undefined
+    ) {
       needsSource.value = true;
       setupOpen.value = true;
       return focus(`rates-source-${stopped.field.slot}`);

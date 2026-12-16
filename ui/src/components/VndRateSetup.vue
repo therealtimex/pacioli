@@ -6,7 +6,8 @@
  */
 import { computed, ref } from 'vue';
 import { t } from '../lib/session';
-import { slotsOf, SOURCE_MAX, type RateDraft } from '../lib/vndRates';
+import { slotsOf, SOURCE_MAX } from '../lib/vndRates';
+import type { RateDraft } from '../lib/vndRates';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
 import HelpText from './ui/HelpText.vue';

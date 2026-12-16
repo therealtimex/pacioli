@@ -7,7 +7,8 @@ import { t, tn } from '../lib/session';
  * Task ga4 (G3 area 3 part 2, issue 150): something to do, so an attention
  * where the form would be (docs/design.md, Notices); same words and list.
  */
-import { nameDocuments, ratesLink, type ReturnKind } from '../lib/vndRates';
+import { nameDocuments, ratesLink } from '../lib/vndRates';
+import type { ReturnKind } from '../lib/vndRates';
 import Notice from './ui/Notice.vue';
 const props = defineProps<{
   documents: { referenceType?: string; referenceName: string }[];

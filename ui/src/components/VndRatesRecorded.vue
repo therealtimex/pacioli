@@ -18,8 +18,8 @@ import {
   meanwhileOf,
   SOURCE_MAX,
   typedRate,
-  type RecordedGroup,
 } from '../lib/vndRates';
+import type { RecordedGroup } from '../lib/vndRates';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -71,7 +71,8 @@ const problem = computed(() => {
   if ('rate' in read.value) return '';
   return read.value.problem === 'twoWays'
     ? t('rates.r.twoWays', {
-        grouped: num(read.value.grouped), plain: read.value.grouped,
+        grouped: num(read.value.grouped),
+        plain: read.value.grouped,
         decimal: num(read.value.decimal),
       })
     : t(`rates.r.${read.value.problem}`, {
@@ -82,8 +83,7 @@ const problem = computed(() => {
 
 async function focus(target: string) {
   await nextTick();
-  if (typeof document !== 'undefined')
-    document.getElementById(target)?.focus();
+  if (typeof document !== 'undefined') document.getElementById(target)?.focus();
 }
 const openerId = (g: RecordedGroup) =>
   `rates-change-${g.key.replace(/[^\w-]/g, '_')}`;

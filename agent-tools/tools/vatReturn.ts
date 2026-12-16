@@ -303,7 +303,12 @@ async function ledgerTie(
       });
       outputLedger -= outNet;
       fctInputLedger += inNet;
-      if (fctInReturn?.has(`${schemaName}/${name}`)) fctExpected += outNet;
+      if (
+        fctInReturn?.has(
+          refKey({ referenceType: schemaName, referenceName: name })
+        )
+      )
+        fctExpected += outNet;
       continue;
     }
     // Settles VAT: 33311 debited, 1331 only credited (the offset), the rest
@@ -867,7 +872,18 @@ export const getVatReturnTool: ReadTool = {
         input: foreignBooks ? u(bookPurchases.total.vat) : v24,
       },
       fctNamed,
-      foreignBooks ? fctUsedRefs : null
+      foreignBooks
+        ? new Set(
+            fctRows
+              .flatMap((r) => r.withholdings as Record<string, unknown>[])
+              .map((w) =>
+                refKey({
+                  referenceType: String(w.schemaName),
+                  referenceName: String(w.name),
+                })
+              )
+          )
+        : null
     );
     // agent r186: a withholding for an unnamed party looks like a foreign
     // contractor's VAT; say how to name it.

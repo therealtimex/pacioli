@@ -10,17 +10,14 @@
 import { computed, nextTick, ref } from 'vue';
 import { amt, day, num } from '../lib/format';
 import { t } from '../lib/session';
-import {
-  docKey,
-  doubtMark,
-  inDong,
-  SOURCE_MAX,
-  type Doubt,
-  type FieldRead,
-  type RateDay,
-  type RateDraft,
-  type RateField,
-  type Side,
+import { docKey, doubtMark, inDong, SOURCE_MAX } from '../lib/vndRates';
+import type {
+  Doubt,
+  FieldRead,
+  RateDay,
+  RateDraft,
+  RateField,
+  Side,
 } from '../lib/vndRates';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -47,7 +44,8 @@ const limit = ref(STEP);
 const shown = computed(() => props.days.slice(0, limit.value));
 const fields = computed(() => shown.value.flatMap((d) => d.fields));
 const several = computed(
-  () => new Set(props.days.flatMap((d) => d.docs.map((x) => x.currency))).size > 1
+  () =>
+    new Set(props.days.flatMap((d) => d.docs.map((x) => x.currency))).size > 1
 );
 
 /** Left once: its problem is said until the next key. */
@@ -83,7 +81,8 @@ function problemOf(f: RateField): string {
   if (!read || 'rate' in read || !says(f)) return '';
   return read.problem === 'twoWays'
     ? t('rates.r.twoWays', {
-        grouped: num(read.grouped), plain: read.grouped,
+        grouped: num(read.grouped),
+        plain: read.grouped,
         decimal: num(read.decimal),
       })
     : t(`rates.r.${read.problem}`, {
@@ -108,8 +107,7 @@ function setSure(f: RateField, on: boolean) {
 
 async function focus(target: string) {
   await nextTick();
-  if (typeof document !== 'undefined')
-    document.getElementById(target)?.focus();
+  if (typeof document !== 'undefined') document.getElementById(target)?.focus();
 }
 /** To the next rate; after the last one, to what comes next. */
 function enter(f: RateField) {

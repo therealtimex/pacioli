@@ -174,6 +174,12 @@ test('USD VAT takes optional contractor input in VND and compares the books in U
   const warning = r.issues.find((i: Any) => i.code === 'FCT_VAT_NOT_ON_1331');
   t.equal(warning.inReturn, '2500000.00');
   t.equal(warning.on1331, '0.00');
+  t.deepEqual(
+    [r.ledger.ties, r.ledger.inputVat.ledger, r.ledger.inputVat.declared24],
+    [false, '0.00', '100.00'],
+    'issue 111: the tie names the same gap, as on VND books (it said it ties)'
+  );
+  t.ok(r.issues.some((i: Any) => i.code === 'LEDGER_DIFFERS'));
 });
 test('USD VAT gathers both invoice sides and all contractor months in one rate refusal', async (t) => {
   await write('create_party', {
@@ -620,6 +626,53 @@ test('task w1215b (fc1 FU 7): a CIT payment saved by the owner on USD books is r
   t.notOk(
     (q.choices.fctPayments.gone ?? []).length,
     'nothing gone: the save’s check and the foreign-books read agree'
+  );
+});
+
+test('issue 111: on USD books the tie to 1331 expects the contractors’ VAT, until it is booked', async (t) => {
+  const rate = (documents: string[]) =>
+    write('set_vnd_rates', {
+      rates: documents.map((referenceName) => ({
+        referenceType: 'JournalEntry',
+        referenceName,
+        rate: '25000',
+        source: 'Sample bank quote',
+      })),
+    });
+  await rate(missingDocs);
+  const tie = async () => {
+    const r = await read('get_vat_return', {
+      period: '2026-09',
+      fctContractors: [contractor],
+    });
+    const v = r.ledger.inputVat;
+    return [r.ledger.ties, v.ledger, v.declared24, v.difference];
+  };
+  t.deepEqual(await tie(), [false, '0.00', '100.00', '-100.00'], 'not booked');
+  const entry = await write('create_draft_journal_entry', {
+    date: '2026-09-25',
+    lines: [
+      { account: '1331', debit: '100' },
+      { account: '331', credit: '100', party: PARTY },
+      { account: '331', debit: '100', party: PARTY },
+      { account: '64227', credit: '100' },
+    ],
+  });
+  t.equal((await post([entry.name])).posted, 1);
+  await rate([entry.name]);
+  t.deepEqual(await tie(), [true, '100.00', '100.00', '0.00'], 'booked');
+  const undecided = await read('get_vat_return', {
+    period: '2026-09',
+    fctContractors: [{ ...contractor, vatGroup: undefined }],
+  });
+  t.deepEqual(
+    [
+      undecided.issues.some((i: Any) => i.code === 'FCT_UNDECIDED'),
+      undecided.indicators.find((i: Any) => i.id === '24').value,
+      undecided.ledger.inputVat.declared24,
+    ],
+    [true, '0.00', '0.00'],
+    'not decided yet: not in [24], so not expected on 1331'
   );
 });
 

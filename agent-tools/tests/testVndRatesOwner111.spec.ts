@@ -13,6 +13,9 @@
  *
  * Synthetic companies only (rule 9).
  */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import test from 'tape';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { resolveSetupWizardOptions } from 'server/core';
@@ -27,7 +30,7 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest } from '../viewHttp';
 import { vndRatesView } from '../vndRateOwner';
-import { withSaveRefused } from './dbFailures';
+import { knexOf, withSaveRefused } from './dbFailures';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -533,6 +536,39 @@ test('books in VND have no such page', async (t) => {
   } finally {
     settings.currency = 'USD';
   }
+});
+
+test('a file from before the owner could record rates opens, its rates read and changed', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-rates-vn11-'));
+  const file = path.join(dir, 'older.db');
+  const knex = await knexOf(fyo);
+  const before = await rows('VndRate', ['name', 'rate', 'source']);
+  t.ok(before.length, 'it has rates');
+  await knex.raw(`VACUUM INTO '${file}'`);
+  const older = getTestFyo({ postingGate: approvalsPostingGate });
+  await older.db.connectToDatabase(file);
+  const raw = await knexOf(older);
+  await raw.raw('ALTER TABLE "VndRate" DROP COLUMN "actionId"');
+  await older.close();
+
+  const again = getTestFyo({ postingGate: approvalsPostingGate });
+  await again.db.connectToDatabase(file);
+  await again.initializeAndRegister();
+  const now = (await again.db.getAllRaw('VndRate', {
+    fields: ['name', 'rate', 'source', 'actionId'],
+  })) as Any[];
+  t.deepEqual(
+    now.map(({ name, rate: r, source }) => ({ name, rate: r, source })),
+    before
+  );
+  t.ok(
+    now.every((r) => !r.actionId),
+    'the new column is empty'
+  );
+  const v = await vndRatesView(again, '2026-08-01', '2026-08-31');
+  t.equal(v.recorded.length, (await page()).recorded.length);
+  await again.close();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('cleanup', async () => {
