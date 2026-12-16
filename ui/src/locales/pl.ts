@@ -6047,11 +6047,11 @@ export default language({
     'till.held.keyReplaced':
       'Tę zmianę zatwierdzono kluczem, który od tego czasu zastąpiono, więc jej pakietu nie da się zaksięgować, a {invoice} nie da się odrzucić. Tej zmiany nie można jeszcze zakończyć.',
     'till.outsideBooks':
-      'Wypłacono {amount} ({method}) za {sale}, a w księgach tego nie ma. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony.',
+      'Wypłacono {amount} ({method}) za {sale}. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, a to nie księguje tej wypłaty.',
     'till.outsideBooks.record':
-      'Zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+      'Jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.held.outside':
-      'Z tego {amount} wypłacono inaczej niż z kasy ({method}). W księgach tego nie będzie: zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+      'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje: jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.held.after':
       'Najpierw odrzuć {first}. Potem będzie można odrzucić tutaj także {invoice}.',
     'till.held.openBatch': 'Otwórz pakiet {batch}',
