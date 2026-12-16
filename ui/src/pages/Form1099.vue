@@ -20,6 +20,9 @@
  * supplier, "Mark a supplier" after the lists. One form open at a time,
  * under what opened it. A save rereads, keeping the page (S3-2), and the
  * notice has one place at the top of the result, with focus (S3-1).
+ * Task usu1: the two tables share their column widths (f1099-table), so
+ * the amounts line up down the page; each unmarked supplier has what it
+ * was paid beside it.
  * Print is the browser's, of the result alone: no buttons, no forms, no
  * Change column; the TIN never more than its last four.
  */
@@ -302,24 +305,30 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
           </p>
           <table
             v-else
-            class="tbl tbl-cards tbl-cards-content"
+            class="f1099-table tbl tbl-cards tbl-cards-content"
             :data-test="`f1099-${tb.id}-table`"
           >
             <thead>
               <tr>
                 <th scope="col">{{ t('form1099.col.party') }}</th>
                 <th scope="col">{{ t('form1099.col.formBox') }}</th>
-                <th scope="col">{{ t('form1099.col.tin') }}</th>
-                <th scope="col" class="text-right">
+                <th scope="col" class="f1099-w-tin">
+                  {{ t('form1099.col.tin') }}
+                </th>
+                <th scope="col" class="f1099-w-count text-right">
                   {{ t('form1099.col.payments') }}
                 </th>
-                <th scope="col" class="text-right">
+                <th scope="col" class="f1099-w-amount text-right">
                   {{ t('form1099.col.refunds') }}
                 </th>
-                <th scope="col" class="text-right">
+                <th scope="col" class="f1099-w-amount text-right">
                   {{ t('form1099.col.total', { year }) }}
                 </th>
-                <th v-if="owner" scope="col" class="f1099-no-print">
+                <th
+                  v-if="owner"
+                  scope="col"
+                  class="f1099-w-action f1099-no-print"
+                >
                   <span class="sr-only">{{ t('form1099.col.actions') }}</span>
                 </th>
               </tr>
@@ -436,12 +445,17 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
           </p>
           <ul class="space-y-2">
             <li
-              v-for="name in r.nonPayeesPaid"
+              v-for="{ party: name, total } in r.nonPayeeTotals"
               :key="name"
               :data-test="`f1099-unmarked-${name}`"
             >
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <WholeText class="f1099-name min-w-0" :text="name" />
+                <span
+                  class="tnum whitespace-nowrap text-sm"
+                  :data-test="`f1099-unmarked-paid-${name}`"
+                  >{{ t('form1099.paid', { amount: amount(total) }) }}</span
+                >
                 <Button
                   v-if="owner"
                   :id="buttonId('mark', name)"
@@ -506,6 +520,23 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
    page sideways. */
 .f1099-name {
   overflow-wrap: anywhere;
+}
+/* Task usu1 (Product/UX n99 ask 2 S4-1): both tables take the same column
+   widths, whatever is in them; the supplier and the form and box share
+   what's left. As cards (display: block) none of this applies. */
+.f1099-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.f1099-table .f1099-w-tin,
+.f1099-table .f1099-w-amount {
+  width: 8rem;
+}
+.f1099-table .f1099-w-count {
+  width: 6.5rem;
+}
+.f1099-table .f1099-w-action {
+  width: 7rem;
 }
 .f1099-print-only {
   display: none;

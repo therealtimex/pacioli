@@ -150,6 +150,7 @@ const TOTALS: Form1099Totals = {
     }),
   ],
   nonPayeesPaid: ['Cleaner Co (sample)'],
+  nonPayeeTotals: [{ party: 'Cleaner Co (sample)', total: '1450.00' }],
   warnings: [
     { code: 'TIN_MISSING', party: 'Bo Counsel (sample)', message: '' },
     { code: 'NEGATIVE_TOTAL', party: 'Cy Designer (sample)', message: '' },
@@ -313,6 +314,28 @@ test('n99 1: the page: preview, the two tables, TIN as last four or missing, thr
     ],
     'the thresholds in form order'
   );
+  t.equal(
+    p.text('f1099-unmarked-paid-Cleaner Co (sample)'),
+    w('form1099.paid', { amount: '1,450.00' }),
+    'usu1: what an unmarked supplier was paid, beside its name'
+  );
+  const widths = (id: string) =>
+    allNodes(p.one(id)!)
+      .filter((n) => n.tag === 'th')
+      .map((n) => /f1099-w-\w+/.exec(String(n.props.class))?.[0] ?? null);
+  t.deepEqual(
+    [widths('f1099-need-table'), widths('f1099-below-table')],
+    Array(2).fill([
+      null,
+      null,
+      'f1099-w-tin',
+      'f1099-w-count',
+      'f1099-w-amount',
+      'f1099-w-amount',
+      'f1099-w-action',
+    ]),
+    'usu1: both tables take the same column widths'
+  );
   const mark = p.one('f1099-mark-Cleaner Co (sample)')!;
   t.equal(
     mark.props['aria-label'],
@@ -364,6 +387,7 @@ test('n99 3: states: nothing at all, a year without the table, not a US company'
       reportable: [],
       belowThreshold: [],
       nonPayeesPaid: [],
+      nonPayeeTotals: [],
       warnings: [],
       thresholds: {},
     },
@@ -724,6 +748,109 @@ test('n99 8: the form alone: the TIN is emptied on Cancel', async (t) => {
     [cancelled, inputOf(f.root, 'p1099-tin')!.props.value],
     [1, ''],
     'emptied, then cancel'
+  );
+  f.unmount();
+});
+
+test('usu1: Show: the dots lift only while it is on; off again after a save, a refusal, Cancel and No', async (t) => {
+  const p = await page();
+  const undo = watchFocus();
+  const masked = () =>
+    String(inputOf(p.root, 'p1099-tin')!.props.class).includes('p1099-tin');
+  const button = () => p.one('p1099-tin-show')!;
+  const state = () => [
+    masked(),
+    flat(button()),
+    button().props['aria-label'],
+    inputOf(p.root, 'p1099-tin')!.props.type,
+    inputOf(p.root, 'p1099-tin')!.props.autocomplete,
+  ];
+  const HIDDEN = [
+    true,
+    w('form1099.f.tinShow'),
+    w('form1099.f.tinShowLabel'),
+    'text',
+    'off',
+  ];
+  const SHOWN = [
+    false,
+    w('form1099.f.tinHide'),
+    w('form1099.f.tinHideLabel'),
+    'text',
+    'off',
+  ];
+  await p.click('f1099-change-Ada Contractor (sample)');
+  t.equal(button().props.type, 'button', 'never submits the form');
+  await type(p.root, 'p1099-tin', TIN);
+  t.deepEqual(state(), HIDDEN, 'dots at first');
+  await p.click('p1099-tin-show');
+  t.deepEqual(state(), SHOWN, 'Show: the digits');
+  t.equal(inputOf(p.root, 'p1099-tin')!.props.value, TIN, 'the text kept');
+  await p.click('p1099-tin-show');
+  t.deepEqual(state(), HIDDEN, 'Hide: dots again');
+  t.equal(posts.length, 0, 'nothing sent');
+
+  await p.click('p1099-tin-show');
+  await pick(p, 'p1099-needs-no');
+  await pick(p, 'p1099-needs-yes');
+  t.deepEqual(state(), HIDDEN, 'No, then Yes: dots');
+
+  await p.click('p1099-tin-show');
+  answer = () =>
+    new ApiError(400, 'VALIDATION_ERROR', 'tin: a TIN is 9 digits', {
+      field: 'tin',
+    });
+  await submit(p);
+  t.deepEqual(
+    [state(), inputOf(p.root, 'p1099-tin')!.props.value],
+    [HIDDEN, ''],
+    'sent and refused: emptied, and dots for the next one'
+  );
+
+  await p.click('p1099-tin-show');
+  await type(p.root, 'p1099-tin', TIN);
+  await p.click('p1099-cancel');
+  await p.click('f1099-change-Ada Contractor (sample)');
+  t.deepEqual(state(), HIDDEN, 'after Cancel: dots');
+
+  await p.click('p1099-tin-show');
+  await type(p.root, 'p1099-tin', TIN);
+  answer = () =>
+    savedAnswer('Ada Contractor (sample)', {
+      is1099Payee: true,
+      form1099: 'NEC',
+      box1099: '1a',
+      tinLast4: '5678',
+    });
+  await submit(p);
+  t.equal(posts.pop().payee1099.tin, TIN_DIGITS, 'sent as 9 digits');
+  for (const v of [TIN, TIN_DIGITS])
+    t.notOk(everything(p.root).includes(v), `not kept after Save (${v})`);
+  undo();
+  p.unmount();
+});
+
+test('usu1: the form alone: Show is off after Cancel there too', async (t) => {
+  as('owner');
+  const f = await mountPage(FORM, {
+    props: {
+      now: {
+        party: 'Ada Contractor (sample)',
+        is1099Payee: true,
+        form: 'NEC',
+        box: '1a',
+        tinLast4: null,
+      } as PayeeNow,
+      idBase: 'x',
+    },
+    mocks: mocks(),
+  });
+  await type(f.root, 'p1099-tin', TIN);
+  await f.click('p1099-tin-show');
+  await f.click('p1099-cancel');
+  t.ok(
+    String(inputOf(f.root, 'p1099-tin')!.props.class).includes('p1099-tin'),
+    'the same form, still mounted: dots'
   );
   f.unmount();
 });
