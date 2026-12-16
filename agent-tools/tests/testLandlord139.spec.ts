@@ -684,6 +684,13 @@ test("the owner's choices: the approver surface only, audited, the figures follo
   });
   t.equal(r.status, 200, JSON.stringify(r.payload).slice(0, 300));
   t.equal(r.payload.landlordYearRequest.changed, true);
+  const apa = r.payload.landlordYearRequest.actionId;
+  t.ok(apa, 'recorded');
+  t.deepEqual(
+    [r.payload.changed, r.payload.actionId, r.payload.actionIds],
+    [true, apa, [apa]],
+    'usu1: the top level says changed and names the action'
+  );
   t.equal(r.payload.landlordYearRequest.allowanceMode, 'own');
   t.equal(r.payload.settings.landlordYear.year, 2026);
   const again = await ownerYear(co.fyo, {

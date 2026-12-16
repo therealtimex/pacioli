@@ -711,6 +711,13 @@ test('the rule: the owner sets it (an approver action); refusals save nothing', 
     ],
     "the owner's rule, recorded once; the same again changes nothing"
   );
+  const apa = set.payload.lateFeeRuleRequest.actionId;
+  t.deepEqual(
+    [set.payload.changed, set.payload.actionId, set.payload.actionIds],
+    [true, apa, [apa]],
+    'usu1: the top level says changed and names the action'
+  );
+  t.equal(again.payload.changed, false, 'usu1: and the same again says not');
   const action = (await fyo.db.getAllRaw('ApproverAction', {
     fields: ['action', 'approverId', 'detail'],
     filters: { name: set.payload.lateFeeRuleRequest.actionId },

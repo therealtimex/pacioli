@@ -256,6 +256,11 @@ test('the owner saves: one action, its rows carry it; read back', async (t) => {
   t.equal(r.changed, true);
   actionId = r.actionId;
   t.ok(/^APA-\d+$/.test(actionId), actionId);
+  t.deepEqual(
+    [out.payload.changed, out.payload.actionId, out.payload.actionIds],
+    [true, actionId, [actionId]],
+    'usu1: the top level says changed and names the action'
+  );
   t.equal(
     r.words,
     `Saved: the foreign contractors from 2026 are ${MARKED}, ${OTHER} (they were not saved); the payments of foreign contractors' CIT in 2026 are ${fctPay} (they were not saved). Recorded as ${actionId}.`
