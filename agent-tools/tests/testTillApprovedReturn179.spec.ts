@@ -444,7 +444,7 @@ for (const c of COUNTRIES) {
       fields: ['parent'],
       filters: { referenceName: ret.name },
     });
-    const [held] = await raw('AgentApprovalBatchItem', {
+    const [inBatch] = await raw('AgentApprovalBatchItem', {
       fields: ['*'],
       filters: { batch: old, referenceName: refund.parent },
     });
@@ -458,7 +458,7 @@ for (const c of COUNTRIES) {
       status: 'pending',
     });
     await fyo.db.insert('AgentApprovalBatchItem', {
-      ...held,
+      ...inBatch,
       name: 'APB-9001-1',
       batch: 'APB-9001',
     });
