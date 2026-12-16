@@ -1877,6 +1877,13 @@ export abstract class Invoice extends Transactional {
    * within bounds (models/baseModels/Invoice/vietnamInvoice.ts). Returns the
    * rows and the stated-VAT problems (keyed by row); only the `taxes`
    * formula records them for validate.
+   *
+   * Task gst1 (Refs #175): outside Vietnam a row is one per account, so
+   * when its lines are at different rates (India's GST-5 and GST-18 both on
+   * CGST and SGST) the row's `rate` is the first line's, not theirs. It is
+   * left so: it is in the posting content approvals sign (lead, gst1 Q1).
+   * A reader that shows a rate takes it from the lines
+   * (agent-tools/taxRowRates.ts), never from this field.
    */
   async computeTaxSummary(): Promise<{
     rows: TaxSummaryRow[];

@@ -1,3 +1,0 @@
-### Fixed
-
-- **A credit note that completes a sale keeps each line's own tax** (Refs #171). When a sale had one item on two lines at different tax codes (say standard-rated and zero-rated) and a credit note had already returned part of it, the note for the rest could return the wrong line's units, so part of the GST or VAT was never reversed. Each line now returns its own units at its own tax, through the agent, the desk and the till, and the sale and its notes net to zero. Nothing already posted changes: `get_return_tax_audit` lists any posted note that took the wrong line, for your accountant to review.

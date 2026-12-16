@@ -17,6 +17,50 @@ const content = (snapshot: SampleSnapshot, lines = false) =>
     ])
   );
 
+/**
+ * Task gst1 (issue 175): an India sale at 0, 5, 12 and 18% GST. The GST-n
+ * templates all post to CGST and SGST, so the read has one row per account
+ * with each rate in `rates`; the page shows a row per account and rate (the
+ * 0% line's part has no tax and no row). Synthetic.
+ */
+const MIXED_GST_INVOICE: SampleSnapshot = {
+  schemaName: 'SalesInvoice',
+  name: 'SINV-1001',
+  party: 'Mix Buyer Local (sample)',
+  date: '2026-07-10',
+  account: 'Debtors',
+  currency: 'INR',
+  exchangeRate: '1',
+  items: [
+    ['Rice, 1 kg (sample)', '100.00', 'GST-0'],
+    ['Packaged tea (sample)', '1000.00', 'GST-5'],
+    ['Notebooks (sample)', '1000.00', 'GST-12'],
+    ['Printer (sample)', '1000.00', 'GST-18'],
+  ].map(([item, amount, tax]) => ({
+    item,
+    account: 'Sales',
+    quantity: '1',
+    rate: amount,
+    amount,
+    tax,
+  })),
+  taxes: ['CGST', 'SGST'].map((account) => ({
+    account,
+    rate: null,
+    amount: '175.00',
+    rates: [
+      { rate: 0, base: '100.00', amount: '0.00' },
+      { rate: 2.5, base: '1000.00', amount: '25.00' },
+      { rate: 6, base: '1000.00', amount: '60.00' },
+      { rate: 9, base: '1000.00', amount: '90.00' },
+    ],
+  })),
+  netTotal: '3100.00',
+  grandTotal: '3450.00',
+  baseGrandTotal: '3450.00',
+  outstandingAmount: '3450.00',
+};
+
 export default defineEntry({
   id: 'document-content',
   title: 'Document content',
@@ -76,6 +120,29 @@ export default defineEntry({
       label: 'A sales invoice, VAT 10% (VND)',
       render: () => content(VN_INVOICE),
     },
+    ...(['en', 'vi', 'pl'] as const).map((lang) => ({
+      id: `gst-mixed-rates-${lang}`,
+      kind: 'other' as const,
+      label: `India: GST at 0, 5, 12 and 18% (a row per rate), ${lang}`,
+      render: () =>
+        as(
+          {
+            ...SIGNED_IN.owner,
+            lang,
+            companyView: {
+              ...SIGNED_IN.vnOwner.companyView!,
+              currency: 'INR',
+              currencyDecimals: 2,
+              country: 'India',
+              companyName: 'Mixed Rate Synthetic Pvt Ltd',
+            },
+          },
+          () =>
+            h('div', { class: 'ui-card p-4' }, [
+              h(DocumentContent, { snapshot: MIXED_GST_INVOICE, lines: true }),
+            ])
+        ),
+    })),
     {
       id: 'payment',
       kind: 'other',
