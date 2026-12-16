@@ -102,7 +102,7 @@ export function outsideBooksWords(rows: OutsideBooks[]): string {
   return rows
     .map(
       (o) =>
-        ` ${o.amount} was paid back by ${o.method} for ${o.returnAgainst}: it left that account, and the books don't hold it. Record it when the bank line comes in, or with a journal entry the owner approves.`
+        ` ${o.amount} was paid back by ${o.method} for ${o.returnAgainst}. Discarding the return doesn't record that: if the books don't have it yet, record it when the bank line comes in, or with a journal entry the owner approves.`
     )
     .join('');
 }

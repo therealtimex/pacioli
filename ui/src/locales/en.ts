@@ -5653,11 +5653,11 @@ export default language({
     'till.held.keyReplaced':
       'This session was approved with an approver key that has been replaced since, so its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
     'till.outsideBooks':
-      '{amount} was paid back by {method} for {sale}, and your books don’t hold it. The return, {invoice}, couldn’t post and was discarded.',
+      '{amount} was paid back by {method} for {sale}. The return, {invoice}, couldn’t post and was discarded, and that didn’t record the money.',
     'till.outsideBooks.record':
-      'Record it when the bank line comes in, or with a journal entry the owner approves.',
+      'If it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
     'till.held.outside':
-      '{amount} of it was paid back by {method}. Your books won’t hold it: record it when the bank line comes in, or with a journal entry the owner approves.',
+      '{amount} of it was paid back by {method}. Discarding doesn’t record that: if it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
     'till.held.after':
       'Discard {first} first. Then {invoice} can be discarded here too.',
     'till.held.openBatch': 'Open batch {batch}',

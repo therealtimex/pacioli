@@ -5507,11 +5507,11 @@ export default language({
     'till.held.keyReplaced':
       'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
     'till.outsideBooks':
-      'Đã hoàn {amount} qua {method} cho {sale}, nhưng sổ sách chưa ghi khoản này. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
+      'Đã hoàn {amount} qua {method} cho {sale}. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ; việc hủy bỏ không ghi sổ khoản tiền này.',
     'till.outsideBooks.record':
-      'Hãy ghi sổ khoản này khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+      'Nếu sổ sách chưa có khoản này, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.held.outside':
-      'Trong đó {amount} đã hoàn qua {method}. Sổ sách sẽ không ghi khoản này: hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+      'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này: nếu sổ sách chưa có, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.held.after':
       'Hãy hủy bỏ {first} trước. Sau đó {invoice} cũng có thể hủy bỏ tại đây.',
     'till.held.openBatch': 'Mở lô {batch}',
