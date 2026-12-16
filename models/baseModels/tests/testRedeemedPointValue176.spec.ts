@@ -744,6 +744,29 @@ for (const c of COUNTRIES) {
         [{ name: names['shared account'], reason: 'ambiguous' }],
         'a shared account proves two values: named'
       );
+      // Neither its discounting nor its points known, and its totals can't
+      // tell (the point value has changed): read with discounting on, as the
+      // discount it carries says (Invoice.loadPostedDiscounting).
+      for (const setting of [false, true]) {
+        await settings({ enableDiscounting: setting } as DocValueMap);
+        const d = await fresh(names['shared account']);
+        t.deepEqual(
+          [
+            d.postedDiscounting,
+            d.postedLoyaltyValue,
+            await d.postedWithDiscountingFromTotals(),
+          ],
+          ['Unknown', 'Unknown', undefined],
+          'nothing tells how it posted'
+        );
+        t.deepEqual(
+          [d.enableDiscounting, d.getTotalDiscount().round(2)],
+          [true, '21.65'],
+          `read discounted, the setting ${
+            setting ? 'on' : 'off'
+          }: 10% of 216.50`
+        );
+      }
       for (const [key, value] of [
         ['discounting off', 'Off'],
         ['shared account', 'On'],
