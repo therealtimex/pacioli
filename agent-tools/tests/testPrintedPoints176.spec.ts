@@ -7,6 +7,10 @@
  * points worth 10: the row is what the LEDGER's points row holds; a draft
  * prints what it posts; a posted sale prints the same once the point value
  * changes; a sale that redeemed none has no row.
+ *
+ * In the US and India the row is less than the points are worth (9.09 of
+ * 10.00): it says both, at the value kept on the sale, also with lines at two
+ * tax rates and with an untaxed line.
  */
 import type { DocValueMap } from 'fyo/core/types';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -64,20 +68,23 @@ for (const c of COUNTRIES) {
         order: 'asc',
       })
     ).map((r) => r.name as string);
-  const draft = async (redeem: number, extra: Any = {}, percent = 0) => {
+  const draft = async (
+    redeem: number,
+    extra: Any = {},
+    percent = 0,
+    taxes = ['T10']
+  ) => {
     const doc = fyo.doc.getNewDoc(SI, {
       party: 'Member',
       date: parseCalendarDate('2026-09-15'),
       ...extra,
-      items: [
-        {
-          item: 'Cup',
-          quantity: 2,
-          rate: fyo.pesa(100 * c.k),
-          tax: 'T10',
-          itemDiscountPercent: percent,
-        },
-      ],
+      items: taxes.map((tax) => ({
+        item: 'Cup',
+        quantity: 2,
+        rate: fyo.pesa(100 * c.k),
+        tax,
+        itemDiscountPercent: percent,
+      })),
     } as DocValueMap) as Invoice;
     if (redeem) {
       await doc.set('redeemLoyaltyPoints', true);
@@ -139,12 +146,16 @@ for (const c of COUNTRIES) {
         isGroup: false,
       } as DocValueMap)
       .sync();
-    await fyo.doc
-      .getNewDoc('Tax', {
-        name: 'T10',
-        details: [{ account: 'Output Tax (synthetic)', rate: 10 }],
-      } as DocValueMap)
-      .sync();
+    for (const [name, rate] of [
+      ['T10', 10],
+      ['T5', 5],
+    ])
+      await fyo.doc
+        .getNewDoc('Tax', {
+          name,
+          details: [{ account: 'Output Tax (synthetic)', rate }],
+        } as DocValueMap)
+        .sync();
     await (
       await fyo.doc.getDoc('AccountingSettings')
     ).setAndSync({
@@ -192,13 +203,16 @@ for (const c of COUNTRIES) {
     t.end();
   });
 
-  for (const [label, percent, extra] of [
-    ['no discount', 0, {}],
-    ['a line at 10% off, before tax', 10, {}],
-    ['a line at 10% off, after tax', 10, { discountAfterTax: true }],
+  for (const [label, percent, extra, taxes] of [
+    ['no discount', 0, {}, ['T10']],
+    ['a line at 10% off, before tax', 10, {}, ['T10']],
+    ['a line at 10% off, after tax', 10, { discountAfterTax: true }, ['T10']],
+    ['lines at 10% and 5%', 0, {}, ['T10', 'T5']],
+    ['a line at 10% and an untaxed one', 0, {}, ['T10', '']],
+    ['untaxed', 0, {}, ['']],
   ] as const)
     test(`${c.country}, ${label}: the points' row is the ledger's, and the print adds up`, async (t) => {
-      const name = await draft(10, extra, percent);
+      const name = await draft(10, extra, percent, [...taxes]);
       const asDraft = await printModel(fyo, SI, name);
       t.equal(out(asDraft), '0.00', 'a draft adds up');
       await submit(name);
@@ -216,7 +230,7 @@ for (const c of COUNTRIES) {
         [String(10 * c.k), Number(rows[0].debit)],
         'the points, and what they posted'
       );
-      if (!percent)
+      if (label === 'no discount')
         t.equal(Number(posted.totals!.loyalty!.amount), c.row, `${c.row}`);
       t.equal(out(posted), '0.00', 'net − discount + tax − points = total');
       t.deepEqual(
@@ -234,19 +248,28 @@ for (const c of COUNTRIES) {
       }
       await pointValue(1);
 
-      for (const [language, words] of [
-        ['en', 'Loyalty points'],
-        ['vi', 'Điểm thưởng'],
-        ['pl', 'Punkty lojalnościowe'],
+      // What they are worth, only where the row is less.
+      const worth =
+        (c.country === 'United States' || c.country === 'India') &&
+        label !== 'untaxed';
+      t.equal(
+        posted.totals!.loyalty!.worth,
+        worth ? '10.00' : undefined,
+        worth ? 'worth 10.00 with tax' : 'the row is what they are worth'
+      );
+      const n = c.k === 1 ? '10' : '10.000';
+      for (const [language, words, more] of [
+        ['en', 'Loyalty points', ', worth 10.00 with tax'],
+        ['vi', 'Điểm thưởng', ', trị giá 10.00 gồm thuế'],
+        ['pl', 'Punkty lojalnościowe', ', warte 10.00 z podatkiem'],
       ] as const) {
         const { texts } = await getPdfEngine().render(
           await printModel(fyo, SI, name, 'name', language),
           { fontDirs: [] }
         );
-        const at = texts.findIndex((x: string) =>
-          x.startsWith(`${words} (${10 * c.k})`)
-        );
-        t.ok(at > 0, `${language}: ${texts[at]} ${texts[at + 1]}`);
+        const label = `${words} (${n}${worth ? more : ''})`;
+        const at = texts.indexOf(label);
+        t.ok(at > 0, `${language}: ${label} ${String(texts[at + 1])}`);
       }
       t.end();
     });

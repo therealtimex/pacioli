@@ -203,6 +203,8 @@ interface A4Labels {
   discountPerUnit: string;
   /** Task lp1 (#176): the points a sale redeemed, as the till receipt says it. */
   loyaltyPoints: string;
+  /** The same, where the row's amount isn't what the points are worth. */
+  loyaltyPointsWorth: string;
   netTotal: string;
   grandTotal: string;
   outstanding: string;
@@ -321,6 +323,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     discount: 'Discount {amount}',
     discountPerUnit: 'Discount {amount} per unit',
     loyaltyPoints: 'Loyalty points ({points})',
+    loyaltyPointsWorth: 'Loyalty points ({points}, worth {worth} with tax)',
     netTotal: 'Net total',
     grandTotal: 'Grand total ({currency})',
     outstanding: 'Outstanding',
@@ -413,6 +416,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     discount: 'Chiết khấu {amount}',
     discountPerUnit: 'Chiết khấu {amount} mỗi đơn vị',
     loyaltyPoints: 'Điểm thưởng ({points})',
+    loyaltyPointsWorth: 'Điểm thưởng ({points}, trị giá {worth} gồm thuế)',
     netTotal: 'Cộng tiền hàng',
     grandTotal: 'Tổng cộng ({currency})',
     outstanding: 'Còn lại',
@@ -505,6 +509,8 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     discount: 'Rabat {amount}',
     discountPerUnit: 'Rabat {amount} za jednostkę',
     loyaltyPoints: 'Punkty lojalnościowe ({points})',
+    loyaltyPointsWorth:
+      'Punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
     netTotal: 'Razem netto',
     grandTotal: 'Razem brutto ({currency})',
     outstanding: 'Pozostało do zapłaty',
@@ -1361,12 +1367,17 @@ function draw(
           money(m.totals.discount),
           false,
         ]);
-      if (m.totals.loyalty)
+      if (m.totals.loyalty) {
+        const { points, amount, worth } = m.totals.loyalty;
         rows.push([
-          fillIn(t.loyaltyPoints, { points: m.totals.loyalty.points }),
-          money(m.totals.loyalty.amount),
+          fillIn(worth ? t.loyaltyPointsWorth : t.loyaltyPoints, {
+            points: qty(Number(points)),
+            worth: money(worth ?? amount),
+          }),
+          money(amount),
           false,
         ]);
+      }
       rows.push([
         fillIn(t.grandTotal, { currency: m.currency }),
         money(m.totals.grandTotal),

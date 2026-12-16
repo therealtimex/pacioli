@@ -34,6 +34,7 @@ import { postUiBatch } from '../approverPost';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { renderReceipt } from '../print/receipt';
 import { tillReceiptModel } from '../print/tillReceiptModel';
 import {
   closeSession,
@@ -351,6 +352,29 @@ for (const c of COUNTRIES) {
           names[what] = await ring(session, s);
           receipts[what] = await receipt(names[what]);
           t.ok((receipts[what] as Any).adds, `${what}: the receipt adds up`);
+          // Item 1 (Product/UX S3-1): worth more than its row, with tax.
+          const { points } = receipts[what] as Any;
+          const taxed =
+            c.country === 'United States' && what !== 'wholly in points';
+          t.equal(
+            points.worth,
+            taxed ? '10.00' : undefined,
+            'what they are worth'
+          );
+          const { texts } = await renderReceipt(
+            await tillReceiptModel(fyo, names[what]),
+            { fontDirs: [] }
+          );
+          const n =
+            c.k === 1
+              ? String(SALES[what].points)
+              : `${SALES[what].points}.000`;
+          const label = taxed
+            ? `Loyalty points (${n}, worth 10.00 with tax)`
+            : c.k === 1
+            ? `Loyalty points (${n})`
+            : `Điểm thưởng (${n})`;
+          t.ok(texts.join(' ').includes(label), `its PDF: ${label}`);
         }
         const before = await fresh(names['partly in points']);
         const content = JSON.stringify(await postingContent(before));

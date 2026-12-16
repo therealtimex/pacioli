@@ -32,7 +32,7 @@ import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { loadDoc } from '../helpers';
 import { moneyToString } from '../money';
-import { printModel } from './printModel';
+import { printModel, printedPoints } from './printModel';
 import { ReceiptLanguage, ReceiptModel, receiptLanguage } from './receipt';
 import { taxIdLabel } from './language';
 import { sgReceiptOf } from './sgReceipt';
@@ -145,10 +145,11 @@ export async function tillReceiptModel(
     points > 0 &&
     doc.loyaltyProgram
   ) {
-    const amount = await sale.getPostedLoyaltyValue();
+    const { amount, worth } = await printedPoints(sale);
     loyaltyRedeemed = {
       points: String(points),
-      amount: norm(moneyToString(amount)),
+      amount: norm(amount),
+      ...(worth ? { worth: norm(worth) } : {}),
     };
   }
 
