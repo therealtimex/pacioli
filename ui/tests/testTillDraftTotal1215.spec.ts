@@ -100,6 +100,37 @@ for (const [lang, saved, now, paid] of [
   });
 }
 
+/* Task lp1 (#178): a counted session's way out, and a sale paid in points. */
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`lp1 #178, ${lang}: a counted session, and a sale paid in points`, async (t) => {
+    signIn(lang);
+    const { tillRefusalText } = await import('../src/lib/useTillSend');
+    const words = (extra: Record<string, unknown>) =>
+      (
+        tillRefusalText(
+          refusal({
+            document: 'SINV-1002',
+            isReturn: false,
+            saved: '0.00',
+            now: '-200.00',
+            paid: '0.00',
+            ...extra,
+          })
+        ) ?? ''
+      )
+        .replace(/[\u00a0\u202f]/g, ' ')
+        .replace(/\u2212/g, '-');
+    const open = words({});
+    t.ok(/-200[.,]00/.test(open), `below zero, with its minus: ${open}`);
+    const note = translate(lang, 'till.refusal.draftTotalChangedPoints');
+    t.equal(words({ points: '200' }), `${open} ${note}`, `and why: ${note}`);
+    for (const isReturn of [false, true]) {
+      const counted = words({ isReturn, counted: true });
+      t.notEqual(counted, words({ isReturn }), `counted: ${counted}`);
+      t.notOk(/[{}]|till\./.test(counted), 'every word filled in');
+    }
+  });
+
 test('w1215 1c: signed out, the globals as before', (t) => {
   takeBack(t, before, session);
 });

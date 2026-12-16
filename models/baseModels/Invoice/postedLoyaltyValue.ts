@@ -33,6 +33,7 @@
  * adds it back, empty, and reads every redemption again.
  */
 import type { Fyo } from 'fyo';
+import { isPesa } from 'fyo/utils';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -572,6 +573,138 @@ export async function rawRedemptions(
     });
   }
   return out;
+}
+
+/**
+ * Task lp1 (Refs #178): a till sale rung up before its points' value was kept
+ * (Invoice.waitingTillValue), still waiting for its session when the company
+ * opens, gets it from its own saved figures. It then posts at what was paid,
+ * and what a batch of its session already signed stays as it was.
+ *
+ * Proven: worked out again with that value, the sale gives its saved net, each
+ * of its saved tax rows and its saved total, and the session's payments for it
+ * come to that total. A tax rate or a price changed since fails one of them.
+ * One value above zero, or none.
+ *
+ * Never for a sale with a discount: its net leaves the discount out, and its
+ * tax needn't tell (no tax on that line; or the US and India, where tax is
+ * worked out on what is payable, whatever took the rest off), so a discount
+ * changed or switched off since would pass for a change in its points' value.
+ *
+ * Where nothing is proven nothing is written, and the session's close refuses
+ * the sale if its total has changed (tillWrites.ts).
+ */
+export async function keepWaitingTillValues(
+  fyo: Fyo
+): Promise<{ kept: { name: string; value: string }[]; unproven: string[] }> {
+  const rows = (await fyo.db.getAllRaw(SALES_INVOICE, {
+    fields: ['name', 'tillSession', 'netTotal', 'grandTotal'],
+    filters: {
+      submitted: false,
+      cancelled: false,
+      redeemLoyaltyPoints: true,
+      postedLoyaltyValue: null,
+    },
+    orderBy: 'name',
+    order: 'asc',
+  })) as unknown as WaitingSale[];
+  const kept: { name: string; value: string }[] = [];
+  const unproven: string[] = [];
+  for (const row of rows) {
+    if (!row.tillSession) continue;
+    let value: string | undefined;
+    try {
+      value = await provenWaitingValue(fyo, row);
+    } catch {
+      // One that can't be worked out isn't proven; the others still are.
+    }
+    if (value) kept.push({ name: row.name, value });
+    else unproven.push(row.name);
+  }
+  if (kept.length)
+    await withDbTransaction(fyo, async () => {
+      for (const { name, value } of kept)
+        await fyo.db.update(SALES_INVOICE, { name, postedLoyaltyValue: value });
+    });
+  for (const { name } of kept) fyo.doc.removeFromCache(SALES_INVOICE, name);
+  return { kept, unproven };
+}
+
+interface WaitingSale {
+  name: string;
+  tillSession: string;
+  netTotal: string;
+  grandTotal: string;
+}
+
+async function provenWaitingValue(
+  fyo: Fyo,
+  row: WaitingSale
+): Promise<string | undefined> {
+  const fresh = async () =>
+    (await fyo.doc.getDoc(SALES_INVOICE, row.name, {
+      skipDocumentCache: true,
+    })) as Invoice;
+  const taxRows = (
+    rows: { account?: unknown; rate?: unknown; amount?: unknown }[]
+  ) =>
+    rows
+      .map((t) =>
+        [
+          t.account,
+          Number(t.rate),
+          (isPesa(t.amount) ? t.amount : fyo.pesa(String(t.amount ?? 0))).store,
+        ].join('|')
+      )
+      .sort()
+      .join('\n');
+
+  const sale = await fresh();
+  if (!sale.redeemsPoints || sale.carriesDiscount()) return undefined;
+  const total = fyo.pesa(row.grandTotal);
+  if (!(await paidInSession(fyo, row)).eq(total)) return undefined;
+  const taxes = taxRows(
+    (await fyo.db.getAllRaw(ModelNameEnum.TaxSummary, {
+      fields: ['account', 'rate', 'amount'],
+      filters: { parent: row.name, parentSchemaName: SALES_INVOICE },
+    })) as Record<string, unknown>[]
+  );
+
+  const proven = new Set<string>();
+  for (const value of await candidates(sale)) {
+    if (!value.isPositive()) continue;
+    const again = await fresh();
+    again._triedLoyaltyValue = value;
+    await again.runFormulas();
+    if (
+      again.grandTotal?.eq(total) &&
+      again.netTotal?.eq(fyo.pesa(row.netTotal)) &&
+      taxRows((again.taxes ?? []) as Record<string, unknown>[]) === taxes
+    )
+      proven.add(value.store);
+  }
+  return proven.size === 1 ? [...proven][0] : undefined;
+}
+
+/** What its session's payments put against a waiting sale. */
+async function paidInSession(fyo: Fyo, row: WaitingSale): Promise<Money> {
+  const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+    fields: ['name'],
+    filters: { tillSession: row.tillSession, cancelled: false },
+  })) as { name: string }[];
+  const parts = payments.length
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+        fields: ['amount'],
+        filters: {
+          parent: ['in', payments.map((p) => p.name)],
+          referenceName: row.name,
+        },
+      })) as { amount: unknown }[])
+    : [];
+  return parts.reduce(
+    (sum, p) => sum.add(fyo.pesa((p.amount as string) ?? 0)),
+    fyo.pesa(0)
+  );
 }
 
 export interface PostedLoyaltyBackfill {

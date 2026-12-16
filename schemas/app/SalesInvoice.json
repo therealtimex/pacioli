@@ -135,7 +135,7 @@
       "fieldtype": "Data",
       "readOnly": true,
       "hidden": true,
-      "description": "Pacioli (task ly1, Refs #176): what the points the sale redeemed were worth when it posted, an exact decimal as text, set by its submit and never changed. For one posted before it was kept, it is worked out from its stored totals and proven on its ledger rows when the company is opened (postedLoyaltyValue.ts); Unknown where that can't be. Empty on a draft and on a sale that redeems no points. Text, not Currency: an empty Currency reads as 0."
+      "description": "Pacioli (task ly1, Refs #176): what the points the sale redeemed were worth when it posted, an exact decimal as text, set by its submit and never changed. For one posted before it was kept, it is worked out from its stored totals and proven on its ledger rows when the company is opened (postedLoyaltyValue.ts); Unknown where that can't be. A till sale waiting for its session holds what they were worth when it was rung up, and posts at it (task lp1, Refs #178). Empty on every other draft and on a sale that redeems no points. Text, not Currency: an empty Currency reads as 0."
     },
     {
       "fieldname": "isPOS",

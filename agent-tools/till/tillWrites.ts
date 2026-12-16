@@ -1311,8 +1311,19 @@ export async function recordReturn(
  * draft and record it again. A draft that works out at its saved total,
  * a till sale after a discounting switch-off included (#159: it keeps the
  * discounting it was sold with), is never refused.
+ *
+ * Task lp1 (#178): one saved at 0.00 with nothing paid, a sale paid wholly in
+ * points, is checked too. A till sale keeps the value its points had
+ * (Invoice.waitingTillValue), so this stops only one rung up before that was
+ * kept whose saved figures don't prove it. In a session already `counted`
+ * nothing can be discarded or rung up until its batch is rejected, so the way
+ * out there is another.
  */
-async function refuseChangedDrafts(fyo: Fyo, session: string) {
+async function refuseChangedDrafts(
+  fyo: Fyo,
+  session: string,
+  counted: boolean
+) {
   const drafts = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
     fields: ['name', 'grandTotal'],
     filters: { tillSession: session, submitted: false, cancelled: false },
@@ -1322,7 +1333,7 @@ async function refuseChangedDrafts(fyo: Fyo, session: string) {
   for (const row of drafts) {
     const saved = fyo.pesa((row.grandTotal as string) ?? 0);
     const paid = await paidFor(fyo, session, row.name);
-    if (paid.isZero() || !paid.eq(saved.abs())) {
+    if (!paid.eq(saved.abs())) {
       continue;
     }
     const doc = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, row.name, {
@@ -1344,15 +1355,33 @@ async function refuseChangedDrafts(fyo: Fyo, session: string) {
         paid
       )} ${
         doc.isReturn ? 'paid out' : 'paid'
-      } no longer matches. Cancel the draft and record it again, then close the session. Nothing was posted.` +
+      } no longer matches. ${
+        counted
+          ? 'This session is already counted: reject its batch, discard the draft, close the session again, and record it in the next session.'
+          : 'Cancel the draft and record it again, then close the session.'
+      }${
+        doc.redeemsPoints
+          ? ' It was paid with loyalty points, which may be worth another amount now: record it with the points or the payment it takes today. Or, if the value of a point was changed, set it back to what it was, and the session posts as it is.'
+          : ''
+      } Nothing was posted.` +
         ` ${whatVi} ${row.name} được lưu với số ${moneyToString(
           saved
         )} nhưng nay tính ra ${moneyToString(now)}, nên số ${moneyToString(
           paid
-        )} đã thanh toán không còn khớp. Hãy hủy bản nháp và ghi lại, rồi đóng ca. Chưa có gì được ghi sổ.`,
+        )} đã thanh toán không còn khớp. ${
+          counted
+            ? 'Ca này đã kiểm đếm: hãy từ chối lô của ca, hủy bản nháp, đóng ca lại, rồi ghi lại ở ca sau.'
+            : 'Hãy hủy bản nháp và ghi lại, rồi đóng ca.'
+        }${
+          doc.redeemsPoints
+            ? ' Giao dịch này đã dùng điểm thưởng, nay có thể có giá trị khác: hãy ghi lại với số điểm hoặc số tiền cần trả hôm nay. Hoặc, nếu giá trị của điểm đã bị đổi, hãy đặt lại như cũ, và ca sẽ ghi sổ như hiện có.'
+            : ''
+        } Chưa có gì được ghi sổ.`,
       {
         document: row.name,
         isReturn: !!doc.isReturn,
+        ...(counted ? { counted } : {}),
+        ...(doc.redeemsPoints ? { points: String(doc.loyaltyPoints) } : {}),
         saved: moneyToString(saved),
         now: moneyToString(now),
         paid: moneyToString(paid),
@@ -1392,7 +1421,7 @@ async function closeInTransaction(
   actor?: TillActor
 ) {
   const s = await sessionRow(fyo, session);
-  await refuseChangedDrafts(fyo, session);
+  await refuseChangedDrafts(fyo, session, !!s.closedAt);
   const count = countRows(body.closingCount);
   const by = nameOf(actor, body.closedBy);
   if (!s.closedAt) {
