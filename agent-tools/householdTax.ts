@@ -789,6 +789,7 @@ export async function householdTax(
     });
   if (unassigned.length)
     note('noGroup', {
+      year: String(year),
       lines: unassigned
         .map((u) => `"${u.businessLine}" ${u.revenueYearToDate}`)
         .join(', '),

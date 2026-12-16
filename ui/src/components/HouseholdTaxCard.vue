@@ -428,7 +428,10 @@ watch(
               canEdit
                 ? 'householdTax.noGroupOwner'
                 : 'householdTax.noGroupOther',
-              { lines: attention.lines.map((l) => `“${l}”`).join(', ') }
+              {
+                year: String(tax!.year),
+                lines: attention.lines.map((l) => `“${l}”`).join(', '),
+              }
             )
           }}
         </p>

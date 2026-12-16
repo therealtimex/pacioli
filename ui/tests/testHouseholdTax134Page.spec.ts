@@ -203,7 +203,7 @@ test('issue 134 1: the crossing quarter: summary, attention, VAT span, incomplet
   t.notOk(c.one('household-tax-so-far'), 'a past quarter: no "so far"');
   t.equal(
     c.text('household-tax-no-group'),
-    fill(en()['householdTax.noGroupOwner'], { lines: '“Sửa xe”' }),
+    fill(en()['householdTax.noGroupOwner'], { year: '2026', lines: '“Sửa xe”' }),
     'the named line with no group, for the owner'
   );
   t.ok(
@@ -267,7 +267,7 @@ test('issue 134 2: a named approver or a viewer: the facts, no button', async (t
   const c = await card({ card: TAX_CARD_CROSSING, canEdit: false });
   t.equal(
     c.text('household-tax-no-group'),
-    fill(en()['householdTax.noGroupOther'], { lines: '“Sửa xe”' }),
+    fill(en()['householdTax.noGroupOther'], { year: '2026', lines: '“Sửa xe”' }),
     'the owner chooses'
   );
   t.notOk(c.one('household-tax-open'), 'no button');

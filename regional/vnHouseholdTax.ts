@@ -430,9 +430,9 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   HouseholdWords
 > = {
   noGroup: {
-    en: 'These business lines have no sector group yet, so their tax isn’t worked out: {lines}. Choose a group for each. If you can’t split the revenue by group, the highest of your rates applies to all of it (Circular 69/2025 Art. 5(2)).',
-    vi: 'Các ngành nghề này chưa chọn nhóm nên chưa tính thuế: {lines}. Hãy chọn nhóm cho từng ngành nghề. Nếu không tách được doanh thu theo nhóm thì áp dụng tỷ lệ cao nhất của bạn cho toàn bộ doanh thu (Thông tư 69/2025 Điều 5 khoản 2).',
-    pl: 'Te rodzaje działalności nie mają jeszcze grupy, więc podatek nie jest liczony: {lines}. Wybierz grupę dla każdej. Jeśli nie da się podzielić przychodu według grup, stosuje się najwyższą z twoich stawek do całości (okólnik 69/2025 art. 5 ust. 2).',
+    en: 'These business lines have no sector group for {year} yet, so their tax isn’t worked out: {lines}. Groups are chosen for each year: choose one for each line. If you can’t split the revenue by group, the highest of your rates applies to all of it (Circular 69/2025 Art. 5(2)).',
+    vi: 'Các ngành nghề này chưa chọn nhóm cho năm {year} nên chưa tính thuế: {lines}. Nhóm được chọn riêng cho từng năm: hãy chọn nhóm cho từng ngành nghề. Nếu không tách được doanh thu theo nhóm thì áp dụng tỷ lệ cao nhất của bạn cho toàn bộ doanh thu (Thông tư 69/2025 Điều 5 khoản 2).',
+    pl: 'Te rodzaje działalności nie mają jeszcze grupy na rok {year}, więc podatek nie jest liczony: {lines}. Grupy wybiera się na każdy rok: wybierz grupę dla każdej. Jeśli nie da się podzielić przychodu według grup, stosuje się najwyższą z twoich stawek do całości (okólnik 69/2025 art. 5 ust. 2).',
   },
   noLine: {
     en: 'Revenue of {amount} has no business line (its items have none), so its tax isn’t worked out. Your agent gives those items a business line first; then choose its group.',
