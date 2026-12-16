@@ -5326,7 +5326,7 @@ test('T5 (issue 120, Q4 sweep): a sale posted with its 10% line discounts and 10
     skipDocumentCache: true,
   } as Any)) as Invoice;
   t.equal(
-    await fresh.postedWithDiscounting(),
+    await fresh.postedWithDiscountingFromTotals(),
     undefined,
     'its stored totals can’t tell now: neither reading gives 366.20'
   );

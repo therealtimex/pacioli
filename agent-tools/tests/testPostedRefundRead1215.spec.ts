@@ -248,7 +248,9 @@ async function refundRead(
   await c.discounting(!soldOn);
   fyo.doc.removeFromCache('SalesInvoice', refundName);
   const refund = (await fyo.doc.getDoc('SalesInvoice', refundName)) as Invoice;
-  const told = await refund.postedWithDiscounting();
+  // What its stored totals alone tell (task pd1: postedWithDiscounting
+  // reads the value its submit stored first, which is always told).
+  const told = await refund.postedWithDiscountingFromTotals();
   await refund.loadPostedDiscounting();
   return {
     sold: sold.grand,

@@ -266,6 +266,19 @@
       "fieldtype": "Data",
       "readOnly": true,
       "hidden": true
+    },
+    {
+      "fieldname": "postedDiscounting",
+      "label": "Posted Discounting",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "On", "label": "On" },
+        { "value": "Off", "label": "Off" },
+        { "value": "Unknown", "label": "Unknown" }
+      ],
+      "readOnly": true,
+      "hidden": true,
+      "description": "Pacioli (task pd1, Refs #167): the discounting the invoice posted with, set by its submit (On or Off) and never changed. One posted before it was kept is read from its ledger rows, then its stored totals, when the company is opened (postedDiscounting.ts); Unknown where neither tells. Empty on a draft."
     }
   ],
   "keywordFields": ["name", "party"]
