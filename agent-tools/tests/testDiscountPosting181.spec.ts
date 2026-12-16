@@ -620,11 +620,31 @@ for (const c of COUNTRIES) {
     for (const [what, schema, period, want] of done)
       t.deepEqual(await bases(schema, period), want, `${what}: ${period}`);
     t.equal(await raw(), before, 'no stored figure and no ledger row changed');
+
+    // Working it out reads the books, and a report asks several times.
+    const proto = Invoice.prototype as {
+      storedTaxBaseWay: Invoice['storedTaxBaseWay'];
+    };
+    const was = proto.storedTaxBaseWay;
+    const asked: string[] = [];
+    proto.storedTaxBaseWay = async function (this: Invoice) {
+      asked.push(this.name!);
+      return await was.call(this);
+    };
+    try {
+      clearPostedReadingCaches();
+      for (const [, schema, period] of done) await bases(schema, period);
+      for (const [, schema, period] of done) await bases(schema, period);
+    } finally {
+      proto.storedTaxBaseWay = was;
+    }
+    t.ok(asked.length, 'the reports ask which price a tax was worked out on');
+    t.equal(asked.length, new Set(asked).size, 'once for each document');
   });
 
   /** Runs `fn` with taxBaseWay answering `way`, where it gives one. */
   const reading = async <T>(
-    way: (doc: Invoice) => 'old' | undefined,
+    way: (doc: Invoice) => 'old' | 'spread' | undefined,
     fn: () => Promise<T>
   ): Promise<T> => {
     const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
@@ -750,6 +770,17 @@ for (const c of COUNTRIES) {
       // leaves the 9.00 that one carries before the discount.
       ['stated tax', two, post, off(c.unit * 20), unitMore],
       ['before #122', [[odd, 3, true]], before122, off(c.unit * 12)],
+      // A last note with little tax on it: the tax is the same both ways, and
+      // its total has only what was left of the discount.
+      [
+        'before #122, after tax',
+        [
+          [c.rate, 2, true],
+          [c.rate, 12, false],
+        ],
+        before122,
+        { ...off(c.unit * 50), discountAfterTax: true },
+      ],
       // The tax is the one before the discount, so only the total tells.
       [
         'after tax, stated tax',
@@ -904,6 +935,29 @@ for (const c of COUNTRIES) {
       );
     }
   });
+
+  if (vietnam)
+    test('Vietnam: a note with only untaxed lines whose ledger shows the discount in them reads after it, as v0.4.23 posted it', async (t) => {
+      for (const schema of SIDES) {
+        const invoice = await before122(draft(schema, '2026-02-20', TWO, TEN));
+        const doc = await note(schema, invoice.name, '2026-02-21', 1);
+        await doc.remove('items', 0);
+        const n = await reading(
+          (d) => (d.isReturn ? 'spread' : undefined),
+          () => post(doc)
+        );
+        const account = schema === SI ? INCOME : EXPENSE;
+        t.deepEqual(
+          [
+            Math.abs(n.ledger[account]),
+            await (await stored(schema, invoice.name)).taxBaseWay(),
+            await (await stored(schema, n.name)).taxBaseWay(),
+          ],
+          [0.9 * c.rate, 'old', 'spread'],
+          `${schema}: as its ledger rows, not as its invoice`
+        );
+      }
+    });
 
   if (vietnam) vietnamPosted();
 

@@ -1592,7 +1592,17 @@ export abstract class Invoice extends Transactional {
    */
   async taxBaseWay(): Promise<TaxBaseState['way']> {
     if (this._postingWay) return this._postingWay;
-    if (this.keepsStoredAmounts) return await this.storedTaxBaseWay();
+    if (this.keepsStoredAmounts) {
+      const key = this.storedStateKey();
+      const known = postedWayCache.get(key);
+      if (known) return known;
+      const way = await this.storedTaxBaseWay();
+      if (this.readsAsStored) {
+        if (postedWayCache.size >= 5000) postedWayCache.clear();
+        postedWayCache.set(key, way);
+      }
+      return way;
+    }
     // A return follows its invoice as posted (as x125 does for discounting):
     // one posted before #122 had its tax worked out before its discounts and
     // points, so its credit note reverses that tax, never #122's.
@@ -1643,19 +1653,21 @@ export abstract class Invoice extends Transactional {
     const oldRows = await this.taxRowsOn(this.basesOf(this.zeroTaxBase()));
     const spreadMatch = matches(spreadRows);
     const oldMatch = matches(oldRows);
+    // #181: a return is worked out as its invoice was (taxBaseWay). One that
+    // completes it takes what was left of its amounts (getReturnCompletion,
+    // #167), which can look like neither way, or the other: asked only where
+    // it does, as it reads every return before it.
     const original = await this.returnedInvoice();
+    const its = await original?.taxBaseWay();
     if (spreadMatch !== oldMatch) {
       const way = spreadMatch ? 'spread' : 'old';
-      const its = original ? await original.taxBaseWay() : 'spread';
-      if (way === its) return way;
-      // #181: a computed tax is that way's. One that was typed can be it by
-      // chance, and so can what was left of its invoice's tax for a return
-      // that completes it (getReturnCompletion).
+      if (way === (its ?? 'spread')) return way;
+      // A computed tax is that way's. One that was typed can be it by chance.
       const typed = (this.taxes ?? []).some(
         (t) => t.statedAmount?.isZero() === false
       );
       if (!typed) {
-        const left = (await this.completionContext())?.completion.taxes;
+        const left = its && (await this.completionContext())?.completion.taxes;
         const tookTheRest =
           !!left &&
           matches(
@@ -1668,27 +1680,20 @@ export abstract class Invoice extends Transactional {
     }
     // With no tax either way the posting is identical. Discounts still
     // reduce the reportable base, including on historical tax-free sales. A
-    // return of an invoice's untaxed lines takes back what it reported.
+    // return of an invoice's untaxed lines takes back what it reported
+    // (#181), unless its ledger rows show the discount in the lines.
     if (
       [...stored.values(), ...spreadRows.values(), ...oldRows.values()].every(
         (amount) => amount.isZero()
       )
-    )
-      return original ? await original.taxBaseWay() : 'spread';
-
-    // #167: a return that completes its invoice took what was left of the
-    // invoice's tax (getReturnCompletion), which neither way may round to.
-    // It was worked out the way its invoice was (taxBaseWay).
-    if (!spreadMatch && !oldMatch) {
-      const completion = await this.completionContext();
-      if (completion) {
-        return (await completion.original.taxBaseWay()) === 'old'
-          ? 'old'
-          : 'spread';
-      }
+    ) {
+      if (its !== 'old') return 'spread';
+      const told = await this.wayItsLedgerTells(spread);
+      return told === 'spread' ? told : its;
     }
 
-    // Both or neither: the stored totals tell.
+    // Both or neither: the stored totals tell, unless nothing is carved out:
+    // the total is the same both ways then (#181).
     // Magnitudes, so a credit note reads the same way.
     const zero = this.fyo.pesa(0);
     const net = (this.netTotal ?? zero).abs();
@@ -1698,12 +1703,18 @@ export abstract class Invoice extends Transactional {
       .add(taxSum.abs())
       .sub(this.getTotalDiscount().abs())
       .sub(await this.redeemedLoyaltyValue());
-    if (!oldGrand.eq((this.grandTotal ?? zero).abs())) return 'spread';
-    if (!spread.carve.discount.add(spread.carve.loyalty).isZero()) return 'old';
+    const carved = !spread.carve.discount.add(spread.carve.loyalty).isZero();
+    const told = !oldGrand.eq((this.grandTotal ?? zero).abs())
+      ? 'spread'
+      : carved
+      ? 'old'
+      : undefined;
+    if (its) {
+      if (!told || told === its) return its;
+      return (await this.completionContext()) ? its : told;
+    }
+    if (told) return told;
 
-    // #181: nothing is carved out, so the total is this both ways and can't
-    // tell. A return was worked out as its invoice was (taxBaseWay).
-    if (original) return await original.taxBaseWay();
     // Otherwise the way whose tax is nearer to the stored one (a stated
     // amount is a minor unit or so from what was computed), and `spread` when
     // both are as near: a discount too small to move the rounded tax. Nearer
@@ -2014,6 +2025,15 @@ export abstract class Invoice extends Transactional {
     };
   }
 
+  /** Whether what its stored rows tell can be kept (postedBases). */
+  get readsAsStored(): boolean {
+    return (
+      this.keepsStoredAmounts &&
+      !!this.modified &&
+      (!this.redeemsPoints || !!this.keptLoyaltyValue())
+    );
+  }
+
   /**
    * #167: a submitted document's line bases as it posted them (the way its
    * stored rows tell; a return, with the returns that stood before it).
@@ -2029,8 +2049,7 @@ export abstract class Invoice extends Transactional {
     const bases = this.basesOf(
       await this.computeTaxBase(await this.taxBaseWay())
     );
-    const asStored = !this.redeemsPoints || !!this.keptLoyaltyValue();
-    if (this.keepsStoredAmounts && this.modified && asStored) {
+    if (this.readsAsStored) {
       if (postedBasesCache.size >= 5000) postedBasesCache.clear();
       postedBasesCache.set(key, bases);
     }
@@ -4982,6 +5001,9 @@ const postedDiscountingCache = new Map<string, boolean>();
 /** Invoice.postedBases, by Invoice.storedStateKey. */
 const postedBasesCache = new Map<string, Money[]>();
 
+/** Invoice.taxBaseWay of a posted one, by Invoice.storedStateKey. */
+const postedWayCache = new Map<string, TaxBaseState['way']>();
+
 /**
  * Task pd1: forget every cached posted reading (postedDiscounting.ts, after
  * it stores values: they don't change `modified`, the caches' key).
@@ -4989,6 +5011,7 @@ const postedBasesCache = new Map<string, Money[]>();
 export function clearPostedReadingCaches(): void {
   postedDiscountingCache.clear();
   postedBasesCache.clear();
+  postedWayCache.clear();
 }
 
 /** Task pd1: the stored values of Invoice.postedDiscounting. */
