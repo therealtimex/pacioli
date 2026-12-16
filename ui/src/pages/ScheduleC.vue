@@ -25,6 +25,11 @@
  * saved per year (Received1099Section), in place of the totals form. An
  * old link's ?nec= or ?k= is ignored quietly, and dropped from the address
  * (S4), so it isn't copied into new links.
+ *
+ * Issue 177 (task us3; Product/UX us3 ask 1): self-employment tax so far
+ * and Form 1040-ES's dates (ScheduleSeSection), under the sheet and out of
+ * the print. It lands screens down with no menu entry, so a link under the
+ * year goes to its heading (S2-1).
  */
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -42,6 +47,7 @@ import {
 } from '../lib/scheduleC';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
+import { SCHEDULE_SE_HEADING, seKey, yearEnded } from '../lib/scheduleSe';
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -52,6 +58,7 @@ import CsvButton from '../components/CsvButton.vue';
 import ScheduleCSheet from '../components/ScheduleCSheet.vue';
 import ScheduleCChoicesCard from '../components/ScheduleCChoicesCard.vue';
 import Received1099Section from '../components/Received1099Section.vue';
+import ScheduleSeSection from '../components/ScheduleSeSection.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -123,6 +130,13 @@ const owner = computed(() => isOwnerSignIn());
 /** After a save: read again, keeping the card (and its notice) shown. */
 const reread = () => void view.load({ keep: true });
 
+/** Product/UX us3 S2-1: the section is far below: scroll there, focus it. */
+function toScheduleSe() {
+  const el = document.getElementById(SCHEDULE_SE_HEADING);
+  el?.scrollIntoView({ block: 'start' });
+  el?.focus();
+}
+
 onMounted(() => {
   if ('nec' in route.query || 'k' in route.query)
     void router.replace({ query: withoutTotals(route.query) });
@@ -165,6 +179,16 @@ watch(
         </Select>
       </div>
     </div>
+    <p v-if="sc" class="text-sm">
+      <button
+        type="button"
+        class="link text-left"
+        data-test="schedule-c-to-se"
+        @click="toScheduleSe"
+      >
+        {{ t(seKey('link', yearEnded(sc.year, today())), { year: sc.year }) }}
+      </button>
+    </p>
     <Notice level="attention" data-test="schedule-c-preview">{{
       t('scheduleC.preview')
     }}</Notice>
@@ -201,5 +225,7 @@ watch(
       }}</Notice>
       <ScheduleCSheet v-if="sc" :sc="sc" />
     </StateBlock>
+
+    <ScheduleSeSection v-if="sc" :year="sc.year" />
   </main>
 </template>

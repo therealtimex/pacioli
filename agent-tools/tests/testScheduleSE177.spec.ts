@@ -358,6 +358,36 @@ test('the dates’ state is by today, not by asOf', async (t) => {
   t.end();
 });
 
+test('today is the company’s, in its own time zone', async (t) => {
+  // 05:00 UTC on April 16: still April 15 in Los Angeles, the 16th in UTC.
+  const now = new Date('2026-04-16T05:00:00.000Z');
+  const first = async () => {
+    const r = await scheduleSePreview({ fyo }, { year: '2026' }, now);
+    return [r.asOf, r.estimatedTax.today, r.estimatedTax.dates[0].state];
+  };
+  const was = (fyo.singles.SystemSettings?.timeZone ?? null) as string | null;
+  try {
+    await fyo.singles.SystemSettings!.setAndSync(
+      'timeZone',
+      'America/Los_Angeles'
+    );
+    t.deepEqual(
+      await first(),
+      ['2026-04-15', '2026-04-15', 'next'],
+      'Los Angeles: the first payment is due today, not passed'
+    );
+    await fyo.singles.SystemSettings!.setAndSync('timeZone', 'Etc/UTC');
+    t.deepEqual(
+      await first(),
+      ['2026-04-16', '2026-04-16', 'passed'],
+      'UTC: it was due yesterday'
+    );
+  } finally {
+    await fyo.singles.SystemSettings!.setAndSync('timeZone', was);
+  }
+  t.end();
+});
+
 test('a preview: the note, what it leaves out, the dates, the sources; nothing else is worked out', async (t) => {
   const r = await scheduleSePreview({ fyo }, { year: '2026' }, DEC);
   t.deepEqual(
@@ -421,7 +451,7 @@ test('a preview: the note, what it leaves out, the dates, the sources; nothing e
     (x: Any) => x.item === 'self-employment-tax'
   );
   t.ok(
-    /Your agent can read you a preview of it/.test(item.note) &&
+    /The Schedule C page shows a preview of it/.test(item.note) &&
       !/doesn’t compute it/.test(item.note),
     'the Schedule C summary’s self-employment item names the preview'
   );
