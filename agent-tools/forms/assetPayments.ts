@@ -132,6 +132,8 @@ interface Open {
   /** The entry that made it an advance: itself, or the one that freed it. */
   since: SupplierEvent;
 }
+/** Money a later entry showed wasn't for what it was taken to pay. */
+type Freed = Pick<Open, 'event' | 'left'>;
 /** What a payment linked to nothing was taken to pay. */
 interface Guess {
   event: Of<'payment'>;
@@ -230,7 +232,7 @@ export function assetPayments(
 
     function paid(e: Of<'payment'>) {
       let [direct, set] = [e.amount, e.set];
-      const freed: Open[] = [];
+      const freed: Freed[] = [];
       for (const l of e.links) {
         const bill = bills.find((b) => b.event.invoice === l.invoice);
         const cash = min(l.amount, direct);
@@ -350,8 +352,8 @@ export function assetPayments(
       on: (bill: Bill) => boolean,
       amount: Money,
       at: SupplierEvent
-    ): Open[] {
-      const freed: Open[] = [];
+    ): Freed[] {
+      const freed: Freed[] = [];
       let left = amount;
       for (const g of [...guesses].reverse()) {
         const { bill } = g;
@@ -383,7 +385,7 @@ export function assetPayments(
           });
           name(at, 'correctedHere', g.event.date);
         }
-        freed.push({ event: g.event, left: v, since: at });
+        freed.push({ event: g.event, left: v });
       }
       return freed;
     }
@@ -410,18 +412,13 @@ export function assetPayments(
         named = named.filter(
           (n) => n.reason !== 'paidInAdvance' || !sameEntry(n.at, bill.event)
         );
+      // Nothing is open while a bill is unpaid: it would have paid the bill.
       left = min(left, bill.unpaid);
       const settle = (event: Of<'payment'>, v: Money) => {
         left = left.sub(v);
         if (pay(event, bill, share(bill, v), at) && !event.opening)
           name(at, 'correctedHere', event.date);
       };
-      for (const p of open) {
-        const v = min(left, p.left);
-        if (!v.isPositive()) continue;
-        p.left = p.left.sub(v);
-        settle(p.event, v);
-      }
       for (const f of undo((b) => b !== bill, left, at))
         settle(f.event, f.left);
       for (const r of [...gone].reverse()) {

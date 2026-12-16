@@ -445,3 +445,102 @@ test('an advance set against another bill than the one it was taken to pay', (t)
   );
   t.end();
 });
+
+test('an advance set against a machine: taken before as for goods, or as given back', (t) => {
+  const at = (referenceName: string, date: string) => ({
+    ...{ referenceType: 'X', referenceName, date },
+    ...{ party: 'S', payable: '331' },
+  });
+  const bill = (name: string, date: string, assets: number): SupplierEvent => ({
+    ...at(name, date),
+    ...{ kind: 'bill', invoice: name, total: m(30), foreign: false },
+    assets: new Map(assets ? [['asset', m(assets)]] : []),
+    onSite: false,
+  });
+  const paid = (name: string, date: string, to?: string): SupplierEvent => ({
+    ...at(name, date),
+    ...{ kind: 'payment', unclear: zero, set: zero, opening: false },
+    amount: m(30),
+    shown: m(30),
+    links: to ? [{ invoice: to, amount: m(30) }] : [],
+  });
+  const set = (date: string, to: string): SupplierEvent => ({
+    ...at('set', date),
+    ...{ kind: 'payment', amount: zero, shown: zero, unclear: zero },
+    set: m(30),
+    links: [{ invoice: to, amount: m(30) }],
+    opening: false,
+  });
+  const note = (date: string): SupplierEvent => ({
+    ...at('note', date),
+    ...{ kind: 'note', of: 'returned', total: m(30) },
+    assets: new Map([['asset', m(30)]]),
+  });
+  const back: SupplierEvent = {
+    ...at('back', '2026-08-01'),
+    ...{ kind: 'receipt', amount: m(30), linked: false },
+  };
+  const told = (events: SupplierEvent[]) => {
+    const { payments, named } = assetPayments(events, zero, 0);
+    return [
+      payments.map((p) => [p.at.referenceName, p.rule, p.amount.float]),
+      named.map((n) => [n.at.referenceName, n.reason]),
+    ];
+  };
+  t.deepEqual(
+    told([
+      bill('goods', '2026-06-01', 0),
+      paid('cash', '2026-07-01'),
+      bill('machine', '2027-01-01', 30),
+      set('2027-02-01', 'machine'),
+    ]),
+    [[['set', 'advance', 30]], [['set', 'correctedHere']]],
+    'for goods: the machine is on line 21 from here, and named'
+  );
+  // A machine paid for and returned; its money back while an advance is open.
+  const start = [
+    bill('returned', '2026-06-01', 30),
+    paid('linked', '2026-06-15', 'returned'),
+    paid('advance', '2026-07-01'),
+    back,
+  ];
+  const names = (refundAt: string) => [
+    ['set', 'correctedHere'],
+    [refundAt, 'refund'],
+  ];
+  t.deepEqual(
+    told([
+      ...start,
+      note('2026-08-15'),
+      bill('machine', '2027-01-01', 30),
+      set('2027-02-01', 'machine'),
+    ]),
+    [
+      [
+        ['linked', 'assetPaid', 30],
+        ['set', 'advance', 30],
+        ['set', 'refund', -30],
+      ],
+      names('set'),
+    ],
+    'as given back, after its credit note: both put right here'
+  );
+  t.deepEqual(
+    told([
+      ...start,
+      bill('machine', '2027-01-01', 30),
+      set('2027-02-01', 'machine'),
+      note('2027-03-01'),
+    ]),
+    [
+      [
+        ['linked', 'assetPaid', 30],
+        ['set', 'advance', 30],
+        ['note', 'refund', -30],
+      ],
+      names('note'),
+    ],
+    'as given back, before its credit note: the money back with the note'
+  );
+  t.end();
+});
