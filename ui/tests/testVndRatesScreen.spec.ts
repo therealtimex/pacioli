@@ -261,6 +261,11 @@ test('vn11 rates 2: one rate for a day, sent for each document; never a side', a
   const p = await page();
   t.equal(p.one('rates-setup'), null, 'the last choice is remembered, closed');
   const K = key('2026-08-03', 'both');
+  // Typed for the other choice, then left: it must not be asked about later.
+  await click(p, 'rates-setup-change');
+  await pick(p, 'rates-method-two');
+  await rate(p, IN, '25,300');
+  await pick(p, 'rates-method-one');
   await rate(p, K, '25,432.5');
   t.equal(
     p.text(`rates-result-${K}`),
@@ -310,6 +315,12 @@ test('vn11 rates 3: two rates, each its own; a journal entry is asked; a switch 
   t.equal(value(p, OUT), '', 'money out isn’t filled from money in');
   t.equal(p.one(`rates-rate-${key('2026-08-05', 'in')}`), null, 'no side yet');
   const ask = 'JournalEntry/JV-1001';
+  for (const d of [S1, P1, S2])
+    t.equal(
+      p.one(`rates-ask-${d.referenceType}/${d.referenceName}`),
+      null,
+      `${d.referenceName} has its side: not asked`
+    );
   t.ok(p.text(`rates-ask-${ask}`).includes('JV-1001'));
   for (const s of ['in', 'out'])
     t.notOk(p.one(`rates-side-${s}-${ask}`)?.props.checked, `${s} not chosen`);
@@ -322,6 +333,7 @@ test('vn11 rates 3: two rates, each its own; a journal entry is asked; a switch 
   await rate(p, key('2026-08-03', 'both'), '25,400');
   await pick(p, 'rates-method-two');
   t.equal(value(p, IN), '25,380', 'the earlier rates are back');
+  await type(p, 'rates-date-words', 'average for August 2026');
 
   await click(p, 'rates-save');
   t.deepEqual(
@@ -332,8 +344,18 @@ test('vn11 rates 3: two rates, each its own; a journal entry is asked; a switch 
       r.source,
     ]),
     [
-      ['SINV-1001', '25380', null, 'Sample Bank, buying, 2026-08-03'],
-      ['JV-1001', '25440', 'out', 'Sample Bank, selling, 2026-08-05'],
+      [
+        'SINV-1001',
+        '25380',
+        null,
+        'Sample Bank, buying, average for August 2026',
+      ],
+      [
+        'JV-1001',
+        '25440',
+        'out',
+        'Sample Bank, selling, average for August 2026',
+      ],
     ],
     'only what is on screen; the side only where the document has none'
   );
@@ -373,6 +395,16 @@ test('vn11 rates 4: a number that reads two ways, and doubts, stop the save at t
   await click(p, 'rates-save');
   t.notOk(p.one(`rates-sure-${IN}`)?.props.checked, 'another number: again');
   t.equal(posts.length, 0);
+  await pick(p, `rates-sure-${IN}`);
+  await rate(p, IN, '25,801');
+  await rate(p, IN, '25,800');
+  t.notOk(p.one(`rates-sure-${IN}`)?.props.checked, 'typed again: asked again');
+  await pick(p, `rates-sure-${IN}`);
+  await rate(p, OUT, '25,300');
+  t.notOk(
+    p.one(`rates-sure-${IN}`)?.props.checked,
+    'the other rate changed: asked again'
+  );
   await pick(p, `rates-sure-${IN}`);
   answer = () => ok(2);
   await click(p, 'rates-save');
