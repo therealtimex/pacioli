@@ -258,3 +258,47 @@ for (const zone of ZONES)
     });
     t.end();
   });
+
+for (const zone of ZONES)
+  test(`${zone}: the quantity up to a day, and after it`, async (t) => {
+    await inZone(zone, true, async (b, fyo) => {
+      await b.receive('SN-10', '2026-03-10');
+      await b.receive('SN-11', '2026-03-11');
+      const quantity = (from?: Date, to?: Date) =>
+        fyo.db.getStockQuantity(
+          'Pump',
+          'Dock',
+          from?.toISOString(),
+          to?.toISOString()
+        );
+      t.deepEqual(
+        [
+          await quantity(undefined, at(9, 23)),
+          await quantity(undefined, at(10)),
+          await quantity(undefined, at(10, 23)),
+          await quantity(undefined, at(11)),
+        ],
+        [null, 1, 1, 2],
+        'up to the 9th, the 10th (early and late) and the 11th'
+      );
+      t.deepEqual(
+        [
+          await quantity(at(9)),
+          await quantity(at(10)),
+          await quantity(at(10, 23)),
+          await quantity(at(11)),
+        ],
+        [2, 1, 1, null],
+        'after the 9th, the 10th (early and late) and the 11th'
+      );
+      // 17:00 on the 10th in Los Angeles: a moment, not the 11th's day.
+      const moment = new Date(Date.UTC(2026, 2, 11));
+      const day = moment.getDate();
+      t.deepEqual(
+        [await quantity(undefined, moment), await quantity(moment)],
+        day === 10 ? [1, 1] : [2, null],
+        `a limit at midnight UTC is on the ${day}th here`
+      );
+    });
+    t.end();
+  });
