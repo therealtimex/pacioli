@@ -143,6 +143,10 @@ import {
   setHouseholdPaymentAccountTool,
 } from './tools/household';
 import {
+  createDraftHouseholdOwnerMoneyTool,
+  getHouseholdOwnerMoneyTool,
+} from './tools/householdOwnerMoney';
+import {
   addLeaseCompensationTool,
   createLeaseTool,
   createRentalPropertyTool,
@@ -648,6 +652,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #137 (task hh4): the opening list 01/BK-HTK, read-only.
     getHouseholdOpeningListTool,
     getHouseholdIncomeSettlementTool,
+    // Issue 138 (task vn9): the owner's own money, read and drafted.
+    getHouseholdOwnerMoneyTool,
+    createDraftHouseholdOwnerMoneyTool,
     // #139 (task hh5): the property master and lease register (master
     // data), and a Vietnamese landlord's 01/BĐS preview (read-only).
     createRentalPropertyTool,

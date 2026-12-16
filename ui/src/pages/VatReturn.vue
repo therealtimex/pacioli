@@ -279,6 +279,7 @@ watch(period, () => {
       ref="fctSection"
       :ret="ret"
       :year="parts.year"
+      :period="period"
       :owner="isOwnerSignIn()"
       :reload="reloadKeeping"
     />

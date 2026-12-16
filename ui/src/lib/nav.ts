@@ -195,6 +195,14 @@ const REPORTS: Link[] = [
     part: 'tax',
     about: 'nav.about.vatReturn',
   },
+  // issue 111 (task vn11): foreign contractors and their terms.
+  {
+    to: '/contractor-tax',
+    key: 'nav.contractorTax',
+    vietnam: true,
+    part: 'tax',
+    about: 'nav.about.contractorTax',
+  },
   // issue 120 SG7: the GST F5 return, for a Singapore company only.
   {
     to: '/gst-f5-return',
@@ -802,6 +810,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'cit-return': 'citReturn.title',
   'payroll-taxes': 'payrollTaxes.title',
   'form-1099': 'form1099.title',
+  'contractor-tax': 'fctTerms.title',
   einvoices: 'einv.title',
   einvoice: 'einv.title',
   'schedule-c': 'scheduleC.title',
@@ -924,6 +933,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   // 48 rem and the year 64.
   'payroll-taxes': '72',
   'form-1099': '72',
+  'contractor-tax': '72',
   donors: '72',
   restrictions: '72',
   foundation: '72',

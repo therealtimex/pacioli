@@ -111,6 +111,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   // #109 part 4 (task 109q).
   'pit-finalisation': '/api/view/pit-finalisation',
   'fct-return': '/api/view/fct-return',
+  // #111 (task vn11).
+  'foreign-contractors': '/api/view/foreign-contractors',
   einvoices: '/api/view/einvoices',
   'gst-register': '/api/view/gst-register',
   'gstr-1': '/api/view/gstr-1',

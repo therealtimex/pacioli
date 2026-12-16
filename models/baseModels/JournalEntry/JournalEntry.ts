@@ -3,6 +3,7 @@ import {
   assertNoPostedAllocations,
 } from 'models/allocations/allocations';
 import { assertRemittancePostable } from 'models/regionalModels/vn/profitRemittance';
+import { validateHouseholdOwnerMoney } from 'models/regionalModels/vn/householdOwnerMoney';
 import { assertDistributionPostable } from 'models/cooperative/distribution';
 import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
@@ -169,6 +170,8 @@ export class JournalEntry extends Transactional {
     await validateJournalParties(this);
     // Spike 08 r3 (#35): a closing entry is held to its rule.
     await validateClosingEntry(this);
+    // Issue 138 (task vn9): a household owner's own money, by its kind.
+    await validateHouseholdOwnerMoney(this);
     if (!(await this.isStoredAsSubmitted())) {
       // Pacioli (#37): a line naming a fixed asset is on its accounts.
       await validateFixedAssetLines(this);
@@ -233,6 +236,7 @@ export class JournalEntry extends Transactional {
   }
 
   hidden: HiddenMap = {
+    householdOwnerMoney: () => !this.householdOwnerMoney,
     referenceNumber: () =>
       !(this.referenceNumber || !(this.isSubmitted || this.isCancelled)),
     referenceDate: () =>

@@ -397,7 +397,13 @@ export const SETTLEMENT_NOTES = {
   /** Inside the 30 % block, muted. */
   reduction: ['afterReduction', 'overAfterReduction'],
   /** Under the table. */
-  below: ['band', 'outsideCosts', 'reduction398', 'reductionNone10bn'],
+  below: [
+    'band',
+    'outsideCosts',
+    'ownerToCheck',
+    'reduction398',
+    'reductionNone10bn',
+  ],
 } as const;
 
 /** Task vn8: a piece of a cited sentence; `nowrap` keeps it on one line. */
