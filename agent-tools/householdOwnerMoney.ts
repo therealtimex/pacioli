@@ -98,7 +98,12 @@ const hasWords = (text: string[], phrase: string[]) =>
 function without(text: string[], phrase: string[]): string[] {
   const out = [...text];
   if (!phrase.length) return out;
-  for (let i = findWords(out, phrase); i >= 0; i = findWords(out, phrase, i))
+  // On from the bar just put in: a party named "|" would match it again.
+  for (
+    let i = findWords(out, phrase);
+    i >= 0;
+    i = findWords(out, phrase, i + 1)
+  )
     out.splice(i, phrase.length, '|');
   return out;
 }
@@ -475,7 +480,10 @@ function effectWordsOf(
 }
 
 /** The remark with its own party's name taken out (a shop's "Gia Đình"). */
-function withoutParty(remark: string | null, party: string | null | undefined) {
+export function withoutParty(
+  remark: string | null,
+  party: string | null | undefined
+) {
   if (!remark || !party) return remark;
   return without(wordsOf(remark), wordsOf(party)).join(' ');
 }
