@@ -8,7 +8,8 @@
  * **Beside S2c-HKD, never in it.** The lists come with the book as
  * `beside`; the form's figures and its ties to the ledger don't move. A
  * word match is a question to the owner: it changes no figure (the lead's
- * L-1), and the PIT shown is for every matched entry together.
+ * L-1). The PIT shown is for every entry of a group together: the costs'
+ * and the sales' apart, never netted (they move the tax opposite ways).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -55,6 +56,12 @@ import { foldText } from './textSearch';
 /** The cost and revenue accounts an owner's money can be mistaken into. */
 const COSTS = ['632', '635', '642', '811'];
 const REVENUE = ['511', '515', '711'];
+/**
+ * Compulsory insurance owed (BHXH, BHYT, BHTN), which Art. 6(2)(c) leaves a
+ * cost. Not 338 as a whole: 3388 is other payables (what the business owes
+ * its owner, too), 3386 deposits taken, 3382 union dues.
+ */
+const INSURED = ['3383', '3384', '3385'];
 /** S2c-HKD's revenue: the only one its PIT counts. */
 const SALES = ['511'];
 const isOf = (code: string | null, list: string[]) =>
@@ -64,17 +71,44 @@ const isOf = (code: string | null, list: string[]) =>
 /* The words                                                           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A text's words, in order. `|` is kept: a phrase never runs across one.
+ */
 const wordsOf = (text: string) =>
-  ` ${foldText(text)
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()} `;
+  text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/\|/g, ' | ')
+    .split(/[^\p{L}\p{N}|]+/u)
+    .filter(Boolean);
+/**
+ * Accents count where the text has them ("Gia Định", a place, is not "gia
+ * đình"); a word typed without any, as banks print them, matches either.
+ */
+const sameWord = (word: string, phrase: string) =>
+  word === phrase || (word === foldText(word) && word === foldText(phrase));
+const findWords = (text: string[], phrase: string[], from = 0): number => {
+  for (let i = from; i + phrase.length <= text.length; i++)
+    if (phrase.every((p, k) => sameWord(text[i + k], p))) return i;
+  return -1;
+};
+const hasWords = (text: string[], phrase: string[]) =>
+  findWords(text, phrase) >= 0;
+/** `text` with each `phrase` in it made a `|`. */
+function without(text: string[], phrase: string[]): string[] {
+  const out = [...text];
+  if (!phrase.length) return out;
+  for (let i = findWords(out, phrase); i >= 0; i = findWords(out, phrase, i))
+    out.splice(i, phrase.length, '|');
+  return out;
+}
 const PHRASES = OWNER_MONEY_PHRASES.map((p) => ({
   ...p,
-  folded: wordsOf(p.text),
+  words: wordsOf(p.text),
+  not: p.unless ? wordsOf(p.unless) : null,
 }));
 const INSURANCE = OWNER_INSURANCE_PHRASES.map(wordsOf);
 const PAY = OWNER_PAY_PHRASES.map(wordsOf);
-/** The income tax's own name isn't the owner's spending. */
 
 /**
  * The phrases in `text` that may mean the owner's own money, as shown.
@@ -88,13 +122,13 @@ export function ownerWordsIn(
 ): string[] {
   if (!text?.trim()) return [];
   const t = wordsOf(text);
-  if (INSURANCE.some((p) => t.includes(p)) && !PAY.some((p) => t.includes(p)))
+  if (INSURANCE.some((p) => hasWords(t, p)) && !PAY.some((p) => hasWords(t, p)))
     return [];
   return PHRASES.filter(
     (p) =>
       (!opts.strongOnly || p.strong) &&
       (!opts.skipStrong || !p.strong) &&
-      t.includes(p.folded)
+      hasWords(p.not ? without(t, p.not) : t, p.words)
   ).map((p) => p.text);
 }
 
@@ -168,6 +202,24 @@ export interface OwnerMoneyToCheck extends OwnerMoneyDocument {
   /** The words that raised the question, as Pacioli lists them. */
   matched: string[];
 }
+/**
+ * PIT on taxable income for the book's dates, as booked and if every entry
+ * of the group were the owner's (after Decree 398/2026's 30 %): for all of
+ * them together, not tax owed. Null when there is none, or (`effectWords`
+ * says so) it isn't worked out.
+ */
+export interface OwnerMoneyEffect {
+  pitAsBooked: string;
+  pitIfAllOwners: string;
+  difference: string;
+}
+export interface OwnerMoneyAsked {
+  words: HouseholdWords;
+  total: string;
+  documents: OwnerMoneyToCheck[];
+  effect: OwnerMoneyEffect | null;
+  effectWords: HouseholdWords | null;
+}
 
 export interface HouseholdOwnerBeside {
   title: HouseholdWords;
@@ -187,28 +239,8 @@ export interface HouseholdOwnerBeside {
   toCheck: {
     count: number;
     total: string;
-    costs: {
-      words: HouseholdWords;
-      total: string;
-      documents: OwnerMoneyToCheck[];
-    };
-    revenue: {
-      words: HouseholdWords;
-      total: string;
-      documents: OwnerMoneyToCheck[];
-    };
-    /**
-     * PIT on taxable income for the book's dates, as booked and if every
-     * entry listed were the owner's (after Decree 398/2026's 30 %): for
-     * all of them together, not tax owed. Null when there is nothing to
-     * check, or (`effectWords` says so) it isn't worked out.
-     */
-    effect: {
-      pitAsBooked: string;
-      pitIfAllOwners: string;
-      difference: string;
-    } | null;
-    effectWords: HouseholdWords | null;
+    costs: OwnerMoneyAsked;
+    revenue: OwnerMoneyAsked;
     limit: HouseholdWords;
   };
   source: typeof HOUSEHOLD_OWNER_SOURCE;
@@ -340,8 +372,8 @@ export async function ownerMoneyBeside(
       ]);
     const cost = sum(rows, (_e, c) => isOf(c, COSTS));
     if (!cost.isZero() && !cost.isNegative()) {
-      // Insurance owed (338x) is a cost whoever it is for.
-      const insured = sum(rows, (_e, c) => isOf(c, ['338'])).neg();
+      // Insurance owed is a cost whoever it is for.
+      const insured = sum(rows, (_e, c) => isOf(c, INSURED)).neg();
       const asked = insured.isNegative() ? cost : cost.sub(insured);
       const matched = match(onOwner ? { skipStrong: true } : {});
       if (matched.length && !asked.isNegative() && !asked.isZero()) {
@@ -360,11 +392,26 @@ export async function ownerMoneyBeside(
     }
   }
 
-  const count = costs.length + revenue.length;
-  const effect = count
-    ? await pitEffect(fyo, args, read, { costs: t.costs, sales: t.sales })
-    : null;
-  const shown = (v: string) => householdAmountWords(v);
+  // Costs and sales apart: they move the tax opposite ways.
+  const group = async (
+    words: HouseholdWords,
+    total: Money,
+    documents: OwnerMoneyToCheck[],
+    asked: { costs: Money; sales: Money }
+  ): Promise<OwnerMoneyAsked> => {
+    const effect = documents.length
+      ? await pitEffect(fyo, args, read, asked)
+      : null;
+    return {
+      words,
+      total: moneyToString(total),
+      documents,
+      effect,
+      effectWords: documents.length
+        ? effectWordsOf(fyo, effect, documents.length)
+        : null,
+    };
+  };
   return {
     title: HOUSEHOLD_OWNER_WORDS.title,
     accounts,
@@ -384,32 +431,18 @@ export async function ownerMoneyBeside(
       documents: takenOut,
     },
     toCheck: {
-      count,
+      count: costs.length + revenue.length,
       total: moneyToString(t.costs.add(t.revenue)),
-      costs: {
-        words: HOUSEHOLD_OWNER_WORDS.toCheckCosts,
-        total: moneyToString(t.costs),
-        documents: costs,
-      },
-      revenue: {
-        words: HOUSEHOLD_OWNER_WORDS.toCheckRevenue,
-        total: moneyToString(t.revenue),
-        documents: revenue,
-      },
-      effect,
-      effectWords: !count
-        ? null
-        : !effect
-        ? HOUSEHOLD_OWNER_WORDS.effectNotWorked
-        : fillReturnWords(
-            fyo.pesa(effect.difference).isZero()
-              ? HOUSEHOLD_OWNER_WORDS.noEffect
-              : HOUSEHOLD_OWNER_WORDS.effect,
-            {
-              now: shown(effect.pitAsBooked),
-              then: shown(effect.pitIfAllOwners),
-            }
-          ),
+      costs: await group(HOUSEHOLD_OWNER_WORDS.toCheckCosts, t.costs, costs, {
+        costs: t.costs,
+        sales: zero(),
+      }),
+      revenue: await group(
+        HOUSEHOLD_OWNER_WORDS.toCheckRevenue,
+        t.revenue,
+        revenue,
+        { costs: zero(), sales: t.sales }
+      ),
       limit: HOUSEHOLD_OWNER_WORDS.limit,
     },
     source: HOUSEHOLD_OWNER_SOURCE,
@@ -417,10 +450,34 @@ export async function ownerMoneyBeside(
   };
 }
 
+function effectWordsOf(
+  fyo: Fyo,
+  effect: OwnerMoneyEffect | null,
+  count: number
+): HouseholdWords {
+  if (!effect) return HOUSEHOLD_OWNER_WORDS.effectNotWorked;
+  const none = fyo.pesa(effect.difference).isZero();
+  const one = count === 1;
+  return fillReturnWords(
+    none
+      ? one
+        ? HOUSEHOLD_OWNER_WORDS.noEffectOne
+        : HOUSEHOLD_OWNER_WORDS.noEffect
+      : one
+      ? HOUSEHOLD_OWNER_WORDS.effectOne
+      : HOUSEHOLD_OWNER_WORDS.effect,
+    {
+      count: String(count),
+      now: householdAmountWords(effect.pitAsBooked),
+      then: householdAmountWords(effect.pitIfAllOwners),
+    }
+  );
+}
+
 /** The remark with its own party's name taken out (a shop's "Gia Đình"). */
 function withoutParty(remark: string | null, party: string | null | undefined) {
   if (!remark || !party) return remark;
-  return wordsOf(remark).split(wordsOf(party)).join(' | ');
+  return without(wordsOf(remark), wordsOf(party)).join(' ');
 }
 
 /** The bank's own words for entries a statement line points to. */
@@ -456,7 +513,7 @@ async function pitEffect(
   args: { fromDate: string; toDate: string },
   read: { revenue: Money; costs: Money },
   asked: { costs: Money; sales: Money }
-): Promise<HouseholdOwnerBeside['toCheck']['effect']> {
+): Promise<OwnerMoneyEffect | null> {
   if (
     !incomeYearInTable(args.toDate) ||
     args.fromDate.slice(0, 4) !== args.toDate.slice(0, 4) ||
@@ -519,7 +576,7 @@ export async function ownerMoneyDraftWarnings(
   const onOwner = rows.some((r) =>
     [capital, draws].includes(String(r.account))
   );
-  const insured = has(['338'], 'credit');
+  const insured = has(INSURED, 'credit');
   const texts = [doc.userRemark as string | undefined, ...more];
   const match = (opts: Parameters<typeof ownerWordsIn>[1]) =>
     unique(texts.flatMap((x) => ownerWordsIn(x, opts)));

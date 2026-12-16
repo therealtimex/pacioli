@@ -292,7 +292,11 @@ test('the owner’s money: four kinds, none a cost, and the books say so', async
     'the owner’s pay: their compulsory insurance can be deducted'
   );
   t.equal(r.toCheck.count, 0, 'nothing to check');
-  t.equal(r.toCheck.effect, null, 'so no PIT effect');
+  t.deepEqual(
+    [r.toCheck.costs.effect, r.toCheck.revenue.effect],
+    [null, null],
+    'so no PIT effect'
+  );
   t.deepEqual(f.book.beside.putIn, r.putIn, 'S2c-HKD carries the same lists');
   t.notOk(
     f.settlement.notes.some((n: Any) => n.key === 'ownerToCheck'),
@@ -375,7 +379,7 @@ test('booked as costs or revenue: a question, its PIT for all of them, and no fi
     'with the words that matched'
   );
   t.deepEqual(
-    c.effect,
+    c.costs.effect,
     {
       pitAsBooked: M(57.225),
       pitIfAllOwners: M(63),
@@ -384,8 +388,8 @@ test('booked as costs or revenue: a question, its PIT for all of them, and no fi
     'PIT as booked and if all of them are the owner’s'
   );
   t.ok(
-    /all of them together/.test(c.effectWords.en) &&
-      /not tax you owe/.test(c.effectWords.en),
+    /all of them together/.test(c.costs.effectWords.en) &&
+      /not tax you owe/.test(c.costs.effectWords.en),
     'the figure says it is for all together and not tax owed'
   );
   t.ok(
@@ -399,6 +403,35 @@ test('booked as costs or revenue: a question, its PIT for all of them, and no fi
       /55,000,000/.test(note.words.en),
     'the settlement has one note'
   );
+  await fyo.close();
+  t.end();
+});
+
+test('a cost and a sale: each its own figure, never netted; one entry reads as one', async (t) => {
+  const fyo = await trading('Hộ Thử Hai Phía');
+  await je(fyo, '2026-04-01', 'Chủ hộ rút tiền', [
+    ['6422', 55],
+    ['1121', -55],
+  ]);
+  const one = await figures(fyo);
+  const note = one.settlement.notes.find((n: Any) => n.key === 'ownerToCheck');
+  t.ok(/^1 entry /.test(note.words.en), 'the settlement: 1 entry');
+  await je(fyo, '2026-06-01', 'Chủ hộ nộp tiền', [
+    ['1121', 50],
+    ['5111', -50],
+  ]);
+  const c = (await figures(fyo)).book.beside.toCheck;
+  t.deepEqual(
+    [c.costs.effect.pitAsBooked, c.costs.effect.pitIfAllOwners],
+    [M(62.475), M(68.25)],
+    'the cost alone: the tax goes up'
+  );
+  t.deepEqual(
+    [c.revenue.effect.pitAsBooked, c.revenue.effect.pitIfAllOwners],
+    [M(62.475), M(57.225)],
+    'the sale alone: it goes down'
+  );
+  t.notOk('effect' in c, 'no figure for both together');
   await fyo.close();
   t.end();
 });
@@ -424,7 +457,7 @@ test('revenue: the owner’s money booked as sales', async (t) => {
     'both found; a sale to someone’s family is not'
   );
   t.deepEqual(
-    [r.effect.pitAsBooked, r.effect.pitIfAllOwners],
+    [r.revenue.effect.pitAsBooked, r.revenue.effect.pitIfAllOwners],
     [M(68.355), M(63.105)],
     'only 511 counts in the PIT'
   );
@@ -440,10 +473,29 @@ test('words that aren’t the owner’s money', (t) => {
     'Bảo hiểm y tế cho thành viên hộ',
     'Thu hộ tiền hàng',
     'Sửa máy lạnh',
+    // Accents count where the text has them (verifier v1 S3).
+    'Vận chuyển đi chợ Gia Định',
+    'Chú Họ giao hàng',
+    'Mua tiền học liệu',
     '',
   ])
     t.deepEqual(ownerWordsIn(x), [], x || '(empty)');
   t.deepEqual(ownerWordsIn('CHU HO RUT TIEN MAT'), ['chủ hộ'], 'bank capitals');
+  t.deepEqual(
+    ownerWordsIn('CK CHU HO chuyển khoản'),
+    ['chủ hộ'],
+    'a word without accents, in a text with some'
+  );
+  t.deepEqual(
+    ownerWordsIn('FT26|CHU HO|RUT TIEN'),
+    ['chủ hộ'],
+    'a bank’s bars'
+  );
+  t.deepEqual(
+    ownerWordsIn('Tiền học của con'.normalize('NFD')),
+    ['tiền học'],
+    'accents typed as separate marks'
+  );
   t.deepEqual(
     ownerWordsIn('Tiền lương và BHXH của chủ hộ'),
     ['chủ hộ'],
@@ -472,6 +524,40 @@ test('insurance through 338x and a bill the owner paid are costs', async (t) => 
   const r = await read(fyo, 'get_household_owner_money', YEAR);
   t.equal(r.toCheck.count, 0, 'neither is asked about');
   t.equal(r.putIn.total, M(1), 'the bill the owner paid is money put in');
+  await fyo.close();
+  t.end();
+});
+
+test('only insurance owed (3383, 3384, 3385) is left unasked, not 338 as a whole (verifier v1)', async (t) => {
+  const fyo = await trading('Hộ Thử 338');
+  const ask = async (account: string, remark: string) => {
+    const d = await draft(fyo, '2026-06-01', remark, [
+      ['6422', 25],
+      [account, -25],
+    ]);
+    await post(fyo, [d.name]);
+    return { name: d.name as string, warned: Boolean(d.warnings) };
+  };
+  const other = await ask('3388', 'Chi tiêu cá nhân của chủ hộ');
+  const union = await ask('3382', 'Đóng góp của chủ hộ');
+  const insured = [];
+  for (const a of ['3383', '3384', '3385'])
+    insured.push(await ask(a, 'Đóng góp của chủ hộ'));
+  t.deepEqual(
+    [other.warned, union.warned, ...insured.map((x) => x.warned)],
+    [true, true, false, false, false],
+    'the draft’s warning: 3388 and 3382 asked, insurance not'
+  );
+  const f = await figures(fyo);
+  t.deepEqual(
+    f.book.beside.toCheck.costs.documents.map((d: Any) => d.referenceName),
+    [other.name, union.name],
+    'and the list'
+  );
+  t.ok(
+    f.settlement.notes.some((n: Any) => n.key === 'ownerToCheck'),
+    'and the settlement'
+  );
   await fyo.close();
   t.end();
 });

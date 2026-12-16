@@ -42,10 +42,13 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
   | 'toCheckCosts'
   | 'toCheckRevenue'
   | 'effect'
+  | 'effectOne'
   | 'noEffect'
+  | 'noEffectOne'
   | 'effectNotWorked'
   | 'limit'
   | 'settlement'
+  | 'settlementOne'
   | 'preview',
   HouseholdWords
 > = {
@@ -71,15 +74,26 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
     vi: 'Đây có phải tiền riêng của chủ hộ không? Theo diễn giải thì có thể đúng, mà các khoản này đang ghi vào doanh thu, thu nhập. Nếu đúng, hãy hủy bút toán và ghi lại là tiền chủ hộ góp vào. Nếu không, hãy giữ nguyên.',
     pl: 'Czy to prywatne pieniądze właściciela? Sugerują to opisy, a zapisano je w przychodach. Jeśli tak, anuluj zapis i ujmij go jako wpłatę właściciela. Jeśli nie, zostaw.',
   },
+  // Product/UX ask 1 Q4: the number, since a long list shows ten at first.
   effect: {
-    en: 'PIT for these dates is {now} as booked. If every entry listed here were the owner’s, it would be {then}. This is for all of them together: it shows what checking is worth, not tax you owe.',
-    vi: 'Thuế TNCN của khoảng ngày này theo sổ hiện tại là {now}. Nếu tất cả các bút toán nêu ở đây đều là tiền của chủ hộ thì là {then}. Con số này tính chung cho tất cả, để biết việc kiểm tra quan trọng đến đâu, không phải số thuế phải nộp.',
-    pl: 'PIT za te dni według ksiąg wynosi {now}. Gdyby wszystkie wymienione tu zapisy dotyczyły właściciela, wyniósłby {then}. To kwota dla wszystkich łącznie: pokazuje, ile znaczy sprawdzenie, a nie podatek do zapłaty.',
+    en: 'PIT for these dates is {now} as booked. If all {count} are the owner’s, it would be {then}. This is for all of them together: it shows what checking is worth, not tax you owe.',
+    vi: 'Thuế TNCN của khoảng ngày này theo sổ hiện tại là {now}. Nếu cả {count} bút toán đều là tiền của chủ hộ thì là {then}. Con số này tính chung cho tất cả, để biết việc kiểm tra quan trọng đến đâu, không phải số thuế phải nộp.',
+    pl: 'PIT za te dni według ksiąg wynosi {now}. Gdyby wszystkie zapisy ({count}) dotyczyły właściciela, wyniósłby {then}. To kwota dla wszystkich łącznie: pokazuje, ile znaczy sprawdzenie, a nie podatek do zapłaty.',
+  },
+  effectOne: {
+    en: 'PIT for these dates is {now} as booked. If this entry is the owner’s, it would be {then}. It shows what checking is worth, not tax you owe.',
+    vi: 'Thuế TNCN của khoảng ngày này theo sổ hiện tại là {now}. Nếu bút toán này là tiền của chủ hộ thì là {then}. Con số này để biết việc kiểm tra quan trọng đến đâu, không phải số thuế phải nộp.',
+    pl: 'PIT za te dni według ksiąg wynosi {now}. Gdyby ten zapis dotyczył właściciela, wyniósłby {then}. To pokazuje, ile znaczy sprawdzenie, a nie podatek do zapłaty.',
   },
   noEffect: {
-    en: 'PIT for these dates is {now} either way, even if every entry listed here were the owner’s.',
-    vi: 'Thuế TNCN của khoảng ngày này vẫn là {now}, kể cả khi tất cả các bút toán nêu ở đây đều là tiền của chủ hộ.',
-    pl: 'PIT za te dni wynosi {now} w obu przypadkach, nawet gdyby wszystkie wymienione tu zapisy dotyczyły właściciela.',
+    en: 'PIT for these dates is {now} either way, even if all {count} are the owner’s.',
+    vi: 'Thuế TNCN của khoảng ngày này vẫn là {now}, kể cả khi cả {count} bút toán đều là tiền của chủ hộ.',
+    pl: 'PIT za te dni wynosi {now} w obu przypadkach, nawet gdyby wszystkie zapisy ({count}) dotyczyły właściciela.',
+  },
+  noEffectOne: {
+    en: 'PIT for these dates is {now} either way, even if this entry is the owner’s.',
+    vi: 'Thuế TNCN của khoảng ngày này vẫn là {now}, kể cả khi bút toán này là tiền của chủ hộ.',
+    pl: 'PIT za te dni wynosi {now} w obu przypadkach, nawet gdyby ten zapis dotyczył właściciela.',
   },
   effectNotWorked: {
     en: 'The PIT effect isn’t worked out here: it’s for PIT on taxable income, within one year of Pacioli’s rate table.',
@@ -96,6 +110,11 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
     vi: 'Có {count} bút toán trong chi phí hoặc doanh thu có thể là tiền riêng của chủ hộ (tổng {amount}). Số liệu vẫn tính theo sổ cho đến khi bạn sửa. Hãy kiểm tra trước khi nộp tờ khai.',
     pl: 'Zapisy w kosztach lub przychodach, które mogą dotyczyć prywatnych pieniędzy właściciela: {count} (łącznie {amount}). Do czasu poprawienia liczą się tak, jak zapisano. Sprawdź je przed złożeniem deklaracji.',
   },
+  settlementOne: {
+    en: '1 entry in costs or revenue may be the owner’s own money ({amount}). It’s counted as booked until you correct it. Check it before you file.',
+    vi: 'Có 1 bút toán trong chi phí hoặc doanh thu có thể là tiền riêng của chủ hộ ({amount}). Số liệu vẫn tính theo sổ cho đến khi bạn sửa. Hãy kiểm tra trước khi nộp tờ khai.',
+    pl: 'Jeden zapis w kosztach lub przychodach może dotyczyć prywatnych pieniędzy właściciela ({amount}). Do czasu poprawienia liczy się tak, jak zapisano. Sprawdź go przed złożeniem deklaracji.',
+  },
   preview: {
     en: 'Preview: how Pacioli reads the rules, not yet checked by an accountant.',
     vi: 'Bản xem trước: cách Pacioli đọc quy định, chưa được kế toán kiểm tra.',
@@ -110,14 +129,19 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
  * `strong` ones name the owner, and alone count for money coming in and
  * for a party's name ("gia đình" is in many shops' names).
  */
-export const OWNER_MONEY_PHRASES: { text: string; strong?: boolean }[] = [
+export const OWNER_MONEY_PHRASES: {
+  text: string;
+  strong?: boolean;
+  /** Not when it is only the start of these words. */
+  unless?: string;
+}[] = [
   { text: 'chủ hộ', strong: true },
   { text: 'thành viên hộ', strong: true },
   { text: 'thành viên gia đình', strong: true },
   { text: 'tiền riêng' },
   { text: 'gia đình' },
   { text: 'sinh hoạt' },
-  { text: 'tiền học' },
+  { text: 'tiền học', unless: 'tiền học liệu' },
   { text: 'học phí' },
   { text: 'chi tiêu cá nhân' },
   { text: 'tiêu dùng cá nhân' },

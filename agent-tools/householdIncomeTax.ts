@@ -366,10 +366,16 @@ export async function householdIncomeSettlement(
   // Issue 138 (task vn9): entries that may be the owner's own money.
   const toCheck = book.beside?.toCheck;
   if (toCheck?.count)
-    note('ownerToCheck', HOUSEHOLD_OWNER_WORDS.settlement, {
-      count: String(toCheck.count),
-      amount: householdAmountWords(toCheck.total),
-    });
+    note(
+      'ownerToCheck',
+      toCheck.count === 1
+        ? HOUSEHOLD_OWNER_WORDS.settlementOne
+        : HOUSEHOLD_OWNER_WORDS.settlement,
+      {
+        count: String(toCheck.count),
+        amount: householdAmountWords(toCheck.total),
+      }
+    );
   note('provisionalWorkedOut', HOUSEHOLD_INCOME_WORDS.provisionalWorkedOut);
 
   // Decree 398/2026 at the year: 30 % off [13]; still due or overpaid.
