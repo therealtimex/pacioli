@@ -182,11 +182,13 @@ export async function sgReceiptOf(
   const invoice = doc as Invoice;
   // Issue 120 (sweep 3): read with the discounting the sale or refund
   // posts with, or posted with, the model's one reading, as
-  // tillReceiptModel.ts reads it (Invoice.loadPostedDiscounting): a till
-  // sale by its saved totals, a draft refund as its invoice posted, a
-  // posted refund by its own stored totals (#161). Never always on: a sale
-  // made while discounting was off, whose lines still carry a discount,
-  // posted with none.
+  // tillReceiptModel.ts reads it (Invoice.loadPostedDiscounting), and the
+  // F5 too (sgGstF5.ts asPosted): a posted sale or refund by the
+  // discounting it stored when posted (task pd1 of issue 167), else by its
+  // own stored totals (#161), else on; a till draft by its saved totals, a
+  // draft refund as its invoice posted. Never always on: a sale made while
+  // discounting was off, whose lines still carry a discount, posted with
+  // none.
   await invoice.loadPostedDiscounting();
   const items = (invoice.items ?? []) as Doc[];
 
