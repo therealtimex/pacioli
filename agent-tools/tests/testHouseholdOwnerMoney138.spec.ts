@@ -24,7 +24,7 @@ import { getTestFyo } from 'tests/helpers';
 import { pinClock } from 'tests/pinClock';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
-import { ownerWordsIn } from '../householdOwnerMoney';
+import { ownerWordsIn, withoutParty } from '../householdOwnerMoney';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { approvalsPostingGate } from '../postingGate';
@@ -506,6 +506,44 @@ test('words that aren’t the owner’s money', (t) => {
     [],
     'a party’s or a buyer’s family is not the owner'
   );
+  t.end();
+});
+
+test('a party’s own name is taken out of the remark, a bar too (verifier v2)', (t) => {
+  t.deepEqual(
+    ownerWordsIn(withoutParty('Mua ở Gia Đình, Gia Đình', 'Gia Đình') ?? ''),
+    [],
+    'each time it is written'
+  );
+  t.equal(withoutParty('Mua | bán |', '|'), 'mua | bán |', 'and it ends');
+  t.end();
+});
+
+test('two opening entries start the books: neither is money put in', async (t) => {
+  const fyo = await company('Hộ Thử Số Dư');
+  for (const [account, v] of [
+    ['1121', 70],
+    ['1111', 30],
+  ] as [string, number][]) {
+    const d = await write(fyo, 'create_draft_journal_entry', {
+      date: '2026-01-01',
+      entryType: 'Opening Entry',
+      userRemark: 'Số dư đầu kỳ',
+      lines: [
+        { account, debit: M(v) },
+        { account: '4111', credit: M(v) },
+      ],
+    });
+    await post(fyo, [d.name]);
+  }
+  await owner(fyo, 'putIn', 5, '2026-01-01');
+  const r = await read(fyo, 'get_household_owner_money', YEAR);
+  t.deepEqual(
+    [r.putIn.total, r.putIn.documents.length],
+    [M(5), 1],
+    'only what the owner put in that day'
+  );
+  await fyo.close();
   t.end();
 });
 

@@ -4711,6 +4711,15 @@ export default language({
     'forms.noteName.VN-B09-DNN-V03': 'Thuyết minh BCTC (B09-DNN) V.3: Các khoản phải thu',
     'forms.fill.prepares': 'Kế toán lập bảng này; Pacioli chưa lập.',
     'forms.fill.writes': 'Kế toán viết phần thuyết minh này.',
+    'forms.fill.term': 'Kế toán điền; Pacioli không theo dõi kỳ hạn, nên số này đang nằm ở phần ngắn hạn.',
+    'forms.fill.overdue': 'Kế toán điền; Pacioli không xác định nợ quá hạn hay nợ khó đòi ở đây.',
+    'forms.fill.deposits': 'Kế toán điền; Pacioli không tách tiền gửi có kỳ hạn gốc không quá 3 tháng.',
+    'forms.fill.noAccount': 'Kế toán điền chi tiết; hệ thống tài khoản không có tài khoản riêng, số này nằm trong dòng tổng.',
+    'forms.fill.interest': 'Kế toán điền theo hồ sơ vay; lãi vay đang nằm chung trong TK 635.',
+    'forms.fill.detail': 'Kế toán điền chi tiết; Pacioli cho số tổng.',
+    'forms.fill.property': 'Kế toán điền; doanh thu và giá vốn bán bất động sản đầu tư nằm trong TK 511 và 632.',
+    'forms.fill.taxOwed': 'Kế toán điền; thuế Nhà nước còn phải trả lại đang là số âm ở phần a).',
+    'forms.fill.related': 'Kế toán điền; Pacioli không biết các bên liên quan.',
     'forms.tt132NotPrinted': 'Kỳ này thuộc năm tài chính vẫn áp dụng Thông tư 132/2018 (bắt đầu trước ngày 01/7/2026), nên Pacioli chỉ hiển thị báo cáo theo Thông tư 58 trên màn hình, không in và không lưu thành tệp: báo cáo in theo Thông tư 58 sẽ như được lập theo sai thông tư. Năm này nộp báo cáo nào là câu hỏi dành cho kế toán của bạn.',
     'forms.refused': 'Máy chủ đã từ chối yêu cầu này ({code}); không có gì được lưu hay thay đổi.',
     'forms.otherType.tt133': '{form} là mẫu theo Thông tư 133/2016, dành cho công ty thuộc loại hình đó. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách.',
@@ -5479,6 +5488,8 @@ export default language({
     'till.return.find': 'Tìm',
     'till.return.sameSession':
       '{invoice} là lượt bán trong ca này: hãy hủy bỏ nó ở danh sách phía trên thay vì trả lại.',
+    'till.return.redeemedPoints':
+      '{invoice} chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.return.notPosted':
       '{invoice} chưa được ghi sổ. Có thể trả lại khi việc đóng ca của nó đã được phê duyệt và ghi sổ.',
     'till.return.of': 'Trả lại theo {invoice} ({customer})',
@@ -5717,6 +5728,8 @@ export default language({
       'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_REDEEMED_POINTS':
+      'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'Giao dịch đó chưa ghi sổ nên chưa thể trả lại. Giao dịch của ca này thì hủy bỏ thay vì trả lại.',
     'till.refusal.SESSION_DOCUMENTS':

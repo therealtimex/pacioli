@@ -198,8 +198,13 @@ export const VN_S04A_DNN: AccountingBookDefinition = {
   basis: BASIS,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} Cash in đồng (1111), one section per cash fund (each account under 1111). Column 3 is the cash at each day's end, on the day's last row, as the method says ("Số dư tồn quỹ cuối ngày"). The form prints no fixed rows; the opening and the period's total are S04b-DNN's words. Foreign currency cash (1112) is not in this book.`,
-  reads: { kind: 'accounts', accounts: ['1111'], sectionBy: 'account' },
+  statusNote: `${SECONDARY} Cash (1111 in đồng, 1112 in foreign currency), one section per cash fund (each account under them). Column 3 is the cash at each day's end, on the day's last row, as the method says ("Số dư tồn quỹ cuối ngày"). The form prints no fixed rows; the opening and the period's total are S04b-DNN's words. A fund or account in foreign currency is in its đồng value, and column G says the foreign amount of each row and of the opening and closing balances. Monetary gold (1113) is not in this book.`,
+  reads: {
+    kind: 'accounts',
+    accounts: ['1111', '1112'],
+    sectionBy: 'account',
+  },
+  foreignNote: true,
   columns: cashColumns(false),
   rows: {
     opening: L('- Số tồn đầu kỳ', '- Opening balance'),
@@ -219,8 +224,13 @@ export const VN_S04B_DNN: AccountingBookDefinition = {
   basis: BASIS,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} S04a-DNN with the contra account (F), for the accountant: cash in đồng (1111), one section per cash fund; the balance (3) after each row. A row that is its entry's only one on its side is split by contra account.`,
-  reads: { kind: 'accounts', accounts: ['1111'], sectionBy: 'account' },
+  statusNote: `${SECONDARY} S04a-DNN with the contra account (F), for the accountant: cash (1111 in đồng, 1112 in foreign currency), one section per cash fund; the balance (3) after each row. A row that is its entry's only one on its side is split by contra account. A fund or account in foreign currency is in its đồng value, and column G says the foreign amount of each row and of the opening and closing balances. Monetary gold (1113) is not in this book.`,
+  reads: {
+    kind: 'accounts',
+    accounts: ['1111', '1112'],
+    sectionBy: 'account',
+  },
+  foreignNote: true,
   columns: cashColumns(true),
   rows: {
     opening: L('- Số tồn đầu kỳ', '- Opening balance'),
@@ -240,8 +250,13 @@ export const VN_S05_DNN: AccountingBookDefinition = {
   basis: BASIS,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} Deposits in đồng (1121), one section per bank account (each account under 1121; the heading is the account's name, which should name the bank and the account number). Column 3 is what is left at the bank after each row. Foreign currency deposits (1122) are not in this book.`,
-  reads: { kind: 'accounts', accounts: ['1121'], sectionBy: 'account' },
+  statusNote: `${SECONDARY} Deposits (1121 in đồng, 1122 in foreign currency), one section per bank account (each account under them; the heading is the account's name, which should name the bank and the account number). Column 3 is what is left at the bank after each row. A fund or account in foreign currency is in its đồng value, and column F says the foreign amount of each row and of the opening and closing balances. Monetary gold (1123) is not in this book.`,
+  reads: {
+    kind: 'accounts',
+    accounts: ['1121', '1122'],
+    sectionBy: 'account',
+  },
+  foreignNote: true,
   columns: [
     postingDate,
     voucherNo(),

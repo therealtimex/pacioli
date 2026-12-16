@@ -477,11 +477,9 @@ export async function evaluateForm(
       { key: 'opening', fromDate: date, toDate: date },
       byParty
     );
+    // Task vn10: with no such entry too, the day's own movements are in the
+    // balance (the `base` row's opening is the day before's).
     const openers = await bookStartOpeningRowsOn(ctx.fyo, addDays(date, 1));
-    if (!openers.length) {
-      tbCache.set(key, base);
-      return base;
-    }
     const p = (v: string) => ctx.fyo.pesa(v);
     const keyOf = (account: string, party?: string | null) =>
       byParty ? `${account}\u0000${party ?? ''}` : account;
@@ -493,17 +491,18 @@ export async function evaluateForm(
       net.set(k, p(r.closingDebit).sub(r.closingCredit));
     }
     const info = new Map(
-      (
-        (await ctx.fyo.db.getAllRaw('Account', {
-          fields: ['name', 'accountNumber', 'rootType'],
-          filters: {
-            name: ['in', [...new Set(openers.map((o) => o.account))]],
-          },
-        })) as {
-          name: string;
-          accountNumber: string | null;
-          rootType: string;
-        }[]
+      (openers.length
+        ? ((await ctx.fyo.db.getAllRaw('Account', {
+            fields: ['name', 'accountNumber', 'rootType'],
+            filters: {
+              name: ['in', [...new Set(openers.map((o) => o.account))]],
+            },
+          })) as {
+            name: string;
+            accountNumber: string | null;
+            rootType: string;
+          }[])
+        : []
       ).map((a) => [a.name, a])
     );
     const labels = await accountLabels(ctx.fyo);

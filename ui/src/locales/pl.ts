@@ -5153,6 +5153,15 @@ export default language({
     'forms.noteName.VN-B09-DNN-V03': 'Informacja dodatkowa (B09-DNN) V.3: należności',
     'forms.fill.prepares': 'Tę tabelę sporządza księgowy; Pacioli jeszcze jej nie wypełnia.',
     'forms.fill.writes': 'Tę informację pisze księgowy.',
+    'forms.fill.term': 'Uzupełnia księgowy; Pacioli nie zna terminów płatności, więc kwota jest w części krótkoterminowej.',
+    'forms.fill.overdue': 'Uzupełnia księgowy; Pacioli nie wyodrębnia tu długów przeterminowanych ani wątpliwych.',
+    'forms.fill.deposits': 'Uzupełnia księgowy; Pacioli nie wyodrębnia lokat do 3 miesięcy.',
+    'forms.fill.noAccount': 'Szczegóły uzupełnia księgowy; plan kont nie ma na to osobnego konta, więc kwota jest w sumie.',
+    'forms.fill.interest': 'Uzupełnia księgowy na podstawie umów kredytowych; odsetki są na koncie 635.',
+    'forms.fill.detail': 'Szczegóły uzupełnia księgowy; Pacioli podaje sumę.',
+    'forms.fill.property': 'Uzupełnia księgowy; sprzedaż nieruchomości inwestycyjnych jest na kontach 511 i 632.',
+    'forms.fill.taxOwed': 'Uzupełnia księgowy; podatek do zwrotu przez państwo jest w części a) ze znakiem minus.',
+    'forms.fill.related': 'Uzupełnia księgowy; Pacioli nie wie, które strony są powiązane.',
     'forms.tt132NotPrinted': 'Ten okres należy do roku obrotowego wciąż według okólnika 132/2018 (rozpoczętego przed 1 lipca 2026), więc Pacioli pokazuje sprawozdanie okólnika 58 na ekranie, ale go nie drukuje ani nie zapisuje do pliku: wydrukowane sprawozdanie okólnika 58 wyglądałoby na sporządzone według złego okólnika. Które sprawozdanie składa się za ten rok, to pytanie do Twojego księgowego.',
     'forms.refused': 'Serwer odrzucił to żądanie ({code}); niczego nie zapisano ani nie zmieniono.',
     'forms.otherType.tt133': '{form} to formularz według okólnika 133/2016, dla firmy tego typu. Typ tej firmy: {type}. Jej formularze są na liście.',
@@ -5999,6 +6008,8 @@ export default language({
     'till.return.find': 'Znajdź',
     'till.return.sameSession':
       '{invoice} to sprzedaż z tej zmiany: zamiast zwrotu odrzuć ją na liście powyżej.',
+    'till.return.redeemedPoints':
+      'Sprzedaży {invoice} nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.return.notPosted':
       '{invoice} nie jest jeszcze zaksięgowana. Zwrot będzie możliwy, gdy zamknięcie jej zmiany zostanie zatwierdzone i zaksięgowane.',
     'till.return.of': 'Zwrot do {invoice} ({customer})',
@@ -6247,6 +6258,8 @@ export default language({
       'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_REDEEMED_POINTS':
+      'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
       'Ta sprzedaż nie jest jeszcze zaksięgowana, więc nie można jej zwrócić. Sprzedaż tej zmiany się odrzuca.',
     'till.refusal.SESSION_DOCUMENTS':

@@ -125,18 +125,21 @@ const taxWords = computed(() => {
       >
       <template v-if="th && status">
         <p class="flex flex-wrap items-center gap-2">
-          <span class="tabular-nums" data-test="household-revenue">{{
-            t(
-              revenueTo?.isToday
-                ? 'household.revenueToToday'
-                : 'household.revenueToDate',
-              {
-                year: th.year,
-                day: day(revenueTo?.day ?? th.asOf),
-                amount: money(th.revenueToDate),
-              }
-            )
-          }}</span>
+          <span class="tabular-nums" data-test="household-revenue"
+            ><WholeText
+              :text="
+                t(
+                  revenueTo?.isToday
+                    ? 'household.revenueToToday'
+                    : 'household.revenueToDate',
+                  {
+                    year: th.year,
+                    day: day(revenueTo?.day ?? th.asOf),
+                    amount: money(th.revenueToDate),
+                  }
+                )
+              "
+          /></span>
           <Badge :variant="status.variant" data-test="household-status">{{
             t(status.key)
           }}</Badge>
@@ -224,9 +227,12 @@ const taxWords = computed(() => {
       <h2 class="text-lg font-semibold">{{ t('household.taxStatus') }}</h2>
       <p v-if="h.taxStatus.status">
         <WholeText :text="taxWords" />{{ ' '
-        }}<span class="text-text-muted">{{
-          t('household.since', { day: day(h.taxStatus.effectiveFrom!) })
-        }}</span>
+        }}<span class="text-text-muted"
+          ><WholeText
+            :text="
+              t('household.since', { day: day(h.taxStatus.effectiveFrom!) })
+            "
+        /></span>
       </p>
       <p v-else class="text-text-muted" data-test="household-tax-status-unset">
         {{

@@ -74,6 +74,7 @@ import type { HouseholdOwnerBeside } from '../householdOwnerMoney';
 import { taxDue, vatBook } from './vat';
 import { costsBook } from './costs';
 import { stockBook } from './stock';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import { PRINT_LANGUAGES } from 'utils/printLanguage';
 
 export type BookRowKind =
@@ -113,6 +114,11 @@ export interface BookRow {
   cells: Record<string, string>;
   /** An entry's document. */
   reference?: { referenceType: string; referenceName: string };
+  /**
+   * Task vn10: what the note says in foreign currency, for a page to write
+   * in its reader's format: an entry's signed movement, a balance's amount.
+   */
+  foreign?: { currency: string; amount: string }[];
 }
 
 export interface BookSection {
@@ -337,6 +343,44 @@ interface Part {
   contra: string;
 }
 
+interface ForeignAmount {
+  currency: string;
+  /** Signed: + debit, − credit, in `currency`. */
+  net: Money;
+}
+
+/** The live ledger rows kept in a foreign currency, by row. */
+async function foreignAmounts(
+  fyo: Fyo,
+  toDate: string
+): Promise<Map<number, ForeignAmount>> {
+  const base = companyCurrency(fyo);
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['name', 'currency', 'foreignDebit', 'foreignCredit'],
+    filters: { reverted: false, date: ['<=', `${toDate}T23:59:59.999Z`] },
+  })) as Record<string, unknown>[];
+  const out = new Map<number, ForeignAmount>();
+  for (const r of rows) {
+    const currency = String(r.currency ?? '');
+    if (!currency || currency === base) continue;
+    const net = fyo
+      .pesa(String(r.foreignDebit ?? 0))
+      .sub(fyo.pesa(String(r.foreignCredit ?? 0)));
+    if (!net.isZero()) out.set(Number(r.name), { currency, net });
+  }
+  return out;
+}
+
+/** A foreign amount as the books write it: "1.234,50 USD". */
+function foreignWords(currency: string, v: Money, signed = false): string {
+  const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+  const [whole, part = ''] = v.abs().round(decimals).split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, '.');
+  return `${v.isNegative() ? '-' : signed ? '+' : ''}${grouped}${
+    decimals ? `,${part.padEnd(decimals, '0')}` : ''
+  } ${currency}`;
+}
+
 async function ledgerBook(
   ctx: ToolContext,
   def: AccountingBookDefinition,
@@ -425,6 +469,33 @@ async function ledgerBook(
       .map((r) => r.account);
     const words = ownerWords(e.referenceName, contra, inflow);
     return !words || text.startsWith(words) ? text : `${words}: ${text}`;
+  };
+
+  // Task vn10 (#108 G3): a row kept in a foreign currency (1112, 1122)
+  // says its foreign amount in the book's note column, as does its
+  // section's opening and closing balance.
+  const foreign =
+    def.foreignNote && def.columns.some((c) => c.key === 'note')
+      ? await foreignAmounts(fyo, args.toDate)
+      : new Map<number, ForeignAmount>();
+  const foreignOf = (rows: LedgerEntry[]): [string, Money][] => {
+    const sums = new Map<string, Money>();
+    for (const e of rows) {
+      const f = foreign.get(Number(e.name));
+      if (f) sums.set(f.currency, (sums.get(f.currency) ?? zero()).add(f.net));
+    }
+    return [...sums];
+  };
+  /** Both forms of a row's foreign amounts; an entry's with its sign. */
+  const noteForeign = (r: BookRow, rows: LedgerEntry[]) => {
+    const sums = foreignOf(rows);
+    if (!sums.length) return;
+    const signed = r.kind === 'entry';
+    r.cells.note = sums.map(([c, v]) => foreignWords(c, v, signed)).join('; ');
+    r.foreign = sums.map(([currency, v]) => ({
+      currency,
+      amount: v.round(getCurrencyMinorUnit(currency)?.decimals ?? 2),
+    }));
   };
 
   const split = def.columns.some((c) => c.key === 'contraAccount');
@@ -648,7 +719,9 @@ async function ledgerBook(
       const c = blank();
       c.description = label.local;
       fill?.(c);
-      rows.push({ kind, cells: pickFor(account, c) });
+      const row: BookRow = { kind, cells: pickFor(account, c) };
+      rows.push(row);
+      return row;
     };
     const sideCells = (c: Record<string, string>, v: Money) => {
       if (v.isNegative()) c.credit = money(v.neg());
@@ -670,7 +743,10 @@ async function ledgerBook(
       ? def.rows.openingOfYear
       : def.rows.opening;
     if (openingLabel)
-      fixedRow('opening', openingLabel, (c) => balanceRow(c, opening));
+      noteForeign(
+        fixedRow('opening', openingLabel, (c) => balanceRow(c, opening)),
+        g.before
+      );
 
     let running = opening;
     let debit = zero();
@@ -721,7 +797,7 @@ async function ledgerBook(
           });
       }
       let last: BookRow | null = null;
-      for (const part of partsOf(e)) {
+      for (const [at, part] of partsOf(e).entries()) {
         const c = entryCells(e, part);
         running = running.add(part.net);
         if (part.net.isNegative()) {
@@ -741,6 +817,8 @@ async function ledgerBook(
             referenceName: e.referenceName,
           },
         };
+        // A row split by contra account says its foreign amount once.
+        if (at === 0) noteForeign(row, [e]);
         rows.push(row);
         entries.push(row);
         last = row;
@@ -770,7 +848,10 @@ async function ledgerBook(
       });
     const closingLabel = part ? part.rows.closing : def.rows.closing;
     if (closingLabel)
-      fixedRow('closing', closingLabel, (c) => balanceRow(c, running));
+      noteForeign(
+        fixedRow('closing', closingLabel, (c) => balanceRow(c, running)),
+        [...g.before, ...g.period]
+      );
     bookDebit = bookDebit.add(debit);
     bookCredit = bookCredit.add(credit);
     const headingWords = part
