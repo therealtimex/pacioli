@@ -1150,6 +1150,16 @@ for (const lang of ['en', 'vi', 'pl'] as const)
           `${reason}: both entries named`
         );
       });
+      const lists = allNodes(page.root).filter(
+        (n: Any) => n.props?.['data-test'] === 'form-warning-moves'
+      );
+      t.deepEqual(
+        lists.map(
+          (l: Any) => allNodes(l).filter((n: Any) => n.tag === 'li').length
+        ),
+        [2],
+        'each advance is its own list item; other entries stay in a row'
+      );
       t.ok(
         /Năm trước/.test(items[REASONS.length + 1]) &&
           items[REASONS.length + 1].endsWith('JV-LAST'),
