@@ -49,7 +49,10 @@ const several = computed(
 );
 
 /** Left once: its problem is said until the next key. */
-const left = ref<Record<string, boolean>>({});
+const left = ref<Record<string, boolean>>(
+  // What was typed before another period was read is said at once.
+  Object.fromEntries(Object.keys(props.draft.typed).map((k) => [k, true]))
+);
 const id = (f: RateField, part = 'rate') =>
   `rates-${part}-${f.key.replace(/\|/g, '-')}`;
 const readOf = (f: RateField) => props.reads.get(f.key) as FieldRead;
@@ -178,25 +181,22 @@ const pickSide = (key: string, side: Side) => (props.draft.sides[key] = side);
         >
           {{ day(d.date) }}
         </h3>
-        <div
-          class="min-w-0 flex-1 space-y-2"
-          :class="{ 'basis-full sm:basis-0': draft.method !== 'one' }"
-        >
+        <div class="min-w-0 flex-1 space-y-2">
           <template v-if="owner">
             <div
               v-for="f in d.fields"
               :key="f.key"
-              class="gap-x-4 gap-y-1 space-y-1 sm:flex sm:space-y-0"
+              class="gap-x-4 gap-y-1 space-y-1 lg:flex lg:space-y-0"
               :data-test="`rates-field-${f.key}`"
             >
-              <div class="space-y-1 sm:w-80 sm:shrink-0">
-                <div class="flex items-center gap-2">
+              <div class="space-y-1 lg:w-80 lg:flex-shrink-0">
+                <div class="flex max-w-xs items-center gap-2">
                   <label
                     :for="id(f)"
                     :class="
                       f.slot === 'both' && !several
                         ? 'sr-only'
-                        : 'w-24 shrink-0 text-sm'
+                        : 'w-24 flex-shrink-0 text-sm'
                     "
                     ><span aria-hidden="true"
                       >{{ f.slot === 'both' ? '' : t(`rates.side.${f.slot}`)
@@ -207,7 +207,7 @@ const pickSide = (key: string, side: Side) => (props.draft.sides[key] = side);
                     :id="id(f)"
                     :model-value="draft.typed[f.key] ?? ''"
                     size="sm"
-                    class="tnum scroll-mb-40"
+                    class="tnum rates-scroll"
                     inputmode="decimal"
                     autocomplete="off"
                     maxlength="40"
@@ -249,7 +249,7 @@ const pickSide = (key: string, side: Side) => (props.draft.sides[key] = side);
                       <input
                         :id="id(f, 'sure')"
                         type="checkbox"
-                        class="mt-1 scroll-mb-40"
+                        class="mt-1 rates-scroll"
                         :checked="isSure(f)"
                         :data-test="`rates-sure-${f.key}`"
                         @change="
@@ -275,7 +275,7 @@ const pickSide = (key: string, side: Side) => (props.draft.sides[key] = side);
                         :model-value="draft.own[f.key] ?? ''"
                         @update:model-value="draft.own[f.key] = $event"
                         size="sm"
-                        class="scroll-mb-40"
+                        class="rates-scroll"
                         autocomplete="off"
                         :maxlength="SOURCE_MAX"
                         :aria-invalid="!!sourceProblem(f)"
@@ -313,7 +313,7 @@ const pickSide = (key: string, side: Side) => (props.draft.sides[key] = side);
                 </div>
               </div>
               <VndRateDocs
-                class="sm:flex-1 sm:pt-2"
+                class="lg:flex-1 lg:pt-2"
                 :docs="f.docs"
                 :books-currency="booksCurrency"
               />
@@ -386,3 +386,10 @@ const pickSide = (key: string, side: Side) => (props.draft.sides[key] = side);
     </p>
   </div>
 </template>
+
+<style>
+/* A field reached by the keyboard stops above the fixed Save bar. */
+.rates-scroll {
+  scroll-margin-bottom: 10rem;
+}
+</style>

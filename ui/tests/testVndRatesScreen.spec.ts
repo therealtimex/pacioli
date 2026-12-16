@@ -445,6 +445,15 @@ test('vn11 rates 6: typed rates live through periods and tabs; leaving asks; a f
   await settle(8);
   t.equal(asked.length, 2, 'another period read');
   t.equal(value(p, K), '25,400');
+  const bad = key('2026-08-04', 'both');
+  await rate(p, bad, '25.432');
+  await p.router.push('/vnd-rates?from=2026-08-01&to=2026-08-31');
+  await settle(8);
+  t.ok(
+    p.text(`rates-field-${bad}`).includes('25432'),
+    'a number that can’t be read is still said after another period'
+  );
+  await rate(p, bad, '');
   await click(p, 'rates-save');
   t.equal(p.text('rates-error'), 'NETWORK: offline');
   t.equal(value(p, K), '25,400');

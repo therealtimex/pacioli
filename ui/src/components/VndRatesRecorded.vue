@@ -162,11 +162,20 @@ async function save() {
         class="space-y-2 border-b border-border-subtle py-2"
         data-test="rates-group"
       >
-        <div class="gap-x-4 space-y-1 sm:flex sm:space-y-0">
-          <h3 class="tnum w-24 shrink-0 whitespace-nowrap text-sm font-medium">
+        <div class="gap-x-4 space-y-1 lg:flex lg:space-y-0">
+          <h3
+            class="
+              tnum
+              w-24
+              flex-shrink-0
+              whitespace-nowrap
+              text-sm
+              font-medium
+            "
+          >
             {{ day(g.date) }}
           </h3>
-          <div class="space-y-1 text-sm sm:w-80 sm:shrink-0">
+          <div class="space-y-1 text-sm lg:w-80 lg:flex-shrink-0">
             <p class="tnum font-medium">
               {{
                 t('rates.perUnit', { rate: num(g.rate), currency: g.currency })
@@ -190,7 +199,7 @@ async function save() {
             >
           </div>
           <VndRateDocs
-            class="sm:flex-1"
+            class="lg:flex-1"
             :docs="g.docs"
             :books-currency="booksCurrency"
           />
