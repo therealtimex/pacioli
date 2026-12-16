@@ -257,11 +257,13 @@ test('issue 174 1: lib: the stored amount, the draft, the body, the checks, the 
   );
   t.deepEqual(
     [
+      l.received1099Refusal('RECEIVED_1099_PAYER_LONG'),
       l.received1099Refusal('RECEIVED_1099_BAD_AMOUNT'),
       l.received1099Refusal('RECEIVED_1099_TOO_MANY'),
       l.received1099Refusal('SOMETHING_ELSE'),
     ],
     [
+      { field: 'payer', key: 'scheduleC.rcv.payerLong' },
       { field: 'amount', key: 'scheduleC.badAmount' },
       { field: null, key: 'scheduleC.rcv.tooMany' },
       null,
@@ -504,6 +506,58 @@ test('issue 174 5: Remove asks in a dialog; Remove POSTs and the notice takes fo
     t.deepEqual(
       [flat(page.one('sc-rcv-notice')), focused.at(-1)],
       [w('scheduleC.rcv.saved', { id: 'APA-0313' }), 'sc-rcv-notice']
+    );
+    page.unmount();
+  } finally {
+    undo();
+  }
+  t.end();
+});
+
+test('issue 174 5b: a form removed meanwhile (verifier v1 S2): the form or question closes, the words, the list read again', async (t) => {
+  const undo = watchFocus();
+  focused = [];
+  try {
+    const gone = () =>
+      new ApiError(422, 'VALIDATION_ERROR', 'x', {
+        reason: 'RECEIVED_1099_NO_ENTRY',
+      });
+    const page = await section(SAVED);
+    await page.clickWhere(
+      'aria-label',
+      w('scheduleC.rcv.removeName', {
+        form: '1099-K',
+        payer: 'Example Pay Inc. (sample)',
+      })
+    );
+    answer = gone;
+    await page.click('sc-rcv-remove-send');
+    await settle(4);
+    t.deepEqual(
+      [
+        page.one('sc-rcv-remove-dialog'),
+        page.one('sc-rcv-remove-error'),
+        flat(page.one('sc-rcv-notice')),
+        emitted,
+        focused.at(-1),
+      ],
+      [null, null, w('scheduleC.rcv.gone'), ['saved'], 'sc-rcv-notice'],
+      'Remove: the question closes, said, and the page reads the list again'
+    );
+
+    emitted = [];
+    await page.click('sc-rcv-change');
+    await type(page.root, 'sc-rcv-note', 'one more (synthetic)');
+    await submit(page);
+    t.deepEqual(
+      [
+        page.one('sc-rcv-form'),
+        flat(page.one('sc-rcv-notice')),
+        emitted,
+        focused.at(-1),
+      ],
+      [null, w('scheduleC.rcv.gone'), ['saved'], 'sc-rcv-notice'],
+      'Change: the form closes, said, and the page reads the list again'
     );
     page.unmount();
   } finally {

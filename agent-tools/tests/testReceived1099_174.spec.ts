@@ -772,6 +772,14 @@ test('refusals save nothing', async (t) => {
     [
       {
         year: '2026',
+        add: [{ form: '1099-K', payer: 'p'.repeat(201), amount: '1' }],
+      },
+      'RECEIVED_1099_PAYER_LONG',
+      'received1099.add.0.payer: Keep the payer to 200 characters. Nothing was saved.',
+    ],
+    [
+      {
+        year: '2026',
         add: [
           { form: '1099-K', payer: 'X', amount: '1', note: 'n'.repeat(301) },
         ],

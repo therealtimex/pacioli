@@ -238,6 +238,8 @@ export function received1099Refusal(
   switch (reason) {
     case 'RECEIVED_1099_NO_PAYER':
       return { field: 'payer', key: 'scheduleC.rcv.needPayer' };
+    case 'RECEIVED_1099_PAYER_LONG':
+      return { field: 'payer', key: 'scheduleC.rcv.payerLong' };
     case 'RECEIVED_1099_BAD_AMOUNT':
       return { field: 'amount', key: 'scheduleC.badAmount' };
     case 'RECEIVED_1099_NOTE':

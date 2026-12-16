@@ -128,6 +128,20 @@ const reasonOf = (err: unknown) =>
       )
     : '';
 
+/**
+ * The form was removed meanwhile (the agent, or the owner in another tab):
+ * close the form or the question, say so, and read the list again.
+ */
+async function goneMeanwhile(err: unknown) {
+  if (reasonOf(err) !== 'RECEIVED_1099_NO_ENTRY') return false;
+  editing.value = null;
+  removing.value = null;
+  notice.value = t('scheduleC.rcv.gone');
+  emit('saved');
+  await focus(`${P}-notice`);
+  return true;
+}
+
 async function save() {
   issues.value = {};
   error.value = '';
@@ -159,6 +173,7 @@ async function save() {
     editing.value = null;
     await focus(`${P}-notice`);
   } catch (err) {
+    if (await goneMeanwhile(err)) return;
     const refusal = received1099Refusal(reasonOf(err));
     if (refusal?.field) {
       issues.value = { [refusal.field]: t(refusal.key) };
@@ -186,6 +201,7 @@ async function sendRemove() {
     // S3-3: the row is gone; the notice takes focus, as after Save.
     await focus(`${P}-notice`);
   } catch (err) {
+    if (await goneMeanwhile(err)) return;
     const refusal = received1099Refusal(reasonOf(err));
     removeError.value = refusal ? t(refusal.key) : handleError(err);
   } finally {

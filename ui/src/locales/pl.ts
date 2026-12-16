@@ -3275,7 +3275,7 @@ export default language({
     'scheduleC.rcv.removeTitle': 'Usunąć {form} od {payer}?',
     'scheduleC.rcv.removeWhat': 'W księgach nic się nie zmieni. Usunięcie zostanie zapisane, a historia formularza zostaje.',
     'scheduleC.rcv.ownerOnly': 'Tylko właściciel je zmienia.',
-    'scheduleC.rcv.saved': 'Zapisano. Zapisane jako {id}.',
+    'scheduleC.rcv.saved': 'Zapisano jako {id}.',
     'scheduleC.rcv.unchanged': 'Nic się nie zmieniło.',
     'scheduleC.rcv.needPayer': 'Wpisz, kto wysłał formularz.',
     'scheduleC.rcv.payerLong': 'Płatnik może mieć najwyżej 200 znaków.',

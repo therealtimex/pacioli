@@ -291,7 +291,7 @@ export async function saveReceived1099(
       throw refuse(
         field,
         `Keep the payer to ${PAYER_MAX} characters.`,
-        'RECEIVED_1099_NO_PAYER'
+        'RECEIVED_1099_PAYER_LONG'
       );
     return p;
   };

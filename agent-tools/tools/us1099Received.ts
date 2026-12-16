@@ -35,7 +35,7 @@ const payerField = s.string({
 });
 const amountField = s.money({
   description:
-    'The amount as on the form, in dollars, above 0: the nonemployee compensation box (box 1) of a 1099-NEC, box 1a (gross amount) of a 1099-K.',
+    'The amount as on the form, in dollars, above 0: box 1a (nonemployee compensation) of a 1099-NEC, box 1a (gross amount) of a 1099-K.',
 });
 const noteField = s.string({
   min: 0,

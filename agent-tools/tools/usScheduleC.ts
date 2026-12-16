@@ -202,7 +202,7 @@ const summaryInput = s.object({
         }),
         amount: s.money({
           description:
-            'The nonemployee compensation box (box 1) of a 1099-NEC, box 1a (gross amount) of a 1099-K, in dollars, as on the form.',
+            'Box 1a (nonemployee compensation) of a 1099-NEC, box 1a (gross amount) of a 1099-K, in dollars, as on the form.',
         }),
       }),
       {
