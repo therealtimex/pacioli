@@ -146,6 +146,10 @@ import {
   setTaxDepreciation,
   taxDepreciationSettings,
 } from './taxDepreciationFigures';
+import {
+  scheduleCChoiceSettings,
+  setScheduleCChoices,
+} from './scheduleCChoices';
 import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
 import { setFctChoices } from './fctChoices';
 import {
@@ -977,6 +981,32 @@ const settingsSpec = s.object({
       // Empty or null clears it; checked in taxDepreciationFigures.ts.
       amount: s.optional(s.nullable(s.string({ min: 0, max: 40 }))),
       source: s.optional(s.nullable(s.string({ min: 0, max: 400 }))),
+    })
+  ),
+  // #172 (task us2): a US sole proprietor's answers on Schedule C's header
+  // (line F, the 471(c) inventory treatment, line J), saved by the owner on
+  // the Schedule C page (agent-tools/scheduleCChoices.ts); only the keys
+  // given change, null clears one.
+  scheduleCChoices: s.optional(
+    s.object({
+      year: s.string({
+        max: 4,
+        description: 'The tax year, YYYY, as the summary\'s year.',
+      }),
+      accountingMethod: s.optional(
+        s.nullable(s.enum(['cash', 'accrual', 'other'] as const, 'Line F.'))
+      ),
+      accountingMethodOther: s.optional(
+        s.nullable(s.string({ min: 0, max: 60 }))
+      ),
+      inventory471c: s.optional(
+        s.nullable(
+          s.enum(['inventory', 'supplies', 'books'] as const, 'Section 471(c).')
+        )
+      ),
+      filed1099: s.optional(
+        s.nullable(s.enum(['yes', 'no'] as const, 'Line J.'))
+      ),
     })
   ),
   // #120 CIT slice 2b (task c2b): a Singapore company's account lists for
@@ -2504,6 +2534,8 @@ async function handleDrafting(
           ...(await citReturnChoiceSettings(fyo)),
           // #143 (task set4): US C and S corporations' tax depreciation.
           ...(await taxDepreciationSettings(fyo, await companyToday(fyo))),
+          // #172 (task us2): a US sole proprietor only.
+          ...(await scheduleCChoiceSettings(fyo)),
           // #120 CIT 2b (task c2b): Form C-S account lists (Singapore only).
           ...(await sgCitChoiceSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
@@ -2565,11 +2597,12 @@ async function handleDrafting(
     input.citReturnChoices === undefined &&
     input.fctChoices === undefined &&
     input.taxDepreciation === undefined &&
+    input.scheduleCChoices === undefined &&
     input.sgCitChoices === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, taxDepreciation, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, taxDepreciation, scheduleCChoices, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2775,6 +2808,14 @@ async function handleDrafting(
       input.taxDepreciation === undefined
         ? null
         : await setTaxDepreciation(fyo, { ...input.taxDepreciation, ...who });
+    // #172 (task us2): Schedule C's header answers.
+    const scheduleC =
+      input.scheduleCChoices === undefined
+        ? null
+        : await setScheduleCChoices(fyo, {
+            ...input.scheduleCChoices,
+            ...who,
+          });
     // #120 CIT 2b (task c2b): Singapore's Form C-S account lists.
     const sgCit =
       input.sgCitChoices === undefined
@@ -2869,6 +2910,8 @@ async function handleDrafting(
         ...(await citReturnChoiceSettings(fyo)),
         // #143 (task set4): US C and S corporations only.
         ...(await taxDepreciationSettings(fyo, await companyToday(fyo))),
+        // #172 (task us2): a US sole proprietor only.
+        ...(await scheduleCChoiceSettings(fyo)),
         // #120 CIT 2b (task c2b): Singapore only.
         ...(await sgCitChoiceSettings(fyo)),
       },
@@ -2923,6 +2966,7 @@ async function handleDrafting(
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(taxDep ? { taxDepreciationRequest: taxDep } : {}),
+      ...(scheduleC ? { scheduleCChoicesRequest: scheduleC } : {}),
       ...(sgCit ? { sgCitChoicesRequest: sgCit } : {}),
       changed: Boolean(
         second?.changed ||
@@ -2959,6 +3003,7 @@ async function handleDrafting(
           citChoices?.changed ||
           fctChoices?.changed ||
           taxDep?.changed ||
+          scheduleC?.changed ||
           sgCit?.changed
       ),
       // The first action recorded (as before when only one is given).
@@ -2997,6 +3042,7 @@ async function handleDrafting(
         contact?.actionId ??
         citChoices?.actionId ??
         taxDep?.actionId ??
+        scheduleC?.actionId ??
         sgCit?.actionId ??
         null,
       actionIds: [
@@ -3033,6 +3079,7 @@ async function handleDrafting(
         contact?.actionId,
         citChoices?.actionId,
         taxDep?.actionId,
+        scheduleC?.actionId,
         sgCit?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
