@@ -365,17 +365,28 @@ export async function householdIncomeSettlement(
     });
   // Issue 138 (task vn9): entries that may be the owner's own money.
   const toCheck = book.beside?.toCheck;
-  if (toCheck?.count)
+  if (toCheck?.count) {
+    const { count, unanswered } = toCheck;
+    const { settlement, settlementOne, settlementOpen, settlementAnswered } =
+      HOUSEHOLD_OWNER_WORDS;
+    const base = count === 1 ? settlementOne : settlement;
+    const more = unanswered ? settlementOpen : settlementAnswered;
     note(
       'ownerToCheck',
-      toCheck.count === 1
-        ? HOUSEHOLD_OWNER_WORDS.settlementOne
-        : HOUSEHOLD_OWNER_WORDS.settlement,
+      unanswered === count
+        ? base
+        : {
+            en: `${base.en} ${more.en}`,
+            vi: `${base.vi} ${more.vi}`,
+            pl: `${base.pl} ${more.pl}`,
+          },
       {
-        count: String(toCheck.count),
+        count: String(count),
+        open: String(unanswered),
         amount: householdAmountWords(toCheck.total),
       }
     );
+  }
   note('provisionalWorkedOut', HOUSEHOLD_INCOME_WORDS.provisionalWorkedOut);
 
   // Decree 398/2026 at the year: 30 % off [13]; still due or overpaid.
