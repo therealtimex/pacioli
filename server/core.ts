@@ -181,14 +181,24 @@ async function initCoreInner(options: CoreOptions): Promise<CoreInfo> {
   const fyo = createServerFyo();
   const isNew = dbPath === ':memory:' || !fs.existsSync(dbPath);
 
-  if (isNew) {
-    await createCompany(fyo, dbPath, options.newCompany ?? {});
-  } else {
-    await openCompany(fyo, dbPath);
+  let info: CoreInfo;
+  try {
+    if (isNew) {
+      await createCompany(fyo, dbPath, options.newCompany ?? {});
+    } else {
+      await openCompany(fyo, dbPath);
+    }
+    info = await readCoreInfo(fyo, dbPath, isNew);
+  } catch (e) {
+    // Task w1216 (cur2 follow-up 1): a file that doesn't open leaves no
+    // connection behind, as openCompanyFyo (#64). It was left open,
+    // holding the file and the process.
+    await fyo.close().catch(() => undefined);
+    throw e;
   }
 
   fyoInstance = fyo;
-  coreInfo = await readCoreInfo(fyo, dbPath, isNew);
+  coreInfo = info;
   return coreInfo;
 }
 
