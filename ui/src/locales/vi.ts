@@ -2913,7 +2913,7 @@ export default language({
     'form1099.title': 'Mẫu 1099',
     'form1099.intro': 'Số tiền doanh nghiệp đã trả cho từng nhà cung cấp được đánh dấu cần 1099, theo ngày thanh toán.',
     'form1099.year': 'Các khoản trả trong năm',
-    'form1099.preview': 'Bản xem trước: hãy đối chiếu từng tổng số và ngưỡng với hướng dẫn của IRS trước khi nộp. Pacioli không nộp cho IRS và không in mẫu. Khoản trả bằng thẻ cũng được tính ở đây (bên xử lý thẻ báo cáo các khoản đó trên mẫu 1099-K).',
+    'form1099.preview': 'Bản xem trước: hãy đối chiếu từng tổng số và ngưỡng với hướng dẫn của IRS trước khi nộp. Pacioli không nộp cho IRS và không in mẫu. Khoản trả bằng thẻ cũng được tính ở đây: bên xử lý thẻ báo cáo các khoản đó trên mẫu 1099-K, nên hãy trừ chúng khỏi tổng số của nhà cung cấp trước khi nộp.',
     'form1099.print': 'In',
     'form1099.need': 'Cần lập 1099 cho năm {year}',
     'form1099.needNone': 'Trong năm {year}, không nhà cung cấp nào được đánh dấu cần 1099 được trả đủ mức phải lập.',

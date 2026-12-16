@@ -529,16 +529,28 @@ test('the owner only: a named approver, a viewer and the agent key are refused; 
     const before = await counts(US);
     const was = await stored(US, 'Ada Contractor');
     const got: unknown[] = [];
-    for (const token of [people.approver, people.viewer, AGENT_TOKEN]) {
+    // Verifier v1 S4: each with its own name, so a missing owner check
+    // would let the approver's save through and the counts would show it
+    // (with the owner's name, withOwnName refuses it first).
+    for (const [token, approverId] of [
+      [people.approver, 'Bookkeeper (synthetic)'],
+      [people.viewer, 'Spouse (synthetic)'],
+      [AGENT_TOKEN, owner.approverId],
+    ]) {
       const r = await runInCompany(co, () =>
-        save(
+        call(
           US,
+          'POST',
           {
-            party: 'Ada Contractor',
-            is1099Payee: true,
-            form: 'NEC',
-            box: '1a',
-            tin: TIN_B,
+            payee1099: {
+              party: 'Ada Contractor',
+              is1099Payee: true,
+              form: 'NEC',
+              box: '1a',
+              tin: TIN_B,
+            },
+            ...owner,
+            approverId,
           },
           token
         )

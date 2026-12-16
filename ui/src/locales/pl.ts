@@ -3246,7 +3246,7 @@ export default language({
     'form1099.title': 'Formularze 1099',
     'form1099.intro': 'Ile firma zapłaciła każdemu dostawcy oznaczonemu jako wymagający 1099, według daty płatności.',
     'form1099.year': 'Płatności dokonane w roku',
-    'form1099.preview': 'Podgląd: przed złożeniem sprawdź każdą sumę i próg z instrukcjami IRS. Pacioli nie składa formularzy w IRS ani ich nie drukuje. Płatności kartą też się tu liczą (operatorzy kart zgłaszają je na formularzu 1099-K).',
+    'form1099.preview': 'Podgląd: przed złożeniem sprawdź każdą sumę i próg z instrukcjami IRS. Pacioli nie składa formularzy w IRS ani ich nie drukuje. Płatności kartą też się tu liczą: operatorzy kart zgłaszają je na formularzu 1099-K, więc przed złożeniem odejmij je od sumy dostawcy.',
     'form1099.print': 'Drukuj',
     'form1099.need': 'Wymagają 1099 za {year}',
     'form1099.needNone': 'W {year} żaden dostawca oznaczony jako wymagający 1099 nie otrzymał kwoty wymagającej formularza.',

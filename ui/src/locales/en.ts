@@ -2440,7 +2440,7 @@ export default language({
     'form1099.title': 'Forms 1099',
     'form1099.intro': 'What the business paid each supplier marked as needing a 1099, by payment date.',
     'form1099.year': 'Payments made in',
-    'form1099.preview': 'A preview: check each total and threshold against the IRS instructions before you file. Pacioli doesn’t file with the IRS or print the forms. Card payments count here too (card processors report those on Form 1099-K).',
+    'form1099.preview': 'A preview: check each total and threshold against the IRS instructions before you file. Pacioli doesn’t file with the IRS or print the forms. Card payments count here too: card processors report those on Form 1099-K, so take them out of a supplier’s total before you file.',
     'form1099.print': 'Print',
     'form1099.need': 'Need a 1099 for {year}',
     'form1099.needNone': 'No supplier marked as needing a 1099 was paid enough in {year} to need one.',
