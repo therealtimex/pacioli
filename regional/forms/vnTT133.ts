@@ -592,6 +592,7 @@ export const VN_B03_DNN: FormDefinition = {
   country: 'Vietnam',
   // core2 116-3: books starting mid-span are brought in once (60).
   openingBroughtIn: true,
+  cashLines: true,
   name: L(
     'Báo cáo lưu chuyển tiền tệ (Theo phương pháp gián tiếp) (Mẫu số B03-DNN)',
     'Cash flow statement, indirect method (form B03-DNN)'
@@ -599,7 +600,7 @@ export const VN_B03_DNN: FormDefinition = {
   basis:
     'Thông tư 133/2016/TT-BTC, Điều 81 mục 2.4 và Phụ lục 1, Mẫu số B03-DNN (phương pháp gián tiếp)',
   status: 'preview',
-  statusNote: `${PREVIEW_NOTE} B03-DNN: the line codes and labels were read from the circular's instructions (Điều 81 §2.4), not its printed form; lines 07, 15 and 25 are empty (interest is not separated); 23/24, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; realised exchange differences are on 08; 09 is the sum of 10–18 as the instructions write it.`,
+  statusNote: `${PREVIEW_NOTE} B03-DNN: the line codes and labels were read from the circular's instructions (Điều 81 §2.4), not its printed form; lines 07, 15 and 25 are empty (interest is not separated); 21 to 35 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (2.4.1.10); realised exchange differences are on 08; 09 is the sum of 10–18 as the instructions write it.`,
   kind: 'period',
   columns: ['current', 'comparative'],
   columnLabels: {
