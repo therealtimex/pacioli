@@ -432,6 +432,51 @@ test('an item that converts from "Unit"; a line whose item is changed', async (t
         `20 ${extra.unit ?? 'with no unit named'}: ${quantity} Kg, ${total}`
       );
     }
+    // One that holds more than a Kg: 20 was saved as 40.
+    await c.item('Twin', 'Kg');
+    await c.write('set_item_units', {
+      item: 'Twin',
+      conversions: [{ unit: 'Unit', factor: 2 }],
+    });
+    // A service, sold by the hour and not kept in stock: 20 was saved as 0.
+    const leaf = async (rootType: string) =>
+      (
+        (await c.fyo.db.getAllRaw('Account', {
+          fields: ['name'],
+          filters: { rootType, isGroup: false },
+        })) as Any[]
+      )[0].name;
+    await c.write('create_item', {
+      name: 'Advice',
+      for: 'Both',
+      itemType: 'Service',
+      incomeAccount: await leaf('Income'),
+      expenseAccount: await leaf('Expense'),
+      tax: null,
+      unit: 'Hour',
+      rate: '10.00',
+    });
+    for (const [item, unit] of [
+      ['Twin', 'Kg'],
+      ['Advice', 'Hour'],
+    ]) {
+      const po = await c.write('create_draft_purchase_order', {
+        party: 'Maker',
+        date: '2026-03-04',
+        items: [line(item)],
+      });
+      const v = await c.order(po.name);
+      t.deepEqual(
+        [
+          v.order.lines[0].quantity,
+          v.order.lines[0].unit,
+          v.order.grandTotal,
+          v.order.signOff.required,
+        ],
+        [20, unit, '200.00', true],
+        `${item}: 20 ${unit}, 200.00`
+      );
+    }
     await c.item('Grain', 'Kg');
     await c.item('Bolt', 'Unit');
     const doc = c.fyo.doc.getNewDoc('PurchaseOrder', {
