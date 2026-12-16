@@ -4553,6 +4553,24 @@ export default language({
     'close.openTb': 'Open the trial balance',
     'close.tbSplit': 'Debit balances at the start {opening}, debits in the period {period}, debit balances at the end {closing}.',
     'close.tbOpeningIncludes': 'As on the trial balance, the start includes the opening entry the books start with:',
+    // Issue 186: balances in another currency at no revaluation's rate.
+    'close.rates.title': 'Balances in another currency to check: {count}',
+    'close.rates.see': 'See them',
+    'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',
+    'close.rates.owes': '{amount} owed',
+    'close.rates.locked': 'The books are closed up to {lock}, so nothing dated {date} can be posted now.',
+    'close.rates.helpLocked': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, reopen the books to a date before {date}, at the bottom of this page, then ask your agent to revalue them.',
+    'close.rates.closingAgain': 'The year’s closing entries are already posted. After a revaluation, ask your agent to draft closing entries again, so the exchange gain or loss is closed too.',
+    'close.rates.canClose': 'You can still close the period.',
+    'close.rates.accounts': 'Accounts ({count})',
+    'close.rates.invoices': 'Open invoices ({count})',
+    'close.rates.balance': 'Balance',
+    'close.rates.inBooks': 'In the books',
+    'close.rates.revaluation': 'Revaluation',
+    'close.rates.noneFound': 'None found',
+    'close.rates.changedSince': 'Changed since',
+    'close.rates.owed': 'Still owed',
+    'close.rates.showAll': 'Show all ({count})',
     'close.yearEnd':
       "{date} is the fiscal year's last day. Closing entries posted: {posted}. Closing entries in draft: {drafts}.",
     'close.yearEndFirst': '{end} is the last day of the first fiscal year, {start} – {end}. Closing entries posted: {posted}. Closing entries in draft: {drafts}.',
@@ -8994,6 +9012,8 @@ export default language({
       'A preview: a Vietnamese accountant must review the terms and the tax before you use them.',
     'fctTerms.notVietnam':
       'Foreign contractor tax is for companies in Vietnam; this company isn’t in Vietnam.',
+    'fctTerms.vatCut':
+      'For 2026, the VAT is at the full rate. Whether the temporary VAT cut reaches a contractor whose tax is withheld isn’t settled: ask your accountant.',
     'fctTerms.notVndBooks':
       'Your books are in {currency}, so Pacioli doesn’t draft this tax with a payment. The returns still use these terms.',
     'fctTerms.marked': 'Contractors you withhold tax for',

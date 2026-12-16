@@ -66,6 +66,7 @@ import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
+import YearEndRates from '../components/YearEndRates.vue';
 
 const route = useRoute();
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -176,6 +177,15 @@ const reviewOpen = () => {
   const first = openItems.value.find((i) => LIST_OF[i.key]);
   if (first) toList(first.key);
 };
+/** Issue 186: balances in another currency at no revaluation's rate. */
+const rates = ref<InstanceType<typeof YearEndRates> | null>(null);
+const ratesCount = computed(() => {
+  const y = check.data.value?.yearEnd;
+  return (
+    (y?.foreignAccountsNotRevalued?.length ?? 0) +
+    (y?.foreignInvoicesNotRevalued?.length ?? 0)
+  );
+});
 /** Close anyway: to the reason and the close button (the lock card). */
 const closeAnyway = () => void focusAfter('#close-reason');
 
@@ -404,6 +414,26 @@ const typeName = (
                   }}
                 </Notice>
               </template>
+              <!-- Issue 186: apart from ready, and it stops nothing. -->
+              <Notice
+                v-if="ratesCount"
+                level="attention"
+                data-test="check-rates"
+              >
+                {{ t('close.rates.title', { count: String(ratesCount) }) }}.
+                <template v-if="!alreadyClosed">{{
+                  t('close.rates.canClose')
+                }}</template
+                >{{ ' '
+                }}<button
+                  type="button"
+                  class="link font-semibold"
+                  data-test="check-rates-link"
+                  @click="rates?.see()"
+                >
+                  {{ t('close.rates.see') }}
+                </button>
+              </Notice>
               <!-- #76 v2 (Product/UX S3): the decision, where it is made. -->
               <div
                 v-if="reviewFirst && !alreadyClosed"
@@ -609,6 +639,15 @@ const typeName = (
                   t('close.openBank')
                 }}</router-link>
               </Card>
+
+              <YearEndRates
+                ref="rates"
+                v-if="check.data.value.yearEnd && ratesCount"
+                :key="check.data.value.yearEnd.fiscalYearEnd"
+                :year-end="check.data.value.yearEnd"
+                :currency="check.data.value.currency"
+                :locked-to="alreadyClosed ? current : null"
+              />
 
               <p id="check-tb" class="text-sm" data-test="check-tb">
                 {{
