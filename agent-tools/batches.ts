@@ -1565,8 +1565,8 @@ export async function describeBatch(
         ...(await sessionOpeningOf(fyo, batch.till.session)),
         // Task lp1 (#180): why the count is short: read from the session,
         // not signed, as the opening above.
-        ...(await discardedPointsReturns(fyo, batch.till.session).then((r) =>
-          r.length ? { pointsReturns: r } : {}
+        ...(await discardedPointsReturns(fyo, batch.till.session, items).then(
+          (r) => (r.length ? { pointsReturns: r } : {})
         )),
       }
     : null;

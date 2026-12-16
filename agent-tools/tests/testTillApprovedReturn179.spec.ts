@@ -535,6 +535,15 @@ for (const c of COUNTRIES) {
       ],
       'the approver reads why it is short, and by how much too much was paid'
     );
+    const was = (await describeBatch(fyo, (await getBatch(fyo, old))!)) as Any;
+    t.deepEqual(
+      was.summary.till.pointsReturns.map((r: Any) => [
+        r.invoice,
+        r.stillCounted,
+      ]),
+      [[ret.name, true]],
+      "the old batch's figures still count it, and say so"
+    );
     const items = (
       await raw('AgentApprovalBatchItem', {
         fields: ['referenceName'],

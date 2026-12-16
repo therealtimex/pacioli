@@ -78,6 +78,29 @@ export default defineEntry({
         }),
     },
     {
+      id: 'points-return-counted',
+      kind: 'other',
+      label:
+        'Figures from before a return of a sale paid with points was discarded',
+      render: () =>
+        h(TillSectionCard, {
+          section: {
+            ...SECTION,
+            pointsReturns: [
+              {
+                invoice: 'SINV-1005',
+                returnAgainst: 'SINV-1002',
+                paidBack: '0.05',
+                tooMuch: '0.01',
+                stillCounted: true,
+              },
+            ],
+          },
+          source: 'stored',
+          denominations: USD_NOTES,
+        }),
+    },
+    {
       id: 'error',
       kind: 'error',
       label: 'Figures that don’t add up: said, not hidden',

@@ -61,6 +61,9 @@ const allTotals = computed(
   () => onlyTotal(lines.value.opening) && onlyTotal(lines.value.closing)
 );
 const cur = computed(() => s.value.currency);
+const outdated = computed(() =>
+  (s.value.pointsReturns ?? []).some((r) => r.stillCounted)
+);
 const problems = computed(() => sectionProblems(s.value));
 const openingLine = computed(() =>
   props.opening
@@ -138,7 +141,10 @@ const cashTaken = computed(() =>
       </ul>
     </Alert>
 
+    <!-- Task lp1 (issue 180): figures from before a return was discarded
+         don't say how the count stands now. -->
     <p
+      v-if="!outdated"
       class="text-lg font-semibold tnum"
       :class="{ 'text-status-warn-fg': sign(s.difference) !== 0 }"
       data-test="till-section-difference"
@@ -150,16 +156,22 @@ const cashTaken = computed(() =>
     <p
       v-for="r in s.pointsReturns ?? []"
       :key="r.invoice"
-      class="text-sm tnum text-status-warn-fg"
+      class="tnum text-status-warn-fg"
+      :class="r.stillCounted ? 'font-semibold' : 'text-sm'"
       data-test="till-section-points-return"
     >
       {{
-        t('till.section.pointsReturn', {
-          invoice: r.invoice,
-          sale: r.returnAgainst,
-          paid: amt(r.paidBack, cur),
-          over: amt(r.tooMuch, cur),
-        })
+        t(
+          r.stillCounted
+            ? 'till.section.pointsReturnCounted'
+            : 'till.section.pointsReturn',
+          {
+            invoice: r.invoice,
+            sale: r.returnAgainst,
+            paid: amt(r.paidBack, cur),
+            over: amt(r.tooMuch, cur),
+          }
+        )
       }}
     </p>
 

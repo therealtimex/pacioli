@@ -5684,6 +5684,8 @@ export default language({
     'till.section.short': 'Cash short by {amount}',
     'till.section.pointsReturn':
       '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded, so if it was paid in cash, the cash is short by it.',
+    'till.section.pointsReturnCounted':
+      'These figures still count {invoice}, a return of {sale} that couldn’t post and was discarded. {paid} was paid back for it, {over} of it too much. Asking for approval again works them out without it.',
     'till.section.even': 'The cash count equals what was expected.',
     'till.section.sales': 'Sales',
     'till.section.salesCount.one': '{count} sale',

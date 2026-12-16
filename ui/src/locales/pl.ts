@@ -6058,6 +6058,8 @@ export default language({
     'till.section.short': 'Niedobór gotówki: {amount}',
     'till.section.pointsReturn':
       'Wypłacono {paid} za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc jeśli wypłacono gotówką, tyle jej brakuje.',
+    'till.section.pointsReturnCounted':
+      'Te kwoty nadal uwzględniają {invoice}, zwrot do {sale}, którego nie dało się zaksięgować i który odrzucono. Wypłacono za niego {paid}, w tym {over} za dużo. Ponowna prośba o zatwierdzenie przeliczy je bez niego.',
     'till.section.even': 'Policzona gotówka równa się oczekiwanej.',
     'till.section.sales': 'Sprzedaże',
     'till.section.salesCount.one': '{count} sprzedaż',

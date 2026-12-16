@@ -469,6 +469,34 @@ for (const c of COUNTRIES) {
         [0, 1],
         'discarded: the notice goes, and the closing can be asked for again'
       );
+      // The figures are still the old batch's: said, not "equals what was
+      // expected" beside "it is short".
+      const before = page.byTest('till-section-points-return').map(textOf);
+      t.deepEqual(
+        [
+          page.byTest('till-section-difference').length,
+          before.length,
+          /still count/.test(before[0] ?? '') && before[0].includes(ret.name),
+        ],
+        [0, 1, true],
+        `the old figures say they are old: ${String(before[0])}`
+      );
+      // Someone else: told who must ask only if that is so. Once the sale
+      // has posted, only the new closing entry is left, theirs to draft.
+      signedIn.name = 'Sam';
+      const other = await pageOf(session);
+      await waitFor(() => other.byTest('till-session-again').length > 0);
+      t.deepEqual(
+        [
+          other.byTest('till-session-asks-again').length,
+          other.byTest('till-session-request-again').length,
+        ],
+        state === 'counted' ? [1, 0] : [0, 1],
+        'what another person is offered'
+      );
+      other.unmount?.();
+      signedIn.name = 'Dee';
+      await waitFor(() => page.byTest('till-session-request-again').length > 0);
       await click(page, 'till-session-request-again');
       await waitFor(() => page.byTest('till-session-asked').length > 0);
       t.deepEqual(
@@ -480,6 +508,14 @@ for (const c of COUNTRIES) {
       const line = textOf(page.byTest('till-section-points-return')[0]);
       for (const part of [ret.name, source])
         t.ok(line.includes(part), `the summary names ${part}: ${line}`);
+      t.deepEqual(
+        [
+          /still count/.test(line),
+          page.byTest('till-section-difference').length,
+        ],
+        [false, 1],
+        'asked again: the new figures, and how the count stands'
+      );
       page.unmount?.();
 
       const [{ batch }] = await raw('TillSession', {

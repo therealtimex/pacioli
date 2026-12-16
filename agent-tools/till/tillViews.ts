@@ -31,7 +31,7 @@ import { tillSessionTie } from 'models/inventory/Point of Sale/tillSection';
 import { stockBalance } from 'models/inventory/stockReads';
 import { ModelNameEnum } from 'models/types';
 import { companyToday } from 'models/companyTimeZone';
-import { getBatch, tillSectionOfBatch } from '../batches';
+import { getBatch, getBatchItems, tillSectionOfBatch } from '../batches';
 import { discardedPointsReturns } from '../redeemedReturn';
 import { mustAskAgain } from './askAgain';
 import { heldPointsReturns, lapsingBatch } from './heldPointsReturn';
@@ -476,7 +476,14 @@ export async function tillSessionView(fyo: Fyo, name: string) {
     closingEntry: (s.closingEntry as string) || null,
     cashOut: Boolean(section?.cashOut),
   });
-  const gone = section ? await discardedPointsReturns(fyo, name) : [];
+  const gone =
+    section && batch
+      ? await discardedPointsReturns(
+          fyo,
+          name,
+          await getBatchItems(fyo, batch.id)
+        )
+      : [];
   return {
     session: {
       ...(heldReturns.length ? { heldPointsReturns: heldReturns } : {}),

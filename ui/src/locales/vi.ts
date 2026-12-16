@@ -5538,6 +5538,8 @@ export default language({
     'till.section.short': 'Thiếu tiền mặt {amount}',
     'till.section.pointsReturn':
       'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên nếu hoàn bằng tiền mặt thì tiền mặt bị thiếu đúng số đó.',
+    'till.section.pointsReturnCounted':
+      'Các số liệu này vẫn tính cả {invoice}, phiếu trả hàng của {sale} không thể ghi sổ và đã bị hủy bỏ. Đã hoàn {paid}, trong đó {over} là hoàn thừa. Khi yêu cầu phê duyệt lại, số liệu được tính lại không có phiếu này.',
     'till.section.even': 'Số tiền mặt đếm được bằng số dự kiến.',
     'till.section.sales': 'Bán hàng',
     'till.section.salesCount.other': '{count} lượt bán',

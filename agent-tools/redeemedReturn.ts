@@ -93,11 +93,16 @@ export async function pointsReturnOf(
   };
 }
 
-/** The returns of points sales discarded from a till session, from its records. */
+/**
+ * The returns of points sales discarded from a till session, from its
+ * records. `stillCounted`: the batch whose figures are shown (`items`) was
+ * asked for before the discard, so they still count the return.
+ */
 export async function discardedPointsReturns(
   fyo: Fyo,
-  session: string
-): Promise<PointsReturn[]> {
+  session: string,
+  items: { name: string }[]
+): Promise<(PointsReturn & { stillCounted?: true })[]> {
   const records = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
     fields: ['note'],
     filters: {
@@ -113,7 +118,11 @@ export async function discardedPointsReturns(
       const note = JSON.parse(String(r.note ?? '{}')) as {
         pointsReturn?: PointsReturn;
       };
-      return note.pointsReturn ? [note.pointsReturn] : [];
+      const gone = note.pointsReturn;
+      if (!gone) return [];
+      return items.some((i) => i.name === gone.invoice)
+        ? [{ ...gone, stillCounted: true as const }]
+        : [gone];
     } catch {
       return [];
     }

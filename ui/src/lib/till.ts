@@ -208,8 +208,9 @@ export interface TillSection {
   /**
    * Task lp1 (issue 180): returns discarded after the till paid them back,
    * which the count is short by if it was cash. From the session, not signed.
+   * stillCounted: the section's figures are from before the discard.
    */
-  pointsReturns?: PointsReturn[];
+  pointsReturns?: (PointsReturn & { stillCounted?: true })[];
 }
 
 /**
