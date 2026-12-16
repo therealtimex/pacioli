@@ -597,6 +597,43 @@ test('fc1 3: one line when settled; Change opens it; others read it; hidden with
   t.end();
 });
 
+test('vn11: a supplier whose terms aren’t decided links to the Foreign contractor tax page', async (t) => {
+  for (const [who, words] of [
+    ['owner', 'fct.contractors.setTerms'],
+    ['approver', 'fct.contractors.seeTerms'],
+    ['viewer', null],
+  ] as const) {
+    signIn('en', who);
+    const page = await mountPage(VAT_PAGE, {
+      route: '/vat-return?period=2026-08',
+      mocks: server(null).mocks,
+    });
+    await settle(6);
+    const link = page.one(`fct-contractors-terms-${OTHER}`);
+    t.equal(
+      link ? flat(link) : null,
+      words && en()[words],
+      words ? `${who}: the link` : 'a viewer: none, that page wouldn’t show it'
+    );
+    if (link) {
+      const href = String(link.props.href);
+      t.ok(
+        href.startsWith('/contractor-tax?') &&
+          new URLSearchParams(href.split('?')[1]).get('party') === OTHER &&
+          href.endsWith('&from=vat-return&period=2026-08'),
+        `${href}: the supplier, and the way back`
+      );
+    }
+    t.equal(
+      page.one(`fct-contractors-terms-${MARKED}`),
+      null,
+      'decided: no link'
+    );
+    page.unmount();
+  }
+  signIn();
+});
+
 /* 4. The sheet --------------------------------------------------------- */
 
 test('fc1 4: the tie’s entries and link; the omission note’s words', async (t) => {

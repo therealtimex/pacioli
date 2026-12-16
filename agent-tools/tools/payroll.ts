@@ -25,6 +25,7 @@ import {
 } from 'regional/payroll/vnRules';
 import { parseUnits, Units, ZERO } from '../decimal';
 import { fieldError, FieldIssue, validationError } from '../errors';
+import { householdPayrollWarnings } from '../householdOwnerMoney';
 import {
   companyCurrency,
   JOURNAL_ENTRY,
@@ -450,9 +451,12 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
       await call.attach(JOURNAL_ENTRY, name);
       await saveRate(name);
       const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+      // Issue 138 (task vn9): a household owner's pay isn't a cost.
+      const warnings = await householdPayrollWarnings(fyo, run.payrollDate);
       return {
         result: {
           run,
+          ...(warnings.length ? { warnings } : {}),
           journalEntry: await serializeJournalEntry(fyo, doc),
           drafts: [{ schemaName: JOURNAL_ENTRY, name }],
           statusNote: VN_PAYROLL_STATUS_NOTE,

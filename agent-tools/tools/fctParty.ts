@@ -7,6 +7,7 @@
  * (the percent's range, the account's kind); its refusal is a field error.
  */
 import { ValidationError } from 'fyo/utils/errors';
+import type { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   fctDefaultsOf,
@@ -109,6 +110,47 @@ const FIELD: Record<typeof GIVEN[number], typeof FCT_PARTY_FIELDS[number]> = {
   borneTaxAccount: 'fctBorneTaxAccount',
 };
 
+/** A change to a party's terms: only the keys given; null clears one. */
+export type FctTermsChange = Partial<Pick<Args, typeof GIVEN[number]>>;
+
+const termsOf = (doc: Doc) =>
+  fctDefaultsOf(
+    Object.fromEntries(FCT_PARTY_FIELDS.map((f) => [f, doc.get(f)]))
+  );
+
+/**
+ * The terms given, set on the party and saved, for the agent's tool and the
+ * owner's page (../fctTermsOwner.ts) alike: the core's refusal is a field
+ * error; nothing changed saves nothing. Call it in a transaction.
+ */
+export async function writeFctTerms(doc: Doc, change: FctTermsChange) {
+  const given = GIVEN.filter((k) => change[k] !== undefined);
+  if (!given.length)
+    throw fieldError(
+      'foreignContractor',
+      `give at least one of ${GIVEN.join(', ')}`
+    );
+  const before = termsOf(doc);
+  for (const k of given) await doc.set(FIELD[k], stored(k, change[k]) as never);
+  const after = termsOf(doc);
+  const changed = JSON.stringify(after) !== JSON.stringify(before);
+  if (!changed) return { before, after, changed };
+  try {
+    await doc.sync();
+  } catch (err) {
+    // Only the core's refusal is a field error (lead r72): anything else
+    // is rethrown for toAgentToolError.
+    if (!(err instanceof ValidationError)) throw err;
+    const field = /relief/i.test(err.message)
+      ? 'treatyCitReliefPercent'
+      : /account/i.test(err.message)
+      ? 'borneTaxAccount'
+      : given[0];
+    throw fieldError(field, err.message);
+  }
+  return { before, after, changed };
+}
+
 export const setPartyForeignContractor: WriteTool = {
   name: 'set_party_foreign_contractor',
   kind: 'write',
@@ -130,10 +172,7 @@ export const setPartyForeignContractor: WriteTool = {
         'give at least one of foreignContractor, vatGroup, citLine, priceIncludesTax, treatyCitReliefPercent, borneTaxAccount'
       );
     const doc = await loadDoc(fyo, 'Party', args.party, 'party');
-    const current = () =>
-      fctDefaultsOf(
-        Object.fromEntries(FCT_PARTY_FIELDS.map((f) => [f, doc.get(f)]))
-      );
+    const current = () => termsOf(doc);
     if (
       call.reference?.schemaName === 'Party' &&
       call.reference.name === args.party
@@ -152,23 +191,8 @@ export const setPartyForeignContractor: WriteTool = {
     }
     const before = current();
     const auditRecord = await withDbTransaction(fyo, async () => {
-      for (const k of given)
-        await doc.set(FIELD[k], stored(k, args[k]) as never);
-      const after = current();
-      if (JSON.stringify(after) === JSON.stringify(before)) return null;
-      try {
-        await doc.sync();
-      } catch (err) {
-        // Only the core's refusal is a field error (lead r72): anything else
-        // is rethrown for toAgentToolError.
-        if (!(err instanceof ValidationError)) throw err;
-        const field = /relief/i.test(err.message)
-          ? 'treatyCitReliefPercent'
-          : /account/i.test(err.message)
-          ? 'borneTaxAccount'
-          : given[0];
-        throw fieldError(field, err.message);
-      }
+      const { after, changed } = await writeFctTerms(doc, args);
+      if (!changed) return null;
       const record = await recordConfigAudit(fyo, {
         tool: 'set_party_foreign_contractor',
         kind: 'PartyFctChanged',

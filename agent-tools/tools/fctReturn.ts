@@ -209,8 +209,14 @@ export const rateOn = (table: Rate[], date: string) => {
   return found;
 };
 
-const VAT_GROUPS = Object.keys(FCT_VAT_RATES) as [string, ...string[]];
-const CIT_LINES = Object.keys(FCT_CIT_RATES) as [string, ...string[]];
+export const FCT_VAT_GROUPS = Object.keys(FCT_VAT_RATES) as [
+  string,
+  ...string[]
+];
+export const FCT_CIT_LINES = Object.keys(FCT_CIT_RATES) as [
+  string,
+  ...string[]
+];
 
 export const contractorSpec = s.object({
   party: s.string({
@@ -221,13 +227,13 @@ export const contractorSpec = s.object({
   }),
   vatGroup: s.optional(
     s.enum(
-      VAT_GROUPS,
+      FCT_VAT_GROUPS,
       'The VAT group of what it supplies (Circular 69/2025 Appendix I): goods 1%, services 5%, productionTransportConstructionWithMaterials 3%, other 2%; notSubject when VAT under this tax doesn’t apply (Art. 9.2) or the supply is exempt. A contract whose activities aren’t split takes the highest (Art. 9.6(b)). Missing: undecided.'
     )
   ),
   citLine: s.optional(
     s.enum(
-      CIT_LINES,
+      FCT_CIT_LINES,
       'The CIT line (Decree 320/2025 Art. 12.3): services 5%, hotelRestaurantCasinoManagement 10%, servicesWithGoodsUnsplit 2%, goods 1%, royalties 10%, aircraftShipLease 2%, machineryLease 5%, interest 5%, securitiesReinsurance 0.1%, derivatives 2%, capitalTransfer 2%, constructionTransportOther 2%; notSubject when none applies. Missing: undecided.'
     )
   ),

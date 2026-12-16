@@ -44,6 +44,10 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  *    not shaped, as einvoice.
  * 8. (task rsn) a credit or debit note: + `returnReason`, why it is given.
  *    Only when set, not shaped, as einvoice.
+ * 9. (issue 138, task vn9) a Vietnamese household's journal entry for the
+ *    owner's own money: + `householdOwnerMoney`, its kind (put in, taken
+ *    out, personal spending, the owner's pay; models/regionalModels/vn/
+ *    householdOwnerMoney.ts). Only when set, not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -337,6 +341,11 @@ function journalEntryContent(doc: Doc): PostingContent {
     // Pacioli (Spike 04 r2 item 10): a revaluation's basis, only when set.
     ...(doc.revaluationBasis
       ? { revaluationBasis: str(doc.revaluationBasis) }
+      : {}),
+    // Issue 138 (task vn9): what it says of a household owner's own money,
+    // only when set, so a changed kind makes its approval stale.
+    ...(doc.householdOwnerMoney
+      ? { householdOwnerMoney: str(doc.householdOwnerMoney) }
       : {}),
     accounts: rows(doc.accounts).map((row) => ({
       account: str(row.account),

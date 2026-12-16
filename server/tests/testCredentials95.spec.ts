@@ -370,6 +370,8 @@ const VIEWER_ALLOWED = new Set([
     // #109 part 4 (task 109q).
     'pit-finalisation',
     'fct-return',
+    // #111 (task vn11): the marked contractors only.
+    'foreign-contractors',
     'gst-register',
     'gstr-1',
     // #120 SG7.

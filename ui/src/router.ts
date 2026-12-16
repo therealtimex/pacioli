@@ -44,6 +44,7 @@ import CitQuarters from './pages/CitQuarters.vue';
 import CitReturn from './pages/CitReturn.vue';
 import PayrollTaxes from './pages/PayrollTaxes.vue';
 import Form1099 from './pages/Form1099.vue';
+import ContractorTax from './pages/ContractorTax.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
 import Landlord from './pages/Landlord.vue';
@@ -212,6 +213,12 @@ export const router = createRouter({
     { path: '/payroll-taxes', name: 'payroll-taxes', component: PayrollTaxes },
     // task n99 (issue 172 follow-ups): Forms 1099, a US company's.
     { path: '/form-1099', name: 'form-1099', component: Form1099 },
+    // issue 111 (task vn11): a Vietnamese company's foreign contractors.
+    {
+      path: '/contractor-tax',
+      name: 'contractor-tax',
+      component: ContractorTax,
+    },
     // issue 114 (task 114p): Vietnam's e-invoices, and one invoice's.
     { path: '/einvoices', name: 'einvoices', component: EInvoices },
     {
