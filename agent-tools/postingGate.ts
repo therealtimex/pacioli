@@ -432,6 +432,7 @@ function batchRefusal(
     stale: string[];
     lapsed: string[];
     approverRevoked?: string[];
+    keyReplaced?: string[];
     unedited?: {
       batchId: string;
       difference: {
@@ -606,7 +607,14 @@ export function refusalFor(doc: Doc, error: unknown): unknown {
 function batchLapseWhy(batch: {
   lapsed: string[];
   approverRevoked?: string[];
+  keyReplaced?: string[];
 }): string {
+  // Task lp1 (#182): a till's return of a points sale, discarded.
+  if (
+    batch.keyReplaced?.length &&
+    batch.keyReplaced.length === batch.lapsed.length
+  )
+    return 'when one of its drafts was discarded after the approver key was replaced (APPROVER_KEY_REPLACED)';
   const revoked = batch.approverRevoked ?? [];
   if (revoked.length && revoked.length === batch.lapsed.length)
     return 'because the named approver who approved it was revoked before it posted (APPROVER_REVOKED)';

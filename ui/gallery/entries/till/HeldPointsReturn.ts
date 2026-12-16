@@ -77,9 +77,17 @@ export default defineEntry({
     {
       id: 'key-replaced',
       kind: 'other',
-      label: 'Approved with a key replaced since: no way out yet',
+      label: 'Approved with a key that wasn’t recorded: no way out yet',
       render: notice('approved', {
         held: { canDiscard: false, step: 'keyReplaced' },
+      }),
+    },
+    {
+      id: 'key-replaced-discard',
+      kind: 'other',
+      label: 'Approved with a key replaced since: discarding it ends that',
+      render: notice('approved', {
+        held: { endsApproval: true, keyReplaced: true },
       }),
     },
     {

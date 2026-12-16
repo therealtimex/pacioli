@@ -63,7 +63,17 @@ export function cashierName(who: string | null | undefined): string | null {
  * "Drafted in the approval UI by …", or at the till: by a cashier (their
  * sign-in), or (Product/UX r173 S4 2) by the owner who ran the till.
  */
-export function draftedByText(draftedBy: string, atTill = false): string {
+export function draftedByText(
+  draftedBy: string,
+  atTill = false,
+  /** Issue 182: a till batch's second maker, who asked again. */
+  second?: string | null
+): string {
+  if (second)
+    return t('own.draftedAtTillByTwo', {
+      name: requesterText(draftedBy),
+      second,
+    });
   const name = cashierName(draftedBy);
   if (name !== null) return t('own.draftedByCashier', { name });
   return atTill

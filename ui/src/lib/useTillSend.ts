@@ -60,6 +60,7 @@ function heldPointsReturn(err: ApiError): string | null {
   if (err.code !== 'SESSION_HOLDS_POINTS_RETURN') return null;
   const d = (err.details ?? {}) as Record<string, unknown>;
   const { invoice, returnAgainst, paidBack, tooMuch, step: way, first } = d;
+  const ended = d.keyReplaced === true;
   if (
     ![invoice, returnAgainst, paidBack, tooMuch].every(
       (v) => typeof v === 'string'
@@ -75,6 +76,8 @@ function heldPointsReturn(err: ApiError): string | null {
       ? 'till.held.after'
       : way === 'keyReplaced'
       ? 'till.held.keyReplaced'
+      : ended
+      ? 'till.held.discardKeyReplaced'
       : 'till.held.discard';
   return [
     t('till.held.what', {

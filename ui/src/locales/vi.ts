@@ -138,6 +138,8 @@ export default language({
     'status.lapsed': 'Mất hiệu lực',
     'lapsed.title':
       'Phê duyệt này không thể ghi sổ: bản nháp đã bị hủy sau khi lệnh ghi sổ bị từ chối.',
+    'lapsed.batchKeyReplacedTitle':
+      'Lô này không thể ghi sổ: một bản nháp trong lô đã bị hủy sau khi mã người duyệt dùng để duyệt lô bị thay.',
     'lapsed.batchTitle':
       'Lô này không thể ghi sổ: một bản nháp trong lô đã bị hủy sau khi lệnh ghi sổ bị từ chối.',
     'lapsed.what': '{document} đã bị hủy lúc {at}, bởi {by}.',
@@ -4066,6 +4068,8 @@ export default language({
     'own.requestAgainText':
       'Lập tại đây và được duyệt bằng mã người duyệt trước đây: chưa thể ghi sổ như hiện tại. Hãy xin duyệt lại, rồi duyệt yêu cầu mới.',
     'own.requestAgain': 'Xin duyệt lại',
+    'own.twoMakers':
+      'Cả hai người cùng lập lô này.',
     'own.askedAgainFor':
       '{by} đã xin duyệt lại lúc {at}, cho bản nháp của {drafter}.',
     'own.askedAgainBy': '{by} đã xin duyệt lại lúc {at}.',
@@ -4079,6 +4083,8 @@ export default language({
       'Bạn đã lập chứng từ này. Tự duyệt sẽ được ghi lại là tự duyệt, kèm tên bạn.',
     'own.note.second':
       'Bạn đã lập chứng từ này, và công ty yêu cầu người duyệt thứ hai: người khác phải duyệt. Bạn duyệt sẽ bị từ chối.',
+    'own.note.twoWayOut':
+      'Nếu chỉ có hai người có quyền duyệt, hãy từ chối lô này. Sau đó {name} yêu cầu phê duyệt lại trên trang của ca, và {second} có thể duyệt lô mới.',
     'own.note.delegate':
       'Delegate không thể duyệt chứng từ do chính chủ thể của mình lập ({name}). Một Human, hoặc người duyệt khác, quyết định.',
     'own.refused.selfApproval':
@@ -5530,13 +5536,27 @@ export default language({
     'till.held.post':
       'Hãy ghi sổ lô đã duyệt: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca này.',
     'till.held.keyReplaced':
-      'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
+      'Mã người duyệt hiện dùng không kiểm tra được phê duyệt của ca này, và không có ghi nhận ca được duyệt bằng mã nào. Vì vậy lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
     'till.outsideBooks':
       'Đã hoàn {amount} qua {method} cho {sale}. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ; việc hủy bỏ không ghi sổ khoản tiền này.',
     'till.outsideBooks.record':
       'Nếu sổ sách chưa có khoản này, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.held.outside':
       'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này: nếu sổ sách chưa có, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.discardKeyReplaced':
+      'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên không có gì được ghi sổ theo phê duyệt đó. Hủy bỏ {invoice} sẽ chấm dứt hẳn phê duyệt này, kể cả khi dùng lại mã cũ. Sau đó hãy yêu cầu phê duyệt lại: phần còn lại cần phê duyệt mới.',
+    'till.held.discarded':
+      'Đã hủy bỏ {invoice}. Không tải lại được ca này.',
+    'till.held.inBatch':
+      '{invoice} trong lô này là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy, nên lô này không thể ghi sổ hết các chứng từ.',
+    'till.held.inBatchReject':
+      'Hãy từ chối lô này, rồi hủy bỏ {invoice} trên trang của ca.',
+    'till.held.inBatchPost':
+      'Hãy ghi sổ lô này trước: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca.',
+    'till.held.inBatchSession':
+      'Trang của ca cho biết cần làm gì tiếp theo.',
+    'till.held.openSession':
+      'Mở ca {session}',
     'till.held.after':
       'Hãy hủy bỏ {first} trước. Sau đó {invoice} cũng có thể hủy bỏ tại đây.',
     'till.held.openBatch': 'Mở lô {batch}',
@@ -5550,6 +5570,8 @@ export default language({
       'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.held.bodyApproved':
       'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
+    'till.held.bodyKeyReplaced':
+      'Phiếu trả hàng và khoản hoàn tiền của nó sẽ bị xóa, và người thực hiện cùng lý do được ghi lại. Việc này chấm dứt hẳn phê duyệt của ca, kể cả khi dùng lại mã cũ: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại cần phê duyệt mới. Số {paid} đã được hoàn cho khách. Nếu hoàn bằng tiền mặt, số này hiện là tiền thiếu.',
     'till.return.notPosted':
       '{invoice} chưa được ghi sổ. Có thể trả lại khi việc đóng ca của nó đã được phê duyệt và ghi sổ.',
     'till.return.of': 'Trả lại theo {invoice} ({customer})',
@@ -5700,7 +5722,9 @@ export default language({
     'till.session.asked': 'Đã xin duyệt lại:',
     'till.session.requestAgain': 'Xin duyệt lại',
     'till.session.asksAgain':
-      '{name} đã đóng ca này và tiền mặt bị thừa, thiếu hoặc có rút ra, nên chỉ {name} mới có thể yêu cầu phê duyệt lại. Nếu {name} không có mặt thì chưa thể hoàn tất ca này.',
+      '{name} đã đóng ca này. Nếu bạn yêu cầu phê duyệt lại, cả bạn và {name} đều được ghi là người lập yêu cầu.',
+    'till.session.asksAgainSecond':
+      'Công ty này yêu cầu người duyệt thứ hai, nên cả hai đều không được duyệt: phải là người thứ ba. Nếu {name} yêu cầu thay bạn thì bạn có thể duyệt.',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).
@@ -5769,6 +5793,8 @@ export default language({
       'Tiền khách đưa chỉ đi kèm thanh toán tiền mặt, mà giao dịch này không có. Hãy thu bằng tiền mặt, hoặc bỏ trống tiền khách đưa.',
     'till.refusal.CASH_TENDERED_SHORT':
       'Tiền khách đưa ít hơn phần trả bằng tiền mặt. Hãy đếm lại.',
+    'till.refusal.CASH_OUT_RECORDED':
+      'Khi đếm ca này đã có tiền mặt được rút ra. Hãy yêu cầu lại kèm khoản rút đó.',
     'till.refusal.COUNT_RECORDED':
       'Ca này đã được đếm với một số đếm khác. Số đếm đã ghi được giữ nguyên: hãy yêu cầu lại với số đếm đó.',
     'till.refusal.DIFFERENCE_CHANGED':
@@ -6534,6 +6560,8 @@ export default language({
     'own.draftedByCashier':
       'Do {name} lập tại quầy, bằng đăng nhập thu ngân của họ',
     'own.draftedAtTill': 'thu ngân lập tại quầy',
+    'own.draftedAtTillByTwo':
+      '{name} đóng ca tại quầy, {second} yêu cầu phê duyệt lại',
     'own.draftedAtTillBy': 'Do {name} lập tại quầy',
     'till.signInMark': 'đăng nhập thu ngân',
     'till.cashierOnly':
