@@ -108,7 +108,8 @@ export interface ReceiptModel {
   payments: { method: string; amount: string }[];
   change: string;
   coupon: { code: string } | null;
-  loyaltyRedeemed: { points: string; amount: string } | null;
+  /** `worth`: what they are worth with tax, where that isn't `amount`. */
+  loyaltyRedeemed: { points: string; amount: string; worth?: string } | null;
   isReturn: boolean;
   /** Vietnam: the VAT invoice (e-invoice) is issued separately. */
   vatInvoiceFollows: boolean;
@@ -140,6 +141,8 @@ type Labels = {
   tax: string;
   coupon: string;
   loyalty: string;
+  /** The same, where the row's amount isn't what the points are worth. */
+  loyaltyWorth: string;
   total: string;
   change: string;
   notInvoice: string;
@@ -183,6 +186,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     tax: 'Tax',
     coupon: 'Coupon {code}',
     loyalty: 'Loyalty points ({points})',
+    loyaltyWorth: 'Loyalty points ({points}, worth {worth} with tax)',
     total: 'Total',
     change: 'Change',
     notInvoice: 'This receipt is not a tax invoice.',
@@ -215,6 +219,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     tax: 'Thuế',
     coupon: 'Mã giảm giá {code}',
     loyalty: 'Điểm thưởng ({points})',
+    loyaltyWorth: 'Điểm thưởng ({points}, trị giá {worth} gồm thuế)',
     total: 'Tổng cộng',
     change: 'Tiền thối',
     notInvoice: 'Biên nhận này không phải là hóa đơn.',
@@ -247,6 +252,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     tax: 'Podatek',
     coupon: 'Kupon {code}',
     loyalty: 'Punkty lojalnościowe ({points})',
+    loyaltyWorth: 'Punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
     total: 'Razem',
     change: 'Reszta',
     notInvoice:
@@ -548,11 +554,7 @@ class ReceiptLayout {
  * #120 SG6b-1: a line's GST mark, in the receipt's words; sweep-3a: its
  * rate in the paper's number style.
  */
-function markOf(
-  line: SgReceiptLine,
-  t: Labels,
-  style: AmountStyle
-): string {
+function markOf(line: SgReceiptLine, t: Labels, style: AmountStyle): string {
   switch (line.kind) {
     case 'standard':
     case 'zero':
@@ -666,7 +668,10 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
   else if (!isZero(m.taxTotal)) l.row(t.tax, amount(m.taxTotal));
   if (m.loyaltyRedeemed)
     l.row(
-      fill(t.loyalty, { points: m.loyaltyRedeemed.points }),
+      fill(m.loyaltyRedeemed.worth ? t.loyaltyWorth : t.loyalty, {
+        points: formatQuantity(Number(m.loyaltyRedeemed.points), m.numberStyle),
+        worth: amount(m.loyaltyRedeemed.worth ?? m.loyaltyRedeemed.amount),
+      }),
       amount(negate(m.loyaltyRedeemed.amount))
     );
   l.gap(2);

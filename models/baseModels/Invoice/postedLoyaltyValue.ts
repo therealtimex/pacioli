@@ -591,6 +591,11 @@ export async function rawRedemptions(
  * worked out on what is payable, whatever took the rest off), so a discount
  * changed or switched off since would pass for a change in its points' value.
  *
+ * Known limit: only a discount the sale has now is seen. One removed since,
+ * which takes an edit of the line in the company file itself (a save works
+ * the total out again, and it no longer matches what was paid), leaves no
+ * trace on the sale, and what it took off is stored as the points' value.
+ *
  * Where nothing is proven nothing is written, and the session's close refuses
  * the sale if its total has changed (tillWrites.ts).
  */
