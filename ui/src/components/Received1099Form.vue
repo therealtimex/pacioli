@@ -12,6 +12,7 @@ import {
   type ReceivedDraft,
 } from '../lib/scheduleC';
 import { t } from '../lib/session';
+import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
 import Input from './ui/Input.vue';
@@ -22,6 +23,8 @@ const props = defineProps<{
   /** What the form says it does: "Add a form" or "Change … from …". */
   title: string;
   issues: { payer?: string; amount?: string; note?: string };
+  /** A refusal of no field (too many forms, the server unreachable). */
+  error?: string;
   sending: boolean;
 }>();
 const emit = defineEmits<{
@@ -71,12 +74,16 @@ const P = 'sc-rcv';
         :model-value="modelValue.payer"
         :maxlength="PAYER_MAX"
         :aria-invalid="!!issues.payer"
+        :aria-describedby="issues.payer ? `${P}-payer-error` : undefined"
         data-test="sc-rcv-payer"
         @update:model-value="(v) => set({ payer: String(v) })"
       />
-      <FieldError v-if="issues.payer" field="sc-rcv-payer">{{
-        issues.payer
-      }}</FieldError>
+      <FieldError
+        v-if="issues.payer"
+        :id="`${P}-payer-error`"
+        field="sc-rcv-payer"
+        >{{ issues.payer }}</FieldError
+      >
     </div>
     <div class="space-y-1 sm:max-w-xs">
       <Label :for="`${P}-amount`">{{ t('scheduleC.rcv.amount') }}</Label>
@@ -85,12 +92,16 @@ const P = 'sc-rcv';
         :model-value="modelValue.amount"
         inputmode="decimal"
         :aria-invalid="!!issues.amount"
+        :aria-describedby="issues.amount ? `${P}-amount-error` : undefined"
         data-test="sc-rcv-amount"
         @update:model-value="(v) => set({ amount: String(v) })"
       />
-      <FieldError v-if="issues.amount" field="sc-rcv-amount">{{
-        issues.amount
-      }}</FieldError>
+      <FieldError
+        v-if="issues.amount"
+        :id="`${P}-amount-error`"
+        field="sc-rcv-amount"
+        >{{ issues.amount }}</FieldError
+      >
     </div>
     <div class="space-y-1 sm:max-w-md">
       <Label :for="`${P}-note`">{{ t('scheduleC.rcv.note') }}</Label>
@@ -99,13 +110,25 @@ const P = 'sc-rcv';
         :model-value="modelValue.note"
         :maxlength="NOTE_MAX"
         :aria-invalid="!!issues.note"
+        :aria-describedby="issues.note ? `${P}-note-error` : undefined"
         data-test="sc-rcv-note"
         @update:model-value="(v) => set({ note: String(v) })"
       />
-      <FieldError v-if="issues.note" field="sc-rcv-note">{{
-        issues.note
-      }}</FieldError>
+      <FieldError
+        v-if="issues.note"
+        :id="`${P}-note-error`"
+        field="sc-rcv-note"
+        >{{ issues.note }}</FieldError
+      >
     </div>
+    <Alert
+      v-if="error"
+      :id="`${P}-form-error`"
+      tone="error"
+      tabindex="-1"
+      data-test="sc-rcv-form-error"
+      >{{ error }}</Alert
+    >
     <div class="flex flex-col gap-2 sm:flex-row">
       <Button
         type="submit"

@@ -444,7 +444,7 @@ async function copyDraft() {
       </p>
       <div
         v-if="sc.received1099.statement"
-        class="space-y-2 rounded-md border border-border p-3"
+        class="sc-rcv-statement space-y-2 rounded-md border border-border p-3"
         data-test="schedule-c-statement"
       >
         <h3 id="schedule-c-statement" class="font-semibold" tabindex="-1">
@@ -505,6 +505,10 @@ async function copyDraft() {
 }
 /* Print: the browser's, the summary alone, headed by the preview sentence. */
 @media print {
+  /* PUX us6 ask 2 S4-2: the statement is what gets attached: one page. */
+  .sc-rcv-statement {
+    break-inside: avoid;
+  }
   body.schedule-c-printing * {
     visibility: hidden;
   }

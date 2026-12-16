@@ -566,6 +566,62 @@ test('issue 174 5b: a form removed meanwhile (verifier v1 S2): the form or quest
   t.end();
 });
 
+test('issue 174 5c (Product/UX ask 2 S3-1, S4-4): a refusal of no field is said inside the open form and takes focus; a field refusal is tied to its field', async (t) => {
+  const undo = watchFocus();
+  focused = [];
+  try {
+    const page = await section(SAVED);
+    await page.click('sc-rcv-add');
+    await submit(page);
+    const input = (id: string) =>
+      allNodes(page.root).find((n) => n.tag === 'input' && n.props.id === id);
+    t.deepEqual(
+      [
+        input('sc-rcv-payer')?.props['aria-describedby'],
+        input('sc-rcv-amount')?.props['aria-describedby'],
+        input('sc-rcv-note')?.props['aria-describedby'],
+        allNodes(page.root)
+          .filter((n) => n.props['data-test'] === 'field-error')
+          .map((n) => n.props.id),
+      ],
+      [
+        'sc-rcv-payer-error',
+        'sc-rcv-amount-error',
+        undefined,
+        ['sc-rcv-payer-error', 'sc-rcv-amount-error'],
+      ],
+      'S4-4: each refused field names its words (aria-describedby)'
+    );
+    await type(page.root, 'sc-rcv-payer', 'One Too Many (synthetic)');
+    await type(page.root, 'sc-rcv-amount', '10');
+    answer = () =>
+      new ApiError(422, 'VALIDATION_ERROR', 'x', {
+        reason: 'RECEIVED_1099_TOO_MANY',
+      });
+    await submit(page);
+    t.deepEqual(
+      [
+        Boolean(page.one('sc-rcv-form')),
+        flat(page.one('sc-rcv-form-error')),
+        focused.at(-1),
+        emitted,
+      ],
+      [true, w('scheduleC.rcv.tooMany'), 'sc-rcv-form-error', []],
+      'too many: the form stays, the words inside it, focus on them'
+    );
+    t.ok(
+      allNodes(page.one('sc-rcv-form')!).some(
+        (n) => n.props['data-test'] === 'sc-rcv-form-error'
+      ),
+      'inside the form, not above the section'
+    );
+    page.unmount();
+  } finally {
+    undo();
+  }
+  t.end();
+});
+
 test('issue 174 6: above line 1: the section says so, and links to the statement when one is needed (S3-4)', async (t) => {
   const page = await section(OVER);
   t.equal(

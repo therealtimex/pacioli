@@ -178,7 +178,12 @@ async function save() {
     if (refusal?.field) {
       issues.value = { [refusal.field]: t(refusal.key) };
       await focus(`${P}-${refusal.field}`);
-    } else error.value = refusal ? t(refusal.key) : handleError(err);
+    } else {
+      // PUX us6 ask 2 S3-1: a refusal of no field (too many, the server
+      // unreachable) is said inside the open form, and takes focus.
+      error.value = refusal ? t(refusal.key) : handleError(err);
+      await focus(`${P}-form-error`);
+    }
   } finally {
     sending.value = false;
   }
@@ -250,16 +255,13 @@ watch(
       data-test="sc-rcv-notice"
       >{{ notice }}</Alert
     >
-    <Alert v-if="error" tone="error" data-test="sc-rcv-error">{{
-      error
-    }}</Alert>
 
     <p v-if="!forms.length" class="text-sm" data-test="sc-rcv-empty">
       {{ t('scheduleC.rcv.empty', { year }) }}
     </p>
     <div v-else class="overflow-x-auto">
       <table
-        class="tbl tbl-cards tbl-cards-content"
+        class="tbl tbl-cards tbl-cards-content w-full"
         role="table"
         data-test="sc-rcv-table"
       >
@@ -288,6 +290,7 @@ watch(
                   v-model="draft"
                   :title="t('scheduleC.rcv.changeName', named(f))"
                   :issues="issues"
+                  :error="error"
                   :sending="sending"
                   @save="save"
                   @cancel="cancel"
@@ -396,6 +399,7 @@ watch(
       v-model="draft"
       :title="t('scheduleC.rcv.add')"
       :issues="issues"
+      :error="error"
       :sending="sending"
       @save="save"
       @cancel="cancel"
