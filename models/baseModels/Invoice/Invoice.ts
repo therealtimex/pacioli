@@ -1628,7 +1628,34 @@ export abstract class Invoice extends Transactional {
       }
     }
 
-    // Both or neither: the stored totals tell.
+    // Both or neither, and nothing carved out of the discount or points: the
+    // grand total is the same both ways, so it can't tell (#181).
+    if (spread.carve.discount.isZero() && spread.carve.loyalty.isZero()) {
+      const told = await this.wayItsLedgerTells(spread);
+      if (told) return told;
+      // Not told by its rows: a return was worked out the way its invoice
+      // was (taxBaseWay), so it still takes back what the invoice shows.
+      if (this.isReturn && this.returnAgainst) {
+        const original = (await this.fyo.doc.getDoc(
+          this.schemaName,
+          this.returnAgainst
+        )) as Invoice;
+        return (await original.taxBaseWay()) === 'old' ? 'old' : 'spread';
+      }
+      const off = (rows: Map<string, Money>) =>
+        [...new Set([...rows.keys(), ...stored.keys()])].reduce(
+          (sum, key) =>
+            sum.add(
+              (rows.get(key) ?? this.fyo.pesa(0))
+                .sub(stored.get(key) ?? this.fyo.pesa(0))
+                .abs()
+            ),
+          this.fyo.pesa(0)
+        );
+      return off(oldRows).lt(off(spreadRows)) ? 'old' : 'spread';
+    }
+
+    // The stored totals tell.
     // Magnitudes, so a credit note reads the same way.
     const net = (this.netTotal ?? this.fyo.pesa(0)).abs();
     let taxSum = this.fyo.pesa(0);
@@ -1640,6 +1667,79 @@ export abstract class Invoice extends Transactional {
     return oldGrand.eq((this.grandTotal ?? this.fyo.pesa(0)).abs())
       ? 'old'
       : 'spread';
+  }
+
+  /**
+   * #181: the way this invoice's own ledger rows tell, where the two ways
+   * post different rows: a Vietnam company nets an invoice discount before
+   * tax into the line accounts (getPostedLineAmounts); the old way posted
+   * the lines in full and the discount on the discount account. Undefined
+   * where both ways post the same rows, where neither way's are there, and
+   * before it has posted.
+   */
+  async wayItsLedgerTells(
+    spread: TaxBaseState
+  ): Promise<TaxBaseState['way'] | undefined> {
+    if (!isVietnamCompany(this.fyo) || this.discountAfterTax || !this.name) {
+      return undefined;
+    }
+    const zero = this.fyo.pesa(0);
+    const linesOn = (state: TaxBaseState) => {
+      const was = this._taxBase;
+      this._taxBase = state;
+      try {
+        const { lines } = this.isMultiCurrency
+          ? foreignBaseAmounts(this)
+          : this.getPostedLineAmounts();
+        const net = new Map<string, Money>();
+        for (const [i, item] of (this.items ?? []).entries()) {
+          const account = item.account!;
+          net.set(account, (net.get(account) ?? zero).add(lines[i]));
+        }
+        return net;
+      } finally {
+        this._taxBase = was;
+      }
+    };
+    const spreadLines = linesOn(spread);
+    const oldLines = linesOn(this.zeroTaxBase());
+    const differ = [...oldLines.keys()].filter(
+      (account) => !oldLines.get(account)!.eq(spreadLines.get(account)!)
+    );
+    if (!differ.length) return undefined;
+
+    const rows = (await this.fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['account', 'debit', 'credit', 'reverts'],
+        filters: {
+          referenceType: this.schemaName,
+          referenceName: this.name,
+          account: ['in', differ],
+        },
+      }
+    )) as {
+      account: string;
+      debit: unknown;
+      credit: unknown;
+      reverts: unknown;
+    }[];
+    const posted = (account: string) =>
+      rows
+        .filter((r) => r.account === account && !r.reverts)
+        .reduce(
+          (sum, r) =>
+            sum
+              .add(this.fyo.pesa(String(r.debit ?? 0)))
+              .sub(this.fyo.pesa(String(r.credit ?? 0))),
+          zero
+        )
+        .abs();
+    const matches = (lines: Map<string, Money>) =>
+      differ.every((account) => posted(account).eq(lines.get(account)!.abs()));
+    const spreadPosted = matches(spreadLines);
+    if (spreadPosted === matches(oldLines)) return undefined;
+    return spreadPosted ? 'spread' : 'old';
   }
 
   /**
