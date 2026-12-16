@@ -38,6 +38,8 @@ export interface ScheduleC {
   toDate: string;
   currency: string;
   source: { form: string; instructions: string; checkedOn: string };
+  /** issue 172 (task us2): lines F, I and J and the 471(c) treatment. */
+  header: ScheduleCHeader;
   lines: ScheduleCLine[];
   meals: {
     line: '24b';
@@ -96,6 +98,178 @@ export interface ScheduleC {
     overLine1: boolean;
     note: string;
   };
+}
+
+/* ---- issue 172 (task us2): Schedule C's header answers ---- */
+
+export type AccountingMethod = 'cash' | 'accrual' | 'other';
+export type Inventory471c = 'inventory' | 'supplies' | 'books';
+export type YesNo = 'yes' | 'no';
+export type AnswerFrom = 'argument' | 'saved' | 'none';
+export const ACCOUNTING_METHODS: AccountingMethod[] = [
+  'cash',
+  'accrual',
+  'other',
+];
+export const INVENTORY_471C: Inventory471c[] = [
+  'inventory',
+  'supplies',
+  'books',
+];
+/** As the server keeps it (agent-tools/scheduleCChoices.ts). */
+export const OTHER_METHOD_MAX = 60;
+
+interface Stated {
+  from: AnswerFrom;
+  statedFor: string | null;
+  savedOn: string | null;
+  actionId: string | null;
+  note: string;
+}
+export interface ScheduleCHeader {
+  lineF: Stated & { method: AccountingMethod | null; other: string | null };
+  inventory471c: Stated & { choice: Inventory471c | null; source: string };
+  lineI: {
+    answer: YesNo | null;
+    reportablePayees: number;
+    markedPayees: number;
+    note: string;
+  };
+  lineJ: Stated & { answer: YesNo | null; asked: boolean };
+  labels: { F: string; I: string; J: string; inventory471c: string };
+  source: string;
+  checkedOn: string;
+}
+
+/** A word to say: a locale key and its values. */
+export interface Said {
+  key: string;
+  vars?: Record<string, string | number>;
+}
+export interface HeaderRow {
+  id: 'f' | 'inv' | 'i' | 'j';
+  label: string;
+  answer: Said;
+  /** A second line under the answer (carried, saved on), or null. */
+  more: Said | null;
+}
+
+const NOT_SET: Said = { key: 'scheduleC.hdr.notSetLine' };
+const INVENTORY_KEY: Record<Inventory471c, string> = {
+  inventory: 'scheduleC.hdr.invInventory',
+  supplies: 'scheduleC.hdr.invSupplies',
+  books: 'scheduleC.hdr.invBooks',
+};
+const carriedSaid = (s: { from: AnswerFrom; statedFor: string | null }) =>
+  s.from === 'saved' && s.statedFor
+    ? { key: 'scheduleC.hdr.statedFor', vars: { year: s.statedFor } }
+    : null;
+
+/**
+ * The card's (and the print sheet's) four rows: F, inventory, I, J, each
+ * answer in words, never the stored key. `savedOn` gives J's day in the
+ * page's format.
+ */
+export function headerRows(
+  h: ScheduleCHeader,
+  year: string,
+  savedOn: (iso: string) => string
+): HeaderRow[] {
+  const f = h.lineF;
+  const fAnswer: Said = !f.method
+    ? NOT_SET
+    : f.method === 'other'
+    ? { key: 'scheduleC.hdr.otherIs', vars: { words: f.other ?? '' } }
+    : {
+        key:
+          f.method === 'cash' ? 'scheduleC.hdr.cash' : 'scheduleC.hdr.accrual',
+      };
+  const inv = h.inventory471c;
+  const i = h.lineI;
+  const iAnswer: Said =
+    i.answer === null
+      ? { key: 'scheduleC.hdr.iUnknown', vars: { year } }
+      : i.answer === 'yes'
+      ? { key: 'scheduleC.hdr.iYes', vars: { n: i.reportablePayees } }
+      : {
+          key: i.markedPayees
+            ? 'scheduleC.hdr.iNo'
+            : 'scheduleC.hdr.iNoneMarked',
+        };
+  const j = h.lineJ;
+  const jAnswer: Said = !j.asked
+    ? { key: 'scheduleC.hdr.jNotAsked' }
+    : !j.answer
+    ? NOT_SET
+    : { key: j.answer === 'yes' ? 'scheduleC.hdr.yes' : 'scheduleC.hdr.no' };
+  return [
+    {
+      id: 'f',
+      label: 'scheduleC.hdr.f',
+      answer: fAnswer,
+      more: carriedSaid(f),
+    },
+    {
+      id: 'inv',
+      label: 'scheduleC.hdr.inv',
+      answer: inv.choice ? { key: INVENTORY_KEY[inv.choice] } : NOT_SET,
+      more: carriedSaid(inv),
+    },
+    { id: 'i', label: 'scheduleC.hdr.i', answer: iAnswer, more: null },
+    {
+      id: 'j',
+      label: 'scheduleC.hdr.j',
+      answer: jAnswer,
+      more:
+        j.asked && j.from === 'saved' && j.savedOn
+          ? { key: 'scheduleC.hdr.savedOn', vars: { date: savedOn(j.savedOn) } }
+          : null,
+    },
+  ];
+}
+
+/** The owner's form: each group's pick, '' for "Not set". */
+export interface HeaderPicks {
+  method: AccountingMethod | '';
+  other: string;
+  inventory: Inventory471c | '';
+  filed: YesNo | '';
+}
+
+/** The picks the header shows now (the form's starting point). */
+export function headerPicks(h: ScheduleCHeader): HeaderPicks {
+  return {
+    method: h.lineF.method ?? '',
+    other: h.lineF.other ?? '',
+    inventory: h.inventory471c.choice ?? '',
+    filed: h.lineJ.answer ?? '',
+  };
+}
+
+/**
+ * POST /api/approvals/settings `scheduleCChoices`: only the groups that
+ * changed (null clears one); null when nothing did. J is sent only when
+ * it's asked (line I is yes).
+ */
+export function scheduleCChoicesBody(
+  year: string,
+  was: HeaderPicks,
+  now: HeaderPicks,
+  jAsked: boolean
+): Record<string, string | null> | null {
+  const body: Record<string, string | null> = {};
+  const other = now.method === 'other' ? now.other.trim() : '';
+  if (
+    now.method !== was.method ||
+    other !== (was.method === 'other' ? was.other.trim() : '')
+  ) {
+    body.accountingMethod = now.method || null;
+    if (now.method === 'other') body.accountingMethodOther = other;
+  }
+  if (now.inventory !== was.inventory)
+    body.inventory471c = now.inventory || null;
+  if (jAsked && now.filed !== was.filed) body.filed1099 = now.filed || null;
+  return Object.keys(body).length ? { year, ...body } : null;
 }
 
 /** Reports → Schedule C: a US company whose type is sole-proprietor. */

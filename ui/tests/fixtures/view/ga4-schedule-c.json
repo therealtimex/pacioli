@@ -12,6 +12,49 @@
    "instructions": "Instructions for Schedule C (Form 1040) (2026), https://www.irs.gov/instructions/i1040sc",
    "checkedOn": "2026-12-09"
   },
+  "header": {
+   "lineF": {
+    "method": null,
+    "other": null,
+    "from": "none",
+    "statedFor": null,
+    "savedOn": null,
+    "actionId": null,
+    "note": "Line F (the accounting method) is not set. The owner states it (cash, accrual or other) on the Schedule C page; Pacioli assumes none."
+   },
+   "inventory471c": {
+    "choice": null,
+    "from": "none",
+    "statedFor": null,
+    "savedOn": null,
+    "actionId": null,
+    "note": "The inventory treatment (section 471(c): keep an inventory, treat it as materials and supplies, or follow the books' own treatment) is not set. The owner states it; Pacioli doesn't infer it from the books.",
+    "source": "2026 Schedule C instructions, Part III, \"Exception for small business taxpayers\" (section 471(c))"
+   },
+   "lineI": {
+    "answer": "no",
+    "reportablePayees": 0,
+    "markedPayees": 0,
+    "note": "No, from the marked suppliers: no supplier is marked as needing a 1099 (set_party_1099), so the books show no such payments for 2026. That doesn't mean none were made: if the business paid contractors, mark them, then read again."
+   },
+   "lineJ": {
+    "answer": null,
+    "asked": false,
+    "from": "none",
+    "statedFor": null,
+    "savedOn": null,
+    "actionId": null,
+    "note": "Line J is asked only when line I is yes."
+   },
+   "labels": {
+    "F": "Accounting method: (1) Cash (2) Accrual (3) Other (specify)",
+    "I": "Did you make any payments in 2026 that would require you to file Form(s) 1099? See instructions",
+    "J": "If “Yes,” did you or will you file required Form(s) 1099?",
+    "inventory471c": "Exception for small business taxpayers: keep an inventory; or keep none and treat inventory as nonincidental material or supplies, or conform to the financial accounting treatment of inventories"
+   },
+   "source": "Schedule C (Form 1040) 2026, https://www.irs.gov/pub/irs-pdf/f1040sc.pdf, lines F, I and J; https://www.irs.gov/instructions/i1040sc, Line F, Line I, and Part III, Exception for small business taxpayers",
+   "checkedOn": "2026-12-15"
+  },
   "lines": [
    {
     "line": "1",
