@@ -887,12 +887,7 @@ export async function assertOpeningInLedger(
       a.accumulatedDepreciationAccount === input.accumulatedDepreciationAccount
   );
   const later = onAccounts
-    .filter(
-      (a) =>
-        a.openingDate &&
-        a.openingDate > input.openingDate &&
-        a.inServiceDate <= input.openingDate
-    )
+    .filter((a) => a.openingDate && a.openingDate > input.openingDate)
     .map((a) => a.openingDate!);
   for (const asOf of [input.openingDate, ...new Set(later.sort())]) {
     await assertHeldAsAt(fyo, input, asOf);

@@ -289,6 +289,43 @@ for (const c of CASES) {
     await fyo.db.delete('AllocationSchedule', 'P-LATE');
   });
 
+  test(`${c.country}: in service on the books’ first day, as at the month end first: refused too`, async (t) => {
+    await write(
+      'create_fixed_asset',
+      asset('FIRST-DAY', {
+        inServiceDate: c.start,
+        openingDate: c.monthEnd,
+        openingAccumulatedDepreciation: '0',
+      })
+    );
+    t.equal(
+      await refused(
+        'create_fixed_asset',
+        asset('EVE-2', { openingAccumulatedDepreciation: '0' })
+      ),
+      HELD,
+      'the same balance a second time (verifier v1 S2)'
+    );
+    await fyo.db.delete('FixedAsset', 'FIRST-DAY');
+    // The first day's purchase of 5,000 is another asset: both stand.
+    await write(
+      'create_fixed_asset',
+      asset('BOUGHT', {
+        inServiceDate: `${c.start.slice(0, 8)}20`,
+        openingDate: c.monthEnd,
+        cost: '5000',
+        openingAccumulatedDepreciation: '0',
+      })
+    );
+    t.equal(
+      await refused('create_fixed_asset', asset('EVE-3')),
+      'accepted',
+      'an asset bought in the month, as at its end, takes nothing from it'
+    );
+    await fyo.db.delete('FixedAsset', 'EVE-3');
+    await fyo.db.delete('FixedAsset', 'BOUGHT');
+  });
+
   test(`${c.country}: brought in as at ${c.eve}; nothing twice`, async (t) => {
     const before = await fyo.db.count('AccountingLedgerEntry');
     const second = { cost: '900', openingAccumulatedDepreciation: '0' };
