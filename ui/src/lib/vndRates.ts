@@ -11,6 +11,7 @@
  *   with both readings.
  */
 import { ApiError } from './api';
+import { isIsoDate } from './format';
 import { pack } from '../locales';
 import type { Lang } from '../locales';
 
@@ -494,10 +495,27 @@ export function nameDocuments(
     ),
   };
 }
-export const ratesLink = (kind: ReturnKind, period: string) => ({
-  path: '/vnd-rates',
-  query: { for: kind, period },
-});
+/**
+ * The page for a return's documents, with their first and last day: a
+ * return also names documents outside its own period (CIT by quarter reads
+ * the year before's income, a PIT return a payroll entry posted later).
+ */
+export function ratesLink(
+  kind: ReturnKind,
+  period: string,
+  docs: { date?: string }[]
+) {
+  const dates = docs.map((d) => d.date ?? '').filter(isIsoDate);
+  dates.sort();
+  return {
+    path: '/vnd-rates',
+    query: {
+      for: kind,
+      period,
+      ...(dates.length ? { from: dates[0], to: dates[dates.length - 1] } : {}),
+    },
+  };
+}
 
 export interface FromReturn {
   kind: ReturnKind;
@@ -515,10 +533,14 @@ export function fromReturn(query: Record<string, unknown>): FromReturn | null {
   if (!Object.prototype.hasOwnProperty.call(RETURNS, kind) || !days)
     return null;
   const r = RETURNS[kind];
+  const from = String(query.from ?? '');
+  const to = String(query.to ?? '');
+  // Its documents' own days; an address without them: the return's period.
+  const own = isIsoDate(from) && isIsoDate(to) && from <= to;
   return {
     kind,
     period,
-    ...days,
+    ...(own ? { from, to } : days),
     docs:
       named && named.for === kind && named.period === period
         ? named.docs

@@ -34,6 +34,7 @@ import {
   VndRateRow,
 } from 'models/regionalModels/vn/vndFigures';
 import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { AgentToolError, fieldError } from './errors';
 import { NO_REASON_GIVEN } from './fctTermsOwner';
@@ -418,6 +419,61 @@ const byDate = (a: DocRef & { date: string }, b: DocRef & { date: string }) => {
   return x < y ? -1 : x > y ? 1 : 0;
 };
 
+/**
+ * What a journal entry set against an invoice, by invoice: a receipt for an
+ * invoice in a third currency posts as one. Its exchange differences settle
+ * nothing. In the books' currency, as a Payment's amount is.
+ */
+async function entryAdvances(fyo: Fyo) {
+  const entries = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name', 'date'],
+        filters: { submitted: true, cancelled: false },
+      })) as Row[]
+    ).map((e) => [String(e.name), storedCalendarDate(e.date as string) ?? ''])
+  );
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: [
+      'parent',
+      'referenceType',
+      'referenceName',
+      'debit',
+      'credit',
+      'fxAdjustment',
+      'isExchangeDifference',
+    ],
+    filters: { referenceType: ['in', ['SalesInvoice', 'PurchaseInvoice']] },
+  })) as Row[];
+  const sums = new Map<
+    string,
+    { invoice: string; payment: string; date: string; amount: Money }
+  >();
+  for (const l of lines) {
+    const date = entries.get(String(l.parent));
+    if (!date || l.fxAdjustment || l.isExchangeDifference) continue;
+    const invoice = refKey({
+      referenceType: String(l.referenceType),
+      referenceName: String(l.referenceName),
+    });
+    const [plus, minus] =
+      l.referenceType === 'SalesInvoice'
+        ? [l.credit, l.debit]
+        : [l.debit, l.credit];
+    const key = `${invoice}|${String(l.parent)}`;
+    const was = sums.get(key)?.amount ?? fyo.pesa(0);
+    sums.set(key, {
+      invoice,
+      payment: String(l.parent),
+      date,
+      amount: was
+        .add(fyo.pesa(String(plus || 0)))
+        .sub(fyo.pesa(String(minus || 0))),
+    });
+  }
+  return [...sums.values()].filter((s) => s.amount.isPositive());
+}
+
 /** Every live payment set against an invoice, by invoice. */
 async function advancesOf(fyo: Fyo) {
   const out = new Map<
@@ -451,6 +507,13 @@ async function advancesOf(fyo: Fyo) {
       },
     ]);
   }
+  for (const e of await entryAdvances(fyo))
+    out.set(e.invoice, [
+      ...(out.get(e.invoice) ?? []),
+      { payment: e.payment, date: e.date, amount: e.amount.round(2) },
+    ]);
+  for (const list of out.values())
+    list.sort((a, b) => a.date.localeCompare(b.date));
   return out;
 }
 

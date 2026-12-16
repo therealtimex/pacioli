@@ -78,7 +78,7 @@ import CitReturnSheet from '../components/CitReturnSheet.vue';
 
 const foreignBooks = computed(() => !!session.company?.currency && session.company.currency !== 'VND');
 const q1Limit = ref<string | null>(null);
-const missingRates = ref<{ referenceType?: string; referenceName: string }[]>([]);
+const missingRates = ref<{ referenceType?: string; referenceName: string; date?: string }[]>([]);
 async function showMissing(err: unknown) {
   const details = (err as { details?: { reason?: string; documents?: typeof missingRates.value } }).details;
   if (details?.reason !== 'VND_RATE_MISSING') return false;

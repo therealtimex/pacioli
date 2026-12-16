@@ -9497,8 +9497,9 @@ export default language({
       'Ta strona jest dla firmy w Wietnamie, która prowadzi księgi w innej walucie.',
     'rates.tab.missing': 'Brakujące ({count})',
     'rates.tab.recorded': 'Zapisane ({count})',
-    'rates.none': 'Każdy dokument z tego okresu ma kurs.',
-    'rates.noneRecorded': 'Nie zapisano jeszcze kursów dla tego okresu.',
+    'rates.none': 'Każdy dokument od {from} do {to} ma kurs.',
+    'rates.noneNamed': 'Każdy dokument potrzebny do deklaracji ma kurs.',
+    'rates.noneRecorded': 'Nie zapisano jeszcze kursów dla dokumentów od {from} do {to}.',
     'rates.ownerOnly': 'Kursy zapisuje właściciel lub jego agent.',
     'rates.chooseFirst':
       'Wybierz powyżej, którego kursu użyć, a potem wpisz kurs na każdy dzień.',
@@ -9584,13 +9585,13 @@ export default language({
     'rates.forReturn.other':
       'Dla: {page}, {period}: {count} dokumentu bez kursu',
     'rates.forPeriod.one':
-      '{page}, {period}. W całym okresie {count} dokument nie ma kursu',
+      '{page}, {period}. Od {from} do {to} {count} dokument nie ma kursu',
     'rates.forPeriod.few':
-      '{page}, {period}. W całym okresie {count} dokumenty nie mają kursu',
+      '{page}, {period}. Od {from} do {to} {count} dokumenty nie mają kursu',
     'rates.forPeriod.many':
-      '{page}, {period}. W całym okresie {count} dokumentów nie ma kursu',
+      '{page}, {period}. Od {from} do {to} {count} dokumentów nie ma kursu',
     'rates.forPeriod.other':
-      '{page}, {period}. W całym okresie {count} dokumentu nie ma kursu',
+      '{page}, {period}. Od {from} do {to} {count} dokumentu nie ma kursu',
     'rates.willHave.one':
       'Kurs będzie mieć {ready} z {count} dokumentu',
     'rates.willHave.few':

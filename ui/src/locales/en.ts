@@ -8984,8 +8984,9 @@ export default language({
       'This page is for a company in Vietnam that keeps its books in another currency.',
     'rates.tab.missing': 'Missing ({count})',
     'rates.tab.recorded': 'Recorded ({count})',
-    'rates.none': 'Every document in this period has its rate.',
-    'rates.noneRecorded': 'No rates recorded for this period yet.',
+    'rates.none': 'Every document from {from} to {to} has its rate.',
+    'rates.noneNamed': 'Every document the return needs has its rate.',
+    'rates.noneRecorded': 'No rates recorded for documents from {from} to {to} yet.',
     'rates.ownerOnly': 'The owner, or the owner’s agent, records the rates.',
     'rates.chooseFirst': 'Choose which rate to use above, then type each day’s rate.',
     'rates.method': 'Which rate',
@@ -9066,9 +9067,9 @@ export default language({
     'rates.forReturn.other':
       'For {page}, {period}: {count} documents without a rate',
     'rates.forPeriod.one':
-      '{page}, {period}. In the whole period, {count} document has no rate',
+      '{page}, {period}. From {from} to {to}, {count} document has no rate',
     'rates.forPeriod.other':
-      '{page}, {period}. In the whole period, {count} documents have no rate',
+      '{page}, {period}. From {from} to {to}, {count} documents have no rate',
     'rates.willHave.one':
       '{ready} of {count} document will have its rate',
     'rates.willHave.other':

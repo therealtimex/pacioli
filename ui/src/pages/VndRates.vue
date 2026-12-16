@@ -412,6 +412,8 @@ onBeforeUnmount(() => {
         tn(asked.docs ? 'rates.forReturn' : 'rates.forPeriod', missing.length, {
           page: t(RETURNS[asked.kind].key),
           period: periodName(asked.period),
+          from: day(period.from),
+          to: day(period.to),
         })
       }}
     </p>
@@ -467,7 +469,14 @@ onBeforeUnmount(() => {
               class="text-sm text-text-muted"
               data-test="rates-none"
             >
-              {{ t('rates.none') }}
+              {{
+                asked?.docs
+                  ? t('rates.noneNamed')
+                  : t('rates.none', {
+                      from: day(period.from),
+                      to: day(period.to),
+                    })
+              }}
             </p>
             <template v-else>
               <template v-if="owner">
@@ -569,7 +578,12 @@ onBeforeUnmount(() => {
               class="text-sm text-text-muted"
               data-test="rates-none-recorded"
             >
-              {{ t('rates.noneRecorded') }}
+              {{
+                t('rates.noneRecorded', {
+                  from: day(period.from),
+                  to: day(period.to),
+                })
+              }}
             </p>
             <VndRatesRecorded
               v-else

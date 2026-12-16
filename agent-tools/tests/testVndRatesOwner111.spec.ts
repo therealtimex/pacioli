@@ -449,20 +449,66 @@ test('an invoice names the payment dated before it', async (t) => {
   };
   const early = await pay('2026-08-10', '200');
   const late = await pay('2026-08-25', '100');
+  const sameDay = await pay('2026-08-20', '50');
   const v = await page();
   const shown = v.missing.find((d: Any) => d.referenceName === inv.name);
   t.deepEqual(shown.advances, [
     { payment: early, date: '2026-08-10', amount: '200.00' },
   ]);
+  t.ok(sameDay, 'one on the invoice’s own day has its rate: not named');
   t.deepEqual(
     v.missing
       .filter((d: Any) => d.referenceType === 'Payment')
       .map((d: Any) => [d.referenceName, d.side]),
     [
       [early, 'in'],
+      [sameDay, 'in'],
       [late, 'in'],
     ],
     'a receipt is money in'
+  );
+});
+
+test('an invoice in a third currency names a receipt before it, posted as a journal entry', async (t) => {
+  await write('create_party', {
+    name: 'Quay Buyer (synthetic)',
+    role: 'Customer',
+    currency: 'EUR',
+  });
+  const inv = await write('create_draft_sales_invoice', {
+    party: 'Quay Buyer (synthetic)',
+    date: '2026-11-20',
+    receivableAccount: acc('131'),
+    exchangeRate: '1.1',
+    items: [{ item: 'Tư vấn (mẫu)', quantity: 1, rate: '1000', tax: null }],
+  });
+  await post([{ schemaName: 'SalesInvoice', name: inv.name }]);
+  const receive = async (date: string, amount: string) => {
+    const p = await write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: inv.name,
+      date,
+      amount,
+      exchangeRate: '1.2',
+      cashAccount: acc('1121-08'),
+      paymentMethod: 'Cash',
+    });
+    t.equal(p.payment, null, 'posted as a journal entry');
+    await post([{ schemaName: 'JournalEntry', name: p.journalEntry.name }]);
+    return p.journalEntry.name as string;
+  };
+  const early = await receive('2026-11-05', '400');
+  await receive('2026-11-20', '100');
+  await receive('2026-11-25', '100');
+  const v = (await view(APPROVER_TOKEN, '2026-11-01', '2026-11-30')).payload
+    .vndRates as Any;
+  const shown = [...v.missing, ...v.recorded].find(
+    (d: Any) => d.referenceName === inv.name
+  );
+  t.deepEqual(
+    shown.advances,
+    [{ payment: early, date: '2026-11-05', amount: '440.00' }],
+    'what it settled of the invoice, without the exchange difference'
   );
 });
 

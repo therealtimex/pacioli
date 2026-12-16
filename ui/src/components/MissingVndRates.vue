@@ -11,7 +11,7 @@ import { nameDocuments, ratesLink } from '../lib/vndRates';
 import type { ReturnKind } from '../lib/vndRates';
 import Notice from './ui/Notice.vue';
 const props = defineProps<{
-  documents: { referenceType?: string; referenceName: string }[];
+  documents: { referenceType?: string; referenceName: string; date?: string }[];
   count: number;
   owner: boolean;
   /** issue 111: the return and its period, for the VND rates page. */
@@ -63,7 +63,7 @@ const remaining = computed(() => Math.max(0, props.count - shown.value.length));
     </p>
     <p v-if="owner" class="mt-2">
       <router-link
-        :to="ratesLink(kind, period)"
+        :to="ratesLink(kind, period, documents)"
         class="link font-semibold"
         data-test="vat-return-record-rates"
         @click="nameDocuments(kind, period, documents)"

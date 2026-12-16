@@ -54,9 +54,15 @@ const tried = ref(false);
 const sending = ref(false);
 const error = ref('');
 
-const read = computed(() =>
-  form.value.rate.trim() ? typedRate(form.value.rate, session.lang) : null
-);
+const read = computed(() => {
+  const text = form.value.rate.trim();
+  if (!text) return null;
+  // Not touched (only the source changes): the rate as recorded. Written
+  // out, "170.123" alone could be read two ways.
+  return open.value && text === num(open.value.rate)
+    ? { rate: open.value.rate }
+    : typedRate(text, session.lang);
+});
 const rate = computed(() =>
   read.value && 'rate' in read.value ? read.value.rate : null
 );

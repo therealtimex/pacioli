@@ -8769,8 +8769,9 @@ export default language({
       'Trang này dành cho công ty tại Việt Nam ghi sổ bằng ngoại tệ.',
     'rates.tab.missing': 'Còn thiếu ({count})',
     'rates.tab.recorded': 'Đã ghi ({count})',
-    'rates.none': 'Mọi chứng từ trong kỳ này đã có tỷ giá.',
-    'rates.noneRecorded': 'Chưa ghi tỷ giá nào cho kỳ này.',
+    'rates.none': 'Mọi chứng từ từ {from} đến {to} đã có tỷ giá.',
+    'rates.noneNamed': 'Mọi chứng từ tờ khai cần đã có tỷ giá.',
+    'rates.noneRecorded': 'Chưa ghi tỷ giá nào cho chứng từ từ {from} đến {to}.',
     'rates.ownerOnly': 'Chủ sở hữu hoặc agent của chủ sở hữu ghi các tỷ giá này.',
     'rates.chooseFirst': 'Hãy chọn loại tỷ giá ở trên, rồi nhập tỷ giá từng ngày.',
     'rates.method': 'Dùng tỷ giá nào',
@@ -8849,7 +8850,7 @@ export default language({
     'rates.forReturn.other':
       'Cho {page}, {period}: {count} chứng từ chưa có tỷ giá',
     'rates.forPeriod.other':
-      '{page}, {period}. Trong cả kỳ có {count} chứng từ chưa có tỷ giá',
+      '{page}, {period}. Từ {from} đến {to} có {count} chứng từ chưa có tỷ giá',
     'rates.willHave.other':
       '{ready}/{count} chứng từ sẽ có tỷ giá',
     'rates.saved.other':

@@ -35,10 +35,11 @@ const shown = computed(() =>
           }"
           class="link id whitespace-nowrap"
           >{{ d.referenceName }}</router-link
-        >
+        >{{ ' ' }}
         <span v-if="d.party" class="wrap-anywhere min-w-0 text-text-muted">{{
           d.party
-        }}</span>
+        }}</span
+        >{{ ' ' }}
         <span class="tnum whitespace-nowrap"
           >{{ amt(d.amount, d.currency) }} {{ d.currency }}</span
         >

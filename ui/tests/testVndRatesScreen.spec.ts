@@ -564,10 +564,15 @@ test('vn11 rates 7: more than one save takes: said before pressing; 25 days, the
 test('vn11 rates 8: from a return: its documents, what is left, and the way back', async (t) => {
   view = () => viewOf({ choice: ONE });
   nameDocuments('vat-return', '2026-Q3', [S1, P1]);
-  const link = ratesLink('vat-return', '2026-Q3');
+  const link = ratesLink('vat-return', '2026-Q3', [S1, P1]);
   t.deepEqual(link, {
     path: '/vnd-rates',
-    query: { for: 'vat-return', period: '2026-Q3' },
+    query: {
+      for: 'vat-return',
+      period: '2026-Q3',
+      from: '2026-08-03',
+      to: '2026-08-03',
+    },
   });
   const p = await page({ query: '?for=vat-return&period=2026-Q3' });
   t.deepEqual(asked, [{ from: '2026-07-01', to: '2026-09-30' }]);
@@ -603,7 +608,78 @@ test('vn11 rates 8: from a return: its documents, what is left, and the way back
     w('rates.forPeriod.other', {
       page: w('nav.citReturn'),
       period: '2026',
+      from: '2026-01-01',
+      to: '2026-12-31',
       count: '4',
+    })
+  );
+  q.unmount();
+});
+
+test('vn11 rates 8b: a return names documents before and after its own period: both listed, and after a reload', async (t) => {
+  const PRIOR = doc('JournalEntry', 'JV-0900', '2025-07-01', '900.00', 'in');
+  const LATER = doc('JournalEntry', 'JV-1900', '2027-01-15', '40.00', 'out');
+  const named = [LATER, PRIOR, { ...S1, date: '' }];
+  const link = ratesLink('cit-quarters', '2026', named);
+  t.deepEqual(
+    link.query,
+    {
+      for: 'cit-quarters',
+      period: '2026',
+      from: '2025-07-01',
+      to: '2027-01-15',
+    },
+    'the first and last day of what it named'
+  );
+  t.deepEqual(
+    ratesLink('cit-quarters', '2026', [{}]).query,
+    { for: 'cit-quarters', period: '2026' },
+    'no dates: the return’s period'
+  );
+  nameDocuments('cit-quarters', '2026', [PRIOR, LATER]);
+  const query = `?${new URLSearchParams(
+    link.query as Record<string, string>
+  ).toString()}`;
+  view = () => viewOf({ choice: ONE, missing: [PRIOR, S1, LATER] });
+  const p = await page({ query });
+  t.deepEqual(asked, [{ from: '2025-07-01', to: '2027-01-15' }]);
+  const listed = () =>
+    p.byTest('rates-doc').map((n) => textOf(n).trim().split(/\s+/)[0]);
+  t.deepEqual(listed(), ['JV-0900', 'JV-1900']);
+  t.equal(p.one('rates-open-return'), null);
+  const save = async (d: Any, left: Any[]) => {
+    await rate(p, key(d.date, 'both'), '25,400');
+    answer = () => {
+      view = () => viewOf({ choice: ONE, missing: left });
+      return ok(1);
+    };
+    await click(p, 'rates-save');
+  };
+  await save(PRIOR, [S1, LATER]);
+  t.equal(p.one('rates-open-return'), null, 'the later one is still missing');
+  await save(LATER, [S1]);
+  t.ok(p.one('rates-open-return'), 'neither is missing');
+  t.equal(p.text('rates-none'), w('rates.noneNamed'));
+  t.deepEqual(
+    fromReturn(link.query)?.back,
+    { path: '/cit-quarters', query: { year: '2026' } },
+    'back to the return’s own period'
+  );
+  p.unmount();
+
+  // After a reload the names are gone (another return's here); the days stay.
+  nameDocuments('vat-return', '2026-Q3', []);
+  view = () => viewOf({ choice: ONE, missing: [PRIOR, S1, LATER] });
+  const q = await page({ query });
+  t.deepEqual(asked, [{ from: '2025-07-01', to: '2027-01-15' }]);
+  t.equal(
+    q.text('rates-for'),
+    w('rates.forPeriod.other', {
+      page: w('nav.citQuarters'),
+      period: '2026',
+      from: '2025-07-01',
+      to: '2027-01-15',
+      count: '3',
     })
   );
   q.unmount();
@@ -712,6 +788,30 @@ test('vn11 rates 9b: a change being typed lives through tabs and periods, and le
   await q.router.push('/reports');
   t.equal(q.router.currentRoute.value.path, '/reports', 'given up: no ask');
   q.unmount();
+});
+
+test('vn11 rates 9c: only the source changes: a rate such as 170.123 is sent as recorded', async (t) => {
+  const yen = saved({ ...S1, currency: 'JPY' }, '170.123');
+  view = () => viewOf({ choice: ONE, missing: [], recorded: [yen] });
+  answer = () => ok(1);
+  const p = await page();
+  const n = allNodes(p.root).find((x) => x.props.id === 'rates-tab-recorded');
+  await (n!.props.onClick as () => unknown)();
+  await settle(8);
+  await click(p, 'rates-change');
+  await type(p, 'rates-new-source', 'Sample Bank, corrected, 2026-08-03');
+  const submit = () =>
+    fire(p, 'rates-change-form', 'onSubmit', { preventDefault() {} });
+  await submit();
+  t.deepEqual(
+    posts.map((x) => x.vndRates.rates[0].rate),
+    ['170.123']
+  );
+  await click(p, 'rates-change');
+  await type(p, 'rates-new-rate', '170.124');
+  await submit();
+  t.equal(posts.length, 1, 'typed: refused, it reads two ways');
+  p.unmount();
 });
 
 test('vn11 rates 10: an advance, an approver, other books, an own source', async (t) => {
