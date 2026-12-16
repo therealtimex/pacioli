@@ -1,0 +1,3 @@
+### Changed
+
+- **Vietnam: the cash flow statement (B03) shows the cash that moved, in and out** (Refs #108, #110). A loan taken and a loan repaid are two figures, no longer one net amount. An asset bought on credit, or given as capital, is on no line until it is paid for; paying its linked invoice puts it on line 21. A loan the bank pays straight to a supplier shows as money borrowed and money paid. On B03-DNN, profit declared shows when it is paid. On Circular 99's forms, deferred tax is no longer in the income tax paid. The totals are the same as before. If Pacioli can't place an entry, the form names it above the figures.

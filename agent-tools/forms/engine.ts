@@ -715,12 +715,15 @@ export async function evaluateForm(
   const cashFlow = async (
     span: ColumnSpan,
     range: { fromDate: string; toDate: string; periodicity: string }
-  ) => {
-    const result = (await getCashFlowStatementTool.run(ctx, range)) as Any;
+  ): Promise<CashFlowBody> => {
+    const result = (await getCashFlowStatementTool.run(
+      ctx,
+      range
+    )) as unknown as CashFlowBody;
     if (!def.cashLines) return result;
     const { body, moves, unplaced } = await cashLines(
       ctx.fyo,
-      result as CashFlowBody,
+      result,
       range,
       (name) => formNumber(name, ownNumber.get(name) ?? null)
     );
@@ -733,7 +736,11 @@ export async function evaluateForm(
         message: UNPLACED_WORDS[reason],
         entries: unplaced
           .filter((u) => u.reason === reason)
-          .map(({ reason: _, ...entry }) => entry),
+          .map(({ referenceType, referenceName, date }) => ({
+            referenceType,
+            referenceName,
+            date,
+          })),
       });
     return { ...result, ...body };
   };
