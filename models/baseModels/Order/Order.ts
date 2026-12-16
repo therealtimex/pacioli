@@ -12,7 +12,7 @@
  * per rate in Vietnam), so invoicing an order never re-prices it. Orders
  * carry no discounts.
  */
-import { DocValue } from 'fyo/core/types';
+import { DocValue, DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
   FormulaMap,
@@ -82,6 +82,18 @@ export abstract class Order extends Doc {
 
   get companyCurrency() {
     return (this.fyo.singles.SystemSettings?.currency as string) ?? 'USD';
+  }
+
+  /**
+   * Issue 190: the lines as loaded or just saved are saved lines. Frappe
+   * Books leaves every child `notInserted`, so a line's formulas (OrderItem)
+   * took it for a new one and filled its rate, tax and factor again.
+   */
+  override async _syncValues(data: DocValueMap) {
+    await super._syncValues(data);
+    for (const line of this.items ?? []) {
+      line._notInserted = false;
+    }
   }
 
   get hasStatusPermit() {
@@ -198,10 +210,9 @@ export abstract class Order extends Doc {
     // still confirms, closes and cancels. An amendment's new line is
     // checked.
     await assertLineDimensions(this);
-    // Closing or cancelling stays open to an order saved with a zero line.
-    if (!this.hasStatusPermit || this.status === 'confirmed') {
-      this.assertLineQuantities();
-    }
+    // Closing and cancelling don't save the order (orderActions.ts), so they
+    // stay open to one saved with a zero line.
+    this.assertLineQuantities();
     if (this.hasStatusPermit) {
       return;
     }

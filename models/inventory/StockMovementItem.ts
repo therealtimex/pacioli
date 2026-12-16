@@ -66,7 +66,11 @@ export class StockMovementItem extends TransferItem {
 
   // Issue 190: not the schema's "Unit", so a line made in one go (from an
   // invoice or an order) that names no unit takes its item's own.
-  static defaults: DefaultMap = { transferUnit: () => undefined };
+  // Its quantity as entered is the line's own too, not the schema's 1.
+  static defaults: DefaultMap = {
+    transferUnit: () => undefined,
+    transferQuantity: () => undefined,
+  };
 
   static filters: FiltersMap = {
     item: () => ({ trackItem: true }),
@@ -268,11 +272,13 @@ export class StockMovementItem extends TransferItem {
               this.quantity,
               this.unitConversionFactor,
               this.transferUnit as string
-            )) ?? this.transferQuantity
+            )) ??
+            this.transferQuantity ??
+            1
           );
         }
 
-        return this.transferQuantity;
+        return this.transferQuantity ?? 1;
       },
       dependsOn: ['item', 'quantity'],
     },

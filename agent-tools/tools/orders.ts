@@ -64,6 +64,7 @@ import {
   describeApproval,
   getApproval,
   listApprovalRecords,
+  projectForPosting,
 } from '../approvals';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import {
@@ -397,6 +398,8 @@ async function madeFrom(fyo: Fyo, o: Order) {
 
 async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
   const o = await loadOrder(fyo, ref);
+  // Issue 190: a draft as confirm_order and request_approval take it.
+  if ((o.status ?? 'draft') === 'draft') await projectForPosting(o);
   const progress = progressOf(await orderProgress(fyo, o), o.status ?? 'draft');
   return {
     ...(await serializeOrder(fyo, o)),

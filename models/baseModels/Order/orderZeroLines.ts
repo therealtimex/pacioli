@@ -38,7 +38,7 @@ export async function zeroLinesOf(
     return null;
   }
   // Its own copy: the right figures are worked out on it, never saved.
-  const order = (await fyo.doc.getDoc(stored.schemaName, stored.name!, {
+  const order = (await fyo.doc.getDoc(stored.schemaName, stored.name, {
     skipDocumentCache: true,
   })) as Order;
   const zero = atZero(order);
