@@ -84,6 +84,7 @@
  *   POST /api/view/pit-finalisation {year, runs, filedQuarters?, pitAccount?}
  *                                                get_pit_finalisation (#109
  *                                                part 4; POST, as pit-return)
+ *   GET  /api/view/foreign-contractors
  *   POST /api/view/fct-return {period, contractors, vatAccount?, citAccount?}
  *                                                get_fct_return (#109 part 4;
  *                                                POST, as pit-return)
@@ -140,6 +141,7 @@
  * details }) and money as decimal strings in the company currency (foreign
  * amounts in the account's currency where named so).
  */
+import { foreignContractorsView } from './fctTermsOwner';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import { getBankLine } from 'models/bank/bankStatement';
@@ -464,6 +466,8 @@ export const VIEW_ROUTES = [
   // #109 part 4 (task 109q): 05/QTT-TNCN and 01/NTNN, read with a body.
   'pit-finalisation',
   'fct-return',
+  // #111 (task vn11): foreign contractors and their terms.
+  'foreign-contractors',
   // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
   'einvoices',
   'gst-register',
@@ -3053,6 +3057,17 @@ const ROUTES: Record<
           vatAccount: b.vatAccount,
           citAccount: b.citAccount,
         })
+      ),
+    };
+  },
+
+  // #111 (task vn11): the Foreign contractor tax page. A viewer gets the
+  // marked contractors and their terms, as on the VAT return page; the
+  // other suppliers are the owner's and an approver's.
+  async 'foreign-contractors'(fyo, _query, _params, _cred, _body, who) {
+    return {
+      foreignContractors: await serialized(() =>
+        foreignContractorsView(fyo, who?.kind === 'viewer')
       ),
     };
   },

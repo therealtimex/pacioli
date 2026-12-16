@@ -154,6 +154,8 @@ import { setPayee1099ByOwner } from './payee1099Owner';
 import { saveReceived1099 } from './received1099';
 import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
 import { setFctChoices } from './fctChoices';
+import { setFctTermsByOwner } from './fctTermsOwner';
+import { FCT_CIT_LINES, FCT_VAT_GROUPS } from './tools/fctReturn';
 import {
   form990pfFigureSettings,
   PREPARER_KINDS,
@@ -1017,6 +1019,29 @@ const settingsSpec = s.object({
       fctPayments: s.optional(
         s.nullable(s.array(s.string({ max: 140 }), { max: 500 }))
       ),
+    })
+  ),
+  // #111 (task vn11): the owner sets a foreign contractor's terms on the
+  // Foreign contractor tax page (agent-tools/fctTermsOwner.ts); only the
+  // keys given change, null clears one; the agent's
+  // set_party_foreign_contractor checks the same.
+  foreignContractorTerms: s.optional(
+    s.object({
+      party: s.string({ min: 1, max: 140 }),
+      foreignContractor: s.optional(
+        s.boolean('true: the company withholds tax when it pays the party.')
+      ),
+      vatGroup: s.optional(
+        s.nullable(s.enum(FCT_VAT_GROUPS, 'The VAT group; null: not decided.'))
+      ),
+      citLine: s.optional(
+        s.nullable(s.enum(FCT_CIT_LINES, 'The CIT line; null: not decided.'))
+      ),
+      priceIncludesTax: s.optional(
+        s.nullable(s.boolean('The price includes the taxes; null: not decided.'))
+      ),
+      treatyCitReliefPercent: s.optional(s.nullable(s.int({}))),
+      borneTaxAccount: s.optional(s.nullable(s.string({ max: 200 }))),
     })
   ),
   // #143 (task set4): a US corporation's tax depreciation for a tax year,
@@ -1956,6 +1981,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // #109 part 4 (task 109q): read with a body, as pit-return.
   'pit-finalisation',
   'fct-return',
+  // #111 (task vn11): the marked contractors and their terms only.
+  'foreign-contractors',
   'gst-register',
   'gstr-1',
   // #120 SG7: Singapore's GST F5 return, read like the other tax pages.
@@ -2715,6 +2742,7 @@ async function handleDrafting(
     input.companyContact === undefined &&
     input.citReturnChoices === undefined &&
     input.fctChoices === undefined &&
+    input.foreignContractorTerms === undefined &&
     input.taxDepreciation === undefined &&
     input.scheduleCChoices === undefined &&
     input.payee1099 === undefined &&
@@ -2723,7 +2751,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, foreignContractorTerms, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2924,6 +2952,11 @@ async function handleDrafting(
       input.fctChoices === undefined
         ? null
         : await setFctChoices(fyo, { ...input.fctChoices, ...who });
+    // #111 (task vn11): a foreign contractor's terms.
+    const fctTerms =
+      input.foreignContractorTerms === undefined
+        ? null
+        : await setFctTermsByOwner(fyo, input.foreignContractorTerms, who);
     // #143 (task set4): a US corporation's tax depreciation for a year.
     const taxDep =
       input.taxDepreciation === undefined
@@ -3099,6 +3132,7 @@ async function handleDrafting(
       ...(contact ? { companyContactRequest: contact } : {}),
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
+      ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
       ...(taxDep ? { taxDepreciationRequest: taxDep } : {}),
       ...(scheduleC ? { scheduleCChoicesRequest: scheduleC } : {}),
       ...(payee1099 ? { payee1099Request: payee1099 } : {}),
@@ -3141,6 +3175,7 @@ async function handleDrafting(
           contact?.changed ||
           citChoices?.changed ||
           fctChoices?.changed ||
+          fctTerms?.changed ||
           taxDep?.changed ||
           scheduleC?.changed ||
           payee1099?.changed ||
@@ -3185,6 +3220,7 @@ async function handleDrafting(
         contact?.actionId ??
         citChoices?.actionId ??
         fctChoices?.actionId ??
+        fctTerms?.actionId ??
         taxDep?.actionId ??
         scheduleC?.actionId ??
         payee1099?.actionId ??
@@ -3227,6 +3263,7 @@ async function handleDrafting(
         contact?.actionId,
         citChoices?.actionId,
         fctChoices?.actionId,
+        fctTerms?.actionId,
         taxDep?.actionId,
         scheduleC?.actionId,
         payee1099?.actionId,

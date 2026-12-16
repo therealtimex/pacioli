@@ -8723,7 +8723,7 @@ export default language({
     "pitReturn.problem.entryRequired": "{code} ({month}): give its payroll journal entry.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "These entries are drafts: the ledger counts them once they are approved and posted.",
     "vatReturn.issue.fctDeduction": "Contractor VAT in [24] is {declared} VND; the source documents debit 1331 by {booked} VND. Ask your accountant to check the deduction.",
-    "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until your agent or accountant completes them.",
+    "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until their terms are set on the Foreign contractor tax page.",
     "citVnd.units": "Form and choices: VND. Ledger check: {currency}.",
     "citVnd.counts": "{entered} documents as entered in VND; {converted} converted at each document’s rate.",
     "citVnd.sources": "VND rate sources",
@@ -8864,6 +8864,118 @@ export default language({
     "books.intro.landlord": "An individual landlord keeps a lease register, not enterprise books: Circular 133’s books are not listed. Its rent and tax are on the Rent and leases page. A preview: Pacioli never files.",
     "books.notOwn.landlord": "{book} is a Circular 133/2016 book for an enterprise. An individual landlord is not one: its leases are on the Rent and leases page.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
+    // issue 111 (task vn11): the Foreign contractor tax page.
+    'nav.contractorTax': 'Foreign contractor tax',
+    'nav.about.contractorTax':
+      'The foreign suppliers you withhold tax for, and the terms their tax is worked out from.',
+    'fctTerms.title': 'Foreign contractor tax',
+    'fctTerms.intro':
+      'The foreign suppliers you withhold tax for, and the terms their tax is worked out from.',
+    'fctTerms.preview':
+      'A preview: a Vietnamese accountant must review the terms and the tax before you use them.',
+    'fctTerms.notVietnam':
+      'Foreign contractor tax is for companies in Vietnam; this company isn’t in Vietnam.',
+    'fctTerms.notVndBooks':
+      'Your books are in {currency}, so Pacioli doesn’t draft this tax with a payment. The returns still use these terms.',
+    'fctTerms.marked': 'Contractors you withhold tax for',
+    'fctTerms.none': 'You don’t withhold tax for any supplier yet.',
+    'fctTerms.col.party': 'Supplier',
+    'fctTerms.col.vat': 'VAT',
+    'fctTerms.col.cit': 'CIT',
+    'fctTerms.col.price': 'Contract price',
+    'fctTerms.col.relief': 'CIT relief',
+    'fctTerms.col.actions': 'Actions',
+    'fctTerms.price.includes': 'Includes the taxes',
+    'fctTerms.price.excludes': 'Excludes the taxes',
+    'fctTerms.price.excludesOn': 'Excludes the taxes; yours go to {account}',
+    'fctTerms.note.undecided':
+      'Until this is decided, no tax is drafted with their payments and they’re left out of the returns.',
+    'fctTerms.note.account':
+      'Until you choose the account for the tax you bear, no tax is drafted with their payments.',
+    'fctTerms.changed': 'Changed {date} by {who}.',
+    'fctTerms.changedWhy': 'Changed {date} by {who}: {why}',
+    'fctTerms.changedByAgent': 'Changed {date} by the agent {who}.',
+    'fctTerms.changedByAgentWhy': 'Changed {date} by the agent {who}: {why}',
+    'fctTerms.others': 'Other suppliers that may be foreign contractors',
+    'fctTerms.othersHelp':
+      'Not marked, but VAT was withheld for them, they’re on your VAT return’s list, terms were saved for them, or they were paid in a foreign currency.',
+    'fctTerms.why.withheld': 'VAT withheld',
+    'fctTerms.why.onVatReturn': 'On your VAT return’s list',
+    'fctTerms.why.currency': 'Paid in {currency}',
+    'fctTerms.showAll': 'Show all ({count})',
+    'fctTerms.mark': 'Mark',
+    'fctTerms.markFor': 'Mark: {party}',
+    'fctTerms.change': 'Change',
+    'fctTerms.changeFor': 'Change: {party}',
+    'fctTerms.markOther': 'Mark another supplier',
+    'fctTerms.ownerOnly': 'Only the owner changes these terms.',
+    'fctTerms.f.title': 'Terms for {party}',
+    'fctTerms.f.party': 'Supplier',
+    'fctTerms.f.withhold': 'Do you withhold tax when you pay them?',
+    'fctTerms.f.yes': 'Yes',
+    'fctTerms.f.no': 'No',
+    'fctTerms.f.vat': 'VAT rate',
+    'fctTerms.f.cit': 'CIT rate',
+    'fctTerms.f.undecided': 'Not decided yet',
+    'fctTerms.f.price': 'Contract price',
+    'fctTerms.f.includes': 'Includes the taxes (they receive less)',
+    'fctTerms.f.excludes': 'Excludes the taxes (you pay them on top)',
+    'fctTerms.f.account': 'Account for the tax you bear',
+    'fctTerms.f.relief': 'Treaty relief on CIT, in percent',
+    'fctTerms.f.reliefHelp':
+      'Leave 0 unless the contractor’s treaty notice has been filed.',
+    'fctTerms.f.why': 'Why (optional)',
+    'fctTerms.f.posted':
+      'Payments already posted keep the tax they were posted with.',
+    'fctTerms.f.save': 'Save',
+    'fctTerms.f.cancel': 'Cancel',
+    'fctTerms.months.range': '{from} to {to}',
+    'fctTerms.months.change':
+      'These returns will change if you open them again: {months}.',
+    'fctTerms.months.all': 'Show every month',
+    'fctTerms.months.filed':
+      'If you have already filed any of them, ask your accountant first.',
+    'fctTerms.saved.nothing': 'Nothing changed.',
+    'fctTerms.saved.marked': 'Saved: {party}’s terms. Recorded as {id}.',
+    'fctTerms.saved.unmarked':
+      'Saved: you no longer withhold tax for {party}. The terms are kept. Recorded as {id}.',
+    'fctTerms.stale':
+      'The page couldn’t be read again, so the terms below are from before your save.',
+    'fctTerms.backToVat': 'Back to the VAT return',
+    'fctTerms.r.party': 'Type the supplier’s name.',
+    'fctTerms.r.noParty':
+      'There’s no supplier named {party}. Pick one from the list.',
+    'fctTerms.r.relief': 'Type a whole percent from 0 to 100.',
+    'fctTerms.r.account': 'This account can’t take the tax. Choose another.',
+    'fctTerms.vat.goods.name': 'Goods',
+    'fctTerms.vat.services.name': 'Services',
+    'fctTerms.vat.productionTransportConstructionWithMaterials.name':
+      'Production, transport, services with goods, construction with materials',
+    'fctTerms.vat.other.name': 'Other activities',
+    'fctTerms.vat.notSubject.name': 'Not subject to this VAT',
+    'fctTerms.cit.services.name': 'Services',
+    'fctTerms.cit.hotelRestaurantCasinoManagement.name':
+      'Managing restaurants, hotels or casinos',
+    'fctTerms.cit.servicesWithGoodsUnsplit.name':
+      'Services with goods, values not split',
+    'fctTerms.cit.goods.name': 'Goods supplied or distributed in Vietnam',
+    'fctTerms.cit.royalties.name': 'Royalties',
+    'fctTerms.cit.aircraftShipLease.name':
+      'Leasing aircraft, their engines and parts, or ships',
+    'fctTerms.cit.machineryLease.name':
+      'Leasing drilling rigs, machinery, equipment or vehicles',
+    'fctTerms.cit.interest.name': 'Loan interest',
+    'fctTerms.cit.securitiesReinsurance.name':
+      'Securities transfers, reinsurance ceded abroad',
+    'fctTerms.cit.derivatives.name': 'Derivative financial services',
+    'fctTerms.cit.capitalTransfer.name': 'Capital transfers',
+    'fctTerms.cit.constructionTransportOther.name':
+      'Construction, transport and other activities',
+    'fctTerms.cit.notSubject.name': 'Not subject to this CIT',
+    'fct.contractors.setTerms': 'Set the terms',
+    'fct.contractors.seeTerms': 'See the terms',
+    'fct.contractors.setTermsFor': 'Set the terms: {party}',
+    'fct.contractors.seeTermsFor': 'See the terms: {party}',
     'fct.contractors.title': 'Foreign contractors',
     'fct.contractors.nothingToInclude':
       "Nothing was saved: the box is ticked, but there's no contractor to include (none is marked and no supplier is ticked). Tick a supplier above if one is listed, or untick the box to save the list as off.",
@@ -8883,7 +8995,7 @@ export default language({
     'fct.contractors.priceIncludes': 'price includes the taxes',
     'fct.contractors.priceExcludes': 'price excludes the taxes (you bear them)',
     'fct.contractors.undecided':
-      'Not decided yet: {fields}. Ask your agent to set them on the contractor; until then its VAT is left out.',
+      'Not decided yet: {fields}. Until then its VAT is left out.',
     'fct.contractors.withheldHere': 'VAT withheld in this period',
     'fct.term.vatRate': 'VAT rate',
     'fct.term.citRate': 'CIT rate',

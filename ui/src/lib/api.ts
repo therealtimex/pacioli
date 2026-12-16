@@ -16,6 +16,7 @@ import { inboxSearch } from './inbox';
 import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
+import type { FctTerms, FctTermsBody } from './fctTerms';
 import type { CardClearingOn, PayoutAnswer } from './cardClearing';
 import type {
   EInvoicePreview,
@@ -1219,6 +1220,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           filed1099?: 'yes' | 'no' | null;
         };
         /**
+         * issue 111 (task vn11): the owner sets a foreign contractor's
+         * terms. Only the keys given change; null: not decided yet.
+         */
+        foreignContractorTerms?: FctTermsBody;
+        /**
          * Task n99: the owner marks a supplier as needing a 1099, or not.
          * The TIN is write-only: absent keeps it, null removes it.
          */
@@ -1420,6 +1426,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
           words: string;
+        };
+        /** issue 111 (task vn11): what saving a contractor's terms did. */
+        foreignContractorTermsRequest?: {
+          party: string;
+          changed: boolean;
+          actionId: string | null;
+          after: FctTerms;
         };
         /** Task n99: what marking a 1099 payee did (the TIN's last four). */
         payee1099Request?: {

@@ -114,6 +114,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'vat-return',
   // issue 120 SG7: Singapore's GST F5 return reads like Vietnam's.
   'gst-f5-return',
+  // issue 111 (task vn11): the marked contractors and their terms only.
+  'contractor-tax',
   'pit-return',
   'cit-quarters',
   'cit-return',
@@ -353,6 +355,7 @@ const VIEW_WORDS: Record<string, string> = {
   'vat-invoices': 'nav.vat',
   'vat-return': 'nav.vatReturn',
   'gst-f5': 'nav.gstF5',
+  'foreign-contractors': 'nav.contractorTax',
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
   'cit-return': 'nav.citReturn',
