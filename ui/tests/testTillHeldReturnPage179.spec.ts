@@ -24,6 +24,10 @@ import { handleTillRequest } from 'agent-tools/till/tillHttp';
 import { handleViewRequest } from 'agent-tools/viewHttp';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
 import {
+  requiresSecondApprover,
+  setRequireSecondApprover,
+} from 'agent-tools/selfApproval';
+import {
   closeSession,
   recordReturn,
   recordSale,
@@ -318,6 +322,8 @@ for (const c of COUNTRIES) {
       })
     )[0].status as string;
 
+  /** The server can't be read for the moment. */
+  let down = false;
   /** The page, its api answered by the server's handlers on this company. */
   const pageOf = async (session: string) => {
     const headers = { authorization: `Bearer ${TOKEN}` };
@@ -346,6 +352,7 @@ for (const c of COUNTRIES) {
             handleError: String,
             api: {
               view: (_: string, route: string, query = {}) => {
+                if (down) return Promise.reject(new Error('unreachable'));
                 const [view, name] = route.split('/');
                 return handleViewRequest(
                   {
@@ -370,6 +377,49 @@ for (const c of COUNTRIES) {
               },
             },
           },
+        },
+      }
+    );
+  };
+  /** The batch's page, on the batch as the server describes it. */
+  const batchPageOf = async (id: string) => {
+    const read = async () => ({
+      batch: await describeBatch(fyo, (await getBatch(fyo, id))!, {
+        checkCurrent: true,
+      }),
+    });
+    return await mountPage(
+      path.resolve(__dirname, '../src/pages/BatchDetail.vue'),
+      {
+        props: { id },
+        route: `/a/${id}`,
+        mocks: {
+          'lib/useApi': {
+            token: () => TOKEN,
+            handleError: String,
+            api: {
+              getBatch: read,
+              getBatchItems: read,
+              approvalSettings: async () => ({
+                settings: {
+                  requireSecondApprover: await requiresSecondApprover(fyo),
+                  purchaseOrderApprovalAbove: null,
+                },
+              }),
+              view: async () => ({ rows: [], actions: [] }),
+              cashiers: async () => ({ cashiers: [] }),
+              listInbox: async () => ({
+                count: 0,
+                total: 0,
+                waitingCount: 0,
+                offset: 0,
+                limit: 1,
+                requests: [],
+              }),
+              waitingCount: async () => 0,
+            },
+          },
+          'lib/build': { checkBuild: async () => false },
         },
       }
     );
@@ -435,6 +485,15 @@ for (const c of COUNTRIES) {
         'with the way to the batch'
       );
       early.unmount?.();
+      const onBatch = await batchPageOf(old);
+      await waitFor(() => onBatch.byTest('batch-held-return').length > 0);
+      const held = textOf(onBatch.byTest('batch-held-return')[0]);
+      t.ok(
+        [ret.name, source, session].every((x) => held.includes(x)),
+        `and the batch's page names it, and the session: ${held}`
+      );
+      t.equal(onBatch.byTest('batch-held-session').length, 1, 'with the way');
+      onBatch.unmount?.();
 
       if (state === 'counted')
         await decideBatch(
@@ -493,7 +552,7 @@ for (const c of COUNTRIES) {
         [0, 1, true],
         `the old figures say they are old: ${String(before[0])}`
       );
-      // Someone else: told who must ask only if that is so. Once the sale
+      // Someone else: told that both made it only if that is so. Once the sale
       // has posted, only the new closing entry is left, theirs to draft.
       signedIn.name = 'Sam';
       const other = await pageOf(session);
@@ -503,7 +562,7 @@ for (const c of COUNTRIES) {
           other.byTest('till-session-asks-again').length,
           other.byTest('till-session-request-again').length,
         ],
-        state === 'counted' ? [1, 0] : [0, 1],
+        state === 'counted' ? [1, 1] : [0, 1],
         'what another person is offered'
       );
       other.unmount?.();
@@ -608,6 +667,66 @@ for (const c of COUNTRIES) {
     );
   });
 
+  test(`${c.country}: discarded, and the page can't be read again (issue 182)`, async (t) => {
+    signedIn.role = 'approver';
+    signedIn.name = 'Dee';
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    await finish(t, first, 'the sale posts');
+    const session = await open();
+    const ret = await oldReturn(session, source);
+    const page = await pageOf(session);
+    await waitFor(() => page.byTest('till-held-discard').length > 0);
+    down = true;
+    await discardOn(page);
+    await waitFor(() => page.byTest('till-held-discarded').length > 0);
+    down = false;
+    t.equal(
+      textOf(page.byTest('till-held-discarded')[0]).trim(),
+      translate('en', 'till.held.discarded', { invoice: ret.name }),
+      'it says the return is gone'
+    );
+    t.notOk(await fyo.db.exists(SI, ret.name), 'and it is');
+    page.unmount?.();
+
+    // Counted short, with cash taken out: not "Finish the session".
+    const safe = (await leaf({ accountType: 'Bank' }))[0];
+    const sent = {
+      ...body((-ret.paid * c.k).toFixed(2)),
+      cashOut: { account: safe, amount: String(20 * c.k) },
+    };
+    const asked = ((await closeSession(fyo, session, sent)) as Any).batch
+      .id as string;
+    await decideBatch(
+      fyo,
+      asked,
+      {
+        decision: 'reject',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'look again',
+      },
+      TOKEN
+    );
+    const again = await pageOf(session);
+    await waitFor(() => again.byTest('till-session-request-again').length > 0);
+    t.equal(
+      textOf(again.byTest('till-session-request-again')[0]).trim(),
+      translate('en', 'till.session.requestAgain'),
+      'asking again, not finishing'
+    );
+    await click(again, 'till-session-request-again');
+    await waitFor(() => again.byTest('till-session-asked').length > 0);
+    again.unmount?.();
+    cash -= 20;
+    const [{ batch }] = await raw('TillSession', {
+      fields: ['batch'],
+      filters: { name: session },
+    });
+    await decide(batch as string);
+    await posts(t, batch as string, 'and it posts, the cash-out too');
+  });
+
   test(`${c.country}: discarded already in another tab`, async (t) => {
     signedIn.role = 'approver';
     signedIn.name = 'Dee';
@@ -654,7 +773,7 @@ for (const c of COUNTRIES) {
     await posts(t, next, 'and it posts');
   });
 
-  test(`${c.country}: who must ask again is said before the button (issue 182)`, async (t) => {
+  test(`${c.country}: two people ask: said before the button, and on the batch (issue 182)`, async (t) => {
     signedIn.role = 'approver';
     const session = await open();
     await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
@@ -673,9 +792,9 @@ for (const c of COUNTRIES) {
       },
       TOKEN
     );
-    for (const [name, button] of [
-      ['Owner', 0],
-      [' dee ', 1],
+    for (const [name, told] of [
+      [' dee ', false],
+      ['Owner', true],
     ] as const) {
       signedIn.name = name;
       const page = await pageOf(session);
@@ -687,19 +806,86 @@ for (const c of COUNTRIES) {
           page.byTest('till-session-request-again').length,
         ],
         [
-          button
-            ? []
-            : [translate('en', 'till.session.asksAgain', { name: 'Dee' })],
-          button,
+          told
+            ? [translate('en', 'till.session.asksAgain', { name: 'Dee' })]
+            : [],
+          1,
         ],
-        button ? 'Dee has the button' : 'anyone else reads who must ask'
+        told ? 'anyone else reads that both made it' : 'Dee just asks'
       );
+      if (told) {
+        await click(page, 'till-session-request-again');
+        await waitFor(() => page.byTest('till-session-asked').length > 0);
+      }
       page.unmount?.();
     }
     const next = (
-      (await closeSession(fyo, session, body((-5 * c.k).toFixed(2)))) as Any
-    ).batch.id as string;
-    await decide(next);
+      await raw('TillSession', {
+        fields: ['batch'],
+        filters: { name: session },
+      })
+    )[0].batch as string;
+    t.notEqual(next, first, 'Owner asked');
+
+    // The batch's page: both named, and each told before they decide.
+    const second = (on: boolean) =>
+      setRequireSecondApprover(fyo, {
+        value: on,
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'the rule under test',
+      });
+    for (const on of [true, false]) {
+      await second(on);
+      for (const [name, note] of [
+        ['Dee', on ? 'second' : 'self'],
+        ['Owner', on ? 'second' : 'self'],
+        ['Third', null],
+      ] as const) {
+        signedIn.name = name;
+        const page = await batchPageOf(next);
+        await waitFor(() => page.byTest('drafted-by').length > 0);
+        await settle(5);
+        t.deepEqual(
+          [
+            textOf(page.byTest('drafted-by')[0]).trim(),
+            page.byTest('own-note').map((n) => textOf(n).trim()),
+            textOf(page.byTest('asked-again-by')[0]).includes(
+              translate('en', 'own.twoMakers')
+            ),
+          ],
+          [
+            translate('en', 'own.draftedAtTillByTwo', {
+              name: 'Dee',
+              second: 'Owner',
+            }),
+            note ? [translate('en', `own.note.${note}`, { name: 'Dee' })] : [],
+            true,
+          ],
+          `${name}, a second approver ${on ? 'required' : 'not required'}`
+        );
+        page.unmount?.();
+      }
+    }
+    // Owner approves it, as the one of the two who did.
+    await decideBatch(
+      fyo,
+      next,
+      {
+        decision: 'approve',
+        approverId: 'Owner',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+    const done = await batchPageOf(next);
+    await waitFor(() => done.byTest('decision-self-text').length > 0);
+    t.ok(
+      textOf(done.byTest('decision-self-text')[0]).includes('Owner'),
+      'the record names who approved it'
+    );
+    done.unmount?.();
     await posts(t, next, 'and it posts');
   });
 

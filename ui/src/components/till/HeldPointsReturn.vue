@@ -36,6 +36,7 @@ const step = computed(() => {
   if (props.held.step === 'keyReplaced') return 'till.held.keyReplaced';
   if (props.cashier) return 'till.held.askOwner';
   if (props.held.step !== 'discard') return `till.held.${props.held.step}`;
+  if (props.held.keyReplaced) return 'till.held.discardKeyReplaced';
   return props.status === 'open' ? 'till.held.discard' : 'till.held.discardAsk';
 });
 const offers = computed(() => props.held.canDiscard && !props.cashier);
@@ -125,7 +126,7 @@ function send() {
           })
         }}
       </p>
-      <div class="space-y-1">
+      <div class="space-y-1" :class="{ 'mt-3': held.outsideDrawer?.length }">
         <Label for="till-held-reason">{{ t('till.discard.reason') }}</Label>
         <Textarea
           id="till-held-reason"

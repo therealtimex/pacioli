@@ -156,6 +156,12 @@ export interface DiscardCovers {
     kind: 'approval' | 'batch';
     code: string | null;
     closing?: true;
+    /**
+     * Task lp1 (#182): signed with an approver key replaced since. Only a
+     * till session's return of a points sale (heldPointsReturn.ts) sets it:
+     * discardCovers never does, so no other draft lapses anything by it.
+     */
+    earlierKey?: true;
   }[];
 }
 
@@ -356,7 +362,9 @@ export async function recordLapses(
       schemaName: draft.schemaName,
       name: draft.name,
       code: l.code,
-      message: l.closing
+      message: l.earlierKey
+        ? 'discarded after the approver key was replaced: the key in use now can’t check this approval, so it ended'
+        : l.closing
         ? `discarded while posting would refuse it (${String(l.code)})`
         : `discarded after its submit was refused (${String(l.code)})`,
       agentId: by.agentId ?? null,

@@ -59,6 +59,8 @@ const props = defineProps<{
       };
   /** #11: who drafted it in the approval UI; null for an agent's request. */
   draftedBy?: string | null;
+  /** Issue 182: a till batch's second maker. */
+  alsoMadeBy?: string | null;
   /** Task 70b: a cancel request (Approve the cancellation, Keep the invoice). */
   cancel?: boolean;
   /**
@@ -170,6 +172,7 @@ onMounted(async () => {
 const ownNote = computed(() =>
   ownDraftNote({
     draftedBy: props.draftedBy,
+    alsoMadeBy: props.alsoMadeBy,
     approverKind: decider.kind,
     approverId:
       decider.kind === 'delegate' ? decider.delegateId : deciderName(),

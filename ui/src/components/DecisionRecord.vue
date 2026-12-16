@@ -15,6 +15,8 @@ const props = defineProps<{
   posted?: { at: string; by: string } | null;
   /** #11: who drafted it in the approval UI (the record's, signed). */
   draftedBy?: string | null;
+  /** Issue 182: a till batch's second maker: of the two, name who approved. */
+  alsoMadeBy?: string | null;
   /**
    * #87: the approval's or batch's effectiveStatus; `unverifiable` (approved
    * under a key today's can't check, not posted) says to approve it again.
@@ -102,14 +104,14 @@ const againText = computed<string | null>(() => {
     <p v-if="self" data-test="decision-self-text">
       <strong>{{
         t('decision.selfApproved', {
-          name: draftedBy || decision.approverId,
+          name: (!alsoMadeBy && draftedBy) || decision.approverId,
           kind: t(label.key),
           at: when(decision.decidedAt),
         })
       }}</strong>
     </p>
     <p v-else-if="draftedBy" data-test="decision-drafted-by">
-      {{ draftedByText(draftedBy) }}
+      {{ draftedByText(draftedBy, false, alsoMadeBy) }}
     </p>
     <p v-if="!self">
       <strong>{{

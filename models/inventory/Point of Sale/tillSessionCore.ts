@@ -285,6 +285,7 @@ async function audit(
       | 'TillSessionOpened'
       | 'TillSessionCounted'
       | 'TillSessionClosed'
+      | 'TillSessionAskedAgain'
       | 'TillSaleDiscarded';
     tag: string;
     before?: unknown;
@@ -308,6 +309,25 @@ async function audit(
     })
     .sync();
   return name;
+}
+
+/**
+ * Task lp1 (#182): someone other than who closed the session asked for its
+ * approval again, and drafted its closing entry: the new batch has two
+ * makers, recorded here by name.
+ */
+export async function auditAskedAgain(
+  fyo: Fyo,
+  input: { session: string; batch: string; draftedBy: string; askedBy: string }
+): Promise<string> {
+  return await audit(fyo, {
+    at: new Date().toISOString(),
+    session: input.session,
+    kind: 'TillSessionAskedAgain',
+    tag: `asked-${input.batch}`,
+    after: { batch: input.batch },
+    note: { by: input.askedBy, makers: [input.draftedBy, input.askedBy] },
+  });
 }
 
 /**
@@ -1081,6 +1101,13 @@ async function approvalsHolding(
   })) as Record<string, unknown>[];
   for (const i of items) {
     if (i.consumedAt || i.batch === lapsed) continue;
+    // Task lp1 (#182): a batch that lapsed earlier posts nothing any more
+    // (lapse.ts), so it holds nothing.
+    const lapses = await fyo.db.getAllRaw('AgentApprovalEvent', {
+      fields: ['name'],
+      filters: { approval: String(i.batch), kind: 'lapsed' },
+    });
+    if (lapses.length) continue;
     const b = (await fyo.db.getAllRaw('AgentApprovalBatch', {
       fields: ['status'],
       filters: { name: String(i.batch) },
@@ -1387,7 +1414,14 @@ export async function draftTillClosingEntry(
         `Cash out: ${account} must be an account (not a group) other than the till's ${cashAccount}.`
       );
     }
-    if (!amount.gt(0) || amount.gt(money(fyo, s.closingTotal))) {
+    // Task lp1 (#182): less than the currency's smallest unit is nothing.
+    const least = currencyDecimals(
+      String(fyo.singles.SystemSettings?.currency ?? '')
+    );
+    if (
+      !money(fyo, amount.round(least)).gt(0) ||
+      amount.gt(money(fyo, s.closingTotal))
+    ) {
       throw new TillSessionError(
         'INVALID_CASH_OUT',
         `Cash out: the amount must be more than 0 and at most the closing count (${fyo.format(

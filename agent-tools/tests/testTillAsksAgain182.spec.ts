@@ -1,9 +1,11 @@
 /**
- * Task lp1 (Refs #182): who must ask for a till session's approval again.
- * The session's view names them (`asksAgain`) exactly when anyone else would
- * be refused: the count is over or short, or cash is taken out, on a till
- * without cashier sign-ins. The second-approver rule is as it was. Ordinary
- * sales, synthetic companies, US and Vietnam.
+ * Task lp1 (Refs #182): asking for a till session's approval again as someone
+ * other than the person who closed it. When the count is over or short, or
+ * cash is taken out, on a till without cashier sign-ins, the new batch has
+ * two makers (the Human's decision of 2026-12-16): the session's view names
+ * the first (`asksAgain`), the signed till header the second. Neither may be
+ * its second approver. A cash-out recorded with the count can't be left out.
+ * Ordinary sales, synthetic companies, US and Vietnam.
  */
 import type { DocValueMap } from 'fyo/core/types';
 import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
@@ -17,13 +19,25 @@ import {
 } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { postUiBatch } from '../approverPost';
-import { decideBatch } from '../batches';
+import {
+  batchSignatureValid,
+  decideBatch,
+  describeBatch,
+  getBatch,
+  requestBatchApproval,
+} from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { handleApprovalsRequest } from '../approverHttp';
+import {
+  setOwnerApproverName,
+  setRequireSecondApprover,
+} from '../selfApproval';
 import { tillSessionView } from '../till/tillViews';
 import {
   closeSession,
   openSession,
+  previewClose,
   recordSale,
   tillError,
 } from '../till/tillWrites';
@@ -158,6 +172,27 @@ for (const c of COUNTRIES) {
     await posts(t, batch, msg);
   };
   let safe = '';
+  const batchNow = async (session: string) =>
+    String(
+      (
+        await raw('TillSession', {
+          fields: ['batch'],
+          filters: { name: session },
+        })
+      )[0].batch
+    );
+  const say = (
+    batch: string,
+    approverId: string,
+    decision: 'approve' | 'reject' = 'approve',
+    approverKind: 'human' | 'delegate' = 'human'
+  ) =>
+    decideBatch(
+      fyo,
+      batch,
+      { decision, approverId, approverKind, reason: 'checked' },
+      TOKEN
+    );
   const signInOf = async (fullName: string) =>
     (
       await makeCashier(fyo, fullName, {
@@ -325,27 +360,296 @@ for (const c of COUNTRIES) {
       );
       const view = (await tillSessionView(fyo, session)).session as Any;
       t.equal(view.asksAgain, named ? 'Dee' : undefined, 'who the page names');
-      const other = await refusal(() =>
-        closeSession(fyo, session, { ...sent(), closedBy: 'Owner' })
-      );
-      t.equal(
-        other?.code ?? null,
-        named ? 'VALIDATION_ERROR' : null,
-        `and asking as another person: ${String(other?.message ?? 'accepted')}`
-      );
-      if (other) {
-        t.ok(/different people/.test(String(other.message)), 'for that reason');
-        await closeSession(fyo, session, sent());
+      if (out) {
+        for (const cashOut of [null, undefined]) {
+          const left = await refusal(() =>
+            closeSession(fyo, session, { ...sent(), cashOut })
+          );
+          t.equal(left?.code, 'CASH_OUT_RECORDED', String(left?.message));
+        }
+        for (const amount of ['0', 0, '', null, '-1', '0.0001']) {
+          const zero = await refusal(() =>
+            closeSession(fyo, session, {
+              ...sent(),
+              cashOut: { account: safe, amount },
+            })
+          );
+          t.ok(zero, `${JSON.stringify(amount)}: ${String(zero?.code)}`);
+        }
+        const before = await refusal(() =>
+          previewClose(fyo, session, { ...sent(), cashOut: null })
+        );
+        t.equal(before?.code, 'CASH_OUT_RECORDED', 'the preview says it too');
+        t.equal(await batchNow(session), first, 'nothing was asked for');
       }
-      const [{ batch }] = await raw('TillSession', {
-        fields: ['batch'],
-        filters: { name: session },
-      });
-      t.notEqual(batch, first, 'asked for again');
-      await decide(batch as string);
+      await closeSession(fyo, session, { ...sent(), closedBy: 'Owner' });
+      const batch = await batchNow(session);
+      t.notEqual(batch, first, 'asked for again, by another person');
+      const made = (await getBatch(fyo, batch))!;
+      t.deepEqual(
+        [made.draftedBy, made.till?.alsoMadeBy],
+        [
+          signIn ? `cashier:${actor.login}` : 'Dee',
+          named ? 'Owner' : undefined,
+        ],
+        'its makers'
+      );
+      t.notOk((await getBatch(fyo, first))!.till?.alsoMadeBy, 'one at first');
+      await decide(batch);
       await posts(t, batch as string, 'and it posts');
       cash -= out;
     });
+
+  /** Closed short by Dee, rejected, asked for again by Owner. */
+  const twoMakers = async () => {
+    const session = await open();
+    await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+    cash -= 5;
+    const sent = { ...body(), expectedDifference: String(-5 * c.k) };
+    const first = (await closeSession(fyo, session, sent)) as Any;
+    await say(first.batch.id, 'human-1', 'reject');
+    const again = { ...sent, idempotencyKey: key('close'), closedBy: 'Owner' };
+    await closeSession(fyo, session, again);
+    return { session, batch: await batchNow(session) };
+  };
+  const second = (on: boolean) =>
+    setRequireSecondApprover(fyo, {
+      value: on,
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the rule under test',
+    } as Any);
+
+  test(`${c.country}: two makers, a second approver required`, async (t) => {
+    const { session, batch } = await twoMakers();
+    const shown = await describeBatch(fyo, (await getBatch(fyo, batch))!);
+    t.deepEqual(
+      [shown.draftedBy, shown.alsoMadeBy],
+      ['Dee', 'Owner'],
+      'the batch names both'
+    );
+    const audits = await raw('AuditRecord', {
+      fields: ['note', 'after'],
+      filters: { kind: 'TillSessionAskedAgain', targetName: session },
+    });
+    t.deepEqual(
+      audits.map((a: Any) => [JSON.parse(a.note), JSON.parse(a.after)]),
+      [[{ by: 'Owner', makers: ['Dee', 'Owner'] }, { batch }]],
+      'and so does the audit record'
+    );
+    await second(true);
+    for (const who of ['Dee', 'Owner', ' owner ', 'ＯＷＮＥＲ'])
+      t.equal(
+        (await refusal(() => say(batch, who)))?.code,
+        'SECOND_APPROVER_REQUIRED',
+        `${who} can't approve it alone`
+      );
+    t.equal((await getBatch(fyo, batch))!.status, 'pending', 'not decided');
+    await say(batch, 'Third');
+    const done = (await getBatch(fyo, batch))!;
+    t.deepEqual(
+      [done.status, done.selfApproved],
+      ['approved', false],
+      'a third person can'
+    );
+    t.ok(batchSignatureValid(TOKEN, done), 'signed');
+    for (const alsoMadeBy of ['Someone', undefined])
+      t.notOk(
+        batchSignatureValid(TOKEN, {
+          ...done,
+          till: { ...done.till!, alsoMadeBy },
+        }),
+        `the second maker is signed: ${String(alsoMadeBy)}`
+      );
+    await posts(t, batch, 'and it posts');
+    await second(false);
+    t.equal(
+      (
+        await raw('TillSession', {
+          fields: ['status'],
+          filters: { name: session },
+        })
+      )[0].status,
+      'posted',
+      'the session ends'
+    );
+  });
+
+  for (const who of ['Dee', 'Owner'])
+    test(`${c.country}: two makers, no second approver: ${who} approves`, async (t) => {
+      const { batch } = await twoMakers();
+      t.equal(
+        (await refusal(() => say(batch, who, 'approve', 'delegate')))?.code,
+        'HUMAN_ONLY',
+        'never as a Delegate (no till batch is)'
+      );
+      await say(batch, who);
+      t.equal(
+        (await getBatch(fyo, batch))!.selfApproved,
+        true,
+        'and it says so'
+      );
+      await second(true);
+      const { result } = (await postUiBatch(fyo, batch, 'Dee')) as Any;
+      t.equal(
+        result.stoppedAt?.code,
+        'SECOND_APPROVER_REQUIRED',
+        'the setting turned on since: it posts nothing'
+      );
+      t.ok(
+        JSON.stringify(result.stoppedAt).includes(`self-approved by ${who},`),
+        'and names the one of the two who approved it'
+      );
+      await second(false);
+      await posts(t, batch, 'off again, it posts');
+    });
+
+  for (const who of ['Dee', 'Owner'])
+    test(`${c.country}: two makers over HTTP, the owner's own sign-in: ${who}`, async (t) => {
+      const { batch } = await twoMakers();
+      const name = (value: string | null) =>
+        setOwnerApproverName(fyo, {
+          value,
+          approverId: value ?? who,
+          approverKind: 'human',
+          reason: 'the name under test',
+        });
+      const http = (action: 'decide' | 'post', sent: Any) =>
+        handleApprovalsRequest(
+          {
+            method: 'POST',
+            id: batch,
+            action,
+            body: sent,
+            headers: { authorization: `Bearer ${TOKEN}` },
+          },
+          { getFyo: () => fyo }
+        ) as Promise<Any>;
+      const approve = (approverId: string) =>
+        http('decide', {
+          decision: 'approve',
+          approverId,
+          approverKind: 'human',
+          reason: 'checked',
+        });
+      await name(who);
+      await second(true);
+      const no = await approve(who);
+      t.equal(no.payload.code, 'SECOND_APPROVER_REQUIRED', 'setting on');
+      t.equal(
+        (await approve('Third')).payload.code,
+        'APPROVER_NAME_MISMATCH',
+        'nor under another name'
+      );
+      await second(false);
+      t.equal((await approve(who)).status, 200, 'setting off: approved');
+      t.equal((await getBatch(fyo, batch))!.selfApproved, true, 'as their own');
+      const done = await http('post', { postedBy: who });
+      t.ok(
+        done.payload.complete ?? done.payload.result?.complete,
+        `and it posts: ${JSON.stringify(done.payload).slice(0, 200)}`
+      );
+      await name(null);
+    });
+
+  test(`${c.country}: nothing sold, the count even, cash taken out: not just finished`, async (t) => {
+    const session = await open();
+    const cashOut = { account: safe, amount: String(20 * c.k) };
+    const sent = { ...body(), cashOut, expectedDifference: '0' };
+    const { batch } = (await closeSession(fyo, session, sent)) as Any;
+    await say(batch.id, 'human-1', 'reject');
+    const now = (await tillSessionView(fyo, session)).session as Any;
+    t.notOk(now.nothingLeft, 'the page does not offer to finish it');
+    const again = { ...sent, idempotencyKey: key('close') };
+    const out = (await closeSession(fyo, session, again)) as Any;
+    t.ok(out.batch && !out.closed, 'asking again needs an approval');
+    await say(out.batch.id, 'human-1');
+    await posts(t, out.batch.id, 'approved, the cash-out posts');
+    cash -= 20;
+  });
+
+  const askAs = async (session: string, closedBy: string) => {
+    await closeSession(fyo, session, {
+      ...body(),
+      expectedDifference: String(-5 * c.k),
+      idempotencyKey: key('close'),
+      closedBy,
+    });
+    return (await getBatch(fyo, await batchNow(session)))!;
+  };
+  test(`${c.country}: asked again while the batch waits, and by the closer`, async (t) => {
+    const { session, batch } = await twoMakers();
+    const makers = (b: Any) => [b.draftedBy, b.till?.alsoMadeBy];
+    const sam = await askAs(session, 'Sam');
+    t.notEqual(sam.id, batch, 'a new batch, while the other one waited');
+    t.deepEqual(makers(sam), ['Dee', 'Sam'], 'the closer and who asks now');
+    const entryIn = async (b: string) =>
+      (
+        await raw('AgentApprovalBatchItem', {
+          fields: ['referenceName'],
+          filters: { batch: b, referenceType: 'JournalEntry' },
+        })
+      ).map((r: Any) => r.referenceName);
+    t.equal((await entryIn(sam.id)).length, 1, 'with its closing entry');
+    t.ok(
+      await refusal(() => say(batch, 'Third')),
+      "the older one can't be approved"
+    );
+    const dee = await askAs(session, 'Dee');
+    t.deepEqual(makers(dee), ['Dee', undefined], 'the closer again: one maker');
+    await second(true);
+    await say(dee.id, 'Sam');
+    await second(false);
+    t.equal(
+      (await getBatch(fyo, dee.id))!.selfApproved,
+      false,
+      'Sam may approve'
+    );
+    await posts(t, dee.id, 'and it posts');
+  });
+
+  test(`${c.country}: a batch before this one that isn't the drafter's`, async (t) => {
+    const { session, batch } = await twoMakers();
+    for (const draftedBy of [null, 'Zed']) {
+      await fyo.db.update('AgentApprovalBatch', {
+        name: batch,
+        draftedBy,
+      } as Any);
+      fyo.doc.removeFromCache('AgentApprovalBatch', batch);
+      const other = await refusal(() => askAs(session, 'Sam'));
+      t.ok(
+        /different people/.test(String(other?.message)),
+        `${String(draftedBy)}: refused as before`
+      );
+    }
+    const dee = await askAs(session, 'Dee');
+    await say(dee.id, 'human-1');
+    await posts(t, dee.id, 'the closer can ask, and it posts');
+  });
+
+  test(`${c.country}: only the closing entry may be someone else's`, async (t) => {
+    const invoice = async () => {
+      const doc = fyo.doc.getNewDoc(SI, {
+        party: 'Member',
+        date: parseCalendarDate('2026-01-06'),
+        items: [{ item: 'Plain Cup', quantity: 1, rate: fyo.pesa(100 * c.k) }],
+      } as DocValueMap);
+      await doc.sync();
+      return { schemaName: SI, name: String(doc.name) };
+    };
+    const [a, b] = [await invoice(), await invoice()];
+    const ask = (documents: Any[], draftedBy: string) =>
+      requestBatchApproval(fyo, {
+        documents,
+        draftedBy,
+        agentId: `ui:${draftedBy}`,
+        reason: 'sold',
+        key: key('ask'),
+      });
+    await say((await ask([a], 'Dee')).batch.id, 'human-1', 'reject');
+    const mixed = await refusal(() => ask([a, b], 'Owner'));
+    t.ok(/different people/.test(String(mixed?.message)), 'refused as before');
+  });
 
   closeTestFyo(fyo, `${__filename}-${c.country}`);
 }

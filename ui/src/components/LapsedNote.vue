@@ -36,6 +36,8 @@ const doc = (d: { schemaName: string; name: string }) =>
             ? batch
               ? 'lapsed.revokedBatchTitle'
               : 'lapsed.revokedTitle'
+            : batch && lapsed.code === 'APPROVER_KEY_REPLACED'
+            ? 'lapsed.batchKeyReplacedTitle'
             : batch
             ? 'lapsed.batchTitle'
             : 'lapsed.title'

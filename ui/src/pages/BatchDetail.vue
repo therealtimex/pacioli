@@ -327,10 +327,15 @@ function rowLine(item: { position: number; total?: string | null; currency?: str
  */
 const askedAgainText = computed(() => {
   const g = batch.value?.askedAgain;
-  return g
-    ? askedAgainWords(g, t, when, (w) => cashierName(w) ?? w)
-    : '';
+  if (!g) return '';
+  const words = askedAgainWords(g, t, when, (w) => cashierName(w) ?? w);
+  return batch.value?.alsoMadeBy ? `${words} ${t('own.twoMakers')}` : words;
 });
+/** Issue 182: returns in it that can't post; what's next is on the session. */
+const till = computed(() =>
+  batch.value ? tillSectionOf(batch.value.summary) : null
+);
+const heldReturns = computed(() => till.value?.heldReturns ?? []);
 const posting = computed(() =>
   batch.value && !batch.value.draftedBy ? postingNotice(batch.value) : null
 );
@@ -699,6 +704,24 @@ const typeName = (
             </div>
           </template>
         </ApprovalStop>
+        <Alert v-if="heldReturns.length" tone="warn" data-test="batch-held-return">
+          <p v-for="h in heldReturns" :key="h.invoice">
+            {{
+              t('till.held.inBatch', {
+                invoice: h.invoice,
+                sale: h.returnAgainst,
+              })
+            }}
+          </p>
+          <Button
+            class="mt-2"
+            variant="outline"
+            size="sm"
+            :to="{ name: 'till-session', params: { name: till!.session } }"
+            data-test="batch-held-session"
+            >{{ t('till.held.openSession', { session: till!.session }) }}</Button
+          >
+        </Alert>
         <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
           askedAgainText
         }}</Alert>
@@ -778,7 +801,7 @@ const typeName = (
               class="font-medium"
               data-test="drafted-by"
             >
-              {{ draftedByText(batch.draftedBy, atTill) }}
+              {{ draftedByText(batch.draftedBy, atTill, batch.alsoMadeBy) }}
             </p>
             <p
               v-if="draftedFor"
@@ -1044,6 +1067,7 @@ const typeName = (
               v-if="batch.decision"
               :decision="batch.decision"
               :drafted-by="batch.draftedBy"
+              :also-made-by="batch.alsoMadeBy"
               :effective-status="batch.effectiveStatus"
               :again-via="batchAgainVia(batch)"
               :till-session="tillSectionOf(batch.summary)?.session ?? null"
@@ -1080,6 +1104,7 @@ const typeName = (
               :stop-above="stops.length > 0"
               :quick-reasons="quickReasons"
               :drafted-by="batch.draftedBy"
+              :also-made-by="batch.alsoMadeBy"
               :confirm="{
                 kind: 'batch',
                 documents: batch.documents,
