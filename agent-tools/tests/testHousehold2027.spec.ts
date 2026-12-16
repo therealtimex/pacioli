@@ -615,6 +615,10 @@ test('the 2026 settlement made in 2027; the status carries on; 2027’s meals se
     'the status from 2026 is in force in 2027 (3 % and 1.5 % of 1,200 m)'
   );
   t.ok(keys(q1).includes('mealsExempt'), 'the meals exemption is said');
+  t.notOk(
+    keys(q1).includes('lastYearOver'),
+    'already over 1 billion in Q1: the tax is worked out, nothing to ask'
+  );
   // The same meals in 2026, with PIT on them: nothing is said.
   const M26 = await company('Hộ Suất Ăn 2026');
   await item(M26, 'Suất Ăn Thử', 'Suất ăn', '5113');
