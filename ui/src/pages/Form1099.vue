@@ -321,7 +321,9 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
             <tbody>
               <template v-for="p in tb.rows" :key="p.party">
                 <tr :data-test="`f1099-row-${p.party}`">
-                  <td class="font-medium"><WholeText :text="p.party" /></td>
+                  <td class="f1099-name font-medium">
+                    <WholeText :text="p.party" />
+                  </td>
                   <td :data-label="t('form1099.col.formBox')">
                     {{ formBox(p) }}
                   </td>
@@ -433,7 +435,7 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
               :data-test="`f1099-unmarked-${name}`"
             >
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <WholeText :text="name" />
+                <WholeText class="f1099-name min-w-0" :text="name" />
                 <Button
                   v-if="owner"
                   :id="buttonId('mark', name)"
@@ -494,6 +496,11 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
 </template>
 
 <style>
+/* A supplier's name with no space in it breaks rather than pushing the
+   page sideways. */
+.f1099-name {
+  overflow-wrap: anywhere;
+}
 .f1099-print-only {
   display: none;
 }

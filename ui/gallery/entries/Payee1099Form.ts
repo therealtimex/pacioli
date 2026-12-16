@@ -118,6 +118,15 @@ export default defineEntry({
       ),
     },
     {
+      id: 'disabled',
+      kind: 'disabled',
+      label: 'A new TIN typed: “Remove the TIN on file” is off',
+      render: form(
+        { setApprovalSettings: ANSWER },
+        { now: PAYEE, act: [['[data-test=p1099-tin]', '912345678']] }
+      ),
+    },
+    {
       id: 'focus',
       kind: 'focus',
       label: 'Keyboard focus on the TIN field',

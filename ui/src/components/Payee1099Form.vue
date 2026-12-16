@@ -197,7 +197,7 @@ onMounted(() =>
     @submit.prevent="save"
     @keydown.esc.prevent="cancel"
   >
-    <h3 :id="id('title')" class="text-base font-semibold">
+    <h3 :id="id('title')" class="p1099-title text-base font-semibold">
       {{
         typed
           ? t('form1099.markOther')
@@ -379,6 +379,11 @@ onMounted(() =>
 </template>
 
 <style scoped>
+/* A supplier's name with no space in it breaks inside the form, never
+   past it (the gallery's long state at 390). */
+.p1099-title {
+  overflow-wrap: anywhere;
+}
 /* Product/UX n99 S2-2: dots, without being a password field. */
 .p1099-tin {
   -webkit-text-security: disc;
