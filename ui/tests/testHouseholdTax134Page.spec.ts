@@ -34,7 +34,9 @@ import {
   TAX_CARD_MUST_SWITCH_NO_GROUP,
   TAX_CARD_NO_CUT,
   TAX_CARD_OWN,
+  TAX_CARD_2027,
   TAX_CARD_REFUSED,
+  TAX_CARD_TAKE_BACK,
   TAX_CARD_REVENUE_CUT,
   TAX_CARD_UNDER,
 } from '../gallery/sample/householdTax';
@@ -201,7 +203,7 @@ test('issue 134 1: the crossing quarter: summary, attention, VAT span, incomplet
   t.notOk(c.one('household-tax-so-far'), 'a past quarter: no "so far"');
   t.equal(
     c.text('household-tax-no-group'),
-    fill(en()['householdTax.noGroupOwner'], { lines: '“Sửa xe”' }),
+    fill(en()['householdTax.noGroupOwner'], { year: '2026', lines: '“Sửa xe”' }),
     'the named line with no group, for the owner'
   );
   t.ok(
@@ -241,7 +243,7 @@ test('issue 134 1: the crossing quarter: summary, attention, VAT span, incomplet
   );
   t.deepEqual(
     c.byTest('household-tax-note').map((n) => n.props['data-key']),
-    ['catchUp', 'defaultSpread'],
+    ['catchUp', 'vatCut', 'defaultSpread'],
     'the notes: why VAT covers the year, Pacioli’s spread'
   );
   t.ok(
@@ -265,7 +267,7 @@ test('issue 134 2: a named approver or a viewer: the facts, no button', async (t
   const c = await card({ card: TAX_CARD_CROSSING, canEdit: false });
   t.equal(
     c.text('household-tax-no-group'),
-    fill(en()['householdTax.noGroupOther'], { lines: '“Sửa xe”' }),
+    fill(en()['householdTax.noGroupOther'], { year: '2026', lines: '“Sửa xe”' }),
     'the owner chooses'
   );
   t.notOk(c.one('household-tax-open'), 'no button');
@@ -336,7 +338,7 @@ test('issue 134 3: under 1 billion; in progress with own amounts; taxable income
   t.ok(o.before('household-tax-saved', 'household-tax-open'), 'by the button');
   t.deepEqual(
     o.byTest('household-tax-note').map((n) => n.props['data-key']),
-    ['chosenSpread'],
+    ['vatCut', 'chosenSpread'],
     'the owner’s spread'
   );
   o.unmount();
@@ -352,7 +354,7 @@ test('issue 134 3: under 1 billion; in progress with own amounts; taxable income
   });
   t.deepEqual(
     m.byTest('household-tax-note').map((n) => n.props['data-key']),
-    ['allowanceMoved', 'chosenSpread'],
+    ['vatCut', 'allowanceMoved', 'chosenSpread'],
     'the allowance-moved note shown, before the spread (verifier v1 S3)'
   );
   m.unmount();
@@ -402,8 +404,8 @@ test('issue 134 4: an agent: VAT not confirmed, revenue with no business line, o
   );
   t.deepEqual(
     c.byTest('household-tax-note').map((n) => n.props['data-key']),
-    ['overLimit'],
-    'over 3 billion'
+    ['methodUnsure'],
+    'over 3 billion: next year’s method unsure (issue 189)'
   );
   c.unmount();
   const v = await card({ card: TAX_CARD_AGENTS, canEdit: false });
@@ -441,7 +443,7 @@ test('issue 134 5: one-line states and a year outside the table', async (t) => {
   t.equal(
     r.text('household-tax-refused'),
     TAX_CARD_REFUSED.refused!.words.en,
-    '2027: the table covers 2026 only, in words'
+    '2028: the table covers 2026 and 2027, in words'
   );
   t.notOk(r.one('household-tax-table'), 'no figures');
   t.notOk(r.one('household-tax-open'), 'no button');
@@ -734,7 +736,10 @@ test('Product/UX hh2 ask 2 S3-1..S3-4: nothing worked out yet; others told the f
   const n = await card({ card: none });
   t.equal(
     n.text('household-tax-summary'),
-    fill(en()['householdTax.nothingYet'], { date: day('2026-10-31') }),
+    fill(en()['householdTax.nothingYet'], {
+      date: day('2026-10-31'),
+      year: '2026',
+    }),
     'S3-1: no bold zeros, nothing worked out yet'
   );
   t.notOk(
@@ -887,6 +892,53 @@ test('issue 134 10: the words in en, vi and pl; no "no tax worked out" left abov
         `${lang} ${k}: no "rates not confirmed (Decree 68)"`
       );
   }
+  t.end();
+});
+
+test('task vn12: the VAT cut, the unsure method and taking a change back (issues 188, 189)', async (t) => {
+  const noteKeys = (c: Awaited<ReturnType<typeof card>>) =>
+    c.byTest('household-tax-note').map((n) => n.props['data-key']);
+  const cut = await card({ card: TAX_CARD_CROSSING });
+  t.ok(noteKeys(cut).includes('vatCut'), 'the VAT cut under the table');
+  t.notOk(cut.one('household-tax-take-back'), 'nothing to take back');
+  cut.unmount();
+  const unsure = await card({ card: TAX_CARD_AGENTS });
+  t.ok(noteKeys(unsure).includes('methodUnsure'), 'unsure alone: a note');
+  unsure.unmount();
+  const own = await card({ card: TAX_CARD_TAKE_BACK });
+  const said = own.text('household-tax-take-back');
+  t.ok(
+    /Law 33\/2026/.test(said) && /until 30\/04\/2027/.test(said),
+    'why, and the last day, in one notice'
+  );
+  t.notOk(noteKeys(own).includes('methodUnsure'), 'not said twice');
+  t.ok(own.one('household-tax-take-back-link'), 'the owner’s way to Settings');
+  own.unmount();
+  const viewer = await card({ card: TAX_CARD_TAKE_BACK, canEdit: false });
+  t.ok(viewer.one('household-tax-take-back'), 'a viewer reads it');
+  t.notOk(viewer.one('household-tax-take-back-link'), 'without the link');
+  viewer.unmount();
+  const y27 = await card({ card: TAX_CARD_2027 });
+  t.deepEqual(noteKeys(y27), ['under', 'lastYearOver'], 'Q1 2027: no VAT cut');
+  y27.unmount();
+  const unsure27 = await card({
+    card: {
+      ...TAX_CARD_2027,
+      tax: {
+        ...TAX_CARD_2027.tax!,
+        notes: [
+          ...TAX_CARD_2027.tax!.notes,
+          ...TAX_CARD_AGENTS.tax!.notes.filter((n) => n.key === 'methodUnsure'),
+        ],
+      },
+    },
+  });
+  t.equal(
+    noteKeys(unsure27)[0],
+    'methodUnsure',
+    '2027: the unsure method first (Product/UX ask 1b S3-5)'
+  );
+  unsure27.unmount();
   t.end();
 });
 
@@ -1057,8 +1109,8 @@ test('issue 136 (task hh4): the provisional PIT, its span, Decree 398’s rows, 
   t.notOk(after.one('household-tax-reduction-lost'), 'no pay-back said');
   t.deepEqual(
     after.byTest('household-tax-note').map((n) => n.props['data-key']),
-    ['provisionalOnIncome', 'reductionNone10bn'],
-    'one plain note'
+    ['vatCut', 'provisionalOnIncome', 'reductionNone10bn'],
+    'no 30 %: one plain note'
   );
   after.unmount();
   const none = await card({ card: TAX_CARD_NO_CUT });

@@ -256,7 +256,11 @@ const statusValue = computed(() => {
   });
 });
 const statusDirty = computed(
-  () => status.value !== (props.household?.status ?? '')
+  () =>
+    status.value !== (props.household?.status ?? '') ||
+    // Task vn12 (issue 189): taking a change back may go to the status in
+    // force today; ticking the box is then the edit.
+    (!!correctable.value && correction.value)
 );
 /**
  * task hh6 (hh4 follow-up 11): the latest row, entered today, may be
@@ -272,9 +276,27 @@ const correctable = computed(() => {
       : null
     : null;
 });
+/**
+ * Task vn12 (Product/UX ask 1b): from its first day the status to take back is
+ * the one in force, so the row opens on it and no tick fits yet: say what to
+ * do first.
+ */
+const takeBackPick = computed(() => {
+  const c = props.household?.correctable;
+  // Not once it was taken back: the row from that day is then the owner's own.
+  return c?.until &&
+    c.status === 'taxableIncome' &&
+    statusFrom.value === c.effectiveFrom &&
+    status.value === c.status
+    ? c
+    : null;
+});
 function openStatus() {
   status.value = (props.household?.status as HouseholdTaxStatusValue) ?? '';
-  statusFrom.value = yearStart();
+  // Task vn12 (issue 189): a change that can be taken back opens on its day.
+  statusFrom.value = props.household?.correctable?.until
+    ? props.household.correctable.effectiveFrom
+    : yearStart();
   statusTried.value = false;
   statusError.value = '';
   statusSaved.value = '';
@@ -287,6 +309,16 @@ async function saveStatus(reason: string) {
     void focusAfter('[data-test=household-tax-status-choice]');
     return;
   }
+  // Product/UX vn12 ask 1 S3-2: say it at the tick, with nothing sent; the
+  // server would refuse with the 2-year lock, which isn't the point here.
+  const back = correctable.value?.until ? correctable.value : null;
+  if (back && !correction.value) {
+    statusError.value = t('household.taxStatusTakeBackTick', {
+      day: back.effectiveFrom,
+    });
+    return;
+  }
+  const saved = status.value;
   statusSaving.value = true;
   try {
     const out = await api.setApprovalSettings(token(), {
@@ -298,9 +330,14 @@ async function saveStatus(reason: string) {
       ...ownerAct(session.name, reason),
     });
     await props.reload();
-    statusSaved.value = out.changed
-      ? t('household.taxStatusSaved')
-      : t('settings.unchanged');
+    statusSaved.value = !out.changed
+      ? t('settings.unchanged')
+      : back
+      ? t('household.taxStatusTakenBack', {
+          day: back.effectiveFrom,
+          status: t(`household.taxStatusName.${saved}`),
+        })
+      : t('household.taxStatusSaved');
   } catch (err) {
     // ui r153/r154: the server's NOT_HOUSEHOLD in words, with the day the
     // company becomes one when known.
@@ -522,15 +559,36 @@ defineExpose({
             data-test="household-tax-status-correction-box"
           />
           <Label for="household-tax-status-correction" class="min-w-0">{{
-            t('household.taxStatusCorrection', {
-              day: correctable.effectiveFrom,
-            })
+            t(
+              correctable.until
+                ? 'household.taxStatusTakeBack'
+                : 'household.taxStatusCorrection',
+              {
+                day: correctable.effectiveFrom,
+                status: t(`household.taxStatusName.${correctable.status}`),
+              }
+            )
           }}</Label>
         </div>
         <HelpText id="household-tax-status-correction-help" class="ps-6">{{
-          t('household.taxStatusCorrectionHelp')
+          correctable.until
+            ? t('household.taxStatusTakeBackHelp', { until: correctable.until })
+            : t('household.taxStatusCorrectionHelp')
         }}</HelpText>
       </div>
+      <p
+        v-else-if="takeBackPick"
+        class="text-sm"
+        data-test="household-tax-status-take-back-pick"
+      >
+        {{
+          t('household.taxStatusTakeBackPick', {
+            status: t(`household.taxStatusName.${takeBackPick.status}`),
+            day: takeBackPick.effectiveFrom,
+            until: takeBackPick.until ?? '',
+          })
+        }}
+      </p>
     </SettingsRow>
 
     <SettingsRow

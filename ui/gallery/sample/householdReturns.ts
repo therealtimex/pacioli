@@ -7,7 +7,7 @@
 import type { HouseholdReturnsCard } from '../../src/lib/householdReturns';
 
 export const RETURNS_CROSSING: HouseholdReturnsCard = {
-  tableYears: [2026],
+  tableYears: [2026, 2027],
   bank: {
     asOf: '2026-12-14',
     rows: [
@@ -66,9 +66,9 @@ export const RETURNS_CROSSING: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -441,6 +441,14 @@ export const RETURNS_CROSSING: HouseholdReturnsCard = {
     ],
     notes: [
       {
+        key: 'vatCut',
+        words: {
+          en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods and services under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
+          vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng hóa, dịch vụ chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
+          pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości oraz towarów i usług z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
+        },
+      },
+      {
         key: 'crossingSpan',
         words: {
           en: 'This is the year’s first return: revenue passed 1 billion đồng on 20/08/2026, so the revenue and VAT here run from 1 January. That is Pacioli’s reading; check it with your accountant.',
@@ -495,7 +503,7 @@ export const RETURNS_CROSSING: HouseholdReturnsCard = {
 };
 
 export const RETURNS_NEXT: HouseholdReturnsCard = {
-  tableYears: [2026],
+  tableYears: [2026, 2027],
   bank: {
     asOf: '2026-12-14',
     rows: [
@@ -554,9 +562,9 @@ export const RETURNS_NEXT: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -899,7 +907,7 @@ export const RETURNS_NEXT: HouseholdReturnsCard = {
 };
 
 export const RETURNS_BANK: HouseholdReturnsCard = {
-  tableYears: [2026],
+  tableYears: [2026, 2027],
   bank: {
     asOf: '2026-12-14',
     rows: [
@@ -958,9 +966,9 @@ export const RETURNS_BANK: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -1091,7 +1099,7 @@ export const RETURNS_BANK: HouseholdReturnsCard = {
 };
 
 export const RETURNS_BANK_VIEWER: HouseholdReturnsCard = {
-  tableYears: [2026],
+  tableYears: [2026, 2027],
   bank: {
     asOf: '2026-12-14',
     rows: [
@@ -1150,9 +1158,9 @@ export const RETURNS_BANK_VIEWER: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'lastFour',
   },
@@ -1283,7 +1291,7 @@ export const RETURNS_BANK_VIEWER: HouseholdReturnsCard = {
 };
 
 export const RETURNS_BEFORE: HouseholdReturnsCard = {
-  tableYears: [2026],
+  tableYears: [2026, 2027],
   bank: {
     asOf: '2026-12-14',
     rows: [
@@ -1342,9 +1350,9 @@ export const RETURNS_BEFORE: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -1527,9 +1535,9 @@ export const RETURNS_BEFORE: HouseholdReturnsCard = {
 };
 
 export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
-  tableYears: [2026],
+  tableYears: [2026, 2027],
   bank: {
-    asOf: '2027-02-15',
+    asOf: '2028-02-15',
     rows: [
       {
         account: '1121 - Tiền Việt Nam',
@@ -1538,7 +1546,7 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
           number: '000000000136',
           holder: 'Chủ Hộ Thử',
           institution: 'Ngân hàng Mẫu',
-          closedOn: '2026-12-01',
+          closedOn: '2027-12-01',
         },
         missing: false,
         status: 'closed',
@@ -1547,9 +1555,9 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
           en: 'Closed',
           pl: 'Zamknięty',
         },
-        notifiedOn: '2026-07-20',
+        notifiedOn: '2027-07-20',
         setBy: 'household-agent',
-        setAt: '2026-12-14T08:17:06.908Z',
+        setAt: '2027-12-14T08:17:06.908Z',
         history: 4,
       },
       {
@@ -1586,9 +1594,9 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -1597,15 +1605,15 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
     vi: 'Bản xem trước số liệu tờ khai của hộ kinh doanh, theo mẫu 01/CNKD (Thông tư 50/2026) và 01/TKN-CNKD (Thông tư 89/2026) (đọc từ bản đăng lại; bản ký chưa có trên các trang Pacioli được phép đọc). Số liệu lấy từ thẻ thuế. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
     pl: 'Podgląd danych do deklaracji gospodarstwa, w układzie formularza 01/CNKD (okólnik 50/2026) i 01/TKN-CNKD (okólnik 89/2026) (odczytane z przedruku; podpisanego tekstu nie ma jeszcze na stronach dozwolonych dla Pacioli). Kwoty pochodzą z karty podatku. Niesprawdzone przez księgowego: sprawdź z nim przed złożeniem. Pacioli niczego nie składa.',
   },
-  year: 2026,
+  year: 2027,
   tableOnly: {
-    en: 'Pacioli’s household tax table covers 2026 only, so this card stays on 2026.',
-    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, nên thẻ này vẫn hiển thị năm 2026.',
-    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, więc ta karta zostaje przy roku 2026.',
+    en: 'Pacioli’s household tax table covers 2026, 2027 only, so this card stays on 2027.',
+    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, 2027, nên thẻ này vẫn hiển thị năm 2027.',
+    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko lata 2026, 2027, więc ta karta zostaje przy roku 2027.',
   },
   calendar: {
-    year: 2026,
-    asOf: '2026-12-31',
+    year: 2027,
+    asOf: '2027-12-31',
     filing: {
       kind: 'quarter',
       lastYearRevenue: '0.00',
@@ -1614,7 +1622,7 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
     over: true,
     entries: [
       {
-        key: '2026-bkstk',
+        key: '2027-bkstk',
         form: '01/BK-STK',
         formWords: {
           vi: 'Thông báo số tài khoản/số hiệu ví điện tử',
@@ -1623,33 +1631,33 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
         },
         period: {
           kind: 'year',
-          key: '2026',
-          from: '2026-01-01',
-          to: '2026-12-31',
+          key: '2027',
+          from: '2027-01-01',
+          to: '2027-12-31',
           words: {
-            en: '2026',
-            vi: 'năm 2026',
-            pl: 'rok 2026',
+            en: '2027',
+            vi: 'năm 2027',
+            pl: 'rok 2027',
           },
         },
-        due: '2026-07-31',
-        dueBasis: 'Circular 50/2026 Art. 4(2)',
+        due: '2027-10-31',
+        dueBasis: 'Circular 18/2026 Art. 4(1)(d)',
         dueBasisWords: {
-          en: 'Circular 50/2026 Art. 4(2)',
-          vi: 'Thông tư 50/2026 Điều 4 khoản 2',
-          pl: 'okólnik 50/2026 art. 4 ust. 2',
+          en: 'Circular 18/2026 Art. 4(1)(d)',
+          vi: 'Thông tư 18/2026 Điều 4 khoản 1 điểm d',
+          pl: 'okólnik 18/2026 art. 4 ust. 1 lit. d',
         },
         dueWords: {
-          en: 'Due by 31/07/2026 (Circular 50/2026 Art. 4(2)). Pacioli doesn’t file it.',
-          vi: 'Hạn nộp: 31/07/2026 (Thông tư 50/2026 Điều 4 khoản 2). Pacioli không nộp tờ khai.',
-          pl: 'Termin: 31/07/2026 (okólnik 50/2026 art. 4 ust. 2). Pacioli jej nie składa.',
+          en: 'It is sent once. If you haven’t sent it, or an account’s details have changed, do it no later than the year’s first return, due by 31/10/2027 (Circular 18/2026 Art. 4(1)(d); for a change the date is Pacioli’s reading). Pacioli doesn’t send it.',
+          vi: 'Chỉ gửi một lần. Nếu hộ chưa gửi hoặc thông tin tài khoản đã thay đổi, hãy gửi chậm nhất cùng tờ khai đầu tiên của năm, hạn 31/10/2027 (Thông tư 18/2026 Điều 4 khoản 1 điểm d; hạn khi thay đổi là cách Pacioli hiểu). Pacioli không gửi thông báo.',
+          pl: 'Wysyła się je raz. Jeśli go nie wysłano lub dane rachunku się zmieniły, zrób to najpóźniej z pierwszą deklaracją roku, termin 31/10/2027 (okólnik 18/2026 art. 4 ust. 1 lit. d; termin przy zmianie to odczyt Pacioli). Pacioli go nie wysyła.',
         },
         when: 'past',
         accounts: 3,
         missing: 2,
       },
       {
-        key: '2026-Q3',
+        key: '2027-Q3',
         form: '01/CNKD',
         formWords: {
           vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
@@ -1658,16 +1666,16 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
         },
         period: {
           kind: 'quarter',
-          key: '2026-Q3',
-          from: '2026-07-01',
-          to: '2026-09-30',
+          key: '2027-Q3',
+          from: '2027-07-01',
+          to: '2027-09-30',
           words: {
-            en: 'Q3 2026',
-            vi: 'quý 3/2026',
-            pl: '3. kwartał 2026',
+            en: 'Q3 2027',
+            vi: 'quý 3/2027',
+            pl: '3. kwartał 2027',
           },
         },
-        due: '2026-10-31',
+        due: '2027-10-31',
         dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
         dueBasisWords: {
           en: 'Decree 68/2026 Art. 8(3)(a)',
@@ -1675,14 +1683,14 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
           pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
         },
         dueWords: {
-          en: 'Due by 31/10/2026 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
-          vi: 'Hạn nộp: 31/10/2026 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
-          pl: 'Termin: 31/10/2026 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+          en: 'Due by 31/10/2027 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/10/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/10/2027 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
         },
         when: 'past',
       },
       {
-        key: '2026-Q4',
+        key: '2027-Q4',
         form: '01/CNKD',
         formWords: {
           vi: 'Tờ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh',
@@ -1691,16 +1699,16 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
         },
         period: {
           kind: 'quarter',
-          key: '2026-Q4',
-          from: '2026-10-01',
-          to: '2026-12-31',
+          key: '2027-Q4',
+          from: '2027-10-01',
+          to: '2027-12-31',
           words: {
-            en: 'Q4 2026',
-            vi: 'quý 4/2026',
-            pl: '4. kwartał 2026',
+            en: 'Q4 2027',
+            vi: 'quý 4/2027',
+            pl: '4. kwartał 2027',
           },
         },
-        due: '2027-01-31',
+        due: '2028-01-31',
         dueBasis: 'Decree 68/2026 Art. 8(3)(a)',
         dueBasisWords: {
           en: 'Decree 68/2026 Art. 8(3)(a)',
@@ -1708,29 +1716,29 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
           pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
         },
         dueWords: {
-          en: 'Due by 31/01/2027 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
-          vi: 'Hạn nộp: 31/01/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
-          pl: 'Termin: 31/01/2027 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+          en: 'Due by 31/01/2028 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+          vi: 'Hạn nộp: 31/01/2028 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+          pl: 'Termin: 31/01/2028 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
         },
         when: 'past',
       },
     ],
   },
-  openedKey: '2026-Q4',
+  openedKey: '2027-Q4',
   opened: {
     period: {
       kind: 'quarter',
-      key: '2026-Q4',
-      from: '2026-10-01',
-      to: '2026-12-31',
-      due: '2027-01-31',
+      key: '2027-Q4',
+      from: '2027-10-01',
+      to: '2027-12-31',
+      due: '2028-01-31',
       words: {
-        en: 'Q4 2026',
-        vi: 'quý 4/2026',
-        pl: '4. kwartał 2026',
+        en: 'Q4 2027',
+        vi: 'quý 4/2027',
+        pl: '4. kwartał 2027',
       },
       inProgress: false,
-      asOf: '2026-12-31',
+      asOf: '2027-12-31',
     },
     filing: {
       kind: 'quarter',
@@ -1757,7 +1765,7 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
     },
     reason: null,
     due: {
-      date: '2027-01-31',
+      date: '2028-01-31',
       basis: 'Decree 68/2026 Art. 8(3)(a)',
       basisWords: {
         en: 'Decree 68/2026 Art. 8(3)(a)',
@@ -1765,14 +1773,14 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
         pl: 'dekret 68/2026 art. 8 ust. 3 lit. a',
       },
       words: {
-        en: 'Due by 31/01/2027 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
-        vi: 'Hạn nộp: 31/01/2027 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
-        pl: 'Termin: 31/01/2027 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+        en: 'Due by 31/01/2028 (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+        vi: 'Hạn nộp: 31/01/2028 (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+        pl: 'Termin: 31/01/2028 (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
       },
     },
     span: {
-      from: '2026-10-01',
-      to: '2026-12-31',
+      from: '2027-10-01',
+      to: '2027-12-31',
     },
     columns: [
       {
@@ -1927,7 +1935,7 @@ export const RETURNS_AFTER_TABLE: HouseholdReturnsCard = {
 };
 
 export const RETURNS_UNDER: HouseholdReturnsCard = {
-  tableYears: [2026],
+  tableYears: [2026, 2027],
   bank: {
     asOf: '2026-12-14',
     rows: [
@@ -1980,9 +1988,9 @@ export const RETURNS_UNDER: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -2251,7 +2259,7 @@ export const RETURNS_UNDER: HouseholdReturnsCard = {
 };
 
 export const RETURNS_UNDER_QUARTER: HouseholdReturnsCard = {
-  tableYears: [2026],
+  tableYears: [2026, 2027],
   bank: {
     asOf: '2026-12-14',
     rows: [
@@ -2304,9 +2312,9 @@ export const RETURNS_UNDER_QUARTER: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -2465,7 +2473,7 @@ export const RETURNS_UNDER_QUARTER: HouseholdReturnsCard = {
 };
 
 export const RETURNS_REFUND: HouseholdReturnsCard = {
-  tableYears: [2026],
+  tableYears: [2026, 2027],
   bank: {
     asOf: '2026-12-14',
     rows: [
@@ -2518,9 +2526,9 @@ export const RETURNS_REFUND: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -2847,9 +2855,9 @@ export const RETURNS_REFUND: HouseholdReturnsCard = {
       {
         key: 'givenBack',
         words: {
-          en: 'The year’s revenue ended at 1 billion đồng or less after the returns to Q3 2026 declared 11.000.000 đồng VAT and 500.000 đồng PIT. The 01/CNKD for Q4 2026 gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant.',
-          vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến quý 3/2026 đã khai thuế GTGT 11.000.000 đồng, thuế TNCN 500.000 đồng. Tờ khai 01/CNKD quý 4/2026 giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống. Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán.',
-          pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do 3. kwartał 2026 wykazały VAT 11.000.000 đồng i PIT 500.000 đồng. Deklaracja 01/CNKD za 4. kwartał 2026 je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta. Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego.',
+          en: 'The year’s revenue ended at 1 billion đồng or less after the returns to Q3 2026 declared 11.000.000 đồng VAT and 500.000 đồng PIT. The 01/CNKD for Q4 2026 gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant. This VAT is at the full rate: if you filed with the temporary cut (to 31/12/2026, Decree 174/2025), less comes back. Ask your accountant.',
+          vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến quý 3/2026 đã khai thuế GTGT 11.000.000 đồng, thuế TNCN 500.000 đồng. Tờ khai 01/CNKD quý 4/2026 giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống. Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán. Số thuế GTGT này tính theo tỷ lệ đầy đủ: nếu bạn đã khai có trừ phần giảm thuế (đến 31/12/2026, Nghị định 174/2025) thì số được giảm lại ít hơn. Hãy hỏi kế toán.',
+          pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do 3. kwartał 2026 wykazały VAT 11.000.000 đồng i PIT 500.000 đồng. Deklaracja 01/CNKD za 4. kwartał 2026 je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta. Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego. Ten VAT policzono według pełnej stawki: jeśli złożono deklaracje z czasową obniżką (do 31.12.2026, dekret 174/2025), wraca mniej. Zapytaj księgowego.',
         },
       },
       {
@@ -2877,12 +2885,8 @@ export const RETURNS_REFUND: HouseholdReturnsCard = {
 /** issue 136 (task hh4): 02/CNKD-TNCN-QTT for 2026 opened in January 2027, PIT on taxable income (the Hộ Thu Nhập 136 figures of testHouseholdIncome136): [13] 258 m, [15] 14.7 m, Decree 398 77.4 m, still due 165.9 m. */
 export const RETURNS_QTT: HouseholdReturnsCard = {
   year: 2026,
-  tableYears: [2026],
-  tableOnly: {
-    en: 'Pacioli’s household tax table covers 2026 only, so this card stays on 2026.',
-    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, nên thẻ này vẫn hiển thị năm 2026.',
-    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, więc ta karta zostaje przy roku 2026.',
-  },
+  tableYears: [2026, 2027],
+  tableOnly: null,
   calendar: {
     year: 2026,
     asOf: '2026-12-31',
@@ -3574,9 +3578,9 @@ export const RETURNS_QTT: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -3590,12 +3594,8 @@ export const RETURNS_QTT: HouseholdReturnsCard = {
 /** issue 136: 01/CNKD for Q3 under the income method: [15]–[17] filled with the provisional PIT, the 30 % block under the totals. */
 export const RETURNS_INCOME_Q3: HouseholdReturnsCard = {
   year: 2026,
-  tableYears: [2026],
-  tableOnly: {
-    en: 'Pacioli’s household tax table covers 2026 only, so this card stays on 2026.',
-    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, nên thẻ này vẫn hiển thị năm 2026.',
-    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, więc ta karta zostaje przy roku 2026.',
-  },
+  tableYears: [2026, 2027],
+  tableOnly: null,
   calendar: {
     year: 2026,
     asOf: '2026-12-31',
@@ -4058,9 +4058,9 @@ export const RETURNS_INCOME_Q3: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -4074,12 +4074,8 @@ export const RETURNS_INCOME_Q3: HouseholdReturnsCard = {
 /** issue 136: a mixed year with a loss (PIT on revenue to June, the income method from July): [11] negative, [13] 0, [20] overpaid. */
 export const RETURNS_QTT_LOSS: HouseholdReturnsCard = {
   year: 2026,
-  tableYears: [2026],
-  tableOnly: {
-    en: 'Pacioli’s household tax table covers 2026 only, so this card stays on 2026.',
-    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, nên thẻ này vẫn hiển thị năm 2026.',
-    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, więc ta karta zostaje przy roku 2026.',
-  },
+  tableYears: [2026, 2027],
+  tableOnly: null,
   calendar: {
     year: 2026,
     asOf: '2026-12-31',
@@ -4823,9 +4819,9 @@ export const RETURNS_QTT_LOSS: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },
@@ -4839,12 +4835,8 @@ export const RETURNS_QTT_LOSS: HouseholdReturnsCard = {
 /** issue 136: PIT on revenue all year: no 02/CNKD-TNCN-QTT row in the list. */
 export const RETURNS_NO_QTT: HouseholdReturnsCard = {
   year: 2026,
-  tableYears: [2026],
-  tableOnly: {
-    en: 'Pacioli’s household tax table covers 2026 only, so this card stays on 2026.',
-    vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm 2026, nên thẻ này vẫn hiển thị năm 2026.',
-    pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok 2026, więc ta karta zostaje przy roku 2026.',
-  },
+  tableYears: [2026, 2027],
+  tableOnly: null,
   calendar: {
     year: 2026,
     asOf: '2026-12-31',
@@ -5043,9 +5035,9 @@ export const RETURNS_NO_QTT: HouseholdReturnsCard = {
     toNotify: 3,
     complete: false,
     words: {
-      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK, with your first return of the year (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
-      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK, cùng tờ khai đầu tiên của năm (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
-      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK, z pierwszą deklaracją w roku (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
+      en: 'Every bank account and e-wallet you use for the business is notified to the tax office on 01/BK-STK once, with your first return, and again when the details change (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)).',
+      vi: 'Mọi tài khoản ngân hàng, ví điện tử dùng cho kinh doanh phải thông báo với cơ quan thuế theo mẫu 01/BK-STK một lần, cùng tờ khai đầu tiên, và thông báo lại khi có thay đổi (Nghị định 68/2026 Điều 13 khoản 4; Thông tư 18/2026 Điều 4 khoản 1 điểm d).',
+      pl: 'Każdy rachunek bankowy i portfel elektroniczny używany w działalności zgłasza się urzędowi na 01/BK-STK raz, z pierwszą deklaracją, i ponownie przy zmianie danych (dekret 68/2026 art. 13 ust. 4; okólnik 18/2026 art. 4 ust. 1 lit. d).',
     },
     numbers: 'whole',
   },

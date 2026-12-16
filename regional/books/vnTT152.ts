@@ -56,7 +56,7 @@ const Q_112_3 =
   'Q-112-3 is open: till takings are one line per day (the circular allows a line per transaction "hoặc theo định kỳ"); whether accountants expect one per till session instead is not yet answered.';
 /** #134 (task hh2): the tax preview's words in S2a-HKD and S2b-HKD. */
 const HOUSEHOLD_TAX_NOTE =
-  "The tax rows are a preview (#134), read from Law 48/2024 Art. 12(2), Law 109/2025 Art. 7(3), Circular 69/2025 Appendix I and Decree 68/2026 Art. 3–4 (regional/vnHouseholdTax.ts): once the year's revenue is over 1 billion đồng, VAT is on all of it and PIT on the part above the 1-billion allowance, worked out cumulatively over the calendar year (a period's tax is the year's to its last day less the year's to the day before it), the allowance spread as the owner chose or, until they choose, highest PIT rate first (Decree 68 Art. 4(3)). The groups are the sector groups the owner chose for each business line (the item's Item.businessLine); a line with no group keeps its own group with no figure (Circular 69 Art. 5(2) in words), and the totals say they are incomplete. A year outside the table (2026 only) has no figure. Not checked by an accountant; Pacioli files nothing.";
+  "The tax rows are a preview (#134), read from Law 48/2024 Art. 12(2), Law 109/2025 Art. 7(3), Circular 69/2025 Appendix I and Decree 68/2026 Art. 3–4 (regional/vnHouseholdTax.ts): once the year's revenue is over 1 billion đồng, VAT is on all of it and PIT on the part above the 1-billion allowance, worked out cumulatively over the calendar year (a period's tax is the year's to its last day less the year's to the day before it), the allowance spread as the owner chose or, until they choose, highest PIT rate first (Decree 68 Art. 4(3)). The groups are the sector groups the owner chose for each business line (the item's Item.businessLine); a line with no group keeps its own group with no figure (Circular 69 Art. 5(2) in words), and the totals say they are incomplete. VAT is at the full rate: the temporary cut to 31/12/2026 (Decree 174/2025) isn't in it, and a row says so (#188). A year outside the table (2026 and 2027) has no figure. Not checked by an accountant; Pacioli files nothing.";
 const householdTaxRows = (
   taxes: 'vatAndPit' | 'vatOnly'
 ): NonNullable<
@@ -66,8 +66,17 @@ const householdTaxRows = (
   groupHeading: L('Nhóm ngành nghề', 'Sector group'),
   noGroup: L('Chưa chọn nhóm ngành nghề', 'No sector group chosen'),
   yearNotInTable: L(
-    'Năm ngoài bảng thuế suất (chỉ có năm 2026)',
-    'Year not in the rate table (2026 only)'
+    'Năm ngoài bảng thuế suất (có năm 2026 và 2027)',
+    'Year not in the rate table (2026 and 2027)'
+  ),
+  // Task vn12 (#188): under the VAT payable, while the cut is in force.
+  vatCut: L(
+    'Chưa trừ phần giảm thuế GTGT đến 31/12/2026 (Nghị định 174/2025): có thể tới 1/5 không phải nộp, nếu hóa đơn ghi số được giảm',
+    'The VAT cut to 31/12/2026 isn’t taken off (Decree 174/2025): up to a fifth may not be owed, if the invoice shows the cut'
+  ),
+  vatCutBack: L(
+    'Chưa trừ phần giảm thuế GTGT đến 31/12/2026 (Nghị định 174/2025): nếu đã khai có trừ phần này thì số được giảm lại ít hơn',
+    'The VAT cut to 31/12/2026 isn’t taken off (Decree 174/2025): if you filed with it, less comes back'
   ),
   pitOnIncome: L(
     'Theo thu nhập tính thuế (sổ S2c-HKD)',
