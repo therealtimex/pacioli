@@ -43,7 +43,13 @@ import {
   sgWarningWords,
 } from '../lib/sgIdentifiers';
 import type { SgIdentifiers } from '../lib/sgIdentifiers';
-import { session, t, tn } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
+import {
+  currencyWithdrawnOf,
+  newCompanyLink,
+  offersNewCompany,
+  withdrawnCurrencyWords,
+} from '../lib/withdrawnCurrency';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
 import FieldError from './ui/FieldError.vue';
@@ -87,6 +93,30 @@ const LAPSED_TO = { path: '/approvals', query: { status: 'stale' } };
 
 const notSet = () => t('company.notSet');
 const cc = computed(() => props.company?.countryCode ?? '');
+/** Issue 168 (task cur2): the currency is no longer in use. */
+const withdrawn = computed(() =>
+  currencyWithdrawnOf(props.company?.currencyWithdrawn)
+);
+const withdrawnWords = computed(() =>
+  withdrawn.value
+    ? withdrawnCurrencyWords(withdrawn.value, session.lang, t)
+    : ''
+);
+/** The owner, for a currency changed in Pacioli's time (as on Home). */
+const withdrawnLink = computed(() => {
+  const w = withdrawn.value;
+  const c = props.company;
+  if (!w || !c || !isOwnerSignIn() || !offersNewCompany(w)) return null;
+  return newCompanyLink(
+    {
+      companyName: c.name ?? '',
+      country: c.country ?? '',
+      fiscalYearStart: c.fiscalYear?.start,
+      fiscalYearEnd: c.fiscalYear?.end,
+    },
+    w
+  );
+});
 const isSg = computed(() => cc.value === 'sg');
 
 /** The approvals a change of `kind` would lapse, as a line (none: ''). */
@@ -797,7 +827,32 @@ const taxRow = ref<{ start(): void } | null>(null);
         :value="company.currency ?? notSet()"
         :why="t('company.fixedWhy')"
         data-row="company-currency"
-      />
+      >
+        <!-- Issue 168 (task cur2, Product/UX cur2 ask 2 Q4): a currency no
+             longer in use, said as a note under the value, always (Home's
+             attention may be dismissed). Spans: the help line is a <p>. -->
+        <template v-if="withdrawn" #help
+          ><span
+            class="ui-notice-note"
+            data-level="note"
+            :data-code="withdrawn.code"
+            data-test="company-currency-withdrawn"
+            ><Icon name="info" class="ui-notice-note-icon" /><span
+              class="ui-notice-note-text"
+              >{{ withdrawnWords
+              }}<template v-if="withdrawnLink"
+                >{{ ' '
+                }}<router-link
+                  :to="withdrawnLink"
+                  class="link"
+                  data-test="company-currency-withdrawn-new"
+                  >{{ t('currencyWithdrawn.newCompany') }}</router-link
+                ></template
+              ></span
+            ></span
+          ></template
+        >
+      </SettingsRow>
       <SettingsRow
         kind="fixed"
         id-base="company-fiscal-year"

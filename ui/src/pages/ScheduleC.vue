@@ -15,10 +15,16 @@
  * it, the 1099 form a typed form under that, the summary in StateBlock. A
  * refusal is a note in its place, and said in a status line (Product/UX
  * ga4 ask 1 S3-2).
+ *
+ * Issue 172 (task us2; Product/UX us2 ask 1): Schedule C's header answers
+ * (lines F, I and J and the 471(c) inventory treatment) in a card above
+ * the 1099-received form (S4-1), which gets its own heading; the owner
+ * states them there. A save rereads the summary and keeps the card (and
+ * its notice) on screen.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { t } from '../lib/session';
+import { isOwnerSignIn, t } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -43,6 +49,7 @@ import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import ScheduleCSheet from '../components/ScheduleCSheet.vue';
+import ScheduleCChoicesCard from '../components/ScheduleCChoicesCard.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -124,6 +131,10 @@ function print() {
 }
 onBeforeUnmount(donePrinting);
 
+const owner = computed(() => isOwnerSignIn());
+/** After a save: read again, keeping the card (and its notice) shown. */
+const reread = () => void view.load({ keep: true });
+
 onMounted(view.load);
 watch(
   () => JSON.stringify(query.value),
@@ -166,11 +177,27 @@ watch(
       t('scheduleC.preview')
     }}</Notice>
 
+    <ScheduleCChoicesCard
+      v-if="sc"
+      :year="sc.year"
+      :header="sc.header"
+      :owner="owner"
+      @saved="reread"
+    />
+
     <form
       class="flex flex-wrap items-end gap-4"
+      aria-labelledby="schedule-c-1099-title"
       data-test="schedule-c-1099-form"
       @submit.prevent="apply1099"
     >
+      <h2
+        id="schedule-c-1099-title"
+        class="w-full text-lg font-semibold"
+        data-test="schedule-c-1099-title"
+      >
+        {{ t('scheduleC.received1099Title') }}
+      </h2>
       <p class="w-full text-sm text-text-muted">
         {{ t('scheduleC.received1099Help') }}
       </p>

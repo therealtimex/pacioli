@@ -47,6 +47,15 @@ import {
   unmappedWhy,
 } from 'regional/forms/usScheduleC';
 import { configAuditName, recordConfigAudit } from '../auditLog';
+import {
+  ACCOUNTING_METHODS,
+  checkHeaderArgs,
+  FILED_1099,
+  INVENTORY_471C,
+  OTHER_METHOD_MAX,
+  scheduleCHeader,
+  ScheduleCHeader,
+} from '../scheduleCChoices';
 import { AgentToolError, fieldError } from '../errors';
 import { moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
@@ -193,6 +202,33 @@ const summaryInput = s.object({
       }
     )
   ),
+  // #172 (task us2): a one-off answer for this read; the owner's saved
+  // answer is used when none is passed. The summary never saves one.
+  accountingMethod: s.optional(
+    s.enum(
+      ACCOUNTING_METHODS,
+      'Line F for this read only: "cash", "accrual" or "other" (with accountingMethodOther). Leave it out to read the owner\'s saved answer.'
+    )
+  ),
+  accountingMethodOther: s.optional(
+    s.string({
+      max: OTHER_METHOD_MAX,
+      description:
+        'With accountingMethod "other": which method, e.g. "hybrid".',
+    })
+  ),
+  inventory471c: s.optional(
+    s.enum(
+      INVENTORY_471C,
+      'The section 471(c) inventory treatment for this read only: "inventory" (keeps an inventory, Part III), "supplies" (treats it as nonincidental materials and supplies) or "books" (follows its books\' own treatment). Leave it out to read the owner\'s saved answer.'
+    )
+  ),
+  filed1099: s.optional(
+    s.enum(
+      FILED_1099,
+      'Line J for this read only: "yes" or "no". Leave it out to read the owner\'s saved answer.'
+    )
+  ),
   format: s.optional(
     s.enum(
       ['json', 'csv'] as const,
@@ -233,6 +269,16 @@ export interface ScheduleCSummary {
   toDate: string;
   currency: string;
   source: { form: string; instructions: string; checkedOn: string };
+  /**
+   * #172 (task us2): lines F, I and J and the 471(c) inventory treatment.
+   * F, 471(c) and J are the owner's stated answers (or a one-off argument),
+   * never assumed; I is the 1099 totals'.
+   */
+  header: ScheduleCHeader & {
+    labels: { F: string; I: string; J: string; inventory471c: string };
+    source: string;
+    checkedOn: string;
+  };
   lines: ScheduleCLineOut[];
   meals: {
     line: '24b';
@@ -308,6 +354,7 @@ export async function scheduleCSummary(
   const fyo = ctx.fyo;
   await assertSoleProprietor(fyo);
   const table = yearOf(args.year);
+  checkHeaderArgs(args);
   const fromDate = `${table.year}-01-01`;
   const toDate = `${table.year}-12-31`;
   const chart = await chartRows(fyo);
@@ -441,6 +488,7 @@ export async function scheduleCSummary(
     '41': 'the stock accounts at the year’s end',
     '42': 'the cost of goods sold accounts on line 4',
   };
+  const header = await scheduleCHeader(fyo, String(table.year), args);
   const lines: ScheduleCLineOut[] = table.lines.map((l) => {
     const amount =
       l.kind === 'listed'
@@ -543,6 +591,17 @@ export async function scheduleCSummary(
       instructions: table.instructions,
       checkedOn: table.checkedOn,
     },
+    header: {
+      ...header,
+      labels: {
+        F: table.header.F,
+        I: table.header.I,
+        J: table.header.J,
+        inventory471c: table.header.inventory471c,
+      },
+      source: table.header.source,
+      checkedOn: table.header.checkedOn,
+    },
     lines,
     meals: {
       line: '24b',
@@ -626,6 +685,38 @@ export function scheduleCCsv(r: ScheduleCSummary): string {
     csvLine(['currency', r.currency]),
     csvLine(['form', r.source.form, '', `checked ${r.source.checkedOn}`]),
     csvLine(['instructions', r.source.instructions]),
+    csvLine([
+      'header',
+      'F',
+      r.header.lineF.method === 'other'
+        ? `other: ${r.header.lineF.other ?? ''}`
+        : r.header.lineF.method ?? 'not set',
+      r.header.lineF.from,
+      r.header.lineF.note,
+    ]),
+    csvLine([
+      'header',
+      '471(c)',
+      r.header.inventory471c.choice ?? 'not set',
+      r.header.inventory471c.from,
+      r.header.inventory471c.note,
+    ]),
+    csvLine([
+      'header',
+      'I',
+      r.header.lineI.answer ?? 'not known',
+      'get_1099_totals',
+      r.header.lineI.note,
+    ]),
+    csvLine([
+      'header',
+      'J',
+      r.header.lineJ.asked
+        ? r.header.lineJ.answer ?? 'not answered'
+        : 'not asked',
+      r.header.lineJ.from,
+      r.header.lineJ.note,
+    ]),
     csvLine(['part', 'line', 'label', 'amount', 'accounts', 'note']),
     ...r.lines.map((l) =>
       csvLine([
@@ -674,7 +765,7 @@ export function scheduleCCsv(r: ScheduleCSummary): string {
 export const getScheduleCSummary: ReadTool = {
   name: 'get_schedule_c_summary',
   kind: 'read',
-  description: `United States sole proprietors and single-member LLCs (#99, preview): the year's books on Schedule C (Form 1040), Profit or Loss From Business. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a tax year in Pacioli's dated table (2026, from the IRS's 2026 form and instructions; VALIDATION_ERROR on year otherwise). The calendar year. \`lines\`: Part I (1 to 7), Part II (8 to 31, as printed: 16a/16b/16c, 20a/20b, 24a/24b, 27a/27b) and Part III (35, 36-39 together, 40 to 42), each with its amount and its accounts; an account's \`by\` says why it is there: "company" (set with set_account_schedule_c_line, or on a group above it, \`from\`), "type" (cost of goods sold and stock types on 4, depreciation on 13), "standard" (the Standard chart's own accounts by name) or "name" (words in a company's own account's name). Line 2 takes income accounts' debits (returns); line 30 is listed, never computed (amount null), and line 31 is before it. \`meals\`: line 24b at the year's percent (50%), the total, the deductible and the other half, with the rule and source. \`tie\`: line 31 against the year's P&L net profit (closing entries left out), each difference named (the meals not deductible, accounts \`outside\` Schedule C such as entertainment and the owner's own health insurance, \`unmapped\` accounts), \`ties\` and \`difference\`; \`tie.unplaced\` ({accounts, amount}, null when none) and \`complete\` false while any account is on no line: line 31 then isn't final (its note and the tie's say so), and \`ties\` only means the arithmetic holds. \`unmapped\`: income and expense accounts with figures on no line, by name and amount (never guessed). \`draws\`: the owner's draws (equity), never on Schedule C: every account classified as equity distributions (issue 170: Owner's Draws, made with the type, or one the company marks so with set_statement_classification), by its classification, never by its name. \`forThePreparer\`: the home office (line 30), the vehicle method (with the year's standard mileage rates, never applied), depreciation (the books' figure is the book figure), self-employment tax (Schedule SE) and the 80% meals exception: listed, never decided. \`received1099\`: the 1099-NEC and 1099-K amounts from the forms the owner received, given in the call (the books record none), listed against line 1. Amounts are decimal strings in dollars. ${SCHEDULE_C_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States sole proprietors and single-member LLCs (#99, preview): the year's books on Schedule C (Form 1040), Profit or Loss From Business. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a tax year in Pacioli's dated table (2026, from the IRS's 2026 form and instructions; VALIDATION_ERROR on year otherwise). The calendar year. \`lines\`: Part I (1 to 7), Part II (8 to 31, as printed: 16a/16b/16c, 20a/20b, 24a/24b, 27a/27b) and Part III (35, 36-39 together, 40 to 42), each with its amount and its accounts; an account's \`by\` says why it is there: "company" (set with set_account_schedule_c_line, or on a group above it, \`from\`), "type" (cost of goods sold and stock types on 4, depreciation on 13), "standard" (the Standard chart's own accounts by name) or "name" (words in a company's own account's name). Line 2 takes income accounts' debits (returns); line 30 is listed, never computed (amount null), and line 31 is before it. \`meals\`: line 24b at the year's percent (50%), the total, the deductible and the other half, with the rule and source. \`tie\`: line 31 against the year's P&L net profit (closing entries left out), each difference named (the meals not deductible, accounts \`outside\` Schedule C such as entertainment and the owner's own health insurance, \`unmapped\` accounts), \`ties\` and \`difference\`; \`tie.unplaced\` ({accounts, amount}, null when none) and \`complete\` false while any account is on no line: line 31 then isn't final (its note and the tie's say so), and \`ties\` only means the arithmetic holds. \`unmapped\`: income and expense accounts with figures on no line, by name and amount (never guessed). \`draws\`: the owner's draws (equity), never on Schedule C: every account classified as equity distributions (issue 170: Owner's Draws, made with the type, or one the company marks so with set_statement_classification), by its classification, never by its name. \`forThePreparer\`: the home office (line 30), the vehicle method (with the year's standard mileage rates, never applied), depreciation (the books' figure is the book figure), self-employment tax (Schedule SE) and the 80% meals exception: listed, never decided. \`received1099\`: the 1099-NEC and 1099-K amounts from the forms the owner received, given in the call (the books record none), listed against line 1. \`header\` (issue 172): \`lineF\` (the accounting method: cash, accrual or other with words), \`inventory471c\` (the small business taxpayer's inventory treatment: "inventory" keeps one, "supplies" treats it as nonincidental materials and supplies, "books" follows the books' own treatment) and \`lineJ\` (Forms 1099 filed, or to be filed: yes or no; \`asked\` only when line I is yes) are the owner's stated answers, saved by the owner on the Schedule C page; each has \`from\` ("saved", "argument" when passed in this call, or "none": not set, nothing assumed) and a \`note\`. Line F and 471(c) carry to later years until the owner changes them (\`statedFor\` says the year stated). \`lineI\` is the books': yes when a supplier marked as a 1099 payee (set_party_1099) was paid at or above its box's threshold (get_1099_totals), otherwise no, from the marked suppliers only. Only the owner saves an answer; the agent never does. Amounts are decimal strings in dollars. ${SCHEDULE_C_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await scheduleCSummary(ctx, args);

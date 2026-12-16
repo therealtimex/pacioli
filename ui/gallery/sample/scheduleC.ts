@@ -9,7 +9,29 @@
  * The IRS's addresses without their scheme: the gallery names no host but
  * its own two (ui/gallery/check.cjs).
  */
-import type { ScheduleC } from '../../src/lib/scheduleC';
+import type { ScheduleC, ScheduleCHeader } from '../../src/lib/scheduleC';
+
+/** issue 172 (task us2): the 2026 form's header labels, as the tool gives them. */
+const HEADER_2026: Pick<ScheduleCHeader, 'labels' | 'source' | 'checkedOn'> = {
+  labels: {
+    F: 'Accounting method: (1) Cash (2) Accrual (3) Other (specify)',
+    I: 'Did you make any payments in 2026 that would require you to file Form(s) 1099? See instructions',
+    J: 'If “Yes,” did you or will you file required Form(s) 1099?',
+    inventory471c:
+      'Exception for small business taxpayers: keep an inventory; or keep none and treat inventory as nonincidental material or supplies, or conform to the financial accounting treatment of inventories',
+  },
+  source:
+    'Schedule C (Form 1040) 2026, irs.gov/pub/irs-pdf/f1040sc.pdf, lines F, I and J; irs.gov/instructions/i1040sc, Line F, Line I, and Part III, Exception for small business taxpayers',
+  checkedOn: '2026-12-15',
+};
+const NONE = {
+  from: 'none' as const,
+  statedFor: null,
+  savedOn: null,
+  actionId: null,
+};
+const INVENTORY_SOURCE =
+  '2026 Schedule C instructions, Part III, "Exception for small business taxpayers" (section 471(c))';
 
 export const SCHEDULE_C_CONSULTANT: ScheduleC = {
   status: 'preview',
@@ -24,6 +46,34 @@ export const SCHEDULE_C_CONSULTANT: ScheduleC = {
     instructions:
       'Instructions for Schedule C (Form 1040) (2026), irs.gov/instructions/i1040sc',
     checkedOn: '2026-12-09',
+  },
+  // Nothing stated yet; no supplier marked as needing a 1099.
+  header: {
+    lineF: {
+      ...NONE,
+      method: null,
+      other: null,
+      note: 'Line F (the accounting method) is not set.',
+    },
+    inventory471c: {
+      ...NONE,
+      choice: null,
+      source: INVENTORY_SOURCE,
+      note: 'Not set.',
+    },
+    lineI: {
+      answer: 'no',
+      reportablePayees: 0,
+      markedPayees: 0,
+      note: 'No supplier is marked as needing a 1099.',
+    },
+    lineJ: {
+      ...NONE,
+      answer: null,
+      asked: false,
+      note: 'Line J is asked only when line I is yes.',
+    },
+    ...HEADER_2026,
   },
   lines: [
     {
@@ -506,6 +556,43 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
     instructions:
       'Instructions for Schedule C (Form 1040) (2026), irs.gov/instructions/i1040sc',
     checkedOn: '2026-12-09',
+  },
+  // The owner stated cash, an inventory kept, and the 1099s filed.
+  header: {
+    lineF: {
+      from: 'saved',
+      statedFor: '2026',
+      savedOn: '2026-12-15',
+      actionId: 'APA-0301',
+      method: 'cash',
+      other: null,
+      note: 'Line F: the cash method.',
+    },
+    inventory471c: {
+      from: 'saved',
+      statedFor: '2026',
+      savedOn: '2026-12-15',
+      actionId: 'APA-0301',
+      choice: 'inventory',
+      source: INVENTORY_SOURCE,
+      note: 'Kept as inventory.',
+    },
+    lineI: {
+      answer: 'yes',
+      reportablePayees: 2,
+      markedPayees: 3,
+      note: 'Yes, from the marked suppliers.',
+    },
+    lineJ: {
+      from: 'saved',
+      statedFor: '2026',
+      savedOn: '2026-12-15',
+      actionId: 'APA-0301',
+      answer: 'yes',
+      asked: true,
+      note: 'Line J: yes.',
+    },
+    ...HEADER_2026,
   },
   lines: [
     {

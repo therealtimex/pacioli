@@ -25,7 +25,7 @@ import {
   companyCurrency,
   docStatus,
 } from '../helpers';
-import { getCurrencyMinorUnit } from 'utils/currency';
+import { getCurrencyMinorUnit, withdrawnCurrency } from 'utils/currency';
 import { dateToISO, moneyToString, sumMoney } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
@@ -117,7 +117,7 @@ export const getCompanyContext: ReadTool = {
   name: 'get_company_context',
   kind: 'read',
   description:
-    'Company currency (with its minor unit: currencyDecimals), fiscal year, reportingPack (#89: "us-nonprofit" when the company was set up with the US nonprofit chart: its statements are the Statement of Activities and of Financial Position, in net assets; else null), organizationType (#107/#98: Vietnam tt133, tt99, micro, household or cooperative; the United States sole-proprietor, partnership, s-corp, c-corp or nonprofit; null for other countries, or a chart with no type. Set at setup; only an approver changes it; #116: organizationTypeChange {value, effectiveFrom} only while a change into or out of micro waits for that day, a fiscal year start: until then organizationType stays; issue 170: a sole proprietor\'s ownerAccounts {capital, draws}, the names of Owner\'s Capital and Owner\'s Draws, null while not made: set_up_owner_accounts), time zone, relevant settings, leaf accounts that take new drafts (with root and account type; disabled ones are left out, see get_chart_of_accounts), tax templates and payment methods. Use it to pick valid account, tax and payment-method names. #84: timeZone is the company\'s IANA zone for times (an approval decided at, a till closed at); timeZoneSource says whether the owner set it ("set"), it comes from the country ("country"), or the country has several zones and none was chosen, or has none ("fallback": UTC; ask the owner). countryTimeZones lists the zones of the company\'s country, to offer first. Posting, due and other calendar dates have no time zone. lockDate: nothing dated on or before it posts (null: no lock). booksStart: the first day anything is posted (null: nothing posted yet).',
+    'Company currency (with its minor unit: currencyDecimals; #168: currencyWithdrawn {code, country, replacedBy, since (YYYY-MM), euro} when the currency is no longer in use, e.g. BGN since Bulgaria joined the euro on 1 January 2026, else null: Pacioli can\'t change a company\'s currency, so tell the owner to set up a company in the new one and ask their accountant how to carry the books), fiscal year, reportingPack (#89: "us-nonprofit" when the company was set up with the US nonprofit chart: its statements are the Statement of Activities and of Financial Position, in net assets; else null), organizationType (#107/#98: Vietnam tt133, tt99, micro, household or cooperative; the United States sole-proprietor, partnership, s-corp, c-corp or nonprofit; null for other countries, or a chart with no type. Set at setup; only an approver changes it; #116: organizationTypeChange {value, effectiveFrom} only while a change into or out of micro waits for that day, a fiscal year start: until then organizationType stays; issue 170: a sole proprietor\'s ownerAccounts {capital, draws}, the names of Owner\'s Capital and Owner\'s Draws, null while not made: set_up_owner_accounts), time zone, relevant settings, leaf accounts that take new drafts (with root and account type; disabled ones are left out, see get_chart_of_accounts), tax templates and payment methods. Use it to pick valid account, tax and payment-method names. #84: timeZone is the company\'s IANA zone for times (an approval decided at, a till closed at); timeZoneSource says whether the owner set it ("set"), it comes from the country ("country"), or the country has several zones and none was chosen, or has none ("fallback": UTC; ask the owner). countryTimeZones lists the zones of the company\'s country, to offer first. Posting, due and other calendar dates have no time zone. lockDate: nothing dated on or before it posts (null: no lock). booksStart: the first day anything is posted (null: nothing posted yet).',
   input: companyContextInput,
   async run(ctx) {
     const { fyo } = ctx;
@@ -147,6 +147,10 @@ export const getCompanyContext: ReadTool = {
       currency,
       currencyFractionUnits: minorUnit?.fractionUnits ?? null,
       currencyDecimals: minorUnit?.decimals ?? null,
+      // #168 (task cur2): the company's currency is no longer in use
+      // (BGN since the euro, 2026; HRK, MRO, …): { code, country,
+      // replacedBy, since, euro }, else null. Pacioli can't change it.
+      currencyWithdrawn: withdrawnCurrency(currency),
       fiscalYearStart: dateToISO(acc.fiscalYearStart),
       fiscalYearEnd: dateToISO(acc.fiscalYearEnd),
       // Spike 08 r3 (#35): nothing dated on or before it posts.

@@ -6,6 +6,7 @@
  * `setupStatus`); every other tool is unavailable until then.
  */
 import { companyCurrency } from '../helpers';
+import { withdrawnCurrency } from 'utils/currency';
 import { storedOrganizationType } from 'models/organizationType';
 import { s } from '../spec';
 import { ReadTool } from '../types';
@@ -32,7 +33,7 @@ export const getSetupStatusTool: ReadTool = {
   name: SETUP_STATUS_TOOL,
   kind: 'read',
   description:
-    'Whether the company exists. With one: setupNeeded false and the company (name, country, currency, fiscal year start and end, date format, organizationType: #107/#98, the type of organization, else null). With none yet (a server started for the setup page): setupNeeded true and whether the approver token has been shown (claimDone); the Human creates the company on the setup page, which agents cannot do, and every other tool answers SERVICE_UNAVAILABLE until then. Read-only.',
+    'Whether the company exists. With one: setupNeeded false and the company (name, country, currency, currencyWithdrawn: #168, {code, country, replacedBy, since, euro} when the currency is no longer in use (e.g. BGN), else null, fiscal year start and end, date format, organizationType: #107/#98, the type of organization, else null). With none yet (a server started for the setup page): setupNeeded true and whether the approver token has been shown (claimDone); the Human creates the company on the setup page, which agents cannot do, and every other tool answers SERVICE_UNAVAILABLE until then. Read-only.',
   input: s.object({}),
   async run(ctx) {
     const { fyo } = ctx;
@@ -43,6 +44,8 @@ export const getSetupStatusTool: ReadTool = {
         name: (settings?.companyName as string) ?? null,
         country: (settings?.country as string) ?? null,
         currency: companyCurrency(fyo),
+        // #168 (task cur2): set when the currency is no longer in use.
+        currencyWithdrawn: withdrawnCurrency(companyCurrency(fyo)),
         fiscalYearStart: iso(settings?.fiscalYearStart),
         fiscalYearEnd: iso(settings?.fiscalYearEnd),
         dateFormat: (fyo.singles.SystemSettings?.dateFormat as string) ?? null,

@@ -363,7 +363,7 @@ export interface WithdrawnCurrency {
   euro: boolean;
 }
 
-function withdrawnOf(details: unknown): WithdrawnCurrency | null {
+export function withdrawnOf(details: unknown): WithdrawnCurrency | null {
   const w = (details as { withdrawn?: unknown } | null)?.withdrawn as
     | Partial<WithdrawnCurrency>
     | undefined;

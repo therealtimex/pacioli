@@ -10,8 +10,9 @@
  * Pinned elsewhere, unchanged: a line on the other side's VAT template
  * (testPricingDraftsVn: 422 VAT_TEMPLATE_WRONG_SIDE); a document that
  * doesn't balance is refused at request (testBatchSummaryFx:
- * VALIDATION_ERROR) and at posting, not at decide (os1 follow-up 1); a
- * lapsed approval posts nothing (testDiscardLapse).
+ * VALIDATION_ERROR), at decide since task gb1 (testBatchDecideUnbalanced:
+ * VALIDATION_ERROR, UNBALANCED) and at posting; a lapsed approval posts
+ * nothing (testDiscardLapse).
  * Synthetic US company.
  */
 import { resolveSetupWizardOptions } from 'server/core';

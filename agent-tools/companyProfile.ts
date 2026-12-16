@@ -40,6 +40,8 @@ import {
 } from 'models/organizationType';
 import { gstinProblem } from 'models/regionalModels/in/gstin';
 import { ModelNameEnum } from 'models/types';
+import { withdrawnCurrency } from 'utils/currency';
+import type { WithdrawnCurrency } from 'utils/currency';
 import { AgentToolError, fieldError } from './errors';
 import { coverOf } from './lapse';
 import { recordApproverAction } from './selfApproval';
@@ -275,6 +277,8 @@ export interface CompanyProfile {
   country: string | null;
   countryCode: string;
   currency: string | null;
+  /** #168 (task cur2): the currency is no longer in use, else null. */
+  currencyWithdrawn: WithdrawnCurrency | null;
   /** The fiscal year today is in (the company's day). */
   fiscalYear: { start: string; end: string } | null;
   /** The chart, when the organization type decides it; else null. */
@@ -305,6 +309,9 @@ export async function companyProfile(fyo: Fyo): Promise<CompanyProfile> {
     country: (fyo.singles.AccountingSettings?.country as string) || null,
     countryCode: countryCodeOf(fyo),
     currency: (fyo.singles.SystemSettings?.currency as string) || null,
+    currencyWithdrawn: withdrawnCurrency(
+      (fyo.singles.SystemSettings?.currency as string) || ''
+    ),
     fiscalYear,
     chart: def ? chartOfType(def) : null,
     taxCode: await taxCodeOf(fyo),
