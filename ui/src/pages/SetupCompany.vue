@@ -54,6 +54,7 @@ import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import DateField from '../components/ui/DateField.vue';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
+import WholeText from '../components/WholeText.vue';
 import { checkZoneField, zoneWords } from '../lib/zone';
 import {
   PRIVATE_FOUNDATION,
@@ -545,18 +546,21 @@ const zoneShown = computed(() => {
                 <HelpText
                   id="setup-chart-of-type"
                   data-test="setup-chart-of-type"
-                  >{{
-                    chartHidden
-                      ? typeBrings(form.organizationType, t)
-                      : t('setup.chartOfType', { chart: form.chartOfAccounts })
-                  }}</HelpText
-                >
+                  ><WholeText
+                    :text="
+                      chartHidden
+                        ? typeBrings(form.organizationType, t)
+                        : t('setup.chartOfType', {
+                            chart: form.chartOfAccounts,
+                          })
+                    "
+                /></HelpText>
                 <HelpText
                   v-if="!chartHidden && typeBrings(form.organizationType, t)"
                   id="setup-type-brings"
                   data-test="setup-type-brings"
-                  >{{ typeBrings(form.organizationType, t) }}</HelpText
-                >
+                  ><WholeText :text="typeBrings(form.organizationType, t)"
+                /></HelpText>
                 <!-- ui r181 (issue 105; Product/UX words-105 A5): the gap, once. -->
                 <HelpText
                   v-if="form.organizationType === PRIVATE_FOUNDATION"
@@ -771,7 +775,7 @@ const zoneShown = computed(() => {
         <div v-else class="flex gap-2">
           <dt class="text-text-muted">{{ t('setup.typeBrings') }}:</dt>
           <dd data-test="setup-confirm-brings">
-            {{ typeBrings(form.organizationType, t) }}
+            <WholeText :text="typeBrings(form.organizationType, t)" />
           </dd>
         </div>
         <div class="flex gap-2">

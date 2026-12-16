@@ -77,29 +77,11 @@ export function translate(
   key: string,
   params: Record<string, string | number> = {}
 ): string {
-  return wholeBookNames(
-    lookup(lang, key).replace(/\{(\w+)\}/g, (m, name: string) =>
-      name in params ? formatDay(lang, String(params[name])) : m
-    )
+  // Task ga8 (issue 169): no word joiners in the words; a page keeps a
+  // book's code ("S2c-HKD") whole in WholeText (lib/format wholeParts).
+  return lookup(lang, key).replace(/\{(\w+)\}/g, (m, name: string) =>
+    name in params ? formatDay(lang, String(params[name])) : m
   );
-}
-
-/** U+2060 WORD JOINER: no line break on either side of it. */
-export const WORD_JOINER = '\u2060';
-/**
- * A Vietnamese book's code: S2c-HKD, S1-DNSN (the only list); not inside
- * a book id ("VN-S2a-HKD"), which stays as it is.
- */
-const BOOK_CODE = /(?<![\w-])(S\d+[a-z]?)-(HKD|DNSN)\b/g;
-
-/**
- * task hh6 (hh4 follow-up 13, Product/UX hh4 ask 3 S4): a book's code
- * ("S2c-HKD") never breaks at its hyphen; word joiners on both sides keep
- * it whole on a narrow line. For the words shown only: the book ids in
- * data and URLs are never passed through it.
- */
-export function wholeBookNames(text: string): string {
-  return text.replace(BOOK_CODE, `$1${WORD_JOINER}-${WORD_JOINER}$2`);
 }
 
 /**

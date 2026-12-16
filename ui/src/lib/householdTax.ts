@@ -180,10 +180,14 @@ export const quarterName = (key: string) =>
 
 /**
  * issue 136 (Product/UX hh4 ask 3 S3-3): a span's dates never break at
- * their hyphens ("2026-09-" / "30)"): word joiners (U+2060) around each
- * hyphen, so a wrapped heading or a card's label breaks only at spaces.
+ * their hyphens ("2026-09-" / "30)"). Task ga8 (issue 169): a page keeps
+ * them whole in WholeText's spans; a card's cell label alone can't hold a
+ * span (tbl-cards writes `data-label` in a ::before, which nobody can
+ * select or copy), so there an ISO date's hyphens get word joiners
+ * (U+2060) instead. For `data-label` only.
  */
-export const wholeDates = (span: string) => span.replace(/-/g, '\u2060-\u2060');
+export const cardLabel = (label: string) =>
+  label.replace(/(\d{4})-(\d{2})-(\d{2})/g, '$1\u2060-\u2060$2\u2060-\u2060$3');
 
 /** "1.5" → "1,5" in vi and pl. */
 export const percentText = (p: string, lang: string) =>

@@ -84,6 +84,7 @@ import StatementBar from '../components/StatementBar.vue';
 import CsvButton from '../components/CsvButton.vue';
 import FormTieAlert from '../components/FormTieAlert.vue';
 import Gstr1Tables from '../components/Gstr1Tables.vue';
+import WholeText from '../components/WholeText.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -783,8 +784,8 @@ watch(
         whitespace between tags is dropped). -->
       <template v-for="(line, i) in microLines" :key="i"
         >{{ ' '
-        }}<span data-test="forms-micro-books">{{ line }}</span></template
-      >
+        }}<span data-test="forms-micro-books"><WholeText :text="line" /></span
+      ></template>
       <!-- tools r146: where the owner sets a missing group. -->
       <template v-if="isOwnerSignIn() && microNeedsGroup(microToday.data.value)"
         >{{ ' '
@@ -937,9 +938,9 @@ watch(
             form: chosen ? interimFormName(chosen) : '',
           })
         }}</Notice>
-        <Notice v-if="otherType" level="note" data-test="forms-other-type">{{
-          otherTypeText(otherType)
-        }}</Notice>
+        <Notice v-if="otherType" level="note" data-test="forms-other-type"
+          ><WholeText :text="otherTypeText(otherType)"
+        /></Notice>
         <Gstr1Tables v-if="isGstr1" :from="period.from" :to="period.to" />
         <StateBlock
           v-if="formAsked"

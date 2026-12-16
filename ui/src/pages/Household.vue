@@ -29,8 +29,19 @@
  * hh3 Q2): a change reads the view once, keeping the page on screen. Its
  * owner's link to the sector groups moves focus to the tax card's button
  * (S3-5: one place to fix them).
+ *
+ * Task ga8 (G3, issue 169; Product/UX ga8 ask 4): on the Report template.
+ * The title in PageHeader, back to Reports; the period bar under it; the
+ * preview an attention Notice under the bar; both stay put while the read
+ * loads or fails. The read in StateBlock: loading, failed in words with
+ * Try again, or ready. A period before the company became a household
+ * business (NOT_HOUSEHOLD) is no failure: StateBlock's empty state says
+ * so, without Try again (the way out is the period bar). A failed reread
+ * after a change at a card (its quarter, its return, its sector groups
+ * saved) is said at that card, in place of its figures, with Try again:
+ * the rest of the page stays, and focus stays on the card's select.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -40,9 +51,15 @@ import { usePeriod } from '../lib/period';
 import { notHouseholdWords } from '../lib/household';
 import type { HouseholdPart, HouseholdView } from '../lib/household';
 import { typeWords } from '../lib/organizationType';
+import { errorWords } from '../lib/pageState';
+import { reportsBack } from '../lib/reportPage';
+import { focusAfterIfStill } from '../lib/focusHeading';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import WholeText from '../components/WholeText.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import HouseholdSheet from '../components/HouseholdSheet.vue';
 import HouseholdTaxCard from '../components/HouseholdTaxCard.vue';
@@ -62,8 +79,18 @@ const returnKey = computed(() =>
 
 /** ui r153: the server's NOT_HOUSEHOLD in words; else as handleError says. */
 const refusal = (err: unknown) =>
-  notHouseholdWords(err, t, (x) => typeWords(x, t)) ?? handleError(err);
+  notHouseholdWords(err, t, (x) => typeWords(x, t)) ??
+  errorWords(handleError(err));
+/**
+ * Task ga8 (4a): the words of the latest read's NOT_HOUSEHOLD, if it
+ * refused so; '' for any other answer. An earlier read answering late
+ * never sets it (useLoad drops its answer too).
+ */
+const notHousehold = ref('');
+let started = 0;
 const view = useLoad<HouseholdView>(async () => {
+  const n = ++started;
+  notHousehold.value = '';
   try {
     const out = await api.view<{ household: HouseholdView }>(
       token(),
@@ -78,19 +105,72 @@ const view = useLoad<HouseholdView>(async () => {
     return out.household;
   } catch (err) {
     const words = notHouseholdWords(err, t, (x) => typeWords(x, t));
-    if (words) throw new Error(words);
+    if (words) {
+      if (n === started) notHousehold.value = words;
+      throw new Error(words);
+    }
     throw err;
   }
 });
+
+/**
+ * Task ga8 (Product/UX ga8 ask 4, 4a): StateBlock's state. The read
+ * refused with NOT_HOUSEHOLD is empty (no Try again); a failed reread that
+ * kept the page is said at its card (`cardFailed`), so the page is ready.
+ */
+const pageState = computed<'loading' | 'empty' | 'error' | 'ready'>(() => {
+  if (view.data.value) return 'ready';
+  const e = view.error.value;
+  if (!e) return 'loading';
+  return notHousehold.value ? 'empty' : 'error';
+});
+const pageError = computed(() => errorWords(view.error.value));
+
+/** A card whose change rereads the view, keeping the page. */
+type CardAt = 'tax' | 'returns';
+/**
+ * Task ga8 (Product/UX ga8 ask 4, 4b): the card whose reread failed, with
+ * what failed in words; null while none has. It stays through Try again
+ * until an answer replaces it, so focus on its Try again isn't lost.
+ */
+const cardFailed = ref<{ at: CardAt; words: string } | null>(null);
+let rereads = 0;
+async function reread(at: CardAt) {
+  const n = ++rereads;
+  await view.load({ keep: true });
+  if (n !== rereads) return;
+  const e = view.error.value;
+  cardFailed.value = e && view.data.value ? { at, words: errorWords(e) } : null;
+}
+/** Try again at a card: the same reread; loaded, focus back on its select. */
+async function retryCard(at: CardAt) {
+  await reread(at);
+  await nextTick();
+  const card =
+    at === 'tax'
+      ? '[data-test="household-tax-card"]'
+      : '[data-test="household-returns-card"]';
+  if (cardFailed.value) {
+    void focusAfterIfStill(`${card} [data-test="household-card-retry"]`, card);
+  } else if (at === 'tax') {
+    void focusAfterIfStill('#household-tax-quarter', card);
+  }
+  // The returns card moves focus to the opened return itself.
+}
+
 // A string, not an array: a new array each time re-read the view on any
 // change of the address, the card's quarter included (issue 134).
 watch(
   () => `${period.value.from}|${period.value.to}`,
-  () => void view.load(),
+  () => {
+    rereads++;
+    cardFailed.value = null;
+    void view.load();
+  },
   { immediate: true }
 );
-watch(quarter, () => void view.load({ keep: true }));
-watch(returnKey, () => void view.load({ keep: true }));
+watch(quarter, () => void reread('tax'));
+watch(returnKey, () => void reread('returns'));
 function onQuarter(key: string) {
   void router.replace({ query: { ...route.query, quarter: key } });
 }
@@ -117,7 +197,7 @@ function toGroups() {
 }
 async function onTaxSaved(changed: boolean) {
   groupsOpen.value = false;
-  await view.load({ keep: true });
+  await reread('tax');
   // Product/UX hh2 ask 2 S3-2: the same setup again records nothing.
   taxSaved.value = t(changed ? 'householdTax.saved' : 'householdTax.unchanged');
 }
@@ -144,70 +224,81 @@ async function savePdf(part: HouseholdPart) {
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="household">
-    <h1 class="text-2xl font-semibold">{{ t('household.title') }}</h1>
-    <Alert tone="warn" data-test="household-preview">{{
-      t('household.preview')
-    }}</Alert>
+  <main class="p-3 sm:p-6 space-y-4" data-test="household">
+    <PageHeader :title="t('household.title')" :back="reportsBack()" />
     <PeriodPicker :from="period.from" :to="period.to" />
+    <Notice level="attention" data-test="household-preview">{{
+      t('household.preview')
+    }}</Notice>
 
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Skeleton
-      v-if="view.loading.value && !h"
-      :lines="4"
-      :label="t('app.loading')"
-    />
-
-    <HouseholdSheet v-if="h" :h="h" :can-set-status="canSetStatus">
-      <template #tax-status-actions>
-        <Button
-          v-if="canSetStatus"
-          variant="outline"
-          size="sm"
-          :to="{ name: 'settings', query: { focus: 'household-tax-status' } }"
-          :aria-label="t('household.taxStatusChangeLabel')"
-          data-test="household-tax-status-change"
-          >{{ t('household.taxStatusChange') }}</Button
-        >
-      </template>
-      <template #tax-card>
-        <HouseholdTaxCard
-          v-if="h.taxCard"
-          :card="h.taxCard"
-          :status="h.taxCard.tax?.status ?? h.taxStatus.status"
-          :can-edit="canSetStatus"
-          :open="groupsOpen"
-          :saved="taxSaved"
-          :busy="view.loading.value"
-          @quarter="onQuarter"
-          @open="openGroups"
-          @close="groupsOpen = false"
-          @saved="onTaxSaved"
-        />
-        <HouseholdReturnsCard
-          v-if="h.returns"
-          :card="h.returns"
-          :can-edit="canSetStatus"
-          :busy="view.loading.value"
-          @groups="toGroups"
-        />
-      </template>
-      <template #book-actions="{ part }">
-        <Button
-          v-if="canPdf"
-          variant="outline"
-          size="sm"
-          :disabled="!!pdfBusy"
-          data-test="household-pdf"
-          @click="savePdf(part)"
-          >{{ t('household.pdf') }}</Button
-        >
-      </template>
-      <template #book-alerts="{ part }">
-        <Alert v-if="pdfError && pdfError.from === part.from" tone="error">{{
-          pdfError.text
-        }}</Alert>
-      </template>
-    </HouseholdSheet>
+    <StateBlock
+      :state="pageState"
+      :rows="4"
+      :error="pageError"
+      data-test="household-state"
+      @retry="view.load"
+    >
+      <template #empty
+        ><span data-test="household-not-household"
+          ><WholeText :text="notHousehold" /></span
+      ></template>
+      <HouseholdSheet v-if="h" :h="h" :can-set-status="canSetStatus">
+        <template #tax-status-actions>
+          <Button
+            v-if="canSetStatus"
+            variant="outline"
+            size="sm"
+            :to="{ name: 'settings', query: { focus: 'household-tax-status' } }"
+            :aria-label="t('household.taxStatusChangeLabel')"
+            data-test="household-tax-status-change"
+            >{{ t('household.taxStatusChange') }}</Button
+          >
+        </template>
+        <template #tax-card>
+          <HouseholdTaxCard
+            v-if="h.taxCard"
+            :card="h.taxCard"
+            :status="h.taxCard.tax?.status ?? h.taxStatus.status"
+            :can-edit="canSetStatus"
+            :open="groupsOpen"
+            :saved="taxSaved"
+            :busy="view.loading.value"
+            :failed="cardFailed?.at === 'tax' ? cardFailed.words : ''"
+            :asked="quarter"
+            @quarter="onQuarter"
+            @open="openGroups"
+            @close="groupsOpen = false"
+            @saved="onTaxSaved"
+            @retry="retryCard('tax')"
+          />
+          <HouseholdReturnsCard
+            v-if="h.returns"
+            :card="h.returns"
+            :can-edit="canSetStatus"
+            :busy="view.loading.value"
+            :failed="cardFailed?.at === 'returns' ? cardFailed.words : ''"
+            :asked="returnKey"
+            @groups="toGroups"
+            @retry="retryCard('returns')"
+          />
+        </template>
+        <template #book-actions="{ part }">
+          <Button
+            v-if="canPdf"
+            variant="outline"
+            size="sm"
+            :disabled="!!pdfBusy"
+            data-test="household-pdf"
+            @click="savePdf(part)"
+            >{{ t('household.pdf') }}</Button
+          >
+        </template>
+        <template #book-alerts="{ part }">
+          <Alert v-if="pdfError && pdfError.from === part.from" tone="error">{{
+            pdfError.text
+          }}</Alert>
+        </template>
+      </HouseholdSheet>
+    </StateBlock>
   </main>
 </template>

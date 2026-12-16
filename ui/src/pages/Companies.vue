@@ -104,6 +104,7 @@ import DateField from '../components/ui/DateField.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import Select from '../components/ui/Select.vue';
 import Textarea from '../components/ui/Textarea.vue';
+import WholeText from '../components/WholeText.vue';
 
 usePageTitle(() => t('companies.title'));
 const router = useRouter();
@@ -1554,8 +1555,8 @@ function switchCompany() {
                     v-if="typeBrings(form.organizationType, t)"
                     id="companies-type-brings"
                     data-test="companies-type-brings"
-                    >{{ typeBrings(form.organizationType, t) }}</HelpText
-                  >
+                    ><WholeText :text="typeBrings(form.organizationType, t)"
+                  /></HelpText>
                   <!-- ui r149 (issue 116, 116-6): who is micro, a note, never a check. -->
                   <HelpText
                     v-if="form.organizationType === 'micro'"
