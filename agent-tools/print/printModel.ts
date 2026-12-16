@@ -29,6 +29,7 @@ import { Doc } from 'fyo/model/doc';
 import type { Money } from 'pesa';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
+import { taxRowRates } from '../taxRowRates';
 // core r137: from the core, not ../approvals, which reaches back here
 // through einvoice/request (an import cycle).
 import { postingContentHash as documentHash } from 'models/posting/postingContent';
@@ -587,11 +588,21 @@ async function storedModel(
       amount: moneyToString(row.amount),
       tax: str(row.tax),
     })),
-    taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
-      account: row.account as string,
-      rate: Number(row.rate),
-      amount: moneyToString(row.amount),
-    })),
+    // gst1 (Refs #175): one row per account and rate, from the lines (a
+    // stored row's rate is one line's when its lines' rates differ); the
+    // parts add up to the stored row. A 0% part with no tax beside other
+    // rates (a nil-rated line) prints no row of its own.
+    taxes: (await taxRowRates(doc)).flatMap((row) =>
+      row.parts
+        .filter(
+          (p, _, all) => all.length === 1 || p.rate !== 0 || !p.amount.isZero()
+        )
+        .map((p) => ({
+          account: row.account,
+          rate: p.rate,
+          amount: moneyToString(p.amount),
+        }))
+    ),
     totals: {
       netTotal: moneyToString(doc.netTotal),
       discount: await printedDiscount(doc),

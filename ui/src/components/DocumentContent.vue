@@ -9,6 +9,7 @@ import { computed } from 'vue';
 import {
   documentView,
   SHIPPING_BILL_NONE,
+  taxRowsByRate,
   type Imbalance,
   type Snapshot,
 } from '../lib/view';
@@ -83,6 +84,8 @@ const hasForeign = computed(() => view.value.lines.some((l) => l.currency));
 const hasParty = computed(() => view.value.lines.some((l) => l.party));
 // Stated VAT is on an approval snapshot only (the document page has none).
 const hasStated = computed(() => view.value.taxes.some((r) => r.statedAmount !== undefined));
+// Task gst1 (issue 175): one row per account and rate, from the lines.
+const taxRows = computed(() => taxRowsByRate(view.value.taxes));
 // Invoice items and totals are in the invoice currency; everything else
 // (journal lines, payment amounts) in the company currency.
 const docCurrency = computed(() => {
@@ -661,7 +664,7 @@ const isFigure = (key: string) =>
             </tr>
           </thead>
           <tbody role="rowgroup">
-            <tr v-for="(r, i) in view.taxes" :key="i" role="row">
+            <tr v-for="(r, i) in taxRows" :key="i" role="row">
               <td class="break-words" role="cell">{{ r.account }}</td>
               <td
                 class="num"
