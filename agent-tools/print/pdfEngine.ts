@@ -246,6 +246,8 @@ interface SgLabels {
   kinds: Record<SgSupplyKind, string>;
   /** Issue 120: the lines' sum, above a discount shared over the kinds. */
   totalBeforeDiscount: string;
+  /** Issue 120: under the totals, when the kinds' rounding shows. */
+  kindsRounded: string;
   totalExcl: string;
   gstWithBase: string;
   gstAlone: string;
@@ -348,6 +350,8 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
         none: 'Lines with no GST code',
       },
       totalBeforeDiscount: 'Total before discount',
+      kindsRounded:
+        'Each type of supply is rounded separately, so together they differ slightly from Total excluding GST.',
       totalExcl: 'Total excluding GST',
       gstWithBase: 'GST {rate}% on {base}',
       gstAlone: 'GST {rate}%',
@@ -440,6 +444,8 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
         none: 'Dòng chưa có mã GST',
       },
       totalBeforeDiscount: 'Tổng cộng trước chiết khấu',
+      kindsRounded:
+        'Mỗi loại hàng hóa, dịch vụ được làm tròn riêng nên cộng lại hơi lệch so với Tổng cộng chưa GST.',
       totalExcl: 'Tổng cộng chưa GST',
       gstWithBase: 'GST {rate}% trên {base}',
       gstAlone: 'GST {rate}%',
@@ -532,6 +538,8 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
         none: 'Pozycje bez kodu GST',
       },
       totalBeforeDiscount: 'Razem przed rabatem',
+      kindsRounded:
+        'Każdy rodzaj dostaw jest zaokrąglany osobno, dlatego ich suma nieco różni się od kwoty Razem bez GST.',
       totalExcl: 'Razem bez GST',
       gstWithBase: 'GST {rate}% od {base}',
       gstAlone: 'GST {rate}%',
@@ -1497,6 +1505,16 @@ function draw(
         });
         l.text(sgd(m.totals.outstanding), cols.amount, { right: true });
         l.y -= 13;
+      }
+    }
+    // Issue 120 (Product/UX S4-1): the last line under the totals, small and
+    // grey, so it stands between no two figures.
+    if (sg?.kindsRounded) {
+      l.y -= 4;
+      for (const part of l.wrap(s.kindsRounded, 8, cols.amount - MARGIN)) {
+        l.need(12);
+        l.text(part, cols.amount, { right: true, color: GREY, size: 8 });
+        l.y -= 11;
       }
     }
   }

@@ -287,6 +287,12 @@ export interface SgTaxInvoice {
    */
   totalBeforeDiscount: string | null;
   /**
+   * Issue 120: whether `kinds`, each rounded on its own, add up to a little
+   * more or less than `totals.excludingGst`. The paper then says so in a
+   * small line under its totals.
+   */
+  kindsRounded: boolean;
+  /**
    * An invoice-level discount before GST (off the lines' sum), or a discount
    * after tax (off the total including GST); null when none.
    */
@@ -900,7 +906,7 @@ function lineFigures(
  * the discount once, rounded (Invoice.getCarvedTotalDiscount), and each
  * line's share is rounded on its own (taxBase.ts). That is left, never moved
  * onto a kind, so the standard-rated kind stays the base its GST row and the
- * F5 show.
+ * F5 show; `rounded` has the paper say so under its totals (Product/UX S4-1).
  *
  * Further apart than rounding can put them (sgRoundingLimit), the discount
  * posted isn't the one the bases leave out: a credit note after tax posted
@@ -914,10 +920,14 @@ async function kindsOf(
   values: readonly Money[],
   bases: readonly Money[],
   excluding: Money | null
-): Promise<{ kinds: SgTaxInvoice['kinds']; netted: boolean }> {
+): Promise<{
+  kinds: SgTaxInvoice['kinds'];
+  netted: boolean;
+  rounded: boolean;
+}> {
   const { fyo } = invoice;
   const present = SG_SUPPLY_KINDS.filter((k) => kindOfLine.includes(k));
-  if (present.length < 2) return { kinds: [], netted: false };
+  if (present.length < 2) return { kinds: [], netted: false, rounded: false };
   const netted =
     excluding !== null &&
     sgIsRounding(
@@ -940,6 +950,7 @@ async function kindsOf(
       ),
     })),
     netted,
+    rounded: netted && !sum(fyo, [...bases]).eq(excluding!),
   };
 }
 
@@ -1362,7 +1373,7 @@ export async function withSgTaxInvoice(
   }
 
   const excluding = linesTotal.sub(before);
-  const { kinds, netted } = await kindsOf(
+  const { kinds, netted, rounded } = await kindsOf(
     invoice,
     lines.map((l) => l.kind),
     values,
@@ -1595,6 +1606,7 @@ export async function withSgTaxInvoice(
     lines,
     kinds,
     totalBeforeDiscount: netted ? moneyToString(linesTotal) : null,
+    kindsRounded: rounded,
     discount: !before.isZero()
       ? { amount: moneyToString(before), applies: 'beforeGst' }
       : !after.isZero()

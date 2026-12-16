@@ -186,6 +186,15 @@ const AMOUNT_RIGHT = 42 + 424;
 const LABEL_RIGHT = 42 + 322;
 const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
 
+const ROUNDED: Record<string, string> = {
+  en: 'Each type of supply is rounded separately, so together they differ slightly from Total excluding GST.',
+  vi: 'Mỗi loại hàng hóa, dịch vụ được làm tròn riêng nên cộng lại hơi lệch so với Tổng cộng chưa GST.',
+  pl: 'Każdy rodzaj dostaw jest zaokrąglany osobno, dlatego ich suma nieco różni się od kwoty Razem bez GST.',
+};
+
+/** Every paper this spec printed: its small line, and whether it needs one. */
+const papers: { what: string; line: boolean | null; off: boolean }[] = [];
+
 /**
  * The totals as drawn, from the first of them to "Outstanding": each row
  * [label, value, how far both are left of their columns]. A label and value
@@ -216,9 +225,31 @@ async function totalsOf(name: string, language = 'en', first?: string) {
       near(left, moved) ? Math.round(moved * 100) / 100 : NaN,
     ]);
   }
+  // The small line under the totals: there, once, right-aligned on the amount
+  // column and below every row of the totals, or not there at all.
+  const small = runs.filter((x) => x.text === ROUNDED[language]);
+  const last = runs[start + 2 * (rows.length - 1)];
+  const roundedLine =
+    small.length === 1 &&
+    near(small[0].x + small[0].width, AMOUNT_RIGHT) &&
+    (small[0].page > last.page || small[0].y < last.y)
+      ? true
+      : small.length === 0
+      ? false
+      : null;
+  const sg = r.print.sgTaxInvoice;
+  papers.push({
+    what: `${name} ${language}`,
+    line: roundedLine,
+    off:
+      sg.totalBeforeDiscount !== null &&
+      (sg.kinds as Any[]).reduce((a, k) => a + cents(k.amount), 0) !==
+        cents(sg.totals.excludingGst),
+  });
   return {
-    sg: r.print.sgTaxInvoice,
+    sg,
     rows,
+    roundedLine,
     texts: pdf.texts,
     warnings: r.warnings as Any[],
   };
@@ -575,6 +606,16 @@ test('(issue 120) after tax, the types can be a cent off Total excluding GST: th
       'the types are a cent off the total'
     );
     t.ok(addsDown(rows), 'the amount column adds straight down');
+    for (const [language, first] of [
+      ['en', 'Total before discount'],
+      ['vi', 'Tổng cộng trước chiết khấu'],
+      ['pl', 'Razem przed rabatem'],
+    ])
+      t.equal(
+        (await totalsOf(doc.name!, language, first)).roundedLine,
+        true,
+        `${language}: one small line under the totals says why`
+      );
     t.deepEqual(
       await f5Bases(month),
       { SR: kind, ZR: '9.00' },
@@ -784,6 +825,26 @@ test('(issue 120) a USD invoice: the same rows in USD, its totals in SGD under t
     texts.filter((x) => Object.values(LABEL).includes(x)).length,
     2,
     'no type rows in the SGD block'
+  );
+
+  // SR 1.40 and ZR 10.00, 10% off after tax: a cent off, in USD.
+  const off = await totalsOf(
+    (
+      await sale(
+        '2028-07-10',
+        [
+          [1.4, 'SR', 1],
+          [10, 'ZR', 1],
+        ],
+        { ...TEN, discountAfterTax: true, exchangeRate: 1.25 },
+        USD_CUSTOMER
+      )
+    ).name!
+  );
+  const at = (words: string) => off.texts.findIndex((x) => x.startsWith(words));
+  t.ok(
+    at('In SGD at 1 USD') > 0 && at(ROUNDED.en) > at('In SGD at 1 USD'),
+    'the small line comes after the SGD block, not between it and the rows'
   );
   t.end();
 });
@@ -1098,6 +1159,19 @@ test('(issue 120) a credit note whose posted discount isn’t its lines’ (afte
       null,
     ],
     'the note completing it: the lines’ amounts too'
+  );
+  t.end();
+});
+
+test('(issue 120) the small line about rounding is on every paper whose types don’t add up to the total, and on no other', (t) => {
+  t.deepEqual(
+    papers.filter(({ line, off }) => line !== off),
+    [],
+    `${papers.length} papers`
+  );
+  t.ok(
+    papers.some(({ off }) => off) && papers.some(({ off }) => !off),
+    'with and without'
   );
   t.end();
 });
