@@ -249,3 +249,76 @@ test('a machine (70) turned into capital after an unlinked 30 was taken as payin
   );
   t.end();
 });
+
+test('money back, before its credit note or of an advance already used', (t) => {
+  const at = (referenceName: string, date: string) => ({
+    ...{ referenceType: 'X', referenceName, date },
+    ...{ party: 'S', payable: '331' },
+  });
+  const bill = (total: number): SupplierEvent => ({
+    ...at('machine', '2026-06-01'),
+    kind: 'bill',
+    invoice: 'machine',
+    total: m(total),
+    assets: new Map([['asset', m(total)]]),
+    foreign: false,
+    onSite: false,
+  });
+  const paid = (
+    name: string,
+    date: string,
+    amount: number,
+    linked: boolean
+  ): SupplierEvent => ({
+    ...at(name, date),
+    ...{ kind: 'payment', unclear: zero, set: zero, opening: false },
+    amount: m(amount),
+    shown: m(amount),
+    links: linked ? [{ invoice: 'machine', amount: m(amount) }] : [],
+  });
+  const back = (date: string, amount: number): SupplierEvent => ({
+    ...at('back', date),
+    ...{ kind: 'receipt', linked: false },
+    amount: m(amount),
+  });
+  const lines = (events: SupplierEvent[]) =>
+    assetPayments(events, zero, 0).payments.map((p) => [
+      p.at.referenceName,
+      p.rule,
+      p.amount.float,
+    ]);
+  t.deepEqual(
+    lines([
+      bill(14),
+      paid('cash', '2026-07-01', 14, true),
+      back('2026-12-20', 14),
+      {
+        ...at('note', '2027-01-10'),
+        kind: 'note',
+        of: 'machine',
+        total: m(14),
+        assets: new Map([['asset', m(14)]]),
+      },
+    ]),
+    [
+      ['cash', 'assetPaid', 14],
+      ['note', 'refund', -14],
+    ],
+    "a machine's 14 back in 2026: off line 21 with the credit note of 2027"
+  );
+  t.deepEqual(
+    lines([
+      paid('advance', '2026-05-01', 20, false),
+      bill(50),
+      back('2027-02-01', 20),
+      paid('cash', '2027-03-01', 50, true),
+    ]),
+    [
+      ['machine', 'advance', 20],
+      ['back', 'corrected', -20],
+      ['cash', 'assetPaid', 50],
+    ],
+    'an advance given back: the machine is on line 21 once, 50 in all'
+  );
+  t.end();
+});
