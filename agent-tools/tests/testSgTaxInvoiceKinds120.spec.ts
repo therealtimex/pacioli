@@ -40,10 +40,12 @@ import test from 'tape';
 import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { invokeAgentTool } from '../invoke';
+import { WHOLE } from '../decimal';
 import { getPdfEngine } from '../print/pdfEngine';
 import { pinnedInputsOf } from '../sgInvoiceNow/binding';
 import { invoiceNowDocumentOf } from '../sgInvoiceNow/document';
 import { invoiceNowSalesFile } from '../sgInvoiceNow/mapper';
+import { sgIsRounding, sgRoundingLimit } from '../tools/sgGstF5';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -59,6 +61,7 @@ const k = (s: string) => `sg-kinds-120-${s}-${++seq}`;
 const COMPANY = 'Sample Mixed Supplies Pte. Ltd. (synthetic)';
 const CUSTOMER = 'Sample Mixed Buyer Pte. Ltd. (synthetic)';
 const USD_CUSTOMER = 'Sample Mixed Overseas Inc. (synthetic)';
+const JPY_CUSTOMER = 'Sample Mixed Overseas KK (synthetic)';
 const MEMBER = 'Sample Mixed Member (synthetic)';
 const CLUB = 'Sample Mixed Club (synthetic)';
 const ITEM = 'Sample Mixed Service (synthetic)';
@@ -148,6 +151,34 @@ async function savedBefore122<T>(fn: () => Promise<T>): Promise<T> {
     settings.countryCode = was;
     proto.taxBaseWay = way;
   }
+}
+
+/**
+ * A credit note after tax of one unit of each line, posted as before #158:
+ * the percentage discounts with the opposite sign (testAfterTaxReturnMix158's
+ * `beforeTheFix`), so they netted with the amount ones.
+ */
+async function noteBefore158(original: Invoice, date: string) {
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
+  for (const item of note.items as Doc[]) await item.set('quantity', -1);
+  note.getItemDiscountAmount = function (this: Invoice) {
+    let off = fyo.pesa(0);
+    for (const item of this.items ?? [])
+      off = off.add(
+        this.roundToMinorUnit(
+          item.setItemDiscountAmount
+            ? item.itemDiscountAmount!.mul(item.quantity!)
+            : item.itemTaxedTotal!.mul(-(item.itemDiscountPercent ?? 0) / 100)
+        )
+      );
+    return off.neg();
+  }.bind(note);
+  await note.set('date', parseCalendarDate(date));
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, note.name!);
+  return note;
 }
 
 /** cols.amount and cols.rate of a Singapore tax invoice (pdfEngine.ts). */
@@ -300,6 +331,11 @@ test('setup: a GST-registered Singapore company on its own chart, discounting on
     name: USD_CUSTOMER,
     role: 'Customer',
     currency: 'USD',
+  });
+  await write('create_party', {
+    name: JPY_CUSTOMER,
+    role: 'Customer',
+    currency: 'JPY',
   });
   await write('create_loyalty_program', {
     name: CLUB,
@@ -583,6 +619,111 @@ test('(issue 120) after tax, many lines can leave the types a few cents off, and
     { SR: '99.50', ZR: '10.85' },
     'and each type is the F5’s base'
   );
+  t.end();
+});
+
+test('(issue 120) in yen, rounding is a yen a line, not a cent: the types are still less their share', async (t) => {
+  // SR 1,500 (1,635 with GST) and ZR 8,000: 9,635. 10% is 963.5, 964: 164
+  // on SR (150 before its GST) and 800 on ZR. Bases 1,350 and 7,200, 8,550.
+  // GST 135 before and 122 after (9% of 1,350 is 121.5), so the discount
+  // posts 964 − 13 = 951: 9,500 − 951 = 8,549, a yen away.
+  const doc = await sale(
+    '2027-12-10',
+    [
+      [1500, 'SR', 1],
+      [8000, 'ZR', 1],
+    ],
+    { ...TEN, discountAfterTax: true, exchangeRate: 0.0085 },
+    JPY_CUSTOMER
+  );
+  const { rows } = await totalsOf(doc.name!);
+  const yen = (v: string) => Number(v.replace(/,/g, ''));
+  t.deepEqual(
+    rows.slice(0, 7).map(([label, v, moved]) => [label, yen(v), moved]),
+    [
+      ['Total before discount', 9500, 0],
+      ['Discount', 951, 0],
+      ['Standard-rated supplies', 1350, 60],
+      ['Zero-rated supplies', 7200, 60],
+      ['Total excluding GST', 8549, 0],
+      [rows[5][0], 122, 0],
+      ['Total including GST (JPY)', 8671, 0],
+    ],
+    '1,350 + 7,200 beside 8,549'
+  );
+  t.ok(/^GST 9% on 1,350(\.00)?$/.test(rows[5][0]), `${rows[5][0]}: the type`);
+  t.end();
+});
+
+test('(issue 120) four credit notes of one unit each: the last carries the rounding of the three before it, 4 cents on two lines, and keeps the rows', async (t) => {
+  // 4 × (SR 7.50 + ZR 20.00), 5% off after tax:
+  // - The sale: 112.70 with GST, 5.64 off: 1.64 on SR (1.50 before its GST)
+  //   and 4.00. Bases 28.50 and 76.00. GST 2.70 and 2.57: it posts 5.51 off,
+  //   104.49 excluding GST.
+  // - Each of the first three notes: 28.18, 1.41 off: 0.41 (0.38) and 1.00.
+  //   Bases 7.12 and 19.00. GST 0.68 and 0.64: 1.37 off, 26.13.
+  // - The last takes what is left: bases 28.50 − 21.36 = 7.14 and 19.00,
+  //   26.14, and 104.49 − 78.39 = 26.10 excluding GST.
+  const posted = await sale(
+    '2028-01-10',
+    [
+      [7.5, 'SR', 4],
+      [20, 'ZR', 4],
+    ],
+    { discountPercent: 5, discountAfterTax: true }
+  );
+  for (let i = 1; i <= 4; i++) {
+    const last = i === 4;
+    const note = await creditNote(posted, `2028-0${i + 1}-10`, [1, 1]);
+    const { rows } = await totalsOf(note.name!);
+    t.deepEqual(
+      rows.slice(0, 5),
+      [
+        ['Total before discount', '-27.50', 0],
+        ['Discount', last ? '-1.40' : '-1.37', 0],
+        ['Standard-rated supplies', last ? '-7.14' : '-7.12', 60],
+        ['Zero-rated supplies', '-19.00', 60],
+        ['Total excluding GST', last ? '-26.10' : '-26.13', 0],
+      ],
+      `note ${i}`
+    );
+    t.ok(addsDown(rows), `note ${i}: the amount column adds straight down`);
+    t.deepEqual(
+      await f5Bases(`2028-0${i + 1}`),
+      { SR: last ? '-7.14' : '-7.12', ZR: '-19.00' },
+      `note ${i}: each type is the F5’s base`
+    );
+  }
+  t.end();
+});
+
+test('(issue 120) the limit: one of the smallest unit a line, more for a note that completes its invoice, either way and no further', async (t) => {
+  const cent = WHOLE / 100n;
+  const one = await sale('2028-06-10', TWO, TEN);
+  t.equal(await sgRoundingLimit(one), 2n * cent, 'two lines: 2 cents');
+  t.deepEqual(
+    [2n, -2n, 3n, -3n].map((n) => sgIsRounding(n * cent, 2n * cent)),
+    [true, true, false, false],
+    '2 cents either way is rounding, 3 isn’t'
+  );
+  const first = await creditNote(one, '2028-06-11', [1, 1]);
+  t.equal(await sgRoundingLimit(first), 2n * cent, 'a note in part: its own');
+  const last = await creditNote(one, '2028-06-12', [1, 1]);
+  t.equal(
+    await sgRoundingLimit(last),
+    6n * cent,
+    'the note that completes it: the sale’s lines and both notes’'
+  );
+  const yen = await sale(
+    '2028-06-13',
+    [
+      [1500, 'SR', 1],
+      [8000, 'ZR', 1],
+    ],
+    { exchangeRate: 0.0085 },
+    JPY_CUSTOMER
+  );
+  t.equal(await sgRoundingLimit(yen), 2n * WHOLE, 'in yen: 2 yen');
   t.end();
 });
 
@@ -896,26 +1037,7 @@ test('(issue 120) a credit note whose posted discount isn’t its lines’ (afte
       { discountAfterTax: true }
     );
   const posted = await mixed('2027-08-10');
-  const note = withReturnReason(await posted.getReturnDoc()) as Invoice;
-  for (const item of note.items as Doc[]) await item.set('quantity', -1);
-  // As testAfterTaxReturnMix158's `beforeTheFix`: the % branch's sign.
-  note.getItemDiscountAmount = function (this: Invoice) {
-    let off = fyo.pesa(0);
-    for (const item of this.items ?? [])
-      off = off.add(
-        this.roundToMinorUnit(
-          item.setItemDiscountAmount
-            ? item.itemDiscountAmount!.mul(item.quantity!)
-            : item.itemTaxedTotal!.mul(-(item.itemDiscountPercent ?? 0) / 100)
-        )
-      );
-    return off.neg();
-  }.bind(note);
-  await note.set('date', parseCalendarDate('2027-09-10'));
-  await note.runFormulas();
-  await note.sync();
-  await note.submit();
-  fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, note.name!);
+  const note = await noteBefore158(posted, '2027-09-10');
   const { rows, sg } = await totalsOf(
     note.name!,
     'en',
@@ -951,6 +1073,31 @@ test('(issue 120) a credit note whose posted discount isn’t its lines’ (afte
       ['Total excluding GST', '-170.83', 0],
     ],
     'posted since: −90.83 and −80.00'
+  );
+
+  // The note that completes the first sale takes what its old note left:
+  // 341.65 − 190.83 = 150.82 excluding GST (the sale: 60.00 off, 18.35 and
+  // 40.00 before GST, posts 58.35), where the bases left are −90.82 and
+  // −80.00: 20.00 the other way, so the rows as before too.
+  const rest = await totalsOf(
+    (
+      await creditNote(posted, '2027-10-11', [1, 1])
+    ).name!,
+    'en',
+    'Standard-rated supplies'
+  );
+  t.deepEqual(
+    [rest.rows.slice(0, 4), rest.sg.totalBeforeDiscount],
+    [
+      [
+        ['Standard-rated supplies', '-100.00', 0],
+        ['Zero-rated supplies', '-100.00', 0],
+        ['Discount', '-49.18', 0],
+        ['Total excluding GST', '-150.82', 0],
+      ],
+      null,
+    ],
+    'the note completing it: the lines’ amounts too'
   );
   t.end();
 });

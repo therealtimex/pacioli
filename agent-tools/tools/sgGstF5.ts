@@ -679,6 +679,34 @@ function lineIssue(
 }
 
 /**
+ * Issue 120: the most that rounding alone can put between what `invoice`
+ * posted and its lines' GST bases plus GST. With a discount after tax, each
+ * line's share of it is rounded on its own (taxBase.ts) and the GST inside it
+ * once (Invoice.getCarvedTotalDiscount): at most 0.545 (0.5 × 1.09) of the
+ * currency's smallest unit a line and one more for the GST, so in whole units
+ * never more than one a line (a cent; a yen).
+ *
+ * A credit note that completes its invoice takes what is left of both
+ * figures (#167), so it carries the rounding of the invoice and of each note
+ * before it: their lines count too.
+ *
+ * Further apart, the document's discount isn't the one its bases leave out.
+ */
+export async function sgRoundingLimit(invoice: Invoice): Promise<Units> {
+  const completion = await invoice.completionContext();
+  const documents = completion
+    ? [invoice, completion.original, ...completion.earlier]
+    : [invoice];
+  const lines = documents.reduce((n, d) => n + (d.items?.length ?? 0), 0);
+  const decimals = invoice.minorUnitDecimals ?? 2;
+  return (WHOLE / 10n ** BigInt(decimals)) * BigInt(lines);
+}
+
+/** Whether `difference` is within `limit` (sgRoundingLimit), either way. */
+export const sgIsRounding = (difference: Units, limit: Units) =>
+  abs(difference) <= limit;
+
+/**
  * Verifier S2-1, and issue 120 (Q4 sweep): an invoice read with the
  * discounting it posted with, or a draft with the discounting it will post
  * with. The tax invoice, the F5, the listings and InvoiceNow share this

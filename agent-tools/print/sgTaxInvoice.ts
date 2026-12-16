@@ -125,6 +125,7 @@ import {
   SgSalesCode,
 } from 'regional/sg';
 import { roundHalfAwayFromZero } from 'utils/currency';
+import { parseUnits, ZERO } from '../decimal';
 import { AgentToolError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
@@ -132,6 +133,8 @@ import { sgIdentifiers } from '../sgIdentifiers';
 import {
   asPosted,
   SG_CA_REGARDLESS_OF_VALUE,
+  sgIsRounding,
+  sgRoundingLimit,
   SRCA_S_THRESHOLD,
 } from '../tools/sgGstF5';
 import { formatAmount } from './numberFormat';
@@ -893,32 +896,38 @@ function lineFigures(
  *
  * Issue 120: netted, a kind is the sum of its lines' GST bases. With the
  * discount before tax those add up to `excluding`. After tax they can be a
- * cent off it, or a few on a long invoice: the invoice carves the GST out of
+ * cent off it, and more with many lines: the invoice carves the GST out of
  * the discount once, rounded (Invoice.getCarvedTotalDiscount), and each
  * line's share is rounded on its own (taxBase.ts). That is left, never moved
  * onto a kind, so the standard-rated kind stays the base its GST row and the
  * F5 show.
  *
- * More than a cent a line apart isn't rounding: the discount posted isn't the
- * one the bases leave out (a credit note after tax posted before #158, whose
- * amount and percentage discounts netted). Then the kinds are the lines'
- * amounts, as without a discount.
+ * Further apart than rounding can put them (sgRoundingLimit), the discount
+ * posted isn't the one the bases leave out: a credit note after tax posted
+ * before #158, whose amount and percentage discounts netted, or the note that
+ * completes its invoice after one. Then the kinds are the lines' amounts, as
+ * without a discount.
  */
-function kindsOf(
-  fyo: Fyo,
+async function kindsOf(
+  invoice: Invoice,
   kindOfLine: readonly SgSupplyKind[],
   values: readonly Money[],
   bases: readonly Money[],
   excluding: Money | null
-): { kinds: SgTaxInvoice['kinds']; netted: boolean } {
+): Promise<{ kinds: SgTaxInvoice['kinds']; netted: boolean }> {
+  const { fyo } = invoice;
   const present = SG_SUPPLY_KINDS.filter((k) => kindOfLine.includes(k));
   if (present.length < 2) return { kinds: [], netted: false };
   const netted =
     excluding !== null &&
-    sum(fyo, [...bases])
-      .sub(excluding)
-      .abs()
-      .lte(fyo.pesa(0.01).mul(bases.length));
+    sgIsRounding(
+      parseUnits(
+        sum(fyo, [...bases])
+          .sub(excluding)
+          .toString()
+      ) ?? ZERO,
+      await sgRoundingLimit(invoice)
+    );
   const of = netted ? bases : values;
   return {
     kinds: present.map((kind) => ({
@@ -1353,8 +1362,8 @@ export async function withSgTaxInvoice(
   }
 
   const excluding = linesTotal.sub(before);
-  const { kinds, netted } = kindsOf(
-    fyo,
+  const { kinds, netted } = await kindsOf(
+    invoice,
     lines.map((l) => l.kind),
     values,
     bases,
