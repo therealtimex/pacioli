@@ -206,13 +206,11 @@ test('task ga8 (lead’s OK): the shared Input drops invisible format characters
   t.end();
 });
 
-test('task ga8: no page or component puts word joiners into what it shows, but the household and sg lane copies left to their owners', (t) => {
-  const left = new Set([
-    'components/HouseholdSheet.vue',
-    'lib/householdTax.ts',
-    'lib/sgCitLists.ts',
-    'lib/i18n.ts',
-  ]);
+test('task ga8: no page or component puts word joiners into what it shows, but a card label (a ::before, no span) and the sg lane copy left to its owner', (t) => {
+  // Piece 3: translate()'s book-code joiners and the household copies
+  // retired. lib/householdTax's cardLabel writes them into tbl-cards'
+  // `data-label` only, which CSS shows in a ::before (no span, no copy).
+  const left = new Set(['lib/householdTax.ts', 'lib/sgCitLists.ts']);
   const found: string[] = [];
   const walk = (dir: string) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -382,5 +380,35 @@ test('task ga8 (verifier v2 must 1): an email or number field’s paste is the b
   } finally {
     m.unmount?.();
   }
+  t.end();
+});
+
+test('task ga8 piece 3 (as-built shot: "doanh thutừ ngày"): in the files piece 3 moved to WholeText, a WholeText and the element after it keep a real space (a line break alone between two tags is dropped)', (t) => {
+  // Elsewhere a WholeText before a block, a flex item or a span that
+  // starts with its own space is fine; these are the inline cases.
+  const files = [
+    'components/HouseholdReturnsCard.vue',
+    'components/HouseholdSheet.vue',
+    'components/HouseholdTaxCard.vue',
+    'components/HouseholdTaxSetupForm.vue',
+    'pages/AccountingBooks.vue',
+    'pages/Companies.vue',
+    'pages/Household.vue',
+    'pages/Settings.vue',
+    'pages/SetupCompany.vue',
+    'pages/StatutoryForms.vue',
+  ];
+  const found: string[] = [];
+  for (const rel of files) {
+    const text = fs.readFileSync(path.join(src, rel), 'utf8');
+    const at = text.indexOf('<template>');
+    for (const m of text
+      .slice(at)
+      .matchAll(/<WholeText\b[^>]*?\/>\s*\n\s*<(?!\/)/g))
+      found.push(
+        `${rel}:${text.slice(0, at + (m.index ?? 0)).split('\n').length}`
+      );
+  }
+  t.deepEqual(found, [], "none: write {{ ' ' }} between them");
   t.end();
 });

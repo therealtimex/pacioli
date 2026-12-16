@@ -25,9 +25,9 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import type { Lang } from '../src/lib/i18n';
-import { translate, wholeBookNames } from '../src/lib/i18n';
+import { translate } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { amt } from '../src/lib/format';
+import { amt, wholeParts } from '../src/lib/format';
 import { HOUSEHOLD_S2A } from '../gallery/sample/household';
 import { TAX_CARD_CROSSING } from '../gallery/sample/householdTax';
 import {
@@ -59,7 +59,13 @@ import type {
 import { citedParts, citedSentence } from '../src/lib/householdReturns';
 import type { HouseholdView } from '../src/lib/household';
 import { wordsIn } from '../src/lib/household';
-import { forgetCompiled, mountPage, settle, textOf } from './sfc';
+import {
+  allNodes,
+  forgetCompiled,
+  mountPage,
+  settle,
+  textOf,
+} from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -123,6 +129,18 @@ const flat = (n: TestNode | null | undefined) =>
         .trim()
     : '';
 const money = (v: string) => amt(v, 'VND');
+/**
+ * Task ga8 (issue 169): a value kept whole by a nowrap span (WholeText),
+ * with no word joiner left in what the node shows.
+ */
+const wholeIn = (n: TestNode | null | undefined, value: string) =>
+  !!n &&
+  !/\u2060/.test(textOf(n)) &&
+  allNodes(n).some(
+    (x) =>
+      String(x.props.class ?? '').split(/\s+/).includes('whitespace-nowrap') &&
+      textOf(x) === value
+  );
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
 
@@ -751,8 +769,9 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     'no raw figures, no English'
   );
   t.ok(
-    nt.text('household-returns-tie').includes('S2c\u2060-\u2060HKD'),
-    'task hh6 item 5: the book code reaches the page whole (word joiners)'
+    // task ga8: by a span, not word joiners.
+    wholeIn(nt.one('household-returns-tie'), 'S2c-HKD'),
+    'task hh6 item 5: the book code reaches the page whole'
   );
   nt.unmount();
 
@@ -985,37 +1004,35 @@ test('issue 135: teardown', (t) => {
   t.end();
 });
 
-test('task hh6 item 5 (hh4 follow-up 13): a book code never splits at its hyphen', (t) => {
-  const J = '\u2060';
-  t.equal(
-    wholeBookNames('S2c-HKD line 4, S2a-HKD; S1-DNSN and (S4d-DNSN).'),
-    `S2c${J}-${J}HKD line 4, S2a${J}-${J}HKD; S1${J}-${J}DNSN and (S4d${J}-${J}DNSN).`,
+test('task hh6 item 5 (hh4 follow-up 13), task ga8: a book code never splits at its hyphen; a span keeps it whole, the words carry no joiner', (t) => {
+  const whole = (text: string) =>
+    wholeParts(text)
+      .filter((p) => p.whole)
+      .map((p) => p.text);
+  t.deepEqual(
+    whole('S2c-HKD line 4, S2a-HKD; S1-DNSN and (S4d-DNSN).'),
+    ['S2c-HKD', 'S2a-HKD', 'S1-DNSN', 'S4d-DNSN'],
     'every book code, with or without a letter, HKD and DNSN'
   );
-  t.equal(
-    wholeBookNames(wholeBookNames('S2c-HKD')),
-    `S2c${J}-${J}HKD`,
-    'twice is once'
-  );
-  t.equal(
-    wholeBookNames('VN-S2a-HKD /household?book=VN-S2c-HKD B02-DNSN S2c-HKDX'),
-    'VN-S2a-HKD /household?book=VN-S2c-HKD B02-DNSN S2c-HKDX',
+  t.deepEqual(
+    whole('VN-S2a-HKD /household?book=VN-S2c-HKD B02-DNSN S2c-HKDX'),
+    [],
     'book ids, form codes and longer words untouched'
   );
-  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const said = translate(lang, 'householdReturns.qtt.tieBook');
     t.ok(
-      translate(lang, 'householdReturns.qtt.tieBook').includes(
-        `S2c${J}-${J}HKD`
-      ),
-      `${lang}: the locales' words pass through it (translate)`
+      !/\u2060/.test(said) && whole(said).includes('S2c-HKD'),
+      `${lang}: the locales' words carry no joiner; the code is a whole part`
     );
+  }
   t.equal(
     wordsIn(
       { en: 'Open S2a-HKD.', vi: 'Mở S2a-HKD.', pl: 'Otwórz S2a-HKD.' },
       'vi'
     ),
-    `Mở S2a${J}-${J}HKD.`,
-    "the server's words pass through it (wordsIn)"
+    'Mở S2a-HKD.',
+    "the server's words as they are (wordsIn)"
   );
   t.end();
 });

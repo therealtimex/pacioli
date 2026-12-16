@@ -1871,8 +1871,8 @@ function zoneChange(a: ApproverAction): string {
                 v-if="otBrings"
                 id="org-type-brings"
                 data-test="org-type-brings"
-                >{{ otBrings }}</HelpText
-              >
+                ><WholeText :text="otBrings"
+              /></HelpText>
               <HelpText
                 v-if="otNotCoveredHere"
                 id="org-type-not-covered"
@@ -1896,7 +1896,7 @@ function zoneChange(a: ApproverAction): string {
               >
             </div>
             <p v-else-if="otBrings" data-test="org-type-brings">
-              {{ otBrings }}
+              <WholeText :text="otBrings" />
             </p>
             <!-- ui r155b (issue 101, Product/UX r152b S3-1): an S election's day,
            this fiscal year's start or the next's; the late-election line
