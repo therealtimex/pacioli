@@ -976,6 +976,48 @@ for (const c of COUNTRIES) {
     return session;
   };
 
+  for (const sale of [true, false])
+    test(`${c.country}: paid back by bank, discarded while open, ${
+      sale ? 'with' : 'without'
+    } a sale`, async (t) => {
+      const first = await open();
+      const source = await ring(first, SALES['partly in points']);
+      await finish(t, first, 'the sale posts');
+      const session = sale ? await openWithSale() : await open();
+      const ret = await oldReturn(session, source, 'Bank');
+      const row = {
+        invoice: ret.name,
+        returnAgainst: source,
+        method: 'Bank',
+        amount: (ret.paid * c.k).toFixed(2),
+      };
+      t.equal(await discard(session, ret.name), null, 'discarded');
+      t.deepEqual((await view(session)).outsideBooks, [row], 'said while open');
+      const done = (await closeSession(fyo, session, body())) as Any;
+      t.deepEqual(done.preview.outsideBooks, [row], 'the close says it');
+      const [count] = await audits(session, 'TillSessionCounted');
+      t.deepEqual(count.note.outsideBooks, [row], "the count's record too");
+      if (sale) {
+        const seen = (await describeBatch(
+          fyo,
+          (await getBatch(fyo, done.batch.id))!
+        )) as Any;
+        t.deepEqual(
+          seen.summary.till.pointsReturns[0].outsideDrawer,
+          [{ method: 'Bank', amount: row.amount }],
+          'and the approver reads it'
+        );
+        await decide(done.batch.id);
+        await posts(t, done.batch.id, 'it posts');
+      }
+      const end = await view(session);
+      t.deepEqual(
+        [end.status, end.outsideBooks],
+        [sale ? 'posted' : 'closed', [row]],
+        'it stays on the page'
+      );
+    });
+
   test(`${c.country}: an approved session names only who is needed`, async (t) => {
     const first = await open();
     const sources = [
