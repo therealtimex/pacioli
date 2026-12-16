@@ -1017,9 +1017,14 @@ const settingsSpec = s.object({
     s.object({
       party: s.string({ min: 1, max: 200 }),
       is1099Payee: s.boolean('true: the supplier needs a 1099.'),
-      form: s.optional(s.enum(['NEC', 'MISC'] as const, '1099-NEC or 1099-MISC.')),
+      form: s.optional(
+        s.enum(['NEC', 'MISC'] as const, '1099-NEC or 1099-MISC.')
+      ),
       box: s.optional(
-        s.enum(['1a', '1', '2', '3', '6', '10'] as const, 'The box on its form.')
+        s.enum(
+          ['1a', '1', '2', '3', '6', '10'] as const,
+          'The box on its form.'
+        )
       ),
       tin: s.optional(
         s.nullable(
