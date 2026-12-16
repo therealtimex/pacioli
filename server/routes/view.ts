@@ -130,6 +130,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   grants: '/api/view/grants',
   'form-1120h-preview': '/api/view/form-1120h-preview',
   'schedule-c-summary': '/api/view/schedule-c-summary',
+  // #177 (task us3): Schedule SE to date (preview).
+  'schedule-se-preview': '/api/view/schedule-se-preview',
   'form-1120-summary': '/api/view/form-1120-summary',
   'form-1120s-summary': '/api/view/form-1120s-summary',
   'form-1065-summary': '/api/view/form-1065-summary',

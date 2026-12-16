@@ -1928,6 +1928,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // #104 P5: a homeowners' association's Form 1120-H preview.
   'form-1120h-preview',
   'schedule-c-summary',
+  // #177 (task us3, lead): Schedule SE's preview, as Schedule C's.
+  'schedule-se-preview',
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary, as Schedule C's.
   'form-1120-summary',
   // #101 part 2 (tools r154, lead): the Form 1120-S summary, as the 1120's.

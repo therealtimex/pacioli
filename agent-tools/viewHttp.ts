@@ -492,6 +492,8 @@ export const VIEW_ROUTES = [
   'form-1120h-preview',
   // #99: the Schedule C summary (preview).
   'schedule-c-summary',
+  // #177 (task us3): Schedule SE to date (preview), as Schedule C's.
+  'schedule-se-preview',
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary (preview),
   // as Schedule C's.
   'form-1120-summary',
@@ -1670,6 +1672,14 @@ const scheduleCQuery = s.object({
   format: s.optional(s.enum(['json', 'csv'] as const)),
   nec: s.optional(s.money({})),
   k: s.optional(s.money({})),
+});
+// #177 (task us3): Schedule SE to date, as get_schedule_se_preview.
+const scheduleSeQuery = s.object({
+  year: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a tax year, e.g. 2026',
+  }),
+  asOf: s.optional(s.date()),
 });
 // #102 part 2 (core2 r139e): the Form 1120 summary, as get_form_1120_summary.
 const form1120Query = s.object({
@@ -3393,6 +3403,21 @@ const ROUTES: Record<
           format: q.format,
           received1099: received.length ? received : undefined,
         })
+      ),
+    };
+  },
+
+  /** #177 (task us3): read as get_schedule_se_preview. */
+  async 'schedule-se-preview'(fyo, query) {
+    const q = parse<InferShape<typeof scheduleSeQuery.shape>>(
+      scheduleSeQuery,
+      query
+    );
+    return {
+      scheduleSe: await read(
+        fyo,
+        'get_schedule_se_preview',
+        defined({ year: q.year, asOf: q.asOf })
       ),
     };
   },

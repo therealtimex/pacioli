@@ -154,7 +154,7 @@ function placeOf(
 }
 
 /** The gate: a US company whose organization type is sole-proprietor. */
-async function assertSoleProprietor(fyo: Fyo) {
+export async function assertSoleProprietor(fyo: Fyo) {
   const country = await companyCountryCode(fyo);
   const type = await storedOrganizationType(fyo);
   if (country === 'us' && type === SOLE_PROPRIETOR) return;
@@ -522,14 +522,16 @@ const byName = <T extends { account: string }>(xs: T[]) =>
 
 export async function scheduleCSummary(
   ctx: { fyo: Fyo },
-  args: SummaryInput
+  args: SummaryInput,
+  /** #177 (task us3): the year to this day, for Schedule SE's preview. */
+  to: { toDate?: string } = {}
 ): Promise<ScheduleCSummary> {
   const fyo = ctx.fyo;
   await assertSoleProprietor(fyo);
   const table = yearOf(args.year);
   checkHeaderArgs(args);
   const fromDate = `${table.year}-01-01`;
-  const toDate = `${table.year}-12-31`;
+  const toDate = to.toDate ?? `${table.year}-12-31`;
   const chart = await chartRows(fyo);
   const classes = await loadClassification(fyo);
   const tb = (await getTrialBalance.run(ctx as never, {
@@ -828,7 +830,7 @@ export async function scheduleCSummary(
         item: 'self-employment-tax',
         line: '31',
         amount: fromCents(l31),
-        note: 'Self-employment tax is figured on Schedule SE from line 31 (after line 30). Pacioli doesn’t compute it.',
+        note: 'Self-employment tax is figured on Schedule SE from line 31 (after line 30). Your agent can read you a preview of it, from line 31 to date; the return’s figure is the preparer’s.',
       },
       {
         item: 'meals-80-percent',
