@@ -5651,10 +5651,16 @@ export default language({
       'Chênh lệch đã thay đổi kể từ lúc kiểm tra (có giao dịch hoặc hàng trả lại mới được ghi). Hãy kiểm tra lại số đếm rồi đóng ca.',
     'till.refusal.DRAFT_TOTAL_CHANGED':
       'Tổng tiền của một bản nháp trong ca đã thay đổi sau khi lưu và thanh toán, nên khoản thanh toán không còn khớp. Hãy hủy bản nháp đó và ghi lại, rồi đóng ca. Chưa có gì được ghi sổ.',
+    'till.refusal.draftTotalChangedPoints':
+      'Lượt bán này đã dùng điểm thưởng, nay có thể có giá trị khác: hãy ghi lại với số điểm hoặc số tiền cần trả hôm nay. Hoặc, nếu giá trị của điểm đã bị đổi, hãy đặt lại như cũ, và ca sẽ ghi sổ như hiện có.',
     'till.refusal.draftTotalChangedRefund':
       'Phiếu hoàn tiền {document} được lưu với số {saved} nhưng nay tính ra {now}, nên số {paid} đã chi không còn khớp. Hãy hủy phiếu hoàn tiền nháp và ghi lại, rồi đóng ca. Chưa có gì được ghi sổ.',
+    'till.refusal.draftTotalChangedRefundCounted':
+      'Phiếu hoàn tiền {document} được lưu với số {saved} nhưng nay tính ra {now}, nên số {paid} đã chi không còn khớp. Ca này đã kiểm đếm: hãy từ chối lô của ca, hủy phiếu hoàn tiền, đóng ca lại, rồi ghi lại phiếu ở ca sau. Chưa có gì được ghi sổ.',
     'till.refusal.draftTotalChangedSale':
       'Hóa đơn bán {document} được lưu với số {saved} nhưng nay tính ra {now}, nên số {paid} đã thu không còn khớp. Hãy hủy hóa đơn nháp và ghi lại, rồi đóng ca. Chưa có gì được ghi sổ.',
+    'till.refusal.draftTotalChangedSaleCounted':
+      'Hóa đơn bán {document} được lưu với số {saved} nhưng nay tính ra {now}, nên số {paid} đã thu không còn khớp. Ca này đã kiểm đếm: hãy từ chối lô của ca, hủy bỏ lượt bán, đóng ca lại, rồi ghi lại lượt bán ở ca sau. Chưa có gì được ghi sổ.',
     'till.refusal.HUMAN_ONLY':
       'Lô của ca bán hàng do người quyết định, không bao giờ do Delegate.',
     'till.refusal.IDEMPOTENCY_CONFLICT':

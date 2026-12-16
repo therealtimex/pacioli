@@ -216,12 +216,20 @@ export class SalesInvoice extends Invoice {
         return;
       }
 
-      // r103: the same rounded amount the grand total and the ledger use.
-      const loyaltyPoint = loyaltyAmountOf(
-        this.fyo,
-        (value as number) || 0,
-        (loyaltyProgramDoc?.conversionFactor as number) || 0
-      );
+      // r103: the same rounded amount the grand total and the ledger use. A
+      // waiting till sale's points are worth what they were when it was rung
+      // up (#178).
+      const waiting =
+        value === this.loyaltyPoints
+          ? await this.waitingTillValue()
+          : undefined;
+      const loyaltyPoint =
+        waiting ??
+        loyaltyAmountOf(
+          this.fyo,
+          (value as number) || 0,
+          (loyaltyProgramDoc?.conversionFactor as number) || 0
+        );
 
       if (!this.isReturn) {
         await this.loadTaxBase();
