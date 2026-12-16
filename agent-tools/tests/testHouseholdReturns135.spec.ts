@@ -39,6 +39,7 @@ import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { companyToday } from 'models/companyTimeZone';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { pinClock } from 'tests/pinClock';
 import { VN_CHART } from 'tests/vietnam';
 import { makeCredential } from 'server/credentials';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -56,6 +57,10 @@ import {
 import { HOUSEHOLD_GAZETTE } from 'regional/vnHousehold';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+
+// Written around 2026: the page's card shows the year of the company's today,
+// which is 2027 from 2027-01-01 (task vn12).
+pinClock('2026-12-14T10:00:00+07:00');
 
 const APPROVER_TOKEN = 'test-approver-token-household-returns-0123456789';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

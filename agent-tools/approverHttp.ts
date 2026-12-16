@@ -845,7 +845,7 @@ const settingsSpec = s.object({
       // entered by mistake, on the day it was recorded.
       correction: s.optional(
         s.boolean(
-          'true: corrects the latest row (same effectiveFrom), entered by mistake today; its own approver action.'
+          'true: corrects the latest row (same effectiveFrom), entered by mistake today; or takes back or replaces one from 2027-01-01, through 2027-04-30, if no 2027 return has been made with it (#189; Pacioli can’t see whether one was). Its own approver action.'
         )
       ),
     })

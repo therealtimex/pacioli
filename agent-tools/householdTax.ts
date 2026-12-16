@@ -803,8 +803,14 @@ export async function householdTax(
   const backUnder = B.over && !A.over;
   if (under) note('under');
   // Task vn12: Decree 68 Art. 8(1)(b), by the owner's own estimate.
-  if (under && lastYear.gt(threshold))
-    note('lastYearOver', { date: ddmmyyyy(quarterOf(toDate).due) });
+  // Said in the first quarter of 2027 on: its return is the one in question.
+  if (
+    under &&
+    year >= HOUSEHOLD_METHOD_LAW33.fromYear &&
+    fromDate <= `${year}-03-31` &&
+    lastYear.gt(threshold)
+  )
+    note('lastYearOver', { date: ddmmyyyy(quarterOf(`${year}-03-31`).due) });
   if (under && !pitOnRevenue) note('underOnIncome');
   if (catchUp) note('catchUp', { date: ddmmyyyy(crossedOn!) });
   if (backUnder) note('backUnder');

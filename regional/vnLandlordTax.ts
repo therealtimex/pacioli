@@ -24,7 +24,7 @@
  *   18/2026/TT-BTC Art. 4(4): with the appendix 01/BK-BĐS ([03]–[22]).
  *
  * VAT at 5% is the forms' own formula (01/BĐS [12] = [10] x 5%, 01/BK-BĐS
- * [12] = [09] x 5%). Only 2026 is in the table; other years are refused.
+ * [12] = [09] x 5%). Only 2026 and 2027 are in the table; other years are refused.
  * Pacioli's defaults where the texts are silent (deposits, a short last
  * period, co-owned property) are stated in the words and asked as VN-Q6.
  */

@@ -264,6 +264,18 @@ test('31/12/2026 and 01/01/2027: each year on its own revenue', async (t) => {
     'Q2 2027: the same rates, allowance and 30 %'
   );
   t.notOk(keys(q2).includes('lastYearOver'), 'over now: no such note');
+  // Only the first quarter's return is in question, and only from 2027.
+  const quiet = await shop('Hộ Năm Trước', 'revenuePercent', [
+    ['2025-06-10', 1200],
+    ['2026-06-10', 1200],
+  ]);
+  const said = async (quarter: string) =>
+    keys(await q(quiet, quarter)).includes('lastYearOver');
+  t.deepEqual(
+    [await said('2026-Q1'), await said('2027-Q1'), await said('2027-Q3')],
+    [false, true, false],
+    'said in Q1 2027; not in 2026, not in Q3'
+  );
   const on = async (asOf: string) => {
     const x = await read(edge, 'get_household_threshold', { asOf });
     return [x.year, x.status, x.revenueToDate, x.threshold.amount];
