@@ -719,7 +719,7 @@ export async function evaluateForm(
     const result = (await getCashFlowStatementTool.run(
       ctx,
       range
-    )) as unknown as CashFlowBody;
+    )) as CashFlowBody;
     if (!def.cashLines) return result;
     const { body, moves, unplaced } = await cashLines(
       ctx.fyo,

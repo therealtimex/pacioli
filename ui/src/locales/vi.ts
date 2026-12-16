@@ -5962,7 +5962,7 @@ export default language({
     'gstr1.notFilled.14_15':
       'giao dịch qua sàn thương mại điện tử: chưa ghi nhận.',
     'forms.warningsTitle': 'Cần kiểm tra trước khi nộp',
-    // Task vn10 (#108, #110): what B03's lines 21 to 36 can't place.
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
     'forms.cashLines.incomeTax':

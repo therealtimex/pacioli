@@ -6118,7 +6118,7 @@ export default language({
     'gstr1.notFilled.14_15':
       'supplies through e-commerce operators: not recorded.',
     'forms.warningsTitle': 'To check before filing',
-    // Task vn10 (#108, #110): what B03's lines 21 to 36 can't place.
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materials from stock went into an asset. They are on line 21 as if paid for now, and off the change in inventories.',
     'forms.cashLines.incomeTax':

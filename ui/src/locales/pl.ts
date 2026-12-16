@@ -6504,7 +6504,7 @@ export default language({
     'gstr1.notFilled.14_15':
       'dostawy przez operatorów e-commerce: nie są ewidencjonowane.',
     'forms.warningsTitle': 'Do sprawdzenia przed złożeniem',
-    // Task vn10 (#108, #110): what B03's lines 21 to 36 can't place.
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materiały z magazynu zużyto na środek trwały. Są w pozycji 21, jakby zapłacono za nie teraz, i poza zmianą stanu zapasów.',
     'forms.cashLines.incomeTax':

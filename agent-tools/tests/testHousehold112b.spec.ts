@@ -442,7 +442,7 @@ const INTERIM_FORMS = [
 const cashNoteAtBase = (note: string) =>
   note
     .replace(
-      '21 to 35 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (2.4.1.10);',
+      "21 to 35 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (2.4.1.10); profit paid from a 3388 balance brought in at the books' opening stays in payables (12), since Pacioli can't tell it from other payables;",
       "23/24, 31/32 and 33/34 show each account's net for the period, not the gross received and paid;"
     )
     .replace(

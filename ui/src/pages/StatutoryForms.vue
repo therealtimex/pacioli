@@ -306,7 +306,7 @@ const localLang = computed(() =>
 );
 /** GSTR-3B's warnings (and any form's), in words where known. */
 const warningText = (w: { code: string; message: string }) => {
-  // Task vn10 (#108, #110): B03's entries its cash lines can't place.
+  // Task vn10 (issues 108 and 110): B03's entries its cash lines can't place.
   const cash = /^CASH_LINES_(\w+)$/.exec(w.code);
   if (cash) return t(`forms.cashLines.${cash[1]}`);
   const k = gstIssueKey(w.code);
