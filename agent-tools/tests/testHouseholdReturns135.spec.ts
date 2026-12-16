@@ -39,6 +39,7 @@ import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { companyToday } from 'models/companyTimeZone';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { pinClock } from 'tests/pinClock';
 import { VN_CHART } from 'tests/vietnam';
 import { makeCredential } from 'server/credentials';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -56,6 +57,10 @@ import {
 import { HOUSEHOLD_GAZETTE } from 'regional/vnHousehold';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+
+// Written around 2026: the page's card shows the year of the company's today,
+// which is 2027 from 2027-01-01 (task vn12).
+pinClock('2026-12-14T10:00:00+07:00');
 
 const APPROVER_TOKEN = 'test-approver-token-household-returns-0123456789';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -453,8 +458,8 @@ test('the card: the year of the next return due (January 2027 stays on 2026); th
   const jan = await householdReturnsCard(quan.fyo, '2027-01-10', undefined, false);
   t.deepEqual(
     [jan.year, jan.openedKey, jan.refused, !!jan.tableOnly],
-    [2026, '2026-Q4', null, true],
-    'January 2027: 2026, Q4 opened, the table-only line'
+    [2026, '2026-Q4', null, false],
+    'January 2027: 2026, Q4 opened; 2027 is in the table, so no such line'
   );
   t.deepEqual(
     jan.calendar!.entries.filter((e) => e.when === 'next').map((e) => e.key),
@@ -464,8 +469,14 @@ test('the card: the year of the next return due (January 2027 stays on 2026); th
   const feb = await householdReturnsCard(quan.fyo, '2027-02-15', undefined, false);
   t.deepEqual(
     [feb.year, feb.openedKey, feb.calendar!.entries.some((e) => e.when === 'next')],
-    [2026, '2026-Q4', false],
-    'after 31/01/2027: 2026 stays, the latest return opened, nothing next'
+    [2027, '2027', true],
+    'after 31/01/2027: 2027, whose notice comes next'
+  );
+  const late = await householdReturnsCard(quan.fyo, '2028-02-15', undefined, false);
+  t.deepEqual(
+    [late.year, late.openedKey, /2026, 2027/.test(late.tableOnly?.en ?? '')],
+    [2027, '2027', true],
+    'February 2028: 2027 stays, as 2028 is not in the table (task vn12)'
   );
   const bk = await householdReturnsCard(quan.fyo, TODAY, '2026-bkstk', true);
   t.deepEqual([bk.openedKey, bk.opened, bk.askedIgnored], ['2026-bkstk', null, null], 'the bank list opened by its key');
@@ -667,6 +678,35 @@ test('back under at year end (verdict-v1 S2-1): Q2–Q4 listed; Q4 gives it back
     'the returns and the notice give back no more than was declared'
   );
   t.ok(keys(y).includes('givenBack'), 'said once, naming Q4');
+  // Task vn12 (#188): what comes back is at the full rate, said its own way.
+  const said = (x: Any, key: string) =>
+    (x.notes as Any[]).find((n) => n.key === key)?.words.en ?? '';
+  t.match(said(y, 'givenBack'), /less comes back/, 'on the notice');
+  t.match(
+    said(await householdReturn(back.fyo, { quarter: '2026-Q4' }, TODAY), 'vatCut'),
+    /less comes back/,
+    'on the 01/CNKD that gives it back'
+  );
+  t.match(
+    said(await householdReturn(back.fyo, { quarter: '2026-Q2' }, TODAY), 'vatCut'),
+    /up to a fifth/,
+    'not on the one that declared it'
+  );
+  const book = (
+    await invokeAgentTool(back.fyo, 'get_accounting_book', {
+      book: 'VN-S2a-HKD',
+      fromDate: '2026-10-01',
+      toDate: '2026-12-31',
+    })
+  ).result as Any;
+  t.deepEqual(
+    (book.sections as Any[])
+      .flatMap((x) => x.rows)
+      .filter((r) => /^payableVatCut/.test(r.kind))
+      .map((r) => [r.kind, r.cells.amount]),
+    [['payableVatCutBack', '']],
+    'and in S2a, with no amount'
+  );
   const q4 = (await householdReturn(back.fyo, { quarter: '2026-Q4' }, TODAY)) as Any;
   t.ok(keys(q4).includes('backUnder'), "Q4's note");
 });
@@ -876,9 +916,9 @@ test('refused: other years, periods not started, a non-household; one period onl
     '2025 refused'
   );
   t.match(
-    await quan.refusal('get_household_return', { quarter: '2027-Q1' }),
+    await quan.refusal('get_household_return', { quarter: '2028-Q1' }),
     /YEAR_NOT_IN_TABLE/,
-    '2027 refused'
+    '2028 refused'
   );
   t.match(
     await quan.refusal('get_household_return', {

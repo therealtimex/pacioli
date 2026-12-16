@@ -431,7 +431,7 @@ const taxInput = s.object({
       min: 2000,
       max: 2100,
       description:
-        "The calendar year (only 2026); default: the company's today's.",
+        "The calendar year (only 2026 and 2027); default: the company's today's.",
     })
   ),
   period: s.optional(

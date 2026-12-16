@@ -43,6 +43,7 @@ import {
   reductionRows,
   type HouseholdTaxCard,
   type TaxGroupRow,
+  type TaxNoteKey,
 } from '../lib/householdTax';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
@@ -151,6 +152,17 @@ const pitHeading = computed(() => {
 const cut = computed(() => (tax.value ? reductionRows(tax.value) : null));
 const pitSummary = computed(() => (tax.value ? pitToPay(tax.value) : null));
 const mustSwitch = computed(() => tax.value?.mustSwitch ?? null);
+/**
+ * Task vn12 (issue 189): a change from 01/01/2027 that can be taken back,
+ * with why, in one attention notice; the why alone is a note.
+ */
+const takeBack = computed(() => {
+  const all = tax.value?.notes ?? [];
+  const back = all.find((n) => n.key === 'methodTakeBack');
+  return back
+    ? all.filter((n) => n.key === 'methodUnsure' || n === back)
+    : null;
+});
 const reductionLost = computed(
   () => tax.value?.notes.find((n) => n.key === 'reductionLost') ?? null
 );
@@ -193,8 +205,16 @@ const SPREAD_NOTES = ['defaultSpread', 'lowestTaxChosen', 'chosenSpread'];
 const notes = computed(() => {
   const x = tax.value;
   if (!x) return [];
-  return CARD_NOTES.flatMap((k) =>
-    k === 'notSubject' || (nothingYet.value && SPREAD_NOTES.includes(k))
+  // Product/UX vn12 ask 1b: in the year whose method is unsure, that comes
+  // first; in 2026 it's about next year, after the figures' own notes.
+  const order: readonly TaxNoteKey[] =
+    x.year > 2026
+      ? ['methodUnsure', ...CARD_NOTES.filter((k) => k !== 'methodUnsure')]
+      : CARD_NOTES;
+  return order.flatMap((k) =>
+    k === 'notSubject' ||
+    (k === 'methodUnsure' && takeBack.value) ||
+    (nothingYet.value && SPREAD_NOTES.includes(k))
       ? []
       : x.notes.filter((n) => n.key === k).map((n) => ({ key: k, text: w(n.words) }))
   );
@@ -322,7 +342,12 @@ watch(
         class="hh-tax-summary"
         data-test="household-tax-summary"
       >
-        {{ t('householdTax.nothingYet', { date: day(q.dueDate) }) }}
+        {{
+          t('householdTax.nothingYet', {
+            date: day(q.dueDate),
+            year: String(tax.year),
+          })
+        }}
       </p>
       <p v-else class="hh-tax-summary" data-test="household-tax-summary">
         <span>{{ t('householdTax.payBy', { date: day(q.dueDate) }) }}</span>
@@ -381,6 +406,23 @@ watch(
         </p>
       </Notice>
       <Notice
+        v-if="takeBack"
+        level="attention"
+        data-test="household-tax-take-back"
+      >
+        <p v-for="n in takeBack" :key="n.key" class="mb-2">
+          <WholeText :text="w(n.words)" />
+        </p>
+        <p v-if="canEdit">
+          <router-link
+            :to="{ name: 'settings', query: { focus: 'household-tax-status' } }"
+            class="underline"
+            data-test="household-tax-take-back-link"
+            >{{ t('householdTax.mustSwitchChange') }}</router-link
+          >
+        </p>
+      </Notice>
+      <Notice
         v-if="reductionLost"
         level="attention"
         data-test="household-tax-reduction-lost"
@@ -398,7 +440,10 @@ watch(
               canEdit
                 ? 'householdTax.noGroupOwner'
                 : 'householdTax.noGroupOther',
-              { lines: attention.lines.map((l) => `“${l}”`).join(', ') }
+              {
+                year: String(tax!.year),
+                lines: attention.lines.map((l) => `“${l}”`).join(', '),
+              }
             )
           }}
         </p>

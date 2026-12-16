@@ -68,6 +68,9 @@ export const HOUSEHOLD_GAZETTE = {
   /** Decree 181/2025/NĐ-CP (VAT), Công báo No. 899+900, 16/07/2025 (task vs1). */
   nd181:
     'https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/7/45379/57344-1-2025899-900181-2025-nd-cp.pdf',
+  /** Decree 174/2025/NĐ-CP (the temporary VAT cut), Công báo No. 895+896, 15/07/2025 (task vn12). */
+  nd174:
+    'https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/6/45374/57334-1-2025895-896174-2025-nd-cp.pdf',
   /** Decree 252/2026/NĐ-CP (tax administration), Công báo No. 401, 16/07/2026 (task vs1). */
   nd252: `${GAZETTE}/7/16/469958-1784169386_v1_1784170386_signed.pdf`,
 } as const;
@@ -77,7 +80,7 @@ export const HOUSEHOLD_GAZETTE = {
  * looked for on the Gazette; a text not found there stays `secondary`,
  * and its list says so (the lead, 12-15).
  */
-export const HOUSEHOLD_GAZETTE_CHECKED_ON = '2026-12-15';
+export const HOUSEHOLD_GAZETTE_CHECKED_ON = '2026-12-16';
 export const householdNotFound = (texts: string) =>
   `${texts}: the signed text wasn’t found on the Official Gazette (congbao.chinhphu.vn) as of ${HOUSEHOLD_GAZETTE_CHECKED_ON}, so it is read from a reproduction (secondary).`;
 
@@ -125,10 +128,15 @@ export const HOUSEHOLD_THRESHOLDS: readonly HouseholdThresholdRow[] = [
   },
 ];
 
-/** The table is checked from and through these days; other years are refused. */
+/**
+ * The table is checked from and through these days; other years are refused.
+ * Task vn12 (#112): 2027 read on 2026-12-16 (team/task/vn12/law-2027.md).
+ * Decree 141 Art. 1(1) has no end date, no later text in the Gazette changes
+ * it, and Law 33/2026 (from 2027) leaves the threshold alone.
+ */
 export const HOUSEHOLD_THRESHOLD_CHECKED = {
   from: '2026-01-01',
-  through: '2026-12-31',
+  through: '2027-12-31',
 };
 
 /** Pacioli's warning rule: near from this share of the threshold. */

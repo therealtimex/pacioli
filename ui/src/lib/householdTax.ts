@@ -47,6 +47,12 @@ export type TaxNoteKey =
   | 'backUnder'
   | 'allowanceMoved'
   | 'overLimit'
+  // Task vn12 (issues 188, 189).
+  | 'methodUnsure'
+  | 'methodTakeBack'
+  | 'lastYearOver'
+  | 'vatCut'
+  | 'mealsExempt'
   | 'pitOnIncome'
   | 'notSubject'
   // issue 136 (task hh4): the income method, Decree 398/2026.
@@ -110,6 +116,7 @@ export interface HouseholdTax {
     backUnder: boolean;
     overLimit: boolean;
     mustSwitch?: boolean;
+    methodUnsure?: boolean;
   };
   totals: { vat: string; pit: string | null; complete: boolean };
   allowance: {
@@ -256,16 +263,20 @@ export function allowanceIsAChoice(
 export const CARD_NOTES: readonly TaxNoteKey[] = [
   'under',
   'underOnIncome',
+  'lastYearOver',
   'catchUp',
   'backUnder',
+  'vatCut',
   'provisionalOnIncome',
   'reduction398',
   'reductionNone10bn',
+  'mealsExempt',
   'allowanceMoved',
   'defaultSpread',
   'lowestTaxChosen',
   'chosenSpread',
   'overLimit',
+  'methodUnsure',
   'notSubject',
   'pitOnIncome',
 ];
