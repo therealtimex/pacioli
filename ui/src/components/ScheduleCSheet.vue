@@ -74,6 +74,24 @@ const fromCents = (c: bigint) => {
   return `${neg ? '-' : ''}${a / 100n}.${String(a % 100n).padStart(2, '0')}`;
 };
 /**
+ * issue 177 follow-up (task usu1): what leaving them out does to line 31,
+ * in words: the total is signed as that effect (income left out lowers
+ * it), which a bare "−500.00" never said.
+ */
+const unplacedWords = computed(() => {
+  const u = unplaced.value;
+  if (!u) return '';
+  const c = cents(u.amount);
+  return t(
+    c === 0n
+      ? 'scheduleC.unplaced'
+      : c < 0n
+      ? 'scheduleC.unplacedLower'
+      : 'scheduleC.unplacedHigher',
+    { n: u.accounts, amount: money(fromCents(c < 0n ? -c : c)) }
+  );
+});
+/**
  * Product/UX v2 S2: scroll to the accounts on no line and focus them,
  * on the page (a "#" link leaves it: the app routes by the "#").
  */
@@ -308,12 +326,7 @@ async function copyDraft() {
         data-test="schedule-c-ties"
       >
         <button type="button" class="underline text-left" @click="showUnplaced">
-          {{
-            t('scheduleC.unplaced', {
-              n: unplaced.accounts,
-              amount: money(unplaced.amount),
-            })
-          }}
+          {{ unplacedWords }}
         </button>
       </p>
       <p
