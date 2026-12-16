@@ -5145,10 +5145,10 @@ test('#102 (r142; Product/UX r157 S4, the lead): formatOwnerAmount groups thousa
   t.deepEqual(
     [
       sc.lines.find((l: Any) => l.line === '24b').note,
-      /, 1,250\.00 in all, is left out of line 31/.test(
+      /is left out of line 31 until it is placed, which makes it 1,250\.00 higher\./.test(
         sc.lines.find((l: Any) => l.line === '31').note
       ),
-      /, 1,250\.00 in all; place each/.test(sc.tie.note),
+      /, which makes it 1,250\.00 higher; place each/.test(sc.tie.note),
       sc.lines.find((l: Any) => l.line === '24b').amount,
     ],
     ['3,000.00 of meals at 50%: 1,500.00', true, true, '1500.00'],
