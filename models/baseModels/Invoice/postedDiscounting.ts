@@ -234,7 +234,9 @@ async function rebuiltLedgerTells(
 }
 
 /** The rows its submit posted, net by account (debit − credit). */
-async function postedRows(invoice: Invoice): Promise<Map<string, Money>> {
+export async function postedRows(
+  invoice: Invoice
+): Promise<Map<string, Money>> {
   const rows = (await invoice.fyo.db.getAllRaw(
     ModelNameEnum.AccountingLedgerEntry,
     {
@@ -273,6 +275,25 @@ function netByAccount(fyo: Fyo, rows: LedgerRaw[]): Map<string, Money> {
   return out;
 }
 
+/**
+ * Its posting rebuilt as the instance stands, net by account.
+ * Transactional's, not Invoice's: Invoice.getPosting first reads the
+ * discounting it posted with, which is what is being worked out.
+ */
+export async function rebuiltPosting(
+  invoice: Invoice
+): Promise<Map<string, Money>> {
+  const fyo = invoice.fyo;
+  const posting = await Transactional.prototype.getPosting.call(invoice);
+  const out = new Map<string, Money>();
+  for (const entry of posting?.entries ?? []) {
+    const account = entry.account as string;
+    const net = (entry.debit ?? fyo.pesa(0)).sub(entry.credit ?? fyo.pesa(0));
+    out.set(account, (out.get(account) ?? fyo.pesa(0)).add(net));
+  }
+  return out;
+}
+
 /** Its posting rebuilt with discounting on or off, net by account. */
 async function rebuiltRows(
   invoice: Invoice,
@@ -280,19 +301,9 @@ async function rebuiltRows(
 ): Promise<Map<string, Money>> {
   const saved = invoice._postedDiscounting;
   const savedBase = invoice._taxBase;
-  const fyo = invoice.fyo;
   try {
     invoice._postedDiscounting = on;
-    // Transactional's, not Invoice's: Invoice.getPosting first reads the
-    // discounting it posted with, which is what is being worked out.
-    const posting = await Transactional.prototype.getPosting.call(invoice);
-    const out = new Map<string, Money>();
-    for (const entry of posting?.entries ?? []) {
-      const account = entry.account as string;
-      const net = (entry.debit ?? fyo.pesa(0)).sub(entry.credit ?? fyo.pesa(0));
-      out.set(account, (out.get(account) ?? fyo.pesa(0)).add(net));
-    }
-    return out;
+    return await rebuiltPosting(invoice);
   } finally {
     invoice._postedDiscounting = saved;
     invoice._taxBase = savedBase;
@@ -327,7 +338,7 @@ async function skippedAccounts(invoice: LoyaltyOf): Promise<Set<string>> {
   return skip;
 }
 
-function sameRows(
+export function sameRows(
   a: Map<string, Money>,
   b: Map<string, Money>,
   skip: Set<string>,
@@ -665,7 +676,7 @@ async function writeBatch(
  * dropped, so the next read loads the stored value. (A re-save of one still
  * held elsewhere keeps the stored value: Invoice.keepPostedDiscounting.)
  */
-function dropCachedInstances(fyo: Fyo) {
+export function dropCachedInstances(fyo: Fyo) {
   for (const schemaName of POSTED_DISCOUNTING_SCHEMAS) {
     const docs = fyo.doc.docs.get(schemaName) as
       | Record<string, Doc>

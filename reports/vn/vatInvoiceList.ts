@@ -29,7 +29,6 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { getAddedLPWithGrandTotal } from 'models/helpers';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
@@ -619,9 +618,10 @@ async function pointsValue(
   // value, as the posting debits it: a round-off debit on the same account
   // (round-off account = the program's) merges into that row and stays
   // out of the net, as it does on a sale whose round-off goes elsewhere.
-  const points = Number(invoice.loyaltyPoints ?? 0);
-  const program = invoice.loyaltyProgram;
-  if (!program || !(points > 0)) return value;
-  const own = await getAddedLPWithGrandTotal(fyo, program, points);
+  // Task ly1 (Refs #176): their value when the sale posted, not at the
+  // program's point value today, which lowered the net of a past sale once
+  // the point value was cut.
+  if (!invoice.redeemsPoints) return value;
+  const own = await invoice.redeemedLoyaltyValue();
   return value.gt(own) ? own : value;
 }

@@ -1,3 +1,4 @@
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
 import { returnReasonOf } from 'models/baseModels/Invoice/returnReason';
 import { Fyo } from 'fyo';
@@ -6,7 +7,6 @@ import {
   parseAddressSnapshot,
 } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from './addressFormat';
-import { loyaltyAmountOf } from 'models/helpers';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
@@ -193,19 +193,13 @@ export function linePricing(doc: Doc, row: Doc) {
 export async function loyaltyRedemption(fyo: Fyo, doc: Doc) {
   if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return {};
   const points = Number(doc.loyaltyPoints ?? 0);
-  const factor = Number(
-    (await fyo.getValue(
-      'LoyaltyProgram',
-      doc.loyaltyProgram as string,
-      'conversionFactor'
-    )) ?? 0
-  );
   return {
     loyaltyRedemption: {
       program: doc.loyaltyProgram as string,
       points,
-      // #88: the core's rounded value (333 × 0.015 USD is 5.00).
-      value: moneyToString(loyaltyAmountOf(fyo, points, factor)),
+      // #88: the core's rounded value (333 × 0.015 USD is 5.00). Task ly1
+      // (Refs #176): a posted sale's as it posted.
+      value: moneyToString(await (doc as Invoice).loyaltyValue()),
       expenseAccount: (doc.loyaltyExpenseAccount as string) || null,
     },
   };

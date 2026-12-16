@@ -226,6 +226,15 @@ export abstract class Invoice extends Transactional {
    * (postedDiscounting.ts). Empty on a draft.
    */
   postedDiscounting?: PostedDiscountingValue | null;
+  /**
+   * Task ly1 (Refs #176), sales only: what the points it redeemed were worth
+   * when it posted, an exact decimal as text (Money's own), set by its submit
+   * and never changed; worked out from its totals and proven on its ledger
+   * for one posted before (postedLoyaltyValue.ts), `Unknown` where that can't
+   * be. Text, not Currency: an empty Currency loads and saves as 0, so "not
+   * read yet" and "worth 0.00" would look the same. Empty on a draft.
+   */
+  postedLoyaltyValue?: string | null;
   // Pacioli: postedAccounts.ts.
   discountAccount?: string | null;
   loyaltyExpenseAccount?: string | null;
@@ -311,16 +320,26 @@ export abstract class Invoice extends Transactional {
    */
   async keepPostedDiscounting(): Promise<void> {
     if (!this.fieldMap.postedDiscounting) return;
+    const keepsPoints = !!this.fieldMap.postedLoyaltyValue;
     const row = this.name
       ? ((
           await this.fyo.db.getAllRaw(this.schemaName, {
-            fields: ['submitted', 'postedDiscounting'],
+            fields: [
+              'submitted',
+              'postedDiscounting',
+              ...(keepsPoints ? ['postedLoyaltyValue'] : []),
+            ],
             filters: { name: this.name },
           })
         )[0] as
-          | { submitted?: unknown; postedDiscounting?: unknown }
+          | {
+              submitted?: unknown;
+              postedDiscounting?: unknown;
+              postedLoyaltyValue?: unknown;
+            }
           | undefined)
       : undefined;
+    if (keepsPoints) await this.keepPostedLoyaltyValue(row);
     if (row?.submitted) {
       this.postedDiscounting = postedDiscountingValueOf(row.postedDiscounting);
       return;
@@ -331,6 +350,27 @@ export abstract class Invoice extends Transactional {
       return;
     }
     this.postedDiscounting = null;
+  }
+
+  /**
+   * Task ly1 (Refs #176): `postedLoyaltyValue`, under the same rule, from the
+   * same stored row: the submit's save stores the value its grand total took
+   * off, for a sale that redeems points; a stored one keeps its own; a draft
+   * (and a sale that redeems none) holds none.
+   */
+  async keepPostedLoyaltyValue(
+    row: { submitted?: unknown; postedLoyaltyValue?: unknown } | undefined
+  ): Promise<void> {
+    if (row?.submitted) {
+      const stored = row.postedLoyaltyValue;
+      this.postedLoyaltyValue =
+        typeof stored === 'string' && stored ? stored : null;
+      return;
+    }
+    this.postedLoyaltyValue =
+      this.submitted && this._submitting && this.redeemsPoints
+        ? (await this.redeemedLoyaltyValue()).store
+        : null;
   }
 
   /** postedWithDiscounting from the stored totals alone (as before pd1). */
@@ -429,9 +469,11 @@ export abstract class Invoice extends Transactional {
         this._postedDiscounting = known;
         return;
       }
-      const told = (await this.postedWithDiscounting()) ?? true;
-      this._postedDiscounting = told;
-      if (this.modified) {
+      // Only what its totals told is kept (task ly1, the sg lane's S3-1): they
+      // can tell later, when a point value they were read at changes.
+      const told = await this.postedWithDiscounting();
+      this._postedDiscounting = told ?? true;
+      if (told !== undefined && this.modified) {
         if (postedDiscountingCache.size >= 5000) postedDiscountingCache.clear();
         postedDiscountingCache.set(key, told);
       }
@@ -907,6 +949,8 @@ export abstract class Invoice extends Transactional {
     const copy = super.duplicate();
     // Task pd1: a copy is a draft; its submit sets its own.
     if (copy.fieldMap.postedDiscounting) copy.postedDiscounting = null;
+    // Task ly1: and the value of its points.
+    if (copy.fieldMap.postedLoyaltyValue) copy.postedLoyaltyValue = null;
     for (const field of INVOICE_NOW_SYSTEM_FIELDS) {
       if (copy.fieldMap[field])
         copy[field] = field === 'invoiceNowGstAtPreparation' ? false : null;
@@ -1236,24 +1280,54 @@ export abstract class Invoice extends Transactional {
     return this.minorUnitDecimals ?? 6;
   }
 
+  /** Vietnam and Singapore: points leave the tax base alone (computeTaxBase). */
+  get pointsArePayment(): boolean {
+    return isVietnamCompany(this.fyo) || isSingaporeCompany(this.fyo);
+  }
+
+  /** Whether this is a sale that pays in points. */
+  get redeemsPoints(): boolean {
+    return (
+      this.schemaName === ModelNameEnum.SalesInvoice &&
+      !this.isReturn &&
+      !!this.redeemLoyaltyPoints &&
+      !!this.loyaltyProgram &&
+      (this.loyaltyPoints ?? 0) > 0
+    );
+  }
+
   /** The value of the points this sale redeems, or 0. */
   async redeemedLoyaltyValue(): Promise<Money> {
-    if (
-      this.schemaName !== ModelNameEnum.SalesInvoice ||
-      this.isReturn ||
-      !this.redeemLoyaltyPoints ||
-      !this.loyaltyProgram ||
-      !((this.loyaltyPoints ?? 0) > 0)
-    ) {
-      return this.fyo.pesa(0);
-    }
+    if (!this.redeemsPoints) return this.fyo.pesa(0);
+    return (await this.loyaltyValue()).abs();
+  }
+
+  /**
+   * Task ly1 (Refs #176): what its points are worth: a posted sale's, as it
+   * posted (`postedLoyaltyValue`); a draft's, and a posted one's whose value
+   * isn't known, at the program's point value today. A past sale read at
+   * today's value had another tax base (US, India), and its rebuilt posting
+   * put the difference on Round Off.
+   */
+  async loyaltyValue(): Promise<Money> {
     return (
-      await getAddedLPWithGrandTotal(
+      this._triedLoyaltyValue ??
+      this.keptLoyaltyValue() ??
+      (await getAddedLPWithGrandTotal(
         this.fyo,
-        this.loyaltyProgram,
+        this.loyaltyProgram as string,
         this.loyaltyPoints as number
-      )
-    ).abs();
+      ))
+    );
+  }
+
+  /** The value tried while a posted one is worked out (postedLoyaltyValue.ts). */
+  _triedLoyaltyValue?: Money;
+
+  /** The stored `postedLoyaltyValue` of a stored, submitted sale, if known. */
+  keptLoyaltyValue(): Money | undefined {
+    if (!this.keepsStoredAmounts || !this.redeemsPoints) return undefined;
+    return postedLoyaltyValueOf(this.fyo, this.postedLoyaltyValue);
   }
 
   /** The line's total tax rate, in percent (0 with no tax). */
@@ -1327,9 +1401,9 @@ export abstract class Invoice extends Transactional {
     // until the accountant answers H-122-3; SG: the sg lane, until plan-120
     // Q10 is answered, SG7's F5 naming such sales). An invoice discount
     // still reduces the base there.
-    const pointsPaid =
-      isVietnamCompany(this.fyo) || isSingaporeCompany(this.fyo);
-    const loyalty = pointsPaid ? 0n : units(await this.redeemedLoyaltyValue());
+    const loyalty = this.pointsArePayment
+      ? 0n
+      : units(await this.redeemedLoyaltyValue());
     const lines = [];
     let anyLineAfterTax = false;
     for (const item of items) {
@@ -1680,7 +1754,8 @@ export abstract class Invoice extends Transactional {
    * stored rows tell; a return, with the returns that stood before it).
    * Kept per company file, document and `modified`: they don't change while
    * it stays as stored, and a completing note's every formula pass reads
-   * those of each note before it.
+   * those of each note before it. Not kept where the value of its points isn't
+   * known (task ly1): they are read at today's.
    */
   async postedBases(): Promise<Money[]> {
     const key = this.storedStateKey();
@@ -1689,7 +1764,8 @@ export abstract class Invoice extends Transactional {
     const bases = this.basesOf(
       await this.computeTaxBase(await this.taxBaseWay())
     );
-    if (this.keepsStoredAmounts && this.modified) {
+    const asStored = !this.redeemsPoints || !!this.keptLoyaltyValue();
+    if (this.keepsStoredAmounts && this.modified && asStored) {
       if (postedBasesCache.size >= 5000) postedBasesCache.clear();
       postedBasesCache.set(key, bases);
     }
@@ -3322,11 +3398,7 @@ export abstract class Invoice extends Transactional {
         .sub(totalDiscount);
     }
     if (!this.isReturn) {
-      const totalLoyaltyAmount = await getAddedLPWithGrandTotal(
-        this.fyo,
-        this.loyaltyProgram as string,
-        this.loyaltyPoints as number
-      );
+      const totalLoyaltyAmount = await this.loyaltyValue();
 
       return baseTotal.sub(
         totalLoyaltyAmount.sub(this.taxBaseState.carve.loyalty)
@@ -4663,6 +4735,19 @@ export function postedDiscountingValueOf(
   return value === 'On' || value === 'Off' || value === 'Unknown'
     ? value
     : null;
+}
+
+/**
+ * Task ly1: a stored `postedLoyaltyValue` as Money: undefined when it is
+ * empty, `Unknown` or not a decimal.
+ */
+export function postedLoyaltyValueOf(
+  fyo: Fyo,
+  value: unknown
+): Money | undefined {
+  return typeof value === 'string' && /^\d+(\.\d+)?$/.test(value)
+    ? fyo.pesa(value)
+    : undefined;
 }
 
 function invoiceLinesOf(invoice: Invoice): AllocLine[] {

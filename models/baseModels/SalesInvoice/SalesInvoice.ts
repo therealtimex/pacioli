@@ -4,7 +4,6 @@ import { foreignBaseAmounts } from '../Invoice/foreignInvoice';
 import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { ModelNameEnum } from 'models/types';
 import {
-  getAddedLPWithGrandTotal,
   getInvoiceActions,
   getReturnLoyaltyPoints,
   getTransactionStatusColumn,
@@ -96,11 +95,8 @@ export class SalesInvoice extends Invoice {
       if (this.isReturn) {
         loyaltyAmount = this.fyo.pesa(await getReturnLoyaltyPoints(this));
       } else {
-        loyaltyAmount = await getAddedLPWithGrandTotal(
-          this.fyo,
-          this.loyaltyProgram as string,
-          this.loyaltyPoints as number
-        );
+        // Task ly1 (Refs #176): a posted sale's, as it posted.
+        loyaltyAmount = await this.loyaltyValue();
       }
 
       // #122: less the tax the points carve out of themselves (on the tax

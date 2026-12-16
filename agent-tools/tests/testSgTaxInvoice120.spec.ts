@@ -5283,7 +5283,7 @@ async function q4Boxes(period: string) {
   return [box(1), box(2), box(4), box(6)];
 }
 
-test('T5 (issue 120, Q4 sweep): a sale posted with its 10% line discounts and 100 loyalty points, whose stored totals can’t tell once the program’s point value changes, still reads as it posted, the setting off or on: 180.00 a line, GST 9% on 180.00 = 16.20, and Boxes 1 and 2 at 180', async (t) => {
+test('T5 (issue 120, Q4 sweep; issue 176): a sale posted with its 10% line discounts and 100 loyalty points still reads as it posted after the program’s point value changes, the setting off or on: 180.00 a line, GST 9% on 180.00 = 16.20, and Boxes 1 and 2 at 180', async (t) => {
   // Mutations caught: where the stored totals can't tell, read with
   // discounting off, or by today's setting (switched off): 200.00 a line,
   // GST 9% on 200.00 = 16.20, Boxes 1 and 2 at 200.
@@ -5327,8 +5327,8 @@ test('T5 (issue 120, Q4 sweep): a sale posted with its 10% line discounts and 10
   } as Any)) as Invoice;
   t.equal(
     await fresh.postedWithDiscountingFromTotals(),
-    undefined,
-    'its stored totals can’t tell now: neither reading gives 366.20'
+    true,
+    'with the value of its points kept (issue 176), its stored totals tell: on'
   );
   try {
     for (const on of [false, true]) {
