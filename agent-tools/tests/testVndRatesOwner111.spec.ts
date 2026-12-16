@@ -334,6 +334,11 @@ test('two rates: the journal entry needs a side; then one action, one record, an
       [docs.entry, '25400', 0],
     ]
   );
+  t.deepEqual(
+    v.last,
+    [],
+    'a rate inside the period is not the last one before it'
+  );
   const next = (await view(APPROVER_TOKEN, '2026-09-01', '2026-09-30')).payload
     .vndRates;
   t.deepEqual(
