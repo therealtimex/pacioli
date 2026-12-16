@@ -43,9 +43,9 @@ test('west of UTC: the first of a month is in its own month', async (t) => {
         reason: 'time zone test',
         ...input,
       });
-    const post = async (name: string) => {
+    const post = async (name: string, schemaName = 'JournalEntry') => {
       const req = await write('request_approval', {
-        schemaName: 'JournalEntry',
+        schemaName,
         name,
       });
       await decideApproval(
@@ -59,7 +59,7 @@ test('west of UTC: the first of a month is in its own month', async (t) => {
         },
         APPROVER_TOKEN
       );
-      await write('submit_document', { schemaName: 'JournalEntry', name });
+      await write('submit_document', { schemaName, name });
     };
     const je = async (date: string, lines: [string, number][]) => {
       const d = await write('create_draft_journal_entry', {
@@ -155,6 +155,64 @@ test('west of UTC: the first of a month is in its own month', async (t) => {
       ],
       [0, true],
       'the schedule starts with its source, on 1 February, and ties'
+    );
+
+    // An invoice's date is stored as midnight UTC (a journal entry's is the
+    // plain day), so a schedule's source is the same trap.
+    await write('create_party', { name: 'Insurer Test', role: 'Supplier' });
+    const tax = 'No Tax Test';
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name: tax,
+        details: [{ account: 'Duties and Taxes', rate: 0 }],
+      })
+      .sync();
+    await write('create_item', {
+      name: 'Insurance Test',
+      for: 'Purchases',
+      itemType: 'Service',
+      incomeAccount: 'Sales',
+      expenseAccount: 'Depreciation',
+      tax,
+    });
+    const bill = await write('create_draft_purchase_invoice', {
+      party: 'Insurer Test',
+      date: '2026-04-01',
+      items: [
+        {
+          item: 'Insurance Test',
+          quantity: 1,
+          rate: '300.00',
+          tax,
+        },
+      ],
+    });
+    // The line on the prepaid account, as the purchase page lets a person set.
+    const draft = (await fyo.doc.getDoc('PurchaseInvoice', bill.name)) as Any;
+    await draft.items[0].set('account', 'Prepaid Test');
+    await draft.sync();
+    await post(bill.name, 'PurchaseInvoice');
+    await write('create_allocation_schedule', {
+      code: 'S2',
+      kind: 'Prepaid Expense',
+      sourceType: 'PurchaseInvoice',
+      sourceName: bill.name,
+      balanceAccount: 'Prepaid Test',
+      targetAccount: 'Depreciation',
+      months: 3,
+      startMonth: '2026-04',
+    });
+    const at = async (asOf: string) => {
+      const out = await read('get_allocation_schedules', { asOf });
+      return [out.schedules.length, out.ties];
+    };
+    t.deepEqual(
+      [await at('2026-03-31'), await at('2026-04-01')],
+      [
+        [1, true],
+        [2, true],
+      ],
+      'a bill of 1 April starts its schedule in April, not on 31 March'
     );
   } finally {
     await fyo.close();
