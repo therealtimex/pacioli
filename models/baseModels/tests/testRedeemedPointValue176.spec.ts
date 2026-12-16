@@ -17,8 +17,10 @@
  * emptied, as in a file from before, it does not.
  */
 import type { DocValueMap } from 'fyo/core/types';
+import { serializeInvoice } from 'agent-tools/helpers';
 import { getCustomerLoyaltyTool } from 'agent-tools/tools/loyalty';
 import { gstF5ReturnOf } from 'agent-tools/tools/sgGstF5';
+import { handleViewRequest } from 'agent-tools/viewHttp';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import {
@@ -51,6 +53,8 @@ type Any = any;
 const SI = ModelNameEnum.SalesInvoice;
 const ITEM = 'Sample Item (synthetic)';
 const PERIOD = { fromDate: '2026-09-01', toDate: '2026-09-30' };
+
+const APPROVER_TOKEN = 'test-approver-token-redeemed-points-1';
 
 /** Program (and its one customer) → its point value when the sales post. */
 const PROGRAMS = {
@@ -220,6 +224,31 @@ for (const c of COUNTRIES) {
   };
 
   /** What every reader of the posted sales gives. */
+  /** The invoice page's loyalty settlement, and what it says is owed. */
+  const pagePoints = async (name: string) => {
+    const before = process.env.PACIOLI_APPROVER_TOKEN;
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const { payload } = (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'document',
+        params: { schemaName: SI, name },
+        query: {},
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    )) as Any;
+    if (before === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = before;
+    const { settlements, stillOwed, owedTies } = payload.document;
+    return {
+      points: settlements
+        .filter((s: Any) => s.kind === 'loyalty')
+        .map((s: Any) => s.amount),
+      stillOwed,
+      owedTies,
+    };
+  };
   const reads = async () => {
     const out: Record<string, unknown> = {};
     for (const [key, name] of Object.entries(names)) {
@@ -232,6 +261,10 @@ for (const c of COUNTRIES) {
         value: (await d.redeemedLoyaltyValue()).round(3),
         receipt: (await d.getPostedLoyaltyValue()).round(3),
         rebuilt: net((posting?.entries ?? []) as Any),
+        // Its own answer and page (verifier v1 S2).
+        invoice: ((await serializeInvoice(fyo, d)) as Any).loyaltyRedemption
+          ?.value,
+        page: await pagePoints(name),
       };
     }
     if (c.country === 'United States') {

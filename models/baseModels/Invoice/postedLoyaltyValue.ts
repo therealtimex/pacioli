@@ -16,8 +16,9 @@
  *    discounting on and off.
  * 2. **Proven on its ledger:** read with that value, its grand total is the
  *    stored one (so the tax worked out on it is the stored tax), and its
- *    rebuilt posting equals the rows its submit posted on every account, the loyalty account
- *    and Round Off included (a cancel's reversal rows left out).
+ *    rebuilt posting equals the rows its submit posted on every account, the
+ *    loyalty account and Round Off included (a cancel's reversal rows left
+ *    out).
  * 3. Exactly one value proven is stored (`ledger`). None (`not-proven`: the
  *    tax template's rates were changed since, say), or more than one
  *    (`ambiguous`): `Unknown`, which reads as before, at the program's point
@@ -171,9 +172,10 @@ async function provenOn(
  * value only where every stored figure is met exactly: its tax rows, one way
  * and not the other, and every ledger row by account. Anything else is
  * undefined, and the sale is loaded: another currency, discounting not known,
- * two kinds of row on one account (but for exact discounts), an amount finer than the unit, a tax
- * stated rather than worked out. So where its own rounding of a percentage
- * could differ from the invoice's, it doesn't settle it, never wrongly.
+ * two kinds of row on one account (but for exact discounts), an amount finer
+ * than the unit, a tax stated rather than worked out. So where its own
+ * rounding of a percentage could differ from the invoice's, it doesn't settle
+ * it, never wrongly.
  */
 export function quickLoyaltyValue(raw: RawRedemption): string | undefined {
   const { fyo, decimals } = raw;
