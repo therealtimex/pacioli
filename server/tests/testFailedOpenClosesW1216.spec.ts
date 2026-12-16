@@ -105,6 +105,43 @@ test('the core open fails after connecting: its file is closed (fail-before: lef
   t.end();
 });
 
+test('the open succeeds but reading what it opened throws (readCoreInfo): its file is closed too', async (t) => {
+  // Verifier v1 m12: the company's facts are read inside the same try.
+  const release = capture();
+  const real = FyoClass.prototype.getValue;
+  let thrown = false;
+  FyoClass.prototype.getValue = async function (
+    this: Fyo,
+    ...args: Parameters<Fyo['getValue']>
+  ) {
+    if (!thrown && /readCoreInfo/.test(new Error().stack ?? '')) {
+      thrown = true;
+      throw new Error('forced failure reading the company (w1216)');
+    }
+    return real.apply(this, args);
+  };
+  let message = '';
+  try {
+    await initCore({ dbPath });
+  } catch (e) {
+    message = (e as Error).message;
+  } finally {
+    FyoClass.prototype.getValue = real;
+    release();
+  }
+  t.equal(
+    message,
+    'forced failure reading the company (w1216)',
+    'it throws, from readCoreInfo'
+  );
+  t.equal(
+    await stillOpen(made.at(-1)),
+    false,
+    'its file is closed: a query reads nothing'
+  );
+  t.end();
+});
+
 test('a further company that fails the same way: closed too, as before', async (t) => {
   const release = capture();
   const restore = failOnce();
