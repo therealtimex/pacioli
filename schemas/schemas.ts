@@ -101,7 +101,6 @@ import ApproverAction from './app/ApproverAction.json';
 import MicroTaxGroup from './app/MicroTaxGroup.json';
 import OrganizationTypeChange from './app/OrganizationTypeChange.json';
 import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
-import HouseholdOwnerAnswer from './app/HouseholdOwnerAnswer.json';
 import HouseholdTaxSetup from './app/HouseholdTaxSetup.json';
 import HouseholdTaxSetupLine from './app/HouseholdTaxSetupLine.json';
 import HouseholdTaxSetupAllowance from './app/HouseholdTaxSetupAllowance.json';
@@ -292,7 +291,6 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   MicroTaxGroup as Schema,
   // #112: a household business's tax status, dated; each change a row.
   HouseholdTaxStatus as Schema,
-  HouseholdOwnerAnswer as Schema,
   HouseholdTaxSetup as Schema,
   HouseholdTaxSetupLine as Schema,
   HouseholdTaxSetupAllowance as Schema,
