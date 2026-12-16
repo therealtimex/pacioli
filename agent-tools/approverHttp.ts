@@ -339,10 +339,6 @@ async function handlePeriodLock(
   };
 }
 
-/* #91: the Donors page's two writes. Neither posts nor touches an
- * approval: a value in return (never changes the posting) and a donor
- * letter (records that it was produced). The same functions as the
- * agent's set_contribution_value and print_donor_letter. */
 /**
  * Issue 138 (task vn9): what the owner or a named approver answered about an
  * entry that may be the owner's own money. Posts and approves nothing; no
@@ -384,6 +380,10 @@ async function handleHouseholdOwnerAnswer(
   return { status: 200, payload: { success: true, ownerAnswer } };
 }
 
+/* #91: the Donors page's two writes. Neither posts nor touches an
+ * approval: a value in return (never changes the posting) and a donor
+ * letter (records that it was produced). The same functions as the
+ * agent's set_contribution_value and print_donor_letter. */
 export const CONTRIBUTION_VALUE_ID = 'contribution-value';
 export const DONOR_LETTER_ID = 'donor-letter';
 
