@@ -893,10 +893,11 @@ function lineFigures(
  *
  * Issue 120: netted, a kind is the sum of its lines' GST bases. With the
  * discount before tax those add up to `excluding`. After tax they can be a
- * cent off it: the invoice carves the GST out of the discount once, rounded
- * (Invoice.getCarvedTotalDiscount), and each line's share is rounded on its
- * own (taxBase.ts). That cent is left, never moved onto a kind, so the
- * standard-rated kind stays the base its GST row and the F5 show.
+ * cent off it, or a few on a long invoice: the invoice carves the GST out of
+ * the discount once, rounded (Invoice.getCarvedTotalDiscount), and each
+ * line's share is rounded on its own (taxBase.ts). That is left, never moved
+ * onto a kind, so the standard-rated kind stays the base its GST row and the
+ * F5 show.
  *
  * More than a cent a line apart isn't rounding: the discount posted isn't the
  * one the bases leave out (a credit note after tax posted before #158, whose

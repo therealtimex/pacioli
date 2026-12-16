@@ -548,6 +548,44 @@ test('(issue 120) after tax, the types can be a cent off Total excluding GST: th
   t.end();
 });
 
+test('(issue 120) after tax, many lines can leave the types a few cents off, and they still show: ten SR lines and a ZR one, 0.55 off, 4 cents', async (t) => {
+  // Ten SR lines of 10.00 (10.90 with GST) and ZR 10.90: 119.90, so 0.55
+  // is 0.05 a line. 0.05 less its GST is 0.0459, 0.05 again, so each base is
+  // 9.95: 99.50, and 10.85. 110.35.
+  // GST is 9.00 before and 8.96 after (9% of 99.50 is 8.955), so the
+  // discount posts 0.55 − 0.04 = 0.51: 110.90 − 0.51 = 110.39.
+  const doc = await sale(
+    '2027-11-10',
+    [...Array.from({ length: 10 }, (): Line => [10, 'SR', 1]), [10.9, 'ZR', 1]],
+    {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(0.55),
+      discountAfterTax: true,
+    }
+  );
+  const { rows } = await totalsOf(doc.name!);
+  t.deepEqual(
+    rows.slice(0, 7),
+    [
+      ['Total before discount', '110.90', 0],
+      ['Discount', '0.51', 0],
+      ['Standard-rated supplies', '99.50', 60],
+      ['Zero-rated supplies', '10.85', 60],
+      ['Total excluding GST', '110.39', 0],
+      ['GST 9% on 99.50', '8.96', 0],
+      ['Total including GST (SGD)', '119.35', 0],
+    ],
+    '99.50 + 10.85 = 110.35 beside 110.39: rounding, within a cent a line'
+  );
+  t.ok(addsDown(rows), 'the amount column adds straight down');
+  t.deepEqual(
+    await f5Bases('2027-11'),
+    { SR: '99.50', ZR: '10.85' },
+    'and each type is the F5’s base'
+  );
+  t.end();
+});
+
 test('(issue 120) points redeemed stay under the total including GST; the types are less the discount only', async (t) => {
   await sale('2027-01-05', [[100, 'SR', 10]], {}, MEMBER);
   const doc = await sale(
