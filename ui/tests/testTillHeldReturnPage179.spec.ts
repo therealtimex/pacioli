@@ -268,7 +268,11 @@ for (const c of COUNTRIES) {
   });
 
   /** As before the update: the till took such a return and paid it back. */
-  const oldReturn = async (session: string, source: string) => {
+  const oldReturn = async (
+    session: string,
+    source: string,
+    refundMethod = 'Cash'
+  ) => {
     const orig = (await fyo.doc.getDoc(SI, source)) as Any;
     const value = orig.redeemLoyaltyPoints;
     let reads = 0;
@@ -283,10 +287,10 @@ for (const c of COUNTRIES) {
         draftedBy: 'Dee',
         returnAgainst: source,
         lines: [{ item: 'Taxed Cup', quantity: 2 }],
-        refundMethod: 'Cash',
+        refundMethod,
       })) as Any;
       const paid = Number(sale.payments[0].amount) / c.k;
-      cash -= paid;
+      if (refundMethod === 'Cash') cash -= paid;
       return { name: sale.invoice as string, paid };
     } finally {
       Object.defineProperty(orig, 'redeemLoyaltyPoints', {
@@ -381,6 +385,21 @@ for (const c of COUNTRIES) {
   const words = (k: string, invoice: string) =>
     translate('en', `till.held.${k}`, { invoice });
 
+  /** The notice's discard, with a reason, and sent. */
+  const discardOn = async (page: Page) => {
+    await click(page, 'till-held-discard');
+    const reason = page.byTest('till-held-reason')[0];
+    for (const h of [reason.props['onUpdate:modelValue'], reason.props.onInput])
+      if (typeof h === 'function')
+        (h as (v: unknown) => unknown)(
+          h === reason.props.onInput
+            ? { target: { value: 'It cannot post' } }
+            : 'It cannot post'
+        );
+    await settle(2);
+    await click(page, 'till-held-send');
+  };
+
   for (const state of ['counted', 'approved'])
     test(`${c.country}: a ${state} session, from its page alone`, async (t) => {
       signedIn.role = 'approver';
@@ -408,6 +427,12 @@ for (const c of COUNTRIES) {
         ],
         [words(state === 'counted' ? 'reject' : 'post', ret.name), 0, 0],
         `first: ${step(early)}`
+      );
+      const link = early.byTest('till-held-batch');
+      t.deepEqual(
+        [link.length, textOf(link[0]).includes(old)],
+        [1, true],
+        'with the way to the batch'
       );
       early.unmount?.();
 
@@ -446,20 +471,7 @@ for (const c of COUNTRIES) {
         0,
         'not asked for again while it holds the return'
       );
-      await click(page, 'till-held-discard');
-      const reason = page.byTest('till-held-reason')[0];
-      for (const h of [
-        reason.props['onUpdate:modelValue'],
-        reason.props.onInput,
-      ])
-        if (typeof h === 'function')
-          (h as (v: unknown) => unknown)(
-            h === reason.props.onInput
-              ? { target: { value: 'It cannot post' } }
-              : 'It cannot post'
-          );
-      await settle(2);
-      await click(page, 'till-held-send');
+      await discardOn(page);
       await waitFor(() => page.byTest('till-session-again').length > 0);
       t.deepEqual(
         [
@@ -527,6 +539,117 @@ for (const c of COUNTRIES) {
       await posts(t, batch as string, 'approved, it posts');
       t.equal(await status(session), 'posted', 'and the session ends');
     });
+
+  test(`${c.country}: paid back by bank, and nothing is left`, async (t) => {
+    signedIn.role = 'approver';
+    signedIn.name = 'Sam';
+    const bank = await fyo.doc.getDoc('PaymentMethod', 'Bank');
+    if (!bank.account)
+      await bank.setAndSync(
+        'account',
+        (
+          await leaf({ accountType: 'Bank' })
+        )[0]
+      );
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    await finish(t, first, 'the sale posts');
+    const session = await open();
+    const ret = await oldReturn(session, source, 'Bank');
+    const old = await asBefore(async () => {
+      const b = await close(session);
+      await decide(b);
+      return b;
+    });
+    await postUiBatch(fyo, old, 'Owner');
+    const page = await pageOf(session);
+    await waitFor(() => page.byTest('till-held-discard').length > 0);
+    t.equal(
+      page.byTest('till-session-asks-next').length,
+      0,
+      'Sam is not told that only Dee can go on'
+    );
+    await click(page, 'till-held-discard');
+    const outside = textOf(page.byTest('till-held-outside')[0]);
+    t.ok(/by Bank/.test(outside), `before it is discarded: ${outside}`);
+    await discardOn(page);
+    await waitFor(() => page.byTest('till-session-again').length > 0);
+    const says = () => page.byTest('till-outside-books').map(textOf);
+    t.deepEqual(
+      [says().length, /by Bank/.test(says()[0] ?? '')],
+      [1, true],
+      `said once: ${String(says()[0])}`
+    );
+    const ask = textOf(page.byTest('till-session-again')[0]);
+    for (const k of ['nothingLeft', 'finish'])
+      t.ok(ask.includes(translate('en', `till.session.${k}`)), k);
+    await click(page, 'till-session-request-again');
+    await waitFor(() => page.byTest('till-session-closed-empty').length > 0);
+    t.equal(await status(session), 'closed', 'finished');
+    t.ok(
+      /nothing was left/.test(
+        textOf(page.byTest('till-session-closed-empty')[0])
+      ),
+      textOf(page.byTest('till-session-closed-empty')[0])
+    );
+    t.equal(says().length, 1, 'and it still says what left the bank');
+    page.unmount?.();
+    t.notOk(
+      (
+        await raw('AccountingLedgerEntry', {
+          fields: ['name'],
+          filters: { referenceName: ret.name },
+        })
+      ).length,
+      'the return never posted'
+    );
+  });
+
+  test(`${c.country}: discarded already in another tab`, async (t) => {
+    signedIn.role = 'approver';
+    signedIn.name = 'Dee';
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    await finish(t, first, 'the sale posts');
+    const session = await open();
+    const ret = await oldReturn(session, source);
+    const old = await asBefore(() => close(session));
+    await decideBatch(
+      fyo,
+      old,
+      {
+        decision: 'reject',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'holds a return that cannot post',
+      },
+      TOKEN
+    );
+    const page = await pageOf(session);
+    const tab = await pageOf(session);
+    for (const p of [page, tab])
+      await waitFor(() => p.byTest('till-held-discard').length > 0);
+    await discardOn(tab);
+    await waitFor(() => tab.byTest('till-session-again').length > 0);
+    tab.unmount?.();
+    await discardOn(page);
+    await waitFor(() => page.byTest('till-session-again').length > 0);
+    t.deepEqual(
+      [
+        page.byTest('till-held-return').length,
+        page.byTest('till-held-error').length,
+        page.byTest('till-session-request-again').length,
+      ],
+      [0, 0, 1],
+      'the page reads it again and shows the next step'
+    );
+    page.unmount?.();
+    const short = (-ret.paid * c.k).toFixed(2);
+    const next = ((await closeSession(fyo, session, body(short))) as Any).batch
+      .id as string;
+    await decide(next);
+    await posts(t, next, 'and it posts');
+  });
 
   test(`${c.country}: who must ask again is said before the button (issue 182)`, async (t) => {
     signedIn.role = 'approver';

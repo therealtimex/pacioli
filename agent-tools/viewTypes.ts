@@ -591,6 +591,8 @@ export interface TillSectionView extends TillOpeningView {
     paidBack: string;
     tooMuch: string;
     stillCounted?: true;
+    /** What of it wasn't paid from the drawer: not in the books. */
+    outsideDrawer?: { method: string; amount: string }[];
   }[];
 }
 

@@ -31,6 +31,7 @@ import { discardCovers } from '../lapse';
 import {
   closeSession,
   discardSale,
+  previewClose,
   recordReturn,
   recordSale,
   tillError,
@@ -714,6 +715,327 @@ for (const c of COUNTRIES) {
       await decide(batch as string);
       await posts(t, batch as string, 'and it posts');
     }
+  });
+
+  const view = async (session: string) =>
+    (await tillSessionView(fyo, session)).session as Any;
+  const audits = async (session: string, kind: string) =>
+    (
+      await raw('AuditRecord', {
+        fields: ['note', 'before'],
+        filters: { targetType: 'TillSession', targetName: session, kind },
+      })
+    ).map((r) => ({
+      note: JSON.parse(String(r.note)),
+      before: JSON.parse(String(r.before ?? 'null')),
+    })) as Any[];
+  const reject = (batch: string) =>
+    decideBatch(
+      fyo,
+      batch,
+      {
+        decision: 'reject',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'holds a return that cannot post',
+      },
+      TOKEN
+    );
+  const approvedBefore = (session: string) =>
+    asBefore(async () => {
+      const b = await close(session);
+      await decide(b);
+      return b;
+    });
+  const ledger = async () =>
+    JSON.stringify(
+      await raw('AccountingLedgerEntry', {
+        fields: ['*'],
+        orderBy: 'name',
+        order: 'asc',
+      })
+    );
+
+  test(`${c.country}: two such returns in one approved session`, async (t) => {
+    const first = await open();
+    const sources = [
+      await ring(first, SALES['partly in points']),
+      await ring(first, SALES['partly in points']),
+    ];
+    await finish(t, first, 'the sales post');
+    const session = await open();
+    const one = await oldReturn(session, sources[0]);
+    const two = await oldReturn(session, sources[1]);
+    const old = await approvedBefore(session);
+    const steps = async () =>
+      ((await view(session)).heldPointsReturns ?? []).map((h: Any) => [
+        h.invoice,
+        h.step,
+        h.first ?? null,
+        Boolean(h.endsApproval),
+      ]);
+    t.deepEqual(
+      await steps(),
+      [
+        [one.name, 'post', null, false],
+        [two.name, 'after', one.name, false],
+      ],
+      'approved: the batch stops at the first'
+    );
+    const { result } = (await postUiBatch(fyo, old, 'Dee')) as Any;
+    t.equal(result.stoppedAt?.name, one.name, 'and it does');
+    t.deepEqual(
+      await steps(),
+      [
+        [one.name, 'discard', null, true],
+        [two.name, 'after', one.name, false],
+      ],
+      'the first is discarded first'
+    );
+    const early = await discard(session, two.name);
+    t.deepEqual(
+      [
+        early?.code,
+        String(early?.message).includes(`${one.name}, in the same`),
+      ],
+      ['SESSION_LOCKED', true],
+      String(early?.message)
+    );
+    t.equal((await view(session)).asksAgain, undefined, 'no one is named');
+    t.equal(await discard(session, one.name), null, 'the first is discarded');
+    t.deepEqual(
+      await steps(),
+      [[two.name, 'discard', null, false]],
+      'now the second, whose approval has ended already'
+    );
+    const closing = await refusal(() => closeSession(fyo, session, body()));
+    t.ok(
+      /Discard \S+, then close\./.test(String(closing?.message)),
+      `the close says the same: ${String(closing?.message)}`
+    );
+    t.equal(
+      (await discard(session, two.name, actor))?.code,
+      'SESSION_LOCKED',
+      'not for a cashier'
+    );
+    t.equal(await discard(session, two.name), null, 'the second is discarded');
+    const before = await ledger();
+    t.ok(
+      await refusal(() => postUiBatch(fyo, old, 'Dee')),
+      'the batch is over'
+    );
+    t.equal(await ledger(), before, 'the lapsed batch posts nothing');
+    t.equal((await view(session)).asksAgain, undefined, 'still no one named');
+    const short = (-(one.paid + two.paid) * c.k).toFixed(2);
+    const next = (
+      (await closeSession(fyo, session, {
+        ...body(short),
+        closedBy: 'Sam',
+      })) as Any
+    ).batch.id as string;
+    const unapproved = await refusal(() => postUiBatch(fyo, next, 'Dee'));
+    t.ok(unapproved, 'the new batch needs its own approval');
+    await decide(next);
+    await posts(t, next, 'approved, it posts');
+    const end = await view(session);
+    t.deepEqual([end.status, end.tie.ties], ['posted', true], 'and it ties');
+  });
+
+  for (const [label, state, sale] of [
+    ['approved, with a sale that posts', 'approved', true],
+    ['approved, only the return', 'approved', false],
+    ['rejected, only the return', 'rejected', false],
+  ] as const)
+    test(`${c.country}: paid back by bank, nothing left to post: ${label}`, async (t) => {
+      const first = await open();
+      const source = await ring(first, SALES['partly in points']);
+      await finish(t, first, 'the sale posts');
+      const session = await open();
+      if (sale) await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+      const ret = await oldReturn(session, source, 'Bank');
+      const amount = (ret.paid * c.k).toFixed(2);
+      const row = {
+        invoice: ret.name,
+        returnAgainst: source,
+        method: 'Bank',
+        amount,
+      };
+      let old: string;
+      if (state === 'approved') {
+        old = await approvedBefore(session);
+        await postUiBatch(fyo, old, 'Dee');
+      } else {
+        old = await asBefore(() => close(session));
+        await reject(old);
+      }
+      t.notOk((await view(session)).nothingLeft, 'not while it holds one');
+      const out = (await discardSale(fyo, session, ret.name, {
+        idempotencyKey: key('discard'),
+        discardedBy: 'Owner',
+        reason: 'cannot post',
+      })) as Any;
+      t.deepEqual(out.sale.outsideBooks, [row], 'the discard says it left');
+      t.ok(
+        /by Bank .*the books don't hold it/.test(String(out.sale.message)),
+        String(out.sale.message)
+      );
+      let now = await view(session);
+      t.deepEqual(
+        [now.nothingLeft, now.outsideBooks, now.asksAgain],
+        [true, [row], undefined],
+        'nothing is left, what left the bank is said, and no one is named'
+      );
+      // Not closed this way with cash taken out: that needs an approval.
+      const [account] = await leaf({ rootType: 'Equity' });
+      const taken = (
+        (await previewClose(fyo, session, {
+          ...body(),
+          cashOut: { account, amount: String(c.k) },
+        })) as Any
+      ).preview;
+      t.ok(taken.section?.cashOut, 'cash taken out still goes to a batch');
+      const before = await ledger();
+      const done = (await closeSession(fyo, session, {
+        ...body(),
+        closedBy: 'Sam',
+      })) as Any;
+      t.deepEqual(
+        [done.batch, done.session.status, done.preview.outsideBooks],
+        [null, 'closed', [row]],
+        String(done.closed?.message)
+      );
+      t.ok(
+        /nothing is left .*by Bank .*the books don't hold it/.test(
+          String(done.closed.message)
+        ),
+        'the close says so too'
+      );
+      t.equal(await ledger(), before, 'nothing posts');
+      now = await view(session);
+      t.deepEqual(
+        [now.status, now.outsideBooks, now.tie.ties, Number(now.difference)],
+        ['closed', [row], true, 0],
+        'it stays on the page, and what had posted ties'
+      );
+      t.deepEqual(
+        now.section.pointsReturns.map((r: Any) => r.stillCounted ?? false),
+        [false],
+        'the figures no longer count the return'
+      );
+      t.equal(
+        now.tie.rows.length > 0,
+        true,
+        'what posted is compared with the ledger'
+      );
+      const [gone] = await audits(session, 'TillSaleDiscarded');
+      t.deepEqual(
+        gone.note.pointsReturn.outsideDrawer,
+        [{ method: 'Bank', amount }],
+        "the discard's record"
+      );
+      const [end] = await audits(session, 'TillSessionClosed');
+      t.deepEqual(
+        [end.before.status, end.note.outsideBooks, end.note.by],
+        [state, [row], 'Sam'],
+        "the close's record"
+      );
+      t.ok(
+        String(end.note.message).startsWith(
+          `Nothing left to post after batch ${old}`
+        ),
+        String(end.note.message)
+      );
+      await refusal(() => postUiBatch(fyo, old, 'Dee'));
+      t.equal(
+        await status(session),
+        'closed',
+        'the old batch cannot reopen it'
+      );
+      await finish(t, await openWithSale(), 'the till opens and sells again');
+    });
+  const openWithSale = async () => {
+    const session = await open();
+    await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+    return session;
+  };
+
+  test(`${c.country}: an approved session names only who is needed`, async (t) => {
+    const first = await open();
+    const sources = [
+      await ring(first, SALES['partly in points']),
+      await ring(first, SALES['partly in points']),
+      await ring(first, { item: 'Plain Cup', points: 0, due: 200 }),
+    ];
+    await finish(t, first, 'the sales post');
+    for (const later of [false, true]) {
+      const session = await open();
+      const ret = await oldReturn(session, sources[later ? 1 : 0]);
+      if (later) {
+        // After the held one in the batch's order, so it is still unposted.
+        const { sale } = (await recordReturn(fyo, session, {
+          idempotencyKey: key('return'),
+          draftedBy: 'Dee',
+          returnAgainst: sources[2],
+          lines: [{ item: 'Plain Cup', quantity: 1 }],
+          refundMethod: 'Cash',
+        })) as Any;
+        cash -= Number(sale.payments[0].amount) / c.k;
+      }
+      const old = await approvedBefore(session);
+      t.equal((await view(session)).asksAgain, undefined, 'not before the try');
+      await postUiBatch(fyo, old, 'Dee');
+      const named = later ? 'Dee' : undefined;
+      const what = later ? 'another draft is left' : 'nothing else is left';
+      t.equal((await view(session)).asksAgain, named, `${what}: stopped`);
+      t.equal(await discard(session, ret.name), null, 'discarded');
+      t.equal((await view(session)).asksAgain, named, `${what}: after`);
+      const short = (-ret.paid * c.k).toFixed(2);
+      const other = await refusal(() =>
+        closeSession(fyo, session, { ...body(short), closedBy: 'Sam' })
+      );
+      t.equal(Boolean(other), later, `Sam asks: ${String(other?.message)}`);
+      if (other) await closeSession(fyo, session, body(short));
+      const next = (await view(session)).batch as string;
+      await decide(next);
+      await posts(t, next, 'and it posts');
+    }
+  });
+
+  test(`${c.country}: the approver key replaced before the first try`, async (t) => {
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    await finish(t, first, 'the sale posts');
+    const session = await open();
+    const ret = await oldReturn(session, source);
+    const old = await approvedBefore(session);
+    process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+    try {
+      const now = await view(session);
+      t.deepEqual(
+        [now.heldPointsReturns[0].step, now.heldPointsReturns[0].canDiscard],
+        ['keyReplaced', false],
+        'the page does not say to post it'
+      );
+      for (const [what, r] of [
+        ['discard', await discard(session, ret.name)],
+        ['close', await refusal(() => closeSession(fyo, session, body()))],
+      ] as const)
+        t.ok(
+          /key that has been replaced/.test(String(r?.message)) &&
+            !/Post the/.test(String(r?.message)),
+          `${what}: ${String(r?.message)}`
+        );
+    } finally {
+      process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    }
+    // With the key back it goes on as usual.
+    await postUiBatch(fyo, old, 'Dee');
+    t.equal(await discard(session, ret.name), null, 'discarded');
+    const short = (-ret.paid * c.k).toFixed(2);
+    await closeSession(fyo, session, body(short));
+    const next = (await view(session)).batch as string;
+    await decide(next);
+    await posts(t, next, 'and it posts');
   });
 
   test(`${c.country}: an approved session refused for another reason stays locked`, async (t) => {

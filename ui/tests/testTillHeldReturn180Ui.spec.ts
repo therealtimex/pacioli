@@ -29,7 +29,16 @@ for (const [label, status, canDiscard, cashier, step, button] of [
   test(`issue 180: a held return, session ${label}`, async (t) => {
     const page = await mountPage(path.join(dir, 'HeldPointsReturn.vue'), {
       props: {
-        held: { ...HELD, canDiscard },
+        held: {
+          ...HELD,
+          canDiscard,
+          step: canDiscard
+            ? 'discard'
+            : status === 'approved'
+            ? 'post'
+            : 'reject',
+        },
+        batch: 'APB-0003',
         status,
         currency: 'USD',
         cashier,
@@ -50,6 +59,47 @@ for (const [label, status, canDiscard, cashier, step, button] of [
       page.byTest('till-held-discard').length,
       button,
       button ? 'with the discard' : 'no discard'
+    );
+    t.equal(
+      page.byTest('till-held-batch').length,
+      canDiscard ? 0 : 1,
+      'the batch opens from here while it goes first'
+    );
+    page.unmount?.();
+  });
+
+for (const [step, first, cashier, button] of [
+  ['after', 'SINV-1004', false, 0],
+  ['keyReplaced', '', false, 0],
+  ['keyReplaced', '', true, 0],
+] as const)
+  test(`issue 180: a held return that has to wait: ${step}, ${
+    cashier ? 'a cashier' : 'the owner'
+  }`, async (t) => {
+    const page = await mountPage(path.join(dir, 'HeldPointsReturn.vue'), {
+      props: {
+        held: { ...HELD, canDiscard: false, step, first },
+        batch: 'APB-0003',
+        status: 'approved',
+        currency: 'USD',
+        cashier,
+        sending: false,
+        error: '',
+      },
+    });
+    await settle(2);
+    t.equal(
+      textOf(page.byTest('till-held-step')[0]).trim(),
+      translate('en', `till.held.${step}`, { invoice: 'SINV-1005', first }),
+      'the step'
+    );
+    t.deepEqual(
+      [
+        page.byTest('till-held-discard').length,
+        page.byTest('till-held-batch').length,
+      ],
+      [button, 0],
+      'nothing to press'
     );
     page.unmount?.();
   });

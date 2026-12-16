@@ -59,7 +59,7 @@ function draftTotalChanged(err: ApiError): Record<string, string> | null {
 function heldPointsReturn(err: ApiError): string | null {
   if (err.code !== 'SESSION_HOLDS_POINTS_RETURN') return null;
   const d = (err.details ?? {}) as Record<string, unknown>;
-  const { invoice, returnAgainst, paidBack, tooMuch, status } = d;
+  const { invoice, returnAgainst, paidBack, tooMuch, step: way, first } = d;
   if (
     ![invoice, returnAgainst, paidBack, tooMuch].every(
       (v) => typeof v === 'string'
@@ -67,10 +67,14 @@ function heldPointsReturn(err: ApiError): string | null {
   )
     return null;
   const step =
-    status === 'closingRequested'
+    way === 'reject'
       ? 'till.held.reject'
-      : status === 'approved'
+      : way === 'post'
       ? 'till.held.post'
+      : way === 'after'
+      ? 'till.held.after'
+      : way === 'keyReplaced'
+      ? 'till.held.keyReplaced'
       : 'till.held.discard';
   return [
     t('till.held.what', {
@@ -79,7 +83,7 @@ function heldPointsReturn(err: ApiError): string | null {
       paid: amt(paidBack as string),
       over: amt(tooMuch as string),
     }),
-    t(step, { invoice: invoice as string }),
+    t(step, { invoice: invoice as string, first: String(first ?? '') }),
   ].join(' ');
 }
 

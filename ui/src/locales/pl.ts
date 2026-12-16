@@ -5977,13 +5977,24 @@ export default language({
     'till.held.what':
       '{invoice} to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu. Wypłacono za niego {paid}, z tego {over} za dużo.',
     'till.held.askOwner':
-      'Zapytaj właściciela: tylko on może go odrzucić.',
+      'Poproś właściciela o jego odrzucenie.',
     'till.held.discard':
       'Odrzuć {invoice}, a potem zamknij zmianę. To, co wypłacono gotówką, pokaże się przy liczeniu jako brak.',
     'till.held.discardAsk':
       'Odrzuć {invoice}, a potem ponownie poproś o zatwierdzenie. To, co wypłacono gotówką, pokaże się jako brak.',
     'till.held.post':
       'Zaksięguj zatwierdzoną partię: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie tej zmiany.',
+    'till.held.keyReplaced':
+      'Tę zmianę zatwierdzono kluczem, który od tego czasu zastąpiono, więc jej pakietu nie da się zaksięgować, a {invoice} nie da się odrzucić. Tej zmiany nie można jeszcze zakończyć.',
+    'till.outsideBooks':
+      'Wypłacono {amount} ({method}) za {sale}, a w księgach tego nie ma. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony.',
+    'till.outsideBooks.record':
+      'Zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.outside':
+      'Z tego {amount} wypłacono inaczej niż z kasy ({method}). W księgach tego nie będzie: zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.after':
+      'Najpierw odrzuć {first}. Potem będzie można odrzucić tutaj także {invoice}.',
+    'till.held.openBatch': 'Otwórz pakiet {batch}',
     'till.held.reject':
       'Odrzuć partię tej zmiany, a potem odrzuć {invoice} na stronie tej zmiany.',
     'till.held.button':
@@ -6062,7 +6073,7 @@ export default language({
     'till.section.pointsReturn':
       'Wypłacono {paid} za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc jeśli wypłacono gotówką, tyle jej brakuje.',
     'till.section.pointsReturnCounted':
-      'Te kwoty nadal uwzględniają {invoice}, zwrot do {sale}, którego nie dało się zaksięgować i który odrzucono. Wypłacono za niego {paid}, w tym {over} za dużo. Ponowna prośba o zatwierdzenie przeliczy je bez niego.',
+      'Te kwoty nadal uwzględniają {invoice}, zwrot do {sale}, którego nie dało się zaksięgować i który odrzucono, więc nie są już aktualne. Wypłacono za niego {paid}, w tym {over} za dużo.',
     'till.section.even': 'Policzona gotówka równa się oczekiwanej.',
     'till.section.sales': 'Sprzedaże',
     'till.section.salesCount.one': '{count} sprzedaż',
@@ -6204,6 +6215,11 @@ export default language({
     'till.close.closedEmpty':
       'Zmiana {session} jest zamknięta. Nic nie sprzedano, a policzona gotówka ({amount}) się zgadza, więc nie ma czego zatwierdzać ani księgować.',
     'till.close.toSession': 'Zmiana',
+    'till.session.closedLeft':
+      'Zamknięta: nie zostało nic do zatwierdzenia ani zaksięgowania, a policzona gotówka ({amount}) się zgadzała.',
+    'till.session.nothingLeft':
+      'Nie zostało nic do zatwierdzenia ani zaksięgowania, a policzona gotówka się zgadza. Możesz teraz zakończyć zmianę.',
+    'till.session.finish': 'Zakończ zmianę',
     'till.session.closedEmpty':
       'Zamknięta bez niczego do zatwierdzenia ani księgowania: nic nie sprzedano, a policzona gotówka ({amount}) się zgadzała.',
     'till.status.closed': 'Zamknięta (nic do księgowania)',

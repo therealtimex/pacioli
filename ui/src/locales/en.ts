@@ -5603,13 +5603,24 @@ export default language({
     'till.held.what':
       '{invoice} is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet. {paid} was paid back for it, {over} of it too much.',
     'till.held.askOwner':
-      'Ask the owner: only they can discard it.',
+      'Ask the owner to discard it.',
     'till.held.discard':
       'Discard {invoice}, then close the session. What was paid back in cash will show as a shortage at the count.',
     'till.held.discardAsk':
       'Discard {invoice}, then ask for approval again. What was paid back in cash will show as a shortage.',
     'till.held.post':
       'Post the approved batch: it stops at {invoice}. Then discard {invoice} on this session’s page.',
+    'till.held.keyReplaced':
+      'This session was approved with an approver key that has been replaced since, so its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
+    'till.outsideBooks':
+      '{amount} was paid back by {method} for {sale}, and your books don’t hold it. The return, {invoice}, couldn’t post and was discarded.',
+    'till.outsideBooks.record':
+      'Record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.outside':
+      '{amount} of it was paid back by {method}. Your books won’t hold it: record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.after':
+      'Discard {first} first. Then {invoice} can be discarded here too.',
+    'till.held.openBatch': 'Open batch {batch}',
     'till.held.reject':
       'Reject the session’s batch, then discard {invoice} on this session’s page.',
     'till.held.button':
@@ -5688,7 +5699,7 @@ export default language({
     'till.section.pointsReturn':
       '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded, so if it was paid in cash, the cash is short by it.',
     'till.section.pointsReturnCounted':
-      'These figures still count {invoice}, a return of {sale} that couldn’t post and was discarded. {paid} was paid back for it, {over} of it too much. Asking for approval again works them out without it.',
+      'These figures still count {invoice}, a return of {sale} that couldn’t post and was discarded, so they no longer hold. {paid} was paid back for it, {over} of it too much.',
     'till.section.even': 'The cash count equals what was expected.',
     'till.section.sales': 'Sales',
     'till.section.salesCount.one': '{count} sale',
@@ -5823,6 +5834,11 @@ export default language({
     'till.close.closedEmpty':
       'Session {session} is closed. Nothing was sold and the count ({amount}) is even, so there is nothing to approve or post.',
     'till.close.toSession': 'The session',
+    'till.session.closedLeft':
+      'Closed: nothing was left to approve or post, and the count ({amount}) was even.',
+    'till.session.nothingLeft':
+      'Nothing is left to approve or post, and the cash count is even. You can finish the session now.',
+    'till.session.finish': 'Finish the session',
     'till.session.closedEmpty':
       'Closed with nothing to approve or post: nothing was sold, and the count ({amount}) was even.',
     'till.status.closed': 'Closed (nothing to post)',

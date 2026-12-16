@@ -14,7 +14,7 @@ import {
   sessionDocuments,
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { firstDrafter } from '../approvals';
-import { heldPointsReturns, paidFor } from './heldPointsReturn';
+import { heldDocuments, heldPointsReturns, paidFor } from './heldPointsReturn';
 
 export async function mustAskAgain(
   fyo: Fyo,
@@ -33,9 +33,11 @@ export async function mustAskAgain(
     return null;
   let drafter: string | null = null;
   const held = await heldPointsReturns(fyo, s.name);
+  // What goes with them when they are discarded isn't left for the batch.
+  const gone = await heldDocuments(fyo, s.name, held);
   for (const d of await sessionDocuments(fyo, s.name)) {
     if (d.submitted || d.cancelled || d.name === s.closingEntry) continue;
-    if (held.some((h) => h.invoice === d.name)) continue;
+    if (gone.has(d.name)) continue;
     drafter = await firstDrafter(fyo, d.schemaName, d.name);
     if (drafter) break;
   }
@@ -47,6 +49,13 @@ export async function mustAskAgain(
   // is then expected in the drawer again.
   let expected = cash.expected;
   for (const h of held)
-    expected = expected.add(await paidFor(fyo, s.name, h.invoice, cash.method));
+    expected = expected.add(
+      await paidFor(
+        fyo,
+        s.name,
+        h.invoice,
+        (method) => !method || method === cash.method
+      )
+    );
   return fyo.pesa(s.closingTotal as string).eq(expected) ? null : drafter;
 }

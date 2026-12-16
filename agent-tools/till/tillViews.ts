@@ -20,7 +20,9 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { LastClose } from 'models/inventory/Point of Sale/tillSessionCore';
 import {
   expectedPerMethod,
+  countIsEven,
   lastCloseOf,
+  nothingLeftToPost,
   openingOf,
   sessionDocuments,
   tillCashAccount,
@@ -32,9 +34,10 @@ import { stockBalance } from 'models/inventory/stockReads';
 import { ModelNameEnum } from 'models/types';
 import { companyToday } from 'models/companyTimeZone';
 import { getBatch, getBatchItems, tillSectionOfBatch } from '../batches';
-import { discardedPointsReturns } from '../redeemedReturn';
+import { discardedPointsReturns, outsideBooksOf } from '../redeemedReturn';
 import { mustAskAgain } from './askAgain';
-import { heldPointsReturns, lapsingBatch } from './heldPointsReturn';
+import { heldPointsReturns, heldWayOut } from './heldPointsReturn';
+import { lapseOf } from '../approvalEvents';
 import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
 import type {
@@ -449,7 +452,9 @@ export async function tillSessionView(fyo: Fyo, name: string) {
   const status = s.status as string;
   const batch = s.batch ? await getBatch(fyo, s.batch as string) : null;
   const section =
-    batch && status !== 'open' ? await tillSectionOfBatch(fyo, batch) : null;
+    batch && status !== 'open'
+      ? await tillSectionOfBatch(fyo, batch, status === 'closed')
+      : null;
   // Task lp1 (#180): returns of points sales it holds and can't post, and
   // whether each can be discarded now (the discard's own rule).
   const held =
@@ -457,37 +462,59 @@ export async function tillSessionView(fyo: Fyo, name: string) {
       ? []
       : await heldPointsReturns(fyo, name);
   const heldReturns = [];
-  for (const r of held)
-    heldReturns.push({
-      ...r,
-      canDiscard:
-        status === 'open' ||
-        status === 'rejected' ||
-        (status === 'approved' &&
-          !!s.batch &&
-          (await lapsingBatch(fyo, s.batch as string, r.invoice)).length > 0),
-    });
+  for (const r of held) {
+    const way = await heldWayOut(
+      fyo,
+      { status, batch: (s.batch as string) || null },
+      r.invoice,
+      held.map((h) => h.invoice)
+    );
+    heldReturns.push({ ...r, ...way, canDiscard: way.step === 'discard' });
+  }
+  // Task lp1 (#180): asking again would close it, with nothing to approve
+  // (closeEmptyTillSession).
+  const nothingLeft =
+    !!batch &&
+    !held.length &&
+    !section?.cashOut &&
+    s.closingTotal != null &&
+    (status === 'rejected' ||
+      (status === 'approved' && !!(await lapseOf(fyo, batch.id)))) &&
+    (await nothingLeftToPost(fyo, name, s.closingEntry as string | null)) &&
+    (await countIsEven(fyo, name, fyo.pesa(s.closingTotal as string)));
   // Task lp1 (#182): said before anyone presses "ask again".
-  const asksAgain = await mustAskAgain(fyo, {
-    name,
-    status,
-    cashierLogin: (s.cashierLogin as string) || null,
-    closingTotal: s.closingTotal,
-    closingEntry: (s.closingEntry as string) || null,
-    cashOut: Boolean(section?.cashOut),
-  });
+  // Not for an approved session before its batch was tried (Product/UX, ask
+  // 3): what will be left to ask for isn't known yet.
+  const asksAgain =
+    status === 'approved' &&
+    heldReturns.length &&
+    !heldReturns.some((r) => r.canDiscard)
+      ? null
+      : await mustAskAgain(fyo, {
+          name,
+          status,
+          cashierLogin: (s.cashierLogin as string) || null,
+          closingTotal: s.closingTotal,
+          closingEntry: (s.closingEntry as string) || null,
+          cashOut: Boolean(section?.cashOut),
+        });
+  const outside = await outsideBooksOf(fyo, name);
   const gone =
     section && batch
       ? await discardedPointsReturns(
           fyo,
           name,
-          await getBatchItems(fyo, batch.id)
+          (
+            await getBatchItems(fyo, batch.id)
+          ).filter((i) => status !== 'closed' || i.consumedAt)
         )
       : [];
   return {
     session: {
       ...(heldReturns.length ? { heldPointsReturns: heldReturns } : {}),
       ...(asksAgain ? { asksAgain } : {}),
+      ...(nothingLeft ? { nothingLeft } : {}),
+      ...(outside.length ? { outsideBooks: outside } : {}),
       name,
       till: (s.till as string) || null,
       cashier: s.cashier as string,
@@ -533,7 +560,13 @@ export async function tillSessionView(fyo: Fyo, name: string) {
             }))
           : null,
       section:
-        section && gone.length ? { ...section, pointsReturns: gone } : section,
+        section && gone.length
+          ? {
+              ...section,
+              // Said once, by the session's own outsideBooks.
+              pointsReturns: gone.map(({ outsideDrawer: _, ...r }) => r),
+            }
+          : section,
       // #73: per payment method, at every status (expected's taken and
       // refunded while open; the same after).
       ...(await takingsOf(fyo, name, (s.cashAccount as string) || null)),

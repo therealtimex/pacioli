@@ -251,10 +251,36 @@ export interface PointsReturn {
   /** What the till paid back, and what of it was more than was due. */
   paidBack: string;
   tooMuch: string;
+  /** What of it wasn't paid from the drawer, by payment method. */
+  outsideDrawer?: { method: string; amount: string }[];
 }
+/**
+ * Money paid back outside the drawer for a return that was then discarded:
+ * the books don't hold it.
+ */
+export interface OutsideBooks {
+  invoice: string;
+  returnAgainst: string;
+  method: string;
+  amount: string;
+}
+export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
+  rows.flatMap((r) =>
+    (r.outsideDrawer ?? []).map((o) => ({
+      invoice: r.invoice,
+      returnAgainst: r.returnAgainst,
+      ...o,
+    }))
+  );
 /** One the session holds: it can't post. */
 export interface HeldPointsReturn extends PointsReturn {
   canDiscard: boolean;
+  /** The next step. keyReplaced: none, the session can't be finished yet. */
+  step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced';
+  /** after: the return that goes first. */
+  first?: string;
+  /** Discarding it ends the session's approval. */
+  endsApproval?: true;
 }
 
 /**
@@ -278,6 +304,10 @@ export interface TillSession {
   heldPointsReturns?: HeldPointsReturn[];
   /** Issue 182: only this person can ask for its approval again (absent: anyone). */
   asksAgain?: string;
+  /** Issue 180: nothing left to post, the count even: asking again closes it. */
+  nothingLeft?: true;
+  /** Issue 180: paid back outside the drawer, not in the books (absent: none). */
+  outsideBooks?: OutsideBooks[];
   till: string | null;
   cashier: string;
   status: TillStatus;
@@ -509,6 +539,8 @@ export interface ClosePreview {
   sgUncoded?: { item: string; sales: number; code?: 'SRCA-S' }[];
   /** What the approval will show; null for an empty session (no batch). */
   section: TillSection | null;
+  /** Issue 180: paid back outside the drawer, not in the books. */
+  outsideBooks?: OutsideBooks[];
 }
 
 /** An empty session closed: nothing to approve or post. */

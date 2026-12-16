@@ -40,11 +40,22 @@ import {
 } from '../batches';
 import { AgentToolError, toAgentToolError } from '../errors';
 import { recordLapses } from '../lapse';
-import { redeemedReturnRefusal } from '../redeemedReturn';
+import {
+  outsideBooks,
+  outsideBooksOf,
+  outsideBooksWords,
+  redeemedReturnRefusal,
+} from '../redeemedReturn';
+import type { OutsideBooks } from '../redeemedReturn';
 import { tillReceiptModel } from '../print/tillReceiptModel';
 import { printLanguage, type PrintLanguage } from '../print/language';
 import { sgUncodedSold } from '../print/sgReceipt';
-import { heldPointsReturns, lapsingBatch, paidFor } from './heldPointsReturn';
+import {
+  heldPointsReturns,
+  heldWayOut,
+  lapsingBatch,
+  paidFor,
+} from './heldPointsReturn';
 import { lastCloseView, tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
@@ -979,6 +990,7 @@ export async function discardSale(
     whoOf(actor, body.discardedBy),
     { ...body, session, invoice },
     async (call) => {
+      let paidOutside: OutsideBooks[] = [];
       const out = await withDbTransaction(fyo, async () => {
         const lapsed = await lapseForRedeemedReturn(
           fyo,
@@ -991,6 +1003,7 @@ export async function discardSale(
         const pointsReturn = (await heldPointsReturns(fyo, session)).find(
           (r) => r.invoice === invoice
         );
+        paidOutside = pointsReturn ? outsideBooks(pointsReturn) : [];
         return await discardTillSale(fyo, {
           session,
           invoice,
@@ -1010,6 +1023,12 @@ export async function discardSale(
               reason: String(body.reason ?? ''),
             },
             documents: out.discarded ?? [],
+            ...(paidOutside.length
+              ? {
+                  outsideBooks: paidOutside,
+                  message: outsideBooksWords(paidOutside).trim(),
+                }
+              : {}),
           },
         },
       };
@@ -1017,6 +1036,10 @@ export async function discardSale(
     { actor, session }
   );
 }
+
+/** Said where the session has no way out yet (heldWayOut). */
+const KEY_REPLACED = (invoice: string) =>
+  `The session was approved with an approver key that has been replaced since, so its batch can't post, and ${invoice} can't be discarded. This session can't be finished yet.`;
 
 /**
  * Task lp1 (#179, #180): a session still holding such a return can't be
@@ -1026,20 +1049,36 @@ export async function discardSale(
 async function refuseHeldPointsReturn(
   fyo: Fyo,
   session: string,
-  status: string
+  s: { status: string; batch: string | null }
 ) {
-  for (const r of await heldPointsReturns(fyo, session)) {
+  const held = await heldPointsReturns(fyo, session);
+  for (const r of held) {
     const name = r.invoice;
-    const step =
-      status === 'closingRequested'
-        ? `Reject the session's batch, discard ${name}, then close again.`
-        : status === 'approved'
-        ? `Post the approved batch: it stops at ${name}. Then discard ${name}, and close again for a new approval.`
-        : `Discard ${name}, then close.`;
+    const { step: way, first } = await heldWayOut(
+      fyo,
+      s,
+      name,
+      held.map((h) => h.invoice)
+    );
+    const step = {
+      reject: `Reject the session's batch, discard ${name}, then close again.`,
+      post: `Post the approved batch: it stops at ${name}. Then discard ${name}, and close again for a new approval.`,
+      discard: `Discard ${name}, then close.`,
+      after: `Discard ${String(first)} first, then ${name}, and close again.`,
+      keyReplaced: KEY_REPLACED(name),
+    }[way];
     throw refuse(
       'SESSION_HOLDS_POINTS_RETURN',
-      `${name} is a return of ${r.returnAgainst}, which was paid with loyalty points, and Pacioli can't post such a return yet. ${r.paidBack} was paid back for it, ${r.tooMuch} of it too much. ${step} What was paid back in cash will show as a shortage at the count. Nothing was posted.`,
-      { document: name, ...r, status }
+      `${name} is a return of ${r.returnAgainst}, which was paid with loyalty points, and Pacioli can't post such a return yet. ${r.paidBack} was paid back for it, ${r.tooMuch} of it too much. ${step} What was paid back in cash will show as a shortage at the count.${outsideBooksWords(
+        outsideBooks(r)
+      )} Nothing was posted.`,
+      {
+        document: name,
+        ...r,
+        status: s.status,
+        step: way,
+        ...(first ? { first } : {}),
+      }
     );
   }
 }
@@ -1079,7 +1118,27 @@ async function lapseForRedeemedReturn(
     );
   }
   const lapsing = await lapsingBatch(fyo, String(s.batch), invoice);
-  if (!lapsing.length) {
+  if (!lapsing) {
+    const { step, first } = await heldWayOut(
+      fyo,
+      { status: 'approved', batch: String(s.batch) },
+      invoice,
+      (await heldPointsReturns(fyo, session)).map((h) => h.invoice)
+    );
+    if (step === 'after')
+      throw refuse(
+        'TILL_SESSION_LOCKED',
+        `${String(
+          first
+        )}, in the same approved batch, comes first: its posting stops there. Once ${String(
+          first
+        )} is discarded, ${invoice} can be discarded too. Nothing was discarded.`
+      );
+    if (step === 'keyReplaced')
+      throw refuse(
+        'TILL_SESSION_LOCKED',
+        `${KEY_REPLACED(invoice)} Nothing was discarded.`
+      );
     throw refuse(
       'TILL_SESSION_LOCKED',
       `Till session ${session} is approved, and its batch ${String(
@@ -1506,12 +1565,20 @@ async function closeInTransaction(
   actor?: TillActor
 ) {
   const s = await sessionRow(fyo, session);
-  await refuseHeldPointsReturn(fyo, session, String(s.status));
+  await refuseHeldPointsReturn(fyo, session, {
+    status: String(s.status),
+    batch: (s.batch as string) || null,
+  });
   await refuseChangedDrafts(fyo, session, !!s.closedAt);
   const count = countRows(body.closingCount);
   const by = nameOf(actor, body.closedBy);
   if (!s.closedAt) {
-    await recordClosingCount(fyo, { session, closingCount: count, by });
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: count,
+      by,
+      outsideBooks: await outsideBooksOf(fyo, session),
+    });
     // #65 P2: the cashier's sign-in that counted and closed it.
     if (actor) {
       const doc = await fyo.doc.getDoc(ModelNameEnum.TillSession, session, {
@@ -1541,6 +1608,7 @@ async function closeInTransaction(
       );
     }
   }
+  const outside = await outsideBooksOf(fyo, session);
   const entry = await draftTillClosingEntry(fyo, {
     session,
     cashOut:
@@ -1581,6 +1649,7 @@ async function closeInTransaction(
       section: null,
       closed: out.closed,
       sgUncoded,
+      outside,
     };
   }
   const batch = (await getBatch(fyo, out.batch.id))!;
@@ -1593,6 +1662,7 @@ async function closeInTransaction(
     counted,
     closed: null,
     sgUncoded,
+    outside,
   };
 }
 
@@ -1618,6 +1688,8 @@ function previewOf(
     difference: moneyOrNull(fyo, section?.difference ?? out.entry.difference),
     overShort: section?.overShort ?? null,
     // verifier-2 r58 note 2: say it rather than book it as a surplus.
+    // Task lp1 (#180): only when there is any.
+    ...(out.outside.length ? { outsideBooks: out.outside } : {}),
     warnings: out.expected
       .filter((r) => r.type === 'Cash' && r.expected.isNegative())
       .map(
@@ -1695,7 +1767,12 @@ export async function closeSession(
                 closedBy: out.closed.closedBy,
                 closingTotal: moneyOrNull(fyo, out.closed.closingTotal),
                 auditRecord: out.closed.auditRecord,
-                message: `Till session ${session} is closed: nothing was sold and the count is even, so there is nothing to approve or post.`,
+                // Task lp1 (#180): after a batch, nothing is *left* to post.
+                message: `Till session ${session} is closed: ${
+                  s.batch
+                    ? 'nothing is left to approve or post, and the count is even.'
+                    : 'nothing was sold and the count is even, so there is nothing to approve or post.'
+                }${outsideBooksWords(out.outside)}`,
               }
             : null,
           preview: previewOf(fyo, out),

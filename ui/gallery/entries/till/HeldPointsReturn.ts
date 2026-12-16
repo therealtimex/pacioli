@@ -1,20 +1,22 @@
 import { h } from 'vue';
 import HeldPointsReturn from '../../../src/components/till/HeldPointsReturn.vue';
+import type { HeldPointsReturn as Held } from '../../../src/lib/till';
 import { as, SIGNED_IN } from '../../as';
 import { defineEntry } from '../../types';
 
-const HELD = {
+const HELD: Held = {
   invoice: 'SINV-1005',
   returnAgainst: 'SINV-1002',
   paidBack: '218.18',
   tooMuch: '8.18',
   canDiscard: true,
+  step: 'discard',
 };
 const notice =
   (
     status: string,
     o: {
-      canDiscard?: boolean;
+      held?: Partial<Held>;
       cashier?: boolean;
       sending?: boolean;
       error?: string;
@@ -24,7 +26,8 @@ const notice =
   () =>
     as({ ...SIGNED_IN.owner, lang: o.lang }, () =>
       h(HeldPointsReturn, {
-        held: { ...HELD, canDiscard: o.canDiscard ?? true },
+        held: { ...HELD, ...o.held },
+        batch: 'APB-0003',
         status,
         currency: 'USD',
         cashier: o.cashier ?? false,
@@ -51,13 +54,33 @@ export default defineEntry({
       id: 'counted',
       kind: 'other',
       label: 'Waiting for approval: reject it first',
-      render: notice('closingRequested', { canDiscard: false }),
+      render: notice('closingRequested', {
+        held: { canDiscard: false, step: 'reject' },
+      }),
     },
     {
       id: 'approved',
       kind: 'other',
       label: 'Approved, not posted yet: post it first',
-      render: notice('approved', { canDiscard: false }),
+      render: notice('approved', {
+        held: { canDiscard: false, step: 'post' },
+      }),
+    },
+    {
+      id: 'after',
+      kind: 'other',
+      label: 'A second one in the same approved session: the first goes first',
+      render: notice('approved', {
+        held: { canDiscard: false, step: 'after', first: 'SINV-1004' },
+      }),
+    },
+    {
+      id: 'key-replaced',
+      kind: 'other',
+      label: 'Approved with a key replaced since: no way out yet',
+      render: notice('approved', {
+        held: { canDiscard: false, step: 'keyReplaced' },
+      }),
     },
     {
       id: 'cashier',

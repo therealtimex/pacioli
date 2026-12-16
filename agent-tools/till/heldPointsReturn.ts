@@ -5,28 +5,35 @@
  * what was paid back, and whether one can be discarded now.
  */
 import type { Fyo } from 'fyo';
+import {
+  draftShipmentsOf,
+  expectedPerMethod,
+} from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
+import { lapseOf } from '../approvalEvents';
+import { describeBatch, getBatch } from '../batches';
 import { discardCovers } from '../lapse';
 import type { DiscardCovers } from '../lapse';
+import { moneyToString } from '../money';
 import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
 
 /**
- * What the session's payments put against one of its documents; with `cash`
- * (the till's cash method), only what went through the drawer.
+ * What the session's payments put against one of its documents; with `only`,
+ * what was paid by the payment methods it takes (null: none was named).
  */
 export async function paidFor(
   fyo: Fyo,
   session: string,
   name: string,
-  cash?: string
+  only?: (method: string | null) => boolean
 ) {
   const payments = (
     (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
       fields: ['name', 'paymentMethod'],
       filters: { tillSession: session, cancelled: false },
     })) as { name: string; paymentMethod?: string | null }[]
-  ).filter((p) => !cash || (p.paymentMethod || cash) === cash);
+  ).filter((p) => !only || only(p.paymentMethod || null));
   if (!payments.length) {
     return fyo.pesa(0);
   }
@@ -60,12 +67,21 @@ export async function heldPointsReturns(
     order: 'asc',
   })) as { name: string }[];
   const out: PointsReturn[] = [];
+  // The first is the drawer's.
+  const methods = rows.length ? await expectedPerMethod(fyo, session) : [];
   for (const { name } of rows) {
     const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name, {
       skipDocumentCache: true,
     });
     const r = await pointsReturnOf(fyo, doc, await paidFor(fyo, session, name));
-    if (r) out.push(r);
+    if (!r) continue;
+    const outsideDrawer = [];
+    for (const m of methods.slice(1)) {
+      const amount = await paidFor(fyo, session, name, (p) => p === m.method);
+      if (!amount.isZero())
+        outsideDrawer.push({ method: m.method, amount: moneyToString(amount) });
+    }
+    out.push({ ...r, ...(outsideDrawer.length ? { outsideDrawer } : {}) });
   }
   return out;
 }
@@ -73,16 +89,98 @@ export async function heldPointsReturns(
 /**
  * The session's approved batch as the discard of `invoice` would lapse it, by
  * lapse.ts's rule as it stands: its submit of it was refused, and recorded.
- * Empty while the batch still covers it, or anything else does.
+ * An empty list when the batch has lapsed already, by the discard of another
+ * one: it covers nothing any more. Null while the batch still covers the
+ * return, or anything else does: not to be discarded.
  */
 export async function lapsingBatch(
   fyo: Fyo,
   batch: string,
   invoice: string
-): Promise<DiscardCovers['lapsing']> {
+): Promise<DiscardCovers['lapsing'] | null> {
   const covers = await discardCovers(fyo, ModelNameEnum.SalesInvoice, invoice);
-  if (covers.approvals.length || covers.batches.length) return [];
-  return covers.lapsing.filter(
+  if (covers.approvals.length || covers.batches.length) return null;
+  const lapsing = covers.lapsing.filter(
     (l) => l.id === batch && l.kind === 'batch' && !l.closing
   );
+  return lapsing.length || (await lapseOf(fyo, batch)) ? lapsing : null;
+}
+
+/**
+ * The next step for a return the session holds, said alike by its page, the
+ * close and the discard:
+ * - `discard`: now (`endsApproval`: that ends the session's approval);
+ * - `reject` the waiting batch first;
+ * - `post` the approved batch first: it stops at the return;
+ * - `after`: another held return (`first`), where the batch stops, goes first;
+ * - `keyReplaced`: none. The batch was approved under an approver key
+ *   replaced since, so it can't post, and that refusal isn't recorded.
+ */
+export type HeldWayOut = {
+  step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced';
+  first?: string;
+  endsApproval?: true;
+};
+
+export async function heldWayOut(
+  fyo: Fyo,
+  s: { status: string; batch: string | null },
+  invoice: string,
+  /** Every return the session holds, in the batch's order (by name). */
+  held: string[]
+): Promise<HeldWayOut> {
+  if (s.status === 'closingRequested') return { step: 'reject' };
+  if (s.status !== 'approved' || !s.batch) return { step: 'discard' };
+  const lapsing = await lapsingBatch(fyo, s.batch, invoice);
+  if (lapsing)
+    return {
+      step: 'discard',
+      ...(lapsing.length ? { endsApproval: true as const } : {}),
+    };
+  for (const first of held)
+    if (first !== invoice && (await lapsingBatch(fyo, s.batch, first)))
+      return { step: 'after', first };
+  const batch = await getBatch(fyo, s.batch);
+  const shown = batch ? await describeBatch(fyo, batch) : null;
+  if (shown?.effectiveStatus === 'unverifiable') return { step: 'keyReplaced' };
+  return held[0] === invoice
+    ? { step: 'post' }
+    : { step: 'after', first: held[0] };
+}
+
+/**
+ * The session's drafts that go with its held returns when those are
+ * discarded: the returns, their refunds and their goods returns.
+ */
+export async function heldDocuments(
+  fyo: Fyo,
+  session: string,
+  held: PointsReturn[]
+): Promise<Set<string>> {
+  const out = new Set(held.map((h) => h.invoice));
+  const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+    fields: ['name'],
+    filters: { tillSession: session, submitted: false, cancelled: false },
+  })) as { name: string }[];
+  const rows = payments.length
+    ? ((await fyo.db.getAllRaw('PaymentFor', {
+        fields: ['parent', 'referenceName'],
+        filters: { parent: ['in', payments.map((p) => p.name)] },
+      })) as { parent: string; referenceName: string }[])
+    : [];
+  const names = held.map((h) => h.invoice);
+  for (const { name } of payments) {
+    const paid = rows.filter((r) => r.parent === name);
+    if (paid.length && paid.every((r) => names.includes(r.referenceName)))
+      out.add(name);
+  }
+  for (const h of held)
+    for (const s of await draftShipmentsOf(
+      fyo,
+      session,
+      h.invoice,
+      h.returnAgainst
+    ))
+      out.add(s);
+  return out;
 }

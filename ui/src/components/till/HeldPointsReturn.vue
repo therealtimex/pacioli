@@ -7,7 +7,7 @@
  * owner, as discarding it can end the owner's approval.
  */
 import { computed, ref } from 'vue';
-import type { HeldPointsReturn } from '../../lib/till';
+import { methodLabel, type HeldPointsReturn } from '../../lib/till';
 import { t } from '../../lib/session';
 import { amt } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
@@ -20,6 +20,8 @@ const props = defineProps<{
   held: HeldPointsReturn;
   status: string;
   currency: string;
+  /** The session's batch: opened from here while it goes first. */
+  batch?: string | null;
   cashier: boolean;
   sending: boolean;
   error: string;
@@ -29,18 +31,20 @@ const emit = defineEmits<{ (e: 'discard', reason: string): void }>();
 const asking = ref(false);
 const reason = ref('');
 const missing = ref('');
-const step = computed(() =>
-  props.cashier
-    ? 'till.held.askOwner'
-    : props.held.canDiscard
-    ? props.status === 'open'
-      ? 'till.held.discard'
-      : 'till.held.discardAsk'
-    : props.status === 'approved'
-    ? 'till.held.post'
-    : 'till.held.reject'
-);
+const step = computed(() => {
+  // No one can discard it: not the owner's either.
+  if (props.held.step === 'keyReplaced') return 'till.held.keyReplaced';
+  if (props.cashier) return 'till.held.askOwner';
+  if (props.held.step !== 'discard') return `till.held.${props.held.step}`;
+  return props.status === 'open' ? 'till.held.discard' : 'till.held.discardAsk';
+});
 const offers = computed(() => props.held.canDiscard && !props.cashier);
+/** Rejecting or posting is done on the batch's page. */
+const toBatch = computed(() =>
+  !props.cashier && ['reject', 'post'].includes(props.held.step)
+    ? props.batch ?? null
+    : null
+);
 function ask() {
   reason.value = '';
   missing.value = '';
@@ -69,11 +73,20 @@ function send() {
       }}
     </p>
     <p class="font-bold mt-1" data-test="till-held-step">
-      {{ t(step, { invoice: held.invoice }) }}
+      {{ t(step, { invoice: held.invoice, first: held.first ?? '' }) }}
     </p>
     <p v-if="error" class="mt-1" role="alert" data-test="till-held-error">
       {{ error }}
     </p>
+    <Button
+      v-if="toBatch"
+      class="mt-2"
+      variant="outline"
+      size="sm"
+      :to="{ name: 'detail', params: { id: toBatch } }"
+      data-test="till-held-batch"
+      >{{ t('till.held.openBatch', { batch: toBatch }) }}</Button
+    >
     <Button
       v-if="offers"
       class="mt-2"
@@ -95,10 +108,23 @@ function send() {
         t('till.held.title', { invoice: held.invoice })
       }}</template>
       <template #description>{{
-        t(status === 'approved' ? 'till.held.bodyApproved' : 'till.held.body', {
+        t(held.endsApproval ? 'till.held.bodyApproved' : 'till.held.body', {
           paid: amt(held.paidBack, currency),
         })
       }}</template>
+      <p
+        v-for="o in held.outsideDrawer ?? []"
+        :key="o.method"
+        class="text-sm font-semibold tnum"
+        data-test="till-held-outside"
+      >
+        {{
+          t('till.held.outside', {
+            amount: amt(o.amount, currency),
+            method: methodLabel(o.method),
+          })
+        }}
+      </p>
       <div class="space-y-1">
         <Label for="till-held-reason">{{ t('till.discard.reason') }}</Label>
         <Textarea

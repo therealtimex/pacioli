@@ -1,0 +1,54 @@
+import { h } from 'vue';
+import OutsideBooks from '../../../src/components/till/OutsideBooks.vue';
+import { as, SIGNED_IN } from '../../as';
+import { defineEntry } from '../../types';
+
+const ROW = {
+  invoice: 'SINV-1005',
+  returnAgainst: 'SINV-1002',
+  method: 'Bank',
+  amount: '218.18',
+};
+const notice = (rows: typeof ROW[], lang?: 'vi') => () =>
+  as({ ...SIGNED_IN.owner, lang }, () =>
+    h(OutsideBooks, { rows, currency: 'USD' })
+  );
+
+export default defineEntry({
+  id: 'till-outside-books',
+  title: 'Till: paid back, but not in the books',
+  group: 'Till',
+  source: 'till/OutsideBooks.vue',
+  about:
+    'A till paid money back by bank, transfer or card for a return that couldn’t post and was discarded. The cash count can’t show it and the books don’t hold it, so the session’s page, the close and the approver are told to record it.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'One refund by bank',
+      render: notice([ROW]),
+    },
+    {
+      id: 'two',
+      kind: 'other',
+      label: 'Two, by different methods',
+      render: notice([
+        ROW,
+        { ...ROW, invoice: 'SINV-1006', method: 'Transfer', amount: '40.00' },
+      ]),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'In Vietnamese',
+      alone: true,
+      render: notice([ROW], 'vi'),
+    },
+  ],
+  notApplicable: {
+    loading: 'shown with its session, which loads first',
+    error: 'it says no error of its own',
+    focus: 'it has nothing to focus',
+    disabled: 'it has no control',
+  },
+});

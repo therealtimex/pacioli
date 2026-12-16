@@ -5457,13 +5457,24 @@ export default language({
     'till.held.what':
       '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.held.askOwner':
-      'Hãy hỏi chủ cửa hàng: chỉ chủ mới có thể hủy bỏ phiếu này.',
+      'Hãy nhờ chủ cửa hàng hủy bỏ phiếu này.',
     'till.held.discard':
       'Hãy hủy bỏ {invoice}, rồi đóng ca. Số đã hoàn bằng tiền mặt sẽ hiện là tiền thiếu khi kiểm đếm.',
     'till.held.discardAsk':
       'Hãy hủy bỏ {invoice}, rồi yêu cầu phê duyệt lại. Số đã hoàn bằng tiền mặt sẽ hiện là tiền thiếu.',
     'till.held.post':
       'Hãy ghi sổ lô đã duyệt: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca này.',
+    'till.held.keyReplaced':
+      'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
+    'till.outsideBooks':
+      'Đã hoàn {amount} qua {method} cho {sale}, nhưng sổ sách chưa ghi khoản này. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
+    'till.outsideBooks.record':
+      'Hãy ghi sổ khoản này khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.outside':
+      'Trong đó {amount} đã hoàn qua {method}. Sổ sách sẽ không ghi khoản này: hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.after':
+      'Hãy hủy bỏ {first} trước. Sau đó {invoice} cũng có thể hủy bỏ tại đây.',
+    'till.held.openBatch': 'Mở lô {batch}',
     'till.held.reject':
       'Hãy từ chối lô của ca, rồi hủy bỏ {invoice} trên trang của ca này.',
     'till.held.button':
@@ -5542,7 +5553,7 @@ export default language({
     'till.section.pointsReturn':
       'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên nếu hoàn bằng tiền mặt thì tiền mặt bị thiếu đúng số đó.',
     'till.section.pointsReturnCounted':
-      'Các số liệu này vẫn tính cả {invoice}, phiếu trả hàng của {sale} không thể ghi sổ và đã bị hủy bỏ. Đã hoàn {paid}, trong đó {over} là hoàn thừa. Khi yêu cầu phê duyệt lại, số liệu được tính lại không có phiếu này.',
+      'Các số liệu này vẫn tính cả {invoice}, phiếu trả hàng của {sale} không thể ghi sổ và đã bị hủy bỏ, nên không còn đúng nữa. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.section.even': 'Số tiền mặt đếm được bằng số dự kiến.',
     'till.section.sales': 'Bán hàng',
     'till.section.salesCount.other': '{count} lượt bán',
@@ -5674,6 +5685,11 @@ export default language({
     'till.close.closedEmpty':
       'Ca {session} đã đóng. Ca không bán gì và tiền đếm ({amount}) khớp, nên không có gì để phê duyệt hay ghi sổ.',
     'till.close.toSession': 'Xem ca',
+    'till.session.closedLeft':
+      'Đã đóng: không còn gì để phê duyệt hay ghi sổ, và tiền đếm ({amount}) khớp.',
+    'till.session.nothingLeft':
+      'Không còn gì để phê duyệt hay ghi sổ, và tiền đếm khớp. Bạn có thể hoàn tất ca ngay.',
+    'till.session.finish': 'Hoàn tất ca',
     'till.session.closedEmpty':
       'Đã đóng, không có gì để phê duyệt hay ghi sổ: ca không bán gì và tiền đếm ({amount}) khớp.',
     'till.status.closed': 'Đã đóng (không ghi sổ)',

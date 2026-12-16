@@ -61,7 +61,49 @@ export type PointsReturn = {
   returnAgainst: string;
   paidBack: string;
   tooMuch: string;
+  /** What of it wasn't paid from the drawer, by payment method. */
+  outsideDrawer?: { method: string; amount: string }[];
 };
+
+/**
+ * Money a till paid back outside the drawer for a return that was then
+ * discarded: it left the bank, the cash count can't show it, and the books
+ * don't hold it. It has to be recorded (lead, 12-16).
+ */
+export type OutsideBooks = {
+  invoice: string;
+  returnAgainst: string;
+  method: string;
+  amount: string;
+};
+
+/** The session's, from its discards' records, whatever its status. */
+export async function outsideBooksOf(
+  fyo: Fyo,
+  session: string
+): Promise<OutsideBooks[]> {
+  return (await discardedPointsReturns(fyo, session, [])).flatMap((r) =>
+    outsideBooks(r)
+  );
+}
+
+export function outsideBooks(r: PointsReturn): OutsideBooks[] {
+  return (r.outsideDrawer ?? []).map((o) => ({
+    invoice: r.invoice,
+    returnAgainst: r.returnAgainst,
+    ...o,
+  }));
+}
+
+/** The same, in words for an agent; empty when there is none. */
+export function outsideBooksWords(rows: OutsideBooks[]): string {
+  return rows
+    .map(
+      (o) =>
+        ` ${o.amount} was paid back by ${o.method} for ${o.returnAgainst}: it left that account, and the books don't hold it. Record it when the bank line comes in, or with a journal entry the owner approves.`
+    )
+    .join('');
+}
 
 /**
  * Too much = paid back less the returned goods' share, by value, of what the

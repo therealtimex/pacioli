@@ -14,6 +14,7 @@ import {
   countTotal,
   minus,
   openingLineOf,
+  outsideBooks,
   plus,
   sectionProblems,
   magnitude,
@@ -24,6 +25,7 @@ import {
 import { t, tn } from '../../lib/session';
 import { amt, when } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
+import OutsideBooks from './OutsideBooks.vue';
 import Card from '../ui/Card.vue';
 
 const props = defineProps<{
@@ -174,6 +176,8 @@ const cashTaken = computed(() =>
         )
       }}
     </p>
+
+    <OutsideBooks :rows="outsideBooks(s.pointsReturns ?? [])" :currency="cur" />
 
     <!-- #73 (lead r127): the opening against the till's last close, read
          from the session (agent r155), not part of the signed section. -->
