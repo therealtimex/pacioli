@@ -26,6 +26,7 @@ const ABROAD = 'NCC Nước Ngoài Mẫu';
 const FOURTH = 'NCC Bốn Mẫu';
 const FIFTH = 'NCC Năm Mẫu';
 const SIXTH = 'NCC Sáu Mẫu';
+const supplier = (k: number) => `NCC Thêm ${k}`;
 const THIRD_OWNER = 'Chủ Vốn Ba Mẫu';
 const ITEMS = ['Hàng mẫu', 'Hàng mẫu hai'];
 
@@ -242,7 +243,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       ['3411', 50],
       [capital, -50],
     ]);
-    made.converted = await je('2026-08-11', [
+    await je('2026-08-11', [
       ['331', 18, settles(OTHER, aug)],
       [capital, -18],
     ]);
@@ -297,7 +298,15 @@ for (const type of ['tt133', 'tt99'] as const) {
       ['1111', -13],
     ]);
     // Feb 2027: a Payment document, not a journal entry, pays a machine.
-    for (const name of [THIRD, ABROAD, FOURTH, FIFTH, SIXTH, THIRD_OWNER])
+    for (const name of [
+      THIRD,
+      ABROAD,
+      FOURTH,
+      FIFTH,
+      SIXTH,
+      THIRD_OWNER,
+      ...[1, 2, 3, 4, 5, 6].map(supplier),
+    ])
       await write('create_party', {
         name,
         role: 'Supplier',
@@ -365,7 +374,6 @@ for (const type of ['tt133', 'tt99'] as const) {
     await refund.set('paymentMethod', 'Cash');
     await refund.sync();
     await post('Payment', refund.name);
-    made.linkedRefund = refund.name;
     // Aug 2027: a finance lease: taking on the debt itself (1.7), no cash.
     await je('2027-08-10', [
       [t99 ? '212' : '2112', 21],
@@ -448,13 +456,13 @@ for (const type of ['tt133', 'tt99'] as const) {
       ['331', 30, { party: FIFTH }],
       ['1111', -30],
     ]);
-    made.deposited = await bill('2028-03-10', FIFTH, [[asset, 100]]);
-    made.offset = await je('2028-03-15', [
-      ['331', 30, settles(FIFTH, made.deposited)],
+    const march28 = await bill('2028-03-10', FIFTH, [[asset, 100]]);
+    await je('2028-03-15', [
+      ['331', 30, settles(FIFTH, march28)],
       ['331', -30, { party: FIFTH }],
     ]);
     await je('2028-03-20', [
-      ['331', 70, settles(FIFTH, made.deposited)],
+      ['331', 70, settles(FIFTH, march28)],
       ['1111', -70],
     ]);
     // Apr (b): a machine on credit by journal entry, paid; then the same
@@ -463,7 +471,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       [asset, 50],
       ['331', -50, { party: SIXTH }],
     ]);
-    made.journalPaid = await je('2028-04-10', [
+    await je('2028-04-10', [
       ['331', 50, { party: SIXTH }],
       ['1111', -50],
     ]);
@@ -477,7 +485,7 @@ for (const type of ['tt133', 'tt99'] as const) {
       ['141', 12, { party: SIXTH }],
       ['1111', -12],
     ]);
-    made.advance = await je('2028-05-10', [
+    await je('2028-05-10', [
       [asset, 12],
       ['141', -12, { party: SIXTH }],
     ]);
@@ -495,27 +503,82 @@ for (const type of ['tt133', 'tt99'] as const) {
       ['3388', 20, { party: THIRD_OWNER }],
       ['1111', -20],
     ]);
+    // Jul: import duty on a machine, owed to the customs office.
+    made.duty = await je('2028-07-10', [
+      [asset, 7],
+      ['3333', -7],
+    ]);
+    // Aug: an advance with no bill at all.
+    made.open = await je('2028-08-10', [
+      ['331', 3, { party: supplier(1) }],
+      ['1111', -3],
+    ]);
+    // Sep: a bill of 10 paid 9, tax of 1 withheld. Oct: 9, a discount of 1.
+    for (const [k, month, other] of [
+      [2, '09', '3335'],
+      [3, '10', '515'],
+    ] as [number, string, string][]) {
+      const b = await bill(`2028-${month}-01`, supplier(k), [[asset, 10]]);
+      made[`partly${k}`] = await je(`2028-${month}-10`, [
+        ['331', 10, settles(supplier(k), b)],
+        ['1111', -9],
+        [other, -1],
+      ]);
+    }
+    // Nov: a machine and goods owed to one supplier, by journal entry and on
+    // a bill; 15 paid, linked to neither.
+    await je('2028-11-01', [
+      [asset, 10],
+      ['331', -10, { party: supplier(4) }],
+    ]);
+    await bill('2028-11-02', supplier(4), [['1561', 20]]);
+    made.either = await je('2028-11-10', [
+      ['331', 15, { party: supplier(4) }],
+      ['1111', -15],
+    ]);
+    // Dec 2028 and Jan 2029: deposits for a machine (40) and to a building
+    // contractor (25) in one year, their bills and the rest in the next.
+    for (const [k, m] of [
+      [5, 40],
+      [6, 25],
+    ])
+      await je('2028-12-10', [
+        ['331', m, { party: supplier(k) }],
+        ['1111', -m],
+      ]);
+    for (const [k, m, account, total] of [
+      [5, 40, asset, 90],
+      [6, 25, '2412', 60],
+    ] as [number, number, string, number][]) {
+      const b = await bill('2029-01-10', supplier(k), [[account, total]]);
+      made[`billed${k}`] = b;
+      await je('2029-01-15', [
+        ['331', total, settles(supplier(k), b)],
+        ['331', -m, { party: supplier(k) }],
+        ['1111', m - total],
+      ]);
+    }
   });
 
   const LATER: [number, string, Lines, () => [string, string[]][]][] = [
     [2, 'a Payment document for a machine', { '21': -8 }, () => none],
     [
       3,
-      'a foreign-currency bill paid: in payables, and named',
-      { '01': -1, [payables]: -25 },
+      'a foreign-currency bill paid: on 21 at its own rate, and named',
+      { '01': -1, '21': -25 },
       () => [['CASH_LINES_foreignInvoice', [made.foreign]]],
     ],
     [
       5,
-      "a returned machine's refund: in payables, and named",
-      { [payables]: 14 },
+      "a returned machine's refund, not linked: off 21, and named",
+      { '21': 14 },
       () => [['CASH_LINES_refund', [made.refund]]],
     ],
     [
       7,
-      'a refund paid on the credit note itself: the same',
-      { [payables]: 16 },
-      () => [['CASH_LINES_refund', [made.linkedRefund]]],
+      'a refund paid on the credit note itself: off 21',
+      { '21': 16 },
+      () => none,
     ],
     [8, 'a machine on a finance lease: no line', {}, () => none],
     [
@@ -573,12 +636,12 @@ for (const type of ['tt133', 'tt99'] as const) {
       8,
       'debts turned into capital and interest added to a loan: no cash',
       { '01': -7, [t99 ? '07' : '08']: 7 },
-      () => [['CASH_LINES_partlyCash', [made.converted]]],
+      () => none,
     ],
     [
       9,
-      'a payment linked to nothing: in payables, and named',
-      { [payables]: -33 },
+      'a payment linked to nothing: on 21 as if for the machine, and named',
+      { '21': -33 },
       () => [['CASH_LINES_unlinkedPayment', [made.unlinked]]],
     ],
     [
@@ -604,33 +667,73 @@ for (const type of ['tt133', 'tt99'] as const) {
     ],
     [
       3,
-      'a deposit, then its bill: the deposit in payables, and named',
-      { '21': -70, [payables]: -30 },
-      () => [['CASH_LINES_paidInAdvance', [made.deposited, made.offset]]],
+      'a deposit, its bill, the deposit set against it and the rest paid',
+      { '21': -100 },
+      () => none,
     ],
     [
       4,
-      'a machine on credit by journal entry, paid: in payables, and named; not the next payment',
-      { [stock]: -6, [payables]: -50 },
-      () => [['CASH_LINES_assetByJournal', [made.journalPaid]]],
+      'a machine on credit by journal entry, paid; then goods: each where it belongs',
+      { [stock]: -6, '21': -50 },
+      () => none,
     ],
-    [
-      5,
-      'a machine bought with a staff advance: in receivables, and named',
-      { [receivables]: -12 },
-      () => [['CASH_LINES_assetOtherAccount', [made.advance]]],
-    ],
+    [5, 'a machine bought with a staff advance', { '21': -12 }, () => none],
     [
       6,
       'profit turned into capital, then the owner paid for something else',
       { [payables]: -20 },
       () => none,
     ],
+    [
+      7,
+      'import duty on a machine: on 21 as before, and named',
+      { '21': -7, [payables]: 7 },
+      () => [['CASH_LINES_assetOtherAccount', [made.duty]]],
+    ],
+    [
+      8,
+      'an advance with no bill: in payables, and named',
+      { [payables]: -3 },
+      () => [['CASH_LINES_openAdvance', [made.open]]],
+    ],
+    [
+      9,
+      "a machine's bill paid less tax withheld: all on 21, and named",
+      { '21': -10, [payables]: 1 },
+      () => [['CASH_LINES_partlyCash', [made.partly2]]],
+    ],
+    [
+      10,
+      "a machine's bill paid less a discount: the cash only",
+      { '01': 1, '21': -9, [payables]: -1 },
+      () => none,
+    ],
+    [
+      11,
+      'a machine and goods owed, part paid: the machine first, and named',
+      { [stock]: -20, '21': -10, [payables]: 15 },
+      () => [['CASH_LINES_assetByJournal', [made.either]]],
+    ],
+    [
+      12,
+      "deposits billed the next year: the contractor's on 21, the machine's in payables",
+      { '21': -25, [payables]: -40 },
+      () => none,
+    ],
+  ];
+  const LAST: typeof LATER = [
+    [
+      1,
+      "their bills and the rest: the machine's deposit on 21 now, and named",
+      { '21': -125, [payables]: 40 },
+      () => [['CASH_LINES_paidInAdvance', [made.billed5]]],
+    ],
   ];
   for (const [year, m, what, lines, names] of [
     ...CASES.map((c) => [2026, ...c] as const),
     ...LATER.map((c) => [2027, ...c] as const),
     ...NEXT.map((c) => [2028, ...c] as const),
+    ...LAST.map((c) => [2029, ...c] as const),
   ])
     test(`${type} entries ${year}-${m}: ${what}`, async (t) => {
       const out = await month(year, m);

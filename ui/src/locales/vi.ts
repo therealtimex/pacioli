@@ -5970,20 +5970,22 @@ export default language({
       'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
     'forms.cashLines.incomeTax':
       'Một khoản đầu tư hoặc tài chính được bù trừ với thuế thu nhập doanh nghiệp, không phát sinh tiền. Khoản này vẫn nằm ở mã số của nó.',
-    'forms.cashLines.foreignInvoice':
-      'Đã thanh toán hóa đơn ngoại tệ có tài sản cố định. Khoản thanh toán đang nằm trong các khoản phải trả, không ở mã số 21.',
-    'forms.cashLines.partlyCash':
-      'Bút toán tất toán hóa đơn có tài sản cố định nhưng toàn bộ hoặc một phần không bằng tiền. Không có phần nào ở mã số 21.',
-    'forms.cashLines.refund':
-      'Nhà cung cấp hoàn tiền tài sản cố định trả lại. Khoản hoàn tiền đang nằm trong các khoản phải trả, chưa trừ khỏi mã số 21.',
-    'forms.cashLines.unlinkedPayment':
-      'Khoản trả cho nhà cung cấp còn hóa đơn tài sản cố định chưa thanh toán nhưng không gắn với hóa đơn nào, nên đang nằm trong các khoản phải trả. Nếu đây là tiền mua tài sản, hãy gắn với hóa đơn để chuyển sang mã số 21.',
-    'forms.cashLines.paidInAdvance':
-      'Tài sản cố định mua của nhà cung cấp đã được ứng trước tiền, hoặc khoản ứng trước được bù trừ với hóa đơn. Khoản ứng trước đang nằm trong các khoản phải trả, không ở mã số 21.',
-    'forms.cashLines.assetByJournal':
-      'Đã trả tiền cho nhà cung cấp về tài sản cố định ghi bằng bút toán, không có hóa đơn. Khoản thanh toán đang nằm trong các khoản phải trả, không ở mã số 21.',
     'forms.cashLines.assetOtherAccount':
-      'Tài sản cố định được ghi đối ứng với tài khoản không phải của nhà cung cấp, như tạm ứng cho nhân viên hoặc thuế nhập khẩu. Số tiền đã trả nằm ở mã số của tài khoản đó, không ở mã số 21.',
+      'Tài sản cố định được ghi đối ứng với tài khoản không phải của nhà cung cấp, như thuế nhập khẩu. Số tiền đang ở mã số 21 như thể trả tiền trong kỳ.',
+    'forms.cashLines.foreignInvoice':
+      'Đã thanh toán hóa đơn ngoại tệ có tài sản cố định. Mã số 21 ghi tài sản theo tỷ giá của hóa đơn; chênh lệch tỷ giá nằm ở hoạt động kinh doanh.',
+    'forms.cashLines.partlyCash':
+      'Khoản nợ mua tài sản cố định được tất toán bằng tài khoản khác, không bằng tiền. Khoản này đang ở mã số 21 như thể đã trả tiền.',
+    'forms.cashLines.refund':
+      'Nhà cung cấp nhận lại tài sản cố định đã trả tiền nhưng khoản tiền không gắn với hóa đơn trả lại. Khoản này được trừ khỏi mã số 21.',
+    'forms.cashLines.unlinkedPayment':
+      'Khoản trả cho nhà cung cấp còn hóa đơn tài sản cố định chưa thanh toán nhưng không gắn với hóa đơn nào. Khoản này đang ở mã số 21 như thể trả tiền mua tài sản. Hãy gắn với hóa đơn đã thanh toán.',
+    'forms.cashLines.paidInAdvance':
+      'Tài sản cố định mua của nhà cung cấp đã được ứng trước tiền. Khoản ứng trước ở mã số 21 cùng với hóa đơn. Khoản này được trả từ kỳ trước, hoặc chưa gắn với hóa đơn.',
+    'forms.cashLines.openAdvance':
+      'Nhà cung cấp được ứng trước tiền nhưng chưa có hóa đơn. Khoản ứng trước đang nằm trong các khoản phải trả. Khoản ứng trước cho nhà thầu xây dựng thuộc mã số 21 và sẽ chuyển sang đó khi ghi sổ hóa đơn.',
+    'forms.cashLines.assetByJournal':
+      'Đã trả tiền cho nhà cung cấp còn nợ cả tiền tài sản cố định và khoản khác. Khoản thanh toán ở mã số 21, tối đa bằng giá trị tài sản.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Đơn hàng',

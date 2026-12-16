@@ -6126,20 +6126,22 @@ export default language({
       'Materials from stock went into an asset. They are on line 21 as if paid for now, and off the change in inventories.',
     'forms.cashLines.incomeTax':
       'An investing or financing amount was set against income tax, with no cash. It is still on its line.',
-    'forms.cashLines.foreignInvoice':
-      'A foreign-currency invoice with fixed assets on it was paid. The payment is in payables, not on line 21.',
-    'forms.cashLines.partlyCash':
-      'An entry settled an invoice with fixed assets on it, all or partly without cash. None of it is on line 21.',
-    'forms.cashLines.refund':
-      'A supplier refunded returned fixed assets. The refund is in payables and is not taken off line 21.',
-    'forms.cashLines.unlinkedPayment':
-      'A payment to a supplier with an unpaid invoice for fixed assets is not linked to an invoice, so it is in payables. If it paid for the asset, link it to the invoice and it moves to line 21.',
-    'forms.cashLines.paidInAdvance':
-      'Fixed assets were billed by a supplier who had already been paid in advance, or the advance was set against the bill. The advance is in payables, not on line 21.',
-    'forms.cashLines.assetByJournal':
-      'A supplier was paid for fixed assets recorded by journal entry, with no invoice. The payment is in payables, not on line 21.',
     'forms.cashLines.assetOtherAccount':
-      'Fixed assets were recorded against an account that is not a supplier’s, such as a staff advance or import duty. What was paid for them is on that account’s line, not on line 21.',
+      'Fixed assets were recorded against an account that is not a supplier’s, such as import duty. The amount is on line 21 as if paid now.',
+    'forms.cashLines.foreignInvoice':
+      'A foreign-currency invoice with fixed assets on it was paid. Line 21 has the assets at the invoice’s rate; the exchange difference is in operating.',
+    'forms.cashLines.partlyCash':
+      'A debt for fixed assets was settled against another account, not in cash. It is on line 21 as if paid.',
+    'forms.cashLines.refund':
+      'A supplier who took fixed assets back paid money that is not linked to the credit note. It is taken off line 21.',
+    'forms.cashLines.unlinkedPayment':
+      'A payment to a supplier with an unpaid invoice for fixed assets is not linked to an invoice. It is on line 21 as if it paid for the assets. Link it to the invoice it paid.',
+    'forms.cashLines.paidInAdvance':
+      'Fixed assets were billed by a supplier who had been paid in advance. The advance is on line 21 with the bill. It was paid in an earlier period, or is not linked to the bill.',
+    'forms.cashLines.openAdvance':
+      'A supplier was paid in advance and has no bill yet. The advance is in payables. One to a building contractor belongs on line 21, and moves there when the bill is posted.',
+    'forms.cashLines.assetByJournal':
+      'A supplier owed for fixed assets and for other things was paid. The payment is on line 21, up to the amount of the assets.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Orders',
