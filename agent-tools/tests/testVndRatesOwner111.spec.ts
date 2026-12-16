@@ -401,7 +401,7 @@ test('a rate the agent recorded after the page opened: the whole save is refused
     (d: Any) => d.referenceName === docs.sale
   );
   rates[1].seen = now.name;
-  const out = await save({ method: 'one', rates });
+  const out = await save({ rates });
   t.deepEqual(
     [
       out.payload.vndRatesRequest.recorded,
@@ -414,6 +414,11 @@ test('a rate the agent recorded after the page opened: the whole save is refused
     (d: Any) => d.referenceName === docs.sale
   );
   t.deepEqual([last.rate, last.earlier], ['25500', 2], 'the earlier ones stay');
+  t.equal(
+    (await page()).choice.method,
+    'two',
+    'a change gives no method: the choice stays'
+  );
 });
 
 test('an invoice names the payment dated before it', async (t) => {

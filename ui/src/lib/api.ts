@@ -18,6 +18,7 @@ import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import type { FctTerms, FctTermsBody } from './fctTerms';
 import type { RelatedBody, RelatedTerms } from './relatedParties';
+import type { VndRatesBody } from './vndRates';
 import type { CardClearingOn, PayoutAnswer } from './cardClearing';
 import type {
   EInvoicePreview,
@@ -1227,6 +1228,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         foreignContractorTerms?: FctTermsBody;
         /** issue 111 (task vn11): the owner marks a related party. */
         relatedParty?: RelatedBody;
+        /** issue 111 (task vn11): the owner records documents' VND rates. */
+        vndRates?: VndRatesBody;
         /**
          * Task n99: the owner marks a supplier as needing a 1099, or not.
          * The TIN is write-only: absent keeps it, null removes it.
@@ -1437,6 +1440,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
           after: RelatedTerms;
+        };
+        /** issue 111 (task vn11): what saving VND rates did. */
+        vndRatesRequest?: {
+          recorded: number;
+          replaced: number;
+          changed: boolean;
+          actionId: string | null;
         };
         /** issue 111 (task vn11): what saving a contractor's terms did. */
         foreignContractorTermsRequest?: {

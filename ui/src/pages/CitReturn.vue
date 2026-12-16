@@ -958,6 +958,8 @@ onBeforeUnmount(donePrinting);
           :documents="missingRates"
           :count="missingRates.length"
           :owner="isOwnerSignIn()"
+          kind="cit-return"
+          :period="asked?.year ?? fromAddress().year"
         />
       </div>
       <Notice v-if="refused" level="note" data-test="cit-return-refused">{{

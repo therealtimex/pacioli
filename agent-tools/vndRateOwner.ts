@@ -11,7 +11,8 @@
  *   money out (Circular 133 Art. 52 and Circular 99 account 413 allow one).
  *   The owner's choice, never ours: kept in the save's AuditRecord, and the
  *   page offers it again next time. With two, a document that has no side of
- *   its own (a journal entry) needs the owner's `side`.
+ *   its own (a journal entry) needs the owner's `side`. A change of
+ *   recorded rates gives no method, and leaves the choice as it was.
  * - `seen`: the rate the page showed for the document (a VndRate name, null
  *   for none). One recorded meanwhile refuses the whole save and names it.
  * - One approver action and one VndRatesRecorded AuditRecord per save; the
@@ -50,7 +51,8 @@ export type VndRateSide = typeof SIDES[number];
 
 const sourceText = () => s.optional(s.string({ min: 1, max: 200 }));
 export const vndRatesSpec = s.object({
-  method: s.enum(METHODS, 'one rate for both directions, or two.'),
+  // Left out when recorded rates are changed: the choice stays as it was.
+  method: s.optional(s.enum(METHODS, 'one rate for both directions, or two.')),
   // The sources typed above the list, without a date: offered next time.
   sources: s.optional(
     s.object({ both: sourceText(), in: sourceText(), out: sourceText() })
@@ -190,8 +192,7 @@ export async function recordVndRatesByOwner(
 
     const replaced = todo.filter((x) => x.before).length;
     const after = {
-      method,
-      sources: input.sources ?? {},
+      ...(method ? { method, sources: input.sources ?? {} } : {}),
       recorded: todo.length,
       replaced,
     };
@@ -454,17 +455,18 @@ async function advancesOf(fyo: Fyo) {
 }
 
 async function lastChoice(fyo: Fyo): Promise<VndRatesView['choice']> {
-  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+  const saves = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
     fields: ['after'],
     filters: { kind: 'VndRatesRecorded' },
     orderBy: 'created',
     order: 'desc',
-    limit: 1,
   })) as Row[];
-  if (!row?.after) return null;
-  const { method, sources } = JSON.parse(String(row.after)) as {
-    method: VndRateMethod;
-    sources?: { both?: string; in?: string; out?: string };
-  };
-  return { method, sources: sources ?? {} };
+  for (const row of saves) {
+    const { method, sources } = JSON.parse(String(row.after || '{}')) as {
+      method?: VndRateMethod;
+      sources?: { both?: string; in?: string; out?: string };
+    };
+    if (method) return { method, sources: sources ?? {} };
+  }
+  return null;
 }

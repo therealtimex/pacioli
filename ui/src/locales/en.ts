@@ -1923,7 +1923,7 @@ export default language({
     'vatReturn.refused.missingRates': "These {count} documents need their VND rates: {documents}. Record each rate and its source with set_vnd_rates, then open the return again.",
     'vatReturn.missingRates.fact.one': "{count} document has no VND rate yet. The return cannot be shown.",
     'vatReturn.missingRates.fact.other': "These {count} documents have no VND rates yet. The return cannot be shown.",
-    'vatReturn.missingRates.owner': "Ask your agent to record each document’s VND rate and where it comes from, then open the return again.",
+    'vatReturn.missingRates.owner': "Record each document’s VND rate, then open the return again. Your agent can record them too.",
     'vatReturn.missingRates.more.one': "and {count} more document",
     'vatReturn.missingRates.more.other': "and {count} more documents",
     'vatReturn.period': '{declares}, {from} – {to}, in {currency}',
@@ -8937,6 +8937,125 @@ export default language({
     "books.notOwn.landlord": "{book} is a Circular 133/2016 book for an enterprise. An individual landlord is not one: its leases are on the Rent and leases page.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     // issue 111 (task vn11): the Related parties page.
+    'nav.vndRates': 'VND rates',
+    'nav.about.vndRates':
+      'The đồng rate of each document, for returns in VND when your books are in another currency.',
+    'rates.title': 'VND rates',
+    'rates.intro':
+      'Your books are in {currency}, and Vietnamese returns are in VND. Each document in another currency needs its đồng rate.',
+    'rates.preview':
+      'A preview: an accountant in Vietnam must confirm the rates before you file. Nothing posted in your books changes.',
+    'rates.notHere':
+      'This page is for a company in Vietnam that keeps its books in another currency.',
+    'rates.tab.missing': 'Missing ({count})',
+    'rates.tab.recorded': 'Recorded ({count})',
+    'rates.none': 'Every document in this period has its rate.',
+    'rates.noneRecorded': 'No rates recorded for this period yet.',
+    'rates.ownerOnly': 'Only the owner records the rates.',
+    'rates.chooseFirst': 'Choose which rate to use above, then type each day’s rate.',
+    'rates.method': 'Which rate',
+    'rates.which.single':
+      'One rate for both: the average of your bank’s transfer buying and selling rates',
+    'rates.which.split':
+      'Buying rate for money in, selling rate for money out. Each should be within 1% of the average',
+    'rates.which.law':
+      'Circular 133 (Article 52) and Circular 99 (account 413) allow one rate, the average or within 1% of it. They are about keeping books; we found no rule for returns when the books are in another currency. Ask your accountant.',
+    'rates.line.single': 'One average rate',
+    'rates.line.split': 'Buying for money in, selling for money out',
+    'rates.source.both': 'Where the rate comes from',
+    'rates.source.in': 'Where the money-in rate comes from',
+    'rates.source.out': 'Where the money-out rate comes from',
+    'rates.source.help':
+      'Without a date, for example “Vietcombank, transfer buying rate”. Each day’s date is added.',
+    'rates.dateWords': 'Words in place of the date (optional)',
+    'rates.dateWords.help':
+      'For a weekly or monthly average, for example “average for August 2026”. It is added for every day instead of its date.',
+    'rates.setup.done': 'Done',
+    'rates.setup.change': 'Change',
+    'rates.side.in': 'Money in',
+    'rates.side.out': 'Money out',
+    'rates.field.both': 'Đồng for one {currency}, {date}',
+    'rates.field.in': 'Đồng for one {currency}, money in, {date}',
+    'rates.field.out': 'Đồng for one {currency}, money out, {date}',
+    'rates.column': 'Type the đồng for one unit of the currency.',
+    'rates.result': '{rate} đồng. {amount} = {dong} đồng',
+    'rates.perUnit': '{rate} đồng for one {currency}',
+    'rates.ask': 'Is {document} money in or money out? It doesn’t say.',
+    'rates.advance':
+      '{amount} of it was paid earlier, on {date} ({payment}). That part should keep that day’s rate, but Pacioli uses one rate for the whole document: ask your accountant.',
+    'rates.source.another': 'Another source for this day',
+    'rates.source.day': 'Source, with its date',
+    'rates.source.sameAgain': 'Use the source above the list',
+    'rates.doubt.far':
+      'This is more than 5% away from the rate for {date}: {rate} đồng for one {currency}.',
+    'rates.doubt.swapped':
+      'This is higher than the day’s money-out rate, {rate}. A bank buys for less than it sells: are the two swapped?',
+    'rates.sure': 'The rate is right',
+    'rates.showAll': 'Show all ({count})',
+    'rates.more': 'Show {count} more days',
+    'rates.moreRows': 'Show {count} more',
+    'rates.daysShown': '{shown} of {total} days shown',
+    'rates.contractorTax':
+      'Foreign contractor tax may need another rate. The Tax Department has answered that it uses the customs rate; we found no article that says so. Ask your accountant.',
+    'rates.save': 'Save the rates',
+    'rates.limit':
+      'One save takes up to {max} documents; these rates cover {count}. Clear some days’ rates and save them next.',
+    'rates.noneLeft': 'Every document here has its rate now.',
+    'rates.openReturn': 'Open {page}',
+    'rates.changeFor': 'Change the rate for {date}, {rate}',
+    'rates.new': 'Đồng for one {currency}',
+    'rates.why': 'Why (optional)',
+    'rates.why.help': 'The earlier rate stays in each document’s history.',
+    'rates.leave.title': 'Leave without saving?',
+    'rates.leave.yes': 'Leave',
+    'rates.leave.stay': 'Stay',
+    'rates.r.empty': 'Type the rate.',
+    'rates.r.format': 'This isn’t a number we can read. Write it like {example}.',
+    'rates.r.zero': 'The rate must be more than zero.',
+    'rates.r.decimals': 'At most 9 digits after the decimal mark.',
+    'rates.r.long':
+      'This number is too long for a rate. Type the đồng for one {currency}, like {example}.',
+    'rates.r.twoWays':
+      'This can be read two ways. For {grouped}, type {plain}. For {decimal}, type {decimal}0.',
+    'rates.r.source': 'Say where the rate comes from.',
+    'rates.r.sourceLong': 'A source can have at most {max} characters.',
+    'rates.r.none': 'No rate typed yet.',
+    'rates.r.meanwhile':
+      '{document} got a rate after you opened this page: {rate} ({source}), recorded by {who}. Nothing was saved, and the other rates you typed are still here. {document} is under Recorded now; save again for the others.',
+    'rates.r.meanwhileAgain':
+      '{document} got another rate after you opened this page: {rate} ({source}), recorded by {who}. Nothing was saved. Save again to replace it.',
+    'vatReturn.missingRates.open': 'Record the VND rates',
+    'vatReturn.missingRates.others': 'The owner records the rates.',
+    'rates.forReturn.one':
+      'For {page}, {period}: {count} document without a rate',
+    'rates.forReturn.other':
+      'For {page}, {period}: {count} documents without a rate',
+    'rates.forPeriod.one':
+      '{page}, {period}. In the whole period, {count} document has no rate',
+    'rates.forPeriod.other':
+      '{page}, {period}. In the whole period, {count} documents have no rate',
+    'rates.willHave.one':
+      '{ready} of {count} document will have its rate',
+    'rates.willHave.other':
+      '{ready} of {count} documents will have their rate',
+    'rates.saved.one':
+      'Saved: {count} document has its rate. Record {id}.',
+    'rates.saved.other':
+      'Saved: {count} documents have their rate. Record {id}.',
+    'rates.left.one':
+      '{count} document is left.',
+    'rates.left.other':
+      '{count} documents are left.',
+    'rates.changes.one':
+      'This changes {count} document’s rate',
+    'rates.changes.other':
+      'This changes the rate of {count} documents',
+    'rates.leave.what.one':
+      'You typed {count} rate that isn’t saved. Leaving drops it.',
+    'rates.leave.what.other':
+      'You typed {count} rates that aren’t saved. Leaving drops them.',
+    'rates.quarter': 'Q{n} {year}',
+    'rates.month': '{n}/{year}',
     'nav.relatedParties': 'Related parties',
     'nav.about.relatedParties': 'Who is related to your company, for the interest cap on the CIT return.',
     'related.title': 'Related parties',

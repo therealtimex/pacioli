@@ -420,6 +420,8 @@ const fields = [
           :documents="missingRates"
           :count="missingRates.length"
           :owner="isOwnerSignIn()"
+          kind="cit-quarters"
+          :period="asked?.year ?? form.year"
         />
       </div>
       <Notice v-if="refused" level="note" data-test="cit-quarters-refused">{{
