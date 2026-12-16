@@ -572,12 +572,10 @@ const INTEREST =
  *   10, a supplier's in 12). 14 is 121 (trading securities), which #28 shows
  *   in investing. 17 and 18 are every other working capital account and the
  *   unclassified ones, receipts and payments per account.
- * - 23/24, 31/32 and 33/34 split #28's lines into receipts and payments
- *   per account, and #28 gives each account's net for the period: a loan
- *   taken (200) and part repaid (50) in one year shows 150 on 33 and
- *   nothing on 34. The circular asks for the gross amounts; they need #28
- *   to carry them (a follow-up), since the trial balance's gross movements
- *   include revaluations and realised differences #28 moves elsewhere.
+ * - 21 to 35 read #28's lines re-sorted to cash that moved (`cashLines`,
+ *   task vn10: agent-tools/forms/cashLines.ts, with the circular's text):
+ *   received and paid apart, so a loan taken (200) and part repaid (50) in
+ *   one year shows 200 on 33 and -50 on 34.
  * - 07 and 15 (interest) and 25 (interest and dividends received, which
  *   #28 keeps in operating) are empty, with the reason.
  * - The direct method (B03-DNN's other layout) is not built: #28 is

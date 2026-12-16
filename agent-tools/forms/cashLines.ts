@@ -74,7 +74,9 @@ export type UnplacedReason =
   | 'materials'
   | 'incomeTax'
   | 'foreignInvoice'
-  | 'partlyCash';
+  | 'partlyCash'
+  | 'refund'
+  | 'unlinkedPayment';
 
 /** In words, for the agent; the page has its own (forms.cashLines.*). */
 export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
@@ -86,6 +88,10 @@ export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
     "A payment of a foreign-currency invoice with fixed assets on it: the assets' part is in payables, not on line 21.",
   partlyCash:
     "A payment entry settled an invoice with fixed assets on it partly without cash: the assets' part is in payables, not on line 21.",
+  refund:
+    "A supplier's refund on returned fixed assets is in payables; it isn't taken off line 21.",
+  unlinkedPayment:
+    "A payment to a supplier with an unpaid invoice for fixed assets isn't linked to an invoice: it is in payables, not on line 21. Link it to the invoice if it paid for the asset.",
 };
 
 export interface CashLineMove {
@@ -309,6 +315,13 @@ export async function cashLines(
         move('offset', x.account, v.neg());
       }
     );
+    // 1.11, between a supplier or an owner and a customer: each side stays
+    // on its own line, the assets' part on 21 and profit on 35 (below).
+    pair(
+      others(uses).filter((n) => starts(n.code, ['331', ...PROFIT_PAYABLE])),
+      others(sources).filter((n) => starts(n.code, CUSTOMER_DEBT)),
+      show
+    );
     let materials = false;
     pair(
       uses.filter((n) => n.asset),
@@ -352,9 +365,27 @@ export async function cashLines(
     }
 
     // 3. A payment linked to a purchase invoice with assets on it.
-    for (const s of settlements.get(key) ?? []) {
+    const settled = settlements.get(key) ?? [];
+    for (const party of new Set(own.map((r) => r.party))) {
+      if (!party || referenceType === ModelNameEnum.PurchaseInvoice) continue;
+      const paid = own
+        .filter(
+          (r) => r.party === party && codeOf(r.account)?.startsWith('331')
+        )
+        .reduce((sum, r) => sum.add(r.debit).sub(r.credit), zero());
+      const linked = settled
+        .filter((s) => invoices.partyOf(s.invoice) === party)
+        .reduce((sum, s) => sum.add(s.amount), zero());
+      if (paid.gt(linked) && paid.isPositive())
+        if (invoices.unpaidAssets(party, date)) leave('unlinkedPayment');
+    }
+    for (const s of settled) {
+      if (invoices.isReturnOfAssets(s.invoice)) {
+        leave('refund');
+        continue;
+      }
       const invoice = invoices.get(s.invoice);
-      if (!invoice) continue;
+      if (!invoice || !s.amount.isPositive()) continue;
       const parts = invoice.pay(s.amount, date);
       if (!parts.length || !inSpan) continue;
       if (invoice.foreign) {
@@ -547,7 +578,7 @@ async function purchaseSettlements(
 ): Promise<Map<string, Settlement[]>> {
   const out = new Map<string, Settlement[]>();
   const add = (key: string, s: Settlement) => {
-    if (entries.has(key) && s.amount.isPositive())
+    if (entries.has(key) && !s.amount.isZero())
       out.set(key, [...(out.get(key) ?? []), s]);
   };
   for (const p of (await fyo.db.getAllRaw('PaymentFor', {
@@ -575,6 +606,10 @@ async function purchaseSettlements(
 
 interface AssetInvoice {
   foreign: boolean;
+  party: string;
+  date: string;
+  /** Whether part of an asset is still unpaid. */
+  open(): boolean;
   /**
    * The assets' part of a payment of `amount`, per asset account: by what is
    * still unpaid, so the last payment takes the rest. A credit note takes
@@ -583,17 +618,29 @@ interface AssetInvoice {
   pay(amount: Money, date: string): [string, Money][];
 }
 
+interface AssetInvoices {
+  get(name: string): AssetInvoice | undefined;
+  partyOf(name: string): string | undefined;
+  unpaidAssets(party: string, date: string): boolean;
+  isReturnOfAssets(name: string): boolean;
+}
+
 /** The posted purchase invoices with fixed assets on them. */
 async function assetInvoices(
   fyo: Fyo,
   entries: Map<string, Row[]>,
   kind: (account: string) => { asset: boolean; payable: boolean }
-): Promise<Map<string, AssetInvoice>> {
+): Promise<AssetInvoices> {
   const base = companyCurrency(fyo);
   const decimals = currencyDecimals(base);
   const invoices = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
-    fields: ['name', 'currency', 'returnAgainst'],
-  })) as { name: string; currency: string | null; returnAgainst?: string }[];
+    fields: ['name', 'party', 'currency', 'returnAgainst'],
+  })) as {
+    name: string;
+    party: string;
+    currency: string | null;
+    returnAgainst?: string | null;
+  }[];
   const read = (name: string) => {
     let payable = fyo.pesa(0);
     const assets = new Map<string, Money>();
@@ -620,6 +667,10 @@ async function assetInvoices(
     const floor = (v: Money) => (v.isNegative() ? fyo.pesa(0) : v);
     out.set(i.name, {
       foreign: !!i.currency && i.currency !== base,
+      party: i.party,
+      date: read(i.name).date,
+      open: () =>
+        unpaid.isPositive() && [...assets.values()].some((v) => !v.isZero()),
       pay(amount, date) {
         for (const n of notes.filter((x) => x.date <= date)) {
           notes.splice(notes.indexOf(n), 1);
@@ -643,5 +694,15 @@ async function assetInvoices(
       },
     });
   }
-  return out;
+  const byName = new Map(invoices.map((i) => [i.name, i]));
+  return {
+    get: (name) => out.get(name),
+    partyOf: (name) => byName.get(name)?.party,
+    unpaidAssets: (party, date) =>
+      [...out.values()].some(
+        (i) => i.party === party && i.date <= date && i.open()
+      ),
+    isReturnOfAssets: (name) =>
+      !!byName.get(name)?.returnAgainst && read(name).assets.size > 0,
+  };
 }

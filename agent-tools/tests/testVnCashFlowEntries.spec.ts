@@ -1,0 +1,403 @@
+/**
+ * Task vn10 piece 2 (#108, #110), beside testVnCashFlowCash: entries that
+ * are harder to place on B03's lines 21 to 36. Both circulars, one case a
+ * month, in millions; made-up names and figures (shared rule 9).
+ */
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { decideBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+
+const APPROVER_TOKEN = 'test-approver-token-vn-entries-0123456789';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+type Lines = Record<string, number>;
+const M = 1e6;
+const MACHINES = 'NCC Máy Mẫu';
+const OTHER = 'NCC Máy Khác Mẫu';
+const BUYER = 'Khách Mẫu';
+const OWNER = 'Chủ Vốn Mẫu';
+const ITEMS = ['Hàng mẫu', 'Hàng mẫu hai'];
+
+for (const type of ['tt133', 'tt99'] as const) {
+  const t99 = type === 'tt99';
+  const capital = t99 ? '41111' : '4111';
+  const dividends = t99 ? '332' : '3388';
+  const asset = t99 ? '211' : '2111';
+  const [receivables, stock, payables, profit] = t99
+    ? ['09', '10', '11', '36']
+    : ['10', '11', '12', '35'];
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let seq = 0;
+  const read = async (tool: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, tool, input)).result as Any;
+  const write = (tool: string, input: Record<string, unknown>) =>
+    read(tool, {
+      idempotencyKey: `vn-entries-${++seq}`,
+      agentId: 'cash-agent',
+      reason: 'cash flow entries test',
+      ...input,
+    });
+  const post = async (schemaName: string, name: string) => {
+    const req = await write('request_batch_approval', {
+      documents: [{ schemaName, name }],
+    });
+    await decideBatch(
+      fyo,
+      req.batch.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'ok',
+      },
+      APPROVER_TOKEN
+    );
+    const out = await write('submit_batch', { batchId: req.batch.id });
+    if (out.posted !== 1) throw new Error(JSON.stringify(out.stoppedAt));
+  };
+  type Line = [string, number, Record<string, unknown>?];
+  const je = async (date: string, lines: Line[]) => {
+    const d = await write('create_draft_journal_entry', {
+      date,
+      lines: lines.map(([account, m, more]) => ({
+        account,
+        [m > 0 ? 'debit' : 'credit']: String(Math.abs(m) * M),
+        ...more,
+      })),
+    });
+    await post('JournalEntry', d.name);
+    return d.name as string;
+  };
+  const tax = 'Không thuế mẫu';
+  const named = async (accountNumber: string) => {
+    const [a] = await fyo.db.getAll('Account', {
+      fields: ['name'],
+      filters: { accountNumber },
+    });
+    return String(a.name);
+  };
+  /** A bill, a line per [account, millions]. */
+  const bill = async (
+    date: string,
+    party: string,
+    lines: [string, number][],
+    more: Record<string, unknown> = {}
+  ) => {
+    const d = await write('create_draft_purchase_invoice', {
+      party,
+      date,
+      items: lines.map(([, m], k) => ({
+        item: ITEMS[k],
+        quantity: 1,
+        rate: String(m * (more.currency ? 1 : M)),
+        tax,
+      })),
+      // A party that is also a customer has no payable account of its own.
+      payableAccount: await named('331'),
+      ...more,
+    });
+    const doc = (await fyo.doc.getDoc('PurchaseInvoice', d.name)) as Any;
+    for (const [k, [account]] of lines.entries())
+      await doc.items[k].set('account', await named(account));
+    await doc.sync();
+    await post('PurchaseInvoice', d.name);
+    return d.name as string;
+  };
+  const settles = (party: string, name: string) => ({
+    party,
+    against: { schemaName: 'PurchaseInvoice', name },
+  });
+  const form = async (fromDate: string, toDate: string) =>
+    read('get_statutory_form', {
+      form: t99 ? 'VN-B03-DN' : 'VN-B03-DNN',
+      fromDate,
+      toDate,
+    });
+  const linesOf = (out: Any): Lines =>
+    Object.fromEntries(
+      out.lines
+        .filter(
+          (l: Any) =>
+            l.source.kind !== 'formula' &&
+            !l.checkOnly &&
+            !['60', '61'].includes(l.code) &&
+            Number(l.amounts.current)
+        )
+        .map((l: Any) => [l.code, Number(l.amounts.current) / M])
+    );
+  const named_ = (out: Any) =>
+    (out.warnings as Any[])
+      .filter((w) => w.column === 'current')
+      .map((w) => [w.code, w.entries.map((e: Any) => e.referenceName)]);
+  const month = (year: number, m: number) => {
+    const p = String(m).padStart(2, '0');
+    const end = new Date(Date.UTC(year, m, 0)).getUTCDate();
+    return form(`${year}-${p}-01`, `${year}-${p}-${end}`);
+  };
+  const made: Record<string, string> = {};
+
+  test(`${type} entries: setup`, async () => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'Vietnam',
+      companyName: 'Công ty Bút Toán Mẫu',
+      currency: 'VND',
+      organizationType: type,
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name: tax,
+        details: [{ account: await named('1331'), rate: 0 }],
+      })
+      .sync();
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      true
+    );
+    for (const name of [MACHINES, OTHER, OWNER])
+      await write('create_party', { name, role: 'Both' });
+    await write('create_party', { name: BUYER, role: 'Customer' });
+    for (const name of ITEMS)
+      await write('create_item', {
+        name,
+        for: 'Purchases',
+        itemType: 'Service',
+        incomeAccount: await named('5111'),
+        expenseAccount: await named(t99 ? '6427' : '6422'),
+        tax,
+      });
+    await je('2026-01-02', [
+      ['1111', 1000],
+      [capital, -1000],
+    ]);
+    await je('2026-01-05', [
+      ['1111', 300],
+      ['3411', -300],
+    ]);
+    for (const party of [BUYER, MACHINES, OWNER])
+      await je('2026-01-06', [
+        ['131', 100, { party }],
+        ['5111', -100],
+      ]);
+    // Feb: a customer pays the lender for the company.
+    await je('2026-02-10', [
+      ['3411', 40],
+      ['131', -40, { party: BUYER }],
+    ]);
+    // Mar: a machine's bill set against what its supplier owes.
+    const march = await bill('2026-03-01', MACHINES, [[asset, 25]]);
+    await je('2026-03-20', [
+      ['331', 25, settles(MACHINES, march)],
+      ['131', -25, { party: MACHINES }],
+    ]);
+    // Apr: profit set against what the owner owes as a customer.
+    await je('2026-04-05', [
+      ['4212', 12],
+      [dividends, -12, { party: OWNER }],
+    ]);
+    await je('2026-04-20', [
+      [dividends, 12, { party: OWNER }],
+      ['131', -12, { party: OWNER }],
+    ]);
+    // May: one bill, machine 60 and goods 30; Jun and Jul: paid 45 and 45.
+    const may = await bill('2026-05-05', MACHINES, [
+      [asset, 60],
+      ['1561', 30],
+    ]);
+    for (const date of ['2026-06-10', '2026-07-10'])
+      await je(date, [
+        ['331', 45, settles(MACHINES, may)],
+        ['1111', -45],
+      ]);
+    // Aug: a loan and a supplier's debt turned into capital, interest added
+    // to a loan: none of it is cash.
+    const aug = await bill('2026-08-01', OTHER, [[asset, 18]]);
+    await je('2026-08-10', [
+      ['3411', 50],
+      [capital, -50],
+    ]);
+    made.converted = await je('2026-08-11', [
+      ['331', 18, settles(OTHER, aug)],
+      [capital, -18],
+    ]);
+    await je('2026-08-12', [
+      ['635', 7],
+      ['3411', -7],
+    ]);
+    // Sep: a machine's bill paid with no link to it.
+    await bill('2026-09-01', OTHER, [[asset, 33]]);
+    made.unlinked = await je('2026-09-10', [
+      ['331', 33, { party: OTHER }],
+      ['1111', -33],
+    ]);
+    // Oct: materials from stock used on a building.
+    await je('2026-10-01', [
+      ['152', 9],
+      ['1111', -9],
+    ]);
+    made.materials = await je('2026-10-10', [
+      ['2412', 9],
+      ['152', -9],
+    ]);
+    // Nov: a machine for 70, 20 paid at once and the rest owed, with 5 of
+    // repairs in the same entry: the machine takes the cash.
+    made.mixed = await je('2026-11-10', [
+      [asset, 70],
+      [t99 ? '6427' : '6422', 5],
+      ['331', -55, { party: OTHER }],
+      ['1111', -20],
+    ]);
+    // Dec: profit declared, paid the next year, 3 more than declared.
+    await je('2026-12-20', [
+      ['4212', 10],
+      [dividends, -10, { party: OWNER }],
+    ]);
+    await je('2027-01-20', [
+      [dividends, 13, { party: OWNER }],
+      ['1111', -13],
+    ]);
+  });
+
+  const none: [string, string[]][] = [];
+  const CASES: [number, string, Lines, () => [string, string[]][]][] = [
+    [
+      2,
+      "a customer's debt against a loan: both sides (1.11)",
+      { '34': -40, [receivables]: 40 },
+      () => none,
+    ],
+    [
+      3,
+      "a machine's bill against its supplier's debt: both sides",
+      { '21': -25, [receivables]: 25 },
+      () => none,
+    ],
+    [
+      4,
+      "profit against an owner's debt: both sides",
+      { [profit]: -12, [receivables]: 12 },
+      () => none,
+    ],
+    [
+      5,
+      'a machine and goods on one bill: the goods only',
+      { [stock]: -30, [payables]: 30 },
+      () => none,
+    ],
+    [
+      6,
+      "half of it paid: the machine's two thirds on 21",
+      { '21': -30, [payables]: -15 },
+      () => none,
+    ],
+    [
+      7,
+      'the rest paid: what is left of each',
+      { '21': -30, [payables]: -15 },
+      () => none,
+    ],
+    [
+      8,
+      'debts turned into capital and interest added to a loan: no cash',
+      { '01': -7, [t99 ? '07' : '08']: 7 },
+      () => [['CASH_LINES_partlyCash', [made.converted]]],
+    ],
+    [
+      9,
+      'a payment linked to nothing: in payables, and named',
+      { [payables]: -33 },
+      () => [['CASH_LINES_unlinkedPayment', [made.unlinked]]],
+    ],
+    [
+      10,
+      'materials used on a building: on 21 as they were, and named',
+      { '21': -9 },
+      () => [['CASH_LINES_materials', [made.materials]]],
+    ],
+    [
+      11,
+      'a machine part paid: 21 takes the cash',
+      { '01': -5, '21': -20, [payables]: 5 },
+      () => none,
+    ],
+  ];
+  for (const [m, what, lines, names] of CASES)
+    test(`${type} entries ${m}: ${what}`, async (t) => {
+      const out = await month(2026, m);
+      t.deepEqual(linesOf(out), lines, what);
+      t.deepEqual(
+        out.checks.filter((c: Any) => !c.ties),
+        [],
+        '50, 60 and 70 tie'
+      );
+      t.deepEqual(named_(out), names(), 'the entries named');
+    });
+
+  test(`${type} entries: the mixed entry is in line 21's trace`, async (t) => {
+    const out = await month(2026, 11);
+    const l21 = out.lines.find((l: Any) => l.code === '21');
+    const moved = l21.trace
+      .filter((x: Any) => x.column === 'current')
+      .flatMap((x: Any) => x.cashFlowTerms)
+      .flatMap((x: Any) => x.moved ?? []);
+    t.deepEqual(
+      moved
+        .filter((x: Any) => x.rule === 'assetTakesCashFirst')
+        .map((x: Any) => [x.referenceName, Number(x.amount) / M]),
+      [[made.mixed, -20]],
+      'the entry, the rule and the amount'
+    );
+  });
+
+  test(`${type} entries: last year's profit paid this year`, async (t) => {
+    const out = await month(2027, 1);
+    t.deepEqual(
+      linesOf(out),
+      t99 ? { '36': -13 } : { '35': -10, [payables]: -3 },
+      t99
+        ? '332 is profit only: all of it on 36'
+        : 'what was declared on 35, the rest in payables'
+    );
+    t.deepEqual(
+      out.checks.filter((c: Any) => !c.ties),
+      [],
+      '50, 60 and 70 tie'
+    );
+  });
+
+  test(`${type} entries: the year, and the statement's own total`, async (t) => {
+    const year = { fromDate: '2026-01-01', toDate: '2026-12-31' };
+    const out = await form(year.fromDate, year.toDate);
+    t.deepEqual(
+      out.checks.filter((c: Any) => !c.ties),
+      [],
+      '50, 60 and 70 tie'
+    );
+    const cf = await read('get_cash_flow_statement', {
+      ...year,
+      periodicity: 'yearly',
+    });
+    t.equal(
+      Number(out.lines.find((l: Any) => l.code === '50').amounts.current),
+      Number(cf.netCashFromActivities.total),
+      "50 is the cash flow statement's net cash"
+    );
+    const all = linesOf(out);
+    t.deepEqual(
+      ['31', '33', '34'].map((c) => all[c]),
+      [1000, 300, -40],
+      'capital, loans received and repaid: gross'
+    );
+  });
+
+  test(`${type} entries: cleanup`, async () => {
+    await fyo.close();
+  });
+}

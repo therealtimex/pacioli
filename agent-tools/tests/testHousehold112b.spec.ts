@@ -439,6 +439,16 @@ const INTERIM_FORMS = [
   // core2 r136: the condensed set and the selected notes.
   ...['VN-B01b-DN', 'VN-B02b-DN', 'VN-B03b-DN', 'VN-B09a-DN'],
 ];
+const cashNoteAtBase = (note: string) =>
+  note
+    .replace(
+      '21 to 35 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (2.4.1.10);',
+      "23/24, 31/32 and 33/34 show each account's net for the period, not the gross received and paid;"
+    )
+    .replace(
+      '21 to 36 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (1.10); deferred tax is not on 15; dividends paid through 332 are on 36.',
+      "23/24, 25/26, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; dividends paid through 332 are on 36."
+    );
 const withoutDnsnForms = (out: Any) => {
   const forms = (out.forms as Any[])
     .filter((f) => !DNSN_FORMS.includes(f.id) && !INTERIM_FORMS.includes(f.id))
@@ -453,6 +463,13 @@ const withoutDnsnForms = (out: Any) => {
               "B03-DN: #28's cash flow statement"
             ),
           }
+        : f
+    )
+    // Task vn10 (#108, #110): B03's note says its lines show cash that
+    // moved; put back as at base, so every other word is still checked.
+    .map((f) =>
+      /^VN-B03-DNN?$/.test(f.id)
+        ? { ...f, statusNote: cashNoteAtBase(String(f.statusNote)) }
         : f
     );
   return { ...out, count: forms.length, forms };
