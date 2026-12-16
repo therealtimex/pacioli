@@ -13,6 +13,7 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
+import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -299,6 +300,80 @@ for (const zone of ZONES)
         day === 10 ? [1, 1] : [2, null],
         `a limit at midnight UTC is on the ${day}th here`
       );
+    });
+    t.end();
+  });
+
+/** The quantity by day, every entry read: what the SQL sums must equal. */
+function byDay(
+  rows: { date: string; quantity: number }[],
+  from?: Date,
+  to?: Date
+) {
+  const after = from && toCalendarDate(from);
+  const upTo = to && toCalendarDate(to);
+  const counted = rows.filter((r) => {
+    const day = storedCalendarDate(r.date) ?? '';
+    return (!after || day > after) && (!upTo || day <= upTo);
+  });
+  return counted.length
+    ? counted.reduce((sum, r) => sum + r.quantity, 0)
+    : null;
+}
+
+// The two zones furthest from UTC as well: an entry's day can be the day
+// before or after its stored text's.
+for (const zone of [...ZONES, 'Pacific/Pago_Pago', 'Pacific/Kiritimati'])
+  test(`${zone}: summed in SQL, the quantity is the same as read entry by entry`, async (t) => {
+    await inZone(zone, true, async (_, fyo) => {
+      // 2^n each, so a wrong entry can't cancel out another.
+      const rows: { date: string; quantity: number }[] = [];
+      for (let day = 5; day <= 13; day++)
+        for (const [, stored] of FORMS)
+          for (const hour of [0, 12, 23])
+            rows.push({
+              date: stored(at(day, hour)),
+              quantity: 2 ** (rows.length % 50),
+            });
+      for (const [i, row] of rows.entries())
+        await fyo.db.insert('StockLedgerEntry', {
+          name: `entry-${i}`,
+          item: 'Pump',
+          location: 'Dock',
+          rate: '0',
+          referenceType: 'PurchaseReceipt',
+          referenceName: `receipt-${i}`,
+          createdBy: 'test',
+          modifiedBy: 'test',
+          created: new Date().toISOString(),
+          modified: new Date().toISOString(),
+          ...row,
+        } as Any);
+
+      const moments: (Date | undefined)[] = [undefined];
+      for (let day = 3; day <= 15; day++)
+        moments.push(
+          at(day),
+          at(day, 17),
+          at(day, 23),
+          new Date(Date.UTC(2026, 2, day))
+        );
+      let compared = 0;
+      const wrong: string[] = [];
+      for (const from of moments)
+        for (const to of moments) {
+          const got = await fyo.db.getStockQuantity(
+            'Pump',
+            'Dock',
+            from?.toISOString(),
+            to?.toISOString()
+          );
+          compared++;
+          if (got !== byDay(rows, from, to))
+            wrong.push(`${String(from)} to ${String(to)}: ${String(got)}`);
+        }
+      t.deepEqual(wrong.slice(0, 3), [], `${compared} pairs of limits`);
+      await fyo.db.deleteAll('StockLedgerEntry', { item: 'Pump' });
     });
     t.end();
   });
