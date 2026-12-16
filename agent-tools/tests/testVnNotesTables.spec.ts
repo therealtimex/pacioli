@@ -267,8 +267,8 @@ test('V.6 investment property: what moved, and as B01b-DNN', async (t) => {
     'net book value'
   );
   const b = await form('VN-B01b-DNN', END(2026));
-  t.equal(num(f, '6.3', 'periodClosing'), num(b, '160'), '= 160');
-  t.equal(num(f, '6.3', 'periodOpening'), num(b, '160', 'opening'), 'opening');
+  t.equal(num(f, '6.3', 'periodClosing'), num(b, '230'), '= 230');
+  t.equal(num(f, '6.3', 'periodOpening'), num(b, '230', 'opening'), 'opening');
   t.end();
 });
 
@@ -279,11 +279,17 @@ test('the line for 228 shows only with a balance, the same everywhere', async (t
       ...END(year),
       format: 'csv',
     });
-    const html = JSON.stringify(renderForm(f, {} as Any));
+    const pdf = (
+      await invokeAgentTool(fyo, 'print_statutory_form', {
+        form: 'VN-B09-DNN-V02',
+        ...END(year),
+      })
+    ).result as Any;
+    const drawn = (await renderForm(pdf.model)).texts.join(' ');
     return [
       !!line(f, '2k'),
       /dòng do Pacioli thêm; mẫu in/.test(csv),
-      /dòng do Pacioli thêm; mẫu in/.test(html),
+      /dòng do Pacioli thêm; mẫu in/.test(drawn),
     ];
   };
   t.deepEqual(await everywhere(2025), [false, false, false], '2025: none');

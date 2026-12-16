@@ -449,9 +449,28 @@ const cashNoteAtBase = (note: string) =>
       '21 to 36 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (1.10); deferred tax is not on 15; dividends paid through 332 are on 36.',
       "23/24, 25/26, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; dividends paid through 332 are on 36."
     );
+/** Task vn10 (#108): B09-DNN's seven more tables, and V.3's word on loans. */
+const VN10_TABLES = ['01', '02', '04', '06', '07', '08', '12'].map(
+  (n) => `VN-B09-DNN-V${n}`
+);
+const withoutLoans = (note: string) =>
+  note.replace(
+    ' Loans made are kept in 1288 under TT133, so they are in V.2 b), not in V.3 c).',
+    ''
+  );
 const withoutDnsnForms = (out: Any) => {
   const forms = (out.forms as Any[])
-    .filter((f) => !DNSN_FORMS.includes(f.id) && !INTERIM_FORMS.includes(f.id))
+    .filter(
+      (f) =>
+        !DNSN_FORMS.includes(f.id) &&
+        !INTERIM_FORMS.includes(f.id) &&
+        !VN10_TABLES.includes(f.id)
+    )
+    .map((f) =>
+      f.id === 'VN-B09-DNN-V03'
+        ? { ...f, statusNote: withoutLoans(String(f.statusNote)) }
+        : f
+    )
     // core2 r136 (verifier-2 r135 S4-2): B03-DN's note no longer names an
     // issue ("#28's"): the one deliberate change, put back for the pins.
     .map((f) =>

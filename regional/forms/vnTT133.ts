@@ -1932,13 +1932,16 @@ export const VN_B09_DNN_V02 = positionNote(
   'financial investments',
   "a)'s total and the line for investments in other entities (228) are Pacioli's own: the printed form has neither. Ask your accountant how to show them. Loans made are kept in 1288 under TT133, so they are in b). Provisions are shown as positive amounts.",
   [
-    acc(
-      '2a',
-      'a) Chứng khoán kinh doanh (số tổng do Pacioli thêm)',
-      'a) Trading securities (a total Pacioli adds)',
-      [net(['121'])],
-      1
-    ),
+    {
+      ...acc(
+        '2a',
+        'a) Chứng khoán kinh doanh (số tổng do Pacioli thêm)',
+        'a) Trading securities (a total Pacioli adds)',
+        [net(['121'])],
+        1
+      ),
+      top: true,
+    },
     heading('2a1', '- Tổng giá trị cổ phiếu', '- Shares', INSIDE_121, 2),
     heading('2a2', '- Tổng giá trị trái phiếu', '- Bonds', INSIDE_121, 2),
     heading(
@@ -1970,6 +1973,7 @@ export const VN_B09_DNN_V02 = positionNote(
         [net(['228'])],
         1
       ),
+      top: true,
       onlyWithBalance: true,
     },
     sum(
@@ -2057,7 +2061,7 @@ const INSIDE_217 =
   'The chart has no sub-account for it: 217 holds property that is let and property held to gain value together.';
 /**
  * B09-DNN V.6, Tăng, giảm bất động sản đầu tư: 217's and 2147's movements
- * (B01b-DNN's 161 and 162). No check: each line is one whole account.
+ * (B01b-DNN's 231 and 232). No check: each line is one whole account.
  */
 export const VN_B09_DNN_V06: FormDefinition = {
   ...VN_B09_DNN_V05,
@@ -2154,13 +2158,19 @@ export const VN_B09_DNN_V08 = positionNote(
   'other assets',
   'prepaid expenses (242) are not split into short and long term: Pacioli keeps no due dates. What the State owes is deductible VAT (133) and taxes paid over (333, by account).',
   [
-    acc('8a', '- Chi phí trả trước', '- Prepaid expenses', [net(['242'])]),
-    acc(
-      '8b',
-      '- Các khoản phải thu của Nhà nước',
-      '- Receivables from the State',
-      [net(['133']), side(['333'], 'debit')]
-    ),
+    {
+      ...acc('8a', '- Chi phí trả trước', '- Prepaid expenses', [net(['242'])]),
+      top: true,
+    },
+    {
+      ...acc(
+        '8b',
+        '- Các khoản phải thu của Nhà nước',
+        '- Receivables from the State',
+        [net(['133']), side(['333'], 'debit')]
+      ),
+      top: true,
+    },
   ]
 );
 

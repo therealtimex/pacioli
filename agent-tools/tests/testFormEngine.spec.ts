@@ -850,7 +850,7 @@ test('task vn10: onlyWithBalance leaves a line out when it is zero in every colu
     'zero now, 50 before: shown'
   );
 
-  // Less than a cent: printed 0.00, but not zero.
+  // Less than a cent isn't zero.
   await je('2027-03-01', [
     ['Stock In Hand', 0.004, 0],
     ['Cash', 0, 0.004],
@@ -858,8 +858,8 @@ test('task vn10: onlyWithBalance leaves a line out when it is zero in every colu
   const tiny = await read('Stock In Hand', '2027-12-31');
   t.equal(
     tiny.lines.find((l) => l.code === 'W')?.amounts.current,
-    '0.00',
-    'a fraction of a cent: shown, as 0.00'
+    '0.004',
+    'a fraction of a cent: shown'
   );
   t.end();
 });
