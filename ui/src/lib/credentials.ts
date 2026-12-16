@@ -361,6 +361,8 @@ const VIEW_WORDS: Record<string, string> = {
   'payroll-liabilities': 'payrollTaxes.read.liabilities',
   einvoices: 'nav.einvoices',
   'schedule-c-summary': 'nav.scheduleC',
+  // issue 177 (task us3): read with the Schedule C page.
+  'schedule-se-preview': 'nav.scheduleC',
   'form-1120-summary': 'nav.form1120',
   'form-1120s-summary': 'nav.form1120s',
   'form-1065-summary': 'nav.form1065',

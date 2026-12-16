@@ -171,6 +171,7 @@ import {
   getScheduleCSummary,
   setAccountScheduleCLineTool,
 } from './tools/usScheduleC';
+import { getScheduleSePreview } from './tools/usScheduleSE';
 import { getShareholders } from './tools/shareholders';
 import { getPartners } from './tools/partners';
 import {
@@ -696,6 +697,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getForm990pfSummary,
     // #99: the Schedule C summary (preview).
     getScheduleCSummary,
+    // #177: Schedule SE to date and the 1040-ES dates (preview).
+    getScheduleSePreview,
     getShareholders,
     // #100 P1 (core r115): a partnership's partners (read).
     getPartners,
