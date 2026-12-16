@@ -476,6 +476,13 @@ const isOpen = (kind: string, p: Form1099Payee | string) =>
                   >{{ t('form1099.mark') }}</Button
                 >
               </div>
+              <p
+                v-if="total.startsWith('-')"
+                class="text-sm text-status-warn-fg"
+                :data-test="`f1099-unmarked-negative-${name}`"
+              >
+                {{ t('form1099.negative', { year }) }}
+              </p>
               <div v-if="isOpen('mark', name)" class="f1099-no-print mt-2">
                 <Payee1099Form
                   :now="openNow"

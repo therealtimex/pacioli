@@ -149,8 +149,11 @@ const TOTALS: Form1099Totals = {
       payments: 0,
     }),
   ],
-  nonPayeesPaid: ['Cleaner Co (sample)'],
-  nonPayeeTotals: [{ party: 'Cleaner Co (sample)', total: '1450.00' }],
+  nonPayeesPaid: ['Cleaner Co (sample)', 'Refunder Co (sample)'],
+  nonPayeeTotals: [
+    { party: 'Cleaner Co (sample)', total: '1450.00' },
+    { party: 'Refunder Co (sample)', total: '-50.00' },
+  ],
   warnings: [
     { code: 'TIN_MISSING', party: 'Bo Counsel (sample)', message: '' },
     { code: 'NEGATIVE_TOTAL', party: 'Cy Designer (sample)', message: '' },
@@ -318,6 +321,14 @@ test('n99 1: the page: preview, the two tables, TIN as last four or missing, thr
     p.text('f1099-unmarked-paid-Cleaner Co (sample)'),
     w('form1099.paid', { amount: '1,450.00' }),
     'usu1: what an unmarked supplier was paid, beside its name'
+  );
+  t.deepEqual(
+    [
+      p.text('f1099-unmarked-negative-Refunder Co (sample)'),
+      p.one('f1099-unmarked-negative-Cleaner Co (sample)'),
+    ],
+    [w('form1099.negative', { year: '2026' }), null],
+    'verifier usu1 S4: refunds above what was paid are said, as in the tables'
   );
   const unmarked = allNodes(p.one('f1099-unmarked-Cleaner Co (sample)')!).find(
     (n) => String(n.props.class).includes('f1099-name')
