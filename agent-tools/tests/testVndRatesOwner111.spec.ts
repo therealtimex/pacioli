@@ -412,6 +412,7 @@ test('a rate the agent recorded after the page opened: the whole save is refused
 });
 
 test('an invoice names the payment dated before it', async (t) => {
+  await write('update_accounting_settings', { enablePartialPayment: true });
   const inv = await write('create_draft_sales_invoice', {
     party: 'Harbor Buyer (synthetic)',
     date: '2026-08-20',
@@ -422,14 +423,16 @@ test('an invoice names the payment dated before it', async (t) => {
   const pay = async (date: string, amount: string) => {
     const p = await write('create_draft_payment', {
       invoiceType: 'SalesInvoice',
-      invoiceName: inv.name,
+      invoice: inv.name,
       date,
       amount,
-      paymentMethod: 'Bank',
-      bankAccount: acc('1121-08'),
+      cashAccount: acc('1121-08'),
+      paymentMethod: 'Transfer',
+      referenceId: `BANK-${date}`,
+      clearanceDate: date,
     });
-    await post([{ schemaName: 'Payment', name: p.name }]);
-    return p.name as string;
+    await post([{ schemaName: 'Payment', name: p.payment.name }]);
+    return p.payment.name as string;
   };
   const early = await pay('2026-08-10', '200');
   const late = await pay('2026-08-25', '100');
@@ -453,11 +456,15 @@ test('an invoice names the payment dated before it', async (t) => {
 test('a save that fails half way keeps nothing', async (t) => {
   const before = await counts();
   const doc = (await page()).missing[0];
-  const out = await withSaveRefused('AuditRecord', () =>
-    save({
-      method: 'one',
-      rates: [rate(doc.referenceType, doc.referenceName, '25600')],
-    })
+  const out = await withSaveRefused(
+    fyo,
+    'AuditRecord',
+    'synthetic refusal',
+    () =>
+      save({
+        method: 'one',
+        rates: [rate(doc.referenceType, doc.referenceName, '25600')],
+      })
   );
   t.notEqual(out.status, 200);
   t.deepEqual(await counts(), before);
@@ -466,16 +473,16 @@ test('a save that fails half way keeps nothing', async (t) => {
 test('the owner only: an approver reads; a viewer and the agent key do neither', async (t) => {
   const before = await counts();
   const doc = (await page()).missing[0];
-  const make = async (kind: 'approver' | 'viewer', name: string) =>
+  const make = async (kind: 'approver' | 'viewer', fullName: string) =>
     (
       await runInCompany(company, () =>
-        makeCredential(fyo, kind as never, name, {
+        makeCredential(fyo, { kind, fullName }, {
           approverId: OWNER,
           approverKind: 'human',
           reason: 'synthetic',
         } as never)
       )
-    ).token as string;
+    ).token;
   const approver = await make('approver', 'Bookkeeper (synthetic)');
   const viewer = await make('viewer', 'Spouse (synthetic)');
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
