@@ -10,7 +10,8 @@
 import { computed } from 'vue';
 import CitLedgerCheck from './CitLedgerCheck.vue';
 import CitRateSources from './CitRateSources.vue';
-import { session, t, tn } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
+import { markLink } from '../lib/relatedParties';
 import { amt, day, today } from '../lib/format';
 import { formatAmount } from '../lib/money';
 import { RouterLink } from 'vue-router';
@@ -370,7 +371,13 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
     <section v-if="cap" class="space-y-2" data-test="cit-return-interest-cap">
       <h2 class="text-lg font-semibold">{{ t('citReturn.cap.title') }}</h2>
       <p class="text-sm">{{ t('citReturn.cap.why') }}</p>
-      <p class="text-sm text-text-muted">{{ t('citReturn.cap.help') }}</p>
+      <!-- Product/UX vn11 ask 2, question 4: long, so closed. -->
+      <details class="text-sm text-text-muted" data-test="cit-return-cap-except">
+        <summary class="cursor-pointer">
+          {{ t('citReturn.cap.except') }}
+        </summary>
+        <p class="mt-1">{{ t('citReturn.cap.help') }}</p>
+      </details>
       <p v-if="cap.prompt" class="text-sm" data-test="cit-return-cap-prompt">
         {{ t('citReturn.cap.prompt') }}
       </p>
@@ -462,6 +469,23 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
         >
       </p>
     </section>
+
+    <!-- task vn11: in the cap's place when none is marked for the year. It
+         never says the company has none. -->
+    <p
+      v-if="!cap"
+      class="text-sm text-text-muted"
+      data-test="cit-return-cap-none"
+    >
+      {{ t('citReturn.cap.none') }}
+      <RouterLink
+        v-if="isOwnerSignIn()"
+        :to="markLink(String(ret.year))"
+        class="link cit-return-no-print"
+        data-test="cit-return-mark-related"
+        >{{ t('related.mark') }}</RouterLink
+      >
+    </p>
 
     <section class="space-y-1" data-test="cit-return-provisional">
       <h2 class="text-lg font-semibold">

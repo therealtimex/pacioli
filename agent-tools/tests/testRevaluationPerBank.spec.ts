@@ -1,0 +1,214 @@
+/**
+ * The closing-rate advice for Vietnam (JOURNAL_RECIPES.md §8d): under TT99 a
+ * USD demand deposit is revalued at the average rate of the bank that holds
+ * it, so a company with two banks makes one draft per bank. The usual bank's
+ * draft also names the cash and loans, which belong to no bank, and is the
+ * only one with the invoices. Here those steps are followed as written. All names and figures are made up (rule 9).
+ */
+import { Fyo } from 'fyo';
+import {
+  createSubAccount,
+  getAccountByCode,
+} from 'models/baseModels/Account/accountCode';
+import { getForeignBalance } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { VN_CHART } from 'tests/vietnam';
+import { decideBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+
+const APPROVER_TOKEN = 'test-approver-token-reval-banks-0123456';
+const DAY = '2026-12-31';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const fyo: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
+let seq = 0;
+const write = async (tool: string, input: Record<string, unknown>) =>
+  (
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: `reval-bank-${++seq}`,
+      agentId: 'reval-agent',
+      reason: 'revaluation test',
+      ...input,
+    })
+  ).result as Any;
+
+async function post(documents: { schemaName: string; name: string }[]) {
+  const req = await write('request_batch_approval', { documents });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  return (await write('submit_batch', { batchId: req.batch.id })).posted;
+}
+
+const byCode = async (code: string) =>
+  (await getAccountByCode(fyo, code))!.name;
+const names = new Map<string, string>();
+const book = async (code: string) => {
+  const b = await getForeignBalance(fyo, names.get(code)!, DAY);
+  return [b.foreign.float, b.base.float];
+};
+let invoice = '';
+
+test('setup: USD at two banks, and a USD purchase invoice', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'Vietnam',
+    companyName: 'Công ty TNHH Hai Ngân Hàng Thử',
+    currency: 'VND',
+    chartOfAccounts: VN_CHART,
+    fiscalYearStart: '2026-01-01',
+  });
+  await setupInstance(':memory:', options, fyo);
+  for (const [parent, code, name, currency] of [
+    ['1122', '1122-01', 'Ngân hàng thường dùng (USD)', 'USD'],
+    ['1122', '1122-02', 'Ngân hàng khác (USD)', 'USD'],
+    ['1112', '1112-01', 'Tiền mặt (USD)', 'USD'],
+    ['3411', '3411-01', 'Vay ngân hàng (USD)', 'USD'],
+    ['515', '515-05', 'Lãi tỷ giá (thử nghiệm)', undefined],
+    ['635', '635-05', 'Lỗ tỷ giá (thử nghiệm)', undefined],
+  ] as const) {
+    const out = await createSubAccount(fyo, { parent, code, name, currency });
+    names.set(code, out.name);
+  }
+  await write('update_accounting_settings', {
+    exchangeGainAccount: '515-05',
+    exchangeLossAccount: '635-05',
+    exchangeRevaluationAccount: '4131',
+  });
+  await write('create_party', {
+    name: 'Pacific Parts Inc',
+    role: 'Supplier',
+    currency: 'USD',
+  });
+  await write('create_item', {
+    name: 'Service',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await byCode('5113'),
+    expenseAccount: await byCode('632'),
+    tax: null,
+  });
+  const entry = async (
+    account: string,
+    usd: string,
+    vnd: string,
+    owed = false
+  ) =>
+    (
+      await write('create_draft_journal_entry', {
+        date: '2026-11-02',
+        lines: [
+          {
+            account,
+            [owed ? 'foreignCredit' : 'foreignDebit']: usd,
+            exchangeRate: '25000',
+          },
+          { account: '4111', [owed ? 'debit' : 'credit']: vnd },
+        ],
+      })
+    ).name as string;
+  const a = await entry('1122-01', '1000', '25000000');
+  const b = await entry('1122-02', '2000', '50000000');
+  const cash = await entry('1112-01', '100', '2500000');
+  const loan = await entry('3411-01', '500', '12500000', true);
+  const bill = await write('create_draft_purchase_invoice', {
+    party: 'Pacific Parts Inc',
+    date: '2026-11-20',
+    payableAccount: await byCode('331'),
+    exchangeRate: '25300',
+    items: [{ item: 'Service', quantity: 1, rate: '500.00', tax: null }],
+  });
+  invoice = bill.name;
+  t.equal(
+    await post([
+      { schemaName: 'JournalEntry', name: a },
+      { schemaName: 'JournalEntry', name: b },
+      { schemaName: 'JournalEntry', name: cash },
+      { schemaName: 'JournalEntry', name: loan },
+      { schemaName: 'PurchaseInvoice', name: invoice },
+    ]),
+    5
+  );
+});
+
+test('one draft per bank, the invoices on one: each at its own rate, and neither is stale', async (t) => {
+  // The usual bank's average, 25,600; the other bank's, 25,400.
+  const usual = await write('create_draft_revaluation', {
+    date: DAY,
+    accounts: ['1122-01', '1112-01', '3411-01'],
+    invoices: true,
+    rates: [{ currency: 'USD', rate: '25600' }],
+  });
+  const other = await write('create_draft_revaluation', {
+    date: DAY,
+    accounts: ['1122-02'],
+    rates: [{ currency: 'USD', rate: '25400' }],
+  });
+  const seen = (out: Any) =>
+    (out.lines as Any[]).map((l) => [
+      l.invoice?.name ?? l.account,
+      l.rate,
+      l.difference,
+    ]);
+  t.deepEqual(
+    seen(usual),
+    [
+      [names.get('1112-01'), '25600', '60000'],
+      [names.get('1122-01'), '25600', '600000'],
+      [names.get('3411-01'), '25600', '-300000'],
+      [invoice, '25600', '-150000'],
+    ],
+    'the usual bank: cash, its deposit, the loan and the invoice, at one rate'
+  );
+  t.deepEqual(
+    seen(other),
+    [[names.get('1122-02'), '25400', '800000']],
+    'the other bank: its deposit only'
+  );
+  t.equal(
+    await post([
+      { schemaName: 'JournalEntry', name: usual.journalEntry.name },
+      { schemaName: 'JournalEntry', name: other.journalEntry.name },
+    ]),
+    2,
+    'both post: the first does not make the second stale'
+  );
+  t.deepEqual(await book('1122-01'), [1000, 25600000]);
+  t.deepEqual(await book('1122-02'), [2000, 50800000]);
+  t.deepEqual(await book('1112-01'), [100, 2560000]);
+  t.deepEqual(await book('3411-01'), [-500, -12800000]);
+});
+
+test('why the invoices go on one draft: accounts does not limit them', async (t) => {
+  const again = await write('create_draft_revaluation', {
+    date: DAY,
+    accounts: ['1122-02'],
+    invoices: true,
+    rates: [{ currency: 'USD', rate: '25400' }],
+  });
+  t.deepEqual(
+    (again.lines as Any[])
+      .filter((l) => l.difference !== '0')
+      .map((l) => [l.invoice?.name, l.rate, l.difference]),
+    [[invoice, '25400', '100000']],
+    'set on the second bank too, the invoice would move to its rate'
+  );
+});
+
+test('cleanup', async () => {
+  await fyo.close();
+});

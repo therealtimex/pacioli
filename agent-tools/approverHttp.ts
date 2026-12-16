@@ -155,7 +155,9 @@ import { saveReceived1099 } from './received1099';
 import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
 import { setFctChoices } from './fctChoices';
 import { setFctTermsByOwner } from './fctTermsOwner';
+import { setRelatedPartyByOwner } from './relatedPartyOwner';
 import { FCT_CIT_LINES, FCT_VAT_GROUPS } from './tools/fctReturn';
+import { RELATED_PARTY_CHOICES } from 'models/regionalModels/vn/relatedParties';
 import {
   form990pfFigureSettings,
   PREPARER_KINDS,
@@ -1042,6 +1044,26 @@ const settingsSpec = s.object({
       ),
       treatyCitReliefPercent: s.optional(s.nullable(s.int({}))),
       borneTaxAccount: s.optional(s.nullable(s.string({ max: 200 }))),
+    })
+  ),
+  // #111 (task vn11): the owner marks a related party
+  // (agent-tools/relatedPartyOwner.ts); only the keys given change, null
+  // clears one. No agent tool writes it.
+  relatedParty: s.optional(
+    s.object({
+      party: s.string({ min: 1, max: 140 }),
+      relationship: s.optional(
+        s.nullable(
+          s.enum(RELATED_PARTY_CHOICES, 'The relationship; null: not related.')
+        )
+      ),
+      since: s.optional(s.nullable(s.date('The first day it was related.'))),
+      until: s.optional(s.nullable(s.date('The last day it was related.'))),
+      addParty: s.optional(
+        s.boolean(
+          'true: add the party if there is none by this name (a parent that was never a customer or supplier).'
+        )
+      ),
     })
   ),
   // #143 (task set4): a US corporation's tax depreciation for a tax year,
@@ -2743,6 +2765,7 @@ async function handleDrafting(
     input.citReturnChoices === undefined &&
     input.fctChoices === undefined &&
     input.foreignContractorTerms === undefined &&
+    input.relatedParty === undefined &&
     input.taxDepreciation === undefined &&
     input.scheduleCChoices === undefined &&
     input.payee1099 === undefined &&
@@ -2751,7 +2774,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, foreignContractorTerms, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, foreignContractorTerms, relatedParty, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2957,6 +2980,11 @@ async function handleDrafting(
       input.foreignContractorTerms === undefined
         ? null
         : await setFctTermsByOwner(fyo, input.foreignContractorTerms, who);
+    // #111 (task vn11): a related party.
+    const related =
+      input.relatedParty === undefined
+        ? null
+        : await setRelatedPartyByOwner(fyo, input.relatedParty, who);
     // #143 (task set4): a US corporation's tax depreciation for a year.
     const taxDep =
       input.taxDepreciation === undefined
@@ -3133,6 +3161,7 @@ async function handleDrafting(
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
+      ...(related ? { relatedPartyRequest: related } : {}),
       ...(taxDep ? { taxDepreciationRequest: taxDep } : {}),
       ...(scheduleC ? { scheduleCChoicesRequest: scheduleC } : {}),
       ...(payee1099 ? { payee1099Request: payee1099 } : {}),
@@ -3176,6 +3205,7 @@ async function handleDrafting(
           citChoices?.changed ||
           fctChoices?.changed ||
           fctTerms?.changed ||
+          related?.changed ||
           taxDep?.changed ||
           scheduleC?.changed ||
           payee1099?.changed ||
@@ -3221,6 +3251,7 @@ async function handleDrafting(
         citChoices?.actionId ??
         fctChoices?.actionId ??
         fctTerms?.actionId ??
+        related?.actionId ??
         taxDep?.actionId ??
         scheduleC?.actionId ??
         payee1099?.actionId ??
@@ -3264,6 +3295,7 @@ async function handleDrafting(
         citChoices?.actionId,
         fctChoices?.actionId,
         fctTerms?.actionId,
+        related?.actionId,
         taxDep?.actionId,
         scheduleC?.actionId,
         payee1099?.actionId,

@@ -2,14 +2,15 @@
  * Pacioli (#111 P3, core2 r184): the interest cap for a company with
  * related-party transactions, a block on get_cit_return's preview.
  *
- * Law (the lead's reading, team/core-dev-2/lead-interest-cap-r184.md,
- * secondary summaries on the allowed hosts): from the 2026 CIT period,
- * Decree 255/2026 Art. 16.3 (before, Decree 132/2020 Art. 16.3). Total
- * interest expense, after deducting interest on deposits and loans, is
- * deductible up to 30% of (net profit from business activities + net
+ * Law, read in the signed text (Official Gazette No. 410, 18 July 2026;
+ * task vn11): Decree 255/2026/NĐ-CP Art. 16(3), from the 2026 CIT period.
+ * Total interest expense, after deducting interest on deposits and loans,
+ * is deductible up to 30% of (net profit from business activities + net
  * interest expense + depreciation); the excess carries forward,
- * continuously, for no more than 5 years. Not for credit institutions,
- * insurers, or ODA and preferential government loans.
+ * continuously, for no more than 5 years. Art. 16(3)(c) leaves out credit
+ * institutions, insurers and some loans (INTEREST_CAP_HELP). It is for a
+ * company with related-party transactions; Pacioli shows it once a party is
+ * related in the year, since it can't see every transaction.
  *
  * The owner names the accounts (the lead's L3; Product/UX words-core2-r184):
  * `interestAccounts` under 635, `interestIncomeAccounts` under 515 (no
@@ -30,7 +31,9 @@
  */
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { relatedInPeriod } from 'models/regionalModels/vn/relatedParties';
 import { ModelNameEnum } from 'models/types';
+import { storedCalendarDate } from 'utils/dates';
 import { ledgerDateToISO } from '../money';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
 import { fieldError } from '../errors';
@@ -46,9 +49,9 @@ export interface TbRow {
 
 export const INTEREST_CAP_TITLE = 'Interest cap (Decree 255/2026, Art. 16(3))';
 export const INTEREST_CAP_WHY =
-  'Shown because the company has related parties: the cap applies to a company with related-party transactions.';
+  "Shown because a party was related to the company in the year. The cap is for a company with related-party transactions: with none in the year, it doesn't apply.";
 export const INTEREST_CAP_HELP =
-  'Not for credit institutions, insurers, or ODA and preferential government loans.';
+  "Not for credit institutions or insurers, nor for ODA loans, preferential loans the Government borrowed abroad and lends on, and loans for national target programmes or the State's social welfare projects (such as resettlement, worker, student and social housing).";
 export const INTEREST_CAP_TICK =
   'Tick the accounts that hold loan interest above to see the cap.';
 export const exchangeLeftOutNote = (entries: number) =>
@@ -56,16 +59,33 @@ export const exchangeLeftOutNote = (entries: number) =>
     entries === 1 ? 'entry' : 'entries'
   }) are left out: they aren't interest. One on a foreign-currency loan may count as interest: ask your accountant.`;
 
-/** Whether the company has recorded a related party (#111 P2). */
-export async function hasRelatedParty(fyo: Fyo): Promise<boolean> {
+/**
+ * Whether a recorded party (#111 P2) was related on at least one day from
+ * `from` to `to`, the return's fiscal year (task vn11, the lead's call): one
+ * related only before or after it brings no cap to that year's return.
+ */
+export async function hasRelatedParty(
+  fyo: Fyo,
+  from: string,
+  to: string
+): Promise<boolean> {
   if (!fyo.schemaMap.Party?.fields.some((f) => f.fieldname === 'relatedParty'))
     return false;
   const rows = await fyo.db.getAllRaw(ModelNameEnum.Party, {
-    fields: ['name'],
+    fields: ['relatedParty', 'relatedSince', 'relatedUntil'],
     filters: { relatedParty: ['not in', ['']] },
-    limit: 1,
   });
-  return rows.length > 0;
+  const day = (v: unknown) =>
+    storedCalendarDate(v as Date | string | null | undefined) || null;
+  return rows.some(
+    (r) =>
+      r.relatedParty &&
+      relatedInPeriod(
+        { since: day(r.relatedSince), until: day(r.relatedUntil) },
+        from,
+        to
+      )
+  );
 }
 
 /**
@@ -213,6 +233,8 @@ export async function interestCapBlock(
   args: {
     tb: TbRow[];
     profit: Units;
+    /** The return's fiscal year: the cap is for one with a related party. */
+    year: { from: string; to: string };
     /** fx111: the year, for Pacioli's own exchange differences. */
     from?: string;
     to?: string;
@@ -220,7 +242,7 @@ export async function interestCapBlock(
     interestIncomeAccounts?: string[];
   }
 ): Promise<InterestCapBlock | null> {
-  if (!(await hasRelatedParty(fyo))) return null;
+  if (!(await hasRelatedParty(fyo, args.year.from, args.year.to))) return null;
   const head = {
     title: INTEREST_CAP_TITLE,
     why: INTEREST_CAP_WHY,

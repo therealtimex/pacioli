@@ -811,10 +811,23 @@ export async function sessionDocuments(
  * invoice draft, and the session's payment and shipment drafts made for
  * it. Refused once the invoice has posted (return it instead) or while the
  * session's batch is pending or approved. The discard is recorded.
+ *
+ * Task lp1 (#179, #180): `lapsed` is the session's approved batch when the
+ * caller has just lapsed it, by the discard rule in agent-tools/lapse.ts
+ * (which core doesn't judge). That batch posts nothing any more, so it alone
+ * no longer locks the session or holds the documents.
  */
 export async function discardTillSale(
   fyo: Fyo,
-  input: { session: string; invoice: string; by: string; reason?: string }
+  input: {
+    session: string;
+    invoice: string;
+    by: string;
+    reason?: string;
+    lapsed?: string;
+    /** Kept on the discard's record (task lp1: a points sale's return). */
+    pointsReturn?: Record<string, unknown>;
+  }
 ): Promise<{
   discarded: { schemaName: string; name: string }[];
   auditRecord: string;
@@ -826,7 +839,11 @@ export async function discardTillSale(
       `Till session ${input.session} does not exist.`
     );
   }
-  if (state.status !== 'open' && state.status !== 'rejected') {
+  if (
+    state.status !== 'open' &&
+    state.status !== 'rejected' &&
+    !(state.status === 'approved' && input.lapsed)
+  ) {
     throw new TillSessionError(
       'TILL_SESSION_LOCKED',
       `Till session ${input.session} is ${state.status}: its sales can't be discarded now.`
@@ -888,50 +905,16 @@ export async function discardTillSale(
       linked.push({ schemaName: ModelNameEnum.Payment, name });
     }
   }
-  const shipments = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
-    fields: ['name', 'submitted'],
-    filters: { tillSession: input.session, backReference: input.invoice },
-  })) as Record<string, unknown>[];
-  for (const s of shipments) {
-    if (!Number(s.submitted)) {
-      linked.push({ schemaName: ModelNameEnum.Shipment, name: String(s.name) });
-    }
-  }
-  // #67 (lead core2-task r87): a return's goods return names its credit
-  // note (above). One the till drafted before that named the sale it
-  // returns, as getReturnDoc copies it: it goes with this return only when
-  // this is the session's one draft return of that sale. With two, nothing
-  // tells whose it is, and it is left as before.
-  const sale = typeof inv.returnAgainst === 'string' ? inv.returnAgainst : '';
-  if (sale) {
-    // A goods return: one with returnAgainst (StockTransfer.isReturn).
-    const unlinked = (
-      (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
-        fields: ['name', 'returnAgainst'],
-        filters: {
-          tillSession: input.session,
-          backReference: sale,
-          submitted: false,
-        },
-      })) as { name: string; returnAgainst?: string | null }[]
-    ).filter((r) => !!r.returnAgainst);
-    const notes = unlinked.length
-      ? ((await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-          fields: ['name'],
-          filters: {
-            tillSession: input.session,
-            returnAgainst: sale,
-            submitted: false,
-            cancelled: false,
-          },
-        })) as { name: string }[])
-      : [];
-    if (notes.length === 1 && notes[0].name === input.invoice) {
-      for (const u of unlinked) {
-        linked.push({ schemaName: ModelNameEnum.Shipment, name: u.name });
-      }
-    }
-  }
+  linked.push(
+    ...(
+      await draftShipmentsOf(
+        fyo,
+        input.session,
+        input.invoice,
+        typeof inv.returnAgainst === 'string' ? inv.returnAgainst : ''
+      )
+    ).map((name) => ({ schemaName: ModelNameEnum.Shipment, name }))
+  );
   const discarded = [
     ...linked,
     { schemaName: ModelNameEnum.SalesInvoice, name: input.invoice },
@@ -940,7 +923,8 @@ export async function discardTillSale(
   // batch that can still post it (it is decided there, or lapses there).
   const inApproval = await approvalsHolding(
     fyo,
-    discarded.map((d) => d.name)
+    discarded.map((d) => d.name),
+    input.lapsed
   );
   if (inApproval.length) {
     throw new TillSessionError(
@@ -985,18 +969,102 @@ export async function discardTillSale(
       kind: 'TillSaleDiscarded',
       tag: `discard-${input.invoice}`,
       before,
-      note: { by: input.by, reason: input.reason ?? null },
+      note: {
+        by: input.by,
+        reason: input.reason ?? null,
+        ...(input.pointsReturn ? { pointsReturn: input.pointsReturn } : {}),
+      },
     });
   });
   return { discarded, auditRecord };
 }
 
 /**
+ * Task lp1 (#180, lead): what was discarded from the session, from its
+ * `TillSaleDiscarded` records, for the record of a close without a batch:
+ * no approver sees that session, so the owner finds it there.
+ */
+async function discardedInSession(fyo: Fyo, session: string) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['name', 'before', 'note'],
+    filters: {
+      targetType: ModelNameEnum.TillSession,
+      targetName: session,
+      kind: 'TillSaleDiscarded',
+    },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  return rows.map((r) => {
+    const note = JSON.parse(String(r.note ?? '{}')) as Record<string, unknown>;
+    return {
+      auditRecord: String(r.name),
+      by: note.by ?? null,
+      reason: note.reason ?? null,
+      documents: JSON.parse(String(r.before ?? '[]')) as unknown[],
+    };
+  });
+}
+
+/** The session's shipment drafts made for `invoice`, a sale or a return. */
+export async function draftShipmentsOf(
+  fyo: Fyo,
+  session: string,
+  invoice: string,
+  returnAgainst: string
+): Promise<string[]> {
+  const out = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+      fields: ['name', 'submitted'],
+      filters: { tillSession: session, backReference: invoice },
+    })) as Record<string, unknown>[]
+  )
+    .filter((s) => !Number(s.submitted))
+    .map((s) => String(s.name));
+  // #67 (lead core2-task r87): a return's goods return names its credit
+  // note (above). One the till drafted before that named the sale it
+  // returns, as getReturnDoc copies it: it goes with this return only when
+  // this is the session's one draft return of that sale. With two, nothing
+  // tells whose it is, and it is left as before.
+  if (returnAgainst) {
+    // A goods return: one with returnAgainst (StockTransfer.isReturn).
+    const unlinked = (
+      (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+        fields: ['name', 'returnAgainst'],
+        filters: {
+          tillSession: session,
+          backReference: returnAgainst,
+          submitted: false,
+        },
+      })) as { name: string; returnAgainst?: string | null }[]
+    ).filter((r) => !!r.returnAgainst);
+    const notes = unlinked.length
+      ? ((await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+          fields: ['name'],
+          filters: {
+            tillSession: session,
+            returnAgainst,
+            submitted: false,
+            cancelled: false,
+          },
+        })) as { name: string }[])
+      : [];
+    if (notes.length === 1 && notes[0].name === invoice)
+      out.push(...unlinked.map((u) => u.name));
+  }
+  return out;
+}
+
+/**
  * Approvals and batch items that can still post one of `names`: a single
  * approval pending or approved and not consumed, a batch item not consumed
- * in a pending or approved batch.
+ * in a pending or approved batch (but `lapsed`, which posts nothing).
  */
-async function approvalsHolding(fyo: Fyo, names: string[]): Promise<string[]> {
+async function approvalsHolding(
+  fyo: Fyo,
+  names: string[],
+  lapsed?: string
+): Promise<string[]> {
   const out: string[] = [];
   const singles = (await fyo.db.getAllRaw('AgentApproval', {
     fields: ['name', 'status', 'consumedAt'],
@@ -1012,7 +1080,7 @@ async function approvalsHolding(fyo: Fyo, names: string[]): Promise<string[]> {
     filters: { referenceName: ['in', names] },
   })) as Record<string, unknown>[];
   for (const i of items) {
-    if (i.consumedAt) continue;
+    if (i.consumedAt || i.batch === lapsed) continue;
     const b = (await fyo.db.getAllRaw('AgentApprovalBatch', {
       fields: ['status'],
       filters: { name: String(i.batch) },
@@ -1138,7 +1206,14 @@ export interface ClosingCount {
  */
 export async function recordClosingCount(
   fyo: Fyo,
-  input: { session: string; closingCount: CountRow[]; by: string; at?: Date }
+  input: {
+    session: string;
+    closingCount: CountRow[];
+    by: string;
+    at?: Date;
+    /** Task lp1 (#180): money paid back that the books don't hold. */
+    outsideBooks?: unknown[];
+  }
 ): Promise<ClosingCount> {
   const state = await sessionStatus(fyo, input.session);
   if (!state) {
@@ -1185,7 +1260,12 @@ export async function recordClosingCount(
       expectedCash: expectedCash.store,
       difference: difference.store,
     },
-    note: { by: input.by },
+    note: {
+      by: input.by,
+      ...(input.outsideBooks?.length
+        ? { outsideBooks: input.outsideBooks }
+        : {}),
+    },
   });
   return {
     session: input.session,
@@ -1442,6 +1522,30 @@ export async function draftTillClosingEntry(
   return { session: input.session, entry, difference, overShort, cashOut };
 }
 
+/**
+ * Task lp1 (#180): the session has no draft left to post. Its closing entry
+ * isn't one: each request drafts it again, or drafts none.
+ */
+export async function nothingLeftToPost(
+  fyo: Fyo,
+  session: string,
+  closingEntry?: string | null
+): Promise<boolean> {
+  return (await sessionDocuments(fyo, session)).every(
+    (d) => d.submitted || d.cancelled || d.name === closingEntry
+  );
+}
+
+/** The closing count equals the cash expected in the drawer. */
+export async function countIsEven(
+  fyo: Fyo,
+  session: string,
+  closingTotal: Money
+): Promise<boolean> {
+  const [cash] = await expectedPerMethod(fyo, session);
+  return closingTotal.eq(cash?.expected ?? fyo.pesa(0));
+}
+
 export interface ClosedTillSession {
   session: string;
   closedAt: string;
@@ -1458,23 +1562,46 @@ export interface ClosedTillSession {
  * Returns null when the session isn't that (it has documents or a closing
  * entry: its batch is requested as usual). Called by
  * requestTillSessionBatch (agent-tools/batches.ts).
+ *
+ * Task lp1 (#180): the same for a session whose batch was rejected or has
+ * lapsed (`spent`: it posts nothing any more) and which has nothing left to
+ * post: what wasn't posted was discarded, the count is even and there is no
+ * closing entry. What it posted before, under its approvals, stays.
  */
 export async function closeEmptyTillSession(
   fyo: Fyo,
-  input: { session: string; by: string; at?: Date }
+  input: {
+    session: string;
+    by: string;
+    at?: Date;
+    spent?: boolean;
+    /** Task lp1 (#180): money paid back that the books don't hold. */
+    outsideBooks?: unknown[];
+  }
 ): Promise<ClosedTillSession | null> {
   const [s] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
     fields: ['status', 'closedAt', 'closingTotal', 'closingEntry', 'batch'],
     filters: { name: input.session },
   })) as Record<string, unknown>[];
-  if (!s || s.status !== 'closingRequested' || !s.closedAt) return null;
-  if (s.closingEntry || s.batch) return null;
-  if ((await sessionDocuments(fyo, input.session)).length) return null;
-  const expected = await expectedPerMethod(fyo, input.session);
-  const expectedCash = expected[0]?.expected ?? fyo.pesa(0);
+  if (!s || !s.closedAt) return null;
+  const spent = !!input.spent && !!s.batch;
+  if (
+    spent
+      ? s.status !== 'rejected' && s.status !== 'approved'
+      : s.status !== 'closingRequested' || !!s.batch
+  )
+    return null;
+  if (s.closingEntry) return null;
+  if (
+    spent
+      ? !(await nothingLeftToPost(fyo, input.session))
+      : (await sessionDocuments(fyo, input.session)).length
+  )
+    return null;
   const closingTotal = money(fyo, s.closingTotal);
-  if (!closingTotal.eq(expectedCash)) return null;
+  if (!(await countIsEven(fyo, input.session, closingTotal))) return null;
 
+  const discarded = await discardedInSession(fyo, input.session);
   const at = (input.at ?? new Date()).toISOString();
   await fyo.db.update(ModelNameEnum.TillSession, {
     name: input.session,
@@ -1486,11 +1613,19 @@ export async function closeEmptyTillSession(
     session: input.session,
     kind: 'TillSessionClosed',
     tag: 'closed',
-    before: { status: 'closingRequested' },
+    before: { status: String(s.status) },
     after: { status: 'closed', closingTotal: closingTotal.store },
     note: {
       by: input.by,
-      message: `No documents and the count equals the expected cash: closed with nothing to approve.`,
+      message: spent
+        ? `Nothing left to post after batch ${String(
+            s.batch
+          )}, and the count equals the expected cash: closed with nothing to approve.`
+        : `No documents and the count equals the expected cash: closed with nothing to approve.`,
+      ...(input.outsideBooks?.length
+        ? { outsideBooks: input.outsideBooks }
+        : {}),
+      ...(discarded.length ? { discarded } : {}),
     },
   });
   return {

@@ -426,8 +426,8 @@ export const CIT_RETURN_STATED: CitReturn = {
  */
 const CAP_HEAD = {
   title: 'Interest cap (Decree 255/2026, Art. 16(3))',
-  why: 'Shown because the company has related parties: the cap applies to a company with related-party transactions.',
-  help: 'Not for credit institutions, insurers, or ODA and preferential government loans.',
+  why: "Shown because a party was related to the company in the year. The cap is for a company with related-party transactions: with none in the year, it doesn't apply.",
+  help: "Not for credit institutions or insurers, nor for ODA loans, preferential loans the Government borrowed abroad and lends on, and loans for national target programmes or the State's social welfare projects (such as resettlement, worker, student and social housing).",
   formUnchanged: true as const,
 };
 const capRows = (
