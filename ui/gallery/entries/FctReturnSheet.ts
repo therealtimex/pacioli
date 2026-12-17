@@ -9,6 +9,7 @@ import {
   harbor,
   HARBOR,
   MONTH,
+  reinsurer,
   USD,
 } from '../fctReturnSample';
 import { defineEntry } from '../types';
@@ -78,6 +79,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Terms changed after the month ended',
       render: show(MONTH, { changed: new Map([[HARBOR, '2026-11-03']]) }),
+    },
+    {
+      id: 'reinsurer',
+      kind: 'other',
+      label: 'A contractor who may be a reinsurer: another form',
+      render: show({ ...MONTH, contractors: [reinsurer] }),
     },
     {
       id: 'empty',

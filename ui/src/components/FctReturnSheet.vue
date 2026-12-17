@@ -8,6 +8,8 @@
  *   whole: a contractor left out, books that differ, tax with no contractor
  *   (S2-1). It's "the tax for the month", not "to pay": the page doesn't
  *   know what was paid. With nobody decided there is no figure at all.
+ *   Under its heading, that the form is declared for each payment and when
+ *   it is due: an owner who reads a month's total may wait for its end.
  * - A block for each contractor with something in the month, the form's
  *   columns (5) to (14) a line each (S3-1), the kind of work with the rates
  *   (S3-2), and a line when the terms changed after the month (S3-6).
@@ -23,7 +25,10 @@ import {
   inReturn,
   isEmptyMonth,
   leftOut,
+  maybeReinsurers,
+  monthDue,
   nothingPaid,
+  paymentsIn,
   POSSIBLE_SHOWN,
   sameMoney,
   tieLines,
@@ -56,6 +61,7 @@ const blocks = computed(() => inReturn(props.ret));
 const out = computed(() => leftOut(props.ret));
 const differs = computed(() => differing(props.ret));
 const loose = computed(() => props.ret.ledger.unattributed);
+const reinsurers = computed(() => maybeReinsurers(props.ret));
 const empty = computed(() => isEmptyMonth(props.ret));
 const idle = computed(() => nothingPaid(props.ret));
 
@@ -224,6 +230,21 @@ const anythingToLookAt = computed(
       <h2 :id="`${ID}-total`" class="text-lg font-semibold">
         {{ t('fctReturn.total', { month: month(ret.period) }) }}
       </h2>
+      <div class="space-y-1 text-sm" data-test="fct-return-basis">
+        <p>
+          {{ t('fctReturn.basis')
+          }}<template v-if="blocks.length && paymentsIn(ret) === 1"
+            >{{ ' ' }}{{ t('fctReturn.basisSingle') }}</template
+          >
+        </p>
+        <p>
+          <WholeText
+            :text="
+              t('fctReturn.basisMonth', { date: day(monthDue(ret.period)) })
+            "
+          />
+        </p>
+      </div>
       <p v-if="!blocks.length" data-test="fct-return-no-total">
         {{ t('fctReturn.noTotal') }}
       </p>
@@ -242,7 +263,7 @@ const anythingToLookAt = computed(
         </div>
       </dl>
       <div
-        v-if="out.length || differs.length || loose.length"
+        v-if="out.length || differs.length || loose.length || reinsurers.length"
         class="space-y-1 text-sm text-status-warn-fg"
         data-test="fct-return-not-whole"
       >
@@ -278,8 +299,22 @@ const anythingToLookAt = computed(
             >{{ t('fctReturn.see') }}</a
           >
         </p>
+        <p
+          v-for="c in reinsurers"
+          :key="c.party"
+          data-test="fct-return-reinsurer"
+        >
+          <WholeText :text="t('fctReturn.reinsurer', { party: c.party })" />
+        </p>
       </div>
     </Card>
+    <p
+      v-if="ret.vatCut && blocks.length"
+      class="text-sm text-text-muted"
+      data-test="fct-return-vat-cut"
+    >
+      {{ t('fctTerms.vatCut') }}
+    </p>
 
     <Notice v-if="out.length" level="attention" data-test="fct-return-left-out">
       <p>{{ t('fctReturn.leftOut') }}</p>
@@ -411,10 +446,13 @@ const anythingToLookAt = computed(
           >
         </p>
         <p v-else class="mt-1">{{ t('fctReturn.withheldNowhere') }}</p>
+        <p class="mt-1" data-test="fct-return-differs-next">
+          {{ t('fctReturn.differs.next') }}
+        </p>
       </Notice>
       <p
         v-if="changed.get(c.party)"
-        class="text-sm text-status-warn-fg"
+        class="text-sm"
         data-test="fct-return-changed"
       >
         <WholeText

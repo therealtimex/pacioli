@@ -19,6 +19,8 @@ import {
   differing,
   inReturn,
   leftOut,
+  maybeReinsurers,
+  monthDue,
   type FctReturn,
 } from '../lib/fctReturn';
 
@@ -27,6 +29,7 @@ const props = defineProps<{ ret: FctReturn; companyName: string }>();
 const rows = computed(() => inReturn(props.ret));
 const out = computed(() => leftOut(props.ret));
 const differs = computed(() => differing(props.ret));
+const reinsurers = computed(() => maybeReinsurers(props.ret));
 const month = computed(() =>
   runWords(
     { from: props.ret.period, to: props.ret.period },
@@ -83,9 +86,17 @@ const own = (key: string) => (foreign.value ? t(key) : '');
     <p class="fct-form-notice">{{ t('vatReturn.preview') }}</p>
     <p class="fct-form-title">{{ t('fctReturn.title') }}</p>
     <p>{{ companyName }} · {{ month }} · {{ t('fctReturn.form.unit') }}</p>
-    <p>{{ t('fctReturn.basis') }}</p>
+    <p>
+      {{ t('fctReturn.basis') }}{{ ' ' }}
+      {{ t('fctReturn.basisMonth', { date: day(monthDue(ret.period)) }) }}
+    </p>
     <ul
-      v-if="out.length || differs.length || ret.ledger.unattributed.length"
+      v-if="
+        out.length ||
+        differs.length ||
+        reinsurers.length ||
+        ret.ledger.unattributed.length
+      "
       class="fct-form-notice"
       data-test="fct-form-not-whole"
     >
@@ -106,6 +117,9 @@ const own = (key: string) => (foreign.value ? t(key) : '');
       </li>
       <li v-if="ret.ledger.unattributed.length">
         {{ t('fctReturn.loose', { account: ret.ledger.citAccount }) }}
+      </li>
+      <li v-for="c in reinsurers" :key="c.party">
+        {{ t('fctReturn.reinsurer', { party: c.party }) }}
       </li>
     </ul>
     <table>

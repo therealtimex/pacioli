@@ -8,6 +8,11 @@
  * Circular 89/2026 Art. 30.2(a), read in the signed text (pp. 72–73): the
  * tax is declared for each payment; a company that pays a contractor
  * several times in a month may register to declare by month instead.
+ * When (Decree 252/2026, signed text, Gazette No. 401): for each payment,
+ * the 10th day counted from the day after it (Art. 10(1)); by month, the
+ * 20th of the next month (Art. 10(2)); a day off moves it to the next
+ * working day (Art. 3(7)). The tax is due the same day (Law 108/2025
+ * Art. 14(1)(a)).
  */
 import { ApiError } from './api';
 import type { ForeignContractors } from './fctTerms';
@@ -170,13 +175,25 @@ export const nothingPaid = (r: FctReturn) =>
 /** Nothing of a marked contractor's in the month. */
 export const isEmptyMonth = (r: FctReturn) =>
   !inReturn(r).length && !leftOut(r).length;
-/** Contractor payments in the month, each once: two contractors may share one. */
+/**
+ * Payments to contractors in the month, each once: two contractors may share
+ * one. Those left out count too: their payments need a return as well.
+ */
 export const paymentsIn = (r: FctReturn) =>
   new Set(
-    inReturn(r).flatMap((c) =>
+    [...inReturn(r), ...leftOut(r)].flatMap((c) =>
       c.payments.map((p) => `${p.schemaName}/${p.name}`)
     )
   ).size;
+
+/** Declared by month: due on the 20th of the next (Decree 252/2026 Art. 10(2)). */
+export const monthDue = (month: string) => `${step(month, 1)}-20`;
+/**
+ * Contractors whose CIT line takes in reinsurance, which goes on 01/TBH by
+ * quarter, not on this form (Circular 89/2026 Art. 30.2(đ), Appendix I 15.6).
+ */
+export const maybeReinsurers = (r: FctReturn) =>
+  inReturn(r).filter((c) => c.citLine === 'securitiesReinsurance');
 
 /** Terms changed after the month ended: by party, the day. */
 export function changedSince(

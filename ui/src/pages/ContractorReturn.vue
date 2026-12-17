@@ -9,8 +9,8 @@
  * - It opens on the month just ended. The month list says which months
  *   have something in them, from the contractors' own read.
  * - 01/NTNN is declared for each payment unless the company registered to
- *   declare by month (Circular 89/2026 Art. 30.2(a)): the page says it
- *   shows the month, and that one payment's return has the same figures.
+ *   declare by month (Circular 89/2026 Art. 30.2(a)): the sheet says it
+ *   shows the month only, and when each is due.
  * - Books in another currency with a rate missing: no figure at all, only
  *   the notice and the way to the VND rates page (S2-1).
  * - Print: FctReturnForm, the form's own table on a landscape page. The
@@ -36,7 +36,6 @@ import {
   latestMonth,
   missingRatesOf,
   monthsWithReturn,
-  paymentsIn,
   type FctReturn,
   type MissingRates,
 } from '../lib/fctReturn';
@@ -204,30 +203,14 @@ watch(period, () => void view.load());
       <Notice v-else-if="refused" level="note" data-test="fct-return-refused">{{
         t(refused)
       }}</Notice>
-      <div v-else-if="answer" class="space-y-4">
-        <div
-          v-if="printable"
-          class="space-y-1 text-sm text-text-muted"
-          data-test="fct-return-basis"
-        >
-          <p>
-            {{ t('fctReturn.basis')
-            }}<template v-if="paymentsIn(answer.ret) === 1"
-              >{{ ' ' }}{{ t('fctReturn.basisSingle') }}</template
-            >
-          </p>
-          <p v-if="answer.ret.vatCut" data-test="fct-return-vat-cut">
-            {{ t('fctTerms.vatCut') }}
-          </p>
-        </div>
-        <FctReturnSheet
-          :ret="answer.ret"
-          :owner="isOwnerSignIn()"
-          :changed="changed"
-          :any-marked="answer.who.contractors.length > 0"
-          :latest="latestMonth(withReturn, today())"
-        />
-      </div>
+      <FctReturnSheet
+        v-else-if="answer"
+        :ret="answer.ret"
+        :owner="isOwnerSignIn()"
+        :changed="changed"
+        :any-marked="answer.who.contractors.length > 0"
+        :latest="latestMonth(withReturn, today())"
+      />
     </StateBlock>
     <Teleport v-if="answer && printable" to="body">
       <div class="fct-form-paper">

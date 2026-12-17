@@ -920,9 +920,24 @@ So that a contractor's tax ties, **put its payable on the entry**:
 - a quarter or a year (`FCT_RETURN_MONTHLY_ONLY`);
 - a month before 2026-07 (`FCT_RETURN_FORM_NOT_VERIFIED`).
 
-**The page** (task vn11): Reports → Contractor tax return, `/contractor-return?period=2026-08`, for the owner and a named approver. It sends no `contractors`, so the saved terms decide. It says that the form is declared for each payment unless the company registered to declare by month (Art. 30.2(a), p. 73), and it prints Part I's table with the headings as printed (pp. 475–476). Columns (2) to (4), the contractor's tax code in Vietnam and the contract's number and date, are left for the accountant.
+**The page** (task vn11): Reports → Contractor tax return, `/contractor-return?period=2026-08`, for the owner and a named approver. It sends no `contractors`, so the saved terms decide. It shows the month only, and says so; it prints Part I's table with the headings as printed (pp. 475–476). Columns (2) to (4), the contractor's tax code in Vietnam and the contract's number and date, are left for the accountant.
+
+**When it's due**, read in the signed texts and said on the page:
+
+| Declared | The return | Where |
+|---|---|---|
+| for each payment (the rule) | the 10th day, counted from the day after the payment | Circular 89/2026 Art. 30.2(a), p. 73; Decree 252/2026 Art. 10(1), Gazette No. 401, p. 22 |
+| by month, if the company pays several times in a month and has registered for it | the 20th of the next month | the same Art. 30.2(a); Art. 10(2) |
+
+- **The tax** is due on the return's last day (Law 108/2025 Art. 14(1)(a), Gazette No. 38, p. 92).
+- **A last day that is a day off** moves to the next working day (Decree 252/2026 Art. 3(7)).
+- **By month, a month with nothing withheld** needs no return (Art. 11(8)).
+- **Not found:** how a company registers to declare by month.
+
+**Other forms.** Reinsurance is declared by quarter on 01/TBH (Art. 30.2(đ), Appendix I 15.6), foreign airlines on 01/HKNN and shipping lines on 01/VTNN. The CIT line `securitiesReinsurance` takes in both securities transfers and reinsurance, so the tool still counts it here, and the page says the total is too high if it's a reinsurer.
 
 **Not built:**
+- one payment's return on its own;
 - Part II (foreign suppliers and non-residents on e-commerce platforms);
 - 02/NTNN (the finalisation when the contract ends);
 - the contractor's own filings under the deduction or hybrid methods (01/GTGT, 03/NTNN).

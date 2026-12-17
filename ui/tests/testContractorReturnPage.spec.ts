@@ -22,6 +22,7 @@ import {
   lastMonth,
   latestMonth,
   missingRatesOf,
+  monthDue,
   monthsWithReturn,
   paymentsIn,
 } from '../src/lib/fctReturn';
@@ -40,6 +41,8 @@ import {
   MONTH,
   ORION,
   QUIET,
+  REINSURER,
+  reinsurer,
   USD,
 } from '../gallery/fctReturnSample';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
@@ -237,6 +240,7 @@ test('vn11 r2: the total says when it isn’t whole (S2-1)', async (t) => {
   );
   t.notOk(/CIT: 3334/.test(differs), 'only the tax that differs');
   t.ok(differs.includes('JV-1015'));
+  t.ok(differs.includes(w('fctReturn.differs.next')), 'and what to do');
   const l = lines(p, ORION);
   t.match(l['6'], /PAY-1003.*100,000,000.*PAY-1007.*80,000,000/);
   t.ok(l['7'].includes(w('fctReturn.grossedUp')));
@@ -452,13 +456,61 @@ test('vn11 r9: the months, and the parts', (t) => {
   );
   t.equal(latestMonth(months, '2026-09-10'), '2026-08', 'never ahead');
   t.equal(latestMonth(new Set(), '2026-09-10'), null);
-  t.equal(paymentsIn(BUSY), 3);
+  t.equal(paymentsIn(BUSY), 4, 'the one left out counts');
+  t.equal(monthDue('2026-08'), '2026-09-20');
+  t.equal(monthDue('2026-12'), '2027-01-20', 'over the year end');
   t.deepEqual([...changedSince(MONTH, WHO)], [[HARBOR, '2026-11-03']]);
   t.equal(
     runWords({ from: '2026-08', to: '2026-08' }, 'vi', inLang('vi')),
     'tháng 8 năm 2026'
   );
   t.end();
+});
+
+test('vn11 r11: for each payment, due soon after it; one payment is said only when there was one', async (t) => {
+  let p = await page(MONTH);
+  const total = clean(p.text('fct-return-total'));
+  t.ok(total.includes(w('fctReturn.basis')), 'in the box, under its heading');
+  t.ok(total.includes(w('fctReturn.basisMonth', { date: '2026-09-20' })));
+  t.ok(total.includes(w('fctReturn.basisSingle')), 'one paid once');
+  p.unmount();
+  p = await page({ ...MONTH, undecided: [delta] });
+  t.notOk(
+    p.text('fct-return-basis').includes(w('fctReturn.basisSingle')),
+    'one decided and one left out, each paid once: two payments (S2-1)'
+  );
+  p.unmount();
+  p = await page({ ...MONTH, contractors: [], undecided: [delta] });
+  t.ok(
+    p.text('fct-return-basis').includes(w('fctReturn.basis')),
+    'nobody decided: still due'
+  );
+  t.notOk(
+    p.text('fct-return-basis').includes(w('fctReturn.basisSingle')),
+    'there are no figures to be the same'
+  );
+  p.unmount();
+  for (const l of LANGUAGES) {
+    t.match(words(l.code)['fctReturn.basis'], /10/, `${l.code} the 10 days`);
+    t.match(words(l.code)['fctReturn.reinsurer'], /01\/TBH/, l.code);
+  }
+});
+
+test('vn11 r12: a line that takes in reinsurance: another form, on screen and paper', async (t) => {
+  let p = await page({ ...MONTH, contractors: [reinsurer] });
+  const said = w('fctReturn.reinsurer', { party: REINSURER });
+  t.ok(clean(p.text('fct-return-not-whole')).includes(said));
+  t.ok(clean(p.text('fct-form-not-whole')).includes(said));
+  p.unmount();
+  p = await page(MONTH);
+  t.equal(p.one('fct-return-reinsurer'), null, 'nobody else');
+  t.ok(
+    clean(p.text('fct-form')).includes(
+      w('fctReturn.basisMonth', { date: '2026-09-20' })
+    ),
+    'the paper has the dates too'
+  );
+  p.unmount();
 });
 
 test('vn11 r10: the words: every key in each language', (t) => {

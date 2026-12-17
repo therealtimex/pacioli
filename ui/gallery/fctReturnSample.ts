@@ -109,6 +109,14 @@ export const delta: FctUndecided = {
   withholdings: [],
 };
 
+/** Its CIT line takes in reinsurance, which has a form of its own. */
+export const REINSURER = 'Beta Reinsurance (sample)';
+export const reinsurer: FctReturnContractor = {
+  ...harbor,
+  party: REINSURER,
+  citLine: 'securitiesReinsurance',
+};
+
 export const MONTH: FctReturn = {
   period: '2026-08',
   fromDate: '2026-08-01',
