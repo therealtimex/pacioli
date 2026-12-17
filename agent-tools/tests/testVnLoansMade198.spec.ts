@@ -254,11 +254,12 @@ test('on paper and in the CSV the account is named, and a deposit’s way out', 
 });
 
 test('what the forms say: how to open it until it is there, and no advice to rename', async (t) => {
-  const IDS: [string, string][] = [
-    ['VN-B01a-DNN', '134'],
-    ['VN-B01b-DNN', '133'],
-    ['VN-B09-DNN-V02', 'V.3 c'],
-    ['VN-B09-DNN-V03', 'V.3 c'],
+  /** Form, where loans belong, and where the account is until it counts. */
+  const IDS: [string, string, string][] = [
+    ['VN-B01a-DNN', '134', '122'],
+    ['VN-B01b-DNN', '133', '123'],
+    ['VN-B09-DNN-V02', 'V.3 c', 'V.2 b'],
+    ['VN-B09-DNN-V03', 'V.3 c', 'V.2 b'],
   ];
   // 12883 has entries by now, so its name can't be changed: the words don't ask.
   const refused = await invokeAgentTool(fyo, 'rename_account', {
@@ -274,7 +275,7 @@ test('what the forms say: how to open it until it is there, and no advice to ren
     ['Cho vay công ty D', true],
   ] as const) {
     await name12883(label);
-    for (const [id, right] of IDS) {
+    for (const [id, right, now] of IDS) {
       const f = await read('get_statutory_form', id, END);
       const note = String(f.form.statusNote);
       t.equal(
@@ -288,6 +289,11 @@ test('what the forms say: how to open it until it is there, and no advice to ren
         `${id}: of 1288 only`
       );
       t.equal(f.loansMade[0].receivables, right, `${id}: where loans belong`);
+      t.equal(
+        f.loansMade[0].line,
+        counted ? right : now,
+        `${id}: the line it is on`
+      );
       const paper = await read('print_statutory_form', id, END);
       const said = paper.model.checks.find((c: string) => c.includes(label));
       t.notOk(/in its name|vào tên/.test(said), `${id}: no advice to rename`);
