@@ -290,6 +290,16 @@ export default language({
     'donors.adjustmentsHelp':
       'Refunds and gifts returned in full are taken off Net received. A credit note in the gift’s own year is taken off that gift, in the letter too; one in a later year isn’t, and is listed here.',
     'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
+    // Issue 219.
+    'donors.receivedOnly':
+      'Letters and this list count the money received in the year. On the accrual method, Form 990 and its Schedules A and B count gifts differently, so don’t copy these totals there.',
+    'donors.writtenOff':
+      '{document}: {amount} of what counts as received was written off, not paid. That is right if it was a card company’s fee. If you forgave it, the letter says too much: ask your tax preparer before you send it.',
+    'donors.check.toCorrect':
+      'its letter says {amount} received and no longer matches: make a new one',
+    'donors.status.correct': 'Letter to correct',
+    'donors.changedHow':
+      'A letter made earlier no longer matches what is here. It stays as it was sent. To correct it, make a new letter here and send it to the donor, saying that it replaces the earlier one.',
     'donors.pledgedHelp':
       'Invoiced but not paid by the year’s end. A letter counts only what was received.',
     'donors.pledged': 'Pledged, not yet received',

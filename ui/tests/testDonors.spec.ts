@@ -17,7 +17,12 @@ import { ApiError } from '../src/lib/api';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { donorYear, needsLetter, validValue } from '../src/lib/donors';
+import {
+  checkRows,
+  donorYear,
+  needsLetter,
+  validValue,
+} from '../src/lib/donors';
 import type { DonorCheck, DonorsView } from '../src/lib/donors';
 import { allNodes, mountedNodes, mountPage, settle, textOf } from './sfc';
 
@@ -139,6 +144,8 @@ const item = (what: string) => ({
   valueInReturn: '120.00',
   reason: what,
 });
+/** Issue 219: a test's own check, from the usual one. */
+let checkAs: ((c: DonorCheck) => DonorCheck) | null = null;
 const check = (ok: boolean): DonorCheck => ({
   year: 2026,
   currency: 'USD',
@@ -205,7 +212,7 @@ function mocks(
           views.push(route);
           return route === 'donors'
             ? { donors: view() }
-            : { donorCheck: check(ok) };
+            : { donorCheck: checkAs?.(check(ok)) ?? check(ok) };
         },
         donorLetter: async (_tk: string, body: Any) => {
           posts.push({ what: 'letter', body });
@@ -784,6 +791,11 @@ test('91b item 5: the S4s on the page', async (t) => {
       acknowledgment: 'DACK-2026-0001',
       amount: '300.00',
     };
+    // Issue 219: a part written off when it was settled.
+    s.contributions[0].writtenOff = '400.00';
+    // Product/UX S3: not once a letter covers it.
+    v.donors[0].contributions[0].writtenOff = '10.00';
+    v.donors[0].contributions[0].acknowledged = true;
     // v1 S4 5: a value above the gift.
     s.contributions[0].lines[0].value = '1200.00';
     // v1 S4 7: an in-kind-only donor.
@@ -837,6 +849,36 @@ test('91b item 5: the S4s on the page', async (t) => {
     ),
     'Made for 300.00, changed since'
   );
+  // Issue 219: named with its amount, over the totals the letter takes.
+  const off = page.byTest('donor-written-off');
+  t.deepEqual(
+    off.map((n) => textOf(n).trim()),
+    [
+      m['donors.writtenOff']
+        .replace('{document}', 'SINV-1001')
+        .replace('{amount}', '400.00'),
+    ],
+    'the one gift with a part written off and no letter, and no other'
+  );
+  t.ok(
+    textOf(sponsor).indexOf(textOf(off[0]).trim()) <
+      textOf(sponsor).indexOf(m['donors.inLetter']),
+    'before what is in the letter'
+  );
+  // Issue 219: how to correct it, on the donor it is about only; and what
+  // the totals count, in the note under the check.
+  t.deepEqual(
+    page
+      .where('data-test', 'donor')
+      .filter((n) => textOf(n).includes(m['donors.changedHow']))
+      .map((n) => n.props['data-party']),
+    ['Festival Sponsor'],
+    'how to send a corrected letter'
+  );
+  t.ok(
+    textOf(page.one('donors-letter-help')).includes(m['donors.receivedOnly']),
+    'the totals count money received'
+  );
   // v1 S4 5.
   t.ok(
     textOf(sponsor).includes(m['donors.value.overGift']),
@@ -888,6 +930,88 @@ test('#91: nothing to send', async (t) => {
     m['donors.check.ok'].replace('{year}', '2026')
   );
   page.unmount();
+  t.end();
+});
+
+test('issue 219 (Product/UX S2): a letter that no longer matches is to send, whatever the amount', async (t) => {
+  const m = en();
+  checkAs = (c) => ({
+    ...c,
+    missingAcknowledgments: [],
+    missingDisclosures: [],
+    lettersToCorrect: [
+      {
+        ...item('no longer matches'),
+        party: 'Festival Sponsor',
+        amount: '200.00',
+        valueInReturn: '0.00',
+        letter: 'DACK-2026-0001',
+        letterAmount: '400.00',
+        letterValueInReturn: '0.00',
+      },
+    ],
+    ok: false,
+  });
+  try {
+    const page = await mountPage(path.join(pages, 'Donors.vue'), {
+      route: '/donors?year=2026',
+      mocks: mocks('en', false),
+    });
+    t.equal(page.byTest('donors-check-ok').length, 0, 'not "nothing to send"');
+    const rows = allNodes(page.one('donors-check-list')).filter(
+      (n) => n.props['data-what']
+    );
+    t.deepEqual(
+      rows.map((n) => [n.props['data-what'], n.props['data-document']]),
+      [['correct', 'SINV-1001']],
+      'listed under Letters to send'
+    );
+    t.ok(
+      textOf(rows[0]).includes(
+        m['donors.check.toCorrect'].replace('{amount}', '400.00')
+      ),
+      'with what its letter says'
+    );
+    const badge = page
+      .where('data-party', 'Festival Sponsor')
+      .flatMap((n: Any) => allNodes(n))
+      .find((n: Any) => n.props['data-test'] === 'donor-status');
+    t.equal(textOf(badge!).trim(), m['donors.status.correct'], 'its badge');
+    t.equal(badge!.props['data-variant'], 'warning', 'amber');
+    page.unmount();
+  } finally {
+    checkAs = null;
+  }
+  t.end();
+});
+
+test('issue 219 (Product/UX S4): Letters to send by donor, as the cards are', (t) => {
+  const base = check(false);
+  const at = (party: string, name: string) => ({ ...item('x'), party, name });
+  const rows = checkRows({
+    ...base,
+    missingAcknowledgments: [at('Zeta', 'SINV-1'), at('Alpha', 'SINV-2')],
+    missingDisclosures: [at('Mid', 'SINV-3'), at('Alpha', 'SINV-4')],
+    lettersToCorrect: [
+      {
+        ...at('Beta', 'SINV-5'),
+        letter: 'DACK-2026-0001',
+        letterAmount: '1.00',
+        letterValueInReturn: '0.00',
+      },
+    ],
+  });
+  t.deepEqual(
+    rows.map((r) => [r.party, r.name]),
+    [
+      ['Alpha', 'SINV-2'],
+      ['Alpha', 'SINV-4'],
+      ['Beta', 'SINV-5'],
+      ['Mid', 'SINV-3'],
+      ['Zeta', 'SINV-1'],
+    ],
+    'by donor; a donor’s own rows in their order'
+  );
   t.end();
 });
 
