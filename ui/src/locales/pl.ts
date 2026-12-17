@@ -5225,7 +5225,7 @@ export default language({
     'forms.fill.investmentProvision': 'Uzupełnia księgowy; konto 2292 obejmuje wszystkie inwestycje i jest w części c).',
     'forms.fill.debtProvision': 'Uzupełnia księgowy; konto 2293 obejmuje wszystkie należności.',
     'forms.fill.taxSetOff': 'Uzupełnia księgowy; Pacioli nie kompensuje podatku odroczonego.',
-    'forms.fill.restrictedCash': 'Wypełnia księgowy; Pacioli nie wydziela środków o ograniczonym dostępie, więc są w V.1.',
+    'forms.fill.restrictedCash': 'Uzupełnia księgowy; Pacioli nie wydziela środków o ograniczonym dostępie, więc są w V.1.',
     'forms.fill.movedKind': 'Liczone jako zmniejszenie i zwiększenie; sprawdza księgowy.',
     'forms.fill.translation': 'Uzupełnia księgowy; Pacioli nie przelicza sprawozdań prowadzonych w innej walucie.',
     'forms.fill.related': 'Uzupełnia księgowy; Pacioli nie wie, które strony są powiązane.',
