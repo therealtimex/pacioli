@@ -58,6 +58,41 @@ const VN: Country = {
       sle: ['Hàng Mẫu Kho Mẫu 2 × 100000'],
     },
   },
+  // Issue 221: a receipt made from an invoice with a discount before tax
+  // comes in at the line's net cost, so 3389 clears (the base posted it at
+  // the rate before the discount, and the discount stayed on 3389).
+  postedByCase: {
+    PurchaseInvoice: {
+      linePctBefore: {
+        gl: {
+          '1561 - Giá mua hàng hóa': 180000,
+          '3389 - Hàng đã nhận chưa có hóa đơn': -180000,
+        },
+        sle: ['Hàng Mẫu Kho Mẫu 2 × 90000'],
+      },
+      lineAmountBefore: {
+        gl: {
+          '1561 - Giá mua hàng hóa': 180000,
+          '3389 - Hàng đã nhận chưa có hóa đơn': -180000,
+        },
+        sle: ['Hàng Mẫu Kho Mẫu 2 × 90000'],
+      },
+      invoicePctBefore: {
+        gl: {
+          '1561 - Giá mua hàng hóa': 180000,
+          '3389 - Hàng đã nhận chưa có hóa đơn': -180000,
+        },
+        sle: ['Hàng Mẫu Kho Mẫu 2 × 90000'],
+      },
+      invoiceAmount: {
+        gl: {
+          '1561 - Giá mua hàng hóa': 185000,
+          '3389 - Hàng đã nhận chưa có hóa đơn': -185000,
+        },
+        sle: ['Hàng Mẫu Kho Mẫu 2 × 92500'],
+      },
+    },
+  },
 };
 
 test('setup: a Vietnamese company, 10% VAT, discounting on, stock', async () => {
