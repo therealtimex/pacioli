@@ -35,6 +35,7 @@ import {
 } from './approvals';
 import {
   AGENT_APPROVAL_BATCH_ITEM,
+  CANT_POST,
   batchItemStates,
   getBatch,
   getBatchItem,
@@ -245,7 +246,10 @@ export async function discardCovers(
     if (batch.status !== 'approved') continue;
     if (await lapseOf(fyo, batch.id)) continue;
     // As the batch would post it: projected in its order.
-    const state = (await batchItemStates(fyo, batch.id)).get(i.name);
+    const read = (await batchItemStates(fyo, batch.id)).get(i.name);
+    // Issue 215: posting would refuse it now, but it is as approved: it
+    // counts as current, so only a submit that was refused lets it go.
+    const state = read === CANT_POST ? 'current' : read;
     // agent-dev N2/N3: an item that posts differently, or whose content
     // moved while its rows didn't (the draft wasn't edited), was refused
     // under the batch when a submit was; the discard lapses it then.

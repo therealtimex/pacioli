@@ -6428,6 +6428,28 @@ export default language({
       'Nội dung đã duyệt không thay đổi, nên phê duyệt lô vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
     'disabled.whatPending':
       'Không thể phê duyệt khi tài khoản đang ngừng sử dụng. Hãy đề nghị agent mở lại tài khoản, hoặc sửa chứng từ nháp.',
+    'cantPost.title':
+      'Ghi sổ sẽ dừng lại: hàng hoặc giá trị của hàng không còn đủ',
+    'cantPost.titlePending':
+      'Chưa thể phê duyệt: nếu ghi sổ bây giờ sẽ bị từ chối',
+    'cantPost.pendingSingle':
+      'Bạn có thể từ chối. Hoặc để chờ: khi lý do không còn nữa (ví dụ giao dịch bán số hàng đó được hủy), chứng từ có thể được phê duyệt nguyên trạng.',
+    'cantPost.pendingBatch':
+      'Bạn có thể từ chối cả lô; agent khi đó có thể yêu cầu duyệt lại các chứng từ còn lại. Hoặc để chờ: khi lý do không còn nữa (ví dụ giao dịch bán số hàng đó được hủy), lô có thể được phê duyệt nguyên trạng.',
+    'cantPost.approvedSingle':
+      'Phê duyệt vẫn còn hiệu lực: khi lý do không còn nữa (ví dụ giao dịch bán số hàng đó được hủy), chứng từ ghi sổ được. Nếu không, hãy đề nghị agent ghi sổ rồi hủy chứng từ nháp: sau khi việc ghi sổ bị từ chối, chứng từ nháp có thể hủy được và phê duyệt hết hiệu lực.',
+    'cantPost.approvedBatch':
+      'Phê duyệt lô vẫn còn hiệu lực: khi lý do không còn nữa (ví dụ giao dịch bán số hàng đó được hủy), lô ghi sổ được. Nếu không, hãy đề nghị agent ghi sổ lô rồi hủy chứng từ nháp: sau khi việc ghi sổ bị từ chối, chứng từ nháp có thể hủy được. Khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
+    'cantPost.pendingTill':
+      'Có thể phê duyệt khi lý do không còn nữa: ví dụ hủy chứng từ đã lấy số hàng đó, rồi ghi sổ lại chứng từ ấy sau ca này. Nếu từ chối, ca chỉ có thể yêu cầu duyệt lại chính các chứng từ này.',
+    'cantPost.approvedTill':
+      'Phê duyệt vẫn còn hiệu lực. Khi lý do không còn nữa (ví dụ hủy chứng từ đã lấy số hàng đó, rồi ghi sổ lại chứng từ ấy sau ca này), hãy ghi sổ lô.',
+    'cantPost.openBatch': 'Mở lô {batch} để quyết định',
+    'cantPost.before':
+      'Số chứng từ vẫn ghi sổ trước chứng từ này: {count}. Ghi sổ dừng ở đó; các chứng từ sau không được ghi sổ.',
+    'cantPost.beforeNone':
+      'Không có chứng từ nào ghi sổ trước chứng từ này: ghi sổ dừng ở đó, các chứng từ sau không được ghi sổ.',
+    'block.cantPost': 'nếu ghi sổ bây giờ sẽ bị từ chối',
     'block.postsToDisabled': 'có chứng từ ghi vào tài khoản đã ngừng sử dụng',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'Sổ GST',

@@ -475,6 +475,36 @@ test('in a currency Pacioli knows no smallest unit of: refused too', async (t) =
   t.match((await overReturnRefusal(old)) ?? 'none', REFUSED, 'asking too');
 });
 
+test('saved before with the second line above zero: refused too', async (t) => {
+  const c = await returnsCompany('United States');
+  const sale = await c.post([{ quantity: 4, rate: 100, tax: c.taxes[1] }]);
+  const name = await asBefore(async () => {
+    const doc = (await sale.getReturnDoc()) as Invoice;
+    doc.items = [];
+    await doc.append('items', lineOf(sale, -1));
+    await doc.append('items', lineOf(sale, 1));
+    doc.date = DATE;
+    withReturnReason(doc);
+    await doc.runFormulas();
+    await doc.sync();
+    return doc.name as string;
+  });
+  const old = (await c.fyo.doc.getDoc('SalesInvoice', name, {
+    skipDocumentCache: true,
+  } as Any)) as Invoice;
+  t.deepEqual(
+    old.items!.map((i) => i.quantity),
+    [-1, 1],
+    'the right one first'
+  );
+  t.match((await overReturnRefusal(old)) ?? 'none', REFUSED, 'asking');
+  const said = await old.submit().then(
+    () => 'posted',
+    (err: Error) => err.message
+  );
+  t.match(said, REFUSED, 'posting');
+});
+
 test('a line pushed on with no figures worked out: refused, not posted as it is', async (t) => {
   const c = await returnsCompany('United States');
   const sale = await c.post([{ quantity: 4, rate: 100, tax: c.taxes[1] }]);

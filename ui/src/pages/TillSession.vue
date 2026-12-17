@@ -46,6 +46,8 @@ import { useLoad } from '../lib/useLoad';
 import type { TillWait } from '../lib/tillWait';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
+import CantPostNow from '../components/CantPostNow.vue';
+import { cantPostWarning, postsBefore } from '../lib/view';
 import Card from '../components/ui/Card.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
 import CashierMark from '../components/till/CashierMark.vue';
@@ -119,6 +121,11 @@ watch(
   () => s.data.value?.batch,
   () => void batch.load()
 );
+/** Issue 215: its batch, while one of its documents can't post. */
+const cantPost = computed(() => {
+  const b = batch.data.value;
+  return b && !again.value && cantPostWarning(b, b.cantPost, 'Till') ? b : null;
+});
 const again = computed(
   () =>
     !!s.data.value &&
@@ -498,6 +505,25 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           :currency="s.data.value.currency"
         />
 
+        <!-- Issue 215: its batch can't post now: said as on the batch's page. -->
+        <Alert v-if="cantPost" tone="warn" data-test="till-session-cant-post">
+          <CantPostNow
+            :record="cantPost"
+            :items="cantPost.cantPost"
+            :before="postsBefore(cantPost)"
+            batch
+            till
+          >
+            <router-link
+              class="link"
+              :to="{ name: 'detail', params: { id: cantPost.id } }"
+              data-test="till-session-cant-post-batch"
+              >{{
+                t('cantPost.openBatch', { batch: cantPost.id })
+              }}</router-link
+            >
+          </CantPostNow>
+        </Alert>
         <!-- r29: a superseded batch offers nothing; its replacement is decided. -->
         <Alert
           v-if="batch.data.value?.supersededBy"

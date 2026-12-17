@@ -6981,6 +6981,28 @@ export default language({
       'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie partii nadal obowiązuje. Poproś agenta o ponowne włączenie konta, a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: wygasa wtedy cała partia, a jej pozostałe dokumenty wymagają nowego wniosku.',
     'disabled.whatPending':
       'Zatwierdzenie jest odrzucane, dopóki konto jest wyłączone. Poproś agenta o ponowne włączenie konta albo o zmianę wersji roboczej.',
+    'cantPost.title':
+      'Księgowanie się zatrzyma: towaru lub jego wartości już nie ma',
+    'cantPost.titlePending':
+      'Nie można teraz zatwierdzić: księgowanie zostałoby odrzucone',
+    'cantPost.pendingSingle':
+      'Możesz to odrzucić. Albo zostaw do decyzji: jeśli przyczyna zniknie (na przykład sprzedaż tego towaru zostanie anulowana), dokument będzie można zatwierdzić bez zmian.',
+    'cantPost.pendingBatch':
+      'Możesz odrzucić pakiet; agent może wtedy ponownie poprosić o zatwierdzenie pozostałych dokumentów. Albo zostaw do decyzji: jeśli przyczyna zniknie (na przykład sprzedaż tego towaru zostanie anulowana), pakiet będzie można zatwierdzić bez zmian.',
+    'cantPost.approvedSingle':
+      'Zatwierdzenie nadal obowiązuje: jeśli przyczyna zniknie (na przykład sprzedaż tego towaru zostanie anulowana), dokument będzie można zaksięgować. Jeśli nie, poproś agenta o zaksięgowanie, a potem o odrzucenie wersji roboczej: gdy księgowanie zostanie odrzucone, wersję roboczą można odrzucić, a zatwierdzenie wygasa.',
+    'cantPost.approvedBatch':
+      'Zatwierdzenie pakietu nadal obowiązuje: jeśli przyczyna zniknie (na przykład sprzedaż tego towaru zostanie anulowana), pakiet będzie można zaksięgować. Jeśli nie, poproś agenta o zaksięgowanie pakietu, a potem o odrzucenie wersji roboczej: gdy księgowanie zostanie odrzucone, wersję roboczą można odrzucić. Wygasa wtedy cały pakiet, a jego pozostałe dokumenty wymagają nowego wniosku.',
+    'cantPost.pendingTill':
+      'Będzie można zatwierdzić, gdy przyczyna zniknie: na przykład anuluj dokument, który pobrał ten towar, i zaksięguj go ponownie po tej sesji. Jeśli odrzucisz pakiet, sesja może poprosić tylko o te same dokumenty.',
+    'cantPost.approvedTill':
+      'Zatwierdzenie nadal obowiązuje. Gdy przyczyna zniknie (na przykład anuluj dokument, który pobrał ten towar, i zaksięguj go ponownie po tej sesji), zaksięguj pakiet.',
+    'cantPost.openBatch': 'Otwórz pakiet {batch}, aby o nim zdecydować',
+    'cantPost.before':
+      'Dokumenty, które jeszcze się zaksięgują przed nim: {count}. Księgowanie zatrzyma się na nim; żaden następny się nie zaksięguje.',
+    'cantPost.beforeNone':
+      'Żaden dokument nie zaksięguje się przed nim: księgowanie zatrzyma się na nim i żaden następny się nie zaksięguje.',
+    'block.cantPost': 'księgowanie zostałoby teraz odrzucone',
     'block.postsToDisabled': 'dokument księguje na wyłączone konto',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'Rejestr GST',

@@ -14,7 +14,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { toCalendarDate } from 'utils/dates';
-import { decideBatch } from '../batches';
+import { decideBatch, describeBatch, getBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -626,6 +626,21 @@ test('issue 213: approved with returns saved above zero: it stops, says why, and
     ],
     'as returns saved above zero, with what was paid back'
   );
+  const batchShown = (await describeBatch(
+    fyo,
+    (await getBatch(fyo, batch))!
+  )) as Any;
+  t.deepEqual(
+    batchShown.summary.till.heldReturns.map((h: Any) => [
+      h.invoice,
+      h.positive,
+    ]),
+    [
+      [first.note, true],
+      [second.note, true],
+    ],
+    'the batch’s page marks both as saved above zero'
+  );
   const { stoppedAt } = (await post(batch)).payload.result;
   t.equal(stoppedAt?.name, first.note, 'posting stops at the first');
   t.match(
@@ -687,9 +702,33 @@ test('issue 213: one that paid back too little: nothing is called too much', asy
     tax: 'VAT-10-OUT',
   });
   await sale.sync();
-  await postAgent([sale]);
+  // Paid, so what was paid for 1 unit is 109,999, not nothing.
+  const pay = fyo.doc.getNewDoc('Payment', {
+    party: CUSTOMER,
+    date: daysAgo(4),
+    paymentType: 'Receive',
+    paymentMethod: 'Cash',
+    account: sale.account,
+    paymentAccount: accountName('1111'),
+    amount: sale.grandTotal,
+  }) as Any;
+  await pay.append('for', {
+    referenceType: 'SalesInvoice',
+    referenceName: sale.name,
+    amount: sale.grandTotal,
+  });
+  await pay.sync();
+  await postAgent([sale, pay]);
   const session = await open();
   const less = await positive(() => giveBack(session, sale.name));
+  const [back] = await less.read();
+  t.ok(
+    (back as number) > 0 && (back as number) < 109999,
+    `paid back ${String(back)} of 109,999`
+  );
+  const refused = (await closeOnly(session)).payload.error as string;
+  t.match(refused, /was paid back for it\. /, 'the close says what was paid');
+  t.doesNotMatch(refused, /too much/, 'and nothing of it too much');
   const [h] = ((await tillSessionView(fyo, session)) as Any).session
     .heldPointsReturns;
   t.deepEqual(

@@ -6584,6 +6584,28 @@ export default language({
       'Nothing approved has changed, so the batch’s approval still holds. Ask the agent to enable the account again, then post. Or ask it to discard the draft: the whole batch then lapses, and its other documents need a new request.',
     'disabled.whatPending':
       'Approving is refused while the account is disabled. Ask the agent to enable it again, or to change the draft.',
+    'cantPost.title':
+      'Posting would stop: the goods or their value are no longer there',
+    'cantPost.titlePending':
+      'It can’t be approved now: posting would be refused',
+    'cantPost.pendingSingle':
+      'You can reject it. Or leave it waiting: if the reason goes away (the sale that took the goods is cancelled, say), it can be approved as it is.',
+    'cantPost.pendingBatch':
+      'You can reject the batch; the agent can then ask again for its other documents. Or leave it waiting: if the reason goes away (the sale that took the goods is cancelled, say), it can be approved as it is.',
+    'cantPost.approvedSingle':
+      'The approval still holds: if the reason goes away (the sale that took the goods is cancelled, say), it can be posted. If not, ask the agent to submit it and then to discard the draft: once the submit is refused, the draft can be discarded, and the approval lapses.',
+    'cantPost.approvedBatch':
+      'The batch’s approval still holds: if the reason goes away (the sale that took the goods is cancelled, say), it can be posted. If not, ask the agent to submit the batch and then to discard the draft: once the submit is refused, the draft can be discarded. The whole batch then lapses, and its other documents need a new request.',
+    'cantPost.pendingTill':
+      'It can be approved once the reason goes away: cancel what took the goods, say, and post that again after this session. If you reject it, the session can only ask again for the same documents.',
+    'cantPost.approvedTill':
+      'The approval still holds. Once the reason goes away (cancel what took the goods, say, and post that again after this session), post the batch.',
+    'cantPost.openBatch': 'Open batch {batch} to decide it',
+    'cantPost.before':
+      'Documents that still post before it: {count}. Posting stops there; nothing after it posts.',
+    'cantPost.beforeNone':
+      'No document posts before it: posting stops there, and nothing after it posts.',
+    'block.cantPost': 'posting would be refused now',
     'block.postsToDisabled': 'a document posts to a disabled account',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'GST register',
