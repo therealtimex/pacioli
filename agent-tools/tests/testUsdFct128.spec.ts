@@ -482,6 +482,50 @@ test('USD FCT reconciles the rounded monthly form tax, not separately rounded do
   t.equal(c.ledger.ties, true);
 });
 
+test('issue 109: one payment on USD books: its own tax, to the rounding of a cent, beside one with none', async (t) => {
+  // 5% of 9.95 is 0.4975: the books hold 0.50, at a rate that isn't round.
+  const own = await write('create_draft_journal_entry', {
+    date: '2026-07-27',
+    lines: [
+      { account: '331', party: PARTY, debit: '9.95' },
+      { account: '1121-02', credit: '8.95' },
+      { account: '33311', credit: '0.50' },
+      { account: '3334', credit: '0.50' },
+    ],
+  });
+  const bare = await write('create_draft_journal_entry', {
+    date: '2026-07-28',
+    lines: [
+      { account: '331', party: PARTY, debit: '9' },
+      { account: '1121-02', credit: '9' },
+    ],
+  });
+  await post([own.name, bare.name]);
+  await write('set_vnd_rates', {
+    rates: [own.name, bare.name].map((referenceName) => ({
+      referenceType: 'JournalEntry',
+      referenceName,
+      rate: '25417',
+      source: 'Synthetic odd rate',
+    })),
+  });
+  const one = (name: string) =>
+    read('get_fct_return', {
+      period: '2026-07',
+      contractors: [contractor],
+      payment: { schemaName: 'JournalEntry', name },
+    });
+  const r = await one(own.name);
+  t.deepEqual(r.unlinked, [], 'a cent over isn’t another payment’s tax');
+  const c = r.contractors[0];
+  t.equal(Number(c.columns['9']), Math.round(Number(c.columns['7']) * 0.05));
+  t.deepEqual(
+    c.withholdings.map((d: Any) => d.name),
+    [own.name]
+  );
+  t.equal((await one(bare.name)).unlinked[0].reason, 'TAX_NOT_RECORDED');
+});
+
 test('USD VAT contractor deduction excludes an unnamed supplier document on1331', async (t) => {
   const party = 'Sample unnamed USD supplier128';
   await write('create_party', { name: party, role: 'Supplier' });

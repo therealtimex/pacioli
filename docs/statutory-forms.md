@@ -950,7 +950,7 @@ So that a contractor's tax ties, **put its payable on the entry**:
 - a quarter or a year (`FCT_RETURN_MONTHLY_ONLY`);
 - a month before 2026-07 (`FCT_RETURN_FORM_NOT_VERIFIED`).
 
-**The page** (task vn11): Reports → Contractor tax return, `/contractor-return?period=2026-08`, for the owner and a named approver. It sends no `contractors`, so the saved terms decide. It shows the month only, and says so; it prints Part I's table with the headings as printed (pp. 475–476). Columns (2) to (4), the contractor's tax code in Vietnam and the contract's number and date, are left for the accountant.
+**The page** (task vn11): Reports → Contractor tax return, `/contractor-return?period=2026-08`, for the owner and a named approver. It sends no `contractors`, so the saved terms decide. It opens on a month, with each payment's due date; `&payment=JournalEntry/JV-1004` is one payment's own return, the rule. When the price includes the taxes and the books don't say which tax is that payment's, it gives no figures, only the entries and what to do. The owner can save in which months the company declares by month (`fctDeclareByMonth`): that moves due dates, never a figure. A contractor decided to be a reinsurer isn't counted: 01/TBH, by quarter, which Pacioli doesn't prepare. It prints Part I's table with the headings as printed (pp. 475–476). Columns (2) to (4), the contractor's tax code in Vietnam and the contract's number and date, are left for the accountant.
 
 **When it's due**, read in the signed texts and said on the page:
 

@@ -12,7 +12,12 @@
  * - `fctPayments` (get_cit_quarters' / get_cit_return's argument): the
  *   payments from 3334 that pay a contractor's CIT, for that year only.
  *
- * The value is a JSON array of names (a party name can hold a comma). An
+ * - `declareByMonth` (#109, get_fct_return's due dates): the stretches of
+ *   months the company declares by month, [{from, stop}], the whole answer:
+ *   the latest row is the one in force, and its `year` is only where it was
+ *   filed.
+ *
+ * The other values are a JSON array of names (a party name can hold a comma). An
  * empty array is a choice too: the owner said none (contractor VAT off, or
  * no payment is a contractor's), as an empty list passed in the call says.
  * Nothing here is signed, posted or read by the approval gate.
@@ -100,4 +105,36 @@ export async function savedFctChoices(
     };
   }
   return out;
+}
+
+/* ---- declared by month (#109) ---- */
+
+export const DECLARE_BY_MONTH = 'declareByMonth';
+/** A stretch of months declared by month; YYYY-MM. */
+export interface ByMonthPeriod {
+  from: string;
+  /** The first month declared for each payment again; null: still by month. */
+  stop: string | null;
+}
+/** Whether `month` (YYYY-MM) is in one of the stretches. */
+export const declaredByMonth = (periods: ByMonthPeriod[], month: string) =>
+  periods.some((p) => month >= p.from && (!p.stop || month < p.stop));
+
+/** The stretches the owner saved last; none: for each payment, the rule. */
+export async function savedDeclareByMonth(
+  fyo: Fyo
+): Promise<{ periods: ByMonthPeriod[]; savedOn: string | null }> {
+  const never = { periods: [], savedOn: null };
+  if (!fyo.schemaMap[FCT_RETURN_CHOICE]) return never;
+  const rows = (await fyo.db.getAllRaw(FCT_RETURN_CHOICE, {
+    fields: ['name', 'value', 'created'],
+    filters: { choice: DECLARE_BY_MONTH },
+  })) as Record<string, unknown>[];
+  // Append-only with autoincrement names: the highest is the latest.
+  const r = rows.sort((a, b) => Number(a.name) - Number(b.name)).pop();
+  if (!r) return never;
+  return {
+    periods: JSON.parse(String(r.value)) as ByMonthPeriod[],
+    savedOn: dayOf(r.created, (await companyTimeZone(fyo)).timeZone),
+  };
 }

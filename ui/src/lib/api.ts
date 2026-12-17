@@ -1226,6 +1226,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * terms. Only the keys given change; null: not decided yet.
          */
         foreignContractorTerms?: FctTermsBody;
+        /** issue 109 (task vn11): the months declared by month, all of them. */
+        fctDeclareByMonth?: {
+          periods: { from: string; stop: string | null }[];
+        };
         /** issue 111 (task vn11): the owner marks a related party. */
         relatedParty?: RelatedBody;
         /** issue 111 (task vn11): the owner records documents' VND rates. */
@@ -1449,6 +1453,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           actionId: string | null;
         };
         /** issue 111 (task vn11): what saving a contractor's terms did. */
+        fctDeclareByMonthRequest?: {
+          changed: boolean;
+          actionId: string | null;
+        };
         foreignContractorTermsRequest?: {
           party: string;
           changed: boolean;

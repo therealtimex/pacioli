@@ -10,6 +10,9 @@ import {
   HARBOR,
   late,
   MONTH,
+  ONE,
+  ONE_WITHOUT,
+  onOther,
   reinsurer,
   USD,
 } from '../fctReturnSample';
@@ -29,6 +32,7 @@ const show =
     h(FctReturnSheet, {
       ret,
       owner: true,
+      today: '2026-09-01',
       changed: new Map<string, string>(),
       anyMarked: true,
       latest: '2026-10',
@@ -55,6 +59,24 @@ export default defineEntry({
       label:
         'Three contractors: one left out, one that differs from the books, tax with no contractor, seven suppliers not marked',
       render: show(BUSY),
+    },
+    {
+      id: 'reinsurance-only',
+      kind: 'other',
+      label: 'A month with only a reinsurer: no total, and why',
+      render: show({ ...MONTH, contractors: [], otherForm: [onOther] }),
+    },
+    {
+      id: 'one-payment',
+      kind: 'other',
+      label: 'One payment that also pays a contractor left out',
+      render: show({ ...ONE, undecided: [delta] }),
+    },
+    {
+      id: 'one-payment-without',
+      kind: 'other',
+      label: 'One payment without figures yet',
+      render: show(ONE_WITHOUT),
     },
     {
       id: 'focus',

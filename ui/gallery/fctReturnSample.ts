@@ -4,9 +4,11 @@
  * ui/tests/testContractorReturnPage.spec.ts. Synthetic.
  */
 import type {
+  FctOtherForm,
   FctReturn,
   FctReturnContractor,
   FctUndecided,
+  FctUnlinked,
 } from '../src/lib/fctReturn';
 
 export const HARBOR = 'Harbor Consulting (sample)';
@@ -37,6 +39,7 @@ export const harbor: FctReturnContractor = {
       name: 'JV-1012',
       date: '2026-08-12',
       paid: '90000000.00',
+      dueOn: '2026-08-24',
     },
   ],
   withholdings: [
@@ -74,12 +77,14 @@ export const orion: FctReturnContractor = {
       name: 'PAY-1003',
       date: '2026-08-05',
       paid: '100000000.00',
+      dueOn: '2026-08-17',
     },
     {
       schemaName: 'Payment',
       name: 'PAY-1007',
       date: '2026-08-26',
       paid: '80000000.00',
+      dueOn: '2026-09-07',
     },
   ],
   withholdings: [
@@ -104,6 +109,7 @@ export const delta: FctUndecided = {
       name: 'PAY-1005',
       date: '2026-08-18',
       paid: '45000000.00',
+      dueOn: '2026-08-28',
     },
   ],
   withholdings: [],
@@ -115,6 +121,14 @@ export const reinsurer: FctReturnContractor = {
   ...harbor,
   party: REINSURER,
   citLine: 'securitiesReinsurance',
+  securitiesKind: null,
+};
+/** Decided: its tax goes on the other form. */
+export const onOther: FctOtherForm = {
+  party: REINSURER,
+  movement: true,
+  paid: harbor.columns['5'],
+  payments: harbor.payments,
 };
 
 /** Paid on the month's last day, its tax recorded the month after. */
@@ -147,10 +161,41 @@ export const taxAlone: FctReturnContractor = {
   ledger: { vat: '5000000.00', cit: '5000000.00', ties: false },
 };
 
+/** Paid twice, the tax in an entry of its own: which payment is it for? */
+export const apart: FctUnlinked = {
+  party: HARBOR,
+  reason: 'TAX_APART',
+  booksClosed: false,
+  paid: harbor.columns['5'],
+  payments: harbor.payments,
+  withholdings: [
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1019',
+      date: '2026-08-30',
+      vat: '5000000.00',
+      cit: '5000000.00',
+    },
+  ],
+  otherPayments: [
+    { schemaName: 'JournalEntry', name: 'JV-1017', date: '2026-08-27' },
+  ],
+};
+/** No tax recorded for it in the month, and the books are closed. */
+export const unrecorded: FctUnlinked = {
+  ...apart,
+  reason: 'TAX_NOT_RECORDED',
+  booksClosed: true,
+  withholdings: [],
+  otherPayments: [],
+};
+
 export const MONTH: FctReturn = {
   period: '2026-08',
   fromDate: '2026-08-01',
   toDate: '2026-08-31',
+  dueOn: '2026-09-21',
+  declareByMonth: { inForce: false, periods: [] },
   currency: 'VND',
   contractors: [harbor],
   totals: {
@@ -160,6 +205,7 @@ export const MONTH: FctReturn = {
     '14': '10000000.00',
   },
   undecided: [],
+  otherForm: [],
   possibleContractors: [],
   ledger: {
     vatAccount: '3331',
@@ -169,6 +215,24 @@ export const MONTH: FctReturn = {
     sharedEntries: [],
   },
   vatCut: 'x',
+};
+/** One payment's own return. */
+export const ONE: FctReturn = {
+  ...MONTH,
+  payment: {
+    schemaName: 'JournalEntry',
+    name: 'JV-1012',
+    date: '2026-08-12',
+    dueOn: '2026-08-24',
+  },
+  unlinked: [],
+};
+const NONE = { '9': '0.00', '12': '0.00', '13': '0.00', '14': '0.00' };
+export const ONE_WITHOUT: FctReturn = {
+  ...ONE,
+  contractors: [],
+  totals: NONE,
+  unlinked: [apart],
 };
 /** Everything at once: three paid, one left out, one that differs. */
 export const BUSY: FctReturn = {

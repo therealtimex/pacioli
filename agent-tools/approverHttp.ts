@@ -154,10 +154,12 @@ import { setPayee1099ByOwner } from './payee1099Owner';
 import { saveReceived1099 } from './received1099';
 import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
 import { setFctChoices } from './fctChoices';
+import { setFctDeclareByMonth } from './fctDeclareByMonth';
 import { setFctTermsByOwner } from './fctTermsOwner';
 import { setRelatedPartyByOwner } from './relatedPartyOwner';
 import { recordVndRatesByOwner, vndRatesSpec } from './vndRateOwner';
 import { FCT_CIT_LINES, FCT_VAT_GROUPS } from './tools/fctReturn';
+import { SECURITIES_KINDS } from 'models/regionalModels/vn/fctParty';
 import { RELATED_PARTY_CHOICES } from 'models/regionalModels/vn/relatedParties';
 import {
   form990pfFigureSettings,
@@ -1024,6 +1026,31 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // #109 (task vn11): whether the foreign contractor tax is declared by
+  // month, saved by the owner on its return's page
+  // (agent-tools/fctDeclareByMonth.ts). The whole answer each time.
+  fctDeclareByMonth: s.optional(
+    s.object({
+      periods: s.array(
+        s.object({
+          from: s.string({
+            max: 7,
+            description: 'The first month declared by month, YYYY-MM.',
+          }),
+          stop: s.optional(
+            s.nullable(
+              s.string({
+                max: 7,
+                description:
+                  'The first month declared for each payment again, YYYY-MM.',
+              })
+            )
+          ),
+        }),
+        { max: 20 }
+      ),
+    })
+  ),
   // #111 (task vn11): the owner sets a foreign contractor's terms on the
   // Foreign contractor tax page (agent-tools/fctTermsOwner.ts); only the
   // keys given change, null clears one; the agent's
@@ -1039,6 +1066,14 @@ const settingsSpec = s.object({
       ),
       citLine: s.optional(
         s.nullable(s.enum(FCT_CIT_LINES, 'The CIT line; null: not decided.'))
+      ),
+      securitiesKind: s.optional(
+        s.nullable(
+          s.enum(
+            SECURITIES_KINDS,
+            'Securities or reinsurance, for that CIT line; null: not decided.'
+          )
+        )
       ),
       priceIncludesTax: s.optional(
         s.nullable(s.boolean('The price includes the taxes; null: not decided.'))
@@ -2767,6 +2802,7 @@ async function handleDrafting(
     input.companyContact === undefined &&
     input.citReturnChoices === undefined &&
     input.fctChoices === undefined &&
+    input.fctDeclareByMonth === undefined &&
     input.foreignContractorTerms === undefined &&
     input.relatedParty === undefined &&
     input.vndRates === undefined &&
@@ -2778,7 +2814,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, foreignContractorTerms, relatedParty, vndRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, foreignContractorTerms, relatedParty, vndRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2979,6 +3015,11 @@ async function handleDrafting(
       input.fctChoices === undefined
         ? null
         : await setFctChoices(fyo, { ...input.fctChoices, ...who });
+    // #109 (task vn11): the contractor tax, declared by month or not.
+    const fctByMonth =
+      input.fctDeclareByMonth === undefined
+        ? null
+        : await setFctDeclareByMonth(fyo, input.fctDeclareByMonth, who);
     // #111 (task vn11): a foreign contractor's terms.
     const fctTerms =
       input.foreignContractorTerms === undefined
@@ -3169,6 +3210,7 @@ async function handleDrafting(
       ...(contact ? { companyContactRequest: contact } : {}),
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
+      ...(fctByMonth ? { fctDeclareByMonthRequest: fctByMonth } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
       ...(related ? { relatedPartyRequest: related } : {}),
       ...(vndRates ? { vndRatesRequest: vndRates } : {}),
@@ -3214,6 +3256,7 @@ async function handleDrafting(
           contact?.changed ||
           citChoices?.changed ||
           fctChoices?.changed ||
+          fctByMonth?.changed ||
           fctTerms?.changed ||
           related?.changed ||
           vndRates?.changed ||
@@ -3261,6 +3304,7 @@ async function handleDrafting(
         contact?.actionId ??
         citChoices?.actionId ??
         fctChoices?.actionId ??
+        fctByMonth?.actionId ??
         fctTerms?.actionId ??
         related?.actionId ??
         taxDep?.actionId ??
@@ -3305,6 +3349,7 @@ async function handleDrafting(
         contact?.actionId,
         citChoices?.actionId,
         fctChoices?.actionId,
+        fctByMonth?.actionId,
         fctTerms?.actionId,
         related?.actionId,
         taxDep?.actionId,

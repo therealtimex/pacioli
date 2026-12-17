@@ -31,6 +31,7 @@ import {
   percentWords,
   rateWords,
   returnBack,
+  SECURITIES_LINE,
   type FctContractor,
   type FctNow,
   type FctOther,
@@ -111,6 +112,17 @@ const undecidedNote = (c: FctContractor) =>
     : onlyAccount(c)
     ? t('fctTerms.note.account')
     : t('fctTerms.note.undecided');
+/** Reinsurance is declared on another form; not decided, it's still counted. */
+const kindNote = (c: FctContractor) =>
+  c.terms.citLine !== SECURITIES_LINE ||
+  c.terms.securitiesKind === 'securitiesTransfer'
+    ? ''
+    : c.terms.securitiesKind
+    ? t('fctTerms.note.reinsurance')
+    : t('fctTerms.note.kind');
+const kindWarns = (c: FctContractor) => !c.terms.securitiesKind;
+const noted = (c: FctContractor) =>
+  !!(undecidedNote(c) || kindNote(c) || changedWords(c));
 function changedWords(c: FctContractor) {
   const l = c.lastChange;
   if (!l) return '';
@@ -357,7 +369,7 @@ const columns = computed(() => (owner.value ? 6 : 5));
               <template v-for="c in r.contractors" :key="c.party">
                 <tr
                   :class="{
-                    'ctax-noted': undecidedNote(c) || changedWords(c),
+                    'ctax-noted': noted(c),
                   }"
                   :data-test="`ctax-row-${c.party}`"
                 >
@@ -393,7 +405,7 @@ const columns = computed(() => (owner.value ? 6 : 5));
                     }}
                   </td>
                   <td
-                    v-if="owner || undecidedNote(c) || changedWords(c)"
+                    v-if="owner || noted(c)"
                     :class="{ 'ctax-card-only': !owner }"
                   >
                     <!-- On a card, the contractor's lines are in it, above
@@ -401,6 +413,16 @@ const columns = computed(() => (owner.value ? 6 : 5));
                     <div class="ctax-card-only space-y-1 pb-2 text-sm">
                       <p v-if="undecidedNote(c)" class="text-status-warn-fg">
                         {{ undecidedNote(c) }}
+                      </p>
+                      <p
+                        v-if="kindNote(c)"
+                        :class="
+                          kindWarns(c)
+                            ? 'text-status-warn-fg'
+                            : 'text-text-muted'
+                        "
+                      >
+                        {{ kindNote(c) }}
                       </p>
                       <p v-if="changedWords(c)" class="text-text-muted">
                         <WholeText :text="changedWords(c)" />
@@ -420,13 +442,21 @@ const columns = computed(() => (owner.value ? 6 : 5));
                   </td>
                 </tr>
                 <tr
-                  v-if="undecidedNote(c) || changedWords(c)"
+                  v-if="noted(c)"
                   class="ctax-notes"
                   :data-test="`ctax-notes-${c.party}`"
                 >
                   <td :colspan="columns" class="space-y-1 text-sm">
                     <p v-if="undecidedNote(c)" class="text-status-warn-fg">
                       {{ undecidedNote(c) }}
+                    </p>
+                    <p
+                      v-if="kindNote(c)"
+                      :class="
+                        kindWarns(c) ? 'text-status-warn-fg' : 'text-text-muted'
+                      "
+                    >
+                      {{ kindNote(c) }}
                     </p>
                     <p v-if="changedWords(c)" class="text-text-muted">
                       <WholeText :text="changedWords(c)" />

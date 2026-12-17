@@ -175,6 +175,23 @@
       "description": "The CIT rate on the contractor's revenue, by the kind of income (Decree 320/2025, Art. 12.3). Empty: not decided, so no tax is drafted."
     },
     {
+      "fieldname": "fctSecuritiesKind",
+      "label": "Securities or reinsurance",
+      "fieldtype": "Select",
+      "section": "Foreign contractor tax",
+      "options": [
+        {
+          "value": "reinsurance",
+          "label": "Reinsurance"
+        },
+        {
+          "value": "securitiesTransfer",
+          "label": "Securities transfer"
+        }
+      ],
+      "description": "Only for the CIT rate that covers both. Reinsurance is declared on 01/TBH, by quarter, not on 01/NTNN (Circular 89/2026, Art. 30.2). Empty: not decided, so it stays on 01/NTNN with a warning. The rate is the same."
+    },
+    {
       "fieldname": "fctPriceIncludesTax",
       "label": "Contract price",
       "fieldtype": "Select",

@@ -65,7 +65,7 @@ import {
   validationError,
 } from '../errors';
 import { InferShape, s } from '../spec';
-import { ReadTool } from '../types';
+import { ReadTool, ToolContext } from '../types';
 import { requireVietnam } from './payroll';
 import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
 import { accountKinds, taxMoney as money } from './taxLedger';
@@ -73,12 +73,19 @@ import { vatPeriod } from './taxPeriod';
 import { companyCurrency } from '../helpers';
 import { ledgerDateToISO } from '../money';
 import { fctVndDocuments } from '../fct/vndFigures';
+import { getPeriodLock } from 'models/closing/periodLock';
 import { vndToBooks, unitDecimals } from '../payroll/vndPosting';
 import {
   fctDefaultsOf,
   FCT_PARTY_FIELDS,
   hasFctFields,
+  SECURITIES_KINDS,
+  SECURITIES_LINE,
 } from 'models/regionalModels/vn/fctParty';
+import {
+  declaredByMonth,
+  savedDeclareByMonth,
+} from 'models/regionalModels/vn/fctReturnChoices';
 
 export const FCT_RETURN_FORM_FROM = '2026-07-01';
 
@@ -227,6 +234,27 @@ export const FCT_CIT_LINES = Object.keys(FCT_CIT_RATES) as [
   ...string[]
 ];
 
+/* ---- when it's due ---- */
+
+const addDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+/** A Saturday or Sunday moves to Monday (Decree 252/2026 Art. 3(7)). */
+function workingDay(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 6 ? addDays(date, 2) : day === 0 ? addDays(date, 1) : date;
+}
+/** The 10th day from the day after the payment (Decree 252/2026 Art. 10(1)). */
+export const paymentDueOn = (date: string) => workingDay(addDays(date, 10));
+/** Declared by month: the 20th of the next (Art. 10(2)). */
+export const monthDueOn = (lastDay: string) =>
+  workingDay(`${addDays(lastDay, 1).slice(0, 8)}20`);
+export const FCT_DUE_NOTE =
+  'The return for a payment is due on the 10th day counted from the day after it; for a company registered to declare by month, on the 20th of the next month (Circular 89/2026 Art. 30.2(a); Decree 252/2026 Art. 10(1)-(2)). The tax is due the same day (Law 108/2025 Art. 14(1)(a)). A Saturday or Sunday is already moved to Monday here; public holidays are not, and one moves the day too (Decree 252/2026 Art. 3(7)).';
+/** Reinsurance: Circular 89/2026 Art. 30.2(đ), Appendix I 15.6. */
+const REINSURANCE_FORM = '01/TBH';
+
 export const contractorSpec = s.object({
   party: s.string({
     min: 1,
@@ -244,6 +272,12 @@ export const contractorSpec = s.object({
     s.enum(
       FCT_CIT_LINES,
       'The CIT line (Decree 320/2025 Art. 12.3): services 5%, hotelRestaurantCasinoManagement 10%, servicesWithGoodsUnsplit 2%, goods 1%, royalties 10%, aircraftShipLease 2%, machineryLease 5%, interest 5%, securitiesReinsurance 0.1%, derivatives 2%, capitalTransfer 2%, constructionTransportOther 2%; notSubject when none applies. Missing: undecided.'
+    )
+  ),
+  securitiesKind: s.optional(
+    s.enum(
+      SECURITIES_KINDS,
+      'Only with citLine securitiesReinsurance: reinsurance (declared on 01/TBH by quarter, so left out here and named in `otherForm`) or securitiesTransfer. Missing: counted, with the issue FCT_MAYBE_REINSURANCE.'
     )
   ),
   priceIncludesTax: s.optional(
@@ -265,8 +299,17 @@ const input = s.object({
   period: s.string({
     max: 7,
     description:
-      'The month declared, "YYYY-MM" (the form’s [01b]; a contractor paid once in the month reads its one payment row as [01a]). From 2026-07.',
+      'The month declared, "YYYY-MM" (the form’s [01b]), or the month of `payment`. From 2026-07.',
   }),
+  payment: s.optional(
+    s.object({
+      schemaName: s.enum(
+        ['Payment', 'JournalEntry'],
+        'The posted document that pays the contractor.'
+      ),
+      name: s.string({ min: 1, max: 140 }),
+    })
+  ),
   contractors: s.optional(
     s.array(contractorSpec, {
       min: 0,
@@ -331,232 +374,249 @@ interface Ale {
   date: unknown;
 }
 
+/** get_fct_return's read, and the VAT return's (tools/vatReturn.ts). */
 export const getFctReturnTool: ReadTool = {
   name: 'get_fct_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the form stays VND. On foreign-currency books each settlement document supplies its own VND figures and rate, while the ledger comparison stays in the books currency. `vatCut` (periods in 2026 only): the VAT is at the full rate, and whether the temporary cut reaches a withheld contractor isn’t settled; tell the owner. Missing rates refuse together; vndFrom.documents includes source histories and changed rates are named. A quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). `payment` {schemaName, name} (optional) asks for one payment’s return instead ([01a], the rule: the form is declared for each payment), a document in `period`: the same columns for the contractors it pays, `declared` "payment". Its tax is what its own entry holds, when that is exactly its tax; or, when the contractor has no other payment in the month and the month’s withholding entries name only them, the month’s. When neither holds the payment is in `unlinked` with no figures, the entries involved and what to do (FCT_PAYMENT_UNLINKED): never a guessed split. Each payment row has its `dueOn`, and the answer the month’s `dueOn` with `dueNote`. `declareByMonth`: what the owner saved on the return’s page, its stretches in `periods` {from, stop: the first month for each payment again}, `inForce` when this month is in one: every payment’s `dueOn` is then the month’s (not yours to save; by default each payment is declared). `otherForm`: a contractor whose securitiesKind is reinsurance is declared on 01/TBH by quarter, so it isn’t in the figures (FCT_OTHER_FORM); one on that CIT line not decided stays in them (FCT_MAYBE_REINSURANCE). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the form stays VND. On foreign-currency books each settlement document supplies its own VND figures and rate, while the ledger comparison stays in the books currency. `vatCut` (periods in 2026 only): the VAT is at the full rate, and whether the temporary cut reaches a withheld contractor isn’t settled; tell the owner. Missing rates refuse together; vndFrom.documents includes source histories and changed rates are named. A quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
   input,
-  async run(ctx, args: Args) {
-    const { fyo } = ctx;
-    await requireVietnam(
-      fyo,
-      'The foreign contractor tax return 01/NTNN',
-      true
+  run: (ctx, args: Args) => readFctReturn(ctx, args),
+};
+
+/**
+ * `allForms`: reinsurers stay in the figures. The VAT return (01/GTGT) adds
+ * the VAT withheld for each contractor whatever form declares their tax.
+ */
+export async function readFctReturn(
+  ctx: ToolContext,
+  args: Args,
+  { allForms = false }: { allForms?: boolean } = {}
+): Promise<unknown> {
+  const { fyo } = ctx;
+  await requireVietnam(fyo, 'The foreign contractor tax return 01/NTNN', true);
+  const foreignBooks = companyCurrency(fyo) !== 'VND';
+  if (/^\d{4}(-Q[1-4])?$/.test(args.period))
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${
+        args.period
+      } is not a month: 01/NTNN declares a payment ([01a]) or, for a company paying a contractor several times in a month, the month ([01b]) (Circular 89/2026 Art. 30.2(a)). Ask for a month, e.g. ${args.period.slice(
+        0,
+        4
+      )}-08.`,
+      {
+        field: 'period',
+        reason: 'FCT_RETURN_MONTHLY_ONLY',
+        preview: TAX_RETURN_PREVIEW_NOTE,
+      }
     );
-    const foreignBooks = companyCurrency(fyo) !== 'VND';
-    if (/^\d{4}(-Q[1-4])?$/.test(args.period))
-      throw new AgentToolError(
-        'BUSINESS_RULE_VIOLATION',
-        `${
-          args.period
-        } is not a month: 01/NTNN declares a payment ([01a]) or, for a company paying a contractor several times in a month, the month ([01b]) (Circular 89/2026 Art. 30.2(a)). Ask for a month, e.g. ${args.period.slice(
-          0,
-          4
-        )}-08.`,
-        {
-          field: 'period',
-          reason: 'FCT_RETURN_MONTHLY_ONLY',
-          preview: TAX_RETURN_PREVIEW_NOTE,
-        }
-      );
-    const p = vatPeriod(args.period);
-    if (p.kind !== 'month')
-      throw fieldError('period', `${args.period} is not a month "YYYY-MM"`);
-    if (p.fromDate < FCT_RETURN_FORM_FROM)
-      throw new AgentToolError(
-        'BUSINESS_RULE_VIOLATION',
-        `${args.period} is before 2026-07: its return uses the forms in force before Circular 89/2026 (Art. 100.1), with Circular 103/2014 (repealed by Art. 99.3(b)), which Pacioli has not checked against their text, so it gives no return for it.`,
-        {
-          field: 'period',
-          reason: 'FCT_RETURN_FORM_NOT_VERIFIED',
-          preview: TAX_RETURN_PREVIEW_NOTE,
-        }
-      );
-
-    // The contractors, as named.
-    const issues: FieldIssue[] = [];
-    const named = new Map<string, Contractor>();
-    const given = args.contractors ?? [];
-    for (const [i, c] of given.entries()) {
-      if (named.has(c.party)) {
-        issues.push({
-          field: `contractors[${i}].party`,
-          message: `${c.party} is named twice; one contractor, one line (give the line of the contract’s main activity, or its highest rate when they aren’t split)`,
-        });
-        continue;
+  const p = vatPeriod(args.period);
+  if (p.kind !== 'month')
+    throw fieldError('period', `${args.period} is not a month "YYYY-MM"`);
+  if (p.fromDate < FCT_RETURN_FORM_FROM)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${args.period} is before 2026-07: its return uses the forms in force before Circular 89/2026 (Art. 100.1), with Circular 103/2014 (repealed by Art. 99.3(b)), which Pacioli has not checked against their text, so it gives no return for it.`,
+      {
+        field: 'period',
+        reason: 'FCT_RETURN_FORM_NOT_VERIFIED',
+        preview: TAX_RETURN_PREVIEW_NOTE,
       }
-      if (!(await fyo.db.exists('Party', c.party))) {
-        issues.push({
-          field: `contractors[${i}].party`,
-          message: `no party "${c.party}"`,
-        });
-        continue;
-      }
-      named.set(c.party, c);
-    }
-    if (issues.length) throw validationError(issues);
-    // #111 P4: the parties' stored defaults; the call's values win.
-    const defaultsFrom = new Map<string, 'call' | 'party' | 'both'>();
-    // Product/UX R5: where a row's values came from, in words.
-    const defaultsNote = new Map<string, string>();
-    if (hasFctFields(fyo)) {
-      const stored = (await fyo.db.getAllRaw('Party', {
-        fields: ['name', ...FCT_PARTY_FIELDS],
-      })) as Record<string, unknown>[];
-      for (const row of stored) {
-        const party = row.name as string;
-        const d = fctDefaultsOf(row);
-        const c = named.get(party);
-        // Only a party marked as a foreign contractor has defaults.
-        if (!d.foreignContractor) continue;
-        const fromParty: Partial<Contractor> = {
-          ...(d.vatGroup && FCT_VAT_RATES[d.vatGroup]
-            ? { vatGroup: d.vatGroup }
-            : {}),
-          ...(d.citLine && FCT_CIT_RATES[d.citLine]
-            ? { citLine: d.citLine }
-            : {}),
-          ...(d.priceIncludesTax !== null
-            ? { priceIncludesTax: d.priceIncludesTax }
-            : {}),
-          treatyCitReliefPercent: d.treatyCitReliefPercent,
-        };
-        const merged = { party, ...fromParty } as Contractor;
-        if (c)
-          for (const k of DECIDED)
-            if (c[k] !== undefined)
-              (merged as Record<string, unknown>)[k] = c[k];
-        const usedParty = DECIDED.some(
-          (k) => (!c || c[k] === undefined) && fromParty[k] !== undefined
-        );
-        const usedCall = !!c && DECIDED.some((k) => c[k] !== undefined);
-        defaultsFrom.set(
-          party,
-          usedParty && usedCall ? 'both' : usedParty ? 'party' : 'call'
-        );
-        const fromCall = c ? DECIDED.filter((k) => c[k] !== undefined) : [];
-        defaultsNote.set(
-          party,
-          usedParty && usedCall
-            ? `Set on the party; ${fromCall
-                .map((k) => FIELD_WORDS[k])
-                .join(', ')} as given in this request.`
-            : usedParty
-            ? 'Set on the party.'
-            : CALL_NOTE
-        );
-        named.set(party, merged);
-      }
-    }
-
-    // The accounts.
-    const accounts = (await fyo.db.getAllRaw('Account', {
-      fields: ['name', 'accountNumber', 'accountType', 'rootType'],
-    })) as {
-      name: string;
-      accountNumber?: string;
-      accountType?: string;
-      rootType?: string;
-    }[];
-    const vatCode = args.vatAccount ?? '3331';
-    const citCode = args.citAccount ?? '3334';
-    const byCode = (code: string, withSubs: boolean) =>
-      new Set(
-        accounts
-          .filter((a) =>
-            withSubs
-              ? (a.accountNumber ?? '').startsWith(code)
-              : a.accountNumber === code
-          )
-          .map((a) => a.name)
-      );
-    const vatAccounts = byCode(vatCode, true);
-    const citAccounts = byCode(citCode, false);
-    if (!vatAccounts.size)
-      throw fieldError(
-        'vatAccount',
-        `no account ${vatCode} in this company's chart`,
-        'NOT_FOUND'
-      );
-    if (!citAccounts.size)
-      throw fieldError(
-        'citAccount',
-        `no account ${citCode} in this company's chart`,
-        'NOT_FOUND'
-      );
-    const payables = new Set(
-      accounts.filter((a) => a.accountType === 'Payable').map((a) => a.name)
     );
-    const citExpense = byCode('821', true);
-    const kinds = await accountKinds(fyo);
-    // #111 P4: the exchange difference a foreign payable's settlement posts.
-    const settings = fyo.singles.AccountingSettings;
-    const fxLoss = (settings?.exchangeLossAccount as string) || null;
-    const fxGain = (settings?.exchangeGainAccount as string) || null;
-    const fxAccounts = [fxLoss, fxGain].filter((a): a is string => !!a);
 
-    // The month's ledger, by document: only the accounts read here (v2,
-    // agent-dev's S3-1): the payables, bank and cash, the two tax accounts
-    // and 821.
-    const wanted = [
-      ...payables,
-      ...kinds.money,
-      ...vatAccounts,
-      ...citAccounts,
-      ...citExpense,
-      ...fxAccounts,
-    ];
-    const rows = (
-      (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-        fields: [
-          'account',
-          'party',
-          'debit',
-          'credit',
-          'referenceType',
-          'referenceName',
-          'date',
-          'foreignDebit',
-          'foreignCredit',
-        ],
-        filters: { account: ['in', wanted], reverted: false } as never,
-      })) as unknown as Ale[]
-    ).filter((r) => {
-      const d = ledgerDateToISO(r.date) ?? '';
-      return d >= p.fromDate && d <= p.toDate;
-    });
-    const docs = new Map<string, { date: string; rows: Ale[] }>();
-    for (const r of rows) {
-      const key = `${r.referenceType}\u0000${r.referenceName}`;
-      const d = docs.get(key) ?? {
-        date: ledgerDateToISO(r.date) ?? '',
-        rows: [],
+  // When each is due: the owner's saved answer (fctDeclareByMonth.ts).
+  const declares = await savedDeclareByMonth(fyo);
+  const byMonth = declaredByMonth(declares.periods, args.period);
+  const dueOf = (date: string) =>
+    byMonth ? monthDueOn(p.toDate) : paymentDueOn(date);
+
+  // The contractors, as named.
+  const issues: FieldIssue[] = [];
+  const named = new Map<string, Contractor>();
+  const given = args.contractors ?? [];
+  for (const [i, c] of given.entries()) {
+    if (named.has(c.party)) {
+      issues.push({
+        field: `contractors[${i}].party`,
+        message: `${c.party} is named twice; one contractor, one line (give the line of the contract’s main activity, or its highest rate when they aren’t split)`,
+      });
+      continue;
+    }
+    if (!(await fyo.db.exists('Party', c.party))) {
+      issues.push({
+        field: `contractors[${i}].party`,
+        message: `no party "${c.party}"`,
+      });
+      continue;
+    }
+    named.set(c.party, c);
+  }
+  if (issues.length) throw validationError(issues);
+  // #111 P4: the parties' stored defaults; the call's values win.
+  const defaultsFrom = new Map<string, 'call' | 'party' | 'both'>();
+  // Product/UX R5: where a row's values came from, in words.
+  const defaultsNote = new Map<string, string>();
+  if (hasFctFields(fyo)) {
+    const stored = (await fyo.db.getAllRaw('Party', {
+      fields: ['name', ...FCT_PARTY_FIELDS],
+    })) as Record<string, unknown>[];
+    for (const row of stored) {
+      const party = row.name as string;
+      const d = fctDefaultsOf(row);
+      const c = named.get(party);
+      // Only a party marked as a foreign contractor has defaults.
+      if (!d.foreignContractor) continue;
+      const fromParty: Partial<Contractor> = {
+        ...(d.vatGroup && FCT_VAT_RATES[d.vatGroup]
+          ? { vatGroup: d.vatGroup }
+          : {}),
+        ...(d.citLine && FCT_CIT_RATES[d.citLine]
+          ? { citLine: d.citLine }
+          : {}),
+        ...(d.securitiesKind ? { securitiesKind: d.securitiesKind } : {}),
+        ...(d.priceIncludesTax !== null
+          ? { priceIncludesTax: d.priceIncludesTax }
+          : {}),
+        treatyCitReliefPercent: d.treatyCitReliefPercent,
       };
-      d.rows.push(r);
-      docs.set(key, d);
+      const merged = { party, ...fromParty } as Contractor;
+      if (c)
+        for (const k of DECIDED)
+          if (c[k] !== undefined) (merged as Record<string, unknown>)[k] = c[k];
+      if (c?.securitiesKind) merged.securitiesKind = c.securitiesKind;
+      const usedParty = DECIDED.some(
+        (k) => (!c || c[k] === undefined) && fromParty[k] !== undefined
+      );
+      const usedCall = !!c && DECIDED.some((k) => c[k] !== undefined);
+      defaultsFrom.set(
+        party,
+        usedParty && usedCall ? 'both' : usedParty ? 'party' : 'call'
+      );
+      const fromCall = c ? DECIDED.filter((k) => c[k] !== undefined) : [];
+      defaultsNote.set(
+        party,
+        usedParty && usedCall
+          ? `Set on the party; ${fromCall
+              .map((k) => FIELD_WORDS[k])
+              .join(', ')} as given in this request.`
+          : usedParty
+          ? 'Set on the party.'
+          : CALL_NOTE
+      );
+      named.set(party, merged);
     }
+  }
 
-    const vnd = foreignBooks
-      ? await fctVndDocuments(fyo, docs, {
-          named: new Set(named.keys()),
-          payable: payables,
-          cit: citAccounts,
-          citExpense,
-        })
-      : null;
+  // The accounts.
+  const accounts = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'accountType', 'rootType'],
+  })) as {
+    name: string;
+    accountNumber?: string;
+    accountType?: string;
+    rootType?: string;
+  }[];
+  const vatCode = args.vatAccount ?? '3331';
+  const citCode = args.citAccount ?? '3334';
+  const byCode = (code: string, withSubs: boolean) =>
+    new Set(
+      accounts
+        .filter((a) =>
+          withSubs
+            ? (a.accountNumber ?? '').startsWith(code)
+            : a.accountNumber === code
+        )
+        .map((a) => a.name)
+    );
+  const vatAccounts = byCode(vatCode, true);
+  const citAccounts = byCode(citCode, false);
+  if (!vatAccounts.size)
+    throw fieldError(
+      'vatAccount',
+      `no account ${vatCode} in this company's chart`,
+      'NOT_FOUND'
+    );
+  if (!citAccounts.size)
+    throw fieldError(
+      'citAccount',
+      `no account ${citCode} in this company's chart`,
+      'NOT_FOUND'
+    );
+  const payables = new Set(
+    accounts.filter((a) => a.accountType === 'Payable').map((a) => a.name)
+  );
+  const citExpense = byCode('821', true);
+  const kinds = await accountKinds(fyo);
+  // #111 P4: the exchange difference a foreign payable's settlement posts.
+  const settings = fyo.singles.AccountingSettings;
+  const fxLoss = (settings?.exchangeLossAccount as string) || null;
+  const fxGain = (settings?.exchangeGainAccount as string) || null;
+  const fxAccounts = [fxLoss, fxGain].filter((a): a is string => !!a);
 
-    interface Seen {
-      payments: Record<string, unknown>[];
-      withholdings: Record<string, unknown>[];
-      settled: Units;
-      paid: Units;
-      vatLedger: Units;
-      citLedger: Units;
-      bookVat: Units;
-      bookCit: Units;
-      rated: { settled: Units; paid: Units; rate: string }[];
-    }
+  // The month's ledger, by document: only the accounts read here (v2,
+  // agent-dev's S3-1): the payables, bank and cash, the two tax accounts
+  // and 821.
+  const wanted = [
+    ...payables,
+    ...kinds.money,
+    ...vatAccounts,
+    ...citAccounts,
+    ...citExpense,
+    ...fxAccounts,
+  ];
+  const rows = (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: [
+        'account',
+        'party',
+        'debit',
+        'credit',
+        'referenceType',
+        'referenceName',
+        'date',
+        'foreignDebit',
+        'foreignCredit',
+      ],
+      filters: { account: ['in', wanted], reverted: false } as never,
+    })) as unknown as Ale[]
+  ).filter((r) => {
+    const d = ledgerDateToISO(r.date) ?? '';
+    return d >= p.fromDate && d <= p.toDate;
+  });
+  const docs = new Map<string, { date: string; rows: Ale[] }>();
+  for (const r of rows) {
+    const key = `${r.referenceType}\u0000${r.referenceName}`;
+    const d = docs.get(key) ?? {
+      date: ledgerDateToISO(r.date) ?? '',
+      rows: [],
+    };
+    d.rows.push(r);
+    docs.set(key, d);
+  }
+
+  const vnd = foreignBooks
+    ? await fctVndDocuments(fyo, docs, {
+        named: new Set(named.keys()),
+        payable: payables,
+        cit: citAccounts,
+        citExpense,
+      })
+    : null;
+
+  interface Seen {
+    payments: Record<string, unknown>[];
+    withholdings: Record<string, unknown>[];
+    settled: Units;
+    paid: Units;
+    vatLedger: Units;
+    citLedger: Units;
+    bookVat: Units;
+    bookCit: Units;
+    rated: { settled: Units; paid: Units; rate: string }[];
+  }
+  /** What these documents pay and withhold, by party. */
+  const collect = (entries: [string, { date: string; rows: Ale[] }][]) => {
     const seen = new Map<string, Seen>();
     const at = (party: string) => {
       const s0: Seen = seen.get(party) ?? {
@@ -575,10 +635,7 @@ export const getFctReturnTool: ReadTool = {
     };
     const unattributed: Record<string, unknown>[] = [];
     const sharedEntries: Record<string, unknown>[] = [];
-    const sorted = [...docs.entries()].sort(
-      ([ka, a], [kb, b]) => a.date.localeCompare(b.date) || ka.localeCompare(kb)
-    );
-    for (const [key, original] of sorted) {
+    for (const [key, original] of entries) {
       const converted = vnd?.get(key);
       if (foreignBooks && !converted) continue;
       const doc = { ...original, rows: converted?.rows ?? original.rows };
@@ -699,7 +756,11 @@ export const getFctReturnTool: ReadTool = {
         if (money_ > ZERO) {
           s0.paid += paid;
           s0.settled += settled;
-          s0.payments.push({ ...row, paid: money(paid) });
+          s0.payments.push({
+            ...row,
+            paid: money(paid),
+            dueOn: dueOf(doc.date),
+          });
         }
         if (vat > ZERO || citC > ZERO) {
           if (money_ <= ZERO) s0.settled += settled;
@@ -734,274 +795,553 @@ export const getFctReturnTool: ReadTool = {
           account: citCode,
         });
     }
+    return { seen, unattributed, sharedEntries };
+  };
+  const sorted = [...docs.entries()].sort(
+    ([ka, a], [kb, b]) => a.date.localeCompare(b.date) || ka.localeCompare(kb)
+  );
+  const month = collect(sorted);
+  const { unattributed } = month;
+  let { seen, sharedEntries } = month;
+  const sameDoc = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    a.schemaName === b.schemaName && a.name === b.name;
+  /**
+   * Which tax is one payment's (the lead, 2026-12-17: never a guessed
+   * split), from the contractor's month:
+   * - its entry holds exactly its own tax: that, whatever else the month has;
+   * - else the contractor's only payment, and nobody else on the month's
+   *   withholding: the month's (`whole`);
+   * - else its own, unless its entry holds more and another payment that
+   *   month has none, or tax that nothing explains is in other entries.
+   * `figures` false: the price includes the taxes, so the base is what was
+   * paid with the tax, and the books don't say which tax (`apart`).
+   */
+  const taxOfPayment = (
+    c: Contractor,
+    all: Seen,
+    payment: Record<string, unknown>
+  ): {
+    figures: boolean;
+    whole: boolean;
+    apart: Record<string, unknown>[];
+    /** The month's other payments with no tax in their entry. */
+    bare: Record<string, unknown>[];
+  } => {
+    const vatPercent = rateOn(FCT_VAT_RATES[c.vatGroup!], p.fromDate)!.percent;
+    const citPercent = rateOn(FCT_CIT_RATES[c.citLine!], p.fromDate)!.percent;
+    const relief = c.treatyCitReliefPercent!;
+    const noTax = vatPercent === 0 && (citPercent === 0 || relief === 100);
+    // What an entry holds against its own payment's tax. On foreign books,
+    // to the rounding of one amount in the books' currency.
+    const holds = (
+      d: Record<string, unknown>
+    ): 'exact' | 'more' | 'less' | 'noPayment' => {
+      const paidHere = all.payments.find((x) => sameDoc(x, d));
+      if (!paidHere) return 'noPayment';
+      const of = c.priceIncludesTax
+        ? u(paidHere.settled)
+        : grossUp(u(paidHere.paid), vatPercent + citPercent);
+      const gross = pct(of, citPercent);
+      const vat = pct(of, vatPercent);
+      const cit = gross - pct(gross, relief);
+      const rate = vnd?.get(`${String(d.schemaName)}\u0000${String(d.name)}`);
+      const slack = rate
+        ? u(rate.source.rate) / 10n ** BigInt(unitDecimals(fyo))
+        : ZERO;
+      const near = (a: Units, b: Units) => (a > b ? a - b : b - a) <= slack;
+      if (near(u(d.vat), vat) && near(u(d.cit), cit)) return 'exact';
+      return u(d.vat) + u(d.cit) > vat + cit ? 'more' : 'less';
+    };
+    const own = all.withholdings.find((d) => sameDoc(d, payment));
+    const ownHolds = own ? holds(own) : null;
+    const whole =
+      ownHolds !== 'exact' &&
+      all.payments.length === 1 &&
+      !all.withholdings.some((d) => d.shared);
+    if (noTax || ownHolds === 'exact' || (whole && all.withholdings.length))
+      return { figures: true, whole, apart: [], bare: [] };
+    const others = all.withholdings.filter(
+      (d) => !sameDoc(d, payment) && holds(d) !== 'exact'
+    );
+    const bare = all.payments.filter(
+      (x) =>
+        !sameDoc(x, payment) && !all.withholdings.some((d) => sameDoc(d, x))
+    );
+    const both =
+      own && ownHolds === 'more' && bare.length ? [own, ...others] : others;
+    if (own && !both.length)
+      return { figures: true, whole, apart: [], bare: [] };
+    return { figures: !c.priceIncludesTax, whole, apart: both, bare };
+  };
+  let paidBy: Record<string, unknown> | null = null;
+  if (args.payment) {
+    const one = args.payment;
+    const is = (d: Record<string, unknown>) =>
+      d.schemaName === one.schemaName && d.name === one.name;
+    const key = `${one.schemaName}\u0000${one.name}`;
+    const own = collect(sorted.filter(([k]) => k === key));
+    const paid = [...own.seen].filter(
+      ([party, x]) => named.has(party) && x.payments.length
+    );
+    if (!paid.length) {
+      // So a page links only to an entry that is there, such as a cancelled one.
+      const found = !!(await fyo.db.exists(one.schemaName, one.name));
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `${one.name} pays no foreign contractor in ${args.period}: give a posted payment of that month, from \`payments\` in the month's return.`,
+        { field: 'payment', reason: 'FCT_PAYMENT_NOT_FOUND', found }
+      );
+    }
+    const date = String(paid[0][1].payments[0].date);
+    paidBy = { ...one, date, dueOn: dueOf(date) };
+    seen = new Map();
+    for (const [party, x] of paid) {
+      const all = month.seen.get(party)!;
+      const c = named.get(party)!;
+      const whole =
+        DECIDED.every((k) => c[k] !== undefined) &&
+        taxOfPayment(c, all, x.payments[0]).whole;
+      seen.set(party, whole ? all : x);
+    }
+    sharedEntries = sharedEntries.filter(
+      (d) =>
+        is(d) ||
+        [...seen].some(([, x]) =>
+          [...x.payments, ...x.withholdings].some((w) => w.name === d.name)
+        )
+    );
+  }
 
-    // The return, per contractor.
-    const contractors: Record<string, unknown>[] = [];
-    const undecided: Record<string, unknown>[] = [];
-    const differs: string[] = [];
-    let t9 = ZERO;
-    let t12 = ZERO;
-    let t13 = ZERO;
-    for (const c of named.values()) {
-      // v2 (S4-1): a named contractor with nothing in the month is listed
-      // at zero, not dropped.
-      const movement = seen.has(c.party);
-      const s0: Seen = seen.get(c.party) ?? {
-        payments: [],
-        withholdings: [],
-        settled: ZERO,
-        paid: ZERO,
-        vatLedger: ZERO,
-        citLedger: ZERO,
-        bookVat: ZERO,
-        bookCit: ZERO,
-        rated: [],
-      };
-      const missing = DECIDED.filter((k) => c[k] === undefined);
-      if (missing.length) {
-        undecided.push({
-          party: c.party,
-          movement,
-          defaultsFrom: defaultsFrom.get(c.party) ?? 'call',
-          defaultsNote: defaultsNote.get(c.party) ?? CALL_NOTE,
-          missing,
-          paid: money(s0.paid),
-          payments: s0.payments,
-          withholdings: s0.withholdings,
-        });
-        continue;
-      }
-      const vatRate = rateOn(FCT_VAT_RATES[c.vatGroup!], p.fromDate)!;
-      const citRate = rateOn(FCT_CIT_RATES[c.citLine!], p.fromDate)!;
-      const base = c.priceIncludesTax
-        ? s0.settled
-        : grossUp(s0.paid, vatRate.percent + citRate.percent);
-      const vat = pct(base, vatRate.percent);
-      const citGross = pct(base, citRate.percent);
-      const relief = pct(citGross, c.treatyCitReliefPercent!);
-      const citNet = citGross - relief;
-      t9 += vat;
-      t12 += relief;
-      t13 += citNet;
-      const actualVat = foreignBooks ? s0.bookVat : s0.vatLedger;
-      const actualCit = foreignBooks ? s0.bookCit : s0.citLedger;
-      // Reconcile the exact monthly form amount. Rounding a tax for each
-      // document first could invent or lose whole dong before conversion.
-      const weights = s0.rated
-        .map((d) => ({
-          rate: d.rate,
-          weight: c.priceIncludesTax ? d.settled : d.paid,
-        }))
-        .filter((d) => d.weight > ZERO);
-      const totalWeight = weights.reduce((n, d) => n + d.weight, ZERO);
-      const inBooks = (tax: Units) => {
-        if (tax !== ZERO && totalWeight === ZERO)
-          throw new Error(
-            'Nonzero FCT tax has no contributing payment document'
-          );
-        let allocated = ZERO,
-          result = ZERO;
-        for (const [i, d] of weights.entries()) {
-          const part =
-            i === weights.length - 1
-              ? tax - allocated
-              : wholeDown((tax * d.weight) / totalWeight);
-          allocated += part;
-          result += vndToBooks(part, d.rate, unitDecimals(fyo));
-        }
-        return result;
-      };
-      const expectedVat = foreignBooks ? inBooks(vat) : vat;
-      const expectedCit = foreignBooks ? inBooks(citNet) : citNet;
-      const ties = actualVat === expectedVat && actualCit === expectedCit;
-      if (!ties) {
-        const parts: string[] = [];
-        if (actualVat !== expectedVat)
-          parts.push(
-            `VAT credited ${money(actualVat)} against ${money(expectedVat)}${
-              foreignBooks ? ' ' + companyCurrency(fyo) : ''
-            }`
-          );
-        if (actualCit !== expectedCit)
-          parts.push(
-            `CIT credited ${money(actualCit)} against ${money(expectedCit)}${
-              foreignBooks ? ' ' + companyCurrency(fyo) : ''
-            }`
-          );
-        differs.push(`${c.party}: ${parts.join(', ')}`);
-      }
-      contractors.push({
+  const lockDate = args.payment ? (await getPeriodLock(fyo)).lockDate : null;
+
+  // The return, per contractor.
+  const contractors: Record<string, unknown>[] = [];
+  const undecided: Record<string, unknown>[] = [];
+  const otherForm: Record<string, unknown>[] = [];
+  const maybeReinsurers: string[] = [];
+  const unlinked: Record<string, unknown>[] = [];
+  const notRecorded: { party: string; entries: string[] }[] = [];
+  const differs: string[] = [];
+  let t9 = ZERO;
+  let t12 = ZERO;
+  let t13 = ZERO;
+  for (const c of named.values()) {
+    // v2 (S4-1): a named contractor with nothing in the month is listed
+    // at zero, not dropped.
+    const movement = seen.has(c.party);
+    if (args.payment && !movement) continue;
+    const s0: Seen = seen.get(c.party) ?? {
+      payments: [],
+      withholdings: [],
+      settled: ZERO,
+      paid: ZERO,
+      vatLedger: ZERO,
+      citLedger: ZERO,
+      bookVat: ZERO,
+      bookCit: ZERO,
+      rated: [],
+    };
+    const eitherKind = c.citLine === SECURITIES_LINE;
+    if (!allForms && eitherKind && c.securitiesKind === 'reinsurance') {
+      otherForm.push({
+        party: c.party,
+        movement,
+        kind: 'reinsurance',
+        form: REINSURANCE_FORM,
+        declared: 'quarter',
+        paid: money(s0.paid),
+        payments: s0.payments,
+        withholdings: s0.withholdings,
+      });
+      continue;
+    }
+    const missing = DECIDED.filter((k) => c[k] === undefined);
+    if (missing.length) {
+      undecided.push({
         party: c.party,
         movement,
         defaultsFrom: defaultsFrom.get(c.party) ?? 'call',
         defaultsNote: defaultsNote.get(c.party) ?? CALL_NOTE,
-        vatGroup: c.vatGroup,
-        citLine: c.citLine,
-        priceIncludesTax: c.priceIncludesTax,
-        grossUp: c.priceIncludesTax
-          ? null
-          : `net / (1 − ${vatRate.percent}% − ${citRate.percent}%)`,
-        columns: {
-          '5': money(s0.paid),
-          '7': money(base),
-          '8': vatRate.percent,
-          '9': money(vat),
-          '10': money(base),
-          '11': citRate.percent,
-          '12': money(relief),
-          '13': money(citNet),
-          '14': money(vat + citNet),
-        },
-        vatRate,
-        citRate,
+        missing,
+        paid: money(s0.paid),
         payments: s0.payments,
         withholdings: s0.withholdings,
-        ledger: {
-          vat: money(actualVat),
-          cit: money(actualCit),
-          ...(foreignBooks
-            ? {
-                currency: companyCurrency(fyo),
-                basis:
-                  'For this preview, allocate the monthly whole-VND form tax by each document’s VND settlement (net paid when the price excludes tax), give the whole-VND remainder to the last document, then convert each share at its own rate.',
-                expectedVat: money(expectedVat),
-                expectedCit: money(expectedCit),
-                vndVat: money(s0.vatLedger),
-                vndCit: money(s0.citLedger),
-              }
-            : {}),
-          ties,
-        },
       });
+      continue;
     }
+    const vatRate = rateOn(FCT_VAT_RATES[c.vatGroup!], p.fromDate)!;
+    const citRate = rateOn(FCT_CIT_RATES[c.citLine!], p.fromDate)!;
+    const base = c.priceIncludesTax
+      ? s0.settled
+      : grossUp(s0.paid, vatRate.percent + citRate.percent);
+    const vat = pct(base, vatRate.percent);
+    const citGross = pct(base, citRate.percent);
+    const relief = pct(citGross, c.treatyCitReliefPercent!);
+    const citNet = citGross - relief;
+    const actualVat = foreignBooks ? s0.bookVat : s0.vatLedger;
+    const actualCit = foreignBooks ? s0.bookCit : s0.citLedger;
+    // Reconcile the exact monthly form amount. Rounding a tax for each
+    // document first could invent or lose whole dong before conversion.
+    const weights = s0.rated
+      .map((d) => ({
+        rate: d.rate,
+        weight: c.priceIncludesTax ? d.settled : d.paid,
+      }))
+      .filter((d) => d.weight > ZERO);
+    const totalWeight = weights.reduce((n, d) => n + d.weight, ZERO);
+    const inBooks = (tax: Units) => {
+      if (tax !== ZERO && totalWeight === ZERO)
+        throw new Error('Nonzero FCT tax has no contributing payment document');
+      let allocated = ZERO,
+        result = ZERO;
+      for (const [i, d] of weights.entries()) {
+        const part =
+          i === weights.length - 1
+            ? tax - allocated
+            : wholeDown((tax * d.weight) / totalWeight);
+        allocated += part;
+        result += vndToBooks(part, d.rate, unitDecimals(fyo));
+      }
+      return result;
+    };
+    const expectedVat = foreignBooks ? inBooks(vat) : vat;
+    const expectedCit = foreignBooks ? inBooks(citNet) : citNet;
+    const ties = actualVat === expectedVat && actualCit === expectedCit;
 
-    // Suppliers in a foreign currency, paid and not named.
-    const possibleContractors: Record<string, unknown>[] = [];
-    for (const [party, s0] of seen) {
-      if (named.has(party) || s0.paid <= ZERO) continue;
-      const currency = (await fyo.getValue('Party', party, 'currency')) as
-        | string
-        | undefined;
-      if (currency && currency !== 'VND')
-        possibleContractors.push({
-          party,
-          currency,
-          paid: money(s0.paid),
-          payments: s0.payments,
-        });
-    }
-
-    const out: Record<string, unknown>[] = [];
-    if (vnd) {
-      const changed = [...vnd.values()]
-        .map((d) => d.source)
-        .filter((d) => d.history.length > 1);
-      if (changed.length)
-        out.push({
-          code: 'VND_RATE_CHANGED',
-          entries: changed.map((d) => d.referenceName),
-          message: changed
-            .map(
-              (d) =>
-                `${d.referenceName}: the VND rate was ${d.history[0].rate} (${
-                  d.history[0].source
-                }); it is now ${d.rate} (${d.source ?? d.basis}).`
+    const all = month.seen.get(c.party) ?? s0;
+    const taxOf = (d: Record<string, unknown>) => taxOfPayment(c, all, d);
+    const payments = s0.payments.map((d) => ({
+      ...d,
+      figures: taxOf(d).figures,
+    }));
+    const one = args.payment ? taxOf(s0.payments[0]) : null;
+    if (one && !one.figures) {
+      // The tax may be theirs too: named, so none is recorded twice.
+      const others = one.apart.length ? one.bare : [];
+      unlinked.push({
+        party: c.party,
+        reason: one.apart.length ? 'TAX_APART' : 'TAX_NOT_RECORDED',
+        // Closed up to this day or later: reopened before either is cancelled.
+        booksClosed: Boolean(
+          lockDate &&
+            [...s0.payments, ...one.apart, ...others].some(
+              (d) => String(d.date) <= lockDate
             )
-            .join(' '),
-        });
+        ),
+        paid: money(s0.paid),
+        payments,
+        withholdings: [
+          ...s0.withholdings,
+          ...one.apart.filter(
+            (d) => !s0.withholdings.some((x) => sameDoc(x, d))
+          ),
+        ],
+        otherPayments: others.map((d) => ({
+          schemaName: d.schemaName,
+          name: d.name,
+          date: d.date,
+        })),
+      });
+      continue;
     }
-    if (undecided.length)
-      out.push({
-        code: 'FCT_UNDECIDED',
-        parties: undecided.map((x) => x.party),
-        message: `Not in the return until the accountant decides: ${undecided
-          .map(
-            (x) => `${String(x.party)} (${(x.missing as string[]).join(', ')})`
-          )
-          .join('; ')}.`,
+    const apart = one?.apart.length ? one.apart : undefined;
+    // Paid, and no tax recorded for it in the month: the month's base is
+    // only what was paid, so its tax may be too low.
+    const bare = args.payment
+      ? []
+      : s0.payments.filter((d) => {
+          const x = taxOf(d);
+          return !x.figures && !x.apart.length;
+        });
+    if (bare.length)
+      notRecorded.push({
+        party: c.party,
+        entries: bare.map((d) => String(d.name)),
       });
-    if (differs.length)
-      out.push({
-        code: 'LEDGER_DIFFERS',
-        message: `The ledger differs from the return: ${differs.join('; ')}.`,
+    // A price before tax needs no link for its figures, only to compare
+    // them with the books.
+    const compared = ties || !apart;
+    t9 += vat;
+    t12 += relief;
+    t13 += citNet;
+    if (eitherKind && !c.securitiesKind && movement)
+      maybeReinsurers.push(c.party);
+    if (!ties && compared) {
+      const parts: string[] = [];
+      if (actualVat !== expectedVat)
+        parts.push(
+          `VAT credited ${money(actualVat)} against ${money(expectedVat)}${
+            foreignBooks ? ' ' + companyCurrency(fyo) : ''
+          }`
+        );
+      if (actualCit !== expectedCit)
+        parts.push(
+          `CIT credited ${money(actualCit)} against ${money(expectedCit)}${
+            foreignBooks ? ' ' + companyCurrency(fyo) : ''
+          }`
+        );
+      differs.push(`${c.party}: ${parts.join(', ')}`);
+    }
+    contractors.push({
+      party: c.party,
+      movement,
+      defaultsFrom: defaultsFrom.get(c.party) ?? 'call',
+      defaultsNote: defaultsNote.get(c.party) ?? CALL_NOTE,
+      vatGroup: c.vatGroup,
+      citLine: c.citLine,
+      ...(eitherKind ? { securitiesKind: c.securitiesKind ?? null } : {}),
+      priceIncludesTax: c.priceIncludesTax,
+      grossUp: c.priceIncludesTax
+        ? null
+        : `net / (1 − ${vatRate.percent}% − ${citRate.percent}%)`,
+      columns: {
+        '5': money(s0.paid),
+        '7': money(base),
+        '8': vatRate.percent,
+        '9': money(vat),
+        '10': money(base),
+        '11': citRate.percent,
+        '12': money(relief),
+        '13': money(citNet),
+        '14': money(vat + citNet),
+      },
+      vatRate,
+      citRate,
+      payments,
+      ...(bare.length ? { taxNotRecorded: bare.map((d) => d.name) } : {}),
+      withholdings: s0.withholdings,
+      ledger: {
+        vat: money(actualVat),
+        cit: money(actualCit),
+        ...(foreignBooks
+          ? {
+              currency: companyCurrency(fyo),
+              basis:
+                'For this preview, allocate the monthly whole-VND form tax by each document’s VND settlement (net paid when the price excludes tax), give the whole-VND remainder to the last document, then convert each share at its own rate.',
+              expectedVat: money(expectedVat),
+              expectedCit: money(expectedCit),
+              vndVat: money(s0.vatLedger),
+              vndCit: money(s0.citLedger),
+            }
+          : {}),
+        ties,
+        ...(compared ? {} : { compared: false, elsewhere: apart }),
+      },
+    });
+  }
+
+  // Suppliers in a foreign currency, paid and not named.
+  const possibleContractors: Record<string, unknown>[] = [];
+  for (const [party, s0] of seen) {
+    if (named.has(party) || s0.paid <= ZERO) continue;
+    const currency = (await fyo.getValue('Party', party, 'currency')) as
+      | string
+      | undefined;
+    if (currency && currency !== 'VND')
+      possibleContractors.push({
+        party,
+        currency,
+        paid: money(s0.paid),
+        payments: s0.payments,
       });
-    if (sharedEntries.length)
+  }
+
+  const out: Record<string, unknown>[] = [];
+  // For one payment, only the documents its figures come from.
+  const used = new Set(
+    [...seen.values()]
+      .flatMap((x) => [...x.payments, ...x.withholdings])
+      .map((d) => `${String(d.schemaName)}\u0000${String(d.name)}`)
+  );
+  const vndSources = vnd
+    ? [...vnd]
+        .filter(([key]) => !args.payment || used.has(key))
+        .map(([, d]) => d.source)
+    : null;
+  if (vndSources) {
+    const changed = vndSources.filter((d) => d.history.length > 1);
+    if (changed.length)
       out.push({
-        code: 'FCT_SHARED_ENTRY',
-        entries: sharedEntries.map((d) => d.name),
-        message: `Settling several contractors in one entry, so its money and tax credits are shared by each one's payable line (whole đồng, the remainder to the last): ${sharedEntries
+        code: 'VND_RATE_CHANGED',
+        entries: changed.map((d) => d.referenceName),
+        message: changed
           .map(
             (d) =>
-              `${String(d.name)} (${String(d.date)}: ${(
-                d.parties as string[]
-              ).join(', ')})`
+              `${d.referenceName}: the VND rate was ${d.history[0].rate} (${
+                d.history[0].source
+              }); it is now ${d.rate} (${d.source ?? d.basis}).`
           )
-          .join(
-            '; '
-          )}. One contractor per entry keeps each one's figures exact.`,
+          .join(' '),
       });
-    if (unattributed.length)
-      out.push({
-        code: 'FCT_TAX_UNATTRIBUTED',
-        entries: unattributed.map((d) => d.name),
-        message: `Credited to ${citCode} in ${
-          args.period
-        } with no contractor on the entry and not against 821: ${unattributed
-          .map(
-            (d) => `${String(d.name)} (${String(d.date)}, ${String(d.amount)})`
-          )
-          .join(
-            '; '
-          )}. If it is a contractor’s tax, put the contractor’s payable on the entry.`,
-      });
+  }
+  if (undecided.length)
+    out.push({
+      code: 'FCT_UNDECIDED',
+      parties: undecided.map((x) => x.party),
+      message: `Not in the return until the accountant decides: ${undecided
+        .map(
+          (x) => `${String(x.party)} (${(x.missing as string[]).join(', ')})`
+        )
+        .join('; ')}.`,
+    });
+  const elsewhereForm = otherForm.filter((x) => x.movement);
+  if (elsewhereForm.length)
+    out.push({
+      code: 'FCT_OTHER_FORM',
+      parties: elsewhereForm.map((x) => x.party),
+      message: `Reinsurance, so not in this return: ${elsewhereForm
+        .map((x) => String(x.party))
+        .join(
+          ', '
+        )}. It is declared on ${REINSURANCE_FORM}, by quarter (Circular 89/2026 Art. 30.2(đ)), which Pacioli doesn't prepare.`,
+    });
+  if (maybeReinsurers.length)
+    out.push({
+      code: 'FCT_MAYBE_REINSURANCE',
+      parties: maybeReinsurers,
+      message: `${maybeReinsurers.join(
+        ', '
+      )}: the CIT line takes in securities transfers and reinsurance, and which it is isn't decided (securitiesKind). It is counted here; reinsurance is declared on ${REINSURANCE_FORM}, by quarter, and then these totals are too high.`,
+    });
+  if (unlinked.length)
+    out.push({
+      code: 'FCT_PAYMENT_UNLINKED',
+      parties: unlinked.map((x) => x.party),
+      message: unlinked
+        .map((x) => {
+          const names = (x.withholdings as { name: string }[])
+            .map((d) => d.name)
+            .join(', ');
+          const due = String((x.payments as { dueOn: string }[])[0].dueOn);
+          // The month's return has its tax: nothing to ask, nothing to cancel.
+          if (byMonth)
+            return `${String(
+              x.party
+            )}: the books don't say which tax is this payment's, so it has no figures of its own. It needs none: the company declares by month, and the payment goes on the return for ${
+              args.period
+            }, due on ${due}.`;
+          const others = (x.otherPayments as { name: string }[])
+            .map((d) => d.name)
+            .join(', ');
+          return x.reason === 'TAX_APART'
+            ? `${String(
+                x.party
+              )}: the price includes the taxes, and the books don't say which payment the tax in ${names} is for, so this payment has no figures.${
+                others
+                  ? ` No tax is recorded for ${others} either, paid the same month.`
+                  : ''
+              } It is due on ${due}. To file on time, the owner asks the accountant which payment the tax is for; the form can be filled in from these entries. To see the figures here, then cancel the entries named here and record each payment with its own tax in one entry; each step needs approval, and a closed month must be reopened first.`
+            : `${String(
+                x.party
+              )}: the price includes the taxes, and no tax is recorded for this payment in ${
+                args.period
+              }, so what it settled isn't known and it has no figures. It is due on ${due}. To file on time, the owner asks the accountant. To see the figures here, cancel the payment and record it with its tax in one entry; each step needs approval, and a closed month must be reopened first.`;
+        })
+        .join(' '),
+    });
+  if (notRecorded.length)
+    out.push({
+      code: 'FCT_TAX_NOT_RECORDED',
+      parties: notRecorded.map((x) => x.party),
+      entries: notRecorded.flatMap((x) => x.entries),
+      message: `The price includes the taxes, and no tax is recorded in ${
+        args.period
+      } for ${notRecorded
+        .map((x) => `${x.entries.join(', ')} (${x.party})`)
+        .join(
+          '; '
+        )}: worked out on what was paid alone, so the tax here may be too low. It may be in another month's entry.`,
+    });
+  if (differs.length)
+    out.push({
+      code: 'LEDGER_DIFFERS',
+      message: `The ledger differs from the return: ${differs.join('; ')}.`,
+    });
+  if (sharedEntries.length)
+    out.push({
+      code: 'FCT_SHARED_ENTRY',
+      entries: sharedEntries.map((d) => d.name),
+      message: `Settling several contractors in one entry, so its money and tax credits are shared by each one's payable line (whole đồng, the remainder to the last): ${sharedEntries
+        .map(
+          (d) =>
+            `${String(d.name)} (${String(d.date)}: ${(
+              d.parties as string[]
+            ).join(', ')})`
+        )
+        .join('; ')}. One contractor per entry keeps each one's figures exact.`,
+    });
+  if (unattributed.length)
+    out.push({
+      code: 'FCT_TAX_UNATTRIBUTED',
+      entries: unattributed.map((d) => d.name),
+      message: `Credited to ${citCode} in ${
+        args.period
+      } with no contractor on the entry and not against 821: ${unattributed
+        .map(
+          (d) => `${String(d.name)} (${String(d.date)}, ${String(d.amount)})`
+        )
+        .join(
+          '; '
+        )}. If it is a contractor’s tax, put the contractor’s payable on the entry.`,
+    });
 
-    return {
-      preview: TAX_RETURN_PREVIEW_NOTE,
-      form: '01/NTNN',
-      part: 'I',
-      method: 'direct',
-      source: {
-        form: 'Mẫu số 01/NTNN, Circular 89/2026/TT-BTC (30/06/2026), Appendix II',
-        inForceFrom: FCT_RETURN_FORM_FROM,
-        read: 'the signed text: Art. 30.2(a) pp. 72–73 (direct method, per payment or by month); Appendix I point 15.2 p. 229; the form pp. 475–477; Art. 99.3(b) p. 197 (Circular 103/2014 repealed)',
-        rates: `VAT: ${VAT_READ}. CIT: ${CIT_READ}.`,
-      },
-      period: args.period,
-      periodLabel: p.label,
-      fromDate: p.fromDate,
-      toDate: p.toDate,
-      currency: 'VND',
-      ...(vnd
-        ? {
-            vndFrom: {
-              documents: [...vnd.values()].map((d) => d.source),
-              note:
-                'VND figures come from each settlement document. The ledger comparison remains in ' +
-                companyCurrency(fyo) +
-                '.',
-            },
-          }
-        : {}),
-      contractors,
-      totals: {
-        9: money(t9),
-        12: money(t12),
-        13: money(t13),
-        14: money(t9 + t13),
-      },
-      undecided,
-      possibleContractors,
-      ledger: {
-        ...(foreignBooks ? { currency: companyCurrency(fyo) } : {}),
-        vatAccount: vatCode,
-        citAccount: citCode,
-        ties: !differs.length && !unattributed.length,
-        unattributed,
-        sharedEntries,
-      },
-      issues: out,
-      ...(args.period.startsWith('2026') ? { vatCut: FCT_VAT_CUT_NOTE } : {}),
-      note: `From the named contractors and the ledger. ${TAX_RETURN_PREVIEW_NOTE}`,
-    };
-  },
-};
+  return {
+    preview: TAX_RETURN_PREVIEW_NOTE,
+    form: '01/NTNN',
+    part: 'I',
+    method: 'direct',
+    source: {
+      form: 'Mẫu số 01/NTNN, Circular 89/2026/TT-BTC (30/06/2026), Appendix II',
+      inForceFrom: FCT_RETURN_FORM_FROM,
+      read: 'the signed text: Art. 30.2(a) pp. 72–73 (direct method, per payment or by month); Appendix I point 15.2 p. 229; the form pp. 475–477; Art. 99.3(b) p. 197 (Circular 103/2014 repealed)',
+      rates: `VAT: ${VAT_READ}. CIT: ${CIT_READ}.`,
+    },
+    period: args.period,
+    declared: args.payment ? 'payment' : 'month',
+    ...(args.payment ? { payment: paidBy } : {}),
+    dueOn: monthDueOn(p.toDate),
+    declareByMonth: {
+      inForce: byMonth,
+      periods: declares.periods,
+      savedOn: declares.savedOn,
+    },
+    dueNote: FCT_DUE_NOTE,
+    periodLabel: p.label,
+    fromDate: p.fromDate,
+    toDate: p.toDate,
+    currency: 'VND',
+    ...(vndSources
+      ? {
+          vndFrom: {
+            documents: vndSources,
+            note:
+              'VND figures come from each settlement document. The ledger comparison remains in ' +
+              companyCurrency(fyo) +
+              '.',
+          },
+        }
+      : {}),
+    contractors,
+    totals: {
+      9: money(t9),
+      12: money(t12),
+      13: money(t13),
+      14: money(t9 + t13),
+    },
+    undecided,
+    otherForm,
+    ...(args.payment ? { unlinked } : {}),
+    possibleContractors,
+    ledger: {
+      ...(foreignBooks ? { currency: companyCurrency(fyo) } : {}),
+      vatAccount: vatCode,
+      citAccount: citCode,
+      ties: !differs.length && !unattributed.length,
+      unattributed,
+      sharedEntries,
+    },
+    issues: out,
+    ...(args.period.startsWith('2026') ? { vatCut: FCT_VAT_CUT_NOTE } : {}),
+    note: `From the named contractors and the ledger. ${TAX_RETURN_PREVIEW_NOTE}`,
+  };
+}

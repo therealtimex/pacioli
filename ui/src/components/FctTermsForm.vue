@@ -9,6 +9,8 @@
  *   again shows them as they were (S4-5).
  * - The VAT rate as radios; the CIT kind a Select of 14, the percent first
  *   in both, and the chosen kind in full under the Select (S2-1).
+ * - Under the CIT kind that takes in reinsurance: whether it is (Product/UX
+ *   ask 7), since reinsurance is declared on another form.
  * - Above Save, as soon as a term changes: every month whose return will
  *   read differently (the lead's condition; S3-3), read with the page,
  *   announced once and tied to Save.
@@ -31,6 +33,7 @@ import {
   picksProblem,
   rateWords,
   runWords,
+  SECURITIES_LINE,
   type FctNow,
   type FctPicks,
   type FctRate,
@@ -118,6 +121,11 @@ const CIT = computed(() => [
 const citChosen = computed(
   () => CIT.value.find((o) => o.value === picks.value.citLine)?.label ?? ''
 );
+const KIND = [
+  ['reinsurance', 'fctTerms.f.reinsurance'],
+  ['securitiesTransfer', 'fctTerms.f.securitiesTransfer'],
+  ['', 'fctTerms.f.undecided'],
+] as const;
 const PRICE = [
   ['includes', 'fctTerms.f.includes'],
   ['excludes', 'fctTerms.f.excludes'],
@@ -151,6 +159,7 @@ const FIELD_ID: Record<string, string> = {
   party: 'party',
   vatGroup: 'vat-0',
   citLine: 'cit',
+  securitiesKind: 'kind-0',
   priceIncludesTax: 'price-0',
   treatyCitReliefPercent: 'relief',
   borneTaxAccount: 'account',
@@ -355,6 +364,33 @@ onMounted(async () => {
           {{ citChosen }}
         </p>
       </div>
+
+      <fieldset
+        v-if="picks.citLine === SECURITIES_LINE"
+        class="space-y-2"
+        data-test="fct-kind"
+      >
+        <legend class="text-sm font-medium">{{ t('fctTerms.f.kind') }}</legend>
+        <label v-for="([v, key], k) in KIND" :key="v" class="radio break-words">
+          <input
+            :id="id(`kind-${k}`)"
+            type="radio"
+            :name="id('kind')"
+            :value="v"
+            :checked="picks.securitiesKind === v"
+            autocomplete="off"
+            :aria-describedby="
+              v === 'reinsurance' ? id('kind-help') : undefined
+            "
+            :data-test="`fct-kind-${v || 'undecided'}`"
+            @change="picks.securitiesKind = v"
+          />
+          <span class="min-w-0 flex-1">{{ t(key) }}</span>
+        </label>
+        <p :id="id('kind-help')" class="text-sm text-text-muted">
+          {{ t('fctTerms.f.kindHelp') }}
+        </p>
+      </fieldset>
 
       <fieldset class="space-y-2" data-test="fct-price">
         <legend class="text-sm font-medium">

@@ -14,6 +14,8 @@ import {
   FctPartyDefaults,
   FCT_PARTY_FIELDS,
   hasFctFields,
+  SECURITIES_KINDS,
+  SECURITIES_LINE,
 } from 'models/regionalModels/vn/fctParty';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { fieldError } from '../errors';
@@ -53,6 +55,14 @@ const input = s.object({
       )
     )
   ),
+  securitiesKind: s.optional(
+    s.nullable(
+      s.enum(
+        SECURITIES_KINDS,
+        'Only with citLine securitiesReinsurance: which it is. reinsurance is declared on 01/TBH by quarter, so get_fct_return leaves the party out of 01/NTNN and names it; securitiesTransfer stays on it. The rate is the same. null clears it (not decided: counted, with a warning). Another citLine clears it.'
+      )
+    )
+  ),
   priceIncludesTax: s.optional(
     s.nullable(
       s.boolean(
@@ -86,6 +96,7 @@ const GIVEN = [
   'foreignContractor',
   'vatGroup',
   'citLine',
+  'securitiesKind',
   'priceIncludesTax',
   'treatyCitReliefPercent',
   'borneTaxAccount',
@@ -105,6 +116,7 @@ const FIELD: Record<typeof GIVEN[number], typeof FCT_PARTY_FIELDS[number]> = {
   foreignContractor: 'foreignContractor',
   vatGroup: 'fctVatGroup',
   citLine: 'fctCitLine',
+  securitiesKind: 'fctSecuritiesKind',
   priceIncludesTax: 'fctPriceIncludesTax',
   treatyCitReliefPercent: 'fctTreatyCitReliefPercent',
   borneTaxAccount: 'fctBorneTaxAccount',
@@ -131,7 +143,16 @@ export async function writeFctTerms(doc: Doc, change: FctTermsChange) {
       `give at least one of ${GIVEN.join(', ')}`
     );
   const before = termsOf(doc);
+  const line = change.citLine === undefined ? before.citLine : change.citLine;
+  if (change.securitiesKind && line !== SECURITIES_LINE)
+    throw fieldError(
+      'securitiesKind',
+      `securities or reinsurance is only for the CIT line ${SECURITIES_LINE}. Nothing was saved.`
+    );
   for (const k of given) await doc.set(FIELD[k], stored(k, change[k]) as never);
+  // Another line: the choice goes, so it can't come back with the line later.
+  if (line !== SECURITIES_LINE && doc.get(FIELD.securitiesKind))
+    await doc.set(FIELD.securitiesKind, null as never);
   const after = termsOf(doc);
   const changed = JSON.stringify(after) !== JSON.stringify(before);
   if (!changed) return { before, after, changed };
@@ -155,7 +176,7 @@ export const setPartyForeignContractor: WriteTool = {
   name: 'set_party_foreign_contractor',
   kind: 'write',
   description:
-    "Vietnam (#111 P4, preview): set a party's foreign contractor tax defaults: foreignContractor (this company withholds the tax when it pays the party), vatGroup, citLine, priceIncludesTax, treatyCitReliefPercent (the inputs get_fct_return takes) and borneTaxAccount (where the tax this company bears is debited when the price excludes it). Give any of them; null clears one (not decided). With foreignContractor on and every default set, create_draft_payment drafts the tax with the payment, and get_fct_return reads them when `contractors` leaves the party out. Refused outside a Vietnamese company. The core refuses a treaty relief outside 0–100 and a borne-tax account that is a group, disabled, or a Payable, Receivable, Cash or Bank account (VALIDATION_ERROR, in words). Master data: no approval; leaves an AuditRecord (PartyFctChanged) with before and after. Returns the party, before, after, changed and the auditRecord.",
+    "Vietnam (#111 P4, preview): set a party's foreign contractor tax defaults: foreignContractor (this company withholds the tax when it pays the party), vatGroup, citLine, securitiesKind (with citLine securitiesReinsurance: reinsurance or securitiesTransfer), priceIncludesTax, treatyCitReliefPercent (the inputs get_fct_return takes) and borneTaxAccount (where the tax this company bears is debited when the price excludes it). Give any of them; null clears one (not decided). With foreignContractor on and every default set, create_draft_payment drafts the tax with the payment, and get_fct_return reads them when `contractors` leaves the party out. Refused outside a Vietnamese company. The core refuses a treaty relief outside 0–100 and a borne-tax account that is a group, disabled, or a Payable, Receivable, Cash or Bank account (VALIDATION_ERROR, in words). Master data: no approval; leaves an AuditRecord (PartyFctChanged) with before and after. Returns the party, before, after, changed and the auditRecord.",
   input,
   async run(ctx, args: Args, call) {
     const { fyo } = ctx;
@@ -169,7 +190,7 @@ export const setPartyForeignContractor: WriteTool = {
     if (!given.length)
       throw fieldError(
         'foreignContractor',
-        'give at least one of foreignContractor, vatGroup, citLine, priceIncludesTax, treatyCitReliefPercent, borneTaxAccount'
+        'give at least one of foreignContractor, vatGroup, citLine, securitiesKind, priceIncludesTax, treatyCitReliefPercent, borneTaxAccount'
       );
     const doc = await loadDoc(fyo, 'Party', args.party, 'party');
     const current = () => termsOf(doc);

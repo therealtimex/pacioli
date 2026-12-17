@@ -16,12 +16,13 @@ import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { percentWords, runWords } from '../lib/fctTerms';
 import {
+  ACCOUNTANT,
   differing,
   differKey,
   inReturn,
   leftOut,
   maybeReinsurers,
-  monthDue,
+  onOtherForm,
   type FctReturn,
 } from '../lib/fctReturn';
 
@@ -30,6 +31,12 @@ const props = defineProps<{ ret: FctReturn; companyName: string }>();
 const rows = computed(() => inReturn(props.ret));
 const out = computed(() => leftOut(props.ret));
 const differs = computed(() => differing(props.ret));
+const elsewhere = computed(() => onOtherForm(props.ret));
+const noFigures = computed(() => props.ret.unlinked ?? []);
+/** Tax with no contractor is the month's matter, not one payment's. */
+const loose = computed(
+  () => !props.ret.payment && props.ret.ledger.unattributed.length > 0
+);
 const reinsurers = computed(() => maybeReinsurers(props.ret));
 const month = computed(() =>
   runWords(
@@ -88,15 +95,29 @@ const own = (key: string) => (foreign.value ? t(key) : '');
     <p class="fct-form-title">{{ t('fctReturn.title') }}</p>
     <p>{{ companyName }} · {{ month }} · {{ t('fctReturn.form.unit') }}</p>
     <p>
-      {{ t('fctReturn.basis') }}{{ ' ' }}
-      {{ t('fctReturn.basisMonth', { date: day(monthDue(ret.period)) }) }}
+      <template v-if="ret.payment">{{
+        t('fctReturn.form.payment', {
+          name: ret.payment.name,
+          date: day(ret.payment.date),
+          due: day(ret.payment.dueOn),
+        })
+      }}</template>
+      <template v-else-if="ret.declareByMonth.inForce">{{
+        t('fctReturn.dueByMonth', { date: day(ret.dueOn) })
+      }}</template>
+      <template v-else
+        >{{ t('fctReturn.basis') }}{{ ' ' }}
+        {{ t('fctReturn.basisMonth', { date: day(ret.dueOn) }) }}</template
+      >
+      {{ ' ' }}{{ t('fctReturn.holiday') }}
     </p>
     <ul
       v-if="
         out.length ||
         differs.length ||
         reinsurers.length ||
-        ret.ledger.unattributed.length
+        loose ||
+        noFigures.length
       "
       class="fct-form-notice"
       data-test="fct-form-not-whole"
@@ -116,13 +137,23 @@ const own = (key: string) => (foreign.value ? t(key) : '');
       <li v-for="c in differs" :key="c.party">
         {{ t(differKey(c), { party: c.party }) }}
       </li>
-      <li v-if="ret.ledger.unattributed.length">
+      <li v-for="c in noFigures" :key="c.party">
+        {{ t('fctReturn.withoutFigures', { party: c.party }) }}
+      </li>
+      <li v-if="loose">
         {{ t('fctReturn.loose', { account: ret.ledger.citAccount }) }}
       </li>
       <li v-for="c in reinsurers" :key="c.party">
         {{ t('fctReturn.reinsurer', { party: c.party }) }}
       </li>
     </ul>
+    <p v-if="elsewhere.length">
+      {{
+        t('fctReturn.elsewhere', {
+          names: elsewhere.map((c) => c.party).join(', '),
+        })
+      }}
+    </p>
     <table>
       <thead>
         <tr>
@@ -217,7 +248,12 @@ const own = (key: string) => (foreign.value ? t(key) : '');
         </tr>
       </tbody>
     </table>
-    <p>{{ t('fctReturn.accountantFills') }}</p>
+    <p>{{ t('fctReturn.accountant') }}</p>
+    <ul class="fct-form-list">
+      <li v-for="k in ACCOUNTANT" :key="k">
+        {{ t(`fctReturn.accountant.${k}`) }}
+      </li>
+    </ul>
     <p v-if="ret.vatCut">{{ t('fctTerms.vatCut') }}</p>
   </div>
 </template>

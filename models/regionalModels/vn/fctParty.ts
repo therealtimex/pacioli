@@ -7,6 +7,11 @@
  * - `fctVatGroup`, `fctCitLine`: the keys of FCT_VAT_RATES / FCT_CIT_RATES
  *   (agent-tools/tools/fctReturn.ts; the Selects in schemas/regional/vn/
  *   Party.json list the same keys);
+ * - `fctSecuritiesKind` (task vn11): which of the two the CIT line
+ *   `securitiesReinsurance` is, 'reinsurance' or 'securitiesTransfer';
+ *   empty is not decided. Reinsurance is on 01/TBH, not 01/NTNN (Circular
+ *   89/2026 Art. 30.2(đ)). It changes no rate, and means nothing beside
+ *   another line: read as empty there;
  * - `fctPriceIncludesTax`: 'includes' or 'excludes' (a Select so that "not
  *   decided" stays empty);
  * - `fctTreatyCitReliefPercent`: 0–100. An Int is stored as 0 when it is
@@ -25,15 +30,23 @@ export const FCT_PARTY_FIELDS = [
   'foreignContractor',
   'fctVatGroup',
   'fctCitLine',
+  'fctSecuritiesKind',
   'fctPriceIncludesTax',
   'fctTreatyCitReliefPercent',
   'fctBorneTaxAccount',
 ] as const;
 
+/** The CIT line that takes in both securities transfers and reinsurance. */
+export const SECURITIES_LINE = 'securitiesReinsurance';
+export const SECURITIES_KINDS = ['reinsurance', 'securitiesTransfer'] as const;
+export type SecuritiesKind = typeof SECURITIES_KINDS[number];
+
 export interface FctPartyDefaults {
   foreignContractor: boolean;
   vatGroup: string | null;
   citLine: string | null;
+  /** Only for SECURITIES_LINE; null: not decided. */
+  securitiesKind: SecuritiesKind | null;
   /** null: not decided. */
   priceIncludesTax: boolean | null;
   /** 0 when not set: no relief. */
@@ -54,10 +67,12 @@ export function percentOf(v: unknown): number | null {
 /** The stored values as defaults (from a raw row or a doc's values). */
 export function fctDefaultsOf(row: Record<string, unknown>): FctPartyDefaults {
   const price = text(row.fctPriceIncludesTax);
+  const kind = SECURITIES_KINDS.find((k) => k === text(row.fctSecuritiesKind));
   return {
     foreignContractor: Boolean(Number(row.foreignContractor ?? 0)),
     vatGroup: text(row.fctVatGroup),
     citLine: text(row.fctCitLine),
+    securitiesKind: (text(row.fctCitLine) === SECURITIES_LINE && kind) || null,
     priceIncludesTax:
       price === 'includes' ? true : price === 'excludes' ? false : null,
     treatyCitReliefPercent: percentOf(row.fctTreatyCitReliefPercent) ?? 0,
