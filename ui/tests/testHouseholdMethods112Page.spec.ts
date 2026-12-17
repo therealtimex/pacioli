@@ -242,7 +242,7 @@ test('issue 112: the year in the address, Back, the sign-ins and failures', asyn
   let p = await page(view(METHODS_2026), '/household-methods');
   t.deepEqual(reads, [{ name: 'household-methods', query: {} }], 'one read');
   t.ok(
-    squash(p.text('methods')).includes('← Household business books'),
+    squash(p.text('methods')).includes('← Household books and tax'),
     'to the card'
   );
   p = await page(

@@ -260,6 +260,15 @@ test('vn12 piece 7: the plain words, in every language, name no ledger, trial ba
         `${code} ${k}: the same values in it`
       );
     }
+    t.deepEqual(
+      Object.keys(m).filter((k) =>
+        /Rent and leases|Household books page|trang (Sổ thu chi hộ|Cho thuê bất động sản)|stronie (Wynajem|Księgi gospodarstwa)/.test(
+          m[k]
+        )
+      ),
+      [],
+      `${code}: no sentence sends to a page by its old name`
+    );
     for (const [page, menu] of [
       ['household.title', 'nav.household'],
       ['landlord.title', 'nav.landlord'],
