@@ -138,6 +138,7 @@ import {
   getHouseholdBankAccountsNoticeTool,
   getHouseholdOpeningListTool,
   getHouseholdIncomeSettlementTool,
+  getHouseholdTaxMethodsTool,
   getHouseholdReturnsTool,
   getHouseholdReturnTool,
   getHouseholdTaxStatusTool,
@@ -657,6 +658,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #137 (task hh4): the opening list 01/BK-HTK, read-only.
     getHouseholdOpeningListTool,
     getHouseholdIncomeSettlementTool,
+    getHouseholdTaxMethodsTool,
     // Issue 138 (task vn9): the owner's own money, read and drafted.
     getHouseholdOwnerMoneyTool,
     createDraftHouseholdOwnerMoneyTool,
@@ -816,6 +818,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // #134: a household business's sector groups and allowance spread.
   set_household_tax_setup:
     "set_household_tax_setup is not an agent tool: only the owner chooses a household business's sector groups and how the 1-billion allowance is spread, on the approver surface (POST /api/approvals/settings householdTaxSetup). Agents read them with get_household_tax.",
+  // Task vn12 (#188): revenue invoiced with the temporary VAT cut.
+  set_household_vat_cut:
+    "set_household_vat_cut is not an agent tool: only the owner enters a household business's revenue invoiced with the temporary VAT cut, on the approver surface (POST /api/approvals/settings householdVatCut). Agents read it with get_household_tax (vatCut).",
   // Issue 138 (task vn9): whether an entry is the owner's own money.
   answer_household_owner_money:
     "answer_household_owner_money is not an agent tool: only the owner or a named approver answers whether an entry is the owner's own money, on the Household page (POST /api/approvals/household-owner-answer). Agents read the answers with get_household_owner_money (toCheck).",

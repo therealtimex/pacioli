@@ -21,6 +21,7 @@
  * amounts are exact decimal strings in the company currency.
  */
 import { Fyo } from 'fyo';
+import { balanceWithBookStart } from 'models/openings/bookStart';
 import {
   assetState,
   disposalRemark,
@@ -107,6 +108,11 @@ export type BookRowKind =
   // Task vn12 (issue 188): the VAT is at the full rate.
   | 'payableVatCut'
   | 'payableVatCutBack'
+  // The cut the owner entered: taken off a group's VAT, and the total's.
+  | 'groupVatCutOff'
+  | 'payableVatFull'
+  | 'payableVatCutOff'
+  | 'payableVatCutRest'
   | 'payablePit'
   // #136 (task hh4): S2c-HKD's Decree 398/2026 30 % under line 4.
   | 'pitReduction'
@@ -1186,6 +1192,35 @@ async function assetBook(
           r.balance
         )}`
     );
+  // Task vn12 (#116): the register names only the accounts its assets use, so
+  // an asset that was never registered isn't compared at all, and an empty
+  // register would tie. Every other fixed asset account with a balance is a
+  // difference. Not 2147: investment property (217) isn't in this book.
+  const registered = new Set(
+    [
+      ...register.ledger.assetAccounts,
+      ...register.ledger.accumulatedAccounts,
+    ].map((r) => r.account)
+  );
+  const others = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountType'],
+    filters: {
+      accountType: ['in', ['Fixed Asset', 'Accumulated Depreciation']],
+      isGroup: false,
+    } as never,
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; accountType: string }[];
+  for (const { name, accountType } of others) {
+    if (registered.has(name) || chart.code(name)?.startsWith('2147')) continue;
+    const balance = (await balanceWithBookStart(fyo, name, args.toDate)).mul(
+      accountType === 'Fixed Asset' ? 1 : -1
+    );
+    if (!balance.isZero())
+      differences.push(
+        `${name}: register ${money(zero())}, ledger ${money(balance)}`
+      );
+  }
   const cost = [...sums.values()].reduce((a, s) => a.add(s.cost), zero());
   return {
     sections,
@@ -1567,7 +1602,17 @@ async function revenueBook(
                 : sector.vat ??
                     row!.vatUnconfirmed?.vi ??
                     g.taxNotConfirmed.local
-            )
+            ),
+            // Task vn12 (#188): what the owner's amounts took off it.
+            ...(sector?.vatCut
+              ? [
+                  fixed(
+                    'groupVatCutOff',
+                    hh.vatCutOff,
+                    money(fyo.pesa(sector.vatCut))
+                  ),
+                ]
+              : [])
           );
         if (g.pit && hh.taxes === 'vatAndPit')
           rows.push(
@@ -1625,7 +1670,28 @@ async function revenueBook(
             fixed('payableVat', g.payableVat!, `${money(vatTotal)}${more}`),
             // Task vn12 (#188): the figure is at the full rate. A sentence
             // in the wide column (Product/UX ask 1 S3-3), no amount.
-            ...(args.fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero()
+            ...(tax.vatCut && Number(tax.vatCut.cut) !== 0
+              ? [
+                  fixed(
+                    'payableVatFull',
+                    hh.vatFull,
+                    money(fyo.pesa(tax.vatCut.full))
+                  ),
+                  fixed(
+                    'payableVatCutOff',
+                    hh.vatCutOff,
+                    money(fyo.pesa(tax.vatCut.cut))
+                  ),
+                  // Some of it at the full rate: nothing entered, more than
+                  // the books hold, or a period these dates cut (verifier v9:
+                  // a status that changes inside a quarter).
+                  ...(tax.vatCut.missing.length ||
+                  tax.vatCut.dropped.length ||
+                  tax.vatCut.partDates.length
+                    ? [fixed('payableVatCutRest', hh.vatCutRest, '')]
+                    : []),
+                ]
+              : args.fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero()
               ? [
                   vatTotal.isNegative()
                     ? fixed('payableVatCutBack', hh.vatCutBack, '')

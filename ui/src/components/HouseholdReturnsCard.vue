@@ -36,7 +36,7 @@ import { useRoute } from 'vue-router';
 import { session, t } from '../lib/session';
 import { amt, day, when } from '../lib/format';
 import { wordsIn } from '../lib/household';
-import { percentText } from '../lib/householdTax';
+import { percentText, quarterOfDay } from '../lib/householdTax';
 import {
   CNKD_DRAWN,
   NOTE_PLACES,
@@ -50,6 +50,7 @@ import {
   type ReturnEntry,
   type ReturnNote,
   type TknReturn,
+  openedTakesFocus,
 } from '../lib/householdReturns';
 import HouseholdCited from './HouseholdCited.vue';
 import Alert from './ui/Alert.vue';
@@ -57,6 +58,8 @@ import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
+import Label from './ui/Label.vue';
+import Select from './ui/Select.vue';
 import WholeText from './WholeText.vue';
 
 const props = withDefaults(
@@ -78,9 +81,13 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** The owner's link to the tax card's sector groups form (S3-5). */
   (e: 'groups'): void;
+  /** issue 188: to the tax card, on this quarter. */
+  (e: 'vatCut', quarter: string): void;
   /** issue 138: to the owner's money card (Product/UX vn9 ask 1 S3-1). */
   (e: 'owner-money'): void;
   (e: 'retry'): void;
+  /** Another year: the return it opens on. */
+  (e: 'open', key: string): void;
 }>();
 /** Task ga8: the return marked opened: the one asked for, while it failed. */
 const currentKey = computed(() =>
@@ -93,6 +100,12 @@ const w = (x: { en: string; vi: string; pl: string }) => wordsIn(x, lang.value);
 const money = (v: string | null) => (v === null ? '—' : amt(v, 'VND'));
 
 const cal = computed(() => props.card.calendar);
+/** Task vn12: the other years' lists (2026's from February 2027). */
+const years = computed(() => props.card.years ?? []);
+function toYear(v: string) {
+  const y = years.value.find((x) => String(x.year) === v);
+  if (y && y.year !== props.card.year) emit('open', y.key);
+}
 const entries = computed(() => cal.value?.entries ?? []);
 const openedEntry = computed(
   () => entries.value.find((e) => e.key === props.card.openedKey) ?? null
@@ -140,7 +153,9 @@ const openedEl = ref<HTMLElement | null>(null);
 watch(
   () => props.card.openedKey,
   (now, before) => {
-    if (before === undefined || now === before) return;
+    const focused =
+      typeof document === 'undefined' ? null : document.activeElement?.id;
+    if (!openedTakesFocus(before, now, focused)) return;
     void nextTick(() => {
       const el = openedEl.value;
       if (!el) return;
@@ -231,6 +246,16 @@ const cut = computed(() =>
   reductionShown(cnkd.value?.reduction) ? cnkd.value!.reduction! : null
 );
 const reductionLost = computed(() => note('reductionLost'));
+/** issue 188: the owner's amount is more than the books hold now. */
+const cutDropped = computed(() => note('vatCutDropped'));
+const CUT_COLUMNS = [
+  'cutRevenue',
+  'cutPercent',
+  'cutAfter',
+  'cutAmount',
+] as const;
+/** issue 188: Form 01, the VAT cut's list that goes with the return. */
+const cutForm = computed(() => cnkd.value?.vatCut ?? null);
 
 /* ---------------- 02/CNKD-TNCN-QTT (issue 136) ---------------- */
 
@@ -353,9 +378,26 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
     :data-year="card.year"
     :aria-busy="busy ? 'true' : undefined"
   >
-    <h2 class="text-lg font-semibold" data-test="household-returns-heading">
-      {{ t('householdReturns.title', { year: String(card.year) }) }}
-    </h2>
+    <div class="hh-ret-head">
+      <h2 class="text-lg font-semibold" data-test="household-returns-heading">
+        {{ t('householdReturns.title', { year: String(card.year) }) }}
+      </h2>
+      <div v-if="years.length > 1" class="space-y-1">
+        <Label for="household-returns-year">{{
+          t('householdReturns.year')
+        }}</Label>
+        <Select
+          id="household-returns-year"
+          :model-value="String(card.year)"
+          data-test="household-returns-year"
+          @update:model-value="toYear"
+        >
+          <option v-for="y in years" :key="y.year" :value="String(y.year)">
+            {{ y.year }}
+          </option>
+        </Select>
+      </div>
+    </div>
 
     <p
       v-if="card.askedIgnored"
@@ -601,7 +643,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
           </p>
 
           <Notice
-            v-if="noGroup || failing.length || reductionLost"
+            v-if="noGroup || failing.length || reductionLost || cutDropped"
             level="attention"
             data-test="household-returns-attention"
           >
@@ -610,6 +652,9 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               data-test="household-returns-reduction-lost"
             >
               <WholeText :text="w(reductionLost.words)" />
+            </p>
+            <p v-if="cutDropped" data-test="household-returns-cut-dropped">
+              <WholeText :text="w(cutDropped.words)" />
             </p>
             <p v-if="noGroup" data-test="household-returns-no-group">
               <WholeText :text="w(noGroup.words)" />
@@ -622,13 +667,22 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
             >
               <WholeText :text="d.text" />
             </p>
-            <template v-if="canEdit && noGroup" #action>
+            <template v-if="canEdit && (noGroup || cutDropped)" #action>
               <Button
+                v-if="noGroup"
                 variant="outline"
                 size="sm"
                 data-test="household-returns-groups"
                 @click="emit('groups')"
                 >{{ t('householdReturns.toGroups') }}</Button
+              >
+              <Button
+                v-if="cutDropped && cnkd"
+                variant="outline"
+                size="sm"
+                data-test="household-returns-to-cut"
+                @click="emit('vatCut', quarterOfDay(cnkd.period.to))"
+                >{{ t('householdReturns.toVatCut') }}</Button
               >
             </template>
           </Notice>
@@ -818,6 +872,106 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 · {{ t('householdReturns.pitAfter') }}
                 <strong class="tabular-nums">{{ money(cut.net) }}</strong>
               </p>
+            </div>
+            <!-- issue 188: Form 01 by sector group, a preview. -->
+            <div
+              v-if="cutForm"
+              class="space-y-1"
+              data-test="household-returns-vat-cut"
+            >
+              <h4 class="text-sm font-semibold">
+                {{ t('householdReturns.cutTitle') }}
+              </h4>
+              <p class="text-sm">
+                <WholeText :text="t('householdReturns.cutList')" />
+              </p>
+              <table
+                class="tbl tbl-cards tbl-cards-md"
+                role="table"
+                data-test="household-returns-vat-cut-table"
+              >
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader">
+                      {{ t('householdReturns.col.group') }}
+                    </th>
+                    <th
+                      v-for="c in CUT_COLUMNS"
+                      :key="c"
+                      role="columnheader"
+                      class="num th-wrap"
+                    >
+                      {{ t(`householdReturns.${c}`) }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  <tr
+                    v-for="r in cutForm.rows"
+                    :key="r.group"
+                    role="row"
+                    data-test="household-returns-vat-cut-row"
+                    :data-group="r.group"
+                  >
+                    <td role="cell" class="hh-ret-wrap">
+                      <WholeText :text="w(r.words)" />
+                    </td>
+                    <td
+                      role="cell"
+                      class="num hh-ret-fig"
+                      :data-label="t('householdReturns.cutRevenue')"
+                    >
+                      {{ money(r.revenue) }}
+                    </td>
+                    <td
+                      role="cell"
+                      class="num hh-ret-fig"
+                      :data-label="t('householdReturns.cutPercent')"
+                    >
+                      {{ percentText(r.percent, lang) }}%
+                    </td>
+                    <td
+                      role="cell"
+                      class="num hh-ret-fig"
+                      :data-label="t('householdReturns.cutAfter')"
+                    >
+                      {{ percentText(r.percentAfter, lang) }}%
+                    </td>
+                    <td
+                      role="cell"
+                      class="num hh-ret-fig"
+                      :data-label="t('householdReturns.cutAmount')"
+                    >
+                      {{ money(r.cut) }}
+                    </td>
+                  </tr>
+                </tbody>
+                <tfoot role="rowgroup">
+                  <tr
+                    role="row"
+                    class="font-semibold"
+                    data-test="household-returns-vat-cut-total"
+                  >
+                    <td role="cell">{{ t('householdReturns.cutTotal') }}</td>
+                    <td
+                      role="cell"
+                      class="num hh-ret-fig"
+                      :data-label="t('householdReturns.cutRevenue')"
+                    >
+                      {{ money(cutForm.totals.revenue) }}
+                    </td>
+                    <td role="cell" class="cell-none"></td>
+                    <td role="cell" class="cell-none"></td>
+                    <td
+                      role="cell"
+                      class="num hh-ret-fig"
+                      :data-label="t('householdReturns.cutAmount')"
+                    >
+                      {{ money(cutForm.totals.cut) }}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </template>
 
@@ -1345,6 +1499,13 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
 <style>
 .hh-ret {
   overflow-wrap: anywhere;
+}
+.hh-ret-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 .hh-ret-list {
   display: grid;

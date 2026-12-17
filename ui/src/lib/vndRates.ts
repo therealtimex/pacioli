@@ -511,7 +511,9 @@ export function nameDocuments(
 export function ratesLink(
   kind: ReturnKind,
   period: string,
-  docs: { date?: string }[]
+  docs: { date?: string }[],
+  /** The contractor tax return of one payment (lib/fctReturn payKey). */
+  payment?: string
 ) {
   const dates = docs.map((d) => d.date ?? '').filter(isIsoDate);
   dates.sort();
@@ -521,6 +523,7 @@ export function ratesLink(
       for: kind,
       period,
       ...(dates.length ? { from: dates[0], to: dates[dates.length - 1] } : {}),
+      ...(payment ? { payment } : {}),
     },
   };
 }
@@ -553,7 +556,15 @@ export function fromReturn(query: Record<string, unknown>): FromReturn | null {
       named && named.for === kind && named.period === period
         ? named.docs
         : null,
-    back: { path: r.path, query: { [r.query]: period } },
+    back: {
+      path: r.path,
+      query: {
+        [r.query]: period,
+        ...(kind === 'contractor-return' && typeof query.payment === 'string'
+          ? { payment: query.payment }
+          : {}),
+      },
+    },
   };
 }
 

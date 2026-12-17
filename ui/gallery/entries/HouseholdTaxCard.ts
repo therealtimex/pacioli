@@ -21,6 +21,8 @@ import {
   TAX_CARD_TAKE_BACK,
   TAX_CARD_REVENUE_CUT,
   TAX_CARD_UNDER,
+  TAX_CARD_VAT_CUT,
+  TAX_CARD_VAT_CUT_DROPPED,
 } from '../sample/householdTax';
 
 const card = (
@@ -195,6 +197,20 @@ export default defineEntry({
       kind: 'other',
       label: 'PIT on revenue with Decree 398’s two rows',
       render: () => card(TAX_CARD_REVENUE_CUT),
+    },
+    {
+      id: 'vat-cut',
+      kind: 'other',
+      label:
+        'Issue 188: revenue entered as invoiced with the VAT cut: the full VAT, the cut, what is left',
+      render: () => card(TAX_CARD_VAT_CUT),
+    },
+    {
+      id: 'vat-cut-dropped',
+      kind: 'other',
+      label:
+        'Issue 188: the books hold less than was entered: the full rate again, with how much and why',
+      render: () => card(TAX_CARD_VAT_CUT_DROPPED),
     },
     {
       id: 'must-switch',

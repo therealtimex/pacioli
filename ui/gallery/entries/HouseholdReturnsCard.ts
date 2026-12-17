@@ -193,6 +193,19 @@ export default defineEntry({
       render: () => card(RETURNS_CROSSING),
     },
     {
+      id: 'years',
+      kind: 'other',
+      label: 'From February: two years have returns, so the year can be chosen',
+      render: () =>
+        card({
+          ...RETURNS_CROSSING,
+          years: [
+            { year: 2026, key: '2026-Q4' },
+            { year: 2027, key: '2027-Q1' },
+          ],
+        }),
+    },
+    {
       id: 'focus',
       kind: 'focus',
       label: 'After choosing a return: focus on its heading',

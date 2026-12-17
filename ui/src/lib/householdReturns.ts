@@ -141,6 +141,25 @@ export interface CnkdReturn extends ReturnBase {
   };
   /** issue 136: Decree 398/2026's 30 % under the totals. */
   reduction?: ReturnReduction | null;
+  /**
+   * issue 188: Form 01 of Decree 174/2025's Appendix III, a preview by
+   * sector group; null with no revenue entered as invoiced with the cut.
+   */
+  vatCut?: {
+    full: string;
+    cut: string;
+    net: string;
+    periods: string[];
+    rows: {
+      group: string;
+      words: Words3;
+      revenue: string;
+      percent: string;
+      percentAfter: string;
+      cut: string;
+    }[];
+    totals: { revenue: string; cut: string };
+  } | null;
   allowanceLeft: string | null;
   agents: { revenue: string; row: null } | null;
   unplaced: {
@@ -325,6 +344,8 @@ export interface BankList {
 export interface HouseholdReturnsCard {
   /** The year shown: the year of the next return due (Product/UX S2-2). */
   year: number;
+  /** Each year with a return, and the return it opens on. */
+  years?: { year: number; key: string }[];
   tableYears: number[];
   /** Today's year isn't in the table: the year shown is the last that is. */
   tableOnly: Words3 | null;
@@ -360,10 +381,16 @@ export const NOTE_PLACES = {
   /** Directly above the table: it changes how every figure reads. */
   above: ['crossingSpan', 'crossingSpanAgain', 'backUnder', 'inProgress'],
   /** Warn: the owner must act. */
-  attention: ['noGroup'],
+  attention: ['noGroup', 'vatCutDropped'],
   /** Under the table. */
   below: [
     'vatCut',
+    'vatCutColumn',
+    'vatCutEntered',
+    'vatCutEnteredBack',
+    'vatCutMissing',
+    'vatCutPartDates',
+    'vatCutOtherKind',
     'agentsNoRow',
     'allowanceLeft',
     'pitOnIncome',
@@ -443,3 +470,16 @@ export function citedSentence(text: string, basis: string) {
     after: citedParts(text.slice(i + basis.length)),
   };
 }
+
+/**
+ * Whether a return just opened takes the focus: not on the page's first
+ * read, and not when it was chosen in the year's select, where focus stays.
+ */
+export const openedTakesFocus = (
+  before: string | null | undefined,
+  now: string | null | undefined,
+  focusedId: string | null | undefined
+): boolean =>
+  before !== undefined &&
+  now !== before &&
+  focusedId !== 'household-returns-year';

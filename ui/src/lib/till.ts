@@ -29,7 +29,7 @@
  * shown is the server's, except the sum of a count (denomination × count)
  * and the change, both from the server's own numbers.
  */
-import { ApiError, isTokenRefusal } from './api';
+import { ApiError, isTokenRefusal } from './apiError';
 import {
   currencyDecimals,
   formatNumber,

@@ -390,8 +390,9 @@ export const HOUSEHOLD_METHOD_TAKE_BACK = {
  * Task vn12 (#188): the temporary VAT cut. Decree 174/2025 Art. 1(2)(b)
  * takes 20 % off a household's % of revenue for eligible goods and services
  * when the invoice shows it, to the end of 31/12/2026 (Art. 2(1);
- * Resolution 204/2025/QH15 Art. 2). Words only: Pacioli's figures are at
- * the full rate, and it doesn't know which sales are eligible.
+ * Resolution 204/2025/QH15 Art. 2). Pacioli doesn't know which sales are
+ * eligible: the figures are at the full rate but for the revenue the owner
+ * entered as invoiced with the cut (agent-tools/householdVatCut.ts).
  */
 export const HOUSEHOLD_VAT_CUT = {
   from: '2025-07-01',
@@ -399,6 +400,84 @@ export const HOUSEHOLD_VAT_CUT = {
   text: 'Decree 174/2025/NĐ-CP, Art. 1 and 2(1), under Resolution 204/2025/QH15 (Công báo No. 895+896, 15/07/2025)',
   url: G.nd174,
   kind: 'primary' as const,
+};
+
+/** Task vn12 (#188): why an amount invoiced with the cut isn't recorded. */
+export const HOUSEHOLD_VAT_CUT_REFUSALS: Record<
+  | 'nothing'
+  | 'VAT_CUT_NOT_A_PERIOD'
+  | 'VAT_CUT_ENDED'
+  | 'VAT_CUT_NOT_STARTED'
+  | 'VAT_CUT_GROUP'
+  | 'VAT_CUT_GROUP_TWICE'
+  | 'VAT_CUT_AMOUNT'
+  | 'VAT_CUT_ENTERED_MEANWHILE'
+  | 'VAT_CUT_FILES_MONTHLY'
+  | 'VAT_CUT_FILES_QUARTERLY'
+  | 'VAT_CUT_OVER_REVENUE'
+  | 'VAT_CUT_NO_REVENUE',
+  HouseholdWords
+> = {
+  nothing: {
+    en: 'nothing',
+    vi: 'không có số nào',
+    pl: 'nic',
+  },
+  VAT_CUT_NOT_A_PERIOD: {
+    en: '“{period}” is not a quarter (2026-Q4) or a month (2026-12). Nothing was changed.',
+    vi: '“{period}” không phải là quý (2026-Q4) hay tháng (2026-12). Chưa thay đổi gì.',
+    pl: '„{period}” to nie kwartał (2026-Q4) ani miesiąc (2026-12). Niczego nie zmieniono.',
+  },
+  VAT_CUT_ENDED: {
+    en: 'The temporary VAT cut ends on 31/12/2026 (Decree 174/2025 Art. 2(1)), so nothing can be entered for {period}. Nothing was changed.',
+    vi: 'Việc giảm thuế GTGT tạm thời kết thúc ngày 31/12/2026 (Nghị định 174/2025 Điều 2 khoản 1), nên không nhập được cho {period}. Chưa thay đổi gì.',
+    pl: 'Czasowa obniżka VAT kończy się 31.12.2026 (dekret 174/2025 art. 2 ust. 1), więc nie można nic wpisać za: {period}. Niczego nie zmieniono.',
+  },
+  VAT_CUT_NOT_STARTED: {
+    en: '{period} hasn’t started. Nothing was changed.',
+    vi: 'Chưa đến {period}. Chưa thay đổi gì.',
+    pl: 'Okres {period} jeszcze się nie zaczął. Niczego nie zmieniono.',
+  },
+  VAT_CUT_GROUP: {
+    en: 'No amount can be entered for “{group}”: it isn’t a sector group Pacioli shows VAT for. Nothing was changed.',
+    vi: 'Không nhập được cho “{group}”: đây không phải nhóm ngành nghề Pacioli có số thuế GTGT. Chưa thay đổi gì.',
+    pl: 'Nie można wpisać kwoty dla „{group}”: to nie jest grupa, dla której Pacioli pokazuje VAT. Niczego nie zmieniono.',
+  },
+  VAT_CUT_GROUP_TWICE: {
+    en: '“{group}” is given twice. Nothing was changed.',
+    vi: '“{group}” được nhập hai lần. Chưa thay đổi gì.',
+    pl: '„{group}” podano dwa razy. Niczego nie zmieniono.',
+  },
+  VAT_CUT_AMOUNT: {
+    en: '“{amount}” is not a whole amount of đồng, 0 or more. Nothing was changed.',
+    vi: '“{amount}” không phải là số tiền đồng nguyên từ 0 trở lên. Chưa thay đổi gì.',
+    pl: '„{amount}” to nie pełna kwota w đồngach, 0 lub więcej. Niczego nie zmieniono.',
+  },
+  VAT_CUT_ENTERED_MEANWHILE: {
+    en: 'An amount for {period} was entered after this page was opened, by {who}: {list}. Check it, then enter yours again. Nothing was changed.',
+    vi: 'Sau khi trang này mở, {who} đã nhập số cho {period}: {list}. Hãy kiểm tra, rồi nhập lại số của bạn. Chưa thay đổi gì.',
+    pl: 'Po otwarciu tej strony {who} wpisał(a) kwotę za {period}: {list}. Sprawdź ją, potem wpisz swoją ponownie. Niczego nie zmieniono.',
+  },
+  VAT_CUT_FILES_MONTHLY: {
+    en: 'This household files by month (last year’s revenue was over 50 billion đồng), so enter each month, not {period}. Nothing was changed.',
+    vi: 'Hộ này khai thuế theo tháng (doanh thu năm trước trên 50 tỷ đồng), nên hãy nhập từng tháng, không nhập {period}. Chưa thay đổi gì.',
+    pl: 'To gospodarstwo składa deklaracje miesięcznie (zeszłoroczny przychód ponad 50 mld đồng), więc wpisz każdy miesiąc, nie {period}. Niczego nie zmieniono.',
+  },
+  VAT_CUT_FILES_QUARTERLY: {
+    en: 'This household files by quarter, so enter the quarter, not {period}. Nothing was changed.',
+    vi: 'Hộ này khai thuế theo quý, nên hãy nhập theo quý, không nhập {period}. Chưa thay đổi gì.',
+    pl: 'To gospodarstwo składa deklaracje kwartalnie, więc wpisz kwartał, nie {period}. Niczego nie zmieniono.',
+  },
+  VAT_CUT_OVER_REVENUE: {
+    en: '{group}, {period}: {entered} is more than the {revenue} of revenue in the books. If the books hold the total after the cut (998,000 for a sale of 1,000,000), enter at most what the books show, and ask your accountant which revenue is taxed. Nothing was changed.',
+    vi: '{group}, {period}: {entered} nhiều hơn doanh thu trên sổ là {revenue}. Nếu sổ ghi số tiền sau khi giảm (998.000 cho đơn hàng 1.000.000), hãy nhập không quá số trên sổ, và hỏi kế toán doanh thu nào là doanh thu tính thuế. Chưa thay đổi gì.',
+    pl: '{group}, {period}: {entered} to więcej niż {revenue} przychodu w księgach. Jeśli księgi mają kwotę po obniżce (998 000 przy sprzedaży za 1 000 000), wpisz najwyżej tyle, ile pokazują księgi, i zapytaj księgowego, który przychód jest opodatkowany. Niczego nie zmieniono.',
+  },
+  VAT_CUT_NO_REVENUE: {
+    en: '{group} has no revenue in the books in {period}, so {entered} can’t be entered for it. Nothing was changed.',
+    vi: '{group} không có doanh thu trên sổ trong {period}, nên không nhập được {entered}. Chưa thay đổi gì.',
+    pl: '{group} nie ma przychodu w księgach za {period}, więc nie można wpisać {entered}. Niczego nie zmieniono.',
+  },
 };
 
 export const HOUSEHOLD_TAX_READING: HouseholdWords = {
@@ -423,6 +502,18 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   | 'lastYearOver'
   | 'vatCut'
   | 'vatCutBack'
+  | 'vatCutEntered'
+  | 'vatCutEnteredBack'
+  | 'vatCutGivenBack'
+  | 'vatCutGivenBackFull'
+  | 'vatCutMissing'
+  | 'vatCutDropped'
+  | 'vatCutDroppedLine'
+  | 'vatCutPartDates'
+  | 'vatCutOtherKind'
+  | 'vatCutByQuarter'
+  | 'vatCutByMonth'
+  | 'vatCutColumn'
   | 'mealsExempt'
   | 'pitOnIncome'
   | 'notSubject'
@@ -509,6 +600,68 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     en: 'This VAT is at the full rate, so up to a fifth of it may not be owed. Until 31/12/2026, goods and services normally at 10% VAT pay a fifth less when the invoice shows the cut. Metals, mining products (not coal), telecoms, finance, banking, securities, insurance, real estate and goods and services under special consumption tax (not petrol) are left out (Decree 174/2025 Art. 1). Pacioli can’t show the cut on an invoice, so that invoice has to be issued elsewhere. Ask your accountant before you file.',
     vi: 'Số thuế GTGT này tính theo tỷ lệ đầy đủ, nên có thể tới một phần năm không phải nộp. Đến hết ngày 31/12/2026, hàng hóa, dịch vụ thuộc diện thuế suất 10% được giảm 20% mức tỷ lệ % khi hóa đơn ghi rõ số được giảm; trừ sản phẩm kim loại, sản phẩm khai khoáng (trừ than), viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản và hàng hóa, dịch vụ chịu thuế tiêu thụ đặc biệt (trừ xăng) (Nghị định 174/2025 Điều 1). Pacioli chưa ghi được số giảm trên hóa đơn, nên hóa đơn đó phải lập ở nơi khác. Hãy hỏi kế toán trước khi khai.',
     pl: 'Ten VAT policzono według pełnej stawki, więc nawet jedna piąta może nie być należna. Do 31.12.2026 towary i usługi zwykle z VAT 10% płacą o jedną piątą mniej, gdy faktura pokazuje obniżkę; bez metali, kopalin (oprócz węgla), telekomunikacji, finansów, banków, papierów wartościowych, ubezpieczeń, nieruchomości oraz towarów i usług z podatkiem akcyzowym (oprócz benzyny) (dekret 174/2025 art. 1). Pacioli nie pokaże obniżki na fakturze, więc taką fakturę trzeba wystawić gdzie indziej. Zapytaj księgowego przed złożeniem.',
+  },
+  // Task vn12 (#188): once the owner entered revenue invoiced with the cut.
+  vatCutEntered: {
+    en: 'This VAT is after the temporary cut, for the revenue the owner entered as invoiced with it: {full} at the full rate, less {amount}. Pacioli hasn’t checked which sales can have the cut, and each of those invoices must show it (Decree 174/2025 Art. 1). Check with your accountant before you file.',
+    vi: 'Số thuế GTGT này đã trừ phần giảm thuế tạm thời, theo doanh thu chủ hộ nhập là đã lập hóa đơn có giảm: {full} theo tỷ lệ đầy đủ, trừ {amount}. Pacioli không kiểm tra hàng hóa, dịch vụ nào được giảm, và từng hóa đơn đó phải ghi số được giảm (Nghị định 174/2025 Điều 1). Hãy kiểm tra với kế toán trước khi khai.',
+    pl: 'Ten VAT jest po czasowej obniżce, od przychodu, który właściciel wpisał jako zafakturowany z nią: {full} według pełnej stawki, minus {amount}. Pacioli nie sprawdza, która sprzedaż może mieć obniżkę, a każda z tych faktur musi ją pokazywać (dekret 174/2025 art. 1). Sprawdź z księgowym przed złożeniem.',
+  },
+  vatCutEnteredBack: {
+    en: 'The VAT that comes back is after the temporary cut the owner entered: {full} at the full rate, less {amount}. Ask your accountant.',
+    vi: 'Số thuế GTGT được giảm lại đã tính phần giảm thuế tạm thời chủ hộ nhập: {full} theo tỷ lệ đầy đủ, trừ {amount}. Hãy hỏi kế toán.',
+    pl: 'Zwracany VAT jest po czasowej obniżce wpisanej przez właściciela: {full} według pełnej stawki, minus {amount}. Zapytaj księgowego.',
+  },
+  vatCutGivenBack: {
+    en: 'The VAT is after the temporary cut the owner entered ({amount}).',
+    vi: 'Số thuế GTGT này đã trừ phần giảm thuế tạm thời chủ hộ nhập ({amount}).',
+    pl: 'Ten VAT jest po czasowej obniżce wpisanej przez właściciela ({amount}).',
+  },
+  // Inside the given-back note, which ends with the accountant itself.
+  vatCutGivenBackFull: {
+    en: 'The VAT given back is at the full rate: if you filed with the temporary cut (to 31/12/2026, Decree 174/2025), less comes back.',
+    vi: 'Số thuế GTGT giảm lại này tính theo tỷ lệ đầy đủ: nếu bạn đã khai có trừ phần giảm thuế (đến 31/12/2026, Nghị định 174/2025) thì số được giảm lại ít hơn.',
+    pl: 'Oddawany VAT policzono według pełnej stawki: jeśli złożono deklaracje z czasową obniżką (do 31/12/2026, dekret 174/2025), wraca mniej.',
+  },
+  vatCutMissing: {
+    en: 'Nothing is entered as invoiced with the cut for {periods}, so that VAT is at the full rate.',
+    vi: 'Chưa nhập doanh thu đã lập hóa đơn có giảm thuế cho {periods}, nên phần thuế GTGT đó tính theo tỷ lệ đầy đủ.',
+    pl: 'Nie wpisano przychodu zafakturowanego z obniżką za: {periods}, więc ten VAT jest według pełnej stawki.',
+  },
+  vatCutDropped: {
+    en: 'This VAT is {amount} higher than with the cut that was entered: the part below is back at the full rate, because the books now show less revenue than was entered as invoiced with the cut. {list}. Check the books, then the owner enters the amount again.',
+    vi: 'Số thuế GTGT này cao hơn {amount} so với khi trừ phần giảm đã nhập: phần dưới đây trở lại tỷ lệ đầy đủ, vì doanh thu trên sổ nay ít hơn số đã nhập là đã lập hóa đơn có giảm thuế. {list}. Hãy kiểm tra sổ, rồi chủ hộ nhập lại số này.',
+    pl: 'Ten VAT jest o {amount} wyższy niż z wpisaną obniżką: poniższa część wróciła do pełnej stawki, bo księgi pokazują teraz mniejszy przychód niż wpisany jako zafakturowany z obniżką. {list}. Sprawdź księgi, potem właściciel wpisuje kwotę ponownie.',
+  },
+  vatCutDroppedLine: {
+    en: '{group}, {period}: {entered} entered, {revenue} in the books',
+    vi: '{group}, {period}: đã nhập {entered}, trên sổ {revenue}',
+    pl: '{group}, {period}: wpisano {entered}, w księgach {revenue}',
+  },
+  vatCutPartDates: {
+    en: 'The cut entered for {periods} isn’t taken off here: these dates cover only part of that period.',
+    vi: 'Phần giảm đã nhập cho {periods} chưa được trừ ở đây: các ngày này chỉ là một phần của kỳ đó.',
+    pl: 'Obniżka wpisana za {periods} nie jest tu odjęta: te daty obejmują tylko część tego okresu.',
+  },
+  vatCutOtherKind: {
+    en: 'Revenue invoiced with the cut is also entered for {periods}. It isn’t counted, because this household now files {kind}.',
+    vi: 'Doanh thu đã lập hóa đơn có giảm thuế còn được nhập cho {periods}. Số này không được tính, vì hộ nay khai thuế {kind}.',
+    pl: 'Przychód zafakturowany z obniżką wpisano też za: {periods}. Nie jest liczony, bo deklaracje składa się teraz {kind}.',
+  },
+  vatCutByQuarter: {
+    en: 'by quarter',
+    vi: 'theo quý',
+    pl: 'kwartalnie',
+  },
+  vatCutByMonth: {
+    en: 'by month',
+    vi: 'theo tháng',
+    pl: 'miesięcznie',
+  },
+  vatCutColumn: {
+    en: '[14] shows the VAT after the cut, and [19] shows none of it, because the Decree lowers the rate itself. This is Pacioli’s reading until an accountant confirms it.',
+    vi: 'Chỉ tiêu [14] là số thuế GTGT sau khi giảm, chỉ tiêu [19] không ghi phần giảm này, vì Nghị định giảm chính mức tỷ lệ %. Đây là cách hiểu của Pacioli cho đến khi kế toán xác nhận.',
+    pl: '[14] pokazuje VAT po obniżce, a [19] nie zawiera jej wcale, bo dekret obniża samą stawkę. To odczyt Pacioli, dopóki nie potwierdzi go księgowy.',
   },
   mealsExempt: {
     en: 'If you supply meals to schools, hospitals or clinics: from 01/01/2027 that income is reported to be free of PIT (Law 33/2026/QH16 Art. 3(1); Pacioli hasn’t read its signed text). Pacioli doesn’t take it out of this figure: ask your accountant.',
@@ -681,10 +834,16 @@ export const HOUSEHOLD_STOCK_LEDGER_WORDS: Record<
   },
 };
 
-/** An amount of đồng, grouped the language's way, for the words. */
+/**
+ * An amount of đồng, grouped the language's way, for the words: every
+ * household note's (Product/UX vn12 188a S3-4: "200.000" in an English
+ * sentence reads as two hundred).
+ */
 export function householdAmountWords(value: string): HouseholdWords {
-  const n = String(Math.round(Number(value)));
-  const g = (sep: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+  const r = Math.round(Number(value));
+  const n = String(Math.abs(r));
+  const g = (sep: string) =>
+    `${r < 0 ? '−' : ''}${n.replace(/\B(?=(\d{3})+(?!\d))/g, sep)}`;
   return { en: g(','), vi: g('.'), pl: g('\u00a0') };
 }
 

@@ -942,10 +942,10 @@ test('design #77 (the Human, 12-13): scrollbars are thin everywhere; what scroll
       'src/components/ReviewLayout.vue:review-aside',
       // issue 120 (task cs1): Settings' Form C-S account lists, one box each.
       'src/components/SgCitListsRow.vue:sg-cit-box',
+      'src/components/till/ScanField.vue:till-results',
       'src/components/ui/Dialog.vue:ui-dialog-body',
       'src/pages/CitReturn.vue:max-h-48',
       'src/pages/CitReturn.vue:max-h-64',
-      'src/pages/Till.vue:till-results',
     ],
     "scroll-reveal: the sidebar, the Menu panel, a document's side panel, a dialog's body, the CIT return's two lists in a box, the statutory forms' interest accounts, Singapore's Form C-S lists in Settings and the till's search results"
   );

@@ -12,10 +12,19 @@ export type UndecidedTerm =
   | 'citLine'
   | 'priceIncludesTax'
   | 'borneTaxAccount';
+/**
+ * The CIT line that takes in securities transfers and reinsurance, at one
+ * rate. Reinsurance is declared on a form of its own, 01/TBH, by quarter
+ * (Circular 89/2026 Art. 30.2(đ)), so the return asks which it is.
+ */
+export const SECURITIES_LINE = 'securitiesReinsurance';
+export type SecuritiesKind = 'reinsurance' | 'securitiesTransfer';
 export interface FctTerms {
   foreignContractor: boolean;
   vatGroup: string | null;
   citLine: string | null;
+  /** Which of the two the CIT line SECURITIES_LINE means; null: not decided. */
+  securitiesKind: SecuritiesKind | null;
   priceIncludesTax: boolean | null;
   treatyCitReliefPercent: number;
   borneTaxAccount: string | null;
@@ -61,6 +70,7 @@ export const NO_TERMS: FctTerms = {
   foreignContractor: false,
   vatGroup: null,
   citLine: null,
+  securitiesKind: null,
   priceIncludesTax: null,
   treatyCitReliefPercent: 0,
   borneTaxAccount: null,
@@ -172,6 +182,8 @@ export interface FctPicks {
   /** "" is "Not decided yet". */
   vatGroup: string;
   citLine: string;
+  /** Kept when the rate changes, so changing it back keeps the answer. */
+  securitiesKind: '' | SecuritiesKind;
   price: '' | 'includes' | 'excludes';
   relief: string;
   borneTaxAccount: string;
@@ -184,6 +196,7 @@ export const picksOf = (now: FctNow): FctPicks => ({
   foreignContractor: true,
   vatGroup: now.terms.vatGroup ?? '',
   citLine: now.terms.citLine ?? '',
+  securitiesKind: now.terms.securitiesKind ?? '',
   price:
     now.terms.priceIncludesTax === null
       ? ''
@@ -211,6 +224,7 @@ export interface FctTermsBody {
   foreignContractor?: boolean;
   vatGroup?: string | null;
   citLine?: string | null;
+  securitiesKind?: SecuritiesKind | null;
   priceIncludesTax?: boolean | null;
   treatyCitReliefPercent?: number;
   borneTaxAccount?: string | null;
@@ -228,6 +242,12 @@ export function fctTermsBody(was: FctTerms, p: FctPicks): FctTermsBody | null {
     if ((p.vatGroup || null) !== was.vatGroup)
       out.vatGroup = p.vatGroup || null;
     if ((p.citLine || null) !== was.citLine) out.citLine = p.citLine || null;
+    // With another rate the server drops the answer itself.
+    if (
+      p.citLine === SECURITIES_LINE &&
+      (p.securitiesKind || null) !== was.securitiesKind
+    )
+      out.securitiesKind = p.securitiesKind || null;
     const price = p.price === '' ? null : p.price === 'includes';
     if (price !== was.priceIncludesTax) out.priceIncludesTax = price;
     const relief = Number(p.relief.trim() || '0');
@@ -257,10 +277,14 @@ export function monthsChanged(now: FctNow, p: FctPicks): string[] {
   return moves ? now.returnMonths : [];
 }
 
-/** The first term still to decide, for focus from the VAT page's link. */
-export function firstUndecided(p: FctPicks): UndecidedTerm | null {
+/** The first term still to decide, for focus from a return's link. */
+export function firstUndecided(
+  p: FctPicks
+): UndecidedTerm | 'securitiesKind' | null {
   if (!p.vatGroup) return 'vatGroup';
   if (!p.citLine) return 'citLine';
+  if (p.citLine === SECURITIES_LINE && !p.securitiesKind)
+    return 'securitiesKind';
   if (!p.price) return 'priceIncludesTax';
   if (p.price === 'excludes' && !p.borneTaxAccount) return 'borneTaxAccount';
   return null;
@@ -307,10 +331,12 @@ export type TermsFrom = keyof typeof TERMS_FROM;
 export const termsLink = (
   party: string,
   period: string,
-  from: TermsFrom = 'vat-return'
+  from: TermsFrom = 'vat-return',
+  /** The contractor tax return of one payment (lib/fctReturn payKey). */
+  payment?: string
 ) => ({
   path: '/contractor-tax',
-  query: { party, from, period },
+  query: { party, from, period, ...(payment ? { payment } : {}) },
 });
 export interface TermsBack {
   to: { path: string; query: Record<string, string> };
@@ -324,8 +350,15 @@ export function returnBack(query: Record<string, unknown>): TermsBack | null {
   if (!Object.prototype.hasOwnProperty.call(TERMS_FROM, from)) return null;
   const r = TERMS_FROM[from as TermsFrom];
   const period = String(query.period ?? '');
+  const one: Record<string, string> =
+    from === 'contractor-return' && typeof query.payment === 'string'
+      ? { payment: query.payment }
+      : {};
   return {
-    to: { path: r.path, query: r.period.test(period) ? { period } : {} },
+    to: {
+      path: r.path,
+      query: r.period.test(period) ? { period, ...one } : {},
+    },
     label: r.label,
     back: r.back,
   };

@@ -298,7 +298,7 @@ test('issue 112 2: near the threshold: money in and out, the status, the rule, n
         'Bán hàng tại quầy ngày 15/08/2026 (2 hóa đơn)',
         '100,000,000',
       ],
-      ['total', '', 'Tổng cộng', '100,000,000'],
+      ['total', '', 'Tổng cộng Total', '100,000,000'],
     ],
     'S1a-HKD: a till day and the total'
   );
@@ -549,6 +549,24 @@ test('issue 112 v2 1: % of revenue: S2a-HKD by business line, the change said; v
   );
   pl.unmount();
 });
+
+for (const lang of ['vi', 'en', 'pl'] as const) {
+  test(`vn12 (issue 188, the verifier’s v10 S3) ${lang}: the book’s fixed rows in the reader’s words too, once each; a sale’s row has none`, async (t) => {
+    const s = await sheet(HOUSEHOLD_S2A, lang);
+    const fixed = HOUSEHOLD_S2A.book.sections
+      .flatMap((x) => x.rows)
+      .filter((r) => r.kind !== 'entry' && r.cells.description);
+    t.ok(fixed.length >= 5, 'the sample has the groups’ and the payable rows');
+    t.deepEqual(
+      s.byTest('household-row-words').map((n) => flat(n)),
+      lang === 'vi' ? [] : fixed.map((r) => words(lang)[`books.row.${r.kind}`]),
+      lang === 'vi'
+        ? 'Vietnamese: the form’s words, said once'
+        : 'each fixed row has its words, in the rows’ order'
+    );
+    s.unmount();
+  });
+}
 
 test("issue 112 v2 2: the page prints the status's book; no PDF without one", async (t) => {
   asOwner();
@@ -938,6 +956,44 @@ test('task vn12 (Product/UX ask 1b S3-4): from 1 January the row says how to tak
     );
   } finally {
     page.unmount();
+  }
+  // Follow-up 4: an earlier run still locks, so the server would refuse it.
+  const locked = await statusRow(async () => ({ settings: {}, changed: true }), {
+    thisFiscalYearStart: '2027-01-01',
+    householdTaxStatus: {
+      asOf: '2027-01-05',
+      status: 'taxableIncome',
+      effectiveFrom: '2027-01-01',
+      correctable: {
+        seq: 2,
+        status: 'taxableIncome',
+        effectiveFrom: '2027-01-01',
+        until: '2027-04-30',
+        to: ['notSubject'],
+      },
+    },
+  });
+  try {
+    t.notOk(
+      locked.byTest('household-tax-status-take-back-pick')[0],
+      'not offered'
+    );
+    const boxes: boolean[] = [];
+    for (const i of [1, 0]) {
+      const c = locked.byTest('household-tax-status-choice')[i];
+      (c.props.onChange as (e: unknown) => void)({});
+      await settle();
+      boxes.push(
+        !!locked.byTest('household-tax-status-correction-box')[0]
+      );
+    }
+    t.deepEqual(
+      boxes,
+      [false, true],
+      'no tick for PIT on revenue; not subject can still correct it'
+    );
+  } finally {
+    locked.unmount();
   }
   // Already taken back: nothing is offered as if it were still to do.
   const done = await statusRow(async () => ({ settings: {}, changed: true }), {

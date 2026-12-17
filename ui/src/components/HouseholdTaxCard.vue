@@ -28,6 +28,11 @@
  *   here that failed (`failed`, in words) is said here, in place of the
  *   figures, with Try again (`retry`); the heading and the select say the
  *   quarter asked for (`asked`), and focus stays on the select.
+ * - issue 188: where the owner entered revenue invoiced with the temporary
+ *   VAT cut, the rows and the total are the full VAT, then the cut and the
+ *   VAT after it under the total, as the PIT's 30 %. An entry the books no
+ *   longer hold is an attention notice. The entry's form
+ *   (HouseholdVatCutForm) opens in place of the buttons.
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
@@ -41,6 +46,7 @@ import {
   pitToPay,
   quarterName,
   reductionRows,
+  vatCutRows,
   type HouseholdTaxCard,
   type TaxGroupRow,
   type TaxNoteKey,
@@ -52,6 +58,7 @@ import Label from './ui/Label.vue';
 import Notice from './ui/Notice.vue';
 import Select from './ui/Select.vue';
 import HouseholdTaxSetupForm from './HouseholdTaxSetupForm.vue';
+import HouseholdVatCutForm from './HouseholdVatCutForm.vue';
 import WholeText from './WholeText.vue';
 
 const props = withDefaults(
@@ -62,20 +69,26 @@ const props = withDefaults(
     canEdit?: boolean;
     /** The page's one open owner form is this card's. */
     open?: boolean;
+    /** issue 188: that form is the VAT cut's. */
+    cutOpen?: boolean;
     /** The saved line after the form's save ('' for none). */
     saved?: string;
     /** A quarter read in progress (the select stays, figures dim). */
     busy?: boolean;
     /** Task ga8: the reread after a change here failed, in words ('' none). */
     failed?: string;
+    /** issue 112: the reader may open the two methods' page (not a viewer). */
+    canCompare?: boolean;
     /** Task ga8: the quarter the owner asked for ('' for the next due). */
     asked?: string;
   }>(),
-  { canEdit: false, open: false, saved: '', busy: false, failed: '', asked: '' }
+  { canEdit: false, canCompare: false, open: false, cutOpen: false, saved: '', busy: false, failed: '', asked: '' }
 );
 const emit = defineEmits<{
   (e: 'quarter', key: string): void;
   (e: 'open'): void;
+  (e: 'openCut'): void;
+  (e: 'cutSaved', changed: boolean): void;
   (e: 'close'): void;
   (e: 'saved', changed: boolean): void;
   (e: 'retry'): void;
@@ -115,7 +128,7 @@ const vatCell = (g: TaxGroupRow) =>
     ? g.vatUnconfirmed
       ? w(g.vatUnconfirmed)
       : ''
-    : money(g.vat);
+    : money(g.vatFull ?? g.vat);
 
 /** VAT's span when it isn't the quarter's (the crossing quarter, Q4). */
 const vatSpanOwn = computed(() => {
@@ -150,6 +163,11 @@ const pitHeading = computed(() => {
 });
 /** issue 136 (Q2, S2-2): Decree 398/2026's rows under the total. */
 const cut = computed(() => (tax.value ? reductionRows(tax.value) : null));
+/** issue 188: the temporary VAT cut's rows under the total. */
+const vatOff = computed(() => (tax.value ? vatCutRows(tax.value) : null));
+const cutDropped = computed(
+  () => tax.value?.notes.find((n) => n.key === 'vatCutDropped') ?? null
+);
 const pitSummary = computed(() => (tax.value ? pitToPay(tax.value) : null));
 const mustSwitch = computed(() => tax.value?.mustSwitch ?? null);
 /**
@@ -193,7 +211,18 @@ const quarterRevenue = computed(() =>
 const attention = computed(() => {
   const x = tax.value;
   if (!x || x.flags.under) return null;
-  const lines = x.unassigned.map((u) => u.businessLine);
+  // Task vn12 (Product/UX 188b S4-1): the open form says which lines it
+  // filled in with last year's group; here only the ones still empty.
+  const filled = new Set(
+    formOpenWith.value
+      ? props.card
+          .setup!.lines.filter((l) => !l.sectorGroup && l.lastYearGroup)
+          .map((l) => l.businessLine)
+      : []
+  );
+  const lines = x.unassigned
+    .map((u) => u.businessLine)
+    .filter((l) => !filled.has(l));
   const noLine = x.noLine?.revenueYearToDate ?? null;
   if (!lines.length && !noLine) return null;
   return { lines, noLine };
@@ -242,17 +271,33 @@ const buttonLabel = computed(() =>
     ? t('householdTax.change')
     : t('householdTax.choose')
 );
+const cutForm = computed(() =>
+  props.canEdit && props.card.vatCut?.periods.some((p) => p.groups.length)
+    ? props.card.vatCut
+    : null
+);
+const cutFormOpen = computed(() => !!cutForm.value && props.cutOpen);
+const cutLabel = computed(() =>
+  cutForm.value?.periods.some((p) => p.enteredBy)
+    ? t('householdTax.cut.change')
+    : t('householdTax.cut.enter')
+);
+const cutOpener = ref<InstanceType<typeof Button> | null>(null);
 const opener = ref<InstanceType<typeof Button> | null>(null);
 const savedEl = ref<HTMLElement | null>(null);
-function focusOpener() {
+function focusOpener(of: typeof opener) {
   void nextTick(() => {
-    const el = (opener.value as unknown as { $el?: HTMLElement } | null)?.$el;
+    const el = (of.value as unknown as { $el?: HTMLElement } | null)?.$el;
     el?.focus?.();
   });
 }
 function cancel() {
   emit('close');
-  focusOpener();
+  focusOpener(opener);
+}
+function cancelCut() {
+  emit('close');
+  focusOpener(cutOpener);
 }
 watch(
   () => props.saved,
@@ -430,6 +475,27 @@ watch(
       /></Notice>
 
       <Notice
+        v-if="cutDropped"
+        level="attention"
+        data-test="household-tax-cut-dropped"
+      >
+        <p><WholeText :text="w(cutDropped.words)" /></p>
+        <template
+          v-if="cutForm && !cutFormOpen && !formOpenWith && !failed"
+          #action
+        >
+          <Button
+            ref="cutOpener"
+            variant="outline"
+            size="sm"
+            data-test="household-vat-cut-open"
+            @click="emit('openCut')"
+            >{{ cutLabel }}</Button
+          >
+        </template>
+      </Notice>
+
+      <Notice
         v-if="attention"
         level="attention"
         data-test="household-tax-attention"
@@ -457,7 +523,11 @@ watch(
         </p>
         <template
           v-if="
-            canEdit && attention.lines.length && !formOpenWith && card.setup
+            canEdit &&
+            attention.lines.length &&
+            !formOpenWith &&
+            !cutFormOpen &&
+            card.setup
           "
           #action
         >
@@ -560,7 +630,7 @@ watch(
               class="num hh-tax-fig"
               :data-label="cardLabel(vatHeading)"
             >
-              {{ money(tax.totals.vat) }}
+              {{ money(vatOff ? vatOff.full : tax.totals.vat) }}
             </td>
             <td
               v-if="pitShown"
@@ -571,6 +641,29 @@ watch(
               {{ tax.totals.pit === null ? '' : money(tax.totals.pit) }}
             </td>
           </tr>
+          <!-- issue 188: what the owner's amounts take off the VAT. -->
+          <template v-if="vatOff">
+            <tr role="row" data-test="household-tax-vat-cut">
+              <td role="cell">{{ t('householdTax.cut.rowOff') }}</td>
+              <td role="cell" class="cell-none"></td>
+              <td role="cell" class="num hh-tax-fig">
+                {{ money(vatOff.off) }}
+              </td>
+              <td v-if="pitShown" role="cell" class="cell-none"></td>
+            </tr>
+            <tr
+              role="row"
+              class="font-semibold"
+              data-test="household-tax-vat-cut-net"
+            >
+              <td role="cell">{{ t('householdTax.cut.rowNet') }}</td>
+              <td role="cell" class="cell-none"></td>
+              <td role="cell" class="num hh-tax-fig">
+                {{ money(vatOff.net) }}
+              </td>
+              <td v-if="pitShown" role="cell" class="cell-none"></td>
+            </tr>
+          </template>
           <!-- issue 136 (Product/UX hh4 Q2, S2-2, S3-1): the row names
                itself; Revenue and VAT are empty (hidden as cards), and the
                figure has no column label. -->
@@ -639,6 +732,15 @@ watch(
       <Notice level="note" data-test="household-tax-reading"
         ><WholeText :text="w(tax.reading)"
       /></Notice>
+      <!-- issue 112 (task vn12): the year by each of the two methods. -->
+      <p v-if="canCompare" class="text-sm">
+        <router-link
+          class="link"
+          :to="{ name: 'household-methods' }"
+          data-test="household-tax-methods-link"
+          >{{ t('methods.link') }}</router-link
+        >
+      </p>
     </template>
 
     <p
@@ -660,18 +762,33 @@ watch(
       @cancel="cancel"
       @saved="(changed: boolean) => emit('saved', changed)"
     />
+    <HouseholdVatCutForm
+      v-else-if="cutFormOpen && cutForm && !failed"
+      :key="q.key"
+      :entry="cutForm"
+      :start="tax?.vatCut?.dropped[0]?.period"
+      @cancel="cancelCut"
+      @saved="(changed: boolean) => emit('cutSaved', changed)"
+    />
     <div
-      v-else-if="
-        canEdit &&
-        !failed &&
-        card.setup &&
-        card.setup.lines.length &&
-        !card.refused &&
-        !oneLine &&
-        !(attention && attention.lines.length)
-      "
+      v-else-if="canEdit && !failed && !card.refused && !oneLine"
+      class="flex flex-wrap gap-2"
     >
       <Button
+        v-if="cutForm && !cutDropped"
+        ref="cutOpener"
+        variant="outline"
+        size="sm"
+        data-test="household-vat-cut-open"
+        @click="emit('openCut')"
+        >{{ cutLabel }}</Button
+      >
+      <Button
+        v-if="
+          card.setup &&
+          card.setup.lines.length &&
+          !(attention && attention.lines.length)
+        "
         ref="opener"
         variant="outline"
         size="sm"
