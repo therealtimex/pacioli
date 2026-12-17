@@ -485,6 +485,27 @@ test('the choice: this year until its first return is due, then the next; 2 year
     true,
     'in December the limit is on the revenue so far'
   );
+  // The verifier's: 2,900 m by 17 December; one more sale changes it.
+  const late = await shop('Hộ Cuối Năm', { sales: [['2026-02-10', 2900]] });
+  const rule = (x: Any) => [x.rule, x.revenueSoFar, x.revenueBefore];
+  const seen = [rule(await c(late, '2026-12-17'))];
+  await sale(late, '2026-12-28', 'Hàng Thử', 200);
+  seen.push(rule(await c(late, '2026-12-28')));
+  await sale(late, '2026-12-30', 'Hàng Thử', 8000);
+  seen.push(
+    rule(await c(late, '2026-12-31')),
+    rule(await c(late, '2027-01-01'))
+  );
+  t.deepEqual(
+    seen,
+    [
+      ['choice', true, M(2900)],
+      ['unsure', true, M(3100)],
+      ['incomeOnly', true, M(11100)],
+      ['incomeOnly', false, M(11100)],
+    ],
+    'the rule moves until 31 December, and says it is on the revenue so far'
+  );
   const L = await shop('Hộ Đã Chọn 2026', {
     status: 'taxableIncome',
     sales: [['2026-02-10', 2000]],

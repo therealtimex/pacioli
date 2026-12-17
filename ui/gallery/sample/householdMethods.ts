@@ -86,6 +86,14 @@ export const METHODS_2026: HouseholdMethods = {
   },
 };
 
+/** 17 December 2026: the year before 2027 still runs, under 3 billion. */
+export const METHODS_DECEMBER: HouseholdMethods = {
+  ...METHODS_2026,
+  asOf: '2026-12-17',
+  inProgress: true,
+  choice: { ...METHODS_2026.choice, revenueSoFar: true },
+};
+
 /** 12 billion: no reduction, and 2027 on income only. */
 export const METHODS_OVER: HouseholdMethods = {
   ...METHODS_2026,

@@ -89,8 +89,13 @@ const choiceWords = computed(() => {
     revenue: money(c.value.revenueBefore ?? '0'),
     limit: money(c.value.limit ?? '0'),
   };
-  if (c.value.rule === 'incomeOnly' && c.value.revenueSoFar)
-    return t('methods.choice.incomeOnlySoFar', vars);
+  // The verifier, v14 S2: while the year before still runs, its revenue can
+  // still pass a limit, so what is open is said as of now.
+  if (
+    c.value.revenueSoFar &&
+    ['choice', 'unsure', 'incomeOnly'].includes(c.value.rule)
+  )
+    return t(`methods.choice.${c.value.rule}SoFar`, vars);
   return t(`methods.choice.${c.value.rule}`, vars);
 });
 </script>

@@ -20,6 +20,7 @@ import { VIEWER_PAGES } from '../src/lib/credentials';
 import { monthRunWords } from '../src/lib/householdMethods';
 import {
   METHODS_2026,
+  METHODS_DECEMBER,
   METHODS_LOSS,
   METHODS_MISSING,
   METHODS_OVER,
@@ -191,6 +192,48 @@ test('issue 112: not open, no figure, one reading, 1 billion or less', async (t)
   p = await page(view(METHODS_SO_FAR));
   t.ok(squash(p.text('methods-under')).includes('so far'), 'this year: so far');
   t.notOk(p.one('methods-on-revenue'), 'no columns');
+  t.end();
+});
+
+test('issue 112: while the year before still runs, what is open is said on its revenue so far', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang);
+    for (const rule of ['choice', 'unsure', 'incomeOnly'] as const) {
+      const said = async (revenueSoFar: boolean) => {
+        const p = await page(
+          view({
+            ...METHODS_DECEMBER,
+            choice: {
+              ...METHODS_DECEMBER.choice,
+              rule,
+              revenueSoFar,
+              revenueBefore: '2900000000.00',
+              limit: '10000000000',
+            },
+          })
+        );
+        const s = p.text('methods-choice-words');
+        p.unmount();
+        return s;
+      };
+      const now = await said(true);
+      const past = await said(false);
+      t.notEqual(now, past, `${lang} ${rule}: not said as settled`);
+      t.ok(
+        /so far|đến nay|dotąd/.test(now) && !/so far|đến nay|dotąd/.test(past),
+        `${lang} ${rule}: ${now}`
+      );
+      t.notOk(
+        /methods\.|\{\w+\}/.test(now + past),
+        `${lang} ${rule}: filled in`
+      );
+      if (rule !== 'incomeOnly')
+        t.ok(
+          now.includes(rule === 'choice' ? ' 3 ' : ' 10 '),
+          `${lang} ${rule}: the limit that changes it`
+        );
+    }
+  }
   t.end();
 });
 

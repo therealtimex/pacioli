@@ -5,6 +5,7 @@ import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
   METHODS_2026,
+  METHODS_DECEMBER,
   METHODS_LOSS,
   METHODS_MISSING,
   METHODS_OVER,
@@ -64,6 +65,12 @@ export default defineEntry({
       kind: 'other',
       label: 'A loss: one income figure, nothing unconfirmed; 2 years running',
       render: () => sheet(METHODS_LOSS),
+    },
+    {
+      id: 'december',
+      kind: 'other',
+      label: 'December: what is open for 2027 is on the revenue so far',
+      render: () => sheet(METHODS_DECEMBER),
     },
     {
       id: 'so-far',
