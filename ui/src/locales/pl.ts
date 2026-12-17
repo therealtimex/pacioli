@@ -6686,6 +6686,34 @@ export default language({
     'gstr1.notFilled.14_15':
       'dostawy przez operatorów e-commerce: nie są ewidencjonowane.',
     'forms.warningsTitle': 'Do sprawdzenia przed złożeniem',
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Materiały z magazynu zużyto na środek trwały. Są w pozycji 21, jakby zapłacono za nie teraz, i poza zmianą stanu zapasów.',
+    'forms.cashLines.incomeTax':
+      'Kwotę inwestycyjną lub finansową rozliczono z podatkiem dochodowym, bez przepływu pieniędzy. Nadal jest w swojej pozycji.',
+    'forms.cashLines.assetOtherAccount':
+      'Środki trwałe ujęto w korespondencji z kontem, które nie jest kontem dostawcy, np. cłem importowym. Kwota jest w pozycji 21, jakby zapłacono ją teraz.',
+    'forms.cashLines.foreignInvoice':
+      'Zapłacono fakturę w walucie obcej, na której są środki trwałe. Pozycja 21 ujmuje je po kursie faktury; różnica kursowa jest w działalności operacyjnej.',
+    'forms.cashLines.partlyCash':
+      'Dług za środki trwałe rozliczono z innym kontem, a nie pieniędzmi. Jest w pozycji 21, jakby go zapłacono.',
+    'forms.cashLines.refund':
+      'Dostawca, który odebrał środki trwałe, zwrócił pieniądze bez powiązania z fakturą korygującą. Zwrot pomniejsza pozycję 21.',
+    'forms.cashLines.unlinkedPayment':
+      'Płatność dla dostawcy, który ma niezapłaconą fakturę za środki trwałe, nie jest powiązana z żadną fakturą. Jest w pozycji 21, jakby dotyczyła tych środków. Powiąż ją z fakturą, którą zapłacono.',
+    'forms.cashLines.paidInAdvance':
+      'Środki trwałe zafakturował dostawca, który dostał wcześniej zaliczkę. Zaliczka jest w pozycji 21 razem z fakturą. Zapłacono ją w poprzednim okresie albo nie jest powiązana z fakturą.',
+    'forms.cashLines.openAdvance':
+      'Dostawca dostał zaliczkę i nie ma jeszcze faktury. Zaliczka jest w zobowiązaniach. Jeśli dotyczyła robót budowlanych, należy do pozycji 21 w okresie, w którym ją zapłacono: popraw formularz przed złożeniem. Pacioli przeniesie ją tam po zaksięgowaniu faktury wykonawcy. Jeśli dotyczyła czegoś innego, zostaw ją bez zmian.',
+    'forms.cashLines.advanceFreed':
+      'Z tego zapisu wynika, że wcześniejsza płatność dla dostawcy nie ma jeszcze faktury. Od tego zapisu jest zaliczką, w zobowiązaniach. Jeśli dotyczyła budowy, należy do pozycji 21 w tym okresie: popraw formularz przed złożeniem. Pacioli przeniesie ją tam po zaksięgowaniu faktury wykonawcy. Jeśli dotyczyła czegoś innego, zostaw ją.',
+    'forms.cashLines.correctedHere':
+      'Pozycja 21 jest tu skorygowana: ten zapis pokazuje, że wcześniejsza płatność, niepowiązana z żadną fakturą, dotyczyła czegoś innego, niż przyjęło Pacioli. Złożony już formularz pozostaje bez zmian.',
+    'forms.cashLines.advanceBilledLater':
+      'Zaliczka dla wykonawcy budowy jest w pozycji 21 z powodu faktury z datą po tym okresie. Przed zaksięgowaniem faktury była w zobowiązaniach. Złożony już formularz pokazuje dawny podział; sumy są takie same.',
+    'forms.cashLines.moved': '{amount} przeniesiono z zobowiązań do pozycji 21 na podstawie faktury',
+    'forms.cashLines.assetByJournal':
+      'Zapłacono dostawcy, któremu należało się za środki trwałe i za coś innego. Płatność jest w pozycji 21, do wartości środków trwałych.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Zamówienia',

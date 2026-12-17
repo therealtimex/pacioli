@@ -58,6 +58,8 @@ import {
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { microStatementsFiling } from '../micro';
 import { ToolContext } from '../types';
+import { cashLines, UNPLACED_WORDS } from './cashLines';
+import type { CashLineMove } from './cashLines';
 import { fiscalYearOf, previousFiscalYear } from './fiscalYear';
 import {
   CASH_TRANSLATION_LABEL,
@@ -708,6 +710,39 @@ export async function evaluateForm(
   // issues) become the form's, with the column.
   const stCache = new Map<string, Any>();
   const warnings: Record<string, unknown>[] = [];
+  // Task vn10: what cashLines moved between lines, per column.
+  const cashMoves = new Map<FormColumn, CashLineMove[]>();
+  const cashFlow = async (
+    span: ColumnSpan,
+    range: { fromDate: string; toDate: string; periodicity: string }
+  ): Promise<CashFlowBody> => {
+    const result = (await getCashFlowStatementTool.run(
+      ctx,
+      range
+    )) as CashFlowBody;
+    if (!def.cashLines) return result;
+    const { body, moves, unplaced } = await cashLines(
+      ctx.fyo,
+      result,
+      range,
+      (name) => formNumber(name, ownNumber.get(name) ?? null)
+    );
+    cashMoves.set(span.key, moves);
+    for (const reason of [...new Set(unplaced.map((u) => u.reason))])
+      warnings.push({
+        column: span.key,
+        statement: 'cashFlow',
+        code: `CASH_LINES_${reason}`,
+        message: UNPLACED_WORDS[reason],
+        entries: unplaced
+          .filter((u) => u.reason === reason)
+          .map(({ referenceType, referenceName, date, bill, amount }) => ({
+            ...{ referenceType, referenceName, date },
+            ...(bill ? { bill, amount } : {}),
+          })),
+      });
+    return { ...result, ...body };
+  };
   const statement = async (span: ColumnSpan, name: StatementName) => {
     const key = `${span.key}|${name}`;
     if (stCache.has(key)) return stCache.get(key);
@@ -728,7 +763,7 @@ export async function evaluateForm(
         : name === 'profitAndLoss'
         ? await getProfitAndLossTool.run(ctx, range)
         : name === 'cashFlow'
-        ? await getCashFlowStatementTool.run(ctx, range)
+        ? await cashFlow(span, range)
         : await getChangesInEquityTool.run(ctx, {
             fromDate: from,
             toDate: span.toDate,
@@ -917,7 +952,15 @@ export async function evaluateForm(
             (v) => ctx.fyo.pesa(v)
           );
           total = (term.sign ?? 1) === 1 ? total.add(value) : total.sub(value);
-          terms.push({ term, value: moneyToString(value), parts });
+          const moved = (cashMoves.get(span.key) ?? []).filter((m) =>
+            parts.some((p) => p.account === m.account)
+          );
+          terms.push({
+            term,
+            value: moneyToString(value),
+            parts,
+            ...(moved.length ? { moved } : {}),
+          });
         }
         // As a statement line's trace (a page shows statement, path and
         // value), with the terms and the parts each took.

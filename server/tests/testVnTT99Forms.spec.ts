@@ -499,13 +499,13 @@ test('B03-DN: indirect; 50 = the cash flow statement; 70 = B01-DN 110', async (t
       ['01', M(38)],
       ['15', M(-3)],
       ['21', M(-120)],
-      ['33', M(150)],
-      ['34', M(0)],
+      ['33', M(200)],
+      ['34', M(-50)],
       ['36', M(-4)],
       ['60', M(0)],
       ['70', M(960)],
     ],
-    'profit 38; CIT paid (3); the asset (120); the loan net 150; dividends paid (4) through 332; cash 960'
+    'profit 38; CIT paid (3); the asset (120); the loan taken 200 and repaid 50 (gross: task vn10); dividends paid (4) through 332; cash 960'
   );
   t.deepEqual(
     r.checks.map((c: Any) => [c.id, c.ties]),

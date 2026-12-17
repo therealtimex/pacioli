@@ -6144,6 +6144,34 @@ export default language({
     'gstr1.notFilled.14_15':
       'giao dịch qua sàn thương mại điện tử: chưa ghi nhận.',
     'forms.warningsTitle': 'Cần kiểm tra trước khi nộp',
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
+    'forms.cashLines.incomeTax':
+      'Một khoản đầu tư hoặc tài chính được bù trừ với thuế thu nhập doanh nghiệp, không phát sinh tiền. Khoản này vẫn nằm ở mã số của nó.',
+    'forms.cashLines.assetOtherAccount':
+      'Tài sản cố định được ghi đối ứng với tài khoản không phải của nhà cung cấp, như thuế nhập khẩu. Số tiền đang ở mã số 21 như thể trả tiền trong kỳ.',
+    'forms.cashLines.foreignInvoice':
+      'Đã thanh toán hóa đơn ngoại tệ có tài sản cố định. Mã số 21 ghi tài sản theo tỷ giá của hóa đơn; chênh lệch tỷ giá nằm ở hoạt động kinh doanh.',
+    'forms.cashLines.partlyCash':
+      'Khoản nợ mua tài sản cố định được tất toán bằng tài khoản khác, không bằng tiền. Khoản này đang ở mã số 21 như thể đã trả tiền.',
+    'forms.cashLines.refund':
+      'Nhà cung cấp nhận lại tài sản cố định đã trả tiền nhưng khoản tiền không gắn với hóa đơn trả lại. Khoản này được trừ khỏi mã số 21.',
+    'forms.cashLines.unlinkedPayment':
+      'Khoản trả cho nhà cung cấp còn hóa đơn tài sản cố định chưa thanh toán nhưng không gắn với hóa đơn nào. Khoản này đang ở mã số 21 như thể trả tiền mua tài sản. Hãy gắn với hóa đơn đã thanh toán.',
+    'forms.cashLines.paidInAdvance':
+      'Tài sản cố định mua của nhà cung cấp đã được ứng trước tiền. Khoản ứng trước ở mã số 21 cùng với hóa đơn. Khoản này được trả từ kỳ trước, hoặc chưa gắn với hóa đơn.',
+    'forms.cashLines.openAdvance':
+      'Nhà cung cấp được ứng trước tiền nhưng chưa có hóa đơn. Khoản ứng trước đang nằm trong các khoản phải trả. Nếu ứng trước cho nhà thầu xây dựng, khoản này thuộc mã số 21 của kỳ trả tiền: hãy sửa trên biểu mẫu trước khi nộp. Pacioli sẽ chuyển sang đó khi ghi sổ hóa đơn của nhà thầu. Nếu ứng trước cho việc khác, giữ nguyên.',
+    'forms.cashLines.advanceFreed':
+      'Bút toán này cho thấy một khoản thanh toán trước đó cho nhà cung cấp chưa có hóa đơn. Từ bút toán này, đó là khoản ứng trước, nằm trong các khoản phải trả. Nếu là tiền ứng cho nhà thầu xây dựng, khoản này thuộc mã số 21 của kỳ này: hãy sửa biểu mẫu trước khi nộp. Pacioli sẽ chuyển khoản này sang mã số 21 khi ghi sổ hóa đơn của nhà thầu. Nếu là khoản khác thì giữ nguyên.',
+    'forms.cashLines.correctedHere':
+      'Mã số 21 được điều chỉnh tại đây: bút toán này cho thấy một khoản thanh toán trước đó, không gắn với hóa đơn nào, là trả cho khoản khác với khoản Pacioli đã tính. Biểu mẫu đã nộp giữ nguyên.',
+    'forms.cashLines.advanceBilledLater':
+      'Khoản ứng trước cho nhà thầu xây dựng nằm ở mã số 21 do có hóa đơn ghi ngày sau kỳ này. Trước khi ghi sổ hóa đơn, khoản này nằm trong các khoản phải trả. Biểu mẫu đã nộp vẫn theo cách chia cũ; các số tổng không đổi.',
+    'forms.cashLines.moved': '{amount} chuyển từ các khoản phải trả sang mã số 21 theo hóa đơn',
+    'forms.cashLines.assetByJournal':
+      'Đã trả tiền cho nhà cung cấp còn nợ cả tiền tài sản cố định và khoản khác. Khoản thanh toán ở mã số 21, tối đa bằng giá trị tài sản.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Đơn hàng',
