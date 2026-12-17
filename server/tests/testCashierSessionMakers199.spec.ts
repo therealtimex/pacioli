@@ -18,6 +18,7 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
+import { batchSignatureValid, getBatch } from '../../agent-tools/batches';
 import { companies } from '../companies';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -237,6 +238,16 @@ for (const c of [
       await refused(t, asked.id, 'Owner');
       const done = await ends(t, session, asked.id, 'Ana', ana.token);
       t.equal(done.selfApproved, false, 'a second approver, not own work');
+      const record = (await getBatch(fyo(), asked.id))!;
+      t.ok(batchSignatureValid(TOKEN, record), 'signed');
+      for (const countedBy of ['Someone', undefined])
+        t.notOk(
+          batchSignatureValid(TOKEN, {
+            ...record,
+            till: { ...record.till!, countedBy },
+          }),
+          `who counted is signed: ${String(countedBy)}`
+        );
     });
 
     test(`${c.country}, ${count}: the cashier closes it; the owner asks; the cashier asks`, async (t) => {
@@ -315,6 +326,51 @@ for (const c of [
       'an approver counted, under the name typed'
     );
     await ends(t, d.session, free.id, 'Ana', ana.token);
+  });
+
+  test(`${c.country}: a till without cashier sign-ins: an approver's own name, whatever is typed`, async (t) => {
+    await second(true);
+    /** The owner's session, with one sale. */
+    const ownerRun = async () => {
+      const o = await till(TOKEN, '', {
+        openedBy: 'Dee',
+        openingCount: [{ denomination: String(100 * c.k), count: drawer }],
+      });
+      const session = o.json.session.name as string;
+      await till(TOKEN, `/${session}/sales`, {
+        draftedBy: 'Dee',
+        customer: 'Walk-in',
+        lines: [{ item: 'Service', quantity: 1, rate: String(100 * c.k) }],
+        payments: [{ method: 'Cash', amount: String(100 * c.k) }],
+      });
+      drawer += 1;
+      return session;
+    };
+    const a = await ownerRun();
+    const closed = await close(ana.token, a, 'Someone');
+    t.deepEqual(makers(closed), ['Ana', undefined, undefined], 'she closes');
+    t.equal((await viewOf(a)).closedBy, 'Ana', 'on the session too');
+    await refused(t, closed.id, 'Ana', ana.token);
+    const dee = await close(TOKEN, a, 'Dee');
+    t.deepEqual(
+      makers(dee),
+      ['Ana', 'Dee', undefined],
+      "the owner's shared key: the name typed"
+    );
+    await ends(t, a, dee.id, 'Owner');
+    const b = await ownerRun();
+    await settings({ ownerApproverName: 'Owner' });
+    const first = await close(TOKEN, b, 'Dee');
+    t.deepEqual(
+      makers(first),
+      ['Dee', undefined, undefined],
+      "also with the owner's name set"
+    );
+    await settings({ ownerApproverName: null });
+    const again = await close(ana.token, b, 'Dee');
+    t.deepEqual(makers(again), ['Dee', 'Ana', undefined], 'she asks again');
+    await refused(t, again.id, 'Ana', ana.token);
+    await ends(t, b, again.id, 'Owner');
   });
 
   test(`${c.country}: a revoked cashier's session, one approver`, async (t) => {

@@ -31,6 +31,7 @@ import {
   recordSale,
   tillError,
 } from './tillWrites';
+import type { OwnName } from './tillWrites';
 
 export interface TillRequest {
   method: string;
@@ -45,15 +46,13 @@ export interface TillRequest {
  * the owner's as set in Settings; null when the owner set none (then the name
  * typed at the till is all there is, as at approval).
  */
-const ownName = async (
-  fyo: Fyo,
-  cred: TillCredential
-): Promise<string | null> =>
-  cred.kind !== 'approver' || !cred.who
-    ? null
-    : cred.who.kind === 'approver'
-    ? cred.who.fullName
-    : await ownerApproverName(fyo);
+async function ownName(fyo: Fyo, cred: TillCredential): Promise<OwnName> {
+  if (cred.kind !== 'approver' || !cred.who) return null;
+  if (cred.who.kind === 'approver')
+    return { name: cred.who.fullName, shared: false };
+  const name = await ownerApproverName(fyo);
+  return name ? { name, shared: true } : null;
+}
 
 export async function handleTillRequest(
   request: TillRequest,

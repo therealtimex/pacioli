@@ -1564,6 +1564,12 @@ async function refuseChangedDrafts(
   }
 }
 
+/**
+ * Issue 199: an approver's name as their sign-in has it; `shared`: the owner's
+ * key, under the name set in Settings. Null: a cashier, or no name set.
+ */
+export type OwnName = { name: string; shared: boolean } | null;
+
 /** Count (unless already counted the same), the closing entry, the batch. */
 async function closeInTransaction(
   fyo: Fyo,
@@ -1572,7 +1578,7 @@ async function closeInTransaction(
   key: string,
   actor?: TillActor,
   /** Issue 199: the approver's own name, when their sign-in says it. */
-  ownName: string | null = null
+  ownName: OwnName = null
 ) {
   const s = await sessionRow(fyo, session);
   await refuseHeldPointsReturn(fyo, session, {
@@ -1581,11 +1587,12 @@ async function closeInTransaction(
   });
   await refuseChangedDrafts(fyo, session, !!s.closedAt);
   const count = countRows(body.closingCount);
-  // Issue 199: in a cashier's session an approver is recorded under the name
-  // they decide with, whatever was typed.
+  // Issue 199: an approver is recorded under the name they decide with,
+  // whatever was typed. The owner's key is shared on a till without cashier
+  // sign-ins, so there its name stays the one typed.
   const by =
-    !actor && s.cashierLogin && ownName
-      ? ownName
+    !actor && ownName && (s.cashierLogin || !ownName.shared)
+      ? ownName.name
       : nameOf(actor, body.closedBy);
   if (!s.closedAt) {
     await recordClosingCount(fyo, {
@@ -1741,7 +1748,7 @@ export async function previewClose(
   session: string,
   body: Record<string, unknown>,
   actor?: TillActor,
-  ownName: string | null = null
+  ownName: OwnName = null
 ) {
   return serialized(async () => {
     const out = await dryRun(fyo, () =>
@@ -1763,7 +1770,7 @@ export async function closeSession(
   session: string,
   body: Record<string, unknown>,
   actor?: TillActor,
-  ownName: string | null = null
+  ownName: OwnName = null
 ) {
   return idempotentTillWrite(
     fyo,
