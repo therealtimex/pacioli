@@ -42,7 +42,7 @@ export default defineEntry({
   group: 'Till',
   source: 'till/HeldPointsReturn.vue',
   about:
-    'On a till session’s page: a return of a sale paid with loyalty points, recorded before the till refused them. It can’t post, so the notice says what was paid back, what to do next, and offers to discard it once that is allowed.',
+    'On a till session’s page: a return of a sale paid with loyalty points, or one that gave back more than was paid, recorded before the till refused them. It can’t post, so the notice says what was paid back, what to do next, and offers to discard it once that is allowed.',
   states: [
     {
       id: 'default',
@@ -95,6 +95,22 @@ export default defineEntry({
       kind: 'other',
       label: 'For a cashier: ask the owner',
       render: notice('approved', { cashier: true }),
+    },
+    {
+      id: 'over-sale',
+      kind: 'other',
+      label: 'It gave back more than was paid for the goods',
+      render: notice('approved', {
+        held: { overSale: true, endsApproval: true },
+      }),
+    },
+    {
+      id: 'over-sale-key',
+      kind: 'other',
+      label: 'The same, approved with a key replaced since: no way out',
+      render: notice('approved', {
+        held: { overSale: true, canDiscard: false, step: 'keyReplaced' },
+      }),
     },
     {
       id: 'focus',

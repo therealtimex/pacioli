@@ -128,7 +128,9 @@ async function record(
   order: Order,
   action: keyof typeof KIND,
   who: Who,
-  fn: () => Promise<void | Record<string, unknown>>
+  fn: () => Promise<void | Record<string, unknown>>,
+  /** The order as stored, when `order` has been worked out since it loaded. */
+  before = snapshot(order)
 ) {
   const reason = (who.reason ?? '').trim();
   const by = (who.by ?? '').trim();
@@ -139,7 +141,6 @@ async function record(
   const run = `${source}@${uniqueRunStamp(
     who.at ? new Date(who.at) : new Date()
   )}`;
-  const before = snapshot(order);
   let extra: Record<string, unknown> = {};
   await withDbTransaction(fyo, async () => {
     extra = (await withOrderPermit(order, fn)) ?? {};
@@ -190,6 +191,7 @@ export async function confirmOrder(fyo: Fyo, ref: OrderRef & Who) {
   }
   // Issue 190: as the save will write it, so what is checked below is what is
   // stored (request_approval and get_order project a draft the same way).
+  const before = snapshot(order);
   await order.runFormulas();
   // Before anyone is asked about a total a line at 0 leaves wrong.
   order.assertLineQuantities();
@@ -198,25 +200,32 @@ export async function confirmOrder(fyo: Fyo, ref: OrderRef & Who) {
   // approval is still used and named (lead r52 D4).
   const { required } = await signOffRequirement(order);
   const content = orderContent(order);
-  return record(fyo, order, 'confirm', ref, async () => {
-    // A sales order never asks (lead r52 D5).
-    const approval =
-      order.schemaName === ModelNameEnum.PurchaseOrder
-        ? await checkConfirmGate(order, content, required)
-        : null;
-    await order.setAndSync({
-      status: 'confirmed',
-      statusReason: ref.reason ?? '',
-    });
-    await assertStoredAs(order, content);
-    if (approval) {
-      await getPostingGate(fyo)?.confirmed?.(fyo, approval, {
-        agentId: ref.by,
-        key: ref.key ?? '',
+  return record(
+    fyo,
+    order,
+    'confirm',
+    ref,
+    async () => {
+      // A sales order never asks (lead r52 D5).
+      const approval =
+        order.schemaName === ModelNameEnum.PurchaseOrder
+          ? await checkConfirmGate(order, content, required)
+          : null;
+      await order.setAndSync({
+        status: 'confirmed',
+        statusReason: ref.reason ?? '',
       });
-    }
-    return approval ? { approval } : {};
-  });
+      await assertStoredAs(order, content);
+      if (approval) {
+        await getPostingGate(fyo)?.confirmed?.(fyo, approval, {
+          agentId: ref.by,
+          key: ref.key ?? '',
+        });
+      }
+      return approval ? { approval } : {};
+    },
+    before
+  );
 }
 
 /**

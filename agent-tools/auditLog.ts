@@ -36,6 +36,8 @@ export type ConfigAuditKind =
   | 'PartyFctChanged'
   // #111 (task vn11): the owner's mark of a related party.
   | 'RelatedPartyChanged'
+  // Issue 111 (task vn11): the owner's VND rates for documents.
+  | 'VndRatesRecorded'
   | 'RecurringTemplateChanged'
   // #52: set_shipping_bill (the Human's delete is the core's ShippingBillDeleted).
   | 'ShippingBillAdded'
