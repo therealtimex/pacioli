@@ -209,12 +209,7 @@ const V_ITEMS: [number, string, string, string][] = [
     'Finance-leased fixed asset movements',
     filledBy('VN-B09-DN-V09'),
   ],
-  [
-    12,
-    'Tài sản sinh học',
-    'Biological assets',
-    `${filledBy('VN-B09-DN-V12')} Grown livestock (12.2): VN-B09-DN-V12B.`,
-  ],
+  [12, 'Tài sản sinh học', 'Biological assets', filledBy('VN-B09-DN-V12')],
   [
     13,
     'Tăng, giảm bất động sản đầu tư',
@@ -299,6 +294,15 @@ const V_ITEMS: [number, string, string, string][] = [
   ],
 ];
 
+/** V.12.2 is a table of movements, apart from V.12.1's balances. */
+const GROWN_LIVESTOCK = heading(
+  'V.12.2',
+  '12.2. Súc vật cho sản phẩm định kỳ đã trưởng thành',
+  '12.2. Grown livestock for recurring yields',
+  filledBy('VN-B09-DN-V12B'),
+  2
+);
+
 export const VN_B09_DN: FormDefinition = {
   ...POSITION,
   id: 'VN-B09-DN',
@@ -352,9 +356,10 @@ export const VN_B09_DN: FormDefinition = {
       SECTION,
       0
     ),
-    ...V_ITEMS.map(([n, vi, en, reason]) =>
-      heading(`V.${n}`, `${n}. ${vi}`, `${n}. ${en}`, reason)
-    ),
+    ...V_ITEMS.flatMap(([n, vi, en, reason]) => [
+      heading(`V.${n}`, `${n}. ${vi}`, `${n}. ${en}`, reason),
+      ...(n === 12 ? [GROWN_LIVESTOCK] : []),
+    ]),
     heading(
       'VII',
       'VII. Thông tin bổ sung cho các khoản mục trình bày trong Báo cáo kết quả hoạt động kinh doanh',

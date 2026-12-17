@@ -935,14 +935,14 @@ export const VN_B09_DN_V25 = note(
       byCol(['3525'], 'credit'),
     ]),
     total('25T', 'Cộng', 'Total', '25a1 + 25a2 + 25a3 + 25a4'),
-    heading('25b', 'b) Dài hạn', 'b) Long-term', NO_TERM),
     heading(
       '25m',
-      '- Chuyển từ loại dự phòng này sang loại khác, hoặc bút toán đảo lập bằng tay',
-      '- A provision moved from one kind to another, or reversed by hand',
+      '- Chuyển từ loại dự phòng này sang loại khác, hoặc bút toán đảo lập bằng tay (dòng do Pacioli thêm)',
+      '- A provision moved from one kind to another, or reversed by hand (a line Pacioli adds)',
       MOVED,
       2
     ),
+    heading('25b', 'b) Dài hạn', 'b) Long-term', NO_TERM),
     heading(
       '25n',
       '- Thuyết minh về nghĩa vụ hoàn nguyên môi trường và trợ cấp thôi việc',
