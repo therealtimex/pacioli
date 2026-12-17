@@ -1880,7 +1880,7 @@ export default language({
     'vatReturn.notFilled.22': "bằng 0 trong bản xem trước. Hãy nhờ kế toán cung cấp số thuế còn được khấu trừ từ tờ khai đã nộp kỳ trước, rồi nhờ agent đưa số này vào bản xem trước.",
     'vatReturn.refused.missingRates': "{count} chứng từ sau cần tỷ giá VND: {documents}. Ghi tỷ giá và nguồn của từng chứng từ bằng set_vnd_rates, rồi mở lại tờ khai.",
     'vatReturn.missingRates.fact.other': "{count} chứng từ chưa có tỷ giá VND. Chưa thể hiển thị tờ khai.",
-    'vatReturn.missingRates.owner': "Hãy nhờ agent của bạn ghi tỷ giá VND và nguồn của từng chứng từ, rồi mở lại tờ khai.",
+    'vatReturn.missingRates.owner': "Hãy ghi tỷ giá VND của từng chứng từ, rồi mở lại tờ khai. Agent của bạn cũng có thể ghi.",
     'vatReturn.missingRates.more.other': "và {count} chứng từ khác",
     'vatReturn.period': '{declares}, {from} – {to}, đơn vị {currency}',
     'vatReturn.col.indicator': 'Chỉ tiêu',
@@ -8819,6 +8819,113 @@ export default language({
     "books.notOwn.landlord": "{book} là sổ theo Thông tư 133/2016, dành cho doanh nghiệp. Cá nhân cho thuê bất động sản không phải doanh nghiệp: hợp đồng cho thuê ở trang Cho thuê bất động sản.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     // issue 111 (task vn11): the Related parties page.
+    'nav.vndRates': 'Tỷ giá VND',
+    'nav.about.vndRates':
+      'Tỷ giá đồng của từng chứng từ, dùng cho tờ khai bằng VND khi sổ sách ghi bằng ngoại tệ.',
+    'rates.title': 'Tỷ giá VND',
+    'rates.intro':
+      'Sổ sách ghi bằng {currency}, còn tờ khai thuế Việt Nam bằng VND. Mỗi chứng từ bằng ngoại tệ cần có tỷ giá ra đồng.',
+    'rates.preview':
+      'Bản xem trước: kế toán tại Việt Nam cần xác nhận các tỷ giá trước khi nộp tờ khai. Số liệu đã ghi sổ không thay đổi.',
+    'rates.notHere':
+      'Trang này dành cho công ty tại Việt Nam ghi sổ bằng ngoại tệ.',
+    'rates.tab.missing': 'Còn thiếu ({count})',
+    'rates.tab.recorded': 'Đã ghi ({count})',
+    'rates.none': 'Mọi chứng từ từ {from} đến {to} đã có tỷ giá.',
+    'rates.lost.other': '{page} cần {count} chứng từ mà trang này không tìm thấy: {documents}. Có thể chứng từ đã bị hủy sau đó. Hãy mở lại {page}. Nếu tờ khai vẫn nêu tên chứng từ, hãy nhờ agent của bạn ghi tỷ giá.',
+    'rates.noneNamed': 'Mọi chứng từ tờ khai cần đã có tỷ giá.',
+    'rates.noneRecorded': 'Chưa ghi tỷ giá nào cho chứng từ từ {from} đến {to}.',
+    'rates.ownerOnly': 'Chủ sở hữu hoặc agent của chủ sở hữu ghi các tỷ giá này.',
+    'rates.chooseFirst': 'Hãy chọn loại tỷ giá ở trên, rồi nhập tỷ giá từng ngày.',
+    'rates.method': 'Dùng tỷ giá nào',
+    'rates.which.single':
+      'Một tỷ giá cho cả hai chiều: trung bình giữa tỷ giá mua và tỷ giá bán chuyển khoản của ngân hàng',
+    'rates.which.split':
+      'Tỷ giá mua cho tiền vào, tỷ giá bán cho tiền ra. Mỗi tỷ giá nên chênh không quá 1% so với mức trung bình',
+    'rates.which.law':
+      'Thông tư 133 (Điều 52) và Thông tư 99 (tài khoản 413) cho phép dùng một tỷ giá: mức trung bình, hoặc chênh không quá 1%. Các quy định này nói về ghi sổ; chúng tôi chưa thấy quy định về tờ khai khi sổ sách ghi bằng ngoại tệ. Hãy hỏi kế toán.',
+    'rates.line.single': 'Một tỷ giá trung bình',
+    'rates.line.split': 'Tỷ giá mua cho tiền vào, tỷ giá bán cho tiền ra',
+    'rates.source.both': 'Nguồn tỷ giá',
+    'rates.source.in': 'Nguồn tỷ giá tiền vào',
+    'rates.source.out': 'Nguồn tỷ giá tiền ra',
+    'rates.source.help':
+      'Không ghi ngày, ví dụ “Vietcombank, tỷ giá mua chuyển khoản”. Ngày của từng chứng từ được thêm vào.',
+    'rates.dateWords': 'Nội dung thay cho ngày (không bắt buộc)',
+    'rates.dateWords.help':
+      'Dùng cho tỷ giá trung bình tuần hoặc tháng, ví dụ “trung bình tháng 8/2026”. Nội dung này thay cho ngày ở mọi dòng.',
+    'rates.setup.done': 'Xong',
+    'rates.setup.change': 'Thay đổi',
+    'rates.side.in': 'Tiền vào',
+    'rates.side.out': 'Tiền ra',
+    'rates.field.both': 'Số đồng cho một {currency}, {date}',
+    'rates.field.in': 'Số đồng cho một {currency}, tiền vào, {date}',
+    'rates.field.out': 'Số đồng cho một {currency}, tiền ra, {date}',
+    'rates.column': 'Nhập số đồng cho một đơn vị ngoại tệ.',
+    'rates.result': '{rate} đồng. {amount} = {dong} đồng',
+    'rates.perUnit': '{rate} đồng cho một {currency}',
+    'rates.ask': '{document} là tiền vào hay tiền ra? Chứng từ không cho biết.',
+    'rates.advance':
+      '{amount} trong đó đã được thanh toán trước, ngày {date} ({payment}). Phần này cần giữ tỷ giá của ngày đó, nhưng Pacioli dùng một tỷ giá cho cả chứng từ: hãy hỏi kế toán.',
+    'rates.source.another': 'Nguồn khác cho ngày này',
+    'rates.source.day': 'Nguồn, kèm ngày',
+    'rates.source.sameAgain': 'Dùng nguồn ở đầu danh sách',
+    'rates.doubt.far':
+      'Tỷ giá này chênh hơn 5% so với ngày {date}: {rate} đồng cho một {currency}.',
+    'rates.doubt.swapped':
+      'Tỷ giá này cao hơn tỷ giá tiền ra cùng ngày là {rate}. Ngân hàng mua thấp hơn bán: có phải hai tỷ giá bị đảo?',
+    'rates.sure': 'Tỷ giá này đúng',
+    'rates.showAll': 'Xem tất cả ({count})',
+    'rates.more': 'Xem thêm {count} ngày',
+    'rates.moreRows': 'Xem thêm {count}',
+    'rates.daysShown': 'Đang hiện {shown}/{total} ngày',
+    'rates.contractorTax':
+      'Thuế nhà thầu có thể cần tỷ giá khác. Cục Thuế đã trả lời rằng dùng tỷ giá theo quy định hải quan; chúng tôi chưa thấy điều khoản nào quy định như vậy. Hãy hỏi kế toán.',
+    'rates.save': 'Lưu tỷ giá',
+    'rates.limit':
+      'Mỗi lần lưu tối đa {max} chứng từ; các tỷ giá này dùng cho {count}. Hãy xóa tỷ giá của một số ngày rồi lưu sau.',
+    'rates.noneLeft': 'Mọi chứng từ ở đây đã có tỷ giá.',
+    'rates.openReturn': 'Mở {page}',
+    'rates.changeFor': 'Thay đổi tỷ giá ngày {date}, {rate}',
+    'rates.new': 'Số đồng cho một {currency}',
+    'rates.why': 'Lý do (không bắt buộc)',
+    'rates.why.help': 'Tỷ giá trước vẫn nằm trong lịch sử của từng chứng từ.',
+    'rates.leave.title': 'Rời trang mà không lưu?',
+    'rates.leave.yes': 'Rời trang',
+    'rates.leave.stay': 'Ở lại',
+    'rates.r.empty': 'Hãy nhập tỷ giá.',
+    'rates.r.format': 'Không đọc được số này. Hãy viết như {example}.',
+    'rates.r.zero': 'Tỷ giá phải lớn hơn 0.',
+    'rates.r.decimals': 'Tối đa 9 chữ số sau dấu thập phân.',
+    'rates.r.long':
+      'Số này quá dài so với một tỷ giá. Hãy nhập số đồng cho một {currency}, ví dụ {example}.',
+    'rates.r.twoWays':
+      'Số này có thể đọc theo hai cách. Nếu là {grouped}, hãy nhập {plain}. Nếu là {decimal}, hãy nhập {decimal}0.',
+    'rates.r.source': 'Hãy ghi nguồn tỷ giá.',
+    'rates.r.sourceLong': 'Nguồn tối đa {max} ký tự.',
+    'rates.r.none': 'Chưa nhập tỷ giá nào.',
+    'rates.r.meanwhile':
+      '{document} đã có tỷ giá sau khi bạn mở trang này: {rate} ({source}), do {who} ghi. Chưa lưu gì, và các tỷ giá khác bạn đã nhập vẫn còn đây. {document} hiện nằm ở mục Đã ghi; hãy lưu lại cho các chứng từ khác.',
+    'rates.r.meanwhileAgain':
+      '{document} đã có tỷ giá khác sau khi bạn mở trang này: {rate} ({source}), do {who} ghi. Chưa lưu gì. Hãy lưu lại để thay tỷ giá đó.',
+    'vatReturn.missingRates.open': 'Ghi tỷ giá VND',
+    'vatReturn.missingRates.others': 'Chủ sở hữu ghi các tỷ giá này.',
+    'rates.forReturn.other':
+      'Cho {page}, {period}: {count} chứng từ chưa có tỷ giá',
+    'rates.forPeriod.other':
+      '{page}, {period}. Từ {from} đến {to} có {count} chứng từ chưa có tỷ giá',
+    'rates.willHave.other':
+      '{ready}/{count} chứng từ sẽ có tỷ giá',
+    'rates.saved.other':
+      'Đã lưu tỷ giá cho {count} chứng từ. Số ghi nhận {id}.',
+    'rates.left.other':
+      'Còn {count} chứng từ.',
+    'rates.changes.other':
+      'Thay đổi tỷ giá của {count} chứng từ',
+    'rates.leave.what.other':
+      'Bạn đã nhập {count} tỷ giá chưa lưu. Rời trang sẽ mất các tỷ giá này.',
+    'rates.quarter': 'quý {n}/{year}',
+    'rates.month': 'tháng {n}/{year}',
     'nav.relatedParties': 'Bên liên kết',
     'nav.about.relatedParties': 'Các bên liên kết với công ty, dùng cho mức trần lãi vay trên quyết toán thuế TNDN.',
     'related.title': 'Bên liên kết',
@@ -8896,6 +9003,8 @@ export default language({
       'Bản xem trước: kế toán tại Việt Nam cần kiểm tra các điều khoản và số thuế trước khi sử dụng.',
     'fctTerms.notVietnam':
       'Thuế nhà thầu nước ngoài dành cho công ty tại Việt Nam; công ty này không ở Việt Nam.',
+    'fctTerms.rateUsed':
+      'Với hóa đơn bằng ngoại tệ, Pacioli tính thuế này theo tỷ giá của khoản thanh toán. Việc tờ khai có cần tỷ giá khác hay không đang được xem xét: hãy hỏi kế toán trước khi nộp.',
     'fctTerms.vatCut':
       'Với năm 2026, thuế GTGT được tính theo tỷ lệ đầy đủ. Chưa rõ việc giảm thuế GTGT tạm thời có áp dụng cho nhà thầu bị khấu trừ thuế hay không: hãy hỏi kế toán của bạn.',
     'fctTerms.notVndBooks':

@@ -2043,7 +2043,7 @@ export default language({
     'vatReturn.missingRates.fact.few': "Te dokumenty ({count}) nie mają jeszcze kursów VND. Nie można wyświetlić deklaracji.",
     'vatReturn.missingRates.fact.many': "Te dokumenty ({count}) nie mają jeszcze kursów VND. Nie można wyświetlić deklaracji.",
     'vatReturn.missingRates.fact.other': "Te dokumenty ({count}) nie mają jeszcze kursów VND. Nie można wyświetlić deklaracji.",
-    'vatReturn.missingRates.owner': "Poproś agenta o zapisanie kursu VND i jego źródła dla każdego dokumentu, a potem otwórz deklarację ponownie.",
+    'vatReturn.missingRates.owner': "Zapisz kurs VND każdego dokumentu, a potem otwórz deklarację ponownie. Może to też zrobić Twój agent.",
     'vatReturn.missingRates.more.one': "i jeszcze {count} dokument",
     'vatReturn.missingRates.more.few': "i jeszcze {count} dokumenty",
     'vatReturn.missingRates.more.many': "i jeszcze {count} dokumentów",
@@ -9547,6 +9547,159 @@ export default language({
     "books.notOwn.landlord": "{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Osoba wynajmująca nim nie jest: jej umowy są na stronie Wynajem.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     // issue 111 (task vn11): the Related parties page.
+    'nav.vndRates': 'Kursy VND',
+    'nav.about.vndRates':
+      'Kurs đonga dla każdego dokumentu, do deklaracji w VND, gdy księgi są w innej walucie.',
+    'rates.title': 'Kursy VND',
+    'rates.intro':
+      'Księgi są w {currency}, a wietnamskie deklaracje w VND. Każdy dokument w innej walucie potrzebuje kursu w đongach.',
+    'rates.preview':
+      'Podgląd: wietnamski księgowy musi potwierdzić kursy przed złożeniem deklaracji. Zaksięgowane zapisy się nie zmieniają.',
+    'rates.notHere':
+      'Ta strona jest dla firmy w Wietnamie, która prowadzi księgi w innej walucie.',
+    'rates.tab.missing': 'Brakujące ({count})',
+    'rates.tab.recorded': 'Zapisane ({count})',
+    'rates.none': 'Każdy dokument od {from} do {to} ma kurs.',
+    'rates.lost.one': '{page}: ta strona nie znalazła {count} potrzebnego dokumentu: {documents}. Mógł zostać w międzyczasie anulowany. Otwórz deklarację ponownie. Jeśli nadal go wymienia, poproś agenta o zapisanie kursu.',
+    'rates.lost.few': '{page}: ta strona nie znalazła potrzebnych dokumentów (liczba: {count}): {documents}. Mogły zostać w międzyczasie anulowane. Otwórz deklarację ponownie. Jeśli nadal je wymienia, poproś agenta o zapisanie kursów.',
+    'rates.lost.many': '{page}: ta strona nie znalazła potrzebnych dokumentów (liczba: {count}): {documents}. Mogły zostać w międzyczasie anulowane. Otwórz deklarację ponownie. Jeśli nadal je wymienia, poproś agenta o zapisanie kursów.',
+    'rates.lost.other': '{page}: ta strona nie znalazła potrzebnych dokumentów (liczba: {count}): {documents}. Mogły zostać w międzyczasie anulowane. Otwórz deklarację ponownie. Jeśli nadal je wymienia, poproś agenta o zapisanie kursów.',
+    'rates.noneNamed': 'Każdy dokument potrzebny do deklaracji ma kurs.',
+    'rates.noneRecorded': 'Nie zapisano jeszcze kursów dla dokumentów od {from} do {to}.',
+    'rates.ownerOnly': 'Kursy zapisuje właściciel lub jego agent.',
+    'rates.chooseFirst':
+      'Wybierz powyżej, którego kursu użyć, a potem wpisz kurs na każdy dzień.',
+    'rates.method': 'Który kurs',
+    'rates.which.single':
+      'Jeden kurs dla obu: średnia kursów kupna i sprzedaży banku dla przelewów',
+    'rates.which.split':
+      'Kurs kupna dla wpływów, kurs sprzedaży dla wypływów. Każdy powinien mieścić się w 1% od średniej',
+    'rates.which.law':
+      'Okólnik 133 (art. 52) i okólnik 99 (konto 413) dopuszczają jeden kurs: średni lub w granicach 1% od niego. Dotyczą prowadzenia ksiąg; nie znaleźliśmy przepisu o deklaracjach, gdy księgi są w innej walucie. Zapytaj księgowego.',
+    'rates.line.single': 'Jeden kurs średni',
+    'rates.line.split': 'Kupno dla wpływów, sprzedaż dla wypływów',
+    'rates.source.both': 'Skąd pochodzi kurs',
+    'rates.source.in': 'Skąd pochodzi kurs dla wpływów',
+    'rates.source.out': 'Skąd pochodzi kurs dla wypływów',
+    'rates.source.help':
+      'Bez daty, na przykład „Vietcombank, kurs kupna dla przelewów”. Data każdego dnia zostanie dodana.',
+    'rates.dateWords': 'Tekst zamiast daty (opcjonalnie)',
+    'rates.dateWords.help':
+      'Dla średniej tygodniowej lub miesięcznej, na przykład „średnia za sierpień 2026”. Zastępuje datę przy każdym dniu.',
+    'rates.setup.done': 'Gotowe',
+    'rates.setup.change': 'Zmień',
+    'rates.side.in': 'Wpływy',
+    'rates.side.out': 'Wypływy',
+    'rates.field.both': 'Đongi za jeden {currency}, {date}',
+    'rates.field.in': 'Đongi za jeden {currency}, wpływy, {date}',
+    'rates.field.out': 'Đongi za jeden {currency}, wypływy, {date}',
+    'rates.column': 'Wpisz liczbę đongów za jedną jednostkę waluty.',
+    'rates.result': '{rate} đonga. {amount} = {dong} đongów',
+    'rates.perUnit': '{rate} đonga za jeden {currency}',
+    'rates.ask': 'Czy {document} to wpływ, czy wypływ? Dokument tego nie mówi.',
+    'rates.advance':
+      '{amount} z tej kwoty zapłacono wcześniej, {date} ({payment}). Ta część powinna zachować kurs z tamtego dnia, ale Pacioli stosuje jeden kurs do całego dokumentu: zapytaj księgowego.',
+    'rates.source.another': 'Inne źródło dla tego dnia',
+    'rates.source.day': 'Źródło z datą',
+    'rates.source.sameAgain': 'Użyj źródła nad listą',
+    'rates.doubt.far':
+      'Ten kurs różni się o ponad 5% od kursu z {date}: {rate} đonga za jeden {currency}.',
+    'rates.doubt.swapped':
+      'Ten kurs jest wyższy niż kurs dla wypływów z tego dnia, {rate}. Bank kupuje taniej, niż sprzedaje: czy kursy nie są zamienione?',
+    'rates.sure': 'Kurs jest poprawny',
+    'rates.showAll': 'Pokaż wszystkie ({count})',
+    'rates.more': 'Pokaż kolejne dni: {count}',
+    'rates.moreRows': 'Pokaż kolejne: {count}',
+    'rates.daysShown': 'Pokazano dni: {shown} z {total}',
+    'rates.contractorTax':
+      'Podatek od wykonawców zagranicznych może wymagać innego kursu. Urząd podatkowy odpowiedział, że stosuje się kurs celny; nie znaleźliśmy przepisu, który to mówi. Zapytaj księgowego.',
+    'rates.save': 'Zapisz kursy',
+    'rates.limit':
+      'Jeden zapis obejmuje najwyżej {max} dokumentów; te kursy dotyczą {count}. Usuń kursy z kilku dni i zapisz je później.',
+    'rates.noneLeft': 'Wszystkie dokumenty mają już kurs.',
+    'rates.openReturn': 'Otwórz: {page}',
+    'rates.changeFor': 'Zmień kurs z {date}, {rate}',
+    'rates.new': 'Đongi za jeden {currency}',
+    'rates.why': 'Dlaczego (opcjonalnie)',
+    'rates.why.help': 'Wcześniejszy kurs zostaje w historii każdego dokumentu.',
+    'rates.leave.title': 'Opuścić stronę bez zapisania?',
+    'rates.leave.yes': 'Opuść',
+    'rates.leave.stay': 'Zostań',
+    'rates.r.empty': 'Wpisz kurs.',
+    'rates.r.format': 'Nie można odczytać tej liczby. Zapisz ją tak: {example}.',
+    'rates.r.zero': 'Kurs musi być większy od zera.',
+    'rates.r.decimals': 'Najwyżej 9 cyfr po przecinku.',
+    'rates.r.long':
+      'Ta liczba jest za długa jak na kurs. Wpisz đongi za jeden {currency}, na przykład {example}.',
+    'rates.r.twoWays':
+      'Tę liczbę można odczytać na dwa sposoby. Dla {grouped} wpisz {plain}. Dla {decimal} wpisz {decimal}0.',
+    'rates.r.source': 'Podaj, skąd pochodzi kurs.',
+    'rates.r.sourceLong': 'Źródło może mieć najwyżej {max} znaków.',
+    'rates.r.none': 'Nie wpisano jeszcze żadnego kursu.',
+    'rates.r.meanwhile':
+      '{document} ma kurs zapisany po otwarciu tej strony: {rate} ({source}), zapisał: {who}. Niczego nie zapisano, a pozostałe wpisane kursy nadal tu są. {document} jest teraz w zakładce Zapisane; zapisz ponownie dla pozostałych.',
+    'rates.r.meanwhileAgain':
+      '{document} ma inny kurs zapisany po otwarciu tej strony: {rate} ({source}), zapisał: {who}. Niczego nie zapisano. Zapisz ponownie, aby go zastąpić.',
+    'vatReturn.missingRates.open': 'Zapisz kursy VND',
+    'vatReturn.missingRates.others': 'Kursy zapisuje właściciel.',
+    'rates.forReturn.one':
+      'Dla: {page}, {period}: {count} dokument bez kursu',
+    'rates.forReturn.few':
+      'Dla: {page}, {period}: {count} dokumenty bez kursu',
+    'rates.forReturn.many':
+      'Dla: {page}, {period}: {count} dokumentów bez kursu',
+    'rates.forReturn.other':
+      'Dla: {page}, {period}: {count} dokumentu bez kursu',
+    'rates.forPeriod.one':
+      '{page}, {period}. Od {from} do {to} {count} dokument nie ma kursu',
+    'rates.forPeriod.few':
+      '{page}, {period}. Od {from} do {to} {count} dokumenty nie mają kursu',
+    'rates.forPeriod.many':
+      '{page}, {period}. Od {from} do {to} {count} dokumentów nie ma kursu',
+    'rates.forPeriod.other':
+      '{page}, {period}. Od {from} do {to} {count} dokumentu nie ma kursu',
+    'rates.willHave.one':
+      'Kurs będzie mieć {ready} z {count} dokumentu',
+    'rates.willHave.few':
+      'Kurs będzie mieć {ready} z {count} dokumentów',
+    'rates.willHave.many':
+      'Kurs będzie mieć {ready} z {count} dokumentów',
+    'rates.willHave.other':
+      'Kurs będzie mieć {ready} z {count} dokumentu',
+    'rates.saved.one':
+      'Zapisano kurs dla {count} dokumentu. Wpis {id}.',
+    'rates.saved.few':
+      'Zapisano kurs dla {count} dokumentów. Wpis {id}.',
+    'rates.saved.many':
+      'Zapisano kurs dla {count} dokumentów. Wpis {id}.',
+    'rates.saved.other':
+      'Zapisano kurs dla {count} dokumentu. Wpis {id}.',
+    'rates.left.one':
+      'Pozostał {count} dokument.',
+    'rates.left.few':
+      'Pozostały {count} dokumenty.',
+    'rates.left.many':
+      'Pozostało {count} dokumentów.',
+    'rates.left.other':
+      'Pozostało {count} dokumentu.',
+    'rates.changes.one':
+      'Zmieni to kurs {count} dokumentu',
+    'rates.changes.few':
+      'Zmieni to kurs {count} dokumentów',
+    'rates.changes.many':
+      'Zmieni to kurs {count} dokumentów',
+    'rates.changes.other':
+      'Zmieni to kurs {count} dokumentu',
+    'rates.leave.what.one':
+      'Wpisano {count} kurs, który nie jest zapisany. Po opuszczeniu strony przepadnie.',
+    'rates.leave.what.few':
+      'Wpisano {count} kursy, które nie są zapisane. Po opuszczeniu strony przepadną.',
+    'rates.leave.what.many':
+      'Wpisano {count} kursów, które nie są zapisane. Po opuszczeniu strony przepadną.',
+    'rates.leave.what.other':
+      'Wpisano {count} kursu, który nie jest zapisany. Po opuszczeniu strony przepadnie.',
+    'rates.quarter': '{n}. kwartał {year}',
+    'rates.month': '{n}.{year}',
     'nav.relatedParties': 'Podmioty powiązane',
     'nav.about.relatedParties': 'Podmioty powiązane ze spółką, na potrzeby limitu odsetek w zeznaniu CIT.',
     'related.title': 'Podmioty powiązane',
@@ -9624,6 +9777,8 @@ export default language({
       'Podgląd: wietnamski księgowy musi sprawdzić warunki i podatek, zanim ich użyjesz.',
     'fctTerms.notVietnam':
       'Podatek od wykonawców zagranicznych dotyczy firm w Wietnamie; ta firma nie jest w Wietnamie.',
+    'fctTerms.rateUsed':
+      'Dla faktury w innej walucie Pacioli oblicza ten podatek po kursie płatności. Sprawdzamy, czy deklaracja wymaga innego kursu: zapytaj księgowego przed złożeniem.',
     'fctTerms.vatCut':
       'Za 2026 rok VAT jest liczony według pełnej stawki. Nie wiadomo na pewno, czy czasowa obniżka VAT dotyczy wykonawcy, od którego podatek jest potrącany: zapytaj swojego księgowego.',
     'fctTerms.notVndBooks':

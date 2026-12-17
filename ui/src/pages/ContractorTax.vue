@@ -301,6 +301,10 @@ const columns = computed(() => (owner.value ? 6 : 5));
         <Notice v-if="notVndBooks" level="note" data-test="ctax-books">{{
           t('fctTerms.notVndBooks', { currency: r.booksCurrency })
         }}</Notice>
+        <!-- The lead, 2026-12-16: open question H-111-10. -->
+        <p v-else class="text-sm text-text-muted" data-test="ctax-rate">
+          {{ t('fctTerms.rateUsed') }}
+        </p>
         <!-- The lead, 2026-12-16: open question H-111-11, for 2026 only. -->
         <p
           v-if="saysVatCut(today())"
