@@ -342,8 +342,8 @@ export interface FormDefinition {
     exclude?: string[];
     /**
      * Task vn10 (#108): for a note, which reads a few accounts only: a leaf
-     * account is in the report when an account above it is read by the form
-     * (its checks too) but no line takes the leaf. One numbered unlike its
+     * account is in the report when the form (its checks too) reads it or an
+     * account above it, but no line takes it. One numbered unlike its
      * parent (900 under 156) is missed by the line and by its check alike.
      * `exclude`: what a check reads that another note's lines take.
      */

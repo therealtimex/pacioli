@@ -391,7 +391,7 @@ test('V.6 has the printed form’s rows, each for the accountant', async (t) => 
   t.end();
 });
 
-test("an account numbered unlike its parent is named, though its table's check ties", async (t) => {
+test('an account numbered unlike its parent is named, and fails its table’s check', async (t) => {
   const numbers = (await fyo.db.getAllRaw('Account', {
     fields: ['name', 'accountNumber', 'isGroup'],
   })) as { name: string; accountNumber: string; isGroup: number }[];
@@ -408,10 +408,10 @@ test("an account numbered unlike its parent is named, though its table's check t
   t.deepEqual(
     tables.map((v) => [v, before[v].unmapped, before[v].leftOut]),
     [
-      ['V01', [], []],
+      ['V01', ['118'], []],
       ['V02', ['128-9', '229-9'], []],
       ['V03', [], []],
-      ['V04', [], []],
+      ['V04', ['158'], []],
       ['V07', ['241-9'], []],
       ['V08', [], []],
       ['V12', ['352-9'], []],
@@ -464,6 +464,155 @@ test("an account numbered unlike its parent is named, though its table's check t
     );
     v *= 2;
   }
+  const failed = async (table: string, year: number) =>
+    (await form(`VN-B09-DNN-${table}`, END(year))).checks
+      .filter((c: Any) => !c.ties)
+      .map((c: Any) => {
+        const now = c.byColumn.find((x: Any) => x.column === 'current');
+        return [
+          c.id,
+          now.difference,
+          (now.leftOut ?? []).map((x: Any) => [x.account, x.balance]).sort(),
+        ];
+      });
+  // The verifier's two cases; 158 and 241-9 (4 and 5 million, 2028) were
+  // failing these checks already.
+  const was = { V04: -4, V07: -5 };
+  t.deepEqual(
+    await failed('V04', 2029),
+    [
+      [
+        'inventories-equal-15',
+        M(was.V04 - 1),
+        [
+          [own.get('158'), M(4)],
+          [own.get('900'), M(1)],
+        ],
+      ],
+    ],
+    '900 under 156: V.4 fails by its 1 million, and says why'
+  );
+  t.deepEqual(
+    await failed('V07', 2029),
+    [
+      [
+        'construction-equals-241',
+        M(was.V07 - 2),
+        [
+          [own.get('241-9'), M(5)],
+          [own.get('XD1'), M(2)],
+        ],
+      ],
+    ],
+    'XD1 under 241: V.7 fails by its 2 million, and says why'
+  );
+  t.deepEqual(
+    (await failed('V01', 2029)).map(([id, difference]: string[]) => [
+      id,
+      difference,
+    ]),
+    [['cash-equals-11', M(-1 - 4)]],
+    'T1 under 112: V.1 too'
+  );
+  // 158 and 241-9 go; 900 and XD1 alone, then 900 and 158 that cancel out.
+  await je('2030-01-10', [
+    ['158', -4],
+    ['241-9', -5],
+  ]);
+  t.deepEqual(
+    [await failed('V04', 2030), await failed('V07', 2030)],
+    [
+      [['inventories-equal-15', M(-1), [[own.get('900'), M(1)]]]],
+      [['construction-equals-241', M(-2), [[own.get('XD1'), M(2)]]]],
+    ],
+    'each alone'
+  );
+  // On paper too: the CSV and the PDF, where the check is said to fail.
+  const { csv } = await form('VN-B09-DNN-V07', { ...END(2030), format: 'csv' });
+  t.ok(
+    csv.includes(
+      `Chưa có trong bảng này / Not in this table: ${own.get('XD1')},,,${M(
+        2
+      )},${M(2)}`
+    ),
+    'the CSV names XD1, with both columns'
+  );
+  const { model } = (
+    await invokeAgentTool(fyo, 'print_statutory_form', {
+      form: 'VN-B09-DNN-V07',
+      ...END(2030),
+    })
+  ).result as Any;
+  t.deepEqual(
+    [/: khớp \/ ties/.test(model.checks[0]), model.checks.slice(1)],
+    [
+      false,
+      [
+        `Chưa có trong bảng này / Not in this table: ${own.get(
+          '241-9'
+        )}, Đầu năm 5.000.000`,
+        `Chưa có trong bảng này / Not in this table: ${own.get(
+          'XD1'
+        )}, Cuối năm 2.000.000; Đầu năm 2.000.000`,
+      ],
+    ],
+    'the PDF does not say it ties, and names XD1'
+  );
+  // A movement table: the balance at each end, and what the year moved.
+  const of211 = numbers.find((a) => a.accountNumber === '211')!;
+  const machine = fyo.doc.getNewDoc(ModelNameEnum.Account, {
+    name: 'M1 - Mẫu',
+    accountNumber: 'M1',
+    parentAccount: of211.name,
+    rootType: 'Asset',
+    isGroup: false,
+  });
+  await machine.sync();
+  own.set('M1', machine.name as string);
+  await je('2030-02-01', [['M1', 7]]);
+  for (const [year, want] of [
+    [
+      2030,
+      [
+        [null, true],
+        [M(7), false],
+        [null, true],
+        [M(7), false],
+      ],
+    ],
+    [
+      2031,
+      [
+        [M(7), false],
+        [null, true],
+        [null, true],
+        [M(7), false],
+      ],
+    ],
+  ] as const) {
+    const v5 = await form('VN-B09-DNN-V05', {
+      fromDate: `${year}-01-01`,
+      toDate: `${year}-12-31`,
+    });
+    const cost = v5.checks.find((c: Any) => c.id === 'cost-equals-211');
+    t.deepEqual(
+      ['periodOpening', 'increase', 'decrease', 'periodClosing'].map((k) => [
+        v5.leftOut.find((x: Any) => x.column === k)?.balance ?? null,
+        cost.byColumn.find((x: Any) => x.column === k).ties,
+      ]),
+      want,
+      `V.5 in ${year}: M1's 7 million, in the columns it belongs to`
+    );
+  }
+  await je('2031-01-10', [['158', -1]]);
+  t.deepEqual(
+    (await failed('V04', 2031)).map(([, difference, left]: Any) => [
+      difference,
+      left.length,
+    ]),
+    [[M(0), 2]],
+    'two that cancel out: no difference, but the check does not tie'
+  );
   t.end();
 });
 

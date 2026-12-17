@@ -3,6 +3,7 @@
  * column (blank for a line with no source, or outside its onlyColumns), and
  * the columns' dates (once, when they share them: a movement table's).
  */
+import type { FormColumn, FormDefinition } from 'regional/forms/types';
 import type { EvaluatedForm } from './engine';
 
 /** v121 (#121): an indeterminate figure's printed cell. */
@@ -37,4 +38,26 @@ export function formWhen(out: EvaluatedForm): string {
   return out.columns
     .map((c) => `${c.label?.local ?? c.key}: ${range(c)}`)
     .join('; ');
+}
+
+/**
+ * Task vn10 (#108): the accounts a note leaves out, each once, with its
+ * balance in each column that has one: for its CSV and PDF, which don't show
+ * the coverage report. Empty for a form that isn't a note.
+ */
+export function missingFromNote(
+  def: FormDefinition,
+  out: Pick<EvaluatedForm, 'leftOut'>
+): { label: string; balances: Partial<Record<FormColumn, string>> }[] {
+  if (!def.coverage.underRead) return [];
+  const byAccount = new Map<
+    string,
+    { label: string; balances: Partial<Record<FormColumn, string>> }
+  >();
+  for (const { account, label, column, balance } of out.leftOut) {
+    const of = byAccount.get(account) ?? { label, balances: {} };
+    of.balances[column] = balance;
+    byAccount.set(account, of);
+  }
+  return [...byAccount.values()].sort((a, b) => (a.label < b.label ? -1 : 1));
 }
