@@ -1725,15 +1725,19 @@ async function revenueBook(
           rows.push(figure(micro ? 'groupCit' : 'groupPit', g.pit, kind?.cit));
       }
       bookTotal = bookTotal.add(total);
-      const rates = sector
-        ? hh!.taxes === 'vatAndPit'
-          ? ` (GTGT ${sector.vatPercent.replace(
-              '.',
-              ','
-            )}%, TNCN ${sector.pitPercent.replace('.', ',')}%)`
-          : ` (GTGT ${sector.vatPercent.replace('.', ',')}%)`
-        : '';
       const percent = (p: string) => `${p.replace('.', ',')}%`;
+      // No rate where it gives no figure (agents' VAT): the row says why.
+      const sectorRates = sector
+        ? [
+            ...(sector.vatUnconfirmed
+              ? []
+              : [`GTGT ${percent(sector.vatPercent)}`]),
+            ...(hh!.taxes === 'vatAndPit'
+              ? [`TNCN ${percent(sector.pitPercent)}`]
+              : []),
+          ]
+        : [];
+      const rates = sectorRates.length ? ` (${sectorRates.join(', ')})` : '';
       const kindHeading = kind
         ? `${kind.words.vi}: ${kind.businessLines.join('; ')} (${[
             // No rate where the rate gives no figure: the tax row says why.
