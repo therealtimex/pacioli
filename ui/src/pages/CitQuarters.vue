@@ -66,7 +66,7 @@ import { accountCode } from '../lib/vatReturn';
 
 const foreignBooks = computed(() => !!session.company?.currency && session.company.currency !== 'VND');
 const q1Limit = ref<string | null>(null);
-const missingRates = ref<{ referenceType?: string; referenceName: string }[]>([]);
+const missingRates = ref<{ referenceType?: string; referenceName: string; date?: string }[]>([]);
 async function showMissing(err: unknown) {
   const details = (err as { details?: { reason?: string; documents?: typeof missingRates.value } }).details;
   if (details?.reason !== 'VND_RATE_MISSING') return false;
@@ -420,6 +420,8 @@ const fields = [
           :documents="missingRates"
           :count="missingRates.length"
           :owner="isOwnerSignIn()"
+          kind="cit-quarters"
+          :period="asked?.year ?? form.year"
         />
       </div>
       <Notice v-if="refused" level="note" data-test="cit-quarters-refused">{{

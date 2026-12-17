@@ -212,7 +212,7 @@ export interface TillSection {
    */
   pointsReturns?: (PointsReturn & { stillCounted?: true })[];
   /** Issue 182: returns this batch holds that it can't post (absent: none). */
-  heldReturns?: { invoice: string; returnAgainst: string }[];
+  heldReturns?: { invoice: string; returnAgainst: string; overSale?: true }[];
 }
 
 /**
@@ -253,6 +253,8 @@ export interface PointsReturn {
   /** What the till paid back, and what of it was more than was due. */
   paidBack: string;
   tooMuch: string;
+  /** Issue 192: it gave back more than was paid (absent: a points sale's). */
+  overSale?: true;
   /** What of it was paid from the drawer: the count is short by it. */
   inCash?: string;
   /** What of it wasn't, by payment method. */
@@ -267,15 +269,27 @@ export interface OutsideBooks {
   returnAgainst: string;
   method: string;
   amount: string;
+  /** Issue 192: what of it was too much. */
+  tooMuch?: string;
+  /** From the drawer: only of a return that gave back too much. */
+  cash?: true;
 }
+/** As the server's (agent-tools/redeemedReturn.ts). */
 export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
-  rows.flatMap((r) =>
-    (r.outsideDrawer ?? []).map((o) => ({
+  rows.flatMap((r) => {
+    const of = {
       invoice: r.invoice,
       returnAgainst: r.returnAgainst,
-      ...o,
-    }))
-  );
+      ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
+    };
+    const inCash = r.overSale && sign(r.inCash) > 0 ? r.inCash : undefined;
+    return [
+      ...(inCash
+        ? [{ ...of, method: 'Cash', amount: inCash, cash: true as const }]
+        : []),
+      ...(r.outsideDrawer ?? []).map((o) => ({ ...of, ...o })),
+    ];
+  });
 /** One the session holds: it can't post. */
 export interface HeldPointsReturn extends PointsReturn {
   canDiscard: boolean;
@@ -1291,6 +1305,7 @@ export const TILL_REFUSAL_CODES = [
   'PAYMENT_SHARED',
   'PRICE_CHANGED',
   'RETURN_EXCEEDS_SOLD',
+  'RETURN_OVER_SALE',
   'RETURN_REDEEMED_POINTS',
   'RETURN_SOURCE_NOT_POSTED',
   'SALE_POSTED',

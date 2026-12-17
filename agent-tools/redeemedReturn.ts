@@ -55,12 +55,17 @@ export function assertRedeemedReturnNotApproved(
     );
 }
 
-/** A till's return of a points sale: what it paid back, and what of it was too much. */
+/**
+ * A till's return that can't post: what it paid back, and what of it was too
+ * much. Of a points sale, or (`overSale`, issue 192) one that gave back more
+ * than was paid (overReturn.ts).
+ */
 export type PointsReturn = {
   invoice: string;
   returnAgainst: string;
   paidBack: string;
   tooMuch: string;
+  overSale?: true;
   /** What of it was paid from the drawer: the count is short by it. */
   inCash?: string;
   /** What of it wasn't, by payment method. */
@@ -77,6 +82,10 @@ export type OutsideBooks = {
   returnAgainst: string;
   method: string;
   amount: string;
+  /** Issue 192: what of it was too much. The return is made again for the rest. */
+  tooMuch?: string;
+  /** Issue 192: from the drawer. Only of a return that gave back too much. */
+  cash?: true;
 };
 
 /** The session's, from its discards' records, whatever its status. */
@@ -89,21 +98,48 @@ export async function outsideBooksOf(
   );
 }
 
+/**
+ * A return that gave back too much is made again, so its cash is said too
+ * (Product/UX, 12-17): the shortage alone doesn't tell anyone to do it, nor
+ * that the customer already has the money.
+ */
 export function outsideBooks(r: PointsReturn): OutsideBooks[] {
-  return (r.outsideDrawer ?? []).map((o) => ({
+  const of = {
     invoice: r.invoice,
     returnAgainst: r.returnAgainst,
-    ...o,
-  }));
+    ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
+  };
+  return [
+    ...(r.overSale && Number(r.inCash ?? 0) > 0
+      ? [
+          {
+            ...of,
+            method: 'Cash',
+            amount: r.inCash as string,
+            cash: true as const,
+          },
+        ]
+      : []),
+    ...(r.outsideDrawer ?? []).map((o) => ({ ...of, ...o })),
+  ];
 }
 
 /** The same, in words for an agent; empty when there is none. */
 export function outsideBooksWords(rows: OutsideBooks[]): string {
   return rows
-    .map(
-      (o) =>
-        ` ${o.amount} was paid back by ${o.method} for ${o.returnAgainst}. Discarding the return doesn't record that: if the books don't have it yet, record it when the bank line comes in, or with a journal entry the owner approves.`
-    )
+    .map((o) => {
+      const by = o.cash ? 'in cash' : `by ${o.method}`;
+      const paid = ` ${o.amount} was paid back ${by} for ${o.returnAgainst}. Discarding the return doesn't record that`;
+      const record =
+        'when the bank line comes in, or with a journal entry the owner approves.';
+      if (!o.tooMuch)
+        return `${paid}: if the books don't have it yet, record it ${record}`;
+      return `${paid}. If it hasn't been made again yet, make the return again once, paid back ${by}. Hand over nothing: the customer already has the money. ${
+        o.cash
+          ? `The next count will be over by the new return's amount.`
+          : `Record the other ${o.tooMuch} ${record}`
+      }`;
+    })
     .join('');
 }
 

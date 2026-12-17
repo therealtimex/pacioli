@@ -86,6 +86,7 @@
  *                                                part 4; POST, as pit-return)
  *   GET  /api/view/foreign-contractors
  *   GET  /api/view/related-parties
+ *   GET  /api/view/vnd-rates?from&to
  *   POST /api/view/fct-return {period, contractors, vatAccount?, citAccount?}
  *                                                get_fct_return (#109 part 4;
  *                                                POST, as pit-return)
@@ -144,6 +145,7 @@
  */
 import { foreignContractorsView } from './fctTermsOwner';
 import { relatedPartiesView } from './relatedPartyOwner';
+import { vndRatesView } from './vndRateOwner';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import { getBankLine } from 'models/bank/bankStatement';
@@ -472,6 +474,7 @@ export const VIEW_ROUTES = [
   'foreign-contractors',
   // #111 (task vn11): the related parties (not a viewer's).
   'related-parties',
+  'vnd-rates',
   // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
   'einvoices',
   'gst-register',
@@ -3080,6 +3083,15 @@ const ROUTES: Record<
   async 'related-parties'(fyo) {
     return {
       relatedParties: await serialized(() => relatedPartiesView(fyo)),
+    };
+  },
+
+  // #111 (task vn11): the VND rates page; not in VIEWER_VIEWS.
+  async 'vnd-rates'(fyo, query) {
+    const q = parse<InferShape<typeof closeQuery.shape>>(closeQuery, query);
+    period(q.from, q.to);
+    return {
+      vndRates: await serialized(() => vndRatesView(fyo, q.from, q.to)),
     };
   },
 

@@ -1,0 +1,3 @@
+### Added
+
+- **Vietnam: record the VND rates yourself** (Refs #111, #109). When your books are in US dollars or another currency, each document needs its đồng rate before a Vietnamese return can be shown. Until now only your agent could record them. The new VND rates page (Reports) lists the documents by day; a return that is missing rates links to it. You choose one average rate, or the bank's buying rate for money in and selling rate for money out, and say once where the rates come from. Pacioli shows each number as it read it, on a real document, refuses a number that can be read two ways, and asks when a rate is far from the last one. Nothing posted in your books changes. An accountant in Vietnam must confirm the rates before you file.

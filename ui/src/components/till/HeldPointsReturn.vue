@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Task lp1 (issue 180): a return the session holds that can't post, because
- * its sale was paid with loyalty points: what was paid back, what of it was
+ * its sale was paid with loyalty points, or (issue 192) it gave back more than
+ * was paid: what was paid back, what of it was
  * too much, the next step for the session as it stands, and the discard once
  * it is allowed (the server's `canDiscard`). A cashier is told to ask the
  * owner, as discarding it can end the owner's approval.
@@ -33,7 +34,10 @@ const reason = ref('');
 const missing = ref('');
 const step = computed(() => {
   // No one can discard it: not the owner's either.
-  if (props.held.step === 'keyReplaced') return 'till.held.keyReplaced';
+  if (props.held.step === 'keyReplaced')
+    return props.held.overSale
+      ? 'till.held.overKeyReplaced'
+      : 'till.held.keyReplaced';
   if (props.cashier) return 'till.held.askOwner';
   if (props.held.step !== 'discard') return `till.held.${props.held.step}`;
   if (props.held.keyReplaced) return 'till.held.discardKeyReplaced';
@@ -65,7 +69,7 @@ function send() {
   <Alert tone="warn" data-test="till-held-return" :data-invoice="held.invoice">
     <p>
       {{
-        t('till.held.what', {
+        t(held.overSale ? 'till.held.whatOver' : 'till.held.what', {
           invoice: held.invoice,
           sale: held.returnAgainst,
           paid: amt(held.paidBack, currency),
@@ -75,6 +79,13 @@ function send() {
     </p>
     <p class="font-bold mt-1" data-test="till-held-step">
       {{ t(step, { invoice: held.invoice, first: held.first ?? '' }) }}
+    </p>
+    <p
+      v-if="held.overSale && held.step !== 'keyReplaced' && !cashier"
+      class="mt-1"
+      data-test="till-held-then"
+    >
+      {{ t('till.held.overThen') }}
     </p>
     <p v-if="error" class="mt-1" role="alert" data-test="till-held-error">
       {{ error }}
@@ -125,8 +136,9 @@ function send() {
         data-test="till-held-outside"
       >
         {{
-          t('till.held.outside', {
+          t(held.overSale ? 'till.held.outsideOver' : 'till.held.outside', {
             amount: amt(o.amount, currency),
+            over: amt(held.tooMuch, currency),
             method: methodLabel(o.method),
           })
         }}

@@ -54,6 +54,8 @@ export default defineEntry({
         h(MissingVndRates, {
           owner: true,
           count: 52,
+          kind: 'vat-return',
+          period: '2026-Q3',
           documents: [
             ...Array.from({ length: 35 }, (_, i) => ({
               referenceType: 'SalesInvoice',
