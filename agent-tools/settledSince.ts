@@ -43,6 +43,12 @@ export type SettledRefusal = {
   /** The document holds more than this: only the invoice's part is wrong. */
   part: boolean;
   words: string;
+  /** The same for a page to word (ui/src/lib/settledSince.ts). */
+  cancelled?: true;
+  afterOthers?: true;
+  currency?: string;
+  takes?: string;
+  left?: string;
 };
 
 const INVOICES: string[] = [
@@ -113,6 +119,7 @@ export async function settledRefusal(
       return {
         ...err.exceeds,
         part,
+        ...(inBatch ? { afterOthers: true as const } : {}),
         words: `${label} settles ${amount} of ${invoice}, which ${
           nothingLeft ? 'owes nothing more' : `owes only ${owes}`
         }${inBatch ? ' after the documents before it in this batch' : ''}.`,
@@ -127,6 +134,7 @@ export async function settledRefusal(
       amount: '',
       owes,
       nothingLeft: true,
+      cancelled: true,
       part,
       words: `${label} settles ${invoice}, which was cancelled.`,
     };
@@ -272,6 +280,18 @@ export function settledAtDecision(
     }; then ${String(doc.name)} is ${
       how ? `drafted again ${how}` : 'discarded'
     }${(documents ?? 0) > 1 ? ', and the rest is asked for again' : ''}.`,
-    details(doc, r, 'id')
+    {
+      ...details(doc, r, 'id'),
+      at: documents ? 'batch' : 'single',
+      ...(documents ? { documents } : {}),
+      ...(doc.paymentType ? { paymentType: doc.paymentType as string } : {}),
+      part: r.part,
+      nothingLeft: r.nothingLeft,
+      ...(r.cancelled ? { cancelled: true } : {}),
+      ...(r.afterOthers ? { afterOthers: true } : {}),
+      ...(r.takes
+        ? { currency: r.currency, takes: r.takes, left: r.left }
+        : {}),
+    }
   );
 }

@@ -136,6 +136,9 @@ export async function assertReferencesWithinOutstanding(
         amount,
         owes: left,
         nothingLeft: !outstanding.isPositive(),
+        currency: String(fyo.singles.SystemSettings?.currency ?? ''),
+        takes: ref.amount.store,
+        left: (outstanding.isNegative() ? fyo.pesa(0) : outstanding).store,
       };
       throw error;
     }

@@ -289,6 +289,32 @@ for (const c of [
           'BUSINESS_RULE_VIOLATION',
           'the code whose sentence the page shows as it is'
         );
+        // What the page words it from, in the approver's language.
+        const { currency, takes, left, ...page } = e?.details ?? {};
+        const inBatch = id.startsWith('APB');
+        t.deepEqual(
+          [
+            currency,
+            Number(takes),
+            Number(left),
+            page.at,
+            page.documents,
+            page.nothingLeft,
+            page.part,
+            page.paymentType,
+          ],
+          [
+            c.k === 1 ? 'USD' : 'VND',
+            100 * c.k,
+            0,
+            inBatch ? 'batch' : 'single',
+            inBatch ? 1 : undefined,
+            true,
+            false,
+            schemaName === P ? 'Receive' : undefined,
+          ],
+          'the details the page needs'
+        );
         t.equal(await statusOf(id), 'pending', 'nothing was decided');
         await reject(id);
       }
@@ -427,6 +453,11 @@ for (const c of [
       /owes only .*Reject the batch/,
       'decided'
     );
+    t.equal(
+      (await refusal(() => approve(waiting)))?.details?.afterOthers,
+      true,
+      'the page is told it is after the ones before it'
+    );
     t.equal(await statusOf(waiting), 'pending', 'nothing was decided');
   });
 
@@ -532,6 +563,7 @@ for (const c of [
   test(`${c.country}: a cancelled invoice; settled after the approval`, async (t) => {
     const gone = await sold(100);
     const [p, j] = [await pay(gone, 100), await line(gone, 100)];
+    const asked = await ask(P, await pay(gone, 100));
     await cancel(S, gone);
     for (const [schemaName, name] of [
       [P, p],
@@ -544,6 +576,10 @@ for (const c of [
         /which was cancelled/,
         schemaName
       );
+
+    const e = await refusal(() => approve(asked));
+    refused(t, e, gone, /which was cancelled.*discarded/, 'decided');
+    t.equal(e?.details?.cancelled, true, 'the page is told so');
 
     const inv = await sold(100);
     const [one, other] = [await pay(inv, 100), await pay(inv, 100)];
@@ -618,6 +654,8 @@ for (const c of [
       /owes only EUR 30\.00/,
       'decided'
     );
+    const { currency, left } = (await refusal(() => approve(waiting))).details;
+    t.deepEqual([currency, Number(left)], ['EUR', 30], 'in euros for the page');
     await postAll(
       t,
       [

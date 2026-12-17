@@ -27,6 +27,7 @@ import {
 } from './vnClose';
 import type { CloseApproval, OtherEntry } from './vnClose';
 import { vatSideRefusalWords } from './vatSide';
+import { settledRefusalWords } from './settledSince';
 import { amt, day } from './format';
 import { approvalStaleWords } from './incomeDistribution';
 import type { Approval } from './view';
@@ -253,6 +254,9 @@ export function refusalText(
   // core2 r183: approving an older draft on the other side's VAT template.
   const vatSide = vatSideRefusalWords(err, t);
   if (vatSide) return vatSide;
+  // Task lp1: approving what an invoice no longer owes.
+  const settled = settledRefusalWords(err, t);
+  if (settled) return settled;
   return (
     refusalWords(err.code, err.details, t) ??
     t(fallback, {

@@ -21,4 +21,8 @@ export type ExceedsOutstanding = {
   amount: string;
   owes: string;
   nothingLeft: boolean;
+  /** The same two as plain decimals, for a page to write its own way. */
+  currency: string;
+  takes: string;
+  left: string;
 };

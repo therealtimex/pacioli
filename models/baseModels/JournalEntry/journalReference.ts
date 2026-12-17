@@ -426,6 +426,9 @@ export async function validateJournalReferences(
         amount: `${currency} ${amount.round(2)}`,
         owes: `${currency} ${owed.round(2)}`,
         nothingLeft: !owed.isPositive(),
+        currency,
+        takes: amount.store,
+        left: owed.store,
       };
       throw error;
     }
@@ -461,6 +464,9 @@ export async function validateJournalReferences(
         amount,
         owes: left,
         nothingLeft: !outstanding.isPositive(),
+        currency: String(fyo.singles.SystemSettings?.currency ?? ''),
+        takes: ref.amount.store,
+        left: outstanding.store,
       };
       throw error;
     }
