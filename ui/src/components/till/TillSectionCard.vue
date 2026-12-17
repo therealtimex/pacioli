@@ -37,6 +37,8 @@ const props = defineProps<{
    * batch page; the session's page has its own line above).
    */
   opening?: boolean;
+  /** The page says above what is to be made again and recorded. */
+  outsideSaid?: boolean;
   /**
    * #97 (lead): the till's notes, to tell a count by total from a count by
    * note. The page reads them (lib/useTillNotes; ui r140: the card reads
@@ -166,9 +168,9 @@ const cashTaken = computed(() =>
         t(
           r.stillCounted
             ? 'till.section.pointsReturnCounted'
-            : sign(r.inCash) > 0
-            ? 'till.section.pointsReturn'
-            : 'till.section.pointsReturnNotCash',
+            : `till.section.${r.overSale ? 'overReturn' : 'pointsReturn'}${
+                sign(r.inCash) > 0 ? '' : 'NotCash'
+              }`,
           {
             invoice: r.invoice,
             sale: r.returnAgainst,
@@ -180,7 +182,11 @@ const cashTaken = computed(() =>
       }}
     </p>
 
-    <OutsideBooks :rows="outsideBooks(s.pointsReturns ?? [])" :currency="cur" />
+    <OutsideBooks
+      v-if="!outsideSaid"
+      :rows="outsideBooks(s.pointsReturns ?? [])"
+      :currency="cur"
+    />
 
     <!-- #73 (lead r127): the opening against the till's last close, read
          from the session (agent r155), not part of the signed section. -->

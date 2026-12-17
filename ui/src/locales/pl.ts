@@ -6047,6 +6047,10 @@ export default language({
       'Nie wypłacaj pieniędzy.',
     'till.held.what':
       '{invoice} to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu. Wypłacono za niego {paid}, z tego {over} za dużo.',
+    'till.held.whatOver':
+      '{invoice} to zwrot do {sale}, w którym oddano więcej, niż zapłacono za ten towar, więc nie da się go zaksięgować. Wypłacono za niego {paid}, z tego {over} za dużo.',
+    'till.held.overThen':
+      'Po odrzuceniu zrób zwrot jeszcze raz, z tą samą metodą wypłaty, aby był w księgach. Nic nie wypłacaj: klient ma już pieniądze. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o kwotę nowego zwrotu.',
     'till.held.askOwner':
       'Poproś właściciela o jego odrzucenie.',
     'till.held.discard':
@@ -6057,18 +6061,34 @@ export default language({
       'Zaksięguj zatwierdzoną partię: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie tej zmiany.',
     'till.held.keyReplaced':
       'Obecny klucz zatwierdzającego nie może sprawdzić zatwierdzenia tej zmiany, a nie zapisano, którym kluczem ją zatwierdzono. Dlatego jej pakietu nie da się zaksięgować, a {invoice} nie da się odrzucić. Tej zmiany nie można jeszcze zakończyć.',
+    'till.held.overKeyReplaced':
+      'Obecny klucz nie może sprawdzić zatwierdzenia tej zmiany, więc nic z niej nie da się zaksięgować, a {invoice} nie można odrzucić. Tej zmiany nie można jeszcze zakończyć.',
     'till.outsideBooks':
       'Wypłacono {amount} ({method}) za {sale}. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, a to nie księguje tej wypłaty.',
     'till.outsideBooks.record':
       'Jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.outsideBooks.cash':
+      'Wypłacono {amount} gotówką za {sale}. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc w księgach nie widać oddanego towaru.',
+    'till.outsideBooks.again':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze.',
+    'till.outsideBooks.againCash':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce. Nic nie wypłacaj: klient ma już pieniądze.',
+    'till.outsideBooks.over':
+      'Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.outsideBooks.overCash':
+      'Przy następnym liczeniu gotówki będzie za dużo o kwotę nowego zwrotu.',
     'till.held.outside':
       'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje: jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.outsideOver':
+      'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje. Potem zrób zwrot jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze. Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.held.discardKeyReplaced':
       'Tę zmianę zatwierdzono kluczem, który od tego czasu zastąpiono, więc na podstawie tego zatwierdzenia nic się nie zaksięguje. Odrzucenie {invoice} kończy je na dobre, nawet jeśli stary klucz wróci. Potem ponownie poproś o zatwierdzenie: reszta wymaga nowego.',
     'till.held.discarded':
       'Odrzucono {invoice}. Nie udało się ponownie wczytać zmiany.',
     'till.held.inBatch':
       '{invoice} w tym pakiecie to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu, więc ten pakiet nie zaksięguje wszystkich dokumentów.',
+    'till.held.inBatchOver':
+      '{invoice} w tym pakiecie to zwrot do {sale}, który oddaje więcej, niż zapłacono za ten towar. Nie da się go zaksięgować, więc ten pakiet nie zaksięguje wszystkich dokumentów.',
     'till.held.inBatchReject':
       'Odrzuć ten pakiet, a potem odrzuć {invoice} na stronie zmiany.',
     'till.held.inBatchPost':
@@ -6161,6 +6181,10 @@ export default language({
       'Wypłacono {paid} za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc w kasie brakuje {cash}.',
     'till.section.pointsReturnNotCash':
       'Wypłacono {paid} za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony.',
+    'till.section.overReturn':
+      'Wypłacono {paid} za towar z {sale}; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc w kasie brakuje {cash}.',
+    'till.section.overReturnNotCash':
+      'Wypłacono {paid} za towar z {sale}; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony.',
     'till.section.pointsReturnCounted':
       'Te kwoty nadal uwzględniają {invoice}, zwrot do {sale}, którego nie dało się zaksięgować i który odrzucono, więc nie są już aktualne. Wypłacono za niego {paid}, w tym {over} za dużo.',
     'till.section.even': 'Policzona gotówka równa się oczekiwanej.',
@@ -6357,6 +6381,16 @@ export default language({
       'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_OVER_SALE':
+      'Na razie nic nie wypłacaj: nic nie zapisano. Tego towaru nie można zwrócić osobno, bo oddano by więcej, niż zostało ze sprzedaży. Zwróć wszystko, co z niej zostało, jednym zwrotem.',
+    'till.refusal.returnOverEarlier':
+      'Na razie nic nie wypłacaj: nic nie zapisano. Zwróć wszystko, co zostało z {sale}, jednym zwrotem: odda on {most}, czyli tyle, ile zostało ze sprzedaży. {earlier}, wcześniejszy zwrot, oddał {gave} za towar, za który zapłacono {paid}.',
+    'till.refusal.returnOverAll':
+      'Na razie nic nie wypłacaj i poproś właściciela: nic nie zapisano. To wszystko, co zostało z {sale}, ale zwrot oddałby więcej niż {most}, które ze sprzedaży zostało. Nie można go zrobić przy kasie.',
+    'till.refusal.returnOverAllOwner':
+      'Na razie nic nie wypłacaj: nic nie zapisano. To wszystko, co zostało z {sale}, ale zwrot oddałby więcej niż {most}, które ze sprzedaży zostało. Nie można go zrobić przy kasie: zapytaj księgowego, jak to zaksięgować.',
+    'till.refusal.returnOverNone':
+      'Nic nie wypłacaj: nic nie zapisano. Wcześniejsze zwroty do {sale} oddały już całą jej cenę, więc za to, co z niej zostało, nic się nie należy.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.refusal.returnRedeemedPointsOwner':

@@ -123,6 +123,7 @@ import {
 } from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
+import { assertReturnWithinSale, overpaidBy } from './returnLimit';
 import { validateReturnReason } from './returnReason';
 import {
   lineTaxBases,
@@ -633,6 +634,14 @@ export abstract class Invoice extends Transactional {
       ?.decimals;
   }
 
+  /** The currency's minor unit as an amount; zero when it has none set. */
+  get minorUnit(): Money {
+    const decimals = this.minorUnitDecimals;
+    return decimals === undefined
+      ? this.fyo.pesa(0)
+      : this.fyo.pesa(1).div(String(10 ** decimals));
+  }
+
   /** Round half away from zero to the document's minor unit, if any. */
   roundToMinorUnit(amount: Money): Money {
     const decimals = this.minorUnitDecimals;
@@ -705,6 +714,9 @@ export abstract class Invoice extends Transactional {
       !(await this.isStoredAsSubmitted())
     ) {
       await this.validateReturnQuantities();
+    }
+    if (!this.cancelled && !(await this.isStoredAsSubmitted())) {
+      await this.validateReturnLimit();
     }
     // Pacioli (#47): made from an order, it stays within the order's lines
     // (net of posted returns), on every path that posts.
@@ -2788,7 +2800,12 @@ export abstract class Invoice extends Transactional {
     /** #167: the returns before this one (a stored return's reading). */
     before?: Invoice[]
   ): Promise<ReturnCompletion | null> {
-    if (!this.isReturn || !this.returnAgainst || !this.items?.length) {
+    if (
+      !this.isReturn ||
+      !this.returnAgainst ||
+      !this.items?.length ||
+      this._withoutCompletion
+    ) {
       return null;
     }
 
@@ -2820,16 +2837,32 @@ export abstract class Invoice extends Transactional {
     const earlier = before ?? (await original.getSubmittedReturns(this.name));
     const state = newAllocation(invoiceLinesOf(original));
     let remainingDiscount = postedDiscount(original);
+    // Issue 192: and each line's own, so it stays on its line.
+    const ownDiscount = (original.items ?? []).map((item) =>
+      original.getDiscountAmount(item).abs()
+    );
     for (const ret of earlier) {
       const allocation = allocateReturnLines(state, returnLinesOf(ret));
+      allocation.takes.forEach((list, j) => {
+        const item = ret.items![j];
+        const off = ret.getDiscountAmount(item).abs();
+        for (const { line, quantity } of list) {
+          ownDiscount[line] = ownDiscount[line].sub(
+            off.mul(quantity).div(Math.abs(item.quantity!))
+          );
+        }
+      });
+      const changed = await ret.returnTermsDifferences(
+        original,
+        allocation.takes,
+        remainingDiscount
+      );
+      // Issue 192: one that lost its line's discount and gave back too much.
+      // What is left of the sale is then what settles it: the last return
+      // takes that, and the sale and its returns still come to 0.
       if (
-        (
-          await ret.returnTermsDifferences(
-            original,
-            allocation.takes,
-            remainingDiscount
-          )
-        ).length
+        changed.some((what) => what !== 'LINE_DISCOUNT_CHANGED') ||
+        (changed.length && !(await overpaidBy(ret)))
       ) {
         return null;
       }
@@ -2847,14 +2880,33 @@ export abstract class Invoice extends Transactional {
       return null;
     }
 
+    const zero = this.fyo.pesa(0);
+    const lineDiscounts = takes.map((list) =>
+      this.roundToMinorUnit(
+        list.reduce(
+          (sum, { line, quantity }) =>
+            sum.add(
+              quantity >= remainingQty[line]
+                ? ownDiscount[line]
+                : ownDiscount[line].mul(quantity).div(remainingQty[line])
+            ),
+          zero
+        )
+      )
+    );
     if (
-      (await this.returnTermsDifferences(original, takes, remainingDiscount))
-        .length
+      (
+        await this.returnTermsDifferences(
+          original,
+          takes,
+          remainingDiscount,
+          lineDiscounts
+        )
+      ).length
     ) {
       return null;
     }
 
-    const zero = this.fyo.pesa(0);
     let lineAmounts = takes.map((list) =>
       list.reduce(
         (sum, { line, quantity }) =>
@@ -2912,6 +2964,7 @@ export abstract class Invoice extends Transactional {
           idx: idx++,
         })),
       discount,
+      lineDiscounts,
     };
   }
 
@@ -2950,7 +3003,9 @@ export abstract class Invoice extends Transactional {
   async returnTermsDifferences(
     original: Invoice,
     takes: { line: number; quantity: number }[][],
-    completionDiscount?: Money
+    completionDiscount?: Money,
+    /** Issue 192: what a completion leaves of each line's discount. */
+    lineDiscounts?: Money[]
   ): Promise<string[]> {
     // An unchanged after-tax completion can already have moved its line
     // discounts to one invoice amount, net of the reversed tax. Recognize
@@ -2962,11 +3017,12 @@ export abstract class Invoice extends Transactional {
       !!this.setDiscountAmount &&
       !!completionDiscount &&
       (this.discountAmount ?? this.fyo.pesa(0)).eq(completionDiscount) &&
-      (this.items ?? []).every((item) =>
-        item.setItemDiscountAmount
-          ? (item.itemDiscountAmount ?? this.fyo.pesa(0)).isZero()
-          : !(item.itemDiscountPercent ?? 0)
-      );
+      (this.items ?? []).every((item) => !lineDiscountOf(item));
+    // Before tax, it moved them too before v0.4.26 (issue 192). Not seen, the
+    // last return lost its line discounts and gave back the full price.
+    const moved =
+      normalizedCompletion || (await this.hasMovedDiscounts(original, takes));
+    const remainder = await this.remainderTest(original);
     const differences = new Set<string>();
     const discountPerUnit = async (doc: Invoice, item: InvoiceItem) => {
       if (!doc.enableDiscounting) return this.fyo.pesa(0);
@@ -2998,7 +3054,13 @@ export abstract class Invoice extends Transactional {
         const mine = await discountPerUnit(this, item);
         const theirs = await discountPerUnit(original, source);
         if (
-          !normalizedCompletion &&
+          !moved &&
+          !remainder(item, source) &&
+          !(
+            item.setItemDiscountAmount &&
+            !this.discountAfterTax &&
+            lineDiscounts?.[j].eq(this.getDiscountAmount(item).abs())
+          ) &&
           (!mine.eq(theirs) ||
             ((!mine.isZero() || !theirs.isZero()) &&
               !!this.discountAfterTax !== !!original.discountAfterTax))
@@ -3010,17 +3072,151 @@ export abstract class Invoice extends Transactional {
     return [...differences];
   }
 
+  /**
+   * Issue 192: whether this return's line discounts, before tax, are in its
+   * invoice-level amount, where a completion put them before v0.4.26: no line has
+   * one, and the amount is at least what the invoice's lines would give on
+   * these quantities, but for rounding (more, after a return that gave too
+   * little discount). Discounts an owner took off aren't.
+   */
+  async hasMovedDiscounts(
+    original: Invoice,
+    takes: { line: number; quantity: number }[][]
+  ): Promise<boolean> {
+    if (
+      this.discountAfterTax ||
+      original.discountAfterTax ||
+      !this.enableDiscounting ||
+      !this.setDiscountAmount ||
+      !(this.items ?? []).every((item) => !lineDiscountOf(item))
+    ) {
+      return false;
+    }
+    const own = lineDiscountsOn(original, takes.flat());
+    if (own.isZero()) return false;
+    const amount = this.discountAmount ?? this.fyo.pesa(0);
+    return amount.gte(own.sub(await this.returnRounding(original)));
+  }
+
+  /** Issue 192: gives back no more than was paid for what it returns. */
+  async validateReturnLimit() {
+    await assertReturnWithinSale(this);
+  }
+
+  /** Whether a line's discount is what is left of its invoice line's. */
+  async remainderTest(original: Invoice) {
+    const lines = original.items?.length ?? 1;
+    const rounding = (await this.returnRounding(original)).div(lines);
+    return (item: InvoiceItem, source: InvoiceItem) =>
+      !this.discountAfterTax &&
+      isRemainder(
+        lineDiscountOf(source),
+        lineDiscountOf(item),
+        item.rate ?? this.fyo.pesa(0),
+        item.quantity ?? 0,
+        rounding
+      );
+  }
+
+  /** What rounding can add up to over an invoice's returns, on one figure. */
+  async returnRounding(original: Invoice): Promise<Money> {
+    const returns = (await original.getSubmittedReturns(this.name)).length + 1;
+    const lines = original.items?.length ?? 1;
+    return this.minorUnit.mul(lines * returns);
+  }
+
+  /**
+   * Issue 192: gives a return's lines their invoice's discounts again, where
+   * a completion replaced them with what was left, before this return is
+   * worked out again. It may not be the completion any more: its quantities
+   * were cut (getReturnDoc builds all that is left, and the caller cuts it),
+   * or an earlier return was cancelled. Left so, the units it still returns
+   * lost their discount and were given back at the full price. If it is
+   * still the completion, it takes what is left again.
+   */
+  async restoreReturnTerms() {
+    if (
+      !this.isReturn ||
+      !this.returnAgainst ||
+      !this.enableDiscounting ||
+      this.discountAfterTax
+    ) {
+      return;
+    }
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    const takes = await this.getReturnTakes(original);
+    const items = this.items ?? [];
+    // Drafts made before v0.4.26 can have them in the invoice-level amount.
+    const moved =
+      !!this.setDiscountAmount &&
+      items.every((item) => !lineDiscountOf(item)) &&
+      (await this.hasMovedDiscounts(original, takes));
+    const remainder = await this.remainderTest(original);
+    for (const [j, item] of items.entries()) {
+      const was = item._replacedDiscount;
+      item._replacedDiscount = undefined;
+      if (
+        was &&
+        item.setItemDiscountAmount &&
+        item.itemDiscountAmount?.eq(was.by)
+      ) {
+        item.setItemDiscountAmount = was.setItemDiscountAmount;
+        item.itemDiscountAmount = was.itemDiscountAmount;
+        item.itemDiscountPercent = was.itemDiscountPercent;
+        await this.refreshDiscountedTotal(item);
+        continue;
+      }
+      const source = original.items?.[takes[j]?.[0]?.line];
+      if (!source || !lineDiscountOf(source)) continue;
+      if (!moved && !remainder(item, source)) continue;
+      item.setItemDiscountAmount = !!source.setItemDiscountAmount;
+      item.itemDiscountAmount = source.itemDiscountAmount ?? this.fyo.pesa(0);
+      item.itemDiscountPercent = source.itemDiscountPercent ?? 0;
+      await this.refreshDiscountedTotal(item);
+    }
+  }
+
+  /**
+   * A line's total after its discount, which a percentage off the whole
+   * document is taken of: its own formula has run by now, with the discount
+   * before the change, and the draft's first save would differ by 0.01 from
+   * the next (and from what is posted).
+   */
+  async refreshDiscountedTotal(item: InvoiceItem) {
+    const total = await item.formulas.itemDiscountedTotal?.formula?.();
+    if (isPesa(total)) item.itemDiscountedTotal = total;
+  }
+
+  /** Issue 192: worked out by its share only (returnLimit.ts). Not stored. */
+  _withoutCompletion?: boolean;
+
+  /** What each line of this return takes of `original`'s lines. */
+  async getReturnTakes(
+    original: Invoice,
+    /** The returns before this one; all the others, unless given. */
+    before?: Invoice[]
+  ): Promise<{ line: number; quantity: number }[][]> {
+    const state = newAllocation(invoiceLinesOf(original));
+    const others = before ?? (await original.getSubmittedReturns(this.name));
+    for (const ret of others) {
+      allocateReturnLines(state, returnLinesOf(ret));
+    }
+    return allocateReturnLines(state, returnLinesOf(this)).takes;
+  }
+
   /** Computed posting remainder; never a replacement for entered terms. */
   _afterTaxCompletionDiscount?: Money;
 
   /**
    * Applies a completion (getReturnCompletion) to this return's lines and
-   * discount fields, so the document holds the amounts it posts. The
-   * discount is only touched when the computed one differs: the difference
-   * goes to the invoice-level discount amount, or, if the line discounts
-   * alone exceed what is left, every discount becomes one invoice-level
-   * amount. After-tax returns keep the entered fields; their computed
-   * discount takes the remaining posted amount instead.
+   * discount fields, so the document holds the amounts it posts. A
+   * discount is only touched when the computed one differs: a line's on its
+   * line, the document's in the invoice-level amount. After-tax returns keep
+   * the entered fields; their computed discount takes the remaining posted
+   * amount instead.
    */
   applyReturnCompletion(completion: ReturnCompletion) {
     (this.items ?? []).forEach((item, j) => {
@@ -3037,25 +3233,44 @@ export abstract class Invoice extends Transactional {
       this._afterTaxCompletionDiscount = completion.discount;
       return;
     }
+    const zero = this.fyo.pesa(0);
     const remaining = completion.discount;
-    if (remaining.isNegative() || this.getTotalDiscount().abs().eq(remaining)) {
+    if (remaining.isNegative()) {
       return;
     }
 
-    const lineDiscount = this.getItemDiscountAmount().abs();
-    this.setDiscountAmount = true;
-    this.discountPercent = 0;
-    if (remaining.gte(lineDiscount)) {
-      this.discountAmount = remaining.sub(lineDiscount);
-      return;
+    // Issue 192: what is left of a line's discount stays on the line, as an
+    // amount off each unit; what is left of the document's is the rest.
+    const items = this.items ?? [];
+    const left = [...completion.lineDiscounts];
+    let rest = remaining.sub(left.reduce((a, b) => a.add(b), zero));
+    if (rest.isNegative()) {
+      // Earlier returns rounded up the document's own: taken from the line
+      // with the most.
+      const most = left.reduce((m, d, k) => (d.gt(left[m]) ? k : m), 0);
+      left[most] = left[most].add(rest);
+      rest = zero;
     }
-
-    for (const item of this.items ?? []) {
+    for (const [k, item] of items.entries()) {
+      if (this.getDiscountAmount(item).abs().eq(left[k])) continue;
+      const each = left[k].div(Math.abs(item.quantity!));
+      const rate = (item.rate ?? zero).abs();
+      const by = each.gt(rate) ? rate : each;
+      item._replacedDiscount = {
+        by,
+        setItemDiscountAmount: !!item.setItemDiscountAmount,
+        itemDiscountAmount: item.itemDiscountAmount ?? zero,
+        itemDiscountPercent: item.itemDiscountPercent ?? 0,
+      };
+      item.setItemDiscountAmount = true;
+      item.itemDiscountAmount = by;
       item.itemDiscountPercent = 0;
-      item.itemDiscountAmount = this.fyo.pesa(0);
-      item.setItemDiscountAmount = false;
     }
-    this.discountAmount = remaining;
+    if (!this.getInvoiceDiscountAmount().abs().eq(rest)) {
+      this.setDiscountAmount = true;
+      this.discountPercent = 0;
+      this.discountAmount = rest;
+    }
   }
 
   /**
@@ -3710,6 +3925,7 @@ export abstract class Invoice extends Transactional {
         }
 
         this._afterTaxCompletionDiscount = undefined;
+        await this.restoreReturnTerms();
         const completion = await this.getReturnCompletion();
         if (completion) {
           this.applyReturnCompletion(completion);
@@ -4693,6 +4909,8 @@ export interface ReturnCompletion {
   taxes: { account: string; rate: number; amount: Money; idx: number }[];
   /** Magnitude of the return's total discount. */
   discount: Money;
+  /** Issue 192: per line, what is left of its own discount. Magnitudes. */
+  lineDiscounts: Money[];
 }
 
 interface AllocLine {
@@ -4707,6 +4925,8 @@ interface AllocLine {
   tax: string | null;
   /** #173: the line's own discount, as stored, or null (lineDiscountOf). */
   discount: LineDiscount | null;
+  /** Issue 192: the currency's minor unit, what one amount rounds by. */
+  unit?: Money;
 }
 
 /**
@@ -4747,6 +4967,34 @@ function sameDiscount(a: LineDiscount | null, b: LineDiscount | null) {
     : a.value === b.value;
 }
 
+/**
+ * Issue 192: whether `mine`, an amount off each unit, is what a completion
+ * made of the invoice line's discount `theirs` (Invoice.applyReturnCompletion):
+ * the same, but for the rounding of the returns before it. An invoice's own
+ * amount off each unit leaves such rounding only after part of a unit came
+ * back, and then not in whole minor units; any other difference is a change.
+ * Exactly the same money is not a completion's, which leaves such a line as
+ * it is: someone typed it.
+ */
+function isRemainder(
+  theirs: LineDiscount | null,
+  mine: LineDiscount | null,
+  rate: Money,
+  quantity: number,
+  rounding?: Money
+): boolean {
+  if (!rounding || !theirs || mine?.kind !== 'amount') return false;
+  if (theirs.kind === 'amount' && isWholeMinorUnits(mine.value as Money, 2)) {
+    return false;
+  }
+  const each =
+    theirs.kind === 'amount'
+      ? (theirs.value as Money)
+      : rate.abs().percent(theirs.value as number);
+  const gap = (mine.value as Money).sub(each).abs().mul(Math.abs(quantity));
+  return !gap.isZero() && gap.lte(rounding);
+}
+
 /** A line's cost centre or project as an allocation key: '' and null are none. */
 function dimensionOf(value: unknown): string | null {
   return typeof value === 'string' && value ? value : null;
@@ -4756,6 +5004,8 @@ interface Allocation {
   lines: AllocLine[];
   remaining: number[];
   remainingAmount: Money[];
+  /** Issue 192: the returns counted so far. */
+  returns: number;
 }
 
 /**
@@ -4768,6 +5018,29 @@ function postedDiscountSigned(invoice: Invoice): Money {
   return (invoice.taxes ?? [])
     .reduce((a, tax) => a.add(tax.amount ?? zero), invoice.netTotal ?? zero)
     .sub(invoice.grandTotal ?? zero);
+}
+
+/** A line's discount fields. */
+type LineDiscountFields = Pick<
+  InvoiceItem,
+  'setItemDiscountAmount' | 'itemDiscountAmount' | 'itemDiscountPercent'
+>;
+
+/** The line discounts `invoice` gives on `taken`, before tax, unrounded. */
+function lineDiscountsOn(
+  invoice: Invoice,
+  taken: { line: number; quantity: number }[]
+): Money {
+  return taken.reduce((sum, { line, quantity }) => {
+    const item = invoice.items?.[line];
+    const own = item && lineDiscountOf(item);
+    if (!own) return sum;
+    const each =
+      own.kind === 'amount'
+        ? (own.value as Money)
+        : (item.rate ?? invoice.fyo.pesa(0)).percent(own.value as number);
+    return sum.add(each.mul(quantity));
+  }, invoice.fyo.pesa(0));
 }
 
 /** Magnitude of the discount `invoice` posted, from its stored totals. */
@@ -4833,6 +5106,7 @@ function invoiceLinesOf(invoice: Invoice): AllocLine[] {
     project: dimensionOf(row.project),
     tax: dimensionOf(row.tax),
     discount: lineDiscountOf(row),
+    unit: invoice.minorUnit,
   }));
 }
 
@@ -4845,6 +5119,7 @@ function newAllocation(lines: AllocLine[]): Allocation {
     lines,
     remaining: lines.map((l) => l.quantity),
     remainingAmount: lines.map((l) => l.amount),
+    returns: 0,
   };
 }
 
@@ -4875,6 +5150,7 @@ function allocateReturnLines(
   returnLines: AllocLine[],
   strict = false
 ) {
+  state.returns++;
   const left = returnLines.map((r) => r.quantity);
   const leftAmount = returnLines.map((r) => r.amount);
   const takes: { line: number; quantity: number }[][] = returnLines.map(
@@ -4908,7 +5184,17 @@ function allocateReturnLines(
           return;
         }
 
-        if (sameDisc && !sameDiscount(line.discount, ret.discount)) {
+        if (
+          sameDisc &&
+          !sameDiscount(line.discount, ret.discount) &&
+          !isRemainder(
+            line.discount,
+            ret.discount,
+            line.rate,
+            ret.quantity,
+            line.unit?.mul(state.returns)
+          )
+        ) {
           return;
         }
 
