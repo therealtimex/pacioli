@@ -3,6 +3,8 @@
  * a To location on a line used to post: the goods arrived there, while the
  * ledger took their value off stock in hand, so the two no longer agreed.
  * Refused at posting; a document posted before stays, and can be cancelled.
+ * The same for a material receipt with a From location: 4 at 10 each moved
+ * between two places added 40 to the ledger and nothing to the stock.
  *
  * All names and figures are made up (shared rule 9).
  */
@@ -100,6 +102,26 @@ test('an issue with a To location', async (t) => {
   ]);
   t.equal(await said(move.submit()), 'posted', 'a transfer moves them');
   t.equal(await held(SUGAR, B), 3);
+});
+
+test('a receipt with a From location', async (t) => {
+  const before = [await held(FLOUR, A), await held(FLOUR, B)];
+  const receipt = await draft(MaterialReceipt, 4, [
+    { item: SUGAR, to: A, quantity: 1 },
+    { item: FLOUR, from: A, to: B, quantity: 4 },
+  ]);
+  const words = await said(receipt.submit());
+  t.match(words, /^Line 2 \(Flour\)/, 'refused at posting, naming the line');
+  t.match(words, /From location, Bay A/, 'and the location');
+  t.deepEqual(
+    [
+      await held(FLOUR, A),
+      await held(FLOUR, B),
+      await entriesOf('AccountingLedgerEntry', receipt.name!),
+    ],
+    [...before, 0],
+    'nothing of it posted'
+  );
 });
 
 test('one posted before is left alone, and can be cancelled', async (t) => {

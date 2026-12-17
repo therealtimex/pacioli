@@ -276,23 +276,24 @@ export class StockMovement extends Transfer {
   }
 
   /**
-   * A material issue takes goods out of the company's stock. With a To
-   * location on a line they arrived there as well, while the ledger took
-   * their value off stock in hand: the two no longer agreed. Refused at
-   * posting only; documents posted before stay as they are.
+   * A material issue takes goods out of the company's stock, a receipt brings
+   * them in. With the other location set on a line as well, the goods only
+   * moved from one to the other, while the ledger took their value off stock
+   * in hand, or added it: the two no longer agreed. Refused at posting only;
+   * documents posted before stay as they are.
    */
   assertOneWay() {
-    if (this.movementType !== MovementTypeEnum.MaterialIssue) {
-      return;
-    }
     for (const [i, row] of (this.items ?? []).entries()) {
-      if (row.toLocation) {
+      const line = i + 1;
+      const item = row.item ?? '';
+      if (row.isIssue && row.toLocation) {
         throw new ValidationError(
-          t`Line ${i + 1} (${
-            row.item ?? ''
-          }) is a material issue with a To location, ${
-            row.toLocation
-          }. An issue takes goods out of stock. Clear the To location, or use a material transfer to move them there.`
+          t`Line ${line} (${item}) is a material issue with a To location, ${row.toLocation}. An issue takes goods out of stock. Clear the To location, or use a material transfer to move them there.`
+        );
+      }
+      if (row.isReceipt && row.fromLocation) {
+        throw new ValidationError(
+          t`Line ${line} (${item}) is a material receipt with a From location, ${row.fromLocation}. A receipt brings new goods into stock. Clear the From location, or use a material transfer to move them from there.`
         );
       }
     }
