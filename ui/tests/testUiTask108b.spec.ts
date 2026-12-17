@@ -22,6 +22,7 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { formatAmount } from '../src/lib/money';
+import { hasTrace, sectionLine } from '../src/lib/reports';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -1315,6 +1316,157 @@ for (const lang of ['en', 'vi', 'pl'] as const)
     }
     t.end();
   });
+
+test('task vn10: an outline link lands on its own section of a shared page (Product/UX ask 4, S3-1)', async (t) => {
+  // Every link of both outlines, against the forms themselves.
+  const landings = ['VN-B09-DN', 'VN-B09-DNN'].map((id) =>
+    NOTES.find((f) => f.id === id)!.lines.flatMap((l) => {
+      const to = /^See (\S+?)\.$/.exec(l.fill?.en ?? '')?.[1];
+      if (!to) return [];
+      const target = NOTES.find((f) => f.id === to);
+      t.ok(target, `${l.code} → ${to}`);
+      const code = sectionLine(to, l.code, target!.lines);
+      const row = target!.lines.find((x) => x.code === code);
+      return code ? [[l.code, code, row?.label.en.slice(0, 14)]] : [];
+    })
+  );
+  t.deepEqual(
+    landings,
+    [
+      [
+        ['V.5', '5', '5. Shortages a'],
+        ['V.8', '8', '8. Long-term a'],
+        ['V.10', 'B', 'B. Intangible '],
+        ['V.11', 'C', 'C. Finance-lea'],
+        ['V.13', 'D', 'D. Investment '],
+        ['V.15', '15', '15. Other asse'],
+        ['V.20', '20', '20. Accrued ex'],
+        ['V.21', '21a', '21. a) Other s'],
+        ['V.22', '22', '22. Unearned r'],
+        ['V.26', '26a', '26. a) Deferre'],
+      ],
+      [],
+    ],
+    'the sections further down a shared page; every other note opens at its top'
+  );
+  t.equal(
+    sectionLine('X', 'V.2', [{ code: '1' }, { code: '20' }, { code: '2a' }]),
+    '2a',
+    'V.2 is not 20'
+  );
+
+  const g = globalThis as Any;
+  const saved = g.document;
+  let focused: string | null = null;
+  const at: string[] = [];
+  let moveAway = false;
+  const s = signedIn('en');
+  s.companyView = COMPANY_VIEW as Any;
+  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+    route: '/forms?form=VN-B09-DN&from=2026-01-01&to=2026-12-31',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string, q: Any) => {
+        if (name === 'statutory-forms')
+          return { statutoryForms: { count: listed.length, forms: listed } };
+        if (name !== 'statutory-form') return {};
+        if (moveAway) {
+          await new Promise((r) => setTimeout(r, 0));
+          focused = 'elsewhere';
+        }
+        const def = NOTES.find((f) => f.id === q.form)!;
+        return {
+          statutoryForm: {
+            ...b03,
+            form: listed.find((f) => f.id === def.id),
+            warnings: [],
+            lines: def.lines.map((l) => ({
+              ...b03.lines[0],
+              ...l,
+              level: l.level ?? 0,
+              trace: [{ column: 'current', none: 'words' }],
+            })),
+          },
+        };
+      },
+    }),
+  });
+  g.document = {
+    ...saved,
+    get activeElement() {
+      return focused ? { id: focused } : null;
+    },
+    getElementById: (id: string) =>
+      allNodes(page.root).some((n: Any) => n.props?.id === id)
+        ? {
+            setAttribute() {},
+            scrollIntoView: () => at.push(`scroll ${id}`),
+            focus: () => {
+              focused = id;
+              at.push(id);
+            },
+          }
+        : null,
+  };
+  try {
+    const follow = async (code: string) => {
+      at.length = 0;
+      await page.push('/forms?form=VN-B09-DN&from=2026-01-01&to=2026-12-31');
+      await settle(10);
+      const row = allNodes(page.root).find(
+        (n: Any) =>
+          n.props?.['data-test'] === 'form-line' &&
+          n.props['data-code'] === code
+      );
+      const link = allNodes(row as Any).find(
+        (n: Any) => n.props?.['data-test'] === 'form-line-see'
+      ) as Any;
+      for (const click of [link.props.onClick].flat())
+        click({ preventDefault() {}, button: 0 });
+      await settle(10);
+      return [...at];
+    };
+    await settle(10);
+    t.deepEqual(
+      await follow('V.22'),
+      ['form-choice', 'scroll line-22', 'line-22'],
+      'V.22: its own section, once the note is read'
+    );
+    at.length = 0;
+    focused = 'form-choice';
+    await page.push('/forms?form=VN-B09-DN-V18&to=2025-12-31');
+    await settle(10);
+    t.deepEqual(at, [], 'another date on the same note: focus stays put');
+    t.deepEqual(
+      await follow('V.18'),
+      ['form-choice'],
+      'V.18, the first: the top'
+    );
+    t.deepEqual(
+      await follow('V.25'),
+      ['form-choice'],
+      'a page of its own: the top'
+    );
+    moveAway = true;
+    t.deepEqual(
+      await follow('V.22'),
+      ['form-choice'],
+      'the reader moved on while it loaded: focus stays with them'
+    );
+  } finally {
+    g.document = saved;
+    page.unmount();
+  }
+  const outline = NOTES.find((f) => f.id === 'VN-B09-DN')!;
+  t.deepEqual(
+    outline.lines
+      .map((l) => ({ ...l, trace: [{ column: 'current', none: 'words' }] }))
+      .filter((l) => hasTrace(l as Any))
+      .map((l) => l.code),
+    [],
+    'no source link where the words already say who fills it (S4-1)'
+  );
+  t.end();
+});
 
 for (const lang of ['en', 'vi', 'pl'] as const)
   test(`task vn10: ${lang}: B03 names the entries it can't place, by column, each linked`, async (t) => {

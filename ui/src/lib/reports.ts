@@ -804,11 +804,37 @@ export function traceFor(line: FormLine, column: string): FormTrace | null {
  * measured), which is what a reviewer checks.
  */
 export function hasTrace(line: FormLine): boolean {
-  // A section's heading has no figure to trace (task vn10).
+  // A section's heading has no figure to trace (task vn10); nor has a line
+  // that says who fills it, or which note does (Product/UX vn10 ask 4).
   return (
     line.trace.length > 0 &&
-    !(line.source?.kind === 'none' && line.source.reason === 'Section heading.')
+    !(
+      line.source?.kind === 'none' &&
+      (line.source.reason === 'Section heading.' || !!line.fill)
+    )
   );
+}
+
+/** V.9 to V.11 and V.13 share a page whose sections have letters. */
+const LETTERED: Record<string, Record<string, string>> = {
+  'VN-B09-DN-V09': { 'V.10': 'B', 'V.11': 'C', 'V.13': 'D' },
+};
+/**
+ * Task vn10 (Product/UX ask 4, S3-1): the line where an outline's section
+ * starts on the note's page ("V.22" → "22"), when it isn't the page's first:
+ * a note with a page to itself, or the first on a shared one, has none.
+ */
+export function sectionLine(
+  form: string,
+  section: string,
+  lines: { code: string }[]
+): string | undefined {
+  const no = /^V\.(\d+)$/.exec(section)?.[1];
+  if (!no) return undefined;
+  const code =
+    LETTERED[form]?.[section] ??
+    lines.find((l) => new RegExp(`^${no}(?!\\d)`).test(l.code))?.code;
+  return code && code !== lines[0]?.code ? code : undefined;
 }
 
 /** Notes whose own name is too long to be read in the list on a phone. */

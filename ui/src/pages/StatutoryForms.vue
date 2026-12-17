@@ -37,6 +37,7 @@ import {
   formChoices,
   hasTrace,
   linesInOrder,
+  sectionLine,
   termParts,
   traceFor,
   type FormLine,
@@ -678,7 +679,9 @@ const cellColumns = (l: FormLine) => {
  * Product/UX r149 recheck S4: after a pointer is followed, focus is on the
  * form's choice, as after choosing a form there.
  */
-let pointerFollowed = false;
+let pointerFollowed = '';
+/** The outline's section to land on, once its note is read (ask 4, S3-1). */
+let landOn: { form: string; section: string } | null = null;
 /**
  * ui r151 (Product/UX r149 recheck 2 S4): after the earlier type's link,
  * the line goes; focus goes to the form choice once the list is read.
@@ -705,10 +708,28 @@ const periodQuery = computed(() => ({
 }));
 watch(
   () => chosen.value?.id,
-  () => {
+  (id) => {
+    landOn = pointerFollowed && id ? { form: id, section: pointerFollowed } : null;
     if (!pointerFollowed) return;
-    pointerFollowed = false;
+    pointerFollowed = '';
     void nextTick(() => document.getElementById('form-choice')?.focus());
+  }
+);
+watch(
+  () => form.data.value,
+  (read) => {
+    if (!read || !landOn || read.form.id !== landOn.form) return;
+    const code = sectionLine(landOn.form, landOn.section, read.lines);
+    landOn = null;
+    if (!code) return;
+    void nextTick(() => {
+      // Only from where the link left it: not from what the reader chose since.
+      if (document.activeElement?.id !== 'form-choice') return;
+      const row = document.getElementById(`line-${code}`);
+      row?.setAttribute('tabindex', '-1');
+      row?.scrollIntoView({ block: 'start' });
+      row?.focus({ preventScroll: true });
+    });
   }
 );
 /** The form a pointer row opens, in its first column only. */
@@ -1331,6 +1352,7 @@ watch(
                       </td>
                     </tr>
                     <tr
+                      :id="`line-${l.code}`"
                       role="row"
                       :class="{
                         'font-semibold': l.level <= 1 || l.top,
@@ -1413,7 +1435,7 @@ watch(
                             query: { ...route.query, form: fillLink(l, c.key) },
                           }"
                           data-test="form-line-see"
-                          @click="pointerFollowed = true"
+                          @click="pointerFollowed = l.code"
                           >{{ amountOf(l, c.key) }}</router-link
                         >
                         <template v-else>{{ amountOf(l, c.key) }}</template>

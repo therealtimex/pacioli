@@ -549,13 +549,14 @@ test('no note names an account of the standard chart as left out', async (t) => 
   t.end();
 });
 
-test("an account numbered unlike its parent is named, though its table's check ties", async (t) => {
+test('an account numbered unlike its parent is named, and fails its table’s check', async (t) => {
   const rows = (await fyo.db.getAllRaw('Account', {
     fields: ['name', 'accountNumber', 'rootType', 'isGroup'],
   })) as Record<string, string>[];
-  // 338 is in two: V.4 reads its debit balances, V.18 its credit ones.
+  // 338 is in two: V.4 reads its debit balances, V.18 its credit ones, so
+  // V.4 names the account but leaves no balance out.
   const OWN: [string, string, number, string][] = [
-    ['X338', '338', -4, 'V04'],
+    ['X338', '338', 0, 'V04'],
     ['X156', '156', 1, 'V07'],
     ['X241', '241', 2, 'V07'],
     ['X338', '338', -4, 'V18'],
@@ -592,10 +593,40 @@ test("an account numbered unlike its parent is named, though its table's check t
     Object.fromEntries(
       [...new Set(OWN.map(([, , , v]) => v))].map((v) => {
         const of = OWN.filter((o) => o[3] === v);
-        return [v, [of.map(([c]) => c).sort(), of.map((o) => M(o[2])).sort()]];
+        return [
+          v,
+          [
+            of.map(([c]) => c).sort(),
+            of
+              .filter((o) => o[2])
+              .map((o) => M(o[2]))
+              .sort(),
+          ],
+        ];
       })
     ),
     'each in its own table, with its balance, and in no other'
+  );
+  for (const [code, , v, table] of MADE) {
+    const f = await form(
+      `VN-B09-DN-${table}`,
+      table === 'V25' ? YEAR(2029) : END(2029)
+    );
+    const end = table === 'V25' ? 'periodClosing' : 'current';
+    const why = f.checks.flatMap((c: Any) =>
+      c.byColumn
+        .filter((x: Any) => x.column === end && !x.ties)
+        .flatMap((x: Any) => x.leftOut ?? [])
+    );
+    t.ok(
+      why.some((x: Any) => x.account === names.get(code) && x.balance === M(v)),
+      `${code}: ${table}'s check fails, and says why`
+    );
+  }
+  const v4 = await form('VN-B09-DN-V04', END(2029));
+  t.ok(
+    v4.checks.every((c: Any) => c.ties),
+    "V.4 still ties: 338's credit balance is V.18's"
   );
   t.end();
 });
