@@ -208,7 +208,7 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
     - **Sides:** `cashLines` gives each investing and financing part its side (`CashPart.side`), so a refund or a correction stays with the payments it comes off, whatever its sign.
     - **A condensed form** (`fullForm` in its definition) says whose line numbers its notices use, and leaves out those that only move between two lines inside one of its totals (`INSIDE_A_TOTAL`).
     - Where the books don't say what cash paid for, it stays on the line #28 gave it, and the form's `warnings` name the entry (`CASH_LINES_…`; the reasons and their words are in `cashLines.ts`, `UNPLACED_WORDS`).
-  - **07** and **15** (interest) and **25** (interest and dividends received) are empty, with the reason: interest is not separated within 635 and 335, and #28 keeps what is received in operating;
+  - **07** and **15** (interest) are empty until the owner ticks the accounts that hold it (issue 205, below); **25** (interest and dividends received) is empty, with the reason: #28 keeps what is received in operating;
   - **50 = 20 + 30 + 40**, **60** opening cash, **61** the effect of exchange rates, **70 = 50 + 60 + 61**;
   - **its checks:** `50 = K50` (the cash flow statement's net cash from activities, so every line of #28 lands somewhere) and `70 = K110` (B01a-DNN's 110, 111 + 112, at the period's end), both `checkOnly`; and (core2 r124) `60 = K60`, B01a-DNN's opening 110 (`openingBalance`). It doesn't tie when the books start after the period does: #28 counts that opening in 60, and B01a has no opening.
   - The direct method, B03-DNN's other layout, is not built: #28 is indirect.
