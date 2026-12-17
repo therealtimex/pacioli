@@ -1683,7 +1683,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
     opening: L('Đầu năm', 'Beginning of year'),
   },
   csvHeaders: { label: 'Nội dung', code: 'Mã', note: 'Ghi chú' },
-  loansMade: { now: 'V.2 b)', right: 'V.3 c)' },
+  loansMade: { now: 'V.2 b', right: 'V.3 c' },
   coverage: { rootTypes: [], underRead: true },
   appliesTo: TT133_APPLIES,
   lines: [

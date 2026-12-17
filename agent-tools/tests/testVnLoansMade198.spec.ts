@@ -243,7 +243,8 @@ test('on paper and in the CSV the account is named, and a deposit’s way out', 
         t.ok(
           said.length === 1 &&
             said[0].includes(label) &&
-            said[0].includes('12883'),
+            said[0].includes('12883') &&
+            !said[0].includes('))'),
           `${id} ${where}: ${label}`
         );
       }
