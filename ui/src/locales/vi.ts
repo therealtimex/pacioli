@@ -1139,6 +1139,7 @@ export default language({
       'Giờ trên các trang này được hiển thị theo múi giờ này.',
     'settings.orgType.short':
       'Loại hình quyết định hệ thống tài khoản và báo cáo của công ty.',
+    'settings.orgType.short.owner': 'Loại hình quyết định sổ, biểu mẫu và thuế của bạn.',
     'settings.household.what':
       'Quyết định sổ sách Pacioli lập cho hộ kinh doanh.',
     'settings.household.value': '{status}, từ {date}',
@@ -1268,6 +1269,7 @@ export default language({
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Doanh thu bằng thẻ nằm chờ trên tài khoản trung gian cho đến khi đơn vị xử lý thẻ chuyển tiền về ngân hàng.',
+    'settings.cardClearing.short.owner': 'Tiền bán hàng bằng thẻ được theo dõi riêng cho đến khi đơn vị xử lý thẻ chuyển về ngân hàng.',
     'settings.cardClearing.alreadyOn':
       '“{method}” đã dùng tài khoản trung gian thẻ: hãy nhập phương thức khác, hoặc bấm Hủy.',
     // task set3 P3: an association's kind and late-fee rows.
@@ -1962,6 +1964,7 @@ export default language({
     'vatReturn.col.label': 'Nội dung',
     'vatReturn.col.value': 'Số tiền',
     'vatReturn.source.ledger': 'Theo sổ cái (1331 trừ 33311 ngày trước kỳ)',
+    'vatReturn.source.ledger.owner': 'Theo sổ của bạn, ngày trước kỳ',
     'vatReturn.source.stated': 'Theo số đã nhập',
     'vatReturn.source.statedOver': 'Theo số đã nhập (sổ cái: {amount})',
     'vatReturn.secondary': 'Nguồn thứ cấp',
@@ -1972,8 +1975,11 @@ export default language({
     'vatReturn.notFilled.32b': 'Doanh thu không tính vào giá tính thuế GTGT (ghi chú 3): sổ sách không tách riêng, nên ghi 0 trong [27].',
     'vatReturn.notFilled.34a': 'Doanh thu không thuộc phạm vi luật thuế GTGT (ghi chú 4): sổ sách không tách riêng, nên ghi 0 trong [34].',
     'vatReturn.ledgerTitle': 'Đối chiếu sổ cái',
+    'vatReturn.ledgerTitle.owner': 'Có khớp với sổ của bạn không?',
     'vatReturn.ties': 'Khớp sổ cái',
+    'vatReturn.ties.owner': 'Khớp với sổ của bạn',
     'vatReturn.differs': 'Chênh lệch với sổ cái',
+    'vatReturn.differs.owner': 'Chênh lệch với sổ của bạn',
     'vatReturn.col.account': 'Tài khoản · chỉ tiêu',
     'vatReturn.col.ledger': 'Sổ cái',
     'vatReturn.col.declared': 'Tờ khai',
@@ -7833,9 +7839,9 @@ export default language({
     'forms.booksLink.tt99': 'Sổ kế toán (Thông tư 99)',
     'books.all': 'Tất cả các sổ',
     'books.unknown': 'Không có sổ {book} để mở.',
-    'books.intro.household': 'Các sổ Thông tư 152/2025 yêu cầu hộ kinh doanh ghi, đọc từ sổ cái theo đúng cột của thông tư: S1a-HKD, S2a-HKD, hoặc S2b-HKD đến S2e-HKD, theo tình trạng thuế, và S3a-HKD cho thuế khác. Hộ kinh doanh không phải doanh nghiệp, nên sổ theo Thông tư 133 không có trong danh sách. Bản xem trước: Pacioli không nộp hồ sơ.',
+    'books.intro.household': 'Các sổ Thông tư 152/2025 yêu cầu hộ kinh doanh ghi, lấy từ số liệu đã ghi theo đúng cột của thông tư: S1a-HKD, S2a-HKD, hoặc S2b-HKD đến S2e-HKD, theo tình trạng thuế, và S3a-HKD cho thuế khác. Hộ kinh doanh không phải doanh nghiệp, nên sổ theo Thông tư 133 không có trong danh sách. Bản xem trước: Pacioli không nộp hồ sơ.',
     'books.notOwn.household': '{book} là sổ theo Thông tư 133/2016, dành cho doanh nghiệp. Hộ kinh doanh không phải doanh nghiệp: sổ của hộ ở bên dưới.',
-    'books.intro.micro': 'Các sổ Thông tư 58/2026 yêu cầu doanh nghiệp siêu nhỏ ghi, theo nhóm thuế, đọc từ sổ cái theo đúng cột của thông tư. Sổ theo Thông tư 133 không có trong danh sách: đó không phải sổ của doanh nghiệp siêu nhỏ. Bản xem trước: Pacioli không nộp hồ sơ.',
+    'books.intro.micro': 'Các sổ Thông tư 58/2026 yêu cầu doanh nghiệp siêu nhỏ ghi, theo nhóm thuế, lấy từ số liệu đã ghi theo đúng cột của thông tư. Sổ theo Thông tư 133 không có trong danh sách: đó không phải sổ của doanh nghiệp siêu nhỏ. Bản xem trước: Pacioli không nộp hồ sơ.',
     'books.micro.tt132': 'Năm tài chính này bắt đầu ngày {date}, trước ngày 01/7/2026, nên áp dụng Thông tư 132/2018, không phải Thông tư 58/2026 (Điều 12). Pacioli không có sổ theo Thông tư 132: sổ theo Thông tư 58 chỉ hiển thị số liệu.',
     'books.micro.tt132NotPrinted': 'Kỳ này thuộc năm tài chính vẫn áp dụng Thông tư 132/2018 (bắt đầu trước ngày 01/7/2026), nên Pacioli chỉ hiển thị sổ theo Thông tư 58 trên màn hình, không in: sổ in theo Thông tư 58 sẽ như được lập theo sai thông tư. Hãy in một kỳ thuộc năm tài chính bắt đầu từ ngày 01/7/2026 trở đi.',
     'books.micro.noGroup': 'Chưa chọn nhóm thuế nên chưa có sổ nào theo Thông tư 58 được mở: nhóm (phương pháp tính thuế GTGT và TNDN) quyết định sổ nào (Điều 4 khoản 1). Chủ doanh nghiệp chọn nhóm trong Cài đặt, ở thẻ Loại hình tổ chức.',

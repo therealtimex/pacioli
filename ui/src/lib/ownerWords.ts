@@ -24,6 +24,12 @@ export const OWNER_WORDED: ReadonlySet<string> = new Set([
   'till.sessions.intro',
   'tax.intro',
   'cardClearing.what',
+  'settings.orgType.short',
+  'settings.cardClearing.short',
+  'vatReturn.ledgerTitle',
+  'vatReturn.source.ledger',
+  'vatReturn.ties',
+  'vatReturn.differs',
 ]);
 
 /** The key to read for this company: the owner's version where there is one. */

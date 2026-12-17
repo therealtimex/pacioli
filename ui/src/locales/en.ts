@@ -1165,6 +1165,7 @@ export default language({
     'settings.zone.short': 'Times on these pages are shown in this zone.',
     'settings.orgType.short':
       'It decides the chart of accounts and the company’s reports.',
+    'settings.orgType.short.owner': 'It decides your books, forms and taxes.',
     'settings.household.what':
       'Decides which book Pacioli keeps for the household business.',
     'settings.household.value': '{status}, from {date}',
@@ -1301,6 +1302,7 @@ export default language({
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Card sales wait on a clearing account until the processor’s payout reaches the bank.',
+    'settings.cardClearing.short.owner': 'Money from card sales is kept apart until the card processor pays it into the bank.',
     'settings.cardClearing.alreadyOn':
       '“{method}” is already on card clearing: type another method, or Cancel.',
     // task set3 P3: an association's kind and late-fee rows.
@@ -2009,6 +2011,7 @@ export default language({
     'vatReturn.col.label': 'Line',
     'vatReturn.col.value': 'Amount',
     'vatReturn.source.ledger': 'From the ledger (1331 less 33311 the day before the period)',
+    'vatReturn.source.ledger.owner': 'From your books, the day before the period',
     'vatReturn.source.stated': 'As stated',
     'vatReturn.source.statedOver': 'As stated (the ledger gives {amount})',
     'vatReturn.secondary': 'Secondary source',
@@ -2019,8 +2022,11 @@ export default language({
     'vatReturn.notFilled.32b': 'Sales not counted in the VAT taxable price (note 3): the books don’t tell them apart, so 0 in [27].',
     'vatReturn.notFilled.34a': 'Sales outside the scope of VAT law (note 4): the books don’t tell them apart, so 0 in [34].',
     'vatReturn.ledgerTitle': 'The tie to the ledger',
+    'vatReturn.ledgerTitle.owner': 'Does it match your books?',
     'vatReturn.ties': 'Ties to the ledger',
+    'vatReturn.ties.owner': 'It matches your books',
     'vatReturn.differs': 'Differs from the ledger',
+    'vatReturn.differs.owner': 'It differs from your books',
     'vatReturn.col.account': 'Account · line',
     'vatReturn.col.ledger': 'Ledger',
     'vatReturn.col.declared': 'Return',
@@ -8027,9 +8033,9 @@ export default language({
     'forms.booksLink.tt99': 'Accounting books (Circular 99)',
     'books.all': 'All books',
     'books.unknown': 'There is no book {book} to open here.',
-    'books.intro.household': 'The books Circular 152/2025 asks a household business to keep, read from the ledger in the circular’s own columns: S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD, by its tax status, and S3a-HKD for other taxes. A household is not an enterprise, so Circular 133’s books are not listed. A preview: Pacioli never files.',
+    'books.intro.household': 'The books Circular 152/2025 asks a household business to keep, filled from your books in the circular’s own columns: S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD, by its tax status, and S3a-HKD for other taxes. A household is not an enterprise, so Circular 133’s books are not listed. A preview: Pacioli never files.',
     'books.notOwn.household': '{book} is a Circular 133/2016 book for an enterprise. A household business is not one: its books are below.',
-    'books.intro.micro': 'The books Circular 58/2026 asks a micro-enterprise to keep, by its tax group, read from the ledger in the circular’s own columns. Circular 133’s books are not listed: they are not a micro-enterprise’s. A preview: Pacioli never files.',
+    'books.intro.micro': 'The books Circular 58/2026 asks a micro-enterprise to keep, by its tax group, filled from your books in the circular’s own columns. Circular 133’s books are not listed: they are not a micro-enterprise’s. A preview: Pacioli never files.',
     'books.micro.tt132': 'This fiscal year began on {date}, before 1 July 2026, so it is on Circular 132/2018, not Circular 58/2026 (Art. 12). Pacioli has no Circular 132 books: Circular 58’s show the figures only.',
     'books.micro.tt132NotPrinted': 'This period is in a fiscal year still on Circular 132/2018 (it began before 1 July 2026), so Pacioli shows Circular 58’s book on screen but doesn’t print it: a printed Circular 58 book would look filed under the wrong circular. Print a period from a fiscal year that begins on or after 1 July 2026.',
     'books.micro.noGroup': 'No tax group is set, so none of Circular 58’s books is kept yet: the group (the VAT and CIT methods) decides which (Art. 4(1)). The owner sets it in Settings, on the organization type card.',

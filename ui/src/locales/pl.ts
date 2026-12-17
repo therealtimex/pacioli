@@ -1237,6 +1237,7 @@ export default language({
     'settings.zone.short':
       'Godziny na tych stronach są pokazywane w tej strefie.',
     'settings.orgType.short': 'Decyduje o planie kont i sprawozdaniach firmy.',
+    'settings.orgType.short.owner': 'Od niego zależą twoje księgi, formularze i podatki.',
     'settings.household.what':
       'Decyduje, jaką księgę Pacioli prowadzi dla działalności domowej.',
     'settings.household.value': '{status}, od {date}',
@@ -1393,6 +1394,7 @@ export default language({
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Sprzedaż kartą czeka na koncie rozliczeniowym, aż wypłata operatora wpłynie do banku.',
+    'settings.cardClearing.short.owner': 'Pieniądze ze sprzedaży kartą są liczone osobno, aż operator kart wypłaci je na rachunek bankowy.',
     'settings.cardClearing.alreadyOn':
       '„{method}” jest już objęta rozliczaniem kart: wpisz inną metodę albo wybierz Anuluj.',
     // task set3 P3: an association's kind and late-fee rows.
@@ -2130,6 +2132,7 @@ export default language({
     'vatReturn.col.label': 'Treść',
     'vatReturn.col.value': 'Kwota',
     'vatReturn.source.ledger': 'Z księgi (1331 minus 33311 w dniu przed okresem)',
+    'vatReturn.source.ledger.owner': 'Z twoich ksiąg, z dnia przed okresem',
     'vatReturn.source.stated': 'Jak podano',
     'vatReturn.source.statedOver': 'Jak podano (księga daje {amount})',
     'vatReturn.secondary': 'Źródło wtórne',
@@ -2140,8 +2143,11 @@ export default language({
     'vatReturn.notFilled.32b': 'Sprzedaż nieliczona do podstawy VAT (uwaga 3): księgi jej nie wyodrębniają, więc 0 w [27].',
     'vatReturn.notFilled.34a': 'Sprzedaż poza zakresem ustawy o VAT (uwaga 4): księgi jej nie wyodrębniają, więc 0 w [34].',
     'vatReturn.ledgerTitle': 'Uzgodnienie z księgą',
+    'vatReturn.ledgerTitle.owner': 'Czy zgadza się z twoimi księgami?',
     'vatReturn.ties': 'Zgodne z księgą',
+    'vatReturn.ties.owner': 'Zgadza się z twoimi księgami',
     'vatReturn.differs': 'Różni się od księgi',
+    'vatReturn.differs.owner': 'Różni się od twoich ksiąg',
     'vatReturn.col.account': 'Konto · pozycja',
     'vatReturn.col.ledger': 'Księga',
     'vatReturn.col.declared': 'Deklaracja',
@@ -8490,9 +8496,9 @@ export default language({
     'forms.booksLink.tt99': 'Księgi rachunkowe (okólnik 99)',
     'books.all': 'Wszystkie księgi',
     'books.unknown': 'Nie ma tu księgi {book} do otwarcia.',
-    'books.intro.household': 'Księgi, które okólnik 152/2025 każe prowadzić gospodarstwu domowemu prowadzącemu działalność, odczytane z księgi głównej we własnych kolumnach okólnika: S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD, według statusu podatkowego, oraz S3a-HKD przy innych podatkach. Gospodarstwo nie jest przedsiębiorstwem, więc księgi okólnika 133 nie są wymienione. Podgląd: Pacioli niczego nie składa.',
+    'books.intro.household': 'Księgi, które okólnik 152/2025 każe prowadzić gospodarstwu domowemu prowadzącemu działalność, wypełnione z zapisów we własnych kolumnach okólnika: S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD, według statusu podatkowego, oraz S3a-HKD przy innych podatkach. Gospodarstwo nie jest przedsiębiorstwem, więc księgi okólnika 133 nie są wymienione. Podgląd: Pacioli niczego nie składa.',
     'books.notOwn.household': '{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Gospodarstwo domowe prowadzące działalność nim nie jest: jego księgi są poniżej.',
-    'books.intro.micro': 'Księgi, które okólnik 58/2026 każe prowadzić mikroprzedsiębiorstwu, zależnie od grupy podatkowej, odczytane z księgi głównej we własnych kolumnach okólnika. Księgi okólnika 133 nie są wymienione: nie są księgami mikroprzedsiębiorstwa. Podgląd: Pacioli niczego nie składa.',
+    'books.intro.micro': 'Księgi, które okólnik 58/2026 każe prowadzić mikroprzedsiębiorstwu, zależnie od grupy podatkowej, wypełnione z zapisów we własnych kolumnach okólnika. Księgi okólnika 133 nie są wymienione: nie są księgami mikroprzedsiębiorstwa. Podgląd: Pacioli niczego nie składa.',
     'books.micro.tt132': 'Ten rok obrotowy zaczął się {date}, przed 1 lipca 2026, więc obowiązuje okólnik 132/2018, nie 58/2026 (art. 12). Pacioli nie ma ksiąg według okólnika 132: księgi okólnika 58 pokazują tylko liczby.',
     'books.micro.tt132NotPrinted': 'Ten okres należy do roku obrotowego wciąż według okólnika 132/2018 (rozpoczętego przed 1 lipca 2026), więc Pacioli pokazuje księgę okólnika 58 na ekranie, ale jej nie drukuje: wydrukowana księga okólnika 58 wyglądałaby na prowadzoną według złego okólnika. Wydrukuj okres z roku obrotowego rozpoczynającego się 1 lipca 2026 lub później.',
     'books.micro.noGroup': 'Nie ustawiono grupy podatkowej, więc żadna księga okólnika 58 nie jest jeszcze prowadzona: o tym, które, decyduje grupa (metody VAT i CIT) (art. 4 ust. 1). Właściciel ustawia ją w Ustawieniach, na karcie rodzaju organizacji.',

@@ -10,6 +10,7 @@
  */
 import { computed } from 'vue';
 import { isOwnerSignIn, session, t } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import { hasOwnerMenu } from '../lib/nav';
 import { amt, day, today, num } from '../lib/format';
 import {
@@ -50,7 +51,7 @@ const translated = (i: VatReturnIndicator) =>
   session.lang === 'vi' ? '' : t(indicatorKey(i.id));
 /** A source worth saying: [22] from the ledger or stated, [37]–[42] stated. */
 function sourceWords(i: VatReturnIndicator) {
-  if (i.source === 'ledger') return t('vatReturn.source.ledger');
+  if (i.source === 'ledger') return t(plain('vatReturn.source.ledger'));
   if (i.source === 'stated')
     return i.fromLedger !== undefined
       ? t('vatReturn.source.statedOver', {
@@ -255,7 +256,7 @@ function issueWords(i: VatReturnIssue) {
     </section>
 
     <section class="space-y-2" data-test="vat-return-ledger">
-      <h2 class="text-lg font-semibold">{{ t('vatReturn.ledgerTitle') }}</h2>
+      <h2 class="text-lg font-semibold">{{ t(plain('vatReturn.ledgerTitle')) }}</h2>
       <p
         v-if="ret.ledger.currency"
         class="text-sm"
@@ -268,7 +269,7 @@ function issueWords(i: VatReturnIssue) {
           :variant="ret.ledger.ties ? 'success' : 'warning'"
           data-test="vat-return-ties"
           >{{
-            ret.ledger.ties ? t('vatReturn.ties') : t('vatReturn.differs')
+            ret.ledger.ties ? t(plain('vatReturn.ties')) : t(plain('vatReturn.differs'))
           }}</Badge
         >
       </p>

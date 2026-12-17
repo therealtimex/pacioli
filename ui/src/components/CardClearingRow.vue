@@ -23,6 +23,7 @@ import {
 import { ownerAct } from '../lib/companies';
 import { amt, day } from '../lib/format';
 import { session, t } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import { api, handleError, token } from '../lib/useApi';
 import HelpText from './ui/HelpText.vue';
 import Notice from './ui/Notice.vue';
@@ -169,7 +170,7 @@ defineExpose({ start: () => row.value?.start() });
     kind="change"
     id-base="card-clearing"
     :label="t('cardClearing.settings.title')"
-    :help="t('settings.cardClearing.short')"
+    :help="t(plain('settings.cardClearing.short'))"
     :read-only="!owner"
     :dirty="method.trim() !== ''"
     :saving="saving"
