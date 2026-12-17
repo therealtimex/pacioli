@@ -606,3 +606,66 @@ test('a payment taken as for goods, then shown to be for an asset: named where i
   );
   t.end();
 });
+
+test('money paid before the books, shown later to be for an asset', (t) => {
+  const at = (referenceName: string, date: string) => ({
+    ...{ referenceType: 'X', referenceName, date },
+    ...{ party: 'S', payable: '331' },
+  });
+  const payment = (
+    name: string,
+    date: string,
+    [cash, set]: [number, number],
+    to?: string
+  ): SupplierEvent => ({
+    ...at(name, date),
+    ...{ kind: 'payment', unclear: zero, opening: name === 'opening' },
+    ...{ amount: m(cash), shown: m(cash), set: m(set) },
+    links: to ? [{ invoice: to, amount: m(30) }] : [],
+  });
+  const linked = payment('later', '2027-03-01', [30, 0], 'goods');
+  const set = payment('later', '2027-03-01', [0, 30], 'asset');
+  const told = (onSite: boolean, date: string, later: SupplierEvent) => {
+    const bill = (name: string, on: string, assets: number): SupplierEvent => ({
+      ...at(name, on),
+      ...{ kind: 'bill', invoice: name, total: m(30), foreign: false },
+      assets: new Map(assets ? [['asset', m(assets)]] : []),
+      onSite: onSite && assets > 0,
+    });
+    const { payments, named } = assetPayments(
+      [
+        payment('opening', '2026-01-01', [30, 0]),
+        bill('goods', '2026-06-01', 0),
+        bill('asset', date, 30),
+        later,
+      ],
+      zero,
+      0
+    );
+    return [
+      payments.map((p) => [p.at.referenceName, p.amount.float]),
+      named.map((n) => [n.at.referenceName, n.reason]),
+    ];
+  };
+  const [before, after] = ['2027-02-01', '2027-04-01'];
+  for (const [what, later] of [
+    ['a link', linked],
+    ['an advance set against it', set],
+  ] as const)
+    t.deepEqual(
+      told(false, before, later),
+      [[['later', 30]], [['later', 'correctedHere']]],
+      `a machine, by ${what}: on line 21 there, and named`
+    );
+  for (const [what, date, later] of [
+    ['billed before a link', before, linked],
+    ['billed after it', after, linked],
+    ['by an advance set against it', before, set],
+  ] as const)
+    t.deepEqual(
+      told(true, date, later),
+      [[], []],
+      `a contractor, ${what}: paid before the books, so on no line 21`
+    );
+  t.end();
+});
