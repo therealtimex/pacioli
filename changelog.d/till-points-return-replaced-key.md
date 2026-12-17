@@ -1,3 +1,0 @@
-### Fixed
-
-- **A till session stuck after the approver key was replaced can be finished** (Refs #180, #182). This is for a session that holds a return of a sale paid with loyalty points and was approved before the key was replaced. Discard the return on the session's page, then ask for approval again. That ends the old approval for good, even if the old key comes back, and nothing posts until you approve the new request. Other drafts in an approved session stay locked, as before. Two smaller fixes: asking again can no longer leave out cash taken out when the session was counted, and a return left over from an ended approval can be discarded once the new request is rejected. The page of a session's batch now names such a return and opens the session.

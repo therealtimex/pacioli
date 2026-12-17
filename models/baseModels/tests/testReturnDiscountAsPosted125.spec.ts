@@ -306,6 +306,8 @@ test('#125: a note posted before the fix keeps its amounts and cancels', async (
     sale._postedDiscounting = undefined;
     note = withReturnReason(await sale.getReturnDoc())!;
     note.date = DATE;
+    // It gave back more than was paid: refused since issue 192.
+    note.validateReturnLimit = async () => undefined;
     await note.runFormulas();
     await note.sync();
     await note.submit();
@@ -494,13 +496,22 @@ test('#133: after-tax discounted return retains its line discount when recoded',
   t.end();
 });
 
-test('#133: clearing an after-tax line discount is an edit, not normalization', async (t) => {
+test('#133: clearing an after-tax line discount is an edit, not normalization; since issue 192 it is refused', async (t) => {
   await setDiscounting(true);
   const sale = await invoice(SI, { tax: 'SR', discountAfterTax: true });
   const note = withReturnReason(await sale.getReturnDoc())!;
   await note.items![0].set('itemDiscountPercent', 0);
   await note.runFormulas();
-  await note.sync();
+  try {
+    await note.sync();
+    t.fail('not saved');
+  } catch (err) {
+    t.match(
+      (err as Error).message,
+      /gives back .*1,090\.00, but .*981\.00 was paid for these goods/,
+      'more than was paid: not saved'
+    );
+  }
   t.equal(
     note.items![0].itemDiscountPercent,
     0,

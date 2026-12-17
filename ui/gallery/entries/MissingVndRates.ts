@@ -21,7 +21,13 @@ const MANY: Reference[] = [
 const show =
   (owner: boolean, documents = FEW) =>
   () =>
-    h(MissingVndRates, { owner, documents, count: documents.length });
+    h(MissingVndRates, {
+      owner,
+      documents,
+      count: documents.length,
+      kind: 'vat-return',
+      period: '2026-Q3',
+    });
 
 export default defineEntry({
   id: 'missing-vnd-rates',
@@ -29,7 +35,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'MissingVndRates.vue',
   about:
-    'The VAT preview needs these documents’ VND rates. Owners can ask their agent to record them; viewers see the facts and document links only. At most ten names are visible, with the remaining count.',
+    'The VAT preview needs these documents’ VND rates. Owners open the VND rates page with these documents; viewers see the facts and document links only. At most ten names are visible, with the remaining count.',
   states: [
     {
       id: 'default',

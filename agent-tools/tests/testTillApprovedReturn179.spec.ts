@@ -295,6 +295,14 @@ for (const c of COUNTRIES) {
       get: () => (reads++ === 0 ? false : value),
       set() {},
     });
+    // Such a return comes to money the customer owes, and the till paid it
+    // out all the same. It refuses that since issue 192.
+    const { sync } = Invoice.prototype;
+    Invoice.prototype.sync = async function (this: Invoice) {
+      const doc = await sync.call(this);
+      if (this.isReturn) (this.grandTotal as Any).isPositive = () => false;
+      return doc;
+    };
     try {
       const { sale } = (await recordReturn(fyo, session, {
         idempotencyKey: key('return'),
@@ -307,6 +315,7 @@ for (const c of COUNTRIES) {
       if (refundMethod === 'Cash') cash -= paid;
       return { name: sale.invoice as string, paid };
     } finally {
+      Invoice.prototype.sync = sync;
       Object.defineProperty(orig, 'redeemLoyaltyPoints', {
         configurable: true,
         writable: true,

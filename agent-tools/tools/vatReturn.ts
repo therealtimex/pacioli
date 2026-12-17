@@ -211,7 +211,11 @@ async function ledgerTie(
   toDate: string,
   declared: { output: Units; input: Units },
   // agent r186: the named foreign contractors (parties).
-  fctParties: Set<string> = new Set()
+  fctParties: Set<string> = new Set(),
+  // issue 111 (task vn11), books in another currency: the entries whose VAT
+  // withheld is in [24]. What they credit 33311 is expected on 1331, as the
+  // VND books' [24] already expects it.
+  fctInReturn: Set<string> | null = null
 ) {
   const rows = (
     (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -261,6 +265,7 @@ async function ledgerTie(
   const differences: Record<string, unknown>[] = [];
   const fct: Record<string, unknown>[] = [];
   let fctInputLedger = ZERO;
+  let fctExpected = ZERO;
   for (const [key, docRows] of byDoc) {
     const [schemaName, name] = key.split('\u0000');
     let outNet = ZERO; // credit − debit on 33311
@@ -298,6 +303,12 @@ async function ledgerTie(
       });
       outputLedger -= outNet;
       fctInputLedger += inNet;
+      if (
+        fctInReturn?.has(
+          refKey({ referenceType: schemaName, referenceName: name })
+        )
+      )
+        fctExpected += outNet;
       continue;
     }
     // Settles VAT: 33311 debited, 1331 only credited (the offset), the rest
@@ -345,7 +356,8 @@ async function ledgerTie(
     } else differences.push(row);
   }
   const outDiff = outputLedger - declared.output;
-  const inDiff = inputLedger - declared.input;
+  const input = declared.input + fctExpected;
+  const inDiff = inputLedger - input;
   return {
     ties: outDiff === ZERO && inDiff === ZERO,
     outputVat: {
@@ -357,7 +369,7 @@ async function ledgerTie(
     inputVat: {
       account: inp,
       ledger: money(inputLedger),
-      declared24: money(declared.input),
+      declared24: money(input),
       difference: money(inDiff),
     },
     differences,
@@ -859,7 +871,19 @@ export const getVatReturnTool: ReadTool = {
         output: foreignBooks ? sum(bookSales, ['5', '10', '8']).vat : v28,
         input: foreignBooks ? u(bookPurchases.total.vat) : v24,
       },
-      fctNamed
+      fctNamed,
+      foreignBooks
+        ? new Set(
+            fctRows
+              .flatMap((r) => r.withholdings as Record<string, unknown>[])
+              .map((w) =>
+                refKey({
+                  referenceType: String(w.schemaName),
+                  referenceName: String(w.name),
+                })
+              )
+          )
+        : null
     );
     // agent r186: a withholding for an unnamed party looks like a foreign
     // contractor's VAT; say how to name it.

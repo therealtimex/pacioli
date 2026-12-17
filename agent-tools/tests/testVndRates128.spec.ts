@@ -21,6 +21,7 @@ import { VN_CHART } from 'tests/vietnam';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { setVndRates } from '../tools/vndRates';
 import { approvalsPostingGate } from '../postingGate';
 import { setupVnTestFyo } from './vnFixture';
 
@@ -391,6 +392,79 @@ test('a rate is never overwritten: the new one keeps the earlier in its history,
     ['25432.5'],
     'and it is still there, unchanged'
   );
+});
+
+test('a resumed call answers as the first attempt would have: what it recorded and replaced (v128 S4-1)', async (t) => {
+  const si = await write(fyo, 'create_draft_sales_invoice', {
+    party: 'Harbor Buyer (synthetic)',
+    date: '2026-08-07',
+    receivableAccount: acc('131'),
+    items: [
+      { item: 'Tư vấn (mẫu)', quantity: 1, rate: '10', tax: 'VAT-10-OUT' },
+    ],
+  });
+  const ref = { referenceType: 'SalesInvoice', referenceName: si.name };
+  const args = (rate: string) =>
+    ({
+      idempotencyKey: 'unused',
+      agentId: 'vnd-agent',
+      reason: 'resume',
+      rates: [{ ...ref, rate, source: 'Mẫu bank' }],
+    } as Any);
+  const call = (key: string) => ({ key, attach: async () => {} } as Any);
+  const run = async (rate: string, key: string) =>
+    (await setVndRates.run({ fyo } as Any, args(rate), call(key)))
+      .result as Any;
+  const rows = async () =>
+    (
+      (await fyo.db.getAllRaw('VndRate', {
+        fields: ['name'],
+        filters: { referenceName: si.name },
+      })) as Any[]
+    ).length;
+
+  await run('25000', 'resume-1');
+  const first = await run('25100', 'resume-2');
+  t.deepEqual([first.recorded, first.replaced], [1, 1]);
+  const again = await run('25100', 'resume-2');
+  t.equal(again.resumed, true);
+  t.deepEqual(again.documents, first.documents, 'the same answer');
+  t.deepEqual([again.recorded, again.replaced], [1, 1]);
+  t.equal(await rows(), 2, 'and nothing written twice');
+
+  // Another call recorded a rate in between: not what this one replaced.
+  await run('25200', 'resume-3');
+  t.deepEqual((await run('25100', 'resume-2')).documents, first.documents);
+  t.equal(await rows(), 3);
+  // One that changed nothing, run again, still changed nothing.
+  t.equal((await run('25200', 'resume-4')).recorded, 0);
+});
+
+test('a rate recorded before the document turned VND: kept in its history, and said not to be used (v128 S4-2)', async (t) => {
+  const si = await write(fyo, 'create_draft_sales_invoice', {
+    party: 'Harbor Buyer (synthetic)',
+    date: '2026-08-08',
+    receivableAccount: acc('131'),
+    items: [
+      { item: 'Tư vấn (mẫu)', quantity: 1, rate: '10', tax: 'VAT-10-OUT' },
+    ],
+  });
+  const ref = { referenceType: 'SalesInvoice', referenceName: si.name };
+  await write(fyo, 'set_vnd_rates', {
+    rates: [{ ...ref, rate: '25000', source: 'Mẫu bank' }],
+  });
+  const get = async () =>
+    (await read(fyo, 'get_vnd_rates', { documents: [ref] })).documents[0];
+  t.equal((await get()).notUsed, undefined, 'used while it is in USD');
+  const doc = await fyo.doc.getDoc('SalesInvoice', si.name);
+  await doc.set('party', 'Sen Trading (mẫu)');
+  await doc.set('account', acc('131'));
+  await doc.set('currency', 'VND');
+  await doc.set('exchangeRate', 0.00004);
+  await doc.sync();
+  const d = await get();
+  t.deepEqual([d.basis, d.rate, d.history.length], ['asEntered', '1', 1]);
+  t.match(d.notUsed, /in VND.*isn't used/);
 });
 
 test('#122: a discounted VND sale reads its lines and VAT as posted, after the discount (each USD row = its VND row × the rate)', async (t) => {
