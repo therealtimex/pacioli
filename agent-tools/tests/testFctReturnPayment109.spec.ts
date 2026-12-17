@@ -547,6 +547,16 @@ test('the books closed up to the payment or its tax: said, so they are reopened 
     reason: 'closed',
   });
   t.equal((await one('2026-10', first.name)).unlinked[0].booksClosed, true);
+  // A later payment, and its tax later still: the closed one is the month's
+  // other payment without tax, which is cancelled too.
+  const later = month.contractors
+    .find((c: Any) => c.party === MANY)
+    .payments.find((p: Any) => p.date === '2026-10-12');
+  const r = (await one('2026-10', later.name)).unlinked[0];
+  t.deepEqual(
+    [r.otherPayments.map((d: Any) => d.name), r.booksClosed],
+    [[first.name], true]
+  );
 });
 
 test('a file made before the field: it opens, the terms and an asked approval stand', async (t) => {
