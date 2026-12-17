@@ -575,3 +575,124 @@ test("Pacioli's own exchange difference on a ticked account is not interest", as
   );
   await fyo.close();
 });
+
+for (const type of ['tt133', 'tt99'] as const)
+  test(`${type}: a debt brought in is not read as interest when it is paid`, async (t) => {
+    const t99 = type === 'tt99';
+    const form = t99 ? 'VN-B03-DN' : 'VN-B03-DNN';
+    const [payables, paid] = t99 ? ['11', '14'] : ['12', '15'];
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+    let seq = 0;
+    const read = async (tool: string, input: Record<string, unknown>) =>
+      (await invokeAgentTool(fyo, tool, input)).result as Any;
+    const write = (tool: string, input: Record<string, unknown>) =>
+      read(tool, {
+        idempotencyKey: `vn-205-old-${++seq}`,
+        agentId: 'interest-agent',
+        reason: 'an older debt beside interest',
+        ...input,
+      });
+    await setupInstance(
+      ':memory:',
+      await resolveSetupWizardOptions(fyo, {
+        country: 'Vietnam',
+        companyName: 'Công ty Nợ Cũ Mẫu',
+        currency: 'VND',
+        organizationType: type,
+        fiscalYearStart: '2026-01-01',
+      }),
+      fyo
+    );
+    const party = 'Nhà cung cấp Mẫu';
+    await write('create_party', { name: party, role: 'Supplier' });
+    await createSubAccount(fyo, {
+      parent: '635',
+      code: '6351',
+      name: 'Chi phí lãi vay',
+    });
+    await setCitReturnChoices(fyo, {
+      year: '2026',
+      interestAccounts: ['6351'],
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the interest account',
+    });
+    const je = async (
+      date: string,
+      lines: [string, number][],
+      entryType?: string
+    ) => {
+      const { name } = await write('create_draft_journal_entry', {
+        date,
+        ...(entryType ? { entryType } : {}),
+        lines: lines.map(([account, m]) => ({
+          account,
+          [m > 0 ? 'debit' : 'credit']: String(Math.abs(m) * 1e6),
+          ...(account === '331' ? { party } : {}),
+        })),
+      });
+      const req = await write('request_batch_approval', {
+        documents: [{ schemaName: 'JournalEntry', name }],
+      });
+      await decideBatch(
+        fyo,
+        req.batch.id,
+        {
+          decision: 'approve',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'ok',
+        },
+        APPROVER_TOKEN
+      );
+      const out = await write('submit_batch', { batchId: req.batch.id });
+      if (out.posted !== 1) throw new Error(JSON.stringify(out.stoppedAt));
+      return name as string;
+    };
+    await je(
+      '2026-01-01',
+      [
+        ['1111', 900],
+        ['3388', -100],
+        ['331', -100],
+        [t99 ? '41111' : '4111', -700],
+      ],
+      'Opening Entry'
+    );
+    for (const [owed, month] of [
+      ['3388', '03'],
+      ['331', '05'],
+    ]) {
+      await je(`2026-${month}-10`, [
+        ['6351', 10],
+        [owed, -10],
+      ]);
+      const entry = await je(`2026-${month}-20`, [
+        [owed, 100],
+        ['1111', -100],
+      ]);
+      const out = await read('get_statutory_form', {
+        form,
+        fromDate: `2026-${month}-01`,
+        toDate: `2026-${month}-31`,
+      });
+      const at = (code: string) =>
+        Number(out.lines.find((l: Any) => l.code === code).amounts.current) /
+        1e6;
+      t.deepEqual(
+        [at(payables), at(paid), at('20')],
+        [-100, 0, -100],
+        `${owed}: 100 paid of 110 owed stays on payables`
+      );
+      t.deepEqual(
+        (out.warnings as Any[])
+          .filter((w) => w.column === 'current')
+          .map((w) => [w.code, w.entries.map((e: Any) => e.referenceName)]),
+        [['CASH_LINES_interestUnclear', [entry]]],
+        `${owed}: and is named`
+      );
+    }
+    await fyo.close();
+  });

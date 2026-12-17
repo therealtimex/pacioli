@@ -151,8 +151,8 @@ const NOTICE_WORDS: Record<UnplacedReason, { local: string; en: string }> = {
   },
   interestUnclear: {
     local:
-      'có thể có trả lãi vay, sổ không nói rõ (335 còn chi phí khác, hoặc lãi trả trước qua 242), ở mã số của tài khoản đó',
-    en: "loan interest may have been paid, and the books don't say (335 holds other costs too, or it was paid in advance through 242), on that account's line",
+      'có thể có trả lãi vay, sổ không nói rõ (tài khoản được trả, ví dụ 335, còn khoản nợ khác, hoặc lãi trả trước qua 242), ở mã số của tài khoản đó',
+    en: "loan interest may have been paid, and the books don't say (the account paid from, such as 335, holds other debts too, or it was paid in advance through 242), on that account's line",
   },
   soldApart: {
     local:

@@ -6887,7 +6887,7 @@ export default language({
     'forms.interest.reason':
       'Zapisano na stronie formularzy',
     'forms.cashLines.interestUnclear':
-      'Mogły tu zostać zapłacone odsetki, a księgi tego nie mówią: konto, z którego je zapłacono (335), zawiera też inne koszty, albo zapłacono je z góry (242). Kwota jest w pozycji tego konta, a nie w pozycji zapłaconych odsetek. Osobne konto tylko na odsetki, np. 3351, da pewność.',
+      'Mogły tu zostać zapłacone odsetki, a księgi tego nie mówią: konto, z którego je zapłacono (np. 335), zawiera też inne długi, albo zapłacono je z góry (242). Kwota jest w pozycji tego konta, a nie w pozycji zapłaconych odsetek. Osobne konto tylko na odsetki, np. 3351, da pewność.',
     'forms.cashLines.bondRepo':
       'Zapłacono lub otrzymano pieniądze za obligacje skarbowe sprzedane z obietnicą odkupu (konto 171). Są w pozycjach 16 i 17, bo konto nie mówi, po której stronie transakcji jest firma. Jeśli firma sprzedała obligacje, kwota należy do pozycji 33 i 34. Jeśli je kupiła, należy do pozycji 23 i 24. Twój agent może zapisać, która to strona, a formularz się do tego dostosuje.',
     'forms.cashLines.preferredShares':

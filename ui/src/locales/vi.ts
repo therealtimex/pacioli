@@ -6345,7 +6345,7 @@ export default language({
     'forms.interest.reason':
       'Lưu trên trang biểu mẫu',
     'forms.cashLines.interestUnclear':
-      'Có thể có trả lãi vay ở đây, và sổ không nói rõ: tài khoản được trả (335) còn chi phí khác, hoặc lãi đã trả trước (242). Khoản tiền ở mã số của tài khoản đó, không ở mã số lãi vay đã trả. Một tài khoản riêng chỉ ghi lãi vay, ví dụ 3351, sẽ làm rõ điều này.',
+      'Có thể có trả lãi vay ở đây, và sổ không nói rõ: tài khoản được trả (ví dụ 335) còn khoản nợ khác, hoặc lãi đã trả trước (242). Khoản tiền ở mã số của tài khoản đó, không ở mã số lãi vay đã trả. Một tài khoản riêng chỉ ghi lãi vay, ví dụ 3351, sẽ làm rõ điều này.',
     'forms.cashLines.bondRepo':
       'Có tiền thu hoặc chi từ giao dịch mua bán lại trái phiếu Chính phủ (tài khoản 171). Khoản này đang ở mã số 16 và 17, vì tài khoản không cho biết doanh nghiệp là bên bán hay bên mua. Nếu là bên bán, khoản này thuộc mã số 33 và 34. Nếu là bên mua, khoản này thuộc mã số 23 và 24. Agent của bạn có thể ghi nhận doanh nghiệp là bên nào, và biểu mẫu sẽ theo đó.',
     'forms.cashLines.preferredShares':

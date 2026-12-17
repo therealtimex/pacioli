@@ -6501,7 +6501,7 @@ export default language({
     'forms.interest.reason':
       'Saved on the statutory forms page',
     'forms.cashLines.interestUnclear':
-      'Loan interest may have been paid here, and your books don’t say: the account it was paid from (335) also holds other costs, or it was paid in advance (242). The cash is on that account’s line, not on the line for interest paid. A separate account for interest only, such as 3351, makes it certain.',
+      'Loan interest may have been paid here, and your books don’t say: the account it was paid from (such as 335) also holds other debts, or it was paid in advance (242). The cash is on that account’s line, not on the line for interest paid. A separate account for interest only, such as 3351, makes it certain.',
     'forms.cashLines.bondRepo':
       'Cash was paid or received for government bonds sold with a promise to buy them back (account 171). It is on lines 16 and 17, because the account does not say which side your company is on. If you sold the bonds, it belongs on lines 33 and 34. If you bought them, it belongs on 23 and 24. Your agent can record which it is, and the form then follows.',
     'forms.cashLines.preferredShares':
