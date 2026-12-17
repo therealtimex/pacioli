@@ -669,3 +669,42 @@ test('money paid before the books, shown later to be for an asset', (t) => {
     );
   t.end();
 });
+
+test('one entry that corrects two payments: named with the earlier one, none if before the books', (t) => {
+  const at = (referenceName: string, date: string) => ({
+    ...{ referenceType: 'X', referenceName, date },
+    ...{ party: 'S', payable: '331' },
+  });
+  const payment = (
+    name: string,
+    date: string,
+    amount: number,
+    to?: string
+  ): SupplierEvent => ({
+    ...at(name, date),
+    ...{ kind: 'payment', unclear: zero, set: zero },
+    ...{ amount: m(amount), shown: m(amount), opening: name === 'opening' },
+    links: to ? [{ invoice: to, amount: m(amount) }] : [],
+  });
+  const paidOn = (first: string) =>
+    assetPayments(
+      [
+        payment(first, '2026-01-01', 30),
+        {
+          ...at('machine', '2026-06-01'),
+          ...{ kind: 'bill', invoice: 'machine', total: m(60), foreign: false },
+          assets: new Map([['asset', m(60)]]),
+          onSite: false,
+        },
+        payment('cash', '2026-08-01', 30),
+        payment('linked', '2026-09-01', 60, 'machine'),
+      ],
+      zero,
+      0
+    )
+      .named.filter((n) => n.reason === 'correctedHere')
+      .map((n) => [n.at.referenceName, n.paidOn]);
+  t.deepEqual(paidOn('advance'), [['linked', '2026-01-01']], 'the earlier');
+  t.deepEqual(paidOn('opening'), [['linked', undefined]], 'before the books');
+  t.end();
+});
