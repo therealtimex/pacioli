@@ -54,12 +54,13 @@ const magnitude = (doc: Invoice) => (doc.grandTotal ?? doc.fyo.pesa(0)).abs();
 export async function returnOverLimit(
   ret: Invoice
 ): Promise<ReturnLimit | null> {
-  const original = await saleOf(ret);
-  if (!original) return null;
-  if (ret.hasPositiveReturnLine()) {
-    const { paid } = await paidForGoods(ret, original, 0);
+  // In any currency: the rest compares only where amounts are rounded.
+  if (ret.hasPositiveReturnLine() && !ret.redeemedReturnRefusal()) {
+    const { paid } = await paidForGoods(ret, await invoiceOf(ret), 0);
     return { gives: magnitude(ret), most: paid, over: 'sign' };
   }
+  const original = await saleOf(ret);
+  if (!original) return null;
   if (await takesTooMany(ret, original)) return null;
   const earlier = await original.getSubmittedReturns(ret.name);
   const gives = magnitude(ret);
@@ -120,11 +121,11 @@ async function saleOf(ret: Invoice): Promise<Invoice | null> {
   if (ret.minorUnitDecimals === undefined) return null;
   // One that can't post for the points it gives back says that instead.
   if (ret.redeemedReturnRefusal()) return null;
-  return (await ret.fyo.doc.getDoc(
-    ret.schemaName,
-    ret.returnAgainst
-  )) as Invoice;
+  return await invoiceOf(ret);
 }
+
+const invoiceOf = async (ret: Invoice) =>
+  (await ret.fyo.doc.getDoc(ret.schemaName, ret.returnAgainst)) as Invoice;
 
 /**
  * More goods than are still unreturned: Invoice.validateReturnQuantities
