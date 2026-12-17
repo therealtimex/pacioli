@@ -358,6 +358,7 @@ const VIEW_WORDS: Record<string, string> = {
   'foreign-contractors': 'nav.contractorTax',
   'fct-return': 'nav.contractorReturn',
   'related-parties': 'nav.relatedParties',
+  'related-party-year': 'relYear.title',
   'vnd-rates': 'nav.vndRates',
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',

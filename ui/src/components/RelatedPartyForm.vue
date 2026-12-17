@@ -4,10 +4,11 @@
  * party on the Related parties page, or changes one. Opened inline, one at
  * a time.
  *
- * - The relationship: 12 full sentences as radios under four headings
- *   (S3-1). On Change the list is closed behind "Choose another" (S3-2),
- *   but an older "(đ) or (e)" opens with nothing chosen (S4-5). The help on
- *   (d) shows once (d) is chosen, tied to it.
+ * - The relationships: 12 full sentences as checkboxes under four headings
+ *   (S3-1), every one that applies ticked alike, as on the form (ask 12).
+ *   On Change the list is closed behind "Change these" (S3-2), but an older
+ *   "(đ) or (e)" opens with nothing ticked (S4-5). The help on (d) shows
+ *   once (d) is ticked, tied to it.
  * - "Not related" isn't a choice (S2-1): a relationship that ended has its
  *   "Related until", and the cap still applies to that year. "Remove this
  *   mark", for a party marked by mistake, is apart at the foot, and asks
@@ -80,7 +81,7 @@ const typed = !props.party;
 const was = ref<RelatedTerms>(props.now);
 const picks = ref<RelatedPicks>(picksOf(props.party, props.now));
 /** The list of 12: open unless there's a current one to show (S3-2). */
-const choosing = ref(!picks.value.relationship);
+const choosing = ref(!picks.value.letters.length);
 const removing = ref(false);
 /** The owner said to add the name typed, which nobody has yet. */
 const adding = ref(false);
@@ -108,7 +109,7 @@ function onParty(v: string) {
   // with none, what the owner chose stays.
   if (JSON.stringify(next) !== JSON.stringify(was.value)) {
     picks.value = { ...picksOf(v, next), why: picks.value.why };
-    choosing.value = !picks.value.relationship;
+    choosing.value = !picks.value.letters.length;
   }
   was.value = next;
   picks.value.party = v;
@@ -131,7 +132,7 @@ const after = computed<RelatedTerms>(() =>
   removing.value
     ? NOT_RELATED
     : {
-        relationship: picks.value.relationship || was.value.relationship,
+        relationship: picks.value.letters[0] ?? was.value.relationship,
         since: picks.value.since || null,
         until: picks.value.until || null,
       }
@@ -161,7 +162,7 @@ async function focus(target: string) {
     document.getElementById(target)?.focus();
 }
 const first = computed(() =>
-  id(`rel-${picks.value.relationship || groups.value[0]?.letters[0] || ''}`)
+  id(`rel-${picks.value.letters[0] ?? groups.value[0]?.letters[0] ?? ''}`)
 );
 async function focusField(field: string) {
   if (field === 'relationship') {
@@ -184,6 +185,11 @@ const canAdd = computed(
 async function add() {
   adding.value = true;
   await save();
+}
+function tick(letter: string, on: boolean) {
+  const others = picks.value.letters.filter((l) => l !== letter);
+  picks.value.letters = on ? [...others, letter] : others;
+  if (issue.value?.field === 'relationship') issue.value = null;
 }
 async function chooseAnother() {
   choosing.value = true;
@@ -335,7 +341,9 @@ onMounted(() =>
 
       <div v-if="!choosing" class="space-y-2" data-test="related-current">
         <p class="text-sm font-medium">{{ t('related.f.relationship') }}</p>
-        <p class="text-sm">{{ t(`related.rel.${picks.relationship}`) }}</p>
+        <p v-for="l in picks.letters" :key="l" class="text-sm">
+          {{ t(`related.rel.${l}`) }}
+        </p>
         <Button
           :id="id('another')"
           type="button"
@@ -385,24 +393,24 @@ onMounted(() =>
             <label class="flex items-start gap-2 text-sm">
               <input
                 :id="id(`rel-${l}`)"
-                type="radio"
+                type="checkbox"
                 class="mt-1"
-                :name="id('relationship')"
-                :value="l"
-                :checked="picks.relationship === l"
+                :checked="picks.letters.includes(l)"
                 :aria-describedby="
-                  l === 'd' && picks.relationship === 'd'
+                  l === 'd' && picks.letters.includes('d')
                     ? id('d-help')
                     : undefined
                 "
                 autocomplete="off"
                 :data-test="`related-rel-${l}`"
-                @change="picks.relationship = l"
+                @change="
+                  tick(l, ($event.target as HTMLInputElement).checked)
+                "
               />
               <span class="min-w-0 flex-1">{{ t(`related.rel.${l}`) }}</span>
             </label>
             <p
-              v-if="l === 'd' && picks.relationship === 'd'"
+              v-if="l === 'd' && picks.letters.includes('d')"
               :id="id('d-help')"
               class="pl-6 text-sm text-text-muted"
               data-test="related-d-help"
