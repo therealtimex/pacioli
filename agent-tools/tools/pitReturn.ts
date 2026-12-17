@@ -40,6 +40,7 @@
  * Payments (Dr 3335 against bank or cash alone) are left out and listed;
  * any other entry on 3335 is a difference, named.
  */
+import { returnDeadline } from '../returnDeadline';
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { VN_PAYROLL_ACCOUNTS } from 'regional/payroll/vnRules';
@@ -616,6 +617,8 @@ export const getPitReturnTool: ReadTool = {
       periodLabel: p.label,
       fromDate: p.fromDate,
       toDate: p.toDate,
+      // issue 109 F: the form and the tax, the same day.
+      deadline: await returnDeadline(ctx.fyo, 'quarter', p.toDate),
       currency: 'VND',
       indicators,
       notFilled,

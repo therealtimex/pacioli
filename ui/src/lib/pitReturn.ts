@@ -14,6 +14,7 @@
  */
 import { LANGUAGES } from '../locales';
 import { csvCell } from './vatReturn';
+import type { TaxDeadline } from './taxDue';
 
 export interface PitIndicator {
   /** "15" … "44", as printed. */
@@ -58,6 +59,8 @@ export interface PitReturn {
   periodLabel: string;
   fromDate: string;
   toDate: string;
+  /** issue 109 F: when the form and its tax are due. */
+  deadline: TaxDeadline | null;
   currency: string;
   indicators: PitIndicator[];
   notFilled: { ids: string[]; why: string }[];

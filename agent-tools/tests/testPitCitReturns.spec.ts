@@ -19,7 +19,7 @@
  * CIT 2026: Q1 10,000,000 set aside and paid; Q2 10,000,000 paid; Q3
  * 10,000,000 unpaid, then paid; Q4 nothing. Short of 80% of the estimate
  * 50,000,000, then in full against 36,000,000; a stray entry on 3334
- * named. r183: no deadline date (S3-3); 2027, the verifier's case of an
+ * named. issue 109 F: the deadline; 2027, the verifier's case of an
  * earlier year's tax booked in Q1 (S3-2), and a payment after the year.
  */
 import test from 'tape';
@@ -432,35 +432,20 @@ test('get_cit_quarters: paid short of 80%, then in full', async (t) => {
     ],
     'each quarter: set aside, paid, paid after the year, unpaid'
   );
-  // S3-3: the deadline is unconfirmed; no date, nothing "on time".
+  // issue 109 F: the fourth quarter's last day, read in Decree 252/2026.
   t.deepEqual(
     [r.deadline.confirmed, r.deadline.date],
-    [false, null],
-    'deadline: unconfirmed, no date'
-  );
-  t.ok(/unconfirmed/.test(r.deadline.note), 'in words');
-  t.ok(
-    r.quarters.every((q: Any) => !('deadline' in q)),
-    'no deadline per quarter'
-  );
-  const text = JSON.stringify(r);
-  t.notOk(
-    /paidByDeadline|paidLate|paidBy"|on time:|by deadline/i.test(text),
-    'nothing says paid by (or after) a deadline'
-  );
-  t.notOk(
-    /2026-0[47]-3[01]|2026-10-3[01]|2027-01-3[01]/.test(text),
-    'no deadline date anywhere'
+    [true, '2027-02-01'],
+    'deadline: Sunday 31 January moves to Monday'
   );
   t.equal(r.yearTotals.provisionalPaid, '20000000.00');
   t.equal(r.yearTotals.provisionalPaidPercent, 40);
   t.equal(r.yearTotals.meetsShare, false);
   const short = r.issues.find((i: Any) => i.code === 'CIT_PROVISIONAL_SHORT');
-  t.equal(short.basis, 'secondary', 'the 80% is secondary');
+  t.equal(short.basis, 'read', 'the 80%, read in the decree');
   t.equal(short.required, '40000000.00');
   t.equal(short.shortfall, '20000000.00');
-  t.ok(/Decree 252\/2026\/NĐ-CP Art\. 24\.3/.test(short.message), 'cites it');
-  t.ok(/Circular 89\/2026 Art\. 21\.3\(a\)/.test(short.message));
+  t.ok(/Decree 252\/2026\/NĐ-CP Art\. 24\(3\)/.test(short.message), 'cites it');
   t.equal(r.ledger.ties, true, 'ties to 3334');
   t.equal(r.ledger.closing, '10000000.00', 'Q3 still owed');
   t.equal(r.annualFinalisation.produced, false, '03/TNDN not produced');
@@ -649,12 +634,13 @@ test('r183 S3-2: an earlier year’s tax booked in Q1 is named; priorYearInQ1 le
     'paid: in the year and after it'
   );
   t.equal(after.ledger.paidInYear, '6000000.00', 'the tie: the year only');
-  const needs = after.issues.find(
-    (i: Any) => i.code === 'CIT_SHARE_NEEDS_DEADLINE'
-  );
-  t.ok(
-    needs && /unconfirmed/.test(needs.message),
-    '80% of 3,500,000 reached only after 31 December: the deadline is named unconfirmed'
+  t.deepEqual(
+    [
+      after.yearTotals.meetsShare,
+      after.issues.some((i: Any) => i.code === 'CIT_PROVISIONAL_SHORT'),
+    ],
+    [true, false],
+    '80% of 3,500,000 reached on 20 January, before the last day: it counts'
   );
 });
 
@@ -719,9 +705,7 @@ test('get_cit_quarters: without annualEstimate the 80% isn’t measured', async 
   );
   t.ok(/isn’t measured/.test(r.yearTotals.shareNotMeasured), 'it says so');
   t.notOk(
-    (r.issues as Any[]).some((i) =>
-      ['CIT_PROVISIONAL_SHORT', 'CIT_SHARE_NEEDS_DEADLINE'].includes(i.code)
-    ),
+    (r.issues as Any[]).some((i) => ['CIT_PROVISIONAL_SHORT'].includes(i.code)),
     'and raises no share issue'
   );
   t.ok(

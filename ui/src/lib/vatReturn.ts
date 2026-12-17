@@ -9,6 +9,7 @@
 
 import { isSingapore, sgTaxesForSide } from './sgGst';
 import type { VatFctPart } from './fctChoices';
+import type { TaxDeadline } from './taxDue';
 
 /** One indicator ("chỉ tiêu") of the form, by its printed number. */
 export interface VatReturnIndicator {
@@ -90,6 +91,8 @@ export interface VatReturn extends VatFctPart {
   periodLabel: string;
   fromDate: string;
   toDate: string;
+  /** issue 109 F: when the form and its tax are due. */
+  deadline: TaxDeadline | null;
   currency: string;
   vndFrom?: {
     asEntered: number;

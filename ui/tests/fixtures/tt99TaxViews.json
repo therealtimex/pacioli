@@ -14,6 +14,13 @@
   "periodLabel": "Quý 3 năm 2026",
   "fromDate": "2026-07-01",
   "toDate": "2026-09-30",
+  "deadline": {
+   "dueOn": "2026-11-02",
+   "lawDay": "2026-10-31",
+   "onHoliday": false,
+   "source": "Decree 252/2026/NĐ-CP Art. 10(3)",
+   "note": "A Saturday or Sunday is already moved to Monday here."
+  },
   "currency": "VND",
   "indicators": [
    {
@@ -278,6 +285,13 @@
   "periodLabel": "Quý 3 năm 2026",
   "fromDate": "2026-07-01",
   "toDate": "2026-09-30",
+  "deadline": {
+   "dueOn": "2026-11-02",
+   "lawDay": "2026-10-31",
+   "onHoliday": false,
+   "source": "Decree 252/2026/NĐ-CP Art. 10(3)",
+   "note": "A Saturday or Sunday is already moved to Monday here."
+  },
   "currency": "VND",
   "indicators": [
    {
@@ -520,9 +534,7 @@
   "preview": "Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return.",
   "year": 2026,
   "source": {
-   "read": "Circular 89/2026/TT-BTC, the signed text: Art. 21.1(a) p. 42 (provisional by quarter, finalised yearly); Art. 21.3 p. 45 (provisional payment per Art. 24 of Decree 252/2026/NĐ-CP; the quarter’s amount from its results; paid amounts set against the finalisation)",
-   "secondary": "Decree 252/2026/NĐ-CP Art. 24.3(a)/(b), not read: the four quarters must reach 80% of the finalised tax, late-payment interest on the shortfall (secondary practitioner guidance (KPMG, EY and Crowe summaries, July 2026), not the signed text)",
-   "unconfirmed": "The quarterly payment deadline: no primary text read (secondary sources put it in the first month of the next quarter but differ on the day), so no date is given."
+   "read": "Circular 89/2026/TT-BTC, the signed text: Art. 21.1(a) p. 42 (provisional by quarter, finalised yearly); Art. 21.3 p. 45 (provisional payment per Art. 24 of Decree 252/2026/NĐ-CP; the quarter’s amount from its results; paid amounts set against the finalisation)"
   },
   "exemption": {
    "source": {
@@ -544,15 +556,19 @@
   },
   "currency": "VND",
   "deadline": {
-   "confirmed": false,
-   "date": null,
-   "note": "The quarterly payment deadline is unconfirmed: no primary text has been read for it, and secondary sources differ on the day of the next quarter’s first month. This answer gives no date and doesn’t say whether a payment was on time; an accountant confirms the deadline."
+   "confirmed": true,
+   "date": "2027-02-01",
+   "lawDay": "2027-01-31",
+   "source": "Decree 252/2026/NĐ-CP Art. 24(2)",
+   "note": "A Saturday or Sunday is already moved to Monday here."
   },
   "quarters": [
    {
     "quarter": "2026-Q1",
     "fromDate": "2026-01-01",
     "toDate": "2026-03-31",
+    "dueOn": null,
+    "onHoliday": false,
     "setAside": "30000000.00",
     "paid": "30000000.00",
     "paidAfterYearEnd": "0.00",
@@ -562,6 +578,8 @@
     "quarter": "2026-Q2",
     "fromDate": "2026-04-01",
     "toDate": "2026-06-30",
+    "dueOn": null,
+    "onHoliday": false,
     "setAside": "0.00",
     "paid": "0.00",
     "paidAfterYearEnd": "0.00",
@@ -571,6 +589,8 @@
     "quarter": "2026-Q3",
     "fromDate": "2026-07-01",
     "toDate": "2026-09-30",
+    "dueOn": "2026-11-02",
+    "onHoliday": false,
     "setAside": "0.00",
     "paid": "0.00",
     "paidAfterYearEnd": "0.00",
@@ -580,6 +600,8 @@
     "quarter": "2026-Q4",
     "fromDate": "2026-10-01",
     "toDate": "2026-12-31",
+    "dueOn": "2027-02-01",
+    "onHoliday": false,
     "setAside": "0.00",
     "paid": "0.00",
     "paidAfterYearEnd": "0.00",
@@ -600,11 +622,13 @@
    "provisionalPaid": "30000000.00",
    "paidInYear": "30000000.00",
    "paidAfterYearEnd": "0.00",
+   "paidByDeadline": "30000000.00",
+   "paidLate": "0.00",
    "paidAhead": "0.00",
    "provisionalPaidPercent": 23.07,
    "requiredShare": {
     "percent": 80,
-    "basis": "secondary",
+    "basis": "read",
     "of": "annualEstimate",
     "amount": "104000000.00",
     "cite": "Decree 252/2026/NĐ-CP Art. 24.3(a), referred to by Circular 89/2026 Art. 21.3(a)",
@@ -612,6 +636,7 @@
     "caveat": "An amount set aside on 3334 against 821 early in the year may be an earlier year’s tax: the finalisation shortfall is usually booked in Q1, before that year’s finalisation is due. It isn’t this year’s provisional tax, and its payment would count toward this year’s 80%. State it as priorYearInQ1 to leave it out."
    },
    "meetsShare": false,
+   "stillShort": "74000000.00",
    "perQuarter": "No fixed share per quarter: each quarter’s amount comes from its results (Circular 89/2026 Art. 21.3(b))."
   },
   "ledger": {
@@ -701,13 +726,16 @@
    },
    {
     "code": "CIT_PROVISIONAL_SHORT",
-    "basis": "secondary",
+    "basis": "read",
     "exemptionIssue": "CIT_EXEMPTION_CHECK",
     "against": "annualEstimate",
     "paid": "30000000.00",
     "required": "104000000.00",
     "shortfall": "74000000.00",
-    "message": "The four quarters' provisional payments, 30000000.00, are below 80% of the year's estimated CIT (104000000.00 of 130000000.00): short by 74000000.00. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary practitioner guidance (KPMG, EY and Crowe summaries), not the signed text; Circular 89/2026 Art. 21.3(a) refers to that article). Measured against the estimate: the rule is on the finalised tax. If the company is exempt under Decree 141/2026 Art. 2 (see CIT_EXEMPTION_CHECK), no provisional payment is due for the year, so this shortfall isn't owed (Art. 4.2: a provisional payment already made is offset or refunded)."
+    "message": "The four quarters' provisional payments, 30000000.00, are below 80% of the year's estimated CIT (104000000.00 of 130000000.00): short by 74000000.00. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary practitioner guidance (KPMG, EY and Crowe summaries), not the signed text; Circular 89/2026 Art. 21.3(a) refers to that article). Measured against the estimate: the rule is on the finalised tax. If the company is exempt under Decree 141/2026 Art. 2 (see CIT_EXEMPTION_CHECK), no provisional payment is due for the year, so this shortfall isn't owed (Art. 4.2: a provisional payment already made is offset or refunded).",
+    "dueOn": "2027-02-01",
+    "paidLate": "0.00",
+    "stillShort": "74000000.00"
    },
    {
     "code": "CIT_Q1_MAY_INCLUDE_PRIOR_YEAR",
@@ -734,6 +762,13 @@
   "period": {
    "from": "2026-01-01",
    "to": "2026-12-31"
+  },
+  "deadline": {
+   "dueOn": "2027-03-31",
+   "lawDay": "2027-03-31",
+   "onHoliday": false,
+   "source": "Decree 252/2026/NĐ-CP Art. 10(5)(a)",
+   "note": "A Saturday or Sunday is already moved to Monday here."
   },
   "source": {
    "read": "Circular 89/2026/TT-BTC, the signed text: form 03/TNDN pp. 270–273 (indicators and formulas; note 3 on G2), appendices pp. 274–299",
@@ -1106,7 +1141,7 @@
   "provisional": {
    "share": {
     "percent": 80,
-    "basis": "secondary",
+    "basis": "read",
     "of": "annualFinalised",
     "amount": "66616000.00",
     "cite": "Decree 252/2026/NĐ-CP Art. 24.3(a), referred to by Circular 89/2026 Art. 21.3(a)",
@@ -1117,13 +1152,16 @@
    "issues": [
     {
      "code": "CIT_PROVISIONAL_SHORT",
-     "basis": "secondary",
+     "basis": "read",
      "exemptionIssue": "CIT_EXEMPTION_CHECK",
      "against": "annualFinalised",
      "paid": "30000000.00",
      "required": "66616000.00",
      "shortfall": "36616000.00",
-     "message": "The four quarters' provisional payments, 30000000.00, are below 80% of the year's finalised CIT (66616000.00 of 83270000.00): short by 36616000.00. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary practitioner guidance (KPMG, EY and Crowe summaries), not the signed text; Circular 89/2026 Art. 21.3(a) refers to that article). If the company is exempt under Decree 141/2026 Art. 2 (see CIT_EXEMPTION_CHECK), no provisional payment is due for the year, so this shortfall isn't owed (Art. 4.2: a provisional payment already made is offset or refunded)."
+     "message": "The four quarters' provisional payments, 30000000.00, are below 80% of the year's finalised CIT (66616000.00 of 83270000.00): short by 36616000.00. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary practitioner guidance (KPMG, EY and Crowe summaries), not the signed text; Circular 89/2026 Art. 21.3(a) refers to that article). If the company is exempt under Decree 141/2026 Art. 2 (see CIT_EXEMPTION_CHECK), no provisional payment is due for the year, so this shortfall isn't owed (Art. 4.2: a provisional payment already made is offset or refunded).",
+     "dueOn": "2027-02-01",
+     "paidLate": "0.00",
+     "stillShort": "36616000.00"
     },
     {
      "code": "CIT_FCT_PAYMENTS_UNSTATED",

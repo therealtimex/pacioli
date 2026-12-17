@@ -759,10 +759,28 @@ Read in the signed text of **Circular 89/2026/TT-BTC** (the same PDF as part 1, 
 
   The circular states no share. No quarterly CIT return is filed in the general case.
 - **Appendix I point 6.2(b), pp. 205–207:** the 03/TNDN dossier and its appendices (below).
-- **Secondary**, Decree 252/2026 not read: secondary practitioner guidance (KPMG, EY and Crowe summaries, July 2026), not the signed text:
-  - Art. 24.3(a): the four quarters' provisional payments must reach 80% of the finalised tax;
-  - Art. 24.3(b): late-payment interest on the shortfall.
-- **Unconfirmed** (r183): the quarterly payment deadline. No primary text has been read for it, and the secondary sources differ on the day of the next quarter's first month. The tool gives no date and says nothing about payments being on time.
+- **Decree 252/2026/NĐ-CP**, the signed text (Official Gazette No. 401, 16 July 2026; printed pages 9, 22 and 49 read by the dev and the verifier):
+  - Art. 24(2): each quarter is paid by the last day of the next quarter's first month;
+  - Art. 24(3)(a): the four quarters' payments must reach 80% of the finalised tax;
+  - Art. 24(3)(b): late-payment interest on what was short, from the day after the fourth quarter's last day until it is paid.
+
+### When each return is due
+
+`regional/vnTaxDeadlines.ts` (issue 109 F, task vn11), a dated table with the article of each rule. The server gives the date as `deadline`; no page works one out.
+
+| What | Last day | Where |
+|---|---|---|
+| A return by month (01/GTGT) | the 20th of the next month | Decree 252/2026 Art. 10(2) |
+| A return by quarter (01/GTGT, 05/KK-TNCN) | the last day of the next quarter's first month | Art. 10(3) |
+| A finalisation (03/TNDN, 05/QTT-TNCN) | the last day of the third month after the period ends | Art. 10(5)(a) |
+| Corporate tax by quarter | the last day of the next quarter's first month | Art. 24(2) |
+
+- **The tax** on a return is due the same day (Law 108/2025 Art. 14(1)(a)).
+- **A day off** moves it to the next working day (Art. 3(7)). Pacioli moves Saturdays and Sundays. It doesn't hold Tết or the compensated days, so the pages say that a holiday moves the day too.
+- **The first quarter's last day is always a public holiday** (30 April, then 1 May). It is said in words, with no date (`onHoliday`, by the law's day: in 2033 both fall on a weekend, and Monday 2 May may be a compensated day off).
+- **Periods that ended before 1 July 2026** have no date: the decree applies from that day (Art. 74(1)) and has no transition rule for them.
+- **The period** of 03/TNDN is the accounting year and of 05/QTT-TNCN the calendar year (Art. 9(2)(đ)). Pacioli's CIT pages take calendar years only.
+- **Not covered:** a return declared "by year" (Art. 10(4)), a household business (Art. 10(9): Decree 68/2026; its VAT and payroll tax returns show no date), and any extension the Government gives for a year.
 
 ### 05/KK-TNCN: the indicator map
 
@@ -790,8 +808,8 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 `get_cit_quarters` reads 3334 for the year, and payments up to the end of the next year for the year's open amounts:
 - **Set aside:** 3334 credited against 821, in the entry's quarter. 3334 debited against 821 is a reduction. From agent r186, only 821 counts: an entry against another expense is a difference, because it may be a foreign contractor's CIT that the company bears.
 - **Paid:** 3334 debited against bank or cash alone. Payments settle the oldest amount first: the opening balance, then `priorYearInQ1` when it is given, then Q1, Q2 and so on. Each quarter shows what was paid, what of it after 31 December, and what is still unpaid. A payment after 31 December settles only this year's open amounts; the rest is marked `notThisYear`.
-- **The deadline** (r183): unconfirmed, so there is no date and no "paid on time" (`deadline.confirmed` false).
-- **The year:** the provisional payments against `annualEstimate`, or `annualFinalised` when it is given. Below 80% of it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24.3 (secondary) and gives the shortfall. When only payments after 31 December reach 80%, `CIT_SHARE_NEEDS_DEADLINE` says they count only if made by the unconfirmed deadline. No fixed share applies per quarter.
+- **The last day:** each quarter's `dueOn`, and the fourth quarter's in `deadline.date` (see [when each return is due](#when-each-return-is-due)).
+- **The year:** the provisional payments against `annualEstimate`, or `annualFinalised` when it is given. The 80% is measured on the last day to pay for the fourth quarter (`paidByDeadline`, `meetsShare`). Below it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24(3) and gives what was short on that day (`shortfall`), what has been paid since (`paidLate`) and what is left (`stillShort`). The rest of the year's tax, booked in the next year's first quarter, counts once the owner saved it as that year's `priorYearInQ1` (`restOfYear`); until then, if other tax was paid in that year, `stillShort` is null and `otherPaid` gives the amount. A late payment is never dropped: interest runs on the shortfall until it is paid. Pacioli doesn't work out the interest. No fixed share applies per quarter.
 - **An earlier year's tax in Q1** (r183): a finalisation shortfall is usually booked Dr 821 / Cr 3334 in Q1. It isn't this year's provisional tax, but its payment would count toward the 80%. State it as `priorYearInQ1` to leave it out. Otherwise the 80% line carries a `caveat`, and `CIT_Q1_MAY_INCLUDE_PRIOR_YEAR` names Q1's set-asides.
 - **CIT withheld for a foreign contractor** (agent r186, the 109q reading's S3-3): 3334 credited in a document with a party's payable line and no 821 line is the contractor's tax, declared on 01/NTNN. It is listed in `ledger.fct.withheld` and never set aside. A party's payable alone isn't enough (verify2 r119 M1): the company's own CIT, or its payment, in one entry with a supplier's is a difference, not the contractor's.
   - **Its payment to the state** is Dr 3334 / Cr bank, like the company's own CIT, so the ledger can't tell them apart. `fctPayments` names those payments by document: each a debit to 3334 against bank or cash alone, or against bank or cash and the contractor's payable (one voucher settling the contractor and the state). They are then left out of the quarters, the 80% and 03/TNDN's G2, and listed in `ledger.fct.payments`. An empty list says none of the payments is one.

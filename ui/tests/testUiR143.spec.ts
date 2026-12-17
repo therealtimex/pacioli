@@ -10,7 +10,7 @@
  * 2. The PIT (05/KK-TNCN) and CIT quarters pages (#109, agent r182/r183):
  *    the PIT return a POST view, its runs pasted on the page (never stored
  *    or sent beyond its columns); the CIT quarters' question in the
- *    address, one read; the deadline unconfirmed; the caveat.
+ *    address, one read; the last days; the caveat.
  * 3. r142's follow-ups: Product/UX S3-1 (F01 in English at 1280), S3-2
  *    (Settings names the chart a type brings), its S4 words; verifier-2's
  *    three unpinned edges (r99 S4 1–3).
@@ -1006,12 +1006,12 @@ test('ui r143 2b: the CIT quarters’ inputs: checked, and the view’s query', 
   const text = c.citQuartersCsv(sample.CIT_2026_SHORT);
   t.ok(text.startsWith('year,2026\r\n'), 'the CSV: plain');
   t.ok(
-    text.includes('\r\ndeadline,unconfirmed\r\n'),
-    'the deadline unconfirmed, no date'
+    text.includes('\r\ndeadline,2027-02-01\r\n'),
+    'issue 109 F: the fourth quarter’s last day'
   );
   t.ok(
     text.includes(
-      '\r\n2026-Q3,2026-07-01,2026-09-30,70000000.00,,50000000.00,0.00,20000000.00\r\n'
+      '\r\n2026-Q3,2026-07-01,2026-09-30,2026-11-02,70000000.00,,50000000.00,0.00,20000000.00\r\n'
     ),
     'a quarter'
   );
@@ -1141,7 +1141,7 @@ test('ui r143 2d: the PIT page: the view’s refusal in words', async (t) => {
 });
 
 for (const how of ['reload', 'sign-in'] as const) {
-  test(`ui r143 2e: the CIT page opened with its question (${how}): one read; the deadline unconfirmed, the caveat`, async (t) => {
+  test(`ui r143 2e: the CIT page opened with its question (${how}): one read; the last days, the caveat`, async (t) => {
     const arrive = opening(how);
     const calls: Any[] = [];
     const sample = await import('../gallery/sample/pitReturn');
@@ -1170,8 +1170,8 @@ for (const how of ['reload', 'sign-in'] as const) {
       );
       t.equal(
         flat(page.one('cit-quarters-deadline')),
-        m['citQuarters.deadline'],
-        'the deadline: unconfirmed, no date'
+        `${m['taxDue.note']}${m['citQuarters.deadline']}`,
+        'issue 109 F: what moves a last day, and the quarters without one'
       );
       t.equal(
         flat(page.one('cit-quarters-caveat')),

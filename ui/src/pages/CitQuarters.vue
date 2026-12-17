@@ -7,8 +7,8 @@
  * without it the quarters are read and the 80% isn't measured), with the
  * finalised tax once known and
  * an earlier year's tax booked in Q1 when there is one; they live in the
- * address, so a reload reads the same once. No deadline date: it is
- * unconfirmed. The preview sentence is always on top; Print and CSV as
+ * address, so a reload reads the same once. Each quarter's last day
+ * to pay is the server's (issue 109 F). The preview sentence is always on top; Print and CSV as
  * the VAT return.
  *
  * issue 130 (task set2b): the earlier year's tax in Q1 is the owner's

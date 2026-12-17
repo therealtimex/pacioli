@@ -198,6 +198,13 @@ const base = {
   form: '03/TNDN',
   year: 2026,
   period: { from: '2026-01-01', to: '2026-12-31' },
+  deadline: {
+    dueOn: '2027-03-31',
+    lawDay: '2027-03-31',
+    onHoliday: false,
+    source: 'Decree 252/2026/NĐ-CP Art. 10(5)(a)',
+    note: 'A Saturday or Sunday is already moved to Monday here …',
+  },
   source: SOURCE,
   currency: 'VND',
   notFilled: NOT_FILLED.map(([id, label, why]) => ({
@@ -262,7 +269,7 @@ export const CIT_RETURN_PAYABLE: CitReturn = {
   provisional: {
     share: {
       percent: 80,
-      basis: 'secondary',
+      basis: 'read',
       of: 'annualFinalised',
       amount: '196800000.00',
     },
@@ -320,7 +327,7 @@ export const CIT_RETURN_LOSS: CitReturn = {
   provisional: {
     share: {
       percent: 80,
-      basis: 'secondary',
+      basis: 'read',
       of: 'annualFinalised',
       amount: '0.00',
     },
@@ -400,7 +407,7 @@ export const CIT_RETURN_STATED: CitReturn = {
   provisional: {
     share: {
       percent: 80,
-      basis: 'secondary',
+      basis: 'read',
       of: 'annualFinalised',
       amount: '101040000.00',
     },
@@ -413,6 +420,9 @@ export const CIT_RETURN_STATED: CitReturn = {
         paid: '90000000.00',
         required: '101040000.00',
         shortfall: '11040000.00',
+        dueOn: '2027-02-01',
+        paidLate: '0.00',
+        stillShort: '11040000.00',
       },
     ],
   },

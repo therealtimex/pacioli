@@ -42,6 +42,7 @@
  * withheld, and their entries' 33311 is left out of the [28] tie: it is
  * declared on 01/NTNN. Circular 89/2026's notes on it are unread.
  */
+import { returnDeadline } from '../returnDeadline';
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
@@ -1013,6 +1014,8 @@ export const getVatReturnTool: ReadTool = {
       periodLabel: p.label,
       fromDate: p.fromDate,
       toDate: p.toDate,
+      // issue 109 F: the form and the tax, the same day.
+      deadline: await returnDeadline(ctx.fyo, p.kind, p.toDate),
       currency: sales.currency,
       indicators,
       // #128 (task fc1): where fctContractors came from, and the picker.

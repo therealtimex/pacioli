@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * issue 109 part 2 (ui r143): Vietnam's provisional CIT by quarter, as the
- * view gives it (see pages/CitQuarters.vue): the deadline unconfirmed (no
+ * view gives it (see pages/CitQuarters.vue): each quarter's last day to pay (no
  * date, nothing said to be on time), what each quarter set aside on 3334
  * and what was paid for it, the year against its estimate and the 80% the
- * four quarters must reach (secondary), with the caveat on an earlier
+ * four quarters must reach, with the caveat on an earlier
  * year's tax booked in Q1 when it isn't stated, the tie to 3334 with each
  * entry named, and what to look at. On paper (the page's Print) the
  * preview sentence heads it.
@@ -13,12 +13,14 @@ import { computed } from 'vue';
 import CitLedgerCheck from './CitLedgerCheck.vue';
 import CitRateSources from './CitRateSources.vue';
 import { session, t } from '../lib/session';
-import { amt, day } from '../lib/format';
+import { amt, day, today } from '../lib/format';
+import { provisionalShortWords } from '../lib/taxDue';
 import { accountCode } from '../lib/vatReturn';
 import { exemptionIssueWords, percentOf } from '../lib/citQuarters';
 import type { CitQuarters } from '../lib/citQuarters';
 import { formatAmount } from '../lib/money';
 import type { TaxLedgerRow } from '../lib/pitReturn';
+import WholeText from './WholeText.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
@@ -27,7 +29,10 @@ const props = defineProps<{
   cit: CitQuarters;
   /** issue 128: the page shows its payments section (for the issue's link). */
   fctSection?: boolean;
+  /** The company's today; given only by the gallery and tests. */
+  asOf?: string;
 }>();
+const now = computed(() => props.asOf ?? today());
 /** issue 128 (task fc1): the issue's link: the page focuses the section. */
 const emit = defineEmits<{ (e: 'choose-payments'): void }>();
 
@@ -101,21 +106,7 @@ function issueWords(i: CitQuarters['issues'][number]) {
   if (i.code === 'CIT_EXEMPTION_SOURCE_INCOMPLETE')
     return t('citVnd.priorIncomplete');
   if (i.code === 'CIT_PROVISIONAL_SHORT')
-    return t(
-      i.against === 'annualFinalised'
-        ? 'citQuarters.issue.shortFinalised'
-        : 'citQuarters.issue.shortEstimate',
-      {
-        paid: money(i.paid),
-        required: money(i.required),
-        shortfall: money(i.shortfall),
-      }
-    );
-  if (i.code === 'CIT_SHARE_NEEDS_DEADLINE')
-    return t('citQuarters.issue.needsDeadline', {
-      required: money(i.required),
-      after: money(i.paidAfterYearEnd),
-    });
+    return provisionalShortWords(i, now.value, t, day, money);
   const exempt = exemptionIssueWords(
     i.code,
     props.cit.year,
@@ -128,6 +119,11 @@ function issueWords(i: CitQuarters['issues'][number]) {
   const w = t(key);
   return w === key ? i.message : w;
 }
+/** "Pay by …", or after the holidays of 30 April and 1 May. */
+const payBy = (q: CitQuarters['quarters'][number]) =>
+  q.onHoliday
+    ? t('citQuarters.payHoliday', { year: String(q.dueOn).slice(0, 4) })
+    : t('citQuarters.payBy', { date: day(q.dueOn) });
 /** What a payment settles: "Q1 1,000,000; Q2 500,000". */
 function settles(d: TaxLedgerRow) {
   return Object.entries(d.settles ?? {})
@@ -200,14 +196,6 @@ const lists = computed(() =>
       <p class="tax-print-only text-sm">{{ t('vatReturn.preview') }}</p>
     </header>
 
-    <p
-      v-if="!cit.deadline.confirmed"
-      class="text-sm"
-      data-test="cit-quarters-deadline"
-    >
-      {{ t('citQuarters.deadline') }}
-    </p>
-
     <Card
       as="div"
       class="overflow-x-auto"
@@ -239,6 +227,12 @@ const lists = computed(() =>
                   day(q.toDate)
                 }}</span></span
               >
+              <span
+                v-if="q.dueOn"
+                class="block text-xs"
+                data-test="cit-quarters-due"
+                ><WholeText :text="payBy(q)"
+              /></span>
             </th>
             <td class="num">
               {{ money(q.setAside) }}
@@ -292,6 +286,15 @@ const lists = computed(() =>
         })
       }}
     </p>
+    <div
+      class="space-y-1 text-sm text-text-muted"
+      data-test="cit-quarters-deadline"
+    >
+      <p>{{ t('taxDue.note') }}</p>
+      <p v-if="cit.quarters.some((q) => !q.dueOn)">
+        {{ t('citQuarters.deadline') }}
+      </p>
+    </div>
     <p class="text-sm text-text-muted">{{ t('citQuarters.perQuarter') }}</p>
 
     <section class="space-y-2" data-test="cit-quarters-year-totals">
@@ -379,13 +382,12 @@ const lists = computed(() =>
             <tr v-else data-test="cit-quarters-share">
               <th scope="row" class="th-row">
                 {{ shareOf }}
-                <Badge
-                  variant="warning"
-                  size="compact"
-                  class="ml-1"
-                  data-test="secondary"
-                  >{{ t('vatReturn.secondary') }}</Badge
-                >
+                <span class="block text-xs text-text-muted"
+                  ><WholeText
+                    :text="
+                      t('citQuarters.payBy', { date: day(cit.deadline.date) })
+                    "
+                /></span>
               </th>
               <td class="num">
                 <Badge
@@ -394,6 +396,8 @@ const lists = computed(() =>
                   >{{
                     y.meetsShare
                       ? t('citQuarters.meets')
+                      : now > cit.deadline.date && isZero(y.stillShort ?? '1')
+                      ? t('citQuarters.reachedLate')
                       : t('citQuarters.short')
                   }}</Badge
                 >
@@ -489,7 +493,7 @@ const lists = computed(() =>
       <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
         <li v-for="i in shownIssues" :key="i.code" :data-code="i.code">
-          {{ issueWords(i) }}{{ ' ' }}
+          <WholeText :text="issueWords(i)" />{{ ' ' }}
           <!-- issue 128 (task fc1, Product/UX S3-2): to the section. -->
           <a
             v-if="
