@@ -30,7 +30,11 @@ const open = computed(() => {
 /** Which return made it again; its number is a link for who may open it. */
 const MadeAgain: FunctionalComponent<{ r: OutsideBooks }> = ({ r }) => {
   const name = r.madeAgain ?? '';
-  const key = r.otherWay ? 'otherWay' : r.cash ? 'cashAgain' : 'madeAgain';
+  const key = r.otherWay
+    ? 'otherWay'
+    : r.cash || !Number(r.tooMuch)
+    ? 'cashAgain'
+    : 'madeAgain';
   const [before, after = ''] = t(`till.outsideBooks.${key}`, {
     invoice: r.invoice,
     over: amt(r.tooMuch, props.currency),
@@ -73,7 +77,7 @@ MadeAgain.props = ['r'];
             })
           }}</span>
           {{ ' ' }}
-          <span v-if="r.tooMuch && !r.madeAgain">
+          <span v-if="!r.madeAgain && (r.cash || Number(r.tooMuch))">
             {{
               t(`till.outsideBooks.over${r.cash ? 'Cash' : ''}`, {
                 over: amt(r.tooMuch, currency),
