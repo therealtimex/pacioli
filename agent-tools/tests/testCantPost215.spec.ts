@@ -4,6 +4,7 @@
  * request open and say why, and it opens as normal once it can post again.
  * Made-up data.
  */
+import { companyToday } from 'models/companyTimeZone';
 import { makeCredential } from 'server/credentials';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
@@ -770,9 +771,17 @@ for (const method of ['FIFO', 'MovingAverage']) {
           })
         ).batch.id as string;
         t.equal((await page(batch)).payload.batch.effectiveStatus, 'pending');
-        // New goods at another price, then a sale that takes the first ones.
-        await post(await make(PR, -days, name, 5, 12000));
-        await post(await make('Shipment', -days, name, 5, 20000));
+        // New goods at another price, then a sale that takes the first ones,
+        // `days` after the till's sale, which is dated the company's today
+        // (its zone), not the machine's: in a Los Angeles afternoon Ho Chi
+        // Minh is a day ahead.
+        const ahead = Math.round(
+          (new Date(`${await companyToday(fyo)}T00:00:00`).getTime() -
+            daysAgo(0).getTime()) /
+            86_400_000
+        );
+        await post(await make(PR, -days - ahead, name, 5, 12000));
+        await post(await make('Shipment', -days - ahead, name, 5, 20000));
         const b = (await page(batch)).payload.batch;
         if (days) {
           t.equal(b.cantPost?.[0].schemaName, 'Shipment', 'it says which');
