@@ -87,7 +87,8 @@
  *   GET  /api/view/foreign-contractors
  *   GET  /api/view/related-parties
  *   GET  /api/view/vnd-rates?from&to
- *   POST /api/view/fct-return {period, contractors, vatAccount?, citAccount?}
+ *   POST /api/view/fct-return {period, contractors, payment?, vatAccount?,
+ *                              citAccount?}
  *                                                get_fct_return (#109 part 4;
  *                                                POST, as pit-return)
  *   GET /api/view/cit-quarters?year&annualEstimate&annualFinalised&citAccount
@@ -192,6 +193,7 @@ import {
 } from './household';
 import { householdTaxCard } from './householdTax';
 import { landlordView } from './landlordTax';
+import { householdTaxMethodsView } from './householdTaxMethods';
 import { householdOwnerCard } from './householdOwnerCard';
 import { householdReturnsCard } from './householdReturns';
 import { companyToday } from 'models/companyTimeZone';
@@ -451,6 +453,8 @@ export const VIEW_ROUTES = [
   'organization-types',
   // #112 part 1: a household business's page.
   'household',
+  // #112 (task vn12): its income tax by each method, side by side.
+  'household-methods',
   // #139 (task hh5): a Vietnamese landlord's page.
   'landlord',
   'cash-flow',
@@ -2527,6 +2531,17 @@ const ROUTES: Record<
     return { landlord: await landlordView(fyo, year) };
   },
 
+  // #112 (task vn12): the income tax by each method, side by side; a year
+  // that isn't one of `years` falls back to the one the page opens on.
+  async 'household-methods'(fyo, query) {
+    const q = parse<InferShape<typeof landlordQuery.shape>>(
+      landlordQuery,
+      query
+    );
+    const year = q.year && /^\d{4}$/.test(q.year) ? Number(q.year) : null;
+    return { householdMethods: await householdTaxMethodsView(fyo, year) };
+  },
+
   // #112 part 1: the household's page, in one read. The threshold is as at
   // `to`; a year its table lacks is said in thresholdRefusal, not refused.
   async household(fyo, query, _params, _cred, _body, who) {
@@ -3052,7 +3067,7 @@ const ROUTES: Record<
   async 'fct-return'(fyo, _query, _params, _cred, body) {
     const b = bodyObject(
       body,
-      '{period, contractors, vatAccount?, citAccount?}'
+      '{period, contractors, payment?, vatAccount?, citAccount?}'
     );
     return {
       fctReturn: await read(
@@ -3061,6 +3076,7 @@ const ROUTES: Record<
         defined({
           period: b.period,
           contractors: b.contractors,
+          payment: b.payment,
           vatAccount: b.vatAccount,
           citAccount: b.citAccount,
         })

@@ -15,7 +15,8 @@
  * Art. 14(1)(a)).
  */
 import { ApiError } from './api';
-import type { ForeignContractors } from './fctTerms';
+import { SECURITIES_LINE } from './fctTerms';
+import type { ForeignContractors, SecuritiesKind } from './fctTerms';
 
 /** The form's first month (Circular 89/2026, in force 1 July 2026). */
 export const FCT_FIRST_MONTH = '2026-07';
@@ -29,6 +30,10 @@ export interface FctRow {
 }
 export interface FctPayment extends FctRow {
   paid: string;
+  /** When its return is due; the month's date if declared by month. */
+  dueOn: string;
+  /** false: the books don't say which tax is this payment's. */
+  figures?: boolean;
 }
 export interface FctWithholding extends FctRow {
   vat: string;
@@ -39,6 +44,8 @@ export interface FctReturnContractor {
   movement: boolean;
   vatGroup: string;
   citLine: string;
+  /** With the line that takes in reinsurance only; null: not decided. */
+  securitiesKind?: SecuritiesKind | null;
   priceIncludesTax: boolean;
   columns: {
     '5': string;
@@ -61,6 +68,9 @@ export interface FctReturnContractor {
     expectedVat?: string;
     expectedCit?: string;
     ties: boolean;
+    /** false, one payment: which tax is its own isn't known, so no tie. */
+    compared?: boolean;
+    elsewhere?: FctRow[];
   };
 }
 export interface FctUndecided {
@@ -71,11 +81,35 @@ export interface FctUndecided {
   payments: FctPayment[];
   withholdings: FctWithholding[];
 }
+/** Reinsurance: declared on 01/TBH by quarter, not in these figures. */
+export interface FctOtherForm {
+  party: string;
+  movement: boolean;
+  paid: string;
+  payments: FctPayment[];
+}
+/** One payment without figures: the books don't say which tax is its own. */
+export interface FctUnlinked {
+  party: string;
+  reason: 'TAX_APART' | 'TAX_NOT_RECORDED';
+  booksClosed: boolean;
+  paid: string;
+  payments: FctPayment[];
+  withholdings: FctWithholding[];
+  /** The month's other payments with no tax: it may be theirs too. */
+  otherPayments: FctRow[];
+}
+export interface ByMonth {
+  /** Whether this month is declared by month. */
+  inForce: boolean;
+  /** `stop`: the first month declared for each payment again. */
+  periods: { from: string; stop: string | null }[];
+}
 export interface FctPossible {
   party: string;
   currency: string;
   paid: string;
-  payments: FctPayment[];
+  payments: { name: string }[];
 }
 export interface FctUnattributed extends FctRow {
   amount: string;
@@ -89,10 +123,17 @@ export interface FctReturn {
   period: string;
   fromDate: string;
   toDate: string;
+  /** Declared by month: a weekend already moved to Monday. */
+  dueOn: string;
+  declareByMonth: ByMonth;
+  /** One payment's return; absent: the month's. */
+  payment?: { schemaName: string; name: string; date: string; dueOn: string };
+  unlinked?: FctUnlinked[];
   currency: string;
   contractors: FctReturnContractor[];
   totals: { '9': string; '12': string; '13': string; '14': string };
   undecided: FctUndecided[];
+  otherForm: FctOtherForm[];
   possibleContractors: FctPossible[];
   ledger: {
     currency?: string;
@@ -123,7 +164,8 @@ export function contractorMonthOf(v: unknown, today: string): string | null {
     ? m
     : null;
 }
-const step = (m: string, by: number) => {
+/** `by` months after (or before) a month. */
+export const step = (m: string, by: number) => {
   const n = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + by;
   return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`;
 };
@@ -166,34 +208,24 @@ export const inReturn = (r: FctReturn) =>
 /** Paid or withheld for in the month, but a term isn't decided. */
 export const leftOut = (r: FctReturn) => r.undecided.filter((c) => c.movement);
 export const differing = (r: FctReturn) =>
-  inReturn(r).filter((c) => !c.ledger.ties);
+  inReturn(r).filter((c) => !c.ledger.ties && c.ledger.compared !== false);
+/** Reinsurers paid or withheld for in the month: another form's. */
+export const onOtherForm = (r: FctReturn) =>
+  r.otherForm.filter((c) => c.movement);
 /** Marked contractors with nothing in the month, by name. */
 export const nothingPaid = (r: FctReturn) =>
-  [...r.contractors, ...r.undecided]
+  [...r.contractors, ...r.undecided, ...r.otherForm]
     .filter((c) => !c.movement)
     .map((c) => c.party);
 /** Nothing of a marked contractor's in the month. */
 export const isEmptyMonth = (r: FctReturn) =>
-  !inReturn(r).length && !leftOut(r).length;
-/**
- * Payments to contractors in the month, each once: two contractors may share
- * one. Those left out count too: their payments need a return as well.
- */
-export const paymentsIn = (r: FctReturn) =>
-  new Set(
-    [...inReturn(r), ...leftOut(r)].flatMap((c) =>
-      c.payments.map((p) => `${p.schemaName}/${p.name}`)
-    )
-  ).size;
-
-/** Declared by month: due on the 20th of the next (Decree 252/2026 Art. 10(2)). */
-export const monthDue = (month: string) => `${step(month, 1)}-20`;
-/**
- * Contractors whose CIT line takes in reinsurance, which goes on 01/TBH by
- * quarter, not on this form (Circular 89/2026 Art. 30.2(đ), Appendix I 15.6).
- */
+  !r.payment &&
+  !inReturn(r).length &&
+  !leftOut(r).length &&
+  !onOtherForm(r).length;
+/** Counted, though it isn't decided whether they are reinsurers. */
 export const maybeReinsurers = (r: FctReturn) =>
-  inReturn(r).filter((c) => c.citLine === 'securitiesReinsurance');
+  inReturn(r).filter((c) => c.citLine === SECURITIES_LINE && !c.securitiesKind);
 
 /** Terms changed after the month ended: by party, the day. */
 export function changedSince(
@@ -256,35 +288,82 @@ export function nextKey(c: FctReturnContractor): string | null {
   if (!c.priceIncludesTax) return `fctReturn.${gap}NextNet`;
   return gap === 'low' ? 'fctReturn.lowNext' : null;
 }
-/**
- * One payment, so its own return has the month's figures. Only when nothing
- * puts them in doubt: nobody left out, no tax without a contractor, the books
- * tie, and the tax is in the payment's own entry. A tax entry of its own may
- * be for another month's payment, even when it ties.
- */
-export function sameAsOwnReturn(r: FctReturn): boolean {
-  const all = inReturn(r);
-  return (
-    all.length > 0 &&
-    paymentsIn(r) === 1 &&
-    !leftOut(r).length &&
-    !r.ledger.unattributed.length &&
-    all.every(
-      (c) =>
-        c.ledger.ties &&
-        c.withholdings.every((w) =>
-          c.payments.some(
-            (x) => x.schemaName === w.schemaName && x.name === w.name
-          )
-        )
-    )
-  );
-}
 /** Equal as money: "500" and "500.00". Both are the server's own text. */
 export const sameMoney = (a: string, b: string) => Number(a) === Number(b);
 
+/** What the accountant still does, a line each (Product/UX ask 7, S4-3). */
+export const ACCOUNTANT = ['columns', 'kinds', 'airlines', 'final'] as const;
+
 /** Product/UX S3-4: suppliers not marked, shown before "Show all". */
 export const POSSIBLE_SHOWN = 5;
+
+/* ---- one payment ---- */
+
+/** A payment in the address: "JournalEntry/JV-1004". */
+export const payKey = (p: { schemaName: string; name: string }) =>
+  `${p.schemaName}/${p.name}`;
+export const payLinkId = (p: { schemaName: string; name: string }) =>
+  `fct-return-own-${encodeURIComponent(payKey(p)).replace(/%/g, '_')}`;
+/** The address's payment, or null: the month. */
+export function paymentOf(
+  v: unknown
+): { schemaName: string; name: string } | null {
+  const m = /^([A-Za-z]+)\/(.+)$/.exec(typeof v === 'string' ? v : '');
+  return m && { schemaName: m[1], name: m[2] };
+}
+/** The server's: the entry was cancelled, or pays nobody in that month. */
+export const isPaymentGone = (err: unknown): boolean =>
+  err instanceof ApiError &&
+  (err.details as { reason?: string } | undefined)?.reason ===
+    'FCT_PAYMENT_NOT_FOUND';
+/** The entry is in the books all the same, such as a cancelled one. */
+export const isEntryThere = (err: unknown): boolean =>
+  err instanceof ApiError &&
+  (err.details as { found?: boolean } | undefined)?.found === true;
+/** The setting's heading (FctByMonth), where the sheet's links go. */
+export const BY_MONTH_ID = 'fct-by-month-title';
+let opened: string | null = null;
+/** Remembered, so coming back to the month finds the payment's line. */
+export const openedPayment = (p: { schemaName: string; name: string }) => {
+  opened = payLinkId(p);
+};
+/** The link to go back to, once. */
+export function takeOpenedPayment(): string | null {
+  const id = opened;
+  opened = null;
+  return id;
+}
+
+/* ---- declared by month: the owner's answer ---- */
+
+/** A row of the form; '' is not picked, or still by month. */
+export interface ByMonthRow {
+  from: string;
+  stop: string;
+}
+/** The form's first month to a year ahead, as the server takes them. */
+export function byMonthMonths(today: string): string[] {
+  const out: string[] = [];
+  const last = step(today.slice(0, 7), 12);
+  for (let m = FCT_FIRST_MONTH; m <= last; m = step(m, 1)) out.push(m);
+  return out;
+}
+/** What's wrong before sending, at which row (the server checks the same). */
+export function byMonthIssue(
+  rows: ByMonthRow[]
+): { row: number; key: string } | null {
+  for (const [i, r] of rows.entries()) {
+    const before = rows[i - 1];
+    if (!r.from) return { row: i, key: 'fctReturn.byMonth.r.from' };
+    if (r.stop && r.stop <= r.from)
+      return { row: i, key: 'fctReturn.byMonth.r.order' };
+    if (before && (!before.stop || r.from <= before.stop))
+      return { row: i, key: 'fctReturn.byMonth.r.again' };
+  }
+  return null;
+}
+export const byMonthBody = (rows: ByMonthRow[]) =>
+  rows.map((r) => ({ from: r.from, stop: r.stop || null }));
 
 /* ---- refusals ---- */
 

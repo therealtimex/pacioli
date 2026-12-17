@@ -104,6 +104,8 @@ import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
 import HouseholdTaxSetup from './app/HouseholdTaxSetup.json';
 import HouseholdTaxSetupLine from './app/HouseholdTaxSetupLine.json';
 import HouseholdTaxSetupAllowance from './app/HouseholdTaxSetupAllowance.json';
+import HouseholdVatCut from './app/HouseholdVatCut.json';
+import HouseholdVatCutLine from './app/HouseholdVatCutLine.json';
 import HouseholdPaymentAccount from './app/HouseholdPaymentAccount.json';
 import RentalProperty from './app/RentalProperty.json';
 import RentalPropertyDays from './app/RentalPropertyDays.json';
@@ -294,6 +296,10 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   HouseholdTaxSetup as Schema,
   HouseholdTaxSetupLine as Schema,
   HouseholdTaxSetupAllowance as Schema,
+  // Task vn12 (#188): revenue a household's owner entered as invoiced with
+  // the temporary VAT cut, per return period; each change a row.
+  HouseholdVatCut as Schema,
+  HouseholdVatCutLine as Schema,
   // #135 (task hh3): a household's bank accounts and e-wallets for 01/BK-STK, each change a row.
   HouseholdPaymentAccount as Schema,
   // #139 (task hh5): the property master (any country; US-4, SG-3, IN-4

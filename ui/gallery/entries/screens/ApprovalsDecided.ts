@@ -7,8 +7,10 @@ import {
   DECIDED_VN,
   LONG_COMPANY,
   LONG_PARTY,
+  WAITING_US,
+  WAITING_VN,
 } from '../../sample/decided';
-import type { DecidedRequest } from '../../sample/decided';
+import type { DecidedRequest, WaitingRequest } from '../../sample/decided';
 import { inShell } from '../../screenShell';
 import { defineEntry } from '../../types';
 
@@ -21,16 +23,24 @@ const screen = (
     rows?: DecidedRequest[];
     who?: SampleSession;
     page?: number;
+    /** Issue 77: open on the Waiting tab, with these. */
+    waiting?: WaitingRequest[];
   } = {}
 ) => {
-  const who = o.who ?? SIGNED_IN.vnOwner;
+  const own = o.who ?? SIGNED_IN.vnOwner;
+  const waiting =
+    o.waiting ??
+    (own.companyView ? WAITING_VN : WAITING_US).slice(0, own.waiting ?? 0);
+  // The menu's count is the tab's.
+  const who = { ...own, waiting: waiting.length };
   return inShell(
     { who, route: o.page ? `/approvals?page=${o.page}` : '/approvals' },
     () =>
       h(ApprovalsDecided, {
         rows: o.rows ?? DECIDED_VN,
         state: o.state ?? 'ready',
-        waiting: who.waiting ?? 0,
+        waiting,
+        tab: o.waiting ? 'waiting' : 'decided',
       })
   );
 };
@@ -42,17 +52,38 @@ const LONG_ROWS = DECIDED_VN.map((r, i) =>
 
 export default defineEntry({
   id: 'screen-approvals-decided',
-  title: 'Approvals, decided',
+  title: 'Approvals, waiting and decided',
   group: 'Screens',
   source: 'screens/ApprovalsDecided.vue',
   about:
-    'The decided approvals list from the real parts: the shell and its menu, PageHeader, Tabs, FilterBar, the list’s rows, Pager ("86 decided", 25 a page) and StateBlock. Signed in as the Vietnamese sample company’s owner (VND).',
+    'The approvals list from the real parts, what waits (issue 77) and what was decided: the shell and its menu, PageHeader, Tabs, FilterBar, the list’s rows, Pager ("86 decided", 25 a page) and StateBlock. Signed in as the Vietnamese sample company’s owner (VND).',
   states: [
     {
       id: 'list',
       kind: 'default',
       label: '86 decided, the first 25',
       render: () => screen(),
+    },
+    {
+      id: 'waiting',
+      kind: 'other',
+      label: 'Three waiting, oldest first; one changed since it was asked',
+      render: () => screen({ waiting: WAITING_VN }),
+    },
+    {
+      id: 'waiting-none',
+      kind: 'other',
+      label: 'None waiting',
+      render: () => screen({ waiting: [] }),
+    },
+    {
+      id: 'waiting-long',
+      kind: 'other',
+      label: 'Waiting, with a long party name',
+      render: () =>
+        screen({
+          waiting: WAITING_VN.map((r) => ({ ...r, party: LONG_PARTY })),
+        }),
     },
     {
       id: 'filters',

@@ -61,6 +61,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'organization-types': '/api/view/organization-types',
   // #112 part 1: a household business's page.
   household: '/api/view/household',
+  'household-methods': '/api/view/household-methods',
   // #139 (task hh5): a Vietnamese landlord's page.
   landlord: '/api/view/landlord',
   'cash-flow': '/api/view/cash-flow',

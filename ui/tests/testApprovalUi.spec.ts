@@ -15702,11 +15702,10 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
     ) && !/visibility/.test(printSource.slice(printSource.indexOf('<style>'))),
     'PdfPrint’s print styles: the rest of the page takes no room'
   );
-  t.ok(
-    /img:not\(\.pdf-print-sheet\) \{\s*max-width: calc\(100% - 2mm\);\s*margin: 0 1mm;/.test(
-      printSource
-    ),
-    'a receipt stays clear of the 4 mm a roll printer can’t print'
+  // The PDF keeps 4.6 mm of its own (testTillReceipt, issue 203).
+  t.notOk(
+    /img:not\(\.pdf-print-sheet\)|\bmargin: 0 \d/.test(printSource),
+    'a receipt gets no second side margin while printing'
   );
   bodyClass.add = classAdd;
   bodyClass.remove = classRemove;

@@ -62,6 +62,28 @@ export default defineEntry({
       render: () => form(TAX_CARD_OWN.setup!, 'revenuePercent'),
     },
     {
+      id: 'last-year',
+      kind: 'other',
+      label:
+        'January: no groups saved for this year, so last year’s are filled in and said as last year’s',
+      render: () =>
+        form(
+          {
+            ...TAX_CARD_CROSSING.setup!,
+            year: 2027,
+            lastYear: 2026,
+            allowanceMode: null,
+            allowances: [],
+            lines: TAX_CARD_CROSSING.setup!.lines.map((l) => ({
+              ...l,
+              sectorGroup: null,
+              lastYearGroup: l.sectorGroup,
+            })),
+          },
+          'revenuePercent'
+        ),
+    },
+    {
       id: 'one-rate',
       kind: 'other',
       label: 'One PIT rate: nothing to choose, one line',

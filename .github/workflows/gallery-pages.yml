@@ -4,8 +4,11 @@ name: Gallery Pages
 # https://therealtimex.github.io/pacioli/. On a push to master that touches
 # the UI, it builds the gallery (yarn gallery:build: static files, the
 # sample company only), checks the built folder (ui/gallery/check.cjs: no
-# network call, token, local path or absolute asset), and publishes only
-# ui/gallery/dist. No secrets; Linux only (the macOS runners are scarce).
+# network call, token, local path or absolute asset), draws every page of it
+# in a browser at 1920 to 390 px, light and dark (issue 77: sideways scroll,
+# a console error or a lost focus stops it, and so does no browser), and
+# publishes only ui/gallery/dist. No secrets; Linux only (the macOS runners
+# are scarce).
 # Pages' source "GitHub Actions" is set in the repository's settings.
 
 on:
@@ -32,7 +35,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: since 12/2026 that is 26.04, which the repository's
+    # Playwright (1.55) has no browser for.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,6 +55,19 @@ jobs:
 
       - name: Check what will be published
         run: node ui/gallery/check.cjs ui/gallery/dist
+
+      # scripts/runner.sh runs under zsh, which Ubuntu doesn't have (test.yml).
+      - name: Install zsh
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      # The repository's own Playwright (yarn.lock), never the latest.
+      - name: Install the browser
+        run: yarn playwright install --with-deps chromium-headless-shell
+
+      - name: Check every page in the browser
+        env:
+          PACIOLI_GALLERY_PUBLISH: ui/gallery/dist
+        run: sh scripts/test.sh ui/tests/testGallery.spec.ts
 
       - name: Upload the site
         uses: actions/upload-pages-artifact@v3

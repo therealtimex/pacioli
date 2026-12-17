@@ -2032,6 +2032,51 @@ test('r131 (verifier-2 r128 S4 2): a stock row with a value and no quantity is r
   t.end();
 });
 
+test('vn12 (#116): S4b-DNSN with assets never registered: the register isn’t the ledger, and each account is named', async (t) => {
+  const F = await company();
+  await setGroup(F, 'deduction', 'taxableIncome', '2027-01-01');
+  await journal(F, '2027-01-05', 'Góp vốn (synthetic)', [
+    ['1121', 500],
+    ['4111', -500],
+  ]);
+  await journal(F, '2027-03-01', 'Mua máy, chưa ghi sổ tài sản', [
+    ['2111', 120],
+    ['1121', -120],
+  ]);
+  await journal(F, '2027-04-30', 'Khấu hao ghi tay', [
+    ['4111', 2],
+    ['2141', -2],
+  ]);
+  // Investment property isn't in this book: not a difference.
+  await journal(F, '2027-04-30', 'Bất động sản đầu tư', [
+    ['217', 50],
+    ['2147', -5],
+    ['1121', -45],
+  ]);
+  const read = async (toDate: string) => {
+    const b = await book(F, 'VN-S4b-DNSN', '2027-01-01', toDate);
+    return [b.sections.length, b.checks[0].ties, b.checks[0].differences];
+  };
+  t.deepEqual(
+    await read('2027-02-28'),
+    [0, true, []],
+    'no asset anywhere: nothing to differ'
+  );
+  t.deepEqual(
+    await read('2027-12-31'),
+    [
+      0,
+      false,
+      [
+        `${await leaf(F, '2111')}: register 0.00, ledger 120000.00`,
+        `${await leaf(F, '2141')}: register 0.00, ledger 2000.00`,
+      ],
+    ],
+    'an empty register doesn’t tie to a ledger that holds an asset'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close();
   t.end();

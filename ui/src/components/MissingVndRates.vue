@@ -17,6 +17,8 @@ const props = defineProps<{
   /** issue 111: the return and its period, for the VND rates page. */
   kind: ReturnKind;
   period: string;
+  /** issue 109: one payment's return, for the way back. */
+  payment?: string;
 }>();
 const shown = computed(() => props.documents.slice(0, 10));
 const remaining = computed(() => Math.max(0, props.count - shown.value.length));
@@ -63,7 +65,7 @@ const remaining = computed(() => Math.max(0, props.count - shown.value.length));
     </p>
     <p v-if="owner" class="mt-2">
       <router-link
-        :to="ratesLink(kind, period, documents)"
+        :to="ratesLink(kind, period, documents, payment)"
         class="link font-semibold"
         data-test="vat-return-record-rates"
         @click="nameDocuments(kind, period, documents)"

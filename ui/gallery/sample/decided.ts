@@ -1,5 +1,5 @@
 /**
- * G3 S10a: decided approval requests for the decided-approvals Screen
+ * G3 S10a: approval requests, decided and (issue 77) waiting, for the approvals Screen
  * (ui/gallery/screens/ApprovalsDecided.vue), newest first. Synthetic only.
  * Pure data, no import from outside sample/.
  *
@@ -112,3 +112,71 @@ export const LONG_PARTY =
 /** A company name as long as real ones get. */
 export const LONG_COMPANY =
   'Công ty Trách nhiệm Hữu hạn Thương mại và Dịch vụ Xuất Nhập Khẩu Phương Nam Xanh (sample)';
+
+/** Issue 77: a request that waits, as the list's Waiting tab shows it. */
+export interface WaitingRequest
+  extends Omit<DecidedRequest, 'status' | 'decidedBy'> {
+  /** When it was asked. */
+  askedAt: string;
+  /** Whole days ago; 0: today. */
+  daysAgo: number;
+  /** Changed since it was asked: approving it will be refused. */
+  changed?: boolean;
+  /** The agent's note. */
+  note?: string;
+}
+
+/** Oldest first; the second changed after it was asked. */
+const waiting = (
+  supplier: string,
+  customer: string,
+  totals: [string, string, string]
+): WaitingRequest[] => [
+  {
+    id: 'APR-1081',
+    docType: 'Purchase invoice',
+    doc: 'PINV-1419',
+    party: supplier,
+    total: totals[0],
+    date: '2026-12-09',
+    action: 'submit',
+    askedAt: '2026-12-10T02:15:00.000Z',
+    daysAgo: 3,
+    note: 'December beans, as on the supplier’s invoice 0412 (sample).',
+  },
+  {
+    id: 'APR-1082',
+    docType: 'Sales invoice',
+    doc: 'SINV-1420',
+    party: customer,
+    total: totals[1],
+    date: '2026-12-11',
+    action: 'submit',
+    askedAt: '2026-12-11T08:40:00.000Z',
+    daysAgo: 2,
+    changed: true,
+    note: 'Weekly delivery, 12 bags (sample).',
+  },
+  {
+    id: 'APR-1083',
+    docType: 'Payment received',
+    doc: 'PAY-1330',
+    party: customer,
+    total: totals[2],
+    date: '2026-12-12',
+    action: 'cancel',
+    askedAt: '2026-12-13T03:05:00.000Z',
+    daysAgo: 0,
+    note: 'Recorded twice; the bank shows one (sample).',
+  },
+];
+export const WAITING_VN = waiting(VN_PARTIES.supplier, VN_PARTIES.customer, [
+  '18450000',
+  '6200000',
+  '3150000',
+]);
+export const WAITING_US = waiting(PARTIES.supplier, PARTIES.customer, [
+  '742.50',
+  '318.00',
+  '126.40',
+]);

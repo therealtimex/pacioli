@@ -65,7 +65,7 @@ import {
   contractorSpec,
   FCT_CIT_RATES,
   FCT_VAT_RATES,
-  getFctReturnTool,
+  readFctReturn,
   rateOn,
 } from './fctReturn';
 import { savedFctChoices } from 'models/regionalModels/vn/fctReturnChoices';
@@ -491,12 +491,13 @@ export const getVatReturnTool: ReadTool = {
       : [];
     const fctReads = await Promise.allSettled(
       fctMonths.map((period) =>
-        getFctReturnTool.run(ctx, { period, contractors: fctList })
+        // A reinsurer's VAT too: 01/NTNN leaves them out, this return doesn't.
+        readFctReturn(ctx, { period, contractors: fctList }, { allForms: true })
       )
     );
     const fctAnswers = new Map<
       string,
-      Awaited<ReturnType<typeof getFctReturnTool.run>>
+      Awaited<ReturnType<typeof readFctReturn>>
     >();
     const fctMissing: MissingVnd[] = [];
     for (const [i, r] of fctReads.entries()) {

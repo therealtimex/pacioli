@@ -64,6 +64,7 @@ import {
   HOUSEHOLD_STATUS_DATE_WORDS,
   householdMethodLimitWords,
   householdMethodRule,
+  householdAmountWords,
 } from 'regional/vnHouseholdTax';
 import { accountCodes, revenueVouchers } from './books/revenue';
 import { AgentToolError, fieldError } from './errors';
@@ -345,14 +346,41 @@ export async function setHouseholdTaxStatus(
       actionId: null,
     };
   if (status === 'revenuePercent')
-    await requireRevenueMethodAllowed(fyo, input.effectiveFrom);
+    try {
+      await requireRevenueMethodAllowed(fyo, input.effectiveFrom);
+    } catch (e) {
+      // Task vn12 (the verifier, v12 S4): the lock's row may itself still be
+      // corrected; say so. Settings says it in the page's language, so
+      // `words` stay the lock's own.
+      const way = await householdTaxStatusCorrectable(
+        fyo,
+        undefined,
+        input.today
+      );
+      if (
+        e instanceof AgentToolError &&
+        (e.details as { reason?: string }).reason === 'INCOME_METHOD_LOCKED' &&
+        way?.effectiveFrom === input.effectiveFrom &&
+        way.to.includes(status)
+      )
+        throw new AgentToolError(
+          'BUSINESS_RULE_VIOLATION',
+          `${e.message} The entry from ${way.effectiveFrom} can still be ${
+            way.until
+              ? `taken back by the owner until ${way.until} (correction: true), as long as no 2027 return has been filed with it.`
+              : 'corrected by the owner today, if it was a mistake (correction: true).'
+          }`,
+          { ...e.details, correctable: true }
+        );
+      throw e;
+    }
   // task hh7 (#136, the lead's fix (a)): a recorded status stands. Another
   // status from the very day a row already starts on would replace it (the
   // newest row on a day is in force), which is a correction by definition,
   // with its own rules; on this path it is refused. After the lock, so a
   // change to PIT on revenue keeps the lock's own refusal.
   if (inForce && inForce.effectiveFrom === input.effectiveFrom)
-    await refuseStatusDateTaken(fyo, inForce, input.today);
+    await refuseStatusDateTaken(fyo, inForce, status, input.today);
   // Its own transaction (a savepoint inside the settings route's), so a
   // direct caller never keeps the action without its row (core-dev v1 S4-1).
   const actionId = await withDbTransaction(fyo, async () => {
@@ -399,10 +427,11 @@ const ddmmyyyy = (d: string) =>
 async function refuseStatusDateTaken(
   fyo: Fyo,
   existing: HouseholdTaxStatusRow,
+  status: HouseholdTaxStatusValue,
   today?: string
 ): Promise<never> {
   const way = await householdTaxStatusCorrectable(fyo, undefined, today);
-  const correctable = way?.seq === existing.seq;
+  const correctable = way?.seq === existing.seq && way.to.includes(status);
   const until = correctable ? way.until : null;
   const day = ddmmyyyy(existing.effectiveFrom);
   throw new AgentToolError(
@@ -443,24 +472,58 @@ async function refuseStatusDateTaken(
  * task hh6 (hh4 follow-up 11, the lead's Q-1 answer A): what a correction
  * may replace now: the latest row, if it was recorded today in the
  * company's zone; null when there is nothing to correct today. Task vn12
- * (#189): or a row from 2027-01-01, through `until`.
+ * (#189): or a row from 2027-01-01, through `until`. `to`: the statuses the
+ * correction would take now, by its own check (follow-up 4: an income method
+ * that already ran before isn't offered back, its 2 years hold); null when
+ * none would do.
  */
 export async function householdTaxStatusCorrectable(
   fyo: Fyo,
   history?: HouseholdTaxStatusRow[],
   today?: string
-): Promise<(HouseholdTaxStatusRow & { until: string | null }) | null> {
+): Promise<
+  | (HouseholdTaxStatusRow & {
+      until: string | null;
+      to: HouseholdTaxStatusValue[];
+    })
+  | null
+> {
   const rows = history ?? (await householdTaxStatusHistory(fyo));
   const latest = latestRow(rows);
   if (!latest) return null;
   const day = today ?? (await companyToday(fyo));
+  let until: string | null = null;
   if (takeBackOpen(latest.effectiveFrom, day))
-    return { ...latest, until: HOUSEHOLD_METHOD_TAKE_BACK.through };
-  if (!latest.recordedAt) return null;
-  const { timeZone } = await companyTimeZone(fyo);
-  return dateIn(new Date(latest.recordedAt), timeZone) === day
-    ? { ...latest, until: null }
-    : null;
+    until = HOUSEHOLD_METHOD_TAKE_BACK.through;
+  else {
+    if (!latest.recordedAt) return null;
+    const { timeZone } = await companyTimeZone(fyo);
+    if (dateIn(new Date(latest.recordedAt), timeZone) !== day) return null;
+  }
+  const to: HouseholdTaxStatusValue[] = [];
+  for (const status of HOUSEHOLD_TAX_STATUSES)
+    if (
+      status !== latest.status &&
+      (await correctionAllowed(fyo, latest, status))
+    )
+      to.push(status);
+  return to.length ? { ...latest, until, to } : null;
+}
+
+/** Whether `status` may replace the row: the correction's own method check. */
+async function correctionAllowed(
+  fyo: Fyo,
+  row: HouseholdTaxStatusRow,
+  status: HouseholdTaxStatusValue
+): Promise<boolean> {
+  if (status !== 'revenuePercent') return true;
+  try {
+    await requireRevenueMethodAllowed(fyo, row.effectiveFrom, row.seq);
+    return true;
+  } catch (e) {
+    if (e instanceof AgentToolError) return false;
+    throw e;
+  }
 }
 
 /** Task vn12 (#189): the one start date, and the days it can be taken back. */
@@ -594,10 +657,6 @@ async function correctHouseholdTaxStatus(
   };
 }
 
-/** "1.234.567" (vi grouping) for the words. */
-const groupedAmount = (m: Money) =>
-  String(Math.round(m.float)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-
 /**
  * #136 (task hh4): Decree 68/2026 Art. 4(5)(d). PIT on revenue from
  * `effectiveFrom` is refused
@@ -696,7 +755,7 @@ export async function requireRevenueMethodAllowed(
         words: fillReturnWords(HOUSEHOLD_INCOME_WORDS.revenueMethodEnded, {
           prev: String(year - 1),
           year: String(year),
-          revenue: groupedAmount(prev),
+          revenue: householdAmountWords(moneyToString(prev)),
           limit,
           basis,
         }),
@@ -728,6 +787,7 @@ export async function householdTaxStatusSettings(fyo: Fyo, asOf: string) {
               status: c.status,
               effectiveFrom: c.effectiveFrom,
               until: c.until,
+              to: c.to,
             }
           : null;
       })(),

@@ -1374,6 +1374,91 @@ test('#97 v2 S4 4: the bar shows wherever the till is one column', (t) => {
   t.end();
 });
 
+test('issue 77: the till with its scan field and cart apart: the arrows, Escape and a tap; rates and discounts only where the till allows them; the field off while a sale is sent', async (t) => {
+  const restore = withWindow();
+  const milk = { ...tea, item: 'Sample milk', itemName: 'Sample milk' };
+  const sale = deferred<unknown>();
+  const open = async (more: object = {}) => {
+    const api = tillApi(async () => pricedAt('115000'));
+    return mountPage(path.join(pages, 'Till.vue'), {
+      route: '/till',
+      mocks: mocks('en', {
+        view: async (tk: string, route: string) =>
+          route === 'tills'
+            ? { tills: [{ ...till, ...more }] }
+            : route === 'till-items'
+            ? { items: [tea, milk] }
+            : api.view(tk, route),
+        till: { ...api.till, sale: () => sale.promise },
+      }),
+    });
+  };
+  let page = await open();
+  const scan = () => page.where('id', 'till-scan')[0];
+  const key = async (k: string) => {
+    fire(scan(), 'onKeydown', { key: k, preventDefault() {} });
+    await settle();
+  };
+  const find = async () => {
+    fire(scan(), 'onInput', { target: { value: 'sample' } });
+    await sleep(350);
+    await settle();
+  };
+  const chosen = () =>
+    page.where('role', 'option').map((n) => String(n.props['aria-selected']));
+  const lines = () =>
+    page.byTest('till-cart-line').map((n) => textOf(n).trim().slice(0, 11));
+  try {
+    await find();
+    t.deepEqual(chosen(), ['true', 'false'], 'two found, the first chosen');
+    await key('ArrowDown');
+    t.deepEqual(chosen(), ['false', 'true'], 'the arrow reaches the page');
+    await key('Escape');
+    t.deepEqual(chosen(), [], 'Escape clears the search');
+    await find();
+    fire(page.where('role', 'option')[1], 'onMousedown', {
+      preventDefault() {},
+    });
+    await settle();
+    t.deepEqual(lines(), ['Sample milk'], 'a tap adds that item');
+    const typed = () =>
+      page
+        .byTest('till-cart-line')
+        .flatMap((l) => allNodes(l))
+        .filter((n) => n.tag === 'input').length;
+    t.equal(typed(), 1, 'only the quantity is typed at this till');
+    await sleep(450);
+    await settle();
+    await page.clickWhere('data-amount', '115000');
+    t.notOk(scan().props.disabled, 'the field is on');
+    await page.click('till-sell');
+    t.ok(scan().props.disabled, 'and off while the sale is sent');
+    page.unmount();
+
+    for (const [more, column] of [
+      [{ canChangeRate: true }, 'till.col.rate'],
+      [{ canEditDiscount: true }, 'till.col.discount'],
+    ] as const) {
+      page = await open(more);
+      await find();
+      await key('Enter');
+      t.deepEqual(
+        page
+          .byTest('till-cart-line')
+          .flatMap((l) => l.children)
+          .filter((td) => allNodes(td).some((n) => n.tag === 'input'))
+          .map((td) => td.props['data-label']),
+        [shared.t('till.col.quantity'), shared.t(column)],
+        `typed here too: ${column}`
+      );
+      page.unmount();
+    }
+  } finally {
+    restore();
+  }
+  await settle();
+});
+
 // ui r155 (verifier-2 r115 S3-2): signed out, the language and the globals
 // as before, so the next file isn't a cashier's (testNavSections after it).
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {

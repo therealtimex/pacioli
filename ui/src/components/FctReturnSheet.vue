@@ -10,6 +10,7 @@
  *   know what was paid. With nobody decided there is no figure at all.
  *   Under its heading, that the form is declared for each payment and when
  *   it is due: an owner who reads a month's total may wait for its end.
+ *   Reinsurers are named there in ordinary text: another form's.
  * - A block for each contractor with something in the month, the form's
  *   columns (5) to (14) a line each (S3-1), the kind of work with the rates
  *   (S3-2), and a line when the terms changed after the month (S3-6).
@@ -21,6 +22,8 @@ import { session, t, tn } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { percentWords, runWords, termsLink } from '../lib/fctTerms';
 import {
+  ACCOUNTANT,
+  BY_MONTH_ID,
   differing,
   differKey,
   inDoubt,
@@ -28,16 +31,18 @@ import {
   isEmptyMonth,
   leftOut,
   maybeReinsurers,
-  monthDue,
   nothingPaid,
+  onOtherForm,
+  payKey,
   nextKey,
   POSSIBLE_SHOWN,
-  sameAsOwnReturn,
   sameMoney,
   tieLines,
   type FctReturn,
   type FctReturnContractor,
 } from '../lib/fctReturn';
+import FctNoFigures from './FctNoFigures.vue';
+import FctPaymentLines from './FctPaymentLines.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
@@ -45,6 +50,8 @@ import WholeText from './WholeText.vue';
 
 const props = defineProps<{
   ret: FctReturn;
+  /** The company's today: whether a due date has passed. */
+  today: string;
   /** The owner decides terms; a named approver reads who does. */
   owner: boolean;
   /** Terms changed after the month ended: by party, the day. */
@@ -63,10 +70,30 @@ const list = (names: string[]) => names.join(', ');
 const blocks = computed(() => inReturn(props.ret));
 const out = computed(() => leftOut(props.ret));
 const differs = computed(() => differing(props.ret));
-const loose = computed(() => props.ret.ledger.unattributed);
+/** One payment's return: what's of the whole month isn't said. */
+const one = computed(() => props.ret.payment ?? null);
+const noFigures = computed(() => props.ret.unlinked ?? []);
+const loose = computed(() =>
+  one.value ? [] : props.ret.ledger.unattributed
+);
 const reinsurers = computed(() => maybeReinsurers(props.ret));
+const elsewhere = computed(() => onOtherForm(props.ret));
+const byMonth = computed(() => props.ret.declareByMonth.inForce);
 const empty = computed(() => isEmptyMonth(props.ret));
-const idle = computed(() => nothingPaid(props.ret));
+const idle = computed(() => (one.value ? [] : nothingPaid(props.ret)));
+/** When the payment's return is due: its own day, or the month's. */
+const dueWords = computed(() => {
+  if (!one.value) return '';
+  const p = { date: day(one.value.dueOn), month: month(props.ret.period) };
+  return byMonth.value
+    ? t('fctReturn.payment.byMonth', p)
+    : t(
+        one.value.dueOn < props.today
+          ? 'fctReturn.payment.wasDue'
+          : 'fctReturn.payment.due',
+        p
+      );
+});
 
 const ID = 'fct-return';
 const idOf = (party: string) =>
@@ -82,7 +109,12 @@ async function focus(id: string) {
 const missingWords = (missing: string[]) =>
   missing.map((k) => t(`fctReturn.missing.${k}`)).join(', ');
 const link = (party: string) =>
-  termsLink(party, props.ret.period, 'contractor-return');
+  termsLink(
+    party,
+    props.ret.period,
+    'contractor-return',
+    one.value ? payKey(one.value) : undefined
+  );
 const documentAt = (schemaName: string, name: string) => ({
   name: 'document',
   params: { schemaName, name },
@@ -182,7 +214,9 @@ const rateChanges = computed(() =>
   (props.ret.vndFrom?.documents ?? []).filter((d) => d.history.length > 1)
 );
 const showAll = ref(false);
-const possible = computed(() => props.ret.possibleContractors);
+const possible = computed(() =>
+  one.value ? [] : props.ret.possibleContractors
+);
 const possibleShown = computed(() =>
   showAll.value ? possible.value : possible.value.slice(0, POSSIBLE_SHOWN)
 );
@@ -224,32 +258,86 @@ const anythingToLookAt = computed(
       </p>
     </section>
 
+    <!-- One payment without figures and nothing to total: the notices below
+         are the answer, with the due date. -->
     <Card
-      v-else
+      v-else-if="blocks.length || !noFigures.length"
       class="p-4 space-y-3"
       :aria-labelledby="`${ID}-total`"
       data-test="fct-return-total"
     >
       <h2 :id="`${ID}-total`" class="text-lg font-semibold">
-        {{ t('fctReturn.total', { month: month(ret.period) }) }}
+        {{
+          one
+            ? t('fctReturn.payment.total')
+            : t('fctReturn.total', { month: month(ret.period) })
+        }}
       </h2>
-      <div class="space-y-1 text-sm" data-test="fct-return-basis">
-        <p>
-          {{ t('fctReturn.basis')
-          }}<template v-if="sameAsOwnReturn(ret)"
-            >{{ ' ' }}{{ t('fctReturn.basisSingle') }}</template
-          >
-        </p>
-        <p>
+      <div
+        v-if="blocks.length || out.length"
+        class="space-y-1 text-sm"
+        data-test="fct-return-basis"
+      >
+        <template v-if="one">
+          <p data-test="fct-return-one-due"><WholeText :text="dueWords" /></p>
+          <p v-if="!byMonth">
+            {{ t('fctReturn.payment.ifMonth')
+            }}<template v-if="owner"
+              >{{ ' ' }}
+              <router-link
+                :to="{
+                  path: '/contractor-return',
+                  query: { period: ret.period, to: 'declares' },
+                }"
+                class="link"
+                data-test="fct-return-declares"
+                >{{ t('fctReturn.declares') }}</router-link
+              ></template
+            >
+          </p>
+        </template>
+        <p v-else-if="byMonth" data-test="fct-return-by-month">
           <WholeText
-            :text="
-              t('fctReturn.basisMonth', { date: day(monthDue(ret.period)) })
-            "
+            :text="t('fctReturn.dueByMonth', { date: day(ret.dueOn) })"
           />
         </p>
+        <template v-else>
+          <p>
+            {{ t('fctReturn.basis')
+            }}<template v-if="blocks.length"
+              >{{ ' ' }}{{ t('fctReturn.basisOpen') }}</template
+            >
+          </p>
+          <p>
+            <WholeText
+              :text="t('fctReturn.basisMonth', { date: day(ret.dueOn) })"
+            />{{ ' ' }}{{ t('fctReturn.basisMonthNot')
+            }}<template v-if="owner"
+              >{{ ' ' }}
+              <a
+                class="link"
+                :href="`#${BY_MONTH_ID}`"
+                data-test="fct-return-declares"
+                @click.prevent="focus(BY_MONTH_ID)"
+                >{{ t('fctReturn.declares') }}</a
+              ></template
+            >
+          </p>
+        </template>
+        <p>{{ t('fctReturn.holiday') }}</p>
       </div>
-      <p v-if="!blocks.length" data-test="fct-return-no-total">
-        {{ t('fctReturn.noTotal') }}
+      <p
+        v-if="!blocks.length && !out.length"
+        data-test="fct-return-only-elsewhere"
+      >
+        {{
+          one
+            ? t('fctReturn.payment.onlyElsewhere')
+            : t('fctReturn.onlyElsewhere', { month: month(ret.period) })
+        }}
+      </p>
+      <p v-else-if="!blocks.length" data-test="fct-return-no-total">
+        {{ t(one ? 'fctReturn.payment.noTotal' : 'fctReturn.noTotal') }}
       </p>
       <dl v-else class="fct-total">
         <div data-test="fct-return-total-vat">
@@ -265,8 +353,28 @@ const anythingToLookAt = computed(
           <dd class="tnum whitespace-nowrap">{{ money(ret.totals['14']) }}</dd>
         </div>
       </dl>
+      <!-- Decided, so it's no warning (S3-7). -->
+      <p
+        v-if="elsewhere.length"
+        class="text-sm"
+        data-test="fct-return-elsewhere"
+      >
+        <WholeText
+          :text="
+            t('fctReturn.elsewhere', {
+              names: list(elsewhere.map((c) => c.party)),
+            })
+          "
+        />
+      </p>
       <div
-        v-if="out.length || differs.length || loose.length || reinsurers.length"
+        v-if="
+          out.length ||
+          noFigures.length ||
+          differs.length ||
+          loose.length ||
+          reinsurers.length
+        "
         class="space-y-1 text-sm text-status-warn-fg"
         data-test="fct-return-not-whole"
       >
@@ -279,6 +387,11 @@ const anythingToLookAt = computed(
                     names: list(out.map((c) => c.party)),
                   })
             "
+          />
+        </p>
+        <p v-for="c in noFigures" :key="c.party">
+          <WholeText
+            :text="t('fctReturn.withoutFigures', { party: c.party })"
           />
         </p>
         <p v-for="c in differs" :key="c.party" data-test="fct-return-differ">
@@ -308,6 +421,14 @@ const anythingToLookAt = computed(
           data-test="fct-return-reinsurer"
         >
           <WholeText :text="t('fctReturn.reinsurer', { party: c.party })" />
+          {{ ' ' }}
+          <router-link
+            v-if="owner"
+            :to="link(c.party)"
+            class="link"
+            :aria-label="t('fctReturn.answerFor', { party: c.party })"
+            >{{ t('fctReturn.answer') }}</router-link
+          >
         </p>
       </div>
     </Card>
@@ -318,6 +439,16 @@ const anythingToLookAt = computed(
     >
       {{ t('fctTerms.vatCut') }}
     </p>
+
+    <FctNoFigures
+      v-for="c in noFigures"
+      :key="c.party"
+      :of="c"
+      :due="dueWords"
+      :month="
+        byMonth ? { period: ret.period, name: month(ret.period) } : undefined
+      "
+    />
 
     <Notice v-if="out.length" level="attention" data-test="fct-return-left-out">
       <p>{{ t('fctReturn.leftOut') }}</p>
@@ -343,6 +474,16 @@ const anythingToLookAt = computed(
             :aria-label="t('fctReturn.decideFor', { party: c.party })"
             >{{ t('fctReturn.decide') }}</router-link
           >
+          <FctPaymentLines
+            v-if="!one"
+            class="mt-1"
+            :payments="c.payments"
+            :period="ret.period"
+            :currency="ret.currency"
+            :today="today"
+            :by-month="byMonth"
+            plain
+          />
         </li>
       </ul>
       <p v-if="!owner" class="mt-1" data-test="fct-return-owner-decides">
@@ -372,45 +513,20 @@ const anythingToLookAt = computed(
             </dt>
             <dd class="tnum">{{ amt(c.columns['5'], ret.currency) }}</dd>
           </div>
-          <div v-if="c.payments.length === 1" data-col="6">
-            <dt>
-              <span class="fct-n">(6)</span>{{ ' ' }}{{ t('fctReturn.col.6') }}
-              <span class="fct-about">
-                <router-link
-                  :to="documentAt(c.payments[0].schemaName, c.payments[0].name)"
-                  class="link wrap-anywhere"
-                  >{{ c.payments[0].name }}</router-link
-                >
-              </span>
-            </dt>
-            <dd class="whitespace-nowrap">{{ day(c.payments[0].date) }}</dd>
-          </div>
-          <div v-else-if="c.payments.length" data-col="6" class="fct-many">
+          <div v-if="c.payments.length" data-col="6" class="fct-many">
             <dt>
               <span class="fct-n">(6)</span>{{ ' ' }}{{ t('fctReturn.col.6') }}
             </dt>
             <dd>
-              <ul class="space-y-1">
-                <li
-                  v-for="p in c.payments"
-                  :key="`${p.schemaName}/${p.name}`"
-                  data-test="fct-return-payment"
-                >
-                  <span class="min-w-0">
-                    <span class="whitespace-nowrap">{{ day(p.date) }}</span
-                    >{{ ' ' }}
-                    <router-link
-                      :to="documentAt(p.schemaName, p.name)"
-                      class="link wrap-anywhere"
-                      >{{ p.name }}</router-link
-                    >
-                  </span>
-                  {{ ' ' }}
-                  <span class="tnum whitespace-nowrap">{{
-                    amt(p.paid, ret.currency)
-                  }}</span>
-                </li>
-              </ul>
+              <template v-if="one">{{ day(one.date) }}</template>
+              <FctPaymentLines
+                v-else
+                :payments="c.payments"
+                :period="ret.period"
+                :currency="ret.currency"
+                :today="today"
+                :by-month="byMonth"
+              />
             </dd>
           </div>
           <div
@@ -430,6 +546,19 @@ const anythingToLookAt = computed(
 
       <p v-if="c.ledger.ties" class="text-sm" data-test="fct-return-ties">
         <WholeText :text="tiesWords(c)" />
+      </p>
+      <p
+        v-else-if="c.ledger.compared === false"
+        class="text-sm"
+        data-test="fct-return-not-compared"
+      >
+        <WholeText
+          :text="
+            t('fctReturn.payment.notCompared', {
+              names: list((c.ledger.elsewhere ?? []).map((d) => d.name)),
+            })
+          "
+        />
       </p>
       <Notice v-else level="attention" data-test="fct-return-differs">
         <p v-for="line in differWords(c)" :key="line">
@@ -485,13 +614,18 @@ const anythingToLookAt = computed(
     >
       <WholeText :text="t('fctReturn.idle', { names: list(idle) })" />
     </p>
-    <p
+    <div
       v-if="blocks.length"
       class="text-sm text-text-muted"
       data-test="fct-return-accountant"
     >
-      {{ t('fctReturn.accountantFills') }}
-    </p>
+      <p>{{ t('fctReturn.accountant') }}</p>
+      <ul class="list-disc space-y-1 pl-5">
+        <li v-for="k in ACCOUNTANT" :key="k">
+          {{ t(`fctReturn.accountant.${k}`) }}
+        </li>
+      </ul>
+    </div>
 
     <section
       v-if="anythingToLookAt"
@@ -594,8 +728,7 @@ const anythingToLookAt = computed(
 
 <style>
 .fct-total > div,
-.fct-lines > div,
-.fct-lines .fct-many li {
+.fct-lines > div {
   display: flex;
   justify-content: space-between;
   column-gap: 1rem;
