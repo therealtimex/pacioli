@@ -1006,7 +1006,16 @@ export const VN_B09_DN_VII: FormDefinition = {
         1
       )
     ),
-    heading('6.1', '- Chi phí đi vay', '- Borrowing costs', INTEREST_99, 2),
+    {
+      ...heading(
+        '6.1',
+        '- Chi phí đi vay',
+        '- Borrowing costs',
+        INTEREST_99,
+        2
+      ),
+      interest: 'expense',
+    },
     total(
       acc('7', '7. Thu nhập khác', '7. Other income', [moved(['711'], -1)], 1)
     ),

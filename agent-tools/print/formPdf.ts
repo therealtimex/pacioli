@@ -28,6 +28,7 @@ import { TOTAL_CODE } from '../forms/accountTable';
 import {
   formWhen,
   cashNoticeWords,
+  interestWords,
   loansMadeWords,
   missingFromNote,
   printedCell,
@@ -131,7 +132,8 @@ export async function formPrintModel(
             .join('; ')}`
       ),
       ...loansMadeWords(read.out),
-      ...cashNoticeWords(read.out, amount)
+      ...cashNoticeWords(read.out, amount),
+      ...interestWords(read.out)
     );
 
   if (read.table) {

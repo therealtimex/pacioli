@@ -6570,6 +6570,36 @@ export default language({
       "A stake in another company or an investment property left your books in an entry that doesn't have all the cash. What you receive for it separately is in operating. It belongs on line 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period you receive it. Correct the form before you file it.",
     'forms.cashLines.fullForm':
       'The line numbers are those of {form}, the full form.',
+    'forms.interest.counted':
+      'Loan interest on this form is what these accounts hold: {list}.',
+    'forms.interest.none':
+      'Loan interest has no figure of its own on this form: your chart keeps it with other financial expenses, and Pacioli doesn’t guess which is which.',
+    'forms.interest.ownerOnly':
+      'The owner can choose the accounts that hold it.',
+    'forms.interest.choose':
+      'Choose the accounts that hold interest',
+    'forms.interest.change':
+      'Change the accounts',
+    'forms.interest.help':
+      'Tick the financial expense (635) accounts that hold interest on loans. An account takes its sub-accounts. The income statement, the cash flow statement and their notes then use it, for earlier years too.',
+    'forms.interest.capToo':
+      'The CIT page uses the same list for the interest cap.',
+    'forms.interest.capMoves':
+      'The CIT page uses the same list for the interest cap. Your company has a related party, so saving here also changes that cap.',
+    'forms.interest.noAccount':
+      'Your chart has no 635 account, so there is no loan interest to show.',
+    'forms.interest.single':
+      '635 has no sub-accounts. If you tick it, everything on it counts as loan interest, except the exchange differences Pacioli posted itself. To show interest alone, ask your agent to open a separate account for it, such as 6351, and to move the interest there.',
+    'forms.interest.save':
+      'Save',
+    'forms.interest.saving':
+      'Saving…',
+    'forms.interest.cancel':
+      'Cancel',
+    'forms.interest.reason':
+      'Saved on the statutory forms page',
+    'forms.cashLines.interestUnclear':
+      'Loan interest may have been paid here, and your books don’t say: the account it was paid from (such as 335) also holds other debts, or it was paid in advance (242). The cash is on that account’s line, not on the line for interest paid. A separate account for interest only, such as 3351, makes it certain.',
     'forms.cashLines.bondRepo':
       'Cash was paid or received for government bonds sold with a promise to buy them back (account 171). It is on lines 16 and 17, because the account does not say which side your company is on. If you sold the bonds, it belongs on lines 33 and 34. If you bought them, it belongs on 23 and 24. Your agent can record which it is, and the form then follows.',
     'forms.cashLines.preferredShares':

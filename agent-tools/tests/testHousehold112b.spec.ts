@@ -523,7 +523,10 @@ const withoutDnsnForms = (out: Any) => {
       /^VN-B03-DNN?$/.test(f.id)
         ? { ...f, statusNote: cashNoteAtBase(String(f.statusNote)) }
         : f
-    );
+    )
+    // Issue 205: the forms with lines for loan interest say so; which ones
+    // is pinned in testVnInterest205.
+    .map(({ loanInterest: _, ...f }) => f);
   return { ...out, count: forms.length, forms };
 };
 

@@ -256,6 +256,12 @@ export interface FormLine {
    */
   onlyColumns?: FormColumn[];
   /**
+   * Task vn10 (issue 205): loan interest, the expense or what was paid: read
+   * from the accounts the owner ticked (agent-tools/forms/interest.ts). Until
+   * some are, `source` stands: none, with the reason.
+   */
+  interest?: 'expense' | 'paid';
+  /**
    * #116 (116-4), Circular 58's B01/B02-DNSN: the books (ids, e.g.
    * VN-S2d-DNSN) the form's instructions read the line from; the line's
    * figure is the ledger's, which those books tie to.

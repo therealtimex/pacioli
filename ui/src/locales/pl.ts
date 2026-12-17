@@ -6956,6 +6956,36 @@ export default language({
       'Udział w innej spółce lub nieruchomość inwestycyjną wyksięgowano zapisem, który nie obejmuje całej zapłaty. To, co otrzymasz za nie osobno, jest w działalności operacyjnej. Należy do pozycji 22 (nieruchomość) albo 26 (B03-DN) lub 24 (B03-DNN) (udział), w okresie otrzymania. Popraw formularz przed złożeniem.',
     'forms.cashLines.fullForm':
       'Numery pozycji pochodzą z {form}, pełnego formularza.',
+    'forms.interest.counted':
+      'Odsetki od pożyczek w tym formularzu pochodzą z kont: {list}.',
+    'forms.interest.none':
+      'Odsetki od pożyczek nie mają w tym formularzu własnej kwoty: plan kont trzyma je razem z innymi kosztami finansowymi, a Pacioli nie zgaduje, co jest czym.',
+    'forms.interest.ownerOnly':
+      'Konta z odsetkami może wybrać właściciel.',
+    'forms.interest.choose':
+      'Wybierz konta z odsetkami',
+    'forms.interest.change':
+      'Zmień konta',
+    'forms.interest.help':
+      'Zaznacz konta kosztów finansowych (635), na których są odsetki od pożyczek. Konto obejmuje swoje subkonta. Użyją ich rachunek wyników, rachunek przepływów pieniężnych i noty, także za wcześniejsze lata.',
+    'forms.interest.capToo':
+      'Strona CIT używa tej samej listy do limitu odsetek.',
+    'forms.interest.capMoves':
+      'Strona CIT używa tej samej listy do limitu odsetek. Firma ma podmiot powiązany, więc zapis tutaj zmieni też ten limit.',
+    'forms.interest.noAccount':
+      'Plan kont nie ma konta 635, więc nie ma odsetek do pokazania.',
+    'forms.interest.single':
+      '635 nie ma subkont. Jeśli je zaznaczysz, wszystko na nim liczy się jako odsetki, oprócz różnic kursowych zaksięgowanych przez Pacioli. Aby pokazać same odsetki, poproś agenta o otwarcie osobnego konta, np. 6351, i przeniesienie tam odsetek.',
+    'forms.interest.save':
+      'Zapisz',
+    'forms.interest.saving':
+      'Zapisywanie…',
+    'forms.interest.cancel':
+      'Anuluj',
+    'forms.interest.reason':
+      'Zapisano na stronie formularzy',
+    'forms.cashLines.interestUnclear':
+      'Mogły tu zostać zapłacone odsetki, a księgi tego nie mówią: konto, z którego je zapłacono (np. 335), zawiera też inne długi, albo zapłacono je z góry (242). Kwota jest w pozycji tego konta, a nie w pozycji zapłaconych odsetek. Osobne konto tylko na odsetki, np. 3351, da pewność.',
     'forms.cashLines.bondRepo':
       'Zapłacono lub otrzymano pieniądze za obligacje skarbowe sprzedane z obietnicą odkupu (konto 171). Są w pozycjach 16 i 17, bo konto nie mówi, po której stronie transakcji jest firma. Jeśli firma sprzedała obligacje, kwota należy do pozycji 33 i 34. Jeśli je kupiła, należy do pozycji 23 i 24. Twój agent może zapisać, która to strona, a formularz się do tego dostosuje.',
     'forms.cashLines.preferredShares':

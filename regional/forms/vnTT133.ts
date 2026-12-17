@@ -443,10 +443,11 @@ export const VN_B02_DNN: FormDefinition = {
       label: L('- Trong đó: Chi phí lãi vay', '- Of which: interest expense'),
       level: 2,
       memo: true,
+      interest: 'expense',
       source: {
         kind: 'none',
         reason:
-          'TT133 keeps interest inside 635; the chart has no interest sub-account to read it from. Give the figure from the loan records, or open a sub-account of 635 for interest.',
+          'TT133 keeps interest inside 635; the chart has no interest sub-account to read it from. Give the figure from the loan records, or open an account for interest numbered under 635 (such as 6351), and the owner ticks it on this form.',
       },
     },
     acc(
@@ -561,7 +562,7 @@ const OTHER_WC = [
   ...TRADING_SECURITIES,
 ];
 const INTEREST =
-  'TT133 keeps interest inside 635 and 335, and the chart has no interest sub-account to read it from (as B02-DNN line 23): interest is in 01 and in 12, not on its own line. Give the figure from the loan records, or open a sub-account of 635 for interest.';
+  'TT133 keeps interest inside 635 and 335, and the chart has no interest sub-account to read it from (as B02-DNN line 23): interest is in 01 and in 12, not on its own line. Give the figure from the loan records, or open an account for interest numbered under 635 (such as 6351), and the owner ticks it on this form.';
 
 /**
  * B03-DNN, Báo cáo lưu chuyển tiền tệ (theo phương pháp gián tiếp): #28's
@@ -674,7 +675,10 @@ export const VN_B03_DNN: FormDefinition = {
       '- Gains/losses from investing activities',
       [{ from: 'adjustments', lines: ['disposalGainLoss'] }]
     ),
-    empty('07', '- Chi phí lãi vay', '- Interest expense', INTEREST),
+    {
+      ...empty('07', '- Chi phí lãi vay', '- Interest expense', INTEREST),
+      interest: 'expense',
+    },
     cf('08', '- Các khoản điều chỉnh khác', '- Other adjustments', [
       { from: 'adjustments', excludeLines: NAMED_ADJUSTMENTS },
       { from: 'workingCapital', prefixes: SCIENCE_FUND },
@@ -709,7 +713,10 @@ export const VN_B03_DNN: FormDefinition = {
         { from: 'workingCapital', prefixes: TRADING_SECURITIES },
       ]
     ),
-    empty('15', '- Tiền lãi vay đã trả', '- Interest paid', INTEREST),
+    {
+      ...empty('15', '- Tiền lãi vay đã trả', '- Interest paid', INTEREST),
+      interest: 'paid',
+    },
     acc('16', '- Thuế TNDN đã nộp', '- Corporate income tax paid', [
       { prefixes: ['821'], measure: 'movement', side: 'net', sign: -1 },
       { prefixes: CIT_PAYABLE, measure: 'movement', side: 'net', sign: -1 },
@@ -2575,7 +2582,10 @@ export const VN_B09_DNN_VI: FormDefinition = {
       ),
       top: true,
     },
-    heading('5.1', '- Lãi tiền vay', '- Interest', INTEREST, 2),
+    {
+      ...heading('5.1', '- Lãi tiền vay', '- Interest', INTEREST, 2),
+      interest: 'expense',
+    },
     acc(
       '6.1',
       'a) Các khoản chi phí quản lý doanh nghiệp phát sinh trong kỳ',
