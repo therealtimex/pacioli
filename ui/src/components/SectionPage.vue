@@ -12,7 +12,9 @@ import { t } from '../lib/session';
 import { SECTION_PARTS, useNav } from '../lib/nav';
 import Card from './ui/Card.vue';
 
-const props = defineProps<{ section: 'nav.reports' | 'nav.lists' }>();
+const props = defineProps<{
+  section: 'nav.reports' | 'nav.lists' | 'nav.accountant';
+}>();
 const { groups, shown } = useNav();
 
 const parts = computed(() => {

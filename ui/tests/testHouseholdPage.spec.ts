@@ -454,30 +454,22 @@ test('issue 112 4: words in an amount cell stay words; a check that does not tie
   s.unmount();
 });
 
-test('issue 112 5: Reports → the household page, for a household business only', async (t) => {
+test('issue 112 5: the household page in the menu, for a household business only (task vn12 piece 7: no longer inside Reports)', async (t) => {
   const navFor = async (type: string) => {
     asOwner('en', type);
-    const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
-      // G3 S6: Reports' links are on its own page.
-      route: '/reports',
-      props: { section: 'nav.reports' },
-      mocks: mocks(() => ({})),
+    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
+      route: '/',
     });
     const link = allNodes(n.root).find(
       (x) => x.tag === 'a' && x.props.href === '/household'
     );
     n.unmount();
-    // G3 S6: the link's name; its line on what the page shows follows it.
-    const nameOf = (a: TestNode) =>
-      allNodes(a).find((x) =>
-        String(x.props.class ?? '').includes('section-link-name')
-      );
-    return link ? flat(nameOf(link)) : null;
+    return link ? flat(link) : null;
   };
   t.deepEqual(
     [await navFor('household'), await navFor('tt133')],
     [en()['nav.household'], null],
-    'in Reports for a household business only'
+    'in the menu for a household business only'
   );
   const nav = await import('../src/lib/nav');
   t.deepEqual(

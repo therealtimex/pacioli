@@ -17,7 +17,7 @@ import { loadCompany } from './lib/companyLoad';
 import { isHousehold } from './lib/household';
 import { isUs } from './lib/donors';
 import { loadTypeHistory, type TypesInForce } from './lib/typeHistory';
-import { PAGE_CENTRED, PAGE_WIDTHS, ROUTE_TITLES } from './lib/nav';
+import { PAGE_CENTRED, PAGE_WIDTHS, routeTitleKey } from './lib/nav';
 import { storedSidebarHidden, storeSidebarHidden } from './lib/sidebar';
 import { waiting, waitingShown } from './lib/waiting';
 import { APP_TITLE, setTitleBase } from './lib/usePageTitle';
@@ -31,7 +31,7 @@ const route = useRoute();
 // Company · Pacioli"; a page showing one document names it over this.
 watchEffect(() => {
   if (typeof document === 'undefined') return;
-  const key = ROUTE_TITLES[String(route.name ?? '')];
+  const key = routeTitleKey(String(route.name ?? ''));
   setTitleBase(
     document,
     APP_TITLE,

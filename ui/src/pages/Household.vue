@@ -380,6 +380,13 @@ async function savePdf(part: HouseholdPart) {
             @owner-money="toOwnerMoney"
             @retry="retryCard('returns')"
           />
+          <!-- Task vn12 piece 7: a household with staff files it too. -->
+          <p v-if="canSetStatus" class="text-sm" data-test="household-pit">
+            {{ t('household.pitStaff') }}{{ ' ' }}
+            <router-link :to="{ name: 'pit-return' }" class="link">{{
+              t('nav.pitReturn')
+            }}</router-link>
+          </p>
         </template>
         <template #book-actions="{ part }">
           <Button
