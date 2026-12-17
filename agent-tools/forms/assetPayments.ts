@@ -416,8 +416,7 @@ export function assetPayments(
       left = min(left, bill.unpaid);
       const settle = (event: Of<'payment'>, v: Money) => {
         left = left.sub(v);
-        if (pay(event, bill, share(bill, v), at) && !event.opening)
-          name(at, 'correctedHere', event.date);
+        pay(event, bill, share(bill, v), at);
       };
       for (const f of undo((b) => b !== bill, left, at))
         settle(f.event, f.left);
@@ -491,6 +490,9 @@ export function assetPayments(
         paidOn: e.opening ? null : e.date,
         bill: ref(bill.event),
       });
+      // Not its own day nor its bill's: an entry showed what it was for.
+      if (!e.opening && at !== e && at !== bill.event)
+        name(at, 'correctedHere', e.date);
       if (bill.event.foreign) name(at, 'foreignInvoice');
       if (e.unclear.isPositive()) name(at, 'partlyCash');
     }

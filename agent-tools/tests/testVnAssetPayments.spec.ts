@@ -7,7 +7,8 @@
  *   assets cost, less those given back, whatever the guesses on the way;
  * - up to any day, line 21 is never more than the supplier had been paid,
  *   less what came back (but for money back before its credit note, until
- *   the note says what it was for).
+ *   the note says what it was for);
+ * - cash put on line 21 at neither its payment nor its bill is named there.
  */
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
@@ -189,13 +190,26 @@ for (const [contractor, early] of [
     const changed: string[] = [];
     const wrong: string[] = [];
     const tooMuch: string[] = [];
+    const silent: string[] = [];
     let corrections = 0;
     for (const seed of SEEDS) {
       const { events, cost, waiting } = history(seed, contractor, early);
-      const { payments } = assetPayments(events, zero, 0);
+      const { payments, named } = assetPayments(events, zero, 0);
       corrections += payments.filter((p) => p.rule === 'corrected').length;
       if (on21(payments) !== cost)
         wrong.push(`${seed}: ${on21(payments)}, not ${cost}`);
+      for (const p of payments)
+        if (
+          p.bill &&
+          p.at.date !== p.paidOn &&
+          p.at.referenceName !== p.bill.referenceName &&
+          !named.some(
+            (n) =>
+              n.reason === 'correctedHere' &&
+              n.at.referenceName === p.at.referenceName
+          )
+        )
+          silent.push(`${seed}: ${p.amount.float} at ${p.at.referenceName}`);
       for (const last of new Set(events.map((e) => e.date))) {
         const cash =
           events
@@ -236,6 +250,7 @@ for (const [contractor, early] of [
     t.deepEqual(changed, [], 'no day is changed by what comes later');
     t.deepEqual(wrong, [], 'line 21 over all periods is what the assets cost');
     t.deepEqual(tooMuch, [], 'line 21 is never more than was paid by then');
+    t.deepEqual(silent, [], 'cash moved to a later entry is named there');
     t.ok(corrections > 20, `wrong guesses were put right: ${corrections}`);
     t.end();
   });
@@ -541,6 +556,53 @@ test('an advance set against a machine: taken before as for goods, or as given b
       names('note'),
     ],
     'as given back, before its credit note: the money back with the note'
+  );
+  t.end();
+});
+
+test('a payment taken as for goods, then shown to be for an asset: named where it goes on line 21', (t) => {
+  const at = (referenceName: string, date: string) => ({
+    ...{ referenceType: 'X', referenceName, date },
+    ...{ party: 'S', payable: '331' },
+  });
+  const paid = (name: string, date: string, to?: string): SupplierEvent => ({
+    ...at(name, date),
+    ...{ kind: 'payment', unclear: zero, set: zero, opening: false },
+    amount: m(30),
+    shown: m(30),
+    links: to ? [{ invoice: to, amount: m(30) }] : [],
+  });
+  const told = (onSite: boolean, date: string) => {
+    const bill = (name: string, on: string, assets: number): SupplierEvent => ({
+      ...at(name, on),
+      ...{ kind: 'bill', invoice: name, total: m(30), foreign: false },
+      assets: new Map(assets ? [['asset', m(assets)]] : []),
+      onSite: onSite && assets > 0,
+    });
+    const { payments, named } = assetPayments(
+      [
+        bill('goods', '2026-06-01', 0),
+        paid('cash', '2026-08-01'),
+        paid('linked', '2027-03-01', 'goods'),
+        bill('asset', date, 30),
+      ],
+      zero,
+      0
+    );
+    return [
+      payments.map((p) => [p.at.referenceName, p.amount.float]),
+      named.map((n) => [n.at.referenceName, n.reason, n.paidOn]),
+    ];
+  };
+  const here = [[['linked', 30]], [['linked', 'correctedHere', '2026-08-01']]];
+  const [before, after] = ['2027-02-01', '2027-04-01'];
+  t.deepEqual(told(true, before), here, 'a contractor, billed before the link');
+  t.deepEqual(told(true, after), here, 'a contractor, billed after it');
+  t.deepEqual(told(false, before), here, 'a machine, billed before the link');
+  t.deepEqual(
+    told(false, after),
+    [[['asset', 30]], [['asset', 'paidInAdvance', undefined]]],
+    'a machine billed after it: on its bill, as any advance'
   );
   t.end();
 });
