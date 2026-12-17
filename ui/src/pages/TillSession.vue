@@ -171,6 +171,11 @@ watch(asksAgain, async (by) => {
   }
 });
 /**
+ * Issue 199 (Product/UX): its batch lacks only a second approver, so with no
+ * other approver there is a way that asking again would close.
+ */
+const alone = computed(() => !!batch.data.value?.needsSecondApprover);
+/**
  * Who will have made the new request, who then can't approve it, and the way
  * out, the easiest first (Product/UX, ask 5). `locksBoth`: an approver other
  * than the one who counted asks, so that neither of them could approve.
@@ -198,7 +203,8 @@ const asksAgainWords = computed(() => {
     return {
       who,
       cant: t('till.session.cantYou'),
-      ways: t('till.session.wayNone'),
+      // A batch that only lacks a second approver: said once, below.
+      ways: alone.value ? '' : t('till.session.wayNone'),
       locksBoth: false,
     };
   // The cashier's page has the button only once it was rejected.
@@ -215,7 +221,9 @@ const asksAgainWords = computed(() => {
   return {
     who,
     cant: t(counted ? 'till.session.cantBoth' : 'till.session.cantYou', p),
-    ways: `${t(way, p)} ${t('till.session.wayLast')}`,
+    ways: alone.value
+      ? t(way, p)
+      : `${t(way, p)} ${t('till.session.wayLast')}`,
     locksBoth: counted,
   };
 });
@@ -545,6 +553,9 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
               {{ asksAgainWords.ways }}
             </p>
           </div>
+          <p v-if="alone" data-test="till-session-second-alone">
+            {{ t('batch.secondNowAlone') }}
+          </p>
           <Button
             :loading="asking"
             :variant="

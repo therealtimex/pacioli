@@ -567,7 +567,9 @@ const typeName = (
       <template v-if="batch" #status>
         <StatusBadge
           :status="batch.status"
-          :effective-status="batch.effectiveStatus"
+          :effective-status="
+            batch.needsSecondApprover ? 'unverifiable' : batch.effectiveStatus
+          "
           :out-of-date="batchOutOfDate(batch)"
         />
       </template>
@@ -794,6 +796,13 @@ const typeName = (
             {{
               t(heldReturns.length ? 'batch.secondNowHeld' : 'batch.secondNowStep')
             }}
+          </p>
+          <p
+            v-if="!heldReturns.length"
+            class="mt-1"
+            data-test="batch-second-now-alone"
+          >
+            {{ t('batch.secondNowAlone') }}
           </p>
           <Button
             v-if="till && !heldReturns.length"
@@ -1185,7 +1194,7 @@ const typeName = (
               :effective-status="batch.effectiveStatus"
               :drafted-by="batch.draftedBy"
               :replayed="replayed"
-              :next="next"
+              :next="batch.needsSecondApprover && !next ? null : next"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

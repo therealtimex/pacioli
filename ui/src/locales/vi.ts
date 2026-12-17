@@ -5749,6 +5749,8 @@ export default language({
       '{name} đã lập yêu cầu này và tự duyệt, còn công ty nay yêu cầu người duyệt thứ hai. Vì vậy không thể ghi sổ lô này.',
     'batch.secondNowStep':
       'Hãy xin duyệt lại ở trang của ca. Sau đó người duyệt khác duyệt yêu cầu mới.',
+    'batch.secondNowAlone':
+      'Nếu không có người duyệt nào khác, khoan xin duyệt lại. Chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt: khi tắt, lô này ghi sổ được như hiện tại. Khi đã có yêu cầu mới thay thế, lô này không bao giờ ghi sổ được nữa.',
     'batch.secondNowHeld':
       'Lô này còn có một phiếu trả hàng không ghi sổ được. Chủ công ty có thể tắt yêu cầu người duyệt thứ hai trong Cài đặt, ghi sổ lô này đến phiếu trả hàng đó, rồi bỏ phiếu đó.',
     'till.session.secondNow':

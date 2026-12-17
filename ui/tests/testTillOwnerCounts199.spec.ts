@@ -185,7 +185,9 @@ for (const [what, who, session, second, recorded, cant, ways] of [
         name: session.closedBy,
         cashier: 'Fay',
       });
-    const last = ways && ways !== 'wayNone' ? ` ${say('wayLast')}` : '';
+    const stuck = session.batchView === STUCK;
+    const last =
+      !stuck && ways && ways !== 'wayNone' ? ` ${say('wayLast')}` : '';
     t.deepEqual(
       [
         line(m, 'till-session-asks-again').startsWith(say(recorded)),
@@ -201,7 +203,12 @@ for (const [what, who, session, second, recorded, cant, ways] of [
       cant === 'cantBoth',
       'not told to ask where asking locks both out'
     );
-    if (session.batchView === STUCK)
+    t.equal(
+      line(m, 'till-session-second-alone'),
+      stuck ? translate('en', 'batch.secondNowAlone') : '',
+      'with one approver: the way that asking again would close'
+    );
+    if (stuck)
       t.ok(
         line(m, 'till-session-again').startsWith(
           translate('en', 'till.session.secondNow', { name: 'Owner' })
@@ -486,6 +493,16 @@ for (const held of [false, true])
       ],
       'one step, and no Post that would be refused'
     );
+    t.equal(
+      line(m, 'batch-second-now-alone'),
+      held ? '' : translate('en', 'batch.secondNowAlone'),
+      'and the way with one approver, before asking again'
+    );
+    t.ok(
+      textOf(m.root).includes(translate('en', 'status.unverifiable')),
+      'the badge: a new request'
+    );
+    t.equal(m.byTest('caught-up').length, 0, 'not all caught up');
     m.unmount?.();
     signedIn.token = '';
   });
@@ -520,6 +537,7 @@ test('issue 199: every sentence in the three languages, its names filled', (t) =
     'batch.secondNow',
     'batch.secondNowStep',
     'batch.secondNowHeld',
+    'batch.secondNowAlone',
     'batch.requestedAt',
     'own.refused.secondCashiers',
     'own.note.bothWayOutAsked',

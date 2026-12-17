@@ -5898,6 +5898,8 @@ export default language({
       '{name} made this request and approved it, and this company now requires a second approver. So it can’t post.',
     'batch.secondNowStep':
       'Ask for approval again on the till session’s page. Another approver then approves the new request.',
+    'batch.secondNowAlone':
+      'If there is no other approver, don’t ask again yet. The owner can add one under Sign-ins, or turn “Require a second approver” off in Settings: this batch can then post as it is. Once a newer request replaces it, it never posts.',
     'batch.secondNowHeld':
       'It also holds a return that can’t post. The owner can turn the requirement off in Settings, post this batch up to that return, and discard the return.',
     'till.session.secondNow':

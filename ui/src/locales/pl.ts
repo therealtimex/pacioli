@@ -6278,6 +6278,8 @@ export default language({
       '{name} – ta osoba przygotowała tę prośbę i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego pakietu nie można zaksięgować.',
     'batch.secondNowStep':
       'Poproś ponownie o zatwierdzenie na stronie zmiany. Nową prośbę zatwierdzi inny zatwierdzający.',
+    'batch.secondNowAlone':
+      'Jeśli nie ma innego zatwierdzającego, na razie nie proś ponownie. Właściciel może go dodać na stronie „Loginy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach: po wyłączeniu ten pakiet można zaksięgować bez zmian. Gdy zastąpi go nowsza prośba, nie da się go już zaksięgować.',
     'batch.secondNowHeld':
       'Pakiet zawiera też zwrot, którego nie można zaksięgować. Właściciel może wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach, zaksięgować ten pakiet do tego zwrotu i odrzucić zwrot.',
     'till.session.secondNow':
