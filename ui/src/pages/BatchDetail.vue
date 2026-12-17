@@ -802,7 +802,7 @@ const typeName = (
             class="mt-1"
             data-test="batch-second-now-alone"
           >
-            {{ t('batch.secondNowAlone') }}
+            {{ t('batch.secondNowAlone', { rest: t('batch.secondNowOff') }) }}
           </p>
           <Button
             v-if="till && !heldReturns.length"

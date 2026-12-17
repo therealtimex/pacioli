@@ -6301,13 +6301,15 @@ export default language({
     'batch.secondNow':
       '{name} – ta osoba przygotowała tę prośbę i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego pakietu nie można zaksięgować.',
     'batch.secondNowStep':
-      'Poproś ponownie o zatwierdzenie na stronie zmiany. Nową prośbę zatwierdzi inny zatwierdzający.',
+      'Jeśli jest inny zatwierdzający, poproś ponownie o zatwierdzenie na stronie zmiany. Ta osoba zatwierdzi nową prośbę.',
     'batch.secondNowAlone':
-      'Jeśli nie ma innego zatwierdzającego, na razie nie proś ponownie. Właściciel może go dodać na stronie „Loginy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach: po wyłączeniu ten pakiet można zaksięgować bez zmian. Gdy zastąpi go nowsza prośba, nie da się go już zaksięgować.',
+      'Jeśli nie ma innego zatwierdzającego, na razie nie proś ponownie. {rest}',
+    'batch.secondNowOff':
+      'Właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach: po wyłączeniu ten pakiet można zaksięgować bez zmian. Gdy zastąpi go nowsza prośba, nie da się go już zaksięgować.',
     'batch.secondNowHeld':
       'Pakiet zawiera też zwrot, którego nie można zaksięgować. Właściciel może wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach, zaksięgować ten pakiet do tego zwrotu i odrzucić zwrot.',
     'till.session.secondNow':
-      '{name} – ta osoba przygotowała prośbę dla tej zmiany i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego nie można jej zaksięgować. Poproś ponownie, a nową prośbę zatwierdzi inny zatwierdzający. Stara zostanie odłożona.',
+      '{name} – ta osoba przygotowała prośbę dla tej zmiany i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego nie można jej zaksięgować. Jeśli jest inny zatwierdzający, poproś ponownie, a ta osoba zatwierdzi nową prośbę. Stara zostanie odłożona.',
     'batch.requestedAt':
       'Data prośby: {at}',
     'own.refused.secondCashiers':
@@ -6330,6 +6332,10 @@ export default language({
       'Aby zatwierdzić samodzielnie, najpierw odrzuć oczekującą prośbę. Potem {cashier} może zalogować się przy kasie i poprosić, a Ty możesz zatwierdzić tamtą prośbę.',
     'till.session.wayAskThenReject':
       'Aby zatwierdzić samodzielnie, poproś, a potem odrzuć nową prośbę. Wtedy {cashier} może zalogować się przy kasie i poprosić, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.wayStuck':
+      'Jeśli {cashier} nadal może zalogować się przy kasie, możesz zatwierdzić samodzielnie: poproś, a potem odrzuć nową prośbę. Następnie {cashier} poprosi przy kasie, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.secondNowAlone':
+      'Jeśli nie ma innego zatwierdzającego, a {cashier} nie może się zalogować, na razie nie proś ponownie. {rest}',
     'till.session.wayLast':
       'Jeśli to niemożliwe, właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
     'till.session.wayNone':

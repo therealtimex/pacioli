@@ -181,6 +181,26 @@ const alone = computed(() => !!batch.data.value?.needsSecondApprover);
  * than the one who counted asks, so that neither of them could approve.
  */
 const asksAgainWords = computed(() => {
+  const words = whoAndWays();
+  // The cashier's way out stands beside it: for when that isn't open either.
+  const cashierWay = alone.value && words.way === 'till.session.wayStuck';
+  return {
+    ...words,
+    alone: alone.value
+      ? t(cashierWay ? 'till.session.secondNowAlone' : 'batch.secondNowAlone', {
+          cashier: s.data.value?.cashier ?? '',
+          rest: t('batch.secondNowOff'),
+        })
+      : '',
+  };
+});
+function whoAndWays(): {
+  who: string;
+  cant: string;
+  ways: string;
+  way?: string;
+  locksBoth: boolean;
+} {
   const name = asksAgain.value ?? '';
   const d = s.data.value;
   const second = secondRequired.value;
@@ -217,6 +237,8 @@ const asksAgainWords = computed(() => {
     ? 'till.session.wayCashier'
     : d.status === 'closingRequested'
     ? 'till.session.wayRejectFirst'
+    : alone.value
+    ? 'till.session.wayStuck'
     : 'till.session.wayAskThenReject';
   return {
     who,
@@ -224,9 +246,10 @@ const asksAgainWords = computed(() => {
     ways: alone.value
       ? t(way, p)
       : `${t(way, p)} ${t('till.session.wayLast')}`,
+    way,
     locksBoth: counted,
   };
-});
+}
 /** Task lp1 (issue 180): a return that can't post, discarded from here. */
 const discarder = send.sender(
   'discard',
@@ -553,8 +576,8 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
               {{ asksAgainWords.ways }}
             </p>
           </div>
-          <p v-if="alone" data-test="till-session-second-alone">
-            {{ t('batch.secondNowAlone') }}
+          <p v-if="asksAgainWords.alone" data-test="till-session-second-alone">
+            {{ asksAgainWords.alone }}
           </p>
           <Button
             :loading="asking"
