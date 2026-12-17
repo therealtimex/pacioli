@@ -1,6 +1,6 @@
 /**
- * issue 111 (task vn11; Product/UX vn11 ask 1): what the Foreign contractor
- * tax page and the owner's form share. The view is
+ * issue 111 (task vn11; Product/UX vn11 ask 1): what the Foreign
+ * contractors page and the owner's form share. The view is
  * `GET /api/view/foreign-contractors`, the save `foreignContractorTerms` on
  * POST /api/approvals/settings (agent-tools/fctTermsOwner.ts).
  */
@@ -283,22 +283,51 @@ export const contractorsRefusalKey = (err: unknown): string | null =>
     ? 'fctTerms.notVietnam'
     : null;
 
-/* ---- the VAT return page's link ---- */
+/* ---- a return's link, and the way back ---- */
 
-/** The page at `party`, remembering the VAT return's period for the way back. */
-export const termsLink = (party: string, period: string) => ({
+/** The returns that open this page at a contractor, and their words. */
+const TERMS_FROM = {
+  'vat-return': {
+    path: '/vat-return',
+    period: /^\d{4}-(\d{2}|Q[1-4])$/,
+    label: 'nav.vatReturn',
+    back: 'fctTerms.backToVat',
+  },
+  // issue 109 (Product/UX vn11 ask 5, S3-5): and its month.
+  'contractor-return': {
+    path: '/contractor-return',
+    period: /^\d{4}-\d{2}$/,
+    label: 'nav.contractorReturn',
+    back: 'fctTerms.backToReturn',
+  },
+} as const;
+export type TermsFrom = keyof typeof TERMS_FROM;
+
+/** The page at `party`, remembering the return's period for the way back. */
+export const termsLink = (
+  party: string,
+  period: string,
+  from: TermsFrom = 'vat-return'
+) => ({
   path: '/contractor-tax',
-  query: { party, from: 'vat-return', period },
+  query: { party, from, period },
 });
-/** The VAT return it was opened from, or null. */
-export function vatReturnBack(
-  query: Record<string, unknown>
-): { path: string; query: Record<string, string> } | null {
-  if (query.from !== 'vat-return') return null;
+export interface TermsBack {
+  to: { path: string; query: Record<string, string> };
+  /** The header's link, and the saved line's. */
+  label: string;
+  back: string;
+}
+/** The return it was opened from, or null. */
+export function returnBack(query: Record<string, unknown>): TermsBack | null {
+  const from = String(query.from ?? '');
+  if (!Object.prototype.hasOwnProperty.call(TERMS_FROM, from)) return null;
+  const r = TERMS_FROM[from as TermsFrom];
   const period = String(query.period ?? '');
   return {
-    path: '/vat-return',
-    query: /^\d{4}-(\d{2}|Q[1-4])$/.test(period) ? { period } : {},
+    to: { path: r.path, query: r.period.test(period) ? { period } : {} },
+    label: r.label,
+    back: r.back,
   };
 }
 /** Product/UX S3-4: other suppliers shown before "Show all". */

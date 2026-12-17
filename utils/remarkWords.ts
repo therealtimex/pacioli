@@ -249,6 +249,14 @@ export const REMARK_WORDS = {
     pl: 'Bilans otwarcia z sald według okólnika 132 (okólnik 58, art. 11 ust. 1). Podgląd: na jakich kontach otworzyć te salda, ustal z księgowym.',
   } as Words<string>,
 
+  /** Task vn12: the opening's stock total, once it is received by item. */
+  openingStockOffset: {
+    vi: (entries: string) =>
+      `Bỏ phần hàng tồn kho bị tính hai lần: số dư đầu kỳ (${entries}) đã có giá trị này, và hàng cũng đã được nhập kho theo từng mặt hàng.`,
+    pl: (entries: string) =>
+      `Usunięcie zapasów policzonych dwa razy: ta wartość jest już w bilansie otwarcia (${entries}), a towar przyjęto też na magazyn według pozycji.`,
+  } as Words<(entries: string) => string>,
+
   /** A13 a partner's entry. */
   partner: {
     vi: (

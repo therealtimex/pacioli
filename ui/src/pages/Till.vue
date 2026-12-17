@@ -70,6 +70,7 @@ import {
   type TillSale,
   type TillSession,
 } from '../lib/till';
+import { focusTarget } from '../lib/fctChoices';
 import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { session, t, tn } from '../lib/session';
 import { amt, when } from '../lib/format';
@@ -850,6 +851,12 @@ async function sendReturn(body: Record<string, unknown>) {
       handleError(err);
   } finally {
     sending.value = false;
+  }
+  // Product/UX S3-1 (issue 192): it may say to pay nothing back, and it lands
+  // under the form, often below the screen.
+  if (returnError.value) {
+    await nextTick();
+    focusTarget(document.getElementById('till-return-error'));
   }
 }
 
@@ -1666,7 +1673,12 @@ const payWords = computed(() => {
               :sending="sending"
               @submit="sendReturn"
             />
-            <Alert v-if="returnError" tone="error" data-test="till-return-error"
+            <Alert
+              v-if="returnError"
+              id="till-return-error"
+              tone="error"
+              tabindex="-1"
+              data-test="till-return-error"
               >{{ returnError }}</Alert
             >
           </Card>

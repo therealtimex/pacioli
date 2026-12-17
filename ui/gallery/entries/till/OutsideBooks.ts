@@ -9,11 +9,16 @@ const ROW = {
   method: 'Bank',
   amount: '218.18',
 };
-const notice =
-  (rows: (typeof ROW & { tooMuch?: string })[], lang?: 'vi') => () =>
-    as({ ...SIGNED_IN.owner, lang }, () =>
-      h(OutsideBooks, { rows, currency: 'USD' })
-    );
+type Row = typeof ROW & {
+  tooMuch?: string;
+  cash?: true;
+  madeAgain?: string;
+  otherWay?: true;
+};
+const notice = (rows: Row[], lang?: 'vi') => () =>
+  as({ ...SIGNED_IN.owner, lang }, () =>
+    h(OutsideBooks, { rows, currency: 'USD' })
+  );
 
 export default defineEntry({
   id: 'till-outside-books',
@@ -35,6 +40,30 @@ export default defineEntry({
       label:
         'For a return that gave back too much: only the rest is left to record',
       render: notice([{ ...ROW, tooMuch: '8.18' }]),
+    },
+    {
+      id: 'made-again',
+      kind: 'other',
+      label: 'Both made again: by bank only the rest is left, in cash nothing',
+      render: notice([
+        { ...ROW, tooMuch: '8.18', madeAgain: 'SINV-1009' },
+        {
+          ...ROW,
+          invoice: 'SINV-1006',
+          method: 'Cash',
+          cash: true,
+          tooMuch: '8.18',
+          madeAgain: 'SINV-1010',
+        },
+      ]),
+    },
+    {
+      id: 'other-way',
+      kind: 'other',
+      label: 'Made again with another payment method: to be corrected',
+      render: notice([
+        { ...ROW, tooMuch: '8.18', madeAgain: 'SINV-1009', otherWay: true },
+      ]),
     },
     {
       id: 'two',

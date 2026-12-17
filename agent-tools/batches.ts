@@ -21,6 +21,8 @@
  * Batches approve posting only (`submit`). Cancelling stays one approval per
  * document.
  */
+import { openingBeside } from './openings';
+import type { OpeningBesideView } from './viewTypes';
 import { remittanceRefusedWords } from './remittance';
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
@@ -1568,6 +1570,7 @@ export async function describeBatch(
     name: string;
     accounts: string[];
   }[] = [];
+  const openingsBeside: ({ name: string } & OpeningBesideView)[] = [];
   if (options.checkDisabled ?? options.checkCurrent === true) {
     for (const i of items) {
       if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
@@ -1581,6 +1584,9 @@ export async function describeBatch(
           name: i.name,
           accounts,
         });
+      // Task vn12 (issue 116): as the single approval's openingBeside.
+      const beside = await openingBeside(fyo, doc);
+      if (beside) openingsBeside.push({ name: i.name, ...beside });
     }
   }
   if (options.checkCurrent) {
@@ -1740,6 +1746,7 @@ export async function describeBatch(
     submitRefusals: events.submitRefusals,
     ...(stale ? { notCurrent: stale } : {}),
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
+    ...(openingsBeside.length ? { openingsBeside } : {}),
     // agent-dev N5: why it's stale, in words: "posts differently" (what it
     // posts moved; the draft as approved), "changed" (the draft was
     // edited), "missing", "submitted", "cancelled".

@@ -127,15 +127,19 @@ for (const c of CASES) {
     );
     await write('submit_document', { schemaName: 'JournalEntry', name });
   };
+  const openings: string[] = [];
   const je = async (date: string, lines: [string, number][], type?: string) => {
     const d = await write('create_draft_journal_entry', {
       date,
       ...(type ? { entryType: type } : {}),
+      // Task vn12: a second one names every live one.
+      ...(type && openings.length ? { besideOpening: [...openings] } : {}),
       lines: lines.map(([account, v]) => ({
         account,
         ...(v > 0 ? { debit: String(v) } : { credit: String(-v) }),
       })),
     });
+    if (type) openings.push(d.name as string);
     await post(d.name);
   };
   const asset = (code: string, over: Record<string, unknown> = {}) => ({

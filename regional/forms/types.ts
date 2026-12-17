@@ -244,6 +244,13 @@ export interface FormLine {
    */
   checkOnly?: boolean;
   /**
+   * Task vn10 (#108): a line the printed form doesn't have, shown only when
+   * it has something to say: left out of the result, and so of the page, the
+   * CSV and the PDF, when its figure (unrounded) is zero in every column.
+   * Totals and checks read it either way.
+   */
+  onlyWithBalance?: true;
+  /**
    * #108: the columns the line is filled in; blank in the others (B09-DNN's
    * net book value: at the period's start and end, not its movements).
    */
@@ -330,7 +337,18 @@ export interface FormDefinition {
    * report lists the chart's leaf accounts of these root types that no
    * account term takes (or that two terms take on the same side).
    */
-  coverage: { rootTypes: string[]; exclude?: string[] };
+  coverage: {
+    rootTypes: string[];
+    exclude?: string[];
+    /**
+     * Task vn10 (#108): for a note, which reads a few accounts only: a leaf
+     * account is in the report when the form (its checks too) reads it or an
+     * account above it, but no line takes it. One numbered unlike its
+     * parent (900 under 156) is missed by the line and by its check alike.
+     * `exclude`: what a check reads that another note's lines take.
+     */
+    underRead?: boolean;
+  };
   /** When this form applies to a company (e.g. its chart has 911 and 4212). */
   appliesTo: {
     country?: string;

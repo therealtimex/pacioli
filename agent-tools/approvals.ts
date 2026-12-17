@@ -21,6 +21,8 @@
  *
  * See agent-tools/APPROVALS.md for the threat model.
  */
+import { openingBeside } from './openings';
+import type { OpeningBesideView } from './viewTypes';
 import { assertRemittanceRequestable, remittanceMarks } from './remittance';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
@@ -1324,6 +1326,9 @@ export async function describeApproval(
     remittancePaidEarly: null,
     remittanceNote: null,
   };
+  // Task vn12 (issue 116): an Opening Entry beside another live one, or with
+  // stock received item by item too (display only: neither hashed nor signed).
+  let beside: OpeningBesideView | null = null;
   // #120 SG9a part 2: a Singapore sale's SRCA-S lines at S$10,000 or less,
   // for the page's attention (display only: neither hashed nor signed).
   let customerAccounting: { value: string } | null = null;
@@ -1379,6 +1384,8 @@ export async function describeApproval(
       a.schemaName === ModelNameEnum.JournalEntry
     )
       remittance = await remittanceMarks(doc);
+    if (open && a.schemaName === ModelNameEnum.JournalEntry)
+      beside = await openingBeside(fyo, doc);
     if (
       open &&
       a.action === 'submit' &&
@@ -1502,6 +1509,7 @@ export async function describeApproval(
     ...(remittance.remittanceNote
       ? { remittanceNote: remittance.remittanceNote }
       : {}),
+    ...(beside ? { openingBeside: beside } : {}),
     ...(customerAccounting
       ? { customerAccountingNotOverThreshold: customerAccounting }
       : {}),

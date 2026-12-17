@@ -25,7 +25,7 @@ import { getCountryInfo } from 'utils/misc';
 import { AgentToolError } from '../errors';
 import type { EvaluatedAccountTable } from '../forms/accountTable';
 import { TOTAL_CODE } from '../forms/accountTable';
-import { formWhen, printedCell } from '../forms/cells';
+import { formWhen, missingFromNote, printedCell } from '../forms/cells';
 import type { EvaluatedForm } from '../forms/engine';
 import { AmountStyle, amountStyle, formatAmount } from './numberFormat';
 import {
@@ -76,6 +76,8 @@ const PREVIEW_WORDS = {
   checks: 'Kiểm tra / Checks',
   tied: 'khớp / ties',
   off: 'lệch / differs by',
+  untied: 'không khớp / does not tie',
+  missing: 'Chưa có trong bảng này / Not in this table',
   page: 'Trang / Page',
   unit: 'Đơn vị tính / Currency',
 };
@@ -106,9 +108,23 @@ export async function formPrintModel(
   const checks = read.out.checks.map((c) => {
     const words = c.ties
       ? PREVIEW_WORDS.tied
+      : Number(c.difference) === 0
+      ? PREVIEW_WORDS.untied
       : `${PREVIEW_WORDS.off} ${amount(c.difference)}`;
     return `${c.label.local}: ${words}`;
   });
+  // Task vn10 (#108): a note names what it misses, before its checks: some
+  // of them can tie without it.
+  if (!read.table)
+    checks.unshift(
+      ...missingFromNote(read.def, read.out).map(
+        ({ label, balances }) =>
+          `${PREVIEW_WORDS.missing}: ${label}, ${read.out.columns
+            .filter((c) => balances[c.key])
+            .map((c) => `${c.label.local} ${amount(balances[c.key])}`)
+            .join('; ')}`
+      )
+    );
 
   if (read.table) {
     const { def, out } = read;
