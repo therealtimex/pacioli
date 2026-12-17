@@ -152,6 +152,28 @@ export async function transferPastInvoiceProblems(
   return problems;
 }
 
+/**
+ * The posted invoices made from a receipt or shipment, by name. While one
+ * stands, the document can't be cancelled: the invoice would bill goods sent
+ * back. A credit note of such an invoice leaves it posted, so it counts.
+ * The cancel (agent-tools/stockLinkView.ts) and what a refusal tells the
+ * owner to cancel (stockWorth.ts) both ask here.
+ */
+export async function postedInvoicesFrom(
+  fyo: Fyo,
+  doc: Doc
+): Promise<string[]> {
+  const invoiceType = INVOICE_OF[doc.schemaName];
+  if (!invoiceType || !doc.name || doc.returnAgainst) return [];
+  const rows = (await fyo.db.getAllRaw(invoiceType, {
+    fields: ['name'],
+    filters: { backReference: doc.name, submitted: true, cancelled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  return rows.map((r) => r.name);
+}
+
 /** An invoice made from a receipt or shipment that is no longer posted. */
 export async function invoiceSourceProblem(
   fyo: Fyo,

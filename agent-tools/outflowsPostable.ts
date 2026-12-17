@@ -5,7 +5,7 @@
  * The rule is the core's: `assertOutflowsPostable` (models/inventory/
  * valuation.ts) throws exactly as posting would (an outflow dated before
  * later outflows that hold its lots by their record, under FIFO; the
- * negative-cost backstop; a linked purchase return's lot checks), reads
+ * stock left worth less than nothing; a linked purchase return's lot checks), reads
  * only and writes nothing. Nothing of it is copied here: the tools only
  * say it in their words, on a field.
  *
@@ -23,7 +23,10 @@
  */
 import { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
-import { assertOutflowsPostable } from 'models/inventory/valuation';
+import {
+  assertCancelKeepsWorth,
+  assertOutflowsPostable,
+} from 'models/inventory/valuation';
 import { AgentToolError } from './errors';
 
 /**
@@ -59,6 +62,35 @@ export async function assertDraftPostable(
       coreError: 'ValidationError',
     }
   );
+}
+
+/**
+ * Issue 208: a cancel that would leave goods worth less than nothing can't
+ * happen (the core refuses it). Said at the request and at the decision
+ * (`what`) too.
+ */
+export async function assertCancelKeepsStockWorth(
+  doc: Doc,
+  field: string,
+  what?: string
+): Promise<void> {
+  try {
+    await assertCancelKeepsWorth(doc);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      what
+        ? `${what} can't be approved: ${err.message} Nothing was approved; reject it.`
+        : `${field}: ${err.message} No approval was requested.`,
+      {
+        field,
+        reason: 'STOCK_WORTH_BELOW_ZERO',
+        schemaName: doc.schemaName,
+        name: doc.name as string,
+      }
+    );
+  }
 }
 
 /** `<schema> <name> can't post as it stands: <the core's words>` */

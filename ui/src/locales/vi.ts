@@ -5538,6 +5538,30 @@ export default language({
     'stock.fromDate': 'Từ ngày',
     'stock.toDate': 'Đến ngày',
     'stock.entries': 'Bút toán kho',
+    'costsNothing.below':
+      '{item} tại {location} xuất với giá vốn 0: giá trị tồn kho ở đó đang âm ({worth}).',
+    'costsNothing.belowPosted':
+      '{item} tại {location} đã xuất với giá vốn 0: khi đó giá trị tồn kho ở đó bị âm.',
+    'costsNothing.madeUp':
+      '{item} tại {location} xuất với giá vốn 0: giá trị của lô này đã bù cho giá trị tồn kho bị âm trước đó.',
+    'costsNothing.madeUpPosted':
+      '{item} tại {location} đã xuất với giá vốn 0: giá trị của lô này đã bù cho giá trị tồn kho bị âm trước đó.',
+    'costsNothing.several':
+      'Các mặt hàng này xuất với giá vốn 0:',
+    'costsNothing.severalPosted':
+      'Các mặt hàng này đã xuất với giá vốn 0:',
+    'costsNothing.belowRow':
+      '{item} tại {location}: giá trị tồn kho ở đó đang âm ({worth})',
+    'costsNothing.belowRowPosted':
+      '{item} tại {location}: khi đó giá trị tồn kho ở đó bị âm',
+    'costsNothing.madeUpRow':
+      '{item} tại {location}: giá trị của lô này đã bù cho giá trị tồn kho bị âm trước đó',
+    'costsNothing.madeUpRowPosted':
+      '{item} tại {location}: giá trị của lô này đã bù cho giá trị tồn kho bị âm trước đó',
+    'costsNothing.noAction':
+      'Hàng nhập sau sẽ bù lại, bạn không cần làm gì.',
+    'costsNothing.noAmount':
+      'Vì vậy chứng từ không ghi số tiền nào vào sổ cái.',
     'stock.refPriceHelp':
       'Giá trên phiếu xuất chỉ để tham khảo: phiếu hạch toán theo giá vốn hàng tồn, hiển thị ở các dòng sổ cái.',
     'stock.movement.MaterialIssue': 'Xuất kho',

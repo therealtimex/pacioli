@@ -10,6 +10,7 @@ import { dimensionKey } from 'models/inventory/lineAllocation';
 import { leftToTransfer } from 'models/inventory/quantities';
 import {
   invoiceSourceProblem as coreInvoiceSourceProblem,
+  postedInvoicesFrom,
   transferPastInvoiceProblems,
 } from 'models/inventory/stockLinkChecks';
 
@@ -208,18 +209,21 @@ export async function invoiceSourceProblem(
  * it can't be cancelled). A draft invoice from it is held back at submit.
  */
 export async function assertNoPostedInvoiceFrom(fyo: Fyo, doc: Doc) {
+  const names = await postedInvoicesFrom(fyo, doc);
+  if (!names.length) return;
   const invoiceType = INVOICE_OF[doc.schemaName];
-  if (!invoiceType || doc.returnAgainst) return;
-  const posted = (await linkedTo(fyo, invoiceType, doc.name as string)).filter(
-    (d) => d.status === 'Posted'
-  );
-  if (!posted.length) return;
-  const names = posted.map((d) => d.name).join(', ');
+  const posted: LinkedDocument[] = names.map((name) => ({
+    schemaName: invoiceType,
+    name,
+    status: 'Posted',
+  }));
   throw new AgentToolError(
     'CONFLICT',
     `${doc.schemaName} ${String(
       doc.name
-    )} has a posted ${invoiceType} made from it (${names}); cancelling it would leave that invoice billing goods ${
+    )} has a posted ${invoiceType} made from it (${names.join(
+      ', '
+    )}); cancelling it would leave that invoice billing goods ${
       doc.schemaName === 'Shipment' ? 'taken back' : 'sent back'
     }. Cancel the invoice first (request_approval action "cancel", then cancel_document). Nothing was cancelled.`,
     { field: 'name', invoices: posted }

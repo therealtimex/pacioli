@@ -63,6 +63,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { typeRootProblem } from '../accountTypeRoots';
 import { stockLinksOf, transferPastInvoice } from '../stockLinkView';
+import { costsNothingIn } from '../costsNothing';
 import { outflowWarnings } from '../outflowsPostable';
 import { resolveAccountRef } from '../imports/accounts';
 import { coreChanged } from './invoices';
@@ -717,6 +718,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
     posting = null;
   }
   return {
+    // Issue 208: why its cost is 0.
+    ...(await costsNothingIn(doc)),
     schemaName: doc.schemaName,
     name,
     status: doc.cancelled ? 'Cancelled' : submitted ? 'Posted' : 'Draft',

@@ -68,6 +68,7 @@ import AfterDecision from '../components/AfterDecision.vue';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
+import CostsNothingNote from '../components/CostsNothingNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
@@ -786,6 +787,13 @@ usePageTitle(() =>
               :currency="companyCurrency"
               :cancels="approval.action === 'cancel'"
               :settled="Boolean(approval.decision || approval.posted)"
+            />
+            <!-- Issue 208: goods out at a cost of 0, and why. -->
+            <CostsNothingNote
+              v-if="approval.costsNothing"
+              :rows="approval.costsNothing"
+              :content="contentOf(approval.snapshot)"
+              :currency="companyCurrency"
             />
             <!-- Task vn12 (issue 116): another opening entry exists, or its
                stock was received by item too. Approve stays. -->

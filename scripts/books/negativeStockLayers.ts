@@ -2,8 +2,7 @@
  * Pacioli (#63, lead core2-task r47): in an existing company file, the
  * items and locations whose stock the valuation replay leaves in layers
  * valued below zero (models/inventory/valuation.ts negativeStockLayers).
- * An outflow taking from such a layer would cost less than nothing; since
- * #63 the core refuses it. Before #63 a receipt posted back-dated, before
+ * Such goods go out at a cost of 0 (issue 208; refused before). Before #63 a receipt posted back-dated, before
  * outflows already posted, could leave one.
  *
  * It only reads: the file is opened read-only with SQLite, not through fyo

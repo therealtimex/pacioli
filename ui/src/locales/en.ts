@@ -5676,6 +5676,30 @@ export default language({
     'stock.fromDate': 'From',
     'stock.toDate': 'To',
     'stock.entries': 'Stock entries',
+    'costsNothing.below':
+      '{item} at {location} goes out at a cost of 0: the stock there is worth less than nothing ({worth}).',
+    'costsNothing.belowPosted':
+      '{item} at {location} went out at a cost of 0: the stock there was worth less than nothing.',
+    'costsNothing.madeUp':
+      '{item} at {location} goes out at a cost of 0: its value made up for stock there that was worth less than nothing.',
+    'costsNothing.madeUpPosted':
+      '{item} at {location} went out at a cost of 0: its value made up for stock there that was worth less than nothing.',
+    'costsNothing.several':
+      'These goods go out at a cost of 0:',
+    'costsNothing.severalPosted':
+      'These goods went out at a cost of 0:',
+    'costsNothing.belowRow':
+      '{item} at {location}: the stock there is worth less than nothing ({worth})',
+    'costsNothing.belowRowPosted':
+      '{item} at {location}: the stock there was worth less than nothing',
+    'costsNothing.madeUpRow':
+      '{item} at {location}: its value made up for stock there that was worth less than nothing',
+    'costsNothing.madeUpRowPosted':
+      '{item} at {location}: its value made up for stock there that was worth less than nothing',
+    'costsNothing.noAction':
+      'The next goods in make up for it; you don’t have to do anything.',
+    'costsNothing.noAmount':
+      'That is why it posts no amount to the ledger.',
     'stock.refPriceHelp':
       'A shipment’s price is for reference only: it posts the stock’s cost, shown in its ledger lines.',
     'stock.movement.MaterialIssue': 'Material issue',

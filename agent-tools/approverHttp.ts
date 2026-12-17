@@ -245,6 +245,7 @@ import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
 import { withPointsBack } from './approvalPointsBack';
+import { withCostsNothing } from './costsNothing';
 import { withTaxRates } from './approvalTaxRates';
 import { bearerOf } from './http';
 import {
@@ -2572,6 +2573,7 @@ export async function handleApprovalsRequest(
               ...(await withTaxRates(fyo, out.record)),
               // Issue 201: the loyalty points a return gives back, likewise.
               ...(await withPointsBack(fyo, out.record)),
+              ...(await withCostsNothing(fyo, out.record)),
             })),
           }),
         },
@@ -2601,6 +2603,7 @@ export async function handleApprovalsRequest(
               ...(await withTaxRates(fyo, record)),
               // Issue 201: the loyalty points a return gives back, likewise.
               ...(await withPointsBack(fyo, record)),
+              ...(await withCostsNothing(fyo, record)),
             })),
           }),
         },
@@ -3449,6 +3452,7 @@ async function handleBatch(
           await describeBatch(fyo, batch, {
             items: snapshots || flag(request.query?.items),
             snapshots,
+            costsNothing: snapshots,
             checkCurrent: batch.status === 'pending',
             // agent-dev's 8220d3d2 review (lead r42): an approved batch is
             // where Post would stop at a disabled account; name it first.

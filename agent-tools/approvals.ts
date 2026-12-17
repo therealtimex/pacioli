@@ -78,7 +78,7 @@ import {
 } from './companyContext';
 import { AgentToolError, EXPORT_FIELDS } from './errors';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
-import { assertDraftPostable, notPostable } from './outflowsPostable';
+import { assertCancelKeepsStockWorth, assertDraftPostable, notPostable } from './outflowsPostable';
 import { assertDimensionsPostable } from './lineDimensions';
 import {
   VatWrongSideMark,
@@ -1906,6 +1906,8 @@ export async function requestApproval(
     await assertCancellableEInvoice(doc);
     // Issue 201: nor a return whose points have been used since.
     await assertReturnedPointsUnspent(doc, 'name');
+    // Issue 208: nor one that would leave goods worth less than nothing.
+    await assertCancelKeepsStockWorth(doc, 'name');
   }
 
   const content = approvalContent(doc, action);
@@ -2384,6 +2386,9 @@ export async function decideApproval(
   // Issue 201: nor the cancel of one whose points have been used since.
   if (input.decision === 'approve' && approval.action === 'cancel')
     await assertReturnedPointsUnspent(doc, 'id', `Approval ${id}`);
+  // Issue 208: nor one that would leave goods worth less than nothing.
+  if (input.decision === 'approve' && approval.action === 'cancel')
+    await assertCancelKeepsStockWorth(doc, 'id', `Approval ${id}`);
   // Issue 192: nor a return that gives back more than was paid.
   if (input.decision === 'approve' && approval.action === 'submit') await assertOverReturnNotApproved(doc, `Approval ${id}`, false);
 
