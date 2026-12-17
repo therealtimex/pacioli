@@ -194,6 +194,28 @@ export async function assertSelfApprovalAllowed(
   }
 }
 
+/**
+ * Issue 199: whether posting would refuse `record` for that one reason now
+ * (the setting may have been switched on since the approval). Asks posting's
+ * own check, so the two can't disagree.
+ */
+export async function secondApproverNeededToPost(
+  fyo: Fyo,
+  record: Parameters<typeof assertSelfApprovalAllowed>[1]
+): Promise<boolean> {
+  try {
+    await assertSelfApprovalAllowed(fyo, record, {});
+    return false;
+  } catch (error) {
+    if (
+      error instanceof AgentToolError &&
+      error.code === 'SECOND_APPROVER_REQUIRED'
+    )
+      return true;
+    throw error;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Approver actions (audit log)                                        */
 /* ------------------------------------------------------------------ */

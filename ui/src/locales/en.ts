@@ -5890,14 +5890,48 @@ export default language({
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.asksAgain':
       '{name} closed this session. If you ask for approval again, you and {name} are both recorded as having made the request.',
-    'till.session.asksAgainCashier':
-      'This company requires a second approver, so you can’t approve it: another approver must. If {name} signs in at the till and asks instead, you can approve it. If {name} can’t sign in any more, the owner can add an approver under Sign-ins, or turn the requirement off in Settings.',
     'till.session.counted':
       '{name} counted the cash of cashier {cashier}’s session. {name}, {cashier} and the approver who asks again are all recorded as having made the request.',
-    'till.session.countedSecond':
-      'This company requires a second approver, so another approver must approve it: not the one who counted, and not the one who asks. If there is none, the owner can add one under Sign-ins, or turn the requirement off in Settings.',
     'till.session.asksAgainSecond':
       'This company requires a second approver, so neither of you can approve it: a third person must. If {name} asks instead, you can approve it.',
+    'batch.secondNow':
+      '{name} made this request and approved it, and this company now requires a second approver. So it can’t post.',
+    'batch.secondNowStep':
+      'Ask for approval again on the till session’s page. Another approver then approves the new request.',
+    'batch.secondNowHeld':
+      'It also holds a return that can’t post. The owner can turn the requirement off in Settings, post this batch up to that return, and discard the return.',
+    'till.session.secondNow':
+      '{name} made this session’s request and approved it, and this company now requires a second approver. So it can’t post. Ask again, and another approver approves the new request. The old one is set aside.',
+    'batch.requestedAt':
+      'Requested at {at}',
+    'own.refused.secondCashiers':
+      'This company requires a second approver, and you counted this till or asked for its approval: someone else must approve it. Nothing was approved or posted.',
+    'own.note.bothWayOutAsked':
+      'Reject this batch first. Then {name} (at the till) or {counted} asks for approval again on the session’s page, and you can approve that one.',
+    'own.note.bothWayOutCounted':
+      'Reject this batch first. Then {name} (at the till) or you ask for approval again on the session’s page, and {second} can approve that one.',
+    'till.session.cantYou':
+      'This company requires a second approver, so you can’t approve it: another approver must.',
+    'till.session.cantBoth':
+      'This company requires a second approver: if you ask, neither you nor {name} can approve it.',
+    'till.session.wayEither':
+      'Let {cashier} (at the till) or {name} ask instead. Then you can approve it.',
+    'till.session.wayCounter':
+      'Let {name} ask instead. Then you can approve it.',
+    'till.session.wayCashier':
+      'Let {cashier} sign in at the till and ask instead. Then you can approve it.',
+    'till.session.wayRejectFirst':
+      'To approve it yourself, reject the waiting request first. {cashier} can then sign in at the till and ask, and you can approve that one.',
+    'till.session.wayAskThenReject':
+      'To approve it yourself, ask, then reject the new request. {cashier} can then sign in at the till and ask, and you can approve that one.',
+    'till.session.wayLast':
+      'If that isn’t possible, the owner can add an approver under Sign-ins, or turn the requirement off in Settings.',
+    'till.session.wayNone':
+      'If there is none, the owner can add one under Sign-ins, or turn the requirement off in Settings.',
+    'till.session.rejectedBy':
+      '{name} rejected this request. Ask {name} why before you ask for approval again. The new request takes the session’s drafts as they are now.',
+    'till.session.needsNew':
+      'The session’s batch can’t post as it is, so someone has to ask for approval again.',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).

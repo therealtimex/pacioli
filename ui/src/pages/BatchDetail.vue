@@ -36,6 +36,7 @@ import {
   cashierName,
   draftedByText,
   giveCashierName,
+  isCashierWho,
   requesterText,
 } from '../lib/cashierNames';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -388,6 +389,15 @@ async function postOwn() {
   try {
     const { result } = await api.postBatch(token(), b.id, session.name);
     await load();
+    // Issue 199: the second-approver setting was switched on since this page
+    // loaded: the note says why, and what to do.
+    if (batch.value?.needsSecondApprover) {
+      await nextTick();
+      document
+        .querySelector<HTMLElement>('[data-test=batch-second-now]')
+        ?.focus();
+      return;
+    }
     if (result.stoppedAt) {
       // #35: e.g. PERIOD_LOCKED. Not "posted": say how far it got and why.
       postError.value = batchStopText(result.posted, result.stoppedAt, t);
@@ -769,6 +779,31 @@ const typeName = (
             >{{ t('till.held.openSession', { session: till!.session }) }}</Button
           >
         </Alert>
+        <Alert
+          v-if="batch.needsSecondApprover"
+          tone="warn"
+          tabindex="-1"
+          data-test="batch-second-now"
+        >
+          <p>
+            {{
+              t('batch.secondNow', { name: batch.decision?.approverId ?? '' })
+            }}
+          </p>
+          <p class="font-bold mt-1" data-test="batch-second-now-step">
+            {{
+              t(heldReturns.length ? 'batch.secondNowHeld' : 'batch.secondNowStep')
+            }}
+          </p>
+          <Button
+            v-if="till && !heldReturns.length"
+            class="mt-2"
+            size="sm"
+            :to="{ name: 'till-session', params: { name: till.session } }"
+            data-test="batch-second-now-session"
+            >{{ t('till.held.openSession', { session: till.session }) }}</Button
+          >
+        </Alert>
         <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
           askedAgainText
         }}</Alert>
@@ -838,10 +873,14 @@ const typeName = (
             </dl>
             <p class="text-text-muted">
               {{
-                t('batch.requested', {
-                  who: requesterText(batch.requestedBy),
-                  at: when(batch.requestedAt),
-                })
+                // Issue 199: an approver counted or asked for a cashier's
+                // session: the line below says who; only the time here.
+                isCashierWho(batch.draftedBy) && batch.alsoMadeBy
+                  ? t('batch.requestedAt', { at: when(batch.requestedAt) })
+                  : t('batch.requested', {
+                      who: requesterText(batch.requestedBy),
+                      at: when(batch.requestedAt),
+                    })
               }}
             </p>
             <p

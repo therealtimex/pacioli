@@ -282,6 +282,19 @@ export async function postApprovedBatch(
       { field: 'batchId', batchId: batch.id, signature: check }
     );
   }
+  // Issue 199: replaced by a newer request: what it hasn't posted is the
+  // newer one's.
+  if (batch.supersededBy && items.some((i) => !i.consumedAt))
+    throw new AgentToolError(
+      'CONFLICT',
+      `Approval batch ${batch.id} was replaced by ${batch.supersededBy} and posts nothing any more. Nothing was posted; that one is the one to approve and post.`,
+      {
+        field: 'batchId',
+        batchId: batch.id,
+        reason: 'SUPERSEDED',
+        supersededBy: batch.supersededBy,
+      }
+    );
   const problem =
     (check !== 'valid' ? 'its decision signature does not verify' : null) ??
     integrity;

@@ -6270,14 +6270,48 @@ export default language({
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.asksAgain':
       'Osoba, która zamknęła tę zmianę: {name}. Jeśli teraz Ty ponownie poprosisz o zatwierdzenie, obie osoby zostaną zapisane jako autorzy prośby.',
-    'till.session.asksAgainCashier':
-      'Ta firma wymaga drugiego zatwierdzającego, więc nie możesz jej zatwierdzić: musi to zrobić inny zatwierdzający. Jeśli zamiast Ciebie {name} zaloguje się przy kasie i poprosi, Ty możesz zatwierdzić. Jeśli {name} nie może się już zalogować, właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
     'till.session.counted':
       'Gotówkę policzył(a): {name}. Kasjer tej zmiany: {cashier}. Obie te osoby i zatwierdzający, który poprosi ponownie, zostaną zapisane jako autorzy prośby.',
-    'till.session.countedSecond':
-      'Ta firma wymaga drugiego zatwierdzającego, więc musi zatwierdzić ktoś inny: nie osoba, która policzyła gotówkę, i nie ta, która prosi. Jeśli nikogo takiego nie ma, właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
     'till.session.asksAgainSecond':
       'Ta firma wymaga drugiego zatwierdzającego, więc żadna z tych osób nie może jej zatwierdzić: musi to zrobić ktoś trzeci. Jeśli zamiast Ciebie poprosi {name}, Ty możesz zatwierdzić.',
+    'batch.secondNow':
+      '{name} – ta osoba przygotowała tę prośbę i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego pakietu nie można zaksięgować.',
+    'batch.secondNowStep':
+      'Poproś ponownie o zatwierdzenie na stronie zmiany. Nową prośbę zatwierdzi inny zatwierdzający.',
+    'batch.secondNowHeld':
+      'Pakiet zawiera też zwrot, którego nie można zaksięgować. Właściciel może wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach, zaksięgować ten pakiet do tego zwrotu i odrzucić zwrot.',
+    'till.session.secondNow':
+      '{name} – ta osoba przygotowała prośbę dla tej zmiany i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego nie można jej zaksięgować. Poproś ponownie, a nową prośbę zatwierdzi inny zatwierdzający. Stara zostanie odłożona.',
+    'batch.requestedAt':
+      'Data prośby: {at}',
+    'own.refused.secondCashiers':
+      'Ta firma wymaga drugiego zatwierdzającego, a to Ty policzyłeś(-aś) tę kasę lub poprosiłeś(-aś) o zatwierdzenie: musi zatwierdzić ktoś inny. Nic nie zostało zatwierdzone ani zaksięgowane.',
+    'own.note.bothWayOutAsked':
+      'Najpierw odrzuć ten pakiet. Potem {name} (przy kasie) lub {counted} ponownie prosi o zatwierdzenie na stronie zmiany, a Ty możesz zatwierdzić tamten pakiet.',
+    'own.note.bothWayOutCounted':
+      'Najpierw odrzuć ten pakiet. Potem {name} (przy kasie) lub Ty ponownie prosisz o zatwierdzenie na stronie zmiany, a tamten pakiet może zatwierdzić {second}.',
+    'till.session.cantYou':
+      'Ta firma wymaga drugiego zatwierdzającego, więc nie możesz jej zatwierdzić: musi to zrobić inny zatwierdzający.',
+    'till.session.cantBoth':
+      'Ta firma wymaga drugiego zatwierdzającego: jeśli poprosisz Ty, zatwierdzić nie będzie mógł nikt z Was: ani Ty, ani {name}.',
+    'till.session.wayEither':
+      'Niech zamiast Ciebie poprosi {cashier} (przy kasie) lub {name}. Wtedy Ty możesz zatwierdzić.',
+    'till.session.wayCounter':
+      'Niech zamiast Ciebie poprosi {name}. Wtedy Ty możesz zatwierdzić.',
+    'till.session.wayCashier':
+      'Niech {cashier} zaloguje się przy kasie i poprosi zamiast Ciebie. Wtedy Ty możesz zatwierdzić.',
+    'till.session.wayRejectFirst':
+      'Aby zatwierdzić samodzielnie, najpierw odrzuć oczekującą prośbę. Potem {cashier} może zalogować się przy kasie i poprosić, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.wayAskThenReject':
+      'Aby zatwierdzić samodzielnie, poproś, a potem odrzuć nową prośbę. Wtedy {cashier} może zalogować się przy kasie i poprosić, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.wayLast':
+      'Jeśli to niemożliwe, właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
+    'till.session.wayNone':
+      'Jeśli nikogo takiego nie ma, właściciel może go dodać na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
+    'till.session.rejectedBy':
+      'Tę prośbę odrzucił(a) {name}. Zanim ponownie poprosisz o zatwierdzenie, zapytaj tę osobę o powód. Nowa prośba obejmie szkice tej zmiany w obecnej postaci.',
+    'till.session.needsNew':
+      'Pakietu tej zmiany nie można zaksięgować w obecnej postaci, więc ktoś musi ponownie poprosić o zatwierdzenie.',
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).

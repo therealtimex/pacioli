@@ -72,6 +72,7 @@ import type { BatchView } from './viewTypes';
 import {
   assertDeciderName,
   assertSelfApprovalAllowed,
+  secondApproverNeededToPost,
   currentOrigin,
   originOf,
   samePrincipal,
@@ -1320,7 +1321,14 @@ export async function requestBatchApproval(
         sameOrigin(b) &&
         !b.supersededBy &&
         stands(b) &&
-        !(await lapsedBatch(b))
+        !(await lapsedBatch(b)) &&
+        // Issue 199: nor a till session's that posting refuses until a
+        // second approver approves: it is asked for again.
+        !(
+          till &&
+          b.status === 'approved' &&
+          (await secondApproverNeededToPost(fyo, b))
+        )
       ) {
         same = b;
         break;
@@ -1614,6 +1622,13 @@ export async function describeBatch(
     (effectiveStatus === 'approved' || effectiveStatus === 'partly-posted')
   )
     effectiveStatus = 'unverifiable';
+  // Issue 199: a till session's batch one of its makers approved, with a
+  // second approver required since: posting refuses it, so it is asked for
+  // again (requestTillSessionBatch).
+  const needsSecondApprover =
+    !!batch.till &&
+    (effectiveStatus === 'approved' || effectiveStatus === 'partly-posted') &&
+    (await secondApproverNeededToPost(fyo, batch));
 
   const tillSection = batch.till
     ? {
@@ -1675,6 +1690,7 @@ export async function describeBatch(
     draftedForName: await credentialNameOf(fyo, batch.draftedFor),
     askedAgain: await batchAskedAgain(fyo, batch, token),
     selfApproved: batch.selfApproved,
+    ...(needsSecondApprover ? { needsSecondApprover: true as const } : {}),
     ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
     decision: batch.decidedAt
       ? {
@@ -1909,10 +1925,12 @@ export async function requestTillSessionBatch(
   if (s.status === 'approved' && prevBatch) {
     const shown = await describeBatch(fyo, prevBatch, { checkCurrent: true });
     // #87 (lead r164): one decided under a key today's can't check posts
-    // nothing, so it is requested again, as a stale one is.
+    // nothing, so it is requested again, as a stale one is. Issue 199: and
+    // one posting refuses until a second approver approves.
     if (
       !(shown.notCurrent?.length ?? 0) &&
-      shown.effectiveStatus !== 'unverifiable'
+      shown.effectiveStatus !== 'unverifiable' &&
+      !shown.needsSecondApprover
     ) {
       throw new AgentToolError(
         'CONFLICT',

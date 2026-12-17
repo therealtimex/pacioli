@@ -310,6 +310,8 @@ export interface TillSession {
   heldPointsReturns?: HeldPointsReturn[];
   /** Issue 182: who closed it; someone else asking again is its second maker (absent: they aren't). */
   asksAgain?: string;
+  /** Issue 199: who rejected its request; never their reason. */
+  rejectedBy?: string;
   /** Issue 180: nothing left to post, the count even: asking again closes it. */
   nothingLeft?: true;
   /** Issue 180: paid back outside the drawer, not in the books (absent: none). */
@@ -1435,6 +1437,7 @@ export function canRequestAgain(
     effectiveStatus: string;
     supersededBy?: string | null;
     notCurrent?: unknown[];
+    needsSecondApprover?: true;
   } | null
 ): boolean {
   if (session.status === 'open' || !session.closedAt) return false;
@@ -1449,6 +1452,9 @@ export function canRequestAgain(
   if (batch.effectiveStatus === 'unverifiable') return true;
   // Task lp1 (issue 180): lapsed when its points sale's return was discarded.
   if (batch.effectiveStatus === 'lapsed') return true;
+  // Issue 199: one of its makers approved it, and a second approver is
+  // required since.
+  if (batch.needsSecondApprover) return true;
   return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
 }
 

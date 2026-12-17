@@ -38,7 +38,8 @@ import {
   requestTillSessionBatch,
   tillSectionOfBatch,
 } from '../batches';
-import { AgentToolError, toAgentToolError } from '../errors';
+import { AgentToolError, toAgentToolError, fieldError } from '../errors';
+import { principalKey } from '../selfApproval';
 import { recordLapses } from '../lapse';
 import {
   outsideBooks,
@@ -1570,6 +1571,21 @@ async function refuseChangedDrafts(
  */
 export type OwnName = { name: string; shared: boolean } | null;
 
+/**
+ * Issue 199: who closes it, or asks again. An approver is recorded under the
+ * name they decide with, whatever was typed. The owner's key is shared on a
+ * till without cashier sign-ins, so there its name stays the one typed.
+ */
+const closerName = (
+  s: Row,
+  body: Record<string, unknown>,
+  actor: TillActor | undefined,
+  ownName: OwnName
+) =>
+  !actor && ownName && (s.cashierLogin || !ownName.shared)
+    ? ownName.name
+    : nameOf(actor, body.closedBy);
+
 /** Count (unless already counted the same), the closing entry, the batch. */
 async function closeInTransaction(
   fyo: Fyo,
@@ -1587,13 +1603,7 @@ async function closeInTransaction(
   });
   await refuseChangedDrafts(fyo, session, !!s.closedAt);
   const count = countRows(body.closingCount);
-  // Issue 199: an approver is recorded under the name they decide with,
-  // whatever was typed. The owner's key is shared on a till without cashier
-  // sign-ins, so there its name stays the one typed.
-  const by =
-    !actor && ownName && (s.cashierLogin || !ownName.shared)
-      ? ownName.name
-      : nameOf(actor, body.closedBy);
+  const by = closerName(s, body, actor, ownName);
   if (!s.closedAt) {
     await recordClosingCount(fyo, {
       session,
@@ -1780,6 +1790,14 @@ export async function closeSession(
     async (call) => {
       const key = String(body.idempotencyKey);
       const out = await withDbTransaction(fyo, async () => {
+        // Issue 199: with no name nobody would be recorded for it, and the
+        // same person could approve it as if someone else had asked.
+        const s = await sessionRow(fyo, session);
+        if (!principalKey(closerName(s, body, actor, ownName)))
+          throw fieldError(
+            'closedBy',
+            'it is blank: send the name of the person who counted the till, or who asks again. Nothing was recorded.'
+          );
         const o = await closeInTransaction(
           fyo,
           session,

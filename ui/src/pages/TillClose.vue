@@ -226,6 +226,8 @@ const ownerCounts = computed(
 );
 /** null: not read; the server decides either way. */
 const secondRequired = ref<boolean | null>(null);
+/** Read, or can't be: the notice doesn't change under the reader. */
+const secondRead = ref(false);
 watch(ownerCounts, async (yes) => {
   if (!yes) return;
   try {
@@ -234,6 +236,8 @@ watch(ownerCounts, async (yes) => {
     ).settings.requireSecondApprover;
   } catch {
     secondRequired.value = null;
+  } finally {
+    secondRead.value = true;
   }
 });
 
@@ -300,7 +304,9 @@ async function close() {
         >
       </template>
     </PageHeader>
-    <OwnerRunLine />
+    <!-- Issue 199 (Product/UX, ask 5): not over a cashier's session, where the
+         notice by the count says who can approve. -->
+    <OwnerRunLine v-if="block !== 'loading' && !ownerCounts" />
     <StateBlock
       :state="block"
       :rows="4"
@@ -392,7 +398,7 @@ async function close() {
 
           <template v-else-if="till">
             <Notice
-              v-if="ownerCounts"
+              v-if="ownerCounts && secondRead"
               :level="secondRequired ? 'attention' : 'note'"
               :title="
                 secondRequired

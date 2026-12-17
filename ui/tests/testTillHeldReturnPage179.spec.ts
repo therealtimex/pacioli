@@ -843,7 +843,8 @@ for (const c of COUNTRIES) {
                   ...(on ? ['till.session.asksAgainSecond'] : []),
                 ]
                   .map((k) => translate('en', k as Any, { name: 'Dee' }))
-                  .join(' '),
+                  // Issue 199: two paragraphs, the outcome alone in bold.
+                  .join(''),
               ]
             : [],
           1,

@@ -373,6 +373,187 @@ for (const c of [
     await ends(t, b, again.id, 'Owner');
   });
 
+  /** The owner's own session, with two sales' worth in one; `off` as above. */
+  const ownerOpened = async (off: number) => {
+    const o = await till(TOKEN, '', {
+      openedBy: 'Dee',
+      openingCount: [{ denomination: String(100 * c.k), count: drawer }],
+    });
+    const session = o.json.session.name as string;
+    await till(TOKEN, `/${session}/sales`, {
+      draftedBy: 'Dee',
+      customer: 'Walk-in',
+      lines: [{ item: 'Service', quantity: 1, rate: String(100 * c.k) }],
+      payments: [{ method: 'Cash', amount: String(100 * c.k) }],
+    });
+    drawer += 1 + off;
+    return session;
+  };
+  const post = (batch: string, limit?: number) =>
+    call('POST', `/api/approvals/${batch}/post`, TOKEN, {
+      postedBy: 'Owner',
+      ...(limit ? { limit } : {}),
+    });
+  for (const signIns of [true, false])
+    for (const again of [false, true])
+      for (const off of [0, -1])
+        for (const partly of [false, true])
+          test(`${
+            c.country
+          }: approved by a maker, then a second approver is required: ${
+            signIns ? "a cashier's" : "the owner's"
+          } session, ${again ? 'asked again' : 'the first request'}, ${
+            off ? 'short' : 'exact'
+          }${partly ? ', partly posted' : ''}`, async (t) => {
+            await second(false);
+            let session: string;
+            // Who closed, and who asked (and then approves): both are makers.
+            let who = 'Owner';
+            if (signIns) {
+              const o = await opened(off);
+              session = o.session;
+              if (again) await close(o.fay.token, session);
+            } else {
+              session = await ownerOpened(off);
+              if (again) await close(TOKEN, session, 'Dee');
+              else who = 'Dee';
+            }
+            const old = await close(TOKEN, session, who);
+            t.equal((await decide(old.id, who)).status, 200, `${who} approves`);
+            t.equal((await batchOf(old.id)).selfApproved, true, 'own work');
+            if (partly) await post(old.id, 1);
+            const sofar = (await batchOf(old.id)).posted;
+            t.equal(sofar, partly ? 1 : 0, 'posted so far');
+            // Posting would accept it: it can't be asked for again. (With a
+            // difference, each close drafts the closing entry again, so the
+            // approved batch is out of date and asking works, as before.)
+            if (!off) {
+              const stands = await close(TOKEN, session, who);
+              t.match(
+                String(stands.words),
+                /approved and current/,
+                'it stands'
+              );
+            }
+            t.notOk((await batchOf(old.id)).needsSecondApprover, 'not flagged');
+
+            await second(true);
+            const stuck = await post(old.id);
+            t.match(
+              JSON.stringify(stuck.json),
+              /SECOND_APPROVER_REQUIRED/,
+              'posting refuses it'
+            );
+            const flagged = await batchOf(old.id);
+            t.deepEqual(
+              [flagged.needsSecondApprover, flagged.posted],
+              [true, sofar],
+              'said on the batch; nothing more posted'
+            );
+            const next = await close(TOKEN, session, who);
+            t.ok(next.id && next.id !== old.id, `a new request ${next.words}`);
+            t.deepEqual(
+              [next.status, ...makers(next)],
+              ['pending', ...makers(old)],
+              'undecided, with the same makers'
+            );
+            await refused(t, next.id, who);
+
+            // The old one never posts again, also with the setting off, and
+            // also once the new one was rejected.
+            await second(false);
+            const dead = async (msg: string) => {
+              const r = await post(old.id);
+              t.equal(r.json.details?.reason, 'SUPERSEDED', msg);
+              t.equal((await batchOf(old.id)).posted, sofar, 'nothing posted');
+            };
+            await dead('the setting off again');
+            await decide(next.id, 'Ana', 'reject', ana.token);
+            await dead('the new one rejected');
+
+            await second(true);
+            const last = await close(TOKEN, session, who);
+            await ends(t, session, last.id, 'Ana', ana.token);
+            t.equal((await batchOf(old.id)).posted, sofar, 'by the new one');
+          });
+
+  test(`${c.country}: a blank name is refused, nothing recorded`, async (t) => {
+    await second(true);
+    for (const signIns of [true, false]) {
+      const { session, fay } = signIns
+        ? await opened(-1)
+        : { session: await ownerOpened(-1), fay: null };
+      const blank = async (msg: string) => {
+        const before = JSON.stringify(await viewOf(session));
+        for (const closedBy of [undefined, null, '', '  ', '\u200b']) {
+          const r = await till(TOKEN, `/${session}/close`, {
+            closingCount: [{ denomination: String(100 * c.k), count: drawer }],
+            cashOut: null,
+            ...(closedBy === undefined ? {} : { closedBy }),
+          });
+          t.deepEqual(
+            [r.status >= 400 && r.status < 500, r.json.batch],
+            [true, undefined],
+            `${msg}, ${JSON.stringify(closedBy)}: ${r.status} ${String(
+              r.json.error
+            )}`
+          );
+        }
+        t.equal(JSON.stringify(await viewOf(session)), before, 'as it was');
+      };
+      await blank('counting');
+      const b = fay
+        ? await close(fay.token, session)
+        : await close(TOKEN, session, 'Dee');
+      await blank('asking again');
+      await settings({ ownerApproverName: 'Owner' });
+      if (fay) {
+        // With a name set, it is that one, whatever is left out.
+        const r = await till(TOKEN, `/${session}/close`, {
+          closingCount: [{ denomination: String(100 * c.k), count: drawer }],
+          cashOut: null,
+        });
+        const both = await batchOf(r.json.batch.id);
+        t.deepEqual(makers(both), [fay.who, 'Owner', undefined], 'both');
+        await refused(t, both.id, 'Owner');
+        await ends(t, session, both.id, 'Ana', ana.token);
+      } else await ends(t, session, b.id, 'Owner');
+      await settings({ ownerApproverName: null });
+    }
+  });
+
+  test(`${c.country}: a cashier is told who rejected it, never why`, async (t) => {
+    await second(true);
+    const { session, fay } = await opened(-1);
+    const b = await close(fay.token, session);
+    const why = 'the drawer was short twice this week';
+    await call('POST', `/api/approvals/${b.id}/decide`, TOKEN, {
+      ...act,
+      decision: 'reject',
+      reason: why,
+    });
+    const answers = [
+      await call('GET', `/api/view/till-sessions/${session}`, fay.token),
+      await call('GET', '/api/view/till-sessions', fay.token),
+      await call('GET', `/api/approvals/${b.id}`, fay.token),
+      await till(fay.token, `/${session}/close`, {
+        closingCount: [{ denomination: String(100 * c.k), count: drawer }],
+        cashOut: null,
+        closedBy: fay.fullName,
+      }),
+    ];
+    t.equal(answers[0].json.session.rejectedBy, 'Owner', 'who');
+    t.equal(answers[0].json.session.status, 'rejected', 'rejected');
+    t.notOk(JSON.stringify(answers).includes(why), 'the reason is in none');
+    t.equal(
+      (await batchOf(b.id)).decision.reason,
+      why,
+      'the approver reads it'
+    );
+    t.notOk((await viewOf(session)).rejectedBy, 'gone once asked again');
+    await ends(t, session, answers[3].json.batch.id, 'Owner');
+  });
+
   test(`${c.country}: a revoked cashier's session, one approver`, async (t) => {
     await second(true);
     const { session, fay } = await opened(-1);

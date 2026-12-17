@@ -31,6 +31,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { cashierName, isCashierWho } from '../lib/cashierNames';
 import { ownDraftNote, refusalText } from '../lib/ownDraft';
+import { samePerson } from '../lib/till';
 import { deciderName } from '../lib/decider';
 import { QUICK_APPROVE, QUICK_KEEP, isQuickApproveReason } from '../lib/review';
 import { focusAfter } from '../lib/focusHeading';
@@ -184,6 +185,20 @@ const ownNote = computed(() =>
     requireSecondApprover: secondRequired.value,
   })
 );
+/**
+ * Issue 199: the way out of a cashier's session you may not approve. One
+ * approver counted and another asked: neither can, until the cashier or the
+ * one who counted asks (Product/UX, ask 5).
+ */
+const cashiersWayOut = computed(() => {
+  const { countedBy, alsoMadeBy } = props;
+  if (!countedBy) return 'own.note.cashiersWayOut';
+  if (!alsoMadeBy || samePerson(countedBy, alsoMadeBy))
+    return 'own.note.countedWayOut';
+  return samePerson(countedBy, deciderName())
+    ? 'own.note.bothWayOutCounted'
+    : 'own.note.bothWayOutAsked';
+});
 /** The sign-in name reads like an agent's id: say what a Human decision records. */
 const nameWarning = computed(
   () => decider.kind === 'human' && looksLikeAgentId(deciderName())
@@ -293,6 +308,10 @@ async function send() {
     decidedElsewhere.value = elsewhere;
     error.value = elsewhere
       ? alreadyDecidedWords(elsewhere, t, session.lang, today())
+      : err instanceof ApiError &&
+        err.code === 'SECOND_APPROVER_REQUIRED' &&
+        isCashierWho(props.draftedBy)
+      ? t('own.refused.secondCashiers')
       : err instanceof ApiError && !isTokenRefusal(err)
       ? refusalText(err, 'decide.refused', t, { sentence: true })
       : handleError(err);
@@ -462,10 +481,16 @@ async function send() {
           class="block mt-1"
           data-test="own-note-way-out"
           >{{
-            t(
-              countedBy ? 'own.note.countedWayOut' : 'own.note.cashiersWayOut',
-              { name: cashierName(draftedBy) ?? '' }
-            )
+            t(cashiersWayOut, {
+              name: cashierName(draftedBy) ?? '',
+              counted: countedBy ?? '',
+              second: alsoMadeBy ?? '',
+            })
+          }}{{
+            // The cashier may have left: the other ways out.
+            cashiersWayOut === 'own.note.countedWayOut'
+              ? ''
+              : ` ${t('till.session.wayLast')}`
           }}</span
         ></Alert
       >

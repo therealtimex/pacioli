@@ -72,6 +72,7 @@ const mount = (file: string, session: Any, second: boolean | null) =>
                 id: 'APB-0009',
                 status: 'rejected',
                 effectiveStatus: 'rejected',
+                ...(session.batchView ?? {}),
               },
             }),
         },
@@ -99,6 +100,11 @@ for (const [who, cashierLogin, second, key] of [
     await settle(20);
     const said = line(m, 'till-close-owner-counts').replace(/\s+/g, ' ');
     t.ok(m.byTest('till-close-form').length, 'the count is on the page');
+    t.equal(
+      textOf(m.root).includes(translate('en', 'till.ownerRun')),
+      who === 'approver' && !key,
+      'the approver-key notice only where this one is not'
+    );
     if (!key) t.equal(said, '', 'nothing to say');
     else
       for (const k of ['till.close.ownerCounts', key])
@@ -122,32 +128,86 @@ const counted = {
   closedByLogin: null,
   asksAgain: 'Owner',
 };
-for (const [what, session, second, keys] of [
-  ['the cashier closed it', closed, true, ['asksAgain', 'asksAgainCashier']],
-  ['the cashier closed it', closed, false, ['asksAgain']],
-  // The same person: still said, since the cashier is recorded too.
-  ['the owner counted it', counted, true, ['counted', 'countedSecond']],
-  ['the owner counted it', counted, false, ['counted']],
-] as const)
-  test(`issue 199: asking again, ${what}, second approver ${String(
-    second
-  )}`, async (t) => {
+const PENDING = { status: 'closingRequested' };
+const STALE = { status: 'pending', effectiveStatus: 'stale' };
+const STUCK = {
+  status: 'approved',
+  effectiveStatus: 'approved',
+  needsSecondApprover: true,
+  decision: { decision: 'approve', approverId: 'Owner' },
+};
+/** What is said to whoever is signed in: who, who can't then, the way out. */
+for (const [what, who, session, second, recorded, cant, ways] of [
+  ['rejected', 'Owner', closed, true, 'asksAgain', 'cantYou', 'wayCashier'],
+  [
+    'changed while it waits',
+    'Owner',
+    { ...closed, ...PENDING, batchView: STALE },
+    true,
+    'asksAgain',
+    'cantYou',
+    'wayRejectFirst',
+  ],
+  [
+    'approved, and a second approver required since',
+    'Owner',
+    { ...closed, status: 'approved', batchView: STUCK },
+    true,
+    'asksAgain',
+    'cantYou',
+    'wayAskThenReject',
+  ],
+  ['rejected', 'Owner', closed, false, 'asksAgain', '', ''],
+  ['rejected', 'Owner', counted, true, 'counted', 'cantYou', 'wayNone'],
+  ['rejected', 'Owner', counted, false, 'counted', '', ''],
+  // Another approver than the one who counted: it would lock both out.
+  ['rejected', 'Ana', counted, true, 'counted', 'cantBoth', 'wayEither'],
+  [
+    'changed while it waits',
+    'Ana',
+    { ...counted, ...PENDING, batchView: STALE },
+    true,
+    'counted',
+    'cantBoth',
+    'wayCounter',
+  ],
+  ['rejected', 'Ana', counted, false, 'counted', '', ''],
+] as [string, string, Any, boolean, string, string, string][])
+  test(`issue 199: ${who} may ask again, ${
+    session.closedByLogin ? 'the cashier closed it' : 'the owner counted it'
+  }, ${what}, second approver ${String(second)}`, async (t) => {
     signedIn.role = 'approver';
-    signedIn.name = 'Owner';
+    signedIn.name = who;
     const m = await mount('TillSession.vue', session, second);
     await settle(20);
-    t.equal(
-      line(m, 'till-session-asks-again'),
-      keys
-        .map((k) =>
-          translate('en', `till.session.${k}`, {
-            name: session.closedBy,
-            cashier: 'Fay',
-          })
-        )
-        .join(' '),
-      'what the page says'
+    const say = (k: string) =>
+      translate('en', `till.session.${k}`, {
+        name: session.closedBy,
+        cashier: 'Fay',
+      });
+    const last = ways && ways !== 'wayNone' ? ` ${say('wayLast')}` : '';
+    t.deepEqual(
+      [
+        line(m, 'till-session-asks-again').startsWith(say(recorded)),
+        line(m, 'till-session-asks-cant'),
+        line(m, 'till-session-asks-ways'),
+        m.byTest('till-session-request-again').length,
+      ],
+      [true, cant && say(cant), ways && say(ways) + last, 1],
+      'what the page says, above the button'
     );
+    t.equal(
+      line(m, 'till-session-again').startsWith(say('needsNew')),
+      cant === 'cantBoth',
+      'not told to ask where asking locks both out'
+    );
+    if (session.batchView === STUCK)
+      t.ok(
+        line(m, 'till-session-again').startsWith(
+          translate('en', 'till.session.secondNow', { name: 'Owner' })
+        ),
+        'and why it can’t post'
+      );
     m.unmount?.();
   });
 
@@ -160,7 +220,11 @@ for (const [status, offered] of [
   test(`issue 199: a cashier's own session, ${status}`, async (t) => {
     signedIn.role = 'cashier';
     signedIn.name = 'Fay';
-    const m = await mount('TillSession.vue', { ...closed, status }, true);
+    const m = await mount(
+      'TillSession.vue',
+      { ...closed, status, ...(offered ? { rejectedBy: 'Owner' } : {}) },
+      true
+    );
     await settle(20);
     t.deepEqual(
       [
@@ -170,6 +234,13 @@ for (const [status, offered] of [
       [offered, 0],
       'the button once rejected; one person, so nothing more to say'
     );
+    if (offered)
+      t.ok(
+        line(m, 'till-session-again').startsWith(
+          translate('en', 'till.session.rejectedBy', { name: 'Owner' })
+        ),
+        'who rejected it, and to ask them why'
+      );
     m.unmount?.();
     signedIn.role = 'approver';
   });
@@ -234,6 +305,87 @@ test('issue 199: whose own batch it is, and who made it', async (t) => {
   }
 });
 
+/** The batch's page, for a named approver; the cashiers listed or not. */
+async function batchPage(id: string, listed: boolean, over: Any = {}) {
+  const batch = {
+    id: 'APB-0009',
+    kind: 'batch',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    batchHash: 'x',
+    integrity: { ok: true },
+    documents: 0,
+    posted: 0,
+    decision: null,
+    items: [],
+    requestedBy: `till:cashier:${id}`,
+    draftedBy: `cashier:${id}`,
+    alsoMadeBy: 'Owner',
+    countedBy: 'Owner',
+    requestReason: 'Till session',
+    requestedAt: '2026-12-01T18:00:00.000Z',
+    ...over,
+    summary: {
+      count: 0,
+      byType: {},
+      dateRange: { from: '2026-12-01', to: '2026-12-01' },
+      totals: [],
+      accounts: [],
+      partial: [],
+      till: {
+        session: 'TILL-0007',
+        till: 'Main',
+        cashier: 'Fay',
+        openedAt: '2026-12-01T08:00:00.000Z',
+        closedAt: '2026-12-01T18:00:00.000Z',
+        currency: 'USD',
+        sales: { count: 0, total: '0' },
+        returns: { count: 0, total: '0' },
+        discounts: '0',
+        taxes: '0',
+        loyaltyRedeemed: { points: 0, amount: '0' },
+        byMethod: [],
+        openingCount: [],
+        openingTotal: '0',
+        expectedCash: '0',
+        closingCount: [],
+        closingTotal: '0',
+        difference: '0',
+        overShort: null,
+        cashOut: null,
+        ...(over.heldReturns ? { heldReturns: over.heldReturns } : {}),
+      },
+    },
+  };
+  const page = await mountPage(path.join(pages, 'BatchDetail.vue'), {
+    props: { id: batch.id },
+    route: `/a/${batch.id}`,
+    mocks: {
+      'lib/useApi': {
+        token: () => 'synthetic',
+        handleError: String,
+        api: {
+          getBatch: async () => ({ batch }),
+          getBatchItems: async () => ({ batch }),
+          approvalSettings: async () => ({
+            settings: { requireSecondApprover: true },
+          }),
+          view: async () => ({ rows: [], actions: [] }),
+          cashiers: () =>
+            listed
+              ? Promise.resolve({ cashiers: [{ id, fullName: 'Fay Tran' }] })
+              : Promise.reject(new Error('the owner only')),
+          waitingCount: async () => 0,
+        },
+      },
+      'lib/build': { checkBuild: async () => false },
+    },
+  } as Any);
+  await settle(20);
+  return page;
+}
+
 for (const listed of [false, true])
   test(`issue 199: a named approver on the batch, the cashiers ${
     listed ? 'listed' : 'not theirs to list'
@@ -242,80 +394,7 @@ for (const listed of [false, true])
     signedIn.name = 'Ana';
     signedIn.token = `synthetic-${String(listed)}`;
     const id = listed ? 'CSH-00000003' : 'CSH-00000002';
-    const batch = {
-      id: 'APB-0009',
-      kind: 'batch',
-      action: 'submit',
-      status: 'pending',
-      effectiveStatus: 'pending',
-      batchHash: 'x',
-      integrity: { ok: true },
-      documents: 0,
-      posted: 0,
-      decision: null,
-      items: [],
-      requestedBy: `till:cashier:${id}`,
-      draftedBy: `cashier:${id}`,
-      alsoMadeBy: 'Owner',
-      countedBy: 'Owner',
-      requestReason: 'Till session',
-      requestedAt: '2026-12-01T18:00:00.000Z',
-      summary: {
-        count: 0,
-        byType: {},
-        dateRange: { from: '2026-12-01', to: '2026-12-01' },
-        totals: [],
-        accounts: [],
-        partial: [],
-        till: {
-          session: 'TILL-0007',
-          till: 'Main',
-          cashier: 'Fay',
-          openedAt: '2026-12-01T08:00:00.000Z',
-          closedAt: '2026-12-01T18:00:00.000Z',
-          currency: 'USD',
-          sales: { count: 0, total: '0' },
-          returns: { count: 0, total: '0' },
-          discounts: '0',
-          taxes: '0',
-          loyaltyRedeemed: { points: 0, amount: '0' },
-          byMethod: [],
-          openingCount: [],
-          openingTotal: '0',
-          expectedCash: '0',
-          closingCount: [],
-          closingTotal: '0',
-          difference: '0',
-          overShort: null,
-          cashOut: null,
-        },
-      },
-    };
-    const m = await mountPage(path.join(pages, 'BatchDetail.vue'), {
-      props: { id: batch.id },
-      route: `/a/${batch.id}`,
-      mocks: {
-        'lib/useApi': {
-          token: () => 'synthetic',
-          handleError: String,
-          api: {
-            getBatch: async () => ({ batch }),
-            getBatchItems: async () => ({ batch }),
-            approvalSettings: async () => ({
-              settings: { requireSecondApprover: true },
-            }),
-            view: async () => ({ rows: [], actions: [] }),
-            cashiers: () =>
-              listed
-                ? Promise.resolve({ cashiers: [{ id, fullName: 'Fay Tran' }] })
-                : Promise.reject(new Error('the owner only')),
-            waitingCount: async () => 0,
-          },
-        },
-        'lib/build': { checkBuild: async () => false },
-      },
-    } as Any);
-    await settle(20);
+    const m = await batchPage(id, listed);
     t.equal(
       line(m, 'drafted-by'),
       `Counted and closed by Owner, for cashier ${listed ? 'Fay Tran' : 'Fay'}`,
@@ -325,12 +404,100 @@ for (const listed of [false, true])
       textOf(m.root).includes(translate('en', 'cashiers.someone')),
       'nowhere on the page is it just a cashier'
     );
+    t.ok(
+      textOf(m.root).includes('Requested at ') &&
+        !textOf(m.root).includes('Requested by'),
+      'not said to be requested by the cashier'
+    );
+    m.unmount?.();
+    signedIn.token = '';
+  });
+
+for (const [who, over, key] of [
+  ['Ana', { alsoMadeBy: 'Ana' }, 'own.note.bothWayOutAsked'],
+  ['Owner', { alsoMadeBy: 'Ana' }, 'own.note.bothWayOutCounted'],
+  ['Owner', {}, 'own.note.countedWayOut'],
+  [
+    'Ana',
+    { alsoMadeBy: 'Ana', countedBy: undefined },
+    'own.note.cashiersWayOut',
+  ],
+  ['Third', { alsoMadeBy: 'Ana' }, ''],
+] as [string, Any, string][])
+  test(`issue 199: the way out beside Approve, for ${who}: ${
+    key || 'none needed'
+  }`, async (t) => {
+    signedIn.role = 'approver';
+    signedIn.name = who;
+    signedIn.token = 'synthetic-ways';
+    const m = await batchPage('CSH-00000004', false, over);
+    t.equal(
+      line(m, 'own-note-way-out'),
+      key &&
+        translate('en', key, { name: 'Fay', counted: 'Owner', second: 'Ana' }) +
+          (key === 'own.note.countedWayOut'
+            ? ''
+            : ` ${translate('en', 'till.session.wayLast')}`),
+      'the easy way first'
+    );
+    m.unmount?.();
+    signedIn.token = '';
+  });
+
+for (const held of [false, true])
+  test(`issue 199: approved by a maker, then a second approver required${
+    held ? ', with a return that can’t post' : ''
+  }`, async (t) => {
+    signedIn.role = 'approver';
+    signedIn.name = 'Owner';
+    signedIn.token = 'synthetic-stuck';
+    const m = await batchPage('CSH-00000005', false, {
+      ...STUCK,
+      documents: 2,
+      decision: {
+        decision: 'approve',
+        approverId: 'Owner',
+        approverKind: 'human',
+        decidedAt: '2026-12-01T19:00:00.000Z',
+        reason: 'checked',
+        selfApproved: true,
+        signatureValid: true,
+      },
+      ...(held
+        ? { heldReturns: [{ invoice: 'SINV-2', returnAgainst: 'SINV-1' }] }
+        : {}),
+    });
+    t.ok(
+      line(m, 'batch-second-now').startsWith(
+        translate('en', 'batch.secondNow', { name: 'Owner' })
+      ),
+      'why it can’t post'
+    );
+    t.deepEqual(
+      [
+        line(m, 'batch-second-now-step'),
+        m.byTest('batch-second-now-session').length,
+        m.byTest('own-post-send').length,
+      ],
+      [
+        translate('en', held ? 'batch.secondNowHeld' : 'batch.secondNowStep'),
+        held ? 0 : 1,
+        0,
+      ],
+      'one step, and no Post that would be refused'
+    );
     m.unmount?.();
     signedIn.token = '';
   });
 
 test('issue 199: every sentence in the three languages, its names filled', (t) => {
-  const names = { name: 'N1', cashier: 'C1', counted: 'K1', second: 'S1' };
+  const names = {
+    name: 'N1',
+    cashier: 'C1',
+    counted: 'K1',
+    second: 'S1',
+    at: 'A1',
+  };
   for (const key of [
     'own.note.cashiersSecond',
     'own.note.cashiersSelf',
@@ -338,9 +505,26 @@ test('issue 199: every sentence in the three languages, its names filled', (t) =
     'own.note.countedWayOut',
     'own.countedForCashier',
     'own.countedForCashierAsked',
-    'till.session.asksAgainCashier',
+    'till.session.cantYou',
+    'till.session.cantBoth',
+    'till.session.wayEither',
+    'till.session.wayCounter',
+    'till.session.wayCashier',
+    'till.session.wayRejectFirst',
+    'till.session.wayAskThenReject',
+    'till.session.wayLast',
+    'till.session.wayNone',
+    'till.session.rejectedBy',
+    'till.session.secondNow',
+    'till.session.needsNew',
+    'batch.secondNow',
+    'batch.secondNowStep',
+    'batch.secondNowHeld',
+    'batch.requestedAt',
+    'own.refused.secondCashiers',
+    'own.note.bothWayOutAsked',
+    'own.note.bothWayOutCounted',
     'till.session.counted',
-    'till.session.countedSecond',
     'till.close.ownerCounts',
     'till.close.ownerCountsSecond',
     'till.close.ownerCountsSelf',
