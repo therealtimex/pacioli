@@ -279,6 +279,18 @@
       "readOnly": true,
       "hidden": true,
       "description": "Pacioli (task pd1, Refs #167): the discounting the invoice posted with, set by its submit (On or Off) and never changed. One posted before it was kept is read from its ledger rows, then its stored totals, when the company is opened (postedDiscounting.ts); Unknown where neither tells. Empty on a draft."
+    },
+    {
+      "fieldname": "returnDiscountSplit",
+      "label": "Return Discount Split",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "ByLine", "label": "By Line" },
+        { "value": "Remainder", "label": "Remainder" }
+      ],
+      "readOnly": true,
+      "hidden": true,
+      "description": "Pacioli (task vn10, Refs #195, #196): how a return's share of its invoice's amount off the whole document was worked out. ByLine: each line took its own part of what its invoice line was given. Remainder: a till return that took all that was left. Empty on every other document, and on a return worked out before this was kept, which shared it by prices before the lines' own discounts and is read that way."
     }
   ],
   "keywordFields": ["name", "party"]

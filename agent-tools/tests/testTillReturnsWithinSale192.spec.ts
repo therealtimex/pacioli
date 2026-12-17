@@ -14,6 +14,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { toCalendarDate } from 'utils/dates';
+import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
@@ -22,6 +23,7 @@ import { outsideBooksOf, outsideBooksWords } from '../redeemedReturn';
 import { handleTillRequest } from '../till/tillHttp';
 import { discardSale } from '../till/tillWrites';
 import { tillSessionView } from '../till/tillViews';
+import { sharedAsBefore } from './returnsWithin';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 const APPROVER_TOKEN = 'test-approver-token-till-return-within-01';
@@ -1000,26 +1002,33 @@ test('earlier till returns gave back more than the whole sale: the last is refus
 /**
  * Issue 210: a return's total goes the way of its goods, or it is refused.
  * `goods`: 1 of 2, no discount. `free`: the free one of two items, with 20,000
- * off the whole (issue 196), so its share of that is more than it cost.
+ * off the whole: it cost nothing, so it has no share of that (issue 196).
+ * `charged`: the same, shared by prices as before that issue, so its share is
+ * more than it cost.
  * Issue 213: a line added with a quantity above zero comes out the same.
  */
 const WAYS: [
   where: 'till' | 'SalesInvoice' | 'PurchaseInvoice',
   quantity: -1 | 1,
-  what: 'goods' | 'free',
+  what: 'goods' | 'free' | 'charged',
   /** Its total, where it posts; else what the refusal says. */
   outcome: number | RegExp
 ][] = [
   ['SalesInvoice', -1, 'goods', -99999],
   ['SalesInvoice', 1, 'goods', -99999],
-  ['SalesInvoice', -1, 'free', /would charge Khách Trả .*10[.]000/],
-  ['SalesInvoice', 1, 'free', /would charge Khách Trả .*10[.]000/],
+  ['SalesInvoice', -1, 'charged', /would charge Khách Trả .*10[.]000/],
+  ['SalesInvoice', 1, 'charged', /would charge Khách Trả .*10[.]000/],
   ['PurchaseInvoice', -1, 'goods', -99999],
   ['PurchaseInvoice', 1, 'goods', -99999],
-  ['PurchaseInvoice', -1, 'free', /would add .*10[.]000.* to what you owe/],
-  ['PurchaseInvoice', 1, 'free', /would add .*10[.]000.* to what you owe/],
-  ['till', -1, 'free', /10[.]000.* that the customer owes/],
+  ['PurchaseInvoice', -1, 'charged', /would add .*10[.]000.* to what you owe/],
+  ['PurchaseInvoice', 1, 'charged', /would add .*10[.]000.* to what you owe/],
+  ['till', -1, 'charged', /10[.]000.* that the customer owes/],
   ['till', -1, 'goods', -99999],
+  ['SalesInvoice', -1, 'free', 0],
+  ['SalesInvoice', 1, 'free', 0],
+  ['PurchaseInvoice', -1, 'free', 0],
+  ['PurchaseInvoice', 1, 'free', 0],
+  ['till', -1, 'free', 0],
 ];
 
 test('which returns go against their goods (issues 196, 210)', async (t) => {
@@ -1060,11 +1069,11 @@ test('which returns go against their goods (issues 196, 210)', async (t) => {
     const source = fyo.doc.getNewDoc(schemaName, {
       party: purchase ? SUPPLIER : CUSTOMER,
       date: daysAgo(4),
-      ...(what === 'free'
+      ...(what !== 'goods'
         ? { setDiscountAmount: true, discountAmount: fyo.pesa(20000) }
         : {}),
     }) as Any;
-    for (const line of what === 'free'
+    for (const line of what !== 'goods'
       ? [row(TEA, 1), row(FREE, 1, 100)]
       : [row(TEA, 2)])
       await source.append('items', line);
@@ -1072,15 +1081,19 @@ test('which returns go against their goods (issues 196, 210)', async (t) => {
     await postAgent([source]);
     const before = (await fyo.db.getAllRaw(schemaName)).length;
 
+    const shared: typeof sharedAsBefore =
+      what === 'charged' ? sharedAsBefore : (work) => work();
     let said = '';
     if (where === 'till') {
-      const { status, payload } = await till([session, 'returns'], {
-        idempotencyKey: key(),
-        draftedBy: 'Mai',
-        returnAgainst: source.name,
-        lines: [{ item: what === 'free' ? FREE : TEA, quantity: 1 }],
-        refundMethod: 'Cash',
-      });
+      const { status, payload } = await shared(() =>
+        till([session, 'returns'], {
+          idempotencyKey: key(),
+          draftedBy: 'Mai',
+          returnAgainst: source.name,
+          lines: [{ item: what !== 'goods' ? FREE : TEA, quantity: 1 }],
+          refundMethod: 'Cash',
+        })
+      );
       if (status !== 200) {
         said = payload.error as string;
         t.deepEqual(
@@ -1095,12 +1108,14 @@ test('which returns go against their goods (issues 196, 210)', async (t) => {
       ret.items = [];
       await ret.append(
         'items',
-        row(what === 'free' ? FREE : TEA, quantity, what === 'free' ? 100 : 0)
+        row(what !== 'goods' ? FREE : TEA, quantity, what !== 'goods' ? 100 : 0)
       );
       try {
-        await ret.runFormulas();
-        await ret.sync();
-        await postAgent([ret]);
+        await shared(async () => {
+          await ret.runFormulas();
+          await ret.sync();
+          await postAgent([ret]);
+        });
       } catch (err) {
         said = (err as Error).message;
       }
@@ -1149,6 +1164,237 @@ test('which returns go against their goods (issues 196, 210)', async (t) => {
     );
   }
   await closeAndPost(session);
+});
+
+/** A dear item and one at half price, with 30,000 off the whole, paid. */
+async function sellDearAndHalf(terms?: Record<string, unknown>) {
+  for (const name of ['Dear', 'Half'])
+    if (!(await fyo.db.exists('Item', name)))
+      await fyo.doc
+        .getNewDoc('Item', {
+          name,
+          rate: fyo.pesa(100000),
+          for: 'Both',
+          itemType: 'Service',
+          trackItem: false,
+          incomeAccount: accountName(name === 'Dear' ? '5111' : '5112'),
+        })
+        .sync();
+  const sale = fyo.doc.getNewDoc('SalesInvoice', {
+    party: CUSTOMER,
+    date: daysAgo(4),
+    ...(terms ?? {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(30000),
+    }),
+  }) as Any;
+  for (const [item, itemDiscountPercent] of [
+    ['Dear', 0],
+    ['Half', 50],
+  ])
+    await sale.append('items', {
+      item,
+      quantity: 1,
+      rate: fyo.pesa(100000),
+      itemDiscountPercent,
+    });
+  await sale.sync();
+  const pay = fyo.doc.getNewDoc('Payment', {
+    party: CUSTOMER,
+    date: daysAgo(4),
+    paymentType: 'Receive',
+    paymentMethod: 'Cash',
+    account: sale.account,
+    paymentAccount: accountName('1111'),
+    amount: sale.grandTotal,
+  }) as Any;
+  await pay.append('for', {
+    referenceType: 'SalesInvoice',
+    referenceName: sale.name,
+    amount: sale.grandTotal,
+  });
+  await pay.sync();
+  await postAgent([sale, pay]);
+  return sale;
+}
+
+/** Takes one `item` of `sale` back, for cash; what its note and refund say. */
+async function takeBack(session: string, sale: Any, item: string) {
+  const { status, payload } = await till([session, 'returns'], {
+    idempotencyKey: key(),
+    draftedBy: 'Mai',
+    returnAgainst: sale.name,
+    lines: [{ item, quantity: 1 }],
+    refundMethod: 'Cash',
+  });
+  if (status !== 200) throw new Error(JSON.stringify(payload));
+  const note = payload.sale.invoice as string;
+  const read = async () => {
+    const [doc] = (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['grandTotal', 'submitted'],
+      filters: { name: note },
+    })) as Any[];
+    const paid = (await fyo.db.getAllRaw('PaymentFor', {
+      fields: ['amount'],
+      filters: { referenceName: note },
+    })) as Any[];
+    return [
+      Math.abs(Number(doc.grandTotal)),
+      paid.reduce((sum, p) => sum + Number(p.amount), 0),
+      !!doc.submitted,
+    ];
+  };
+  return { note, read };
+}
+
+/** Issues 195, 196: 120,000 was paid: 80,000 for Dear and 40,000 for Half. */
+test('an amount off the whole sale: the till pays back what each item cost', async (t) => {
+  for (const order of [
+    ['Dear', 'Half'],
+    ['Half', 'Dear'],
+  ]) {
+    const sale = await sellDearAndHalf();
+    for (const item of order) {
+      const cost = item === 'Dear' ? 80000 : 40000;
+      const session = await open();
+      const { read } = await takeBack(session, sale, item);
+      t.deepEqual(
+        await read(),
+        [cost, cost, false],
+        `${item}: ${cost} in cash`
+      );
+      await closeAndPost(session);
+      t.deepEqual(await read(), [cost, cost, true], 'posted as paid');
+    }
+  }
+});
+
+test('a return recorded at the till before that gave too little: its session still finishes', async (t) => {
+  for (const upTo of ['recorded', 'counted', 'approved']) {
+    const sale = await sellDearAndHalf();
+    const session = await open();
+    let batch = '';
+    const count = async () => {
+      const closed = await closeOnly(session);
+      if (closed.status !== 200)
+        throw new Error(JSON.stringify(closed.payload));
+      batch = closed.payload.batch.id as string;
+    };
+    const { read } = await sharedAsBefore(async () => {
+      const made = await takeBack(session, sale, 'Half');
+      if (upTo !== 'recorded') await count();
+      if (upTo === 'approved') t.equal((await approve(batch)).status, 200);
+      return made;
+    });
+    t.deepEqual(await read(), [35000, 35000, false], `${upTo}: 35,000 paid`);
+
+    if (upTo === 'recorded') await count();
+    if (upTo !== 'approved') t.equal((await approve(batch)).status, 200);
+    const posted = await approvals(batch, 'post', { postedBy: 'Mai' });
+    t.deepEqual(
+      [posted.status, await read()],
+      [200, [35000, 35000, true]],
+      `${upTo} before: posted at what was paid back`
+    );
+
+    const next = await open();
+    const last = await takeBack(next, sale, 'Dear');
+    t.deepEqual(
+      await last.read(),
+      [85000, 85000, false],
+      'the last return gives the rest, 5,000 of it for Half'
+    );
+    await closeAndPost(next);
+  }
+});
+
+test('one that gave too much is named, discarded and made again', async (t) => {
+  const sale = await sellDearAndHalf();
+  const session = await open();
+  const { validateReturnLimit } = Invoice.prototype;
+  Invoice.prototype.validateReturnLimit = async () => undefined;
+  const { note } = await sharedAsBefore(() =>
+    takeBack(session, sale, 'Dear')
+  ).finally(() => {
+    Invoice.prototype.validateReturnLimit = validateReturnLimit;
+  });
+  const closed = await closeOnly(session);
+  t.equal(closed.status, 409, 'the session can’t close with it');
+  t.match(
+    closed.payload.error,
+    new RegExp(
+      `85000.* was paid back for it, 5000.* too much. Discard ${note}`
+    ),
+    'and says how much was too much, and what to do'
+  );
+  t.equal((await discard(session, note)).status, 200, 'discarded');
+  const { read } = await takeBack(session, sale, 'Dear');
+  await closeAndPost(session);
+  t.deepEqual(await read(), [80000, 80000, true], 'made again at 80,000');
+});
+
+test('a return recorded at the till since is never read as one from before', async (t) => {
+  await fyo.singles.AccountingSettings!.setAndSync(
+    'discountAccount',
+    accountName('5111')
+  );
+  // The rest of a sale, at the till; then the credit note before it is
+  // cancelled, so it is the rest no more, and is worked out again.
+  for (const [label, terms, cost] of [
+    ['an amount', undefined, 80000],
+    [
+      'a percentage after tax',
+      { discountAfterTax: true, discountPercent: 25 },
+      66667,
+    ],
+  ] as [string, Record<string, unknown> | undefined, number][]) {
+    const sale = await sellDearAndHalf(terms);
+    const half = await sale.getReturnDoc();
+    half.returnReason = 'Test return (synthetic)';
+    await half.remove('items', 0);
+    await half.runFormulas();
+    await half.sync();
+    await postAgent([half]);
+    const session = await open();
+    const { note, read } = await takeBack(session, sale, 'Dear');
+    t.deepEqual(
+      (await read()).slice(0, 2),
+      [cost, cost],
+      `${label}: ${cost} paid`
+    );
+
+    const req = await write('request_approval', {
+      schemaName: 'SalesInvoice',
+      name: half.name,
+      action: 'cancel',
+    });
+    await decideApproval(
+      fyo,
+      req.approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'ok',
+      },
+      APPROVER_TOKEN
+    );
+    await write('cancel_document', {
+      schemaName: 'SalesInvoice',
+      name: half.name,
+    });
+    const again = (await fyo.doc.getDoc('SalesInvoice', note, {
+      skipDocumentCache: true,
+    } as Any)) as Invoice;
+    await again.runFormulas();
+    t.deepEqual(
+      [Math.abs(again.grandTotal!.float), again.returnDiscountSplit],
+      [cost, 'ByLine'],
+      `${label}: opened again, it is shared by line`
+    );
+    await closeAndPost(session);
+    t.deepEqual(await read(), [cost, cost, true], `${label}: posted as paid`);
+  }
 });
 
 closeTestFyo(fyo, __filename);

@@ -15,8 +15,12 @@
  * the middle can give back the full price and still be under that.
  *
  * Its limit: a return is compared as a whole. One line giving back too much
- * beside another giving back as much too little isn't seen. A whole-invoice
- * discount is shared as returns share it, by price (issue 196).
+ * beside another giving back as much too little isn't seen.
+ *
+ * Issues 195, 196: an amount off the whole sale is shared as the sale shared
+ * it. A return made before that shared it by prices, and what it gave by that
+ * rule counts as given (sharedBefore): the return that takes the last goods
+ * may make up for it, so a sale half returned then can still be finished.
  */
 import { ValidationError } from 'fyo/utils/errors';
 import type { DocValueMap } from 'fyo/core/types';
@@ -166,10 +170,11 @@ function takesAllLeft(original: Invoice, taken: Takes[]) {
  * of the `before` returns it makes up for.
  *
  * The goods' share of the sale. The shares of all its returns don't always
- * come to the whole sale: a whole-sale discount is shared by price, so where
- * tax rates differ the shares leave some tax over. The return that takes the
- * last goods has that too. It is measured by the other returns' shares, not
- * by what they gave: an amount someone chose not to give back stays so.
+ * come to the whole sale: each is rounded. The return that takes the last
+ * goods has what they leave too. It is measured by the other returns' shares,
+ * not by what they gave: an amount someone chose not to give back stays so.
+ * Only a return that gave what the rule before issues 195 and 196 gives for
+ * its goods counts by that rule: nobody chose that.
  */
 async function paidForGoods(ret: Invoice, original: Invoice, before: number) {
   const takes = await ret.getReturnTakes(original);
@@ -180,7 +185,10 @@ async function paidForGoods(ret: Invoice, original: Invoice, before: number) {
   if (others.length && takesAllLeft(original, [...taken, takes])) {
     let rest = magnitude(original);
     for (const [i, doc] of others.entries()) {
-      rest = rest.sub((await shareOf(doc, original, taken[i])).total);
+      rest = rest.sub(
+        (await sharedBefore(doc, original, taken[i])) ??
+          (await shareOf(doc, original, taken[i])).total
+      );
     }
     if (rest.gt(paid)) paid = rest;
   }
@@ -188,16 +196,46 @@ async function paidForGoods(ret: Invoice, original: Invoice, before: number) {
 }
 
 /**
+ * What `ret` gives by the rule before issues 195 and 196, where that is what
+ * it gave: an amount off the whole sale shared by prices before the lines'
+ * own discounts. Null for any other.
+ */
+async function sharedBefore(
+  ret: Invoice,
+  original: Invoice,
+  takes: Takes
+): Promise<Money | null> {
+  if (
+    !original.sharesDiscountByLine ||
+    !ret.keepsStoredAmounts ||
+    ret.returnDiscountSplit === 'ByLine'
+  )
+    return null;
+  const { total, figures } = await shareOf(ret, original, takes, true);
+  const apart = total.sub(magnitude(ret)).abs();
+  if (apart.gt(ret.minorUnit.mul(figures))) return null;
+  // One that charged for a free item (issue 210) left that much more to give.
+  const charged = ret.grandTotal?.isPositive() && !ret.netTotal?.isPositive();
+  return charged ? total.neg() : total;
+}
+
+/**
  * `ret`'s goods at the invoice's terms, worked out on a copy in memory that
  * is never saved.
  */
-async function shareOf(ret: Invoice, original: Invoice, takes: Takes) {
+async function shareOf(
+  ret: Invoice,
+  original: Invoice,
+  takes: Takes,
+  before = false
+) {
   const data = ret.getValidDict(true, true);
   for (const field of ['name', 'submitted', 'cancelled']) delete data[field];
   // The invoice's, as its discounts are: an amount off each unit is more
   // money before tax than after. (Whether discounts are on is the invoice's
   // for every return: Invoice._postedDiscounting.)
   data.discountAfterTax = !!original.discountAfterTax;
+  const given: Takes = [];
   data.items = (data.items as DocValueMap[]).flatMap((row, j) => {
     const item = { ...row };
     for (const field of ['name', 'idx', 'parent', 'amount']) delete item[field];
@@ -215,10 +253,13 @@ async function shareOf(ret: Invoice, original: Invoice, takes: Takes) {
         itemDiscountPercent: source.itemDiscountPercent ?? 0,
       };
     });
+    given.push(...(rows.length ? takes[j].map((take) => [take]) : [[]]));
     return rows.length ? rows : [item];
   });
   const doc = ret.fyo.doc.getNewDoc(ret.schemaName, data, false) as Invoice;
   doc._withoutCompletion = true;
+  doc._givenTakes = given;
+  doc._oldDiscountSplit = before;
   await doc.runFormulas();
   return {
     total: magnitude(doc),
