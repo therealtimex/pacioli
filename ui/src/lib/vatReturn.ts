@@ -82,6 +82,8 @@ export interface VatReturnIssue {
 }
 
 export interface VatReturn extends VatFctPart {
+  /** issue 116: days in tax group 1 or 2, which the figures include. */
+  percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
   preview: string;
   form: string;
   source?: Record<string, string>;

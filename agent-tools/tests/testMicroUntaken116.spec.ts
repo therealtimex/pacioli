@@ -92,7 +92,9 @@ async function journal(
   fyo: Fyo,
   date: string,
   lines: [string, number][],
-  entryType = 'Journal Entry'
+  entryType = 'Journal Entry',
+  /** The asset its 211 and 214 lines name. */
+  fixedAsset?: string
 ) {
   const accounts = [];
   for (const [code, v] of lines)
@@ -100,6 +102,7 @@ async function journal(
       account: await leaf(fyo, code),
       debit: fyo.pesa(v > 0 ? v : 0),
       credit: fyo.pesa(v < 0 ? -v : 0),
+      ...(fixedAsset && /^21/.test(code) ? { fixedAsset } : {}),
     });
   const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType,
@@ -276,11 +279,102 @@ test('01/GTGT: not given in group 1 or 2, given when part of the period is by de
   t.end();
 });
 
+test('a mixed VAT period names the days paid as a % of revenue', async (t) => {
+  const G = opened[opened.length - 1];
+  const days = async (period: string) =>
+    (await call(G, 'get_vat_return', { period })).percentOfRevenueDays;
+  t.deepEqual(
+    await days('2027-02'),
+    [{ fromDate: '2027-02-01', toDate: '2027-02-15', group: 2 }],
+    'February: 1 to 15, which the figures include'
+  );
+  t.equal(await days('2027-03'), undefined, 'March: none');
+  t.end();
+});
+
+test('a registered asset: S4b holds its purchase, depreciation and disposal; one not registered is in none', async (t) => {
+  const F = await company();
+  await setGroup(F, 'revenuePercent', 'revenuePercent', '2027-01-01');
+  const write = async (tool: string, input: Any) =>
+    (
+      await invokeAgentTool(F, tool, {
+        idempotencyKey: `micro-asset-${tool}`,
+        agentId: 'agent',
+        reason: 'thử',
+        ...input,
+      })
+    ).result as Any;
+  const post = async (name: string) => {
+    const je = await F.doc.getDoc('JournalEntry', name);
+    await je.submit();
+    return name;
+  };
+  const buy = await journal(F, '2027-02-01', [
+    ['2111', 240_000_000],
+    ['1121', -240_000_000],
+  ]);
+  const loose = await journal(F, '2027-02-03', [
+    ['2111', 90_000_000],
+    ['1121', -90_000_000],
+  ]);
+  await write('create_fixed_asset', {
+    code: 'M1',
+    name: 'Máy thử',
+    inServiceDate: '2027-02-01',
+    cost: '240000000',
+    usefulLifeMonths: 60,
+    assetAccount: await leaf(F, '2111'),
+    accumulatedDepreciationAccount: await leaf(F, '2141'),
+    depreciationExpenseAccount: await leaf(F, '6422'),
+  });
+  const d = await write('create_draft_depreciation', { month: '2027-02' });
+  const depreciation = await post(d.journalEntry?.name ?? d.name);
+  const at = async (args: Any) =>
+    (await call(F, 'get_micro_untaken_entries', args)).entries.map((e: Any) => [
+      e.referenceName,
+      e.optional,
+    ]);
+  t.deepEqual(
+    Object.fromEntries(await at(Y27)),
+    {
+      [buy]: ['VN-S4b-DNSN'],
+      [loose]: [],
+      [depreciation]: ['VN-S4b-DNSN'],
+    },
+    'the registered one is in S4b; the other in no book'
+  );
+  const off = await journal(
+    F,
+    '2027-06-30',
+    [
+      ['2141', 4_000_000],
+      ['811', 236_000_000],
+      ['2111', -240_000_000],
+    ],
+    'Journal Entry',
+    'M1'
+  );
+  t.deepEqual(
+    Object.fromEntries(await at({ ...Y27, fromDate: '2027-06-01' })),
+    { [off]: ['VN-S4b-DNSN'] },
+    'its disposal too'
+  );
+  t.end();
+});
+
 test('not micro: refused, nothing read', async (t) => {
   const N = await company('tt133');
   const r = await call(N, 'get_micro_untaken_entries', Y27);
   t.equal(r.error?.details?.reason, 'NOT_MICRO', 'refused in words');
-  t.equal(await microSize(N), null, 'no size warning either');
+  await journal(N, '2027-02-01', [
+    ['1121', 20_000_000_000],
+    ['5111', -20_000_000_000],
+  ]);
+  t.equal(
+    await microSize(N),
+    null,
+    'no size warning either, however large it is'
+  );
   t.end();
 });
 

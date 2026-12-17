@@ -24,6 +24,7 @@ import {
   UNTAKEN_NONE,
   UNTAKEN_OPTIONAL,
 } from '../gallery/sample/microOwner';
+import { overByCapitalAlone } from '../src/lib/microOwner';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -373,6 +374,53 @@ test('issue 116: the VAT return page says once why groups 1 and 2 have no 01/GTG
     t.notOk(page.one('vat-return-not-theirs'), `${lang}: not said twice`);
     t.notOk(page.one('vat-return-sheet'), `${lang}: no figures`);
     t.notOk(page.one('vat-return-preview'), `${lang}: nothing to review`);
+    page.unmount();
+  }
+  t.end();
+});
+
+test('issue 116: a size over by capital alone, or by this year’s revenue too', (t) => {
+  t.ok(overByCapitalAlone(SIZE_CAPITAL), 'capital alone');
+  t.notOk(overByCapitalAlone(SIZE_ANY), 'last year’s revenue counted');
+  t.notOk(
+    overByCapitalAlone({
+      ...SIZE_CAPITAL,
+      thisYear: SIZE_ANY.thisYear,
+    }),
+    'this year both are over'
+  );
+  t.end();
+});
+
+test('issue 116: a VAT return with days in group 1 or 2 names them, whichever group is last', async (t) => {
+  const sample = (await import('../gallery/sample/vatReturn')) as Any;
+  const ret = Object.values(sample).find(
+    (v: Any) => v && typeof v === 'object' && v.form === '01/GTGT'
+  ) as Any;
+  for (const last of [3, 2]) {
+    signedIn();
+    const { page } = await open('VatReturn.vue', '/vat-return?period=2027-02', {
+      'vat-return': {
+        vatReturn: {
+          ...ret,
+          percentOfRevenueDays: [
+            { fromDate: '2027-02-01', toDate: '2027-02-15', group: 2 },
+          ],
+        },
+      },
+      'accounting-books': {
+        accountingBooks: { micro: { group: last, next: null } },
+      },
+    });
+    const said = squash(page.text('vat-return-percent-days'));
+    t.ok(
+      said.includes('From 2027-02-01 to 2027-02-15') &&
+        said.includes('tax group 2') &&
+        said.includes('include those days'),
+      `last in group ${last}: ${said}`
+    );
+    t.notOk(page.one('vat-return-not-theirs'), 'not that it isn’t theirs');
+    t.ok(page.one('vat-return-sheet'), 'the return is there');
     page.unmount();
   }
   t.end();

@@ -60,3 +60,14 @@ export const accountNumberOf = (name: string) => /^\d+/.exec(name)?.[0] ?? name;
 /** Over for every kind of business, by either year's figures. */
 export const overAnySector = (s: Pick<MicroSize, 'lastYear' | 'thisYear'>) =>
   !!(s.lastYear?.anySector || s.thisYear?.anySector);
+
+/**
+ * Over for every line, and only by last year's capital: there was no full
+ * year's revenue to judge by, so nothing may say the revenue is over.
+ */
+export const overByCapitalAlone = (
+  s: Pick<MicroSize, 'lastYear' | 'thisYear'>
+) =>
+  !s.thisYear?.anySector &&
+  !!s.lastYear?.anySector &&
+  s.lastYear.revenue === null;

@@ -14,7 +14,11 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import { today } from '../src/lib/format';
 import { HOUSEHOLD_CROSSED } from '../gallery/sample/household';
-import { SIZE_ANY, SIZE_INDUSTRY } from '../gallery/sample/microOwner';
+import {
+  SIZE_ANY,
+  SIZE_CAPITAL,
+  SIZE_INDUSTRY,
+} from '../gallery/sample/microOwner';
 import { monthsBefore } from '../src/lib/home';
 import { LANGUAGES } from '../src/locales';
 import { mountPage, settle, textOf } from './sfc';
@@ -781,6 +785,14 @@ test('issue 116: a micro-enterprise over the size limits has a card; within them
     `what, and from which day: ${said}`
   );
   over.page.unmount();
+  const capital = await home({ micro: SIZE_CAPITAL });
+  const alone = flat(capital.card('microSize'));
+  t.ok(
+    alone.includes('capital is over the limit') &&
+      !alone.includes('revenue and capital are over'),
+    `judged by capital alone: revenue isn't said to be over: ${alone}`
+  );
+  capital.page.unmount();
   const some = await home({ micro: SIZE_INDUSTRY });
   t.deepEqual(
     [some.cards().includes('microSize'), some.reads['micro-size']],

@@ -21,7 +21,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { session, t, isOwnerSignIn } from '../lib/session';
-import { today } from '../lib/format';
+import { day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
@@ -48,6 +48,7 @@ import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
+import WholeText from '../components/WholeText.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
@@ -187,6 +188,12 @@ const microGroup = useLoad<
   const micro = out.accountingBooks?.micro;
   return { group: micro?.group ?? null, next: micro?.next ?? null };
 });
+/**
+ * issue 116 (task vn12): the period's days in tax group 1 or 2, when other
+ * days are by deduction: said instead of the last day's group, which alone
+ * would say the return isn't the company's, or say nothing.
+ */
+const percentDays = computed(() => ret.value?.percentOfRevenueDays ?? []);
 const NOT_BY_DEDUCTION = 'vatReturn.refused.notByDeduction';
 const notTheirs = computed(() =>
   vatNotTheirsKey(
@@ -272,23 +279,41 @@ watch(period, () => {
       v-if="refused !== NOT_BY_DEDUCTION"
       level="attention"
       data-test="vat-return-preview"
-      >{{
-      t('vatReturn.preview')
-    }}</Notice>
+      >{{ t('vatReturn.preview') }}</Notice
+    >
     <Notice
-      v-if="notTheirs && refused !== NOT_BY_DEDUCTION"
+      v-if="percentDays.length"
+      level="attention"
+      data-test="vat-return-percent-days"
+    >
+      <p v-for="d in percentDays" :key="d.fromDate">
+        <WholeText
+          :text="
+            t('vatReturn.percentDays', {
+              from: day(d.fromDate),
+              to: day(d.toDate),
+              group: String(d.group),
+            })
+          "
+        />
+      </p>
+      <p class="mt-1">{{ t('vatReturn.percentDaysAsk') }}</p>
+    </Notice>
+    <Notice
+      v-else-if="notTheirs && refused !== NOT_BY_DEDUCTION"
       level="note"
       data-test="vat-return-not-theirs"
       >{{
-      t(notTheirs, {
-        group: String(
-          microGroup.data.value?.group ??
-            microGroup.data.value?.next?.group ??
-            ''
-        ),
-        date: microGroup.data.value?.next?.effectiveFrom ?? '',
-      })
-    }}</Notice>
+        t(notTheirs, {
+          group: String(
+            microGroup.data.value?.group ??
+              microGroup.data.value?.next?.group ??
+              ''
+          ),
+          date: microGroup.data.value?.next?.effectiveFrom ?? '',
+        })
+      }}</Notice
+    >
 
     <FctContractorsSection
       v-if="ret && vatFctShown(ret)"

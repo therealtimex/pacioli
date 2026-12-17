@@ -74,7 +74,7 @@ import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Label from '../components/ui/Label.vue';
 import NeedsYou from '../components/ui/NeedsYou.vue';
-import { overAnySector, type MicroSize } from '../lib/microOwner';
+import { overAnySector, overByCapitalAlone, type MicroSize } from '../lib/microOwner';
 import Notice from '../components/ui/Notice.vue';
 import CurrencyWithdrawnAttention from '../components/CurrencyWithdrawnAttention.vue';
 import {
@@ -607,7 +607,12 @@ const cards = computed<HomeCard[]>(() => {
       key: 'microSize',
       icon: 'receipt',
       title: t('home.microSize.title'),
-      detail: t('home.microSize.any', { from: day(size.changeFrom) }),
+      detail: t(
+        overByCapitalAlone(size)
+          ? 'home.microSize.capital'
+          : 'home.microSize.any',
+        { from: day(size.changeFrom) }
+      ),
       action: t('home.microSize.action'),
       to: { name: 'accounting-books' },
     });
