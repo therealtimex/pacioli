@@ -23,6 +23,7 @@ import { makeCredential } from 'server/credentials';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
+import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { runInCompany } from '../companyContext';
@@ -552,6 +553,48 @@ test('a journal entry not posted yet: listed as a draft, and takes a rate', asyn
     ),
     'no other kind of draft'
   );
+
+  // Cancelled after it was listed: gone from both lists.
+  const gone = await write('create_draft_journal_entry', {
+    date: '2026-10-06',
+    lines: [
+      { account: acc('6421'), debit: '30' },
+      { account: acc('1121-08'), credit: '30' },
+    ],
+  });
+  await post([{ schemaName: 'JournalEntry', name: gone.name }]);
+  const named = async () => {
+    const v = await october();
+    return [...v.missing, ...v.recorded].filter(
+      (d: Any) => d.referenceName === gone.name
+    );
+  };
+  t.deepEqual(
+    (await named()).map((d: Any) => d.draft),
+    [undefined],
+    'posted: not a draft'
+  );
+  const cancel = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: gone.name,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    cancel.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  await write('cancel_document', {
+    schemaName: 'JournalEntry',
+    name: gone.name,
+  });
+  t.deepEqual(await named(), [], 'cancelled: not listed');
 });
 
 test('a save that fails half way keeps nothing', async (t) => {
