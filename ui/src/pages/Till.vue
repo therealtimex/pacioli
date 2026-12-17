@@ -103,6 +103,8 @@ import SalesList from '../components/till/SalesList.vue';
 import ReturnForm from '../components/till/ReturnForm.vue';
 import TillReceipt from '../components/till/TillReceipt.vue';
 import ReceiptPrint from '../components/till/ReceiptPrint.vue';
+import ScanField from '../components/till/ScanField.vue';
+import CartTable from '../components/till/CartTable.vue';
 import PayFields from '../components/till/PayFields.vue';
 import PayBar from '../components/till/PayBar.vue';
 
@@ -587,8 +589,6 @@ function removeLine(i: number) {
   cart.value.splice(i, 1);
   focusScan();
 }
-const issueAt = (line: number, field: string) =>
-  issues.value.find((x) => x.line === line && x.field === field);
 
 /**
  * Price the sale. `now` (Total, F4): as before, its refusals take the
@@ -1151,200 +1151,26 @@ const payWords = computed(() => {
           <div v-if="!cashierOnly" class="till-grid">
             <!-- Left: scan, the cart. -->
             <Card class="p-4 space-y-3">
-              <div class="space-y-1 relative">
-                <Label for="till-scan">{{ t('till.scan.label') }}</Label>
-                <Input
-                  id="till-scan"
-                  v-model="scan"
-                  autofocus
-                  autocomplete="off"
-                  role="combobox"
-                  aria-autocomplete="list"
-                  :aria-expanded="results.length > 0"
-                  aria-controls="till-results"
-                  :aria-activedescendant="
-                    active >= 0 ? `till-result-${active}` : undefined
-                  "
-                  :disabled="sending"
-                  data-test="till-scan"
-                  @keydown.enter.prevent="onScanEnter()"
-                  @keydown="onScanKey"
-                />
-                <ul
-                  v-show="results.length"
-                  id="till-results"
-                  role="listbox"
-                  class="till-results scroll-reveal"
-                  :aria-label="t('till.scan.results')"
-                  data-test="till-results"
-                >
-                  <li
-                    v-for="(r, i) in results"
-                    :id="`till-result-${i}`"
-                    :key="r.item"
-                    role="option"
-                    :aria-selected="i === active"
-                    class="till-result"
-                    :class="{ 'till-result-active': i === active }"
-                    @mousedown.prevent="add(r)"
-                  >
-                    <span class="font-medium">{{ r.itemName }}</span>
-                    {{ ' ' }}
-                    <span class="tnum"
-                      >{{ amt(r.rate, cur)
-                      }}{{ r.unit ? ` / ${unitLabel(r.unit)}` : '' }}</span
-                    >
-                    {{ ' ' }}
-                    <span
-                      v-if="r.available !== null"
-                      class="text-xs text-text-muted tnum"
-                      >{{
-                        t('till.scan.available', {
-                          quantity: String(r.available),
-                          unit: unitLabel(r.unit),
-                        })
-                      }}</span
-                    >
-                  </li>
-                </ul>
-                <p
-                  class="text-sm text-text-muted"
-                  role="status"
-                  data-test="till-scan-note"
-                >
-                  {{ scanNote }}
-                </p>
-              </div>
+              <ScanField
+                v-model="scan"
+                :results="results"
+                :active="active"
+                :note="scanNote"
+                :currency="cur"
+                :disabled="sending"
+                @enter="onScanEnter()"
+                @key="onScanKey"
+                @add="add"
+              />
 
-              <div class="overflow-x-auto">
-                <p
-                  v-if="!cart.length"
-                  class="text-text-muted text-sm"
-                  data-test="till-cart-empty"
-                >
-                  {{ t('till.cart.empty') }}
-                </p>
-                <table
-                  v-else
-                  class="tbl tbl-cards-wide till-cart"
-                  role="table"
-                  data-test="till-cart"
-                >
-                  <thead role="rowgroup">
-                    <tr role="row">
-                      <th role="columnheader">{{ t('till.col.item') }}</th>
-                      <th role="columnheader" class="num">
-                        {{ t('till.col.quantity') }}
-                      </th>
-                      <th role="columnheader" class="num">
-                        {{ t('till.col.rate') }}
-                      </th>
-                      <th
-                        v-if="till.canEditDiscount"
-                        role="columnheader"
-                        class="num"
-                      >
-                        {{ t('till.col.discount') }}
-                      </th>
-                      <th role="columnheader">
-                        <span class="sr-only">{{ t('till.col.actions') }}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody role="rowgroup">
-                    <tr
-                      v-for="(l, i) in cart"
-                      :key="i"
-                      role="row"
-                      data-test="till-cart-line"
-                    >
-                      <td role="cell">
-                        <span class="font-medium">{{ l.item.itemName }}</span>
-                        <span
-                          v-if="l.item.available !== null"
-                          class="block text-xs text-text-muted tnum"
-                          >{{
-                            t('till.scan.available', {
-                              quantity: String(l.item.available),
-                              unit: unitLabel(l.item.unit),
-                            })
-                          }}</span
-                        >
-                        <span
-                          v-if="issueAt(i, 'quantity')"
-                          class="block text-xs text-status-danger-fg"
-                          role="alert"
-                          >{{ t(issueAt(i, 'quantity')!.key, issueAt(i, 'quantity')!.params ?? {}) }}</span
-                        >
-                      </td>
-                      <td
-                        class="num"
-                        role="cell"
-                        :data-label="t('till.col.quantity')"
-                      >
-                        <input
-                          v-model="l.quantity"
-                          class="ui-input till-qty tnum text-right"
-                          data-size="sm"
-                          inputmode="decimal"
-                          :aria-label="
-                            t('till.cart.quantityOf', { item: l.item.itemName })
-                          "
-                          :aria-invalid="Boolean(issueAt(i, 'quantity'))"
-                          data-test="till-qty"
-                        />
-                      </td>
-                      <td
-                        class="num"
-                        role="cell"
-                        :data-label="t('till.col.rate')"
-                      >
-                        <input
-                          v-if="till.canChangeRate"
-                          v-model="l.rate"
-                          class="ui-input till-qty tnum text-right"
-                          data-size="sm"
-                          inputmode="decimal"
-                          :aria-label="
-                            t('till.cart.rateOf', { item: l.item.itemName })
-                          "
-                          :aria-invalid="Boolean(issueAt(i, 'rate'))"
-                        />
-                        <span v-else class="tnum">{{ amt(l.rate, cur) }}</span>
-                      </td>
-                      <td
-                        v-if="till.canEditDiscount"
-                        class="num"
-                        role="cell"
-                        :data-label="t('till.col.discount')"
-                      >
-                        <input
-                          v-model="l.discountPercent"
-                          class="ui-input till-pct tnum text-right"
-                          data-size="sm"
-                          inputmode="decimal"
-                          :aria-label="
-                            t('till.cart.discountOf', { item: l.item.itemName })
-                          "
-                          :aria-invalid="Boolean(issueAt(i, 'discountPercent'))"
-                        />
-                      </td>
-                      <td role="cell">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          :aria-label="
-                            t('till.cart.remove', { item: l.item.itemName })
-                          "
-                          data-test="till-remove"
-                          @click="removeLine(i)"
-                          >×</Button
-                        >
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              <CartTable
+                :cart="cart"
+                :issues="issues"
+                :currency="cur"
+                :can-change-rate="till.canChangeRate"
+                :can-edit-discount="till.canEditDiscount"
+                @remove="removeLine"
+              />
               <Alert
                 v-if="
                   issues.some((x) => x.line === null || x.field !== 'quantity')
@@ -1754,35 +1580,5 @@ const payWords = computed(() => {
     grid-template-columns: minmax(0, 1fr) 20rem;
     align-items: start;
   }
-}
-.till-results {
-  position: absolute;
-  z-index: 10;
-  left: 0;
-  right: 0;
-  max-height: 16rem;
-  overflow-y: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
-}
-.till-result {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-  padding: 0.5rem 0.75rem;
-  cursor: pointer;
-}
-.till-result-active,
-.till-result:hover {
-  background: var(--color-chrome-selected);
-}
-.till-qty {
-  width: 6rem;
-}
-/* A line discount's percent field. */
-.till-pct {
-  width: 4.5rem;
 }
 </style>
