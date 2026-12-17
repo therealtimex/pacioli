@@ -15685,6 +15685,12 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
     ) && !/visibility/.test(printSource.slice(printSource.indexOf('<style>'))),
     'PdfPrint’s print styles: the rest of the page takes no room'
   );
+  t.ok(
+    /img:not\(\.pdf-print-sheet\) \{\s*max-width: calc\(100% - 2mm\);\s*margin: 0 1mm;/.test(
+      printSource
+    ),
+    'a receipt stays clear of the 4 mm a roll printer can’t print'
+  );
   bodyClass.add = classAdd;
   bodyClass.remove = classRemove;
   if (!hadRoot) delete docStub.documentElement;
