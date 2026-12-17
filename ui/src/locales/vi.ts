@@ -6316,6 +6316,36 @@ export default language({
       'Một khoản đầu tư vào đơn vị khác hoặc BĐSĐT được ghi giảm trong một bút toán chưa có đủ tiền. Phần tiền thu riêng đang ở hoạt động kinh doanh. Tiền này thuộc mã số 22 nếu là BĐSĐT, và mã số 26 (B03-DN) hoặc 24 (B03-DNN) nếu là khoản đầu tư, trong kỳ thu được tiền. Hãy sửa biểu mẫu trước khi nộp.',
     'forms.cashLines.fullForm':
       'Các mã số là của {form}, mẫu đầy đủ.',
+    'forms.interest.counted':
+      'Lãi vay trên biểu mẫu này lấy từ các tài khoản: {list}.',
+    'forms.interest.none':
+      'Lãi vay chưa có số liệu riêng trên biểu mẫu này: hệ thống tài khoản ghi lãi vay chung với chi phí tài chính khác, và Pacioli không tự đoán phần nào là lãi vay.',
+    'forms.interest.ownerOnly':
+      'Chủ sở hữu có thể chọn các tài khoản ghi lãi vay.',
+    'forms.interest.choose':
+      'Chọn các tài khoản ghi lãi vay',
+    'forms.interest.change':
+      'Đổi tài khoản',
+    'forms.interest.help':
+      'Đánh dấu các tài khoản chi phí tài chính (635) ghi lãi tiền vay. Một tài khoản gồm cả các tài khoản con. Báo cáo kết quả kinh doanh, báo cáo lưu chuyển tiền tệ và thuyết minh sẽ dùng danh sách này, kể cả cho các năm trước.',
+    'forms.interest.capToo':
+      'Trang thuế TNDN dùng chung danh sách này để tính mức khống chế chi phí lãi vay.',
+    'forms.interest.capMoves':
+      'Trang thuế TNDN dùng chung danh sách này để tính mức khống chế chi phí lãi vay. Doanh nghiệp có bên liên kết, nên lưu ở đây cũng làm thay đổi mức khống chế đó.',
+    'forms.interest.noAccount':
+      'Hệ thống tài khoản không có tài khoản 635, nên không có lãi vay để trình bày.',
+    'forms.interest.single':
+      '635 chưa có tài khoản con. Nếu đánh dấu, toàn bộ số trên 635 được tính là lãi vay, trừ chênh lệch tỷ giá do Pacioli tự ghi. Để trình bày riêng lãi vay, hãy nhờ agent của bạn mở một tài khoản con.',
+    'forms.interest.save':
+      'Lưu',
+    'forms.interest.saving':
+      'Đang lưu…',
+    'forms.interest.cancel':
+      'Hủy',
+    'forms.interest.reason':
+      'Lưu trên trang biểu mẫu',
+    'forms.cashLines.interestUnclear':
+      'Có thể có trả lãi vay ở đây, và sổ không nói rõ: tài khoản được trả (335) còn chi phí khác, hoặc lãi đã trả trước (242). Khoản tiền ở mã số của tài khoản đó, không ở mã số lãi vay đã trả. Một tài khoản con của 335 hoặc 242 chỉ ghi lãi vay sẽ làm rõ điều này.',
     'forms.cashLines.bondRepo':
       'Có tiền thu hoặc chi từ giao dịch mua bán lại trái phiếu Chính phủ (tài khoản 171). Khoản này đang ở mã số 16 và 17, vì tài khoản không cho biết doanh nghiệp là bên bán hay bên mua. Nếu là bên bán, khoản này thuộc mã số 33 và 34. Nếu là bên mua, khoản này thuộc mã số 23 và 24. Agent của bạn có thể ghi nhận doanh nghiệp là bên nào, và biểu mẫu sẽ theo đó.',
     'forms.cashLines.preferredShares':

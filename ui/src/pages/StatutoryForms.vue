@@ -86,6 +86,7 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
 import CsvButton from '../components/CsvButton.vue';
 import FormTieAlert from '../components/FormTieAlert.vue';
+import LoanInterestAccounts from '../components/LoanInterestAccounts.vue';
 import Gstr1Tables from '../components/Gstr1Tables.vue';
 import WholeText from '../components/WholeText.vue';
 
@@ -1129,6 +1130,15 @@ watch(
                 )
               }}</Notice
             >
+
+            <!-- Issue 205: the accounts that hold loan interest, named, and for
+           the owner to choose. -->
+            <LoanInterestAccounts
+              v-if="chosen?.loanInterest"
+              :accounts="form.data.value.interest?.accounts ?? []"
+              :cap="chosen.loanInterest.cap"
+              @saved="void form.load()"
+            />
 
             <!-- ui r181 (issue 105; Product/UX 105-1 S3): a private foundation's
            year: these Form 990 lines are for reference; it files 990-PF. -->

@@ -34,14 +34,17 @@ export interface InterestCodes {
 }
 export const NO_INTEREST: InterestCodes = { expense: [], income: [] };
 
+/** A condensed form shows none of these lines: its totals don't move. */
+export const hasInterestLines = (def: FormDefinition): boolean =>
+  def.lines.some(
+    (l) => l.interest && (!def.shownLines || def.shownLines.includes(l.code))
+  );
+
 export async function interestCodes(
   fyo: Fyo,
   def: FormDefinition
 ): Promise<InterestCodes> {
-  // A condensed form shows none of these lines: its totals don't move.
-  const shown = (l: FormLine) =>
-    !def.shownLines || def.shownLines.includes(l.code);
-  const lines = def.lines.some((l) => l.interest && shown(l));
+  const lines = hasInterestLines(def);
   if (!lines && !def.cashLines) return NO_INTEREST;
   // The lists are the company's, not a year's: any year reads them.
   const saved = await savedCitReturnChoices(fyo, '');

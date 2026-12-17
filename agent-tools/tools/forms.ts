@@ -6,6 +6,8 @@
  * statement tools. A form that is still `preview` says so in its result and
  * on its CSV's first line.
  */
+import { hasInterestLines } from '../forms/interest';
+import { hasRelatedParty } from './interestCap';
 import { Fyo } from 'fyo';
 import {
   ACCOUNT_TABLE_FORMS,
@@ -212,6 +214,12 @@ export const listStatutoryFormsTool: ReadTool = {
         toDate: p.toDate,
       })
     );
+    // Issue 205: whether the list of interest accounts feeds a cap too.
+    const interestCap = await hasRelatedParty(
+      ctx.fyo,
+      '0001-01-01',
+      '9999-12-31'
+    );
     const entries = new Map<string, Record<string, unknown>>();
     for (const def of STATUTORY_FORMS) {
       const typeApplies = await formApplies(ctx.fyo, def, at);
@@ -245,6 +253,11 @@ export const listStatutoryFormsTool: ReadTool = {
               ...(forPeriod !== undefined ? { forPeriod } : {}),
               ...(dayOf ? { periods } : {}),
             }
+          : {}),
+        // Issue 205: it has lines for loan interest, read from the accounts
+        // the owner ticks; `cap`: a related party, so they feed the cap too.
+        ...(hasInterestLines(def)
+          ? { loanInterest: { cap: interestCap } }
           : {}),
       });
     }

@@ -502,6 +502,11 @@ export interface FormSummary {
   /** core2 r136b: the full or the condensed interim set (Art. 16(1)). */
   interimSet?: 'full' | 'condensed';
   periods?: InterimPeriodChoice[];
+  /**
+   * Task vn10 (issue 205): it has lines for loan interest. `cap`: the company
+   * has a related party, so the list of accounts feeds the interest cap too.
+   */
+  loanInterest?: { cap: boolean };
 }
 
 /**
@@ -680,6 +685,8 @@ export interface StatutoryForm {
     oneSided: { account: string; accountNumber?: string | null }[];
   };
   leftOut: { account: string; column: string; balance: string }[];
+  /** Issue 205: the accounts counted as loan interest; absent with none. */
+  interest?: { accounts: { code: string; account: string }[] };
   /** Issue 198: the account for loans made, and whether it counts as one. */
   loansMade?: {
     account: string;
