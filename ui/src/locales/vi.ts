@@ -5553,6 +5553,12 @@ export default language({
       'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Đừng đưa thêm tiền: khách đã nhận rồi.',
     'till.outsideBooks.againCash':
       'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt. Đừng đưa thêm tiền: khách đã nhận rồi.',
+    'till.outsideBooks.madeAgain':
+      'Phiếu này đã được lập lại là {again}. Nếu sổ sách chưa có {over} còn lại, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.outsideBooks.otherWay':
+      'Phiếu này đã được lập lại là {again}, nhưng ghi nhận phương thức hoàn tiền khác với cách tiền đã được hoàn. Chủ doanh nghiệp hoặc kế toán phải sửa lại.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} đã được lập lại là {again}.',
     'till.outsideBooks.over':
       'Ghi sổ {over} còn lại khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.outsideBooks.overCash':

@@ -44,6 +44,7 @@ import {
   outsideBooks,
   outsideBooksOf,
   outsideBooksWords,
+  returnedGoods,
 } from '../redeemedReturn';
 import type { OutsideBooks } from '../redeemedReturn';
 import { tillReceiptModel } from '../print/tillReceiptModel';
@@ -1012,7 +1013,20 @@ export async function discardSale(
           by,
           reason: String(body.reason ?? ''),
           ...(lapsed ? { lapsed } : {}),
-          ...(pointsReturn ? { pointsReturn } : {}),
+          ...(pointsReturn
+            ? {
+                pointsReturn: {
+                  ...pointsReturn,
+                  ...(pointsReturn.overSale
+                    ? {
+                        goods: (await returnedGoods(fyo, [invoice])).get(
+                          invoice
+                        ),
+                      }
+                    : {}),
+                },
+              }
+            : {}),
         });
       });
       return {

@@ -5699,6 +5699,12 @@ export default language({
       'If it hasn’t been made again yet, make the return again once, paid back by {method}. Hand over nothing: the customer already has the money.',
     'till.outsideBooks.againCash':
       'If it hasn’t been made again yet, make the return again once, paid back in cash. Hand over nothing: the customer already has the money.',
+    'till.outsideBooks.madeAgain':
+      'It was made again as {again}. If the other {over} isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.outsideBooks.otherWay':
+      'It was made again as {again}, but recorded with another payment method than the money was paid back by. The owner or the accountant has to correct it.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} was made again as {again}.',
     'till.outsideBooks.over':
       'Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
     'till.outsideBooks.overCash':

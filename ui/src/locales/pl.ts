@@ -6073,6 +6073,12 @@ export default language({
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze.',
     'till.outsideBooks.againCash':
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce. Nic nie wypłacaj: klient ma już pieniądze.',
+    'till.outsideBooks.madeAgain':
+      'Zrobiono go ponownie jako {again}. Jeśli pozostałych {over} nie ma jeszcze w księgach, zaksięguj je, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.outsideBooks.otherWay':
+      'Zrobiono go ponownie jako {again}, ale z inną metodą płatności niż ta, którą wypłacono pieniądze. Musi to poprawić właściciel albo księgowy.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} zrobiono ponownie jako {again}.',
     'till.outsideBooks.over':
       'Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.outsideBooks.overCash':

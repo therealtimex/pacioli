@@ -259,6 +259,10 @@ export interface PointsReturn {
   inCash?: string;
   /** What of it wasn't, by payment method. */
   outsideDrawer?: { method: string; amount: string }[];
+  /** Discarded, and since made again: the return that did. */
+  madeAgain?: string;
+  /** But not paid back the way the money was: to be corrected. */
+  otherWay?: true;
 }
 /**
  * Money paid back outside the drawer for a return that was then discarded:
@@ -273,6 +277,10 @@ export interface OutsideBooks {
   tooMuch?: string;
   /** From the drawer: only of a return that gave back too much. */
   cash?: true;
+  /** The return that was made again: only the rest is left to record. */
+  madeAgain?: string;
+  /** But not paid back the way the money was: to be corrected. */
+  otherWay?: true;
 }
 /** As the server's (agent-tools/redeemedReturn.ts). */
 export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
@@ -281,6 +289,8 @@ export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
       invoice: r.invoice,
       returnAgainst: r.returnAgainst,
       ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
+      ...(r.madeAgain ? { madeAgain: r.madeAgain } : {}),
+      ...(r.otherWay ? { otherWay: r.otherWay } : {}),
     };
     const inCash = r.overSale && sign(r.inCash) > 0 ? r.inCash : undefined;
     return [
