@@ -82,12 +82,19 @@ function heldPointsReturn(err: ApiError): string | null {
       ? 'till.held.discardKeyReplaced'
       : 'till.held.discard';
   return [
-    t(d.overSale ? 'till.held.whatOver' : 'till.held.what', {
-      invoice: invoice as string,
-      sale: returnAgainst as string,
-      paid: amt(paidBack as string),
-      over: amt(tooMuch as string),
-    }),
+    t(
+      d.positive
+        ? 'till.held.whatPositive'
+        : d.overSale
+        ? 'till.held.whatOver'
+        : 'till.held.what',
+      {
+        invoice: invoice as string,
+        sale: returnAgainst as string,
+        paid: amt(paidBack as string),
+        over: amt(tooMuch as string),
+      }
+    ),
     t(step, { invoice: invoice as string, first: String(first ?? '') }),
   ].join(' ');
 }

@@ -11,6 +11,7 @@ const ROW = {
 };
 type Row = typeof ROW & {
   tooMuch?: string;
+  positive?: true;
   cash?: true;
   madeAgain?: string;
   otherWay?: true;
@@ -40,6 +41,23 @@ export default defineEntry({
       label:
         'For a return that gave back too much: only the rest is left to record',
       render: notice([{ ...ROW, tooMuch: '8.18' }]),
+    },
+    {
+      id: 'positive',
+      kind: 'other',
+      label:
+        'For a return saved with a positive quantity: the new one can give back more',
+      render: notice([
+        { ...ROW, tooMuch: '0.00', positive: true },
+        {
+          ...ROW,
+          invoice: 'SINV-1006',
+          method: 'Cash',
+          cash: true,
+          tooMuch: '0.00',
+          positive: true,
+        },
+      ]),
     },
     {
       id: 'made-again',

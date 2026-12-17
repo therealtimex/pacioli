@@ -85,8 +85,11 @@ export const closingTest = (
     }
   });
 
-export async function returnsCompany(country: Country) {
-  const fyo: Fyo = closedAtEnd(getTestFyo());
+export async function returnsCompany(
+  country: Country,
+  options?: Parameters<typeof getTestFyo>[0]
+) {
+  const fyo: Fyo = closedAtEnd(getTestFyo(options));
   let seq = 0;
   let day = 0;
   const nextDate = () =>
@@ -101,12 +104,12 @@ export async function returnsCompany(country: Country) {
       })
     ).result as Any;
 
-  const options = await resolveSetupWizardOptions(fyo, {
+  const setup = await resolveSetupWizardOptions(fyo, {
     country,
     companyName: `Within ${country} Co (synthetic)`,
     fiscalYearStart: '2026-01-01',
   });
-  await setupInstance(':memory:', options, fyo);
+  await setupInstance(':memory:', setup, fyo);
   const accounts = (await fyo.db.getAllRaw('Account', {
     fields: ['name', 'rootType', 'isGroup'],
     orderBy: 'name',

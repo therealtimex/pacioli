@@ -5842,6 +5842,14 @@ export default language({
       '{invoice} là phiếu trả hàng của {sale} đã hoàn nhiều hơn số tiền khách trả cho hàng đó, nên không thể ghi sổ. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.held.overThen':
       'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng với cùng cách hoàn tiền để sổ sách ghi nhận. Đừng đưa thêm tiền: khách đã nhận rồi. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa đúng số tiền của phiếu mới.',
+    'till.held.outsidePositive':
+      'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này. Sau đó hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Khách đã nhận số tiền đó: chỉ đưa thêm phần phiếu mới hoàn nhiều hơn. Nếu phiếu mới hoàn ít hơn, ghi sổ phần chênh lệch khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.inBatchPositive':
+      '{invoice} trong lô này là phiếu trả hàng của {sale} đã lưu với số lượng dương, nên chiết khấu và thuế bị tính ngược. Phiếu này không thể ghi sổ, nên lô này không thể ghi sổ hết các chứng từ.',
+    'till.held.positiveThen':
+      'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng với cùng cách hoàn tiền để sổ sách ghi nhận. Khách đã nhận {paid}: chỉ đưa thêm phần phiếu mới hoàn nhiều hơn số đó. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa, vì số tiền đó đã ra khỏi ngăn kéo từ trước.',
+    'till.held.whatPositive':
+      '{invoice} là phiếu trả hàng của {sale} đã lưu với số lượng dương, nên chiết khấu và thuế bị tính ngược và phiếu không thể ghi sổ. Đã hoàn {paid} cho phiếu này.',
     'till.held.askOwner':
       'Hãy nhờ chủ cửa hàng hủy bỏ phiếu này.',
     'till.held.discard':
@@ -5864,6 +5872,10 @@ export default language({
       'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Đừng đưa thêm tiền: khách đã nhận rồi.',
     'till.outsideBooks.againCash':
       'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt. Đừng đưa thêm tiền: khách đã nhận rồi.',
+    'till.outsideBooks.againPositiveCash':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt. Khách đã nhận {amount}: chỉ đưa thêm phần phiếu mới hoàn nhiều hơn số đó.',
+    'till.outsideBooks.againPositive':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Khách đã nhận {amount}: chỉ đưa thêm phần phiếu mới hoàn nhiều hơn số đó.',
     'till.outsideBooks.madeAgain':
       'Phiếu này đã được lập lại là {again}. Nếu sổ sách chưa có {over} còn lại, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.outsideBooks.otherWay':

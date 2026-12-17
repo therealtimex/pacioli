@@ -764,10 +764,14 @@ const typeName = (
         <Alert v-if="heldReturns.length" tone="warn" data-test="batch-held-return">
           <p v-for="h in heldReturns" :key="h.invoice">
             {{
-              t(h.overSale ? 'till.held.inBatchOver' : 'till.held.inBatch', {
-                invoice: h.invoice,
-                sale: h.returnAgainst,
-              })
+              t(
+                h.positive
+                  ? 'till.held.inBatchPositive'
+                  : h.overSale
+                  ? 'till.held.inBatchOver'
+                  : 'till.held.inBatch',
+                { invoice: h.invoice, sale: h.returnAgainst }
+              )
             }}
           </p>
           <p class="font-bold mt-1" data-test="batch-held-step">

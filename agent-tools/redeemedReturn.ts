@@ -94,6 +94,11 @@ export type PointsReturn = {
   paidBack: string;
   tooMuch: string;
   overSale?: true;
+  /**
+   * Issue 213, with overSale: saved with a positive quantity, so its figures
+   * are wrong. It can have paid back too little (tooMuch is then 0).
+   */
+  positive?: true;
   /** What of it was paid from the drawer: the count is short by it. */
   inCash?: string;
   /** What of it wasn't, by payment method. */
@@ -119,6 +124,8 @@ export type OutsideBooks = {
   amount: string;
   /** Issue 192: what of it was too much. The return is made again for the rest. */
   tooMuch?: string;
+  /** Issue 213: the new return can give back more than this one did. */
+  positive?: true;
   /** Issue 192: from the drawer. Only of a return that gave back too much. */
   cash?: true;
   /**
@@ -151,6 +158,7 @@ export function outsideBooks(r: PointsReturn): OutsideBooks[] {
     invoice: r.invoice,
     returnAgainst: r.returnAgainst,
     ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
+    ...(r.positive ? { positive: r.positive } : {}),
     ...(r.madeAgain ? { madeAgain: r.madeAgain } : {}),
     ...(r.otherWay ? { otherWay: r.otherWay } : {}),
   };
@@ -187,8 +195,14 @@ export function outsideBooksWords(rows: OutsideBooks[]): string {
         return `${paid}. It was made again as ${o.madeAgain}.`;
       if (o.madeAgain)
         return `${paid}. It was made again as ${o.madeAgain}. If the books don't have the other ${o.tooMuch} yet, record it ${record}`;
-      return `${paid}. If it hasn't been made again yet, make the return again once, paid back ${by}. Hand over nothing: the customer already has the money. ${
-        o.cash
+      return `${paid}. If it hasn't been made again yet, make the return again once, paid back ${by}. ${
+        o.positive
+          ? `The customer already has the ${o.amount}: hand over only what the new return gives back beyond that.`
+          : 'Hand over nothing: the customer already has the money.'
+      } ${
+        o.cash && o.positive
+          ? ''
+          : o.cash
           ? `The next count will be over by the new return's amount.`
           : Number(o.tooMuch)
           ? `Record the other ${o.tooMuch} ${record}`

@@ -6373,6 +6373,14 @@ export default language({
       '{invoice} to zwrot do {sale}, w którym oddano więcej, niż zapłacono za ten towar, więc nie da się go zaksięgować. Wypłacono za niego {paid}, z tego {over} za dużo.',
     'till.held.overThen':
       'Po odrzuceniu zrób zwrot jeszcze raz, z tą samą metodą wypłaty, aby był w księgach. Nic nie wypłacaj: klient ma już pieniądze. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o kwotę nowego zwrotu.',
+    'till.held.outsidePositive':
+      'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje. Potem zrób zwrot jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Klient ma już te pieniądze: wypłać tylko to, o ile nowy zwrot jest wyższy. Jeśli nowy zwrot jest niższy, zaksięguj różnicę, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.inBatchPositive':
+      '{invoice} w tym pakiecie to zwrot do {sale} zapisany z dodatnią ilością, więc rabat i podatek liczą się w złą stronę. Nie da się go zaksięgować, więc ten pakiet nie zaksięguje wszystkich dokumentów.',
+    'till.held.positiveThen':
+      'Po odrzuceniu zrób zwrot jeszcze raz, z tą samą metodą wypłaty, aby był w księgach. Klient ma już {paid}: wypłać tylko to, o ile nowy zwrot jest wyższy. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo, bo te pieniądze wyszły z kasy już wcześniej.',
+    'till.held.whatPositive':
+      '{invoice} to zwrot do {sale} zapisany z dodatnią ilością, więc rabat i podatek liczą się w złą stronę i nie da się go zaksięgować. Wypłacono za niego {paid}.',
     'till.held.askOwner':
       'Poproś właściciela o jego odrzucenie.',
     'till.held.discard':
@@ -6395,6 +6403,10 @@ export default language({
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze.',
     'till.outsideBooks.againCash':
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce. Nic nie wypłacaj: klient ma już pieniądze.',
+    'till.outsideBooks.againPositiveCash':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce. Klient ma już {amount}: wypłać tylko to, o ile nowy zwrot jest wyższy.',
+    'till.outsideBooks.againPositive':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Klient ma już {amount}: wypłać tylko to, o ile nowy zwrot jest wyższy.',
     'till.outsideBooks.madeAgain':
       'Zrobiono go ponownie jako {again}. Jeśli pozostałych {over} nie ma jeszcze w księgach, zaksięguj je, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.outsideBooks.otherWay':

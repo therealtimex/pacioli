@@ -5992,6 +5992,14 @@ export default language({
       '{invoice} is a return of {sale} that gave back more than was paid for the goods, so it can’t post. {paid} was paid back for it, {over} of it too much.',
     'till.held.overThen':
       'Once it is discarded, make the return again so the books show it, paid back the same way. Hand over nothing: the customer already has the money. If it was cash, the next count will be over by the new return’s amount.',
+    'till.held.outsidePositive':
+      '{amount} of it was paid back by {method}. Discarding doesn’t record that. Then make the return again once, paid back by {method}. The customer already has that money: hand over only what the new return gives back beyond it. If the new return comes to less, record the difference when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.inBatchPositive':
+      '{invoice} in this batch is a return of {sale} that was saved with a positive quantity, so its discount and tax go the wrong way. It can’t post, so this batch can’t post all of its documents.',
+    'till.held.positiveThen':
+      'Once it is discarded, make the return again so the books show it, paid back the same way. The customer already has {paid}: hand over only what the new return gives back beyond that. If it was cash, the next count will be over, because that money has left the drawer already.',
+    'till.held.whatPositive':
+      '{invoice} is a return of {sale} that was saved with a positive quantity, so its discount and tax go the wrong way and it can’t post. {paid} was paid back for it.',
     'till.held.askOwner':
       'Ask the owner to discard it.',
     'till.held.discard':
@@ -6014,6 +6022,10 @@ export default language({
       'If it hasn’t been made again yet, make the return again once, paid back by {method}. Hand over nothing: the customer already has the money.',
     'till.outsideBooks.againCash':
       'If it hasn’t been made again yet, make the return again once, paid back in cash. Hand over nothing: the customer already has the money.',
+    'till.outsideBooks.againPositiveCash':
+      'If it hasn’t been made again yet, make the return again once, paid back in cash. The customer already has the {amount}: hand over only what the new return gives back beyond that.',
+    'till.outsideBooks.againPositive':
+      'If it hasn’t been made again yet, make the return again once, paid back by {method}. The customer already has the {amount}: hand over only what the new return gives back beyond that.',
     'till.outsideBooks.madeAgain':
       'It was made again as {again}. If the other {over} isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
     'till.outsideBooks.otherWay':

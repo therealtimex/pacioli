@@ -27,8 +27,11 @@ export interface ReturnLimit {
   /** What this return gives back, and the most it may. Magnitudes. */
   gives: Money;
   most: Money;
-  /** Whether it is over the goods' share, or over what is left of the sale. */
-  over: 'share' | 'rest';
+  /**
+   * Whether it is over the goods' share, or over what is left of the sale; or
+   * (issue 213) saved with a positive quantity, whatever it gives back.
+   */
+  over: 'share' | 'rest' | 'sign';
   /** An earlier return that gave back too much: what it gave, what was paid. */
   earlier?: { name: string; gives: Money; paid: Money };
   /** The earlier returns, where this one already takes all that is left. */
@@ -51,6 +54,11 @@ const magnitude = (doc: Invoice) => (doc.grandTotal ?? doc.fyo.pesa(0)).abs();
 export async function returnOverLimit(
   ret: Invoice
 ): Promise<ReturnLimit | null> {
+  // In any currency: the rest compares only where amounts are rounded.
+  if (ret.hasPositiveReturnLine() && !ret.redeemedReturnRefusal()) {
+    const { paid } = await paidForGoods(ret, await invoiceOf(ret), 0);
+    return { gives: magnitude(ret), most: paid, over: 'sign' };
+  }
   const original = await saleOf(ret);
   if (!original) return null;
   if (await takesTooMany(ret, original)) return null;
@@ -113,11 +121,11 @@ async function saleOf(ret: Invoice): Promise<Invoice | null> {
   if (ret.minorUnitDecimals === undefined) return null;
   // One that can't post for the points it gives back says that instead.
   if (ret.redeemedReturnRefusal()) return null;
-  return (await ret.fyo.doc.getDoc(
-    ret.schemaName,
-    ret.returnAgainst
-  )) as Invoice;
+  return await invoiceOf(ret);
 }
+
+const invoiceOf = async (ret: Invoice) =>
+  (await ret.fyo.doc.getDoc(ret.schemaName, ret.returnAgainst)) as Invoice;
 
 /**
  * More goods than are still unreturned: Invoice.validateReturnQuantities
@@ -233,6 +241,14 @@ export function returnOverLimitWords(ret: Invoice, limit: ReturnLimit): string {
   const gives = money(limit.gives);
   const most = money(limit.most);
   const sale = ret.returnAgainst as string;
+  if (limit.over === 'sign') {
+    const begin = t`This return of ${sale} was saved with a positive quantity, so its discount and tax go the wrong way.`;
+    return ret.tillSession
+      ? t`${begin} It was recorded at the till: discard it on the page of till session ${
+          ret.tillSession as string
+        }, and the session can be closed. Then, if it hasn't been made again yet, make the return again once, paid back the same way. The customer already has what was paid back for this one: hand over only what the new return gives back beyond that.`
+      : t`${begin} Delete this draft and make the return again.`;
+  }
   if (ret.tillSession && ret.inserted) {
     // Recorded at the till before this was refused: the money is paid out.
     const begin =

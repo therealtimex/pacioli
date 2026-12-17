@@ -3,6 +3,8 @@
  * (models/baseModels/Invoice/returnLimit.ts, which the save and the submit
  * ask). A draft made before that check still has the figures, so no approval
  * is requested for one, and one already waiting can only be rejected.
+ * Issue 213: nor can a draft saved with a positive quantity, whatever it
+ * gives back.
  */
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -15,6 +17,10 @@ import { AgentToolError } from './errors';
 import { moneyToString } from './money';
 import { notPostable } from './outflowsPostable';
 import type { PointsReturn } from './redeemedReturn';
+
+/** Whether a return that can't post is one of issue 213's. */
+export const savedPositive = (doc: Doc) =>
+  !!(doc as Partial<Invoice>).hasPositiveReturnLine?.();
 
 /** The core's words for a return over what was paid, or null. */
 export async function overReturnRefusal(doc: Doc): Promise<string | null> {
@@ -37,13 +43,16 @@ export async function overReturnOf(
   const limit = (await returnOverLimit(doc as Invoice))!;
   // Where the sale still owed money, the return took that off first: less was
   // paid back than it gives, and a right one would have paid back less still.
-  const over = limit.gives.sub(limit.most);
+  // One saved with a positive quantity (issue 213) can have given too little.
+  const less = limit.gives.lt(limit.most);
+  const over = less ? doc.fyo.pesa(0) : limit.gives.sub(limit.most);
   return {
     invoice: doc.name as string,
     returnAgainst: doc.returnAgainst as string,
     paidBack: moneyToString(paidBack),
     tooMuch: moneyToString(over.lt(paidBack) ? over : paidBack),
     overSale: true,
+    ...(limit.over === 'sign' ? { positive: true as const } : {}),
   };
 }
 

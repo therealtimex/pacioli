@@ -553,7 +553,8 @@ export abstract class Invoice extends Transactional {
    * was left as entered, and its discount was then added to what the return
    * gives back, and its tax went the other way. Made negative before any
    * figure is worked out. A posted return, and the lines of a draft stored
-   * before this, keep the sign they have.
+   * before this, keep the sign they have; such a draft can't post
+   * (returnLimit.ts), as what was approved or paid back would change.
    */
   negateReturnLines() {
     if (!this.isReturn || this.submitted || this.cancelled) return;
@@ -563,6 +564,18 @@ export abstract class Invoice extends Transactional {
       for (const field of ['quantity', 'qty', 'transferQuantity'] as const)
         if (Number(row[field]) > 0) row[field] = -Number(row[field]);
     }
+  }
+
+  /**
+   * Issue 213: a return with a line above zero. Since new lines are made
+   * negative, only a draft stored before has one. It can't post: its discount
+   * is added to what it gives back, and its tax goes the other way.
+   */
+  hasPositiveReturnLine(): boolean {
+    return (
+      this.isReturn &&
+      (this.items ?? []).some((row) => Number(row.quantity) > 0)
+    );
   }
 
   /** #167 piece 2 (task tb1): a posted invoice loads as it posted. */
@@ -1072,6 +1085,7 @@ export abstract class Invoice extends Transactional {
   validateReturnGivesBack() {
     if (!this.isReturn || !this.grandTotal?.isPositive()) return;
     if (this.netTotal?.isPositive()) return;
+    if (this.hasPositiveReturnLine()) return; // Refused for that (returnLimit.ts).
     // One that can't post says why, and an old draft's figures are upstream's.
     if (this.redeemedReturnRefusal()) return;
     const party = this.party as string;
@@ -1089,6 +1103,8 @@ export abstract class Invoice extends Transactional {
   async beforeSubmit() {
     const redeemedReturn = this.redeemedReturnRefusal();
     if (redeemedReturn) throw new ValidationError(redeemedReturn);
+    // Issue 213: before any other check, so its own words are the ones said.
+    if (this.hasPositiveReturnLine()) await assertReturnWithinSale(this);
 
     // Pacioli (#114 round 6a): a sales credit note isn't posted while the
     // e-invoice it would adjust isn't issued (models/einvoice/einvoiceBlock.ts).
