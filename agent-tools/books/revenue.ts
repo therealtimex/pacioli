@@ -5,7 +5,8 @@
  *
  * - `revenueVouchers`: one per document and day, with the till session of
  *   a till sale (a SalesInvoice with tillSession);
- * - `businessLineShares`: an invoice's revenue shared by its lines' amounts
+ * - `businessLineShares`: an invoice's revenue shared by what each of its
+ *   lines posted to revenue, after the line's own discount (issue 217),
  *   over the business lines of their items (Item.businessLine, free text),
  *   each rounded to the company currency's minor unit (whole đồng for VND;
  *   task 112b, core-dev-2's S3-1), the last line taking what rounding
@@ -16,7 +17,9 @@
  */
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
+import { ModelNameEnum } from 'models/types';
 import { LedgerEntry } from 'reports/types';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { companyCurrency } from '../helpers';
@@ -116,10 +119,57 @@ export async function revenueVouchers(
   );
 }
 
+const isOnAccounts = (code: string | null, accounts: string[]) =>
+  !!code && accounts.some((a) => code.startsWith(a));
+
+/**
+ * Issue 217: what each line of a discounted invoice left on the revenue
+ * accounts, by row name, from the figures its posting used
+ * (Invoice.getPostedLineAmounts with the discounting and the tax base it
+ * posted with), signed as the lines are (a return's are negative).
+ *
+ * In Vietnam a discount before tax, a line's own and its share of the
+ * invoice's, is already off the line's amount there. One after tax is posted
+ * on its own row: it comes off here only when that row is on these accounts.
+ */
+async function postedRevenueOf(
+  fyo: Fyo,
+  name: string,
+  isRevenue: (account: string) => boolean
+): Promise<Map<string, Money>> {
+  const invoice = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name, {
+    skipDocumentCache: true,
+  })) as Invoice;
+  const state = await invoice.loadTaxBase();
+  const posted = invoice.getPostedLineAmounts();
+  const discountAccount =
+    invoice.discountAccount ||
+    (fyo.singles.AccountingSettings?.discountAccount as string | undefined);
+  const ownRow =
+    !posted.discount.isZero() &&
+    !!discountAccount &&
+    isRevenue(discountAccount);
+  return new Map(
+    (invoice.items ?? []).map((item, i) => {
+      const amount = posted.lines[i];
+      if (!ownRow) return [item.name!, amount];
+      const off =
+        state.way === 'spread'
+          ? state.lines[i].afterTaxExTax.abs()
+          : invoice.getDiscountAmount(item).abs();
+      return [
+        item.name!,
+        amount.isNegative() ? amount.add(off) : amount.sub(off),
+      ];
+    })
+  );
+}
+
 /**
  * Each voucher's revenue by business line: an invoice's lines (those on the
  * revenue accounts; all its lines when none is) by their items' lines,
- * shared by the lines' amounts; anything else is one share with no line.
+ * shared by what each line posted (issue 217: after its own discount);
+ * anything else is one share with no line.
  */
 export async function businessLineShares(
   fyo: Fyo,
@@ -136,19 +186,39 @@ export async function businessLineShares(
   ];
   const linesOf = new Map<
     string,
-    { item: string; amount: Money; account: string }[]
+    { name: string; item: string; amount: Money; account: string }[]
   >();
+  const discounted = new Set<string>();
+  const isSet = (v: unknown) => !!v && Number(v) !== 0;
   if (invoices.length) {
+    for (const r of (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name', 'discountPercent', 'discountAmount'],
+      filters: { name: ['in', invoices] },
+    })) as Record<string, unknown>[])
+      if (isSet(r.discountPercent) || isSet(r.discountAmount))
+        discounted.add(String(r.name));
     for (const r of (await fyo.db.getAllRaw('SalesInvoiceItem', {
-      fields: ['parent', 'item', 'amount', 'account', 'idx'],
+      fields: [
+        'name',
+        'parent',
+        'item',
+        'amount',
+        'account',
+        'idx',
+        'itemDiscountPercent',
+        'itemDiscountAmount',
+      ],
       filters: { parent: ['in', invoices] },
       orderBy: 'idx',
       order: 'asc',
     })) as Record<string, unknown>[]) {
       const parent = String(r.parent);
+      if (isSet(r.itemDiscountPercent) || isSet(r.itemDiscountAmount))
+        discounted.add(parent);
       linesOf.set(parent, [
         ...(linesOf.get(parent) ?? []),
         {
+          name: String(r.name),
           item: String(r.item ?? ''),
           amount: fyo.pesa((r.amount as string | number) ?? 0),
           account: String(r.account ?? ''),
@@ -181,13 +251,20 @@ export async function businessLineShares(
       v.referenceType === 'SalesInvoice'
         ? linesOf.get(v.referenceName) ?? []
         : [];
-    const onRevenue = all.filter((l) => {
-      const c = code(l.account);
-      return !!c && accounts.some((a) => c.startsWith(a));
-    });
-    const lines = (onRevenue.length ? onRevenue : all).filter(
-      (l) => !l.amount.isZero()
-    );
+    const isRevenue = (account: string) =>
+      isOnAccounts(code(account), accounts);
+    const onRevenue = all.filter((l) => isRevenue(l.account));
+    let lines = onRevenue.length ? onRevenue : all;
+    // One business line takes it all, whatever the discounts.
+    const several = new Set(lines.map((l) => lineOfItem.get(l.item))).size > 1;
+    if (several && discounted.has(v.referenceName)) {
+      const posted = await postedRevenueOf(fyo, v.referenceName, isRevenue);
+      lines = lines.map((l) => ({
+        ...l,
+        amount: posted.get(l.name) ?? l.amount,
+      }));
+    }
+    lines = lines.filter((l) => !l.amount.isZero());
     const total = lines.reduce((a, l) => a.add(l.amount), fyo.pesa(0));
     if (!lines.length || total.isZero()) {
       out.set(v, [{ line: NO_BUSINESS_LINE, net: v.net }]);
