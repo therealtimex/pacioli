@@ -316,8 +316,9 @@ test('the same figures from the call and from what is saved (core reading)', asy
     ['10000000.00', 17, undefined],
     'the saved choices are read: B4 the fine, 17%, the cap computed'
   );
-  t.notOk(
-    fromSaved.issues.some((i: Any) => i.code === 'CIT_RATE_CHECK'),
+  t.equal(
+    fromSaved.issues.find((i: Any) => i.code === 'CIT_RATE_CHECK')?.stated,
+    17,
     'a saved rate is a stated one'
   );
   t.deepEqual(

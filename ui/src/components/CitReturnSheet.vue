@@ -23,6 +23,7 @@ import {
   aroundList,
   appendixCode,
   incomeStatementOf,
+  rateIssueWords,
   interestCapView,
   LIST_MARK,
   notFilledGroups,
@@ -116,10 +117,11 @@ function issueWords(i: CitReturnIssue) {
     });
   if (i.code === 'CIT_EXEMPTION_SOURCE_INCOMPLETE') return t('citVnd.priorIncomplete');
   if (i.code === 'CIT_RATE_CHECK')
-    return t('citReturn.issue.rateCheck', {
-      net: money(i.netRevenue),
-      form: incomeStatement.value,
-    });
+    return rateIssueWords(i, props.ret.year, t, money);
+  if (i.code === 'CIT_RATE_RELATED_COMPANY')
+    return t('citReturn.issue.rate.related', { year: props.ret.year });
+  if (i.code === 'CIT_RATE_COOPERATIVE')
+    return t('citReturn.issue.rate.cooperative');
   if (i.code === 'CIT_PAID_AFTER_FILING_DEADLINE')
     return t('citReturn.issue.paidLate', {
       year: props.ret.year,
