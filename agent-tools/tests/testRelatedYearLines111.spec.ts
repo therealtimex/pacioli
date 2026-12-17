@@ -178,7 +178,8 @@ test('several parties: interest no line of theirs shows is said, not counted (S2
     { ...REST, interestPaid: M },
     'a loan in the entry: the supplier’s 6m doesn’t explain the interest'
   );
-  // Money received in the same entry: the two lines don't add up to the cost.
+  // Money received in the same entry: the two ask for 6m of a 1m cost, so
+  // whose the interest is isn't known, and none of it is counted.
   const received = await entry([
     ['635-05', M],
     ['1121-02', 5 * M],
@@ -186,8 +187,8 @@ test('several parties: interest no line of theirs shows is said, not counted (S2
     ['331', -0.4 * M, ME],
   ]);
   const c = await about(received);
-  t.deepEqual(c.placed, [[ME, 'severalParties', 0, 0.4 * M]]);
-  t.deepEqual(c.rest, { ...REST, interestPaid: 0.6 * M });
+  t.deepEqual(c.placed, []);
+  t.deepEqual(c.rest, { ...REST, interestPaid: M });
   const earned = await entry([
     ['1121-02', 8 * M],
     ['1288', -5 * M, ME],
@@ -270,14 +271,23 @@ test('several parties: a line that only settles isn’t a sale; loans and capita
   const a = await about(paid);
   t.deepEqual(a.placed, [], '5m paid is no sale');
   t.deepEqual(a.rest, { ...REST, bought: 0.01 * M }, 'the fee is said');
-  // A refund of 5m with a cost of 1m: never more than the entry's cost.
+  // Refunds of 5m and 4m with a cost of 1m: the cost could be either's.
   const refund = await entry([
     ['1121-02', 8 * M],
     ['64227', M],
     ['331', -5 * M, ME],
     ['331', -4 * M, SUP],
   ]);
-  t.deepEqual((await about(refund)).placed, [[ME, 'severalParties', 0, M]]);
+  const f = await about(refund);
+  t.deepEqual([f.placed, f.rest], [[], { ...REST, bought: M }]);
+  // One of them alone: never more than the entry's cost.
+  const one = await entry([
+    ['1121-02', 3 * M],
+    ['64227', M],
+    ['331', -5 * M, ME],
+    ['331', M, SUP],
+  ]);
+  t.deepEqual((await about(one)).placed, [[ME, 'severalParties', 0, M]]);
   // 3m of advice from ME, its 20m loan and 10m invested in it, all in one.
   const mixed = await entry([
     ['64227', 3 * M],
@@ -285,7 +295,8 @@ test('several parties: a line that only settles isn’t a sale; loans and capita
     ['1121-02', 12 * M],
     ['3411', -20 * M, ME],
     ['2281', 10 * M, ME],
-    ['331', -2 * M, SUP],
+    ['331', 2 * M, SUP],
+    ['1121-02', -4 * M],
   ]);
   const b = await about(mixed);
   t.deepEqual(b.placed, [[ME, 'severalParties', 0, 3 * M]]);
@@ -379,6 +390,157 @@ test('a cost given back is sold, not a purchase below zero', async (t) => {
     ['64227', -3 * M],
   ]);
   t.deepEqual((await about(name)).placed, [[ME, 'entry', 3 * M, 0]]);
+});
+
+test('several parties: what is owed both ways, or is on an asset’s line, is said (v18 S2)', async (t) => {
+  const cases: [string, L[], Any][] = [
+    [
+      'another pays its bill in the same entry',
+      [
+        ['64227', 10 * M],
+        ['331', -10 * M, ME],
+        ['331', 10 * M, ME],
+        ['3388-05', -10 * M, SUP],
+      ],
+      { bought: 10 * M },
+    ],
+    [
+      'and only 4m of it',
+      [
+        ['64227', 10 * M],
+        ['331', -10 * M, ME],
+        ['331', 4 * M, ME],
+        ['3388-05', -4 * M, SUP],
+      ],
+      { bought: 10 * M },
+    ],
+    [
+      'another collects a sale to it',
+      [
+        ['5113-05', -10 * M],
+        ['131', 10 * M, ME],
+        ['131', -10 * M, ME],
+        ['1388', 10 * M, SUP],
+      ],
+      { sold: 10 * M },
+    ],
+    [
+      'works in progress name it, another is owed',
+      [
+        ['2411', 5 * M, ME],
+        ['331', -5 * M, SUP],
+      ],
+      { bought: 5 * M },
+    ],
+    [
+      'so does a cost paid ahead',
+      [
+        ['242-05', 12 * M, ME],
+        ['331', -12 * M, SUP],
+      ],
+      { bought: 12 * M },
+    ],
+    [
+      'or revenue received ahead',
+      [
+        ['3387', -12 * M, ME],
+        ['131', 12 * M, SUP],
+      ],
+      { sold: 12 * M },
+    ],
+    [
+      'it was paid 4m, another is owed 14m',
+      [
+        ['64227', 10 * M],
+        ['331', 4 * M, ME],
+        ['331', -14 * M, SUP],
+      ],
+      { bought: 10 * M },
+    ],
+  ];
+  for (const [label, lines, rest] of cases) {
+    const a = await about(await entry(lines));
+    t.deepEqual([a.placed, a.rest], [[], { ...REST, ...rest }], label);
+  }
+});
+
+test('several parties: one cost never counts twice; what is given back keeps its side (v18 S3)', async (t) => {
+  const twice = await about(
+    await entry([
+      ['64227', 10 * M],
+      ['1121-02', 10 * M],
+      ['331', -10 * M, SIS],
+      ['3388-05', -10 * M, ME],
+    ])
+  );
+  t.deepEqual(
+    [twice.placed, twice.rest.bought, twice.rest.parties.sort()],
+    [[], 10 * M, [ME, SIS]],
+    'a bill and a deposit, 10m each, for a cost of 10m: said once'
+  );
+  const credit = await about(
+    await entry([
+      ['5113-05', 5 * M],
+      ['33311', 0.5 * M],
+      ['131', -2.2 * M, ME],
+      ['131', -3.3 * M, SIS],
+    ])
+  );
+  t.deepEqual(
+    [credit.placed.sort(), credit.rest],
+    [
+      [
+        [ME, 'severalParties', -2.2 * M, 0],
+        [SIS, 'severalParties', -3.3 * M, 0],
+      ],
+      undefined,
+    ],
+    'a credit note takes off what was sold'
+  );
+  const interest = await about(
+    await entry([
+      ['3388-05', 2 * M, ME],
+      ['635-05', -2 * M],
+      ['331', M, SUP],
+      ['1121-02', -M],
+    ])
+  );
+  t.deepEqual(
+    [interest.placed, interest.rest],
+    [[], { ...REST, interestPaid: -2 * M }],
+    'interest taken back, with another payment: below zero, not earned'
+  );
+});
+
+test('an invoice’s line on 335 is said: its accrual may have counted it (v18 S3)', async (t) => {
+  const accrual = await entry([
+    ['64227', 10 * M],
+    ['335', -10 * M, ME],
+  ]);
+  t.deepEqual((await about(accrual)).placed, [[ME, 'entry', 0, 10 * M]]);
+  t.deepEqual((await read()).onAccruals, [], 'the accrual alone needs no word');
+  const invoice = fyo.doc.getNewDoc(ModelNameEnum.PurchaseInvoice, {
+    party: ME,
+    account: accountName('331'),
+    date: parseCalendarDate('2026-06-01'),
+    items: [
+      {
+        item: 'Advice',
+        rate: fyo.pesa(10 * M),
+        quantity: 1,
+        account: accountName('335'),
+      },
+    ],
+  } as DocValueMap) as Invoice;
+  await invoice.runFormulas();
+  const line = (invoice.items as Any)[0];
+  await line.set('account', accountName('335'));
+  const name = await post(invoice);
+  const said = (await read()).onAccruals;
+  t.deepEqual(
+    said.map((l: Any) => [l.name, l.party, num(l.bought)]),
+    [[name, ME, 10 * M]]
+  );
 });
 
 async function sale(more: Record<string, unknown>, on = fyo) {

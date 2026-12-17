@@ -213,13 +213,26 @@ export const RELATED_2026: RelatedYear = {
     },
   ],
   interestAccounts: { ticked: { paid: true, earned: false } },
+  onAccruals: [
+    {
+      ...doc(
+        'PurchaseInvoice',
+        'PINV-1002',
+        '2026-05-20',
+        '0.00',
+        '50000000.00'
+      ),
+      party: PARENT,
+      item: 'Management advice',
+    },
+  ],
   severalParties: [
     {
       ...doc('JournalEntry', 'JV-1007', '2026-10-31', '0.00', '1500000.00'),
       parties: [LENDER],
       interestPaid: '6000000.00',
       interestEarned: '0.00',
-      loans: [],
+      loans: [{ kind: 'borrowed', amount: '30000000.00' }],
       capital: [],
     },
   ],
@@ -260,6 +273,7 @@ export const RELATED_PLACED: RelatedYear = {
   notPlaced: { ...NONE, lines: [] },
   notOnForm: { loans: [], capital: [] },
   likelyServices: [],
+  onAccruals: [],
   severalParties: [],
   interestNoParty: { paid: '0.00', earned: '0.00', documents: [] },
   sectionII: { ...RELATED_2026.sectionII, related: '495000000.00' },

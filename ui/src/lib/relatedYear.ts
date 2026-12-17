@@ -79,6 +79,8 @@ export interface RelatedYear {
     }[];
   };
   likelyServices: (TwoSums & { item: string; lines: YearLine[] })[];
+  /** Invoice lines on 335: maybe in the total with their accrual too. */
+  onAccruals: YearLine[];
   interestAccounts: { ticked: { paid: boolean; earned: boolean } };
   /** Entries with several parties: what no line of theirs shows. */
   severalParties: (YearDoc & {
@@ -194,9 +196,39 @@ export const relatedYearFileName = (year: number) =>
 
 /**
  * The CSV: one line for each row of the form and party, then each amount to
- * place by hand with its document, then what isn't counted. Plain values, as the view gives them.
+ * place by hand with its document, then what isn't counted,
+ * then loans and capital. Plain values, as the view gives them.
  */
 export function relatedYearCsv(r: RelatedYear): string {
+  type Loan = { kind: string; amount: string };
+  type Capital = { account: string; debit: string; credit: string };
+  const loan = (l: Loan) => ({
+    why: `loan ${l.kind}`,
+    account: '',
+    debit: ['repaid', 'lent'].includes(l.kind) ? l.amount : '0.00',
+    credit: ['borrowed', 'collected'].includes(l.kind) ? l.amount : '0.00',
+  });
+  const cap = (c: Capital) => ({ why: 'capital', ...c });
+  const notOnForm = [
+    ...r.notOnForm.loans.flatMap((l) =>
+      l.documents.map((d) => ({ ...d, party: l.party, ...loan(d) }))
+    ),
+    ...r.notOnForm.capital.flatMap((c) =>
+      c.documents.map((d) => ({
+        ...d,
+        party: c.party,
+        ...cap({ ...d, account: c.account }),
+      }))
+    ),
+    ...r.severalParties.flatMap((d) =>
+      [...d.loans.map(loan), ...d.capital.map(cap)].map((x) => ({
+        ...d,
+        ...x,
+        party: d.parties.join('; '),
+        why: `severalParties: ${x.why}`,
+      }))
+    ),
+  ];
   const rows: string[][] = [
     ['form', 'Appendix I, Decree 255/2026/ND-CP'],
     ['year', String(r.year)],
@@ -226,6 +258,7 @@ export function relatedYearCsv(r: RelatedYear): string {
       ...r.likelyServices.flatMap((i) =>
         i.lines.map((l) => ({ ...l, why: 'checkRow1.2' }))
       ),
+      ...r.onAccruals.map((l) => ({ ...l, why: 'checkAccrual335' })),
     ].map((l) => [
       l.why,
       l.party,
@@ -265,6 +298,25 @@ export function relatedYearCsv(r: RelatedYear): string {
         l.sold,
         l.bought,
       ]),
+    [],
+    [
+      'not on the form',
+      'party',
+      'document',
+      'date',
+      'account',
+      'debit',
+      'credit',
+    ],
+    ...notOnForm.map((l) => [
+      l.why,
+      l.party,
+      l.name,
+      l.date,
+      l.account,
+      l.debit,
+      l.credit,
+    ]),
   ];
   return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

@@ -289,6 +289,9 @@ test('vn11 year 4: two sums and their limits, the law’s other conditions, neve
 test('vn11 year 4b: an entry with several parties: what no line of theirs shows, with its document, not counted (verdict v17, S2)', async (t) => {
   const p = await sheet(RELATED_2026);
   const several = p.text('rel-year-several');
+  const sum = p.text('rel-year-not-in-total');
+  t.ok(sum.includes(w('relYear.s5')), 'the sum says what it leaves out');
+  t.ok(several.includes('30,000,000'), 'a loan that names nobody');
   for (const x of [
     w('relYear.severalHow'),
     'JV-1007',
@@ -434,9 +437,54 @@ test('vn11 year 7: the lib: the year it opens on, the years offered, the CSV', (
       `severalParties: other,${LENDER},JV-1007,2026-10-31,,0.00,1500000.00`,
       'interestNoParty,,JV-1003,2026-04-30,,0.00,4000000.00',
       '',
+      'not on the form,party,document,date,account,debit,credit',
+      `loan borrowed,${LENDER},JV-1002,2026-03-01,,0.00,500000000.00`,
+      ...lines.filter((l) => /^(loan repaid|capital),/.test(l)),
+      `severalParties: loan borrowed,${LENDER},JV-1007,2026-10-31,,0.00,30000000.00`,
+      '',
     ],
-    'and what isn’t counted'
+    'and what isn’t counted, loans and capital last'
   );
+  t.equal(
+    lines.filter((l) => /^(loan repaid|capital),/.test(l)).length,
+    RELATED_2026.notOnForm.loans[0].documents.length -
+      1 +
+      RELATED_2026.notOnForm.capital.flatMap((c) => c.documents).length,
+    'each of them'
+  );
+  t.ok(
+    lines.includes(
+      `checkAccrual335,${PARENT},PINV-1002,2026-05-20,Management advice,0.00,50000000.00`
+    )
+  );
+  t.end();
+});
+
+test('vn11 year 7b: an invoice on an accrued cost is said at the top and listed (v18 S3)', async (t) => {
+  const p = await sheet(RELATED_2026);
+  t.ok(p.text('rel-year-left-said').includes(w('relYear.accrualsSaid')));
+  const list = p.text('rel-year-accruals');
+  t.ok(list.includes(w('relYear.accrualsHow')));
+  t.ok(list.includes('PINV-1002') && list.includes('50,000,000'));
+  p.unmount();
+  const only = await sheet({
+    ...RELATED_PLACED,
+    onAccruals: RELATED_2026.onAccruals,
+  });
+  t.equal(
+    only.text('rel-year-left-said').split(w('relYear.leftLink'))[0].trim(),
+    w('relYear.accrualsSaid'),
+    'nothing else to place: said alone'
+  );
+  only.unmount();
+  const none = await sheet(RELATED_PLACED);
+  t.equal(none.one('rel-year-accruals'), null);
+  t.equal(
+    none.one('rel-year-not-in-total'),
+    null,
+    'nothing left out of the total'
+  );
+  none.unmount();
   t.end();
 });
 

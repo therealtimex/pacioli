@@ -84,6 +84,10 @@ const toCheck = computed(() =>
     documents: i.lines.map((l) => ({ ...l, words: `${l.party}: ${sums(l)}` })),
   }))
 );
+/** On 335: in the total twice if the accrual named the party too. */
+const accruals = computed(() =>
+  props.r.onAccruals.map((l) => ({ ...l, words: `${l.party}: ${sums(l)}` }))
+);
 /** Which interest is on row 2.4.2 (lead, 12-17). */
 const interestWords = computed(() =>
   (['paid', 'earned'] as const).map((k) =>
@@ -223,13 +227,16 @@ const apart = computed(
 
     <template v-else>
       <Notice
-        v-if="left || toCheck.length"
+        v-if="left || toCheck.length || accruals.length"
         level="attention"
         data-test="rel-year-left-said"
       >
         <p v-if="left">{{ t('relYear.left', { sums: sums(r.toPlace) }) }}</p>
         <p v-if="toCheck.length" data-test="rel-year-check-said">
           {{ tn('relYear.check', toCheck.length, { count: toCheck.length }) }}
+        </p>
+        <p v-if="accruals.length" data-test="rel-year-accruals-said">
+          {{ t('relYear.accrualsSaid') }}
         </p>
         <template v-if="!printing" #action>
           <a
@@ -371,7 +378,7 @@ const apart = computed(
       </section>
 
       <section
-        v-if="left || toCheck.length"
+        v-if="left || toCheck.length || accruals.length"
         class="space-y-3"
         data-test="rel-year-left"
       >
@@ -443,6 +450,15 @@ const apart = computed(
             </li>
           </ul>
         </div>
+        <div
+          v-if="accruals.length"
+          class="space-y-1 text-sm"
+          data-test="rel-year-accruals"
+        >
+          <h3 class="font-medium">{{ t('relYear.accruals') }}</h3>
+          <p>{{ t('relYear.accrualsHow') }}</p>
+          <RelatedYearDocs :documents="accruals" :open="printing" />
+        </div>
       </section>
 
       <section class="space-y-2" data-test="rel-year-limits">
@@ -471,6 +487,13 @@ const apart = computed(
             </dd>
           </div>
         </dl>
+        <p
+          v-if="several.length || nameless.documents.length"
+          class="text-sm"
+          data-test="rel-year-not-in-total"
+        >
+          {{ t('relYear.notInTotal', { heading: t('relYear.s5') }) }}
+        </p>
         <p class="text-sm">
           {{ runs ? t('relYear.limitsSoFar') : t('relYear.limits') }}
         </p>
