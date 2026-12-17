@@ -604,6 +604,40 @@ test('an account numbered unlike its parent is named, and fails its table’s ch
       `V.5 in ${year}: M1's 7 million, in the columns it belongs to`
     );
   }
+  // A debt in a movement table: positive throughout, as the note's own rows.
+  const loan = fyo.doc.getNewDoc(ModelNameEnum.Account, {
+    name: 'L1 - Mẫu',
+    accountNumber: 'L1',
+    parentAccount: numbers.find((a) => a.accountNumber === '341')!.name,
+    rootType: 'Liability',
+    isGroup: false,
+  });
+  await loan.sync();
+  own.set('L1', loan.name as string);
+  await je('2030-03-01', [['L1', -16]]);
+  await je('2031-03-01', [['L1', 6]]);
+  const owed = async (year: number) =>
+    (
+      await form('VN-B09-DNN-V11', {
+        fromDate: `${year}-01-01`,
+        toDate: `${year}-12-31`,
+      })
+    ).leftOut.map((x: Any) => [x.column, x.balance]);
+  t.deepEqual(
+    [(await owed(2030)).sort(), (await owed(2031)).sort()],
+    [
+      [
+        ['increase', M(16)],
+        ['periodClosing', M(16)],
+      ],
+      [
+        ['decrease', M(6)],
+        ['periodClosing', M(10)],
+        ['periodOpening', M(16)],
+      ],
+    ],
+    'V.11: a loan of 16, then 6 paid back: 16 + 0 − 6 = 10'
+  );
   // One of V.5's checks ties without M1: the warning is before the ticks.
   const v5paper = (
     await invokeAgentTool(fyo, 'print_statutory_form', {

@@ -1090,8 +1090,8 @@ export async function evaluateForm(
   }[] = [];
   /**
    * Task vn10 (#108): a missed account in a note of movements, whose columns
-   * share one period: its balance at either end (debit positive, as in every
-   * form), or what the period added and took, by the side the note reads.
+   * share one period: its balance at either end, and what the period added
+   * and took, each with the sign the note's own rows have.
    */
   const movedInNote = (r: TbRow, column: FormColumn): Money | undefined => {
     const a = missed.get(r.account);
@@ -1100,14 +1100,7 @@ export async function evaluateForm(
           .flatMap((l) => (l.source.kind === 'accounts' ? l.source.terms : []))
           .find((x) => x.measure === 'byColumn' && termReads(x, a, chartByName))
       : undefined;
-    if (!term) return undefined;
-    const sided = column === 'increase' || column === 'decrease';
-    return rowValue(
-      ctx,
-      r,
-      sided ? term : { ...term, nature: 'debit' },
-      column
-    );
+    return term && rowValue(ctx, r, term, column);
   };
   for (const span of spans) {
     for (const r of await columnRows(span, false)) {
