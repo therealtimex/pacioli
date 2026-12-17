@@ -26,6 +26,9 @@
  *   +14, 05 −6, so 20 is 0;
  * - Dec: one of 8 sold for 12, the cost and the cash in two entries: the cash
  *   is in 20, and the first entry is named;
+ * - 2027 May, June: a property of 10, 4 of it depreciated, sold for 10 and
+ *   VAT of 1, the gain's row before the VAT's and after it: 22 +10, 05 −4,
+ *   and the VAT in 20;
  * - (Circular 99) 2027 Jan: 1 of issue costs paid before any bond: 33 −1;
  * - Feb: bonds of 100, then 2 more paid on the account: 33 +100, 34 −2, named;
  * - Mar: 20 repaid: 34 −20, not named;
@@ -312,6 +315,35 @@ for (const type of ['tt133', 'tt99'] as const)
       ],
     ] as const)
       t.deepEqual(await month(m), want, what);
+
+    for (const [m, last] of [
+      [
+        '05',
+        [
+          ['711', -4],
+          ['33311', -1],
+        ],
+      ],
+      [
+        '06',
+        [
+          ['33311', -1],
+          ['711', -4],
+        ],
+      ],
+    ] as [string, [string, number][]][]) {
+      await je(`2027-${m}-10`, [
+        ['1111', 11],
+        ['2147', 4],
+        ['217', -10],
+        ...last,
+      ]);
+      t.deepEqual(
+        await month(m, 2027),
+        of({ '20': 1, [gains]: -4, '22': 10 }),
+        'a sale with VAT: the price on 22, the VAT in operating'
+      );
+    }
 
     if (t99) {
       await je('2027-01-10', [
