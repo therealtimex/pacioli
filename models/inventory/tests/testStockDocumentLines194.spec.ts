@@ -316,6 +316,20 @@ test('a receipt with two lines, cancelled', async (t) => {
     [5, 0],
     'there and back, cancelled: as before it'
   );
+
+  // B holds 2 and the first line takes 5 back from it: the second line's 3,
+  // posted after it, come back as well.
+  const partly = await move(MaterialTransfer, 2, [
+    { item: kit, from: A, to: B, quantity: 5 },
+    { item: kit, from: B, to: A, quantity: 3 },
+  ]);
+  t.deepEqual([await held(kit), await held(kit, B)], [3, 2]);
+  await partly.cancel();
+  t.deepEqual(
+    [await held(kit), await held(kit, B)],
+    [5, 0],
+    'there and partly back, cancelled: as before it'
+  );
 });
 
 test('serial numbers', async (t) => {
@@ -381,6 +395,37 @@ test('cancelled: each serial number, at every later date', async (t) => {
   await (await fyo.doc.getDoc(away.schemaName, away.name!)).cancel();
   await (await fyo.doc.getDoc(receipt.schemaName, receipt.name!)).cancel();
   t.equal(await held(item), 1, 'nothing taken since: it cancels');
+});
+
+test('cancelled below zero: the amount counts what the cancel takes', async (t) => {
+  const item = await stocked(0);
+  const receive = (on: number, quantity: number) =>
+    transfer(ModelNameEnum.PurchaseReceipt, on, [{ item, quantity }]);
+  const first = await receive(1, 5);
+  const other = await receive(2, 3);
+  await move(MaterialIssue, 4, [{ item, from: A, quantity: 5 }]);
+  const check = StockManager.prototype.validateCancel;
+  StockManager.prototype.validateCancel = () => Promise.resolve();
+  try {
+    await first.cancel();
+  } finally {
+    StockManager.prototype.validateCancel = check;
+  }
+  t.equal(await held(item), -2, 'as v0.4.26 left it');
+  let said = '';
+  try {
+    await other.cancel();
+  } catch (e) {
+    said = (e as Error).message;
+  }
+  t.match(
+    said,
+    /receipt of 5 that is missing, dated before 2026-03-04/,
+    '2 short now, 5 without it'
+  );
+  await receive(3, 5);
+  await (await fyo.doc.getDoc(other.schemaName, other.name!)).cancel();
+  t.equal(await held(item), 0, 'those 5 received, it cancels');
 });
 
 test('cancelled: a batch an earlier version left below zero', async (t) => {

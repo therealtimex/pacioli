@@ -225,6 +225,9 @@ export class StockManager {
         .map((d) => shortBy(0, d.balance + (d.date >= day ? change : 0)))
     );
     const { date } = days[since];
+    // After the cancelled document's own day, entries count in the order they
+    // were posted: a receipt recorded now for that day comes too late in it.
+    const by = day >= date ? t`${date} or earlier` : t`before ${date}`;
     const which = of.serialNumber
       ? t`${of.item}, serial number ${of.serialNumber},`
       : of.batch
@@ -234,7 +237,7 @@ export class StockManager {
       [
         t`Insufficient Quantity.`,
         t`${which} went below zero in ${of.location} on ${date}, and this cancel would take it further down. Nothing was cancelled.`,
-        t`First put that right: cancel the document that took out too much, or record the receipt of ${missing} that is missing, dated ${date} or earlier. Then cancel this one again.`,
+        t`First put that right: cancel the document that took out too much, or record the receipt of ${missing} that is missing, dated ${by}. Then cancel this one again.`,
       ].join('\n')
     );
   }
