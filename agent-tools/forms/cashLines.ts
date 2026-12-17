@@ -177,8 +177,6 @@ const starts = (code: string, prefixes: string[]) =>
 const isLoan = (code: string) =>
   (code.startsWith('341') && !code.startsWith('3412')) ||
   code.startsWith(BONDS_ISSUED);
-/** An asset on lines 21 and 22: the statement's fixed assets, and investment
- * property (217), which it has with the investments. */
 const INVESTMENT_PROPERTY = '217';
 /** Circular 99's accounts whose line depends on what the company agreed. */
 const ONLY_THE_COMPANY_KNOWS: [string, UnplacedReason][] = [
@@ -557,6 +555,17 @@ export async function cashLines(
   function onSuppliers(r: Row) {
     return starts(codeOf(r.account) ?? '', SUPPLIERS);
   }
+  /** On lines 21 and 22: fixed assets, and investment property (217), which
+   * the statement has with the investments. */
+  function isAsset(account: string): boolean {
+    const c = classOf(account)?.cashFlow;
+    return (
+      c?.line === 'fixedAssets' ||
+      (c?.section === 'investing' &&
+        !!codeOf(account)?.startsWith(INVESTMENT_PROPERTY))
+    );
+  }
+
   function billOf(
     invoice: string | null,
     total: Money,
@@ -592,7 +601,7 @@ export async function cashLines(
     if (invoice) {
       const assets = new Map<string, Money>();
       for (const r of own) {
-        if (classOf(r.account)?.cashFlow?.line !== 'fixedAssets') continue;
+        if (!isAsset(r.account)) continue;
         const v = r.debit.sub(r.credit);
         assets.set(
           r.account,
@@ -693,11 +702,7 @@ export async function cashLines(
           rest: zero(),
           shown: zero(),
           item,
-          asset:
-            item &&
-            (classOf(r.account)?.cashFlow?.line === 'fixedAssets' ||
-              (section === 'investing' &&
-                code.startsWith(INVESTMENT_PROPERTY))),
+          asset: item && isAsset(r.account),
         };
         map.set(key, n);
       }

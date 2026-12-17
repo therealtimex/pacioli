@@ -12,6 +12,11 @@
  * - Apr: 18 of it paid: 21 −18;
  * - May: one of 25 bought straight from a loan: 33 +25, 21 −25;
  * - Jun: land of 9 sold at cost, for cash, and 5 bought: 22 +9, not netted;
+ * - Aug: billed by purchase invoice, no cash: 30 from one supplier, 20 and
+ *   goods of 10 from another, 16 from a third, paid at once: 21 −16;
+ * - Sep: 18 of the 30 paid, linked to nothing: 21 −18;
+ * - Oct: the second bill paid: the property on 21 −20, the goods not;
+ * - Nov: the third takes its property back and refunds it: 22 +16;
  * - Jul: (Circular 99) 6 received for bonds sold with a promise to buy them
  *   back (171), and 11 for preferred shares: both named.
  */
@@ -144,6 +149,102 @@ for (const type of ['tt133', 'tt99'] as const)
       ['1111', -5],
     ]);
 
+    const tax = 'Không thuế mẫu';
+    const named = async (accountNumber: string) => {
+      const [a] = await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountNumber },
+      });
+      return String(a.name);
+    };
+    const post = async (schemaName: string, name: string) => {
+      const req = await write('request_batch_approval', {
+        documents: [{ schemaName, name }],
+      });
+      await decideBatch(
+        fyo,
+        req.batch.id,
+        {
+          decision: 'approve',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'ok',
+        },
+        APPROVER_TOKEN
+      );
+      const out = await write('submit_batch', { batchId: req.batch.id });
+      if (out.posted !== 1) throw new Error(JSON.stringify(out.stoppedAt));
+    };
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name: tax,
+        details: [{ account: await named('1331'), rate: 0 }],
+      })
+      .sync();
+    const ITEMS = ['Nhà mẫu', 'Hàng mẫu'];
+    for (const name of ITEMS)
+      await write('create_item', {
+        name,
+        for: 'Purchases',
+        itemType: 'Service',
+        incomeAccount: await named('5111'),
+        expenseAccount: await named(t99 ? '6427' : '6422'),
+        tax,
+      });
+    const bill = async (party: string, lines: [string, number][]) => {
+      await write('create_party', { name: party, role: 'Supplier' });
+      const d = await write('create_draft_purchase_invoice', {
+        party,
+        date: '2026-08-10',
+        items: lines.map(([, m], k) => ({
+          item: ITEMS[k],
+          quantity: 1,
+          rate: String(m * 1e6),
+          tax,
+        })),
+      });
+      const doc = (await fyo.doc.getDoc('PurchaseInvoice', d.name)) as Any;
+      for (const [k, [account]] of lines.entries())
+        await doc.items[k].set('account', await named(account));
+      await doc.sync();
+      await post('PurchaseInvoice', d.name);
+      return d.name as string;
+    };
+    const settles = (party: string, name: string) => ({
+      party,
+      against: { schemaName: 'PurchaseInvoice', name },
+    });
+    await bill('Chủ Nhà A', [['217', 30]]);
+    const mixed = await bill('Chủ Nhà B', [
+      ['217', 20],
+      ['1561', 10],
+    ]);
+    const third = await bill('Chủ Nhà C', [['217', 16]]);
+    await je('2026-08-20', [
+      ['331', 16, settles('Chủ Nhà C', third)],
+      ['1111', -16],
+    ]);
+    await je('2026-09-10', [
+      ['331', 18, { party: 'Chủ Nhà A' }],
+      ['1111', -18],
+    ]);
+    await je('2026-10-10', [
+      ['331', 30, settles('Chủ Nhà B', mixed)],
+      ['1111', -30],
+    ]);
+    const back = await write('create_draft_credit_note', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: third,
+      date: '2026-11-10',
+      returnReason: 'Trả lại nhà',
+      lines: [{ item: ITEMS[0], quantity: 1 }],
+    });
+    await post('PurchaseInvoice', back.name);
+    await je('2026-11-20', [
+      ['1111', 16],
+      ['331', -16, { party: 'Chủ Nhà C' }],
+    ]);
+
     const none = { lines: {}, named: [] as unknown[] };
     t.deepEqual(await month('02'), { ...none, lines: { '21': -40 } }, 'bought');
     t.deepEqual(await month('03'), none, 'bought on credit: no line');
@@ -162,6 +263,17 @@ for (const type of ['tt133', 'tt99'] as const)
       { ...none, lines: { '21': -5, '22': 9 } },
       'sold and bought in one month, each apart'
     );
+    for (const [m, lines, what] of [
+      ['08', { '21': -16 }, 'billed, and one bill paid'],
+      ['09', { '21': -18 }, 'a bill paid in part, linked to nothing'],
+      ['10', { '20': -10, '21': -20 }, 'a bill with goods on it, paid'],
+      ['11', { '22': 16 }, 'taken back and refunded'],
+    ] as const)
+      t.deepEqual(
+        (await month(m)).lines,
+        lines,
+        `by purchase invoice: ${what}`
+      );
     if (t99) {
       const repo = await je('2026-07-05', [
         ['1111', 6],
