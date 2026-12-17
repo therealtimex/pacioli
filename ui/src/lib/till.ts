@@ -212,7 +212,12 @@ export interface TillSection {
    */
   pointsReturns?: (PointsReturn & { stillCounted?: true })[];
   /** Issue 182: returns this batch holds that it can't post (absent: none). */
-  heldReturns?: { invoice: string; returnAgainst: string; overSale?: true }[];
+  heldReturns?: {
+    invoice: string;
+    returnAgainst: string;
+    overSale?: true;
+    positive?: true;
+  }[];
 }
 
 /**
@@ -255,6 +260,8 @@ export interface PointsReturn {
   tooMuch: string;
   /** Issue 192: it gave back more than was paid (absent: a points sale's). */
   overSale?: true;
+  /** Issue 213: saved with a positive quantity; with overSale. */
+  positive?: true;
   /** What of it was paid from the drawer: the count is short by it. */
   inCash?: string;
   /** What of it wasn't, by payment method. */
@@ -275,6 +282,8 @@ export interface OutsideBooks {
   amount: string;
   /** Issue 192: what of it was too much. */
   tooMuch?: string;
+  /** Issue 213: the new return can give back more than this one did. */
+  positive?: true;
   /** From the drawer: only of a return that gave back too much. */
   cash?: true;
   /** The return that was made again: only the rest is left to record. */
@@ -289,6 +298,7 @@ export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
       invoice: r.invoice,
       returnAgainst: r.returnAgainst,
       ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
+      ...(r.positive ? { positive: r.positive } : {}),
       ...(r.madeAgain ? { madeAgain: r.madeAgain } : {}),
       ...(r.otherWay ? { otherWay: r.otherWay } : {}),
     };

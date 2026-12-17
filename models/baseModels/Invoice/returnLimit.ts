@@ -27,8 +27,11 @@ export interface ReturnLimit {
   /** What this return gives back, and the most it may. Magnitudes. */
   gives: Money;
   most: Money;
-  /** Whether it is over the goods' share, or over what is left of the sale. */
-  over: 'share' | 'rest';
+  /**
+   * Whether it is over the goods' share, or over what is left of the sale; or
+   * (issue 213) saved with a positive quantity, whatever it gives back.
+   */
+  over: 'share' | 'rest' | 'sign';
   /** An earlier return that gave back too much: what it gave, what was paid. */
   earlier?: { name: string; gives: Money; paid: Money };
   /** The earlier returns, where this one already takes all that is left. */
@@ -53,6 +56,10 @@ export async function returnOverLimit(
 ): Promise<ReturnLimit | null> {
   const original = await saleOf(ret);
   if (!original) return null;
+  if (ret.hasPositiveReturnLine()) {
+    const { paid } = await paidForGoods(ret, original, 0);
+    return { gives: magnitude(ret), most: paid, over: 'sign' };
+  }
   if (await takesTooMany(ret, original)) return null;
   const earlier = await original.getSubmittedReturns(ret.name);
   const gives = magnitude(ret);
@@ -233,6 +240,14 @@ export function returnOverLimitWords(ret: Invoice, limit: ReturnLimit): string {
   const gives = money(limit.gives);
   const most = money(limit.most);
   const sale = ret.returnAgainst as string;
+  if (limit.over === 'sign') {
+    const begin = t`This return of ${sale} was saved with a positive quantity, so its discount and tax go the wrong way.`;
+    return ret.tillSession
+      ? t`${begin} It was recorded at the till: discard it on the page of till session ${
+          ret.tillSession as string
+        }, and the session can be closed. Then, if it hasn't been made again yet, make the return again once, paid back the same way. The customer already has what was paid back for this one: hand over only what the new return gives back beyond that.`
+      : t`${begin} Delete this draft and make the return again.`;
+  }
   if (ret.tillSession && ret.inserted) {
     // Recorded at the till before this was refused: the money is paid out.
     const begin =

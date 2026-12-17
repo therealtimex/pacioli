@@ -138,7 +138,11 @@ import {
   outsideBooksOf,
   redeemedReturnRefusal,
 } from './redeemedReturn';
-import { assertOverReturnNotApproved, overReturnRefusal } from './overReturn';
+import {
+  assertOverReturnNotApproved,
+  overReturnRefusal,
+  savedPositive,
+} from './overReturn';
 import { dimensionRefusal } from './lineDimensions';
 import {
   agentVatSideWords,
@@ -1856,7 +1860,12 @@ async function heldReturnsIn(
   items: BatchItem[],
   effectiveStatus: string
 ): Promise<{
-  heldReturns?: { invoice: string; returnAgainst: string; overSale?: true }[];
+  heldReturns?: {
+    invoice: string;
+    returnAgainst: string;
+    overSale?: true;
+    positive?: true;
+  }[];
 }> {
   if (['rejected', 'superseded', 'lapsed', 'posted'].includes(effectiveStatus))
     return {};
@@ -1874,6 +1883,7 @@ async function heldReturnsIn(
         invoice: i.name,
         returnAgainst: String(doc.returnAgainst),
         overSale: true as const,
+        ...(savedPositive(doc) ? { positive: true as const } : {}),
       });
   }
   return held.length ? { heldReturns: held } : {};
