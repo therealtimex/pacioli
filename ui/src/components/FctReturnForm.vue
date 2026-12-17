@@ -17,6 +17,7 @@ import { amt, day } from '../lib/format';
 import { percentWords, runWords } from '../lib/fctTerms';
 import {
   differing,
+  differKey,
   inReturn,
   leftOut,
   maybeReinsurers,
@@ -113,7 +114,7 @@ const own = (key: string) => (foreign.value ? t(key) : '');
         }}
       </li>
       <li v-for="c in differs" :key="c.party">
-        {{ t('fctReturn.booksDiffer', { party: c.party }) }}
+        {{ t(differKey(c), { party: c.party }) }}
       </li>
       <li v-if="ret.ledger.unattributed.length">
         {{ t('fctReturn.loose', { account: ret.ledger.citAccount }) }}

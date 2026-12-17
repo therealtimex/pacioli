@@ -8,6 +8,7 @@ import {
   EMPTY,
   harbor,
   HARBOR,
+  late,
   MONTH,
   reinsurer,
   USD,
@@ -79,6 +80,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Terms changed after the month ended',
       render: show(MONTH, { changed: new Map([[HARBOR, '2026-11-03']]) }),
+    },
+    {
+      id: 'late-tax',
+      kind: 'other',
+      label: 'The tax isn’t in this month’s books: the total may be too low',
+      render: show({ ...MONTH, contractors: [late] }),
     },
     {
       id: 'reinsurer',

@@ -6,7 +6,17 @@ import { BUSY, harbor, MONTH } from '../fctReturnSample';
 import { defineEntry } from '../types';
 
 const show = (ret: FctReturn) => () =>
-  h(FctReturnForm, { ret, companyName: 'Sample VN (sample)' });
+  // Landscape paper is wider than a phone: it scrolls in a frame of its own.
+  h(
+    'div',
+    {
+      class: 'overflow-x-auto',
+      role: 'region',
+      tabindex: 0,
+      'aria-label': 'The printed form (sample)',
+    },
+    [h(FctReturnForm, { ret, companyName: 'Sample VN (sample)' })]
+  );
 
 export default defineEntry({
   id: 'fct-return-form',

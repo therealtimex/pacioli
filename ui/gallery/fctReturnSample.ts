@@ -117,6 +117,36 @@ export const reinsurer: FctReturnContractor = {
   citLine: 'securitiesReinsurance',
 };
 
+/** Paid on the month's last day, its tax recorded the month after. */
+export const late: FctReturnContractor = {
+  ...harbor,
+  columns: {
+    ...harbor.columns,
+    '7': '90000000.00',
+    '9': '4500000.00',
+    '10': '90000000.00',
+    '13': '4500000.00',
+    '14': '9000000.00',
+  },
+  withholdings: [],
+  ledger: { vat: '0.00', cit: '0.00', ties: false },
+};
+/** The month after: the tax entry alone. */
+export const taxAlone: FctReturnContractor = {
+  ...harbor,
+  columns: {
+    ...harbor.columns,
+    '5': '0.00',
+    '7': '10000000.00',
+    '9': '500000.00',
+    '10': '10000000.00',
+    '13': '500000.00',
+    '14': '1000000.00',
+  },
+  payments: [],
+  ledger: { vat: '5000000.00', cit: '5000000.00', ties: false },
+};
+
 export const MONTH: FctReturn = {
   period: '2026-08',
   fromDate: '2026-08-01',

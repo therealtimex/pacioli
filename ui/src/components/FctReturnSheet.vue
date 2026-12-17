@@ -22,6 +22,8 @@ import { amt, day } from '../lib/format';
 import { percentWords, runWords, termsLink } from '../lib/fctTerms';
 import {
   differing,
+  differKey,
+  inDoubt,
   inReturn,
   isEmptyMonth,
   leftOut,
@@ -279,7 +281,7 @@ const anythingToLookAt = computed(
           />
         </p>
         <p v-for="c in differs" :key="c.party" data-test="fct-return-differ">
-          <WholeText :text="t('fctReturn.booksDiffer', { party: c.party })" />
+          <WholeText :text="t(differKey(c), { party: c.party })" />
           {{ ' ' }}
           <a
             class="link"
@@ -446,6 +448,9 @@ const anythingToLookAt = computed(
           >
         </p>
         <p v-else class="mt-1">{{ t('fctReturn.withheldNowhere') }}</p>
+        <p v-if="inDoubt(c)" class="mt-1" data-test="fct-return-in-doubt">
+          {{ t(`${differKey(c)}Why`) }}
+        </p>
         <p class="mt-1" data-test="fct-return-differs-next">
           {{ t('fctReturn.differs.next') }}
         </p>

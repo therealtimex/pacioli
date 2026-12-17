@@ -222,6 +222,26 @@ export function tieLines(c: FctReturnContractor, currency: string) {
     },
   };
 }
+/**
+ * When the price includes the taxes, the base is what was paid with the tax
+ * the books have, so a tax recorded in another month leaves this month's
+ * figures worked out on too little (the lead, 2026-12-17). `low`: the books
+ * have less tax than these figures ask. `taxOnly`: a tax entry and no
+ * payment, so it is likely for another month's.
+ */
+export function inDoubt(c: FctReturnContractor): 'low' | 'taxOnly' | null {
+  if (c.ledger.ties || !c.priceIncludesTax) return null;
+  if (!c.payments.length) return c.withholdings.length ? 'taxOnly' : null;
+  const tie = tieLines(c, '');
+  const books = Number(tie.vat.books) + Number(tie.cit.books);
+  const asked = Number(tie.vat.expected) + Number(tie.cit.expected);
+  return books < asked ? 'low' : null;
+}
+/** What the month's box and the paper say of a contractor that differs. */
+export const differKey = (c: FctReturnContractor) => {
+  const doubt = inDoubt(c);
+  return doubt ? `fctReturn.${doubt}` : 'fctReturn.booksDiffer';
+};
 /** Equal as money: "500" and "500.00". Both are the server's own text. */
 export const sameMoney = (a: string, b: string) => Number(a) === Number(b);
 

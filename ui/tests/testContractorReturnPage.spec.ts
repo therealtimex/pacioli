@@ -18,6 +18,7 @@ import { viewerMayOpen } from '../src/lib/credentials';
 import {
   changedSince,
   contractorMonthOf,
+  inDoubt,
   contractorMonths,
   lastMonth,
   latestMonth,
@@ -37,12 +38,16 @@ import {
   delta,
   DELTA,
   EMPTY,
+  harbor,
   HARBOR,
+  late,
   MONTH,
   ORION,
+  orion,
   QUIET,
   REINSURER,
   reinsurer,
+  taxAlone,
   USD,
 } from '../gallery/fctReturnSample';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
@@ -511,6 +516,30 @@ test('vn11 r12: a line that takes in reinsurance: another form, on screen and pa
     'the paper has the dates too'
   );
   p.unmount();
+});
+
+test('vn11 r13: paid in one month, its tax recorded in the next: neither month reads as whole', async (t) => {
+  for (const [c, key] of [
+    [late, 'fctReturn.low'],
+    [taxAlone, 'fctReturn.taxOnly'],
+  ] as const) {
+    const p = await page({ ...MONTH, contractors: [c] });
+    const said = w(key, { party: HARBOR });
+    t.ok(clean(p.text('fct-return-not-whole')).includes(said), `${key} box`);
+    t.ok(clean(p.text('fct-form-not-whole')).includes(said), `${key} paper`);
+    t.ok(p.text('fct-return-differs').includes(w(`${key}Why`)), `${key} why`);
+    p.unmount();
+  }
+  t.equal(inDoubt(harbor), null, 'the same tax in the books');
+  t.equal(inDoubt(orion), null, 'a price before tax: worked out from it');
+  t.equal(
+    inDoubt({
+      ...harbor,
+      ledger: { vat: '5000000.00', cit: '9000000.00', ties: false },
+    }),
+    null,
+    'more tax in the books than the terms ask: only different'
+  );
 });
 
 test('vn11 r10: the words: every key in each language', (t) => {
