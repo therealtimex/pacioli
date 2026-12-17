@@ -5558,6 +5558,8 @@ export default language({
       '{item} tại {location}: giá trị của lô này đã bù cho giá trị tồn kho bị âm trước đó',
     'costsNothing.madeUpRowPosted':
       '{item} tại {location}: giá trị của lô này đã bù cho giá trị tồn kho bị âm trước đó',
+    'costsNothing.noAction':
+      'Hàng nhập sau sẽ bù lại, bạn không cần làm gì.',
     'costsNothing.noAmount':
       'Vì vậy chứng từ không ghi số tiền nào vào sổ cái.',
     'stock.refPriceHelp':

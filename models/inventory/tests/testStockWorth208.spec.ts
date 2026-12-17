@@ -19,6 +19,7 @@ import { MovementTypeEnum, ValuationMethod } from '../types';
 import {
   assertOutflowsPostable,
   costsNothingOf,
+  itemsOnceBelowZero,
   stockLots,
   valuedEntries,
 } from '../valuation';
@@ -616,6 +617,67 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       t.end();
     });
   }
+
+  test(`${method}: the items once worth less than nothing, also where only a lot of them was`, async (t) => {
+    await item('Sorghum');
+    await posted(MaterialReceipt, 1, 'Sorghum', 5, 10);
+    await posted(MaterialIssue, 2, 'Sorghum', 5);
+    await item('Buckwheat');
+    // The second lot came in below 0 in an older version; the stock never was.
+    const names = ['OLD-Buckwheat-0', 'OLD-Buckwheat-1'];
+    for (const [i, value] of [100, -60].entries())
+      await fyo.db.insert(ModelNameEnum.StockLedgerEntry, {
+        name: names[i],
+        date: day(1 + i),
+        item: 'Buckwheat',
+        location: BAY,
+        quantity: 5,
+        rate: fyo.pesa(value / 5),
+        value: fyo.pesa(value),
+        referenceType: 'StockMovement',
+        referenceName: names[i],
+        created: day(1 + i),
+        createdBy: 'test',
+        modified: day(1 + i),
+        modifiedBy: 'test',
+      });
+    const once = await itemsOnceBelowZero(fyo);
+    t.ok(once.has('Buckwheat'), 'a lot of it was');
+    t.notOk(once.has('Sorghum'), 'never below 0');
+    const first = await posted(MaterialIssue, 10, 'Buckwheat', 5);
+    const second = await move(MaterialIssue, 10, 'Buckwheat', 5);
+    t.deepEqual(
+      (await costsNothingOf(second)).map((r) => [r.reason, r.quantity]),
+      method === ValuationMethod.FIFO ? [['MADE_UP', 5]] : [],
+      'and that is who can have the note'
+    );
+    await cancel(first);
+    // 100 in for 100, which made up for the -50 left: 50 for 100 of them.
+    await item('Amaranth');
+    await posted(MaterialReceipt, 1, 'Amaranth', 5, 10);
+    const out = await posted(MaterialIssue, 2, 'Amaranth', 5);
+    const [entry] = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+      fields: ['name', 'value'],
+      filters: { referenceType: 'StockMovement', referenceName: out.name },
+    })) as { name: string; value: string }[];
+    const worthOf = (value: string | number) =>
+      fyo.db.update(ModelNameEnum.StockLedgerEntry, {
+        name: entry.name,
+        value: fyo.pesa(value).store,
+      });
+    await worthOf(-100);
+    await posted(MaterialReceipt, 3, 'Amaranth', 100, 1);
+    const pinch = await move(MaterialIssue, 10, 'Amaranth', 0.005);
+    t.deepEqual(
+      await costsNothingOf(pinch),
+      [],
+      'a cost that only rounds to 0 is no such case'
+    );
+    await worthOf(entry.value);
+    for (const n of names)
+      await fyo.db.delete(ModelNameEnum.StockLedgerEntry, n);
+    t.end();
+  });
 
   closeTestFyo(fyo, `${__filename} ${method}`);
 }

@@ -46,7 +46,9 @@ test('issue 208: the note on goods out at a cost of 0', async (t) => {
   t.ok(
     one.startsWith('Green tea at Shop goes out at a cost of 0: ') &&
       /less than nothing \(.*39\.30.*\)\./.test(one) &&
-      one.endsWith('). That is why it posts no amount to the ledger.'),
+      one.endsWith(
+        '). That is why it posts no amount to the ledger. The next goods in make up for it; you don’t have to do anything.'
+      ),
     one
   );
   const two = await said(
@@ -68,15 +70,19 @@ test('issue 208: the note on goods out at a cost of 0', async (t) => {
   ]);
   t.ok(
     all.startsWith('These goods go out at a cost of 0: Green tea') &&
-      all.endsWith('That is why it posts no amount to the ledger.'),
+      all.includes('That is why it posts no amount to the ledger.') &&
+      all.endsWith('you don’t have to do anything.'),
     `several, and nothing else posts: ${all}`
   );
   const posted = await said([{ ...tea, posted: true, worth: null }]);
   t.ok(
     posted.startsWith('Green tea at Shop went out at a cost of 0') &&
-      !posted.includes('('),
+      !posted.includes('(') &&
+      !posted.includes('have to do'),
     posted
   );
+  const made = await said([{ ...tea, reason: 'MADE_UP', worth: null }]);
+  t.notOk(made.includes('have to do'), `made up already: ${made}`);
   for (const lang of ['vi', 'pl'] as const) {
     const other = await said([{ ...tea, worth: '-39.30' }], [], lang);
     t.ok(

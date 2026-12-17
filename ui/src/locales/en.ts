@@ -5696,6 +5696,8 @@ export default language({
       '{item} at {location}: its value made up for stock there that was worth less than nothing',
     'costsNothing.madeUpRowPosted':
       '{item} at {location}: its value made up for stock there that was worth less than nothing',
+    'costsNothing.noAction':
+      'The next goods in make up for it; you don’t have to do anything.',
     'costsNothing.noAmount':
       'That is why it posts no amount to the ledger.',
     'stock.refPriceHelp':

@@ -6049,6 +6049,8 @@ export default language({
       '{item} w lokalizacji {location}: wartość tego towaru pokryła wcześniejszą ujemną wartość zapasu',
     'costsNothing.madeUpRowPosted':
       '{item} w lokalizacji {location}: wartość tego towaru pokryła wcześniejszą ujemną wartość zapasu',
+    'costsNothing.noAction':
+      'Wyrówna to następne przyjęcie towaru; nie musisz nic robić.',
     'costsNothing.noAmount':
       'Dlatego dokument nie księguje żadnej kwoty.',
     'stock.refPriceHelp':

@@ -94,13 +94,17 @@ import {
   withPendingForeignRows,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
 import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
 import {
   assertAdjustableEInvoice,
   EInvoiceAdjustError,
 } from 'models/einvoice/einvoiceBlock';
 import { orderCheckDocs } from 'models/baseModels/Order/orderChecks';
 import {
+  CostsNothing,
+  costsNothingIn,
   decimalsOf,
+  itemsOnceBelowZero,
   pendingStockEntriesOf,
   PendingStockEntry,
   withPendingStockEntries,
@@ -120,6 +124,7 @@ import {
   sessionDocuments,
   tillPaymentProblems,
 } from 'models/inventory/Point of Sale/tillSessionCore';
+import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
@@ -275,7 +280,15 @@ export function batchHashOf(items: HashedItem[]): string {
 }
 
 /** The batch's earlier drafts counted as posted (posting order). */
-type Projection = { foreign: PendingForeignRow[]; stock: PendingStockEntry[] };
+type Projection = {
+  foreign: PendingForeignRow[];
+  stock: PendingStockEntry[];
+  /**
+   * Issue 208: the goods each item still as approved takes out at a cost of
+   * 0, by item id: from the costing its state was checked with.
+   */
+  nothing?: Map<string, CostsNothing[]>;
+};
 
 const projected = <T>(fyo: Fyo, p: Projection, fn: () => Promise<T>) =>
   withPendingForeignRows(fyo, p.foreign, () =>
@@ -1553,6 +1566,8 @@ export async function describeBatch(
      * on an approved batch too, before Post.
      */
     checkDisabled?: boolean;
+    /** Each item's `costsNothing` (issue 208), for the approver's page. */
+    costsNothing?: boolean;
   } = {}
 ): Promise<BatchView> {
   const items = await getBatchItems(fyo, batch.id);
@@ -1562,6 +1577,7 @@ export async function describeBatch(
   const posted = items.filter((i) => i.consumedAt).length;
 
   let stale: NotCurrentItem[] | null = null;
+  let nothing: Map<string, CostsNothing[]> = new Map();
   // agent-dev's review of 8220d3d2: an unposted item that posts to an account
   // disabled since it was approved. It is not stale (its content and posting
   // are as approved), but Post would stop at it: say so before.
@@ -1591,7 +1607,7 @@ export async function describeBatch(
   }
   if (options.checkCurrent) {
     stale = [];
-    const projection: Projection = { foreign: [], stock: [] };
+    const projection: Projection = { foreign: [], stock: [], nothing };
     for (const i of items) {
       if (i.consumedAt) continue;
       // Spike 08 r3: a draft with foreign-account lines can go stale with
@@ -1633,6 +1649,9 @@ export async function describeBatch(
       }
     }
   }
+
+  if (options.costsNothing && !options.checkCurrent)
+    nothing = await unpostedCostsNothing(fyo, items);
 
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, batch.id);
@@ -1787,6 +1806,14 @@ export async function describeBatch(
                   }
                 : null,
               ...(options.snapshots ? { snapshot: i.snapshot } : {}),
+              // A draft's as it was costed above; a posted one's by itself.
+              ...(options.costsNothing
+                ? nothing.has(i.id)
+                  ? saidCostsNothing(nothing.get(i.id)!, false)
+                  : i.consumedAt
+                  ? await withCostsNothing(fyo, i)
+                  : {}
+                : {}),
             }))
           ),
         }
@@ -2461,20 +2488,57 @@ async function itemState(
   if (doc.submitted) return 'submitted';
   projection.foreign.push(...pendingForeignRowsOf(fyo, item.snapshot));
   if (!contentMatches(item, approvalContent(doc, 'submit'))) return 'changed';
-  if (item.posting) {
-    // #21: and it posts what was previewed (master data outside the
-    // content, a stock cost).
-    const now = await projected(fyo, projection, () => postingOf(doc));
-    projection.stock.push(
-      ...(await projected(fyo, projection, () => pendingStockEntriesOf(doc)))
-    );
-    if (postingDifference(item.posting, now)) return 'posts differently';
-  } else {
-    projection.stock.push(
-      ...(await projected(fyo, projection, () => pendingStockEntriesOf(doc)))
-    );
-  }
+  // #21: and it posts what was previewed (master data outside the content,
+  // a stock cost).
+  const now = item.posting
+    ? await projected(fyo, projection, () => postingOf(doc))
+    : [];
+  const entries = await projected(fyo, projection, () =>
+    pendingStockEntriesOf(doc)
+  );
+  projection.stock.push(...entries);
+  if (item.posting && postingDifference(item.posting, now))
+    return 'posts differently';
+  projection.nothing?.set(item.id, costsNothingIn(entries));
   return 'current';
+}
+
+/**
+ * Issue 208: what a batch's items not posted yet take out at a cost of 0,
+ * where their state isn't checked (an approved batch). Costing them all is
+ * slow, so first one read of the stock ledger: goods of theirs were never
+ * worth less than nothing in most books, and then there is nothing to say.
+ * A purchase return can take more than its lot is worth by itself.
+ */
+async function unpostedCostsNothing(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<Map<string, CostsNothing[]>> {
+  const nothing: Projection['nothing'] = new Map();
+  const stock = items.filter(
+    (i) => !i.consumedAt && STOCK_SCHEMAS.includes(i.schemaName)
+  );
+  if (!stock.length) return nothing;
+  const below = await itemsOnceBelowZero(fyo);
+  const asked = stock.some((i) => {
+    const c = documentContentOf(i.snapshot ?? {}) ?? {};
+    return (
+      (i.schemaName === ModelNameEnum.PurchaseReceipt && c.returnAgainst) ||
+      ((c.items ?? []) as { item?: string }[]).some((l) =>
+        below.has(String(l.item))
+      )
+    );
+  });
+  if (!asked) return nothing;
+  const projection: Projection = { foreign: [], stock: [], nothing };
+  try {
+    for (const i of stock) await itemState(fyo, i, projection);
+  } catch (err) {
+    // Valuation refuses a draft now: nothing is said of it, nor of those
+    // after it, whose costs depend on it.
+    if (!(err instanceof ValidationError)) throw err;
+  }
+  return nothing;
 }
 
 /**

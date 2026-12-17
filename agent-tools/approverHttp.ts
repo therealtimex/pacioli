@@ -3452,6 +3452,7 @@ async function handleBatch(
           await describeBatch(fyo, batch, {
             items: snapshots || flag(request.query?.items),
             snapshots,
+            costsNothing: snapshots,
             checkCurrent: batch.status === 'pending',
             // agent-dev's 8220d3d2 review (lead r42): an approved batch is
             // where Post would stop at a disabled account; name it first.
@@ -3496,8 +3497,7 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
       Object.assign(
         item,
         await withTaxRates(fyo, { ...item, action: 'submit' }),
-        await withPointsBack(fyo, item),
-        await withCostsNothing(fyo, item)
+        await withPointsBack(fyo, item)
       );
   return described;
 }

@@ -43,20 +43,32 @@ const noAmount = computed(
     ) ?? false
 );
 const one = computed(() => props.rows.length === 1);
+/** After the reason: that it posts no amount, and that nothing is needed. */
+const after = computed(() =>
+  [
+    noAmount.value && t('costsNothing.noAmount'),
+    !past.value &&
+      props.rows.some((r) => r.reason === 'BELOW_ZERO') &&
+      t('costsNothing.noAction'),
+  ]
+    .filter(Boolean)
+    .join(' ')
+);
 </script>
 
 <template>
   <div v-if="rows.length" data-test="costs-nothing">
-    <Notice level="note">{{
-      one && noAmount ? `${lead} ${t('costsNothing.noAmount')}` : lead
-    }}</Notice>
-    <ul v-if="!one" class="mt-1 ml-5 list-disc pl-4 text-sm text-text-muted">
+    <Notice level="note">{{ one && after ? `${lead} ${after}` : lead }}</Notice>
+    <ul
+      v-if="!one"
+      class="mt-1 ml-[1.375rem] list-disc pl-4 text-sm text-text-muted"
+    >
       <li v-for="(r, i) in rows" :key="i" class="break-words">
         {{ words(r, true) }}
       </li>
     </ul>
-    <p v-if="!one && noAmount" class="mt-1 ml-5 text-sm text-text-muted">
-      {{ t('costsNothing.noAmount') }}
+    <p v-if="!one && after" class="mt-1 ml-[1.375rem] text-sm text-text-muted">
+      {{ after }}
     </p>
   </div>
 </template>

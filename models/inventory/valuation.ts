@@ -110,6 +110,11 @@ interface KeyState {
    * the last unit went (issue 208). The next lot takes it.
    */
   waiting: Money;
+  /**
+   * Issue 208: it, or a lot of it, was worth less than 0 at some time. Never
+   * so: no goods of it can go out at a cost of 0 for that reason.
+   */
+  wasBelow?: boolean;
 }
 
 /** A part of a line's quantity, by the document that brought it in. */
@@ -225,6 +230,8 @@ export interface PendingStockEntry {
   referenceName: string;
   lot: string;
   lots?: LotPart[];
+  /** Why it goes out at a cost of 0, where value below 0 is why (208). */
+  nothing?: WhyNothing;
 }
 
 const pendingStock = new WeakMap<Fyo, PendingStockEntry[]>();
@@ -296,6 +303,7 @@ export async function pendingStockEntriesOf(
         lot: '',
         // A return's lots put back, or (#63) the lots an outflow took.
         ...(v.lots?.length ? { lots: v.lots } : {}),
+        ...(q > 0 && v.nothing ? { nothing: v.nothing } : {}),
       });
     }
     if (line.toLocation && q) {
@@ -308,6 +316,7 @@ export async function pendingStockEntriesOf(
         // #63: an unlinked purchase return's lots taken (not a transfer's
         // inward side, which takes none).
         ...(q < 0 && v.lots?.length ? { lots: v.lots } : {}),
+        ...(q < 0 && v.nothing ? { nothing: v.nothing } : {}),
       });
     }
   }
@@ -454,10 +463,14 @@ class Valuer {
     if (s.quantity.value <= 0 || !this.cost(key, quantity).isZero())
       return null;
     if (s.value.isNegative()) return { reason: 'BELOW_ZERO', worth: s.value };
+    // A quantity so small that its cost rounds to 0 isn't what made up.
+    if (this.method === ValuationMethod.MovingAverage && !s.value.isZero())
+      return null;
     let left = quantity;
     for (const l of s.layers) {
       if (isNothing(left, quantity)) break;
-      if (l.levelled) return { reason: 'MADE_UP', worth: null };
+      if (l.levelled && l.value.isZero())
+        return { reason: 'MADE_UP', worth: null };
       left -= takeOf(left, l.quantity);
     }
     return null;
@@ -662,6 +675,7 @@ class Valuer {
     }
     s.quantity.add(quantity);
     s.value = s.value.add(value);
+    if (s.value.isNegative()) s.wasBelow = true;
     return taken;
   }
 
@@ -678,6 +692,7 @@ class Valuer {
       s.waiting = s.waiting.add(l.value);
       l.value = zero;
       l.levelled = true;
+      s.wasBelow = true;
     }
     for (const l of s.layers) {
       if (!s.waiting.isNegative()) return;
@@ -897,7 +912,6 @@ export interface TransferLine {
   isReturn?: boolean;
 }
 
-/** Each line's value out of its "from" side and into its "to" side. */
 /**
  * Why goods go out at a cost of 0 (issue 208): the stock there is worth less
  * than nothing (`worth`), or it was, and their value went to make up for it.
@@ -907,6 +921,7 @@ export interface WhyNothing {
   worth: Money | null;
 }
 
+/** Each line's value out of its "from" side and into its "to" side. */
 export interface LineValues {
   out: Money | null;
   in: Money | null;
@@ -1243,14 +1258,8 @@ export async function costsNothingOf(doc: Doc): Promise<CostsNothing[]> {
     doc as unknown as { _getTransferDetails?: () => TransferLine[] }
   )._getTransferDetails;
   if (typeof getLines !== 'function' || doc.cancelled) return [];
-  const rows = new Map<string, CostsNothing>();
-  const add = (row: CostsNothing) => {
-    const key = keyOf(row.item, row.location);
-    const same = rows.get(key);
-    if (same) same.quantity += row.quantity;
-    else rows.set(key, row);
-  };
   if (doc.submitted) {
+    const taken: CostsNothing[] = [];
     const own = { referenceType: doc.schemaName, referenceName: doc.name };
     const stored = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
       fields: ['quantity', 'value'],
@@ -1272,22 +1281,60 @@ export async function costsNothingOf(doc: Doc): Promise<CostsNothing[]> {
       ) {
         const key = keyOf(item, location, (r.batch as string) || '');
         const why = v.whyNothing(key, quantity);
-        if (why) add({ item, location, quantity, ...why, worth: null });
+        if (why) taken.push({ item, location, quantity, ...why, worth: null });
       }
       replayRow(v, r);
     }
-    return [...rows.values()];
+    return perPlace(taken);
   }
-  const lines = getLines.call(doc);
-  const values = await documentLineValues(doc, lines);
-  for (const [i, { nothing }] of values.entries()) {
-    if (!nothing) continue;
-    const { item, fromLocation, toLocation, quantity } = lines[i];
-    const q = Number(quantity ?? 0);
-    const location = String(q > 0 ? fromLocation : toLocation);
-    add({ item, location, quantity: Math.abs(q), ...nothing });
+  try {
+    return costsNothingIn(await pendingStockEntriesOf(doc));
+  } catch (err) {
+    // Valuation refuses it (goods to return to a supplier, sold since): it
+    // costs nothing yet, and its own warning says why.
+    if (err instanceof ValidationError) return [];
+    throw err;
+  }
+}
+
+/**
+ * The same from what a draft would write. A batch has that for each of its
+ * drafts, with the earlier ones counted as posted, as what it signs is: so
+ * the two can't differ.
+ */
+export function costsNothingIn(entries: PendingStockEntry[]): CostsNothing[] {
+  return perPlace(
+    entries.flatMap(({ item, location, quantity, nothing }) =>
+      nothing ? [{ item, location, quantity: -quantity, ...nothing }] : []
+    )
+  );
+}
+
+/** One row per item and location. */
+function perPlace(all: CostsNothing[]): CostsNothing[] {
+  const rows = new Map<string, CostsNothing>();
+  for (const row of all) {
+    const key = keyOf(row.item, row.location);
+    const same = rows.get(key);
+    if (same) same.quantity += row.quantity;
+    else rows.set(key, row);
   }
   return [...rows.values()];
+}
+
+/**
+ * Issue 208: the items whose stock somewhere was worth less than nothing at
+ * some time, from one read of the stock ledger. Only goods of these can go
+ * out at a cost of 0 because of it.
+ */
+export async function itemsOnceBelowZero(fyo: Fyo): Promise<Set<string>> {
+  const v = new Valuer(fyo);
+  for (const r of await rawEntries(fyo)) replayRow(v, r);
+  return new Set(
+    [...v.states]
+      .filter(([, s]) => s.wasBelow)
+      .map(([key]) => key.split('\u0000')[0])
+  );
 }
 
 /**
