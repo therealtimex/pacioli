@@ -720,6 +720,8 @@ export interface StatutoryForm {
     message: string;
     invoice?: string;
     journalEntries?: string[];
+    /** Task vn10: a condensed form's: the full form its lines are named by. */
+    fullForm?: string;
     /** Task vn10: B03's CASH_LINES_…: the entries its lines can't place. */
     entries?: {
       referenceType: string;

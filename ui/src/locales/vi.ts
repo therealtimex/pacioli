@@ -6306,6 +6306,16 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
+    'forms.cashLines.bondPaid':
+      'Có khoản chi tiền ghi vào trái phiếu phát hành (343) trong kỳ có phát hành trái phiếu. Khoản này ở mã số 34 như trả nợ gốc. Nếu đó là chi phí phát hành trái phiếu, hãy trừ vào mã số 33.',
+    'forms.cashLines.stakeFromLoan':
+      'Một khoản đầu tư vào đơn vị khác được trả thẳng từ tiền vay, không có tiền đi qua tài khoản của doanh nghiệp. Khoản này không ở mã số nào. Thông tư không nói khoản vay và khoản đầu tư này có thuộc biểu mẫu hay không: hãy hỏi kế toán trước khi nộp.',
+    'forms.cashLines.stakePaid':
+      'Có tiền trả cho, hoặc nhận lại từ, bên bán khoản đầu tư vào đơn vị khác, và sổ không nói rõ trả cho gì. Khoản này ở mã số 25 (B03-DN) hoặc 23 (B03-DNN), tối đa bằng giá trị khoản đầu tư. Hãy gắn khoản thanh toán với hóa đơn, hoặc kiểm tra số tiền.',
+    'forms.cashLines.soldApart':
+      'Một khoản đầu tư vào đơn vị khác hoặc BĐSĐT được ghi giảm trong một bút toán chưa có đủ tiền. Phần tiền thu riêng đang ở hoạt động kinh doanh. Tiền này thuộc mã số 22 nếu là BĐSĐT, và mã số 26 (B03-DN) hoặc 24 (B03-DNN) nếu là khoản đầu tư, trong kỳ thu được tiền. Hãy sửa biểu mẫu trước khi nộp.',
+    'forms.cashLines.fullForm':
+      'Các mã số là của {form}, mẫu đầy đủ.',
     'forms.cashLines.bondRepo':
       'Có tiền thu hoặc chi từ giao dịch mua bán lại trái phiếu Chính phủ (tài khoản 171). Khoản này đang ở mã số 16 và 17, vì tài khoản không cho biết doanh nghiệp là bên bán hay bên mua. Nếu là bên bán, khoản này thuộc mã số 33 và 34. Nếu là bên mua, khoản này thuộc mã số 23 và 24. Agent của bạn có thể ghi nhận doanh nghiệp là bên nào, và biểu mẫu sẽ theo đó.',
     'forms.cashLines.preferredShares':

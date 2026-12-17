@@ -6848,6 +6848,16 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materiały z magazynu zużyto na środek trwały. Są w pozycji 21, jakby zapłacono za nie teraz, i poza zmianą stanu zapasów.',
+    'forms.cashLines.bondPaid':
+      'W okresie, w którym wyemitowano obligacje, wypłacono środki z konta wyemitowanych obligacji (343). Kwota jest w pozycji 34 jako spłata. Jeśli był to koszt emisji, odejmij ją od pozycji 33.',
+    'forms.cashLines.stakeFromLoan':
+      'Udział w innej spółce opłacono bezpośrednio z pożyczki, więc pieniądze nie przeszły przez konta firmy. Nie ma go w żadnej pozycji. Okólnik nie mówi, czy pożyczka i udział należą do tego formularza: zapytaj księgowego przed złożeniem.',
+    'forms.cashLines.stakePaid':
+      'Zapłacono sprzedawcy udziału w innej spółce lub otrzymano od niego zwrot, a księgi nie mówią dokładnie, za co. Kwota jest w pozycji 25 (B03-DN) lub 23 (B03-DNN), do wysokości udziału. Powiąż płatność z fakturą albo sprawdź kwotę.',
+    'forms.cashLines.soldApart':
+      'Udział w innej spółce lub nieruchomość inwestycyjną wyksięgowano zapisem, który nie obejmuje całej zapłaty. To, co otrzymasz za nie osobno, jest w działalności operacyjnej. Należy do pozycji 22 (nieruchomość) albo 26 (B03-DN) lub 24 (B03-DNN) (udział), w okresie otrzymania. Popraw formularz przed złożeniem.',
+    'forms.cashLines.fullForm':
+      'Numery pozycji pochodzą z {form}, pełnego formularza.',
     'forms.cashLines.bondRepo':
       'Zapłacono lub otrzymano pieniądze za obligacje skarbowe sprzedane z obietnicą odkupu (konto 171). Są w pozycjach 16 i 17, bo konto nie mówi, po której stronie transakcji jest firma. Jeśli firma sprzedała obligacje, kwota należy do pozycji 33 i 34. Jeśli je kupiła, należy do pozycji 23 i 24. Twój agent może zapisać, która to strona, a formularz się do tego dostosuje.',
     'forms.cashLines.preferredShares':

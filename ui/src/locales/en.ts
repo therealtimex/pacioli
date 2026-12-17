@@ -6462,6 +6462,16 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materials from stock went into an asset. They are on line 21 as if paid for now, and off the change in inventories.',
+    'forms.cashLines.bondPaid':
+      'Cash was paid on bonds issued (343) in a period in which bonds were issued. It is on line 34, as a repayment. If it was the cost of issuing the bonds, take it off line 33 instead.',
+    'forms.cashLines.stakeFromLoan':
+      "A stake in another company was paid for straight from a loan, so no cash passed through your accounts. It is on no line. The circular doesn't say whether the loan and the stake belong on this form: ask your accountant before you file it.",
+    'forms.cashLines.stakePaid':
+      "Cash was paid to, or came back from, the seller of a stake in another company, and your books don't say exactly what it was for. It is on line 25 (B03-DN) or 23 (B03-DNN), as far as the stake goes. Link the payment to its invoice, or check the amount.",
+    'forms.cashLines.soldApart':
+      'A stake in another company or an investment property left your books in an entry that doesn't have all the cash. What you receive for it separately is in operating. It belongs on line 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period you receive it. Correct the form before you file it.',
+    'forms.cashLines.fullForm':
+      'The line numbers are those of {form}, the full form.',
     'forms.cashLines.bondRepo':
       'Cash was paid or received for government bonds sold with a promise to buy them back (account 171). It is on lines 16 and 17, because the account does not say which side your company is on. If you sold the bonds, it belongs on lines 33 and 34. If you bought them, it belongs on 23 and 24. Your agent can record which it is, and the form then follows.',
     'forms.cashLines.preferredShares':

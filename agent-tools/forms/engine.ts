@@ -62,8 +62,8 @@ import {
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { microStatementsFiling } from '../micro';
 import { ToolContext } from '../types';
-import { cashLines, UNPLACED_WORDS } from './cashLines';
-import type { CashLineMove } from './cashLines';
+import { cashLines, INSIDE_A_TOTAL, UNPLACED_WORDS } from './cashLines';
+import type { CashLineMove, CashPart } from './cashLines';
 import { fiscalYearOf, previousFiscalYear } from './fiscalYear';
 import {
   CASH_TRANSLATION_LABEL,
@@ -378,8 +378,13 @@ export function cashFlowTermValue(
   for (const l of lines) {
     if (term.lines && !term.lines.includes(l.line)) continue;
     if (term.excludeLines?.includes(l.line)) continue;
-    const own: { account: string | null; total: string }[] = l.accounts.length
-      ? l.accounts.map((a) => ({ account: a.account, total: a.total }))
+    const own: ({ account: string | null; total: string } & CashPart)[] = l
+      .accounts.length
+      ? l.accounts.map((a) => ({
+          account: a.account,
+          total: a.total,
+          side: (a as CashPart).side,
+        }))
       : [{ account: null, total: l.total }];
     for (const p of own) {
       const code = p.account ? codeOf(p.account) : null;
@@ -390,9 +395,9 @@ export function cashFlowTermValue(
         continue;
       if (code && term.exclude?.some((x) => code.startsWith(x))) continue;
       const v = pesa(p.total);
-      if (term.side === 'in' && !v.isPositive()) continue;
-      if (term.side === 'out' && !v.isNegative()) continue;
       if (v.isZero()) continue;
+      const side = p.side ?? (v.isPositive() ? 'in' : 'out');
+      if (term.side && term.side !== side) continue;
       value = value.add(v);
       parts.push({
         line: l.line,
@@ -735,12 +740,16 @@ export async function evaluateForm(
       (name) => formNumber(name, ownNumber.get(name) ?? null)
     );
     cashMoves.set(span.key, moves);
-    for (const reason of [...new Set(unplaced.map((u) => u.reason))])
+    for (const reason of [...new Set(unplaced.map((u) => u.reason))]) {
+      if (def.fullForm && INSIDE_A_TOTAL.includes(reason)) continue;
       warnings.push({
         column: span.key,
         statement: 'cashFlow',
         code: `CASH_LINES_${reason}`,
-        message: UNPLACED_WORDS[reason],
+        message: def.fullForm
+          ? `${UNPLACED_WORDS[reason]} The line numbers are those of ${def.fullForm}, the full form.`
+          : UNPLACED_WORDS[reason],
+        ...(def.fullForm ? { fullForm: def.fullForm } : {}),
         entries: unplaced
           .filter((u) => u.reason === reason)
           .map(({ referenceType, referenceName, date, bill, amount }) => ({
@@ -748,6 +757,7 @@ export async function evaluateForm(
             ...(bill ? { bill, amount } : {}),
           })),
       });
+    }
     return { ...result, ...body };
   };
   const statement = async (span: ColumnSpan, name: StatementName) => {

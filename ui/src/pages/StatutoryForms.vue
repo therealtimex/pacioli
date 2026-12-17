@@ -308,10 +308,21 @@ const localLang = computed(() =>
   form.data.value?.form.country === 'Vietnam' ? 'vi' : 'en'
 );
 /** GSTR-3B's warnings (and any form's), in words where known. */
-const warningText = (w: { code: string; message: string }) => {
+const warningText = (w: {
+  code: string;
+  message: string;
+  fullForm?: string;
+}) => {
   // Task vn10 (issues 108 and 110): B03's entries its cash lines can't place.
   const cash = /^CASH_LINES_(\w+)$/.exec(w.code);
-  if (cash) return t(`forms.cashLines.${cash[1]}`);
+  // A condensed form has none of the lines its notices name.
+  if (cash)
+    return [
+      t(`forms.cashLines.${cash[1]}`),
+      ...(w.fullForm
+        ? [t('forms.cashLines.fullForm', { form: w.fullForm })]
+        : []),
+    ].join(' ');
   const k = gstIssueKey(w.code);
   return k ? t(k) : w.message;
 };
