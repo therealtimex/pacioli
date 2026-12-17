@@ -4933,6 +4933,7 @@ export default language({
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':
       '{column}: chỉ tiêu {left} là {leftAmount} và chỉ tiêu {right} là {rightAmount}, chênh lệch {difference}.',
+    'forms.tie.missing': 'Thuyết minh này còn thiếu tài khoản có số liệu: kiểm tra trước khi nộp.',
     'forms.tie.seeLeftOut': 'Xem số liệu không được đưa vào mẫu ({count})',
     'forms.tie.seeCoverage': 'Xem báo cáo mức độ bao phủ',
     // r17: source files (#36).

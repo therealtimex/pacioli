@@ -5404,6 +5404,7 @@ export default language({
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
     'forms.tie.line':
       '{column}: pozycja {left} wynosi {leftAmount}, a pozycja {right} {rightAmount}, różnica {difference}.',
+    'forms.tie.missing': 'Ta nota pomija konto z kwotą: sprawdź ją przed złożeniem.',
     'forms.tie.seeLeftOut': 'Zobacz kwoty pominięte w formularzu ({count})',
     'forms.tie.seeCoverage': 'Zobacz raport pokrycia',
     // r17: source files (#36).

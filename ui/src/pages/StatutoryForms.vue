@@ -561,6 +561,17 @@ const lineLabel = (code: string) => {
   const name = l ? (session.lang === 'vi' ? l.label.local : l.label.en) : '';
   return name ? `${code} (${name})` : code;
 };
+/**
+ * Task vn10 (the lead, 12-17): what a note leaves out while no check of its
+ * own fails (V.8 has none; none of V.2's reads 121), said before the form.
+ */
+const missingText = computed(() =>
+  /^VN-B09-/.test(form.data.value?.form.id ?? '')
+    ? (form.data.value?.leftOut ?? []).map(
+        (a) => `${a.account} · ${columnLabel(a.column)}: ${amt(a.balance)}`
+      )
+    : []
+);
 /** Scroll to and focus the figures left out (or the coverage report). */
 function showLeftOut() {
   const el =
@@ -1198,8 +1209,10 @@ watch(
             <!-- The form's own check does not tie: said before the form (shown
            only when there is something to say: FormTieAlert). -->
             <FormTieAlert
-              :title="t('forms.tie.title')"
-              :lines="tieText"
+              :title="
+                ties.length ? t('forms.tie.title') : t('forms.tie.missing')
+              "
+              :lines="tieText.length ? tieText : missingText"
               :link-text="
                 form.data.value.leftOut.length
                   ? t('forms.tie.seeLeftOut', {

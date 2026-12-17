@@ -544,7 +544,7 @@ test('an account numbered unlike its parent is named, and fails its table’s ch
     })
   ).result as Any;
   t.deepEqual(
-    [/: khớp \/ ties/.test(model.checks[0]), model.checks.slice(1)],
+    [/: khớp \/ ties/.test(model.checks[2]), model.checks.slice(0, 2)],
     [
       false,
       [
@@ -556,7 +556,7 @@ test('an account numbered unlike its parent is named, and fails its table’s ch
         )}, Cuối năm 2.000.000; Đầu năm 2.000.000`,
       ],
     ],
-    'the PDF does not say it ties, and names XD1'
+    'the PDF names XD1 first, and does not say it ties'
   );
   // A movement table: the balance at each end, and what the year moved.
   const of211 = numbers.find((a) => a.accountNumber === '211')!;
@@ -604,6 +604,25 @@ test('an account numbered unlike its parent is named, and fails its table’s ch
       `V.5 in ${year}: M1's 7 million, in the columns it belongs to`
     );
   }
+  // One of V.5's checks ties without M1: the warning is before the ticks.
+  const v5paper = (
+    await invokeAgentTool(fyo, 'print_statutory_form', {
+      form: 'VN-B09-DNN-V05',
+      fromDate: '2030-01-01',
+      toDate: '2030-12-31',
+    })
+  ).result as Any;
+  t.deepEqual(
+    v5paper.model.checks.map((c: string) =>
+      /^Chưa có trong bảng này/.test(c)
+        ? 'missing'
+        : /: khớp \/ ties$/.test(c)
+        ? 'ties'
+        : 'fails'
+    ),
+    ['missing', 'fails', 'ties'],
+    'V.5 on paper: what is missing first'
+  );
   await je('2031-01-10', [['158', -1]]);
   t.deepEqual(
     (await failed('V04', 2032)).map(([, difference, left]: Any) => [
