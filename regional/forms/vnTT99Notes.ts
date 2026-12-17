@@ -111,7 +111,7 @@ const NOT_YET =
 const filledBy = (id: string) =>
   `Pacioli lập bảng này: ${id} (get_statutory_form). Pacioli fills this table: ${id}.`;
 export const RELATED =
-  'Pacioli does not know which parties are related: for the accountant.';
+  'Pacioli knows only the related parties marked for tax, and does not read them here: for the accountant.';
 const TEN_PERCENT =
   'The detail of each party holding 10% or more of the total is for the accountant: Pacioli gives the total (get_aged_receivables and get_aged_payables list the parties).';
 export const SECTION = 'Section heading.';

@@ -685,7 +685,7 @@ test('the balance sheets say on which line loans made belong (#198)', (t) => {
     t.ok(said, `${id}: says it`);
     t.match(
       said ?? '',
-      /12883 under 128 .*"cho vay" or "loan".*journal entry, which a person approves/,
+      /12883 under 128 .*"cho vay" or "loan" in its name from the start .*journal entry, which a person approves/,
       `${id}: how to have Pacioli do it`
     );
     const lineOf = (code: string) => def.lines.find((l) => l.code === code)!;

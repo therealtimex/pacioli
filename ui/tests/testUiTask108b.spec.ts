@@ -1709,14 +1709,21 @@ for (const lang of ['en', 'vi', 'pl'] as const)
     };
     const account = '12883 - Cho vay (thử nghiệm)';
     const said = (key: string, line: string) =>
-      m[key].replace('{account}', account).replace('{line}', line);
+      m[key]
+        .replace('{account}', account)
+        .replace('{line}', line)
+        .replace('{receivables}', '134');
     t.deepEqual(
-      await shown([{ account, counted: true, line: '134' }]),
+      await shown([
+        { account, counted: true, line: '134', receivables: '134' },
+      ]),
       [said('forms.loansMade.counted', '134')],
       'counted'
     );
     t.deepEqual(
-      await shown([{ account, counted: false, line: '122' }]),
+      await shown([
+        { account, counted: false, line: '122', receivables: '134' },
+      ]),
       [said('forms.loansMade.stays', '122')],
       'not counted'
     );

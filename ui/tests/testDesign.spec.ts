@@ -109,6 +109,63 @@ test('design: no raw palette class or colour value outside theme.css', (t) => {
   t.end();
 });
 
+/**
+ * Issue 202: the `@page` rules that set the paper of every page in the app.
+ * `@page` is never limited by a selector, `scoped` or a media query, so one
+ * without a name (`@page`, `@page :first`) reaches every page. Comments
+ * aside; a rule in a script's string counts.
+ */
+function barePaper(text: string): string[] {
+  const code = text
+    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
+    .replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '))
+    .replace(/(^|\s)\/\/.*$/gm, '$1');
+  return [...code.matchAll(/@page\b(?!\s+[A-Za-z_-])[^{]*\{?/g)].map(
+    (m) => `${code.slice(0, m.index).split('\n').length}: ${m[0].trim()}`
+  );
+}
+
+test('design (issue 202): no page sets the paper for the whole app; a page that needs its own paper names it', (t) => {
+  t.deepEqual(
+    [
+      '@page { size: A4 landscape; }',
+      '@page{margin:0}',
+      '@page :first { margin: 0; }',
+      "el.textContent = '@page { size: A4 }';",
+      '/* a note */\n@media print { @page\n{ size: A4; } }',
+    ].map((x) => barePaper(x).length),
+    [1, 1, 1, 1, 1],
+    'each way of writing it is found'
+  );
+  t.deepEqual(
+    [
+      '@page fct-form { size: A4 landscape; }',
+      '@page wide:first { margin: 0; }',
+      '/* A bare @page { } sets every page. */',
+      '// @page { size: A4 }',
+      '<!-- @page { } -->',
+    ].flatMap(barePaper),
+    [],
+    'a named page, or a comment, is not'
+  );
+  const used = files(src).map((f) => ({
+    f: path.relative(ui, f),
+    text: fs.readFileSync(f, 'utf8'),
+  }));
+  t.deepEqual(
+    used.flatMap(({ f, text }) => barePaper(text).map((x) => `${f}:${x}`)),
+    [],
+    'write `@page <name>` and give the printed element `page: <name>`'
+  );
+  // A named page nobody asks for does nothing.
+  const all = used.map((x) => x.text).join('\n');
+  const names = [...all.matchAll(/^@page ([\w-]+)/gm)].map((m) => m[1]);
+  t.deepEqual(names.sort(), ['fct-form', 'pc-landscape']);
+  for (const n of names)
+    t.ok(new RegExp(`^\\s+page: ${n};`, 'm').test(all), `${n} is used`);
+  t.end();
+});
+
 test('design: every token is defined in light and dark, dark twice alike', (t) => {
   const css = fs.readFileSync(THEME, 'utf8');
   const light = block(css, ":root[data-theme='light']");
@@ -1789,9 +1846,7 @@ test('design (lead r114, r117): no file in docs/, ui/ or plugin/ names the outsi
  * PageHeader with its area's migration. The list only shrinks: a new page
  * uses PageHeader, and a page that moves leaves this list in that change.
  */
-const OWN_H1 = [
-  'GstF5Return.vue',
-];
+const OWN_H1 = ['GstF5Return.vue'];
 
 test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still write their own are listed, and the list only shrinks', (t) => {
   const H1 = /<h1[\s>]/;

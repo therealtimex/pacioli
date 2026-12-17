@@ -220,7 +220,7 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - In these, a company's own sub-account counts in its parent's line, and one that fits no line fails the check.
   - **An account no line takes** (`coverage.underRead`, every B09-DNN table with figures): a note names each leaf account, under one it reads, that none of its lines takes, with its balance. Its checks take that account too, so they fail, with the account in `byColumn[].leftOut`; two that cancel out fail them as well. This also catches a code that doesn't start like its parent's (900 under 156), which the lines and the checks would both miss. The PDF (before the checks) and the CSV list them under "Chưa có trong bảng này / Not in this table".
   - **The limit:** V.3, V.6, V.8, V.9 and V.13 have no check. In V.2 no check reads 121 or 228, and in VI only revenue and account 642 are checked. An account missed there is named, as a warning above the form on the page and in the PDF and CSV, but nothing fails. An account put directly under 411 is named by no note, because V.13 reads only 4111, 4112 and 4118.
-  - **Loans made (issue 198).** TT133 keeps them in 1288, and Điều 81 shows them under other receivables. The forms move them once they have an account of their own: number 12883, with "cho vay" or "loan" in the name it is shown by. It can be opened under 128 (1288 takes no sub-account once it has entries), and the loans are moved to it by a journal entry that a person approves. Then B01a-DNN has them on 134 instead of 122, B01b-DNN on 133 instead of 123, and the notes in V.3 c) instead of V.2 b). The result's `loansMade` names the account, `counted` or not; so do the page, the PDF and the CSV. With another name, a third deposit for example, the account stays with the investments. Last year's column keeps the loans where they were, and the long-term part (B01b-DNN 214) is for the accountant. The cash flow statement is unchanged.
+  - **Loans made (issue 198).** TT133 keeps them in 1288, and Điều 81 shows them under other receivables. The forms move them once they have an account of their own: number 12883, with "cho vay" or "loan" in the name it is shown by. It can be opened under 128 (1288 takes no sub-account once it has entries), and the loans are moved to it by a journal entry that a person approves. Then B01a-DNN has them on 134 instead of 122, B01b-DNN on 133 instead of 123, and the notes in V.3 c) instead of V.2 b). The result's `loansMade` names the account, `counted` or not; so do the page, the PDF and the CSV. Every account under it, one per borrower for example, goes with it. With another name, a third deposit for example, the account stays with the investments, and the form says the accountant moves it if it is loans: a name can't be changed once the account is used. Last year's column keeps the loans where they were, and the long-term part (B01b-DNN 214) is for the accountant. The cash flow statement is unchanged.
   - **V03** receivables (at a date: *Cuối năm*, *Đầu năm*): a) customers (131 by party, debit), b) advances to suppliers (331 by party, debit), c) other (as B01a's 134), d) shortages (1381); related parties and bad debts (đ) are for the accountant;
   - **V05** fixed asset movements (a movement table): A tangible (2111, 2141), B intangible (2113, 2143), C finance-leased (2112, 2142), each cost, accumulated depreciation and net book value (at the start and the end only). Increases and decreases are the period's debits and credits on cost, credits and debits on depreciation, whatever the entry. **Its checks:** cost A + B + C = 211, depreciation A + B + C = 214 without 2147, in every column;
   - **V09** payables: a) suppliers (331 by party, credit), b) advances from customers (131 by party, credit), c) other (as B01a's 315); related parties and overdue debts (d) are for the accountant;
@@ -951,7 +951,26 @@ So that a contractor's tax ties, **put its payable on the entry**:
 - a quarter or a year (`FCT_RETURN_MONTHLY_ONLY`);
 - a month before 2026-07 (`FCT_RETURN_FORM_NOT_VERIFIED`).
 
+**The page** (task vn11): Reports → Contractor tax return, `/contractor-return?period=2026-08`, for the owner and a named approver. It sends no `contractors`, so the saved terms decide. It shows the month only, and says so; it prints Part I's table with the headings as printed (pp. 475–476). Columns (2) to (4), the contractor's tax code in Vietnam and the contract's number and date, are left for the accountant.
+
+**When it's due**, read in the signed texts and said on the page:
+
+| Declared | The return | Where |
+|---|---|---|
+| for each payment (the rule) | the 10th day, counted from the day after the payment | Circular 89/2026 Art. 30.2(a), p. 73; Decree 252/2026 Art. 10(1), Gazette No. 401, p. 22 |
+| by month, if the company pays several times in a month and has registered for it | the 20th of the next month | the same Art. 30.2(a); Art. 10(2) |
+
+- **The tax** is due on the return's last day (Law 108/2025 Art. 14(1)(a), Gazette No. 38, p. 92).
+- **A last day that is a day off** moves to the next working day (Decree 252/2026 Art. 3(7)).
+- **By month, a month with nothing withheld** needs no return (Art. 11(8)).
+- **Not found:** how a company registers to declare by month.
+
+**A payment in one month and its tax in the next.** When the price includes the taxes, the base is what was paid with the tax recorded in the month, so neither month is worked out on the right amount. The page and the paper say so in the total's box: the first month's tax may be too low, and the second has tax and no payment, or, if it also has a payment of its own, may be too high. The page then says to look in the other month before anything is corrected or recorded again, for a price before tax too.
+
+**Other forms.** Reinsurance is declared by quarter on 01/TBH (Art. 30.2(đ), Appendix I 15.6), foreign airlines on 01/HKNN and shipping lines on 01/VTNN. The CIT line `securitiesReinsurance` takes in both securities transfers and reinsurance, so the tool still counts it here, and the page says the total is too high if it's a reinsurer.
+
 **Not built:**
+- one payment's return on its own;
 - Part II (foreign suppliers and non-residents on e-commerce platforms);
 - 02/NTNN (the finalisation when the contract ends);
 - the contractor's own filings under the deduction or hybrid methods (01/GTGT, 03/NTNN).

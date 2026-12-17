@@ -621,6 +621,8 @@ export default language({
       'Documents changed since the request: {count}. Approving will be refused; ask the agent to request again.',
     'batch.closesStale': 'Year-end closes out of date: {count}.',
     'batch.closesStaleWayOut': 'Reject the batch, and your agent drafts the close again.',
+    'batch.householdYearStartWayOut': 'Reject the batch, and your agent discards this entry. Nothing takes its place.',
+    'batch.householdYearStartRest': 'It then asks for approval of the rest again.',
     'batch.unbalancedDocs':
       'Documents that do not balance as they would post: {count}. The ledger would refuse them. Reject the batch and ask the agent to fix them.',
     'batch.docList': 'Documents in posting order',
@@ -805,6 +807,32 @@ export default language({
       'This request is {status}; only a pending request can be decided.',
 
     'review.documents': 'Documents',
+    'openingBeside.title':
+      'Another opening entry exists',
+    'openingBeside.stockTitle':
+      'Opening stock may be counted twice',
+    'openingBeside.others':
+      'Besides this one: {entries}.',
+    'openingBeside.posted':
+      '{name} of {date} (posted)',
+    'openingBeside.draft':
+      '{name} of {date} (a draft)',
+    'openingBeside.none':
+      'No account is in both.',
+    'openingBeside.both':
+      'In both entries. Check that the same balance isn’t entered twice:',
+    'openingBeside.row':
+      '{account}: {here} here, {there} in {entry}',
+    'openingBeside.debit':
+      '{amount} debit',
+    'openingBeside.credit':
+      '{amount} credit',
+    'openingBeside.stockInBoth':
+      '{entries} also holds stock. If it’s the same stock, it would be counted twice.',
+    'openingBeside.stockReceived':
+      '{value} of stock is in the opening and was also received item by item ({receipts}), so it may be counted twice.',
+    'openingBeside.step':
+      'If it’s the same balance, don’t approve: ask whoever sent this to correct it.',
     'review.caNotOverThreshold.title':
       'Customer accounting at S$10,000 or less',
     'review.caNotOverThreshold.factOption':
@@ -4543,6 +4571,16 @@ export default language({
       "{form} leaves out {account}, {amount} in this period, so its profit is {amount} lower than the books' income less expenses, and won't agree with the equity on {position}. Allocate or close {account} before relying on the profit.",
     'close.leftOut.position':
       "{form} leaves out {account}, a balance of {amount} at {date}, so its totals don't include it. Clear or transfer it before relying on the statement.",
+    'close.openingStock.twice':
+      'Opening stock worth {amount} is counted twice: it’s in the opening balances and was also received item by item. Ask your agent to draft the entry that takes it out.',
+    'close.openingStock.changed':
+      'The opening stock has changed since {entries} took it out, so stock in the books doesn’t match the items. Ask your agent to undo {entries} and draft it again.',
+    'close.openingStock.first':
+      'This has to be put right before the books are closed for {date}.',
+    'close.openingStock.reopen':
+      '{date} is already closed (the books are closed up to {lock}), so reopen the books first.',
+    'close.openingStock.waiting':
+      'Opening stock worth {amount} is counted twice until {entries} posts. It’s waiting for approval or posting.',
     'close.leftOut.unread': '{form} could not be read for this period: {message}',
     'close.item.drafts': 'Drafts not posted: {count}',
     'close.item.drafts.ok': 'No drafts left unposted.',
@@ -4905,7 +4943,7 @@ export default language({
     'forms.fill.restrictedCash': 'The accountant fills this in; Pacioli does not separate restricted cash, so it is in V.1.',
     'forms.fill.movedKind': 'Counted as both a decrease and an increase; the accountant reviews it.',
     'forms.fill.translation': 'The accountant fills this in; Pacioli does not translate statements kept in another currency.',
-    'forms.fill.related': 'The accountant fills this in; Pacioli does not know related parties.',
+    'forms.fill.related': 'The accountant fills this in; Pacioli knows only the related parties marked for tax, and does not read them here.',
     'forms.tt132NotPrinted': 'This period is in a fiscal year still on Circular 132/2018 (it began before 1 July 2026), so Pacioli shows Circular 58’s statement on screen but doesn’t print it or save it as a file: a printed Circular 58 statement would look filed under the wrong circular. Which statement this year files is a question for your accountant.',
     'forms.refused': 'The server refused this ({code}); nothing was saved or changed.',
     'forms.otherType.tt133': '{form} is a Circular 133/2016 form, for a company of that type. This company’s type: {type}. Its own forms are in the list.',
@@ -5093,7 +5131,7 @@ export default language({
       '{column}: line {left} is {leftAmount} and line {right} is {rightAmount}, a difference of {difference}.',
     'forms.tie.missing': 'This note leaves out an account with a balance: check it before you file.',
     'forms.loansMade.counted': '{account} is counted as loans made, under other receivables ({line}). The long-term part is for your accountant.',
-    'forms.loansMade.stays': '{account} stays with held-to-maturity investments ({line}), because its name doesn’t say it is loans. If it is, put “cho vay” or “loan” in its name.',
+    'forms.loansMade.stays': '{account} stays with held-to-maturity investments ({line}), because its name doesn’t say it is loans. If it is, your accountant moves it to other receivables ({receivables}).',
     'forms.tie.seeLeftOut': 'See the figures left out of the form ({count})',
     'forms.tie.seeCoverage': 'See the coverage report',
     // r17: source files (#36).
@@ -5740,6 +5778,12 @@ export default language({
       'If it hasn’t been made again yet, make the return again once, paid back by {method}. Hand over nothing: the customer already has the money.',
     'till.outsideBooks.againCash':
       'If it hasn’t been made again yet, make the return again once, paid back in cash. Hand over nothing: the customer already has the money.',
+    'till.outsideBooks.madeAgain':
+      'It was made again as {again}. If the other {over} isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.outsideBooks.otherWay':
+      'It was made again as {again}, but recorded with another payment method than the money was paid back by. The owner or the accountant has to correct it.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} was made again as {again}.',
     'till.outsideBooks.over':
       'Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
     'till.outsideBooks.overCash':
@@ -8933,7 +8977,7 @@ export default language({
     "pitReturn.problem.entryRequired": "{code} ({month}): give its payroll journal entry.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "These entries are drafts: the ledger counts them once they are approved and posted.",
     "vatReturn.issue.fctDeduction": "Contractor VAT in [24] is {declared} VND; the source documents debit 1331 by {booked} VND. Ask your accountant to check the deduction.",
-    "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until their terms are set on the Foreign contractor tax page.",
+    "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until their terms are set on the Foreign contractors page.",
     "citVnd.units": "Form and choices: VND. Ledger check: {currency}.",
     "citVnd.counts": "{entered} documents as entered in VND; {converted} converted at each document’s rate.",
     "citVnd.sources": "VND rate sources",
@@ -9263,11 +9307,89 @@ export default language({
     'related.rel.l': '(l) In the tax period: a transfer of 25% or more of this company’s contributed capital; or money or assets worth 10% or more of it, lent to or borrowed from a person who runs or controls this company, or their family',
     'related.rel.m': '(m) A credit institution of which this company is a subsidiary, parent or affiliate, or the other way round',
     'related.rel.de': '(đ) or (e): choose which',
-    // issue 111 (task vn11): the Foreign contractor tax page.
-    'nav.contractorTax': 'Foreign contractor tax',
+    // issue 109 (task vn11): the contractor tax return 01/NTNN, by month.
+    'nav.contractorReturn': 'Contractor tax return (01/NTNN)',
+    'nav.about.contractorReturn': 'The tax you withheld from foreign contractors in a month, from the books.',
+    'fctTerms.backToReturn': 'Back to the contractor tax return',
+    'fctReturn.title': 'Contractor tax return (01/NTNN)',
+    'fctReturn.intro': 'The tax to withhold from foreign contractors for the payments in a month.',
+    'fctReturn.basis': 'This page shows the whole month only. The form is declared for each payment, and the form and the tax are both due within 10 days after it. Don’t wait for the end of the month: ask your accountant before you pay.',
+    'fctReturn.basisMonth': 'If the company has registered to declare by month, both are due by {date} instead. A due date on a day off moves to the next working day.',
+    'fctReturn.basisSingle': 'There was one payment this month, so its own return has the same figures.',
+    'fctReturn.monthWith': '{month} · has payments or tax',
+    'fctReturn.empty': 'No payments to foreign contractors in {month}.',
+    'fctReturn.noneMarked': 'No supplier is marked as a foreign contractor.',
+    'fctReturn.openContractors': 'Open Foreign contractors',
+    'fctReturn.latest': 'Go to the latest month with payments, {month}',
+    'fctReturn.total': 'Tax for {month}',
+    'fctReturn.vat': 'VAT',
+    'fctReturn.cit': 'CIT',
+    'fctReturn.sum': 'Total',
+    'fctReturn.noTotal': 'No total yet: nobody paid this month has all their terms decided.',
+    'fctReturn.without': 'Without {names}: some of their terms aren’t decided.',
+    'fctReturn.withoutCount.one': 'Without {count} contractor: some of their terms aren’t decided.',
+    'fctReturn.withoutCount.other': 'Without {count} contractors: some of their terms aren’t decided.',
+    'fctReturn.booksDiffer': 'The books have a different tax for {party}.',
+    'fctReturn.low': 'The tax for {party} may be too low: its tax isn’t all in this month’s books.',
+    'fctReturn.lowWhy': 'The price includes the taxes, so the tax is worked out on what was paid and the tax recorded this month. If some of it is in another month’s entry, the figures here are too low.',
+    'fctReturn.lowNext': 'Look for this contractor’s tax entry in the next month. If it’s there, ask your accountant which figures to file. If there is none and the terms are right, ask your agent to record the missing tax.',
+    'fctReturn.high': 'The tax for {party} may be too high: this month’s books have more tax than these figures ask for.',
+    'fctReturn.highWhy': 'The price includes the taxes, so the tax is worked out on what was paid and the tax recorded this month. If some of that tax is for a payment in another month, the figures here are too high.',
+    'fctReturn.taxOnly': '{party} has tax recorded this month and no payment, so these figures aren’t a whole payment’s.',
+    'fctReturn.taxOnlyWhy': 'The tax is likely for a payment in another month, whose figures are then too low. Ask your accountant which return it goes on.',
+    'fctReturn.lowNextNet': 'The tax may be in another month’s entry. Look for it there first, so that it isn’t recorded twice. If it isn’t there and the terms are right, ask your agent to record the missing tax.',
+    'fctReturn.taxOnlyNextNet': 'The tax is likely for a payment in another month, so the entry may be right. Ask your accountant before you change it.',
+    'fctReturn.loose': '{account} also has tax with no contractor on it, so this total may be too low.',
+    'fctReturn.reinsurer': 'If {party} is a reinsurer, its tax isn’t on this form: it goes on 01/TBH, by quarter, and this total is too high. Ask your accountant.',
+    'fctReturn.see': 'See why',
+    'fctReturn.seeFor': 'See why: {party}',
+    'fctReturn.leftOut': 'Not in the return until their terms are decided:',
+    'fctReturn.leftOutOne': '{party}, paid {paid}. Not decided: {missing}.',
+    'fctReturn.decide': 'Decide it',
+    'fctReturn.decideFor': 'Decide it: {party}',
+    'fctReturn.ownerDecides': 'The owner decides these.',
+    'fctReturn.missing.vatGroup': 'VAT rate',
+    'fctReturn.missing.citLine': 'CIT rate',
+    'fctReturn.missing.priceIncludesTax': 'whether the price includes the taxes',
+    'fctReturn.missing.treatyCitReliefPercent': 'treaty relief',
+    'fctReturn.col.5': 'Paid to the contractor',
+    'fctReturn.col.6': 'Paid on',
+    'fctReturn.col.7': 'Amount the VAT is worked out on',
+    'fctReturn.col.8': 'VAT rate',
+    'fctReturn.col.9': 'VAT',
+    'fctReturn.col.10': 'Amount the CIT is worked out on',
+    'fctReturn.col.11': 'CIT rate',
+    'fctReturn.col.12': 'CIT relief under a tax treaty',
+    'fctReturn.col.13': 'CIT',
+    'fctReturn.col.14': 'Total tax',
+    'fctReturn.grossedUp': 'The price excludes the taxes, so they’re added to what was paid.',
+    'fctReturn.ties': 'The books have the same tax: VAT {vat} on {vatAccount}, CIT {cit} on {citAccount}.',
+    'fctReturn.differs.vat': 'VAT: {account} has {books} in the books, and this return has {expected}.',
+    'fctReturn.differs.cit': 'CIT: {account} has {books} in the books, and this return has {expected}.',
+    'fctReturn.differs.next': 'Check the terms first. If they’re right, some of the tax may be for a payment in another month: look there before you ask your agent to correct the entry. If you aren’t sure which is wrong, ask your accountant.',
+    'fctReturn.withheldIn': 'The books’ tax is in',
+    'fctReturn.withheldNowhere': 'No entry this month withholds tax for this contractor.',
+    'fctReturn.changedSince': 'These terms were changed on {date}, after this month ended. If you’ve already filed it, the figures here may not be the ones you filed.',
+    'fctReturn.terms': 'See the terms',
+    'fctReturn.termsFor': 'See the terms: {party}',
+    'fctReturn.idle': 'Nothing paid this month: {names}.',
+    'fctReturn.accountantFills': 'Your accountant fills in columns (2) to (4): the contractor’s tax code in Vietnam, and the contract’s number and date. A contractor with several kinds of work needs a line for each. Foreign airlines and shipping lines have forms of their own (01/HKNN, 01/VTNN).',
+    'fctReturn.look.unattributed': '({date}) puts {amount} on {account} with no contractor. If it’s a contractor’s tax, ask your agent to correct the entry so it names the contractor.',
+    'fctReturn.look.shared': '({date}) settles {names} together, so its amounts are shared between them in proportion. One entry for each contractor keeps their figures exact.',
+    'fctReturn.look.rateChanged': 'had its VND rate changed. The figures here use the new one.',
+    'fctReturn.look.possible': 'Suppliers paid in a currency other than đồng and not marked as contractors. Buying goods from abroad is often no contractor’s work: mark only those you withhold tax for.',
+    'fctReturn.form.unit': 'in đồng',
+    'fctReturn.form.1': 'Contractor',
+    'fctReturn.form.2': 'Tax code in Vietnam (if any)',
+    'fctReturn.form.contract': 'Contract',
+    'fctReturn.form.3': 'Number',
+    'fctReturn.form.4': 'Date',
+    'fctReturn.form.work': 'VAT: {vat}. CIT: {cit}.',
+    // issue 111 (task vn11): the Foreign contractors page.
+    'nav.contractorTax': 'Foreign contractors',
     'nav.about.contractorTax':
       'The foreign suppliers you withhold tax for, and the terms their tax is worked out from.',
-    'fctTerms.title': 'Foreign contractor tax',
+    'fctTerms.title': 'Foreign contractors',
     'fctTerms.intro':
       'The foreign suppliers you withhold tax for, and the terms their tax is worked out from.',
     'fctTerms.preview':

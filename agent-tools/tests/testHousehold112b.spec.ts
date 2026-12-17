@@ -461,7 +461,7 @@ const VN10_TABLES = [
 ];
 const withoutLoans = (note: string) =>
   note.replace(
-    / Loans made are not in this table: .*?stays for your accountant\./,
+    / Loans made that are kept in 1288 are not in this table: .*?stays for your accountant\./,
     ''
   );
 /** Task vn10 (#198): the two TT133 balance sheets' word on loans made. */
@@ -476,6 +476,12 @@ const withoutRestricted = (note: string) =>
     ' Cash the company may not use freely is here too, and belongs in V.15 (B01-DN 165): your accountant moves it.',
     ''
   );
+/** Task vn10: V.3's and V.9's word on parties marked as related for tax. */
+const withoutTaxMarks = (note: string) =>
+  note.replace(
+    / \(those marked for tax are not read here\) or (bad|overdue) debts \(Pacioli does not know them\)/,
+    ' or $1 debts (Pacioli knows neither)'
+  );
 const withoutDnsnForms = (out: Any) => {
   const forms = (out.forms as Any[])
     .filter(
@@ -486,7 +492,12 @@ const withoutDnsnForms = (out: Any) => {
     )
     .map((f) =>
       f.id === 'VN-B09-DNN-V03'
-        ? { ...f, statusNote: withoutLoans(String(f.statusNote)) }
+        ? {
+            ...f,
+            statusNote: withoutTaxMarks(withoutLoans(String(f.statusNote))),
+          }
+        : f.id === 'VN-B09-DNN-V09'
+        ? { ...f, statusNote: withoutTaxMarks(String(f.statusNote)) }
         : ['VN-B01a-DNN', 'VN-B01b-DNN'].includes(f.id)
         ? { ...f, statusNote: withoutLoansMade(String(f.statusNote)) }
         : f.id === 'VN-B09-DN-V01'

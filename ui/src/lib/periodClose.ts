@@ -122,6 +122,18 @@ export interface PeriodCloseCheck {
    * leave out (B02 over the period, B01 at its end). Apart from `ready`.
    */
   statementCompleteness?: StatementCompleteness;
+  /**
+   * Task vn12 (issue 116): opening stock counted twice, until the entry that
+   * takes it out (`entries`, its drafts) posts. Apart from ready.
+   */
+  openingStock?: {
+    state: 'twice' | 'waiting' | 'changed';
+    /** The day the correcting entry is dated. */
+    date: string;
+    /** Null when changed: the entries took out another amount. */
+    amount: string | null;
+    entries: string[];
+  };
 }
 
 export interface StatementWarning {

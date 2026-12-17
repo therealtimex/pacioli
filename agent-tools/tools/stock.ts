@@ -55,7 +55,9 @@ import {
   loadDoc,
   loadRaw,
 } from '../helpers';
+import { openingStock } from 'models/openings/openingStock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
+import { openingStockView } from '../openings';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { typeRootProblem } from '../accountTypeRoots';
@@ -783,6 +785,26 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
   };
 }
 
+/**
+ * Task vn12 (issue 116): a material receipt of stock an opening already
+ * holds says so, with the entry still to come.
+ */
+async function openingStockOf(fyo: Fyo, doc: Doc) {
+  if (doc.movementType !== 'MaterialReceipt') return {};
+  const stock = await openingStock(fyo);
+  if (!stock) return {};
+  // Another day, and none of the opening's items received yet.
+  if (
+    stock.state === 'none' &&
+    stock.otherReceipts.some((r) => r.name === doc.name)
+  )
+    return {
+      openingStockNote: `The opening of ${stock.date} already holds stock. If these items are part of it, they are counted twice: discard this draft and receive them dated ${stock.date}.`,
+    };
+  if (!stock.receipts.some((r) => r.name === doc.name)) return {};
+  return { openingStock: openingStockView(stock) };
+}
+
 function createStockTool(schemaName: StockSchema): WriteTool {
   const movement = schemaName === STOCK_MOVEMENT;
   const receipt = schemaName === PURCHASE_RECEIPT;
@@ -810,7 +832,11 @@ function createStockTool(schemaName: StockSchema): WriteTool {
   return {
     name: toolName,
     kind: 'write',
-    description: `#18: create ${what}. Each line names a stock item, a quantity and its location(s). The result shows \`posting\`, what it will post, and \`warnings\` (NOT_POSTABLE) when valuation would refuse posting it as it stands (#63: an outflow dated before later outflows that already took its stock; request_approval refuses it until it is re-dated or changed). To post it: request_approval, wait for the approver, then submit_document.`,
+    description: `#18: create ${what}. Each line names a stock item, a quantity and its location(s). The result shows \`posting\`, what it will post, and \`warnings\` (NOT_POSTABLE) when valuation would refuse posting it as it stands (#63: an outflow dated before later outflows that already took its stock; request_approval refuses it until it is re-dated or changed).${
+      movement
+        ? ' A material receipt on the day of an opening entry that already holds stock returns `openingStock`: read its `note`, the same stock may now be counted twice.'
+        : ''
+    } To post it: request_approval, wait for the approver, then submit_document.`,
     input,
     async run(ctx, raw: Record<string, unknown>, call) {
       const { fyo } = ctx;
@@ -854,8 +880,12 @@ function createStockTool(schemaName: StockSchema): WriteTool {
           );
         return stored;
       });
+      const result = await serializeStockDocument(fyo, saved);
       return {
-        result: await serializeStockDocument(fyo, saved),
+        result: {
+          ...result,
+          ...(await openingStockOf(fyo, saved)),
+        },
         reference: { schemaName, name: saved.name as string },
       };
     },

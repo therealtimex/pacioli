@@ -291,6 +291,9 @@ export const LOANS_MADE_NUMBER = '12883';
  * 1288 for other forms.
  */
 export const LOANS_MADE_CODE = '12883 (cho vay)';
+/** How to open it, in the forms' notes; left out once the company has it. */
+export const LOANS_MADE_HOW =
+  'To have Pacioli do it, open account 12883 under 128 with "cho vay" or "loan" in its name from the start (a name can\'t be changed once the account is used), and move the loans to it from 1288 by a journal entry, which a person approves. Last year\'s column keeps them where they were then, and the long-term part stays for your accountant.';
 
 export interface FormDefinition {
   /** Stable id, e.g. "VN-B01a-DNN". */
@@ -361,7 +364,7 @@ export interface FormDefinition {
    * Issue 198, Circular 133 (Điều 81): loans made, kept in 1288, belong under
    * other receivables. The forms tell them apart when they are in an account
    * numbered `LOANS_MADE_NUMBER` whose name says loans; that account, and
-   * those without a number under it, are then read as `LOANS_MADE_CODE`.
+   * every account under it, are then read as `LOANS_MADE_CODE`.
    * `now` and `right`: where the form has it without that name, and with it.
    */
   loansMade?: { now: string; right: string };

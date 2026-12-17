@@ -2286,6 +2286,79 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
   });
 }
 
+// Task lp1 (vn9 follow-up 1): a household has no year start, so its old one
+// is discarded and no close is drafted again: not on the batch page, nor when
+// the decision is refused.
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`task lp1 (${lang}): a household's old year start in a batch is discarded, not drafted again, on the page and in both refusals`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const item = (name: string, closingStale: Any) => ({
+      schemaName: 'JournalEntry',
+      name,
+      status: 'close out of date',
+      closingStale,
+    });
+    const household = {
+      code: 'CLOSING_YEAR_START_HOUSEHOLD',
+      since: 'a household has no year start',
+    };
+    const why = T('signedPosting.householdYearStartTitle');
+    const gone = T('batch.householdYearStartWayOut');
+    const rest = `${gone} ${T('batch.householdYearStartRest')}`;
+    const again = T('batch.closesStaleWayOut');
+    const { closingStaleWords } = await import('../src/lib/ownDraft');
+    const { session } = await import('../src/lib/session');
+    const refused = (details: Any) =>
+      closingStaleWords(
+        new ApiError(409, 'APPROVAL_STALE', 'The server’s words.', details),
+        T
+      );
+    for (const [what, notCurrent, documents, way] of [
+      ['alone', [item('JV-1010', household)], 1, gone],
+      ['with other documents', [item('JV-1010', household)], 3, rest],
+      [
+        'with another close out of date',
+        [item('JV-1010', household), item('JV-1011', STALE)],
+        2,
+        again,
+      ],
+    ] as [string, Any[], number, string][]) {
+      const row = batch({ effectiveStatus: 'stale', notCurrent, documents });
+      const { api } = fakeApi({ batch: () => row });
+      const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
+      try {
+        await waitFor(() => m.byTest('closes-stale').length > 0);
+        t.deepEqual(
+          [
+            flatText(m.one('closes-stale-way-out')),
+            flatText(m.byTest('closing-reason')[0]),
+          ],
+          [way, why],
+          `${what}: the page`
+        );
+      } finally {
+        m.unmount();
+      }
+      session.lang = lang;
+      const words = refused({ notCurrent, documents }) ?? '';
+      t.ok(
+        lang === 'en'
+          ? words === 'The server’s words.'
+          : words.includes(why) && words.endsWith(way),
+        `${what}: the batch refused: ${words}`
+      );
+    }
+    t.equal(
+      refused({ approvalId: 'APR-0001', closingStale: household }),
+      lang === 'en'
+        ? 'The server’s words.'
+        : `${why} ${T('signedPosting.householdYearStartWayOut')}`,
+      'the single approval refused'
+    );
+    t.end();
+  });
+}
+
 for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
   test(`ui r184 1 (${lang}, #104 P2, core2 r178): a fund transfer’s approval says what it does: the amount, from which fund to which, nothing spent; the other way round the same; none without fundTransfer`, async (t) => {
     const T = (k: string, p?: Any) => translate(lang, k, p);

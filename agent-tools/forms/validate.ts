@@ -422,7 +422,7 @@ const saysLoans = (name: string) =>
  * Issue 198: the company's own accounts numbered for loans made, each
  * `counted` as loans only when the name it is shown by says so (a third
  * deposit may have the number), and the accounts read as loans: those, and
- * the ones without a number under them.
+ * every account under them (one per borrower, say).
  */
 export function loansMadeAccounts(
   def: FormDefinition,
@@ -450,8 +450,7 @@ export function loansMadeAccounts(
   for (let size = -1; size !== read.size; ) {
     size = read.size;
     for (const a of chart)
-      if (!a.accountNumber && a.parentAccount && read.has(a.parentAccount))
-        read.add(a.name);
+      if (a.parentAccount && read.has(a.parentAccount)) read.add(a.name);
   }
   return { own, read };
 }

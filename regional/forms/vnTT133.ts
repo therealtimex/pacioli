@@ -27,7 +27,7 @@
  * leaves closing entries out of the movements, so a closed year still shows
  * its revenue and costs.
  */
-import { LOANS_MADE_CODE } from './types';
+import { LOANS_MADE_CODE, LOANS_MADE_HOW } from './types';
 import type { AccountTerm, FormDefinition, FormLine } from './types';
 import { fillFor } from './fill';
 
@@ -93,11 +93,9 @@ const sum = (
   ...extra,
 });
 
-const LOANS_HOW =
-  'To have Pacioli do it, open account 12883 under 128 with "cho vay" or "loan" in its name, and move the loans to it from 1288 by a journal entry, which a person approves. Last year\'s column keeps them where they were then, and the long-term part stays for your accountant.';
 /** Issue 198: Điều 81 puts loans made under other receivables. */
 const loansMade = (now: string, right: string) =>
-  `Loans made (kept in 1288) are on line ${now} with the other held-to-maturity investments, because Pacioli can't tell them apart. The circular (Điều 81) shows them under other receivables, line ${right}: your accountant moves them. ${LOANS_HOW}`;
+  `Loans made (kept in 1288) are on line ${now} with the other held-to-maturity investments, because Pacioli can't tell them apart. The circular (Điều 81) shows them under other receivables, line ${right}: your accountant moves them. ${LOANS_MADE_HOW}`;
 
 export const VN_B01A_DNN: FormDefinition = {
   id: 'VN-B01a-DNN',
@@ -1488,7 +1486,7 @@ const NARRATIVE =
 const filledBy = (id: string) =>
   `Pacioli lập bảng này: ${id} (get_statutory_form). Pacioli fills this table: ${id}.`;
 const RELATED =
-  'Pacioli does not know which parties are related: for the accountant.';
+  'Pacioli knows only the related parties marked for tax, and does not read them here: for the accountant.';
 
 export const VN_B09_DNN: FormDefinition = {
   id: 'VN-B09-DNN',
@@ -1675,7 +1673,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
   ),
   basis: B09_BASIS,
   status: 'preview',
-  statusNote: `${B09_NOTE} V.3: no line for related parties or bad debts (Pacioli knows neither). Loans made are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances on 1288. The circular shows them here, in c): your accountant moves them. ${LOANS_HOW}`,
+  statusNote: `${B09_NOTE} V.3: no line for related parties (those marked for tax are not read here) or bad debts (Pacioli does not know them). Loans made that are kept in 1288 are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances there. The circular shows them here, in c): your accountant moves them. ${LOANS_MADE_HOW}`,
   kind: 'position',
   columns: ['current', 'opening'],
   columnLabels: {
@@ -1946,7 +1944,7 @@ const V02_TABLE = positionNote(
   '2',
   'Các khoản đầu tư tài chính',
   'financial investments',
-  `a)'s total and the line for investments in other entities (228) are Pacioli's own: the printed form has neither. Ask your accountant how to show them. Loans made are kept in 1288 under TT133, and Pacioli can't tell them from the other balances there, so they are included in b). The circular shows them under V.3 c), "Phải thu về cho vay": your accountant moves them. ${LOANS_HOW} Provisions are shown as positive amounts.`,
+  `a)'s total and the line for investments in other entities (228) are Pacioli's own: the printed form has neither. Ask your accountant how to show them. Loans made that are kept in 1288 are included in b), because Pacioli can't tell them from the other balances there. The circular shows them under V.3 c), "Phải thu về cho vay": your accountant moves them. ${LOANS_MADE_HOW} Provisions are shown as positive amounts.`,
   [
     {
       ...acc(
@@ -2263,7 +2261,7 @@ export const VN_B09_DNN_V09: FormDefinition = {
     'Thuyết minh BCTC (B09-DNN) V.9: Các khoản phải trả',
     'Notes (B09-DNN) V.9: payables'
   ),
-  statusNote: `${B09_NOTE} V.9: no line for related parties or overdue debts (Pacioli knows neither); c) is the total of other payables, not its sub-items.`,
+  statusNote: `${B09_NOTE} V.9: no line for related parties (those marked for tax are not read here) or overdue debts (Pacioli does not know them); c) is the total of other payables, not its sub-items.`,
   lines: [
     acc('9a', 'a) Phải trả người bán', 'a) Payables to suppliers', [
       side(['331'], 'credit', true),

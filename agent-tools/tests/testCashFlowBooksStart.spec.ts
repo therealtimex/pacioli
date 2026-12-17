@@ -348,6 +348,7 @@ for (const co of COMPANIES) {
       await write('create_draft_journal_entry', {
         date: '2026-10-01',
         entryType: 'Opening Entry',
+        besideOpening: [ob],
         referenceNumber: 'OB-LATE',
         userRemark: 'synthetic late opening',
         lines: [

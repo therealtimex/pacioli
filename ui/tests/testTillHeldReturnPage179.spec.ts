@@ -395,6 +395,44 @@ for (const c of COUNTRIES) {
       }
     );
   };
+  /** The till's page, read from the server; what it sends is refused. */
+  const tillPageOf = async () =>
+    await mountPage(path.resolve(__dirname, '../src/pages/Till.vue'), {
+      route: '/till',
+      mocks: {
+        'lib/useApi': {
+          token: () => TOKEN,
+          handleError: (e: Error) => e.message,
+          api: {
+            view: async (_: string, route: string, query = {}) => {
+              const [view, name] = route.split('/');
+              const out = (await handleViewRequest(
+                {
+                  method: 'GET',
+                  route:
+                    view === 'till-sessions' && name ? 'till-session' : view,
+                  params: name ? { name: decodeURIComponent(name) } : {},
+                  query,
+                  headers: { authorization: `Bearer ${TOKEN}` },
+                } as Any,
+                { getFyo: () => fyo }
+              )) as Any;
+              if (out.status !== 200) throw new Error(out.payload.error);
+              return out.payload;
+            },
+            till: {
+              returnSale: async () => {
+                throw new ApiError(409, 'RETURN_OVER_SALE', 'x', {
+                  returnAgainst: 'SINV-1',
+                  gives: '100',
+                  most: '50',
+                });
+              },
+            },
+          },
+        },
+      },
+    });
   /** The batch's page, on the batch as the server describes it. */
   const batchPageOf = async (id: string) => {
     const read = async () => ({
@@ -581,8 +619,8 @@ for (const c of COUNTRIES) {
         [0, 1, true],
         `the old figures say they are old: ${String(before[0])}`
       );
-      // Someone else: told that both made it only if that is so. Once the sale
-      // has posted, only the new closing entry is left, theirs to draft.
+      // Someone else is told that both made it, also once the sale has posted
+      // and only the difference is left (the Human's decision, 12-17).
       signedIn.name = 'Sam';
       const other = await pageOf(session);
       await waitFor(() => other.byTest('till-session-again').length > 0);
@@ -591,7 +629,7 @@ for (const c of COUNTRIES) {
           other.byTest('till-session-asks-again').length,
           other.byTest('till-session-request-again').length,
         ],
-        state === 'counted' ? [1, 1] : [0, 1],
+        [1, 1],
         'what another person is offered'
       );
       other.unmount?.();
@@ -801,6 +839,113 @@ for (const c of COUNTRIES) {
     await posts(t, batch, 'the rest posts');
     t.equal(await status(session), 'posted', 'the session has ended');
     await said('it is posted');
+
+    // Made again, as the page says: it no longer asks for it.
+    const later = await open();
+    for (const [source, refundMethod] of [
+      [sales[1], 'Cash'],
+      [sales[0], 'Bank'],
+    ])
+      await recordReturn(fyo, later, {
+        idempotencyKey: key('return'),
+        draftedBy: 'Dee',
+        returnAgainst: source,
+        lines: [{ item: 'Plain Cup', quantity: 1 }],
+        refundMethod,
+      });
+    const end = await pageOf(session);
+    await waitFor(() => end.byTest('till-outside-books').length > 0);
+    const rest = end.byTest('till-outside-books').map(textOf).join(' | ');
+    t.doesNotMatch(rest, /again yet|Hand over/, `nothing to repeat: ${rest}`);
+    t.deepEqual(
+      [/paid back in cash/.test(rest), /paid back by Bank/.test(rest)],
+      [false, true],
+      'in cash nothing is left to do; by bank, what is left to record'
+    );
+    t.deepEqual(
+      end.byTest('till-outside-again').map((n) => textOf(n).trim().length > 20),
+      [true],
+      'one line says by which the cash one was made again'
+    );
+    t.match(
+      rest,
+      /It was made again as SINV-\S+\. If the other/,
+      'and by which'
+    );
+    end.unmount?.();
+
+    // S3-1: the till's refusal is brought into view and focused.
+    const doc = (globalThis as Any).document;
+    const find = doc.getElementById;
+    const bare = !('window' in globalThis);
+    if (bare)
+      (globalThis as Any).window = {
+        ...globalThis,
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        matchMedia: () => ({ matches: false }),
+      };
+    const seen: string[] = [];
+    doc.getElementById = (id: string) =>
+      id === 'till-return-error'
+        ? {
+            focus: () => seen.push(`focus ${id}`),
+            scrollIntoView: () => seen.push(`scroll ${id}`),
+          }
+        : null;
+    try {
+      const at = await tillPageOf();
+      await waitFor(() => at.byTest('till-return-invoice').length > 0);
+      const type = (id: string, value: string) => {
+        const { props } = at.byTest(id)[0];
+        for (const h of [props['onUpdate:modelValue'], props.onInput])
+          if (typeof h === 'function')
+            (h as (v: unknown) => unknown)(
+              h === props.onInput ? { target: { value } } : value
+            );
+        return settle(2);
+      };
+      /** The form that holds `id`, sent. */
+      const send = (id: string) => {
+        let n = at.byTest(id)[0] as Any;
+        while (n && n.tag !== 'form') n = n.parent;
+        (n.props.onSubmit as (e: unknown) => void)({
+          preventDefault() {
+            return undefined;
+          },
+        });
+      };
+      await type('till-return-invoice', sales[1]);
+      send('till-return-invoice');
+      await waitFor(() => at.byTest('till-return-qty').length > 0);
+      await type('till-return-qty', '1');
+      seen.length = 0;
+      send('till-return-send');
+      await waitFor(() => at.byTest('till-return-error').length > 0);
+      await settle(3);
+      t.deepEqual(
+        seen.filter((s) => s.includes('till-return-error')),
+        ['scroll till-return-error', 'focus till-return-error'],
+        'a refused return: scrolled to and focused'
+      );
+      at.unmount?.();
+    } finally {
+      doc.getElementById = find;
+      if (bare) delete (globalThis as Any).window;
+    }
+
+    // Nothing was handed over again: the count is over by that return.
+    const over = (await closeSession(
+      fyo,
+      later,
+      body((50 * c.k).toFixed(2))
+    )) as Any;
+    await decide(over.batch.id);
+    await posts(t, over.batch.id, 'made again, it posts: over by 50 in cash');
   });
 
   test(`${c.country}: discarded, and the page can't be read again (issue 182)`, async (t) => {

@@ -615,7 +615,7 @@ const FILL_KEYS: Record<string, string> = {
     'forms.fill.property',
   'The accountant fills this in; a tax the State owes shows as a negative in part a).':
     'forms.fill.taxOwed',
-  'The accountant fills this in; Pacioli does not know related parties.':
+  'The accountant fills this in; Pacioli knows only the related parties marked for tax, and does not read them here.':
     'forms.fill.related',
   'The accountant fills this in; Pacioli does not record what is pledged.':
     'forms.fill.pledged',
@@ -1113,6 +1113,7 @@ watch(
                   {
                     account: a.account,
                     line: a.line,
+                    receivables: a.receivables,
                   }
                 )
               }}</Notice

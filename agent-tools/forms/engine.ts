@@ -24,7 +24,11 @@
  *   `ytdComparative` = the same dates a year earlier.
  */
 import { Money } from 'pesa';
-import { LOANS_MADE_CODE, MOVEMENT_COLUMNS } from 'regional/forms/types';
+import {
+  LOANS_MADE_CODE,
+  LOANS_MADE_HOW,
+  MOVEMENT_COLUMNS,
+} from 'regional/forms/types';
 import type {
   AccountTerm,
   CashFlowTerm,
@@ -1294,7 +1298,11 @@ export async function evaluateForm(
       name: def.name,
       basis: def.basis,
       status: def.status,
-      statusNote: def.statusNote ?? null,
+      // Issue 198: how to open the loans' account, until the company has it.
+      statusNote:
+        (loans.read.size
+          ? def.statusNote?.replace(` ${LOANS_MADE_HOW}`, '')
+          : def.statusNote) ?? null,
       kind: def.kind,
     },
     currency: translator ? 'VND' : companyCurrency(ctx.fyo),
@@ -1326,6 +1334,7 @@ export async function evaluateForm(
           loansMade: loans.own.map((a) => ({
             ...a,
             line: a.counted ? def.loansMade!.right : def.loansMade!.now,
+            receivables: def.loansMade!.right,
           })),
         }
       : {}),

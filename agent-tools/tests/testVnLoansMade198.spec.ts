@@ -253,7 +253,57 @@ test('on paper and in the CSV the account is named, and a deposit’s way out', 
   t.end();
 });
 
-test('which accounts are read as loans: 12883 by name, and those without a number under it', (t) => {
+test('what the forms say: how to open it until it is there, and no advice to rename', async (t) => {
+  const IDS: [string, string][] = [
+    ['VN-B01a-DNN', '134'],
+    ['VN-B01b-DNN', '133'],
+    ['VN-B09-DNN-V02', 'V.3 c'],
+    ['VN-B09-DNN-V03', 'V.3 c'],
+  ];
+  // 12883 has entries by now, so its name can't be changed: the words don't ask.
+  const refused = await invokeAgentTool(fyo, 'rename_account', {
+    account: '12883',
+    newName: 'Cho vay',
+  }).then(
+    () => null,
+    (e: Any) => e.code
+  );
+  t.ok(refused, `renaming a used account is refused: ${refused}`);
+  for (const [label, counted] of [
+    ['Tiền gửi ngân hàng C', false],
+    ['Cho vay công ty D', true],
+  ] as const) {
+    await name12883(label);
+    for (const [id, right] of IDS) {
+      const f = await read('get_statutory_form', id, END);
+      const note = String(f.form.statusNote);
+      t.equal(
+        /open account 12883/.test(note),
+        !counted,
+        `${id}: how to open it`
+      );
+      t.match(
+        note,
+        /Loans made (\(|that are )kept in 1288/,
+        `${id}: of 1288 only`
+      );
+      t.equal(f.loansMade[0].receivables, right, `${id}: where loans belong`);
+      const paper = await read('print_statutory_form', id, END);
+      const said = paper.model.checks.find((c: string) => c.includes(label));
+      t.notOk(/in its name|vào tên/.test(said), `${id}: no advice to rename`);
+      if (!counted)
+        t.ok(
+          said.includes(
+            `your accountant moves it to other receivables (${right})`
+          ),
+          `${id}: who moves it, and where`
+        );
+    }
+  }
+  t.end();
+});
+
+test('which accounts are read as loans: 12883 by name, and every account under it', (t) => {
   const def = STATUTORY_FORMS.find((f) => f.id === 'VN-B01a-DNN')!;
   const acc = (
     name: string,
@@ -270,7 +320,12 @@ test('which accounts are read as loans: 12883 by name, and those without a numbe
   ];
   t.deepEqual(
     [...loansMadeAccounts(def, chart).read].sort(),
-    ['12883 - Cho vay', 'Kỳ hạn 3 tháng', 'Ngân hàng E'].sort(),
+    [
+      '12883 - Cho vay',
+      '12883-01 - Công ty F',
+      'Kỳ hạn 3 tháng',
+      'Ngân hàng E',
+    ].sort(),
     'at any depth, in any order; no other number'
   );
   const other = STATUTORY_FORMS.find((f) => f.id === 'VN-B09-DNN-V01')!;
@@ -282,4 +337,50 @@ test('which accounts are read as loans: 12883 by name, and those without a numbe
   t.end();
 });
 
+// A second company: one numbered account per borrower under 12883.
+const fyo2 = getTestFyo();
+setupVnTestFyo(fyo2, `${__filename}-2`, { fiscalYear: 2026 });
+test('one numbered account per borrower under 12883: all of them are loans', async (t) => {
+  const add = async (parent: string, code: string, name: string) =>
+    (await createSubAccount(fyo2, { parent, code, name })).name;
+  await add('128', '12883', 'Cho vay');
+  const a = await add('12883', '12883-01', 'Công ty F (thử nghiệm)');
+  const b = await add('12883', '12883-02', 'Công ty G (thử nghiệm)');
+  const doc = fyo2.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: '2026-05-01',
+    accounts: [
+      [a, 50],
+      [b, 34],
+      [accountName('4111'), -84],
+    ].map(([account, v]) => ({
+      account,
+      debit: fyo2.pesa(Number(v) > 0 ? Number(v) * 1000000 : 0),
+      credit: fyo2.pesa(Number(v) < 0 ? -Number(v) * 1000000 : 0),
+    })),
+  });
+  await doc.sync();
+  await doc.submit();
+  for (const [id, investments, receivables] of [
+    ['VN-B01a-DNN', '122', '134'],
+    ['VN-B01b-DNN', '123', '133'],
+    ['VN-B09-DNN-V02', '2b', null],
+    ['VN-B09-DNN-V03', null, '3c'],
+  ] as const) {
+    const f = (
+      await invokeAgentTool(fyo2, 'get_statutory_form', { form: id, ...END })
+    ).result as Any;
+    if (investments) t.equal(num(f, investments), 0, `${id}: not investments`);
+    if (receivables) t.equal(num(f, receivables), 84, `${id}: 50 + 34`);
+    t.deepEqual(
+      [f.leftOut, f.checks.filter((c: Any) => !c.ties)],
+      [[], []],
+      `${id}: nothing left out, every check ties`
+    );
+    t.ok(f.loansMade.length === 1 && f.loansMade[0].counted, `${id}: says so`);
+  }
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);
+closeTestFyo(fyo2, `${__filename}-2`);

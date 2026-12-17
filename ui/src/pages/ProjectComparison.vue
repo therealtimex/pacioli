@@ -912,6 +912,9 @@ watch(
 /* S3 6: printed, the table alone across the page, smaller; no menu,
    picker or buttons; the cards' layout never. */
 @media print {
+  .pc-page {
+    page: pc-landscape;
+  }
   body:has(.pc-page) .sidebar,
   body:has(.pc-page) header.bar,
   .pc-page .pc-noprint {
@@ -952,7 +955,9 @@ watch(
     display: none !important;
   }
 }
-@page {
+/* Issue 202: a named page, for this table only. A bare @page sets the paper
+   of every page in the app (testDesign refuses it). */
+@page pc-landscape {
   size: A4 landscape;
   margin: 10mm;
 }
