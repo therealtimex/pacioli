@@ -57,7 +57,7 @@ const RATE_NOT_SET = L(
   'Chưa xác định tỷ lệ % của ngành nghề này',
   "This business line's rate is not set"
 );
-const REVENUE_NOTE = `Revenue is the revenue accounts' (511) credits − debits, a return lowering it, a line per document (the circular allows "theo từng hóa đơn, chứng từ hoặc theo số tổng cộng"), in one group per business line of the items sold (Item.businessLine, free text; an invoice's revenue shared by its lines' amounts; revenue with no item, or an item with no line, is "(chưa phân ngành nghề)"), as for a household (#112). The circular groups goods, services and lines that share a tax rate; which of the rates (the VAT law's direct-method rates, Decree 320's CIT rates, read in the micro pack) a business line takes is not set, so each group's tax row says so instead of a figure. Closing entries are not revenue.`;
+const REVENUE_NOTE = `Revenue is the revenue accounts' (511) credits − debits, a return lowering it, a line per document (the circular allows "theo từng hóa đơn, chứng từ hoặc theo số tổng cộng"), in one group per kind of business (goods, services, letting, agents, production, digital content, other). The owner says once a year which kind each business line of the items is (Item.businessLine, free text; an invoice's revenue shared by its lines' amounts), and the heading names the lines it took. Each group's tax row is the revenue × the kind's rate (VAT: Law 48/2024 Art. 12(2)(b); CIT: Decree 320/2025 Art. 12(4)), a preview that posts nothing; a sales return takes its part off the kind its sale had in the sale's year. A line with no kind keeps its own group, revenue with no line is "(chưa phân ngành nghề)", and their tax rows say the rate is not set. Closing entries are not revenue.`;
 const TAX_DUE_NOTE = (tax: string, account: string) =>
   `The ${tax} rows are the ledger's ${account} (credit − debit): the balance before the period is what is payable at the start (1); in the period, a debit is paid (3) up to its entry's money credits (111, 112; a fine paid with it is not tax), unless the entry debits revenue (a sales return), and the rest is payable for the period (2); (4) = (1) + (2) − (3).`;
 const revenueColumns = [
@@ -94,6 +94,7 @@ export const VN_S1_DNSN: AccountingBookDefinition = {
     vat: L('Thuế GTGT', 'VAT'),
     pit: L('Thuế TNDN', 'CIT'),
     taxNotConfirmed: RATE_NOT_SET,
+    microTax: true,
     numberTotals: true,
   },
   taxDue: {
@@ -133,6 +134,7 @@ export const VN_S2A_DNSN: AccountingBookDefinition = {
     total: L('Tổng cộng', 'Total'),
     vat: L('Thuế GTGT', 'VAT'),
     taxNotConfirmed: RATE_NOT_SET,
+    microTax: true,
     lettered: true,
     numberTotals: true,
   },
@@ -185,6 +187,7 @@ export const VN_S3A_DNSN: AccountingBookDefinition = {
     total: L('Tổng cộng', 'Total'),
     pit: L('Thuế TNDN', 'CIT'),
     taxNotConfirmed: RATE_NOT_SET,
+    microTax: true,
     lettered: true,
     numberTotals: true,
   },

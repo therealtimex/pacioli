@@ -481,6 +481,13 @@ export interface AccountingBookDefinition {
     lettered?: boolean;
     numberTotals?: boolean;
     /**
+     * Task vn12 (issue 116, piece 4): TT58's books: the groups are the kinds
+     * of business the owner chose for the items' lines, each with its rate
+     * and figure (agent-tools/microRevenueTax.ts, the Tax page's too); a
+     * line with no kind keeps its own group, with `taxNotConfirmed`.
+     */
+    microTax?: boolean;
+    /**
      * #134 (task hh2): a household's tax rows carry the preview's figures
      * (agent-tools/householdTax.ts): S2a-HKD VAT and PIT, S2b-HKD VAT only.
      * The groups are the sector groups the owner chose; a business line

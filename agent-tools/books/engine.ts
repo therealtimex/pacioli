@@ -68,6 +68,8 @@ import {
   inTaxTable,
   sectorGroupRow,
 } from '../householdTax';
+import { microRevenueTax, microShares } from '../microRevenueTax';
+import type { MicroKindTax } from '../microRevenueTax';
 import {
   HOUSEHOLD_VAT_CUT,
   HouseholdSectorGroup,
@@ -1456,6 +1458,13 @@ async function revenueBook(
         throw e;
     }
   }
+  // Task vn12 (issue 116, piece 4): a micro-enterprise's revenue by the kind
+  // of business the owner chose, with the Tax page's own figures.
+  const micro = def.revenueGroups?.microTax;
+  const kindShares = micro ? await microShares(fyo, vouchers) : null;
+  const microTax = micro
+    ? await microRevenueTax(fyo, args.fromDate, args.toDate)
+    : null;
   const sectorOf = new Map<string, HouseholdSectorGroup>();
   for (const g of tax?.groups ?? [])
     for (const line of g.businessLines) sectorOf.set(line, g.group);
@@ -1493,7 +1502,10 @@ async function revenueBook(
     groups.set(group, lines);
   };
   for (const v of vouchers) {
-    if (!shares) add(LOCATION, v, v.net);
+    if (kindShares)
+      for (const s of kindShares.get(v) ?? [])
+        add(s.kind ? `\u0002${s.kind}` : s.line, v, s.net);
+    else if (!shares) add(LOCATION, v, v.net);
     else for (const s of shares.get(v) ?? []) add(groupKey(s.line), v, s.net);
   }
 
@@ -1586,7 +1598,9 @@ async function revenueBook(
     // with no group.
     const sectorRank = (k: string) =>
       k.startsWith('\u0002')
-        ? (tax?.groups ?? []).findIndex((x) => `\u0002${x.group}` === k)
+        ? microTax
+          ? microTax.kinds.findIndex((x) => `\u0002${x.kind}` === k)
+          : (tax?.groups ?? []).findIndex((x) => `\u0002${x.group}` === k)
         : -1;
     // #134 (verifier hh2 v1 S2-2): a sector group owing tax in the period
     // with no revenue of its own in it (the allowance moved to another
@@ -1626,6 +1640,7 @@ async function revenueBook(
       const sector = name.startsWith('\u0002')
         ? tax?.groups.find((x) => `\u0002${x.group}` === name) ?? null
         : null;
+      const kind = microTax?.kinds.find((x) => `\u0002${x.kind}` === name);
       if (hh) {
         // #134: the preview's figures, or why there is none.
         const why = !tax ? hh.yearNotInTable.local : hh.noGroup.local;
@@ -1661,8 +1676,12 @@ async function revenueBook(
             )
           );
       } else {
-        if (g.vat) rows.push(fixed('groupVat', g.vat, g.taxNotConfirmed.local));
-        if (g.pit) rows.push(fixed('groupPit', g.pit, g.taxNotConfirmed.local));
+        // The figure, or why there is none: no kind chosen, or a rate that
+        // gives none yet.
+        const figure = (t?: MicroKindTax['vat']) =>
+          t?.amount ?? t?.noFigure?.vi ?? g.taxNotConfirmed.local;
+        if (g.vat) rows.push(fixed('groupVat', g.vat, figure(kind?.vat)));
+        if (g.pit) rows.push(fixed('groupPit', g.pit, figure(kind?.cit)));
       }
       bookTotal = bookTotal.add(total);
       const rates = sector
@@ -1673,13 +1692,26 @@ async function revenueBook(
             )}%, TNCN ${sector.pitPercent.replace('.', ',')}%)`
           : ` (GTGT ${sector.vatPercent.replace('.', ',')}%)`
         : '';
+      const percent = (p: string) => `${p.replace('.', ',')}%`;
+      const kindHeading = kind
+        ? `${kind.words.vi}: ${kind.businessLines.join('; ')} (${[
+            ...(g.vat ? [`GTGT ${percent(kind.vat.percent)}`] : []),
+            ...(g.pit ? [`TNDN ${percent(kind.cit.percent)}`] : []),
+          ].join(', ')})`
+        : name;
       sections.push(
         section(
-          sector ? `sector|${sector.group}` : `line|${name}`,
+          sector
+            ? `sector|${sector.group}`
+            : kind
+            ? `kind|${kind.kind}`
+            : `line|${name}`,
           `${g.lettered ? String.fromCharCode(64 + n) : n}. ${
             sector
               ? `${hh!.groupHeading.local}: ${sector.words.vi}${rates}`
-              : `${def.headings.businessLine?.local ?? 'Ngành nghề'}: ${name}`
+              : `${
+                  def.headings.businessLine?.local ?? 'Ngành nghề'
+                }: ${kindHeading}`
           }`,
           rows,
           total

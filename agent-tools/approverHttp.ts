@@ -127,6 +127,10 @@ import {
 } from 'models/companyTimeZone';
 import { microTaxGroupSettings, setMicroTaxGroup } from './micro';
 import {
+  microBusinessKindsSettings,
+  setMicroBusinessKinds,
+} from './microRevenueTax';
+import {
   setShareholding,
   shareholdingSettings,
   withdrawShareholding,
@@ -857,6 +861,30 @@ const settingsSpec = s.object({
   ),
   // #134 (task hh2): a household business's sector groups and allowance
   // spread for a year (agent-tools/householdTax.ts); the owner's only.
+  microBusinessKinds: s.optional(
+    s.object({
+      year: s.int({
+        min: 1900,
+        max: 2999,
+        description: 'The calendar year the kinds are for.',
+      }),
+      lines: s.array(
+        s.object({
+          businessLine: s.string({
+            max: 140,
+            description:
+              'The business line, as on the items (Item.businessLine).',
+          }),
+          kind: s.string({
+            max: 40,
+            description:
+              'goods, services, leasing, agents, production, digital or other (regional/vnMicro.ts).',
+          }),
+        }),
+        { max: 200 }
+      ),
+    })
+  ),
   householdTaxSetup: s.optional(
     s.object({
       year: s.int({
@@ -2726,6 +2754,7 @@ async function handleDrafting(
           agentDraftsFor: await agentDraftsFor(fyo),
           ...(await organizationTypeSettings(fyo)),
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
+        ...(await microBusinessKindsSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxSetupSettings(fyo, await companyToday(fyo))),
           ...(await landlordYearSettingsBlock(fyo, await companyToday(fyo))),
@@ -2784,6 +2813,7 @@ async function handleDrafting(
     input.agentDraftsFor === undefined &&
     input.organizationType === undefined &&
     input.microTaxGroup === undefined &&
+    input.microBusinessKinds === undefined &&
     input.householdTaxStatus === undefined &&
     input.householdTaxSetup === undefined &&
     input.householdVatCut === undefined &&
@@ -2825,7 +2855,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, foreignContractorTerms, relatedParty, vndRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, foreignContractorTerms, relatedParty, vndRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2898,6 +2928,14 @@ async function handleDrafting(
       input.microTaxGroup === undefined
         ? null
         : await setMicroTaxGroup(fyo, { ...input.microTaxGroup, ...who });
+    // Task vn12 (issue 116, piece 4): after the type, as the group is.
+    const businessKinds =
+      input.microBusinessKinds === undefined
+        ? null
+        : await setMicroBusinessKinds(fyo, {
+            ...input.microBusinessKinds,
+            ...who,
+          });
     // After the type: a company made a household in the same request may
     // set its status with it.
     const taxStatus =
@@ -3149,6 +3187,7 @@ async function handleDrafting(
         agentDraftsFor: await agentDraftsFor(fyo),
         ...(await organizationTypeSettings(fyo)),
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
+        ...(await microBusinessKindsSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxSetupSettings(fyo, await companyToday(fyo))),
         ...(await landlordYearSettingsBlock(fyo, await companyToday(fyo))),
@@ -3187,6 +3226,7 @@ async function handleDrafting(
           }
         : {}),
       // r152b: what the shareholding request did, in words.
+      ...(businessKinds ? { microBusinessKindsRequest: businessKinds } : {}),
       ...(taxSetup ? { householdTaxSetupRequest: taxSetup } : {}),
       ...(vatCut ? { householdVatCutRequest: vatCut } : {}),
       ...(landlordYear ? { landlordYearRequest: landlordYear } : {}),

@@ -403,22 +403,25 @@ test('1d. the rates (VAT Law 48/2024 Art. 12(2)(b), Decree 320 Art. 12(4)), the 
   );
   const cit = pack.MICRO_CIT_REVENUE_RATES;
   t.deepEqual(
-    cit.rows.map((r) => [r.percent, !!r.unconfirmed]),
+    cit.rows.map((r) => [r.percent, r.article.slice(-3)]),
     [
-      ['0.3', false],
-      ['1.2', false],
-      ['1.5', true],
-      ['4', false],
-      ['4', false],
-      ['0.5', false],
+      ['0.3', '(a)'],
+      ['1.2', '(b)'],
+      ['1.5', '(c)'],
+      ['4', '(c)'],
+      ['4', '(d)'],
+      ['0.5', '(đ)'],
     ],
-    'r143 re-read: "Hoạt động khác" 0.5% settled; (c)’s 1.5% unconfirmed (the reproductions differ)'
+    'each rate with its point of Art. 12(4)'
+  );
+  t.ok(
+    cit.rows.every((r) => !r.unconfirmed),
+    'none unconfirmed: services’ 1.5% read in the Official Gazette (task vn12)'
   );
   t.ok(
     cit.checkedAgainst?.reading.en.includes('0,5%') &&
       cit.checkedAgainst.reading.vi.includes('0,5%') &&
-      cit.checkedAgainst.reading.pl.includes('0,5%') &&
-      cit.rows[2].unconfirmed?.vi.includes('5%'),
+      cit.checkedAgainst.reading.pl.includes('0,5%'),
     'the reading quotes the text, in en, vi and pl'
   );
   t.ok(
@@ -445,9 +448,12 @@ test('1d. the rates (VAT Law 48/2024 Art. 12(2)(b), Decree 320 Art. 12(4)), the 
   ];
   for (const src of sources)
     t.ok(
-      ['expertis.vn', 'english.luatvietnam.vn', 'now.ac.vn'].includes(
-        new URL(src.url).host
-      ) && ['reproduction', 'translation'].includes(src.kind),
+      [
+        'expertis.vn',
+        'english.luatvietnam.vn',
+        'congbaocdn.chinhphu.vn',
+      ].includes(new URL(src.url).host) &&
+        ['reproduction', 'translation', 'gazette'].includes(src.kind),
       `${src.text}: an allowed host (${new URL(src.url).host})`
     );
   t.end();
