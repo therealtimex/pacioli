@@ -126,12 +126,6 @@ onBeforeUnmount(() => {
     height: auto;
     break-after: page;
   }
-  /* A receipt keeps 1 mm more on each side: many 80 mm printers can't print
-     the outer 4 mm, its own margin is 3.5 mm, and not every printer says so. */
-  body.pdf-printing .pdf-print img:not(.pdf-print-sheet) {
-    max-width: calc(100% - 2mm);
-    margin: 0 1mm;
-  }
   /* A document's page stays on one sheet, on Letter too. A receipt is as
      long as its lines and runs on. */
   body.pdf-printing .pdf-print .pdf-print-sheet {
