@@ -182,7 +182,14 @@ export function checkRows(check: DonorCheck | null): (DonorCheckItem & {
       out.push({ ...x, what: 'disclosure' });
   for (const x of correct.values())
     out.push({ ...x, what: 'correct', letterAmount: x.letterAmount });
-  return out;
+  // Product/UX (issue 219, S4): by donor, as the cards are; a donor's own
+  // rows keep their order. The same order as the cards (code points).
+  return out
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) =>
+      a.x.party < b.x.party ? -1 : a.x.party > b.x.party ? 1 : a.i - b.i
+    )
+    .map(({ x }) => x);
 }
 
 /** 91b (Product/UX S4 5): a value in return above its line's amount. */

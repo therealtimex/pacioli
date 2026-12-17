@@ -17,7 +17,12 @@ import { ApiError } from '../src/lib/api';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { donorYear, needsLetter, validValue } from '../src/lib/donors';
+import {
+  checkRows,
+  donorYear,
+  needsLetter,
+  validValue,
+} from '../src/lib/donors';
 import type { DonorCheck, DonorsView } from '../src/lib/donors';
 import { allNodes, mountedNodes, mountPage, settle, textOf } from './sfc';
 
@@ -788,6 +793,9 @@ test('91b item 5: the S4s on the page', async (t) => {
     };
     // Issue 219: a part written off when it was settled.
     s.contributions[0].writtenOff = '400.00';
+    // Product/UX S3: not once a letter covers it.
+    v.donors[0].contributions[0].writtenOff = '10.00';
+    v.donors[0].contributions[0].acknowledged = true;
     // v1 S4 5: a value above the gift.
     s.contributions[0].lines[0].value = '1200.00';
     // v1 S4 7: an in-kind-only donor.
@@ -850,7 +858,7 @@ test('91b item 5: the S4s on the page', async (t) => {
         .replace('{document}', 'SINV-1001')
         .replace('{amount}', '400.00'),
     ],
-    'the one gift with a part written off, and no other'
+    'the one gift with a part written off and no letter, and no other'
   );
   t.ok(
     textOf(sponsor).indexOf(textOf(off[0]).trim()) <
@@ -974,6 +982,36 @@ test('issue 219 (Product/UX S2): a letter that no longer matches is to send, wha
   } finally {
     checkAs = null;
   }
+  t.end();
+});
+
+test('issue 219 (Product/UX S4): Letters to send by donor, as the cards are', (t) => {
+  const base = check(false);
+  const at = (party: string, name: string) => ({ ...item('x'), party, name });
+  const rows = checkRows({
+    ...base,
+    missingAcknowledgments: [at('Zeta', 'SINV-1'), at('Alpha', 'SINV-2')],
+    missingDisclosures: [at('Mid', 'SINV-3'), at('Alpha', 'SINV-4')],
+    lettersToCorrect: [
+      {
+        ...at('Beta', 'SINV-5'),
+        letter: 'DACK-2026-0001',
+        letterAmount: '1.00',
+        letterValueInReturn: '0.00',
+      },
+    ],
+  });
+  t.deepEqual(
+    rows.map((r) => [r.party, r.name]),
+    [
+      ['Alpha', 'SINV-2'],
+      ['Alpha', 'SINV-4'],
+      ['Beta', 'SINV-5'],
+      ['Mid', 'SINV-3'],
+      ['Zeta', 'SINV-1'],
+    ],
+    'by donor; a donor’s own rows in their order'
+  );
   t.end();
 });
 

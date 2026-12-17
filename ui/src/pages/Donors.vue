@@ -422,9 +422,12 @@ async function saveValue(c: DonorContribution, row: string) {
               >
             </div>
           </div>
-          <!-- Issue 219: named before the letter is made. -->
+          <!-- Issue 219: named before the letter is made; once a letter
+               covers the gift, no more (Product/UX S3). -->
           <Notice
-            v-for="c in d.contributions.filter((x) => Number(x.writtenOff) > 0)"
+            v-for="c in d.contributions.filter(
+              (x) => Number(x.writtenOff) > 0 && !x.acknowledged
+            )"
             :key="`off-${c.name}`"
             level="attention"
             data-test="donor-written-off"
