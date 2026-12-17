@@ -24,7 +24,8 @@
       "models/*": ["models/*"],
       "utils/*": ["utils/*"],
       "dummy/*": ["dummy/*"],
-      "server/*": ["server/*"]
+      "server/*": ["server/*"],
+      "pesa": ["vendor/pesa"]
     },
     "lib": ["esnext", "dom", "dom.iterable", "scripthost"]
   },
