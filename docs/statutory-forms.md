@@ -247,7 +247,18 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - `VN-B09-DN-V19` taxes, a) per 333 account (payable = credits, paid = debits); b) (receivable) left for the accountant, a tax the State owes being negative in a). **Check:** = 333.
   - `VN-B09-DN-V27` V.27 a), the equity reconciliation, this year, transposed as B09-DNN V.13: 4111, 4112, 4113, 4118, 412, 413, 421 with 414, 418 and the year's profit, 419. Its closing total is B01-DN's 400.
   - `VN-B09-DN-VII` the income statement's notes, from the accounts as B02-DN reads them (511's sub-accounts for revenue; the other sub-items are their totals; 4 and 10 left for the accountant). **Check:** revenue = B02-DN 01.
-- **Not built yet:** B09-DN's other tables (the outline names them), the direct method, the statements for an enterprise not meeting the going-concern assumption (B01/CDHĐ-DN and the rest), and the term of a balance.
+  - **The rest of part V the books fill** (`regional/forms/vnTT99Tables.ts`, task vn10). Neighbours with the same columns share a form. The printed form's provision columns are lines. What the books can't tell is a line for the accountant, with the reason; V.24 and V.28 ask for words only. Each table is checked against its accounts or its line of B01-DN, so an account of the company's own that fits no line makes the check fail:
+    - `VN-B09-DN-V02` V.2 investments: 121 in total with 2291; 1281, 1282, 1283 and 1288; 221, 222 and 2281 with all of 2292 (as B01-DN 264);
+    - `VN-B09-DN-V04` V.4 other receivables (141 and wages paid over on the employees' line, 244, 1388 and 338's debit balances) and V.5 shortages (1381 in total);
+    - `VN-B09-DN-V07` V.7 inventories (151 to 158, with 2294 in total) and V.8 construction in progress (2411 to 2414);
+    - `VN-B09-DN-V12` V.12.1 biological assets (2152, 2153, 21511, with 2295) and `VN-B09-DN-V12B` V.12.2 grown livestock (215121 and 215122, what moved in the year);
+    - `VN-B09-DN-V14` V.14 prepaid expenses (242) and V.15 other assets (2288);
+    - `VN-B09-DN-V18` V.18 dividends (332), V.20 accrued expenses (335), V.21 other payables (338 by sub-account, with 3389 in the others; 344; 1388's credit balances) and V.22 unearned revenue (3387);
+    - `VN-B09-DN-V23` V.23 bonds (3431 in total; 3432 on a line Pacioli adds, only with a balance) and V.26 deferred tax (243 and 347 in total);
+    - `VN-B09-DN-V25` V.25 provisions (352 by sub-account, what moved in the year). A cancelled entry counts on neither side. One that moves a provision from one kind to another is a decrease of the first and an increase of the second, and in the total of each;
+    - `VN-B09-DN-V29` V.29 exchange differences (413, on the row for other causes).
+- **In the page's list,** a form's notes are together under one heading, with short names (`formChoices`, `ui/src/lib/reports.ts`).
+- **Not built yet:** the direct method, the statements for an enterprise not meeting the going-concern assumption (B01/CDHĐ-DN and the rest), and the term of a balance.
 - **Status: preview, needs local review.**
 
 ## Vietnam: accounting books (sổ kế toán) under TT133 (#108 part 3), preview

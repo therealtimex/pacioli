@@ -34,6 +34,7 @@ import {
   interimPeriodIn,
   isOtherTypeForm,
   tieLines,
+  formChoices,
   hasTrace,
   linesInOrder,
   termParts,
@@ -374,6 +375,12 @@ const interimSetWords = (f: FormSummary) =>
   f.interimSet && session.lang !== 'vi'
     ? ` (${t(`forms.interim.set.${f.interimSet}`)})`
     : '';
+const choices = computed(() => formChoices(forms.value));
+/** One form in the list: its name, and whether it is this company's. */
+const choiceWords = (f: FormSummary, name: string) =>
+  `${name}${interimSetWords(f)}${
+    f.applies ? '' : ` (${t('forms.notApplies')})`
+  }`;
 function chooseInterim(p: InterimPeriodChoice) {
   // The period shown already: nothing is read, focus stays where it is.
   if (interimChoice.value?.key === p.key) return;
@@ -604,6 +611,18 @@ const FILL_KEYS: Record<string, string> = {
     'forms.fill.stock',
   'The accountant fills this in from the asset register.':
     'forms.fill.register',
+  'The accountant fills this in; Pacioli does not keep fair or recoverable values.':
+    'forms.fill.fairValue',
+  'The accountant fills this in; account 2292 covers every investment, and is under c).':
+    'forms.fill.investmentProvision',
+  'The accountant fills this in; account 2293 covers every kind of receivable.':
+    'forms.fill.debtProvision',
+  'Counted as both a decrease and an increase; the accountant reviews it.':
+    'forms.fill.movedKind',
+  'The accountant fills this in; Pacioli does not set deferred tax off.':
+    'forms.fill.taxSetOff',
+  'The accountant fills this in; Pacioli does not translate statements kept in another currency.':
+    'forms.fill.translation',
 };
 /**
  * ui r149 (Product/UX r149 S3, S4): a fill line in the reader's words:
@@ -930,15 +949,33 @@ watch(
             >
               {{ t('forms.chooseOne') }}
             </option>
-            <option
-              v-for="f in forms"
-              :key="f.id"
-              :value="f.id"
-              :disabled="!f.applies"
-            >
-              {{ f.name.local }}{{ interimSetWords(f)
-              }}{{ f.applies ? '' : ` (${t('forms.notApplies')})` }}
-            </option>
+            <!-- Task vn10: a form's notes under one heading, named shortly. -->
+            <template v-for="c in choices" :key="c.forms[0].form.id">
+              <optgroup
+                v-if="c.notes"
+                :label="t('forms.notesOf', { form: c.notes })"
+                data-test="form-choice-notes"
+              >
+                <option
+                  v-for="x in c.forms"
+                  :key="x.form.id"
+                  :value="x.form.id"
+                  :disabled="!x.form.applies"
+                >
+                  {{ choiceWords(x.form, x.name) }}
+                </option>
+              </optgroup>
+              <template v-else>
+                <option
+                  v-for="x in c.forms"
+                  :key="x.form.id"
+                  :value="x.form.id"
+                  :disabled="!x.form.applies"
+                >
+                  {{ choiceWords(x.form, x.name) }}
+                </option>
+              </template>
+            </template>
           </Select>
         </div>
         <StatementBar

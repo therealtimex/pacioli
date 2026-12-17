@@ -693,18 +693,43 @@ test('B09-DN: the outline, every section of the printed form, and who fills it',
     filled,
     [
       ['V.1', 'VN-B09-DN-V01'],
+      ['V.2', 'VN-B09-DN-V02'],
       ['V.3', 'VN-B09-DN-V03'],
+      ['V.4', 'VN-B09-DN-V04'],
+      ['V.5', 'VN-B09-DN-V04'],
+      ['V.7', 'VN-B09-DN-V07'],
+      ['V.8', 'VN-B09-DN-V07'],
       ['V.9', 'VN-B09-DN-V09'],
       ['V.10', 'VN-B09-DN-V09'],
       ['V.11', 'VN-B09-DN-V09'],
+      ['V.12', 'VN-B09-DN-V12'],
       ['V.13', 'VN-B09-DN-V09'],
+      ['V.14', 'VN-B09-DN-V14'],
+      ['V.15', 'VN-B09-DN-V14'],
       ['V.16', 'VN-B09-DN-V16'],
       ['V.17', 'VN-B09-DN-V17'],
+      ['V.18', 'VN-B09-DN-V18'],
       ['V.19', 'VN-B09-DN-V19'],
+      ['V.20', 'VN-B09-DN-V18'],
+      ['V.21', 'VN-B09-DN-V18'],
+      ['V.22', 'VN-B09-DN-V18'],
+      ['V.23', 'VN-B09-DN-V23'],
+      ['V.25', 'VN-B09-DN-V25'],
+      ['V.26', 'VN-B09-DN-V23'],
       ['V.27', 'VN-B09-DN-V27'],
+      ['V.29', 'VN-B09-DN-V29'],
       ['VII', 'VN-B09-DN-VII'],
     ],
     'each table Pacioli fills, named on its section'
+  );
+  t.deepEqual(
+    ['V.6', 'V.24', 'V.28'].map((c) => line(out, c).fill.en),
+    [
+      'The accountant fills this in; Pacioli does not tell overdue or doubtful debts here.',
+      'The accountant writes this note.',
+      'The accountant writes this note.',
+    ],
+    'bad debts, preference shares and revaluation: the accountant, who is told so'
   );
   t.end();
 });

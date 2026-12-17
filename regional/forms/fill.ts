@@ -113,6 +113,11 @@ export function fillFor(reason: string): Label | undefined {
       'Kế toán điền; Pacioli không bù trừ thuế thu nhập hoãn lại.',
       'The accountant fills this in; Pacioli does not set deferred tax off.'
     );
+  if (/counts as a decrease and an increase/.test(reason))
+    return L(
+      'Được tính cả vào cột giảm và cột tăng; kế toán xem lại.',
+      'Counted as both a decrease and an increase; the accountant reviews it.'
+    );
   if (/does not translate statements kept in another currency/.test(reason))
     return L(
       'Kế toán điền; Pacioli không chuyển đổi báo cáo tài chính lập bằng ngoại tệ.',

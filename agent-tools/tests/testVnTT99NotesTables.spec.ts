@@ -501,6 +501,26 @@ test('V.12.2 and V.25 in the first year: what was brought in is the opening', as
   t.end();
 });
 
+test('V.23: convertible bonds have a line only with a balance, and tie either way', async (t) => {
+  const v23 = async (year: number) => {
+    const f = await form('VN-B09-DN-V23', END(year));
+    const l = f.lines.find((x: Any) => x.code === '23.2');
+    return [
+      l ? [num(f, '23.2'), num(f, '23.2', 'opening')] : null,
+      f.checks.every((c: Any) => c.ties),
+    ];
+  };
+  t.deepEqual(await v23(2027), [null, true], 'none: no line');
+  await je('2028-02-01', [['3432', -15]]);
+  t.deepEqual(await v23(2028), [[15, 0], true], 'issued in 2028: 15');
+  t.equal(
+    num(await form('VN-B01-DN', END(2028)), '340'),
+    15,
+    'B01-DN 340, not 321'
+  );
+  t.end();
+});
+
 test("an account of the company's own that fits no line fails its table's check", async (t) => {
   const rows = (await fyo.db.getAllRaw('Account', {
     fields: ['name', 'accountNumber', 'parentAccount', 'rootType'],

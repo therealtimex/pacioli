@@ -42,6 +42,10 @@ const CASH_LIKE =
 const DETAIL =
   'The items of 10% or more are for the accountant (the sub-accounts in the ledger).';
 
+/** The lead, 2026-12-17: the rows add up, and the total is their sum. */
+const MOVED =
+  'A move between two kinds, or a reversal by hand, counts as a decrease and an increase: for the accountant to review.';
+
 type Checks = NonNullable<FormDefinition['checks']>;
 const note = (
   base: typeof POSITION | typeof MOVEMENT,
@@ -932,6 +936,13 @@ export const VN_B09_DN_V25 = note(
     ]),
     total('25T', 'Cộng', 'Total', '25a1 + 25a2 + 25a3 + 25a4'),
     heading('25b', 'b) Dài hạn', 'b) Long-term', NO_TERM),
+    heading(
+      '25m',
+      '- Chuyển từ loại dự phòng này sang loại khác, hoặc bút toán đảo lập bằng tay',
+      '- A provision moved from one kind to another, or reversed by hand',
+      MOVED,
+      2
+    ),
     heading(
       '25n',
       '- Thuyết minh về nghĩa vụ hoàn nguyên môi trường và trợ cấp thôi việc',

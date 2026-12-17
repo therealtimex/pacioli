@@ -16,6 +16,7 @@ import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { UNPLACED_WORDS } from 'agent-tools/forms/cashLines';
+import { STATUTORY_FORMS } from 'regional/forms';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
@@ -1158,6 +1159,109 @@ for (const lang of ['en', 'vi', 'pl'] as const)
         ['OWN', 'CHECK'],
         'every line has its source but the heading'
       );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
+/** Vietnam's notes as the server lists and reads them, with no figures. */
+const NOTES = STATUTORY_FORMS.filter((f) => f.country === 'Vietnam');
+const listed = NOTES.map((f) => ({
+  ...b03.form,
+  id: f.id,
+  name: f.name,
+  kind: f.kind,
+  applies: !/DNN/.test(f.id),
+}));
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`task vn10: ${lang}: the notes are grouped in the list, and say who fills a line`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const m = words(lang);
+    /** Every reason a line of these notes is left empty, once each. */
+    const reasons = new Map<string, Any>();
+    for (const f of NOTES.filter((x) => /^VN-B09-DNN?-/.test(x.id)))
+      for (const l of f.lines)
+        if (l.fill && !/^See /.test(l.fill.en)) reasons.set(l.fill.en, l);
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B09-DN-V04&to=2026-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) =>
+          name === 'statutory-form'
+            ? {
+                statutoryForm: {
+                  ...b03,
+                  form: listed.find((f) => f.id === 'VN-B09-DN-V04'),
+                  warnings: [],
+                  lines: [...reasons.values()].map((l, k) => ({
+                    ...b03.lines[0],
+                    ...l,
+                    code: `R${k}`,
+                    amounts: { current: null, comparative: null },
+                  })),
+                },
+              }
+            : name === 'statutory-forms'
+            ? { statutoryForms: { count: listed.length, forms: listed } }
+            : {},
+      }),
+    });
+    try {
+      await settle(10);
+      const of = (root: Any, tag: string) =>
+        allNodes(root).filter((n: Any) => n.tag === tag);
+      const groups = of(page.one('form-choice'), 'optgroup');
+      t.deepEqual(
+        groups.map((g: Any) => g.props.label),
+        ['B09-DNN', 'B09-DN'].map((form) =>
+          m['forms.notesOf'].replace('{form}', form)
+        ),
+        'one heading for each set of notes'
+      );
+      const options = of(page.one('form-choice'), 'option');
+      t.deepEqual(
+        options.map((o: Any) => o.props.value),
+        listed.map((f) => f.id),
+        'every form once, in the order the server gives'
+      );
+      const own = of(groups[1], 'option').map((o: Any) => textOf(o).trim());
+      t.equal(own.length, 19, 'the outline and 18 tables');
+      t.deepEqual(
+        own.slice(0, 5),
+        [
+          'Bản thuyết minh Báo cáo tài chính',
+          'V.1: Tiền và các khoản tương đương tiền',
+          'V.2: Các khoản đầu tư tài chính',
+          'V.3: Phải thu của khách hàng',
+          'V.4, V.5: Phải thu khác, tài sản thiếu',
+        ],
+        'named by section and subject'
+      );
+      t.deepEqual(
+        own.filter((x: string) => x.length > 42),
+        [],
+        'short enough to read at 390'
+      );
+      t.ok(
+        of(groups[0], 'option').every(
+          (o: Any) =>
+            o.props.disabled && textOf(o).includes(m['forms.notApplies'])
+        ),
+        "the other regime's are there, not for this company"
+      );
+      const text = textOf(page.root);
+      const missing = [...reasons.values()].filter(({ fill }) =>
+        lang === 'vi' ? !text.includes(fill.local) : text.includes(fill.local)
+      );
+      t.ok(reasons.size > 18, `${reasons.size} reasons`);
+      t.deepEqual(missing, [], 'each in the reader’s language');
+      if (lang === 'pl')
+        t.deepEqual(
+          [...reasons.keys()].filter((en) => text.includes(en)),
+          [],
+          'none left in English'
+        );
     } finally {
       page.unmount();
     }

@@ -449,10 +449,16 @@ const cashNoteAtBase = (note: string) =>
       '21 to 36 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (1.10); deferred tax is not on 15; dividends paid through 332 are on 36.',
       "23/24, 25/26, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; dividends paid through 332 are on 36."
     );
-/** Task vn10 (#108): B09-DNN's seven more tables, and V.3's word on loans. */
-const VN10_TABLES = ['01', '02', '04', '06', '07', '08', '12'].map(
-  (n) => `VN-B09-DNN-V${n}`
-);
+/**
+ * Task vn10: B09-DNN's seven more tables (#108), and V.3's word on loans;
+ * B09-DN's ten more (#110).
+ */
+const VN10_TABLES = [
+  ...['01', '02', '04', '06', '07', '08', '12'].map((n) => `VN-B09-DNN-V${n}`),
+  ...['02', '04', '07', '12', '12B', '14', '18', '23', '25', '29'].map(
+    (n) => `VN-B09-DN-V${n}`
+  ),
+];
 const withoutLoans = (note: string) =>
   note.replace(
     ' Loans made are kept in 1288 under TT133, so they are in V.2 b), not in V.3 c).',

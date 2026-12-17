@@ -304,12 +304,22 @@ test('the forms are listed for this company, as previews', async (t) => {
       ['VN-B03-DN', false, 'preview'],
       ['VN-B09-DN', false, 'preview'],
       ['VN-B09-DN-V01', false, 'preview'],
+      ['VN-B09-DN-V02', false, 'preview'],
       ['VN-B09-DN-V03', false, 'preview'],
+      ['VN-B09-DN-V04', false, 'preview'],
+      ['VN-B09-DN-V07', false, 'preview'],
       ['VN-B09-DN-V09', false, 'preview'],
+      ['VN-B09-DN-V12', false, 'preview'],
+      ['VN-B09-DN-V12B', false, 'preview'],
+      ['VN-B09-DN-V14', false, 'preview'],
       ['VN-B09-DN-V16', false, 'preview'],
       ['VN-B09-DN-V17', false, 'preview'],
+      ['VN-B09-DN-V18', false, 'preview'],
       ['VN-B09-DN-V19', false, 'preview'],
+      ['VN-B09-DN-V23', false, 'preview'],
+      ['VN-B09-DN-V25', false, 'preview'],
       ['VN-B09-DN-V27', false, 'preview'],
+      ['VN-B09-DN-V29', false, 'preview'],
       ['VN-B09-DN-VII', false, 'preview'],
       // core2 r135 (#110): Circular 99's interim statements.
       ['VN-B01a-DN', false, 'preview'],
@@ -394,7 +404,28 @@ test('the forms are listed for this company, as previews', async (t) => {
       // core2 r125: B09-DN, its outline and tables.
       ['VN-B09-DN', []],
       ['VN-B09-DN-V01', [['1T', 'K110']]],
+      [
+        'VN-B09-DN-V02',
+        [
+          ['2bT', 'K128'],
+          ['2cT', 'K22'],
+        ],
+      ],
       ['VN-B09-DN-V03', []],
+      [
+        'VN-B09-DN-V04',
+        [
+          ['4T', 'K135'],
+          ['5T', 'K137'],
+        ],
+      ],
+      [
+        'VN-B09-DN-V07',
+        [
+          ['7T', 'K15'],
+          ['8bT', 'K241'],
+        ],
+      ],
       [
         'VN-B09-DN-V09',
         [
@@ -402,10 +433,39 @@ test('the forms are listed for this company, as previews', async (t) => {
           ['KHM', 'K214'],
         ],
       ],
+      ['VN-B09-DN-V12', [['12T', 'K215']]],
+      ['VN-B09-DN-V12B', [['12.6', 'K21512']]],
+      [
+        'VN-B09-DN-V14',
+        [
+          ['14T', 'K161'],
+          ['15T', 'K165'],
+        ],
+      ],
       ['VN-B09-DN-V16', [['KV', 'K341']]],
       ['VN-B09-DN-V17', []],
+      [
+        'VN-B09-DN-V18',
+        [
+          ['18', 'K313'],
+          ['20T', 'K316'],
+          ['21aT', 'K320'],
+          ['22T', 'K319'],
+        ],
+      ],
       ['VN-B09-DN-V19', [['19aT', 'K333']]],
+      [
+        'VN-B09-DN-V23',
+        [
+          ['K23', 'K343'],
+          ['K23V', 'K321'],
+          ['26aT', 'K272'],
+          ['26bT', 'K342'],
+        ],
+      ],
+      ['VN-B09-DN-V25', [['25T', 'K352']]],
       ['VN-B09-DN-V27', []],
+      ['VN-B09-DN-V29', [['29b', 'K417']]],
       ['VN-B09-DN-VII', [['1a', 'K01']]],
       // core2 r135 (#110): the interim statements, with B01-DN's and
       // B03-DN's checks.
