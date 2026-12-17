@@ -92,6 +92,32 @@ export function fillFor(reason: string): Label | undefined {
       'Kế toán điền theo sổ tài sản cố định.',
       'The accountant fills this in from the asset register.'
     );
+  // Task vn10 (#110): B09-DN's other tables.
+  if (/does not keep fair or recoverable values/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không theo dõi giá trị hợp lý hay giá trị có thể thu hồi.',
+      'The accountant fills this in; Pacioli does not keep fair or recoverable values.'
+    );
+  if (/2292 holds the provision for every investment/.test(reason))
+    return L(
+      'Kế toán điền; TK 2292 dùng chung cho mọi khoản đầu tư, số này đang nằm ở phần c).',
+      'The accountant fills this in; account 2292 covers every investment, and is under c).'
+    );
+  if (/2293 provides for receivables of every kind/.test(reason))
+    return L(
+      'Kế toán điền; TK 2293 dùng chung cho mọi khoản phải thu.',
+      'The accountant fills this in; account 2293 covers every kind of receivable.'
+    );
+  if (/does not set deferred tax assets off/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không bù trừ thuế thu nhập hoãn lại.',
+      'The accountant fills this in; Pacioli does not set deferred tax off.'
+    );
+  if (/does not translate statements kept in another currency/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không chuyển đổi báo cáo tài chính lập bằng ngoại tệ.',
+      'The accountant fills this in; Pacioli does not translate statements kept in another currency.'
+    );
   const table = /Pacioli fills this table: ([A-Z0-9.-]+?)\.(?: |$)/.exec(
     reason
   );
