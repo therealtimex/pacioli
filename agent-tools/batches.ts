@@ -135,6 +135,7 @@ import {
   outsideBooksOf,
   redeemedReturnRefusal,
 } from './redeemedReturn';
+import { assertOverReturnNotApproved, overReturnRefusal } from './overReturn';
 import { dimensionRefusal } from './lineDimensions';
 import {
   agentVatSideWords,
@@ -853,10 +854,11 @@ async function batchDrafter(
   documents: BatchDocumentRef[],
   claimed: string,
   /**
-   * Task lp1 (#182): a till session asked for again: its closing entry, and
-   * who the batch before this one was drafted by.
+   * Task lp1 (#182): a till session asked for again: its closing entry, who
+   * the batch before this one was drafted by, and who closed the session
+   * (null for a cashier's own sign-in, whose batch is that cashier's).
    */
-  again: { closingEntry: string; by: string } | null = null
+  again: TillAskedAgain | null = null
 ): Promise<{ by: string; also: string | null }> {
   const groups: { by: string; drafts: string[] }[] = [];
   for (const d of documents) {
@@ -870,7 +872,7 @@ async function batchDrafter(
   // asks again it is the one draft in their name. Both are recorded as the
   // batch's makers (selfApprovalOf). Till batches only, and only for that
   // entry: any other mix is refused as before.
-  if (again && groups.length === 2) {
+  if (again?.closingEntry && again.by && groups.length === 2) {
     const entry = `JournalEntry ${again.closingEntry}`;
     const own = groups.find(
       (g) => g.drafts.length === 1 && g.drafts[0] === entry
@@ -898,7 +900,25 @@ async function batchDrafter(
       }
     );
   }
-  return { by: groups[0].by, also: null };
+  // The Human's decision of 2026-12-17 ("Yes, always record both"): also when
+  // all its drafts are one person's. With an exact count and no cash out that
+  // is whoever closed it; with only the closing entry left, whoever asks.
+  const by = groups[0].by;
+  const closer = again?.closer;
+  if (
+    closer &&
+    !samePrincipal(closer, claimed) &&
+    (samePrincipal(by, closer) || samePrincipal(by, claimed))
+  )
+    return { by: closer, also: claimed };
+  return { by, also: null };
+}
+
+/** Task lp1 (#182): what a till session's earlier request says of its makers. */
+interface TillAskedAgain {
+  closingEntry: string | null;
+  by: string | null;
+  closer: string | null;
 }
 
 /**
@@ -921,8 +941,8 @@ export async function requestBatchApproval(
     askedBy?: string | null;
     /** #21: a till session's batch (requestTillSessionBatch only). */
     till?: TillHeader | null;
-    /** Task lp1 (#182): who the session's batch before this one was drafted by. */
-    tillDraftedBefore?: string | null;
+    /** Task lp1 (#182): set when the session had a batch before this one. */
+    tillAskedAgain?: Omit<TillAskedAgain, 'closingEntry'> | null;
   }
 ): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
   const { documents } = args;
@@ -982,8 +1002,8 @@ export async function requestBatchApproval(
         fyo,
         documents,
         claimed,
-        args.till?.closingEntry && args.tillDraftedBefore
-          ? { closingEntry: args.till.closingEntry, by: args.tillDraftedBefore }
+        args.till && args.tillAskedAgain
+          ? { ...args.tillAskedAgain, closingEntry: args.till.closingEntry }
           : null
       )
     : null;
@@ -997,6 +1017,11 @@ export async function requestBatchApproval(
   const draftedFor = draftedBy ? null : await agentDraftsFor(fyo);
   const sameOrigin = (b: BatchRecord) =>
     (draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy) &&
+    // Task lp1 (#182): with an exact count the drafts are the same ones, so a
+    // waiting batch that names other makers would stand for this request.
+    (b.till?.alsoMadeBy || till?.alsoMadeBy
+      ? samePrincipal(b.till?.alsoMadeBy ?? null, till?.alsoMadeBy ?? null)
+      : true) &&
     (b.status !== 'pending' || (b.draftedFor ?? null) === draftedFor);
 
   // What each draft would post now (formulas re-applied, as for one approval).
@@ -1114,6 +1139,13 @@ export async function requestBatchApproval(
       notPostableDrafts.push({
         field: `documents[${i}].name`,
         message: notPostable(doc, redeemedReturn),
+      });
+    // Issue 192: a return's draft that gives back more than was paid.
+    const overReturn = await overReturnRefusal(doc);
+    if (overReturn)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, overReturn),
       });
     // Task lp1 (follow-ups 28, 29): one that takes more than its invoice
     // owes once the batch's earlier documents have posted.
@@ -1797,7 +1829,9 @@ async function heldReturnsIn(
   batch: BatchRecord,
   items: BatchItem[],
   effectiveStatus: string
-): Promise<{ heldReturns?: { invoice: string; returnAgainst: string }[] }> {
+): Promise<{
+  heldReturns?: { invoice: string; returnAgainst: string; overSale?: true }[];
+}> {
   if (['rejected', 'superseded', 'lapsed', 'posted'].includes(effectiveStatus))
     return {};
   const held = [];
@@ -1809,6 +1843,12 @@ async function heldReturnsIn(
     });
     if (redeemedReturnRefusal(doc))
       held.push({ invoice: i.name, returnAgainst: String(doc.returnAgainst) });
+    else if (await overReturnRefusal(doc))
+      held.push({
+        invoice: i.name,
+        returnAgainst: String(doc.returnAgainst),
+        overSale: true as const,
+      });
   }
   return held.length ? { heldReturns: held } : {};
 }
@@ -1979,7 +2019,14 @@ export async function requestTillSessionBatch(
     // batch replaces one.
     askedBy: args.closedBy ?? args.draftedBy,
     till: header,
-    tillDraftedBefore: prevBatch?.draftedBy ?? null,
+    tillAskedAgain: prevBatch
+      ? {
+          by: prevBatch.draftedBy,
+          closer: s.cashierLogin
+            ? null
+            : (s.closedBy as string) || prevBatch.draftedBy,
+        }
+      : null,
   });
   const second = out.batch.till?.alsoMadeBy;
   if (out.created && second)
@@ -2485,6 +2532,8 @@ export async function decideBatch(
       if (!doc.submitted && !doc.cancelled) {
         // Task lp1 (#179): nor a return of a sale that redeemed points.
         assertRedeemedReturnNotApproved(doc, `Approval batch ${id}`, true);
+        // Issue 192: nor a return that gives back more than was paid.
+        await assertOverReturnNotApproved(doc, `Approval batch ${id}`, true);
         // Core r117: nor anything inside a closed partnership year.
         await assertPartnersYearOpenFor(
           doc,

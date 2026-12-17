@@ -1894,7 +1894,7 @@ export default language({
     'vatReturn.notFilled.22': "bằng 0 trong bản xem trước. Hãy nhờ kế toán cung cấp số thuế còn được khấu trừ từ tờ khai đã nộp kỳ trước, rồi nhờ agent đưa số này vào bản xem trước.",
     'vatReturn.refused.missingRates': "{count} chứng từ sau cần tỷ giá VND: {documents}. Ghi tỷ giá và nguồn của từng chứng từ bằng set_vnd_rates, rồi mở lại tờ khai.",
     'vatReturn.missingRates.fact.other': "{count} chứng từ chưa có tỷ giá VND. Chưa thể hiển thị tờ khai.",
-    'vatReturn.missingRates.owner': "Hãy nhờ agent của bạn ghi tỷ giá VND và nguồn của từng chứng từ, rồi mở lại tờ khai.",
+    'vatReturn.missingRates.owner': "Hãy ghi tỷ giá VND của từng chứng từ, rồi mở lại tờ khai. Agent của bạn cũng có thể ghi.",
     'vatReturn.missingRates.more.other': "và {count} chứng từ khác",
     'vatReturn.period': '{declares}, {from} – {to}, đơn vị {currency}',
     'vatReturn.col.indicator': 'Chỉ tiêu',
@@ -5541,6 +5541,10 @@ export default language({
       'Đừng hoàn tiền.',
     'till.held.what':
       '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
+    'till.held.whatOver':
+      '{invoice} là phiếu trả hàng của {sale} đã hoàn nhiều hơn số tiền khách trả cho hàng đó, nên không thể ghi sổ. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
+    'till.held.overThen':
+      'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng với cùng cách hoàn tiền để sổ sách ghi nhận. Đừng đưa thêm tiền: khách đã nhận rồi. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa đúng số tiền của phiếu mới.',
     'till.held.askOwner':
       'Hãy nhờ chủ cửa hàng hủy bỏ phiếu này.',
     'till.held.discard':
@@ -5551,18 +5555,34 @@ export default language({
       'Hãy ghi sổ lô đã duyệt: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca này.',
     'till.held.keyReplaced':
       'Mã người duyệt hiện dùng không kiểm tra được phê duyệt của ca này, và không có ghi nhận ca được duyệt bằng mã nào. Vì vậy lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
+    'till.held.overKeyReplaced':
+      'Mã người duyệt hiện tại không kiểm tra được việc duyệt ca này, nên không chứng từ nào của ca ghi sổ được, và không thể hủy bỏ {invoice}. Hiện chưa thể hoàn tất ca này.',
     'till.outsideBooks':
       'Đã hoàn {amount} qua {method} cho {sale}. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ; việc hủy bỏ không ghi sổ khoản tiền này.',
     'till.outsideBooks.record':
       'Nếu sổ sách chưa có khoản này, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.outsideBooks.cash':
+      'Đã hoàn {amount} bằng tiền mặt cho {sale}. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên sổ sách chưa ghi nhận hàng trả lại.',
+    'till.outsideBooks.again':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Đừng đưa thêm tiền: khách đã nhận rồi.',
+    'till.outsideBooks.againCash':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt. Đừng đưa thêm tiền: khách đã nhận rồi.',
+    'till.outsideBooks.over':
+      'Ghi sổ {over} còn lại khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.outsideBooks.overCash':
+      'Lần kiểm đếm tới sẽ thừa đúng số tiền của phiếu mới.',
     'till.held.outside':
       'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này: nếu sổ sách chưa có, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.outsideOver':
+      'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này. Sau đó hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Đừng đưa thêm tiền: khách đã nhận rồi. Ghi sổ {over} còn lại khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.held.discardKeyReplaced':
       'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên không có gì được ghi sổ theo phê duyệt đó. Hủy bỏ {invoice} sẽ chấm dứt hẳn phê duyệt này, kể cả khi dùng lại mã cũ. Sau đó hãy yêu cầu phê duyệt lại: phần còn lại cần phê duyệt mới.',
     'till.held.discarded':
       'Đã hủy bỏ {invoice}. Không tải lại được ca này.',
     'till.held.inBatch':
       '{invoice} trong lô này là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy, nên lô này không thể ghi sổ hết các chứng từ.',
+    'till.held.inBatchOver':
+      '{invoice} trong lô này là phiếu trả hàng của {sale} hoàn nhiều hơn số tiền khách trả cho hàng đó. Phiếu này không thể ghi sổ, nên lô này không thể ghi sổ hết các chứng từ.',
     'till.held.inBatchReject':
       'Hãy từ chối lô này, rồi hủy bỏ {invoice} trên trang của ca.',
     'till.held.inBatchPost':
@@ -5655,6 +5675,10 @@ export default language({
       'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên tiền mặt bị thiếu {cash}.',
     'till.section.pointsReturnNotCash':
       'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
+    'till.section.overReturn':
+      'Đã hoàn {paid} cho hàng của {sale}; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên tiền mặt bị thiếu {cash}.',
+    'till.section.overReturnNotCash':
+      'Đã hoàn {paid} cho hàng của {sale}; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
     'till.section.pointsReturnCounted':
       'Các số liệu này vẫn tính cả {invoice}, phiếu trả hàng của {sale} không thể ghi sổ và đã bị hủy bỏ, nên không còn đúng nữa. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.section.even': 'Số tiền mặt đếm được bằng số dự kiến.',
@@ -5841,6 +5865,16 @@ export default language({
       'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_OVER_SALE':
+      'Đừng hoàn tiền vội: chưa ghi nhận gì. Không thể trả riêng các món này, vì như vậy sẽ hoàn nhiều hơn số còn lại của giao dịch. Hãy trả hết phần còn lại trong một phiếu trả hàng.',
+    'till.refusal.returnOverEarlier':
+      'Đừng hoàn tiền vội: chưa ghi nhận gì. Hãy trả hết phần còn lại của {sale} trong một phiếu trả hàng: phiếu đó hoàn {most}, đúng số còn lại của giao dịch. {earlier}, phiếu trả hàng trước, đã hoàn {gave} cho hàng chỉ có giá {paid}.',
+    'till.refusal.returnOverAll':
+      'Đừng hoàn tiền vội, và hãy gọi chủ cửa hàng: chưa ghi nhận gì. Đây là toàn bộ hàng còn lại của {sale}, nhưng sẽ hoàn nhiều hơn số {most} còn lại của giao dịch. Không thể trả hàng này tại quầy.',
+    'till.refusal.returnOverAllOwner':
+      'Đừng hoàn tiền vội: chưa ghi nhận gì. Đây là toàn bộ hàng còn lại của {sale}, nhưng sẽ hoàn nhiều hơn số {most} còn lại của giao dịch. Không thể trả hàng này tại quầy: hãy hỏi kế toán cách ghi sổ.',
+    'till.refusal.returnOverNone':
+      'Đừng hoàn tiền: chưa ghi nhận gì. Các phiếu trả hàng trước của {sale} đã hoàn hết số tiền của giao dịch, nên phần hàng còn lại không còn gì để hoàn.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.refusal.returnRedeemedPointsOwner':
@@ -6122,6 +6156,34 @@ export default language({
     'gstr1.notFilled.14_15':
       'giao dịch qua sàn thương mại điện tử: chưa ghi nhận.',
     'forms.warningsTitle': 'Cần kiểm tra trước khi nộp',
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
+    'forms.cashLines.incomeTax':
+      'Một khoản đầu tư hoặc tài chính được bù trừ với thuế thu nhập doanh nghiệp, không phát sinh tiền. Khoản này vẫn nằm ở mã số của nó.',
+    'forms.cashLines.assetOtherAccount':
+      'Tài sản cố định được ghi đối ứng với tài khoản không phải của nhà cung cấp, như thuế nhập khẩu. Số tiền đang ở mã số 21 như thể trả tiền trong kỳ.',
+    'forms.cashLines.foreignInvoice':
+      'Đã thanh toán hóa đơn ngoại tệ có tài sản cố định. Mã số 21 ghi tài sản theo tỷ giá của hóa đơn; chênh lệch tỷ giá nằm ở hoạt động kinh doanh.',
+    'forms.cashLines.partlyCash':
+      'Khoản nợ mua tài sản cố định được tất toán bằng tài khoản khác, không bằng tiền. Khoản này đang ở mã số 21 như thể đã trả tiền.',
+    'forms.cashLines.refund':
+      'Nhà cung cấp nhận lại tài sản cố định đã trả tiền nhưng khoản tiền không gắn với hóa đơn trả lại. Khoản này được trừ khỏi mã số 21.',
+    'forms.cashLines.unlinkedPayment':
+      'Khoản trả cho nhà cung cấp còn hóa đơn tài sản cố định chưa thanh toán nhưng không gắn với hóa đơn nào. Khoản này đang ở mã số 21 như thể trả tiền mua tài sản. Hãy gắn với hóa đơn đã thanh toán.',
+    'forms.cashLines.paidInAdvance':
+      'Tài sản cố định mua của nhà cung cấp đã được ứng trước tiền. Khoản ứng trước ở mã số 21 cùng với hóa đơn. Khoản này được trả từ kỳ trước, hoặc chưa gắn với hóa đơn.',
+    'forms.cashLines.openAdvance':
+      'Nhà cung cấp được ứng trước tiền nhưng chưa có hóa đơn. Khoản ứng trước đang nằm trong các khoản phải trả. Nếu ứng trước cho nhà thầu xây dựng, khoản này thuộc mã số 21 của kỳ trả tiền: hãy sửa trên biểu mẫu trước khi nộp. Pacioli sẽ chuyển sang đó khi ghi sổ hóa đơn của nhà thầu. Nếu ứng trước cho việc khác, giữ nguyên.',
+    'forms.cashLines.advanceFreed':
+      'Bút toán này cho thấy một khoản thanh toán trước đó cho nhà cung cấp chưa có hóa đơn. Từ bút toán này, đó là khoản ứng trước, nằm trong các khoản phải trả. Nếu là tiền ứng cho nhà thầu xây dựng, khoản này thuộc mã số 21 của kỳ này: hãy sửa biểu mẫu trước khi nộp. Pacioli sẽ chuyển khoản này sang mã số 21 khi ghi sổ hóa đơn của nhà thầu. Nếu là khoản khác thì giữ nguyên.',
+    'forms.cashLines.correctedHere':
+      'Mã số 21 được điều chỉnh tại đây: bút toán này cho thấy một khoản thanh toán trước đó, không gắn với hóa đơn nào, là trả cho khoản khác với khoản Pacioli đã tính. Biểu mẫu đã nộp giữ nguyên.',
+    'forms.cashLines.advanceBilledLater':
+      'Khoản ứng trước cho nhà thầu xây dựng nằm ở mã số 21 do có hóa đơn ghi ngày sau kỳ này. Trước khi ghi sổ hóa đơn, khoản này nằm trong các khoản phải trả. Biểu mẫu đã nộp vẫn theo cách chia cũ; các số tổng không đổi.',
+    'forms.cashLines.moved': '{amount} chuyển từ các khoản phải trả sang mã số 21 theo hóa đơn',
+    'forms.cashLines.assetByJournal':
+      'Đã trả tiền cho nhà cung cấp còn nợ cả tiền tài sản cố định và khoản khác. Khoản thanh toán ở mã số 21, tối đa bằng giá trị tài sản.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Đơn hàng',
@@ -8771,6 +8833,113 @@ export default language({
     "books.notOwn.landlord": "{book} là sổ theo Thông tư 133/2016, dành cho doanh nghiệp. Cá nhân cho thuê bất động sản không phải doanh nghiệp: hợp đồng cho thuê ở trang Cho thuê bất động sản.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     // issue 111 (task vn11): the Related parties page.
+    'nav.vndRates': 'Tỷ giá VND',
+    'nav.about.vndRates':
+      'Tỷ giá đồng của từng chứng từ, dùng cho tờ khai bằng VND khi sổ sách ghi bằng ngoại tệ.',
+    'rates.title': 'Tỷ giá VND',
+    'rates.intro':
+      'Sổ sách ghi bằng {currency}, còn tờ khai thuế Việt Nam bằng VND. Mỗi chứng từ bằng ngoại tệ cần có tỷ giá ra đồng.',
+    'rates.preview':
+      'Bản xem trước: kế toán tại Việt Nam cần xác nhận các tỷ giá trước khi nộp tờ khai. Số liệu đã ghi sổ không thay đổi.',
+    'rates.notHere':
+      'Trang này dành cho công ty tại Việt Nam ghi sổ bằng ngoại tệ.',
+    'rates.tab.missing': 'Còn thiếu ({count})',
+    'rates.tab.recorded': 'Đã ghi ({count})',
+    'rates.none': 'Mọi chứng từ từ {from} đến {to} đã có tỷ giá.',
+    'rates.lost.other': '{page} cần {count} chứng từ mà trang này không tìm thấy: {documents}. Có thể chứng từ đã bị hủy sau đó. Hãy mở lại {page}. Nếu tờ khai vẫn nêu tên chứng từ, hãy nhờ agent của bạn ghi tỷ giá.',
+    'rates.noneNamed': 'Mọi chứng từ tờ khai cần đã có tỷ giá.',
+    'rates.noneRecorded': 'Chưa ghi tỷ giá nào cho chứng từ từ {from} đến {to}.',
+    'rates.ownerOnly': 'Chủ sở hữu hoặc agent của chủ sở hữu ghi các tỷ giá này.',
+    'rates.chooseFirst': 'Hãy chọn loại tỷ giá ở trên, rồi nhập tỷ giá từng ngày.',
+    'rates.method': 'Dùng tỷ giá nào',
+    'rates.which.single':
+      'Một tỷ giá cho cả hai chiều: trung bình giữa tỷ giá mua và tỷ giá bán chuyển khoản của ngân hàng',
+    'rates.which.split':
+      'Tỷ giá mua cho tiền vào, tỷ giá bán cho tiền ra. Mỗi tỷ giá nên chênh không quá 1% so với mức trung bình',
+    'rates.which.law':
+      'Thông tư 133 (Điều 52) và Thông tư 99 (tài khoản 413) cho phép dùng một tỷ giá: mức trung bình, hoặc chênh không quá 1%. Các quy định này nói về ghi sổ; chúng tôi chưa thấy quy định về tờ khai khi sổ sách ghi bằng ngoại tệ. Hãy hỏi kế toán.',
+    'rates.line.single': 'Một tỷ giá trung bình',
+    'rates.line.split': 'Tỷ giá mua cho tiền vào, tỷ giá bán cho tiền ra',
+    'rates.source.both': 'Nguồn tỷ giá',
+    'rates.source.in': 'Nguồn tỷ giá tiền vào',
+    'rates.source.out': 'Nguồn tỷ giá tiền ra',
+    'rates.source.help':
+      'Không ghi ngày, ví dụ “Vietcombank, tỷ giá mua chuyển khoản”. Ngày của từng chứng từ được thêm vào.',
+    'rates.dateWords': 'Nội dung thay cho ngày (không bắt buộc)',
+    'rates.dateWords.help':
+      'Dùng cho tỷ giá trung bình tuần hoặc tháng, ví dụ “trung bình tháng 8/2026”. Nội dung này thay cho ngày ở mọi dòng.',
+    'rates.setup.done': 'Xong',
+    'rates.setup.change': 'Thay đổi',
+    'rates.side.in': 'Tiền vào',
+    'rates.side.out': 'Tiền ra',
+    'rates.field.both': 'Số đồng cho một {currency}, {date}',
+    'rates.field.in': 'Số đồng cho một {currency}, tiền vào, {date}',
+    'rates.field.out': 'Số đồng cho một {currency}, tiền ra, {date}',
+    'rates.column': 'Nhập số đồng cho một đơn vị ngoại tệ.',
+    'rates.result': '{rate} đồng. {amount} = {dong} đồng',
+    'rates.perUnit': '{rate} đồng cho một {currency}',
+    'rates.ask': '{document} là tiền vào hay tiền ra? Chứng từ không cho biết.',
+    'rates.advance':
+      '{amount} trong đó đã được thanh toán trước, ngày {date} ({payment}). Phần này cần giữ tỷ giá của ngày đó, nhưng Pacioli dùng một tỷ giá cho cả chứng từ: hãy hỏi kế toán.',
+    'rates.source.another': 'Nguồn khác cho ngày này',
+    'rates.source.day': 'Nguồn, kèm ngày',
+    'rates.source.sameAgain': 'Dùng nguồn ở đầu danh sách',
+    'rates.doubt.far':
+      'Tỷ giá này chênh hơn 5% so với ngày {date}: {rate} đồng cho một {currency}.',
+    'rates.doubt.swapped':
+      'Tỷ giá này cao hơn tỷ giá tiền ra cùng ngày là {rate}. Ngân hàng mua thấp hơn bán: có phải hai tỷ giá bị đảo?',
+    'rates.sure': 'Tỷ giá này đúng',
+    'rates.showAll': 'Xem tất cả ({count})',
+    'rates.more': 'Xem thêm {count} ngày',
+    'rates.moreRows': 'Xem thêm {count}',
+    'rates.daysShown': 'Đang hiện {shown}/{total} ngày',
+    'rates.contractorTax':
+      'Thuế nhà thầu có thể cần tỷ giá khác. Cục Thuế đã trả lời rằng dùng tỷ giá theo quy định hải quan; chúng tôi chưa thấy điều khoản nào quy định như vậy. Hãy hỏi kế toán.',
+    'rates.save': 'Lưu tỷ giá',
+    'rates.limit':
+      'Mỗi lần lưu tối đa {max} chứng từ; các tỷ giá này dùng cho {count}. Hãy xóa tỷ giá của một số ngày rồi lưu sau.',
+    'rates.noneLeft': 'Mọi chứng từ ở đây đã có tỷ giá.',
+    'rates.openReturn': 'Mở {page}',
+    'rates.changeFor': 'Thay đổi tỷ giá ngày {date}, {rate}',
+    'rates.new': 'Số đồng cho một {currency}',
+    'rates.why': 'Lý do (không bắt buộc)',
+    'rates.why.help': 'Tỷ giá trước vẫn nằm trong lịch sử của từng chứng từ.',
+    'rates.leave.title': 'Rời trang mà không lưu?',
+    'rates.leave.yes': 'Rời trang',
+    'rates.leave.stay': 'Ở lại',
+    'rates.r.empty': 'Hãy nhập tỷ giá.',
+    'rates.r.format': 'Không đọc được số này. Hãy viết như {example}.',
+    'rates.r.zero': 'Tỷ giá phải lớn hơn 0.',
+    'rates.r.decimals': 'Tối đa 9 chữ số sau dấu thập phân.',
+    'rates.r.long':
+      'Số này quá dài so với một tỷ giá. Hãy nhập số đồng cho một {currency}, ví dụ {example}.',
+    'rates.r.twoWays':
+      'Số này có thể đọc theo hai cách. Nếu là {grouped}, hãy nhập {plain}. Nếu là {decimal}, hãy nhập {decimal}0.',
+    'rates.r.source': 'Hãy ghi nguồn tỷ giá.',
+    'rates.r.sourceLong': 'Nguồn tối đa {max} ký tự.',
+    'rates.r.none': 'Chưa nhập tỷ giá nào.',
+    'rates.r.meanwhile':
+      '{document} đã có tỷ giá sau khi bạn mở trang này: {rate} ({source}), do {who} ghi. Chưa lưu gì, và các tỷ giá khác bạn đã nhập vẫn còn đây. {document} hiện nằm ở mục Đã ghi; hãy lưu lại cho các chứng từ khác.',
+    'rates.r.meanwhileAgain':
+      '{document} đã có tỷ giá khác sau khi bạn mở trang này: {rate} ({source}), do {who} ghi. Chưa lưu gì. Hãy lưu lại để thay tỷ giá đó.',
+    'vatReturn.missingRates.open': 'Ghi tỷ giá VND',
+    'vatReturn.missingRates.others': 'Chủ sở hữu ghi các tỷ giá này.',
+    'rates.forReturn.other':
+      'Cho {page}, {period}: {count} chứng từ chưa có tỷ giá',
+    'rates.forPeriod.other':
+      '{page}, {period}. Từ {from} đến {to} có {count} chứng từ chưa có tỷ giá',
+    'rates.willHave.other':
+      '{ready}/{count} chứng từ sẽ có tỷ giá',
+    'rates.saved.other':
+      'Đã lưu tỷ giá cho {count} chứng từ. Số ghi nhận {id}.',
+    'rates.left.other':
+      'Còn {count} chứng từ.',
+    'rates.changes.other':
+      'Thay đổi tỷ giá của {count} chứng từ',
+    'rates.leave.what.other':
+      'Bạn đã nhập {count} tỷ giá chưa lưu. Rời trang sẽ mất các tỷ giá này.',
+    'rates.quarter': 'quý {n}/{year}',
+    'rates.month': 'tháng {n}/{year}',
     'nav.relatedParties': 'Bên liên kết',
     'nav.about.relatedParties': 'Các bên liên kết với công ty, dùng cho mức trần lãi vay trên quyết toán thuế TNDN.',
     'related.title': 'Bên liên kết',
@@ -8848,6 +9017,8 @@ export default language({
       'Bản xem trước: kế toán tại Việt Nam cần kiểm tra các điều khoản và số thuế trước khi sử dụng.',
     'fctTerms.notVietnam':
       'Thuế nhà thầu nước ngoài dành cho công ty tại Việt Nam; công ty này không ở Việt Nam.',
+    'fctTerms.rateUsed':
+      'Với hóa đơn bằng ngoại tệ, Pacioli tính thuế này theo tỷ giá của khoản thanh toán. Việc tờ khai có cần tỷ giá khác hay không đang được xem xét: hãy hỏi kế toán trước khi nộp.',
     'fctTerms.vatCut':
       'Với năm 2026, thuế GTGT được tính theo tỷ lệ đầy đủ. Chưa rõ việc giảm thuế GTGT tạm thời có áp dụng cho nhà thầu bị khấu trừ thuế hay không: hãy hỏi kế toán của bạn.',
     'fctTerms.notVndBooks':

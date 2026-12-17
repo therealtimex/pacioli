@@ -295,6 +295,14 @@ for (const c of COUNTRIES) {
       get: () => (reads++ === 0 ? false : value),
       set() {},
     });
+    // Such a return comes to money the customer owes, and the till paid it
+    // out all the same. It refuses that since issue 192.
+    const { sync } = Invoice.prototype;
+    Invoice.prototype.sync = async function (this: Invoice) {
+      const doc = await sync.call(this);
+      if (this.isReturn) (this.grandTotal as Any).isPositive = () => false;
+      return doc;
+    };
     try {
       const { sale } = (await recordReturn(fyo, session, {
         idempotencyKey: key('return'),
@@ -307,6 +315,7 @@ for (const c of COUNTRIES) {
       if (refundMethod === 'Cash') cash -= paid;
       return { name: sale.invoice as string, paid };
     } finally {
+      Invoice.prototype.sync = sync;
       Object.defineProperty(orig, 'redeemLoyaltyPoints', {
         configurable: true,
         writable: true,
@@ -694,7 +703,8 @@ for (const c of COUNTRIES) {
       );
       const asks = async () =>
         ((await tillSessionView(fyo, session)).session as Any).asksAgain;
-      const named = method === 'Cash' ? 'Dee' : undefined;
+      // Both, with an exact count (Bank) too: the Human's decision, 12-17.
+      const named = 'Dee';
       t.equal(await asks(), named, `${method}: who must ask, said before`);
       t.equal(await discard(session, ret.name), null, 'discarded');
       t.equal(await asks(), named, 'the same after');
@@ -706,7 +716,7 @@ for (const c of COUNTRIES) {
       });
       t.equal(
         (await getBatch(fyo, batch as string))!.till?.alsoMadeBy,
-        named && 'Owner',
+        'Owner',
         `${method}: another person asked`
       );
       await decide(batch as string);
@@ -811,7 +821,7 @@ for (const c of COUNTRIES) {
       ['SESSION_LOCKED', true],
       String(early?.message)
     );
-    t.equal((await view(session)).asksAgain, undefined, 'no one is named');
+    t.equal((await view(session)).asksAgain, 'Dee', 'who closed it');
     t.equal(await discard(session, one.name), null, 'the first is discarded');
     t.deepEqual(
       await steps(),
@@ -835,7 +845,7 @@ for (const c of COUNTRIES) {
       'the batch is over'
     );
     t.equal(await ledger(), before, 'the lapsed batch posts nothing');
-    t.equal((await view(session)).asksAgain, undefined, 'still no one named');
+    t.equal((await view(session)).asksAgain, 'Dee', 'the same after');
     const short = (-(one.paid + two.paid) * c.k).toFixed(2);
     const next = (
       (await closeSession(fyo, session, {
@@ -1049,7 +1059,7 @@ for (const c of COUNTRIES) {
       );
     });
 
-  test(`${c.country}: an approved session names only who is needed`, async (t) => {
+  test(`${c.country}: an approved session names who closed it once it was tried`, async (t) => {
     const first = await open();
     const sources = [
       await ring(first, SALES['partly in points']),
@@ -1074,7 +1084,8 @@ for (const c of COUNTRIES) {
       const old = await approvedBefore(session);
       t.equal((await view(session)).asksAgain, undefined, 'not before the try');
       await postUiBatch(fyo, old, 'Dee');
-      const named = later ? 'Dee' : undefined;
+      // Also when only the difference is left: the Human's decision, 12-17.
+      const named = 'Dee';
       const what = later ? 'another draft is left' : 'nothing else is left';
       t.equal((await view(session)).asksAgain, named, `${what}: stopped`);
       t.equal(await discard(session, ret.name), null, 'discarded');
@@ -1087,7 +1098,7 @@ for (const c of COUNTRIES) {
           b!.draftedBy,
           b!.till?.alsoMadeBy,
         ]),
-        later ? ['Dee', 'Sam'] : ['Sam', undefined],
+        ['Dee', 'Sam'],
         'Sam asked'
       );
       await decide(next);

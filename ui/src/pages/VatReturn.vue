@@ -306,6 +306,8 @@ watch(period, () => {
         :documents="view.data.value.documents"
         :count="view.data.value.count"
         :owner="isOwnerSignIn()"
+        kind="vat-return"
+        :period="period"
       />
       <Notice v-else-if="refused" level="note" data-test="vat-return-refused">{{
         refusedWords

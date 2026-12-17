@@ -345,6 +345,11 @@ export interface InvoiceContent {
     unit?: string;
     /** #17: set by validateContent when `unit` is another unit. */
     conversion?: LineUnit;
+    /**
+     * Issue 190: a line copied from another document (a quote) keeps that
+     * line's unit and factor, whatever the item's conversion is by now.
+     */
+    copiedUnit?: LineUnit;
     /** #42 P4: the line's cost centre and project, when given. */
     costCenter?: string | null;
     project?: string | null;
@@ -688,7 +693,8 @@ export async function validateContent(
   if (listIssue) issues.push(listIssue);
   for (const [i, line] of input.items.entries()) {
     // #17: the line's unit: the stock unit, or one the item converts to.
-    const lineUnit = await lineUnitFor(fyo, line.item, line.unit);
+    const lineUnit =
+      line.copiedUnit ?? (await lineUnitFor(fyo, line.item, line.unit));
     if (!lineUnit) {
       issues.push({
         field: `items[${i}].unit`,
@@ -1099,7 +1105,14 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
       // #17: in this order the core's formulas give unitConversionFactor
       // from the item, then quantity = transferQuantity × factor. Setting
       // quantity itself would reset transferQuantity to it.
-      await row.set('transferUnit', conv.unit);
+      if (line.copiedUnit) {
+        // As copied: setting the unit would take the item's factor of today,
+        // and refuse a unit it no longer converts to.
+        row.transferUnit = conv.unit;
+        row.unitConversionFactor = conv.factor;
+      } else {
+        await row.set('transferUnit', conv.unit);
+      }
       await row.set('transferQuantity', line.quantity);
       await row.set('rate', fyo.pesa(line.rate as string).div(conv.factor));
     } else {

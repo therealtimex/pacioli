@@ -306,9 +306,17 @@ const localLang = computed(() =>
 );
 /** GSTR-3B's warnings (and any form's), in words where known. */
 const warningText = (w: { code: string; message: string }) => {
+  // Task vn10 (issues 108 and 110): B03's entries its cash lines can't place.
+  const cash = /^CASH_LINES_(\w+)$/.exec(w.code);
+  if (cash) return t(`forms.cashLines.${cash[1]}`);
   const k = gstIssueKey(w.code);
   return k ? t(k) : w.message;
 };
+/** The page of a document a warning names. */
+const documentOf = (e: { referenceType: string; referenceName: string }) => ({
+  name: 'document',
+  params: { schemaName: e.referenceType, name: e.referenceName },
+});
 const chosen = computed<FormSummary | null>(() => {
   const all = forms.value;
   const id = String(route.query.form ?? '');
@@ -990,25 +998,22 @@ watch(
               data-test="form-preview"
             >
               <!-- ui r153 (verifier-2 r113 S4-2): the server's source note is
-             English; on a vi or pl page it sits under "Notes on the
-             layout", marked as English, as the household page's. -->
-              <template v-if="form.data.value.form.statusNote">
-                <p v-if="session.lang === 'en'" class="mt-1">
+             English; it sits under "Notes on the layout", marked as
+             English, as the household page's. Task vn10 (Product/UX ask 2,
+             S4-1): in English too, so what to check is on a phone's first
+             screen. -->
+              <details
+                v-if="form.data.value.form.statusNote"
+                class="mt-1 text-sm"
+                data-test="form-preview-note"
+              >
+                <summary class="cursor-pointer">
+                  {{ t('forms.layoutNotes') }}
+                </summary>
+                <p class="mt-1" lang="en">
                   <WholeText :text="form.data.value.form.statusNote" />
                 </p>
-                <details
-                  v-else
-                  class="mt-1 text-sm"
-                  data-test="form-preview-note"
-                >
-                  <summary class="cursor-pointer">
-                    {{ t('forms.layoutNotes') }}
-                  </summary>
-                  <p class="mt-1" lang="en">
-                    <WholeText :text="form.data.value.form.statusNote" />
-                  </p>
-                </details>
-              </template>
+              </details>
             </Notice>
 
             <!-- ui r181 (issue 105; Product/UX 105-1 S3): a private foundation's
@@ -1117,6 +1122,48 @@ watch(
                           }"
                           data-test="form-warning-entry"
                           >{{ je }}</router-link
+                        ></template
+                      >
+                    </span>
+                  </template>
+                  <template v-else-if="w.entries">
+                    <WholeText
+                      :text="`${columnLabel(w.column)}: ${warningText(w)}`"
+                    />{{ ' ' }}
+                    <ul
+                      v-if="w.entries.some((e) => e.bill)"
+                      class="mt-1.5 space-y-1.5"
+                      data-test="form-warning-moves"
+                    >
+                      <li v-for="(e, j) in w.entries" :key="j">
+                        <router-link
+                          class="link id whitespace-nowrap"
+                          :to="documentOf(e)"
+                          data-test="form-warning-entry"
+                          >{{ e.referenceName }}</router-link
+                        >{{ ' ' }}({{ day(e.date) }}):
+                        {{
+                          t('forms.cashLines.moved', { amount: amt(e.amount) })
+                        }}{{ ' '
+                        }}<router-link
+                          v-if="e.bill"
+                          class="link id whitespace-nowrap"
+                          :to="documentOf(e.bill)"
+                          data-test="form-warning-entry"
+                          >{{ e.bill.referenceName }}</router-link
+                        ><template v-if="e.bill"
+                          >{{ ' ' }}({{ day(e.bill.date) }})</template
+                        >
+                      </li>
+                    </ul>
+                    <span v-else class="block">
+                      <template v-for="(e, j) in w.entries" :key="j"
+                        ><template v-if="j">{{ ', ' }}</template
+                        ><router-link
+                          class="link id whitespace-nowrap"
+                          :to="documentOf(e)"
+                          data-test="form-warning-entry"
+                          >{{ e.referenceName }}</router-link
                         ></template
                       >
                     </span>
