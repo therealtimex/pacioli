@@ -234,6 +234,7 @@ export class StockMovement extends Transfer {
   }
 
   async beforeSubmit(): Promise<void> {
+    this.assertOneWay();
     await super.beforeSubmit();
 
     const batchesToCreate: { item: string; batch: string }[] = [];
@@ -272,6 +273,29 @@ export class StockMovement extends Transfer {
   async afterCancel(): Promise<void> {
     await super.afterCancel();
     await updateSerialNumbers(this, true);
+  }
+
+  /**
+   * A material issue takes goods out of the company's stock. With a To
+   * location on a line they arrived there as well, while the ledger took
+   * their value off stock in hand: the two no longer agreed. Refused at
+   * posting only; documents posted before stay as they are.
+   */
+  assertOneWay() {
+    if (this.movementType !== MovementTypeEnum.MaterialIssue) {
+      return;
+    }
+    for (const [i, row] of (this.items ?? []).entries()) {
+      if (row.toLocation) {
+        throw new ValidationError(
+          t`Line ${i + 1} (${
+            row.item ?? ''
+          }) is a material issue with a To location, ${
+            row.toLocation
+          }. An issue takes goods out of stock. Clear the To location, or use a material transfer to move them there.`
+        );
+      }
+    }
   }
 
   validateManufacture() {
