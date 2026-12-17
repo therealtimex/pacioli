@@ -1090,6 +1090,10 @@ export abstract class Invoice extends Transactional {
         points: this.loyaltyPoints as number,
       });
     } else if (
+      // Issue 214: a customer's points are below zero once a sale is undone
+      // after its points were used. A document without points needs none: it
+      // was refused, and the customer could buy and return nothing more.
+      (this.loyaltyPoints ?? 0) > 0 &&
       (this.loyaltyPoints as number) > (partyDoc?.loyaltyPoints || 0)
     ) {
       throw new ValidationError(
