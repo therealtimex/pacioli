@@ -131,6 +131,7 @@ export const CARD_ORDER = [
   'close',
   'return',
   'threshold',
+  'microSize',
   'overdue',
 ] as const;
 export type CardKey = typeof CARD_ORDER[number];

@@ -28,6 +28,7 @@ import { booksStartDate } from 'reports/statements/ledger';
 import { openingStanding } from './microOpening';
 import { revenueVouchers } from '../books/revenue';
 import { microBooksOn, microTaxGroupOn } from '../micro';
+import { microSize } from '../microSize';
 import { addDays, moneyToString } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -83,7 +84,7 @@ export function microReturns(
           form: '03/TNDN',
           tools: ['get_cit_quarters'],
           available: false,
-          note: 'CIT on taxable income: the annual 03/TNDN. get_cit_return reads line 50 of B02-DNN, which a micro-enterprise does not keep, so it refuses one until B02-DNSN is built (round 116-4); get_cit_quarters (the quarters’ provisional payments on 3334) reads the ledger and is given.',
+          note: 'CIT on taxable income: the annual 03/TNDN. get_cit_return reads line 50 of B02-DNN, which a micro-enterprise does not keep, so it refuses one: working 03/TNDN out from B02-DNSN, which Pacioli gives, is not built yet; get_cit_quarters (the quarters’ provisional payments on 3334) reads the ledger and is given.',
         }
       : {
           tax: 'CIT',
@@ -167,6 +168,22 @@ export function quarterEndBefore(day: string): string {
   return ends.filter((e) => e < day).pop()!;
 }
 
+/** The total of the assets at a day's end, net as the ledger holds them. */
+export async function totalAssets(fyo: Fyo, asOf: string): Promise<Money> {
+  const roots = new Map(
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name', 'rootType'],
+      })) as Record<string, unknown>[]
+    ).map((a) => [String(a.name), String(a.rootType)])
+  );
+  let total = fyo.pesa(0);
+  for (const e of await ledgerRows(fyo, {}, undefined, asOf))
+    if (roots.get(e.account) === 'Asset')
+      total = total.add(e.debit ?? 0).sub(e.credit ?? 0);
+  return total;
+}
+
 /**
  * Last fiscal year's figures for the notes, from the ledger. Revenue (511)
  * and capital are net, as the ledger holds them: not B02's gross line 01,
@@ -178,7 +195,7 @@ export function quarterEndBefore(day: string): string {
  * r193): no revenue, and the capital at the last quarter end before asOf
  * (Điều 8(2)), or none when the books hadn't started by then.
  */
-async function lastYearFigures(
+export async function lastYearFigures(
   fyo: Fyo,
   asOf: string,
   operatedAllYear?: boolean
@@ -223,20 +240,10 @@ async function lastYearFigures(
   const capitalAsOf = fullYear ? prevEnd : quarterEndBefore(asOf);
   // Điều 8: total capital (nguồn vốn), read as the total of the assets it
   // equals on balanced books.
-  const roots = new Map(
-    (
-      (await fyo.db.getAllRaw('Account', {
-        fields: ['name', 'rootType'],
-      })) as Record<string, unknown>[]
-    ).map((a) => [String(a.name), String(a.rootType)])
-  );
-  let capital: Money | null = null;
-  if (booksStart !== null && booksStart <= capitalAsOf) {
-    capital = fyo.pesa(0);
-    for (const e of await ledgerRows(fyo, {}, undefined, capitalAsOf))
-      if (roots.get(e.account) === 'Asset')
-        capital = capital.add(e.debit ?? 0).sub(e.credit ?? 0);
-  }
+  const capital =
+    booksStart !== null && booksStart <= capitalAsOf
+      ? await totalAssets(fyo, capitalAsOf)
+      : null;
   const posted = (await ledgerRows(fyo, {}, prevStart, prevEnd)).length > 0;
   return {
     prevStart,
@@ -362,6 +369,8 @@ export async function microStatus(fyo: Fyo, args: Input) {
       // which only the owner knows.
       atMostByFigures: exemptByFigures,
     },
+    // Task vn12 (#116 piece 6): over the size limits, by the books.
+    size: micro ? await microSize(fyo, asOf) : null,
   };
 }
 
@@ -369,7 +378,7 @@ export const getMicroStatusTool: ReadTool = {
   name: 'get_micro_status',
   kind: 'read',
   description:
-    "Vietnam (#116, agent r193, preview): a company's micro-enterprise status on a day (`asOf`, default today). Always: `organizationType` and `micro` on that day; `lastFiscalYear` (the fiscal year before asOf's: revenue 511 and totalRevenue 511 + 515 + 711, net as the ledger holds them (not B02's gross line 01), closing entries left out; `posted`; `fullYear`: true when the books started by its first day, or the owner says it operated all year (`operatedAllYear`); else false, by the first posting (a company founded mid-year is not a full year; agent r196), with `question` OPERATED_ALL_YEAR for the owner when setup's fiscal year started by then; with `fullYearBasis` (booksStart, owner), `booksStart` and `setupFiscalYearStart`); `eligibility` (status preview), Decree 80/2021's micro criteria (sector, insured headcount, revenue or capital; `verdict` meets, doesNotMeet or unknown, with reasons and words in en, vi and pl) as a note, never a refusal: the company declares its own size (Điều 10). Its `inputs`: revenue is last year's 511, or null when it is zero or the company is under a year old (Điều 9(2): capital alone); capital is the total assets (net, which the total sources equal on balanced books, not grossed up as B01 shows) at `capitalAsOf`: last fiscal year's end for a full year, else the last quarter end before asOf (Điều 8(2)), null when the books hadn't started by then (verdict unknown). Pacioli keeps no sector or headcount: give `sector` and `insuredHeadcount`, or the note says they are missing. `citExemption`: Decree 141/2026's CIT exemption at a last-year total revenue of at most 1 billion đồng, a note only (Q-116-5). On a day the company is micro, also: `regime` (TT132 for a fiscal year that began before 2026-07-01, with `regimeNote`: Pacioli has no Circular 132 books; TT58 after), `group` (1–4, null with `missing` words when none is set; before the first day a group may apply, `earliestFrom` and `next`, the group set from then, agent r196) with `groupWords`, `vat` and `cit` methods, `books` (the group's DNSN books) and `optionalBooks`, and `returns`: for each tax, the return its method leads to and whether Pacioli gives it (`available`, `tools`): VAT by deduction 01/GTGT (get_vat_return); CIT on taxable income 03/TNDN, refused by get_cit_return until B02-DNSN is built (get_cit_quarters is given); a % of revenue method has no return in Pacioli and no form is named. `statements` (agent r194): for groups 2 and 4, B01-DNSN and B02-DNSN due within 90 days of the year end, read with get_statutory_form (its `filing` says when); groups 1 and 3 submit none (Art. 10). `opening`: null with no Opening Entry; else its `entries`, `stock` (state `twice` when stock in the opening was received item by item too: draft create_draft_opening_stock_offset; `waiting` while the entry that takes it out is a draft, so it is still counted twice; `once` when that posted, `changed` when the opening was cancelled, made again or added to since (`note` gives the way out), with `leftOnReceiptAccount`, what stays on 3381; `none` when no item was received on the opening's day) and `assets` (per asset and depreciation account, the opening's amount, what the register brought in, and what is `left`). Only the owner sets the type and the group (POST /api/approvals/settings).",
+    "Vietnam (#116, agent r193, preview): a company's micro-enterprise status on a day (`asOf`, default today). Always: `organizationType` and `micro` on that day; `lastFiscalYear` (the fiscal year before asOf's: revenue 511 and totalRevenue 511 + 515 + 711, net as the ledger holds them (not B02's gross line 01), closing entries left out; `posted`; `fullYear`: true when the books started by its first day, or the owner says it operated all year (`operatedAllYear`); else false, by the first posting (a company founded mid-year is not a full year; agent r196), with `question` OPERATED_ALL_YEAR for the owner when setup's fiscal year started by then; with `fullYearBasis` (booksStart, owner), `booksStart` and `setupFiscalYearStart`); `eligibility` (status preview), Decree 80/2021's micro criteria (sector, insured headcount, revenue or capital; `verdict` meets, doesNotMeet or unknown, with reasons and words in en, vi and pl) as a note, never a refusal: the company declares its own size (Điều 10). Its `inputs`: revenue is last year's 511, or null when it is zero or the company is under a year old (Điều 9(2): capital alone); capital is the total assets (net, which the total sources equal on balanced books, not grossed up as B01 shows) at `capitalAsOf`: last fiscal year's end for a full year, else the last quarter end before asOf (Điều 8(2)), null when the books hadn't started by then (verdict unknown). Pacioli keeps no sector or headcount: give `sector` and `insuredHeadcount`, or the note says they are missing. `citExemption`: Decree 141/2026's CIT exemption at a last-year total revenue of at most 1 billion đồng, a note only (Q-116-5). On a day the company is micro, also: `regime` (TT132 for a fiscal year that began before 2026-07-01, with `regimeNote`: Pacioli has no Circular 132 books; TT58 after), `group` (1–4, null with `missing` words when none is set; before the first day a group may apply, `earliestFrom` and `next`, the group set from then, agent r196) with `groupWords`, `vat` and `cit` methods, `books` (the group's DNSN books) and `optionalBooks`, and `returns`: for each tax, the return its method leads to and whether Pacioli gives it (`available`, `tools`): VAT by deduction 01/GTGT (get_vat_return); CIT on taxable income 03/TNDN, refused by get_cit_return, which doesn't read B02-DNSN yet (get_cit_quarters is given); a % of revenue method has no return in Pacioli and no form is named. `statements` (agent r194): for groups 2 and 4, B01-DNSN and B02-DNSN due within 90 days of the year end, read with get_statutory_form (its `filing` says when); groups 1 and 3 submit none (Art. 10). `opening`: null with no Opening Entry; else its `entries`, `stock` (state `twice` when stock in the opening was received item by item too: draft create_draft_opening_stock_offset; `waiting` while the entry that takes it out is a draft, so it is still counted twice; `once` when that posted, `changed` when the opening was cancelled, made again or added to since (`note` gives the way out), with `leftOnReceiptAccount`, what stays on 3381; `none` when no item was received on the opening's day) and `assets` (per asset and depreciation account, the opening's amount, what the register brought in, and what is `left`). `size` (micro days only; null when the books are within the limits or it can't be told): the books are over Decree 80/2021's size limits, by last fiscal year's figures (`lastYear`) and/or this year's so far (`thisYear`, which can still change): `anySector` true means over whatever the main business line is, false only if it is agriculture, forestry, fisheries, industry or construction; `keepsUntil`, the fiscal year's last day, and `changeFrom`, the next one's first (Circular 58/2026 Art. 4(2)): TT133 or Circular 99 is for the owner to choose then. Say it as a warning, never as a ruling: the company declares its own size. Only the owner sets the type and the group (POST /api/approvals/settings).",
   input,
   async run(ctx, args: Input) {
     return microStatus(ctx.fyo, args);

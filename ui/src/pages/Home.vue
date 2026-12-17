@@ -74,6 +74,7 @@ import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Label from '../components/ui/Label.vue';
 import NeedsYou from '../components/ui/NeedsYou.vue';
+import { overAnySector, overByCapitalAlone, type MicroSize } from '../lib/microOwner';
 import Notice from '../components/ui/Notice.vue';
 import CurrencyWithdrawnAttention from '../components/CurrencyWithdrawnAttention.vue';
 import {
@@ -147,6 +148,7 @@ const reads = reactive({
   close: blank<PeriodCloseCheck | null>(),
   overdue: blank<OverdueView>(),
   household: blank<HouseholdView>(),
+  microSize: blank<MicroSize | null>(),
 });
 /** What waits for approval: the count, the changed ones, the oldest. */
 function readWaiting() {
@@ -269,6 +271,24 @@ function readHousehold() {
           to: d,
         })
       ).household
+  );
+}
+// issue 116 (task vn12): a micro-enterprise over the size limits by its
+// books; an approver's read.
+function readMicroSize() {
+  if (
+    company.data.value?.organizationType !== 'micro' ||
+    session.role !== 'approver'
+  ) {
+    reads.microSize.state = 'ok';
+    reads.microSize.data = null;
+    return Promise.resolve();
+  }
+  return readInto(
+    reads.microSize,
+    async () =>
+      (await api.view<{ microSize: MicroSize | null }>(token(), 'micro-size'))
+        .microSize
   );
 }
 
@@ -579,6 +599,23 @@ const cards = computed<HomeCard[]>(() => {
       tone: near ? 'default' : 'attention',
     });
   }
+  // Only when over for every line of business (Product/UX S3-2): a trading
+  // company within its own limits could never clear the card.
+  const size = reads.microSize.data;
+  if (size && overAnySector(size))
+    out.push({
+      key: 'microSize',
+      icon: 'receipt',
+      title: t('home.microSize.title'),
+      detail: t(
+        overByCapitalAlone(size)
+          ? 'home.microSize.capital'
+          : 'home.microSize.any',
+        { from: day(size.changeFrom) }
+      ),
+      action: t('home.microSize.action'),
+      to: { name: 'accounting-books' },
+    });
   const o = overdueFacts(reads.overdue.data);
   if (o) {
     const currency = company.data.value?.currency ?? '';
@@ -598,7 +635,7 @@ const cards = computed<HomeCard[]>(() => {
   return orderCards(out);
 });
 
-type NeedRead = 'close' | 'overdue' | 'household';
+type NeedRead = 'close' | 'overdue' | 'household' | 'microSize';
 /**
  * The reads Try again is asking again: still named in the line (with the
  * button loading) until they answer, so Needs you never says "Nothing
@@ -607,7 +644,7 @@ type NeedRead = 'close' | 'overdue' | 'household';
 const retryingKeys = ref<NeedRead[]>([]);
 /** The reads that failed, in words, for the one "couldn't check" line. */
 const failed = computed(() =>
-  (['close', 'overdue', 'household'] as const).filter(
+  (['close', 'overdue', 'household', 'microSize'] as const).filter(
     (k) => reads[k].state === 'failed' || retryingKeys.value.includes(k)
   )
 );
@@ -620,7 +657,7 @@ const failedWords = computed(() =>
 const retrying = ref(false);
 async function retryFailed() {
   const keys = [...failed.value];
-  const go = { close: readClose, overdue: readOverdue, household: readHousehold };
+  const go = { close: readClose, overdue: readOverdue, household: readHousehold, microSize: readMicroSize };
   retryingKeys.value = keys;
   retrying.value = true;
   try {
@@ -683,7 +720,7 @@ const accessSettled = ref(false);
 const needsState = computed<'loading' | 'error' | 'ready'>(() => {
   const waiting = session.role === 'viewer' ? 'ok' : reads.waiting.state;
   if (waiting === 'failed') return 'error';
-  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state];
+  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state, reads.microSize.state];
   if (
     !companySettled.value ||
     !accessSettled.value ||
@@ -778,7 +815,9 @@ async function loadNeeds(companyRead: Promise<unknown> = Promise.resolve()) {
   if (session.role !== 'viewer') steps.push(readWaiting());
   await Promise.all([
     ...steps,
-    companyRead.then(() => Promise.all([readClose(), readHousehold()])),
+    companyRead.then(() =>
+      Promise.all([readClose(), readHousehold(), readMicroSize()])
+    ),
   ]);
 }
 

@@ -398,6 +398,23 @@ function notMeetingNote(words: MicroWords): MicroWords {
 }
 
 /**
+ * Task vn12 (#116 piece 6): the sectors whose size limits these figures pass
+ * (both revenue and capital over: within either is enough; with no revenue,
+ * capital alone, Điều 9(2)). Pacioli keeps neither the sector nor the
+ * headcount, so with every sector here the company is over whatever its
+ * line; with one, only if that is its main line. Equal is within.
+ */
+export function microSectorsOver(
+  revenue: number | null,
+  capital: number
+): MicroSector[] {
+  return MICRO_CRITERIA.filter(
+    (c) =>
+      capital > c.maxCapital && (revenue === null || revenue > c.maxRevenue)
+  ).map((c) => c.sector);
+}
+
+/**
  * Whether the figures meet Decree 80's micro criteria: at most 10 insured
  * employees, and the year's revenue or total capital within the sector's
  * limits ("không quá": equal is within). With no revenue (under a year, or

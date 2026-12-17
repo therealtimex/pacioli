@@ -21,7 +21,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { session, t, isOwnerSignIn } from '../lib/session';
-import { today } from '../lib/format';
+import { day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
@@ -48,6 +48,7 @@ import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
+import WholeText from '../components/WholeText.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
@@ -87,7 +88,7 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn } | { refused: string; documents: { referenceType?: string; referenceName: string }[]; count: number };
+type Answer = { ret: VatReturn } | { refused: string; group?: number; documents: { referenceType?: string; referenceName: string }[]; count: number };
 const view = useLoad<Answer>(async () => {
   try {
     const out = await api.view<{ vatReturn: VatReturn }>(
@@ -100,8 +101,8 @@ const view = useLoad<Answer>(async () => {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
     if (refused) {
-      const details = (err as { details?: { documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
-      return { refused, documents: details?.documents ?? [], count: details?.count ?? 0 };
+      const details = (err as { details?: { group?: number; documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
+      return { refused, group: details?.group, documents: details?.documents ?? [], count: details?.count ?? 0 };
     }
     throw err;
   }
@@ -124,6 +125,11 @@ const refusedWords = computed(() =>
     ? t(refused.value, {
         currency:
           session.companyView?.currency ?? session.company?.currency ?? '',
+        group: String(
+          (view.data.value && 'refused' in view.data.value
+            ? view.data.value.group
+            : null) ?? ''
+        ),
       })
     : ''
 );
@@ -156,6 +162,8 @@ onBeforeUnmount(donePrinting);
  * line says which form is its own. The page still reads 01/GTGT (the
  * deduction method's) for whoever asks. A micro's group is the one in
  * force on the period's last day (the books list's `micro`, by asOf).
+ * Task vn12: in group 1 or 2 all period, the server gives no return and its
+ * refusal says this, so it isn't said twice.
  */
 const hidden = computed(() => hiddenChartType(session.companyView));
 const microGroup = useLoad<
@@ -180,6 +188,13 @@ const microGroup = useLoad<
   const micro = out.accountingBooks?.micro;
   return { group: micro?.group ?? null, next: micro?.next ?? null };
 });
+/**
+ * issue 116 (task vn12): the period's days in tax group 1 or 2, when other
+ * days are by deduction: said instead of the last day's group, which alone
+ * would say the return isn't the company's, or say nothing.
+ */
+const percentDays = computed(() => ret.value?.percentOfRevenueDays ?? []);
+const NOT_BY_DEDUCTION = 'vatReturn.refused.notByDeduction';
 const notTheirs = computed(() =>
   vatNotTheirsKey(
     hidden.value,
@@ -260,19 +275,45 @@ watch(period, () => {
         </Select>
       </div>
     </div>
-    <Notice level="attention" data-test="vat-return-preview">{{
-      t('vatReturn.preview')
-    }}</Notice>
-    <Notice v-if="notTheirs" level="note" data-test="vat-return-not-theirs">{{
-      t(notTheirs, {
-        group: String(
-          microGroup.data.value?.group ??
-            microGroup.data.value?.next?.group ??
-            ''
-        ),
-        date: microGroup.data.value?.next?.effectiveFrom ?? '',
-      })
-    }}</Notice>
+    <Notice
+      v-if="refused !== NOT_BY_DEDUCTION"
+      level="attention"
+      data-test="vat-return-preview"
+      >{{ t('vatReturn.preview') }}</Notice
+    >
+    <Notice
+      v-if="percentDays.length"
+      level="attention"
+      data-test="vat-return-percent-days"
+    >
+      <p v-for="d in percentDays" :key="d.fromDate">
+        <WholeText
+          :text="
+            t('vatReturn.percentDays', {
+              from: day(d.fromDate),
+              to: day(d.toDate),
+              group: String(d.group),
+            })
+          "
+        />
+      </p>
+      <p class="mt-1">{{ t('vatReturn.percentDaysAsk') }}</p>
+    </Notice>
+    <Notice
+      v-else-if="notTheirs && refused !== NOT_BY_DEDUCTION"
+      level="note"
+      data-test="vat-return-not-theirs"
+      >{{
+        t(notTheirs, {
+          group: String(
+            microGroup.data.value?.group ??
+              microGroup.data.value?.next?.group ??
+              ''
+          ),
+          date: microGroup.data.value?.next?.effectiveFrom ?? '',
+        })
+      }}</Notice
+    >
 
     <FctContractorsSection
       v-if="ret && vatFctShown(ret)"
