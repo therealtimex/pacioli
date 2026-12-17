@@ -621,6 +621,8 @@ export default language({
       'Documents changed since the request: {count}. Approving will be refused; ask the agent to request again.',
     'batch.closesStale': 'Year-end closes out of date: {count}.',
     'batch.closesStaleWayOut': 'Reject the batch, and your agent drafts the close again.',
+    'batch.householdYearStartWayOut': 'Reject the batch, and your agent discards this entry. Nothing takes its place.',
+    'batch.householdYearStartRest': 'It then asks for approval of the rest again.',
     'batch.unbalancedDocs':
       'Documents that do not balance as they would post: {count}. The ledger would refuse them. Reject the batch and ask the agent to fix them.',
     'batch.docList': 'Documents in posting order',
@@ -805,6 +807,32 @@ export default language({
       'This request is {status}; only a pending request can be decided.',
 
     'review.documents': 'Documents',
+    'openingBeside.title':
+      'Another opening entry exists',
+    'openingBeside.stockTitle':
+      'Opening stock may be counted twice',
+    'openingBeside.others':
+      'Besides this one: {entries}.',
+    'openingBeside.posted':
+      '{name} of {date} (posted)',
+    'openingBeside.draft':
+      '{name} of {date} (a draft)',
+    'openingBeside.none':
+      'No account is in both.',
+    'openingBeside.both':
+      'In both entries. Check that the same balance isn’t entered twice:',
+    'openingBeside.row':
+      '{account}: {here} here, {there} in {entry}',
+    'openingBeside.debit':
+      '{amount} debit',
+    'openingBeside.credit':
+      '{amount} credit',
+    'openingBeside.stockInBoth':
+      '{entries} also holds stock. If it’s the same stock, it would be counted twice.',
+    'openingBeside.stockReceived':
+      '{value} of stock is in the opening and was also received item by item ({receipts}), so it may be counted twice.',
+    'openingBeside.step':
+      'If it’s the same balance, don’t approve: ask whoever sent this to correct it.',
     'review.caNotOverThreshold.title':
       'Customer accounting at S$10,000 or less',
     'review.caNotOverThreshold.factOption':
@@ -4543,6 +4571,16 @@ export default language({
       "{form} leaves out {account}, {amount} in this period, so its profit is {amount} lower than the books' income less expenses, and won't agree with the equity on {position}. Allocate or close {account} before relying on the profit.",
     'close.leftOut.position':
       "{form} leaves out {account}, a balance of {amount} at {date}, so its totals don't include it. Clear or transfer it before relying on the statement.",
+    'close.openingStock.twice':
+      'Opening stock worth {amount} is counted twice: it’s in the opening balances and was also received item by item. Ask your agent to draft the entry that takes it out.',
+    'close.openingStock.changed':
+      'The opening stock has changed since {entries} took it out, so stock in the books doesn’t match the items. Ask your agent to undo {entries} and draft it again.',
+    'close.openingStock.first':
+      'This has to be put right before the books are closed for {date}.',
+    'close.openingStock.reopen':
+      '{date} is already closed (the books are closed up to {lock}), so reopen the books first.',
+    'close.openingStock.waiting':
+      'Opening stock worth {amount} is counted twice until {entries} posts. It’s waiting for approval or posting.',
     'close.leftOut.unread': '{form} could not be read for this period: {message}',
     'close.item.drafts': 'Drafts not posted: {count}',
     'close.item.drafts.ok': 'No drafts left unposted.',
@@ -5699,6 +5737,12 @@ export default language({
       'If it hasn’t been made again yet, make the return again once, paid back by {method}. Hand over nothing: the customer already has the money.',
     'till.outsideBooks.againCash':
       'If it hasn’t been made again yet, make the return again once, paid back in cash. Hand over nothing: the customer already has the money.',
+    'till.outsideBooks.madeAgain':
+      'It was made again as {again}. If the other {over} isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.outsideBooks.otherWay':
+      'It was made again as {again}, but recorded with another payment method than the money was paid back by. The owner or the accountant has to correct it.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} was made again as {again}.',
     'till.outsideBooks.over':
       'Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
     'till.outsideBooks.overCash':
@@ -6298,6 +6342,34 @@ export default language({
     'gstr1.notFilled.14_15':
       'supplies through e-commerce operators: not recorded.',
     'forms.warningsTitle': 'To check before filing',
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Materials from stock went into an asset. They are on line 21 as if paid for now, and off the change in inventories.',
+    'forms.cashLines.incomeTax':
+      'An investing or financing amount was set against income tax, with no cash. It is still on its line.',
+    'forms.cashLines.assetOtherAccount':
+      'Fixed assets were recorded against an account that is not a supplier’s, such as import duty. The amount is on line 21 as if paid now.',
+    'forms.cashLines.foreignInvoice':
+      'A foreign-currency invoice with fixed assets on it was paid. Line 21 has the assets at the invoice’s rate; the exchange difference is in operating.',
+    'forms.cashLines.partlyCash':
+      'A debt for fixed assets was settled against another account, not in cash. It is on line 21 as if paid.',
+    'forms.cashLines.refund':
+      'A supplier who took fixed assets back paid money that is not linked to the credit note. It is taken off line 21.',
+    'forms.cashLines.unlinkedPayment':
+      'A payment to a supplier with an unpaid invoice for fixed assets is not linked to an invoice. It is on line 21 as if it paid for the assets. Link it to the invoice it paid.',
+    'forms.cashLines.paidInAdvance':
+      'Fixed assets were billed by a supplier who had been paid in advance. The advance is on line 21 with the bill. It was paid in an earlier period, or is not linked to the bill.',
+    'forms.cashLines.openAdvance':
+      'A supplier was paid in advance and has no bill yet. The advance is in payables. If it was for building work, it belongs on line 21 in the period it was paid: correct the form before you file it. Pacioli moves it there when the contractor’s bill is posted. If it was for anything else, leave it.',
+    'forms.cashLines.advanceFreed':
+      'This entry shows that an earlier payment to the supplier has no bill yet. From this entry on it is an advance, in payables. If it was for building work, it belongs on line 21 in this period: correct the form before you file it. Pacioli moves it there when the contractor’s bill is posted. If it was for anything else, leave it.',
+    'forms.cashLines.correctedHere':
+      'Line 21 is put right here: this entry shows that an earlier payment, linked to nothing, paid for something other than Pacioli had taken it to. A form you have already filed stays as it is.',
+    'forms.cashLines.advanceBilledLater':
+      'An advance to a building contractor is on line 21 because of a bill dated after this period. Before the bill was posted it was in payables. A form you have already filed shows the old split; the totals are the same.',
+    'forms.cashLines.moved': '{amount} moved from payables to line 21 by the bill',
+    'forms.cashLines.assetByJournal':
+      'A supplier owed for fixed assets and for other things was paid. The payment is on line 21, up to the amount of the assets.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Orders',

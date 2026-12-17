@@ -7,7 +7,7 @@
 import path from 'path';
 import test from 'tape';
 import { translate } from '../src/lib/i18n';
-import { mountPage, settle, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf } from './sfc';
 
 const dir = path.resolve(__dirname, '../src/components/till');
 const HELD = {
@@ -216,6 +216,55 @@ test('issue 192: after the discard: make the return again once, hand over nothin
   const points = await says([row]);
   t.ok(points.includes(record), 'a points return: as before');
   t.doesNotMatch(points, /again|Hand over/, 'it is not made again');
+
+  // Made again: what is left, and how loudly.
+  const bank = { ...row, tooMuch: '8.18', madeAgain: 'SINV-1009' };
+  const inCash = {
+    ...bank,
+    invoice: 'SINV-1006',
+    method: 'Cash',
+    cash: true,
+    madeAgain: 'SINV-1010',
+  };
+  const look = async (rows: unknown[]) => {
+    const page = await mountPage(path.join(dir, 'OutsideBooks.vue'), {
+      props: { rows, currency: 'USD' },
+    });
+    await settle(2);
+    const out = {
+      tone: allNodes(page.root).find((n) => n.props['data-tone'])?.props[
+        'data-tone'
+      ],
+      words: textOf(page.byTest('till-outside-books')[0])
+        .replace(/\s+/g, ' ')
+        .trim(),
+    };
+    page.unmount?.();
+    return out;
+  };
+  const line = 'SINV-1006 was made again as SINV-1010.';
+  t.deepEqual(
+    await look([inCash]),
+    { tone: undefined, words: line },
+    'in cash: one plain line'
+  );
+  const left = await look([inCash, bank]);
+  t.equal(left.tone, 'info', 'only the rest by bank is left: a note');
+  t.ok(left.words.endsWith(line), 'and the line under it');
+  t.match(left.words, /again as SINV-1009\. If the other .*8\.18/, 'the rest');
+  const other = await look([{ ...inCash, otherWay: true }]);
+  t.equal(other.tone, 'warn', 'recorded another way: a warning');
+  t.match(
+    other.words,
+    /again as SINV-1010, but recorded with another payment method .* has to correct it/,
+    'and who corrects it'
+  );
+  const mixed = await look([bank, { ...row, invoice: 'X-1', tooMuch: '8.18' }]);
+  t.equal(mixed.tone, 'warn', 'one still to be made again: a warning');
+  t.ok(
+    mixed.words.indexOf('X-1') < mixed.words.indexOf('SINV-1005'),
+    'and that one first'
+  );
 });
 
 test('issue 192: a return refused at the till says what to do with the customer there', async (t) => {

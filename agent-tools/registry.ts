@@ -112,7 +112,10 @@ import {
 } from './tools/books';
 import { getOrganizationTypesInForceTool } from './tools/typesInForce';
 import { getMicroStatusTool } from './tools/microStatus';
-import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
+import {
+  createDraftOpeningFromTt132Tool,
+  createDraftOpeningStockOffsetTool,
+} from './tools/microOpening';
 import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
 import { draftShareholderDistributionTool } from './tools/shareholderDistribution';
 import { setUpOwnerAccountsTool } from './tools/ownerAccounts';
@@ -637,6 +640,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #116 116-5 (agent r193): a micro-enterprise's status and its TT132 opening.
     getMicroStatusTool,
     createDraftOpeningFromTt132Tool,
+    // Task vn12: opening stock received by item counts once.
+    createDraftOpeningStockOffsetTool,
     // #74 A1 part 1 (agent r200): card takings on a clearing account.
     getCardClearingTool,
     draftCardPayoutTool,

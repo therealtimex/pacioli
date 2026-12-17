@@ -68,6 +68,7 @@ import AfterDecision from '../components/AfterDecision.vue';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
+import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
 import CoopChecks from '../components/CoopChecks.vue';
@@ -775,6 +776,14 @@ usePageTitle(() =>
               v-if="approval.fundTransfer"
               :transfer="approval.fundTransfer"
               :currency="companyCurrency"
+            />
+            <!-- Task vn12 (issue 116): another opening entry exists, or its
+               stock was received by item too. Approve stays. -->
+            <OpeningBesideNotice
+              v-if="approval.openingBeside"
+              :beside="approval.openingBeside"
+              :currency="companyCurrency"
+              :reader="reader"
             />
             <!-- Issue 120 SG9a part 2: a Singapore sale's SRCA-S lines at
                S$10,000 or less (the view's, display only): beside its lines;

@@ -15,7 +15,12 @@ import {
   parseUnits,
   roundHalfAwayFromZero,
 } from '../decimal';
-import { FieldIssue, fieldError, validationError } from '../errors';
+import {
+  AgentToolError,
+  FieldIssue,
+  fieldError,
+  validationError,
+} from '../errors';
 import {
   JOURNAL_ENTRY,
   loadDoc,
@@ -35,6 +40,7 @@ import type { RevaluationRate } from 'models/baseModels/JournalEntry/foreignCurr
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import { ownerMoneyDraftWarnings } from '../householdOwnerMoney';
+import { liveOpeningEntries } from 'models/openings/openingStock';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
 
 const ENTRY_TYPES = [
@@ -49,6 +55,15 @@ const input = s.object({
   ...writeFields,
   date: s.date('Posting date, YYYY-MM-DD.'),
   entryType: s.optional(s.enum(ENTRY_TYPES, 'Default "Journal Entry".')),
+  // Task vn12 (issue 116): a second live opening only by naming the first.
+  besideOpening: s.optional(
+    s.array(s.string({ max: 200 }), {
+      min: 1,
+      max: 20,
+      description:
+        'Only for an "Opening Entry" while another one exists (a draft or posted, not cancelled): the names of all of them, which says this one brings in other balances, not the same ones again. Without it the call is refused, OPENING_EXISTS.',
+    })
+  ),
   referenceNumber: s.optional(
     s.string({
       max: 140,
@@ -311,11 +326,72 @@ async function foreignInvoiceCurrency(
   return isForeignCurrencyDoc(fyo, currency) ? String(currency) : null;
 }
 
+/**
+ * Task vn12 (issue 116, the lead's decision): an Opening Entry while others
+ * are live is refused in every country, unless the caller names each of
+ * them. An opening split over two entries is supported (models/openings/
+ * bookStart.ts); the same balances entered twice double the books.
+ */
+async function assertBesideOpening(
+  fyo: Fyo,
+  entryType: string | undefined,
+  named: string[] | undefined,
+  own: string | undefined
+): Promise<void> {
+  if (entryType !== 'Opening Entry') {
+    if (named)
+      throw fieldError(
+        'besideOpening',
+        'besideOpening is only for an "Opening Entry". Nothing was drafted.'
+      );
+    return;
+  }
+  const live = (await liveOpeningEntries(fyo)).filter((o) => o.name !== own);
+  const given = new Set((named ?? []).map((n) => n.trim()));
+  const unknown = [...given].filter((n) => !live.some((o) => o.name === n));
+  if (unknown.length)
+    throw fieldError(
+      'besideOpening',
+      `not a live opening entry: ${unknown.join(', ')} (${
+        live.length
+          ? `there ${live.length === 1 ? 'is' : 'are'} ${live
+              .map((o) => o.name)
+              .join(', ')}`
+          : 'there is none, so leave besideOpening out'
+      }). Nothing was drafted.`
+    );
+  const missing = live.filter((o) => !given.has(o.name));
+  if (!missing.length) return;
+  const words = missing
+    .map(
+      (o) =>
+        `${o.name}, dated ${o.date} (${o.submitted ? 'posted' : 'a draft'})`
+    )
+    .join('; ');
+  throw new AgentToolError(
+    'CONFLICT',
+    `${
+      missing.length === 1
+        ? 'An opening entry already exists'
+        : 'Opening entries already exist'
+    }: ${words}. Entering the same balances again would count them twice. Nothing was drafted. If there is nothing more to bring in, stop here. If it has a mistake, cancel it (discard_draft while it is a draft) and make it again. If this entry brings in other balances, call again with besideOpening: ${JSON.stringify(
+      live.map((o) => o.name)
+    )}.`,
+    {
+      field: 'besideOpening',
+      reason: 'OPENING_EXISTS',
+      document: missing[0].name,
+      documentDate: missing[0].date,
+      openings: live,
+    }
+  );
+}
+
 export const createDraftJournalEntryTool: WriteTool = {
   name: 'create_draft_journal_entry',
   kind: 'write',
   description:
-    "Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. A receivable or payable line may name its party (it counts in the party's outstanding), and so may an untyped asset or liability line such as an employee advance 141 or 3388 (#44: any role, read per party in the ledger, in no outstanding, ageing or statement), and so may a line on a contribution account (#91: a gift with no invoice is Dr Bank, Cr the contribution account with the donor as party); the core refuses it elsewhere: JOURNAL_PARTY_NOT_ALLOWED, PARTY_NOT_FOUND, PARTY_ROLE_MISMATCH, in details.coreCode. Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch.",
+    "Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. An Opening Entry while another one exists is refused (CONFLICT, details.reason OPENING_EXISTS, with `openings`) unless `besideOpening` names every one: the same balances entered twice double the books. A receivable or payable line may name its party (it counts in the party's outstanding), and so may an untyped asset or liability line such as an employee advance 141 or 3388 (#44: any role, read per party in the ledger, in no outstanding, ageing or statement), and so may a line on a contribution account (#91: a gift with no invoice is Dr Bank, Cr the contribution account with the donor as party); the core refuses it elsewhere: JOURNAL_PARTY_NOT_ALLOWED, PARTY_NOT_FOUND, PARTY_ROLE_MISMATCH, in details.coreCode. Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch.",
   input,
   /**
    * Task en1: `remarkEn` is Pacioli's English copy of a remark it wrote,
@@ -408,6 +484,12 @@ export const createDraftJournalEntryTool: WriteTool = {
       });
     }
     if (issues.length) throw validationError(issues);
+    await assertBesideOpening(
+      fyo,
+      args.entryType,
+      args.besideOpening,
+      call.reference?.name
+    );
 
     // #42 P4: the core's refusal of a line's dimensions names `lines[i]`
     // (errors.ts dimensionPath).

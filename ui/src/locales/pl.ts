@@ -684,6 +684,8 @@ export default language({
       'Dokumenty zmienione od wniosku: {count}. Zatwierdzenie zostanie odrzucone; poproś agenta o nowy wniosek.',
     'batch.closesStale': 'Nieaktualne zamknięcia roku: {count}.',
     'batch.closesStaleWayOut': 'Odrzuć pakiet, a agent przygotuje zamknięcie od nowa.',
+    'batch.householdYearStartWayOut': 'Odrzuć pakiet, a agent usunie ten zapis. Nic go nie zastąpi.',
+    'batch.householdYearStartRest': 'Potem ponownie poprosi o zatwierdzenie pozostałych dokumentów.',
     'batch.unbalancedDocs':
       'Dokumenty, które nie bilansują się tak, jak zostałyby zaksięgowane: {count}. Księga by je odrzuciła. Odrzuć pakiet i poproś agenta o poprawki.',
     'batch.docList': 'Dokumenty w kolejności księgowania',
@@ -866,6 +868,32 @@ export default language({
       'Status tego wniosku: {status}; rozstrzygnąć można tylko oczekujący wniosek.',
 
     'review.documents': 'Dokumenty',
+    'openingBeside.title':
+      'Istnieje już inny bilans otwarcia',
+    'openingBeside.stockTitle':
+      'Zapasy otwarcia mogą być policzone dwa razy',
+    'openingBeside.others':
+      'Oprócz tego zapisu: {entries}.',
+    'openingBeside.posted':
+      '{name} z {date} (zaksięgowany)',
+    'openingBeside.draft':
+      '{name} z {date} (szkic)',
+    'openingBeside.none':
+      'Żadne konto nie występuje w obu zapisach.',
+    'openingBeside.both':
+      'W obu zapisach. Sprawdź, czy to samo saldo nie jest wpisane dwa razy:',
+    'openingBeside.row':
+      '{account}: tutaj {here}, w {entry} {there}',
+    'openingBeside.debit':
+      '{amount} po stronie Wn',
+    'openingBeside.credit':
+      '{amount} po stronie Ma',
+    'openingBeside.stockInBoth':
+      '{entries} też zawiera zapasy. Jeśli to te same zapasy, zostaną policzone dwa razy.',
+    'openingBeside.stockReceived':
+      'Zapasy o wartości {value} są w bilansie otwarcia, a przyjęto je też na magazyn według pozycji ({receipts}), więc mogą być policzone dwa razy.',
+    'openingBeside.step':
+      'Jeśli to to samo saldo, nie zatwierdzaj: poproś osobę, która to przesłała, o poprawienie.',
     'review.caNotOverThreshold.title':
       'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
     'review.caNotOverThreshold.factOption':
@@ -4849,6 +4877,16 @@ export default language({
       '{form} pomija konto {account}, {amount} w tym okresie, więc zysk jest o {amount} niższy niż przychody minus koszty w księgach i nie zgodzi się z kapitałem własnym w {position}. Rozlicz lub zamknij konto {account}, zanim oprzesz się na zysku.',
     'close.leftOut.position':
       '{form} pomija konto {account}, saldo {amount} na dzień {date}, więc jego sumy go nie obejmują. Rozlicz lub przenieś saldo, zanim oprzesz się na sprawozdaniu.',
+    'close.openingStock.twice':
+      'Zapasy otwarcia o wartości {amount} są policzone dwa razy: są w bilansie otwarcia i przyjęto je też według pozycji. Poproś agenta o szkic zapisu, który to skoryguje.',
+    'close.openingStock.changed':
+      'Zapasy otwarcia zmieniły się, odkąd skorygował je zapis {entries}, więc wartość zapasów w księgach nie zgadza się z pozycjami. Poproś agenta, aby wycofał {entries} i przygotował zapis ponownie.',
+    'close.openingStock.first':
+      'Trzeba to poprawić przed zamknięciem ksiąg za {date}.',
+    'close.openingStock.reopen':
+      'Dzień {date} jest już zamknięty (księgi zamknięto do {lock}), więc najpierw otwórz je ponownie.',
+    'close.openingStock.waiting':
+      'Zapasy otwarcia o wartości {amount} są policzone dwa razy, dopóki {entries} nie zostanie zaksięgowany. Czeka na zatwierdzenie lub zaksięgowanie.',
     'close.leftOut.unread': 'Nie udało się odczytać {form} za ten okres: {message}',
     'close.item.drafts': 'Niezaksięgowane szkice: {count}',
     'close.item.drafts.ok': 'Brak niezaksięgowanych szkiców.',
@@ -6073,6 +6111,12 @@ export default language({
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze.',
     'till.outsideBooks.againCash':
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce. Nic nie wypłacaj: klient ma już pieniądze.',
+    'till.outsideBooks.madeAgain':
+      'Zrobiono go ponownie jako {again}. Jeśli pozostałych {over} nie ma jeszcze w księgach, zaksięguj je, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.outsideBooks.otherWay':
+      'Zrobiono go ponownie jako {again}, ale z inną metodą płatności niż ta, którą wypłacono pieniądze. Musi to poprawić właściciel albo księgowy.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} zrobiono ponownie jako {again}.',
     'till.outsideBooks.over':
       'Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.outsideBooks.overCash':
@@ -6684,6 +6728,34 @@ export default language({
     'gstr1.notFilled.14_15':
       'dostawy przez operatorów e-commerce: nie są ewidencjonowane.',
     'forms.warningsTitle': 'Do sprawdzenia przed złożeniem',
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Materiały z magazynu zużyto na środek trwały. Są w pozycji 21, jakby zapłacono za nie teraz, i poza zmianą stanu zapasów.',
+    'forms.cashLines.incomeTax':
+      'Kwotę inwestycyjną lub finansową rozliczono z podatkiem dochodowym, bez przepływu pieniędzy. Nadal jest w swojej pozycji.',
+    'forms.cashLines.assetOtherAccount':
+      'Środki trwałe ujęto w korespondencji z kontem, które nie jest kontem dostawcy, np. cłem importowym. Kwota jest w pozycji 21, jakby zapłacono ją teraz.',
+    'forms.cashLines.foreignInvoice':
+      'Zapłacono fakturę w walucie obcej, na której są środki trwałe. Pozycja 21 ujmuje je po kursie faktury; różnica kursowa jest w działalności operacyjnej.',
+    'forms.cashLines.partlyCash':
+      'Dług za środki trwałe rozliczono z innym kontem, a nie pieniędzmi. Jest w pozycji 21, jakby go zapłacono.',
+    'forms.cashLines.refund':
+      'Dostawca, który odebrał środki trwałe, zwrócił pieniądze bez powiązania z fakturą korygującą. Zwrot pomniejsza pozycję 21.',
+    'forms.cashLines.unlinkedPayment':
+      'Płatność dla dostawcy, który ma niezapłaconą fakturę za środki trwałe, nie jest powiązana z żadną fakturą. Jest w pozycji 21, jakby dotyczyła tych środków. Powiąż ją z fakturą, którą zapłacono.',
+    'forms.cashLines.paidInAdvance':
+      'Środki trwałe zafakturował dostawca, który dostał wcześniej zaliczkę. Zaliczka jest w pozycji 21 razem z fakturą. Zapłacono ją w poprzednim okresie albo nie jest powiązana z fakturą.',
+    'forms.cashLines.openAdvance':
+      'Dostawca dostał zaliczkę i nie ma jeszcze faktury. Zaliczka jest w zobowiązaniach. Jeśli dotyczyła robót budowlanych, należy do pozycji 21 w okresie, w którym ją zapłacono: popraw formularz przed złożeniem. Pacioli przeniesie ją tam po zaksięgowaniu faktury wykonawcy. Jeśli dotyczyła czegoś innego, zostaw ją bez zmian.',
+    'forms.cashLines.advanceFreed':
+      'Z tego zapisu wynika, że wcześniejsza płatność dla dostawcy nie ma jeszcze faktury. Od tego zapisu jest zaliczką, w zobowiązaniach. Jeśli dotyczyła budowy, należy do pozycji 21 w tym okresie: popraw formularz przed złożeniem. Pacioli przeniesie ją tam po zaksięgowaniu faktury wykonawcy. Jeśli dotyczyła czegoś innego, zostaw ją.',
+    'forms.cashLines.correctedHere':
+      'Pozycja 21 jest tu skorygowana: ten zapis pokazuje, że wcześniejsza płatność, niepowiązana z żadną fakturą, dotyczyła czegoś innego, niż przyjęło Pacioli. Złożony już formularz pozostaje bez zmian.',
+    'forms.cashLines.advanceBilledLater':
+      'Zaliczka dla wykonawcy budowy jest w pozycji 21 z powodu faktury z datą po tym okresie. Przed zaksięgowaniem faktury była w zobowiązaniach. Złożony już formularz pokazuje dawny podział; sumy są takie same.',
+    'forms.cashLines.moved': '{amount} przeniesiono z zobowiązań do pozycji 21 na podstawie faktury',
+    'forms.cashLines.assetByJournal':
+      'Zapłacono dostawcy, któremu należało się za środki trwałe i za coś innego. Płatność jest w pozycji 21, do wartości środków trwałych.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Zamówienia',

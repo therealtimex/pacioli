@@ -15,6 +15,7 @@
 import fs from 'fs';
 import path from 'path';
 import test from 'tape';
+import { UNPLACED_WORDS } from 'agent-tools/forms/cashLines';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
@@ -1005,6 +1006,182 @@ test('task 108b 12: under 640 px of content a book is cards by CSS, at once on a
   );
   t.end();
 });
+
+/* ------------------------------------------------------------------ */
+/* Task vn10 (issues 108, 110): what B03's cash lines can't place        */
+/* ------------------------------------------------------------------ */
+const REASONS = Object.keys(UNPLACED_WORDS);
+const b03 = {
+  form: {
+    id: 'VN-B03-DNN',
+    country: 'Vietnam',
+    name: L('Báo cáo lưu chuyển tiền tệ (mẫu)', 'Cash flow statement (sample)'),
+    basis: 'Synthetic',
+    status: 'reviewed',
+    statusNote: null,
+    kind: 'period',
+  },
+  currency: 'VND',
+  columns: [
+    {
+      key: 'current',
+      label: L('Năm nay', 'This year'),
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    },
+    {
+      key: 'comparative',
+      label: L('Năm trước', 'Last year'),
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+    },
+  ],
+  lines: [
+    {
+      code: '21',
+      label: L('Tiền chi mua sắm TSCĐ', 'Purchase of fixed assets'),
+      level: 1,
+      note: null,
+      source: { kind: 'none', reason: 'x' },
+      amounts: { current: '-100.00', comparative: '0.00' },
+      trace: [],
+    },
+  ],
+  checks: [],
+  coverage: { unmapped: [], overlapping: [], oneSided: [] },
+  leftOut: [],
+  warnings: [
+    ...REASONS.map((reason, k) => ({
+      column: 'current',
+      statement: 'cashFlow',
+      code: `CASH_LINES_${reason}`,
+      message: `server words ${reason}`,
+      entries: [
+        {
+          referenceType: 'JournalEntry',
+          referenceName: `JV-${k}`,
+          date: '2026-03-10',
+        },
+        {
+          referenceType: 'Payment',
+          referenceName: `PAY-${k}`,
+          date: '2026-03-11',
+        },
+      ],
+    })),
+    {
+      column: 'comparative',
+      statement: 'cashFlow',
+      code: 'CASH_LINES_advanceBilledLater',
+      message: 'server words',
+      entries: [1, 2].map((k) => ({
+        referenceType: 'JournalEntry',
+        referenceName: `ADV-${k}`,
+        date: '2025-12-10',
+        bill: {
+          referenceType: 'PurchaseInvoice',
+          referenceName: `BILL-${k}`,
+          date: '2026-01-10',
+        },
+        amount: `${k}25000000`,
+      })),
+    },
+    {
+      column: 'comparative',
+      statement: 'cashFlow',
+      code: 'CASH_LINES_materials',
+      message: 'server words',
+      entries: [
+        {
+          referenceType: 'JournalEntry',
+          referenceName: 'JV-LAST',
+          date: '2025-03-10',
+        },
+      ],
+    },
+  ],
+};
+
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`task vn10: ${lang}: B03 names the entries it can't place, by column, each linked`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const m = words(lang);
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B03-DNN&from=2026-01-01&to=2026-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) =>
+          name === 'statutory-form'
+            ? { statutoryForm: b03 }
+            : name === 'statutory-forms'
+            ? {
+                statutoryForms: {
+                  count: 1,
+                  forms: [{ ...b03.form, applies: true }],
+                },
+              }
+            : {},
+      }),
+    });
+    try {
+      await settle(10);
+      const items = allNodes(page.root)
+        .filter((n: Any) => n.props?.['data-test'] === 'form-warning')
+        .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim());
+      t.equal(items.length, REASONS.length + 2, 'one item a reason and column');
+      const moved = items[REASONS.length];
+      t.ok(
+        /Năm trước/.test(moved) &&
+          [1, 2].every((k) =>
+            new RegExp(
+              `ADV-${k} \\([^)]*2025[^)]*\\): ${k}25.000.000.* 21 .*BILL-${k} \\([^)]*2026[^)]*\\)`
+            ).test(moved)
+          ),
+        `the advance, the amount and the bill, each dated: ${moved}`
+      );
+      REASONS.forEach((reason, k) => {
+        const own = m[`forms.cashLines.${reason}`];
+        t.ok(
+          own && items[k].includes(`: ${own}`) && /Năm nay/.test(items[k]),
+          `${reason}: in ${lang}, for this year`
+        );
+        t.ok(
+          items[k].endsWith(`JV-${k}, PAY-${k}`),
+          `${reason}: both entries named`
+        );
+      });
+      const lists = allNodes(page.root).filter(
+        (n: Any) => n.props?.['data-test'] === 'form-warning-moves'
+      );
+      t.deepEqual(
+        lists.map(
+          (l: Any) => allNodes(l).filter((n: Any) => n.tag === 'li').length
+        ),
+        [2],
+        'each advance is its own list item; other entries stay in a row'
+      );
+      t.ok(
+        /Năm trước/.test(items[REASONS.length + 1]) &&
+          items[REASONS.length + 1].endsWith('JV-LAST'),
+        "last year's says so"
+      );
+      t.notOk(
+        items.some((x) => /server words/.test(x)),
+        "none in the server's words"
+      );
+      t.deepEqual(
+        allNodes(page.root)
+          .filter((n: Any) => n.props?.['data-test'] === 'form-warning-entry')
+          .slice(0, 2)
+          .map((n: Any) => String(n.props.href)),
+        ['/doc/JournalEntry/JV-0', '/doc/Payment/PAY-0'],
+        'each linked as its own kind of document'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
 
 test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>
   takeBack(t, before, shared));

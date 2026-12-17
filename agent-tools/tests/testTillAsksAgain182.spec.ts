@@ -1,8 +1,8 @@
 /**
  * Task lp1 (Refs #182): asking for a till session's approval again as someone
- * other than the person who closed it. When the count is over or short, or
- * cash is taken out, on a till without cashier sign-ins, the new batch has
- * two makers (the Human's decision of 2026-12-16): the session's view names
+ * other than the person who closed it. On a till without cashier sign-ins the
+ * new batch has two makers (the Human's decisions of 2026-12-16 and, for an
+ * exact count and for a difference alone, 2026-12-17): the session's view names
  * the first (`asksAgain`), the signed till header the second. Neither may be
  * its second approver. A cash-out recorded with the count can't be left out.
  * Ordinary sales, synthetic companies, US and Vietnam.
@@ -303,11 +303,12 @@ for (const c of COUNTRIES) {
     fullName: 'Fay',
   };
   for (const [label, off, out, signIn, named] of [
-    ['even', 0, 0, false, false],
+    ['even', 0, 0, false, true],
     ['short', -5, 0, false, true],
     ['over', 5, 0, false, true],
     ['even, with cash taken out', 0, 20, false, true],
     ["short, a cashier's own sign-in", -5, 0, true, false],
+    ["even, a cashier's own sign-in", 0, 0, true, false],
   ] as const)
     test(`${c.country}: ${label}`, async (t) => {
       if (signIn && !actor.login) actor.login = await signInOf('Fay');
@@ -367,14 +368,18 @@ for (const c of COUNTRIES) {
           );
           t.equal(left?.code, 'CASH_OUT_RECORDED', String(left?.message));
         }
-        for (const amount of ['0', 0, '', null, '-1', '0.0001']) {
-          const zero = await refusal(() =>
-            closeSession(fyo, session, {
-              ...sent(),
-              cashOut: { account: safe, amount },
-            })
+        const bad: unknown[] = ['0', 0, '', null, '-1', '0.0001', 'abc', {}]
+          .map((amount) => ({ account: safe, amount } as unknown))
+          .concat([{}, [], 'x', 5, { amount: '20' }, { account: safe }]);
+        for (const cashOut of bad) {
+          const no = await refusal(() =>
+            closeSession(fyo, session, { ...sent(), cashOut })
           );
-          t.ok(zero, `${JSON.stringify(amount)}: ${String(zero?.code)}`);
+          t.deepEqual(
+            [no?.status, no?.code],
+            [400, 'INVALID_CASH_OUT'],
+            `${JSON.stringify(cashOut)}: ${String(no?.message)}`
+          );
         }
         const before = await refusal(() =>
           previewClose(fyo, session, { ...sent(), cashOut: null })
@@ -568,38 +573,167 @@ for (const c of COUNTRIES) {
     cash -= 20;
   });
 
-  // As it is today, also before issue 182; a change here is the Human's call.
-  for (const [what, sold, off, maker, approver] of [
-    ['an exact count, no cash taken out', true, 0, 'Dee', 'Owner'],
-    ['only the cash difference left to post', false, -5, 'Owner', 'Dee'],
-  ] as const)
-    test(`${c.country}: one maker: ${what}`, async (t) => {
+  // The Human's decision of 2026-12-17: both are recorded here too.
+  for (const [what, kind, off] of [
+    ['an exact count, no cash taken out', 'even', 0],
+    ['nothing sold, only the difference', 'alone', -5],
+    ['the sale has posted, only the difference is left', 'left', -5],
+  ] as const) {
+    const makers = (b: Any) => [b.draftedBy, b.till?.alsoMadeBy];
+    const ask = async (session: string, closedBy: string) => {
+      await closeSession(fyo, session, {
+        ...body(),
+        expectedDifference: String(off * c.k),
+        idempotencyKey: key('close'),
+        closedBy,
+      });
+      return (await getBatch(fyo, await batchNow(session)))!;
+    };
+    /** Closed by Dee; its batch waits, or (left) stopped at the difference. */
+    const closedByDee = async (t: Test) => {
       const session = await open();
-      if (sold) await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
+      if (kind !== 'alone')
+        await ring(session, { item: 'Plain Cup', points: 0, due: 200 });
       cash += off;
-      const sent = { ...body(), expectedDifference: String(off * c.k) };
-      const { batch } = (await closeSession(fyo, session, sent)) as Any;
-      await say(batch.id, 'human-1', 'reject');
-      const page = (await tillSessionView(fyo, session)).session as Any;
-      t.notOk(page.asksAgain, 'the page does not say both are recorded');
-      const again = { ...sent, idempotencyKey: key('close') };
-      await closeSession(fyo, session, { ...again, closedBy: 'Owner' });
-      const next = (await getBatch(fyo, await batchNow(session)))!;
-      t.deepEqual(
-        [next.draftedBy, next.till?.alsoMadeBy],
-        [maker, undefined],
-        `only ${maker} is recorded`
-      );
-      await second(true);
+      const first = await ask(session, 'Dee');
+      t.deepEqual(makers(first), ['Dee', undefined], 'closed: one maker');
+      if (kind === 'left') {
+        await say(first.id, 'human-1');
+        const [{ closingEntry }] = await raw('TillSession', {
+          fields: ['closingEntry'],
+          filters: { name: session },
+        });
+        await fyo.db.update('JournalEntry', {
+          name: closingEntry,
+          userRemark: 'changed after its approval',
+        } as Any);
+        fyo.doc.removeFromCache('JournalEntry', closingEntry);
+        const { result } = (await postUiBatch(fyo, first.id, 'Dee')) as Any;
+        t.notOk(result.complete, 'the sale posts, the difference does not');
+      }
+      return { session, first };
+    };
+    const refused = async (t: Test, batch: string, who: string) =>
       t.equal(
-        (await refusal(() => say(next.id, maker)))?.code,
+        (await refusal(() => say(batch, who)))?.code,
         'SECOND_APPROVER_REQUIRED',
-        `${maker} can't approve it`
+        `${who} can't approve it alone`
       );
-      await say(next.id, approver);
-      await posts(t, next.id, `${approver} can, and it posts`);
+
+    test(`${c.country}: ${what}: someone else asks, a third person approves`, async (t) => {
+      const { session, first } = await closedByDee(t);
+      const page = (await tillSessionView(fyo, session)).session as Any;
+      t.equal(page.asksAgain, 'Dee', 'the page says both are recorded');
+      const both = await ask(session, 'Owner');
+      t.notEqual(both.id, first.id, 'a new batch, also while the first waits');
+      t.deepEqual(makers(both), ['Dee', 'Owner'], 'both are recorded');
+      t.deepEqual(
+        await raw('TillSession', {
+          fields: ['closedBy'],
+          filters: { name: session },
+        }),
+        [{ closedBy: 'Dee' }],
+        'who closed the session stays'
+      );
+      if (kind !== 'left')
+        t.ok(
+          await refusal(() => say(first.id, 'Owner')),
+          "the first one can't be approved any more"
+        );
+      const audits = await raw('AuditRecord', {
+        fields: ['note'],
+        filters: { kind: 'TillSessionAskedAgain', targetName: session },
+      });
+      t.deepEqual(
+        audits.map((a: Any) => JSON.parse(a.note)),
+        [{ by: 'Owner', makers: ['Dee', 'Owner'] }],
+        'and in the audit record'
+      );
+      if (kind === 'even')
+        t.equal(
+          (await ask(session, 'Owner')).id,
+          both.id,
+          'the same person again: the same batch'
+        );
+      const now = await batchNow(session);
+      await second(true);
+      for (const who of ['Dee', 'Owner', ' ｏｗｎｅｒ '])
+        await refused(t, now, who);
+      await say(now, 'Third');
+      await posts(t, now, 'a third person can, and it posts');
       await second(false);
     });
+
+    test(`${c.country}: ${what}: two people: the closer asks, the other approves`, async (t) => {
+      const { session } = await closedByDee(t);
+      const both = await ask(session, 'Owner');
+      const dee = await ask(session, 'Dee');
+      t.notEqual(dee.id, both.id, 'a new batch');
+      t.deepEqual(makers(dee), ['Dee', undefined], 'one maker');
+      await second(true);
+      for (const who of ['Dee', 'Owner'])
+        t.ok(
+          await refusal(() => say(both.id, who)),
+          `${who} can't approve the one that names both`
+        );
+      await refused(t, dee.id, 'Dee');
+      await say(dee.id, 'Owner');
+      t.equal((await getBatch(fyo, dee.id))!.selfApproved, false, 'not own');
+      await posts(t, dee.id, 'the other one can, and it posts');
+      await second(false);
+    });
+
+    for (const who of ['Dee', 'Owner'])
+      test(`${c.country}: ${what}: no second approver: ${who} approves`, async (t) => {
+        const { session } = await closedByDee(t);
+        const both = await ask(session, 'Owner');
+        await say(both.id, who);
+        const done = (await getBatch(fyo, both.id))!;
+        t.equal(done.selfApproved, true, 'as their own work');
+        t.ok(batchSignatureValid(TOKEN, done), 'signed');
+        await posts(t, both.id, 'and it posts');
+      });
+
+    for (const approved of [false, true])
+      test(`${c.country}: ${what}: ${
+        approved ? 'approved' : 'waiting'
+      } before the update`, async (t) => {
+        const { session } = await closedByDee(t);
+        const asked = await ask(session, 'Owner');
+        // As v0.4.26 recorded it: one of the two.
+        const [maker, other] =
+          kind === 'even' ? ['Dee', 'Owner'] : ['Owner', 'Dee'];
+        const { alsoMadeBy: _gone, ...till } = asked.till!;
+        await fyo.db.update('AgentApprovalBatch', {
+          name: asked.id,
+          draftedBy: maker,
+          till: JSON.stringify(till),
+        } as Any);
+        fyo.doc.removeFromCache('AgentApprovalBatch', asked.id);
+        await second(true);
+        if (approved) {
+          await say(asked.id, other);
+          const old = (await getBatch(fyo, asked.id))!;
+          t.deepEqual(makers(old), [maker, undefined], 'its people stay');
+          t.ok(batchSignatureValid(TOKEN, old), 'its signature too');
+          await posts(t, asked.id, 'and it posts as approved');
+          await second(false);
+          return;
+        }
+        await refused(t, asked.id, maker);
+        const sam = await ask(session, 'Sam');
+        t.deepEqual(makers(sam), ['Dee', 'Sam'], 'asked again: who closed it');
+        t.deepEqual(
+          makers(await getBatch(fyo, asked.id)),
+          [maker, undefined],
+          'the old one is not rewritten'
+        );
+        const dee = await ask(session, 'Dee');
+        await say(dee.id, 'Owner');
+        await posts(t, dee.id, 'two people can finish it');
+        await second(false);
+      });
+  }
 
   const askAs = async (session: string, closedBy: string) => {
     await closeSession(fyo, session, {
@@ -658,6 +792,53 @@ for (const c of COUNTRIES) {
     const dee = await askAs(session, 'Dee');
     await say(dee.id, 'human-1');
     await posts(t, dee.id, 'the closer can ask, and it posts');
+  });
+
+  test(`${c.country}: someone else's one draft that isn't the closing entry`, async (t) => {
+    const session = await open();
+    const item = { item: 'Plain Cup', points: 0, due: 200 };
+    const sale = await ring(session, item);
+    await ring(session, item);
+    // Zed asked for one of the sales first, outside the session: no route
+    // does that, so a request of Zed's is pointed at it.
+    const doc = fyo.doc.getNewDoc(SI, {
+      party: 'Member',
+      date: parseCalendarDate('2026-01-06'),
+      items: [{ item: 'Plain Cup', quantity: 1, rate: fyo.pesa(100 * c.k) }],
+    } as DocValueMap);
+    await doc.sync();
+    const zed = await requestBatchApproval(fyo, {
+      documents: [{ schemaName: SI, name: String(doc.name) }],
+      draftedBy: 'Zed',
+      agentId: 'ui:Zed',
+      reason: 'sold',
+      key: key('ask'),
+    });
+    await say(zed.batch.id, 'human-1', 'reject');
+    const sent = () => ({
+      ...body(),
+      expectedDifference: String(-5 * c.k),
+    });
+    cash -= 5;
+    const { batch } = (await closeSession(fyo, session, sent())) as Any;
+    await say(batch.id, 'human-1', 'reject');
+    const point = (name: string) =>
+      fyo.db.update('AgentApprovalBatchItem', {
+        name: zed.items[0].id,
+        referenceName: name,
+      } as Any);
+    await point(sale);
+    const no = await refusal(() => closeSession(fyo, session, sent()));
+    t.ok(
+      /different people: .*Zed \(SalesInvoice/.test(String(no?.message)),
+      `refused as before: ${String(no?.message)}`
+    );
+    t.equal(await batchNow(session), batch.id, 'nothing was asked for');
+    await point(String(doc.name));
+    await closeSession(fyo, session, sent());
+    const next = await batchNow(session);
+    await say(next, 'human-1');
+    await posts(t, next, 'without it, it goes on');
   });
 
   test(`${c.country}: only the closing entry may be someone else's`, async (t) => {

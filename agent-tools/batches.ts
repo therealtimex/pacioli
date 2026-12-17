@@ -21,6 +21,8 @@
  * Batches approve posting only (`submit`). Cancelling stays one approval per
  * document.
  */
+import { openingBeside } from './openings';
+import type { OpeningBesideView } from './viewTypes';
 import { remittanceRefusedWords } from './remittance';
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
@@ -61,6 +63,7 @@ import {
   alreadyDecided,
   listApprovalRecords,
   distributionStaleView,
+  notDraftedAgain,
 } from './approvals';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import type { DistributionStaleView, SignatureCheck } from './approvals';
@@ -846,10 +849,11 @@ async function batchDrafter(
   documents: BatchDocumentRef[],
   claimed: string,
   /**
-   * Task lp1 (#182): a till session asked for again: its closing entry, and
-   * who the batch before this one was drafted by.
+   * Task lp1 (#182): a till session asked for again: its closing entry, who
+   * the batch before this one was drafted by, and who closed the session
+   * (null for a cashier's own sign-in, whose batch is that cashier's).
    */
-  again: { closingEntry: string; by: string } | null = null
+  again: TillAskedAgain | null = null
 ): Promise<{ by: string; also: string | null }> {
   const groups: { by: string; drafts: string[] }[] = [];
   for (const d of documents) {
@@ -863,7 +867,7 @@ async function batchDrafter(
   // asks again it is the one draft in their name. Both are recorded as the
   // batch's makers (selfApprovalOf). Till batches only, and only for that
   // entry: any other mix is refused as before.
-  if (again && groups.length === 2) {
+  if (again?.closingEntry && again.by && groups.length === 2) {
     const entry = `JournalEntry ${again.closingEntry}`;
     const own = groups.find(
       (g) => g.drafts.length === 1 && g.drafts[0] === entry
@@ -891,7 +895,25 @@ async function batchDrafter(
       }
     );
   }
-  return { by: groups[0].by, also: null };
+  // The Human's decision of 2026-12-17 ("Yes, always record both"): also when
+  // all its drafts are one person's. With an exact count and no cash out that
+  // is whoever closed it; with only the closing entry left, whoever asks.
+  const by = groups[0].by;
+  const closer = again?.closer;
+  if (
+    closer &&
+    !samePrincipal(closer, claimed) &&
+    (samePrincipal(by, closer) || samePrincipal(by, claimed))
+  )
+    return { by: closer, also: claimed };
+  return { by, also: null };
+}
+
+/** Task lp1 (#182): what a till session's earlier request says of its makers. */
+interface TillAskedAgain {
+  closingEntry: string | null;
+  by: string | null;
+  closer: string | null;
 }
 
 /**
@@ -914,8 +936,8 @@ export async function requestBatchApproval(
     askedBy?: string | null;
     /** #21: a till session's batch (requestTillSessionBatch only). */
     till?: TillHeader | null;
-    /** Task lp1 (#182): who the session's batch before this one was drafted by. */
-    tillDraftedBefore?: string | null;
+    /** Task lp1 (#182): set when the session had a batch before this one. */
+    tillAskedAgain?: Omit<TillAskedAgain, 'closingEntry'> | null;
   }
 ): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
   const { documents } = args;
@@ -975,8 +997,8 @@ export async function requestBatchApproval(
         fyo,
         documents,
         claimed,
-        args.till?.closingEntry && args.tillDraftedBefore
-          ? { closingEntry: args.till.closingEntry, by: args.tillDraftedBefore }
+        args.till && args.tillAskedAgain
+          ? { ...args.tillAskedAgain, closingEntry: args.till.closingEntry }
           : null
       )
     : null;
@@ -990,6 +1012,11 @@ export async function requestBatchApproval(
   const draftedFor = draftedBy ? null : await agentDraftsFor(fyo);
   const sameOrigin = (b: BatchRecord) =>
     (draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy) &&
+    // Task lp1 (#182): with an exact count the drafts are the same ones, so a
+    // waiting batch that names other makers would stand for this request.
+    (b.till?.alsoMadeBy || till?.alsoMadeBy
+      ? samePrincipal(b.till?.alsoMadeBy ?? null, till?.alsoMadeBy ?? null)
+      : true) &&
     (b.status !== 'pending' || (b.draftedFor ?? null) === draftedFor);
 
   // What each draft would post now (formulas re-applied, as for one approval).
@@ -1513,6 +1540,7 @@ export async function describeBatch(
     name: string;
     accounts: string[];
   }[] = [];
+  const openingsBeside: ({ name: string } & OpeningBesideView)[] = [];
   if (options.checkDisabled ?? options.checkCurrent === true) {
     for (const i of items) {
       if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
@@ -1526,6 +1554,9 @@ export async function describeBatch(
           name: i.name,
           accounts,
         });
+      // Task vn12 (issue 116): as the single approval's openingBeside.
+      const beside = await openingBeside(fyo, doc);
+      if (beside) openingsBeside.push({ name: i.name, ...beside });
     }
   }
   if (options.checkCurrent) {
@@ -1676,6 +1707,7 @@ export async function describeBatch(
     submitRefusals: events.submitRefusals,
     ...(stale ? { notCurrent: stale } : {}),
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
+    ...(openingsBeside.length ? { openingsBeside } : {}),
     // agent-dev N5: why it's stale, in words: "posts differently" (what it
     // posts moved; the draft as approved), "changed" (the draft was
     // edited), "missing", "submitted", "cancelled".
@@ -1974,7 +2006,14 @@ export async function requestTillSessionBatch(
     // batch replaces one.
     askedBy: args.closedBy ?? args.draftedBy,
     till: header,
-    tillDraftedBefore: prevBatch?.draftedBy ?? null,
+    tillAskedAgain: prevBatch
+      ? {
+          by: prevBatch.draftedBy,
+          closer: s.cashierLogin
+            ? null
+            : (s.closedBy as string) || prevBatch.draftedBy,
+        }
+      : null,
   });
   const second = out.batch.till?.alsoMadeBy;
   if (out.created && second)
@@ -2627,8 +2666,16 @@ export async function decideBatch(
       throw new AgentToolError(
         'APPROVAL_STALE',
         closes.length
-          ? `${reasons} Once batch ${id} is rejected, the agent discards ${closeNames} and drafts the close again${
-              others.length ? ', then requests a new batch' : ''
+          ? `${reasons} Once batch ${id} is rejected, the agent discards ${closeNames}${
+              // Task lp1 (vn9 follow-up 1): nothing replaces a household's
+              // year start; the batch's other documents are asked for again.
+              closes.every((n) => notDraftedAgain(n.closingStale!))
+                ? items.length > closes.length
+                  ? ' and requests a new batch with the rest'
+                  : ''
+                : ` and drafts the close again${
+                    others.length ? ', then requests a new batch' : ''
+                  }`
             }.`
           : `Approval batch ${id}: ${otherWords}. Nothing was approved; ${
               batch.till
@@ -2641,7 +2688,7 @@ export async function decideBatch(
                   } and requests a new batch.`
                 : 'the agent must request a new batch.'
             }`,
-        { field: 'id', notCurrent }
+        { field: 'id', notCurrent, documents: items.length }
       );
     }
   }
