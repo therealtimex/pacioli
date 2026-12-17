@@ -1,0 +1,12 @@
+import Money, { Options } from './src/money';
+import PreciseNumber from './src/preciseNumber';
+export declare type Input = bigint | number | string;
+export declare type Currency = string;
+export declare type Config = Options | Currency;
+export declare type PreciseNumberMaker = (value: Input, innerPrecision?: number) => PreciseNumber;
+export declare type MoneyMaker = (value: Input, innerOptions?: Config) => Money;
+export declare function p(value?: Input, precision?: number): PreciseNumber;
+export declare function pesa(value?: Input, options?: Config): Money;
+export declare function getPreciseNumberMaker(precision?: number): PreciseNumberMaker;
+export declare function getMoneyMaker(options?: Config): MoneyMaker;
+export { Money, PreciseNumber };
