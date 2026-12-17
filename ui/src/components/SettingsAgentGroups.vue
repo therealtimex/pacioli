@@ -212,8 +212,10 @@ const tills = computed(() => props.view?.selling.tills ?? 0);
     <!-- Task vn12 (issue 116): an owner without a chart of accounts finds
          the accounts under one fold, as the accountant's. -->
     <component :is="owner ? 'details' : 'div'" data-test="settings-accountant">
-      <summary v-if="owner" class="link cursor-pointer mb-2">
-        {{ t('nav.accountant') }}
+      <summary v-if="owner" class="cursor-pointer mb-2">
+        <h2 class="inline ui-settings-group-title">
+          {{ t('nav.accountant') }}
+        </h2>
       </summary>
       <SettingsGroup
         id-base="set-accounts"

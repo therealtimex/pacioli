@@ -8,7 +8,7 @@
  * entry, and what to look at. On paper (the page's Print) the preview
  * sentence heads it.
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { plain } from '../lib/ownerWords';
 import { hasOwnerMenu } from '../lib/nav';
@@ -99,6 +99,30 @@ function issueWords(i: VatReturnIssue) {
   if (i.code === 'LEDGER_DIFFERS') return t('vatReturn.issue.ledgerDiffers');
   return i.message;
 }
+
+/**
+ * Task vn12 (Product/UX S3): an owner's fold is printed open, since an
+ * accountant checks the paper; it is as it was afterwards.
+ */
+const fold = ref<HTMLDetailsElement | null>(null);
+let shut = false;
+function unfold() {
+  shut = hasOwnerMenu() && !!fold.value && !fold.value.open;
+  if (shut && fold.value) fold.value.open = true;
+}
+function refold() {
+  if (shut && fold.value) fold.value.open = false;
+  shut = false;
+}
+const win = typeof window === 'undefined' ? null : window;
+onMounted(() => {
+  win?.addEventListener?.('beforeprint', unfold);
+  win?.addEventListener?.('afterprint', refold);
+});
+onBeforeUnmount(() => {
+  win?.removeEventListener?.('beforeprint', unfold);
+  win?.removeEventListener?.('afterprint', refold);
+});
 </script>
 
 <template>
@@ -277,6 +301,7 @@ function issueWords(i: VatReturnIssue) {
            owner opens them, or finds them open when they differ. -->
       <component
         :is="hasOwnerMenu() ? 'details' : 'div'"
+        ref="fold"
         class="space-y-2"
         :open="hasOwnerMenu() && !ret.ledger.ties ? true : undefined"
         data-test="vat-return-accountant"

@@ -218,6 +218,49 @@ test('vn12 piece 7: tax templates and the VAT return: the numbers are the accoun
   t.end();
 });
 
+test('vn12 piece 7: an owner’s VAT return prints with the accounts open, and closes after', async (t) => {
+  const g = globalThis as Any;
+  const was = g.window;
+  const on = new Map<string, () => void>();
+  g.window = {
+    ...(was ?? {}),
+    addEventListener: (k: string, f: () => void) => void on.set(k, f),
+    removeEventListener: (k: string) => void on.delete(k),
+  };
+  try {
+    for (const [type, ties, want] of [
+      ['micro', true, [true, false]],
+      ['micro', false, [true, true]],
+      ['tt133', true, [undefined, undefined]],
+    ] as const) {
+      await as(type);
+      const p = await mountPage(
+        path.join(src, 'components/VatReturnSheet.vue'),
+        {
+          props: {
+            ret: {
+              ...VAT_RETURN_OCTOBER,
+              ledger: { ...VAT_RETURN_OCTOBER.ledger, ties },
+            },
+          },
+        }
+      );
+      const fold = p.one('vat-return-accountant') as Any;
+      if (!ties) fold.open = true; // the browser's own, from the attribute
+      on.get('beforeprint')!();
+      const printed = fold.open;
+      on.get('afterprint')!();
+      t.deepEqual([printed, fold.open], want, `${type}, ties: ${ties}`);
+      p.unmount();
+      t.notOk(on.has('beforeprint'), 'nothing left listening');
+    }
+  } finally {
+    if (was === undefined) delete g.window;
+    else g.window = was;
+  }
+  t.end();
+});
+
 test('vn12 piece 7: Settings: the accounts and the chart under one fold', async (t) => {
   const { SETTINGS_VIEW } = await import('../gallery/sample/settingsView');
   const groups = async () => {
