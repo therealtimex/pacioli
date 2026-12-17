@@ -103,3 +103,155 @@ for (const [step, first, cashier, button] of [
     );
     page.unmount?.();
   });
+
+test('issue 182: a held return approved with a key replaced since', async (t) => {
+  const HERE = {
+    ...HELD,
+    canDiscard: true,
+    step: 'discard',
+    endsApproval: true,
+    keyReplaced: true,
+    outsideDrawer: [{ method: 'Transfer', amount: '218.18' }],
+  };
+  const page = await mountPage(path.join(dir, 'HeldPointsReturn.vue'), {
+    props: {
+      held: HERE,
+      batch: 'APB-0003',
+      status: 'approved',
+      currency: 'USD',
+      cashier: false,
+      sending: false,
+      error: '',
+    },
+  });
+  await settle(2);
+  t.equal(
+    textOf(page.byTest('till-held-step')[0]).trim(),
+    translate('en', 'till.held.discardKeyReplaced', { invoice: 'SINV-1005' }),
+    'what it ends is said before the button is pressed'
+  );
+  t.equal(page.byTest('till-held-discard').length, 1, 'with the discard');
+  (page.byTest('till-held-discard')[0].props.onClick as () => void)();
+  await settle(2);
+  t.ok(
+    textOf(page.byTest('till-held-confirm')[0]).includes(
+      translate('en', 'till.held.bodyKeyReplaced', { paid: '218.18' })
+    ),
+    'and the dialog says it ends for good'
+  );
+  page.unmount?.();
+});
+
+for (const [step, canDiscard, cashier, words] of [
+  ['discard', true, false, 'discardAsk'],
+  ['post', false, false, 'post'],
+  ['keyReplaced', false, false, 'overKeyReplaced'],
+  ['discard', true, true, 'askOwner'],
+] as const)
+  test(`issue 192: a held return that gave back too much: ${step}, ${
+    cashier ? 'a cashier' : 'the owner'
+  }`, async (t) => {
+    const page = await mountPage(path.join(dir, 'HeldPointsReturn.vue'), {
+      props: {
+        held: { ...HELD, overSale: true, canDiscard, step },
+        batch: 'APB-0003',
+        status: 'approved',
+        currency: 'USD',
+        cashier,
+        sending: false,
+        error: '',
+      },
+    });
+    await settle(2);
+    const all = textOf(page.byTest('till-held-return')[0]);
+    t.ok(/more than was paid/.test(all) && !/points/.test(all), 'says why');
+    t.equal(
+      textOf(page.byTest('till-held-step')[0]).trim(),
+      translate('en', `till.held.${words}`, { invoice: 'SINV-1005' }),
+      `the step: ${words}`
+    );
+    t.deepEqual(
+      [
+        page.byTest('till-held-discard').length,
+        page.byTest('till-held-then').length,
+      ],
+      [
+        canDiscard && !cashier ? 1 : 0,
+        step !== 'keyReplaced' && !cashier ? 1 : 0,
+      ],
+      'the discard, and what to do after it, only where they apply'
+    );
+    page.unmount?.();
+  });
+
+test('issue 192: after the discard: make the return again once, hand over nothing', async (t) => {
+  const row = {
+    invoice: 'SINV-1005',
+    returnAgainst: 'SINV-1002',
+    method: 'Transfer',
+    amount: '218.18',
+  };
+  const says = async (rows: unknown[]) => {
+    const page = await mountPage(path.join(dir, 'OutsideBooks.vue'), {
+      props: { rows, currency: 'USD' },
+    });
+    await settle(2);
+    const words = textOf(page.byTest('till-outside-books')[0]);
+    page.unmount?.();
+    return words;
+  };
+  const record = translate('en', 'till.outsideBooks.record');
+  const over = await says([{ ...row, tooMuch: '8.18' }]);
+  const step =
+    /If it hasn’t been made again yet, make the return again once.* Hand over nothing: the customer already has the money/;
+  t.match(over, step, 'by bank: the step');
+  t.match(over, /Record the other .*8\.18/, 'and the rest is recorded');
+  const cash = await says([
+    { ...row, method: 'Cash', tooMuch: '8.18', cash: true },
+  ]);
+  t.match(cash, step, 'in cash: the same step');
+  t.match(cash, /next count will be over/, 'and what the next count shows');
+  t.doesNotMatch(cash, /Record the other/, 'nothing to record by hand');
+  t.notOk(over.includes(record), 'not the whole 218.18 as well');
+  const points = await says([row]);
+  t.ok(points.includes(record), 'a points return: as before');
+  t.doesNotMatch(points, /again|Hand over/, 'it is not made again');
+});
+
+test('issue 192: a return refused at the till says what to do with the customer there', async (t) => {
+  const { tillRefusalText } = await import('../src/lib/useTillSend');
+  const { ApiError } = await import('../src/lib/api');
+  const refusal = (details: Record<string, unknown>) =>
+    tillRefusalText(
+      new ApiError(409, 'RETURN_OVER_SALE', 'x', {
+        returnAgainst: 'SINV-1002',
+        gives: '109.99',
+        most: '54.99',
+        ...details,
+      })
+    ) ?? '';
+  const earlier = { earlier: 'SINV-1004', gave: '109.99', paid: '55.00' };
+  for (const [what, details, says, not] of [
+    ['an earlier one', earlier, /Return everything .* 54\.99/, /owner/],
+    [
+      'all that is left',
+      { after: ['SINV-1004'] },
+      /accountant/,
+      /in one|owner/,
+    ],
+    [
+      'nothing is left',
+      { after: ['SINV-1004'], most: '0.00' },
+      /already gave back its whole price/,
+      /0\.00|yet/,
+    ],
+    ['one item', {}, /everything that is left/, /owner/],
+  ] as [string, Record<string, unknown>, RegExp, RegExp][]) {
+    const words = refusal(details);
+    t.ok(words.startsWith('Pay nothing back'), `${what}: first, no cash`);
+    t.match(words, says, 'then what to do');
+    t.doesNotMatch(words, not, 'and nothing that can’t work');
+  }
+  for (const part of ['SINV-1004', 'SINV-1002', '109.99', '55.00'])
+    t.ok(refusal(earlier).includes(part), `the earlier return: ${part}`);
+});

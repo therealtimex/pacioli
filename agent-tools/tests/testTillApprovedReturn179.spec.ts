@@ -21,7 +21,7 @@ import {
 } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { postUiBatch, requestFromUi } from '../approverPost';
-import { decideApproval, requestApproval } from '../approvals';
+import { decideApproval, keyIdFor, requestApproval } from '../approvals';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -294,6 +294,14 @@ for (const c of COUNTRIES) {
       get: () => (reads++ === 0 ? false : value),
       set() {},
     });
+    // Such a return comes to money the customer owes, and the till paid it
+    // out all the same. It refuses that since issue 192.
+    const { sync } = Invoice.prototype;
+    Invoice.prototype.sync = async function (this: Invoice) {
+      const doc = await sync.call(this);
+      if (this.isReturn) (this.grandTotal as Any).isPositive = () => false;
+      return doc;
+    };
     try {
       const { sale } = (await recordReturn(fyo, session, {
         idempotencyKey: key('return'),
@@ -306,6 +314,7 @@ for (const c of COUNTRIES) {
       if (refundMethod === 'Cash') cash -= paid;
       return { name: sale.invoice as string, paid };
     } finally {
+      Invoice.prototype.sync = sync;
       Object.defineProperty(orig, 'redeemLoyaltyPoints', {
         configurable: true,
         writable: true,
@@ -698,21 +707,16 @@ for (const c of COUNTRIES) {
       t.equal(await discard(session, ret.name), null, 'discarded');
       t.equal(await asks(), named, 'the same after');
       const short = method === 'Cash' ? (-ret.paid * c.k).toFixed(2) : '0';
-      const other = await refusal(() =>
-        closeSession(fyo, session, { ...body(short), closedBy: 'Owner' })
-      );
-      t.equal(
-        other?.code ?? null,
-        named ? 'VALIDATION_ERROR' : null,
-        `${method}: another person asking: ${String(
-          other?.message ?? 'accepted, with no shortage'
-        )}`
-      );
-      if (other) await closeSession(fyo, session, body(short));
+      await closeSession(fyo, session, { ...body(short), closedBy: 'Owner' });
       const [{ batch }] = await raw('TillSession', {
         fields: ['batch'],
         filters: { name: session },
       });
+      t.equal(
+        (await getBatch(fyo, batch as string))!.till?.alsoMadeBy,
+        named && 'Owner',
+        `${method}: another person asked`
+      );
       await decide(batch as string);
       await posts(t, batch as string, 'and it posts');
     }
@@ -1084,52 +1088,351 @@ for (const c of COUNTRIES) {
       t.equal(await discard(session, ret.name), null, 'discarded');
       t.equal((await view(session)).asksAgain, named, `${what}: after`);
       const short = (-ret.paid * c.k).toFixed(2);
-      const other = await refusal(() =>
-        closeSession(fyo, session, { ...body(short), closedBy: 'Sam' })
-      );
-      t.equal(Boolean(other), later, `Sam asks: ${String(other?.message)}`);
-      if (other) await closeSession(fyo, session, body(short));
+      await closeSession(fyo, session, { ...body(short), closedBy: 'Sam' });
       const next = (await view(session)).batch as string;
+      t.deepEqual(
+        await getBatch(fyo, next).then((b) => [
+          b!.draftedBy,
+          b!.till?.alsoMadeBy,
+        ]),
+        later ? ['Dee', 'Sam'] : ['Sam', undefined],
+        'Sam asked'
+      );
       await decide(next);
       await posts(t, next, 'and it posts');
     }
   });
 
-  test(`${c.country}: the approver key replaced before the first try`, async (t) => {
+  /** Approved, never tried, then the approver key replaced: run under it. */
+  const underNewKey = async (
+    run: (x: {
+      session: string;
+      sale: string;
+      ret: { name: string; paid: number };
+      old: string;
+    }) => Promise<void>
+  ) => {
     const first = await open();
     const source = await ring(first, SALES['partly in points']);
-    await finish(t, first, 'the sale posts');
+    const batch = await close(first);
+    await decide(batch);
+    await postUiBatch(fyo, batch, 'Dee');
     const session = await open();
+    const sale = await ring(session, {
+      item: 'Plain Cup',
+      points: 0,
+      due: 200,
+    });
     const ret = await oldReturn(session, source);
     const old = await approvedBefore(session);
     process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
     try {
-      const now = await view(session);
-      t.deepEqual(
-        [now.heldPointsReturns[0].step, now.heldPointsReturns[0].canDiscard],
-        ['keyReplaced', false],
-        'the page does not say to post it'
-      );
-      for (const [what, r] of [
-        ['discard', await discard(session, ret.name)],
-        ['close', await refusal(() => closeSession(fyo, session, body()))],
-      ] as const)
-        t.ok(
-          /key that has been replaced/.test(String(r?.message)) &&
-            !/Post the/.test(String(r?.message)),
-          `${what}: ${String(r?.message)}`
-        );
+      await run({ session, sale, ret, old });
     } finally {
       process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
     }
-    // With the key back it goes on as usual.
+  };
+  const decideNow = (batch: string) =>
+    decideBatch(
+      fyo,
+      batch,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      String(process.env.PACIOLI_APPROVER_TOKEN)
+    );
+
+  test(`${c.country}: the approver key replaced: the return ends that approval`, async (t) => {
+    await underNewKey(async ({ session, sale, ret, old }) => {
+      const way = (await view(session)).heldPointsReturns[0];
+      t.deepEqual(
+        [way.step, way.canDiscard, way.endsApproval, way.keyReplaced],
+        ['discard', true, true, true],
+        'the page says it ends the approval, and why'
+      );
+      const told = await refusal(() => closeSession(fyo, session, body()));
+      t.ok(
+        /replaced since.*ends it, for good.*new approval/.test(
+          String(told?.message)
+        ),
+        `the close says the same: ${String(told?.message)}`
+      );
+      t.equal(
+        (await discard(session, sale))?.code,
+        'SESSION_LOCKED',
+        'any other draft stays locked'
+      );
+      t.equal(
+        (
+          await refusal(() =>
+            discardSale(
+              fyo,
+              session,
+              ret.name,
+              { idempotencyKey: key('discard'), reason: 'mine' },
+              { login: 'CSH-0001', fullName: 'Fay' } as Any
+            )
+          )
+        )?.code,
+        'SESSION_LOCKED',
+        "not for a cashier's sign-in"
+      );
+      t.notOk(await lapseOf(fyo, old), 'nothing ended yet');
+      const inBatch = async () =>
+        (
+          (await describeBatch(fyo, (await getBatch(fyo, old))!)).summary as Any
+        ).till.heldReturns?.map((h: Any) => h.invoice);
+      t.deepEqual(await inBatch(), [ret.name], 'the batch names it');
+
+      t.equal(await discard(session, ret.name), null, 'discarded');
+      const lapse = await lapseOf(fyo, old);
+      t.equal(lapse?.code, 'APPROVER_KEY_REPLACED', 'the batch records why');
+      t.ok(/key was replaced/.test(String(lapse?.message)), 'in words');
+      t.equal(await inBatch(), undefined, 'and then no more');
+
+      const ledger = async () =>
+        JSON.stringify(
+          await raw('AccountingLedgerEntry', {
+            fields: ['name'],
+            orderBy: 'name',
+            order: 'asc',
+          })
+        );
+      const before = await ledger();
+      for (const token of [`${TOKEN}-new`, TOKEN]) {
+        process.env.PACIOLI_APPROVER_TOKEN = token;
+        const r = await refusal(() => postUiBatch(fyo, old, 'Dee'));
+        t.ok(
+          /lapsed when .* after the approver key was replaced/.test(
+            String(r?.message)
+          ),
+          String(r?.message)
+        );
+      }
+      t.equal(await ledger(), before, 'the old key back: it posts nothing');
+      t.equal(
+        (
+          await fyo.db.getAllRaw(SI, {
+            fields: ['submitted'],
+            filters: { name: sale },
+          })
+        )[0].submitted,
+        0,
+        'the sale waits'
+      );
+
+      process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+      await closeSession(fyo, session, body((-ret.paid * c.k).toFixed(2)));
+      const next = (await view(session)).batch as string;
+      t.ok(
+        await refusal(() => postUiBatch(fyo, next, 'Dee')),
+        'not approved yet: nothing posts'
+      );
+      t.equal(await ledger(), before, 'not without a new approval');
+      await decideNow(next);
+      await posts(t, next, 'approved again, it posts');
+    });
+  });
+
+  test(`${c.country}: a lapsed batch holds neither a sale nor its closing entry`, async (t) => {
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    await finish(t, first, 'the sale posts');
+    const session = await open();
+    const sale = await ring(session, {
+      item: 'Plain Cup',
+      points: 0,
+      due: 200,
+    });
+    const ret = await oldReturn(session, source);
+    cash -= 5;
+    const entries = async (batch: string) =>
+      (
+        await raw('AgentApprovalBatchItem', {
+          fields: ['referenceName'],
+          filters: { batch, referenceType: 'JournalEntry' },
+        })
+      ).map((r: Any) => String(r.referenceName));
+    const old = await asBefore(async () => {
+      await closeSession(fyo, session, body((-5 * c.k).toFixed(2)));
+      const b = (await view(session)).batch as string;
+      await decide(b);
+      return b;
+    });
+    const [entry] = await entries(old);
+    t.ok(entry, 'approved with a closing entry');
+    process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+    try {
+      t.equal(await discard(session, ret.name), null, 'the approval ends');
+      const short = ((-ret.paid - 5) * c.k).toFixed(2);
+      await closeSession(fyo, session, body(short));
+      const next = (await view(session)).batch as string;
+      t.notOk(await fyo.db.exists('JournalEntry', entry), 'its entry is gone');
+      t.notEqual((await entries(next))[0], entry, 'drafted again');
+      await decideBatch(
+        fyo,
+        next,
+        {
+          decision: 'reject',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'the sale was a mistake',
+        },
+        String(process.env.PACIOLI_APPROVER_TOKEN)
+      );
+      t.equal(await discard(session, sale), null, 'the sale can go');
+      await closeSession(
+        fyo,
+        session,
+        body(((-ret.paid - 5 + 200) * c.k).toFixed(2))
+      );
+      const last = (await view(session)).batch as string;
+      await decideNow(last);
+      t.ok(await refusal(() => postUiBatch(fyo, old, 'Dee')), 'never the old');
+      await posts(t, last, 'and the session ends');
+    } finally {
+      process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    }
+  });
+
+  test(`${c.country}: a discard that fails halfway ends nothing`, async (t) => {
+    await underNewKey(async ({ session, ret, old }) => {
+      const own = Invoice.prototype.delete;
+      Invoice.prototype.delete = async function (this: Invoice) {
+        if (this.name === ret.name) throw new ValidationError('synthetic');
+        return await own.call(this);
+      };
+      const failed = await discard(session, ret.name).finally(() => {
+        Invoice.prototype.delete = own;
+      });
+      t.ok(failed, `refused: ${String(failed?.code)}`);
+      t.notOk(await lapseOf(fyo, old), 'the approval did not end alone');
+      t.ok(await fyo.db.exists(SI, ret.name), 'the return is still there');
+      t.equal(await status(session), 'approved', 'the session as it was');
+      t.ok(await refusal(() => postUiBatch(fyo, old, 'Dee')), 'posts nothing');
+      t.equal(await discard(session, ret.name), null, 'then it goes');
+      await closeSession(fyo, session, body((-ret.paid * c.k).toFixed(2)));
+      const next = (await view(session)).batch as string;
+      await decideNow(next);
+      await posts(t, next, 'and the session ends');
+    });
+  });
+
+  test(`${c.country}: the key replaced after part of it posted`, async (t) => {
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    await finish(t, first, 'the sale posts');
+    const session = await open();
+    const sale = await ring(session, {
+      item: 'Plain Cup',
+      points: 0,
+      due: 200,
+    });
+    const ret = await oldReturn(session, source);
+    const old = await approvedBefore(session);
+    // Stopped before the refusal is recorded: at the return itself.
+    const own = Invoice.prototype.beforeSubmit;
+    Invoice.prototype.beforeSubmit = async function (this: Invoice) {
+      if (this.name === ret.name) throw new Error('the server stopped');
+      return await own.call(this);
+    };
+    await refusal(() => postUiBatch(fyo, old, 'Dee')).finally(() => {
+      Invoice.prototype.beforeSubmit = own;
+    });
+    const posted = async () =>
+      (await raw(SI, { fields: ['submitted'], filters: { name: sale } }))[0]
+        .submitted;
+    t.ok(await posted(), 'the sale posted under the old key');
+    process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+    try {
+      t.equal(await discard(session, ret.name), null, 'discarded');
+      t.equal(
+        (await lapseOf(fyo, old))?.code,
+        'APPROVER_KEY_REPLACED',
+        'for that reason'
+      );
+      t.ok(await posted(), 'what posted stays');
+      await closeSession(fyo, session, body((-ret.paid * c.k).toFixed(2)));
+      const next = (await view(session)).batch as string;
+      await decideNow(next);
+      await posts(t, next, 'the rest, approved again, and the session ties');
+    } finally {
+      process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    }
+  });
+
+  test(`${c.country}: an approval that names no key, or was changed, stays locked`, async (t) => {
+    await underNewKey(async ({ session, ret, old }) => {
+      const [was] = await raw('AgentApprovalBatch', {
+        fields: ['keyId', 'itemCount'],
+        filters: { name: old },
+      });
+      const put = async (values: Any) => {
+        await fyo.db.update('AgentApprovalBatch', { name: old, ...values });
+        fyo.doc.removeFromCache('AgentApprovalBatch', old);
+      };
+      const locked = async (what: string) => {
+        t.equal(
+          (await discard(session, ret.name))?.code,
+          'SESSION_LOCKED',
+          `${what}: locked`
+        );
+        t.notOk((await view(session)).heldPointsReturns[0].canDiscard, what);
+        t.notOk(await lapseOf(fyo, old), `${what}: nothing ended`);
+      };
+      await put({ keyId: null });
+      await locked('it names no key');
+      await put({ keyId: keyIdFor(`${TOKEN}-new`) });
+      await locked("today's key, and the signature fails");
+      await put({ keyId: was.keyId, itemCount: Number(was.itemCount) + 1 });
+      await locked('changed since');
+      await put({ itemCount: was.itemCount });
+      delete process.env.PACIOLI_APPROVER_TOKEN;
+      await locked('no approver key set up');
+      process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+      t.equal(await discard(session, ret.name), null, 'as it was: it goes');
+      await closeSession(fyo, session, body((-ret.paid * c.k).toFixed(2)));
+      const next = (await view(session)).batch as string;
+      await decideNow(next);
+      await posts(t, next, 'and the session ends');
+    });
+  });
+
+  test(`${c.country}: a return left from a lapsed batch can be discarded`, async (t) => {
+    const first = await open();
+    const source = await ring(first, SALES['partly in points']);
+    const plain = await ring(first, { item: 'Plain Cup', points: 0, due: 200 });
+    await finish(t, first, 'the sales post');
+    const session = await open();
+    const ret = await oldReturn(session, source);
+    const { sale } = (await recordReturn(fyo, session, {
+      idempotencyKey: key('return'),
+      draftedBy: 'Dee',
+      returnAgainst: plain,
+      lines: [{ item: 'Plain Cup', quantity: 1 }],
+      refundMethod: 'Cash',
+    })) as Any;
+    cash -= 100;
+    const old = await approvedBefore(session);
     await postUiBatch(fyo, old, 'Dee');
-    t.equal(await discard(session, ret.name), null, 'discarded');
-    const short = (-ret.paid * c.k).toFixed(2);
-    await closeSession(fyo, session, body(short));
+    t.equal(await discard(session, ret.name), null, 'the first has lapsed');
+    await closeSession(fyo, session, body((-ret.paid * c.k).toFixed(2)));
     const next = (await view(session)).batch as string;
-    await decide(next);
-    await posts(t, next, 'and it posts');
+    const held = await discard(session, sale.invoice);
+    t.ok(held, `not while the new one waits: ${String(held?.code)}`);
+    await reject(next);
+    t.equal(await discard(session, sale.invoice), null, 'rejected: it can go');
+    await closeSession(
+      fyo,
+      session,
+      body(((-ret.paid - 100) * c.k).toFixed(2))
+    );
+    const last = (await view(session)).batch as string;
+    await decide(last);
+    await posts(t, last, 'and the session ends');
   });
 
   test(`${c.country}: an approved session refused for another reason stays locked`, async (t) => {

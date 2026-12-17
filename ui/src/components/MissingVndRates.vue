@@ -7,11 +7,16 @@ import { t, tn } from '../lib/session';
  * Task ga4 (G3 area 3 part 2, issue 150): something to do, so an attention
  * where the form would be (docs/design.md, Notices); same words and list.
  */
+import { nameDocuments, ratesLink } from '../lib/vndRates';
+import type { ReturnKind } from '../lib/vndRates';
 import Notice from './ui/Notice.vue';
 const props = defineProps<{
-  documents: { referenceType?: string; referenceName: string }[];
+  documents: { referenceType?: string; referenceName: string; date?: string }[];
   count: number;
   owner: boolean;
+  /** issue 111: the return and its period, for the VND rates page. */
+  kind: ReturnKind;
+  period: string;
 }>();
 const shown = computed(() => props.documents.slice(0, 10));
 const remaining = computed(() => Math.max(0, props.count - shown.value.length));
@@ -22,6 +27,9 @@ const remaining = computed(() => Math.max(0, props.count - shown.value.length));
     <p>{{ tn('vatReturn.missingRates.fact', count, { count }) }}</p>
     <p v-if="owner" class="mt-1" data-test="vat-return-rate-action">
       {{ t('vatReturn.missingRates.owner') }}
+    </p>
+    <p v-else class="mt-1" data-test="vat-return-rate-owner">
+      {{ t('vatReturn.missingRates.others') }}
     </p>
     <ul
       class="mt-2 flex flex-wrap gap-x-3 gap-y-1"
@@ -52,6 +60,15 @@ const remaining = computed(() => Math.max(0, props.count - shown.value.length));
     </ul>
     <p v-if="remaining" class="mt-1" data-test="vat-return-more-missing">
       {{ tn('vatReturn.missingRates.more', remaining, { count: remaining }) }}
+    </p>
+    <p v-if="owner" class="mt-2">
+      <router-link
+        :to="ratesLink(kind, period, documents)"
+        class="link font-semibold"
+        data-test="vat-return-record-rates"
+        @click="nameDocuments(kind, period, documents)"
+        >{{ t('vatReturn.missingRates.open') }}</router-link
+      >
     </p>
   </Notice>
 </template>

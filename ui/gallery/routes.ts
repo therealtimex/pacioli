@@ -42,6 +42,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/form-1099', 'form-1099'],
   ['/contractor-tax', 'contractor-tax'],
   ['/related-parties', 'related-parties'],
+  ['/vnd-rates', 'vnd-rates'],
   ['/einvoices', 'einvoices'],
   ['/einvoices/:invoice', 'einvoice'],
   ['/schedule-c', 'schedule-c'],

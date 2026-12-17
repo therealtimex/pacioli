@@ -6,6 +6,80 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 New entries wait in [`changelog.d/`](changelog.d/README.md), one file per change, until a release gathers them (`scripts/changelog-release.mjs`).
 
+## v0.4.26 (preview), 2026-12-17
+
+All of this is a preview. **Returns of goods sold with a percentage off a line could give back too much (#192).** If you give such discounts, check the returns you made in v0.4.0 to v0.4.25: at the till, in the app or with your agent, from customers or to suppliers.
+
+**What happened:** when such a sale was returned in parts, one part could give back the full price. 2 items at 9.99 with 50% off and 9% tax cost 10.89. Returned one at a time, the first gave back 5.44 and the second 10.89. The till paid that out in cash.
+- **In v0.4.19 to v0.4.25** it could be any part after the first, the last one most often.
+- **From v0.4.0 to v0.4.18** it could be a part in the middle.
+- **These were right:** a whole sale returned at once, and sales without a percentage off a line.
+
+**Find them:**
+- **With an agent:** ask it for the returns that gave back too much. It lists each one with what it gave back, what was paid and the difference.
+- **Without one:** open each return of a sale that had a percentage off a line. If the return's line shows no discount, it gave back the full price.
+
+**Put them right.** Pacioli changes nothing already posted.
+- **A return made in the app or by your agent:** cancel it and make it again. The books then show that the customer owes you the difference, or that you owe the supplier. Whether you ask for it back is up to you.
+- **A return made at the till** can't be cancelled. If goods of that sale haven't come back yet, returning all of them in one return gives back only what is left, and the sale comes to zero. If everything has come back, ask your accountant how to record the difference.
+- **If the month is closed or its tax is filed,** ask your accountant first.
+
+**If a till session is waiting or approved with such a return in it,** it won't post that return any more. The session's page names the return and gives the next step.
+
+Also in this release: Vietnam's household businesses and landlords can work in 2027 (#112), and Pacioli no longer tells those with 3 to 10 billion đồng of revenue to change their income tax method (#189). An invoice made from a quote keeps the quantity quoted (#190). A till session stuck after the approver key was replaced can be finished (#180), and someone other than the person who closed a session can ask for its approval again (#182).
+
+### Added
+- **Your agent can list returns that gave back more than was paid, with the amounts** (Refs #192). `get_return_tax_audit` names each one as `GAVE_BACK_TOO_MUCH`, with what it gave back, what was paid and the difference. It only reads.
+- **Vietnam: household businesses and landlords can work in 2027** (Refs #112). The revenue threshold, the VAT and PIT previews, the tax books, the returns and the yearly settlement now cover 2027 as well as 2026. Each rate, limit and form was checked again for 2027; 2028 is still refused.
+  - If last year's revenue was over 1 billion đồng and this year's isn't yet, the tax card says you may have to file from the first quarter, and by when to ask your accountant.
+  - From 2027, the bank accounts notice (01/BK-STK) is listed only while an account isn't recorded as notified, as it is sent once.
+  - If you supply meals to schools or medical facilities, the 2027 figures say that income is reported to be free of PIT. Pacioli doesn't take it out.
+
+### Changed
+- **A return that gives back more than was paid is refused** (Refs #192), when it is saved, when its approval is asked for or given, and when it is posted. The message says how much was paid, and which earlier return gave back too much if that is why. So lowering or removing the discount on a return's line is refused as well. To give a customer more on purpose, make the return as paid and record the extra on its own. Giving back less is still allowed. A draft made with an earlier version that gives back too much can't be posted: delete it and make the return again.
+- **Someone else can now ask for a till session's approval again** (Refs #182). On a till without cashier sign-ins, when the cash was over or short or some was taken out, only the person who closed the session could ask again after a rejection. Now anyone who runs the till can, and where that was refused before, the batch, its page and the audit record name both people. If you turned on "Require a second approver", neither of them can approve it. A third person can; or reject it, let the person who closed the session ask again, and the other one can approve. With the setting off, approving works as before.
+  - Two cases still record one person, as before, and the other one can approve. When the count was exact and no cash was taken out, that is the person who closed the session. When only the closing entry is left to post (the cash difference, or cash taken out), it is the person who asks.
+- **Vietnam, household businesses: 2026 VAT figures say they leave out the temporary VAT cut** (Refs #188). The figures are at the full rate, so up to a fifth of the VAT may not be owed: 30.6 million đồng instead of 24.48 million, for example. The cut applies to eligible goods and services until 31 December 2026, when the invoice shows it. Pacioli can't show it on an invoice yet, so that invoice has to be issued elsewhere. No figure has changed.
+
+### Fixed
+- **Returning goods sold with a percentage off a line gives back what was paid, not the full price** (Refs #192). 2 units at 9.99 with 50% off, returned one at a time with 9% tax: the second gave back 10.89 instead of 5.45. It happened when such a sale was returned in parts, at the till, in the app and with your agent, for sales and purchases. In v0.4.19 to v0.4.25 it could be any part after the first; from v0.4.0 to v0.4.18, a part in the middle. A whole sale returned at once was right. What is left of a line's discount now stays on its line, so each account comes back to zero, apart from a rounding unit in rare cases (see Known limits).
+  - **Nothing already posted has changed.** Ask your agent for "the returns that gave back too much": it lists each one with what it gave back, what was paid and the difference. Without an agent, open each return of a sale with a percentage off a line: one whose line shows no discount gave back the full price.
+  - **To put one right,** cancel the return and make it again. The books then say the customer owes you the difference (or, for a purchase, that you owe the supplier). A return made at the till can't be cancelled. If goods of that sale are still out, returning all of them in one return gives back only what is left, and the sale comes to zero. If none are, ask your accountant, and also when the month is closed or its tax is filed.
+- **A till session approved before this update can be finished if it holds a return that gave back too much** (Refs #192). Posting stops at that return. The session's page then says how much was paid back and how much of it was too much, and the owner can discard it there. Count and close again, and approve the new request. The cash paid out shows as a shortage. Afterwards make the return again once, without handing over more money, so the books show it: the next count is then over by that amount. A cashier can't do this, and a right return in that session stays locked.
+- **A line given at 0.00 on a sales or purchase order stays at 0.00** (Refs #190). Free goods were saved at the item's own rate: 5 at 0.00 became 50.00 for an item at 10.00. Check orders with lines meant to be free: correct a draft, and amend the rate on a confirmed order.
+- **An invoice made from a quote keeps the quantity quoted when the item's unit conversion has changed since** (Refs #190). 2 crates of 4 Kg, quoted as 8 Kg at 80.00, were invoiced as 80 Kg at 80.00 once a crate was set to hold 40. If the conversion had been removed, the invoice was refused. The line now keeps the unit and the conversion of the quote. **If you have changed a conversion,** compare the quantities of invoices made from older quotes with their quotes: correct a draft, and credit a posted one and make it again.
+- **A till session stuck after the approver key was replaced can be finished** (Refs #180, #182). This is for a session that holds a return of a sale paid with loyalty points and was approved before the key was replaced. Discard the return on the session's page, then ask for approval again. That ends the old approval for good, even if the old key comes back, and nothing posts until you approve the new request. Other drafts in an approved session stay locked, as before. Two smaller fixes: asking again can no longer leave out cash taken out when the session was counted, and a return left over from an ended approval can be discarded once the new request is rejected. The page of a session's batch now names such a return and opens the session.
+- **Vietnam, household businesses: Pacioli no longer says you must change your PIT method for 2027 when revenue is between 3 and 10 billion đồng** (Refs #189). Law 33/2026 is reported to let these households choose. Its signed text hasn't been read yet, so Pacioli names no method and says to ask your accountant. Over 10 billion, PIT is still on taxable income.
+  - If you already moved to PIT on taxable income from 1 January 2027, the owner can take that back in Settings until 30 April 2027, as long as no 2027 return has been filed with it. Changes from any other date follow the usual 2-year rule.
+
+### Known limits
+- A till session can't be finished if it holds a return that gave back too much and was approved with an approver key that has been replaced since. That is also so if it holds a return of a sale paid with loyalty points as well. Its page says so, and that till can't open another session (#192).
+- A whole-sale discount is shared over the goods by their price before each line's own discount. So with a free item, or one with a large discount of its own, returning one item alone can be refused: return the items together (#196). In Vietnam, such returns can leave a small amount between two revenue accounts. The total is right.
+- The check on returns compares each one as a whole. A line that gives back too much isn't seen if another line of the same return gives back as much too little (#192).
+- When goods with a percentage off go back in two returns, and the last one has only goods without a discount, 0.01 can stay open on the sale (#192).
+- One item on two lines of the same shipment, in the same location: the stock check looks at each line alone, so more can leave than you have. Until it's fixed, put an item on one line per location. To find past ones, look for stock below 0 (#194).
+- Orders that an earlier version saved with the wrong quantity because the item converts from "Unit" can't be listed by Pacioli: they look the same as right ones. v0.4.25's notes, below, say how to check them (#190).
+- A return of a sale that used loyalty points isn't supported yet, at the till or anywhere else.
+- Money paid back by bank, transfer or card for such a return isn't recorded when the return is discarded. The session's page says how much; record it when the bank line comes in, or with a journal entry (#180).
+- Vietnam, household businesses with more than 1 billion đồng of revenue: the 2026 VAT is figured at the full rates (#188). Until 31 December 2026, Decree 174/2025 (Article 1(2)(b)) takes 20% off the rate for eligible goods and services invoiced with the cut. If all your sales qualify, 30,600,000 đồng of VAT should be 24,480,000. Some goods and services don't qualify, so check with your accountant before you file or pay. Income tax, households at 1 billion đồng or less and landlords of property aren't affected. This is in v0.4.19 to v0.4.25 too.
+- Vietnam, a company moving from Circular 132 to Circular 58: opening stock that is also entered item by item with a stock receipt is counted twice, and a loss, loans, advances and some other balances can't be entered. Wait for the next release before posting that opening (#116).
+- Taking out all of an item held in fractions can be refused as "Insufficient Quantity" because of a rounding error, such as 9.9 kg received as 3.8, 1.8 and 4.3. Until it's fixed, take a millionth less, 9.899999, which leaves that much in stock (#187).
+- An invoice shipped in fractional parts, such as 9.9 as 3.8, 1.8 and 4.3, can keep a tiny rest to ship, and its credit note then finds no goods to take back.
+- Stock documents can read a day early after the books move to a computer in a time zone further west. After such a move, check the date on each draft stock document before approving it (#184).
+- Vietnam's foreign contractor tax is a preview, with two questions still open with an accountant: which exchange rate its base uses, and whether the temporary VAT cut until 31 December 2026 reaches a foreign contractor. Pacioli figures the VAT at the full rate.
+- When a till sale with a percentage off a line is returned in parts, the last return can carry a small rounding difference as a discount on the whole return, and be misread (#181). It's rarer for returns made from this release on: in tests of this release, 8 of 1,319 returns in Singapore and 3 of 2,794 in Vietnam were misread. Returns already posted stay as they are. In earlier tests it put 1 or 2 đồng on the discount account in Vietnam, or moved a GST F5 base by 0.01 to 0.03 in Singapore, and the tax and the totals were right. A company file from Frappe Books or an older version could hold an invoice with a larger effect; we haven't tested such files.
+- Pacioli never files or submits a return: every tax form and statement here is a preview for a preparer or accountant to check.
+- The US Schedule C answers, the 1099 forms received and the Schedule SE preview are previews until a US preparer reviews them, with questions open on cash or accrual (US-Q1), the small-business inventory treatment (US-Q2) and how a 1099-K is matched to line 1 (US-Q6).
+- The Schedule SE preview covers this business alone, for 2026: not wages from a job, other businesses or a spouse's business. It gives no income tax and no amount to pay.
+- Singapore's InvoiceNow files are prepared, never sent: you, or your agent for you, hand them to your Access Point. They cover sales invoices and credit notes in SGD, not till sales or purchases.
+- Singapore's IRAS Audit File and SFRS statements aren't in this release.
+- The Vietnamese household pages (#134–#138, #140), the individual landlord's page (#139) and Singapore's Form C-S previews (#120) are previews until an accountant reviews them, with questions open on the income method (VN-Q2), the agents group's VAT (VN-Q4b), landlords (VN-Q6), the settlement's line numbers (VN-Q7), the 50,000 đồng offset (VN-Q8) and Singapore's corporate income tax.
+- The household forms' line numbers follow Circular 89/2026 as consolidated in 24/2026/VBHN-BTC, because the signed Circular isn't in the Official Gazette yet.
+- A company already set up in a currency no longer in use, such as BGN, keeps it: moving its books to the euro isn't built yet.
+- No e-invoice provider is installed yet: a Vietnamese company's e-invoices are refused and nothing is sent.
+- A Vietnamese cooperative keeps TT133's chart for now: Circular 71's chart and statements (#113 C6) come later.
+- The GST F5 return page still has its old page header (#169).
+
 ## v0.4.25 (preview), 2026-12-16
 
 All of this is a preview. It is a small release about orders: for items kept in Kg or any other unit than "Unit", and for items whose unit conversion was changed after an order was drafted (#190). Month end now lists the balances in another currency that may still be at an old rate (#186).

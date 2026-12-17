@@ -211,6 +211,8 @@ export interface TillSection {
    * stillCounted: the section's figures are from before the discard.
    */
   pointsReturns?: (PointsReturn & { stillCounted?: true })[];
+  /** Issue 182: returns this batch holds that it can't post (absent: none). */
+  heldReturns?: { invoice: string; returnAgainst: string; overSale?: true }[];
 }
 
 /**
@@ -251,6 +253,8 @@ export interface PointsReturn {
   /** What the till paid back, and what of it was more than was due. */
   paidBack: string;
   tooMuch: string;
+  /** Issue 192: it gave back more than was paid (absent: a points sale's). */
+  overSale?: true;
   /** What of it was paid from the drawer: the count is short by it. */
   inCash?: string;
   /** What of it wasn't, by payment method. */
@@ -265,24 +269,38 @@ export interface OutsideBooks {
   returnAgainst: string;
   method: string;
   amount: string;
+  /** Issue 192: what of it was too much. */
+  tooMuch?: string;
+  /** From the drawer: only of a return that gave back too much. */
+  cash?: true;
 }
+/** As the server's (agent-tools/redeemedReturn.ts). */
 export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
-  rows.flatMap((r) =>
-    (r.outsideDrawer ?? []).map((o) => ({
+  rows.flatMap((r) => {
+    const of = {
       invoice: r.invoice,
       returnAgainst: r.returnAgainst,
-      ...o,
-    }))
-  );
+      ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
+    };
+    const inCash = r.overSale && sign(r.inCash) > 0 ? r.inCash : undefined;
+    return [
+      ...(inCash
+        ? [{ ...of, method: 'Cash', amount: inCash, cash: true as const }]
+        : []),
+      ...(r.outsideDrawer ?? []).map((o) => ({ ...of, ...o })),
+    ];
+  });
 /** One the session holds: it can't post. */
 export interface HeldPointsReturn extends PointsReturn {
   canDiscard: boolean;
-  /** The next step. keyReplaced: none, the session can't be finished yet. */
+  /** The next step. keyReplaced: none: which key approved it isn't known. */
   step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced';
   /** after: the return that goes first. */
   first?: string;
   /** Discarding it ends the session's approval. */
   endsApproval?: true;
+  /** That approval was given with an approver key replaced since. */
+  keyReplaced?: true;
 }
 
 /**
@@ -304,7 +322,7 @@ export interface TillSession {
   name: string;
   /** Returns it holds that can't post (absent: none). */
   heldPointsReturns?: HeldPointsReturn[];
-  /** Issue 182: only this person can ask for its approval again (absent: anyone). */
+  /** Issue 182: who closed it; someone else asking again is its second maker (absent: they aren't). */
   asksAgain?: string;
   /** Issue 180: nothing left to post, the count even: asking again closes it. */
   nothingLeft?: true;
@@ -1264,6 +1282,7 @@ export const TILL_REFUSAL_CODES = [
   'CASHIER_REQUIRED',
   'CASH_ACCOUNT_IS_GROUP',
   'CASH_ACCOUNT_MISSING',
+  'CASH_OUT_RECORDED',
   'CASH_TENDERED_NOT_CASH',
   'CASH_TENDERED_SHORT',
   'COUNT_RECORDED',
@@ -1286,6 +1305,7 @@ export const TILL_REFUSAL_CODES = [
   'PAYMENT_SHARED',
   'PRICE_CHANGED',
   'RETURN_EXCEEDS_SOLD',
+  'RETURN_OVER_SALE',
   'RETURN_REDEEMED_POINTS',
   'RETURN_SOURCE_NOT_POSTED',
   'SALE_POSTED',

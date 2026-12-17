@@ -59,6 +59,8 @@ const props = defineProps<{
       };
   /** #11: who drafted it in the approval UI; null for an agent's request. */
   draftedBy?: string | null;
+  /** Issue 182: a till batch's second maker. */
+  alsoMadeBy?: string | null;
   /** Task 70b: a cancel request (Approve the cancellation, Keep the invoice). */
   cancel?: boolean;
   /**
@@ -170,6 +172,7 @@ onMounted(async () => {
 const ownNote = computed(() =>
   ownDraftNote({
     draftedBy: props.draftedBy,
+    alsoMadeBy: props.alsoMadeBy,
     approverKind: decider.kind,
     approverId:
       decider.kind === 'delegate' ? decider.delegateId : deciderName(),
@@ -434,7 +437,18 @@ async function send() {
         v-if="ownNote"
         :tone="ownNote === 'own.note.self' ? 'warn' : 'error'"
         data-test="own-note"
-        >{{ t(ownNote, { name: draftedBy ?? '' }) }}</Alert
+        >{{ t(ownNote, { name: draftedBy ?? '' })
+        }}<span
+          v-if="ownNote === 'own.note.second' && alsoMadeBy"
+          class="block mt-1"
+          data-test="own-note-way-out"
+          >{{
+            t('own.note.twoWayOut', {
+              name: draftedBy ?? '',
+              second: alsoMadeBy,
+            })
+          }}</span
+        ></Alert
       >
       <!-- Task os1: the reasons are in the page's stop; one line here. -->
       <Notice

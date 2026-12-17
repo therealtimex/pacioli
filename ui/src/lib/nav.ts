@@ -46,6 +46,8 @@ export interface Link {
   india?: boolean;
   /** issue 109: shown only for a Vietnamese company (the VAT return). */
   vietnam?: boolean;
+  /** issue 111: shown only when the books are in a currency other than VND. */
+  foreignBooks?: boolean;
   /** issue 120 SG7: shown only for a Singapore company (the GST F5 return). */
   singapore?: boolean;
   /** #91 (task 91b): shown only for a US company (Donors). */
@@ -244,6 +246,16 @@ const REPORTS: Link[] = [
     notHousehold: true,
     part: 'tax',
     about: 'nav.about.relatedParties',
+  },
+  // issue 111 (task vn11): VND rates, for a Vietnamese company keeping its
+  // books in another currency.
+  {
+    to: '/vnd-rates',
+    key: 'nav.vndRates',
+    vietnam: true,
+    foreignBooks: true,
+    part: 'tax',
+    about: 'nav.about.vndRates',
   },
   // task 108b (issue 108): TT133's accounting books, Vietnam only.
   {
@@ -715,6 +727,9 @@ export function useNav() {
         (!l.us || isUs(session.companyView?.country)) &&
         (!l.vietnam || isVietnam(session.companyView?.country)) &&
         (!l.singapore || isSingapore(session.companyView?.country)) &&
+        (!l.foreignBooks ||
+          (!!session.companyView?.currency &&
+            session.companyView.currency !== 'VND')) &&
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
         (!l.cCorporation || isCCorporation(session.companyView)) &&
         (!l.sCorporation || isSCorporation(session.companyView)) &&
@@ -821,6 +836,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'form-1099': 'form1099.title',
   'contractor-tax': 'fctTerms.title',
   'related-parties': 'related.title',
+  'vnd-rates': 'rates.title',
   einvoices: 'einv.title',
   einvoice: 'einv.title',
   'schedule-c': 'scheduleC.title',
@@ -945,6 +961,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'form-1099': '72',
   'contractor-tax': '72',
   'related-parties': '72',
+  'vnd-rates': '72',
   donors: '72',
   restrictions: '72',
   foundation: '72',

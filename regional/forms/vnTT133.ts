@@ -572,12 +572,10 @@ const INTEREST =
  *   10, a supplier's in 12). 14 is 121 (trading securities), which #28 shows
  *   in investing. 17 and 18 are every other working capital account and the
  *   unclassified ones, receipts and payments per account.
- * - 23/24, 31/32 and 33/34 split #28's lines into receipts and payments
- *   per account, and #28 gives each account's net for the period: a loan
- *   taken (200) and part repaid (50) in one year shows 150 on 33 and
- *   nothing on 34. The circular asks for the gross amounts; they need #28
- *   to carry them (a follow-up), since the trial balance's gross movements
- *   include revaluations and realised differences #28 moves elsewhere.
+ * - 21 to 35 read #28's lines re-sorted to cash that moved (`cashLines`,
+ *   task vn10: agent-tools/forms/cashLines.ts, with the circular's text):
+ *   received and paid apart, so a loan taken (200) and part repaid (50) in
+ *   one year shows 200 on 33 and -50 on 34.
  * - 07 and 15 (interest) and 25 (interest and dividends received, which
  *   #28 keeps in operating) are empty, with the reason.
  * - The direct method (B03-DNN's other layout) is not built: #28 is
@@ -592,6 +590,7 @@ export const VN_B03_DNN: FormDefinition = {
   country: 'Vietnam',
   // core2 116-3: books starting mid-span are brought in once (60).
   openingBroughtIn: true,
+  cashLines: true,
   name: L(
     'Báo cáo lưu chuyển tiền tệ (Theo phương pháp gián tiếp) (Mẫu số B03-DNN)',
     'Cash flow statement, indirect method (form B03-DNN)'
@@ -599,7 +598,7 @@ export const VN_B03_DNN: FormDefinition = {
   basis:
     'Thông tư 133/2016/TT-BTC, Điều 81 mục 2.4 và Phụ lục 1, Mẫu số B03-DNN (phương pháp gián tiếp)',
   status: 'preview',
-  statusNote: `${PREVIEW_NOTE} B03-DNN: the line codes and labels were read from the circular's instructions (Điều 81 §2.4), not its printed form; lines 07, 15 and 25 are empty (interest is not separated); 23/24, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; realised exchange differences are on 08; 09 is the sum of 10–18 as the instructions write it.`,
+  statusNote: `${PREVIEW_NOTE} B03-DNN: the line codes and labels were read from the circular's instructions (Điều 81 §2.4), not its printed form; lines 07, 15 and 25 are empty (interest is not separated); 21 to 35 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (2.4.1.10); profit paid from a 3388 balance brought in at the books' opening stays in payables (12), since Pacioli can't tell it from other payables; realised exchange differences are on 08; 09 is the sum of 10–18 as the instructions write it.`,
   kind: 'period',
   columns: ['current', 'comparative'],
   columnLabels: {

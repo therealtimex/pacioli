@@ -1,0 +1,830 @@
+/**
+ * Task vn10 (#108, #110): get_cash_flow_statement's lines, re-sorted so the
+ * Vietnamese B03 forms' lines 21 to 36 show cash that moved. Only a form with
+ * `cashLines` reads this; the statement itself (reports/statements/
+ * cashFlow.ts, every country's) isn't touched. Amounts only move between
+ * lines, so 50 and 70 stay the statement's.
+ *
+ * The text, the same in both circulars (TT133 Điều 81; Circular 99 Phụ lục
+ * IV, B03-DN):
+ * - 2.4.1.7 / 1.7: "Các giao dịch về đầu tư và tài chính không trực tiếp sử
+ *   dụng tiền hay các khoản tương đương tiền không được trình bày trong Báo
+ *   cáo lưu chuyển tiền tệ";
+ * - 2.4.1.10 / 1.10: "Trường hợp doanh nghiệp đi vay để thanh toán thẳng cho
+ *   nhà thầu, người cung cấp hàng hóa, dịch vụ (tiền vay được chuyển thẳng từ
+ *   bên cho vay sang nhà thầu, người cung cấp mà không chuyển qua tài khoản
+ *   của doanh nghiệp) thì doanh nghiệp vẫn phải trình bày trên báo cáo lưu
+ *   chuyển tiền tệ": the loan as financing received, the payment as operating
+ *   or investing paid;
+ * - 2.4.1.11 / 1.11: an offset with one party between different flows "không
+ *   được trình bày trên cơ sở thuần mà phải trình bày riêng rẽ giá trị của
+ *   từng giao dịch (Ví dụ bù trừ tiền bán hàng phải thu với khoản đi vay…)".
+ *
+ * Each entry is read on its own. Its rows off cash are its sources (credit)
+ * and uses (debit); its net cash is matched first, to investing and financing
+ * accounts before others, assets first. What is left moved no cash:
+ * - a loan (341, not a finance lease, 3412) against an asset, a payable or a
+ *   purchase: shown, as 1.10 says; not against interest (635, 335);
+ * - a loan against a customer's debt (131, 136, 138): both sides shown, 1.11;
+ * - an asset against stock (15x), an advance to staff (141) or another
+ *   account that isn't a supplier's: on 21 as the statement has it (the
+ *   text counts materials bought for construction); named in `unplaced`,
+ *   but for 141;
+ * - any other investing or financing amount: off its line, and off the line
+ *   of what it stood against (income or expense: the adjustments).
+ *
+ * Then: what was paid for an asset bought on 331 moves from payables to 21
+ * (assetPayments.ts, with the text on advances); a payment of profit declared on 3388
+ * (TT133) moves to the profit paid line, by party, up to what was declared;
+ * deferred tax (8212) is set against 243 and 347.
+ *
+ * Entries the statement reads apart keep its treatment: the opening entries
+ * that start the books, revaluations, the year-end close and disposals.
+ */
+import type { Fyo } from 'fyo';
+import { postedDisposals } from 'models/fixedAssets/fixedAssets';
+import {
+  companyCurrency,
+  currencyDecimals,
+} from 'models/baseModels/JournalEntry/foreignCurrency';
+import { lineInfo, loadClassification } from 'models/statements/classification';
+import { closingEntriesOf } from 'models/statements/closingEntries';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { REVALUATION_ENTRY_TYPE } from 'reports/statements/cashFlow';
+import {
+  bookStartOpenings,
+  openingEntriesOf,
+  StatementRow,
+} from 'reports/statements/ledger';
+import { storedCalendarDate } from 'utils/dates';
+import type { CashFlowBody } from '../tools/cashFlowEquity';
+import { assetPayments } from './assetPayments';
+import type {
+  AssetPayment,
+  AssetPaymentReason,
+  EntryRef,
+  SupplierEvent,
+} from './assetPayments';
+
+/** Why an amount is on another line than the statement's. */
+export type CashLineRule =
+  | 'noCash'
+  | 'loanPaidDirectly'
+  | 'offset'
+  | AssetPayment['rule']
+  | 'profitPaid'
+  | 'deferredTax'
+  | 'assetTakesCashFirst';
+
+/** Why an entry is named: its line may not be right. */
+export type UnplacedReason =
+  | 'materials'
+  | 'assetOtherAccount'
+  | 'incomeTax'
+  | 'advanceBilledLater'
+  | AssetPaymentReason;
+
+/** In words, for the agent; the page has its own (forms.cashLines.*). */
+export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
+  materials:
+    'Materials from stock used on an asset are on line 21 as if paid for now, and off the change in inventories.',
+  assetOtherAccount:
+    "Fixed assets were recorded against an account that isn't a supplier's, such as import duty: the amount is on line 21 as if paid now.",
+  incomeTax:
+    'An investing or financing amount stood against income tax, with no cash: it is still on its line.',
+  foreignInvoice:
+    "A foreign-currency invoice with fixed assets on it was paid: line 21 has the assets at the invoice's rate; the exchange difference is in operating.",
+  partlyCash:
+    'A debt for fixed assets was settled against another account, not in cash: it is on line 21 as if paid.',
+  refund:
+    "A supplier who took fixed assets back paid money that isn't linked to the credit note: it is taken off line 21.",
+  unlinkedPayment:
+    "A payment to a supplier with an unpaid invoice for fixed assets isn't linked to an invoice: it is on line 21 as if it paid for the assets. Link it to the invoice it paid.",
+  paidInAdvance:
+    'Fixed assets were billed by a supplier who had been paid in advance: the advance is on line 21 with the bill. It was paid in an earlier period, or is not linked to the bill.',
+  openAdvance:
+    "A supplier was paid in advance and has no bill yet. The advance is in payables. If it was for building work, it belongs on line 21 in the period it was paid: correct the form before you file it. Pacioli moves it there when the contractor's bill is posted. If it was for anything else, leave it.",
+  advanceFreed:
+    "This entry shows that an earlier payment to the supplier has no bill yet: it is an advance from this entry on, and is in payables. If it was for building work, it belongs on line 21 in this entry's period: correct the form before you file it. Pacioli moves it there when the contractor's bill is posted. If it was for anything else, leave it.",
+  correctedHere:
+    "This entry shows that an earlier payment, linked to nothing, was for something else than Pacioli had taken it to pay. Line 21 is put right here, in this entry's period, so a form already filed stays as it is.",
+  advanceBilledLater:
+    'An advance to a building contractor is on line 21 because of a bill dated after this period. Before the bill was posted it was in payables, so a form already filed shows the old split; the totals are the same.',
+  assetByJournal:
+    'A payment to a supplier owed for fixed assets and for other things: it is on line 21, up to the assets.',
+};
+
+export interface CashLineMove {
+  referenceType: string;
+  referenceName: string;
+  date: string;
+  rule: CashLineRule;
+  account: string;
+  amount: string;
+}
+export interface CashLineUnplaced {
+  referenceType: string;
+  referenceName: string;
+  date: string;
+  reason: UnplacedReason;
+  /** advanceBilledLater: the bill, and what it moved to line 21. */
+  bill?: EntryRef;
+  amount?: string;
+}
+export interface CashLines {
+  body: CashFlowBody;
+  moves: CashLineMove[];
+  unplaced: CashLineUnplaced[];
+}
+
+interface Row extends StatementRow {
+  party: string | null;
+}
+/** One account of an entry (and party, on 331 and a profit payable). */
+interface Node {
+  account: string;
+  code: string;
+  party: string;
+  /** Credit − debit. */
+  cd: Money;
+  /** Of |cd|, not matched yet. */
+  rest: Money;
+  /** Of |cd|, that cash paid or received, or that is shown as if it did. */
+  shown: Money;
+  item: boolean;
+  asset: boolean;
+}
+interface Settlement {
+  invoice: string;
+  account: string | null;
+  amount: Money;
+}
+
+const starts = (code: string, prefixes: string[]) =>
+  prefixes.some((p) => code.startsWith(p));
+const isLoan = (code: string) =>
+  code.startsWith('341') && !code.startsWith('3412');
+/** Read from the trial balance by the form, not from the statement. */
+const INCOME_TAX = ['3334', '821'];
+const INTEREST = ['635', '335'];
+const CUSTOMER_DEBT = ['131', '136', '138'];
+const TRADING_SECURITIES = ['121'];
+const PROFIT_PAYABLE = ['3388'];
+const SUPPLIERS = ['331'];
+const DEFERRED_TAX = ['243', '347'];
+
+export async function cashLines(
+  fyo: Fyo,
+  cf: CashFlowBody,
+  span: { fromDate: string; toDate: string },
+  codeOf: (account: string) => string | null
+): Promise<CashLines> {
+  const zero = () => fyo.pesa(0);
+  const min = (a: Money, b: Money) => (a.lte(b) ? a : b);
+  const decimals = currencyDecimals(companyCurrency(fyo));
+  const classification = await loadClassification(fyo);
+  const classOf = (a: string) => classification.accounts.get(a);
+  const sectionOf = (a: string) => classOf(a)?.cashFlow?.section;
+  const isProfitOrLoss = (a: string) =>
+    ['Income', 'Expense'].includes(String(classOf(a)?.rootType));
+
+  const rows: Row[] = (
+    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: [
+        'name',
+        'account',
+        'party',
+        'date',
+        'debit',
+        'credit',
+        'referenceType',
+        'referenceName',
+      ],
+      filters: { reverted: false },
+    })) as Record<string, unknown>[]
+  )
+    .map((r) => ({
+      account: String(r.account),
+      party: (r.party as string | null) ?? null,
+      date: storedCalendarDate(r.date as string) ?? '',
+      debit: fyo.pesa(String(r.debit ?? 0)),
+      credit: fyo.pesa(String(r.credit ?? 0)),
+      referenceType: String(r.referenceType),
+      referenceName: String(r.referenceName),
+      order: Number(r.name),
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+
+  // What the statement reads apart.
+  const opening = bookStartOpenings(rows, await openingEntriesOf(fyo));
+  const apart = new Set<string>(
+    [
+      ...(await closingEntriesOf(fyo, rows, classification)).map((c) => c.name),
+      ...opening,
+      ...(
+        (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+          fields: ['name'],
+          filters: { entryType: REVALUATION_ENTRY_TYPE },
+        })) as { name: string }[]
+      ).map((r) => r.name),
+      ...(await postedDisposals(fyo, '9999-12-31')).map((d) => d.entry),
+    ].map((n) => `${ModelNameEnum.JournalEntry}|${n}`)
+  );
+
+  const entries = new Map<string, Row[]>();
+  for (const r of rows) {
+    const key = `${r.referenceType}|${r.referenceName}`;
+    if (apart.has(key)) continue;
+    entries.set(key, [...(entries.get(key) ?? []), r]);
+  }
+  const settlements = await purchaseSettlements(fyo, entries);
+  const invoices = await purchaseInvoices(fyo);
+
+  const moves: CashLineMove[] = [];
+  const unplaced: CashLineUnplaced[] = [];
+  /** Per investing or financing account: received, paid, and all its rows. */
+  const flows = new Map<string, { in: Money; out: Money; all: Money }>();
+  const flowOf = (account: string) => {
+    let f = flows.get(account);
+    if (!f) flows.set(account, (f = { in: zero(), out: zero(), all: zero() }));
+    return f;
+  };
+  /** Per other account: what to add to its own line. */
+  const deltas = new Map<string, Money>();
+  const delta = (account: string, v: Money) =>
+    deltas.set(account, (deltas.get(account) ?? zero()).add(v));
+  /** Profit paid through a payable (3388), per account. */
+  const profitPaid = new Map<string, Money>();
+  /** Profit declared on 3388 and not yet paid, per party. */
+  const declared = new Map<string, Money>();
+  /** What happened on 331, per supplier, the opening entry first. */
+  const suppliers: SupplierEvent[] = [];
+  for (const r of rows) {
+    if (!opening.has(r.referenceName) || !onSuppliers(r)) continue;
+    const { date, referenceType, referenceName } = r;
+    const v = r.debit.sub(r.credit);
+    const event = {
+      ...{ date, referenceType, referenceName },
+      party: r.party ?? '',
+      payable: r.account,
+    };
+    if (v.isPositive())
+      suppliers.push({
+        ...event,
+        kind: 'payment',
+        amount: v,
+        shown: v,
+        unclear: zero(),
+        set: zero(),
+        links: [],
+        opening: true,
+      });
+    else suppliers.push({ ...event, ...billOf(null, v.neg(), new Map()) });
+  }
+
+  for (const [key, own] of entries) {
+    const { date, referenceType, referenceName } = own[0];
+    const inSpan = date >= span.fromDate && date <= span.toDate;
+    const move = (rule: CashLineRule, account: string, amount: Money) => {
+      if (inSpan && !amount.isZero())
+        moves.push({
+          referenceType,
+          referenceName,
+          date,
+          rule,
+          account,
+          amount: amount.round(decimals),
+        });
+    };
+    const leave = (reason: UnplacedReason) => {
+      if (inSpan) unplaced.push({ referenceType, referenceName, date, reason });
+    };
+
+    const nodes = nodesOf(own);
+    const cash = own
+      .filter((r) => sectionOf(r.account) === 'cash')
+      .reduce((a, r) => a.add(r.debit).sub(r.credit), zero());
+    const sources = nodes.filter((n) => n.cd.isPositive());
+    const uses = nodes.filter((n) => n.cd.isNegative());
+
+    // 1. The cash, to items before others, assets first.
+    let left = cash.abs();
+    const side = cash.isPositive() ? sources : uses;
+    const rank = (n: Node) => (n.asset ? 0 : n.item ? 1 : 2);
+    for (const n of [...side].sort((a, b) => rank(a) - rank(b))) {
+      const take = min(n.rest, left);
+      n.rest = n.rest.sub(take);
+      n.shown = n.shown.add(take);
+      left = left.sub(take);
+      if (n.asset && !take.isZero() && side.some((x) => !x.item))
+        if (sources.some((x) => !x.rest.isZero()))
+          move('assetTakesCashFirst', n.account, take.neg());
+    }
+
+    // 2. What moved no cash, pair by pair.
+    const pair = (
+      a: Node[],
+      b: Node[],
+      then: (x: Node, y: Node, v: Money) => void
+    ) => {
+      for (const x of a)
+        for (const y of b) {
+          const v = min(x.rest, y.rest);
+          if (v.isZero()) continue;
+          x.rest = x.rest.sub(v);
+          y.rest = y.rest.sub(v);
+          then(x, y, v);
+        }
+    };
+    const show = (x: Node, y: Node, v: Money) => {
+      x.shown = x.shown.add(v);
+      y.shown = y.shown.add(v);
+    };
+    const loans = (l: Node[]) => l.filter((n) => isLoan(n.code));
+    const others = (l: Node[]) => l.filter((n) => !n.item);
+    const bought = (n: Node) =>
+      n.asset || (!n.item && !starts(n.code, [...INTEREST, ...INCOME_TAX]));
+    pair(
+      loans(sources),
+      [...uses.filter(bought)].sort((a, b) => rank(a) - rank(b)),
+      (x, y, v) => {
+        show(x, y, v);
+        move('loanPaidDirectly', x.account, v);
+      }
+    );
+    pair(
+      loans(uses),
+      others(sources).filter((n) => starts(n.code, CUSTOMER_DEBT)),
+      (x, y, v) => {
+        show(x, y, v);
+        move('offset', x.account, v.neg());
+      }
+    );
+    // 1.11, between a supplier or an owner and a customer: each side stays
+    // on its own line, the assets' part on 21 and profit on 35 (below).
+    pair(
+      others(uses).filter((n) => starts(n.code, ['331', ...PROFIT_PAYABLE])),
+      others(sources).filter((n) => starts(n.code, CUSTOMER_DEBT)),
+      show
+    );
+    let materials = false;
+    pair(
+      uses.filter((n) => n.asset),
+      others(sources).filter((n) => n.code.startsWith('15')),
+      (x, y, v) => {
+        show(x, y, v);
+        materials = true;
+      }
+    );
+    if (materials) leave('materials');
+    let otherAccount = false;
+    pair(
+      uses.filter((n) => n.asset),
+      others(sources).filter(
+        (n) =>
+          !starts(n.code, [...SUPPLIERS, ...INCOME_TAX, '214']) &&
+          !isProfitOrLoss(n.account)
+      ),
+      (x, y, v) => {
+        show(x, y, v);
+        if (!y.code.startsWith('141')) otherAccount = true;
+      }
+    );
+    if (otherAccount) leave('assetOtherAccount');
+    const items = (l: Node[]) => l.filter((n) => n.item);
+    pair(items(sources), items(uses), (x, y, v) => {
+      move('noCash', x.account, v.neg());
+      move('noCash', y.account, v);
+    });
+    const payablesFirst = (l: Node[]) =>
+      others(l)
+        .filter((n) => !starts(n.code, INCOME_TAX))
+        .sort(
+          (a, b) =>
+            Number(b.code.startsWith('3')) - Number(a.code.startsWith('3'))
+        );
+    /** Assets this entry put on 331, per supplier. */
+    const bought331 = new Map<string, Map<string, Money>>();
+    const take = (item: Node, other: Node, v: Money) => {
+      const back = other.cd.isPositive() ? v.neg() : v;
+      if (inSpan) delta(other.account, back);
+      if (item.asset && starts(other.code, SUPPLIERS)) {
+        const own = bought331.get(other.party) ?? new Map<string, Money>();
+        own.set(item.account, (own.get(item.account) ?? zero()).add(v));
+        bought331.set(other.party, own);
+      }
+      move('noCash', item.account, back.neg());
+      if (
+        item.code.startsWith('421') &&
+        item.cd.isNegative() &&
+        starts(other.code, PROFIT_PAYABLE)
+      )
+        declared.set(other.party, (declared.get(other.party) ?? zero()).add(v));
+    };
+    pair(items(uses), payablesFirst(sources), take);
+    pair(items(sources), payablesFirst(uses), take);
+    // Against income tax, which the form reads from the trial balance: as
+    // the statement has it.
+    if (items(nodes).some((n) => !n.rest.isZero())) {
+      leave('incomeTax');
+      for (const n of items(nodes)) n.shown = n.shown.add(n.rest);
+    }
+
+    // 3. What it did on 331, for the assets' payments (below).
+    for (const party of new Set(own.filter(onSuppliers).map((r) => r.party)))
+      onSupplier(key, own, nodes, party ?? '', cash, bought331);
+
+    // 4. Profit declared on 3388, paid; or settled without cash (turned
+    // into capital), and then not owed any more.
+    for (const n of uses.filter((x) => starts(x.code, PROFIT_PAYABLE))) {
+      const owed = declared.get(n.party) ?? zero();
+      const v = min(n.shown, owed);
+      declared.set(n.party, owed.sub(min(n.cd.abs(), owed)));
+      if (!inSpan || v.isZero()) continue;
+      delta(n.account, v);
+      profitPaid.set(n.account, (profitPaid.get(n.account) ?? zero()).sub(v));
+      move('profitPaid', n.account, v.neg());
+    }
+    if (!inSpan) continue;
+
+    // 5. Deferred tax against 243 and 347; what else 8212 stood against
+    // stays, on the adjustments.
+    for (const t of nodes.filter((n) => n.code.startsWith('8212'))) {
+      let open = t.cd;
+      for (const n of nodes.filter((x) => starts(x.code, DEFERRED_TAX))) {
+        if (open.isZero() || n.cd.isPositive() === open.isPositive()) continue;
+        const v = min(open.abs(), n.cd.abs());
+        const back = n.cd.isPositive() ? v.neg() : v;
+        delta(n.account, back);
+        move('deferredTax', n.account, back);
+        open = open.isPositive() ? open.sub(v) : open.add(v);
+      }
+      if (!open.isZero()) delta(t.account, open);
+    }
+
+    for (const n of items(nodes)) {
+      const f = flowOf(n.account);
+      f.all = f.all.add(n.cd);
+      if (n.cd.isPositive()) f.in = f.in.add(n.shown);
+      else f.out = f.out.sub(n.shown);
+    }
+  }
+
+  // 3, for every supplier: what was paid for the assets, when.
+  const within = (date: string) => date >= span.fromDate && date <= span.toDate;
+  const { payments, named } = assetPayments(suppliers, zero(), decimals);
+  /** Per advance and bill: what a bill after the span moved into it. */
+  const later = new Map<string, { at: EntryRef; bill: EntryRef; sum: Money }>();
+  for (const p of payments) {
+    if (!within(p.at.date)) continue;
+    const f = flowOf(p.account);
+    if (p.amount.isPositive()) f.out = f.out.sub(p.amount);
+    else f.in = f.in.sub(p.amount);
+    delta(p.payable, p.amount);
+    moves.push({
+      ...p.at,
+      rule: p.rule,
+      account: p.account,
+      amount: p.amount.neg().round(decimals),
+    });
+    // Shown with its bill, and paid in an earlier period.
+    if (
+      p.rule === 'advance' &&
+      p.at.referenceName === p.bill?.referenceName &&
+      (p.paidOn ?? '') < span.fromDate
+    )
+      named.push({ at: p.at, reason: 'paidInAdvance' });
+    if (p.bill && p.bill.date > span.toDate) {
+      const key = [p.at, p.bill]
+        .flatMap((r) => [r.referenceType, r.referenceName])
+        .join('|');
+      const sum = later.get(key)?.sum ?? zero();
+      later.set(key, { at: p.at, bill: p.bill, sum: sum.add(p.amount) });
+    }
+  }
+  for (const { at, bill, sum } of later.values())
+    unplaced.push({
+      ...at,
+      reason: 'advanceBilledLater',
+      bill,
+      amount: sum.round(decimals),
+    });
+  for (const { at, reason, paidOn } of named) {
+    // Within one period a correction changes nothing that was filed.
+    if (reason === 'correctedHere' && (paidOn ?? '') >= span.fromDate) continue;
+    const same = (u: CashLineUnplaced) =>
+      u.reason === reason &&
+      u.referenceType === at.referenceType &&
+      u.referenceName === at.referenceName;
+    if (within(at.date) && !unplaced.some(same))
+      unplaced.push({ ...at, reason });
+  }
+
+  return { body: sorted(), moves, unplaced };
+
+  function onSuppliers(r: Row) {
+    return starts(codeOf(r.account) ?? '', SUPPLIERS);
+  }
+  function billOf(
+    invoice: string | null,
+    total: Money,
+    assets: Map<string, Money>
+  ) {
+    const onSite = [...assets.keys()].some((a) => codeOf(a)?.startsWith('241'));
+    const foreign = !!invoice && !!invoices.get(invoice)?.foreign;
+    return { kind: 'bill' as const, invoice, total, assets, foreign, onSite };
+  }
+
+  /** An entry's part on one supplier's 331, as an event. */
+  function onSupplier(
+    key: string,
+    own: Row[],
+    nodes: Node[],
+    party: string,
+    cash: Money,
+    bought331: Map<string, Map<string, Money>>
+  ) {
+    const { date, referenceType, referenceName } = own[0];
+    const mine = own.filter((r) => onSuppliers(r) && (r.party ?? '') === party);
+    const debit = mine.reduce((a, r) => a.add(r.debit), zero());
+    const credit = mine.reduce((a, r) => a.add(r.credit), zero());
+    const net = debit.sub(credit);
+    const event = {
+      ...{ date, referenceType, referenceName, party },
+      payable: mine[0].account,
+    };
+    const invoice =
+      referenceType === ModelNameEnum.PurchaseInvoice
+        ? invoices.get(referenceName)
+        : undefined;
+    if (invoice) {
+      const assets = new Map<string, Money>();
+      for (const r of own) {
+        if (classOf(r.account)?.cashFlow?.line !== 'fixedAssets') continue;
+        const v = r.debit.sub(r.credit);
+        assets.set(
+          r.account,
+          (assets.get(r.account) ?? zero()).add(invoice.returns ? v.neg() : v)
+        );
+      }
+      if (invoice.returns)
+        suppliers.push({
+          ...event,
+          kind: 'note',
+          of: invoice.returns,
+          total: net,
+          assets,
+        });
+      else
+        suppliers.push({
+          ...event,
+          ...billOf(referenceName, net.neg(), assets),
+        });
+      return;
+    }
+    const settled = settlements.get(key) ?? [];
+    const links = settled
+      .filter((s) => s.amount.isPositive())
+      .filter((s) => {
+        const i = invoices.get(s.invoice);
+        return i && !i.returns && i.party === party;
+      });
+    const set = min(debit, credit);
+    if (net.isPositive() || (links.length && set.isPositive())) {
+      const at331 = nodes.filter(
+        (n) =>
+          starts(n.code, SUPPLIERS) && n.party === party && n.cd.isNegative()
+      );
+      const total = (f: (n: Node) => Money, l: Node[]) =>
+        l.reduce((a, n) => a.add(f(n)), zero());
+      const rest = total((n) => n.rest, at331);
+      // A discount is no cash and no doubt; another account is a doubt.
+      const gains = total(
+        (n) => n.rest,
+        nodes.filter((n) => n.cd.isPositive() && isProfitOrLoss(n.account))
+      );
+      const unclear = rest.gt(gains) ? rest.sub(gains) : zero();
+      const amount = net.isPositive() ? net : zero();
+      suppliers.push({
+        ...event,
+        kind: 'payment',
+        amount,
+        shown: min(
+          amount,
+          total((n) => n.shown, at331)
+        ),
+        unclear,
+        set,
+        links,
+        opening: false,
+      });
+    }
+    if (!net.isNegative()) return;
+    if (cash.isPositive())
+      suppliers.push({
+        ...event,
+        kind: 'receipt',
+        amount: net.neg(),
+        linked: settled.some((s) => invoices.get(s.invoice)?.returns),
+      });
+    else
+      suppliers.push({
+        ...event,
+        ...billOf(
+          null,
+          net.neg(),
+          bought331.get(party) ?? new Map<string, Money>()
+        ),
+      });
+  }
+
+  function nodesOf(own: Row[]): Node[] {
+    const map = new Map<string, Node>();
+    for (const r of own) {
+      const section = sectionOf(r.account);
+      if (section === 'cash') continue;
+      const code = codeOf(r.account) ?? '';
+      const party = starts(code, [...SUPPLIERS, ...PROFIT_PAYABLE])
+        ? r.party ?? ''
+        : '';
+      const key = `${r.account}\u0000${party}`;
+      let n = map.get(key);
+      if (!n) {
+        const item =
+          (section === 'investing' || section === 'financing') &&
+          !starts(code, TRADING_SECURITIES);
+        n = {
+          account: r.account,
+          code,
+          party,
+          cd: zero(),
+          rest: zero(),
+          shown: zero(),
+          item,
+          asset: item && classOf(r.account)?.cashFlow?.line === 'fixedAssets',
+        };
+        map.set(key, n);
+      }
+      n.cd = n.cd.add(r.credit).sub(r.debit);
+    }
+    for (const n of map.values()) n.rest = n.cd.abs();
+    return [...map.values()];
+  }
+
+  /** The statement's body with the parts moved. */
+  function sorted(): CashFlowBody {
+    const body = JSON.parse(JSON.stringify(cf)) as CashFlowBody;
+    type Part = CashFlowBody['unclassified']['accounts'][number];
+    const figures = (v: Money) => {
+      const total = v.round(decimals);
+      return { amounts: [total], total };
+    };
+    const partsOn = (account: string): Part[] => {
+      const c = classOf(account)?.cashFlow;
+      if (isProfitOrLoss(account)) return lineOf('adjustments', 'nonCashItems');
+      if (!c || c.section === 'cash') return body.unclassified.accounts;
+      const key = c.line ?? 'other';
+      if (c.section !== 'operating') return lineOf(c.section, key);
+      return lineOf(
+        lineInfo(key)?.kind === 'adjustment' ? 'adjustments' : 'workingCapital',
+        key
+      );
+    };
+    function lineOf(
+      where: 'adjustments' | 'workingCapital' | 'investing' | 'financing',
+      key: string
+    ): Part[] {
+      const lines =
+        where === 'investing'
+          ? body.investing.lines
+          : where === 'financing'
+          ? body.financing.lines
+          : body.operating[where];
+      let l = lines.find((x) => x.line === key);
+      if (!l) {
+        l = { line: key, label: key, accounts: [], ...figures(zero()) };
+        lines.push(l);
+      }
+      return l.accounts;
+    }
+    const pesa = (p: Part | undefined) => fyo.pesa(p?.total ?? '0');
+    const put = (parts: Part[], account: string, v: Money) => {
+      if (!v.isZero()) parts.push({ account, ...figures(v) } as Part);
+    };
+    const removed = (parts: Part[], account: string): Money => {
+      const i = parts.findIndex((p) => p.account === account);
+      return i < 0 ? zero() : pesa(parts.splice(i, 1)[0]);
+    };
+    for (const [account, v] of deltas) {
+      const parts = partsOn(account);
+      put(parts, account, removed(parts, account).add(v));
+    }
+    for (const [account, f] of flows) {
+      const parts = partsOn(account);
+      // What the statement adds to the account's rows (a realised exchange
+      // difference) belongs to the side that settles.
+      const extra = removed(parts, account).sub(f.all);
+      const settles = sectionOf(account) === 'financing' ? 'out' : 'in';
+      const other = settles === 'out' ? 'in' : 'out';
+      const to = f[settles].isZero() && !f[other].isZero() ? other : settles;
+      f[to] = f[to].add(extra);
+      put(parts, account, f.in);
+      put(parts, account, f.out);
+    }
+    for (const [account, v] of profitPaid)
+      put(lineOf('financing', 'distributions'), account, v);
+    // The form reads a line's own total when no account is left on it.
+    const retotal = (l: { accounts: Part[]; total: string }, had: boolean) => {
+      if (had || l.accounts.length)
+        Object.assign(
+          l,
+          figures(l.accounts.reduce((sum, p) => sum.add(pesa(p)), zero()))
+        );
+    };
+    const listed = new Set(
+      [
+        ...cf.operating.adjustments,
+        ...cf.operating.workingCapital,
+        ...cf.investing.lines,
+        ...cf.financing.lines,
+      ]
+        .filter((l) => l.accounts.length)
+        .map((l) => l.line)
+    );
+    for (const l of [
+      ...body.operating.adjustments,
+      ...body.operating.workingCapital,
+      ...body.investing.lines,
+      ...body.financing.lines,
+    ])
+      retotal(l, listed.has(l.line));
+    body.unclassified.total = figures(
+      body.unclassified.accounts.reduce((sum, p) => sum.add(pesa(p)), zero())
+    );
+    return body;
+  }
+}
+
+/** Per document: what it settles on purchase invoices. */
+async function purchaseSettlements(
+  fyo: Fyo,
+  entries: Map<string, Row[]>
+): Promise<Map<string, Settlement[]>> {
+  const out = new Map<string, Settlement[]>();
+  const add = (key: string, s: Settlement) => {
+    if (entries.has(key) && !s.amount.isZero())
+      out.set(key, [...(out.get(key) ?? []), s]);
+  };
+  for (const p of (await fyo.db.getAllRaw('PaymentFor', {
+    fields: ['parent', 'referenceName', 'amount'],
+    filters: { referenceType: ModelNameEnum.PurchaseInvoice },
+  })) as Record<string, unknown>[])
+    add(`${ModelNameEnum.Payment}|${String(p.parent)}`, {
+      invoice: String(p.referenceName),
+      account: null,
+      amount: fyo.pesa(String(p.amount ?? 0)),
+    });
+  for (const l of (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'account', 'referenceName', 'debit', 'credit'],
+    filters: { referenceType: ModelNameEnum.PurchaseInvoice },
+  })) as Record<string, unknown>[])
+    add(`${ModelNameEnum.JournalEntry}|${String(l.parent)}`, {
+      invoice: String(l.referenceName),
+      account: String(l.account),
+      amount: fyo
+        .pesa(String(l.debit ?? 0))
+        .sub(fyo.pesa(String(l.credit ?? 0))),
+    });
+  return out;
+}
+
+interface PurchaseInvoiceInfo {
+  party: string;
+  foreign: boolean;
+  /** The invoice a credit note is of. */
+  returns: string | null;
+}
+async function purchaseInvoices(
+  fyo: Fyo
+): Promise<Map<string, PurchaseInvoiceInfo>> {
+  const base = companyCurrency(fyo);
+  const all = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name', 'party', 'currency', 'returnAgainst'],
+  })) as {
+    name: string;
+    party: string;
+    currency: string | null;
+    returnAgainst?: string | null;
+  }[];
+  return new Map(
+    all.map((i) => [
+      i.name,
+      {
+        party: i.party,
+        foreign: !!i.currency && i.currency !== base,
+        returns: i.returnAgainst || null,
+      },
+    ])
+  );
+}

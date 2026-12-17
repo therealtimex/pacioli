@@ -332,6 +332,8 @@ onBeforeUnmount(donePrinting);
           :documents="view.data.value.documents"
           :count="view.data.value.count"
           :owner="isOwnerSignIn()"
+          kind="pit-return"
+          :period="quarter"
         />
       </div>
       <Notice v-else-if="refused" level="note" data-test="pit-return-refused">{{

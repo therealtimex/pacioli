@@ -155,6 +155,10 @@
           "label": "Till Session Closed"
         },
         {
+          "value": "TillSessionAskedAgain",
+          "label": "Till Session Asked Again"
+        },
+        {
           "value": "TillSaleDiscarded",
           "label": "Till Sale Discarded"
         },
@@ -175,6 +179,7 @@
         { "value": "Party1099Changed", "label": "Party 1099 Changed" },
         { "value": "PartyFctChanged", "label": "Party Foreign Contractor Tax Changed" },
         { "value": "RelatedPartyChanged", "label": "Related Party Changed" },
+        { "value": "VndRatesRecorded", "label": "VND Rates Recorded" },
         { "value": "AccountContributionChanged", "label": "Account Contribution Changed" },
         { "value": "AccountInvestmentShareChanged", "label": "Account Investment Share Changed" },
         { "value": "AccountScheduleCLineChanged", "label": "Account Schedule C Line Changed" },

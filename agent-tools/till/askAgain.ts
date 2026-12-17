@@ -1,12 +1,12 @@
 /**
- * Task lp1 (Refs #182): who must ask for a closed session's approval again.
+ * Task lp1 (Refs #182): whose session it is, when someone else asking for its
+ * approval again would have made the new batch too.
  *
- * A batch has one drafter (batches.ts batchDrafter). On a till without
- * cashier sign-ins that is whoever closed the session: its drafts keep that
- * name. A closing entry is drafted again at each request, in the asker's
- * name, so when there is one (the count is over or short, or cash is taken
- * out) anyone else is refused. Said before the button is pressed; the request
- * still decides.
+ * On a till without cashier sign-ins a session's drafts keep the name of
+ * whoever closed it. Its closing entry is drafted again at each request, in
+ * the asker's name, so when there is one (the count is over or short, or
+ * cash is taken out) both made the batch (batches.ts batchDrafter). Said
+ * before the button is pressed; the request still decides.
  */
 import type { Fyo } from 'fyo';
 import {

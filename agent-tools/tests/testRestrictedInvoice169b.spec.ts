@@ -877,7 +877,9 @@ test("the lead's 300 / 100-left split: a 300 return refused with the way out; fo
     e.message
   );
   // The way out: 1 × 100 naming it, 2 × 100 on a line without one.
-  const note = withReturnReason(await ((await getDoc(SI, g)) as Any).getReturnDoc()) as Any;
+  const note = withReturnReason(
+    await ((await getDoc(SI, g)) as Any).getReturnDoc()
+  ) as Any;
   await note.set('date', '2026-07-10');
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.append('items', {
@@ -933,6 +935,55 @@ test('r169d (core-dev S4, Product/UX words): a credit note with nothing left say
       )}): nothing is left in "${ZERO}" on 2026-08-10, so 100.00 can't be taken from it. Remove the restriction from this line, and the refund comes from net assets without restrictions. Nothing was saved.`
     ),
     e.message
+  );
+  t.end();
+});
+
+test('issue 192: tickets at half price beside a restricted gift, returned in parts', async (t) => {
+  // What is left of the tickets' discount stays on their line: on the whole
+  // note it would be refused beside the gift's restriction.
+  const name = await invoice('2026-08-11', [
+    ['Gift', 1, '100.00'],
+    ['Gala ticket', 4, '9.99'],
+  ]);
+  await setLine(SI, name, 0, { donorRestriction: CAMP });
+  await setLine(SI, name, 1, { itemDiscountPercent: 50 });
+  await approveOne(SI, name);
+  t.equal(await submit(SI, name), 'posted', 'sold');
+  const names = [name];
+  for (const lines of [
+    [{ item: 'Gala ticket', quantity: 1 }],
+    [{ item: 'Gala ticket', quantity: 2 }],
+    undefined,
+  ]) {
+    const note = await write('create_draft_credit_note', {
+      returnReason: 'Returned (test)',
+      invoiceType: SI,
+      invoice: name,
+      date: '2026-08-12',
+      ...(lines ? { lines } : {}),
+    });
+    await approveOne(SI, note.name);
+    t.equal(
+      await submit(SI, note.name),
+      'posted',
+      `a note of ${String(note.grandTotal)}`
+    );
+    names.push(note.name);
+  }
+  const sums = new Map<string, number>();
+  for (const n of names)
+    for (const [account, debit, credit, r] of await ledger(n)) {
+      const k = `${String(account)} ${String(r)}`;
+      sums.set(
+        k,
+        Number(((sums.get(k) ?? 0) + Number(debit) - Number(credit)).toFixed(2))
+      );
+    }
+  t.deepEqual(
+    [...sums].filter(([, v]) => v !== 0),
+    [],
+    'every account and restriction at 0'
   );
   t.end();
 });

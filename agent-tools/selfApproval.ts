@@ -100,7 +100,13 @@ export async function requiresSecondApprover(fyo: Fyo): Promise<boolean> {
  */
 export async function selfApprovalOf(
   fyo: Fyo,
-  record: { id: string; draftedBy: string | null; draftedFor?: string | null },
+  record: {
+    id: string;
+    draftedBy: string | null;
+    draftedFor?: string | null;
+    /** Task lp1 (#182): a till batch's second maker (TillHeader.alsoMadeBy). */
+    till?: { alsoMadeBy?: string } | null;
+  },
   input: {
     decision: 'approve' | 'reject';
     approverId: string;
@@ -130,17 +136,18 @@ export async function selfApprovalOf(
     }
     return true;
   }
-  if (!samePrincipal(record.draftedBy, input.approverId)) {
-    return false;
-  }
+  const maker = [record.draftedBy, record.till?.alsoMadeBy ?? null].find((m) =>
+    samePrincipal(m, input.approverId)
+  );
+  if (!maker) return false;
 
   if (input.approverKind === 'delegate') {
     throw new AgentToolError(
       'SELF_APPROVAL_REFUSED',
-      `${record.id} was drafted in the approval UI by ${
-        record.draftedBy ?? '?'
-      }; a Delegate cannot approve a draft the same principal made. A Human, or another approver, must decide it. Nothing was decided.`,
-      { field: 'approverKind', draftedBy: record.draftedBy }
+      `${
+        record.id
+      } was drafted in the approval UI by ${maker}; a Delegate cannot approve a draft the same principal made. A Human, or another approver, must decide it. Nothing was decided.`,
+      { field: 'approverKind', draftedBy: maker }
     );
   }
 
@@ -148,7 +155,7 @@ export async function selfApprovalOf(
     throw new AgentToolError(
       'SECOND_APPROVER_REQUIRED',
       SECOND_APPROVER_WORDS,
-      { field: 'approverId', approvalId: record.id, draftedBy: record.draftedBy }
+      { field: 'approverId', approvalId: record.id, draftedBy: maker }
     );
   }
 
@@ -165,15 +172,21 @@ export const SECOND_APPROVER_WORDS =
 /** The gate's check: a self-approved posting while the setting is on. */
 export async function assertSelfApprovalAllowed(
   fyo: Fyo,
-  record: { id: string; selfApproved: boolean; draftedBy: string | null },
+  record: {
+    id: string;
+    selfApproved: boolean;
+    draftedBy: string | null;
+    approverId?: string | null;
+    till?: { alsoMadeBy?: string } | null;
+  },
   details: Record<string, unknown>
 ) {
   if (record.selfApproved && (await requiresSecondApprover(fyo))) {
+    // Task lp1 (#182): of two makers, the one who approved it.
+    const by = record.till?.alsoMadeBy ? record.approverId : record.draftedBy;
     throw new AgentToolError(
       'SECOND_APPROVER_REQUIRED',
-      `${record.id} was self-approved by ${
-        record.draftedBy ?? '?'
-      }, and this company now requires a second approver: someone other than the drafter must approve it. Request approval again. Nothing was posted.`,
+      `${record.id} was self-approved by ${by ?? '?'}, and this company now requires a second approver: someone other than the drafter must approve it. Request approval again. Nothing was posted.`,
       { ...details, approvalId: record.id, draftedBy: record.draftedBy }
     );
   }

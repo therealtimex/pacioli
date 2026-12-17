@@ -130,6 +130,8 @@ export interface LapsedView {
    * Why: a refused submit's code when its draft was discarded; #95
    * `APPROVER_REVOKED` when the named approver who approved it was revoked
    * before it posted (`discarded` then names the document, not a discard).
+   * Task lp1 (#182) `APPROVER_KEY_REPLACED`: a till's return of a points sale
+   * was discarded after the approver key was replaced.
    */
   code: string | null;
   discarded: { schemaName: string; name: string };
@@ -622,12 +624,20 @@ export interface TillSectionView extends TillOpeningView {
     returnAgainst: string;
     paidBack: string;
     tooMuch: string;
+    /** Issue 192: it gave back more than was paid; absent: a sale paid with points. */
+    overSale?: true;
     stillCounted?: true;
     /** What of it was paid from the drawer: the count is short by it. */
     inCash?: string;
     /** What of it wasn't: not in the books. */
     outsideDrawer?: { method: string; amount: string }[];
   }[];
+  /**
+   * Task lp1 (#182), only when there are any: returns of points sales this
+   * batch still holds. It can't post them; the session's page says what is
+   * next. Not signed.
+   */
+  heldReturns?: { invoice: string; returnAgainst: string; overSale?: true }[];
 }
 
 export interface BatchSummaryView {
@@ -714,6 +724,12 @@ export interface BatchView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /**
+   * Task lp1 (#182): a till batch asked for again by someone other than who
+   * closed the session: they made it too, and neither can be its second
+   * approver. Absent on every other batch.
+   */
+  alsoMadeBy?: string;
   /** #95 P2: an agent's batch, whom the owner said the agent drafts for. */
   draftedFor: string | null;
   /** #95 r94: the name on that sign-in; null for `owner` or none. */

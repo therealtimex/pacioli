@@ -60,6 +60,7 @@ function heldPointsReturn(err: ApiError): string | null {
   if (err.code !== 'SESSION_HOLDS_POINTS_RETURN') return null;
   const d = (err.details ?? {}) as Record<string, unknown>;
   const { invoice, returnAgainst, paidBack, tooMuch, step: way, first } = d;
+  const ended = d.keyReplaced === true;
   if (
     ![invoice, returnAgainst, paidBack, tooMuch].every(
       (v) => typeof v === 'string'
@@ -74,10 +75,14 @@ function heldPointsReturn(err: ApiError): string | null {
       : way === 'after'
       ? 'till.held.after'
       : way === 'keyReplaced'
-      ? 'till.held.keyReplaced'
+      ? d.overSale
+        ? 'till.held.overKeyReplaced'
+        : 'till.held.keyReplaced'
+      : ended
+      ? 'till.held.discardKeyReplaced'
       : 'till.held.discard';
   return [
-    t('till.held.what', {
+    t(d.overSale ? 'till.held.whatOver' : 'till.held.what', {
       invoice: invoice as string,
       sale: returnAgainst as string,
       paid: amt(paidBack as string),
@@ -85,6 +90,30 @@ function heldPointsReturn(err: ApiError): string | null {
     }),
     t(step, { invoice: invoice as string, first: String(first ?? '') }),
   ].join(' ');
+}
+
+/**
+ * Issue 192: a return refused because an earlier one of the same sale gave
+ * back more than was paid; which, and the figures. Null for anything else.
+ */
+function earlierOverReturn(err: unknown) {
+  if (!(err instanceof ApiError) || err.code !== 'RETURN_OVER_SALE')
+    return null;
+  const d = (err.details ?? {}) as Record<string, unknown>;
+  const { earlier, returnAgainst, gave, paid, most } = d;
+  if (
+    ![earlier, returnAgainst, gave, paid, most].every(
+      (v) => typeof v === 'string'
+    )
+  )
+    return null;
+  return {
+    earlier: earlier as string,
+    sale: returnAgainst as string,
+    gave: amt(gave as string),
+    paid: amt(paid as string),
+    most: amt(most as string),
+  };
 }
 
 export type TillWhat = 'sale' | 'open' | 'close' | 'discard' | 'return';
@@ -125,6 +154,26 @@ export function tillRefusalText(
   if (!k) return null;
   const held = heldPointsReturn(err);
   if (held) return held;
+  if (err.code === 'RETURN_OVER_SALE') {
+    const d = (err.details ?? {}) as Record<string, unknown>;
+    const { after, returnAgainst, most } = d;
+    if (Array.isArray(after) && typeof most === 'string')
+      return t(
+        `till.refusal.returnOver${
+          !Number(most)
+            ? 'None'
+            : session.role === 'cashier'
+            ? 'All'
+            : 'AllOwner'
+        }`,
+        {
+          sale: String(returnAgainst),
+          most: amt(most),
+        }
+      );
+  }
+  const earlier = earlierOverReturn(err);
+  if (earlier) return t('till.refusal.returnOverEarlier', earlier);
   if (err.code === 'RETURN_REDEEMED_POINTS' && session.role !== 'cashier')
     return t('till.refusal.returnRedeemedPointsOwner');
   const changed = draftTotalChanged(err);

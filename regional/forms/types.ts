@@ -301,6 +301,13 @@ export interface FormDefinition {
    */
   openingBroughtIn?: boolean;
   /**
+   * Task vn10 (#108, #110), Vietnam's B03: the cash flow statement's
+   * investing and financing lines show cash that moved, received and paid
+   * apart (agent-tools/forms/cashLines.ts). Other forms read the statement
+   * as it is.
+   */
+  cashLines?: boolean;
+  /**
    * #116 (116-4), Circular 58's B01/B02-DNSN: the result says when the
    * statements are due for the company's micro tax group at the period's
    * end (regional/vnMicro.ts MICRO_GROUPS' `statements`): the fiscal year's

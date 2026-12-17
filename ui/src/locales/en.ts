@@ -137,6 +137,8 @@ export default language({
     'status.lapsed': 'Lapsed',
     'lapsed.title':
       'This approval cannot post: its draft was discarded after its submit was refused.',
+    'lapsed.batchKeyReplacedTitle':
+      'This batch cannot post: one of its drafts was discarded after the approver key it was approved with was replaced.',
     'lapsed.batchTitle':
       'This batch cannot post: one of its drafts was discarded after its submit was refused.',
     'lapsed.what': '{document} was discarded {at} by {by}.',
@@ -1949,7 +1951,7 @@ export default language({
     'vatReturn.refused.missingRates': "These {count} documents need their VND rates: {documents}. Record each rate and its source with set_vnd_rates, then open the return again.",
     'vatReturn.missingRates.fact.one': "{count} document has no VND rate yet. The return cannot be shown.",
     'vatReturn.missingRates.fact.other': "These {count} documents have no VND rates yet. The return cannot be shown.",
-    'vatReturn.missingRates.owner': "Ask your agent to record each document’s VND rate and where it comes from, then open the return again.",
+    'vatReturn.missingRates.owner': "Record each document’s VND rate, then open the return again. Your agent can record them too.",
     'vatReturn.missingRates.more.one': "and {count} more document",
     'vatReturn.missingRates.more.other': "and {count} more documents",
     'vatReturn.period': '{declares}, {from} – {to}, in {currency}',
@@ -4189,6 +4191,8 @@ export default language({
     'own.requestAgainText':
       "Drafted here and approved with an earlier approver key: it doesn't post as it stands. Ask for approval again, then approve the new request.",
     'own.requestAgain': 'Ask for approval again',
+    'own.twoMakers':
+      'Both of them made this batch.',
     'own.askedAgainFor': 'Asked again by {by} at {at}, for {drafter}’s draft.',
     'own.askedAgainBy': 'Asked again by {by} at {at}.',
     'own.earlierKey': '{id} was approved with an earlier approver key.',
@@ -4201,6 +4205,8 @@ export default language({
       'You drafted this. Approving it yourself is recorded as self-approved, with your name.',
     'own.note.second':
       'You drafted this, and this company requires a second approver: someone else must approve it. Your approval would be refused.',
+    'own.note.twoWayOut':
+      'If only the two of you can approve, reject this batch. Then {name} asks for approval again on the session’s page, and {second} can approve that one.',
     'own.note.delegate':
       'A Delegate cannot approve a draft its own principal made ({name}). A Human, or another approver, decides it.',
     'own.refused.selfApproval':
@@ -5703,6 +5709,10 @@ export default language({
       'Pay nothing back.',
     'till.held.what':
       '{invoice} is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet. {paid} was paid back for it, {over} of it too much.',
+    'till.held.whatOver':
+      '{invoice} is a return of {sale} that gave back more than was paid for the goods, so it can’t post. {paid} was paid back for it, {over} of it too much.',
+    'till.held.overThen':
+      'Once it is discarded, make the return again so the books show it, paid back the same way. Hand over nothing: the customer already has the money. If it was cash, the next count will be over by the new return’s amount.',
     'till.held.askOwner':
       'Ask the owner to discard it.',
     'till.held.discard':
@@ -5712,13 +5722,43 @@ export default language({
     'till.held.post':
       'Post the approved batch: it stops at {invoice}. Then discard {invoice} on this session’s page.',
     'till.held.keyReplaced':
-      'This session was approved with an approver key that has been replaced since, so its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
+      'The approver key in use now can’t check this session’s approval, and which key approved it wasn’t recorded. So its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
+    'till.held.overKeyReplaced':
+      'The key in use now can’t check this session’s approval, so nothing in it can post, and {invoice} can’t be discarded. This session can’t be finished yet.',
     'till.outsideBooks':
       '{amount} was paid back by {method} for {sale}. The return, {invoice}, couldn’t post and was discarded, and that didn’t record the money.',
     'till.outsideBooks.record':
       'If it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.outsideBooks.cash':
+      '{amount} was paid back in cash for {sale}. The return, {invoice}, couldn’t post and was discarded, so your books don’t show the goods coming back.',
+    'till.outsideBooks.again':
+      'If it hasn’t been made again yet, make the return again once, paid back by {method}. Hand over nothing: the customer already has the money.',
+    'till.outsideBooks.againCash':
+      'If it hasn’t been made again yet, make the return again once, paid back in cash. Hand over nothing: the customer already has the money.',
+    'till.outsideBooks.over':
+      'Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
+    'till.outsideBooks.overCash':
+      'The next count will be over by the new return’s amount.',
     'till.held.outside':
       '{amount} of it was paid back by {method}. Discarding doesn’t record that: if it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.outsideOver':
+      '{amount} of it was paid back by {method}. Discarding doesn’t record that. Then make the return again once, paid back by {method}. Hand over nothing: the customer already has the money. Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.discardKeyReplaced':
+      'This session was approved with an approver key that has been replaced since, so nothing posts under that approval. Discarding {invoice} ends it for good, even if the old key comes back. Then ask for approval again: what is left needs a new one.',
+    'till.held.discarded':
+      '{invoice} was discarded. The session couldn’t be loaded again.',
+    'till.held.inBatch':
+      '{invoice} in this batch is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet, so this batch can’t post all of its documents.',
+    'till.held.inBatchOver':
+      '{invoice} in this batch is a return of {sale} that gives back more than was paid for the goods. It can’t post, so this batch can’t post all of its documents.',
+    'till.held.inBatchReject':
+      'Reject this batch, then discard {invoice} on the session’s page.',
+    'till.held.inBatchPost':
+      'Post this batch first: it stops at {invoice}. Then discard {invoice} on the session’s page.',
+    'till.held.inBatchSession':
+      'The session’s page says what to do next.',
+    'till.held.openSession':
+      'Open session {session}',
     'till.held.after':
       'Discard {first} first. Then {invoice} can be discarded here too.',
     'till.held.openBatch': 'Open batch {batch}',
@@ -5732,6 +5772,8 @@ export default language({
       'The return and its refund are removed, and who did it and why is recorded. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.held.bodyApproved':
       'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
+    'till.held.bodyKeyReplaced':
+      'The return and its refund are removed, and who did it and why is recorded. This ends the session’s approval for good, even if the old key comes back: nothing more posts under it, and what is left needs a new one. The {paid} has already been paid back. If it was cash, it shows as a shortage.',
     'till.return.notPosted':
       '{invoice} isn’t posted yet. It can be returned once its session’s closing is approved and posted.',
     'till.return.of': 'Return against {invoice} ({customer})',
@@ -5801,6 +5843,10 @@ export default language({
       '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded, so the cash is short by {cash}.',
     'till.section.pointsReturnNotCash':
       '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded.',
+    'till.section.overReturn':
+      '{paid} was paid back for goods of {sale}, {over} of it too much. The return, {invoice}, couldn’t post and was discarded, so the cash is short by {cash}.',
+    'till.section.overReturnNotCash':
+      '{paid} was paid back for goods of {sale}, {over} of it too much. The return, {invoice}, couldn’t post and was discarded.',
     'till.section.pointsReturnCounted':
       'These figures still count {invoice}, a return of {sale} that couldn’t post and was discarded, so they no longer hold. {paid} was paid back for it, {over} of it too much.',
     'till.section.even': 'The cash count equals what was expected.',
@@ -5885,7 +5931,9 @@ export default language({
     'till.session.asked': 'Asked for approval again:',
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.asksAgain':
-      '{name} closed this session and the cash was over or short, or some was taken out, so only {name} can ask for approval again. If {name} isn’t available, this session can’t be finished yet.',
+      '{name} closed this session. If you ask for approval again, you and {name} are both recorded as having made the request.',
+    'till.session.asksAgainSecond':
+      'This company requires a second approver, so neither of you can approve it: a third person must. If {name} asks instead, you can approve it.',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
@@ -5954,6 +6002,8 @@ export default language({
       'Cash handed over goes with a cash payment, and this sale has none. Take it in cash, or leave the cash handed over out.',
     'till.refusal.CASH_TENDERED_SHORT':
       'The cash handed over is less than the cash part of the sale. Count it again.',
+    'till.refusal.CASH_OUT_RECORDED':
+      'Cash was taken out when this session was counted. Ask again with that cash-out.',
     'till.refusal.COUNT_RECORDED':
       'This session was counted already, with another count. The recorded count stands: ask again with it.',
     'till.refusal.DIFFERENCE_CHANGED':
@@ -5986,6 +6036,16 @@ export default language({
       'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_OVER_SALE':
+      'Pay nothing back yet: nothing was recorded. These goods can’t be returned on their own, because that would give back more than is left of the sale. Return everything that is left of it in one return.',
+    'till.refusal.returnOverEarlier':
+      'Pay nothing back yet: nothing was recorded. Return everything that is left of {sale} in one return: it gives back {most}, which is what is left of the sale. {earlier}, an earlier return, gave back {gave} for goods that cost {paid}.',
+    'till.refusal.returnOverAll':
+      'Pay nothing back yet, and get the owner: nothing was recorded. This is everything that is left of {sale}, but it would give back more than the {most} that is left of it. It can’t be returned at the till.',
+    'till.refusal.returnOverAllOwner':
+      'Pay nothing back yet: nothing was recorded. This is everything that is left of {sale}, but it would give back more than the {most} that is left of it. It can’t be returned at the till: ask your accountant how to record it.',
+    'till.refusal.returnOverNone':
+      'Pay nothing back: nothing was recorded. Earlier returns of {sale} already gave back its whole price, so nothing is owed for what is left of it.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back, and ask the owner.',
     'till.refusal.returnRedeemedPointsOwner':
@@ -6274,6 +6334,34 @@ export default language({
     'gstr1.notFilled.14_15':
       'supplies through e-commerce operators: not recorded.',
     'forms.warningsTitle': 'To check before filing',
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Materials from stock went into an asset. They are on line 21 as if paid for now, and off the change in inventories.',
+    'forms.cashLines.incomeTax':
+      'An investing or financing amount was set against income tax, with no cash. It is still on its line.',
+    'forms.cashLines.assetOtherAccount':
+      'Fixed assets were recorded against an account that is not a supplier’s, such as import duty. The amount is on line 21 as if paid now.',
+    'forms.cashLines.foreignInvoice':
+      'A foreign-currency invoice with fixed assets on it was paid. Line 21 has the assets at the invoice’s rate; the exchange difference is in operating.',
+    'forms.cashLines.partlyCash':
+      'A debt for fixed assets was settled against another account, not in cash. It is on line 21 as if paid.',
+    'forms.cashLines.refund':
+      'A supplier who took fixed assets back paid money that is not linked to the credit note. It is taken off line 21.',
+    'forms.cashLines.unlinkedPayment':
+      'A payment to a supplier with an unpaid invoice for fixed assets is not linked to an invoice. It is on line 21 as if it paid for the assets. Link it to the invoice it paid.',
+    'forms.cashLines.paidInAdvance':
+      'Fixed assets were billed by a supplier who had been paid in advance. The advance is on line 21 with the bill. It was paid in an earlier period, or is not linked to the bill.',
+    'forms.cashLines.openAdvance':
+      'A supplier was paid in advance and has no bill yet. The advance is in payables. If it was for building work, it belongs on line 21 in the period it was paid: correct the form before you file it. Pacioli moves it there when the contractor’s bill is posted. If it was for anything else, leave it.',
+    'forms.cashLines.advanceFreed':
+      'This entry shows that an earlier payment to the supplier has no bill yet. From this entry on it is an advance, in payables. If it was for building work, it belongs on line 21 in this period: correct the form before you file it. Pacioli moves it there when the contractor’s bill is posted. If it was for anything else, leave it.',
+    'forms.cashLines.correctedHere':
+      'Line 21 is put right here: this entry shows that an earlier payment, linked to nothing, paid for something other than Pacioli had taken it to. A form you have already filed stays as it is.',
+    'forms.cashLines.advanceBilledLater':
+      'An advance to a building contractor is on line 21 because of a bill dated after this period. Before the bill was posted it was in payables. A form you have already filed shows the old split; the totals are the same.',
+    'forms.cashLines.moved': '{amount} moved from payables to line 21 by the bill',
+    'forms.cashLines.assetByJournal':
+      'A supplier owed for fixed assets and for other things was paid. The payment is on line 21, up to the amount of the assets.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Orders',
@@ -6737,6 +6825,8 @@ export default language({
       'Drafted at the till by {name}, with their cashier sign-in',
     'own.draftedAtTill': 'drafted at the till by a cashier',
     // Product/UX r173 S4 2: an owner's till batch.
+    'own.draftedAtTillByTwo':
+      'Closed at the till by {name}, asked for again by {second}',
     'own.draftedAtTillBy': 'Drafted at the till by {name}',
     'till.signInMark': 'cashier sign-in',
     'till.cashierOnly':
@@ -8980,6 +9070,128 @@ export default language({
     "books.notOwn.landlord": "{book} is a Circular 133/2016 book for an enterprise. An individual landlord is not one: its leases are on the Rent and leases page.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     // issue 111 (task vn11): the Related parties page.
+    'nav.vndRates': 'VND rates',
+    'nav.about.vndRates':
+      'The đồng rate of each document, for returns in VND when your books are in another currency.',
+    'rates.title': 'VND rates',
+    'rates.intro':
+      'Your books are in {currency}, and Vietnamese returns are in VND. Each document in another currency needs its đồng rate.',
+    'rates.preview':
+      'A preview: an accountant in Vietnam must confirm the rates before you file. Nothing posted in your books changes.',
+    'rates.notHere':
+      'This page is for a company in Vietnam that keeps its books in another currency.',
+    'rates.tab.missing': 'Missing ({count})',
+    'rates.tab.recorded': 'Recorded ({count})',
+    'rates.none': 'Every document from {from} to {to} has its rate.',
+    'rates.lost.one': '{page} needs {count} document this page couldn’t find: {documents}. It may have been cancelled since. Open {page} again. If it still names the document, ask your agent to record its rate.',
+    'rates.lost.other': '{page} needs {count} documents this page couldn’t find: {documents}. They may have been cancelled since. Open {page} again. If it still names them, ask your agent to record their rates.',
+    'rates.noneNamed': 'Every document the return needs has its rate.',
+    'rates.noneRecorded': 'No rates recorded for documents from {from} to {to} yet.',
+    'rates.ownerOnly': 'The owner, or the owner’s agent, records the rates.',
+    'rates.chooseFirst': 'Choose which rate to use above, then type each day’s rate.',
+    'rates.method': 'Which rate',
+    'rates.which.single':
+      'One rate for both: the average of your bank’s transfer buying and selling rates',
+    'rates.which.split':
+      'Buying rate for money in, selling rate for money out. Each should be within 1% of the average',
+    'rates.which.law':
+      'Circular 133 (Article 52) and Circular 99 (account 413) allow one rate, the average or within 1% of it. They are about keeping books; we found no rule for returns when the books are in another currency. Ask your accountant.',
+    'rates.line.single': 'One average rate',
+    'rates.line.split': 'Buying for money in, selling for money out',
+    'rates.source.both': 'Where the rate comes from',
+    'rates.source.in': 'Where the money-in rate comes from',
+    'rates.source.out': 'Where the money-out rate comes from',
+    'rates.source.help':
+      'Without a date, for example “Vietcombank, transfer buying rate”. Each day’s date is added.',
+    'rates.dateWords': 'Words in place of the date (optional)',
+    'rates.dateWords.help':
+      'For a weekly or monthly average, for example “average for August 2026”. It is added for every day instead of its date.',
+    'rates.setup.done': 'Done',
+    'rates.setup.change': 'Change',
+    'rates.side.in': 'Money in',
+    'rates.side.out': 'Money out',
+    'rates.field.both': 'Đồng for one {currency}, {date}',
+    'rates.field.in': 'Đồng for one {currency}, money in, {date}',
+    'rates.field.out': 'Đồng for one {currency}, money out, {date}',
+    'rates.column': 'Type the đồng for one unit of the currency.',
+    'rates.result': '{rate} đồng. {amount} = {dong} đồng',
+    'rates.perUnit': '{rate} đồng for one {currency}',
+    'rates.ask': 'Is {document} money in or money out? It doesn’t say.',
+    'rates.advance':
+      '{amount} of it was paid earlier, on {date} ({payment}). That part should keep that day’s rate, but Pacioli uses one rate for the whole document: ask your accountant.',
+    'rates.source.another': 'Another source for this day',
+    'rates.source.day': 'Source, with its date',
+    'rates.source.sameAgain': 'Use the source above the list',
+    'rates.doubt.far':
+      'This is more than 5% away from the rate for {date}: {rate} đồng for one {currency}.',
+    'rates.doubt.swapped':
+      'This is higher than the day’s money-out rate, {rate}. A bank buys for less than it sells: are the two swapped?',
+    'rates.sure': 'The rate is right',
+    'rates.showAll': 'Show all ({count})',
+    'rates.more': 'Show {count} more days',
+    'rates.moreRows': 'Show {count} more',
+    'rates.daysShown': '{shown} of {total} days shown',
+    'rates.contractorTax':
+      'Foreign contractor tax may need another rate. The Tax Department has answered that it uses the customs rate; we found no article that says so. Ask your accountant.',
+    'rates.save': 'Save the rates',
+    'rates.limit':
+      'One save takes up to {max} documents; these rates cover {count}. Clear some days’ rates and save them next.',
+    'rates.noneLeft': 'Every document here has its rate now.',
+    'rates.openReturn': 'Open {page}',
+    'rates.changeFor': 'Change the rate for {date}, {rate}',
+    'rates.new': 'Đồng for one {currency}',
+    'rates.why': 'Why (optional)',
+    'rates.why.help': 'The earlier rate stays in each document’s history.',
+    'rates.leave.title': 'Leave without saving?',
+    'rates.leave.yes': 'Leave',
+    'rates.leave.stay': 'Stay',
+    'rates.r.empty': 'Type the rate.',
+    'rates.r.format': 'This isn’t a number we can read. Write it like {example}.',
+    'rates.r.zero': 'The rate must be more than zero.',
+    'rates.r.decimals': 'At most 9 digits after the decimal mark.',
+    'rates.r.long':
+      'This number is too long for a rate. Type the đồng for one {currency}, like {example}.',
+    'rates.r.twoWays':
+      'This can be read two ways. For {grouped}, type {plain}. For {decimal}, type {decimal}0.',
+    'rates.r.source': 'Say where the rate comes from.',
+    'rates.r.sourceLong': 'A source can have at most {max} characters.',
+    'rates.r.none': 'No rate typed yet.',
+    'rates.r.meanwhile':
+      '{document} got a rate after you opened this page: {rate} ({source}), recorded by {who}. Nothing was saved, and the other rates you typed are still here. {document} is under Recorded now; save again for the others.',
+    'rates.r.meanwhileAgain':
+      '{document} got another rate after you opened this page: {rate} ({source}), recorded by {who}. Nothing was saved. Save again to replace it.',
+    'vatReturn.missingRates.open': 'Record the VND rates',
+    'vatReturn.missingRates.others': 'The owner records the rates.',
+    'rates.forReturn.one':
+      'For {page}, {period}: {count} document without a rate',
+    'rates.forReturn.other':
+      'For {page}, {period}: {count} documents without a rate',
+    'rates.forPeriod.one':
+      '{page}, {period}. From {from} to {to}, {count} document has no rate',
+    'rates.forPeriod.other':
+      '{page}, {period}. From {from} to {to}, {count} documents have no rate',
+    'rates.willHave.one':
+      '{ready} of {count} document will have its rate',
+    'rates.willHave.other':
+      '{ready} of {count} documents will have their rate',
+    'rates.saved.one':
+      'Saved: {count} document has its rate. Record {id}.',
+    'rates.saved.other':
+      'Saved: {count} documents have their rate. Record {id}.',
+    'rates.left.one':
+      '{count} document is left.',
+    'rates.left.other':
+      '{count} documents are left.',
+    'rates.changes.one':
+      'This changes {count} document’s rate',
+    'rates.changes.other':
+      'This changes the rate of {count} documents',
+    'rates.leave.what.one':
+      'You typed {count} rate that isn’t saved. Leaving drops it.',
+    'rates.leave.what.other':
+      'You typed {count} rates that aren’t saved. Leaving drops them.',
+    'rates.quarter': 'Q{n} {year}',
+    'rates.month': '{n}/{year}',
     'nav.relatedParties': 'Related parties',
     'nav.about.relatedParties': 'Who is related to your company, for the interest cap on the CIT return.',
     'related.title': 'Related parties',
@@ -9057,6 +9269,8 @@ export default language({
       'A preview: a Vietnamese accountant must review the terms and the tax before you use them.',
     'fctTerms.notVietnam':
       'Foreign contractor tax is for companies in Vietnam; this company isn’t in Vietnam.',
+    'fctTerms.rateUsed':
+      'For an invoice in another currency, Pacioli works out this tax at the payment’s exchange rate. Whether the tax return needs another rate is under review: ask your accountant before you file.',
     'fctTerms.vatCut':
       'For 2026, the VAT is at the full rate. Whether the temporary VAT cut reaches a contractor whose tax is withheld isn’t settled: ask your accountant.',
     'fctTerms.notVndBooks':

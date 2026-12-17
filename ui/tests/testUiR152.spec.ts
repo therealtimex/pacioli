@@ -462,24 +462,18 @@ for (const lang of LANGS) {
       const enNode = allNodes(banner ?? page.root).find(
         (n) => n.props.lang === 'en'
       );
-      if (lang === 'en')
-        t.deepEqual(
-          [!!folded, flat(banner).includes(note)],
-          [false, true],
-          'en: the note as it is, in the banner'
-        );
-      else
-        t.deepEqual(
-          [
-            !!folded,
-            flat(enNode),
-            allNodes(folded ?? page.root).some(
-              (n) => n.tag === 'summary' && flat(n) === m['forms.layoutNotes']
-            ),
-          ],
-          [true, note, true],
-          `${lang}: under “${m['forms.layoutNotes']}”, marked as English`
-        );
+      // Task vn10 (Product/UX ask 2, S4-1): in English too.
+      t.deepEqual(
+        [
+          !!folded,
+          flat(enNode),
+          allNodes(folded ?? page.root).some(
+            (n) => n.tag === 'summary' && flat(n) === m['forms.layoutNotes']
+          ),
+        ],
+        [true, note, true],
+        `${lang}: under “${m['forms.layoutNotes']}”, marked as English`
+      );
     } finally {
       page.unmount();
     }

@@ -1,6 +1,7 @@
 /**
  * Task lp1 (Refs #179, #180): a till session's unposted returns of sales that
- * redeemed points, recorded before the till refused them. None can post, so
+ * redeemed points, recorded before the till refused them; and (issue 192)
+ * those that gave back more than was paid. None can post, so
  * the close, the discard and the session's page all ask here which there are,
  * what was paid back, and whether one can be discarded now.
  */
@@ -11,10 +12,12 @@ import {
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
 import { lapseOf } from '../approvalEvents';
-import { describeBatch, getBatch } from '../batches';
+import { approverToken } from '../approvals';
+import { batchSignatureCheck, describeBatch, getBatch } from '../batches';
 import { discardCovers } from '../lapse';
 import type { DiscardCovers } from '../lapse';
 import { moneyToString } from '../money';
+import { overReturnOf } from '../overReturn';
 import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
 
@@ -56,25 +59,24 @@ export async function heldPointsReturns(
   session: string
 ): Promise<PointsReturn[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-    fields: ['name'],
-    filters: {
-      tillSession: session,
-      submitted: false,
-      cancelled: false,
-      redeemLoyaltyPoints: true,
-    },
+    fields: ['name', 'returnAgainst'],
+    filters: { tillSession: session, submitted: false, cancelled: false },
     orderBy: 'name',
     order: 'asc',
-  })) as { name: string }[];
+  })) as { name: string; returnAgainst?: string | null }[];
   const out: PointsReturn[] = [];
   // The first is the drawer's.
-  const methods = rows.length ? await expectedPerMethod(fyo, session) : [];
-  for (const { name } of rows) {
+  let methods: { method: string }[] | null = null;
+  for (const { name, returnAgainst } of rows) {
+    if (!returnAgainst) continue;
     const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name, {
       skipDocumentCache: true,
     });
-    const r = await pointsReturnOf(fyo, doc, await paidFor(fyo, session, name));
+    const paid = await paidFor(fyo, session, name);
+    const r =
+      (await pointsReturnOf(fyo, doc, paid)) ?? (await overReturnOf(doc, paid));
     if (!r) continue;
+    methods ??= await expectedPerMethod(fyo, session);
     const outsideDrawer = [];
     let inCash = fyo.pesa(r.paidBack);
     for (const m of methods.slice(1)) {
@@ -102,10 +104,13 @@ export async function heldPointsReturns(
 export async function lapsingBatch(
   fyo: Fyo,
   batch: string,
-  invoice: string
+  invoice: string,
+  overSale: boolean
 ): Promise<DiscardCovers['lapsing'] | null> {
   const covers = await discardCovers(fyo, ModelNameEnum.SalesInvoice, invoice);
-  if (covers.approvals.length || covers.batches.length) return null;
+  // The Human allowed the replaced key for returns of points sales only.
+  if (covers.approvals.length || covers.batches.length)
+    return overSale ? null : await replacedKeyLapse(fyo, batch, invoice);
   const lapsing = covers.lapsing.filter(
     (l) => l.id === batch && l.kind === 'batch' && !l.closing
   );
@@ -113,20 +118,55 @@ export async function lapsingBatch(
 }
 
 /**
+ * Task lp1 (#182; the Human's decision of 2026-12-16, for these returns
+ * only): the session's approved batch was signed with an approver key
+ * replaced since, so today's key can't check it and it posts nothing. Its
+ * approval then counts as ended: the discard of the return lapses it, and
+ * it stays so even with the old key back. Only `earlierKey`: one that names
+ * no key, or was changed, stays locked as before. Null otherwise.
+ */
+async function replacedKeyLapse(
+  fyo: Fyo,
+  id: string,
+  invoice: string
+): Promise<DiscardCovers['lapsing'] | null> {
+  const covers = await discardCovers(fyo, ModelNameEnum.SalesInvoice, invoice);
+  if (
+    covers.approvals.length ||
+    covers.batches.length !== 1 ||
+    covers.batches[0].id !== id ||
+    covers.batches[0].status !== 'approved'
+  )
+    return null;
+  const token = approverToken();
+  const batch = await getBatch(fyo, id);
+  if (!token || !batch) return null;
+  if (batchSignatureCheck(token, batch) !== 'earlierKey') return null;
+  // Intact and as it was approved, apart from the key.
+  const shown = await describeBatch(fyo, batch, { checkCurrent: true });
+  if (shown.effectiveStatus !== 'unverifiable') return null;
+  return [
+    { id, kind: 'batch', code: 'APPROVER_KEY_REPLACED', earlierKey: true },
+  ];
+}
+
+/**
  * The next step for a return the session holds, said alike by its page, the
  * close and the discard:
- * - `discard`: now (`endsApproval`: that ends the session's approval);
+ * - `discard`: now (`endsApproval`: that ends the session's approval;
+ *   `keyReplaced`: one given with an approver key replaced since);
  * - `reject` the waiting batch first;
  * - `post` the approved batch first: it stops at the return;
  * - `after`: another held return (`first`) goes first: the batch stops at the
  *   first one it comes to;
- * - `keyReplaced`: none. The batch was approved under an approver key
- *   replaced since, so it can't post, and that refusal isn't recorded.
+ * - `keyReplaced`: none. Today's key can't check the approval, and the batch
+ *   doesn't name the key it was signed with, so it isn't known to be replaced.
  */
 export type HeldWayOut = {
   step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced';
   first?: string;
   endsApproval?: true;
+  keyReplaced?: true;
 };
 
 export async function heldWayOut(
@@ -134,22 +174,26 @@ export async function heldWayOut(
   s: { status: string; batch: string | null },
   invoice: string,
   /** Every return the session holds, in the batch's order (by name). */
-  held: string[]
+  held: PointsReturn[]
 ): Promise<HeldWayOut> {
   if (s.status === 'closingRequested') return { step: 'reject' };
   if (s.status !== 'approved' || !s.batch) return { step: 'discard' };
-  const lapsing = await lapsingBatch(fyo, s.batch, invoice);
+  const overSale = held.some((h) => h.invoice === invoice && h.overSale);
+  const lapsing = await lapsingBatch(fyo, s.batch, invoice, overSale);
   if (lapsing)
     return {
       step: 'discard',
       ...(lapsing.length ? { endsApproval: true as const } : {}),
+      ...(lapsing.some((l) => l.earlierKey)
+        ? { keyReplaced: true as const }
+        : {}),
     };
   const batch = await getBatch(fyo, s.batch);
   const shown = batch ? await describeBatch(fyo, batch) : null;
   if (shown?.effectiveStatus === 'unverifiable') return { step: 'keyReplaced' };
-  return held[0] === invoice
+  return held[0].invoice === invoice
     ? { step: 'post' }
-    : { step: 'after', first: held[0] };
+    : { step: 'after', first: held[0].invoice };
 }
 
 /**

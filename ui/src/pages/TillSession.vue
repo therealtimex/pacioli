@@ -144,10 +144,29 @@ const requester = send.sender<Record<string, unknown>, CloseResult>(
   'request',
   (body) => api.till.close(token(), props.name, body)
 );
-/** Issue 182: someone else must ask again; their name, or null. */
+/** Issue 182: someone else closed it, so both will have made the new request. */
 const asksAgain = computed(() => {
   const by = s.data.value?.asksAgain;
   return by && !cashier.value && !samePerson(by, signedIn.name) ? by : null;
+});
+/** Both will have made it: who can approve it then, if a second one must. */
+const secondRequired = ref(false);
+watch(asksAgain, async (by) => {
+  if (!by) return;
+  try {
+    secondRequired.value = (
+      await api.approvalSettings(token())
+    ).settings.requireSecondApprover;
+  } catch {
+    /* not said here then; the batch's page says it, and the server decides */
+  }
+});
+const asksAgainWords = computed(() => {
+  const name = asksAgain.value ?? '';
+  const words = t('till.session.asksAgain', { name });
+  return secondRequired.value
+    ? `${words} ${t('till.session.asksAgainSecond', { name })}`
+    : words;
 });
 /** Task lp1 (issue 180): a return that can't post, discarded from here. */
 const discarder = send.sender(
@@ -156,9 +175,12 @@ const discarder = send.sender(
     api.till.discard(token(), props.name, b.invoice, b)
 );
 const discardingHeld = ref('');
+/** Discarded, but the page couldn't be read again: said above the error. */
+const discarded = ref('');
 const heldError = ref<{ invoice: string; words: string } | null>(null);
 async function discardHeld(invoice: string, reason: string) {
   discardingHeld.value = invoice;
+  discarded.value = '';
   heldError.value = null;
   try {
     await send.run(
@@ -168,7 +190,13 @@ async function discardHeld(invoice: string, reason: string) {
     );
     await s.load();
     await batch.load();
-    void focusAfter('[data-test="till-session-line"]');
+    // Discarded, and the page can't be read again: say the first part too.
+    if (s.error.value) discarded.value = invoice;
+    void focusAfter(
+      s.error.value
+        ? '[data-test="till-held-discarded"]'
+        : '[data-test="till-session-line"]'
+    );
   } catch (err) {
     // Discarded already, in another tab: the page, read again, shows what
     // is next (Product/UX, ask 3).
@@ -270,6 +298,13 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
       </template>
     </Notice>
     <OwnerRunLine />
+    <Alert
+      v-if="discarded && s.error.value"
+      tone="ok"
+      tabindex="-1"
+      data-test="till-held-discarded"
+      >{{ t('till.held.discarded', { invoice: discarded }) }}</Alert
+    >
     <StateBlock
       v-if="!s.wait.value"
       :state="block"
@@ -291,13 +326,13 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           :error="heldError?.invoice === h.invoice ? heldError.words : ''"
           @discard="(reason) => discardHeld(h.invoice, reason)"
         />
-        <!-- Said before a return is discarded too: who must come after. -->
+        <!-- Said before a return is discarded too: what asking again records. -->
         <p
           v-if="s.data.value.heldPointsReturns?.length && asksAgain"
           class="text-sm"
           data-test="till-session-asks-next"
         >
-          {{ t('till.session.asksAgain', { name: asksAgain }) }}
+          {{ asksAgainWords }}
         </p>
         <p
           class="text-sm text-text-muted"
@@ -426,10 +461,9 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
             class="font-bold"
             data-test="till-session-asks-again"
           >
-            {{ t('till.session.asksAgain', { name: asksAgain }) }}
+            {{ asksAgainWords }}
           </p>
           <Button
-            v-else
             :loading="asking"
             data-test="till-session-request-again"
             @click="requestAgain"
@@ -528,6 +562,7 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           v-if="s.data.value.section"
           :section="s.data.value.section"
           source="stored"
+          outside-said
           :denominations="tillNotes"
         />
 

@@ -147,6 +147,8 @@ export default language({
     'status.lapsed': 'Wygasłe',
     'lapsed.title':
       'To zatwierdzenie nie może już zaksięgować: jego szkic usunięto po odmowie zaksięgowania.',
+    'lapsed.batchKeyReplacedTitle':
+      'Ten pakiet nie może już zaksięgować: jeden z jego szkiców usunięto po tym, jak zastąpiono klucz, którym go zatwierdzono.',
     'lapsed.batchTitle':
       'Ten pakiet nie może już zaksięgować: jeden z jego szkiców usunięto po odmowie zaksięgowania.',
     'lapsed.what': '{document}: usunięty {at} przez {by}.',
@@ -2067,7 +2069,7 @@ export default language({
     'vatReturn.missingRates.fact.few': "Te dokumenty ({count}) nie mają jeszcze kursów VND. Nie można wyświetlić deklaracji.",
     'vatReturn.missingRates.fact.many': "Te dokumenty ({count}) nie mają jeszcze kursów VND. Nie można wyświetlić deklaracji.",
     'vatReturn.missingRates.fact.other': "Te dokumenty ({count}) nie mają jeszcze kursów VND. Nie można wyświetlić deklaracji.",
-    'vatReturn.missingRates.owner': "Poproś agenta o zapisanie kursu VND i jego źródła dla każdego dokumentu, a potem otwórz deklarację ponownie.",
+    'vatReturn.missingRates.owner': "Zapisz kurs VND każdego dokumentu, a potem otwórz deklarację ponownie. Może to też zrobić Twój agent.",
     'vatReturn.missingRates.more.one': "i jeszcze {count} dokument",
     'vatReturn.missingRates.more.few': "i jeszcze {count} dokumenty",
     'vatReturn.missingRates.more.many': "i jeszcze {count} dokumentów",
@@ -4439,6 +4441,8 @@ export default language({
     'own.requestAgainText':
       'Przygotowany tutaj i zatwierdzony wcześniejszym kluczem zatwierdzającego: w tej postaci nie zostanie zaksięgowany. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
     'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'own.twoMakers':
+      'Ten pakiet przygotowały obie te osoby.',
     'own.askedAgainFor':
       '{by} ponownie poprosił(a) o zatwierdzenie {at}, dla szkicu, który przygotował(a) {drafter}.',
     'own.askedAgainBy': '{by} ponownie poprosił(a) o zatwierdzenie {at}.',
@@ -4453,6 +4457,8 @@ export default language({
       'To Ty przygotowałeś ten szkic. Zatwierdzenie go samodzielnie zostanie zapisane jako zatwierdzenie przez siebie, z Twoim nazwiskiem.',
     'own.note.second':
       'To Ty przygotowałeś ten szkic, a ta firma wymaga drugiego zatwierdzającego: musi go zatwierdzić ktoś inny. Twoje zatwierdzenie zostałoby odrzucone.',
+    'own.note.twoWayOut':
+      'Jeśli zatwierdzać możecie tylko Wy dwoje, odrzuć ten pakiet. Potem {name} ponownie prosi o zatwierdzenie na stronie zmiany, a {second} może zatwierdzić nowy pakiet.',
     'own.note.delegate':
       'Pełnomocnik nie może zatwierdzić szkicu przygotowanego przez swojego mocodawcę ({name}). Decyduje Człowiek lub inny zatwierdzający.',
     'own.refused.selfApproval':
@@ -6077,6 +6083,10 @@ export default language({
       'Nie wypłacaj pieniędzy.',
     'till.held.what':
       '{invoice} to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu. Wypłacono za niego {paid}, z tego {over} za dużo.',
+    'till.held.whatOver':
+      '{invoice} to zwrot do {sale}, w którym oddano więcej, niż zapłacono za ten towar, więc nie da się go zaksięgować. Wypłacono za niego {paid}, z tego {over} za dużo.',
+    'till.held.overThen':
+      'Po odrzuceniu zrób zwrot jeszcze raz, z tą samą metodą wypłaty, aby był w księgach. Nic nie wypłacaj: klient ma już pieniądze. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o kwotę nowego zwrotu.',
     'till.held.askOwner':
       'Poproś właściciela o jego odrzucenie.',
     'till.held.discard':
@@ -6086,13 +6096,43 @@ export default language({
     'till.held.post':
       'Zaksięguj zatwierdzoną partię: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie tej zmiany.',
     'till.held.keyReplaced':
-      'Tę zmianę zatwierdzono kluczem, który od tego czasu zastąpiono, więc jej pakietu nie da się zaksięgować, a {invoice} nie da się odrzucić. Tej zmiany nie można jeszcze zakończyć.',
+      'Obecny klucz zatwierdzającego nie może sprawdzić zatwierdzenia tej zmiany, a nie zapisano, którym kluczem ją zatwierdzono. Dlatego jej pakietu nie da się zaksięgować, a {invoice} nie da się odrzucić. Tej zmiany nie można jeszcze zakończyć.',
+    'till.held.overKeyReplaced':
+      'Obecny klucz nie może sprawdzić zatwierdzenia tej zmiany, więc nic z niej nie da się zaksięgować, a {invoice} nie można odrzucić. Tej zmiany nie można jeszcze zakończyć.',
     'till.outsideBooks':
       'Wypłacono {amount} ({method}) za {sale}. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, a to nie księguje tej wypłaty.',
     'till.outsideBooks.record':
       'Jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.outsideBooks.cash':
+      'Wypłacono {amount} gotówką za {sale}. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc w księgach nie widać oddanego towaru.',
+    'till.outsideBooks.again':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze.',
+    'till.outsideBooks.againCash':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce. Nic nie wypłacaj: klient ma już pieniądze.',
+    'till.outsideBooks.over':
+      'Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.outsideBooks.overCash':
+      'Przy następnym liczeniu gotówki będzie za dużo o kwotę nowego zwrotu.',
     'till.held.outside':
       'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje: jeśli nie ma tego jeszcze w księgach, zaksięguj to, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.outsideOver':
+      'Z tego {amount} wypłacono inaczej niż z kasy ({method}). Odrzucenie tego nie księguje. Potem zrób zwrot jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze. Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.held.discardKeyReplaced':
+      'Tę zmianę zatwierdzono kluczem, który od tego czasu zastąpiono, więc na podstawie tego zatwierdzenia nic się nie zaksięguje. Odrzucenie {invoice} kończy je na dobre, nawet jeśli stary klucz wróci. Potem ponownie poproś o zatwierdzenie: reszta wymaga nowego.',
+    'till.held.discarded':
+      'Odrzucono {invoice}. Nie udało się ponownie wczytać zmiany.',
+    'till.held.inBatch':
+      '{invoice} w tym pakiecie to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu, więc ten pakiet nie zaksięguje wszystkich dokumentów.',
+    'till.held.inBatchOver':
+      '{invoice} w tym pakiecie to zwrot do {sale}, który oddaje więcej, niż zapłacono za ten towar. Nie da się go zaksięgować, więc ten pakiet nie zaksięguje wszystkich dokumentów.',
+    'till.held.inBatchReject':
+      'Odrzuć ten pakiet, a potem odrzuć {invoice} na stronie zmiany.',
+    'till.held.inBatchPost':
+      'Najpierw zaksięguj ten pakiet: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie zmiany.',
+    'till.held.inBatchSession':
+      'Strona zmiany mówi, co zrobić dalej.',
+    'till.held.openSession':
+      'Otwórz zmianę {session}',
     'till.held.after':
       'Najpierw odrzuć {first}. Potem będzie można odrzucić tutaj także {invoice}.',
     'till.held.openBatch': 'Otwórz pakiet {batch}',
@@ -6106,6 +6146,8 @@ export default language({
       'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.held.bodyApproved':
       'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
+    'till.held.bodyKeyReplaced':
+      'Zwrot i jego wypłata zostaną usunięte, a kto to zrobił i dlaczego, zostanie zapisane. To kończy zatwierdzenie zmiany na dobre, nawet jeśli stary klucz wróci: nic więcej się na jego podstawie nie zaksięguje, a reszta wymaga nowego. Kwotę {paid} już wypłacono. Jeśli gotówką, pokaże się jako brak.',
     'till.return.notPosted':
       '{invoice} nie jest jeszcze zaksięgowana. Zwrot będzie możliwy, gdy zamknięcie jej zmiany zostanie zatwierdzone i zaksięgowane.',
     'till.return.of': 'Zwrot do {invoice} ({customer})',
@@ -6175,6 +6217,10 @@ export default language({
       'Wypłacono {paid} za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc w kasie brakuje {cash}.',
     'till.section.pointsReturnNotCash':
       'Wypłacono {paid} za {sale}, sprzedaż opłaconą punktami lojalnościowymi; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony.',
+    'till.section.overReturn':
+      'Wypłacono {paid} za towar z {sale}; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony, więc w kasie brakuje {cash}.',
+    'till.section.overReturnNotCash':
+      'Wypłacono {paid} za towar z {sale}; {over} za dużo. Zwrotu {invoice} nie dało się zaksięgować i został odrzucony.',
     'till.section.pointsReturnCounted':
       'Te kwoty nadal uwzględniają {invoice}, zwrot do {sale}, którego nie dało się zaksięgować i który odrzucono, więc nie są już aktualne. Wypłacono za niego {paid}, w tym {over} za dużo.',
     'till.section.even': 'Policzona gotówka równa się oczekiwanej.',
@@ -6265,7 +6311,9 @@ export default language({
     'till.session.asked': 'Ponownie poproszono o zatwierdzenie:',
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.asksAgain':
-      'Osoba, która zamknęła tę zmianę: {name}. Gotówki było za dużo, za mało albo część wyjęto, więc tylko ta osoba może ponownie poprosić o zatwierdzenie. Bez niej zmiany nie da się jeszcze zakończyć.',
+      'Osoba, która zamknęła tę zmianę: {name}. Jeśli teraz Ty ponownie poprosisz o zatwierdzenie, obie osoby zostaną zapisane jako autorzy prośby.',
+    'till.session.asksAgainSecond':
+      'Ta firma wymaga drugiego zatwierdzającego, więc żadna z tych osób nie może jej zatwierdzić: musi to zrobić ktoś trzeci. Jeśli zamiast Ciebie poprosi {name}, Ty możesz zatwierdzić.',
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
@@ -6335,6 +6383,8 @@ export default language({
       'Gotówka przekazana przez klienta dotyczy płatności gotówką, a ta sprzedaż jej nie ma. Przyjmij gotówkę albo pomiń przekazaną kwotę.',
     'till.refusal.CASH_TENDERED_SHORT':
       'Przekazana gotówka jest mniejsza niż część sprzedaży płacona gotówką. Przelicz ją ponownie.',
+    'till.refusal.CASH_OUT_RECORDED':
+      'Przy liczeniu tej zmiany wyjęto gotówkę. Poproś ponownie z tą wypłatą.',
     'till.refusal.COUNT_RECORDED':
       'Ta zmiana została już policzona, z innym wynikiem. Zapisane liczenie obowiązuje: poproś ponownie z nim.',
     'till.refusal.DIFFERENCE_CHANGED':
@@ -6367,6 +6417,16 @@ export default language({
       'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_OVER_SALE':
+      'Na razie nic nie wypłacaj: nic nie zapisano. Tego towaru nie można zwrócić osobno, bo oddano by więcej, niż zostało ze sprzedaży. Zwróć wszystko, co z niej zostało, jednym zwrotem.',
+    'till.refusal.returnOverEarlier':
+      'Na razie nic nie wypłacaj: nic nie zapisano. Zwróć wszystko, co zostało z {sale}, jednym zwrotem: odda on {most}, czyli tyle, ile zostało ze sprzedaży. {earlier}, wcześniejszy zwrot, oddał {gave} za towar, za który zapłacono {paid}.',
+    'till.refusal.returnOverAll':
+      'Na razie nic nie wypłacaj i poproś właściciela: nic nie zapisano. To wszystko, co zostało z {sale}, ale zwrot oddałby więcej niż {most}, które ze sprzedaży zostało. Nie można go zrobić przy kasie.',
+    'till.refusal.returnOverAllOwner':
+      'Na razie nic nie wypłacaj: nic nie zapisano. To wszystko, co zostało z {sale}, ale zwrot oddałby więcej niż {most}, które ze sprzedaży zostało. Nie można go zrobić przy kasie: zapytaj księgowego, jak to zaksięgować.',
+    'till.refusal.returnOverNone':
+      'Nic nie wypłacaj: nic nie zapisano. Wcześniejsze zwroty do {sale} oddały już całą jej cenę, więc za to, co z niej zostało, nic się nie należy.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.refusal.returnRedeemedPointsOwner':
@@ -6660,6 +6720,34 @@ export default language({
     'gstr1.notFilled.14_15':
       'dostawy przez operatorów e-commerce: nie są ewidencjonowane.',
     'forms.warningsTitle': 'Do sprawdzenia przed złożeniem',
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Materiały z magazynu zużyto na środek trwały. Są w pozycji 21, jakby zapłacono za nie teraz, i poza zmianą stanu zapasów.',
+    'forms.cashLines.incomeTax':
+      'Kwotę inwestycyjną lub finansową rozliczono z podatkiem dochodowym, bez przepływu pieniędzy. Nadal jest w swojej pozycji.',
+    'forms.cashLines.assetOtherAccount':
+      'Środki trwałe ujęto w korespondencji z kontem, które nie jest kontem dostawcy, np. cłem importowym. Kwota jest w pozycji 21, jakby zapłacono ją teraz.',
+    'forms.cashLines.foreignInvoice':
+      'Zapłacono fakturę w walucie obcej, na której są środki trwałe. Pozycja 21 ujmuje je po kursie faktury; różnica kursowa jest w działalności operacyjnej.',
+    'forms.cashLines.partlyCash':
+      'Dług za środki trwałe rozliczono z innym kontem, a nie pieniędzmi. Jest w pozycji 21, jakby go zapłacono.',
+    'forms.cashLines.refund':
+      'Dostawca, który odebrał środki trwałe, zwrócił pieniądze bez powiązania z fakturą korygującą. Zwrot pomniejsza pozycję 21.',
+    'forms.cashLines.unlinkedPayment':
+      'Płatność dla dostawcy, który ma niezapłaconą fakturę za środki trwałe, nie jest powiązana z żadną fakturą. Jest w pozycji 21, jakby dotyczyła tych środków. Powiąż ją z fakturą, którą zapłacono.',
+    'forms.cashLines.paidInAdvance':
+      'Środki trwałe zafakturował dostawca, który dostał wcześniej zaliczkę. Zaliczka jest w pozycji 21 razem z fakturą. Zapłacono ją w poprzednim okresie albo nie jest powiązana z fakturą.',
+    'forms.cashLines.openAdvance':
+      'Dostawca dostał zaliczkę i nie ma jeszcze faktury. Zaliczka jest w zobowiązaniach. Jeśli dotyczyła robót budowlanych, należy do pozycji 21 w okresie, w którym ją zapłacono: popraw formularz przed złożeniem. Pacioli przeniesie ją tam po zaksięgowaniu faktury wykonawcy. Jeśli dotyczyła czegoś innego, zostaw ją bez zmian.',
+    'forms.cashLines.advanceFreed':
+      'Z tego zapisu wynika, że wcześniejsza płatność dla dostawcy nie ma jeszcze faktury. Od tego zapisu jest zaliczką, w zobowiązaniach. Jeśli dotyczyła budowy, należy do pozycji 21 w tym okresie: popraw formularz przed złożeniem. Pacioli przeniesie ją tam po zaksięgowaniu faktury wykonawcy. Jeśli dotyczyła czegoś innego, zostaw ją.',
+    'forms.cashLines.correctedHere':
+      'Pozycja 21 jest tu skorygowana: ten zapis pokazuje, że wcześniejsza płatność, niepowiązana z żadną fakturą, dotyczyła czegoś innego, niż przyjęło Pacioli. Złożony już formularz pozostaje bez zmian.',
+    'forms.cashLines.advanceBilledLater':
+      'Zaliczka dla wykonawcy budowy jest w pozycji 21 z powodu faktury z datą po tym okresie. Przed zaksięgowaniem faktury była w zobowiązaniach. Złożony już formularz pokazuje dawny podział; sumy są takie same.',
+    'forms.cashLines.moved': '{amount} przeniesiono z zobowiązań do pozycji 21 na podstawie faktury',
+    'forms.cashLines.assetByJournal':
+      'Zapłacono dostawcy, któremu należało się za środki trwałe i za coś innego. Płatność jest w pozycji 21, do wartości środków trwałych.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Zamówienia',
@@ -7133,6 +7221,8 @@ export default language({
     'own.draftedByCashier':
       'Przygotowane przy kasie, własnym logowaniem kasjera, przez: {name}',
     'own.draftedAtTill': 'przygotowane przy kasie przez kasjera',
+    'own.draftedAtTillByTwo':
+      'Zmianę zamknęła osoba: {name}; ponownie o zatwierdzenie prosi: {second}',
     'own.draftedAtTillBy': 'Przygotowane przy kasie przez: {name}',
     'till.signInMark': 'logowanie kasjera',
     'till.cashierOnly':
@@ -9493,6 +9583,159 @@ export default language({
     "books.notOwn.landlord": "{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Osoba wynajmująca nim nie jest: jej umowy są na stronie Wynajem.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     // issue 111 (task vn11): the Related parties page.
+    'nav.vndRates': 'Kursy VND',
+    'nav.about.vndRates':
+      'Kurs đonga dla każdego dokumentu, do deklaracji w VND, gdy księgi są w innej walucie.',
+    'rates.title': 'Kursy VND',
+    'rates.intro':
+      'Księgi są w {currency}, a wietnamskie deklaracje w VND. Każdy dokument w innej walucie potrzebuje kursu w đongach.',
+    'rates.preview':
+      'Podgląd: wietnamski księgowy musi potwierdzić kursy przed złożeniem deklaracji. Zaksięgowane zapisy się nie zmieniają.',
+    'rates.notHere':
+      'Ta strona jest dla firmy w Wietnamie, która prowadzi księgi w innej walucie.',
+    'rates.tab.missing': 'Brakujące ({count})',
+    'rates.tab.recorded': 'Zapisane ({count})',
+    'rates.none': 'Każdy dokument od {from} do {to} ma kurs.',
+    'rates.lost.one': '{page}: ta strona nie znalazła {count} potrzebnego dokumentu: {documents}. Mógł zostać w międzyczasie anulowany. Otwórz deklarację ponownie. Jeśli nadal go wymienia, poproś agenta o zapisanie kursu.',
+    'rates.lost.few': '{page}: ta strona nie znalazła potrzebnych dokumentów (liczba: {count}): {documents}. Mogły zostać w międzyczasie anulowane. Otwórz deklarację ponownie. Jeśli nadal je wymienia, poproś agenta o zapisanie kursów.',
+    'rates.lost.many': '{page}: ta strona nie znalazła potrzebnych dokumentów (liczba: {count}): {documents}. Mogły zostać w międzyczasie anulowane. Otwórz deklarację ponownie. Jeśli nadal je wymienia, poproś agenta o zapisanie kursów.',
+    'rates.lost.other': '{page}: ta strona nie znalazła potrzebnych dokumentów (liczba: {count}): {documents}. Mogły zostać w międzyczasie anulowane. Otwórz deklarację ponownie. Jeśli nadal je wymienia, poproś agenta o zapisanie kursów.',
+    'rates.noneNamed': 'Każdy dokument potrzebny do deklaracji ma kurs.',
+    'rates.noneRecorded': 'Nie zapisano jeszcze kursów dla dokumentów od {from} do {to}.',
+    'rates.ownerOnly': 'Kursy zapisuje właściciel lub jego agent.',
+    'rates.chooseFirst':
+      'Wybierz powyżej, którego kursu użyć, a potem wpisz kurs na każdy dzień.',
+    'rates.method': 'Który kurs',
+    'rates.which.single':
+      'Jeden kurs dla obu: średnia kursów kupna i sprzedaży banku dla przelewów',
+    'rates.which.split':
+      'Kurs kupna dla wpływów, kurs sprzedaży dla wypływów. Każdy powinien mieścić się w 1% od średniej',
+    'rates.which.law':
+      'Okólnik 133 (art. 52) i okólnik 99 (konto 413) dopuszczają jeden kurs: średni lub w granicach 1% od niego. Dotyczą prowadzenia ksiąg; nie znaleźliśmy przepisu o deklaracjach, gdy księgi są w innej walucie. Zapytaj księgowego.',
+    'rates.line.single': 'Jeden kurs średni',
+    'rates.line.split': 'Kupno dla wpływów, sprzedaż dla wypływów',
+    'rates.source.both': 'Skąd pochodzi kurs',
+    'rates.source.in': 'Skąd pochodzi kurs dla wpływów',
+    'rates.source.out': 'Skąd pochodzi kurs dla wypływów',
+    'rates.source.help':
+      'Bez daty, na przykład „Vietcombank, kurs kupna dla przelewów”. Data każdego dnia zostanie dodana.',
+    'rates.dateWords': 'Tekst zamiast daty (opcjonalnie)',
+    'rates.dateWords.help':
+      'Dla średniej tygodniowej lub miesięcznej, na przykład „średnia za sierpień 2026”. Zastępuje datę przy każdym dniu.',
+    'rates.setup.done': 'Gotowe',
+    'rates.setup.change': 'Zmień',
+    'rates.side.in': 'Wpływy',
+    'rates.side.out': 'Wypływy',
+    'rates.field.both': 'Đongi za jeden {currency}, {date}',
+    'rates.field.in': 'Đongi za jeden {currency}, wpływy, {date}',
+    'rates.field.out': 'Đongi za jeden {currency}, wypływy, {date}',
+    'rates.column': 'Wpisz liczbę đongów za jedną jednostkę waluty.',
+    'rates.result': '{rate} đonga. {amount} = {dong} đongów',
+    'rates.perUnit': '{rate} đonga za jeden {currency}',
+    'rates.ask': 'Czy {document} to wpływ, czy wypływ? Dokument tego nie mówi.',
+    'rates.advance':
+      '{amount} z tej kwoty zapłacono wcześniej, {date} ({payment}). Ta część powinna zachować kurs z tamtego dnia, ale Pacioli stosuje jeden kurs do całego dokumentu: zapytaj księgowego.',
+    'rates.source.another': 'Inne źródło dla tego dnia',
+    'rates.source.day': 'Źródło z datą',
+    'rates.source.sameAgain': 'Użyj źródła nad listą',
+    'rates.doubt.far':
+      'Ten kurs różni się o ponad 5% od kursu z {date}: {rate} đonga za jeden {currency}.',
+    'rates.doubt.swapped':
+      'Ten kurs jest wyższy niż kurs dla wypływów z tego dnia, {rate}. Bank kupuje taniej, niż sprzedaje: czy kursy nie są zamienione?',
+    'rates.sure': 'Kurs jest poprawny',
+    'rates.showAll': 'Pokaż wszystkie ({count})',
+    'rates.more': 'Pokaż kolejne dni: {count}',
+    'rates.moreRows': 'Pokaż kolejne: {count}',
+    'rates.daysShown': 'Pokazano dni: {shown} z {total}',
+    'rates.contractorTax':
+      'Podatek od wykonawców zagranicznych może wymagać innego kursu. Urząd podatkowy odpowiedział, że stosuje się kurs celny; nie znaleźliśmy przepisu, który to mówi. Zapytaj księgowego.',
+    'rates.save': 'Zapisz kursy',
+    'rates.limit':
+      'Jeden zapis obejmuje najwyżej {max} dokumentów; te kursy dotyczą {count}. Usuń kursy z kilku dni i zapisz je później.',
+    'rates.noneLeft': 'Wszystkie dokumenty mają już kurs.',
+    'rates.openReturn': 'Otwórz: {page}',
+    'rates.changeFor': 'Zmień kurs z {date}, {rate}',
+    'rates.new': 'Đongi za jeden {currency}',
+    'rates.why': 'Dlaczego (opcjonalnie)',
+    'rates.why.help': 'Wcześniejszy kurs zostaje w historii każdego dokumentu.',
+    'rates.leave.title': 'Opuścić stronę bez zapisania?',
+    'rates.leave.yes': 'Opuść',
+    'rates.leave.stay': 'Zostań',
+    'rates.r.empty': 'Wpisz kurs.',
+    'rates.r.format': 'Nie można odczytać tej liczby. Zapisz ją tak: {example}.',
+    'rates.r.zero': 'Kurs musi być większy od zera.',
+    'rates.r.decimals': 'Najwyżej 9 cyfr po przecinku.',
+    'rates.r.long':
+      'Ta liczba jest za długa jak na kurs. Wpisz đongi za jeden {currency}, na przykład {example}.',
+    'rates.r.twoWays':
+      'Tę liczbę można odczytać na dwa sposoby. Dla {grouped} wpisz {plain}. Dla {decimal} wpisz {decimal}0.',
+    'rates.r.source': 'Podaj, skąd pochodzi kurs.',
+    'rates.r.sourceLong': 'Źródło może mieć najwyżej {max} znaków.',
+    'rates.r.none': 'Nie wpisano jeszcze żadnego kursu.',
+    'rates.r.meanwhile':
+      '{document} ma kurs zapisany po otwarciu tej strony: {rate} ({source}), zapisał: {who}. Niczego nie zapisano, a pozostałe wpisane kursy nadal tu są. {document} jest teraz w zakładce Zapisane; zapisz ponownie dla pozostałych.',
+    'rates.r.meanwhileAgain':
+      '{document} ma inny kurs zapisany po otwarciu tej strony: {rate} ({source}), zapisał: {who}. Niczego nie zapisano. Zapisz ponownie, aby go zastąpić.',
+    'vatReturn.missingRates.open': 'Zapisz kursy VND',
+    'vatReturn.missingRates.others': 'Kursy zapisuje właściciel.',
+    'rates.forReturn.one':
+      'Dla: {page}, {period}: {count} dokument bez kursu',
+    'rates.forReturn.few':
+      'Dla: {page}, {period}: {count} dokumenty bez kursu',
+    'rates.forReturn.many':
+      'Dla: {page}, {period}: {count} dokumentów bez kursu',
+    'rates.forReturn.other':
+      'Dla: {page}, {period}: {count} dokumentu bez kursu',
+    'rates.forPeriod.one':
+      '{page}, {period}. Od {from} do {to} {count} dokument nie ma kursu',
+    'rates.forPeriod.few':
+      '{page}, {period}. Od {from} do {to} {count} dokumenty nie mają kursu',
+    'rates.forPeriod.many':
+      '{page}, {period}. Od {from} do {to} {count} dokumentów nie ma kursu',
+    'rates.forPeriod.other':
+      '{page}, {period}. Od {from} do {to} {count} dokumentu nie ma kursu',
+    'rates.willHave.one':
+      'Kurs będzie mieć {ready} z {count} dokumentu',
+    'rates.willHave.few':
+      'Kurs będzie mieć {ready} z {count} dokumentów',
+    'rates.willHave.many':
+      'Kurs będzie mieć {ready} z {count} dokumentów',
+    'rates.willHave.other':
+      'Kurs będzie mieć {ready} z {count} dokumentu',
+    'rates.saved.one':
+      'Zapisano kurs dla {count} dokumentu. Wpis {id}.',
+    'rates.saved.few':
+      'Zapisano kurs dla {count} dokumentów. Wpis {id}.',
+    'rates.saved.many':
+      'Zapisano kurs dla {count} dokumentów. Wpis {id}.',
+    'rates.saved.other':
+      'Zapisano kurs dla {count} dokumentu. Wpis {id}.',
+    'rates.left.one':
+      'Pozostał {count} dokument.',
+    'rates.left.few':
+      'Pozostały {count} dokumenty.',
+    'rates.left.many':
+      'Pozostało {count} dokumentów.',
+    'rates.left.other':
+      'Pozostało {count} dokumentu.',
+    'rates.changes.one':
+      'Zmieni to kurs {count} dokumentu',
+    'rates.changes.few':
+      'Zmieni to kurs {count} dokumentów',
+    'rates.changes.many':
+      'Zmieni to kurs {count} dokumentów',
+    'rates.changes.other':
+      'Zmieni to kurs {count} dokumentu',
+    'rates.leave.what.one':
+      'Wpisano {count} kurs, który nie jest zapisany. Po opuszczeniu strony przepadnie.',
+    'rates.leave.what.few':
+      'Wpisano {count} kursy, które nie są zapisane. Po opuszczeniu strony przepadną.',
+    'rates.leave.what.many':
+      'Wpisano {count} kursów, które nie są zapisane. Po opuszczeniu strony przepadną.',
+    'rates.leave.what.other':
+      'Wpisano {count} kursu, który nie jest zapisany. Po opuszczeniu strony przepadnie.',
+    'rates.quarter': '{n}. kwartał {year}',
+    'rates.month': '{n}.{year}',
     'nav.relatedParties': 'Podmioty powiązane',
     'nav.about.relatedParties': 'Podmioty powiązane ze spółką, na potrzeby limitu odsetek w zeznaniu CIT.',
     'related.title': 'Podmioty powiązane',
@@ -9570,6 +9813,8 @@ export default language({
       'Podgląd: wietnamski księgowy musi sprawdzić warunki i podatek, zanim ich użyjesz.',
     'fctTerms.notVietnam':
       'Podatek od wykonawców zagranicznych dotyczy firm w Wietnamie; ta firma nie jest w Wietnamie.',
+    'fctTerms.rateUsed':
+      'Dla faktury w innej walucie Pacioli oblicza ten podatek po kursie płatności. Sprawdzamy, czy deklaracja wymaga innego kursu: zapytaj księgowego przed złożeniem.',
     'fctTerms.vatCut':
       'Za 2026 rok VAT jest liczony według pełnej stawki. Nie wiadomo na pewno, czy czasowa obniżka VAT dotyczy wykonawcy, od którego podatek jest potrącany: zapytaj swojego księgowego.',
     'fctTerms.notVndBooks':

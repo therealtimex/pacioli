@@ -104,6 +104,7 @@ import {
   tillSectionProblem,
 } from 'models/inventory/Point of Sale/tillSection';
 import {
+  auditAskedAgain,
   ClosedTillSession,
   closeEmptyTillSession,
   openingOf,
@@ -128,6 +129,7 @@ import {
   outsideBooksOf,
   redeemedReturnRefusal,
 } from './redeemedReturn';
+import { assertOverReturnNotApproved, overReturnRefusal } from './overReturn';
 import { dimensionRefusal } from './lineDimensions';
 import {
   agentVatSideWords,
@@ -844,14 +846,33 @@ async function exportRefusalOf(
 async function batchDrafter(
   fyo: Fyo,
   documents: BatchDocumentRef[],
-  claimed: string
-): Promise<string> {
+  claimed: string,
+  /**
+   * Task lp1 (#182): a till session asked for again: its closing entry, and
+   * who the batch before this one was drafted by.
+   */
+  again: { closingEntry: string; by: string } | null = null
+): Promise<{ by: string; also: string | null }> {
   const groups: { by: string; drafts: string[] }[] = [];
   for (const d of documents) {
     const by = (await firstDrafter(fyo, d.schemaName, d.name)) ?? claimed;
     const group = groups.find((g) => samePrincipal(g.by, by));
     if (group) group.drafts.push(`${d.schemaName} ${d.name}`);
     else groups.push({ by, drafts: [`${d.schemaName} ${d.name}`] });
+  }
+  // Task lp1 (#182, the Human's decision of 2026-12-16): a till session's
+  // closing entry is drafted again at each request, so when someone else
+  // asks again it is the one draft in their name. Both are recorded as the
+  // batch's makers (selfApprovalOf). Till batches only, and only for that
+  // entry: any other mix is refused as before.
+  if (again && groups.length === 2) {
+    const entry = `JournalEntry ${again.closingEntry}`;
+    const own = groups.find(
+      (g) => g.drafts.length === 1 && g.drafts[0] === entry
+    );
+    const first = groups.find((g) => g !== own);
+    if (own && first && samePrincipal(first.by, again.by))
+      return { by: first.by, also: own.by };
   }
   if (groups.length > 1) {
     const said = groups
@@ -872,7 +893,7 @@ async function batchDrafter(
       }
     );
   }
-  return groups[0].by;
+  return { by: groups[0].by, also: null };
 }
 
 /**
@@ -895,10 +916,11 @@ export async function requestBatchApproval(
     askedBy?: string | null;
     /** #21: a till session's batch (requestTillSessionBatch only). */
     till?: TillHeader | null;
+    /** Task lp1 (#182): who the session's batch before this one was drafted by. */
+    tillDraftedBefore?: string | null;
   }
 ): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
   const { documents } = args;
-  const till = args.till ?? null;
   const claimed = args.draftedBy?.trim() || null;
   if (!documents.length) {
     throw new AgentToolError(
@@ -950,9 +972,21 @@ export async function requestBatchApproval(
   // otherwise; a draft never asked for in the UI takes the claim. Drafts
   // with different drafters don't share a batch: the second-approver rule
   // reads one drafter per batch.
-  const draftedBy = claimed
-    ? await batchDrafter(fyo, documents, claimed)
+  const makers = claimed
+    ? await batchDrafter(
+        fyo,
+        documents,
+        claimed,
+        args.till?.closingEntry && args.tillDraftedBefore
+          ? { closingEntry: args.till.closingEntry, by: args.tillDraftedBefore }
+          : null
+      )
     : null;
+  const draftedBy = makers?.by ?? null;
+  const till =
+    args.till && makers?.also
+      ? { ...args.till, alsoMadeBy: makers.also }
+      : args.till ?? null;
   // #95 P2: an agent's batch records whom the owner says it drafts for; a
   // pending one stands for this request only if drafted for the same one.
   const draftedFor = draftedBy ? null : await agentDraftsFor(fyo);
@@ -1074,6 +1108,13 @@ export async function requestBatchApproval(
       notPostableDrafts.push({
         field: `documents[${i}].name`,
         message: notPostable(doc, redeemedReturn),
+      });
+    // Issue 192: a return's draft that gives back more than was paid.
+    const overReturn = await overReturnRefusal(doc);
+    if (overReturn)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, overReturn),
       });
     // #111 P5 (core2 r185): a profit remittance not yet paid whose year
     // doesn't allow it.
@@ -1575,6 +1616,7 @@ export async function describeBatch(
         ...(await discardedPointsReturns(fyo, batch.till.session, items).then(
           (r) => (r.length ? { pointsReturns: r } : {})
         )),
+        ...(await heldReturnsIn(fyo, batch, items, effectiveStatus)),
       }
     : null;
 
@@ -1613,6 +1655,7 @@ export async function describeBatch(
     requestKey: batch.requestKey,
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
+    ...(batch.till?.alsoMadeBy ? { alsoMadeBy: batch.till.alsoMadeBy } : {}),
     draftedFor: batch.draftedFor,
     // #95 r94 (contract-r94-r139-95 A): the person's name beside the id.
     draftedForName: await credentialNameOf(fyo, batch.draftedFor),
@@ -1736,6 +1779,40 @@ export async function batchAskedAgain(
       signatureCheck: token ? batchSignatureCheck(token, earlier) : null,
     },
   };
+}
+
+/**
+ * Task lp1 (#182, Product/UX): the returns of points sales a till batch still
+ * stands for: it can't post them (assertRedeemedReturnNotApproved), and the
+ * way out is on the session's page. Read now, not signed; nothing when none.
+ */
+async function heldReturnsIn(
+  fyo: Fyo,
+  batch: BatchRecord,
+  items: BatchItem[],
+  effectiveStatus: string
+): Promise<{
+  heldReturns?: { invoice: string; returnAgainst: string; overSale?: true }[];
+}> {
+  if (['rejected', 'superseded', 'lapsed', 'posted'].includes(effectiveStatus))
+    return {};
+  const held = [];
+  for (const i of items) {
+    if (i.consumedAt || i.schemaName !== ModelNameEnum.SalesInvoice) continue;
+    if (!(await fyo.db.exists(i.schemaName, i.name))) continue;
+    const doc = await fyo.doc.getDoc(i.schemaName, i.name, {
+      skipDocumentCache: true,
+    });
+    if (redeemedReturnRefusal(doc))
+      held.push({ invoice: i.name, returnAgainst: String(doc.returnAgainst) });
+    else if (await overReturnRefusal(doc))
+      held.push({
+        invoice: i.name,
+        returnAgainst: String(doc.returnAgainst),
+        overSale: true as const,
+      });
+  }
+  return held.length ? { heldReturns: held } : {};
 }
 
 export async function requestTillSessionBatch(
@@ -1904,7 +1981,16 @@ export async function requestTillSessionBatch(
     // batch replaces one.
     askedBy: args.closedBy ?? args.draftedBy,
     till: header,
+    tillDraftedBefore: prevBatch?.draftedBy ?? null,
   });
+  const second = out.batch.till?.alsoMadeBy;
+  if (out.created && second)
+    await auditAskedAgain(fyo, {
+      session: args.session,
+      batch: out.batch.id,
+      draftedBy: String(out.batch.draftedBy),
+      askedBy: second,
+    });
   // C2: the earlier batch, if undecided or stuck, is superseded by this one
   // (an event on it; nothing it decided is rewritten).
   if (prevBatch && prevBatch.id !== out.batch.id && !prevBatch.supersededBy) {
@@ -2401,6 +2487,8 @@ export async function decideBatch(
       if (!doc.submitted && !doc.cancelled) {
         // Task lp1 (#179): nor a return of a sale that redeemed points.
         assertRedeemedReturnNotApproved(doc, `Approval batch ${id}`, true);
+        // Issue 192: nor a return that gives back more than was paid.
+        await assertOverReturnNotApproved(doc, `Approval batch ${id}`, true);
         // Core r117: nor anything inside a closed partnership year.
         await assertPartnersYearOpenFor(
           doc,
@@ -2688,6 +2776,8 @@ export async function findBatchItemFor(
   lapsed: string[];
   /** #95: those of `lapsed` whose named approver was revoked before posting. */
   approverRevoked: string[];
+  /** Task lp1 (#182): those lapsed because the approver key was replaced. */
+  keyReplaced: string[];
   postsDifferently: {
     batchId: string;
     difference: NonNullable<ReturnType<typeof postingDifference>>;
@@ -2714,6 +2804,7 @@ export async function findBatchItemFor(
   const stale: string[] = [];
   const lapsed: string[] = [];
   const approverRevoked: string[] = [];
+  const keyReplaced: string[] = [];
   const postsDifferently: {
     batchId: string;
     difference: NonNullable<ReturnType<typeof postingDifference>>;
@@ -2733,6 +2824,7 @@ export async function findBatchItemFor(
       stale,
       lapsed,
       approverRevoked,
+      keyReplaced,
       postsDifferently,
       unedited,
     };
@@ -2753,6 +2845,7 @@ export async function findBatchItemFor(
     if (lapse) {
       lapsed.push(batch.id);
       if (lapse.code === 'APPROVER_REVOKED') approverRevoked.push(batch.id);
+      if (lapse.code === 'APPROVER_KEY_REPLACED') keyReplaced.push(batch.id);
       continue;
     }
     // #95 S3-1 (lead): decided with a sign-in revoked since: as a revoke
@@ -2825,6 +2918,7 @@ export async function findBatchItemFor(
       stale,
       lapsed,
       approverRevoked,
+      keyReplaced,
       postsDifferently,
       unedited,
     };
@@ -2837,6 +2931,7 @@ export async function findBatchItemFor(
     stale,
     lapsed,
     approverRevoked,
+    keyReplaced,
     postsDifferently,
     unedited,
   };
