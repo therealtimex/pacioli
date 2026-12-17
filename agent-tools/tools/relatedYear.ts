@@ -934,7 +934,8 @@ function placeSeveral(
         party,
         amount: sum(
           lines
-            .filter((l) => l.party === party && settles(l) && !isVat(l))
+            // A party is never on a tax line (JournalPartyError).
+            .filter((l) => l.party === party && settles(l))
             .map((l) => plus(sign * l.net))
         ),
       }))

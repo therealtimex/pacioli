@@ -27,6 +27,10 @@ const SIS = 'Sister (sample)';
 /** Related from July only: another party on these entries' day. */
 const LATER = 'Later sister (sample)';
 const SUP = 'Supplier (sample)';
+/** Related, in one entry whose amounts are all listed, none counted. */
+const COUSIN = 'Cousin (sample)';
+/** Related, with only a loan. */
+const LENDER = 'Lender (sample)';
 const RELATED = [ME, SIS];
 const PARTIES = [ME, SIS, LATER, SUP];
 
@@ -125,6 +129,8 @@ test('setup: two related parties, one related later, and one who isn’t', async
     [SIS, 'b'],
     [LATER, 'b', '2026-07-01'],
     [SUP, ''],
+    [COUSIN, 'g'],
+    [LENDER, 'g'],
   ])
     await fyo.doc
       .getNewDoc(ModelNameEnum.Party, {
@@ -157,6 +163,32 @@ test('400 random entries: every amount of a related party is counted, listed, or
     await doc.sync();
     await doc.submit();
     entries.set(String(doc.name), { seed, lines });
+  }
+  // Another pays the cousin's bill in the same entry (v18 S2); a loan alone.
+  for (const lines of [
+    [
+      ['64227', 10_000_000],
+      ['331', -10_000_000, COUSIN],
+      ['331', 10_000_000, COUSIN],
+      ['3388-05', -10_000_000, SUP],
+    ],
+    [
+      ['1121-02', 50_000_000],
+      ['3411', -50_000_000, LENDER],
+    ],
+  ] as [string, number, string?][][]) {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: 'Journal Entry',
+      date: parseCalendarDate('2026-05-11'),
+      accounts: lines.map(([account, v, party]) => ({
+        account: accountName(account),
+        debit: fyo.pesa(plus(v)),
+        credit: fyo.pesa(plus(-v)),
+        party,
+      })),
+    } as DocValueMap);
+    await doc.sync();
+    await doc.submit();
   }
   const r = (
     await invokeAgentTool(fyo, 'get_related_party_transactions', { year: 2026 })
@@ -267,7 +299,11 @@ test('400 random entries: every amount of a related party is counted, listed, or
         say(`listed for ${rest.parties}`);
     }
   }
-  t.deepEqual(wrong.slice(0, 10), [], `${wrong.length} of ${entries.size} entries wrong`);
+  t.deepEqual(
+    wrong.slice(0, 10),
+    [],
+    `${wrong.length} of ${entries.size} entries wrong`
+  );
   // The entries do what they are for: each outcome happens often.
   t.ok(counted > 40, `${counted} amounts counted`);
   t.ok(listed > 100, `${listed} listed as not counted`);
@@ -275,11 +311,13 @@ test('400 random entries: every amount of a related party is counted, listed, or
   t.deepEqual(
     r.parties.map((p: Any) => [p.party, p.hasTransactions]),
     [
+      [COUSIN, true],
       [LATER, false],
+      [LENDER, true],
       [ME, true],
       [SIS, true],
     ],
-    'the one related later has none'
+    'only listed, or only a loan: it has some; the one related later has none'
   );
 });
 
