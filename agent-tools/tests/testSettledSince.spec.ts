@@ -296,6 +296,78 @@ for (const c of [
       t.equal(await owes(inv), 0, 'rejected and discarded, as it says');
     });
 
+  test(`${c.country}: a document that settles more than one invoice`, async (t) => {
+    const [a, b] = [await sold(100), await sold(100)];
+    const both = async () => {
+      const doc = fyo.doc.getNewDoc(P, {
+        party: 'Alder',
+        date: new Date('2026-03-15'),
+        paymentType: 'Receive',
+        paymentMethod: 'Cash',
+        account: c.debtors,
+        paymentAccount: c.cash,
+        amount: fyo.pesa(200 * c.k),
+        for: [a, b].map((referenceName) => ({
+          referenceType: S,
+          referenceName,
+          amount: fyo.pesa(100 * c.k),
+        })),
+      } as Any);
+      await doc.sync();
+      return String(doc.name);
+    };
+    // One invoice, with a bank fee beside it.
+    const withFee = async () =>
+      (
+        await write('create_draft_journal_entry', {
+          date: '2026-03-12',
+          lines: [
+            { account: c.cash, debit: amount(99) },
+            { account: c.expense, debit: amount(1) },
+            {
+              account: c.debtors,
+              credit: amount(100),
+              party: 'Alder',
+              against: { schemaName: S, name: b },
+            },
+          ],
+        })
+      ).name as string;
+    const docs: [string, string, string][] = [
+      [P, await both(), await both()],
+      [J, await withFee(), await withFee()],
+    ];
+    const waiting: [string, string][] = [];
+    for (const [schemaName, , asked] of docs)
+      waiting.push([asked, await ask(schemaName, asked)]);
+    const says = async (how: RegExp, what: string) => {
+      for (const [i, [schemaName, late]] of docs.entries()) {
+        const again = new RegExp(`raft it again ${how.source}\\.$`);
+        refused(
+          t,
+          await refusal(() => ask(schemaName, late)),
+          b,
+          again,
+          `${what}, asked`
+        );
+        const [name, id] = waiting[i];
+        const e = await refusal(() => approve(id));
+        refused(
+          t,
+          e,
+          b,
+          new RegExp(`${name} is drafted again ${how.source}\\.$`),
+          `${what}, decided`
+        );
+        t.equal(await statusOf(id), 'pending', 'nothing was decided');
+      }
+    };
+    await post(P, await pay(b, 60));
+    await says(new RegExp(`with .*40.* or less for ${b}`), 'a part is left');
+    await post(P, await pay(b, 40));
+    await says(new RegExp(`without ${b}`), 'nothing is left');
+  });
+
   test(`${c.country}: the limit, to the smallest unit`, async (t) => {
     const unit = c.k === 1 ? 0.01 : 0.001;
     const inv = await sold(100);

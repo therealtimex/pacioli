@@ -40,6 +40,8 @@ export type SettledRefusal = {
   amount: string;
   owes: string;
   nothingLeft: boolean;
+  /** The document holds more than this: only the invoice's part is wrong. */
+  part: boolean;
   words: string;
 };
 
@@ -60,6 +62,12 @@ function settledBy(doc: Doc): { schemaName: string; name: string }[] {
       name: String(r.referenceName),
     }));
 }
+
+/** Whether `doc` settles other invoices too, or is an entry with other lines. */
+const holdsMore = (doc: Doc, refs: { schemaName: string; name: string }[]) =>
+  new Set(refs.map((r) => outstandingKey(r.schemaName, r.name))).size > 1 ||
+  (doc.schemaName === ModelNameEnum.JournalEntry &&
+    ((doc.accounts ?? []) as Doc[]).length > 2);
 
 async function cancelledAmong(
   fyo: Fyo,
@@ -84,6 +92,7 @@ export async function settledRefusal(
   const refs = settledBy(doc);
   if (!refs.length) return null;
   const label = `${doc.schemaName} ${String(doc.name)}`;
+  const part = holdsMore(doc, refs);
   try {
     if (doc.schemaName === ModelNameEnum.Payment)
       await assertReferencesWithinOutstanding(doc, before);
@@ -103,6 +112,7 @@ export async function settledRefusal(
       );
       return {
         ...err.exceeds,
+        part,
         words: `${label} settles ${amount} of ${invoice}, which ${
           nothingLeft ? 'owes nothing more' : `owes only ${owes}`
         }${inBatch ? ' after the documents before it in this batch' : ''}.`,
@@ -117,6 +127,7 @@ export async function settledRefusal(
       amount: '',
       owes,
       nothingLeft: true,
+      part,
       words: `${label} settles ${invoice}, which was cancelled.`,
     };
   }
@@ -206,10 +217,20 @@ const details = (doc: Doc, r: SettledRefusal, field: string) => ({
   owes: r.owes,
 });
 
-const nextStep = (r: SettledRefusal) =>
-  r.nothingLeft
-    ? 'discard the draft (discard_draft)'
-    : `draft it again for ${r.owes} or less`;
+/** How to draft it again; null when nothing of it is left to draft. */
+const again = (r: SettledRefusal) =>
+  r.part
+    ? r.nothingLeft
+      ? `without ${r.invoice}`
+      : `with ${r.owes} or less for ${r.invoice}`
+    : r.nothingLeft
+    ? null
+    : `for ${r.owes} or less`;
+
+const nextStep = (r: SettledRefusal) => {
+  const how = again(r);
+  return how ? `draft it again ${how}` : 'discard the draft (discard_draft)';
+};
 
 /** One approval's request. */
 export async function assertSettlesWhatIsOwed(
@@ -243,12 +264,13 @@ export function settledAtDecision(
   /** A batch's documents; null for one approval. */
   documents: number | null
 ): AgentToolError {
+  const how = again(r);
   return new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `${what} can't be approved: ${r.words} Nothing was approved. Reject ${
       documents ? 'the batch' : 'it'
     }; then ${String(doc.name)} is ${
-      r.nothingLeft ? 'discarded' : `drafted again for ${r.owes} or less`
+      how ? `drafted again ${how}` : 'discarded'
     }${(documents ?? 0) > 1 ? ', and the rest is asked for again' : ''}.`,
     details(doc, r, 'id')
   );
