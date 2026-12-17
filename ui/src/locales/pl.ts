@@ -6848,6 +6848,10 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materiały z magazynu zużyto na środek trwały. Są w pozycji 21, jakby zapłacono za nie teraz, i poza zmianą stanu zapasów.',
+    'forms.cashLines.bondRepo':
+      'Zapłacono lub otrzymano pieniądze za obligacje skarbowe sprzedane z obietnicą odkupu (konto 171). Są w pozycjach 16 i 17, bo konto nie mówi, po której stronie transakcji jest firma. Jeśli firma sprzedała obligacje, kwota należy do pozycji 33 i 34. Jeśli je kupiła, należy do pozycji 23 i 24. Popraw formularz przed złożeniem.',
+    'forms.cashLines.preferredShares':
+      'Zapłacono lub otrzymano pieniądze za akcje uprzywilejowane (konto 41112). Są w pozycjach 31 i 32, jako kapitał własny. Jeśli firma musi te akcje odkupić, są długiem, a kwota należy do pozycji 33 i 34: popraw formularz przed złożeniem.',
     'forms.cashLines.incomeTax':
       'Kwotę inwestycyjną lub finansową rozliczono z podatkiem dochodowym, bez przepływu pieniędzy. Nadal jest w swojej pozycji.',
     'forms.cashLines.assetOtherAccount':

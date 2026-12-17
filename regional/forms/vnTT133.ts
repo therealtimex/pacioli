@@ -532,6 +532,16 @@ const WC_PAYABLES = ['33'];
 const WC_PREPAID = ['242'];
 const SCIENCE_FUND = ['356'];
 const TRADING_SECURITIES = ['121'];
+/** On 21 and 22 (Điều 81: "TSCĐ hữu hình, BĐSĐT, TSCĐ vô hình"), though the
+ * statement has it with the investments. */
+const INVESTMENT_PROPERTY = ['217'];
+const NOT_LENT = ['fixedAssets', 'fixedAssetDisposals'];
+const propertyTerm = (side: 'in' | 'out') => ({
+  from: 'investing' as const,
+  excludeLines: NOT_LENT,
+  prefixes: INVESTMENT_PROPERTY,
+  side,
+});
 const CIT_PAYABLE = ['3334'];
 /** The adjustments lines 03 to 06 take; the rest go to 08. */
 const NAMED_ADJUSTMENTS = [
@@ -733,13 +743,16 @@ export const VN_B03_DNN: FormDefinition = {
       '21',
       '1. Tiền chi để mua sắm, xây dựng TSCĐ, BĐSĐT và các tài sản dài hạn khác',
       '1. Purchase and construction of fixed assets and other long-term assets',
-      [{ from: 'investing', lines: ['fixedAssets'] }]
+      [{ from: 'investing', lines: ['fixedAssets'] }, propertyTerm('out')]
     ),
     cf(
       '22',
       '2. Tiền thu từ thanh lý, nhượng bán TSCĐ, BĐSĐT và các tài sản dài hạn khác',
       '2. Proceeds from disposal of fixed assets and other long-term assets',
-      [{ from: 'investing', lines: ['fixedAssetDisposals'] }]
+      [
+        { from: 'investing', lines: ['fixedAssetDisposals'] },
+        propertyTerm('in'),
+      ]
     ),
     cf(
       '23',
@@ -748,8 +761,8 @@ export const VN_B03_DNN: FormDefinition = {
       [
         {
           from: 'investing',
-          excludeLines: ['fixedAssets', 'fixedAssetDisposals'],
-          exclude: TRADING_SECURITIES,
+          excludeLines: NOT_LENT,
+          exclude: [...TRADING_SECURITIES, ...INVESTMENT_PROPERTY],
           side: 'out',
         },
       ]
@@ -761,8 +774,8 @@ export const VN_B03_DNN: FormDefinition = {
       [
         {
           from: 'investing',
-          excludeLines: ['fixedAssets', 'fixedAssetDisposals'],
-          exclude: TRADING_SECURITIES,
+          excludeLines: NOT_LENT,
+          exclude: [...TRADING_SECURITIES, ...INVESTMENT_PROPERTY],
           side: 'in',
         },
       ]

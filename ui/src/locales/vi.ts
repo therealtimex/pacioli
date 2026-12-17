@@ -6306,6 +6306,10 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
+    'forms.cashLines.bondRepo':
+      'Có tiền thu hoặc chi từ giao dịch mua bán lại trái phiếu Chính phủ (tài khoản 171). Khoản này đang ở mã số 16 và 17, vì tài khoản không cho biết doanh nghiệp là bên bán hay bên mua. Nếu là bên bán, khoản này thuộc mã số 33 và 34. Nếu là bên mua, khoản này thuộc mã số 23 và 24. Hãy sửa biểu mẫu trước khi nộp.',
+    'forms.cashLines.preferredShares':
+      'Có tiền thu hoặc chi cho cổ phiếu ưu đãi (tài khoản 41112). Khoản này đang ở mã số 31 và 32, như vốn chủ sở hữu. Nếu doanh nghiệp có nghĩa vụ mua lại cổ phiếu, đây là nợ phải trả và khoản tiền thuộc mã số 33 và 34: hãy sửa biểu mẫu trước khi nộp.',
     'forms.cashLines.incomeTax':
       'Một khoản đầu tư hoặc tài chính được bù trừ với thuế thu nhập doanh nghiệp, không phát sinh tiền. Khoản này vẫn nằm ở mã số của nó.',
     'forms.cashLines.assetOtherAccount':

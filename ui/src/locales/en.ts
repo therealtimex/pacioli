@@ -6462,6 +6462,10 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materials from stock went into an asset. They are on line 21 as if paid for now, and off the change in inventories.',
+    'forms.cashLines.bondRepo':
+      'Cash was paid or received for government bonds sold with a promise to buy them back (account 171). It is on lines 16 and 17, because the account does not say which side your company is on. If you sold the bonds, it belongs on lines 33 and 34. If you bought them, it belongs on 23 and 24. Correct the form before you file it.',
+    'forms.cashLines.preferredShares':
+      'Cash was paid or received for preferred shares (account 41112). It is on lines 31 and 32, as equity. If your company must buy the shares back, they are a debt, and the cash belongs on lines 33 and 34: correct the form before you file it.',
     'forms.cashLines.incomeTax':
       'An investing or financing amount was set against income tax, with no cash. It is still on its line.',
     'forms.cashLines.assetOtherAccount':
