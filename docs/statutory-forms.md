@@ -257,7 +257,7 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
     - `VN-B09-DN-V23` V.23 bonds (3431 in total; 3432 on a line Pacioli adds, only with a balance) and V.26 deferred tax (243 and 347 in total);
     - `VN-B09-DN-V25` V.25 provisions (352 by sub-account, what moved in the year). A cancelled entry counts on neither side. One that moves a provision from one kind to another is a decrease of the first and an increase of the second, and in the total of each;
     - `VN-B09-DN-V29` V.29 exchange differences (413, on the row for other causes).
-- **An account no line takes** (`coverage.underRead`, every note with figures): a note names the leaf accounts under one it reads that none of its lines takes, with their balances. A code that doesn't start like its parent's (900 under 156) would be missed by the line and by its check alike, so the check would tie.
+- **An account no line takes** (`coverage.underRead`, every note with figures): a note names the leaf accounts under one it reads that none of its lines takes, with their balances. A code that doesn't start like its parent's (900 under 156) would be missed by the line and by its check alike, so the check takes it too and fails, with the account and its balance in `byColumn[].leftOut`. Two that cancel out fail it as well. The CSV and PDF list them under "Chưa có trong bảng này / Not in this table".
 - **In the page's list,** a form's notes are together under one heading, with short names (`formChoices`, `ui/src/lib/reports.ts`).
 - **Not built yet:** the direct method, the statements for an enterprise not meeting the going-concern assumption (B01/CDHĐ-DN and the rest), and the term of a balance.
 - **Status: preview, needs local review.**
