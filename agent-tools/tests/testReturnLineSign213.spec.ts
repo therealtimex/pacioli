@@ -7,6 +7,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { allowAllPostingGateForTests, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
+import { overReturnRefusal } from '../overReturn';
 import { approvalsPostingGate } from '../postingGate';
 import type { Any, ReturnsCompany, SaleLine, SaleTerms } from './returnsWithin';
 import { closingTest as test, returnsCompany } from './returnsWithin';
@@ -439,6 +440,39 @@ test('a line added to a draft saved before this is negative; it is refused all t
     (err: Error) => err.message
   );
   t.match(said, REFUSED, 'refused');
+});
+
+test('in a currency Pacioli knows no smallest unit of: refused too', async (t) => {
+  const c = await returnsCompany('United States');
+  // As a file brought over can have: nothing is rounded, and the return limit
+  // compares nothing.
+  await c.fyo.doc
+    .getNewDoc('Currency', { name: 'QQQ', symbol: 'Q', fractionUnits: 100 })
+    .sync();
+  const settings = c.fyo.singles.SystemSettings as Any;
+  settings.currency = 'QQQ';
+  await (
+    await c.fyo.doc.getDoc('Party', 'Buyer')
+  ).setAndSync('currency', 'QQQ');
+  const sale = await c.post([{ quantity: 4, rate: 100, tax: c.taxes[1] }]);
+  const draft = await asBefore(async () => {
+    const doc = await WAYS['added to the return'](c, sale, 1);
+    doc.date = DATE;
+    withReturnReason(doc);
+    await doc.runFormulas();
+    await doc.sync();
+    return doc.name as string;
+  });
+  const old = (await c.fyo.doc.getDoc('SalesInvoice', draft, {
+    skipDocumentCache: true,
+  } as Any)) as Invoice;
+  t.equal(old.minorUnitDecimals, undefined, 'no smallest unit');
+  const said = await old.submit().then(
+    () => 'posted',
+    (err: Error) => err.message
+  );
+  t.match(said, REFUSED);
+  t.match((await overReturnRefusal(old)) ?? 'none', REFUSED, 'asking too');
 });
 
 test('a line pushed on with no figures worked out: refused, not posted as it is', async (t) => {
