@@ -44,6 +44,8 @@ import {
   HOUSEHOLD_VAT_CUT,
   HOUSEHOLD_SETTLEMENT_FORM,
   HOUSEHOLD_TAX_CHECKED,
+  HOUSEHOLD_SECTOR_GROUPS,
+  householdAmountWords,
   HouseholdSectorGroup,
   HouseholdWords,
 } from 'regional/vnHouseholdTax';
@@ -58,9 +60,11 @@ import {
 import {
   householdTax,
   HouseholdTaxResult,
+  listWords,
   parseQuarter,
   quarterOf,
   requireTaxYear,
+  sectorGroupRow,
 } from './householdTax';
 import { moneyToString } from './money';
 import { maskSecret } from './secretInputs';
@@ -236,13 +240,6 @@ const groupRowWords = (n: number): HouseholdWords => {
   return { en: r.en, vi: r.vi, pl: r.pl };
 };
 
-/** "1.234.567" for the words (vi grouping; the page formats its own). */
-const amountWords = (m: string) => {
-  const n = Math.round(Number(m));
-  const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${n < 0 ? '−' : ''}${s}`;
-};
-
 type Grp = HouseholdTaxResult['groups'][number];
 
 /**
@@ -302,7 +299,7 @@ export async function householdReturn(
 
   // The year so far (to the period's end, or today): over 1 bn or not, and
   // where it last passed it.
-  const yearTax = await householdTax(fyo, yearStart, asOf, field);
+  const yearTax = await householdTax(fyo, yearStart, asOf, field, day);
   const notes: Note[] = [];
   const base = {
     period: { ...period, words: periodWords(period), inProgress, asOf },
@@ -353,7 +350,7 @@ export async function householdReturn(
       formWords: HOUSEHOLD_RETURN_FORM_WORDS['01/TKN-CNKD'],
       reason: null,
       due: dueOf(period),
-      ...(await tknSection(fyo, yearTax, period, notes)),
+      ...(await tknSection(fyo, yearTax, period, notes, day)),
       notes: [...notes, note('revenueOnly'), note('notCovered')],
     };
   }
@@ -366,13 +363,13 @@ export async function householdReturn(
       })
     );
   else if (filing.kind === 'month') notes.push(note('monthly'));
-  const tax = await householdTax(fyo, period.from, asOf, field);
+  const tax = await householdTax(fyo, period.from, asOf, field, day);
   const over = tax.yearToDate.over;
   const overBefore = tax.yearToDate.overBefore;
   if (!over && !overBefore) {
     // Before the crossing: the crossing period carries it; else the notice.
     const yearEnd = `${year}-12-31` < day ? `${year}-12-31` : day;
-    const yearNow = await householdTax(fyo, yearStart, yearEnd, field);
+    const yearNow = await householdTax(fyo, yearStart, yearEnd, field, day);
     // Task vn8 (#140): the first return after this period, from the next
     // crossing after it (not the year's last crossing).
     const run = yearNow.yearToDate.over
@@ -442,9 +439,18 @@ export async function householdReturn(
       n.key === 'reduction398' ||
       // Task vn12 (#188): the VAT at the full rate; 2027's meals.
       n.key === 'vatCut' ||
+      n.key === 'vatCutEntered' ||
+      n.key === 'vatCutEnteredBack' ||
+      n.key === 'vatCutMissing' ||
+      n.key === 'vatCutDropped' ||
+      n.key === 'vatCutPartDates' ||
+      n.key === 'vatCutOtherKind' ||
       n.key === 'mealsExempt'
     )
       notes.push({ key: n.key, words: n.words });
+  // Task vn12 (#188): [14] is after the cut, nothing of it in [19].
+  if (tax.vatCut && Number(tax.vatCut.cut) !== 0)
+    notes.push(note('vatCutColumn'));
   const section = cnkdSection(fyo, tax, catchUp, notes);
   notes.push(note('notCovered'));
   return {
@@ -458,7 +464,50 @@ export async function householdReturn(
       ? { from: yearStart, to: asOf }
       : { from: period.from, to: asOf },
     ...section,
+    vatCut: vatCutForm(fyo, tax),
     notes,
+  };
+}
+
+/**
+ * Task vn12 (#188): Form 01 of Decree 174/2025's Appendix III, part II, to
+ * go with 01/CNKD (Art. 1(6)): a preview from the revenue the owner
+ * entered, one row per sector group (the form asks for each product or
+ * service, which Pacioli doesn't know). null with nothing entered, and
+ * where the VAT only comes back.
+ */
+function vatCutForm(fyo: Fyo, tax: HouseholdTaxResult) {
+  const c = tax.vatCut;
+  if (!c || !c.lines.length) return null;
+  const rows = HOUSEHOLD_SECTOR_GROUPS.flatMap((g) => {
+    const ls = c.lines.filter((l) => l.group === g);
+    if (!ls.length) return [];
+    const sum = (k: 'entered' | 'cut') =>
+      moneyToString(ls.reduce((a, l) => a.add(fyo.pesa(l[k])), fyo.pesa(0)));
+    return [
+      {
+        group: g,
+        words: sectorGroupRow(g).words,
+        /** (3) */ revenue: sum('entered'),
+        /** (4) */ percent: ls[0].vatPercent,
+        /** (5) */ percentAfter: ls[0].vatPercentAfter,
+        /** (6) */ cut: sum('cut'),
+      },
+    ];
+  });
+  const total = (k: 'revenue' | 'cut') =>
+    moneyToString(rows.reduce((a, r) => a.add(fyo.pesa(r[k])), fyo.pesa(0)));
+  return {
+    /** The VAT before the cut, what it takes off, and after it ([14]). */
+    full: c.full,
+    cut: c.cut,
+    net: c.net,
+    form: '01' as const,
+    source: { text: HOUSEHOLD_VAT_CUT.text, url: HOUSEHOLD_VAT_CUT.url },
+    periods: [...new Set(c.lines.map((l) => l.period))],
+    rows,
+    /** [07] and [08]. */
+    totals: { revenue: total('revenue'), cut: total('cut') },
   };
 }
 
@@ -495,10 +544,17 @@ function noGroupNote(
     amount: moneyToString(total),
     lines: parts,
     note: note('noGroup', {
-      amount: amountWords(moneyToString(total)),
-      lines: parts
-        .map((p) => `"${p.line}" ${amountWords(p.amount)}`)
-        .join(', '),
+      amount: householdAmountWords(moneyToString(total)),
+      lines: listWords(
+        parts.map((p) => {
+          const a = householdAmountWords(p.amount);
+          return {
+            en: `"${p.line}" ${a.en}`,
+            vi: `"${p.line}" ${a.vi}`,
+            pl: `"${p.line}" ${a.pl}`,
+          };
+        })
+      ),
     }),
   };
 }
@@ -606,19 +662,19 @@ function cnkdSection(
     ? moneyToString(P(tax.allowance.amount)!.sub(used))
     : null;
   if (left !== null)
-    notes.push(note('allowanceLeft', { amount: amountWords(left) }));
+    notes.push(note('allowanceLeft', { amount: householdAmountWords(left) }));
 
   if (agents) {
     const a = catchUp ? agents.revenueYearToDate : agents.revenue;
     if (Number(a) !== 0)
-      notes.push(note('agentsNoRow', { amount: amountWords(a) }));
+      notes.push(note('agentsNoRow', { amount: householdAmountWords(a) }));
   }
   const leasing = rows.find((r) => r.groups.includes('leasing'));
   if (leasing && Number(leasing.cells.revenue) !== 0)
     notes.push(
       note('leasingRealEstate', {
         row: leasing.row,
-        amount: amountWords(leasing.cells.revenue!),
+        amount: householdAmountWords(leasing.cells.revenue!),
       })
     );
   const unplaced = noGroupNote(fyo, tax, catchUp ? 'year' : 'period');
@@ -728,11 +784,18 @@ function periodRevenue(fyo: Fyo, tax: HouseholdTaxResult) {
  * total. The tax columns stay empty (the form's note). A year that was
  * over 1 billion in some period and ended at or under it: the givenBack note.
  */
+const leadingSpace = (w: HouseholdWords): HouseholdWords => ({
+  en: ` ${w.en}`,
+  vi: ` ${w.vi}`,
+  pl: ` ${w.pl}`,
+});
+
 async function tknSection(
   fyo: Fyo,
   yearTax: HouseholdTaxResult,
   period: ReturnPeriod,
-  notes: Note[]
+  notes: Note[],
+  day: string
 ) {
   const zero = fyo.pesa(0);
   const P = (s: string) => fyo.pesa(s);
@@ -810,16 +873,27 @@ async function tknSection(
   if (first) {
     const kind = (await filingKind(fyo, Number(period.key))).kind;
     let p = periodOfDay(first, kind);
-    let last: { through: string; vat: string; pit: string | null } | null =
-      null;
+    let last: {
+      through: string;
+      vat: string;
+      pit: string | null;
+      cut: string | null;
+    } | null = null;
     while (p.to <= period.to && p.from <= yearTax.toDate) {
       const cum = await householdTax(
         fyo,
         period.from,
-        p.to < yearTax.toDate ? p.to : yearTax.toDate
+        p.to < yearTax.toDate ? p.to : yearTax.toDate,
+        'fromDate',
+        day
       );
       if (cum.yearToDate.over)
-        last = { through: p.key, vat: cum.totals.vat, pit: cum.totals.pit };
+        last = {
+          through: p.key,
+          vat: cum.totals.vat,
+          pit: cum.totals.pit,
+          cut: cum.vatCut?.cut ?? null,
+        };
       const next = parseMonth(p.key) ? addMonth(p.key) : addQuarter(p.key);
       if (!next) break;
       p = next;
@@ -855,16 +929,18 @@ async function tknSection(
             (parseMonth(last.through) ?? quarterPeriod(last.through))!
           ),
           by: periodWords(by),
-          vat: amountWords(last.vat),
-          pit: last.pit === null ? '—' : amountWords(last.pit),
+          vat: householdAmountWords(last.vat),
+          pit: last.pit === null ? '—' : householdAmountWords(last.pit),
           // Task vn12 (#188): what comes back is at the full rate too.
           cut:
             period.from <= HOUSEHOLD_VAT_CUT.through && !P(last.vat).isZero()
-              ? {
-                  en: ` ${HOUSEHOLD_TAX_WORDS.vatCutBack.en}`,
-                  vi: ` ${HOUSEHOLD_TAX_WORDS.vatCutBack.vi}`,
-                  pl: ` ${HOUSEHOLD_TAX_WORDS.vatCutBack.pl}`,
-                }
+              ? leadingSpace(
+                  Number(last.cut)
+                    ? fillReturnWords(HOUSEHOLD_TAX_WORDS.vatCutGivenBack, {
+                        amount: householdAmountWords(last.cut!),
+                      })
+                    : HOUSEHOLD_TAX_WORDS.vatCutBack
+                )
               : '',
         })
       );

@@ -107,6 +107,11 @@ export type BookRowKind =
   // Task vn12 (issue 188): the VAT is at the full rate.
   | 'payableVatCut'
   | 'payableVatCutBack'
+  // The cut the owner entered: taken off a group's VAT, and the total's.
+  | 'groupVatCutOff'
+  | 'payableVatFull'
+  | 'payableVatCutOff'
+  | 'payableVatCutRest'
   | 'payablePit'
   // #136 (task hh4): S2c-HKD's Decree 398/2026 30 % under line 4.
   | 'pitReduction'
@@ -1567,7 +1572,17 @@ async function revenueBook(
                 : sector.vat ??
                     row!.vatUnconfirmed?.vi ??
                     g.taxNotConfirmed.local
-            )
+            ),
+            // Task vn12 (#188): what the owner's amounts took off it.
+            ...(sector?.vatCut
+              ? [
+                  fixed(
+                    'groupVatCutOff',
+                    hh.vatCutOff,
+                    money(fyo.pesa(sector.vatCut))
+                  ),
+                ]
+              : [])
           );
         if (g.pit && hh.taxes === 'vatAndPit')
           rows.push(
@@ -1625,7 +1640,28 @@ async function revenueBook(
             fixed('payableVat', g.payableVat!, `${money(vatTotal)}${more}`),
             // Task vn12 (#188): the figure is at the full rate. A sentence
             // in the wide column (Product/UX ask 1 S3-3), no amount.
-            ...(args.fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero()
+            ...(tax.vatCut && Number(tax.vatCut.cut) !== 0
+              ? [
+                  fixed(
+                    'payableVatFull',
+                    hh.vatFull,
+                    money(fyo.pesa(tax.vatCut.full))
+                  ),
+                  fixed(
+                    'payableVatCutOff',
+                    hh.vatCutOff,
+                    money(fyo.pesa(tax.vatCut.cut))
+                  ),
+                  // Some of it at the full rate: nothing entered, more than
+                  // the books hold, or a period these dates cut (verifier v9:
+                  // a status that changes inside a quarter).
+                  ...(tax.vatCut.missing.length ||
+                  tax.vatCut.dropped.length ||
+                  tax.vatCut.partDates.length
+                    ? [fixed('payableVatCutRest', hh.vatCutRest, '')]
+                    : []),
+                ]
+              : args.fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero()
               ? [
                   vatTotal.isNegative()
                     ? fixed('payableVatCutBack', hh.vatCutBack, '')

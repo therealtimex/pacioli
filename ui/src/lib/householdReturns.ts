@@ -141,6 +141,25 @@ export interface CnkdReturn extends ReturnBase {
   };
   /** issue 136: Decree 398/2026's 30 % under the totals. */
   reduction?: ReturnReduction | null;
+  /**
+   * issue 188: Form 01 of Decree 174/2025's Appendix III, a preview by
+   * sector group; null with no revenue entered as invoiced with the cut.
+   */
+  vatCut?: {
+    full: string;
+    cut: string;
+    net: string;
+    periods: string[];
+    rows: {
+      group: string;
+      words: Words3;
+      revenue: string;
+      percent: string;
+      percentAfter: string;
+      cut: string;
+    }[];
+    totals: { revenue: string; cut: string };
+  } | null;
   allowanceLeft: string | null;
   agents: { revenue: string; row: null } | null;
   unplaced: {
@@ -360,10 +379,16 @@ export const NOTE_PLACES = {
   /** Directly above the table: it changes how every figure reads. */
   above: ['crossingSpan', 'crossingSpanAgain', 'backUnder', 'inProgress'],
   /** Warn: the owner must act. */
-  attention: ['noGroup'],
+  attention: ['noGroup', 'vatCutDropped'],
   /** Under the table. */
   below: [
     'vatCut',
+    'vatCutColumn',
+    'vatCutEntered',
+    'vatCutEnteredBack',
+    'vatCutMissing',
+    'vatCutPartDates',
+    'vatCutOtherKind',
     'agentsNoRow',
     'allowanceLeft',
     'pitOnIncome',

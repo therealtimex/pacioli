@@ -1,0 +1,54 @@
+{
+  "name": "HouseholdVatCutLine",
+  "label": "Household VAT Cut Line",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "sectorGroup",
+      "label": "Sector Group",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        {
+          "value": "goods",
+          "label": "Selling goods"
+        },
+        {
+          "value": "services",
+          "label": "Services, construction without materials"
+        },
+        {
+          "value": "leasing",
+          "label": "Renting out property or equipment"
+        },
+        {
+          "value": "agents",
+          "label": "Insurance, lottery or multi-level sales agent"
+        },
+        {
+          "value": "production",
+          "label": "Making goods, transport, food and drink, construction with materials"
+        },
+        {
+          "value": "digital",
+          "label": "Digital content and services"
+        },
+        {
+          "value": "other",
+          "label": "Other business"
+        }
+      ]
+    },
+    {
+      "fieldname": "revenue",
+      "label": "Revenue Invoiced With The Cut",
+      "fieldtype": "Currency",
+      "required": true,
+      "readOnly": true,
+      "description": "As the owner entered it, before the cut (the invoice's \"Thành tiền\"; Decree 174/2025 Art. 1(3)(b))."
+    }
+  ],
+  "tableFields": ["sectorGroup", "revenue"]
+}

@@ -32,6 +32,9 @@ export interface TaxGroupRow {
   revenueYearToDate: string;
   allowanceUsed: string;
   vat: string | null;
+  /** issue 188, with a cut: the VAT before it and what it takes off. */
+  vatFull?: string;
+  vatCut?: string;
   /** issue 136: the provisional PIT under the income method. */
   pit: string | null;
 }
@@ -52,6 +55,13 @@ export type TaxNoteKey =
   | 'methodTakeBack'
   | 'lastYearOver'
   | 'vatCut'
+  // issue 188: the cut the owner entered.
+  | 'vatCutEntered'
+  | 'vatCutEnteredBack'
+  | 'vatCutMissing'
+  | 'vatCutDropped'
+  | 'vatCutPartDates'
+  | 'vatCutOtherKind'
   | 'mealsExempt'
   | 'pitOnIncome'
   | 'notSubject'
@@ -62,6 +72,63 @@ export type TaxNoteKey =
   | 'reductionLost'
   | 'reductionNone10bn'
   | 'mustSwitch';
+
+/** issue 188: one group's revenue the owner entered for one period. */
+export interface VatCutLine {
+  period: string;
+  group: SectorGroup;
+  entered: string;
+  revenue: string;
+  vatPercent: string;
+  vatPercentAfter: string;
+  cut: string;
+  enteredBy: string;
+}
+
+/** issue 188: the VAT before the temporary cut, the cut, and after it. */
+export interface VatCut {
+  kind: 'quarter' | 'month';
+  full: string;
+  cut: string;
+  net: string;
+  lines: VatCutLine[];
+  dropped: VatCutLine[];
+  missing: string[];
+  partDates: string[];
+  otherKind: string[];
+}
+
+/** issue 188: what the owner's form shows (agent-tools householdVatCutEntry). */
+export interface VatCutEntry {
+  kind: 'quarter' | 'month';
+  periods: {
+    key: string;
+    kind: 'quarter' | 'month';
+    from: string;
+    to: string;
+    /** Its return's due date: the one that carries its VAT. */
+    due: string;
+    words: Words3;
+    returnWords: Words3;
+    late: boolean;
+    /** It began before the household was subject to VAT here. */
+    beforeVat: boolean;
+    seen: string | null;
+    enteredBy: string | null;
+    groups: {
+      group: SectorGroup;
+      words: Words3;
+      vatPercent: string;
+      vatPercentAfter: string;
+      revenue: string;
+      entered: string | null;
+    }[];
+  }[];
+  otherKind: {
+    period: string;
+    lines: { sectorGroup: SectorGroup; revenue: string }[];
+  }[];
+}
 
 /** issue 136: Decree 398/2026's 30 % off the period's PIT. */
 export interface TaxReduction {
@@ -103,6 +170,8 @@ export interface HouseholdTax {
   /** issue 136: the days the PIT column covers (S2-1). */
   pitSpan?: { from: string; to: string };
   reduction?: TaxReduction | null;
+  /** issue 188: null after 2026. */
+  vatCut?: VatCut | null;
   /** issue 136: last year over 3 billion, still PIT on revenue. */
   mustSwitch?: {
     year: number;
@@ -179,7 +248,13 @@ export interface HouseholdTaxCard {
   /** The address's quarter when it wasn't one or hadn't started. */
   askedIgnored?: string | null;
   setup: TaxSetupView | null;
+  /** issue 188: the owner's entry of revenue invoiced with the cut. */
+  vatCut?: VatCutEntry | null;
 }
+
+/** "2026-11-30" → "2026-Q4". */
+export const quarterOfDay = (d: string) =>
+  `${d.slice(0, 4)}-Q${Math.ceil(Number(d.slice(5, 7)) / 3)}`;
 
 /** "2026-Q3" → "Q3 2026". */
 export const quarterName = (key: string) =>
@@ -267,6 +342,11 @@ export const CARD_NOTES: readonly TaxNoteKey[] = [
   'catchUp',
   'backUnder',
   'vatCut',
+  'vatCutEntered',
+  'vatCutEnteredBack',
+  'vatCutMissing',
+  'vatCutPartDates',
+  'vatCutOtherKind',
   'provisionalOnIncome',
   'reduction398',
   'reductionNone10bn',
@@ -296,8 +376,29 @@ export function reductionRows(
   if (r.payBack !== null)
     return { kind: 'payBack', figure: r.payBack, net: r.net };
   if (dong(r.amount) === 0n) return null;
-  const neg = r.amount.startsWith('-') ? r.amount.slice(1) : `-${r.amount}`;
-  return { kind: 'off', figure: neg, net: r.net };
+  return { kind: 'off', figure: negated(r.amount), net: r.net };
+}
+
+/** "400000.00" → "-400000.00" and back. */
+const negated = (v: string) => (v.startsWith('-') ? v.slice(1) : `-${v}`);
+
+/**
+ * issue 188: the rows under the table's total for the temporary VAT cut:
+ * the full VAT (the total's own), what comes off, and the VAT after it.
+ * null: no cut counts here.
+ */
+export function vatCutRows(
+  tax: Pick<HouseholdTax, 'vatCut'>
+): { full: string; off: string; net: string } | null {
+  const c = tax.vatCut;
+  if (!c || dong(c.cut) === 0n) return null;
+  return { full: c.full, off: negated(c.cut), net: c.net };
+}
+
+/** issue 188: what the cut takes off on an amount, 20 % of the rate, whole đồng. */
+export function vatCutOn(revenue: bigint, vatPercent: string): bigint {
+  const hundredths = BigInt(Math.round(Number(vatPercent) * 100));
+  return (revenue * hundredths * 20n + 500_000n) / 1_000_000n;
 }
 
 /** issue 136: the PIT the summary shows: after the 30 % when it applies. */

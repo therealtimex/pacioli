@@ -214,10 +214,13 @@ const h = computed(() => view.data.value);
 const canPdf = computed(() => session.role === 'approver');
 const canSetStatus = computed(() => isOwnerSignIn());
 const taxSaved = ref('');
-/** The sector groups' form, open behind its button (Product/UX hh2 S3-2). */
-const groupsOpen = ref(false);
-function openGroups() {
-  groupsOpen.value = true;
+/**
+ * The tax card's one open form: the sector groups (Product/UX hh2 S3-2) or
+ * the revenue invoiced with the VAT cut (issue 188).
+ */
+const openForm = ref<'' | 'groups' | 'vatCut'>('');
+function openTaxForm(form: 'groups' | 'vatCut') {
+  openForm.value = form;
   taxSaved.value = '';
 }
 /** issue 135 (S3-5): to the tax card's sector groups button. */
@@ -229,6 +232,17 @@ function toGroups() {
   el.focus({ preventScroll: true });
   el.scrollIntoView?.({ block: 'center' });
 }
+/**
+ * issue 188: from a return whose cut no longer fits to the tax card, on that
+ * quarter: its notice has the button to change the amounts.
+ */
+function toVatCut(key: string) {
+  if (quarter.value !== key) onQuarter(key);
+  const el = document.querySelector<HTMLElement>('#household-tax-quarter');
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView?.({ block: 'start' });
+}
 /** issue 138: from the settlement's note to the owner's money card. */
 function toOwnerMoney() {
   const el = document.querySelector<HTMLElement>('#household-owner-heading');
@@ -237,11 +251,14 @@ function toOwnerMoney() {
   el.focus({ preventScroll: true });
   el.scrollIntoView?.({ block: 'start' });
 }
-async function onTaxSaved(changed: boolean) {
-  groupsOpen.value = false;
+async function onTaxSaved(
+  changed: boolean,
+  words: 'householdTax' | 'householdTax.cut'
+) {
+  openForm.value = '';
   await reread('tax');
   // Product/UX hh2 ask 2 S3-2: the same setup again records nothing.
-  taxSaved.value = t(changed ? 'householdTax.saved' : 'householdTax.unchanged');
+  taxSaved.value = t(`${words}.${changed ? 'saved' : 'unchanged'}`);
 }
 /** The part whose PDF is being made, and the part a PDF failed for. */
 const pdfBusy = ref('');
@@ -302,15 +319,18 @@ async function savePdf(part: HouseholdPart) {
             :card="h.taxCard"
             :status="h.taxCard.tax?.status ?? h.taxStatus.status"
             :can-edit="canSetStatus"
-            :open="groupsOpen"
+            :open="openForm === 'groups'"
+            :cut-open="openForm === 'vatCut'"
             :saved="taxSaved"
             :busy="view.loading.value"
             :failed="cardFailed?.at === 'tax' ? cardFailed.words : ''"
             :asked="quarter"
             @quarter="onQuarter"
-            @open="openGroups"
-            @close="groupsOpen = false"
-            @saved="onTaxSaved"
+            @open="openTaxForm('groups')"
+            @open-cut="openTaxForm('vatCut')"
+            @close="openForm = ''"
+            @saved="(c) => onTaxSaved(c, 'householdTax')"
+            @cut-saved="(c) => onTaxSaved(c, 'householdTax.cut')"
             @retry="retryCard('tax')"
           />
           <HouseholdOwnerCard
@@ -332,6 +352,7 @@ async function savePdf(part: HouseholdPart) {
             :asked="returnKey"
             :owner-unanswered="h.ownerMoney?.toCheck.unanswered ?? 0"
             @groups="toGroups"
+            @vat-cut="toVatCut"
             @owner-money="toOwnerMoney"
             @retry="retryCard('returns')"
           />

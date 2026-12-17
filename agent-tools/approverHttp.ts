@@ -225,6 +225,7 @@ import {
   householdTaxSetupSettings,
   setHouseholdTaxSetup,
 } from './householdTax';
+import { householdVatCutSpec, setHouseholdVatCut } from './householdVatCutOwner';
 // #139 (task hh5): a landlord's choices for a year; self-contained.
 import { landlordYearSettingsBlock, setLandlordYear } from './landlordTax';
 import {
@@ -902,6 +903,10 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // Task vn12 (#188): a household's revenue invoiced with the temporary VAT
+  // cut, for one return period (agent-tools/householdVatCutOwner.ts); the
+  // owner's only.
+  householdVatCut: s.optional(householdVatCutSpec),
   // #139 (task hh5): a Vietnamese landlord's filing choice and allowance
   // spread for a year (agent-tools/landlordTax.ts); the owner's only.
   landlordYear: s.optional(
@@ -2741,6 +2746,7 @@ async function handleDrafting(
     input.microTaxGroup === undefined &&
     input.householdTaxStatus === undefined &&
     input.householdTaxSetup === undefined &&
+    input.householdVatCut === undefined &&
     input.landlordYear === undefined &&
     input.shareholding === undefined &&
     input.withdrawShareholding === undefined &&
@@ -2778,7 +2784,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, foreignContractorTerms, relatedParty, vndRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, foreignContractorTerms, relatedParty, vndRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2868,6 +2874,11 @@ async function handleDrafting(
             ...input.householdTaxSetup,
             ...who,
           });
+    // #188: after the sector groups its amounts are for.
+    const vatCut =
+      input.householdVatCut === undefined
+        ? null
+        : await setHouseholdVatCut(fyo, { ...input.householdVatCut, ...who });
     // #139: after the type (the same request may make it a landlord).
     const landlordYear =
       input.landlordYear === undefined
@@ -3131,6 +3142,7 @@ async function handleDrafting(
         : {}),
       // r152b: what the shareholding request did, in words.
       ...(taxSetup ? { householdTaxSetupRequest: taxSetup } : {}),
+      ...(vatCut ? { householdVatCutRequest: vatCut } : {}),
       ...(landlordYear ? { landlordYearRequest: landlordYear } : {}),
       ...(shares ? { shareholdingRequest: shares } : {}),
       ...(withdrawn ? { withdrawShareholdingRequest: withdrawn } : {}),
@@ -3187,6 +3199,7 @@ async function handleDrafting(
           taxGroup?.changed ||
           taxStatus?.changed ||
           taxSetup?.changed ||
+          vatCut?.changed ||
           landlordYear?.changed ||
           shares?.changed ||
           withdrawn?.changed ||
@@ -3234,6 +3247,7 @@ async function handleDrafting(
         taxGroup?.actionId ??
         taxStatus?.actionId ??
         taxSetup?.actionId ??
+        vatCut?.actionId ??
         landlordYear?.actionId ??
         shares?.actionId ??
         withdrawn?.actionId ??
@@ -3279,6 +3293,7 @@ async function handleDrafting(
         taxGroup?.actionId,
         taxStatus?.actionId,
         taxSetup?.actionId,
+        vatCut?.actionId,
         landlordYear?.actionId,
         shares?.actionId,
         withdrawn?.actionId,

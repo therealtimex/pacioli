@@ -1076,6 +1076,70 @@ test('a second opening still a draft changes nothing yet', async (t) => {
   t.equal(await state(), 'once', 'cancelled and drafted again: counted once');
 });
 
+test('refused for a second opening still a draft: the refusal names it', async (t) => {
+  const Q = await company('Vietnam', 'micro');
+  const one = await entry(Q, [
+    ['1561', 100_000_000],
+    ['4111', -100_000_000],
+  ]);
+  await post(Q, 'JournalEntry', one.name);
+  await items(Q, ['Gạo mẫu']);
+  await post(Q, 'StockMovement', (await receive(Q, [['Gạo mẫu', 4750]])).name);
+  const two = await entry(
+    Q,
+    [
+      ['1561', 100_000_000],
+      ['4111', -100_000_000],
+    ],
+    { besideOpening: [one.name] }
+  );
+  const o = await write(Q, 'create_draft_opening_stock_offset');
+  await approve(Q, 'JournalEntry', o.name);
+  const x = await refusal(submit(Q, 'JournalEntry', o.name));
+  t.equal(x?.reason, 'OPENING_STOCK_CHANGED', 'both openings in it: refused');
+  t.ok(
+    (x?.message ?? '').includes(
+      `${
+        two.name as string
+      }, an opening that is still a draft, is counted in this amount: post or discard that one first.`
+    ),
+    x?.message
+  );
+  // A draft this amount does not count is not named.
+  await write(Q, 'discard_draft', {
+    schemaName: 'JournalEntry',
+    name: two.name,
+  });
+  const small = await entry(
+    Q,
+    [
+      ['1561', 30_000_000],
+      ['4111', -30_000_000],
+    ],
+    { besideOpening: [one.name] }
+  );
+  const y = await refusal(submit(Q, 'JournalEntry', o.name));
+  t.deepEqual(
+    [
+      y?.reason,
+      /still a draft/.test(y?.message ?? ''),
+      /draft it again\.$/.test(y?.message ?? ''),
+    ],
+    ['OPENING_STOCK_CHANGED', false, true],
+    'another amount: only said to draft it again'
+  );
+  // As it says: both drafts discarded, drafted again, posted.
+  for (const name of [o.name, small.name])
+    await write(Q, 'discard_draft', { schemaName: 'JournalEntry', name });
+  const last = await write(Q, 'create_draft_opening_stock_offset');
+  await post(Q, 'JournalEntry', last.name);
+  t.equal(
+    (await read(Q, 'get_micro_status', { asOf: DAY })).opening.stock.state,
+    'once',
+    'the stock is counted once'
+  );
+});
+
 test('items received on another day than the opening', async (t) => {
   const H = await company('Vietnam', 'tt133');
   const one = await entry(H, [
