@@ -121,8 +121,10 @@ watch(
 );
 const again = computed(
   () =>
-    !cashier.value &&
     !!s.data.value &&
+    // Issue 199: a cashier asks again for their own once it was rejected (they
+    // don't read its batch); anything else is the approver's.
+    (!cashier.value || s.data.value.status === 'rejected') &&
     // Task lp1 (issue 180): not while a return in it can't post.
     !s.data.value.heldPointsReturns?.length &&
     !batch.loading.value &&
@@ -147,7 +149,10 @@ const requester = send.sender<Record<string, unknown>, CloseResult>(
 /** Issue 182: someone else closed it, so both will have made the new request. */
 const asksAgain = computed(() => {
   const by = s.data.value?.asksAgain;
-  return by && !cashier.value && !samePerson(by, signedIn.name) ? by : null;
+  if (!by || cashier.value) return null;
+  // Issue 199: a cashier's session: always said to the approver who asks.
+  if (s.data.value?.cashierLogin) return by;
+  return samePerson(by, signedIn.name) ? null : by;
 });
 /** Both will have made it: who can approve it then, if a second one must. */
 const secondRequired = ref(false);
@@ -163,6 +168,22 @@ watch(asksAgain, async (by) => {
 });
 const asksAgainWords = computed(() => {
   const name = asksAgain.value ?? '';
+  const d = s.data.value;
+  // Issue 199: the cashier is recorded, and whoever counted or asks.
+  if (d?.cashierLogin) {
+    const counted = !d.closedByLogin;
+    const words = counted
+      ? t('till.session.counted', { name, cashier: d.cashier })
+      : t('till.session.asksAgain', { name });
+    return secondRequired.value
+      ? `${words} ${t(
+          counted
+            ? 'till.session.countedSecond'
+            : 'till.session.asksAgainCashier',
+          { name }
+        )}`
+      : words;
+  }
   const words = t('till.session.asksAgain', { name });
   return secondRequired.value
     ? `${words} ${t('till.session.asksAgainSecond', { name })}`
@@ -440,7 +461,9 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           data-test="till-session-asked"
         >
           {{ t('till.session.asked') }}{{ ' '
-          }}<router-link
+          }}<span v-if="cashier" class="id">{{ asked }}</span
+          ><router-link
+            v-else
             class="link id"
             :to="{ name: 'detail', params: { id: asked } }"
             >{{ asked }}</router-link

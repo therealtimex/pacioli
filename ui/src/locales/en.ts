@@ -4181,6 +4181,14 @@ export default language({
       'You drafted this. Approving it yourself is recorded as self-approved, with your name.',
     'own.note.second':
       'You drafted this, and this company requires a second approver: someone else must approve it. Your approval would be refused.',
+    'own.note.cashiersSecond':
+      'You counted or asked for this closing, and this company requires a second approver: someone else must approve it. Your approval would be refused.',
+    'own.note.cashiersSelf':
+      'You counted or asked for this closing. Approving it yourself is recorded as self-approved, with your name.',
+    'own.note.cashiersWayOut':
+      'If there is no other approver, reject this batch. Then {name} signs in at the till and asks for approval again on the session’s page, and you can approve that one.',
+    'own.note.countedWayOut':
+      'If there is no other approver, the owner can add one under Sign-ins, or turn “Require a second approver” off in Settings. This batch can then be approved.',
     'own.note.twoWayOut':
       'If only the two of you can approve, reject this batch. Then {name} asks for approval again on the session’s page, and {second} can approve that one.',
     'own.note.delegate':
@@ -5768,6 +5776,14 @@ export default language({
     'till.close.cashOutAccount': 'Choose where the cash goes.',
     'till.close.cashOutMore': 'More is taken out than was counted.',
     'till.close.check': 'Check the count',
+    'till.close.ownerCounts':
+      'This is cashier {cashier}’s session',
+    'till.close.ownerCountsSecond':
+      'If you count and close it, you are recorded with {cashier} as having made the request. This company requires a second approver, so you won’t be able to approve it: another approver must. If {cashier} can still sign in, let them close it. If there is no other approver, the owner can add one under Sign-ins, or turn “Require a second approver” off in Settings, before or after closing.',
+    'till.close.ownerCountsSelf':
+      'This is cashier {cashier}’s session. If you count and close it, you are recorded with {cashier} as having made the request. You can still approve it; it is then recorded as approving your own work.',
+    'till.close.ownerCountsUnknown':
+      'This is cashier {cashier}’s session. If you count and close it, you are recorded with {cashier} as having made the request. If this company requires a second approver, you won’t be able to approve it.',
     'till.close.whoApproves':
       'Closing asks for one approval of the whole session. Anyone at this screen can give it; if the company requires a second approver, someone else must.',
     'till.close.send': 'Close and ask for approval',
@@ -5874,6 +5890,12 @@ export default language({
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.asksAgain':
       '{name} closed this session. If you ask for approval again, you and {name} are both recorded as having made the request.',
+    'till.session.asksAgainCashier':
+      'This company requires a second approver, so you can’t approve it: another approver must. If {name} signs in at the till and asks instead, you can approve it. If {name} can’t sign in any more, the owner can add an approver under Sign-ins, or turn the requirement off in Settings.',
+    'till.session.counted':
+      '{name} counted the cash of cashier {cashier}’s session. {name}, {cashier} and the approver who asks again are all recorded as having made the request.',
+    'till.session.countedSecond':
+      'This company requires a second approver, so another approver must approve it: not the one who counted, and not the one who asks. If there is none, the owner can add one under Sign-ins, or turn the requirement off in Settings.',
     'till.session.asksAgainSecond':
       'This company requires a second approver, so neither of you can approve it: a third person must. If {name} asks instead, you can approve it.',
     'till.session.againHelp':
@@ -6729,6 +6751,10 @@ export default language({
       'Drafted at the till by {name}, with their cashier sign-in',
     'own.draftedAtTill': 'drafted at the till by a cashier',
     // Product/UX r173 S4 2: an owner's till batch.
+    'own.countedForCashier':
+      'Counted and closed by {counted}, for cashier {name}',
+    'own.countedForCashierAsked':
+      'Counted and closed by {counted}, for cashier {name}; asked for again by {second}',
     'own.draftedAtTillByTwo':
       'Closed at the till by {name}, asked for again by {second}',
     'own.draftedAtTillBy': 'Drafted at the till by {name}',

@@ -226,6 +226,8 @@ export interface Batch {
   draftedBy?: string | null;
   /** Issue 182: a till batch's second maker, who asked again (absent: none). */
   alsoMadeBy?: string;
+  /** Issue 199: the approver who counted and closed a cashier's session. */
+  countedBy?: string;
   /**
    * #95 P2: an agent's request, whom the owner said the agent drafts for
    * (`owner` or a named approver's `APC-…`; signed with the decision); null

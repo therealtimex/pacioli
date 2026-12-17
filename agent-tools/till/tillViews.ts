@@ -493,7 +493,6 @@ export async function tillSessionView(fyo: Fyo, name: string) {
       : await mustAskAgain(fyo, {
           name,
           status,
-          cashierLogin: (s.cashierLogin as string) || null,
           closedBy: (s.closedBy as string) || null,
           closingTotal: s.closingTotal,
           closingEntry: (s.closingEntry as string) || null,

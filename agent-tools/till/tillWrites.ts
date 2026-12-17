@@ -1570,7 +1570,9 @@ async function closeInTransaction(
   session: string,
   body: Record<string, unknown>,
   key: string,
-  actor?: TillActor
+  actor?: TillActor,
+  /** Issue 199: the approver's own name, when their sign-in says it. */
+  ownName: string | null = null
 ) {
   const s = await sessionRow(fyo, session);
   await refuseHeldPointsReturn(fyo, session, {
@@ -1579,7 +1581,12 @@ async function closeInTransaction(
   });
   await refuseChangedDrafts(fyo, session, !!s.closedAt);
   const count = countRows(body.closingCount);
-  const by = nameOf(actor, body.closedBy);
+  // Issue 199: in a cashier's session an approver is recorded under the name
+  // they decide with, whatever was typed.
+  const by =
+    !actor && s.cashierLogin && ownName
+      ? ownName
+      : nameOf(actor, body.closedBy);
   if (!s.closedAt) {
     await recordClosingCount(fyo, {
       session,
@@ -1651,6 +1658,7 @@ async function closeInTransaction(
     session,
     draftedBy: login ? `cashier:${login}` : by,
     closedBy: by,
+    askedByLogin: actor?.login ?? null,
     key,
   });
   // core-dev-2 r12: an empty session (no documents, counted even, no cash
@@ -1732,11 +1740,19 @@ export async function previewClose(
   fyo: Fyo,
   session: string,
   body: Record<string, unknown>,
-  actor?: TillActor
+  actor?: TillActor,
+  ownName: string | null = null
 ) {
   return serialized(async () => {
     const out = await dryRun(fyo, () =>
-      closeInTransaction(fyo, session, body, `till-preview-${session}`, actor)
+      closeInTransaction(
+        fyo,
+        session,
+        body,
+        `till-preview-${session}`,
+        actor,
+        ownName
+      )
     );
     return { preview: previewOf(fyo, out) };
   });
@@ -1746,7 +1762,8 @@ export async function closeSession(
   fyo: Fyo,
   session: string,
   body: Record<string, unknown>,
-  actor?: TillActor
+  actor?: TillActor,
+  ownName: string | null = null
 ) {
   return idempotentTillWrite(
     fyo,
@@ -1756,7 +1773,14 @@ export async function closeSession(
     async (call) => {
       const key = String(body.idempotencyKey);
       const out = await withDbTransaction(fyo, async () => {
-        const o = await closeInTransaction(fyo, session, body, key, actor);
+        const o = await closeInTransaction(
+          fyo,
+          session,
+          body,
+          key,
+          actor,
+          ownName
+        );
         const difference = o.section?.difference ?? o.entry.difference;
         if (
           body.expectedDifference !== undefined &&

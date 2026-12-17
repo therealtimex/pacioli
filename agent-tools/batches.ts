@@ -906,6 +906,10 @@ async function batchDrafter(
   return { by, also: null };
 }
 
+/** The same person, or neither names one. */
+const samePerson = (a: string | undefined, b: string | undefined) =>
+  a || b ? samePrincipal(a ?? null, b ?? null) : true;
+
 /** Task lp1 (#182): what a till session's earlier request says of its makers. */
 interface TillAskedAgain {
   closingEntry: string | null;
@@ -1011,9 +1015,7 @@ export async function requestBatchApproval(
     (draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy) &&
     // Task lp1 (#182): with an exact count the drafts are the same ones, so a
     // waiting batch that names other makers would stand for this request.
-    (b.till?.alsoMadeBy || till?.alsoMadeBy
-      ? samePrincipal(b.till?.alsoMadeBy ?? null, till?.alsoMadeBy ?? null)
-      : true) &&
+    samePerson(b.till?.alsoMadeBy, till?.alsoMadeBy) &&
     (b.status !== 'pending' || (b.draftedFor ?? null) === draftedFor);
 
   // What each draft would post now (formulas re-applied, as for one approval).
@@ -1667,6 +1669,7 @@ export async function describeBatch(
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
     ...(batch.till?.alsoMadeBy ? { alsoMadeBy: batch.till.alsoMadeBy } : {}),
+    ...(batch.till?.countedBy ? { countedBy: batch.till.countedBy } : {}),
     draftedFor: batch.draftedFor,
     // #95 r94 (contract-r94-r139-95 A): the person's name beside the id.
     draftedForName: await credentialNameOf(fyo, batch.draftedFor),
@@ -1827,6 +1830,8 @@ export async function requestTillSessionBatch(
      * session's batch is drafted by that cashier, whoever closes it.
      */
     closedBy?: string;
+    /** Issue 199: the cashier's sign-in asking; null or absent: an approver. */
+    askedByLogin?: string | null;
     key: string;
     agentId?: string;
     reason?: string;
@@ -1950,6 +1955,7 @@ export async function requestTillSessionBatch(
       ...(prevBatch?.till?.postedUnder ?? []),
       ...(prevBatch && postedCount > 0 ? [prevBatch.id] : []),
     ],
+    ...cashiersOtherMakers(args, s),
   };
 
   // Posting order: what each later document needs is posted before it.
@@ -1992,13 +1998,21 @@ export async function requestTillSessionBatch(
         }
       : null,
   });
-  const second = out.batch.till?.alsoMadeBy;
-  if (out.created && second)
+  const { alsoMadeBy, countedBy } = out.batch.till ?? {};
+  if (out.created && prevBatch && alsoMadeBy)
     await auditAskedAgain(fyo, {
       session: args.session,
       batch: out.batch.id,
-      draftedBy: String(out.batch.draftedBy),
-      askedBy: second,
+      askedBy: args.askedByLogin
+        ? `cashier:${args.askedByLogin}`
+        : args.closedBy ?? args.draftedBy,
+      makers: [
+        String(out.batch.draftedBy),
+        alsoMadeBy,
+        ...(countedBy && !samePrincipal(countedBy, alsoMadeBy)
+          ? [countedBy]
+          : []),
+      ],
     });
   // C2: the earlier batch, if undecided or stuck, is superseded by this one
   // (an event on it; nothing it decided is rewritten).
@@ -2016,6 +2030,27 @@ export async function requestTillSessionBatch(
   });
   fyo.doc.removeFromCache('TillSession', args.session);
   return out;
+}
+
+/**
+ * Issue 199 (the Human's decision of 2026-12-17): a cashier's session's batch
+ * is drafted by that cashier, and an approver who counted and closed it, or
+ * who asks for it, made it too. Who counted is read from `closedByLogin`: the
+ * name in `closedBy` is typed, so the cashier's name there proves nothing.
+ */
+function cashiersOtherMakers(
+  args: { draftedBy: string; closedBy?: string; askedByLogin?: string | null },
+  s: Record<string, unknown>
+): Pick<TillHeader, 'alsoMadeBy' | 'countedBy'> {
+  if (!s.cashierLogin) return {};
+  const counted = s.closedByLogin ? '' : String(s.closedBy ?? '').trim();
+  const asks = args.askedByLogin
+    ? ''
+    : String(args.closedBy ?? args.draftedBy).trim();
+  return {
+    ...(asks || counted ? { alsoMadeBy: asks || counted } : {}),
+    ...(counted ? { countedBy: counted } : {}),
+  };
 }
 
 /**

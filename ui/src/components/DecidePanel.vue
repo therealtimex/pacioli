@@ -29,6 +29,7 @@ import {
 } from '../lib/view';
 import { api, handleError, token } from '../lib/useApi';
 import { ApiError, isTokenRefusal } from '../lib/api';
+import { cashierName, isCashierWho } from '../lib/cashierNames';
 import { ownDraftNote, refusalText } from '../lib/ownDraft';
 import { deciderName } from '../lib/decider';
 import { QUICK_APPROVE, QUICK_KEEP, isQuickApproveReason } from '../lib/review';
@@ -61,6 +62,8 @@ const props = defineProps<{
   draftedBy?: string | null;
   /** Issue 182: a till batch's second maker. */
   alsoMadeBy?: string | null;
+  /** Issue 199: the approver who counted a cashier's session. */
+  countedBy?: string | null;
   /** Task 70b: a cancel request (Approve the cancellation, Keep the invoice). */
   cancel?: boolean;
   /**
@@ -173,6 +176,8 @@ const ownNote = computed(() =>
   ownDraftNote({
     draftedBy: props.draftedBy,
     alsoMadeBy: props.alsoMadeBy,
+    countedBy: props.countedBy,
+    cashiers: isCashierWho(props.draftedBy),
     approverKind: decider.kind,
     approverId:
       decider.kind === 'delegate' ? decider.delegateId : deciderName(),
@@ -435,7 +440,11 @@ async function send() {
       }}</FieldError>
       <Alert
         v-if="ownNote"
-        :tone="ownNote === 'own.note.self' ? 'warn' : 'error'"
+        :tone="
+          ownNote === 'own.note.self' || ownNote === 'own.note.cashiersSelf'
+            ? 'warn'
+            : 'error'
+        "
         data-test="own-note"
         >{{ t(ownNote, { name: draftedBy ?? '' })
         }}<span
@@ -447,6 +456,16 @@ async function send() {
               name: draftedBy ?? '',
               second: alsoMadeBy,
             })
+          }}</span
+        ><span
+          v-else-if="ownNote === 'own.note.cashiersSecond'"
+          class="block mt-1"
+          data-test="own-note-way-out"
+          >{{
+            t(
+              countedBy ? 'own.note.countedWayOut' : 'own.note.cashiersWayOut',
+              { name: cashierName(draftedBy) ?? '' }
+            )
           }}</span
         ></Alert
       >

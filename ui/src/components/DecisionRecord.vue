@@ -17,6 +17,7 @@ const props = defineProps<{
   draftedBy?: string | null;
   /** Issue 182: a till batch's second maker: of the two, name who approved. */
   alsoMadeBy?: string | null;
+  countedBy?: string | null;
   /**
    * #87: the approval's or batch's effectiveStatus; `unverifiable` (approved
    * under a key today's can't check, not posted) says to approve it again.
@@ -113,7 +114,7 @@ const againText = computed<string | null>(() => {
       }}</strong>
     </p>
     <p v-else-if="draftedBy" data-test="decision-drafted-by">
-      {{ draftedByText(draftedBy, false, alsoMadeBy) }}
+      {{ draftedByText(draftedBy, false, alsoMadeBy, countedBy) }}
     </p>
     <p v-if="!self">
       <strong>{{

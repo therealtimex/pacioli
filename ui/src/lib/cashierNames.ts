@@ -11,6 +11,7 @@ import { reactive } from 'vue';
 import { cashierIdOf } from './cashiers';
 import type { Cashier } from './cashiers';
 import { session, t } from './session';
+import { samePerson } from './till';
 import { api } from './useApi';
 
 const read = reactive({
@@ -67,8 +68,16 @@ export function draftedByText(
   draftedBy: string,
   atTill = false,
   /** Issue 182: a till batch's second maker, who asked again. */
-  second?: string | null
+  second?: string | null,
+  /** Issue 199: the approver who counted and closed a cashier's session. */
+  countedBy?: string | null
 ): string {
+  if (countedBy) {
+    const name = requesterText(draftedBy);
+    return second && !samePerson(second, countedBy)
+      ? t('own.countedForCashierAsked', { name, counted: countedBy, second })
+      : t('own.countedForCashier', { name, counted: countedBy });
+  }
   if (second)
     return t('own.draftedAtTillByTwo', {
       name: requesterText(draftedBy),

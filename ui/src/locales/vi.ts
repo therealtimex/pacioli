@@ -4085,6 +4085,14 @@ export default language({
       'Bạn đã lập chứng từ này. Tự duyệt sẽ được ghi lại là tự duyệt, kèm tên bạn.',
     'own.note.second':
       'Bạn đã lập chứng từ này, và công ty yêu cầu người duyệt thứ hai: người khác phải duyệt. Bạn duyệt sẽ bị từ chối.',
+    'own.note.cashiersSecond':
+      'Bạn đã kiểm đếm hoặc xin duyệt lần đóng ca này, và công ty yêu cầu người duyệt thứ hai: người khác phải duyệt. Bạn duyệt sẽ bị từ chối.',
+    'own.note.cashiersSelf':
+      'Bạn đã kiểm đếm hoặc xin duyệt lần đóng ca này. Nếu bạn tự duyệt, việc này được ghi là tự phê duyệt, kèm tên bạn.',
+    'own.note.cashiersWayOut':
+      'Nếu không có người duyệt nào khác, hãy từ chối lô này. Sau đó {name} đăng nhập tại quầy và yêu cầu phê duyệt lại trên trang của ca, rồi bạn có thể duyệt lô đó.',
+    'own.note.countedWayOut':
+      'Nếu không có người duyệt nào khác, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt. Khi đó lô này có thể được duyệt.',
     'own.note.twoWayOut':
       'Nếu chỉ có hai người có quyền duyệt, hãy từ chối lô này. Sau đó {name} yêu cầu phê duyệt lại trên trang của ca, và {second} có thể duyệt lô mới.',
     'own.note.delegate':
@@ -5622,6 +5630,14 @@ export default language({
     'till.close.cashOutAccount': 'Hãy chọn nơi nhận tiền.',
     'till.close.cashOutMore': 'Số tiền rút nhiều hơn số đếm được.',
     'till.close.check': 'Kiểm tra số đếm',
+    'till.close.ownerCounts':
+      'Đây là ca của thu ngân {cashier}',
+    'till.close.ownerCountsSecond':
+      'Nếu bạn kiểm đếm và đóng ca, bạn được ghi cùng {cashier} là người lập yêu cầu. Công ty này yêu cầu người duyệt thứ hai, nên bạn sẽ không được duyệt: người duyệt khác phải duyệt. Nếu {cashier} còn đăng nhập được, hãy để họ đóng ca. Nếu không có người duyệt nào khác, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt, trước hoặc sau khi đóng ca.',
+    'till.close.ownerCountsSelf':
+      'Đây là ca của thu ngân {cashier}. Nếu bạn kiểm đếm và đóng ca, bạn được ghi cùng {cashier} là người lập yêu cầu. Bạn vẫn có thể duyệt; khi đó việc này được ghi là bạn tự duyệt việc của mình.',
+    'till.close.ownerCountsUnknown':
+      'Đây là ca của thu ngân {cashier}. Nếu bạn kiểm đếm và đóng ca, bạn được ghi cùng {cashier} là người lập yêu cầu. Nếu công ty yêu cầu người duyệt thứ hai, bạn sẽ không được duyệt.',
     'till.close.whoApproves':
       'Đóng ca sẽ yêu cầu một lần phê duyệt cho cả ca. Bất kỳ ai ở màn hình này đều có thể phê duyệt; nếu công ty yêu cầu người phê duyệt thứ hai, người khác phải phê duyệt.',
     'till.close.send': 'Đóng ca và yêu cầu phê duyệt',
@@ -5725,6 +5741,12 @@ export default language({
     'till.session.requestAgain': 'Xin duyệt lại',
     'till.session.asksAgain':
       '{name} đã đóng ca này. Nếu bạn yêu cầu phê duyệt lại, cả bạn và {name} đều được ghi là người lập yêu cầu.',
+    'till.session.asksAgainCashier':
+      'Công ty này yêu cầu người duyệt thứ hai, nên bạn không được duyệt: người duyệt khác phải duyệt. Nếu {name} đăng nhập tại quầy và yêu cầu thay bạn thì bạn có thể duyệt. Nếu {name} không còn đăng nhập được, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu này trong Cài đặt.',
+    'till.session.counted':
+      '{name} đã kiểm đếm tiền mặt của ca do thu ngân {cashier} bán. {name}, {cashier} và người duyệt yêu cầu lại đều được ghi là người lập yêu cầu.',
+    'till.session.countedSecond':
+      'Công ty này yêu cầu người duyệt thứ hai, nên người duyệt khác phải duyệt: không phải người đã kiểm đếm, cũng không phải người yêu cầu. Nếu không có ai, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu này trong Cài đặt.',
     'till.session.asksAgainSecond':
       'Công ty này yêu cầu người duyệt thứ hai, nên cả hai đều không được duyệt: phải là người thứ ba. Nếu {name} yêu cầu thay bạn thì bạn có thể duyệt.',
     'till.session.againHelp':
@@ -6562,6 +6584,10 @@ export default language({
     'own.draftedByCashier':
       'Do {name} lập tại quầy, bằng đăng nhập thu ngân của họ',
     'own.draftedAtTill': 'thu ngân lập tại quầy',
+    'own.countedForCashier':
+      '{counted} kiểm đếm và đóng ca, cho thu ngân {name}',
+    'own.countedForCashierAsked':
+      '{counted} kiểm đếm và đóng ca, cho thu ngân {name}; {second} xin duyệt lại',
     'own.draftedAtTillByTwo':
       '{name} đóng ca tại quầy, {second} yêu cầu phê duyệt lại',
     'own.draftedAtTillBy': 'Do {name} lập tại quầy',

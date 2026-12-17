@@ -213,6 +213,30 @@ async function check() {
   }
 }
 
+/**
+ * Issue 199: an approver counting a cashier's session is recorded with the
+ * cashier, and can't approve it if a second approver is required: said before
+ * they count, since the count can't be given back.
+ */
+const ownerCounts = computed(
+  () =>
+    session.role !== 'cashier' &&
+    sess.value?.status === 'open' &&
+    !!sess.value.cashierLogin
+);
+/** null: not read; the server decides either way. */
+const secondRequired = ref<boolean | null>(null);
+watch(ownerCounts, async (yes) => {
+  if (!yes) return;
+  try {
+    secondRequired.value = (
+      await api.approvalSettings(token())
+    ).settings.requireSecondApprover;
+  } catch {
+    secondRequired.value = null;
+  }
+});
+
 const confirming = ref(false);
 const sending = ref(false);
 const closer = send.sender('close', (b: Record<string, unknown>) =>
@@ -367,6 +391,26 @@ async function close() {
           </Notice>
 
           <template v-else-if="till">
+            <Notice
+              v-if="ownerCounts"
+              :level="secondRequired ? 'attention' : 'note'"
+              :title="
+                secondRequired
+                  ? t('till.close.ownerCounts', { cashier: sess.cashier })
+                  : undefined
+              "
+              data-test="till-close-owner-counts"
+              >{{
+                t(
+                  secondRequired === null
+                    ? 'till.close.ownerCountsUnknown'
+                    : secondRequired
+                    ? 'till.close.ownerCountsSecond'
+                    : 'till.close.ownerCountsSelf',
+                  { cashier: sess.cashier }
+                )
+              }}</Notice
+            >
             <Card class="p-4 sm:p-6 space-y-3">
               <h2 class="font-semibold text-lg">
                 {{ t('till.close.expected') }}

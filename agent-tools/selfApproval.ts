@@ -104,8 +104,8 @@ export async function selfApprovalOf(
     id: string;
     draftedBy: string | null;
     draftedFor?: string | null;
-    /** Task lp1 (#182): a till batch's second maker (TillHeader.alsoMadeBy). */
-    till?: { alsoMadeBy?: string } | null;
+    /** Task lp1 (#182, issue 199): a till batch's other makers (TillHeader). */
+    till?: { alsoMadeBy?: string; countedBy?: string } | null;
   },
   input: {
     decision: 'approve' | 'reject';
@@ -136,9 +136,11 @@ export async function selfApprovalOf(
     }
     return true;
   }
-  const maker = [record.draftedBy, record.till?.alsoMadeBy ?? null].find((m) =>
-    samePrincipal(m, input.approverId)
-  );
+  const maker = [
+    record.draftedBy,
+    record.till?.alsoMadeBy ?? null,
+    record.till?.countedBy ?? null,
+  ].find((m) => samePrincipal(m, input.approverId));
   if (!maker) return false;
 
   if (input.approverKind === 'delegate') {

@@ -332,7 +332,10 @@ const askedAgainText = computed(() => {
   if (!g) return '';
   const words = askedAgainWords(g, t, when, (w) => cashierName(w) ?? w);
   // Who can approve it is said in the decide panel, while it is undecided.
-  return batch.value?.alsoMadeBy ? `${words} ${t('own.twoMakers')}` : words;
+  // Issue 199: who counted a cashier's session is said under "Requested by".
+  return batch.value?.alsoMadeBy && !batch.value.countedBy
+    ? `${words} ${t('own.twoMakers')}`
+    : words;
 });
 /** Issue 182: returns in it that can't post; what's next is on the session. */
 const till = computed(() =>
@@ -839,7 +842,14 @@ const typeName = (
               class="font-medium"
               data-test="drafted-by"
             >
-              {{ draftedByText(batch.draftedBy, atTill, batch.alsoMadeBy) }}
+              {{ 
+                draftedByText(
+                  batch.draftedBy,
+                  atTill,
+                  batch.alsoMadeBy,
+                  batch.countedBy
+                )
+              }}
             </p>
             <p
               v-if="draftedFor"
@@ -1106,6 +1116,7 @@ const typeName = (
               :decision="batch.decision"
               :drafted-by="batch.draftedBy"
               :also-made-by="batch.alsoMadeBy"
+              :counted-by="batch.countedBy"
               :effective-status="batch.effectiveStatus"
               :again-via="batchAgainVia(batch)"
               :not-yet="heldReturns.length > 0"
@@ -1144,6 +1155,7 @@ const typeName = (
               :quick-reasons="quickReasons"
               :drafted-by="batch.draftedBy"
               :also-made-by="batch.alsoMadeBy"
+              :counted-by="batch.countedBy"
               :confirm="{
                 kind: 'batch',
                 documents: batch.documents,
