@@ -1324,10 +1324,23 @@ export interface LaterEntry {
  */
 export async function stockQuantityAround(
   fyo: Fyo,
-  input: { item: string; location: string; batch?: string; date: string }
+  input: {
+    item: string;
+    location: string;
+    batch?: string;
+    serialNumber?: string;
+    date: string;
+  }
 ): Promise<{ before: number; after: number | null; later: LaterEntry[] }> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['date', 'quantity', 'batch', 'referenceType', 'referenceName'],
+    fields: [
+      'date',
+      'quantity',
+      'batch',
+      'serialNumber',
+      'referenceType',
+      'referenceName',
+    ],
     filters: { item: input.item, location: input.location },
     orderBy: ['date', 'created', 'name'],
     order: 'asc',
@@ -1335,6 +1348,7 @@ export async function stockQuantityAround(
     date: string;
     quantity: number;
     batch?: string | null;
+    serialNumber?: string | null;
     referenceType: string;
     referenceName: string;
   }[];
@@ -1343,6 +1357,7 @@ export async function stockQuantityAround(
   const later: (LaterEntry & { i: number })[] = [];
   rows.forEach((r, i) => {
     if (input.batch && (r.batch || '') !== input.batch) return;
+    if (input.serialNumber && r.serialNumber !== input.serialNumber) return;
     const d = storedCalendarDate(r.date) ?? '';
     if (d <= input.date) {
       before += Number(r.quantity);

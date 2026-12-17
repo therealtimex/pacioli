@@ -1,0 +1,3 @@
+### Fixed
+
+- **A stock document with one item on several lines can't take out more than there is** (Refs #194). Each line was checked on its own, so a shipment with two lines of 3 posted with 5 in stock: stock went below zero and a unit went out at no cost. The lines are now added up, per item, location and batch, for shipments, stock movements and returns to a supplier, and when a document is cancelled. What one line of a document brings in, a later line may take out. The same serial number can't go out on two lines, and a receipt of a serial number that has since gone out can no longer be cancelled.

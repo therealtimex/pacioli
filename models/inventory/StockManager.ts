@@ -14,6 +14,43 @@ import {
 } from './valuation';
 import { storedCalendarDate } from 'utils/dates';
 
+/** a + b without the float error: 0.3 less 0.1 is 0.2. */
+const addQuantity = (a: number, b: number) => Number((a + b).toFixed(10));
+
+/** Issue 194: the lines of the same document that count beside one. */
+interface DocumentLines {
+  before: SMIDetails[];
+  all: SMIDetails[];
+}
+
+/** What `lines` change of an item at a location (and batch, or serials). */
+function changeBy(
+  lines: SMIDetails[],
+  of: {
+    item: string;
+    location: string;
+    batch?: string;
+    serialNumbers: string[];
+  }
+): number {
+  let change = 0;
+  for (const line of lines) {
+    if (line.item !== of.item) continue;
+    if (of.batch && line.batch !== of.batch) continue;
+    let quantity = line.quantity;
+    if (of.serialNumbers.length) {
+      const shared = getSerialNumbers(line.serialNumber ?? '').filter((s) =>
+        of.serialNumbers.includes(s)
+      ).length;
+      quantity = quantity < 0 ? -shared : shared;
+    }
+    if (line.fromLocation === of.location)
+      change = addQuantity(change, -quantity);
+    if (line.toLocation === of.location) change = addQuantity(change, quantity);
+  }
+  return change;
+}
+
 export class StockManager {
   /**
    * The Stock Manager manages a group of Stock Manager Items
@@ -36,15 +73,15 @@ export class StockManager {
 
   async validateTransfers(transferDetails: SMTransferDetails[]) {
     const detailsList = transferDetails.map((d) => this.#getSMIDetails(d));
-    for (const details of detailsList) {
-      await this.#validate(details);
+    for (const [i, details] of detailsList.entries()) {
+      await this.#validate(details, this.#otherLines(detailsList, i));
     }
   }
 
   async createTransfers(transferDetails: SMTransferDetails[]) {
     const detailsList = transferDetails.map((d) => this.#getSMIDetails(d));
-    for (const details of detailsList) {
-      await this.#validate(details);
+    for (const [i, details] of detailsList.entries()) {
+      await this.#validate(details, this.#otherLines(detailsList, i));
     }
 
     for (const details of detailsList) {
@@ -63,17 +100,23 @@ export class StockManager {
   }
 
   async validateCancel(transferDetails: SMTransferDetails[]) {
-    const reverseTransferDetails = transferDetails.map(
-      ({ item, rate, quantity, fromLocation, toLocation, isReturn }) => ({
-        item,
-        rate,
-        quantity,
-        fromLocation: toLocation,
-        toLocation: fromLocation,
-        isReturn,
-      })
-    );
-    await this.validateTransfers(reverseTransferDetails);
+    const reverse = transferDetails.map((d) => ({
+      item: d.item,
+      rate: d.rate,
+      quantity: d.quantity,
+      fromLocation: d.toLocation,
+      toLocation: d.fromLocation,
+      isReturn: d.isReturn,
+    }));
+    await this.validateTransfers(reverse);
+    // Issue 194: the item as a whole isn't enough, as another batch or serial
+    // number in stock hides the one that has gone out.
+    for (const key of ['batch', 'serialNumber'] as const) {
+      if (!transferDetails.some((d) => d[key])) continue;
+      await this.validateTransfers(
+        reverse.map((d, i) => ({ ...d, [key]: transferDetails[i][key] }))
+      );
+    }
   }
 
   async #sync() {
@@ -92,11 +135,25 @@ export class StockManager {
     return Object.assign({}, this.details, transferDetails);
   }
 
-  async #validate(details: SMIDetails) {
+  /**
+   * Issue 194: the document's other lines that count for line `i`: posting,
+   * those before it, in the order they are posted and valued (what one brings
+   * in a later one may take); cancelling, all of them, as they go together.
+   */
+  #otherLines(detailsList: SMIDetails[], i: number): DocumentLines {
+    return {
+      before: detailsList.filter((_, j) =>
+        this.isCancelled ? j !== i : j < i
+      ),
+      all: detailsList.filter((_, j) => j !== i),
+    };
+  }
+
+  async #validate(details: SMIDetails, others: DocumentLines) {
     this.#validateRate(details);
     await this.#validateQuantity(details);
     this.#validateLocation(details);
-    await this.#validateStockAvailability(details);
+    await this.#validateStockAvailability(details, others);
   }
 
   async #validateQuantity(details: SMIDetails) {
@@ -139,7 +196,7 @@ export class StockManager {
     throw new ValidationError(t`Both From and To Location cannot be undefined`);
   }
 
-  async #validateStockAvailability(details: SMIDetails) {
+  async #validateStockAvailability(details: SMIDetails, others: DocumentLines) {
     const trackItem = await this.fyo.getValue(
       ModelNameEnum.Item,
       details.item,
@@ -171,15 +228,28 @@ export class StockManager {
     // zone, entries of the same day in posting order (upstream compared
     // UTC datetimes strictly, so a receipt posted earlier the same day did
     // not count). Serial numbers keep upstream's per-serial check.
+    // A cancel checks each number on its own, at every later entry: it may
+    // have gone out and come back (issue 194).
+    if (this.isCancelled && serialNumbers.length > 1) {
+      for (const serialNumber of serialNumbers) {
+        await this.#validateStockAvailability(
+          { ...details, serialNumber, quantity: Math.sign(details.quantity) },
+          others
+        );
+      }
+      return;
+    }
     const day = storedCalendarDate(details.date) ?? '';
-    const around = serialNumbers.length
-      ? null
-      : await stockQuantityAround(this.fyo, {
-          item: details.item,
-          location,
-          batch,
-          date: day,
-        });
+    const around =
+      serialNumbers.length && !this.isCancelled
+        ? null
+        : await stockQuantityAround(this.fyo, {
+            item: details.item,
+            location,
+            batch,
+            serialNumber: serialNumbers[0],
+            date: day,
+          });
     let quantityBefore =
       around?.before ??
       (await this.fyo.db.getStockQuantity(
@@ -192,11 +262,11 @@ export class StockManager {
       )) ??
       0;
 
-    if (this.isCancelled && !around) {
-      // Upstream's strict datetime left the document's own entries out;
-      // the calendar count already includes them.
-      quantityBefore += details.quantity;
-    }
+    const ownKey = { item: details.item, location, batch, serialNumbers };
+    quantityBefore = addQuantity(
+      quantityBefore,
+      changeBy(others.before, ownKey)
+    );
 
     const batchMessage = !!batch ? t` in Batch ${batch}` : '';
 
@@ -217,9 +287,13 @@ export class StockManager {
       // Pacioli (#18, verifier-2 r21): the running balance must stay at or
       // above 0 at every later entry, not only their net: a back-dated
       // outward entry must not take stock a later-dated one already took.
-      let balance = quantityBefore - quantity;
+      // Issue 194: and the whole document against each of them.
+      let balance = addQuantity(
+        addQuantity(around.before, changeBy(others.all, ownKey)),
+        -quantity
+      );
       for (const later of around.later) {
-        balance += later.quantity;
+        balance = addQuantity(balance, later.quantity);
         if (balance < 0) {
           throw new ValidationError(
             [
