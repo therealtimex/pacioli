@@ -26,6 +26,7 @@ import {
   net,
   POSITION,
   RELATED,
+  RESTRICTED_CASH,
   SECTION,
   side,
   sum,
@@ -148,8 +149,8 @@ export const VN_B09_DN_V02 = note(
     heading('2b2', '- Dài hạn', '- Long-term', NO_TERM, 2),
     heading(
       '2b3',
-      '- Trong đó: Tương đương tiền (kỳ hạn gốc không quá 3 tháng), trình bày ở V.1',
-      '- Of which: cash equivalents (up to 3 months), which belong in V.1',
+      '- Trong đó: Tương đương tiền (kỳ hạn gốc không quá 3 tháng), trình bày ở V.1 (dòng do Pacioli thêm)',
+      '- Of which: cash equivalents (up to 3 months), which belong in V.1 (a line Pacioli adds)',
       CASH_LIKE,
       2
     ),
@@ -249,7 +250,7 @@ export const VN_B09_DN_V04 = note(
     'Phải thu khác và tài sản thiếu chờ xử lý',
     'other receivables and shortages',
   ],
-  "carrying amounts only. Employees' line has advances (141) and wages paid over (334): ask your accountant whether advances belong there. The provision (2293) covers every kind of receivable, so its columns are for the accountant.",
+  "carrying amounts only. Employees' line has advances (141) and wages paid over (334): ask your accountant whether advances belong there. The provision (2293) covers every kind of receivable, so its columns are for the accountant, and so are V.5's quantities: the printed form has a column for them.",
   [
     sum(
       '4a',
@@ -322,8 +323,8 @@ export const VN_B09_DN_V04 = note(
     top(
       acc(
         '5T',
-        'Cộng (dòng do Pacioli thêm)',
-        'Total (a line Pacioli adds)',
+        'Cộng',
+        'Total',
         [net(['1381'])],
         1
       )
@@ -581,7 +582,7 @@ export const VN_B09_DN_V14 = note(
     'Chi phí chờ phân bổ và tài sản khác',
     'prepaid expenses and other assets',
   ],
-  'in total (242 and 2288): the detail by item is for the accountant.',
+  'in total (242 and 2288): the detail by item is for the accountant. Cash the company may not use freely belongs in V.15 (B01-DN 165), and Pacioli has it in V.1: your accountant moves it.',
   [
     heading('14', '14. Chi phí chờ phân bổ', '14. Prepaid expenses', SECTION),
     acc('14a', 'a) Ngắn hạn', 'a) Short-term', [net(['242'])]),
@@ -592,6 +593,13 @@ export const VN_B09_DN_V14 = note(
     acc('15a', 'a) Ngắn hạn', 'a) Short-term', [net(['2288'])]),
     heading('15a1', '- Chi tiết theo khoản mục', '- By item', DETAIL, 3),
     heading('15b', 'b) Dài hạn', 'b) Long-term', NO_TERM, 2),
+    heading(
+      '15r',
+      '- Tiền bị hạn chế sử dụng, đang nằm ở V.1 (dòng do Pacioli thêm)',
+      '- Restricted cash, now in V.1 (a line Pacioli adds)',
+      RESTRICTED_CASH,
+      2
+    ),
     total('15T', 'Cộng', 'Total', '15a'),
     ...K14.map((k) => k.line),
   ],
@@ -793,6 +801,8 @@ export const VN_B09_DN_V23 = note(
       'c) Bond issue costs',
       inside('3431', 'the bonds and their issue costs')
     ),
+    // As printed, a second total: 3431 again, which already has c)'s costs.
+    total('23cT', 'Cộng', 'Total', '23aT'),
     {
       ...top(
         acc(
@@ -874,6 +884,12 @@ export const VN_B09_DN_V23 = note(
       NARRATIVE,
       2
     ),
+    acc(
+      '26b1',
+      '- Thuế thu nhập hoãn lại phải trả phát sinh từ các khoản chênh lệch tạm thời chịu thuế',
+      '- On taxable temporary differences',
+      [net(['347'], -1)]
+    ),
     heading(
       '26b2',
       '- Số bù trừ với tài sản thuế thu nhập hoãn lại',
@@ -881,14 +897,11 @@ export const VN_B09_DN_V23 = note(
       'Pacioli does not set deferred tax assets off against liabilities: for the accountant.',
       2
     ),
-    top(
-      acc(
-        '26bT',
-        'Thuế thu nhập hoãn lại phải trả',
-        'Deferred tax liabilities',
-        [net(['347'], -1)],
-        1
-      )
+    total(
+      '26bT',
+      'Thuế thu nhập hoãn lại phải trả (dòng do Pacioli thêm)',
+      'Deferred tax liabilities (a line Pacioli adds)',
+      '26b1'
     ),
     check(
       sum('K23', 'Kiểm tra: 23.1 + 23.2', 'Check: 23.1 + 23.2', '23aT + 23.2')

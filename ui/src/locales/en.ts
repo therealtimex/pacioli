@@ -4902,6 +4902,7 @@ export default language({
     'forms.fill.investmentProvision': 'The accountant fills this in; account 2292 covers every investment, and is under c).',
     'forms.fill.debtProvision': 'The accountant fills this in; account 2293 covers every kind of receivable.',
     'forms.fill.taxSetOff': 'The accountant fills this in; Pacioli does not set deferred tax off.',
+    'forms.fill.restrictedCash': 'The accountant fills this in; Pacioli does not separate restricted cash, so it is in V.1.',
     'forms.fill.movedKind': 'Counted as both a decrease and an increase; the accountant reviews it.',
     'forms.fill.translation': 'The accountant fills this in; Pacioli does not translate statements kept in another currency.',
     'forms.fill.related': 'The accountant fills this in; Pacioli does not know related parties.',

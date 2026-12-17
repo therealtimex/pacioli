@@ -4783,6 +4783,7 @@ export default language({
     'forms.fill.investmentProvision': 'Kế toán điền; TK 2292 dùng chung cho mọi khoản đầu tư, số này đang nằm ở phần c).',
     'forms.fill.debtProvision': 'Kế toán điền; TK 2293 dùng chung cho mọi khoản phải thu.',
     'forms.fill.taxSetOff': 'Kế toán điền; Pacioli không bù trừ thuế thu nhập hoãn lại.',
+    'forms.fill.restrictedCash': 'Kế toán điền; Pacioli không tách tiền bị hạn chế sử dụng, nên số này đang nằm ở V.1.',
     'forms.fill.movedKind': 'Được tính cả vào cột giảm và cột tăng; kế toán xem lại.',
     'forms.fill.translation': 'Kế toán điền; Pacioli không chuyển đổi báo cáo tài chính lập bằng ngoại tệ.',
     'forms.fill.related': 'Kế toán điền; Pacioli không biết các bên liên quan.',

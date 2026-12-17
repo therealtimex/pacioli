@@ -115,6 +115,8 @@ export const RELATED =
 const TEN_PERCENT =
   'The detail of each party holding 10% or more of the total is for the accountant: Pacioli gives the total (get_aged_receivables and get_aged_payables list the parties).';
 export const SECTION = 'Section heading.';
+export const RESTRICTED_CASH =
+  'Pacioli does not tell restricted cash from the rest, so it is in V.1; the circular shows it in V.15 (B01-DN 165): for the accountant to move.';
 
 export const POSITION: Pick<
   FormDefinition,
@@ -407,7 +409,7 @@ export const VN_B09_DN_V01: FormDefinition = {
     'Notes (B09-DN) V.1: cash and cash equivalents'
   ),
   status: 'preview',
-  statusNote: `${B09_NOTE} V.1: cash equivalents are empty, as B01-DN 112 (Pacioli does not tell a deposit of up to 3 months from other 128 deposits); the details by bank are for the accountant.`,
+  statusNote: `${B09_NOTE} V.1: cash equivalents are empty, as B01-DN 112 (Pacioli does not tell a deposit of up to 3 months from other 128 deposits); the details by bank are for the accountant. Cash the company may not use freely is here too, and belongs in V.15 (B01-DN 165): your accountant moves it.`,
   csvHeaders: { label: 'Khoản mục', code: 'Mã', note: 'Ghi chú' },
   lines: [
     acc('1.1', '- Tiền mặt', '- Cash on hand', [net(['111'])]),
@@ -418,6 +420,13 @@ export const VN_B09_DN_V01: FormDefinition = {
       '- Tương đương tiền',
       '- Cash equivalents',
       'As B01-DN 112: Pacioli does not tell a deposit of up to 3 months from other 128 deposits (they are all on B01-DN 123).',
+      2
+    ),
+    heading(
+      '1.5',
+      '- Trong đó: tiền bị hạn chế sử dụng, trình bày ở V.15 (dòng do Pacioli thêm)',
+      '- Of which: restricted cash, which belongs in V.15 (a line Pacioli adds)',
+      RESTRICTED_CASH,
       2
     ),
     sum('1T', 'Cộng', 'Total', '1.1 + 1.2 + 1.3', { level: 0, top: true }),

@@ -118,6 +118,11 @@ export function fillFor(reason: string): Label | undefined {
       'Kế toán điền; Pacioli không bù trừ thuế thu nhập hoãn lại.',
       'The accountant fills this in; Pacioli does not set deferred tax off.'
     );
+  if (/does not tell restricted cash/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không tách tiền bị hạn chế sử dụng, nên số này đang nằm ở V.1.',
+      'The accountant fills this in; Pacioli does not separate restricted cash, so it is in V.1.'
+    );
   if (/counts as a decrease and an increase/.test(reason))
     return L(
       'Được tính cả vào cột giảm và cột tăng; kế toán xem lại.',
