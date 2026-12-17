@@ -33,7 +33,14 @@
  *   unknown book an attention; muted lines and the info boxes notes; a
  *   PDF that didn't save a stop.
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { hiddenChartTypeOf, typeWords } from '../lib/organizationType';
@@ -64,6 +71,11 @@ import { useLoad } from '../lib/useLoad';
 import { steady, usePeriod } from '../lib/period';
 import { defaultPeriod, periodFrom } from '../lib/views';
 import { day, today } from '../lib/format';
+import {
+  hasGroupDays,
+  type MicroSize,
+  type MicroUntaken,
+} from '../lib/microOwner';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import Input from '../components/ui/Input.vue';
@@ -73,10 +85,13 @@ import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
+import { focusAfter } from '../lib/focusHeading';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import CsvButton from '../components/CsvButton.vue';
 import AccountingBookList from '../components/AccountingBookList.vue';
+import MicroSizeNotice from '../components/MicroSizeNotice.vue';
+import MicroUntakenCard from '../components/MicroUntakenCard.vue';
 import AccountingBookSheet from '../components/AccountingBookSheet.vue';
 import WholeText from '../components/WholeText.vue';
 
@@ -484,6 +499,104 @@ function applyNarrowing() {
  * narrowing change (by value).
  */
 onMounted(() => void list.load());
+/**
+ * issue 116 (task vn12): under the list, what the books leave out over the
+ * period, and the size warning above it; an approver's reads (a viewer's
+ * are refused). Read after the list, on their own: they take longer.
+ */
+const ownerMicro = computed(
+  () =>
+    hidden.value === 'micro' &&
+    session.role === 'approver' &&
+    !!list.data.value &&
+    !route.query.book
+);
+const readUntaken = async (offset?: number) =>
+  (
+    await api.view<{ microUntaken: MicroUntaken }>(token(), 'micro-untaken', {
+      from: listPeriod.value.from,
+      to: listPeriod.value.to,
+      ...(offset ? { offset: String(offset) } : {}),
+    })
+  ).microUntaken;
+const untaken = useLoad(() => readUntaken());
+const size = useLoad(
+  async () =>
+    (await api.view<{ microSize: MicroSize | null }>(token(), 'micro-size'))
+      .microSize
+);
+/**
+ * Product/UX S3-1: the size is said above the books, so the list waits for
+ * it and nothing jumps; not for long, and not for a failed read. Later than
+ * that, it goes under the books.
+ */
+const SIZE_WAIT_MS = 1500;
+const sizeState = ref<'unread' | 'reading' | 'late' | 'above' | 'below'>(
+  'unread'
+);
+let sizeTimer: ReturnType<typeof setTimeout> | undefined;
+async function readSize() {
+  if (sizeState.value !== 'unread') return;
+  sizeState.value = 'reading';
+  let late = false;
+  sizeTimer = setTimeout(() => {
+    late = true;
+    sizeState.value = 'late';
+  }, SIZE_WAIT_MS);
+  await size.load();
+  clearTimeout(sizeTimer);
+  sizeState.value = late ? 'below' : 'above';
+}
+onBeforeUnmount(() => clearTimeout(sizeTimer));
+const sizePending = computed(
+  () =>
+    ownerMicro.value &&
+    (sizeState.value === 'unread' || sizeState.value === 'reading')
+);
+const untakenBlock = computed(() =>
+  reportState({ data: untaken.data.value, error: untaken.error.value })
+);
+const moreBusy = ref(false);
+const moreError = ref('');
+async function moreUntaken() {
+  const had = untaken.data.value;
+  if (!had || had.nextOffset === null) return;
+  moreBusy.value = true;
+  moreError.value = '';
+  try {
+    const next = await readUntaken(had.nextOffset);
+    // Another period read meanwhile: these rows are not its.
+    if (untaken.data.value === had)
+      untaken.data.value = {
+        ...next,
+        entries: [...had.entries, ...next.entries],
+      };
+    // The last page takes the button away: on to the first new entry.
+    if (next.nextOffset === null && next.entries.length)
+      await focusAfter(
+        `[data-test=micro-untaken-entry]:nth-child(${
+          had.entries.length + 1
+        }) a`
+      );
+  } catch (err) {
+    moreError.value = handleError(err);
+  } finally {
+    moreBusy.value = false;
+  }
+}
+watch(
+  () =>
+    ownerMicro.value
+      ? `${listPeriod.value.from}/${listPeriod.value.to}`
+      : '',
+  (now) => {
+    if (!now) return;
+    moreError.value = '';
+    void untaken.load();
+    void readSize();
+  },
+  { immediate: true }
+);
 watch(
   () => listPeriod.value.to,
   () => void list.load()
@@ -518,7 +631,10 @@ const back = computed(() =>
     : reportsBack()
 );
 const listBlock = computed(() =>
-  reportState({ data: list.data.value, error: list.error.value })
+  reportState({
+    data: sizePending.value ? null : list.data.value,
+    error: list.error.value,
+  })
 );
 const bookBlock = computed(() =>
   reportState({ data: book.data.value, error: book.error.value })
@@ -636,7 +752,22 @@ const bookSaid = computed(
       @retry="list.load"
     >
       <!-- No book chosen: the list. -->
-      <template v-if="list.data.value && !chosen">
+      <div
+        v-if="list.data.value && !chosen"
+        class="space-y-4"
+        data-test="books-all"
+      >
+        <MicroSizeNotice
+          v-if="ownerMicro && sizeState === 'above' && size.data.value"
+          :size="size.data.value"
+          :is-owner="isOwnerSignIn()"
+        />
+        <Notice
+          v-else-if="ownerMicro && size.error.value"
+          level="note"
+          data-test="micro-size-failed"
+          >{{ t('microSize.failed') }}</Notice
+        >
         <Notice v-if="notOwn" level="note" data-test="book-not-own">{{
           t(`books.notOwn.${hidden}`, { book: bookCode(notOwn.id) })
         }}</Notice>
@@ -679,7 +810,34 @@ const bookSaid = computed(
             />
           </div>
         </details>
-      </template>
+        <template v-if="ownerMicro">
+          <MicroSizeNotice
+            v-if="sizeState === 'below' && size.data.value"
+            :size="size.data.value"
+            :is-owner="isOwnerSignIn()"
+          />
+          <StateBlock
+            :state="untakenBlock"
+            :rows="3"
+            :error="errorWords(untaken.error.value)"
+            @retry="untaken.load"
+          >
+            <MicroUntakenCard
+              v-if="untaken.data.value && hasGroupDays(untaken.data.value)"
+              :untaken="untaken.data.value"
+              :currency="session.companyView?.currency ?? 'VND'"
+              :busy="moreBusy"
+              @more="moreUntaken"
+            />
+          </StateBlock>
+          <Notice
+            v-if="moreError"
+            level="stop"
+            data-test="micro-untaken-more-error"
+            >{{ moreError }}</Notice
+          >
+        </template>
+      </div>
 
       <!-- Product/UX ga3 ask 4 S3-1: the Book row, the bar and what follows stand apart. -->
       <div v-if="chosen" class="space-y-4" data-test="book-chosen">

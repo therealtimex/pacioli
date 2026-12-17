@@ -25,6 +25,7 @@ import {
 import { vatFctShown } from '../lib/fctChoices';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import TaxDueLine from './TaxDueLine.vue';
 
 const props = defineProps<{ ret: VatReturn }>();
 /**
@@ -138,6 +139,7 @@ function issueWords(i: VatReturnIssue) {
           })
         }}
       </p>
+      <TaxDueLine v-if="ret.deadline" :deadline="ret.deadline" :today="today()" />
       <p v-if="notOver" class="text-sm" data-test="vat-return-not-over">
         {{ t('vatReturn.notOver', { date: ret.toDate }) }}
       </p>

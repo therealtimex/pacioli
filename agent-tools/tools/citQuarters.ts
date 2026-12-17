@@ -16,16 +16,15 @@
  *   (c) what was paid provisionally is set against the year's finalised
  *   tax.
  *
- * Secondary (Decree 252/2026 itself was not read; secondary practitioner
- * guidance, not the signed text: KPMG, EY and Crowe
- * summaries): Art. 24.3(a), the four quarters' provisional payments must
- * reach 80% of the year's finalised tax; Art. 24.3(b), late-payment
- * interest on the shortfall from the fourth quarter's deadline. Both are
- * `basis: "secondary"` in the answer.
- *
- * The quarterly deadline (r183, verifier r137 S3-3): no primary text read,
- * and the secondary ones differ on the day, so the answer gives no date
- * and nothing "paid by deadline": `deadline.confirmed` is false.
+ * Read in Decree 252/2026/NĐ-CP's signed text (Official Gazette No. 401, p.
+ * 49; issue 109 F, task vn11; regional/vnTaxDeadlines.ts): Art. 24(2), each
+ * quarter is paid by the last day of the next quarter's first month; Art.
+ * 24(3)(a), the four quarters' payments must reach 80% of the year's
+ * finalised tax; Art. 24(3)(b), late-payment interest on what is short, from
+ * the day after the fourth quarter's last day until it is paid. So the 80% is
+ * measured on that day; a later payment isn't dropped, it is what has been
+ * paid of the shortfall since (`paidLate`, `stillShort`). A quarter that ended before 1 July 2026 has no date: the
+ * decree it fell under wasn't read.
  *
  * From the ledger, 3334 in the year, and payments to the end of the next:
  * - set aside: 3334 credited against 821 (agent r186: only 821), by the
@@ -49,6 +48,8 @@
  * `choices` says which. The saved amounts are read from the model, not
  * agent-tools/citReturnChoices.ts, which imports `amountArg` from here.
  */
+import { taxDeadline } from 'regional/vnTaxDeadlines';
+import type { TaxDeadline } from 'regional/vnTaxDeadlines';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { savedCitReturnChoices } from 'models/regionalModels/vn/citReturnChoices';
 import { savedFctChoices } from 'models/regionalModels/vn/fctReturnChoices';
@@ -72,22 +73,13 @@ import {
 } from './taxLedger';
 
 export const CIT_ACCOUNT = '3334';
-/** Secondary: Decree 252/2026/NĐ-CP Art. 24.3(a), from summaries. */
-export const CIT_PROVISIONAL_SHARE = { percent: 80, basis: 'secondary' };
+/** Decree 252/2026/NĐ-CP Art. 24(3)(a), the signed text. */
+export const CIT_PROVISIONAL_SHARE = { percent: 80, basis: 'read' };
 
 export const CIT_QUARTERS_SOURCE = {
-  read: 'Circular 89/2026/TT-BTC, the signed text: Art. 21.1(a) p. 42 (provisional by quarter, finalised yearly); Art. 21.3 p. 45 (provisional payment per Art. 24 of Decree 252/2026/NĐ-CP; the quarter’s amount from its results; paid amounts set against the finalisation)',
-  secondary:
-    'Decree 252/2026/NĐ-CP Art. 24.3(a)/(b), not read: the four quarters must reach 80% of the finalised tax, late-payment interest on the shortfall (secondary practitioner guidance (KPMG, EY and Crowe summaries, July 2026), not the signed text)',
-  unconfirmed:
-    'The quarterly payment deadline: no primary text read (secondary sources put it in the first month of the next quarter but differ on the day), so no date is given.',
-};
-
-/** r183 (S3-3): the deadline, unconfirmed and without a date. */
-export const CIT_DEADLINE = {
-  confirmed: false,
-  date: null,
-  note: 'The quarterly payment deadline is unconfirmed: no primary text has been read for it, and secondary sources differ on the day of the next quarter’s first month. This answer gives no date and doesn’t say whether a payment was on time; an accountant confirms the deadline.',
+  read: 'Circular 89/2026/TT-BTC, the signed text: Art. 21.1(a) p. 42 (provisional by quarter, finalised yearly); Art. 21.3 p. 45 (provisional payment per Art. 24 of Decree 252/2026/NĐ-CP; the quarter’s amount from its results; paid amounts set against the finalisation). Decree 252/2026/NĐ-CP, the signed text (Official Gazette No. 401, p. 49): Art. 24(2), each quarter paid by the last day of the next quarter’s first month; Art. 24(3)(a), the four quarters must reach 80% of the finalised tax; Art. 24(3)(b), late-payment interest on the shortfall from the day after the fourth quarter’s last day.',
+  notRead:
+    'The rule for quarters that ended before 1 July 2026 (Decree 126/2020/NĐ-CP): they are given no date.',
 };
 
 /** r183 (S3-2): the caveat on the 80% line. */
@@ -195,13 +187,15 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const lastDay = (y: number, m: number) =>
   `${y}-${pad(m)}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
 
-/** Quarter q of year y: its dates (r183: no deadline date). */
+/** Quarter q of year y: its dates, and its payment's last day. */
 function quarter(y: number, q: number) {
   const first = (q - 1) * 3 + 1;
+  const toDate = lastDay(y, first + 2);
   return {
     quarter: q,
     fromDate: `${y}-${pad(first)}-01`,
-    toDate: lastDay(y, first + 2),
+    toDate,
+    deadline: taxDeadline('citProvisional', toDate),
   };
 }
 
@@ -209,7 +203,7 @@ export const getCitQuartersTool: ReadTool = {
   name: 'get_cit_quarters',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against 821 in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given; with neither, the 80% isn’t measured: `requiredShare` and `meetsShare` null), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall; with an exemption issue it names it, `exemptionIssue`, since an exempt company owes no provisional tax), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside + FCT withheld − paid in the year − FCT paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS; an entry against an expense other than 821 is one). agent r186: CIT withheld for a party (3334 credited in a document with a party’s payable and no 821 line: a foreign contractor’s tax, 01/NTNN) is listed in `ledger.fct.withheld`, never set aside; its payments to the state look like the company’s own, so `fctPayments` names them, each a debit to 3334 against bank or cash alone or against bank or cash and the contractor’s payable (left out of the quarters, the 80% and G2, listed in `ledger.fct.payments`). Any other entry on 3334 with a party’s payable (the company’s own CIT, or its payment, in one entry with a supplier’s) is a difference, and while the year withholds and `fctPayments` is unstated, issue CIT_FCT_PAYMENTS_UNSTATED. `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. #130 (task set2b): `priorYearInQ1` not passed is the owner’s amount saved for the year on the CIT return page (as get_cit_return reads it; "0" passed: none); `choices.priorYearInQ1` gives its value and `from`: argument, saved (with savedOn and actionId) or none. A saved amount above Q1’s set-aside is refused with details.savedChoice and savedValue. Vietnamese companies: form and tax-payment allocations remain VND. Foreign books use each source document’s VND figures; ledger.currency identifies the separate books-currency ledger check. Missing rates refuse together and histories are in vndFrom. #128 (task fc1): `fctPayments` not passed is the list the owner saved for the year on the CIT quarters page (an empty list passed: none); `choices.fctPayments` says which (argument, saved with savedOn and actionId, or none), a saved payment no longer one is left out with issue FCT_SAVED_PAYMENT_GONE (its `payments` and the CIT `account`), and `ledger.fct.candidates` lists the payments that could be one.',
+    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against 821 in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). Each quarter’s `dueOn` is its payment’s last day (Decree 252/2026 Art. 24(2); null for a quarter that ended before 1 July 2026); `deadline.date` is the fourth quarter’s, and `deadline.note` says what it leaves out (public holidays). `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given; with neither, the 80% isn’t measured: `requiredShare` and `meetsShare` null), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24(3): interest on the shortfall from the day after `deadline.date`; `shortfall` is what was short on that day, `paidLate` what was paid after it and `stillShort` what is left, null with `otherPaid` while a payment of the next year may be for the rest of this year’s tax: the next year’s saved `priorYearInQ1` settles that, and is given as `restOfYear`; `meetsShare` is as of that day; with an exemption issue it names it, `exemptionIssue`, since an exempt company owes no provisional tax). An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside + FCT withheld − paid in the year − FCT paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS; an entry against an expense other than 821 is one). agent r186: CIT withheld for a party (3334 credited in a document with a party’s payable and no 821 line: a foreign contractor’s tax, 01/NTNN) is listed in `ledger.fct.withheld`, never set aside; its payments to the state look like the company’s own, so `fctPayments` names them, each a debit to 3334 against bank or cash alone or against bank or cash and the contractor’s payable (left out of the quarters, the 80% and G2, listed in `ledger.fct.payments`). Any other entry on 3334 with a party’s payable (the company’s own CIT, or its payment, in one entry with a supplier’s) is a difference, and while the year withholds and `fctPayments` is unstated, issue CIT_FCT_PAYMENTS_UNSTATED. `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. #130 (task set2b): `priorYearInQ1` not passed is the owner’s amount saved for the year on the CIT return page (as get_cit_return reads it; "0" passed: none); `choices.priorYearInQ1` gives its value and `from`: argument, saved (with savedOn and actionId) or none. A saved amount above Q1’s set-aside is refused with details.savedChoice and savedValue. Vietnamese companies: form and tax-payment allocations remain VND. Foreign books use each source document’s VND figures; ledger.currency identifies the separate books-currency ledger check. Missing rates refuse together and histories are in vndFrom. #128 (task fc1): `fctPayments` not passed is the list the owner saved for the year on the CIT quarters page (an empty list passed: none); `choices.fctPayments` says which (argument, saved with savedOn and actionId, or none), a saved payment no longer one is left out with issue FCT_SAVED_PAYMENT_GONE (its `payments` and the CIT `account`), and `ledger.fct.candidates` lists the payments that could be one.',
   input: cit,
   async run(ctx, args: CitArgs) {
     return readCitQuarters(ctx, args);
@@ -425,7 +419,23 @@ export async function readCitQuarters(
     ...setAside.map((v, i) => pos(i === 0 ? v - priorYear : v)),
   ];
   const paid = owed.map(() => ZERO);
+  // Q4's last day (a year from 2026 always has one): the 80% is measured
+  // on it, and interest runs on what is short then (Art. 24(3)).
+  const q4Due = qs[3].deadline as TaxDeadline;
+  const paidLateOf = owed.map(() => ZERO);
   const paidAfter = owed.map(() => ZERO);
+  // The rest of the year's tax, booked in the next year's first quarter (the
+  // usual case, CIT_PRIOR_YEAR_CAVEAT): known once the owner saved it as that
+  // year's `priorYearInQ1`. Payments after the year settle it after this
+  // year's open amounts, less what was already paid ahead.
+  const savedRest = opts.books
+    ? null
+    : (await savedCitReturnChoices(fyo, y + 1)).priorYearInQ1;
+  const rest = amountArg('priorYearInQ1', savedRest?.value);
+  let restPaidInTime = ZERO;
+  let restPaidLate = ZERO;
+  // Paid after the year for something the books can't name from here.
+  let otherPaid = ZERO;
   let ahead = ZERO;
   const paymentRows: Record<string, unknown>[] = [];
   for (const pay of payments) {
@@ -437,11 +447,24 @@ export async function readCitQuarters(
       const take = open < left ? open : left;
       paid[i] += take;
       if (pay.after) paidAfter[i] += take;
+      if (pay.date > q4Due.dueOn) paidLateOf[i] += take;
       applied[labels[i]] = money(take);
       left -= take;
     }
+    const late = pay.date > q4Due.dueOn;
+    if (pay.after && left > ZERO && rest !== null) {
+      const open = pos(rest - ahead) - restPaidInTime - restPaidLate;
+      const take = open < left ? pos(open) : left;
+      if (take > ZERO) {
+        if (late) restPaidLate += take;
+        else restPaidInTime += take;
+        applied.restOfYear = money(take);
+        left -= take;
+      }
+    }
     const settlesThisYear = Object.keys(applied).length > 0;
     if (left > ZERO) {
+      if (pay.after) otherPaid += left;
       if (pay.after) applied.notThisYear = money(left);
       else {
         ahead += left;
@@ -450,6 +473,7 @@ export async function readCitQuarters(
     }
     pay.row.settles = applied;
     pay.row.afterYearEnd = pay.after;
+    pay.row.late = late;
     // After the year, only a payment that settles some of it is listed.
     if (!pay.after || settlesThisYear) paymentRows.push(pay.row);
   }
@@ -458,6 +482,8 @@ export async function readCitQuarters(
     quarter: `${y}-Q${q.quarter}`,
     fromDate: q.fromDate,
     toDate: q.toDate,
+    dueOn: q.deadline?.dueOn ?? null,
+    onHoliday: q.deadline?.onHoliday ?? false,
     setAside: money(setAside[i]),
     ...(i === 0 && prior !== null
       ? { ofWhichPriorYear: money(priorYear) }
@@ -469,8 +495,13 @@ export async function readCitQuarters(
 
   // The year against the estimate and the 80% share.
   const sum = (xs: Units[]) => xs.reduce((a, b) => a + b, ZERO);
+  const setAsidePaidLate = sum(paidLateOf.slice(2));
+  const paidLate = setAsidePaidLate + restPaidLate;
   const paidForYear = sum(paid.slice(2)) + ahead;
+  // By the fourth quarter's last day, where the 80% is measured.
+  const paidByDeadline = paidForYear - setAsidePaidLate + restPaidInTime;
   const paidAfterForYear = sum(paidAfter.slice(2));
+  const paidAfterInTime = paidAfterForYear - setAsidePaidLate + restPaidInTime;
   const paidInYearForYear = paidForYear - paidAfterForYear;
   // agent r186: with neither annualEstimate nor annualFinalised, the 80%
   // isn't measured (required null: no shortfall, no share issue).
@@ -481,8 +512,12 @@ export async function readCitQuarters(
     base === null
       ? null
       : ceilWhole((base * BigInt(CIT_PROVISIONAL_SHARE.percent)) / 100n);
-  const short = required === null ? ZERO : required - paidForYear;
-  const shortInYear = required === null ? ZERO : required - paidInYearForYear;
+  const short = required === null ? ZERO : required - paidByDeadline;
+  // Not known (null) while another payment of the next year may be for the rest
+  // of this year's tax: then no figure is given, rather than a wrong one.
+  const left80 = pos(short - paidLate);
+  const stillShort =
+    left80 > ZERO && rest === null && otherPaid > ZERO ? null : left80;
   const percentOf = (v: Units) =>
     base === null || base === ZERO ? null : Number((v * 10000n) / base) / 100;
   const issues: Record<string, unknown>[] = [];
@@ -498,21 +533,51 @@ export async function readCitQuarters(
   if (required !== null && short > ZERO)
     issues.push({
       code: 'CIT_PROVISIONAL_SHORT',
-      basis: 'secondary',
+      basis: 'read',
       ...(exemptionCode ? { exemptionIssue: exemptionCode } : {}),
       against: finalised === null ? 'annualEstimate' : 'annualFinalised',
-      paid: money(paidForYear),
+      paid: money(paidByDeadline),
       required: money(required),
       shortfall: money(short),
-      message: `The four quarters' provisional payments, ${money(paidForYear)}${
-        paidAfterForYear > ZERO
-          ? ` (${money(paidAfterForYear)} of it after 31 December)`
+      dueOn: q4Due.dueOn,
+      paidLate: money(paidLate),
+      stillShort: stillShort === null ? null : money(stillShort),
+      ...(stillShort === null ? { otherPaid: money(otherPaid) } : {}),
+      message: `The four quarters' provisional payments by ${
+        q4Due.dueOn
+      }, the last day to pay for the fourth quarter, ${money(paidByDeadline)}${
+        paidAfterInTime > ZERO
+          ? ` (${money(paidAfterInTime)} of it after 31 December)`
           : ''
       }, are below 80% of the year's ${
         finalised === null ? 'estimated' : 'finalised'
       } CIT (${money(required)} of ${money(base ?? ZERO)}): short by ${money(
         short
-      )}. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary practitioner guidance (KPMG, EY and Crowe summaries), not the signed text; Circular 89/2026 Art. 21.3(a) refers to that article). ${
+      )}. ${
+        paidLate > ZERO
+          ? stillShort === null
+            ? `Since then ${money(
+                paidLate
+              )} was paid for what was set aside in ${y}. `
+            : stillShort > ZERO
+            ? `Since then ${money(paidLate)} was paid, which leaves ${money(
+                stillShort
+              )} of it short. `
+            : `Since then ${money(
+                paidLate
+              )} was paid, so nothing is still short; interest may have run until it was paid. `
+          : ''
+      }${
+        stillShort === null
+          ? `Another ${money(otherPaid)} was paid on ${code} in ${
+              y + 1
+            }. If any of it was for the rest of ${y}'s tax, booked in ${
+              y + 1
+            }, it isn't counted here: what is still short isn't known until the owner saves that tax as ${
+              y + 1
+            }'s priorYearInQ1 on the CIT return page. `
+          : ''
+      }Decree 252/2026/NĐ-CP Art. 24(3)(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24(3)(b) charges late-payment interest on the shortfall from the day after that day until it is paid. ${
         finalised === null
           ? 'Measured against the estimate: the rule is on the finalised tax.'
           : ''
@@ -523,17 +588,6 @@ export async function readCitQuarters(
       }`
         .replace(/\s+/g, ' ')
         .trim(),
-    });
-  if (required !== null && short <= ZERO && shortInYear > ZERO)
-    issues.push({
-      code: 'CIT_SHARE_NEEDS_DEADLINE',
-      basis: 'secondary',
-      paidInYear: money(paidInYearForYear),
-      paidAfterYearEnd: money(paidAfterForYear),
-      required: money(required),
-      message: `The 80% (${money(required)}) is reached only with ${money(
-        paidAfterForYear
-      )} paid after 31 December. Those count only if paid by the fourth quarter's deadline, which is unconfirmed: an accountant confirms the deadline and the payment dates.`,
     });
   const q1Entries = entries.filter(
     (e) => e.quarter === 1 && e.kind === 'setAside'
@@ -655,7 +709,14 @@ export async function readCitQuarters(
     choices,
     exemption,
     currency: 'VND',
-    deadline: CIT_DEADLINE,
+    // issue 109 F: the fourth quarter's, the one the 80% is measured at.
+    deadline: {
+      confirmed: true,
+      date: q4Due.dueOn,
+      lawDay: q4Due.lawDay,
+      source: q4Due.source,
+      note: q4Due.note,
+    },
     quarters,
     openingOwed: {
       amount: money(opening),
@@ -679,6 +740,8 @@ export async function readCitQuarters(
       provisionalPaid: money(paidForYear),
       paidInYear: money(paidInYearForYear),
       paidAfterYearEnd: money(paidAfterForYear),
+      paidByDeadline: money(paidByDeadline),
+      paidLate: money(paidLate),
       paidAhead: money(ahead),
       provisionalPaidPercent: percentOf(paidForYear),
       requiredShare:
@@ -692,7 +755,20 @@ export async function readCitQuarters(
               priorYearLeftOut: money(priorYear),
               caveat: CIT_PRIOR_YEAR_CAVEAT,
             },
+      // As of the last day to pay for Q4; paid in full since: 0.00. null: not
+      // known (see the issue's otherPaid).
       meetsShare: required === null ? null : short <= ZERO,
+      stillShort:
+        required === null || stillShort === null ? null : money(stillShort),
+      // Counted above: the next year's priorYearInQ1, as the owner saved it.
+      restOfYear:
+        rest === null
+          ? null
+          : {
+              amount: money(rest),
+              paidByDeadline: money(restPaidInTime),
+              paidLate: money(restPaidLate),
+            },
       ...(required === null
         ? {
             shareNotMeasured:

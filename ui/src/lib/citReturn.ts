@@ -13,6 +13,7 @@ import type { CitLedger, CitVndSource } from './citVnd';
 import { csvCell } from './vatReturn';
 import { wholeDong } from './pitReturn';
 import { toUnits } from './money';
+import type { TaxDeadline } from './taxDue';
 import type { CitExemption } from './citQuarters';
 
 /** The first year Circular 89/2026's 03/TNDN finalises (the view's floor). */
@@ -62,6 +63,8 @@ export interface CitReturn {
   form: string;
   year: number;
   period: { from: string; to: string };
+  /** issue 109 F: when the form and its tax are due. */
+  deadline: TaxDeadline | null;
   source: { read: string; secondary: string };
   currency: string;
   indicators: CitReturnIndicator[];

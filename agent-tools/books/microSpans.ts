@@ -25,6 +25,7 @@ import {
   organizationTypeHistory,
   organizationTypeOn,
 } from 'models/organizationType';
+import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import type { Label } from 'regional/forms/types';
@@ -348,6 +349,14 @@ export interface MicroCoverage {
       referenceType: string;
       referenceName: string;
       accounts: string[];
+      /** The entry's debits in all, in the company currency. */
+      amount: string;
+      party: string | null;
+      /**
+       * Task vn12 (#116 piece 3): the optional books (S4a–S4d, Art. 9) that
+       * take it, which the company may keep too; none: no DNSN book does.
+       */
+      optional: string[];
     }[];
   })[];
 }
@@ -355,8 +364,9 @@ export interface MicroCoverage {
 /**
  * #116's "done when": per span of one group, the entries that none of the
  * group's books takes. An opening that starts the books (#85) is a
- * balance carried in, not an entry, and is not listed. Days the company
- * is not micro list nothing.
+ * balance carried in, not an entry, and is not listed; nor is a closing
+ * entry (task vn12: it moves the year's result, no book of Circular 58
+ * records it). Days the company is not micro list nothing.
  */
 export async function microBooksCoverage(
   ctx: ToolContext,
@@ -373,15 +383,16 @@ export async function microBooksCoverage(
         )
       )
     : new Set<string>();
+  const closes = new Set(await closingEntryNamesForStatements(fyo));
   const out: MicroCoverage = { ...args, spans: [] };
   for (const s of spans) {
     const group = MICRO_GROUPS.find((g) => g.group === s.group);
     const ids = group?.books ?? [];
     const books = ids.map((id) => ({ id, built: !!findBook(id) }));
-    const taken = new Set<string>();
-    for (const b of books) {
-      if (!b.built) continue;
-      const body = await evaluateBook(ctx, findBook(b.id)!, {
+    /** The entries a book takes over the span. */
+    const takenBy = async (id: string) => {
+      const refs = new Set<string>();
+      const body = await evaluateBook(ctx, findBook(id)!, {
         fromDate: s.fromDate,
         toDate: s.toDate,
       });
@@ -390,8 +401,12 @@ export async function microBooksCoverage(
           ...sec.rows.map((r) => r.reference),
           ...(sec.alsoReads ?? []),
         ])
-          if (ref) taken.add(`${ref.referenceType}\u0000${ref.referenceName}`);
-    }
+          if (ref) refs.add(`${ref.referenceType}\u0000${ref.referenceName}`);
+      return refs;
+    };
+    const taken = new Set<string>();
+    for (const b of books)
+      if (b.built) for (const ref of await takenBy(b.id)) taken.add(ref);
     const untaken = new Map<
       string,
       MicroCoverage['spans'][number]['untaken'][number]
@@ -408,14 +423,27 @@ export async function microBooksCoverage(
           continue;
         const k = `${e.referenceType}\u0000${e.referenceName}`;
         if (taken.has(k)) continue;
+        if (e.referenceType === 'JournalEntry' && closes.has(e.referenceName))
+          continue;
         const u = untaken.get(k) ?? {
           date: d,
           referenceType: e.referenceType,
           referenceName: e.referenceName,
           accounts: [],
+          amount: '0',
+          party: null,
+          optional: [],
         };
         if (!u.accounts.includes(e.account)) u.accounts.push(e.account);
+        u.amount = moneyToString(fyo.pesa(u.amount).add(e.debit ?? 0));
+        if (!u.party && e.party) u.party = e.party;
         untaken.set(k, u);
+      }
+    if (untaken.size)
+      for (const id of MICRO_OPTIONAL_BOOKS) {
+        if (!findBook(id)) continue;
+        for (const ref of await takenBy(id))
+          untaken.get(ref)?.optional.push(id);
       }
     out.spans.push({ ...s, books, untaken: [...untaken.values()] });
   }

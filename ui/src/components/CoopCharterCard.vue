@@ -278,7 +278,7 @@ async function withdraw() {
                 class="border-t border-border"
                 data-test="coop-charter-fund"
               >
-                <td class="py-1 pr-3 break-words">{{ f.name }}</td>
+                <td class="py-1 pr-3 wrap-anywhere fund-name">{{ f.name }}</td>
                 <td class="py-1 pr-3 text-right tnum">
                   {{ pct(f.fromMembersPercent) }}
                 </td>
@@ -749,3 +749,11 @@ async function withdraw() {
     </section>
   </section>
 </template>
+
+<style scoped>
+/* Issue 77 (task vn11): a long word breaks rather than widening the table, and
+   the column keeps room for ordinary names. */
+.fund-name {
+  min-width: 9rem;
+}
+</style>

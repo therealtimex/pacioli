@@ -4,9 +4,17 @@ import CitQuartersSheet from '../../src/components/CitQuartersSheet.vue';
 import type { CitQuarters } from '../../src/lib/citQuarters';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
-import { CIT_2026_SHORT, CIT_2026_STATED } from '../sample/pitReturn';
+import {
+  CIT_2026_LATE,
+  CIT_2026_SHORT,
+  CIT_2026_STATED,
+  CIT_2026_UNKNOWN,
+  CIT_2027,
+} from '../sample/pitReturn';
 
-const sheet = (cit: CitQuarters) => h(CitQuartersSheet, { cit });
+/** The day is fixed: what is said changes once the last day has passed. */
+const sheet = (cit: CitQuarters, today = '2026-12-17') =>
+  h(CitQuartersSheet, { cit, asOf: today });
 
 /** A long, unbroken entry name and large amounts (they wrap). */
 const LONG: CitQuarters = {
@@ -49,7 +57,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'CitQuartersSheet.vue',
   about:
-    'Vietnam’s provisional corporate income tax by quarter, a preview (issue 109): the deadline unconfirmed, what each quarter set aside on 3334 and what was paid for it, the year against its estimate and the 80% (secondary) with the caveat on an earlier year’s tax in Q1, and the tie to 3334.',
+    'Vietnam’s provisional corporate income tax by quarter, a preview (issue 109): each quarter’s last day to pay, what it set aside on 3334 and what was paid for it, the year against its estimate and the 80% on the fourth quarter’s last day with the caveat on an earlier year’s tax in Q1, and the tie to 3334.',
   states: [
     {
       id: 'usd',
@@ -70,6 +78,25 @@ export default defineEntry({
       label: 'An entry, focused',
       render: () => sheet(CIT_2026_SHORT),
       focus: '[data-test="cit-quarters-entry"]',
+    },
+    {
+      id: 'late',
+      kind: 'other',
+      label: 'Short on the last day, and paid since',
+      render: () => sheet(CIT_2026_LATE, '2027-03-01'),
+    },
+    {
+      id: 'unknown',
+      kind: 'other',
+      label:
+        'Short on the last day; another payment may be for the rest of the year’s tax',
+      render: () => sheet(CIT_2026_UNKNOWN, '2027-04-30'),
+    },
+    {
+      id: 'first-quarter',
+      kind: 'other',
+      label: '2027: the first quarter’s last day is always a public holiday',
+      render: () => sheet(CIT_2027, '2027-12-17'),
     },
     {
       id: 'stated',

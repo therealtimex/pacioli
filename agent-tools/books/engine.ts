@@ -144,6 +144,8 @@ export interface BookSection {
   /**
    * #116: documents the book read but shows in no row (S3b-DNSN's
    * deduction, 133 against 33311 alone), so no coverage lists them.
+   * Task vn12: the asset books' too, whose rows are assets, not entries:
+   * each asset's purchase, depreciation and disposal.
    */
   alsoReads?: { referenceType: string; referenceName: string }[];
   opening: string;
@@ -1057,6 +1059,11 @@ async function assetBook(
     x.name.localeCompare(y.name)
   );
   const vouchers = await increaseVouchers(fyo, assets);
+  // Task vn12 (#116): the entries behind each account's rows, in the period.
+  const entriesOf = new Map<
+    string,
+    Map<string, { referenceType: string; referenceName: string }>
+  >();
   for (const a of assets) {
     const start = a.openingDate ?? a.inServiceDate;
     const d = disposals.get(a.name);
@@ -1112,6 +1119,25 @@ async function assetBook(
       // a reason (verifier-2 r122 S4 4).
       decreaseReason: d ? ownRemark(remarks.get(d.entry), a) : '',
     };
+    const entries =
+      entriesOf.get(a.assetAccount) ??
+      new Map<string, { referenceType: string; referenceName: string }>();
+    entriesOf.set(a.assetAccount, entries);
+    const behind = (type: string, name: string, date: string) => {
+      if (date >= args.fromDate && date <= args.toDate)
+        entries.set(`${type}\u0000${name}`, {
+          referenceType: type,
+          referenceName: name,
+        });
+    };
+    if (voucher) behind(voucher.type, voucher.no, voucher.date);
+    for (const l of await linesOf(fyo, a.name))
+      if (
+        l.submitted &&
+        (l.account === a.assetAccount ||
+          l.account === a.accumulatedDepreciationAccount)
+      )
+        behind('JournalEntry', l.entry, l.date);
     byAccount.set(a.assetAccount, [
       ...(byAccount.get(a.assetAccount) ?? []),
       c,
@@ -1174,6 +1200,9 @@ async function assetBook(
           })),
           { kind: 'total' as const, cells: pick(def, total) },
         ],
+        ...(entriesOf.get(name)?.size
+          ? { alsoReads: [...entriesOf.get(name)!.values()] }
+          : {}),
         opening: money(zero()),
         debit: money(s.cost),
         credit: money(zero()),
@@ -1268,8 +1297,8 @@ function ownRemark(
 async function increaseVouchers(
   fyo: Fyo,
   assets: Awaited<ReturnType<typeof fixedAssets>>
-): Promise<Map<string, { no: string; date: string }>> {
-  const out = new Map<string, { no: string; date: string }>();
+): Promise<Map<string, { type: string; no: string; date: string }>> {
+  const out = new Map<string, { type: string; no: string; date: string }>();
   // A match is on or before the asset's day in use: the last such day
   // bounds every row read.
   const last = assets.reduce(
@@ -1307,7 +1336,12 @@ async function increaseVouchers(
       .sort(
         (x, y) => x.date.localeCompare(y.date) || x.entry.localeCompare(y.entry)
       )[0];
-    if (increase) out.set(a.name, { no: increase.entry, date: increase.date });
+    if (increase)
+      out.set(a.name, {
+        type: 'JournalEntry',
+        no: increase.entry,
+        date: increase.date,
+      });
     else if (!a.openingDate) unnamed.push(a);
   }
   // A row an asset names is its own: never another's by amount.
@@ -1328,7 +1362,11 @@ async function increaseVouchers(
       .pop();
     if (match) {
       taken.add(match.name);
-      out.set(a.name, { no: match.referenceName, date: day(match) });
+      out.set(a.name, {
+        type: match.referenceType,
+        no: match.referenceName,
+        date: day(match),
+      });
     }
   }
   return out;

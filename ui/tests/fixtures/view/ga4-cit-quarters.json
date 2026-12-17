@@ -3,9 +3,7 @@
   "preview": "Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return.",
   "year": 2026,
   "source": {
-   "read": "Circular 89/2026/TT-BTC, the signed text: Art. 21.1(a) p. 42 (provisional by quarter, finalised yearly); Art. 21.3 p. 45 (provisional payment per Art. 24 of Decree 252/2026/NĐ-CP; the quarter’s amount from its results; paid amounts set against the finalisation)",
-   "secondary": "Decree 252/2026/NĐ-CP Art. 24.3(a)/(b), not read: the four quarters must reach 80% of the finalised tax, late-payment interest on the shortfall (secondary practitioner guidance (KPMG, EY and Crowe summaries, July 2026), not the signed text)",
-   "unconfirmed": "The quarterly payment deadline: no primary text read (secondary sources put it in the first month of the next quarter but differ on the day), so no date is given."
+   "read": "Circular 89/2026/TT-BTC, the signed text: Art. 21.1(a) p. 42 (provisional by quarter, finalised yearly); Art. 21.3 p. 45 (provisional payment per Art. 24 of Decree 252/2026/NĐ-CP; the quarter’s amount from its results; paid amounts set against the finalisation)"
   },
   "choices": {
    "note": "priorYearInQ1 passed in the call wins; otherwise it is the owner’s amount saved for the year on the CIT return page; neither: none. Pass \"0\" for none over a saved amount.",
@@ -35,15 +33,19 @@
   },
   "currency": "VND",
   "deadline": {
-   "confirmed": false,
-   "date": null,
-   "note": "The quarterly payment deadline is unconfirmed: no primary text has been read for it, and secondary sources differ on the day of the next quarter’s first month. This answer gives no date and doesn’t say whether a payment was on time; an accountant confirms the deadline."
+   "confirmed": true,
+   "date": "2027-02-01",
+   "lawDay": "2027-01-31",
+   "source": "Decree 252/2026/NĐ-CP Art. 24(2)",
+   "note": "A Saturday or Sunday is already moved to Monday here."
   },
   "quarters": [
    {
     "quarter": "2026-Q1",
     "fromDate": "2026-01-01",
     "toDate": "2026-03-31",
+    "dueOn": null,
+    "onHoliday": false,
     "setAside": "0.00",
     "paid": "0.00",
     "paidAfterYearEnd": "0.00",
@@ -53,6 +55,8 @@
     "quarter": "2026-Q2",
     "fromDate": "2026-04-01",
     "toDate": "2026-06-30",
+    "dueOn": null,
+    "onHoliday": false,
     "setAside": "0.00",
     "paid": "0.00",
     "paidAfterYearEnd": "0.00",
@@ -62,6 +66,8 @@
     "quarter": "2026-Q3",
     "fromDate": "2026-07-01",
     "toDate": "2026-09-30",
+    "dueOn": "2026-11-02",
+    "onHoliday": false,
     "setAside": "0.00",
     "paid": "0.00",
     "paidAfterYearEnd": "0.00",
@@ -71,6 +77,8 @@
     "quarter": "2026-Q4",
     "fromDate": "2026-10-01",
     "toDate": "2026-12-31",
+    "dueOn": "2027-02-01",
+    "onHoliday": false,
     "setAside": "0.00",
     "paid": "0.00",
     "paidAfterYearEnd": "0.00",
@@ -91,10 +99,13 @@
    "provisionalPaid": "0.00",
    "paidInYear": "0.00",
    "paidAfterYearEnd": "0.00",
+   "paidByDeadline": "0.00",
+   "paidLate": "0.00",
    "paidAhead": "0.00",
    "provisionalPaidPercent": null,
    "requiredShare": null,
    "meetsShare": null,
+   "stillShort": null,
    "shareNotMeasured": "Neither annualEstimate nor annualFinalised was given, so the 80% share isn’t measured (Decree 252/2026/NĐ-CP Art. 24.3(a)). Give one to check it.",
    "perQuarter": "No fixed share per quarter: each quarter’s amount comes from its results (Circular 89/2026 Art. 21.3(b))."
   },

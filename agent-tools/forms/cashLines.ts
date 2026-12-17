@@ -65,6 +65,14 @@ import {
 import { storedCalendarDate } from 'utils/dates';
 import type { CashFlowBody } from '../tools/cashFlowEquity';
 import { assetPayments } from './assetPayments';
+import {
+  INTEREST_ADDED,
+  INTEREST_PAID,
+  InterestOwed,
+  NO_INTEREST,
+  ownDifferences,
+} from './interest';
+import type { InterestCodes } from './interest';
 import type {
   AssetPayment,
   AssetPaymentReason,
@@ -82,7 +90,8 @@ export type CashLineRule =
   | 'deferredTax'
   | 'assetTakesCashFirst'
   | 'soldForMore'
-  | 'bondCost';
+  | 'bondCost'
+  | 'interestPaid';
 
 /** Why an entry is named: its line may not be right. */
 export type UnplacedReason =
@@ -96,6 +105,7 @@ export type UnplacedReason =
   | 'stakeFromLoan'
   | 'stakePaid'
   | 'soldApart'
+  | 'interestUnclear'
   | AssetPaymentReason;
 
 /**
@@ -120,6 +130,8 @@ export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
     "A stake in another company (221, 222, 228) was paid for straight from a loan, and no cash passed through the company's accounts: it is on no line. The circular does not say whether the loan and the stake belong on the form (33, and 25 on B03-DN or 23 on B03-DNN). Ask the accountant before filing.",
   stakePaid:
     'Cash was paid to, or came back from, the seller of a stake in another company, and the books do not say exactly what it was for. It is on the line for stakes (25 on B03-DN, 23 on B03-DNN) as far as the stake goes. Link the payment to its invoice, or check the amount.',
+  interestUnclear:
+    'Loan interest may have been paid here, and the books do not say: the account paid from (such as 335) also holds other debts, or the interest was paid in advance (242) and is only known as interest now. The cash is on the line of that account, not on the line for interest paid. A separate account for interest only, numbered under 335 or 242 (such as 3351), would make it certain.',
   soldApart:
     'A stake in another company or an investment property left the books in an entry that does not have all the cash: its cost was written off on its own, or it was sold on credit. What is received for it is in operating. It belongs on 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period it is received: correct the form before you file it.',
   incomeTax:
@@ -223,6 +235,8 @@ const CUSTOMER_DEBT = ['131', '136', '138'];
 const TRADING_SECURITIES = ['121'];
 const PROFIT_PAYABLE = ['3388'];
 const CUSTOMERS = ['131', '138'];
+const ACCRUED = ['335'];
+const PREPAID = ['242'];
 const SUPPLIERS = ['331'];
 const DEFERRED_TAX = ['243', '347'];
 
@@ -230,7 +244,9 @@ export async function cashLines(
   fyo: Fyo,
   cf: CashFlowBody,
   span: { fromDate: string; toDate: string },
-  codeOf: (account: string) => string | null
+  codeOf: (account: string) => string | null,
+  /** Issue 205: the accounts the owner says hold interest. */
+  interest: InterestCodes = NO_INTEREST
 ): Promise<CashLines> {
   const zero = () => fyo.pesa(0);
   const min = (a: Money, b: Money) => (a.lte(b) ? a : b);
@@ -290,6 +306,38 @@ export async function cashLines(
     if (apart.has(key)) continue;
     entries.set(key, [...(entries.get(key) ?? []), r]);
   }
+  const ticked = new Set(
+    interest.expense.length
+      ? [...classification.accounts.keys()].filter((a) =>
+          starts(codeOf(a) ?? '', interest.expense)
+        )
+      : []
+  );
+  const differences = await ownDifferences(
+    fyo,
+    ticked,
+    span.fromDate,
+    span.toDate
+  );
+  const owedInterest = new InterestOwed(zero());
+  const interestAdded = new Map<string, Money>();
+  const interestPaid = new Map<string, Money>();
+  const otherCosts = new Map<string, Money>();
+  // Brought in on 335, the books don't say what is interest; on another
+  // payable it is an older debt, which a payment may be for as well.
+  if (ticked.size)
+    for (const r of rows) {
+      const code = codeOf(r.account) ?? '';
+      if (!opening.has(r.referenceName) || !code.startsWith('3')) continue;
+      if (sectionOf(r.account) !== 'operating') continue;
+      const v = r.credit.sub(r.debit);
+      if (v.isPositive())
+        owedInterest.owe(
+          r.party ? `${r.account}|${r.party}` : r.account,
+          v,
+          starts(code, ACCRUED) ? null : zero()
+        );
+    }
   const settlements = await purchaseSettlements(fyo, entries);
   const invoices = await purchaseInvoices(fyo);
 
@@ -391,6 +439,7 @@ export async function cashLines(
       const gains = sources.filter(
         (n) =>
           isProfitOrLoss(n.account) &&
+          !starts(n.code, interest.income) &&
           starts(n.code, property ? GAINS.property : GAINS.stake)
       );
       for (const g of gains) {
@@ -551,6 +600,8 @@ export async function cashLines(
       )
         leave(reason);
 
+    if (ticked.size) interestOf(nodes, referenceName, inSpan, leave, move);
+
     // 3. What it did on 331, for the assets' payments (below).
     for (const party of new Set(own.filter(onSuppliers).map((r) => r.party)))
       onSupplier(key, own, nodes, party ?? '', cash, bought331);
@@ -687,6 +738,86 @@ export async function cashLines(
     );
   }
 
+  /**
+   * Issue 205: the interest an entry has, and what it pays of interest owed.
+   * The expense is on its own line whole; paid, on the other; what is owed or
+   * was paid in advance leaves the line of its account.
+   */
+  function interestOf(
+    nodes: Node[],
+    entry: string,
+    inSpan: boolean,
+    leave: (reason: UnplacedReason) => void,
+    move: (rule: CashLineRule, account: string, amount: Money) => void
+  ) {
+    const add = (m: Map<string, Money>, account: string, v: Money) => {
+      if (inSpan) m.set(account, (m.get(account) ?? zero()).add(v));
+    };
+    const others = nodes.filter(
+      (n) => !ticked.has(n.account) && !isProfitOrLoss(n.account)
+    );
+    /** Per counter account: how much of it is interest. */
+    const of = new Map<Node, Money>();
+    for (const n of nodes.filter((x) => ticked.has(x.account))) {
+      const apart = differences.get(entry)?.get(n.account) ?? zero();
+      const expense = n.cd.neg().sub(apart);
+      if (expense.isZero()) continue;
+      add(interestAdded, n.account, expense);
+      const back = expense.isNegative();
+      const signed = (v: Money) => (back ? v.neg() : v);
+      let left = expense.abs();
+      const cash = min(n.shown, left);
+      left = left.sub(cash);
+      if (!cash.isZero()) {
+        add(interestPaid, n.account, signed(cash).neg());
+        move('interestPaid', n.account, signed(cash).neg());
+      }
+      const rank = (x: Node) => (starts(x.code, ACCRUED) ? 0 : x.item ? 2 : 1);
+      for (const o of others
+        .filter((x) => x.cd.isPositive() !== back)
+        .sort((a, b) => rank(a) - rank(b))) {
+        const v = min(
+          left,
+          o.cd
+            .abs()
+            .sub(o.shown)
+            .sub(of.get(o)?.abs() ?? zero())
+        );
+        if (!v.isPositive()) continue;
+        left = left.sub(v);
+        // Added to a loan: the loan's line left it on the expense already.
+        if (o.item) {
+          if (inSpan) delta(n.account, signed(v).neg());
+          continue;
+        }
+        of.set(o, (of.get(o) ?? zero()).add(signed(v)));
+        if (inSpan) delta(o.account, signed(v).neg());
+        if (starts(o.code, PREPAID) && !back) leave('interestUnclear');
+      }
+      // Against another cost or income, no cash: not interest paid.
+      if (!left.isZero()) add(otherCosts, n.account, signed(left).neg());
+    }
+    for (const o of others) {
+      if (o.item || !o.code.startsWith('3')) continue;
+      const key = o.party ? `${o.account}|${o.party}` : o.account;
+      const own = of.get(o) ?? zero();
+      if (o.cd.isPositive()) {
+        owedInterest.owe(key, o.cd, own);
+        continue;
+      }
+      const paid = owedInterest.pay(key, o.cd.abs());
+      // Taken back in the same entry, it was no payment.
+      if (own.isNegative() || o.shown.isZero()) continue;
+      if (!paid) leave('interestUnclear');
+      else {
+        const v = min(paid, o.shown);
+        if (v.isZero()) continue;
+        if (inSpan) delta(o.account, v);
+        add(interestPaid, o.account, v.neg());
+        move('interestPaid', o.account, v.neg());
+      }
+    }
+  }
   function isStake(account: string): boolean {
     return (
       classOf(account)?.cashFlow?.section === 'investing' &&
@@ -936,6 +1067,12 @@ export async function cashLines(
       put(parts, account, f.in, 'in');
       put(parts, account, f.out, 'out');
     }
+    for (const [account, v] of interestAdded)
+      put(lineOf('adjustments', INTEREST_ADDED), account, v);
+    for (const [account, v] of interestPaid)
+      put(lineOf('workingCapital', INTEREST_PAID), account, v);
+    for (const [account, v] of otherCosts)
+      put(lineOf('adjustments', 'nonCashItems'), account, v);
     for (const [account, v] of soldFor)
       put(lineOf('adjustments', 'disposalGainLoss'), account, v);
     for (const [account, v] of profitPaid)

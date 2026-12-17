@@ -425,8 +425,8 @@ test('ui r144 1d: words: the CIT deadline for the owner, the Polish column at 39
   const pl = words('pl');
   t.equal(
     en['citQuarters.deadline'],
-    'Pacioli doesn’t give the quarterly payment deadline: it hasn’t been confirmed in the law yet, so nothing here says whether a payment was on time. Your accountant knows it.',
-    'en: the deadline, about the law, not Pacioli’s sources'
+    'Quarters that ended before July 2026 have no date here: Pacioli hasn’t read the rule for them. Ask your accountant.',
+    'en: the quarters without a date (issue 109 F)'
   );
   t.notOk(
     /văn bản gốc/.test(vi['citQuarters.deadline']),

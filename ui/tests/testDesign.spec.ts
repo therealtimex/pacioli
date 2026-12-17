@@ -936,6 +936,8 @@ test('design #77 (the Human, 12-13): scrollbars are thin everywhere; what scroll
     revealed.sort(),
     [
       'src/components/AppShell.vue:sidebar',
+      // issue 205 (task vn10): the statutory forms' interest accounts.
+      'src/components/LoanInterestAccounts.vue:max-h-48',
       'src/components/MenuDrawer.vue:app-menu',
       'src/components/ReviewLayout.vue:review-aside',
       // issue 120 (task cs1): Settings' Form C-S account lists, one box each.
@@ -945,7 +947,7 @@ test('design #77 (the Human, 12-13): scrollbars are thin everywhere; what scroll
       'src/pages/CitReturn.vue:max-h-48',
       'src/pages/CitReturn.vue:max-h-64',
     ],
-    "scroll-reveal: the sidebar, the Menu panel, a document's side panel, a dialog's body, the CIT return's two lists in a box, Singapore's Form C-S lists in Settings and the till's search results"
+    "scroll-reveal: the sidebar, the Menu panel, a document's side panel, a dialog's body, the CIT return's two lists in a box, the statutory forms' interest accounts, Singapore's Form C-S lists in Settings and the till's search results"
   );
 
   const hiding: string[] = [];

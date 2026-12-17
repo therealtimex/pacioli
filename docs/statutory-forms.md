@@ -186,7 +186,7 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
 - **B02-DNN** (*Báo cáo kết quả hoạt động kinh doanh*, for a period: *Năm nay*, *Năm trước*):
   - lines 01 to 60. Revenue (01) is 511's gross credits and deductions (02) its gross debits, both **without closing entries**: those typed "Closing Entry", and every journal entry through 911 (`closingAccounts`), so a hand-made or imported kết chuyển does not turn into deductions and costs;
   - 60 equals `get_profit_and_loss`;
-  - **line 23** (interest within 635) is empty: TT133 has no interest sub-account to read it from.
+  - **line 23** (interest within 635) is empty until the owner ticks the accounts that hold it (issue 205, below): TT133 has no interest sub-account to read it from.
 - **Coverage on the TT133 chart:**
   - B01a takes every account;
   - B02 leaves 611 and 631 (periodic inventory) unmapped: TT133 transfers them to inventory or 632 at the period end, rather than reporting them.
@@ -202,12 +202,13 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
     - Profit declared on 3388 is on 35 when paid, up to what was declared for that party. A 3388 balance brought in by an opening entry can't be told from other payables, so its payment stays on 12.
     - **Date order:** each supplier's entries are read by date, and a later one never changes what an earlier one was given, so a filed form stays as it was filed (but for a contractor's advance, above). When a later link, credit note, refund or advance set against a bill shows that an unlinked payment was for something else, line 21 is put right in that later period, and the form names the entry (`CASH_LINES_correctedHere`).
     - **Stakes in other companies (221, 222, 228; issue 207):** bought on credit, what is paid later is on 25 (23 on B03-DNN), matched as for fixed assets: the text has "kể cả tiền chi trả nợ để mua công cụ vốn từ kỳ trước" and names 331. One paid for with bonds is on no line ("đầu tư dưới hình thức phát hành cổ phiếu hoặc trái phiếu"); one paid straight by a loan is on no line either, and is named, because the text doesn't settle it.
-    - **What a sale brings in:** where a stake or an investment property is sold for cash in one entry with its gain (515, 711; 511 too for property), all the cash is on 26 (24), or 22, and the gain or loss is on 05 (06). Interest booked to 515 in that same entry would be taken for a gain. Where the cost is written off in an entry of its own, or the sale is on credit, the books don't link the cash to it: it stays in operating and the entry is named.
+    - **What a sale brings in:** where a stake or an investment property is sold for cash in one entry with its gain (515, 711; 511 too for property), all the cash is on 26 (24), or 22, and the gain or loss is on 05 (06). Interest booked to 515 in that same entry is taken for a gain, unless its account is ticked as interest received. Where the cost is written off in an entry of its own, or the sale is on credit, the books don't link the cash to it: it stays in operating and the entry is named.
     - **Bond issue costs:** cash paid on 343 while the account owes nothing can't be a repayment, so it comes off 33. Paid while bonds are owed, it stays on 34, and is named if bonds were issued in the same period.
+    - **Loan interest (issue 205):** the accounts are the owner's `interestAccounts` (`CitReturnChoice`, saved on the CIT page or on the form; `agent-tools/forms/interest.ts`), never read from a name. With some ticked, B02's 23 (24) and the notes' row are their expense, without the exchange differences Pacioli posted itself, as in the interest cap; B03's 07 (06) is the same figure added back, 15 (14) what was paid, and 335 and 242 leave their lines for the interest in them, so 20 doesn't move. Interest accrued on 335, or owed on 331 or 338, is followed to its payment: while the account (and party) also holds other debts, those in the opening balance too, a payment that could be for either stays on payables and is named (`CASH_LINES_interestUnclear`), and so is interest paid in advance through 242. With none ticked, each form is as it was. The result's `interest.accounts` names what was counted; `list_statutory_forms` gives `loanInterest` on the forms that have such lines. A form in VND from books in another currency leaves the lines empty. The owner's `interestIncomeAccounts` (515) are no gain where a stake or a property is sold.
     - **Sides:** `cashLines` gives each investing and financing part its side (`CashPart.side`), so a refund or a correction stays with the payments it comes off, whatever its sign.
     - **A condensed form** (`fullForm` in its definition) says whose line numbers its notices use, and leaves out those that only move between two lines inside one of its totals (`INSIDE_A_TOTAL`).
     - Where the books don't say what cash paid for, it stays on the line #28 gave it, and the form's `warnings` name the entry (`CASH_LINES_…`; the reasons and their words are in `cashLines.ts`, `UNPLACED_WORDS`).
-  - **07** and **15** (interest) and **25** (interest and dividends received) are empty, with the reason: interest is not separated within 635 and 335, and #28 keeps what is received in operating;
+  - **07** and **15** (interest) are empty until the owner ticks the accounts that hold it (issue 205, below); **25** (interest and dividends received) is empty, with the reason: #28 keeps what is received in operating;
   - **50 = 20 + 30 + 40**, **60** opening cash, **61** the effect of exchange rates, **70 = 50 + 60 + 61**;
   - **its checks:** `50 = K50` (the cash flow statement's net cash from activities, so every line of #28 lands somewhere) and `70 = K110` (B01a-DNN's 110, 111 + 112, at the period's end), both `checkOnly`; and (core2 r124) `60 = K60`, B01a-DNN's opening 110 (`openingBalance`). It doesn't tie when the books start after the period does: #28 counts that opening in 60, and B01a has no opening.
   - The direct method, B03-DNN's other layout, is not built: #28 is indirect.
@@ -344,7 +345,8 @@ The books are views over the ledger, not forms: `list_accounting_books`, `get_ac
   - A document in: its value, price = value / quantity. A document out: at the period's weighted average, the form's column 1 formula, per item: (opening value + value in) / (opening quantity + quantity in); each row's value is quantity × that, rounded to the minor unit. With nothing on hand or in, the ledger's own value.
   - *Chênh lệch giá xuất*: the book's value out less the ledger's own cost of what went out, a row of its own (116-3: shown, not hidden), so the book's closing plus it is the ledger's closing.
   - Check: `stock-value-equals-trial-balance`, the ledger's closing stock = the stock accounts' balance (`stockValueTie`); stock posted by a journal entry alone is not in the stock ledger, and the check says so.
-- **Coverage** (#116's "done when"): `microBooksCoverage` gives, per span of one group, the group's books (and which are built) and every entry of the span that none of them takes, an opening that starts the books excepted. It's for 116-5's tool.
+- **Coverage** (#116's "done when"): `microBooksCoverage` gives, per span of one group, the group's books (and which are built) and every entry of the span that none of them takes, an opening that starts the books and closing entries excepted, with the optional book (S4a–S4d) that would hold it. S4b's rows are assets, so each section's `alsoReads` names the entries behind them (purchase, depreciation, disposal). `get_micro_untaken_entries` gives it to an agent, and the Accounting books page to the owner.
+- **Size** (piece 6): `microSize` warns when the books are over Decree 80/2021's limits (revenue and capital both over; capital alone with no full year's revenue), for every sector or only the one with the lower limits. The regime is kept to the fiscal year's end and changes from the next (Art. 4(2)). A warning only: the company declares its own size (Điều 10).
 - **Source: secondary.** The forms, their rows and the "Phương pháp ghi sổ" are from TT58 as reproduced on expertis.vn.
 - **The optional books S4a–S4d** (Art. 9; 116-4): every group may keep them (*có thể sử dụng*).
   - **S4a-DNSN** Sổ chi tiết thanh toán công nợ: the debts TT58's instructions name (116-4b, the lead's ruling: the circular's text over the plan), by account and party, with the opening, the balance after each row and the closing. A receivable's section fills columns 1–3 (arising, collected, still due: debit − credit), a payable's 4–6 (arising, paid, still owed: credit − debit), each column only in its own sections (`BookColumnSpec.from`); an advance is negative in its side's balance. Receivables: 131, 141 (advances), 1386 (deposits given), 1388. Payables: 331, 334 (wages), 3335 (PIT, as TT58 says), 3382–3385 (contributions), 3386 (deposits received), 3388, 341 (loans). A section is the highest account the book takes (334, not 3341), so it ties to the trial balance by party. Loans given are left out: TT133 keeps them in 1288, which B01-DNSN puts in 150 (Q-116-11).
@@ -764,10 +766,28 @@ Read in the signed text of **Circular 89/2026/TT-BTC** (the same PDF as part 1, 
 
   The circular states no share. No quarterly CIT return is filed in the general case.
 - **Appendix I point 6.2(b), pp. 205–207:** the 03/TNDN dossier and its appendices (below).
-- **Secondary**, Decree 252/2026 not read: secondary practitioner guidance (KPMG, EY and Crowe summaries, July 2026), not the signed text:
-  - Art. 24.3(a): the four quarters' provisional payments must reach 80% of the finalised tax;
-  - Art. 24.3(b): late-payment interest on the shortfall.
-- **Unconfirmed** (r183): the quarterly payment deadline. No primary text has been read for it, and the secondary sources differ on the day of the next quarter's first month. The tool gives no date and says nothing about payments being on time.
+- **Decree 252/2026/NĐ-CP**, the signed text (Official Gazette No. 401, 16 July 2026; printed pages 9, 22 and 49 read by the dev and the verifier):
+  - Art. 24(2): each quarter is paid by the last day of the next quarter's first month;
+  - Art. 24(3)(a): the four quarters' payments must reach 80% of the finalised tax;
+  - Art. 24(3)(b): late-payment interest on what was short, from the day after the fourth quarter's last day until it is paid.
+
+### When each return is due
+
+`regional/vnTaxDeadlines.ts` (issue 109 F, task vn11), a dated table with the article of each rule. The server gives the date as `deadline`; no page works one out.
+
+| What | Last day | Where |
+|---|---|---|
+| A return by month (01/GTGT) | the 20th of the next month | Decree 252/2026 Art. 10(2) |
+| A return by quarter (01/GTGT, 05/KK-TNCN) | the last day of the next quarter's first month | Art. 10(3) |
+| A finalisation (03/TNDN, 05/QTT-TNCN) | the last day of the third month after the period ends | Art. 10(5)(a) |
+| Corporate tax by quarter | the last day of the next quarter's first month | Art. 24(2) |
+
+- **The tax** on a return is due the same day (Law 108/2025 Art. 14(1)(a)).
+- **A day off** moves it to the next working day (Art. 3(7)). Pacioli moves Saturdays and Sundays. It doesn't hold Tết or the compensated days, so the pages say that a holiday moves the day too.
+- **The first quarter's last day is always a public holiday** (30 April, then 1 May). It is said in words, with no date (`onHoliday`, by the law's day: in 2033 both fall on a weekend, and Monday 2 May may be a compensated day off).
+- **Periods that ended before 1 July 2026** have no date: the decree applies from that day (Art. 74(1)) and has no transition rule for them.
+- **The period** of 03/TNDN is the accounting year and of 05/QTT-TNCN the calendar year (Art. 9(2)(đ)). Pacioli's CIT pages take calendar years only.
+- **Not covered:** a return declared "by year" (Art. 10(4)), a household business (Art. 10(9): Decree 68/2026; its VAT and payroll tax returns show no date), and any extension the Government gives for a year.
 
 ### 05/KK-TNCN: the indicator map
 
@@ -795,8 +815,8 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 `get_cit_quarters` reads 3334 for the year, and payments up to the end of the next year for the year's open amounts:
 - **Set aside:** 3334 credited against 821, in the entry's quarter. 3334 debited against 821 is a reduction. From agent r186, only 821 counts: an entry against another expense is a difference, because it may be a foreign contractor's CIT that the company bears.
 - **Paid:** 3334 debited against bank or cash alone. Payments settle the oldest amount first: the opening balance, then `priorYearInQ1` when it is given, then Q1, Q2 and so on. Each quarter shows what was paid, what of it after 31 December, and what is still unpaid. A payment after 31 December settles only this year's open amounts; the rest is marked `notThisYear`.
-- **The deadline** (r183): unconfirmed, so there is no date and no "paid on time" (`deadline.confirmed` false).
-- **The year:** the provisional payments against `annualEstimate`, or `annualFinalised` when it is given. Below 80% of it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24.3 (secondary) and gives the shortfall. When only payments after 31 December reach 80%, `CIT_SHARE_NEEDS_DEADLINE` says they count only if made by the unconfirmed deadline. No fixed share applies per quarter.
+- **The last day:** each quarter's `dueOn`, and the fourth quarter's in `deadline.date` (see [when each return is due](#when-each-return-is-due)).
+- **The year:** the provisional payments against `annualEstimate`, or `annualFinalised` when it is given. The 80% is measured on the last day to pay for the fourth quarter (`paidByDeadline`, `meetsShare`). Below it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24(3) and gives what was short on that day (`shortfall`), what has been paid since (`paidLate`) and what is left (`stillShort`). The rest of the year's tax, booked in the next year's first quarter, counts once the owner saved it as that year's `priorYearInQ1` (`restOfYear`); until then, if other tax was paid in that year, `stillShort` is null and `otherPaid` gives the amount. A late payment is never dropped: interest runs on the shortfall until it is paid. Pacioli doesn't work out the interest. No fixed share applies per quarter.
 - **An earlier year's tax in Q1** (r183): a finalisation shortfall is usually booked Dr 821 / Cr 3334 in Q1. It isn't this year's provisional tax, but its payment would count toward the 80%. State it as `priorYearInQ1` to leave it out. Otherwise the 80% line carries a `caveat`, and `CIT_Q1_MAY_INCLUDE_PRIOR_YEAR` names Q1's set-asides.
 - **CIT withheld for a foreign contractor** (agent r186, the 109q reading's S3-3): 3334 credited in a document with a party's payable line and no 821 line is the contractor's tax, declared on 01/NTNN. It is listed in `ledger.fct.withheld` and never set aside. A party's payable alone isn't enough (verify2 r119 M1): the company's own CIT, or its payment, in one entry with a supplier's is a difference, not the contractor's.
   - **Its payment to the state** is Dr 3334 / Cr bank, like the company's own CIT, so the ledger can't tell them apart. `fctPayments` names those payments by document: each a debit to 3334 against bank or cash alone, or against bank or cash and the contractor's payable (one voucher settling the contractor and the state). They are then left out of the quarters, the 80% and 03/TNDN's G2, and listed in `ledger.fct.payments`. An empty list says none of the payments is one.

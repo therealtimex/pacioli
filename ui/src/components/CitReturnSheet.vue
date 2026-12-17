@@ -14,6 +14,7 @@ import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { markLink } from '../lib/relatedParties';
 import { amt, day, today } from '../lib/format';
 import { formatAmount } from '../lib/money';
+import { provisionalShortWords } from '../lib/taxDue';
 import { RouterLink } from 'vue-router';
 import { exemptionIssueWords } from '../lib/citQuarters';
 import { referenceLink } from '../lib/views';
@@ -29,8 +30,10 @@ import {
   type CitReturnIssue,
 } from '../lib/citReturn';
 import CitExchangeOmission from './CitExchangeOmission.vue';
+import WholeText from './WholeText.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import TaxDueLine from './TaxDueLine.vue';
 import { accountCode } from '../lib/vatReturn';
 
 const focusSection = (id: string) => document.getElementById(id)?.focus();
@@ -93,16 +96,7 @@ const resultWords = computed(() =>
 /** The 80% check against [E], as the quarters say it. */
 function provisionalWords(i: CitReturnIssue) {
   if (i.code === 'CIT_PROVISIONAL_SHORT')
-    return t('citQuarters.issue.shortFinalised', {
-      paid: money(i.paid as string),
-      required: money(i.required as string),
-      shortfall: money(i.shortfall as string),
-    });
-  if (i.code === 'CIT_SHARE_NEEDS_DEADLINE')
-    return t('citQuarters.issue.needsDeadline', {
-      required: money(i.required as string),
-      after: money(i.paidAfterYearEnd as string),
-    });
+    return provisionalShortWords(i, today(), t, day, money);
   return i.message;
 }
 /**
@@ -208,6 +202,11 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
           >{{ t('citVnd.sources') }}</a
         >
       </p>
+      <TaxDueLine
+        v-if="ret.deadline"
+        :deadline="ret.deadline"
+        :today="today()"
+      />
       <p v-if="notOver" class="text-sm" data-test="cit-return-not-over">
         {{ t('citReturn.notOver') }}
       </p>
@@ -372,7 +371,10 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       <h2 class="text-lg font-semibold">{{ t('citReturn.cap.title') }}</h2>
       <p class="text-sm">{{ t('citReturn.cap.why') }}</p>
       <!-- Product/UX vn11 ask 2, question 4: long, so closed. -->
-      <details class="text-sm text-text-muted" data-test="cit-return-cap-except">
+      <details
+        class="text-sm text-text-muted"
+        data-test="cit-return-cap-except"
+      >
         <summary class="cursor-pointer">
           {{ t('citReturn.cap.except') }}
         </summary>
@@ -566,7 +568,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
         <li v-for="i in issues" :key="i.code" :data-code="i.code">
-          {{ issueWords(i) }}{{ ' ' }}
+          <WholeText :text="issueWords(i)" />{{ ' ' }}
           <!-- issue 128 (task fc1, Product/UX S3-2): the contractors' CIT
                payments are chosen on the quarters page, at its section. -->
           <router-link

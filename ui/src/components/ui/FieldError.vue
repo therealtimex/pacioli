@@ -24,5 +24,6 @@ defineProps<{ field: string }>();
   line-height: 1rem;
   font-weight: 600;
   color: var(--color-status-danger-fg);
+  overflow-wrap: break-word;
 }
 </style>

@@ -977,8 +977,8 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
   );
   t.equal(
     citPrior.body.citQuarters.deadline.confirmed,
-    false,
-    'deadline unconfirmed'
+    true,
+    'the deadline, read in the decree'
   );
 
   // Refusals: the tool's envelope, with details.reason.

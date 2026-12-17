@@ -26,6 +26,7 @@
  * recomputed on the annual scale: a follow-up). The non-residents' annex
  * 05-2 and the dependants' annex 05-3 aren't built either.
  */
+import { returnDeadline } from '../returnDeadline';
 import { parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, validationError } from '../errors';
 import { InferShape, s } from '../spec';
@@ -340,6 +341,8 @@ export const getPitFinalisationTool: ReadTool = {
       periodLabel: `Năm ${year}`,
       fromDate,
       toDate,
+      // issue 109 F: the form and any tax left, the same day.
+      deadline: await returnDeadline(ctx.fyo, 'finalisation', toDate),
       currency: 'VND',
       indicators,
       notFilled,

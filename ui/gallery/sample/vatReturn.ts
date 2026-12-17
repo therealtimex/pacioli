@@ -141,6 +141,13 @@ export const VAT_RETURN_OCTOBER: VatReturn = {
   periodLabel: 'Tháng 10 năm 2026',
   fromDate: '2026-10-01',
   toDate: '2026-10-31',
+  deadline: {
+    dueOn: '2026-11-20',
+    lawDay: '2026-11-20',
+    onHoliday: false,
+    source: 'Decree 252/2026/NĐ-CP Art. 10(2)',
+    note: 'A Saturday or Sunday is already moved to Monday here …',
+  },
   currency: 'VND',
   indicators: lines(
     {
@@ -234,6 +241,13 @@ export const VAT_RETURN_Q3: VatReturn = {
   periodLabel: 'Quý 3 năm 2026',
   fromDate: '2026-07-01',
   toDate: '2026-09-30',
+  deadline: {
+    dueOn: '2026-11-02',
+    lawDay: '2026-10-31',
+    onHoliday: false,
+    source: 'Decree 252/2026/NĐ-CP Art. 10(3)',
+    note: 'A Saturday or Sunday is already moved to Monday here …',
+  },
   indicators: lines(
     {
       '21': false,
@@ -289,6 +303,13 @@ export const VAT_RETURN_NOTHING: VatReturn = {
   periodLabel: 'Tháng 11 năm 2026',
   fromDate: '2026-11-01',
   toDate: '2026-11-30',
+  deadline: {
+    dueOn: '2026-12-21',
+    lawDay: '2026-12-20',
+    onHoliday: false,
+    source: 'Decree 252/2026/NĐ-CP Art. 10(2)',
+    note: 'A Saturday or Sunday is already moved to Monday here …',
+  },
   indicators: lines({ '21': true }, false),
   ledger: {
     ...VAT_RETURN_Q3.ledger,
@@ -325,6 +346,13 @@ export const VAT_RETURN_USD_FCT: VatReturn = {
   periodLabel: 'Tháng 8 năm 2026',
   fromDate: '2026-08-01',
   toDate: '2026-08-31',
+  deadline: {
+    dueOn: '2026-09-21',
+    lawDay: '2026-09-20',
+    onHoliday: false,
+    source: 'Decree 252/2026/NĐ-CP Art. 10(2)',
+    note: 'A Saturday or Sunday is already moved to Monday here …',
+  },
   indicators: lines(
     {
       '21': false,

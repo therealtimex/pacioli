@@ -3,7 +3,7 @@
  * RealTimeX's Badge: a rounded label. Variants default, outline and the four
  * status colours (info, success, warning, danger); Pacioli adds the two role
  * colours (human, agent) for who decided or who speaks (docs/design.md).
- * `dashed` draws the border dashed: a Delegate, apart from a Human.
+ * An icon goes in the `icon` slot, before the words. `dashed` draws the border dashed: a Delegate, apart from a Human.
  */
 withDefaults(
   defineProps<{
@@ -29,8 +29,8 @@ withDefaults(
     :data-variant="variant"
     :data-size="size"
     :data-dashed="dashed || undefined"
-    ><slot
-  /></span>
+    ><slot name="icon" /><span class="ui-badge-text"><slot /></span
+  ></span>
 </template>
 
 <style>
@@ -52,6 +52,12 @@ withDefaults(
   overflow-wrap: break-word;
   background: var(--color-secondary);
   color: var(--color-text);
+}
+/* Issue 77 (task vn11): bare text can't shrink in a flex row, so a word longer
+   than the line ran out of the badge (seen with Linux's wider fonts). The
+   column of a table still takes the longest word. */
+.ui-badge-text {
+  min-width: 0;
 }
 .ui-badge[data-size='compact'] {
   height: 1rem;

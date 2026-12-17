@@ -24,6 +24,13 @@ export const PIT_RETURN_Q3: PitReturn = {
   periodLabel: 'Quý 3 năm 2026',
   fromDate: '2026-07-01',
   toDate: '2026-09-30',
+  deadline: {
+    dueOn: '2026-11-02',
+    lawDay: '2026-10-31',
+    onHoliday: false,
+    source: 'Decree 252/2026/NĐ-CP Art. 10(3)',
+    note: 'A Saturday or Sunday is already moved to Monday here …',
+  },
   currency: 'VND',
   indicators: [
     count('15', 'Tổng số người lao động', 3),
@@ -244,6 +251,8 @@ const quarter = (
     quarter: `2026-Q${q}`,
     fromDate: `2026-${String(first).padStart(2, '0')}-01`,
     toDate: `2026-${String(first + 2).padStart(2, '0')}-${last}`,
+    dueOn: [null, null, '2026-11-02', '2027-02-01'][q - 1],
+    onHoliday: false,
     setAside,
     paid,
     paidAfterYearEnd: '0.00',
@@ -261,9 +270,9 @@ export const CIT_2026_SHORT: CitQuarters = {
   year: 2026,
   currency: 'VND',
   deadline: {
-    confirmed: false,
-    date: null,
-    note: 'The quarterly payment deadline is unconfirmed …',
+    confirmed: true,
+    date: '2027-02-01',
+    note: 'A Saturday or Sunday is already moved to Monday here …',
   },
   quarters: [
     quarter(1, '90000000.00', '90000000.00', '0.00'),
@@ -285,18 +294,21 @@ export const CIT_2026_SHORT: CitQuarters = {
     provisionalPaid: '220000000.00',
     paidInYear: '220000000.00',
     paidAfterYearEnd: '0.00',
+    paidByDeadline: '220000000.00',
+    paidLate: '0.00',
     paidAhead: '0.00',
     provisionalPaidPercent: 73.33,
     requiredShare: {
       percent: 80,
-      basis: 'secondary',
+      basis: 'read',
       of: 'annualEstimate',
       amount: '240000000.00',
-      cite: 'Decree 252/2026/NĐ-CP Art. 24.3(a)',
+      cite: 'Decree 252/2026/NĐ-CP Art. 24(3)(a)',
       priorYearLeftOut: '0.00',
       caveat: CAVEAT,
     },
     meetsShare: false,
+    stillShort: '20000000.00',
     perQuarter: 'No fixed share per quarter …',
   },
   ledger: {
@@ -377,6 +389,9 @@ export const CIT_2026_SHORT: CitQuarters = {
       paid: '220000000.00',
       required: '240000000.00',
       shortfall: '20000000.00',
+      dueOn: '2027-02-01',
+      paidLate: '0.00',
+      stillShort: '20000000.00',
       message:
         'The four quarters’ provisional payments … short by 20000000.00 …',
     },
@@ -412,21 +427,125 @@ export const CIT_2026_STATED: CitQuarters = {
     setAsidePercentOfEstimate: 96.66,
     provisionalPaid: '270000000.00',
     paidAfterYearEnd: '60000000.00',
+    paidByDeadline: '270000000.00',
     provisionalPaidPercent: 90,
     requiredShare: {
       ...CIT_2026_SHORT.yearTotals.requiredShare!,
       priorYearLeftOut: '10000000.00',
     },
     meetsShare: true,
+    stillShort: '0.00',
+  },
+  ledger: {
+    ...CIT_2026_SHORT.ledger,
+    setAside: '300000000.00',
+    closing: '80000000.00',
+    entries: [
+      ...CIT_2026_SHORT.ledger.entries,
+      {
+        ...CIT_2026_SHORT.ledger.entries[0],
+        name: 'JV-CIT-Q4',
+        date: '2026-12-31',
+        amount: '60000000.00',
+        quarter: 4,
+      },
+    ],
+  },
+  issues: [],
+};
+
+/** The same, with Q4's 60,000,000 paid after its last day. */
+export const CIT_2026_LATE: CitQuarters = {
+  ...CIT_2026_STATED,
+  ledger: {
+    ...CIT_2026_STATED.ledger,
+    payments: [
+      ...CIT_2026_STATED.ledger.payments,
+      {
+        ...CIT_2026_STATED.ledger.payments[0],
+        name: 'JV-CIT-PAY-0225',
+        date: '2027-02-25',
+        amount: '60000000.00',
+        settles: { Q4: '60000000.00' },
+        afterYearEnd: true,
+      },
+    ],
+  },
+  yearTotals: {
+    ...CIT_2026_STATED.yearTotals,
+    paidByDeadline: '210000000.00',
+    paidLate: '60000000.00',
+    meetsShare: false,
   },
   issues: [
     {
-      code: 'CIT_SHARE_NEEDS_DEADLINE',
+      code: 'CIT_PROVISIONAL_SHORT',
+      against: 'annualEstimate',
+      paid: '210000000.00',
       required: '240000000.00',
-      paidAfterYearEnd: '60000000.00',
-      message: 'The 80% (240000000.00) is reached only with …',
+      shortfall: '30000000.00',
+      dueOn: '2027-02-01',
+      paidLate: '60000000.00',
+      stillShort: '0.00',
+      message: 'The four quarters’ provisional payments by 2027-02-01 …',
     },
   ],
+};
+
+/** Paid late in part, and more tax paid in 2027 that may be for 2026. */
+export const CIT_2026_UNKNOWN: CitQuarters = {
+  ...CIT_2026_LATE,
+  yearTotals: {
+    ...CIT_2026_LATE.yearTotals,
+    annualEstimate: null,
+    annualFinalised: '400000000.00',
+    requiredShare: {
+      ...CIT_2026_SHORT.yearTotals.requiredShare!,
+      of: 'annualFinalised',
+      amount: '320000000.00',
+      priorYearLeftOut: '10000000.00',
+    },
+    stillShort: null,
+  },
+  issues: [
+    {
+      ...CIT_2026_LATE.issues[0],
+      against: 'annualFinalised',
+      required: '320000000.00',
+      shortfall: '110000000.00',
+      stillShort: null,
+      otherPaid: '130000000.00',
+    },
+  ],
+};
+
+/** 2027: every quarter has its last day; the first's is always a holiday. */
+export const CIT_2027: CitQuarters = {
+  ...CIT_2026_SHORT,
+  year: 2027,
+  deadline: { ...CIT_2026_SHORT.deadline, date: '2028-01-31' },
+  quarters: CIT_2026_SHORT.quarters.map((q, i) => ({
+    ...q,
+    quarter: `2027-Q${i + 1}`,
+    fromDate: q.fromDate.replace('2026', '2027'),
+    toDate: q.toDate.replace('2026', '2027'),
+    dueOn: ['2027-04-30', '2027-08-02', '2027-11-01', '2028-01-31'][i],
+    onHoliday: i === 0,
+  })),
+  ledger: {
+    ...CIT_2026_SHORT.ledger,
+    entries: CIT_2026_SHORT.ledger.entries.map((e) => ({
+      ...e,
+      date: e.date.replace('2026', '2027'),
+    })),
+    payments: CIT_2026_SHORT.ledger.payments.map((p) => ({
+      ...p,
+      date: p.date.replace('2026', '2027'),
+    })),
+  },
+  issues: CIT_2026_SHORT.issues.map((i) =>
+    i.code === 'CIT_PROVISIONAL_SHORT' ? { ...i, dueOn: '2028-01-31' } : i
+  ),
 };
 
 /** Issue 128: two sample July payroll runs, their form in VND and ledger in USD. */

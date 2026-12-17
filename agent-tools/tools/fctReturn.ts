@@ -70,6 +70,7 @@ import { requireVietnam } from './payroll';
 import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
 import { accountKinds, taxMoney as money } from './taxLedger';
 import { vatPeriod } from './taxPeriod';
+import { addDays, afterWeekend } from 'regional/vnTaxDeadlines';
 import { companyCurrency } from '../helpers';
 import { ledgerDateToISO } from '../money';
 import { fctVndDocuments } from '../fct/vndFigures';
@@ -236,20 +237,11 @@ export const FCT_CIT_LINES = Object.keys(FCT_CIT_RATES) as [
 
 /* ---- when it's due ---- */
 
-const addDays = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-/** A Saturday or Sunday moves to Monday (Decree 252/2026 Art. 3(7)). */
-function workingDay(date: string): string {
-  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-  return day === 6 ? addDays(date, 2) : day === 0 ? addDays(date, 1) : date;
-}
 /** The 10th day from the day after the payment (Decree 252/2026 Art. 10(1)). */
-export const paymentDueOn = (date: string) => workingDay(addDays(date, 10));
+export const paymentDueOn = (date: string) => afterWeekend(addDays(date, 10));
 /** Declared by month: the 20th of the next (Art. 10(2)). */
 export const monthDueOn = (lastDay: string) =>
-  workingDay(`${addDays(lastDay, 1).slice(0, 8)}20`);
+  afterWeekend(`${addDays(lastDay, 1).slice(0, 8)}20`);
 export const FCT_DUE_NOTE =
   'The return for a payment is due on the 10th day counted from the day after it; for a company registered to declare by month, on the 20th of the next month (Circular 89/2026 Art. 30.2(a); Decree 252/2026 Art. 10(1)-(2)). The tax is due the same day (Law 108/2025 Art. 14(1)(a)). A Saturday or Sunday is already moved to Monday here; public holidays are not, and one moves the day too (Decree 252/2026 Art. 3(7)).';
 /** Reinsurance: Circular 89/2026 Art. 30.2(đ), Appendix I 15.6. */

@@ -9,6 +9,7 @@
 
 import { isSingapore, sgTaxesForSide } from './sgGst';
 import type { VatFctPart } from './fctChoices';
+import type { TaxDeadline } from './taxDue';
 
 /** One indicator ("chỉ tiêu") of the form, by its printed number. */
 export interface VatReturnIndicator {
@@ -82,6 +83,8 @@ export interface VatReturnIssue {
 }
 
 export interface VatReturn extends VatFctPart {
+  /** issue 116: days in tax group 1 or 2, which the figures include. */
+  percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
   preview: string;
   form: string;
   source?: Record<string, string>;
@@ -90,6 +93,8 @@ export interface VatReturn extends VatFctPart {
   periodLabel: string;
   fromDate: string;
   toDate: string;
+  /** issue 109 F: when the form and its tax are due. */
+  deadline: TaxDeadline | null;
   currency: string;
   vndFrom?: {
     asEntered: number;
@@ -268,6 +273,8 @@ export function periodFrom(
 /** The refusals the view gives in its details.reason, in words (keys). */
 export const VAT_RETURN_REFUSALS: Record<string, string> = {
   VAT_RETURN_FORM_NOT_VERIFIED: 'vatReturn.refused.beforeForm',
+  // Task vn12 (issue 116): a micro-enterprise in group 1 or 2 all period.
+  VAT_RETURN_NOT_BY_DEDUCTION: 'vatReturn.refused.notByDeduction',
   VAT_RETURN_NOT_VIETNAM_TT133: 'vatReturn.refused.notVietnam',
   // ui r185 (core2 r175; words-r185 W7): books kept in another currency;
   // `{currency}` is the company's, from the session.

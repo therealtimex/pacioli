@@ -5,9 +5,9 @@ import type { CitLedger, CitVndSource } from './citVnd';
  * by quarter for a year, as `GET /api/view/cit-quarters` gives it
  * (agent-tools get_cit_quarters, agent r182/r183): what each quarter set
  * aside on 3334, what was paid for it, against the year's estimate and the
- * 80% the four quarters must reach (secondary). A read-only preview: no
- * quarterly return (Circular 89/2026 Art. 21.1(a)), and no deadline date
- * (unconfirmed, r183). This file checks the page's inputs, says the
+ * 80% the four quarters must reach. A read-only preview: no
+ * quarterly return (Circular 89/2026 Art. 21.1(a));
+ * each quarter's last day to pay is the server's (issue 109 F). This file checks the page's inputs, says the
  * view's answer and refusals in words and writes the plain CSV.
  */
 import { csvCell } from './vatReturn';
@@ -17,6 +17,10 @@ export interface CitQuarter {
   quarter: string;
   fromDate: string;
   toDate: string;
+  /** The last day to pay it; null before the decree (July 2026). */
+  dueOn: string | null;
+  /** dueOn is 30 April or 1 May: the first working day after them. */
+  onHoliday: boolean;
   setAside: string;
   /** Q1 only, when an earlier year's tax booked in Q1 was stated. */
   ofWhichPriorYear?: string;
@@ -29,7 +33,8 @@ export interface CitQuarters {
   preview: string;
   year: number;
   currency: string;
-  deadline: { confirmed: boolean; date: string | null; note: string };
+  /** The fourth quarter's, where the 80% is measured. */
+  deadline: { confirmed: boolean; date: string; note: string };
   quarters: CitQuarter[];
   openingOwed: { amount: string; paid: string; note: string };
   priorYearInQ1: {
@@ -47,6 +52,8 @@ export interface CitQuarters {
     provisionalPaid: string;
     paidInYear: string;
     paidAfterYearEnd: string;
+    paidByDeadline: string;
+    paidLate: string;
     paidAhead: string;
     provisionalPaidPercent: number | null;
     /** null: neither the estimate nor the finalised tax given (agent r186). */
@@ -59,7 +66,13 @@ export interface CitQuarters {
       priorYearLeftOut: string;
       caveat: string;
     } | null;
+    /** On the fourth quarter's last day. */
     meetsShare: boolean | null;
+    /**
+     * What is short now, payments after that day counted; null also when the
+     * books can't tell (the issue's otherPaid).
+     */
+    stillShort: string | null;
     /** The server's words when the 80% isn't measured. */
     shareNotMeasured?: string;
     perQuarter: string;
@@ -77,7 +90,11 @@ export interface CitQuarters {
     paid?: string;
     required?: string;
     shortfall?: string;
-    paidAfterYearEnd?: string;
+    /** CIT_PROVISIONAL_SHORT: the last day, and what was paid since. */
+    dueOn?: string;
+    paidLate?: string;
+    stillShort?: string | null;
+    otherPaid?: string;
     against?: string;
     /** FCT_SAVED_PAYMENT_GONE (issue 128): the saved names gone. */
     payments?: string[];
@@ -262,12 +279,13 @@ export function citQuartersCsv(c: CitQuarters): string {
     ['year', String(c.year)],
     ['currency', c.currency],
     ['preview', c.preview],
-    ['deadline', c.deadline.confirmed ? c.deadline.date ?? '' : 'unconfirmed'],
+    ['deadline', c.deadline.date],
     [],
     [
       'quarter',
       'fromDate',
       'toDate',
+      'dueOn',
       'setAside',
       'ofWhichPriorYear',
       'paid',
@@ -278,6 +296,8 @@ export function citQuartersCsv(c: CitQuarters): string {
       q.quarter,
       q.fromDate,
       q.toDate,
+      // 30 April and 1 May: the day after them isn't known, so no date.
+      q.onHoliday ? '' : q.dueOn ?? '',
       q.setAside,
       q.ofWhichPriorYear ?? '',
       q.paid,
@@ -292,6 +312,8 @@ export function citQuartersCsv(c: CitQuarters): string {
     ['setAside', y.setAside],
     ['provisionalPaid', y.provisionalPaid],
     ['paidAfterYearEnd', y.paidAfterYearEnd],
+    ['paidByDeadline', y.paidByDeadline],
+    ['paidLate', y.paidLate],
     y.requiredShare
       ? [
           `requiredShare (${y.requiredShare.percent}%, ${y.requiredShare.basis})`,

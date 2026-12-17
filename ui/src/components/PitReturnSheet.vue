@@ -15,6 +15,7 @@ import { accountCode, bracketIds } from '../lib/vatReturn';
 import type { PitIndicator, PitReturn, TaxLedgerRow } from '../lib/pitReturn';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import TaxDueLine from './TaxDueLine.vue';
 
 const props = defineProps<{ ret: PitReturn }>();
 const ledgerCurrency = computed(
@@ -94,6 +95,7 @@ function rowWords(k: string, d: TaxLedgerRow) {
           })
         }}
       </p>
+      <TaxDueLine v-if="ret.deadline" :deadline="ret.deadline" :today="today()" />
       <p v-if="notOver" class="text-sm" data-test="pit-return-not-over">
         {{ t('vatReturn.notOver', { date: ret.toDate }) }}
       </p>

@@ -29,6 +29,7 @@
  * - G1: an overpayment on 3334 at 1 January; G2: get_cit_quarters' payments
  *   that settle the year's own amounts, dated by 31 March of the next year.
  */
+import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
 import { AgentToolError } from '../errors';
 import { dateToISO } from '../money';
@@ -591,6 +592,8 @@ export const getCitReturnTool: ReadTool = {
       form: '03/TNDN',
       year: y,
       period: { from, to },
+      // issue 109 F: the form and the tax still to pay, the same day.
+      deadline: taxDeadline('finalisation', to),
       source: CIT_RETURN_SOURCE,
       exemption: quarters.exemption ?? null,
       currency: 'VND',
@@ -744,11 +747,9 @@ export const getCitReturnTool: ReadTool = {
         share: quarters.yearTotals.requiredShare,
         meetsShare: quarters.yearTotals.meetsShare,
         issues: quarters.issues.filter((i) =>
-          [
-            'CIT_PROVISIONAL_SHORT',
-            'CIT_SHARE_NEEDS_DEADLINE',
-            'CIT_FCT_PAYMENTS_UNSTATED',
-          ].includes(i.code)
+          ['CIT_PROVISIONAL_SHORT', 'CIT_FCT_PAYMENTS_UNSTATED'].includes(
+            i.code
+          )
         ),
       },
       issues,
