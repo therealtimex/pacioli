@@ -201,6 +201,7 @@ const IN_2026: [string, number][] = [
   ['4132', -4],
 ];
 
+const NOTE_FORMS = STATUTORY_FORMS.filter((f) => /^VN-B09-DN-/.test(f.id));
 test('setup: every account the tables read, at two year ends', async (t) => {
   await setUp(fyo, 'Công ty Thuyết Minh Mẫu');
   const missing = [...AT_2025, ...IN_2026].filter(([c]) => !names.has(c));
@@ -282,7 +283,13 @@ const BY_HAND: Record<string, Record<string, [number, number]>> = {
     '22a': [15, 12],
     '22T': [15, 12],
   },
-  V23: { '23aT': [100, 70], '26aT': [7, 4], '26bT': [8, 6] },
+  V23: {
+    '23aT': [100, 70],
+    '23cT': [100, 70],
+    '26aT': [7, 4],
+    '26b1': [8, 6],
+    '26bT': [8, 6],
+  },
   V29: { '29b': [6, 3] },
 };
 /** Each table's total, and the lines of B01-DN it must be (see above). */
@@ -435,6 +442,45 @@ test('every balance sheet account is in one table, or on a short list with the r
   t.end();
 });
 
+test('Pacioli’s own lines say so, and the printed form’s don’t', async (t) => {
+  const own = NOTE_FORMS.flatMap((f) =>
+    f.lines
+      .filter((l) => /dòng do Pacioli thêm/.test(l.label.local))
+      .map((l) => {
+        t.ok(
+          /a line Pacioli adds/.test(l.label.en),
+          `${l.code}: in English too`
+        );
+        return `${f.id.slice(10)} ${l.code}`;
+      })
+  );
+  t.deepEqual(
+    own.sort(),
+    [
+      'V01 1.5',
+      'V02 2b3',
+      'V07 7T',
+      'V12 12T',
+      'V14 15r',
+      'V23 23.2',
+      'V23 26bT',
+      'V25 25m',
+    ],
+    'against the printed B09-DN: V.5’s total, for one, is its own'
+  );
+  for (const [v, code, word] of [
+    ['V01', '1.5', 'V.15'],
+    ['V14', '15r', 'V.1'],
+  ]) {
+    const l = line(await form(`VN-B09-DN-${v}`, END(2026)), code);
+    t.ok(
+      l.label.local.includes(word) && /restricted cash/.test(l.fill?.en ?? ''),
+      `${v}: restricted cash is for the accountant, and belongs in V.15`
+    );
+  }
+  t.end();
+});
+
 test('V.25: what counts as raised and used', async (t) => {
   const p = async (year: number) =>
     form('VN-B09-DN-V25', YEAR(year)).then((f) =>
@@ -521,10 +567,9 @@ test('V.23: convertible bonds have a line only with a balance, and tie either wa
   t.end();
 });
 
-const NOTES = STATUTORY_FORMS.filter((f) => /^VN-B09-DN-/.test(f.id));
 const missed = async (year: number) =>
   Promise.all(
-    NOTES.map(async (def) => {
+    NOTE_FORMS.map(async (def) => {
       const f = await form(
         def.id,
         def.kind === 'position' ? END(year) : YEAR(year)
@@ -553,6 +598,9 @@ test('an account numbered unlike its parent is named, and fails its table’s ch
   const rows = (await fyo.db.getAllRaw('Account', {
     fields: ['name', 'accountNumber', 'rootType', 'isGroup'],
   })) as Record<string, string>[];
+  // V.25 is a table of movements: its balances have its own rows' sign.
+  const said = ([, , v, table]: typeof OWN[number]) =>
+    M(table === 'V25' ? -v : v);
   // 338 is in two: V.4 reads its debit balances, V.18 its credit ones, so
   // V.4 names the account but leaves no balance out.
   const OWN: [string, string, number, string][] = [
@@ -599,7 +647,7 @@ test('an account numbered unlike its parent is named, and fails its table’s ch
             of.map(([c]) => c).sort(),
             of
               .filter((o) => o[2])
-              .map((o) => M(o[2]))
+              .map(said)
               .sort(),
           ],
         ];
@@ -607,7 +655,8 @@ test('an account numbered unlike its parent is named, and fails its table’s ch
     ),
     'each in its own table, with its balance, and in no other'
   );
-  for (const [code, , v, table] of MADE) {
+  for (const own of MADE) {
+    const [code, , , table] = own;
     const f = await form(
       `VN-B09-DN-${table}`,
       table === 'V25' ? YEAR(2029) : END(2029)
@@ -619,7 +668,9 @@ test('an account numbered unlike its parent is named, and fails its table’s ch
         .flatMap((x: Any) => x.leftOut ?? [])
     );
     t.ok(
-      why.some((x: Any) => x.account === names.get(code) && x.balance === M(v)),
+      why.some(
+        (x: Any) => x.account === names.get(code) && x.balance === said(own)
+      ),
       `${code}: ${table}'s check fails, and says why`
     );
   }

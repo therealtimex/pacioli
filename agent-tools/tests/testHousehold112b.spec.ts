@@ -464,6 +464,12 @@ const withoutLoans = (note: string) =>
     " Loans made are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances on 1288. The circular shows them here, in c): your accountant moves them.",
     ''
   );
+/** Task vn10 (#110): B09-DN V.1's word on restricted cash, put back too. */
+const withoutRestricted = (note: string) =>
+  note.replace(
+    ' Cash the company may not use freely is here too, and belongs in V.15 (B01-DN 165): your accountant moves it.',
+    ''
+  );
 const withoutDnsnForms = (out: Any) => {
   const forms = (out.forms as Any[])
     .filter(
@@ -475,6 +481,8 @@ const withoutDnsnForms = (out: Any) => {
     .map((f) =>
       f.id === 'VN-B09-DNN-V03'
         ? { ...f, statusNote: withoutLoans(String(f.statusNote)) }
+        : f.id === 'VN-B09-DN-V01'
+        ? { ...f, statusNote: withoutRestricted(String(f.statusNote)) }
         : f
     )
     // core2 r136 (verifier-2 r135 S4-2): B03-DN's note no longer names an

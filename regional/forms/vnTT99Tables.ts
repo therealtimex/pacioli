@@ -320,15 +320,7 @@ export const VN_B09_DN_V04 = note(
     heading('5b', 'b) Hàng tồn kho', 'b) Stock', IN_1381, 2),
     heading('5c', 'c) TSCĐ', 'c) Fixed assets', IN_1381, 2),
     heading('5d', 'd) Tài sản khác', 'd) Other assets', IN_1381, 2),
-    top(
-      acc(
-        '5T',
-        'Cộng',
-        'Total',
-        [net(['1381'])],
-        1
-      )
-    ),
+    top(acc('5T', 'Cộng', 'Total', [net(['1381'])], 1)),
     ...K4.map((k) => k.line),
   ],
   K4.map((k) => k.check)
