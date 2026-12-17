@@ -27,6 +27,7 @@ import type { EvaluatedAccountTable } from '../forms/accountTable';
 import { TOTAL_CODE } from '../forms/accountTable';
 import {
   formWhen,
+  cashNoticeWords,
   loansMadeWords,
   missingFromNote,
   printedCell,
@@ -129,7 +130,8 @@ export async function formPrintModel(
             .map((c) => `${c.label.local} ${amount(balances[c.key])}`)
             .join('; ')}`
       ),
-      ...loansMadeWords(read.out)
+      ...loansMadeWords(read.out),
+      ...cashNoticeWords(read.out, amount)
     );
 
   if (read.table) {

@@ -4,6 +4,8 @@
  * the columns' dates (once, when they share them: a movement table's).
  */
 import type { FormColumn, FormDefinition } from 'regional/forms/types';
+import type { EntryRef } from './assetPayments';
+import type { UnplacedReason } from './cashLines';
 import type { EvaluatedForm } from './engine';
 
 /** v121 (#121): an indeterminate figure's printed cell. */
@@ -49,6 +51,116 @@ export function loansMadeWords(
       ? `${account}: được tính là khoản cho vay, ở phải thu khác (${line}); phần dài hạn do kế toán tách / counted as loans made, under other receivables (${line}); the long-term part is for your accountant`
       : `${account}: vẫn ở đầu tư nắm giữ đến ngày đáo hạn (${line}), vì tên không nói là khoản cho vay; nếu đúng là cho vay, kế toán chuyển sang phải thu khác (${receivables}) / stays with held-to-maturity investments (${line}), because its name doesn't say it is loans; if it is, your accountant moves it to other receivables (${receivables})`
   );
+}
+
+/** B03's notices on paper: short, the page and the agent have them in full. */
+const NOTICE_WORDS: Record<UnplacedReason, { local: string; en: string }> = {
+  materials: {
+    local: 'vật tư xuất kho dùng cho tài sản, ở mã số 21 như thể đã trả tiền',
+    en: 'materials from stock used on an asset, on line 21 as if paid for',
+  },
+  assetOtherAccount: {
+    local:
+      'tài sản cố định ghi đối ứng với tài khoản không phải của nhà cung cấp, ở mã số 21 như thể đã trả tiền',
+    en: "fixed assets recorded against an account that isn't a supplier's, on line 21 as if paid for",
+  },
+  incomeTax: {
+    local:
+      'khoản đầu tư hoặc tài chính bù trừ với thuế TNDN, không phát sinh tiền, vẫn ở mã số của nó',
+    en: 'an investing or financing amount set against income tax, with no cash, still on its line',
+  },
+  foreignInvoice: {
+    local:
+      'trả hóa đơn ngoại tệ có tài sản cố định, mã số 21 theo tỷ giá của hóa đơn',
+    en: "a foreign-currency invoice with fixed assets paid, on line 21 at the invoice's rate",
+  },
+  partlyCash: {
+    local:
+      'nợ mua tài sản cố định tất toán không bằng tiền, ở mã số 21 như thể đã trả tiền',
+    en: 'a debt for fixed assets settled without cash, on line 21 as if paid',
+  },
+  refund: {
+    local:
+      'nhà cung cấp trả lại tiền tài sản cố định, không gắn với hóa đơn trả lại, trừ khỏi mã số 21',
+    en: "a supplier's refund for fixed assets, not linked to the credit note, taken off line 21",
+  },
+  unlinkedPayment: {
+    local:
+      'trả nhà cung cấp, không gắn với hóa đơn nào, ở mã số 21 như thể trả tiền mua tài sản',
+    en: 'a payment to a supplier linked to no invoice, on line 21 as if it paid for assets',
+  },
+  paidInAdvance: {
+    local:
+      'tài sản cố định đã ứng trước tiền, khoản ứng trước ở mã số 21 cùng với hóa đơn',
+    en: 'fixed assets paid for in advance, the advance on line 21 with the bill',
+  },
+  openAdvance: {
+    local:
+      'ứng trước cho nhà cung cấp, chưa có hóa đơn, ở các khoản phải trả; nếu là nhà thầu xây dựng thì thuộc mã số 21',
+    en: 'an advance to a supplier with no bill yet, in payables; if it was for building work it belongs on line 21',
+  },
+  advanceFreed: {
+    local:
+      'khoản trả trước đó nay là ứng trước, ở các khoản phải trả; nếu là nhà thầu xây dựng thì thuộc mã số 21',
+    en: 'an earlier payment is now an advance, in payables; if it was for building work it belongs on line 21',
+  },
+  correctedHere: {
+    local:
+      'mã số 21 được điều chỉnh trong kỳ này cho một khoản thanh toán kỳ trước',
+    en: 'line 21 put right in this period for an earlier payment',
+  },
+  advanceBilledLater: {
+    local:
+      'ứng trước cho nhà thầu xây dựng, ở mã số 21 theo hóa đơn ghi ngày sau kỳ này',
+    en: 'an advance to a building contractor, on line 21 by a bill dated after this period',
+  },
+  assetByJournal: {
+    local:
+      'trả nhà cung cấp còn nợ cả tài sản cố định và khoản khác, ở mã số 21 tối đa bằng giá trị tài sản',
+    en: 'a supplier owed for fixed assets and other things paid, on line 21 up to the assets',
+  },
+  bondRepo: {
+    local:
+      'mua bán lại trái phiếu Chính phủ (171), ở mã số 16 và 17; bên bán thuộc 33 và 34, bên mua thuộc 23 và 24',
+    en: 'government bonds sold with a promise to buy them back (171), on 16 and 17; the seller has them on 33 and 34, the buyer on 23 and 24',
+  },
+  preferredShares: {
+    local:
+      'cổ phiếu ưu đãi (41112), ở mã số 31 và 32; nếu doanh nghiệp phải mua lại thì thuộc 33 và 34',
+    en: 'preferred shares (41112), on 31 and 32; if the company must buy them back, they belong on 33 and 34',
+  },
+};
+
+/**
+ * Task vn10 (#108, #110): what the CSV and the PDF say of the entries B03's
+ * lines can't place, a line per notice and column, each with every entry.
+ * Empty for a form with none.
+ */
+export function cashNoticeWords(
+  out: Pick<EvaluatedForm, 'warnings' | 'columns'>,
+  amount: (v: string) => string = (v) => v
+): string[] {
+  type Entry = EntryRef & { bill?: EntryRef; amount?: string };
+  // A form presented in another currency has the books' amounts here.
+  const translated = 'translation' in out;
+  return out.warnings.flatMap((w) => {
+    const reason = /^CASH_LINES_(\w+)$/.exec(String(w.code))?.[1];
+    const words = reason && NOTICE_WORDS[reason as UnplacedReason];
+    if (!words) return [];
+    const column = out.columns.find((c) => c.key === w.column);
+    const entries = (w.entries as Entry[]).map((e) =>
+      e.bill
+        ? `${e.referenceName}, hóa đơn / bill ${e.bill.referenceName}${
+            e.amount && !translated ? ` (${amount(e.amount)})` : ''
+          }`
+        : e.referenceName
+    );
+    return [
+      `Cần kiểm tra / To check, ${column?.label?.local ?? String(w.column)}: ${
+        words.local
+      } / ${words.en}: ${entries.join('; ')}`,
+    ];
+  });
 }
 
 /**

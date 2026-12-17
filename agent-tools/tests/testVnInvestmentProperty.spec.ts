@@ -182,6 +182,26 @@ for (const type of ['tt133', 'tt99'] as const)
         },
         'bonds under a promise to buy back, and preferred shares, are named'
       );
+      const july = {
+        form,
+        fromDate: '2026-07-01',
+        toDate: '2026-07-31',
+      };
+      const says = [
+        `Cần kiểm tra / To check, Năm nay: mua bán lại trái phiếu Chính phủ (171), ở mã số 16 và 17; bên bán thuộc 33 và 34, bên mua thuộc 23 và 24 / government bonds sold with a promise to buy them back (171), on 16 and 17; the seller has them on 33 and 34, the buyer on 23 and 24: ${repo}`,
+        `Cần kiểm tra / To check, Năm nay: cổ phiếu ưu đãi (41112), ở mã số 31 và 32; nếu doanh nghiệp phải mua lại thì thuộc 33 và 34 / preferred shares (41112), on 31 and 32; if the company must buy them back, they belong on 33 and 34: ${shares}`,
+      ];
+      const paper = await read('print_statutory_form', july);
+      t.deepEqual(
+        paper.model.checks.slice(0, 2),
+        says,
+        'the PDF says so, before its checks'
+      );
+      const { csv } = await read('get_statutory_form', {
+        ...july,
+        format: 'csv',
+      });
+      for (const line of says) t.ok(csv.includes(line), 'and the CSV');
       await write('set_statement_classification', {
         account: '171',
         statement: 'cashFlow',
