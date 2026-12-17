@@ -54,8 +54,25 @@ export const letterOf = (v: RelatedPartyLetter) =>
 const day = (v: unknown) =>
   storedCalendarDate(v as Date | string | null | undefined) ?? '';
 
+/**
+ * issue 111 A: the other relationships of one party (`Party.relatedAlso`),
+ * as letters in the Decree's order: Appendix I ticks every one that applies.
+ * `relatedParty` stays the main one and keeps its meaning.
+ */
+export function relatedAlsoOf(v: unknown): RelatedPartyLetter[] {
+  const given = String(v ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return RELATED_PARTY_CHOICES.filter((c) => given.includes(c));
+}
+/** As stored: "c,dd", or null for none. */
+export const relatedAlsoText = (letters: readonly string[]): string | null =>
+  relatedAlsoOf(letters.join(',')).join(',') || null;
+
 export interface RelatedPartyFields {
   relatedParty: string | null;
+  relatedAlso?: unknown;
   relatedSince: unknown;
   relatedUntil: unknown;
 }
@@ -64,7 +81,15 @@ export interface RelatedPartyFields {
 export function assertRelatedParty(f: RelatedPartyFields) {
   const since = day(f.relatedSince);
   const until = day(f.relatedUntil);
+  const also = String(f.relatedAlso ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
   if (!f.relatedParty) {
+    if (also.length)
+      throw new ValidationError(
+        "Other relationships are set, but the party isn't marked as related. Choose the main relationship, or clear the others."
+      );
     const set = since ? 'Related since' : until ? 'Related until' : '';
     if (set)
       throw new ValidationError(
@@ -76,6 +101,21 @@ export function assertRelatedParty(f: RelatedPartyFields) {
     throw new ValidationError(
       `"${f.relatedParty}" isn't a relationship under Decree 255/2026 Art. 5(2).`
     );
+  for (const [i, letter] of also.entries()) {
+    if (!(RELATED_PARTY_CHOICES as readonly string[]).includes(letter))
+      throw new ValidationError(
+        `Other relationships: "${letter}" isn't a relationship under Decree 255/2026 Art. 5(2).`
+      );
+    const shown = letterOf(letter as RelatedPartyLetter);
+    if (letter === f.relatedParty)
+      throw new ValidationError(
+        `Other relationships: (${shown}) is already the main relationship. Leave it out of the others.`
+      );
+    if (also.indexOf(letter) !== i)
+      throw new ValidationError(
+        `Other relationships: (${shown}) is given twice. Give it once.`
+      );
+  }
   if (since && until && until < since)
     throw new ValidationError(
       `Related until (${until}) is before Related since (${since}). Correct one of them, or clear Related until.`

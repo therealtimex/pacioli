@@ -86,6 +86,7 @@
  *                                                part 4; POST, as pit-return)
  *   GET  /api/view/foreign-contractors
  *   GET  /api/view/related-parties
+ *   GET  /api/view/related-party-year?year
  *   GET  /api/view/vnd-rates?from&to
  *   POST /api/view/fct-return {period, contractors, payment?, vatAccount?,
  *                              citAccount?}
@@ -483,6 +484,7 @@ export const VIEW_ROUTES = [
   'foreign-contractors',
   // #111 (task vn11): the related parties (not a viewer's).
   'related-parties',
+  'related-party-year',
   'vnd-rates',
   // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
   'einvoices',
@@ -1567,6 +1569,7 @@ const citReturnQuery = s.object({
   citAccount: s.optional(s.string({ max: 40 })),
   fctPayments: fctPaymentsParam,
 });
+const relatedYearQuery = s.object({ year: s.string({ max: 4 }) });
 const citReturnChoicesQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
 });
@@ -3137,6 +3140,22 @@ const ROUTES: Record<
   async 'related-parties'(fyo) {
     return {
       relatedParties: await serialized(() => relatedPartiesView(fyo)),
+    };
+  },
+
+  // #111 (task vn11): the year's transactions with them, for Appendix I;
+  // not in VIEWER_VIEWS either.
+  async 'related-party-year'(fyo, query) {
+    const q = parse<InferShape<typeof relatedYearQuery.shape>>(
+      relatedYearQuery,
+      query
+    );
+    if (!/^\d{4}$/.test(q.year))
+      throw validationError([{ field: 'year', message: 'must be YYYY' }]);
+    return {
+      relatedPartyYear: await read(fyo, 'get_related_party_transactions', {
+        year: Number(q.year),
+      }),
     };
   },
 

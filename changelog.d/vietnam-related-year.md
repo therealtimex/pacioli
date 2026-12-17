@@ -1,0 +1,3 @@
+### Added
+
+- **Vietnam: a year's transactions with related parties, for Appendix I of the corporate tax return** (Refs #111). Open it from Related parties, or from the CIT return on its year. It lists who they are, what you sold to them and bought from them on the form's own rows, and the documents behind each amount. Services and anything else the books can't put on a row are shown at the top, to place on the form by hand. It also shows the year's revenue and related transactions beside the limits for the pricing file; the law has other conditions, so ask your accountant. Print it or save it as CSV. Pacioli never files it.

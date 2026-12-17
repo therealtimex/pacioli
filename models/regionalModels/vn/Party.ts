@@ -13,6 +13,7 @@ export class Party extends BaseParty {
     await super.validate();
     assertRelatedParty({
       relatedParty: (this.get('relatedParty') as string | null) || null,
+      relatedAlso: this.get('relatedAlso'),
       relatedSince: this.get('relatedSince'),
       relatedUntil: this.get('relatedUntil'),
     });
