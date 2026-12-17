@@ -235,9 +235,6 @@ export const THRESHOLD_STATUS: Record<
 export const barWidth = (percent: number) =>
   Math.max(0, Math.min(100, percent));
 
-/** An amount cell holds a figure (else words, such as "rates not confirmed"). */
-export const isFigure = (v: string) => /^-?\d+(\.\d+)?$/.test(v);
-
 /**
  * A label's words in the book's language. Read by destructuring: the
  * gallery's build check takes "x.local" for a local host name.

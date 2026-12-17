@@ -313,9 +313,9 @@ const NOTES = {
   defaultSpread: {
     key: 'defaultSpread' as const,
     words: {
-      en: 'You haven’t chosen how to spread the 1 billion allowance, so Pacioli puts it on your highest PIT rate first, the lowest tax (Decree 68/2026 Art. 4(3)). This is Pacioli’s default: choose your own spread on the Household page (the owner only).',
-      vi: 'Bạn chưa chọn cách phân bổ mức trừ 01 tỷ, nên Pacioli trừ vào nhóm có thuế suất TNCN cao nhất trước, là phương án có lợi nhất (Nghị định 68/2026 Điều 4 khoản 3). Đây là cách mặc định của Pacioli: chủ hộ có thể tự chọn ở trang Hộ kinh doanh.',
-      pl: 'Nie wybrano podziału odliczenia 1 mld, więc Pacioli odlicza je najpierw od najwyższej stawki PIT, co daje najniższy podatek (dekret 68/2026 art. 4 ust. 3). To domyślny podział Pacioli: właściciel wybierze własny na stronie gospodarstwa.',
+      en: 'You haven’t chosen how to spread the 1 billion allowance, so Pacioli puts it on your highest PIT rate first, the lowest tax (Decree 68/2026 Art. 4(3)). This is Pacioli’s default: choose your own spread on the page Household books and tax (the owner only).',
+      vi: 'Bạn chưa chọn cách phân bổ mức trừ 01 tỷ, nên Pacioli trừ vào nhóm có thuế suất TNCN cao nhất trước, là phương án có lợi nhất (Nghị định 68/2026 Điều 4 khoản 3). Đây là cách mặc định của Pacioli: chủ hộ có thể tự chọn ở trang Sổ thu chi và thuế hộ kinh doanh.',
+      pl: 'Nie wybrano podziału odliczenia 1 mld, więc Pacioli odlicza je najpierw od najwyższej stawki PIT, co daje najniższy podatek (dekret 68/2026 art. 4 ust. 3). To domyślny podział Pacioli: właściciel wybierze własny na stronie Księgi i podatki gospodarstwa.',
     },
   },
   chosenSpread: {

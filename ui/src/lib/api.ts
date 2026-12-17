@@ -1063,6 +1063,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           /** task hh6: corrects the latest row, entered by mistake today. */
           correction?: boolean;
         };
+        /** issue 116 (task vn12): a micro-enterprise's kinds of business. */
+        microBusinessKinds?: {
+          year: number;
+          lines: { businessLine: string; kind: string }[];
+        };
         /** issue 134: the year's sector groups and allowance spread. */
         householdTaxSetup?: {
           year: number;
@@ -1384,6 +1389,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
           words: string;
+        };
+        /** issue 116 (task vn12): what saving the kinds of business did. */
+        microBusinessKindsRequest?: {
+          year: number;
+          changed: boolean;
+          actionId: string | null;
         };
         /** issue 134: what saving the sector groups did. */
         householdTaxSetupRequest?: {

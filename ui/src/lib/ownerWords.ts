@@ -30,6 +30,7 @@ export const OWNER_WORDED: ReadonlySet<string> = new Set([
   'vatReturn.source.ledger',
   'vatReturn.ties',
   'vatReturn.differs',
+  'vatReturn.issue.ledgerDiffers',
 ]);
 
 /** The key to read for this company: the owner's version where there is one. */

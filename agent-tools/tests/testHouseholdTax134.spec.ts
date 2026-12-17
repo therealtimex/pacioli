@@ -485,7 +485,7 @@ test('no sector group yet: no figure, every line named, the totals incomplete', 
   t.ok(
     spread &&
       /Pacioli’s default/.test(spread.words.en) &&
-      /Household page/.test(spread.words.en),
+      /page Household books and tax/.test(spread.words.en),
     "never saved: the spread is said to be Pacioli's default, with the way to choose"
   );
   t.deepEqual(
@@ -1064,12 +1064,14 @@ test('an agent: VAT not confirmed (no figure), PIT on the excess at 5 %; over 3 
     fromDate: '2026-01-01',
     toDate: '2026-03-31',
   });
+  const agents = (book.sections as Any[])[0].rows.find(
+    (x: Any) => x.kind === 'groupVat'
+  ).cells;
   t.ok(
-    /Nghị định 181\/2025.*chưa đưa số thuế GTGT/.test(
-      (book.sections as Any[])[0].rows.find((x: Any) => x.kind === 'groupVat')
-        .cells.amount
-    ),
-    "S2a-HKD's VAT row gives the words, no figure"
+    /^Thuế GTGT\. .*Nghị định 181\/2025.*chưa đưa số thuế GTGT/.test(
+      agents.description
+    ) && agents.amount === 'chưa có số',
+    "S2a-HKD's VAT row: the sentence in the description, which wraps; a short amount (Product/UX vn12-9 S2-2)"
   );
   await settings(agent.fyo, {
     householdTaxStatus: {
