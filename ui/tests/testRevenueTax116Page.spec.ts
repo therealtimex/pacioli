@@ -479,11 +479,22 @@ test('Tax on revenue: in a micro-enterprise’s menu only; the three languages h
     k.startsWith('revenueTax.')
   );
   t.ok(keys.length > 30);
-  for (const lang of ['vi', 'pl'] as const)
+  // A counted sentence has the forms of its own language: vi has one, pl four.
+  const counted = /\.(one|other)$/;
+  for (const lang of ['vi', 'pl'] as const) {
+    const forms = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;
+    const wanted = new Set(
+      keys.flatMap((k) =>
+        counted.test(k)
+          ? forms.map((form) => k.replace(counted, `.${form}`))
+          : [k]
+      )
+    );
     t.deepEqual(
-      keys.filter((k) => !words(lang)[k]),
+      [...wanted].filter((k) => !words(lang)[k]),
       [],
       `${lang} has them all`
     );
+  }
   t.end();
 });
