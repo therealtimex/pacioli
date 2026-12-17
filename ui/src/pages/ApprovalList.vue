@@ -61,6 +61,7 @@ import {
   type InboxTab,
 } from '../lib/inbox';
 import { session, t, tn } from '../lib/session';
+import { hasOwnerMenu } from '../lib/nav';
 import { isCashierWho, requesterText } from '../lib/cashierNames';
 import { amt, day, daysAgo, whenParts } from '../lib/format';
 import { focusAfter } from '../lib/focusHeading';
@@ -493,7 +494,10 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
               :class="newOpen ? 'inbox-new-open' : 'inbox-new-closed'"
               data-test="new-panel"
             >
+              <!-- Task vn12: an owner has no account numbers to fill it in
+                   with; it's on their accountant's page. -->
               <Button
+                v-if="!hasOwnerMenu()"
                 variant="outline"
                 :to="{ name: 'new-journal-entry' }"
                 data-test="new-je-link"

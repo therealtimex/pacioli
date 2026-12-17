@@ -269,7 +269,11 @@ test('vn12 piece 7: every page on the accountant’s page is under a heading, wi
       ses.session.lang = code as never;
       const page = await mountPage(reports, { route: '/reports' });
       await settle();
-      for (const a of nodes(page.root).filter((n) => n.tag === 'a')) {
+      // The section's links (the header's "New journal entry" button, Product/UX
+      // follow-up, has no line of its own).
+      for (const a of nodes(page.root).filter(
+        (n) => n.tag === 'a' && n.props['data-test'] === 'section-link'
+      )) {
         const about = nodes(a).find((n) =>
           String(n.props.class ?? '').includes('section-link-about')
         );
