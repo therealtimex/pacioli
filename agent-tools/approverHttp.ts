@@ -244,6 +244,7 @@ import { partiesOf } from './approvalOverview';
 import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
+import { withPointsBack } from './approvalPointsBack';
 import { withTaxRates } from './approvalTaxRates';
 import { bearerOf } from './http';
 import {
@@ -2569,6 +2570,8 @@ export async function handleApprovalsRequest(
             approval: await serialized(async () => ({
               ...(await describeApproval(fyo, out.record)),
               ...(await withTaxRates(fyo, out.record)),
+              // Issue 201: the loyalty points a return gives back, likewise.
+              ...(await withPointsBack(fyo, out.record)),
             })),
           }),
         },
@@ -2596,6 +2599,8 @@ export async function handleApprovalsRequest(
               claimReceipts: await claimReceiptsOf(fyo, record.schemaName, record.name),
               // Task pr1: each rate in its tax rows; outside what is signed.
               ...(await withTaxRates(fyo, record)),
+              // Issue 201: the loyalty points a return gives back, likewise.
+              ...(await withPointsBack(fyo, record)),
             })),
           }),
         },
@@ -3487,7 +3492,8 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
     if (item.snapshot)
       Object.assign(
         item,
-        await withTaxRates(fyo, { ...item, action: 'submit' })
+        await withTaxRates(fyo, { ...item, action: 'submit' }),
+        await withPointsBack(fyo, item)
       );
   return described;
 }

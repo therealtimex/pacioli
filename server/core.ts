@@ -59,6 +59,7 @@ import { repairWriteOffsOnOpen } from './writeOffRepairOnOpen';
 import { postedDiscountingOnOpen } from './postedDiscountingOnOpen';
 import {
   postedLoyaltyValueOnOpen,
+  postedProgramsOnOpen,
   waitingTillValuesOnOpen,
 } from './postedLoyaltyValueOnOpen';
 import { setupCurrencyRefusal } from './setupCurrency';
@@ -352,6 +353,10 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // Task pd1 (Refs #167): invoices posted before the discounting they posted
   // with was kept get it from their ledger. Never stops the open.
   await postedDiscountingOnOpen(fyo, dbPath);
+
+  // Issue 201: posted sales whose loyalty program was overwritten get their
+  // own back, before their points are read with it. Never stops the open.
+  await postedProgramsOnOpen(fyo, dbPath);
 
   // Task ly1 (Refs #176): then what the points of a past redemption were
   // worth, read with that discounting. Never stops the open.

@@ -9,6 +9,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
+import tape from 'tape';
 import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { invokeAgentTool } from '../invoke';
@@ -55,8 +56,37 @@ export function seeded(seed: number) {
   };
 }
 
+const opened = new Set<Fyo>();
+
+/** Closed by closingTest when its test stops before closing it. */
+export function closedAtEnd<T extends Fyo>(fyo: T): T {
+  const close = fyo.close.bind(fyo);
+  opened.add(fyo);
+  fyo.close = async () => {
+    opened.delete(fyo);
+    await close();
+  };
+  return fyo;
+}
+
+/**
+ * tape's test, closing the companies that its body leaves open: a step that
+ * fails otherwise keeps the process waiting for ever, and the failure unseen.
+ */
+export const closingTest = (
+  name: string,
+  body: (t: tape.Test) => void | Promise<void>
+) =>
+  tape(name, async (t) => {
+    try {
+      await body(t);
+    } finally {
+      for (const fyo of [...opened]) await fyo.close();
+    }
+  });
+
 export async function returnsCompany(country: Country) {
-  const fyo: Fyo = getTestFyo();
+  const fyo: Fyo = closedAtEnd(getTestFyo());
   let seq = 0;
   let day = 0;
   const nextDate = () =>

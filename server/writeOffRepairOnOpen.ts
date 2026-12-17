@@ -59,10 +59,13 @@ export async function repairWriteOffsOnOpen(
   return result;
 }
 
-export function backupBeforeRepair(dbPath: string): string {
+export function backupBeforeRepair(
+  dbPath: string,
+  what = 'writeoff-repair'
+): string {
   if (!dbPath || dbPath === ':memory:') {
     throw new Error(
-      'the file has payments to repair, but an in-memory company cannot be backed up'
+      'the file has rows to repair, but an in-memory company cannot be backed up'
     );
   }
 
@@ -80,7 +83,7 @@ export function backupBeforeRepair(dbPath: string): string {
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   const target = path.join(
     folder,
-    `${backupBaseName(dbPath)}_before-writeoff-repair_${backupStamp(
+    `${backupBaseName(dbPath)}_before-${what}_${backupStamp(
       new Date().toISOString()
     )}.books.db`
   );

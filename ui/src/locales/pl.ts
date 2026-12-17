@@ -743,6 +743,35 @@ export default language({
     'line.exchangeDifference': 'różnica kursowa',
     'line.fxAdjustment': 'korekta kursowa',
     'line.loyaltyPoints': 'wykorzystane punkty lojalnościowe: {count}',
+    'line.loyaltyPointsBack': 'zwrócone punkty lojalnościowe: {count}',
+    'pointsBack.title': 'Punkty lojalnościowe',
+    'pointsBack.count.one': '{count} punkt',
+    'pointsBack.count.few': '{count} punkty',
+    'pointsBack.count.many': '{count} punktów',
+    'pointsBack.count.other': '{count} punktu',
+    'pointsBack.gives':
+      'Zwraca {money}. Pozostałe {value} zapłacono punktami, więc zwraca {points}.',
+    'pointsBack.givesOnly':
+      'Całe {value} zapłacono punktami, więc zwraca {points}, bez pieniędzy.',
+    'pointsBack.givesNone':
+      'Zwraca {money}. Pozostałe {value} zapłacono punktami, ale nie wraca żaden punkt: punkty wracają tylko w całości, a ta część nie daje całego punktu. Jeśli z {sale} wróci więcej towaru, zwróć go razem.',
+    'pointsBack.stays':
+      'Cały towar z {sale} wrócił, ale {value} zapłacone punktami ({points}) nie wraca: zmieniono rabat lub podatek na zwrocie, więc towar wyszedł taniej niż przy sprzedaży.',
+    'pointsBack.until': 'Ostatni dzień ich użycia: {date}.',
+    'pointsBack.expired':
+      'Te punkty wygasły. Ostatni dzień ich użycia: {date}.',
+    'pointsBack.noExpiry': 'Nie wygasają.',
+    'pointsBack.worthToday':
+      'Na {sale} były warte {value}. W programie {program}, w którym klient jest dzisiaj, są warte {worth}.',
+    'pointsBack.use.none':
+      'Klient nie jest teraz w żadnym programie lojalnościowym, więc nie użyje tych punktów, dopóki do jakiegoś nie dołączy.',
+    'pointsBack.use.off':
+      'Program {program} jest wyłączony, więc klient nie może użyć tych punktów. Włącz go albo przenieś klienta do innego programu.',
+    'pointsBack.use.ended':
+      'Program {program} się zakończył, więc klient nie może użyć tych punktów. Przedłuż go albo przenieś klienta do innego programu.',
+    'pointsBack.use.usedUp':
+      'Program {program} osiągnął limit użyć, więc klient nie może użyć tych punktów. Zwiększ limit albo przenieś klienta do innego programu.',
+    'pointsBack.cancel': 'Anulowanie odbiera klientowi {points} z tego zwrotu.',
     'partial.writeoff':
       'Odpisy i podatki od płatności nie są wyszczególnione w tych zapisach.',
     'partial.discount': 'Rabaty nie są wyszczególnione w tych zapisach.',
@@ -2005,6 +2034,7 @@ export default language({
     'einv.reason.no-date': 'Nie ma daty.',
     'einv.reason.before-einvoice-from': 'Ma datę sprzed dnia rozpoczęcia e-fakturowania. Wystaw ją w programie dostawcy.',
     'einv.reason.till-sale': 'To sprzedaż z kasy. Pacioli nie wystawia jeszcze e-faktur z kasy.',
+    'einv.reason.paid-in-points': 'Część zapłacono punktami lojalnościowymi. Czy punkty zmniejszają kwotę e-faktury, to pytanie do księgowego, więc Pacioli jej nie wystawia. Wystaw ją w programie dostawcy zgodnie z jego wskazówkami.',
     'einv.reason.has-series': 'Ma już serię lub numer e-faktury: wystawiono ją gdzie indziej (zaimportowana).',
     'einv.reason.not-signed': 'Zatwierdzono ją, zanim objęło ją e-fakturowanie, więc zatwierdzenie nie obejmowało e-faktury. Wystaw ją w programie dostawcy.',
     'einv.reason.no-symbol': 'Nie wystawiono: gdy ją zatwierdzono, jej wzór i seria e-faktury nie dawały symbolu (okólnik 91/2026 art. 4).',
@@ -5870,6 +5900,8 @@ export default language({
     'loyalty.state.expired': 'Wygasłe',
     'loyalty.state.redeemed': 'Wymienione',
     'loyalty.state.later': 'Po tej dacie',
+    'loyalty.state.takenBack': 'Odebrane',
+    'loyalty.returnOf': 'Zwrot do {sale}',
     'loyalty.pointsLink': 'Punkty lojalnościowe',
     'loyalty.entryCount.one': '{count} wpis',
     'loyalty.entryCount.few': '{count} wpisy',

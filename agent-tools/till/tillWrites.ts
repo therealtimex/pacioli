@@ -57,7 +57,10 @@ import {
   lapsingBatch,
   paidFor,
 } from './heldPointsReturn';
-import { ReturnOverSaleError } from 'models/baseModels/Invoice/returnLimit';
+import {
+  ReturnChargesError,
+  ReturnOverSaleError,
+} from 'models/baseModels/Invoice/returnLimit';
 import { lastCloseView, tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
@@ -1342,6 +1345,17 @@ export async function recordReturn(
         // in the company's print language.
         await ret.set('returnReason', tillReturnReason(fyo, body.returnReason));
         await ret.sync().catch((err: unknown) => {
+          // Issue 196: where the sale's discount isn't shared evenly, one item
+          // back alone can come to money the customer owes. Never paid out.
+          if (err instanceof ReturnChargesError)
+            throw refuse(
+              'RETURN_OVER_SALE',
+              `These goods alone can't be returned: the return would come to ${fyo.format(
+                ret.grandTotal,
+                'Currency'
+              )} that the customer owes. Return everything left of ${source} in one return. Nothing was recorded.`,
+              { returnAgainst: source }
+            );
           if (!(err instanceof ReturnOverSaleError)) throw err;
           const { gives, most, earlier, after } = err.limit;
           throw refuse('RETURN_OVER_SALE', `${err.message} Nothing was recorded.`, {
@@ -1358,18 +1372,6 @@ export async function recordReturn(
               : {}),
           });
         });
-        // Issue 196: where the sale's discount isn't shared evenly, one item
-        // back alone can come to money the customer owes. Never paid out.
-        if ((ret.grandTotal as Money).isPositive()) {
-          throw refuse(
-            'RETURN_OVER_SALE',
-            `These goods alone can't be returned: the return would come to ${fyo.format(
-              ret.grandTotal,
-              'Currency'
-            )} that the customer owes. Return everything left of ${source} in one return. Nothing was recorded.`,
-            { returnAgainst: source }
-          );
-        }
         // The goods back: the shipment's return, for the stock lines.
         let back: Doc | null = null;
         const shipped = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {

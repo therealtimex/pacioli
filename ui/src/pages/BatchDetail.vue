@@ -83,6 +83,7 @@ import AfterDecision from '../components/AfterDecision.vue';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import { quickApproveFor } from '../lib/review';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
+import PointsBackCard from '../components/PointsBackCard.vue';
 
 const props = defineProps<{ id: string }>();
 
@@ -1021,6 +1022,15 @@ const typeName = (
                 <PaymentSettlesCard
                   v-if="item.settles?.length"
                   :settles="item.settles"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 201: the loyalty points a return gives back. -->
+                <PointsBackCard
+                  v-if="item.pointsBack"
+                  :back="item.pointsBack"
+                  :total="item.snapshot && contentOf(item.snapshot).grandTotal"
+                  :currency="companyCurrency"
+                  :settled="Boolean(batch.decision || item.posted)"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Each invoice is a link of its own. -->

@@ -105,6 +105,7 @@ export type AdjustingReason =
   | 'before-einvoicing'
   | 'till-sale'
   | 'issued-elsewhere'
+  | 'paid-in-points'
   | 'original-not-issued-here'
   | 'original-pending'
   | 'original-refused';
@@ -205,6 +206,16 @@ export async function einvoiceSymbolToday(
 }
 
 /**
+ * Issue 200: whether a sales invoice, or the credit note of one, was partly
+ * paid with loyalty points (given its fields, or its stored row). Its
+ * e-invoice isn't issued: before VAT and VAT don't add up to its total, and
+ * whether the points lower the total is for an accountant.
+ */
+export const paidInPoints = (r: Record<string, unknown>): boolean =>
+  Boolean(Number(r.redeemLoyaltyPoints ?? 0)) &&
+  (Boolean(r.returnAgainst) || Number(r.loyaltyPoints ?? 0) > 0);
+
+/**
  * Whether the sweep would issue sales invoice `doc` with e-invoicing `on`:
  * dated on or after its first day, not a credit note, not a till sale, and
  * without a series or number of its own (one imported from XML was issued
@@ -219,6 +230,7 @@ export function issuesEInvoice(doc: Doc, on: { from: string } | null): boolean {
       date >= on.from &&
       !doc.returnAgainst &&
       !doc.tillSession &&
+      !paidInPoints(doc as unknown as Record<string, unknown>) &&
       !str(doc.invoiceSeries) &&
       !str(doc.invoiceNumber)
   );
@@ -256,6 +268,9 @@ export async function adjustingEInvoiceOf(
   if (doc.tillSession) return no('till-sale');
   if (str(doc.invoiceSeries) || str(doc.invoiceNumber)) {
     return no('issued-elsewhere');
+  }
+  if (paidInPoints(doc as unknown as Record<string, unknown>)) {
+    return no('paid-in-points');
   }
 
   const [original] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {

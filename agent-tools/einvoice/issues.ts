@@ -43,6 +43,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { createHash } from 'crypto';
+import { paidInPoints } from 'models/einvoice/einvoiceBlock';
 import {
   einvoiceSymbolFor,
   einvoiceSymbolOf,
@@ -225,6 +226,7 @@ export type NotIssuedReason =
   | 'before-einvoice-from'
   | 'till-sale'
   | 'has-series'
+  | 'paid-in-points'
   | 'not-signed'
   | 'no-symbol'
   | 'original-not-issued-here'
@@ -344,6 +346,8 @@ const SWEEP_FIELDS = [
   'cancelled',
   'returnAgainst',
   'tillSession',
+  'redeemLoyaltyPoints',
+  'loyaltyPoints',
 ];
 
 /**
@@ -372,6 +376,7 @@ export function sweepFields(settings: EInvoiceSettings | null): string[] {
  * original block for an invoice, an adjusting one for a credit note (round
  * 6a). A credit note without one says why from its original
  * (`originalOf`: originalStates). `r` holds `sweepFields(settings)`.
+ * Issue 200: one partly paid with loyalty points is `paid-in-points`.
  * tools r156 (Product/UX r158 S2): a signed block whose template and series
  * make no symbol is `no-symbol`, never queued or sent: what was approved is
  * what's sent, so it can't be issued under a symbol the owner never chose.
@@ -389,6 +394,7 @@ export function whyNotIssued(
   if (date < settings.from) return 'before-einvoice-from';
   if (r.tillSession) return 'till-sale';
   if (r.invoiceSeries || r.invoiceNumber) return 'has-series';
+  if (paidInPoints(r)) return 'paid-in-points';
   if (r.returnAgainst) {
     if (signedAdjustingOf(r.einvoiceSnapshot))
       return heldIssuesOf(r.einvoiceSnapshot, r.date).length

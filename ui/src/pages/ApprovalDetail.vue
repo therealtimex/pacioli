@@ -68,6 +68,7 @@ import AfterDecision from '../components/AfterDecision.vue';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
+import PointsBackCard from '../components/PointsBackCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
@@ -776,6 +777,15 @@ usePageTitle(() =>
               v-if="approval.fundTransfer"
               :transfer="approval.fundTransfer"
               :currency="companyCurrency"
+            />
+            <!-- Issue 201: the loyalty points a return gives back. -->
+            <PointsBackCard
+              v-if="approval.pointsBack"
+              :back="approval.pointsBack"
+              :total="contentOf(approval.snapshot).grandTotal"
+              :currency="companyCurrency"
+              :cancels="approval.action === 'cancel'"
+              :settled="Boolean(approval.decision || approval.posted)"
             />
             <!-- Task vn12 (issue 116): another opening entry exists, or its
                stock was received by item too. Approve stays. -->

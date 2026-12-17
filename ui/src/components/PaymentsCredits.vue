@@ -107,6 +107,7 @@ const owed = computed(() => {
             <td class="whitespace-nowrap" role="cell">{{ day(r.date) }}</td>
             <td
               class="cell-doc"
+              :class="{ 'cell-none': !(r.schemaName && r.name) }"
               role="cell"
               :data-label="t('settle.col.document')"
             >

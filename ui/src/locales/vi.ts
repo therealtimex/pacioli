@@ -659,6 +659,33 @@ export default language({
     'line.exchangeDifference': 'chênh lệch tỷ giá',
     'line.fxAdjustment': 'điều chỉnh tỷ giá',
     'line.loyaltyPoints': 'điểm thưởng đã đổi: {count}',
+    'line.loyaltyPointsBack': 'điểm thưởng hoàn lại: {count}',
+    'pointsBack.title': 'Điểm thưởng',
+    'pointsBack.count.other': '{count} điểm',
+    'pointsBack.gives':
+      'Hoàn lại {money}. Phần còn lại, {value}, đã được trả bằng điểm, nên hoàn lại {points}.',
+    'pointsBack.givesOnly':
+      'Toàn bộ {value} đã được trả bằng điểm, nên hoàn lại {points} và không hoàn tiền.',
+    'pointsBack.givesNone':
+      'Hoàn lại {money}. Phần còn lại, {value}, đã được trả bằng điểm nhưng không có điểm nào được hoàn lại: chỉ hoàn lại điểm nguyên, và phần này chưa đủ một điểm. Nếu còn hàng của {sale} sắp trả lại, hãy trả chung một lần.',
+    'pointsBack.stays':
+      'Toàn bộ hàng của {sale} đã được trả lại, nhưng {value} đã trả bằng điểm ({points}) không được hoàn lại: chiết khấu hoặc thuế trên một phiếu trả hàng đã bị thay đổi, nên giá trị hàng thấp hơn lúc bán.',
+    'pointsBack.until': 'Ngày cuối cùng dùng được các điểm này: {date}.',
+    'pointsBack.expired':
+      'Các điểm này đã hết hạn. Ngày cuối cùng dùng được là {date}.',
+    'pointsBack.noExpiry': 'Các điểm này không hết hạn.',
+    'pointsBack.worthToday':
+      'Các điểm này trị giá {value} trên {sale}. Trong {program}, chương trình hiện nay của khách hàng, chúng trị giá {worth}.',
+    'pointsBack.use.none':
+      'Khách hàng hiện không tham gia chương trình khách hàng thân thiết nào, nên chưa dùng được các điểm này cho đến khi tham gia một chương trình.',
+    'pointsBack.use.off':
+      '{program} đang tắt, nên khách hàng không dùng được các điểm này. Hãy bật lại chương trình hoặc chuyển khách hàng sang chương trình khác.',
+    'pointsBack.use.ended':
+      '{program} đã kết thúc, nên khách hàng không dùng được các điểm này. Hãy gia hạn chương trình hoặc chuyển khách hàng sang chương trình khác.',
+    'pointsBack.use.usedUp':
+      '{program} đã hết số lần sử dụng, nên khách hàng không dùng được các điểm này. Hãy tăng giới hạn hoặc chuyển khách hàng sang chương trình khác.',
+    'pointsBack.cancel':
+      'Việc hủy sẽ lấy lại {points} mà lần trả hàng này đã hoàn cho khách hàng.',
     'partial.writeoff':
       'Khoản xóa nợ hoặc thuế thanh toán không được liệt kê trong các dòng này.',
     'partial.discount': 'Chiết khấu không được liệt kê trong các dòng này.',
@@ -1845,6 +1872,7 @@ export default language({
     'einv.reason.no-date': 'Hóa đơn không có ngày.',
     'einv.reason.before-einvoice-from': 'Hóa đơn lập trước ngày bắt đầu dùng hóa đơn điện tử. Hãy phát hành trên phần mềm của nhà cung cấp.',
     'einv.reason.till-sale': 'Đây là giao dịch bán tại quầy. Pacioli chưa phát hành hóa đơn điện tử từ máy tính tiền.',
+    'einv.reason.paid-in-points': 'Hóa đơn này được thanh toán một phần bằng điểm thưởng. Điểm thưởng có làm giảm tổng tiền trên hóa đơn điện tử hay không là câu hỏi dành cho kế toán của bạn, nên Pacioli không phát hành. Hãy phát hành trên phần mềm của nhà cung cấp theo hướng dẫn của kế toán.',
     'einv.reason.has-series': 'Hóa đơn đã có ký hiệu hoặc số hóa đơn điện tử: đã được phát hành ở nơi khác (nhập vào).',
     'einv.reason.not-signed': 'Hóa đơn được duyệt trước khi áp dụng hóa đơn điện tử, nên lần duyệt không bao gồm hóa đơn điện tử. Hãy phát hành trên phần mềm của nhà cung cấp.',
     'einv.reason.no-symbol': 'Chưa phát hành: khi được duyệt, mẫu số và ký hiệu hóa đơn điện tử không tạo thành ký hiệu (Thông tư 91/2026 Điều 4).',
@@ -5390,6 +5418,8 @@ export default language({
     'loyalty.state.expired': 'Đã hết hạn',
     'loyalty.state.redeemed': 'Đã đổi',
     'loyalty.state.later': 'Sau ngày này',
+    'loyalty.state.takenBack': 'Đã lấy lại',
+    'loyalty.returnOf': 'Trả hàng của {sale}',
     'loyalty.pointsLink': 'Điểm thân thiết',
     'loyalty.entryCount.other': '{count} bút toán',
     'pricing.title': 'Chính sách giá và mã giảm giá',

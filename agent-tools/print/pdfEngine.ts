@@ -37,7 +37,7 @@ import {
   rateText,
 } from './numberFormat';
 import { PrintLanguage } from './language';
-import { PrintModel, PrintParty } from './printModel';
+import { PrintedPoints, PrintModel, PrintParty } from './printModel';
 import type { SgSupplyKind, SgTaxInvoiceLine } from './sgTaxInvoice';
 
 export interface RenderOptions {
@@ -205,6 +205,13 @@ interface A4Labels {
   loyaltyPoints: string;
   /** The same, where the row's amount isn't what the points are worth. */
   loyaltyPointsWorth: string;
+  loyaltyPointsBack: string;
+  loyaltyPointsBackWorth: string;
+  /** Issue 201: a credit note whose points part makes no whole point. */
+  loyaltyPointsNone: string;
+  loyaltyPointsNoneWhy: string;
+  /** Issue 201: all the goods are back, but not all the points. */
+  loyaltyPointsStay: string;
   netTotal: string;
   grandTotal: string;
   outstanding: string;
@@ -328,6 +335,14 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     discountPerUnit: 'Discount {amount} per unit',
     loyaltyPoints: 'Loyalty points ({points})',
     loyaltyPointsWorth: 'Loyalty points ({points}, worth {worth} with tax)',
+    loyaltyPointsBack: 'Loyalty points given back ({points})',
+    loyaltyPointsBackWorth:
+      'Loyalty points given back ({points}, worth {worth} with tax)',
+    loyaltyPointsNone: 'Paid with loyalty points',
+    loyaltyPointsNoneWhy:
+      'No points are given back: points only go back whole, and the {worth} paid with them on these goods doesn’t make one.',
+    loyaltyPointsStay:
+      'All the goods of {sale} are back, but {worth} paid with points (points: {points}) is not given back: a discount or tax on a return was changed, so the goods came to less than on the sale.',
     netTotal: 'Net total',
     grandTotal: 'Grand total ({currency})',
     outstanding: 'Outstanding',
@@ -424,6 +439,14 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     discountPerUnit: 'Chiết khấu {amount} mỗi đơn vị',
     loyaltyPoints: 'Điểm thưởng ({points})',
     loyaltyPointsWorth: 'Điểm thưởng ({points}, trị giá {worth} gồm thuế)',
+    loyaltyPointsBack: 'Điểm thưởng hoàn lại ({points})',
+    loyaltyPointsBackWorth:
+      'Điểm thưởng hoàn lại ({points}, trị giá {worth} gồm thuế)',
+    loyaltyPointsNone: 'Đã trả bằng điểm thưởng',
+    loyaltyPointsNoneWhy:
+      'Không có điểm nào được hoàn lại: chỉ hoàn lại điểm nguyên, và phần {worth} đã trả bằng điểm cho các mặt hàng này chưa đủ một điểm.',
+    loyaltyPointsStay:
+      'Toàn bộ hàng của {sale} đã được trả lại, nhưng {worth} đã trả bằng điểm (số điểm: {points}) không được hoàn lại: chiết khấu hoặc thuế trên một phiếu trả hàng đã bị thay đổi, nên giá trị hàng thấp hơn lúc bán.',
     netTotal: 'Cộng tiền hàng',
     grandTotal: 'Tổng cộng ({currency})',
     outstanding: 'Còn lại',
@@ -521,6 +544,14 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     loyaltyPoints: 'Punkty lojalnościowe ({points})',
     loyaltyPointsWorth:
       'Punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
+    loyaltyPointsBack: 'Zwrócone punkty lojalnościowe ({points})',
+    loyaltyPointsBackWorth:
+      'Zwrócone punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
+    loyaltyPointsNone: 'Zapłacono punktami lojalnościowymi',
+    loyaltyPointsNoneWhy:
+      'Żadne punkty nie wracają: wracają tylko w całości, a {worth} zapłacone nimi za te towary nie daje całego punktu.',
+    loyaltyPointsStay:
+      'Cały towar z {sale} wrócił, ale {worth} zapłacone punktami (punkty: {points}) nie wraca: zmieniono rabat lub podatek na zwrocie, więc towar wyszedł taniej niż przy sprzedaży.',
     netTotal: 'Razem netto',
     grandTotal: 'Razem brutto ({currency})',
     outstanding: 'Pozostało do zapłaty',
@@ -1013,6 +1044,27 @@ function sgTotals(
   return rows;
 }
 
+/** Issue 201: a credit note says it gives points back, or that they make none. */
+function pointsLabel(
+  { points, worth, back }: PrintedPoints,
+  t: A4Labels
+): string {
+  if (!back) return worth ? t.loyaltyPointsWorth : t.loyaltyPoints;
+  if (!Number(points)) return t.loyaltyPointsNone;
+  return worth ? t.loyaltyPointsBackWorth : t.loyaltyPointsBack;
+}
+
+/** Issue 201: why a credit note gives no point back, though some paid for it. */
+function noPointsWhy(
+  m: PrintModel,
+  t: A4Labels,
+  money: (v: string) => string
+): string | null {
+  const l = m.totals?.loyalty;
+  if (!l?.back || Number(l.points) || !Number(l.amount)) return null;
+  return fillIn(t.loyaltyPointsNoneWhy, { worth: money(l.worth ?? l.amount) });
+}
+
 /**
  * #120 SG9a (Product/UX Q2, S2-2): a customer-accounting invoice's
  * statement, in English in every language; its amount the SGD figure on a
@@ -1402,10 +1454,10 @@ function draw(
           money(m.totals.discount),
           false,
         ]);
-      if (m.totals.loyalty) {
+      if (m.totals.loyalty && Number(m.totals.loyalty.amount)) {
         const { points, amount, worth } = m.totals.loyalty;
         rows.push([
-          fillIn(worth ? t.loyaltyPointsWorth : t.loyaltyPoints, {
+          fillIn(pointsLabel(m.totals.loyalty, t), {
             points: qty(Number(points)),
             worth: money(worth ?? amount),
           }),
@@ -1461,6 +1513,13 @@ function draw(
       l.y -= 13;
       if (statement && i === statementAfter - 1) drawStatement(statement);
     }
+    const whyNone = noPointsWhy(m, t, money);
+    if (whyNone) drawStatement(whyNone);
+    const stays = m.totals?.loyalty?.stays;
+    if (stays)
+      drawStatement(
+        fillIn(t.loyaltyPointsStay, { ...stays, worth: money(stays.worth) })
+      );
     if (outstandingApart && m.totals.outstanding !== null) {
       l.y -= 10;
       l.need(14);

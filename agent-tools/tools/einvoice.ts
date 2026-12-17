@@ -77,6 +77,8 @@ const REASON_TEXT: Record<NotIssuedReason, string> = {
   'till-sale': 'A till sale: not issued in this version.',
   'has-series':
     'It has an e-invoice series or number already (issued elsewhere, e.g. imported).',
+  'paid-in-points':
+    "Partly paid with loyalty points (or the credit note of such a sale): whether the points lower the e-invoice's total is a question for an accountant, so Pacioli doesn't issue it. Issue it in the provider's software, as the accountant advises.",
   'not-signed':
     "Its approval signed no e-invoice (posted before e-invoicing covered it): Pacioli doesn't issue it. Issue it in the provider's software.",
   'no-symbol':

@@ -612,6 +612,12 @@ async function pointsValue(
     discountAccount === pointsAccount
       ? invoice.getPostedLineAmounts().discount
       : fyo.pesa(0);
+  // Issue 201: a return credits what it gives back, so its net goes down.
+  if (invoice.isReturn) {
+    const back = pointsDebit.neg().sub(discount.abs());
+    const own = await invoice.redeemedLoyaltyValue();
+    return (back.gt(own) ? own : back.isPositive() ? back : fyo.pesa(0)).neg();
+  }
   const value = pointsDebit.sub(discount.isPositive() ? discount : 0);
   if (!value.isPositive()) return fyo.pesa(0);
   // agent r192 (verifier-2 r123b S4): never more than the points' own

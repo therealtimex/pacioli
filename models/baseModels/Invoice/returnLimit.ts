@@ -42,6 +42,9 @@ export class ReturnOverSaleError extends ValidationError {
   }
 }
 
+/** Issue 210: its discounts come to more than its goods. */
+export class ReturnChargesError extends ValidationError {}
+
 const magnitude = (doc: Invoice) => (doc.grandTotal ?? doc.fyo.pesa(0)).abs();
 
 /** Null when the return is within what was paid (or isn't one). */
@@ -108,8 +111,8 @@ export async function overpaidBy(
 async function saleOf(ret: Invoice): Promise<Invoice | null> {
   if (!ret.isReturn || !ret.returnAgainst || !ret.items?.length) return null;
   if (ret.minorUnitDecimals === undefined) return null;
-  // A return of a sale paid with points is refused for that (beforeSubmit).
-  if (ret.redeemLoyaltyPoints) return null;
+  // One that can't post for the points it gives back says that instead.
+  if (ret.redeemedReturnRefusal()) return null;
   return (await ret.fyo.doc.getDoc(
     ret.schemaName,
     ret.returnAgainst

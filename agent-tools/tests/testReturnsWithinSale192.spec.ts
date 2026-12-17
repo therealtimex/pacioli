@@ -15,11 +15,11 @@
  */
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { overpaidBy } from 'models/baseModels/Invoice/returnLimit';
-import test from 'tape';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import {
   Any,
+  closingTest as test,
   COUNTRIES,
   returnsCompany,
   ReturnsCompany,
@@ -440,7 +440,15 @@ test('a last return that is refused names the way out that works', async (t) => 
     ],
     { amount: 20 }
   );
-  const first = await c.postReturn(sale, [0, 1]).catch(() => null);
+  // It charges 10.00, so it is refused now (issue 210): an earlier version's.
+  const { validateReturnGivesBack } = Invoice.prototype;
+  Invoice.prototype.validateReturnGivesBack = () => undefined;
+  const first = await c
+    .postReturn(sale, [0, 1])
+    .catch(() => null)
+    .finally(() => {
+      Invoice.prototype.validateReturnGivesBack = validateReturnGivesBack;
+    });
   if (!first) return t.fail('the free item back');
   const words = await c.draftReturn(sale, null).then(
     () => 'made',

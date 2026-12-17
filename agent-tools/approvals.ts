@@ -107,7 +107,11 @@ import {
 import { customerAccountingNotOverThreshold } from './tools/sgGstF5';
 import { srcaSNoCustomerGst } from 'models/baseModels/Invoice/invoiceNow';
 import { assertNotOverReturn, assertOverReturnNotApproved } from './overReturn';
-import { assertNotRedeemedReturn, assertRedeemedReturnNotApproved } from './redeemedReturn';
+import {
+  assertNotRedeemedReturn,
+  assertRedeemedReturnNotApproved,
+  assertReturnedPointsUnspent,
+} from './redeemedReturn';
 import {
   assertSettlesWhatIsOwed,
   settledAtDecision,
@@ -1900,6 +1904,8 @@ export async function requestApproval(
     // #114 round 2 (D): an issued, or maybe issued, e-invoice: the core's
     // cancel refuses it (EINVOICE_ISSUED / EINVOICE_PENDING), so say so now.
     await assertCancellableEInvoice(doc);
+    // Issue 201: nor a return whose points have been used since.
+    await assertReturnedPointsUnspent(doc, 'name');
   }
 
   const content = approvalContent(doc, action);
@@ -2375,6 +2381,9 @@ export async function decideApproval(
   // Task lp1 (#179): nor a return of a sale that redeemed points, asked for
   // before its request was refused.
   if (input.decision === 'approve' && approval.action === 'submit') assertRedeemedReturnNotApproved(doc, `Approval ${id}`, false);
+  // Issue 201: nor the cancel of one whose points have been used since.
+  if (input.decision === 'approve' && approval.action === 'cancel')
+    await assertReturnedPointsUnspent(doc, 'id', `Approval ${id}`);
   // Issue 192: nor a return that gives back more than was paid.
   if (input.decision === 'approve' && approval.action === 'submit') await assertOverReturnNotApproved(doc, `Approval ${id}`, false);
 

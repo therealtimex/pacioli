@@ -28,6 +28,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import type { Money } from 'pesa';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { pointsStaying } from 'models/baseModels/Invoice/returnedPoints';
 import { ModelNameEnum } from 'models/types';
 import { taxRowRates } from '../taxRowRates';
 // core r137: from the core, not ../approvals, which reaches back here
@@ -147,6 +148,10 @@ export interface PrintedPoints {
    * customer knows 10 points as 10.00, not 9.09 (Product/UX S3-1).
    */
   worth?: string;
+  /** Issue 201: a credit note gives them back. */
+  back?: true;
+  /** And what isn't given back, though all the sale's goods are (pointsStaying). */
+  stays?: { points: string; worth: string; sale: string };
 }
 
 export interface PrintModel {
@@ -449,17 +454,33 @@ async function printedDiscount(doc: Doc): Promise<string | null> {
  *
  * - The amount is what the points row posts, as on the till receipt.
  * - A posted sale is read at the value its points had when it posted.
- * - A return has none: one of a sale that redeemed points isn't supported.
+ * - Issue 201: a return prints those it gives back, the figures positive as
+ *   its other ones; one Pacioli can't work out has none.
  */
 async function printedLoyalty(doc: Doc): Promise<{ loyalty?: PrintedPoints }> {
   const invoice = doc as Invoice;
   if (
     doc.schemaName !== ModelNameEnum.SalesInvoice ||
-    invoice.isReturn ||
-    !invoice.redeemsPoints
+    !invoice.redeemsPoints ||
+    invoice.redeemedReturnRefusal()
   )
     return {};
-  return { loyalty: await printedPoints(invoice) };
+  const stays = invoice.isReturn ? await pointsStaying(invoice) : null;
+  return {
+    loyalty: {
+      ...(await printedPoints(invoice)),
+      ...(invoice.isReturn ? { back: true as const } : {}),
+      ...(stays
+        ? {
+            stays: {
+              points: String(stays.points),
+              worth: moneyToString(stays.value),
+              sale: invoice.returnAgainst as string,
+            },
+          }
+        : {}),
+    },
+  };
 }
 
 /** The points a sale redeemed, for its print and its till receipt. */

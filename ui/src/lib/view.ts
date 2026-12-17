@@ -111,6 +111,24 @@ export function settlesOf(
 }
 
 /**
+ * Issue 201: what a return of a sale partly paid with loyalty points gives
+ * back, and what the customer can do with it now (agent-tools/viewTypes.ts).
+ */
+export interface PointsBack {
+  sale: string;
+  program: string;
+  points: number;
+  value: string;
+  stays?: { points: number; value: string };
+  lastDay: string | null;
+  today: {
+    program: string | null;
+    use: 'ok' | 'expired' | 'none' | 'off' | 'ended' | 'usedUp';
+    worth: string | null;
+  } | null;
+}
+
+/**
  * Task pr1 (issue 175): each rate inside one signed tax row, from the
  * server (agent-tools/approvalTaxRates.ts); not signed. `rates` null: the
  * row's lines are at different rates and the document changed since, so the
@@ -141,6 +159,8 @@ export interface BatchItem {
   claimReceipts?: ClaimReceipts | null;
   /** Task pr1: its tax rows' rates, when a row mixes them (not signed). */
   taxRates?: SignedTaxRate[];
+  /** Issue 201: what a return gives back in loyalty points, read live. */
+  pointsBack?: PointsBack;
   /**
    * #70 B (agent r128): date, party, total and currency from the signed
    * snapshot (the server's documentFacts); absent from an older server.
@@ -464,6 +484,8 @@ export interface Approval {
   claimReceipts?: ClaimReceipts | null;
   /** Task pr1: its tax rows' rates, when a row mixes them (not signed). */
   taxRates?: SignedTaxRate[];
+  /** Issue 201: what a return gives back in loyalty points, read live. */
+  pointsBack?: PointsBack;
   /** #70 (agent r128): kind, total, parties, dates, from what is signed. */
   overview?: Overview;
   /** #70 B: a cancel's document as signed. */
@@ -1484,13 +1506,12 @@ export function documentView(
     // master data the content doesn't carry. grandTotal is net of exactly
     // that amount, and the gate refuses content that wouldn't post balanced
     // (agent-tools/approvals.ts journalImbalance), so it is what the lines
-    // above leave over. A redemption is never on a return or a foreign
-    // invoice (the core refuses both). With a discount the leftover holds
-    // the discount too, so it stays partial as before.
+    // above leave over. A redemption is never on a foreign invoice (the core
+    // refuses it). With a discount the leftover holds the discount too, so
+    // it stays partial as before. Issue 201: a return posts it the other way.
     if (
       schemaName === 'SalesInvoice' &&
       c.redeemLoyaltyPoints &&
-      !c.isReturn &&
       !discounted &&
       !isForeign
     ) {
@@ -1499,11 +1520,17 @@ export function documentView(
         sumUnits(lines.map((l) => l.debit));
       // #69 (lead r164, Product/UX S4): the line says why it's there.
       if (
-        push(c.loyaltyExpenseAccount, left > 0n ? left : 0n, null) &&
+        push(
+          c.loyaltyExpenseAccount,
+          left > 0n !== Boolean(c.isReturn) ? left : 0n,
+          null
+        ) &&
         c.loyaltyPoints
       )
         Object.assign(lines[lines.length - 1], {
-          note: 'line.loyaltyPoints',
+          note: c.isReturn
+            ? 'line.loyaltyPointsBack'
+            : 'line.loyaltyPoints',
           noteParams: { count: String(c.loyaltyPoints) },
         });
     }

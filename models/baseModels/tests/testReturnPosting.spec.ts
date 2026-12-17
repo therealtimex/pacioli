@@ -849,7 +849,7 @@ test('return with a negative tax rate: no negative amounts', async (t) => {
   await noNegatives(t, [cn.name!], 'negative rate');
 });
 
-test('a return that redeems loyalty points is refused (not supported yet)', async (t) => {
+test('a return set by hand to redeem loyalty points is refused', async (t) => {
   const si = await invoice(ModelNameEnum.SalesInvoice, 'Acme', [
     { rate: 100, quantity: 1 },
   ]);
@@ -866,7 +866,7 @@ test('a return that redeems loyalty points is refused (not supported yet)', asyn
     error = e;
   }
   t.ok(
-    /loyalty points are not supported/.test(String((error as Error)?.message)),
+    /Delete this draft and make the return again/.test(String((error as Error)?.message)),
     'refused'
   );
   t.equal((await rows()).length, before, 'nothing posted');

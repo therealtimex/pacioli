@@ -207,7 +207,7 @@ import {
   companyCurrency,
   ledgerEntriesFor,
   loadDoc,
-  loyaltyRedemption,
+  loyaltyValueOf,
   serializeInvoice,
   serializeJournalEntry,
 } from './helpers';
@@ -4217,13 +4217,7 @@ async function documentView(
       // would settle it, still owed, whether they add up, days overdue.
       ...(await invoiceSettlements(fyo, schemaName, name, {
         asOf,
-        loyaltyValue: doc.redeemLoyaltyPoints
-          ? (
-              (await loyaltyRedemption(fyo, doc)) as {
-                loyaltyRedemption?: { value: string };
-              }
-            ).loyaltyRedemption?.value ?? null
-          : null,
+        loyaltyValue: await loyaltyValueOf(fyo, doc),
       })),
       // #10: the party's and the company's contact details as the invoice
       // shows them. Current values: an invoice keeps no copy of an address.

@@ -832,7 +832,32 @@ test('earlier till returns gave back more than the whole sale: the last is refus
   await closeOnly(session);
 });
 
-test('a return that comes to money the customer owes is refused at the till (issue 196)', async (t) => {
+/**
+ * Issue 210: a return's total goes the way of its goods, or it is refused.
+ * `goods`: 1 of 2, no discount. `free`: the free one of two items, with 20,000
+ * off the whole (issue 196), so its share of that is more than it cost.
+ * A line added with a quantity above zero has its total above zero too.
+ */
+const WAYS: [
+  where: 'till' | 'SalesInvoice' | 'PurchaseInvoice',
+  quantity: -1 | 1,
+  what: 'goods' | 'free',
+  /** Its total, where it posts; else what the refusal says. */
+  outcome: number | RegExp
+][] = [
+  ['SalesInvoice', -1, 'goods', -99999],
+  ['SalesInvoice', 1, 'goods', 99999],
+  ['SalesInvoice', -1, 'free', /would charge Khách Trả .*10[.]000/],
+  ['SalesInvoice', 1, 'free', /only .*79[.]999.* is left to give back/],
+  ['PurchaseInvoice', -1, 'goods', -99999],
+  ['PurchaseInvoice', 1, 'goods', 99999],
+  ['PurchaseInvoice', -1, 'free', /would add .*10[.]000.* to what you owe/],
+  ['PurchaseInvoice', 1, 'free', /only .*79[.]999.* is left to give back/],
+  ['till', -1, 'free', /10[.]000.* that the customer owes/],
+  ['till', -1, 'goods', -99999],
+];
+
+test('which returns go against their goods (issues 196, 210)', async (t) => {
   const FREE = 'Bánh Tặng';
   await fyo.doc
     .getNewDoc('Item', {
@@ -842,52 +867,123 @@ test('a return that comes to money the customer owes is refused at the till (iss
       itemType: 'Service',
       trackItem: false,
       incomeAccount: accountName('5111'),
+      expenseAccount: accountName('6421'),
     })
     .sync();
-  const sale = fyo.doc.getNewDoc('SalesInvoice', {
-    party: CUSTOMER,
-    date: daysAgo(4),
-    setDiscountAmount: true,
-    discountAmount: fyo.pesa(20000),
-  }) as Any;
-  for (const [item, itemDiscountPercent] of [
-    [TEA, 0],
-    [FREE, 100],
-  ])
-    await sale.append('items', {
-      item,
-      quantity: 1,
-      rate: fyo.pesa(99999),
-      tax: 'VAT-10-OUT',
-      itemDiscountPercent,
-    });
-  await sale.sync();
-  await postAgent([sale]);
+  const SUPPLIER = 'Nhà Cung Cấp Trả';
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: SUPPLIER,
+      role: 'Supplier',
+      defaultAccount: accountName('331'),
+    })
+    .sync();
   const session = await open();
-  const { status, payload } = await till([session, 'returns'], {
-    idempotencyKey: key(),
-    draftedBy: 'Mai',
-    returnAgainst: sale.name,
-    lines: [{ item: FREE, quantity: 1 }],
-    refundMethod: 'Cash',
-  });
-  t.deepEqual(
-    [status, payload.code],
-    [409, 'RETURN_OVER_SALE'],
-    'the free item alone, with 20,000 off the whole sale: refused'
-  );
-  t.match(payload.error, /that the customer owes/, 'and says why');
-  t.deepEqual(
-    [
-      await fyo.db.getAllRaw('SalesInvoice', {
-        filters: { returnAgainst: sale.name },
-      }),
-      await fyo.db.getAllRaw('Payment', { filters: { tillSession: session } }),
-    ],
-    [[], []],
-    'no return and no payment'
-  );
-  await closeOnly(session);
+  for (const [where, quantity, what, outcome] of WAYS) {
+    const purchase = where === 'PurchaseInvoice';
+    const schemaName = purchase ? where : 'SalesInvoice';
+    const label = `${where}, ${quantity}, ${what}`;
+    const account = accountName(purchase ? '6421' : '5111');
+    const row = (item: string, of: number, percent = 0) => ({
+      item,
+      quantity: of,
+      rate: fyo.pesa(99999),
+      account,
+      tax: null,
+      itemDiscountPercent: percent,
+    });
+    const source = fyo.doc.getNewDoc(schemaName, {
+      party: purchase ? SUPPLIER : CUSTOMER,
+      date: daysAgo(4),
+      ...(what === 'free'
+        ? { setDiscountAmount: true, discountAmount: fyo.pesa(20000) }
+        : {}),
+    }) as Any;
+    for (const line of what === 'free'
+      ? [row(TEA, 1), row(FREE, 1, 100)]
+      : [row(TEA, 2)])
+      await source.append('items', line);
+    await source.sync();
+    await postAgent([source]);
+    const before = (await fyo.db.getAllRaw(schemaName)).length;
+
+    let said = '';
+    if (where === 'till') {
+      const { status, payload } = await till([session, 'returns'], {
+        idempotencyKey: key(),
+        draftedBy: 'Mai',
+        returnAgainst: source.name,
+        lines: [{ item: what === 'free' ? FREE : TEA, quantity: 1 }],
+        refundMethod: 'Cash',
+      });
+      if (status !== 200) {
+        said = payload.error as string;
+        t.deepEqual(
+          [status, payload.code],
+          [409, 'RETURN_OVER_SALE'],
+          `${label}: the till's own code`
+        );
+      }
+    } else {
+      const ret = (await source.getReturnDoc()) as Any;
+      ret.returnReason = 'test';
+      ret.items = [];
+      await ret.append(
+        'items',
+        row(what === 'free' ? FREE : TEA, quantity, what === 'free' ? 100 : 0)
+      );
+      try {
+        await ret.runFormulas();
+        await ret.sync();
+        await postAgent([ret]);
+      } catch (err) {
+        said = (err as Error).message;
+      }
+    }
+    const notes = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'grandTotal', 'outstandingAmount', 'submitted'],
+      filters: { returnAgainst: source.name },
+    })) as Any[];
+    if (outcome instanceof RegExp) {
+      t.match(said, outcome, `${label}: refused, and says why`);
+      t.deepEqual(
+        [notes, (await fyo.db.getAllRaw(schemaName)).length],
+        [[], before],
+        `${label}: nothing is recorded`
+      );
+    } else {
+      t.deepEqual(
+        [said, notes.map((n) => Number(n.grandTotal))],
+        ['', [outcome]],
+        `${label}: it gives back`
+      );
+    }
+    if (where === 'till') {
+      const paid = await fyo.db.getAllRaw('Payment', {
+        filters: { tillSession: session },
+      });
+      t.deepEqual(paid, [], `${label}: nothing is paid on an unpaid sale`);
+      continue;
+    }
+    const names = [source.name, ...notes.map((n) => n.name)];
+    const [stored] = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['outstandingAmount'],
+      filters: { name: source.name },
+    })) as Any[];
+    const owed = (
+      (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['debit', 'credit'],
+        filters: { referenceName: ['in', names], account: source.account },
+      })) as Any[]
+    ).reduce((sum, r) => sum + Number(r.debit) - Number(r.credit), 0);
+    t.equal(
+      Math.abs(owed),
+      Number(stored.outstandingAmount) +
+        notes.reduce((sum, n) => sum + Number(n.outstandingAmount), 0),
+      `${label}: what is open is in the ledger`
+    );
+  }
+  await closeAndPost(session);
 });
 
 closeTestFyo(fyo, __filename);

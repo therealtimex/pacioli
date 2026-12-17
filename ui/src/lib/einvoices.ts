@@ -28,6 +28,7 @@ export const EINVOICE_REASONS = [
   'before-einvoice-from',
   'till-sale',
   'has-series',
+  'paid-in-points',
   'not-signed',
   'no-symbol',
   'original-not-issued-here',

@@ -19,6 +19,7 @@ import {
   describeApproval,
   getApproval,
 } from './approvals';
+import { withPointsBack } from './approvalPointsBack';
 import { withTaxRates } from './approvalTaxRates';
 import {
   BatchDocumentRef,
@@ -106,6 +107,8 @@ export async function requestFromUi(
       ...(await describeApproval(fyo, out.record)),
       // Task pr1: each rate in its tax rows; outside what is signed.
       ...(await withTaxRates(fyo, out.record)),
+      // Issue 201: the loyalty points a return gives back, likewise.
+      ...(await withPointsBack(fyo, out.record)),
     },
   };
 }

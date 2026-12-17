@@ -11,6 +11,8 @@
 import type { DocValueMap } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import * as returnLimit from 'models/baseModels/Invoice/returnLimit';
+import { postingContent } from 'models/posting/postingContent';
 import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
@@ -44,6 +46,8 @@ type Any = any;
 const TOKEN = 'test-approver-token-till-points-179-0001';
 const SI = 'SalesInvoice';
 const WORDS = /loyalty points are not supported yet/;
+/** Outside the till: drafted before issue 201. */
+const OLD_DRAFT = /drafted before returns could give loyalty points back/;
 let seq = 0;
 const key = (what: string) => `tp179-${what}-${++seq}-abcdefgh`;
 
@@ -281,6 +285,27 @@ for (const c of COUNTRIES) {
     await tool('submit_batch', { batchId: batch.id });
   });
 
+  /**
+   * Saved before returns gave points back (issue 201): with the figures such
+   * a return had, and no value for its points.
+   */
+  const savedBefore = async <T>(save: () => Promise<T>): Promise<T> => {
+    const own = Object.getOwnPropertyDescriptor(
+      Invoice.prototype,
+      'isOldPointsReturn'
+    )!;
+    Object.defineProperty(Invoice.prototype, 'isOldPointsReturn', {
+      configurable: true,
+      get(this: Invoice) {
+        return !!this.isReturn && !!this.redeemLoyaltyPoints;
+      },
+    });
+    try {
+      return await save();
+    } finally {
+      Object.defineProperty(Invoice.prototype, 'isOldPointsReturn', own);
+    }
+  };
   /** As before the update: the till took such a return and paid it back. */
   const oldReturn = async (
     session: string,
@@ -304,13 +329,15 @@ for (const c of COUNTRIES) {
       return doc;
     };
     try {
-      const { sale } = (await recordReturn(fyo, session, {
-        idempotencyKey: key('return'),
-        draftedBy: 'Dee',
-        returnAgainst: source,
-        lines: [{ item: 'Taxed Cup', quantity: 2 }],
-        refundMethod,
-      })) as Any;
+      const { sale } = (await savedBefore(() =>
+        recordReturn(fyo, session, {
+          idempotencyKey: key('return'),
+          draftedBy: 'Dee',
+          returnAgainst: source,
+          lines: [{ item: 'Taxed Cup', quantity: 2 }],
+          refundMethod,
+        })
+      )) as Any;
       const paid = Number(sale.payments[0].amount) / c.k;
       if (refundMethod === 'Cash') cash -= paid;
       return { name: sale.invoice as string, paid };
@@ -327,9 +354,14 @@ for (const c of COUNTRIES) {
   const asBefore = async <T>(call: () => Promise<T>): Promise<T> => {
     const own = Invoice.prototype.redeemedReturnRefusal;
     Invoice.prototype.redeemedReturnRefusal = () => null;
+    // The limit on what returns give back left such a return out (issue 192).
+    const { returnOverLimit, overpaidBy } = returnLimit;
+    const none = () => Promise.resolve(null);
+    Object.assign(returnLimit, { returnOverLimit: none, overpaidBy: none });
     try {
       return await call();
     } finally {
+      Object.assign(returnLimit, { returnOverLimit, overpaidBy });
       Invoice.prototype.redeemedReturnRefusal = own;
     }
   };
@@ -1606,11 +1638,16 @@ for (const c of COUNTRIES) {
       await decide(batch.id);
       await tool('submit_batch', { batchId: batch.id });
       t.equal(await posted(name), 1, `${party}, ${points} points: posted`);
-      const ret = (await (
-        (await fyo.doc.getDoc(SI, name, { skipDocumentCache: true })) as Invoice
-      ).getReturnDoc())!;
-      await ret.set('returnReason', 'Sent back (synthetic)');
-      await ret.sync();
+      const ret = await savedBefore(async () => {
+        const made = (await (
+          (await fyo.doc.getDoc(SI, name, {
+            skipDocumentCache: true,
+          })) as Invoice
+        ).getReturnDoc())!;
+        await made.set('returnReason', 'Sent back (synthetic)');
+        await made.sync();
+        return made;
+      });
       return ret.name as string;
     };
     const decideOne = (
@@ -1635,6 +1672,13 @@ for (const c of COUNTRIES) {
       ].join();
 
     const name = await invoice('Member', 10);
+    t.notOk(
+      'returnedPointsValue' in
+        postingContent(
+          await fyo.doc.getDoc(SI, name, { skipDocumentCache: true })
+        ),
+      'what it signs is as before the update'
+    );
     const one = { schemaName: SI, name };
     const person = { draftedBy: 'Owner', reason: 'asked on the page' };
     const asks: [string, () => Promise<unknown>][] = [
@@ -1658,7 +1702,7 @@ for (const c of COUNTRIES) {
     const before = await counts();
     for (const [who, ask] of asks) {
       const r = await refusal(ask);
-      t.ok(WORDS.test(String(r?.message)), `${who}: ${String(r?.message)}`);
+      t.ok(OLD_DRAFT.test(String(r?.message)), `${who}: ${String(r?.message)}`);
     }
     t.equal(await counts(), before, 'nothing was requested');
     const submit = await refusal(() => tool('submit_document', one));
@@ -1676,7 +1720,7 @@ for (const c of COUNTRIES) {
     )) as Any;
     const approve = await refusal(() => decideOne(record.id, 'approve'));
     t.ok(
-      WORDS.test(String(approve?.message)) &&
+      OLD_DRAFT.test(String(approve?.message)) &&
         /reject it/.test(String(approve?.message)),
       `a waiting approval can't be approved: ${String(approve?.message)}`
     );

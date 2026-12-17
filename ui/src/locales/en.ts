@@ -680,6 +680,34 @@ export default language({
     'line.exchangeDifference': 'exchange difference',
     'line.fxAdjustment': 'FX adjustment',
     'line.loyaltyPoints': 'loyalty points redeemed: {count}',
+    'line.loyaltyPointsBack': 'loyalty points given back: {count}',
+    'pointsBack.title': 'Loyalty points',
+    'pointsBack.count.one': '{count} point',
+    'pointsBack.count.other': '{count} points',
+    'pointsBack.gives':
+      'Pays back {money}. The other {value} was paid with points, so it gives back {points}.',
+    'pointsBack.givesOnly':
+      'All {value} of it was paid with points, so it gives back {points} and no money.',
+    'pointsBack.givesNone':
+      'Pays back {money}. The other {value} was paid with points, but it gives back no points: they only go back whole, and this part doesn’t make one. If more of {sale} is coming back, return it all together.',
+    'pointsBack.stays':
+      'All the goods of {sale} are back, but {value} paid with points isn’t given back ({points}): a discount or tax on a return was changed, so the goods came to less than on the sale.',
+    'pointsBack.until': 'The last day to use them: {date}.',
+    'pointsBack.expired':
+      'They have expired. The last day to use them was {date}.',
+    'pointsBack.noExpiry': 'They don’t expire.',
+    'pointsBack.worthToday':
+      'They were worth {value} on {sale}. In {program}, the customer’s program today, they are worth {worth}.',
+    'pointsBack.use.none':
+      'The customer is in no loyalty program now, so they can’t use these points until they join one.',
+    'pointsBack.use.off':
+      '{program} is switched off, so the customer can’t use these points. Switch it on, or move the customer to another program.',
+    'pointsBack.use.ended':
+      '{program} has ended, so the customer can’t use these points. Extend it, or move the customer to another program.',
+    'pointsBack.use.usedUp':
+      '{program} has reached its use limit, so the customer can’t use these points. Raise the limit, or move the customer to another program.',
+    'pointsBack.cancel':
+      'Cancelling takes back the {points} this return gave the customer.',
     'partial.writeoff':
       'Write-off or payment taxes are not itemised in these lines.',
     'partial.discount': 'Discounts are not itemised in these lines.',
@@ -1889,6 +1917,7 @@ export default language({
     'einv.reason.no-date': 'It has no date.',
     'einv.reason.before-einvoice-from': "It's dated before the day e-invoicing started. Issue it in your provider's software.",
     'einv.reason.till-sale': "It's a till sale. Pacioli doesn't issue e-invoices from the till yet.",
+    'einv.reason.paid-in-points': 'It was partly paid with loyalty points. Whether the points lower the e-invoice’s total is a question for your accountant, so Pacioli doesn’t issue it. Issue it in your provider’s software, as they advise.',
     'einv.reason.has-series': 'It already has an e-invoice series or number: it was issued elsewhere (imported).',
     'einv.reason.not-signed': "It was approved before e-invoicing covered it, so its approval didn't sign an e-invoice. Issue it in your provider's software.",
     'einv.reason.no-symbol': 'Not issued: when it was approved, its e-invoice template and series made no symbol (Circular 91/2026 Art. 4).',
@@ -5523,6 +5552,8 @@ export default language({
     'loyalty.state.expired': 'Expired',
     'loyalty.state.redeemed': 'Redeemed',
     'loyalty.state.later': 'After the date',
+    'loyalty.state.takenBack': 'Taken back',
+    'loyalty.returnOf': 'Return of {sale}',
     'loyalty.pointsLink': 'Loyalty points',
     'loyalty.entryCount.one': '{count} entry',
     'loyalty.entryCount.other': '{count} entries',
