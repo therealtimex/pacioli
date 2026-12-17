@@ -359,6 +359,27 @@ test('a registered asset: S4b holds its purchase, depreciation and disposal; one
     { [off]: ['VN-S4b-DNSN'] },
     'its disposal too'
   );
+  // verdict-v17 pin: the book names only the entries inside its period.
+  const reads = async (fromDate: string, toDate: string) =>
+    (
+      await call(F, 'get_accounting_book', {
+        book: 'VN-S4b-DNSN',
+        fromDate,
+        toDate,
+      })
+    ).sections
+      .flatMap((x: Any) => x.alsoReads ?? [])
+      .map((x: Any) => x.referenceName)
+      .sort();
+  t.deepEqual(
+    [
+      await reads('2027-02-01', '2027-02-28'),
+      await reads('2027-03-01', '2027-05-31'),
+      await reads('2027-06-01', '2027-06-30'),
+    ],
+    [[buy, depreciation].sort(), [], [off]],
+    'S4b names an entry only in the period it is dated in'
+  );
   t.end();
 });
 
@@ -396,6 +417,29 @@ test('the limits: both over is over, at a limit is within', (t) => {
       want,
       `revenue ${String(revenue)}, capital ${capital}`
     );
+  t.end();
+});
+
+// verdict-v17 pin: a first year shorter than twelve months has no full
+// year's revenue, so capital alone is judged (Điều 9(2)), not the revenue
+// of its months.
+test('books begun in September: last year judged by capital alone', async (t) => {
+  const M = 1_000_000;
+  const S = await company();
+  await journal(S, '2027-09-01', [
+    ['1121', 4_000 * M],
+    ['4111', -4_000 * M],
+  ]);
+  await journal(S, '2027-10-10', [
+    ['1121', 100 * M],
+    ['5111', -100 * M],
+  ]);
+  const size = await microSize(S, '2028-03-15');
+  t.deepEqual(
+    [size?.lastYear?.revenue, size?.lastYear?.anySector],
+    [null, true],
+    'no revenue named, over for every line of business'
+  );
   t.end();
 });
 
