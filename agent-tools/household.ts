@@ -346,7 +346,34 @@ export async function setHouseholdTaxStatus(
       actionId: null,
     };
   if (status === 'revenuePercent')
-    await requireRevenueMethodAllowed(fyo, input.effectiveFrom);
+    try {
+      await requireRevenueMethodAllowed(fyo, input.effectiveFrom);
+    } catch (e) {
+      // Task vn12 (the verifier, v12 S4): the lock's row may itself still be
+      // corrected; say so. Settings says it in the page's language, so
+      // `words` stay the lock's own.
+      const way = await householdTaxStatusCorrectable(
+        fyo,
+        undefined,
+        input.today
+      );
+      if (
+        e instanceof AgentToolError &&
+        (e.details as { reason?: string }).reason === 'INCOME_METHOD_LOCKED' &&
+        way?.effectiveFrom === input.effectiveFrom &&
+        way.to.includes(status)
+      )
+        throw new AgentToolError(
+          'BUSINESS_RULE_VIOLATION',
+          `${e.message} The entry from ${way.effectiveFrom} can still be ${
+            way.until
+              ? `taken back by the owner until ${way.until} (correction: true), as long as no 2027 return has been filed with it.`
+              : 'corrected by the owner today, if it was a mistake (correction: true).'
+          }`,
+          { ...e.details, correctable: true }
+        );
+      throw e;
+    }
   // task hh7 (#136, the lead's fix (a)): a recorded status stands. Another
   // status from the very day a row already starts on would replace it (the
   // newest row on a day is in force), which is a correction by definition,

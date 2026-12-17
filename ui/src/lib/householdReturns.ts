@@ -470,3 +470,16 @@ export function citedSentence(text: string, basis: string) {
     after: citedParts(text.slice(i + basis.length)),
   };
 }
+
+/**
+ * Whether a return just opened takes the focus: not on the page's first
+ * read, and not when it was chosen in the year's select, where focus stays.
+ */
+export const openedTakesFocus = (
+  before: string | null | undefined,
+  now: string | null | undefined,
+  focusedId: string | null | undefined
+): boolean =>
+  before !== undefined &&
+  now !== before &&
+  focusedId !== 'household-returns-year';

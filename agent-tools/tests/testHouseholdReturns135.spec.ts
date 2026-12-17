@@ -478,6 +478,12 @@ test('the card: the year of the next return due (January 2027 stays on 2026); th
     [2027, '2027', true],
     'February 2028: 2027 stays, as 2028 is not in the table (task vn12)'
   );
+  const older = await householdReturnsCard(quan.fyo, '2028-02-15', '2026-Q4', false);
+  t.deepEqual(
+    [older.year, older.openedKey, older.tableOnly],
+    [2026, '2026-Q4', null],
+    'an earlier year’s list: not said of it (the verifier, v12)'
+  );
   const bk = await householdReturnsCard(quan.fyo, TODAY, '2026-bkstk', true);
   t.deepEqual([bk.openedKey, bk.opened, bk.askedIgnored], ['2026-bkstk', null, null], 'the bank list opened by its key');
   for (const asked of ['2025', '2025-bkstk', '2027-Q1', 'nonsense'])

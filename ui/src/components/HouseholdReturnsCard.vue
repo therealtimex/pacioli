@@ -50,6 +50,7 @@ import {
   type ReturnEntry,
   type ReturnNote,
   type TknReturn,
+  openedTakesFocus,
 } from '../lib/householdReturns';
 import HouseholdCited from './HouseholdCited.vue';
 import Alert from './ui/Alert.vue';
@@ -152,13 +153,9 @@ const openedEl = ref<HTMLElement | null>(null);
 watch(
   () => props.card.openedKey,
   (now, before) => {
-    if (before === undefined || now === before) return;
-    // Chosen in the year's select: focus stays there.
-    if (
-      typeof document !== 'undefined' &&
-      document.activeElement?.id === 'household-returns-year'
-    )
-      return;
+    const focused =
+      typeof document === 'undefined' ? null : document.activeElement?.id;
+    if (!openedTakesFocus(before, now, focused)) return;
     void nextTick(() => {
       const el = openedEl.value;
       if (!el) return;

@@ -484,6 +484,23 @@ test('a change from 01/01/2027 can be taken back through 30/04/2027 (issue 189)'
     'INCOME_METHOD_LOCKED',
     'not as a correction: the lock, as before'
   );
+  const locked = async (H2: Fyo, today: string) =>
+    statusOn(H2, today, 'revenuePercent', '2027-01-01').then(
+      () => 'taken',
+      (e: Any) => [
+        e.details.reason,
+        e.details.correctable ?? false,
+        /taken back by the owner until 2027-04-30/.test(e.message),
+      ]
+    );
+  t.deepEqual(
+    [await locked(H, '2027-01-15'), await locked(H, '2027-05-01')],
+    [
+      ['INCOME_METHOD_LOCKED', true, true],
+      ['INCOME_METHOD_LOCKED', false, false],
+    ],
+    'the lock names the take-back while it is open (the verifier, v12 S4)'
+  );
   const other = await status(H, 'notSubject', '2027-01-01');
   t.ok(
     other.payload.details?.correctable === true &&
@@ -570,6 +587,18 @@ test('every other start date still locks as before', async (t) => {
     (await householdTaxStatusCorrectable(R, undefined, '2027-01-15'))?.to,
     ['notSubject'],
     'nor Settings: only what the server would take (follow-up 4)'
+  );
+  t.deepEqual(
+    await statusOn(R, '2027-01-15', 'revenuePercent', '2027-01-01').then(
+      () => null,
+      (e: Any) => [
+        e.details.reason,
+        e.details.correctable ?? false,
+        /taken back/.test(e.message),
+      ]
+    ),
+    ['INCOME_METHOD_LOCKED', false, false],
+    'nor the lock’s own refusal'
   );
   const C = await shop('Hộ Đổi Lại Được', 'revenuePercent', [
     ['2026-06-10', 4000],
