@@ -5673,6 +5673,10 @@ export default language({
       'Pay nothing back.',
     'till.held.what':
       '{invoice} is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet. {paid} was paid back for it, {over} of it too much.',
+    'till.held.whatOver':
+      '{invoice} is a return of {sale} that gave back more than was paid for the goods, so it can’t post. {paid} was paid back for it, {over} of it too much.',
+    'till.held.overThen':
+      'Once it is discarded, make the return again so the books show it, paid back the same way. Hand over nothing: the customer already has the money. If it was cash, the next count will be over by the new return’s amount.',
     'till.held.askOwner':
       'Ask the owner to discard it.',
     'till.held.discard':
@@ -5683,18 +5687,34 @@ export default language({
       'Post the approved batch: it stops at {invoice}. Then discard {invoice} on this session’s page.',
     'till.held.keyReplaced':
       'The approver key in use now can’t check this session’s approval, and which key approved it wasn’t recorded. So its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
+    'till.held.overKeyReplaced':
+      'The key in use now can’t check this session’s approval, so nothing in it can post, and {invoice} can’t be discarded. This session can’t be finished yet.',
     'till.outsideBooks':
       '{amount} was paid back by {method} for {sale}. The return, {invoice}, couldn’t post and was discarded, and that didn’t record the money.',
     'till.outsideBooks.record':
       'If it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.outsideBooks.cash':
+      '{amount} was paid back in cash for {sale}. The return, {invoice}, couldn’t post and was discarded, so your books don’t show the goods coming back.',
+    'till.outsideBooks.again':
+      'If it hasn’t been made again yet, make the return again once, paid back by {method}. Hand over nothing: the customer already has the money.',
+    'till.outsideBooks.againCash':
+      'If it hasn’t been made again yet, make the return again once, paid back in cash. Hand over nothing: the customer already has the money.',
+    'till.outsideBooks.over':
+      'Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
+    'till.outsideBooks.overCash':
+      'The next count will be over by the new return’s amount.',
     'till.held.outside':
       '{amount} of it was paid back by {method}. Discarding doesn’t record that: if it isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.held.outsideOver':
+      '{amount} of it was paid back by {method}. Discarding doesn’t record that. Then make the return again once, paid back by {method}. Hand over nothing: the customer already has the money. Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
     'till.held.discardKeyReplaced':
       'This session was approved with an approver key that has been replaced since, so nothing posts under that approval. Discarding {invoice} ends it for good, even if the old key comes back. Then ask for approval again: what is left needs a new one.',
     'till.held.discarded':
       '{invoice} was discarded. The session couldn’t be loaded again.',
     'till.held.inBatch':
       '{invoice} in this batch is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet, so this batch can’t post all of its documents.',
+    'till.held.inBatchOver':
+      '{invoice} in this batch is a return of {sale} that gives back more than was paid for the goods. It can’t post, so this batch can’t post all of its documents.',
     'till.held.inBatchReject':
       'Reject this batch, then discard {invoice} on the session’s page.',
     'till.held.inBatchPost':
@@ -5787,6 +5807,10 @@ export default language({
       '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded, so the cash is short by {cash}.',
     'till.section.pointsReturnNotCash':
       '{paid} was paid back for {sale}, a sale paid with loyalty points. {over} of it was too much. The return, {invoice}, couldn’t post and was discarded.',
+    'till.section.overReturn':
+      '{paid} was paid back for goods of {sale}, {over} of it too much. The return, {invoice}, couldn’t post and was discarded, so the cash is short by {cash}.',
+    'till.section.overReturnNotCash':
+      '{paid} was paid back for goods of {sale}, {over} of it too much. The return, {invoice}, couldn’t post and was discarded.',
     'till.section.pointsReturnCounted':
       'These figures still count {invoice}, a return of {sale} that couldn’t post and was discarded, so they no longer hold. {paid} was paid back for it, {over} of it too much.',
     'till.section.even': 'The cash count equals what was expected.',
@@ -5976,6 +6000,16 @@ export default language({
       'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_OVER_SALE':
+      'Pay nothing back yet: nothing was recorded. These goods can’t be returned on their own, because that would give back more than is left of the sale. Return everything that is left of it in one return.',
+    'till.refusal.returnOverEarlier':
+      'Pay nothing back yet: nothing was recorded. Return everything that is left of {sale} in one return: it gives back {most}, which is what is left of the sale. {earlier}, an earlier return, gave back {gave} for goods that cost {paid}.',
+    'till.refusal.returnOverAll':
+      'Pay nothing back yet, and get the owner: nothing was recorded. This is everything that is left of {sale}, but it would give back more than the {most} that is left of it. It can’t be returned at the till.',
+    'till.refusal.returnOverAllOwner':
+      'Pay nothing back yet: nothing was recorded. This is everything that is left of {sale}, but it would give back more than the {most} that is left of it. It can’t be returned at the till: ask your accountant how to record it.',
+    'till.refusal.returnOverNone':
+      'Pay nothing back: nothing was recorded. Earlier returns of {sale} already gave back its whole price, so nothing is owed for what is left of it.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back, and ask the owner.',
     'till.refusal.returnRedeemedPointsOwner':

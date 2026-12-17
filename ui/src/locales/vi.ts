@@ -5527,6 +5527,10 @@ export default language({
       'Đừng hoàn tiền.',
     'till.held.what':
       '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
+    'till.held.whatOver':
+      '{invoice} là phiếu trả hàng của {sale} đã hoàn nhiều hơn số tiền khách trả cho hàng đó, nên không thể ghi sổ. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
+    'till.held.overThen':
+      'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng với cùng cách hoàn tiền để sổ sách ghi nhận. Đừng đưa thêm tiền: khách đã nhận rồi. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa đúng số tiền của phiếu mới.',
     'till.held.askOwner':
       'Hãy nhờ chủ cửa hàng hủy bỏ phiếu này.',
     'till.held.discard':
@@ -5537,18 +5541,34 @@ export default language({
       'Hãy ghi sổ lô đã duyệt: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca này.',
     'till.held.keyReplaced':
       'Mã người duyệt hiện dùng không kiểm tra được phê duyệt của ca này, và không có ghi nhận ca được duyệt bằng mã nào. Vì vậy lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
+    'till.held.overKeyReplaced':
+      'Mã người duyệt hiện tại không kiểm tra được việc duyệt ca này, nên không chứng từ nào của ca ghi sổ được, và không thể hủy bỏ {invoice}. Hiện chưa thể hoàn tất ca này.',
     'till.outsideBooks':
       'Đã hoàn {amount} qua {method} cho {sale}. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ; việc hủy bỏ không ghi sổ khoản tiền này.',
     'till.outsideBooks.record':
       'Nếu sổ sách chưa có khoản này, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.outsideBooks.cash':
+      'Đã hoàn {amount} bằng tiền mặt cho {sale}. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên sổ sách chưa ghi nhận hàng trả lại.',
+    'till.outsideBooks.again':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Đừng đưa thêm tiền: khách đã nhận rồi.',
+    'till.outsideBooks.againCash':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt. Đừng đưa thêm tiền: khách đã nhận rồi.',
+    'till.outsideBooks.over':
+      'Ghi sổ {over} còn lại khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.outsideBooks.overCash':
+      'Lần kiểm đếm tới sẽ thừa đúng số tiền của phiếu mới.',
     'till.held.outside':
       'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này: nếu sổ sách chưa có, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.held.outsideOver':
+      'Trong đó {amount} đã hoàn qua {method}. Việc hủy bỏ không ghi sổ khoản này. Sau đó hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Đừng đưa thêm tiền: khách đã nhận rồi. Ghi sổ {over} còn lại khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.held.discardKeyReplaced':
       'Ca này được phê duyệt bằng mã người duyệt đã bị thay, nên không có gì được ghi sổ theo phê duyệt đó. Hủy bỏ {invoice} sẽ chấm dứt hẳn phê duyệt này, kể cả khi dùng lại mã cũ. Sau đó hãy yêu cầu phê duyệt lại: phần còn lại cần phê duyệt mới.',
     'till.held.discarded':
       'Đã hủy bỏ {invoice}. Không tải lại được ca này.',
     'till.held.inBatch':
       '{invoice} trong lô này là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy, nên lô này không thể ghi sổ hết các chứng từ.',
+    'till.held.inBatchOver':
+      '{invoice} trong lô này là phiếu trả hàng của {sale} hoàn nhiều hơn số tiền khách trả cho hàng đó. Phiếu này không thể ghi sổ, nên lô này không thể ghi sổ hết các chứng từ.',
     'till.held.inBatchReject':
       'Hãy từ chối lô này, rồi hủy bỏ {invoice} trên trang của ca.',
     'till.held.inBatchPost':
@@ -5641,6 +5661,10 @@ export default language({
       'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên tiền mặt bị thiếu {cash}.',
     'till.section.pointsReturnNotCash':
       'Đã hoàn {paid} cho {sale}, giao dịch thanh toán bằng điểm thưởng; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
+    'till.section.overReturn':
+      'Đã hoàn {paid} cho hàng của {sale}; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ, nên tiền mặt bị thiếu {cash}.',
+    'till.section.overReturnNotCash':
+      'Đã hoàn {paid} cho hàng của {sale}; {over} là hoàn thừa. Phiếu trả hàng {invoice} không thể ghi sổ và đã bị hủy bỏ.',
     'till.section.pointsReturnCounted':
       'Các số liệu này vẫn tính cả {invoice}, phiếu trả hàng của {sale} không thể ghi sổ và đã bị hủy bỏ, nên không còn đúng nữa. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.section.even': 'Số tiền mặt đếm được bằng số dự kiến.',
@@ -5827,6 +5851,16 @@ export default language({
       'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_OVER_SALE':
+      'Đừng hoàn tiền vội: chưa ghi nhận gì. Không thể trả riêng các món này, vì như vậy sẽ hoàn nhiều hơn số còn lại của giao dịch. Hãy trả hết phần còn lại trong một phiếu trả hàng.',
+    'till.refusal.returnOverEarlier':
+      'Đừng hoàn tiền vội: chưa ghi nhận gì. Hãy trả hết phần còn lại của {sale} trong một phiếu trả hàng: phiếu đó hoàn {most}, đúng số còn lại của giao dịch. {earlier}, phiếu trả hàng trước, đã hoàn {gave} cho hàng chỉ có giá {paid}.',
+    'till.refusal.returnOverAll':
+      'Đừng hoàn tiền vội, và hãy gọi chủ cửa hàng: chưa ghi nhận gì. Đây là toàn bộ hàng còn lại của {sale}, nhưng sẽ hoàn nhiều hơn số {most} còn lại của giao dịch. Không thể trả hàng này tại quầy.',
+    'till.refusal.returnOverAllOwner':
+      'Đừng hoàn tiền vội: chưa ghi nhận gì. Đây là toàn bộ hàng còn lại của {sale}, nhưng sẽ hoàn nhiều hơn số {most} còn lại của giao dịch. Không thể trả hàng này tại quầy: hãy hỏi kế toán cách ghi sổ.',
+    'till.refusal.returnOverNone':
+      'Đừng hoàn tiền: chưa ghi nhận gì. Các phiếu trả hàng trước của {sale} đã hoàn hết số tiền của giao dịch, nên phần hàng còn lại không còn gì để hoàn.',
     'till.refusal.RETURN_REDEEMED_POINTS':
       'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.refusal.returnRedeemedPointsOwner':

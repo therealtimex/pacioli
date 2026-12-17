@@ -1,0 +1,646 @@
+/**
+ * Issue 192: the till pays back what was paid, however the goods come back.
+ *
+ * 2 sold at 99,999 less 50%, 109,999 with VAT, and returned one at a time:
+ * the till paid back 54,999 and then 109,999 in cash, and the session was
+ * approved and posted so. Of 4 sold, the second one back did it. Each return
+ * is made, closed, approved and posted in a session of its own.
+ *
+ * A synthetic VND company; all names and figures are made up (rule 9).
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { toCalendarDate } from 'utils/dates';
+import { decideBatch } from '../batches';
+import { handleApprovalsRequest } from '../approverHttp';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { handleTillRequest } from '../till/tillHttp';
+import { discardSale } from '../till/tillWrites';
+import { tillSessionView } from '../till/tillViews';
+import { accountName, setupVnTestFyo } from './vnFixture';
+
+const APPROVER_TOKEN = 'test-approver-token-till-return-within-01';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+let seq = 0;
+const auth = { authorization: `Bearer ${APPROVER_TOKEN}` };
+const CUSTOMER = 'Khách Trả';
+const TEA = 'Trà Trả';
+const daysAgo = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return new Date(`${toCalendarDate(d) as string}T00:00:00`);
+};
+
+const fyo: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(fyo, __filename, { fiscalYear: new Date().getFullYear() });
+
+const write = async (tool: string, input: Record<string, unknown>) =>
+  (
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: `till-return-within-${tool}-${++seq}`,
+      agentId: 'till-agent',
+      reason: 'till returns test',
+      ...input,
+    })
+  ).result as Any;
+const till = (parts: string[], body: Record<string, unknown>) =>
+  handleTillRequest(
+    { method: 'POST', parts, body, headers: auth },
+    { getFyo: () => fyo }
+  ) as Promise<{ status: number; payload: Any }>;
+const key = () => `till-return-within-key-${++seq}-abcdefgh`;
+const approvals = (
+  id: string,
+  action: 'decide' | 'post',
+  body: Record<string, unknown>
+) =>
+  handleApprovalsRequest(
+    { method: 'POST', id, action, body, headers: auth },
+    { getFyo: () => fyo }
+  ) as Promise<{ status: number; payload: Any }>;
+
+async function postAgent(docs: Doc[]) {
+  const req = await write('request_batch_approval', {
+    documents: docs.map((d) => ({ schemaName: d.schemaName, name: d.name })),
+  });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  const out = await write('submit_batch', { batchId: req.batch.id });
+  if (!out.complete) throw new Error(JSON.stringify(out.stoppedAt));
+}
+
+async function open() {
+  const opened = await till([], {
+    idempotencyKey: key(),
+    openedBy: 'Mai',
+    openingCount: [{ denomination: '500000', count: 1 }],
+  });
+  if (opened.status !== 200) throw new Error(JSON.stringify(opened.payload));
+  return opened.payload.session.name as string;
+}
+
+async function closeAndPost(session: string) {
+  const closed = await till([session, 'close'], {
+    idempotencyKey: key(),
+    closingCount: [{ denomination: '500000', count: 1 }],
+    closedBy: 'Mai',
+  });
+  if (closed.status !== 200) throw new Error(JSON.stringify(closed.payload));
+  const batch = closed.payload.batch.id as string;
+  const decided = await approvals(batch, 'decide', {
+    decision: 'approve',
+    approverId: 'Mai',
+    approverKind: 'human',
+    reason: 'counted',
+  });
+  if (decided.status !== 200) throw new Error(JSON.stringify(decided.payload));
+  const posted = await approvals(batch, 'post', { postedBy: 'Mai' });
+  if (posted.status !== 200) throw new Error(JSON.stringify(posted.payload));
+}
+
+test('setup: a service at 99,999 with 10% VAT, line discounts on', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: TEA,
+      rate: fyo.pesa(99999),
+      for: 'Both',
+      itemType: 'Service',
+      trackItem: false,
+      incomeAccount: accountName('5111'),
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: CUSTOMER,
+      role: 'Customer',
+      defaultAccount: accountName('131'),
+    })
+    .sync();
+  await (
+    await fyo.doc.getDoc('AccountingSettings')
+  ).setAndSync({ enableDiscounting: true } as Any);
+  t.pass('ready');
+});
+
+async function sell(quantity: number) {
+  const sale = fyo.doc.getNewDoc('SalesInvoice', {
+    party: CUSTOMER,
+    date: daysAgo(4),
+  }) as Any;
+  await sale.append('items', {
+    item: TEA,
+    quantity,
+    rate: fyo.pesa(99999),
+    tax: 'VAT-10-OUT',
+    itemDiscountPercent: 50,
+  });
+  await sale.sync();
+  const pay = fyo.doc.getNewDoc('Payment', {
+    party: CUSTOMER,
+    date: daysAgo(4),
+    paymentType: 'Receive',
+    paymentMethod: 'Cash',
+    account: sale.account,
+    paymentAccount: accountName('1111'),
+    amount: sale.grandTotal,
+  }) as Any;
+  await pay.append('for', {
+    referenceType: 'SalesInvoice',
+    referenceName: sale.name,
+    amount: sale.grandTotal,
+  });
+  await pay.sync();
+  await postAgent([sale, pay]);
+  return sale;
+}
+
+/** What is paid back for 1 unit, in cash, and what its note says. */
+async function giveBack(session: string, sale: string, by = 'Cash') {
+  const ret = await till([session, 'returns'], {
+    idempotencyKey: key(),
+    draftedBy: 'Mai',
+    returnAgainst: sale,
+    lines: [{ item: TEA, quantity: 1 }],
+    refundMethod: by,
+  });
+  if (ret.status !== 200) throw new Error(JSON.stringify(ret.payload));
+  const note = ret.payload.sale.invoice as string;
+  const read = async () => {
+    const [doc] = (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['grandTotal', 'submitted'],
+      filters: { name: note },
+    })) as Any[];
+    const paid = (await fyo.db.getAllRaw('PaymentFor', {
+      fields: ['parent', 'amount'],
+      filters: { referenceName: note },
+    })) as Any[];
+    const [payment] = (await fyo.db.getAllRaw('Payment', {
+      fields: ['amount', 'submitted'],
+      filters: { name: paid[0]?.parent ?? '' },
+    })) as Any[];
+    return [
+      Math.abs(Number(doc.grandTotal)),
+      Number(payment?.amount),
+      !!doc.submitted && !!payment?.submitted,
+    ];
+  };
+  return { note, read };
+}
+
+test('returned one at a time, a session each: the till pays back what was paid', async (t) => {
+  for (const [quantity, amounts] of [
+    [2, [54999, 55000]],
+    [4, [54999, 54999, 54999, 55001]],
+  ] as [number, number[]][]) {
+    const sale = await sell(quantity);
+    const paid = Number(sale.grandTotal.float);
+    t.equal(
+      amounts.reduce((a, b) => a + b, 0),
+      paid,
+      `${quantity} sold, paid ${paid}`
+    );
+    for (const [i, amount] of amounts.entries()) {
+      const session = await open();
+      const { read } = await giveBack(session, sale.name);
+      t.deepEqual(
+        await read(),
+        [amount, amount, false],
+        `return ${i + 1} of ${quantity}: ${amount} in cash`
+      );
+      await closeAndPost(session);
+      t.deepEqual(await read(), [amount, amount, true], 'posted as paid');
+    }
+  }
+});
+
+/**
+ * Runs `work` as v0.4.19 to v0.4.25 did: the return loses its line's
+ * discount, and nothing compares what it gives back (without the lines it
+ * takes from, the limit has nothing to compare).
+ */
+async function asBefore<T>(work: () => Promise<T>): Promise<T> {
+  const model = Invoice.prototype as Any;
+  const { getReturnTakes, getReturnDoc } = model;
+  model.getReturnTakes = async () => [[]];
+  model.getReturnDoc = async function () {
+    const doc = await getReturnDoc.call(this);
+    for (const item of doc.items) await item.set('itemDiscountPercent', 0);
+    return doc;
+  };
+  try {
+    return await work();
+  } finally {
+    Object.assign(model, { getReturnTakes, getReturnDoc });
+  }
+}
+
+const closeOnly = (session: string) =>
+  till([session, 'close'], {
+    idempotencyKey: key(),
+    closingCount: [{ denomination: '500000', count: 1 }],
+    closedBy: 'Mai',
+  });
+const approve = (batch: string) =>
+  approvals(batch, 'decide', {
+    decision: 'approve',
+    approverId: 'Mai',
+    approverKind: 'human',
+    reason: 'counted',
+  });
+const post = (batch: string) => approvals(batch, 'post', { postedBy: 'Mai' });
+const discard = (session: string, invoice: string) =>
+  till([session, 'sales', invoice, 'discard'], {
+    idempotencyKey: key(),
+    discardedBy: 'Mai',
+    reason: 'gave back too much',
+  });
+const held = async (session: string) =>
+  (
+    ((await tillSessionView(fyo, session)) as Any).session.heldPointsReturns ??
+    []
+  ).map((h: Any) => [
+    h.invoice,
+    h.step,
+    h.canDiscard,
+    h.overSale,
+    Number(h.paidBack),
+    Number(h.tooMuch),
+  ]);
+const posted = async (name: string) =>
+  (
+    (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['submitted'],
+      filters: { name },
+    })) as Any[]
+  ).map((r) => !!r.submitted);
+
+test('approved before the update, with two wrong returns and a right one: it stops, and has a way out', async (t) => {
+  const sale = await sell(6);
+  const session = await open();
+  const right = await giveBack(session, sale.name);
+  const [first, second] = await asBefore(async () => [
+    await giveBack(session, sale.name),
+    await giveBack(session, sale.name, 'Bank'),
+  ]);
+  let batch = '';
+  await asBefore(async () => {
+    batch = (await closeOnly(session)).payload.batch.id;
+    t.equal((await approve(batch)).status, 200, 'approved as it was');
+  });
+
+  t.deepEqual(
+    await held(session),
+    [
+      [first.note, 'post', false, true, 109999, 55000],
+      [second.note, 'after', false, true, 109999, 55000],
+    ],
+    'the session shows both, what was paid and what was too much'
+  );
+  t.equal(
+    (await discard(session, first.note)).status,
+    409,
+    'not tried yet: locked'
+  );
+
+  const stopped = (await post(batch)).payload.result;
+  t.equal(stopped.stoppedAt?.name, first.note, 'posting stops at the first');
+  t.deepEqual(await posted(first.note), [false], 'and it is not posted');
+  const nothingMore =
+    /hasn't been made again yet, make the return again once.* Hand over nothing: the customer already has the money/;
+  t.match(
+    JSON.stringify(stopped.stoppedAt),
+    nothingMore,
+    'it was paid out: why it stopped says so'
+  );
+  t.equal(
+    (await discard(session, right.note)).status,
+    409,
+    'a right return stays locked'
+  );
+  const cashier = { login: 'fay', fullName: 'Fay', till: null } as Any;
+  const asked = await discardSale(
+    fyo,
+    session,
+    first.note,
+    { idempotencyKey: key(), discardedBy: 'Fay', reason: 'wrong' },
+    cashier
+  ).catch((err: Any) => err);
+  t.match(
+    String(asked.message),
+    /only the owner/,
+    "nor by a cashier's sign-in"
+  );
+  const gone = await discard(session, first.note);
+  t.equal(gone.status, 200, 'discarded');
+  t.match(
+    gone.payload.sale?.message ?? '',
+    nothingMore,
+    "the discard's answer gives the next step, for cash too"
+  );
+  t.deepEqual(
+    (await held(session)).map((h: Any) => h.slice(0, 3)),
+    [[second.note, 'discard', true]],
+    'then the second'
+  );
+  t.equal((await discard(session, second.note)).status, 200, 'discarded too');
+  t.equal(
+    (await post(batch)).payload.result?.posted ?? 0,
+    0,
+    'the old approval posts nothing more'
+  );
+
+  const again = await closeOnly(session);
+  t.equal(again.status, 200, 'closed again');
+  t.notEqual(again.payload.batch.id, batch, 'with a new batch to approve');
+  t.equal((await approve(again.payload.batch.id)).status, 200, 'approved');
+  const done = (await post(again.payload.batch.id)).payload.result;
+  t.equal(done.complete, true, 'and it posts to the end');
+  t.deepEqual(await posted(right.note), [true], 'the right return with it');
+  const view = ((await tillSessionView(fyo, session)) as Any).session;
+  t.equal(view.status, 'posted', 'the session has ended');
+  const told = (r: Any) => [
+    r.invoice,
+    Number(r.paidBack),
+    Number(r.tooMuch),
+    (r.outsideDrawer ?? []).map((o: Any) => [o.method, Number(o.amount)]),
+  ];
+  const both = [
+    [first.note, 109999, 55000, []],
+    [second.note, 109999, 55000, [['Bank', 109999]]],
+  ];
+  t.deepEqual(
+    [
+      view.section.pointsReturns.map((r: Any) => told(r).slice(0, 3)),
+      view.outsideBooks.map((o: Any) => [
+        o.invoice,
+        o.method,
+        Number(o.amount),
+        !!o.cash,
+      ]),
+    ],
+    [
+      both.map((r) => r.slice(0, 3)),
+      [
+        [first.note, 'Cash', 109999, true],
+        [second.note, 'Bank', 109999, false],
+      ],
+    ],
+    'the session still says what was paid back, in cash and by bank'
+  );
+  const records = (await fyo.db.getAllRaw('AuditRecord', {
+    fields: ['note', 'created'],
+    filters: { targetName: session, kind: 'TillSaleDiscarded' },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Any[];
+  t.deepEqual(
+    records.map((r) => told(JSON.parse(String(r.note)).pointsReturn)),
+    both,
+    "and so do the discards' audit records"
+  );
+});
+
+test('a wrong return, approved with a key replaced since: no way out, and it says so', async (t) => {
+  const sale = await sell(4);
+  const session = await open();
+  const wrong = await asBefore(() => giveBack(session, sale.name));
+  let batch = '';
+  await asBefore(async () => {
+    batch = (await closeOnly(session)).payload.batch.id;
+    await approve(batch);
+  });
+  const newKey = `${APPROVER_TOKEN}-replaced`;
+  process.env.PACIOLI_APPROVER_TOKEN = newKey;
+  try {
+    t.deepEqual(
+      (await held(session)).map((h: Any) => h.slice(0, 3)),
+      [[wrong.note, 'keyReplaced', false]],
+      'the session says there is none'
+    );
+    const out = (await handleTillRequest(
+      {
+        method: 'POST',
+        parts: [session, 'sales', wrong.note, 'discard'],
+        body: { idempotencyKey: key(), discardedBy: 'Mai', reason: 'wrong' },
+        headers: { authorization: `Bearer ${newKey}` },
+      },
+      { getFyo: () => fyo }
+    )) as Any;
+    t.equal(out.status, 409, 'it stays locked');
+    t.match(out.payload.error, /can't check this session's approval/, 'why');
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
+  await post(batch);
+  t.equal(
+    (await discard(session, wrong.note)).status,
+    200,
+    'with the old key back: the way out'
+  );
+  t.equal((await closeOnly(session)).status, 200, 'and the session closes');
+});
+
+test('an earlier return gave too much: the rest, in one return, gives back what is left', async (t) => {
+  // [sold, wrong returns, then the till's: goods, and what it gives back or
+  // null where it is refused].
+  for (const [quantity, wrongs, asks] of [
+    [5, 1, [[4, 164998]]],
+    [
+      5,
+      1,
+      [
+        [2, 109999],
+        [2, 54999],
+      ],
+    ],
+    [
+      4,
+      2,
+      [
+        [1, null],
+        [2, 0],
+      ],
+    ],
+  ] as [number, number, [number, number | null][]][]) {
+    const sale = await sell(quantity);
+    const names = [sale.name as string];
+    await asBefore(async () => {
+      for (let i = 0; i < wrongs; i++) {
+        const session = await open();
+        names.push((await giveBack(session, sale.name)).note);
+        await closeAndPost(session);
+      }
+    });
+    const audit = (await invokeAgentTool(fyo, 'get_return_tax_audit', {}))
+      .result as Any;
+    t.deepEqual(
+      (audit.candidates as Any[])
+        .filter((c) => c.returnAgainst === sale.name)
+        .map((c) => [
+          names.includes(c.name),
+          c.categories.includes('GAVE_BACK_TOO_MUCH'),
+          +c.gaveBack,
+          +c.tooMuch,
+        ]),
+      Array(wrongs).fill([true, true, 109999, 55000]),
+      'the audit names them, and what was too much'
+    );
+    for (const [count, amount] of asks) {
+      const session = await open();
+      const out = await till([session, 'returns'], {
+        idempotencyKey: key(),
+        draftedBy: 'Mai',
+        returnAgainst: sale.name,
+        lines: [{ item: TEA, quantity: count }],
+        refundMethod: 'Cash',
+      });
+      const what = `${quantity} sold, ${wrongs} gave back 109,999: ${count} more`;
+      if (amount === null) {
+        const { code, details, error } = out.payload;
+        t.deepEqual(
+          [code, names.includes(details.earlier), +details.gave, +details.paid],
+          ['RETURN_OVER_SALE', true, 109999, 54999],
+          `${what}: refused, naming the earlier return`
+        );
+        t.match(
+          error,
+          /Return all that is left of .* in one return/,
+          'what to do'
+        );
+        await closeOnly(session);
+        continue;
+      }
+      t.equal(out.status, 200, what);
+      names.push(out.payload.sale.invoice);
+      const paid = (out.payload.sale.payments as Any[]).reduce(
+        (sum, p) => sum + Number(p.amount),
+        0
+      );
+      t.equal(paid, amount, `${what}: ${amount} in cash`);
+      await closeAndPost(session);
+    }
+    const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit'],
+      filters: { referenceName: ['in', names], reverted: false },
+    })) as Any[];
+    const sums = new Map<string, number>();
+    for (const r of rows)
+      sums.set(
+        r.account,
+        (sums.get(r.account) ?? 0) + Number(r.debit) - Number(r.credit)
+      );
+    t.deepEqual(
+      [...sums].filter(([, v]) => v !== 0),
+      [],
+      'the sale and its returns come to 0 on every account'
+    );
+  }
+});
+
+test('earlier till returns gave back more than the whole sale: the last is refused, and not told to cancel them', async (t) => {
+  const sale = await sell(4);
+  const names: string[] = [];
+  await asBefore(async () => {
+    for (let i = 0; i < 3; i++) {
+      const session = await open();
+      names.push((await giveBack(session, sale.name)).note);
+      await closeAndPost(session);
+    }
+  });
+  const session = await open();
+  const { status, payload } = await till([session, 'returns'], {
+    idempotencyKey: key(),
+    draftedBy: 'Mai',
+    returnAgainst: sale.name,
+    lines: [{ item: TEA, quantity: 1 }],
+    refundMethod: 'Cash',
+  });
+  t.notEqual(status, 200, '4 sold for 219,998, 3 gave back 329,997: refused');
+  t.equal(payload.code, 'RETURN_OVER_SALE', 'as over the sale');
+  t.match(
+    payload.error,
+    /went back at the till and can't be cancelled.*Ask your accountant/,
+    'a till return can’t be cancelled, so it says who to ask'
+  );
+  t.ok(
+    names.every((name) => String(payload.error).includes(name)),
+    'and names the earlier ones'
+  );
+  await closeOnly(session);
+});
+
+test('a return that comes to money the customer owes is refused at the till (issue 196)', async (t) => {
+  const FREE = 'Bánh Tặng';
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: FREE,
+      rate: fyo.pesa(99999),
+      for: 'Both',
+      itemType: 'Service',
+      trackItem: false,
+      incomeAccount: accountName('5111'),
+    })
+    .sync();
+  const sale = fyo.doc.getNewDoc('SalesInvoice', {
+    party: CUSTOMER,
+    date: daysAgo(4),
+    setDiscountAmount: true,
+    discountAmount: fyo.pesa(20000),
+  }) as Any;
+  for (const [item, itemDiscountPercent] of [
+    [TEA, 0],
+    [FREE, 100],
+  ])
+    await sale.append('items', {
+      item,
+      quantity: 1,
+      rate: fyo.pesa(99999),
+      tax: 'VAT-10-OUT',
+      itemDiscountPercent,
+    });
+  await sale.sync();
+  await postAgent([sale]);
+  const session = await open();
+  const { status, payload } = await till([session, 'returns'], {
+    idempotencyKey: key(),
+    draftedBy: 'Mai',
+    returnAgainst: sale.name,
+    lines: [{ item: FREE, quantity: 1 }],
+    refundMethod: 'Cash',
+  });
+  t.deepEqual(
+    [status, payload.code],
+    [409, 'RETURN_OVER_SALE'],
+    'the free item alone, with 20,000 off the whole sale: refused'
+  );
+  t.match(payload.error, /that the customer owes/, 'and says why');
+  t.deepEqual(
+    [
+      await fyo.db.getAllRaw('SalesInvoice', {
+        filters: { returnAgainst: sale.name },
+      }),
+      await fyo.db.getAllRaw('Payment', { filters: { tillSession: session } }),
+    ],
+    [[], []],
+    'no return and no payment'
+  );
+  await closeOnly(session);
+});
+
+closeTestFyo(fyo, __filename);

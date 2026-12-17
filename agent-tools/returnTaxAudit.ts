@@ -1,10 +1,12 @@
 /** #133: read-only review candidates; never repairs posted notes. */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { overpaidBy } from 'models/baseModels/Invoice/returnLimit';
 import {
   isVietnamCompany,
   taxRowKey,
 } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { Money } from 'pesa';
+import { moneyToString } from './money';
 import { s } from './spec';
 import type { ReadTool } from './types';
 
@@ -12,7 +14,7 @@ export const getReturnTaxAuditTool: ReadTool = {
   name: 'get_return_tax_audit',
   kind: 'read',
   description:
-    'Read-only review of submitted, uncancelled credit/debit notes against their source invoice. Returns document identifiers and mismatch categories only. Changed terms can be intentional; review candidates with the accountant. No posted document is changed.',
+    'Read-only review of submitted, uncancelled credit/debit notes against their source invoice. Returns document identifiers and mismatch categories. GAVE_BACK_TOO_MUCH (issue 192): the note gave back more than was paid for its goods; `gaveBack`, `paid` and `tooMuch` say how much. Changed terms can be intentional; review candidates with the accountant. No posted document is changed.',
   input: s.object({}),
   async run({ fyo }) {
     const candidates: {
@@ -20,6 +22,9 @@ export const getReturnTaxAuditTool: ReadTool = {
       name: string;
       returnAgainst: string;
       categories: string[];
+      gaveBack?: string;
+      paid?: string;
+      tooMuch?: string;
     }[] = [];
     for (const schemaName of ['SalesInvoice', 'PurchaseInvoice']) {
       const notes = (await fyo.db.getAllRaw(schemaName, {
@@ -30,6 +35,8 @@ export const getReturnTaxAuditTool: ReadTool = {
         const note = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
         if (!note.returnAgainst) continue;
         const categories = await note.getReturnTermsDifferences();
+        const over = await overpaidBy(note);
+        if (over) categories.push('GAVE_BACK_TOO_MUCH');
         if (!categories.length) continue;
         const own = await note.computeTaxSummary();
         const totals = (
@@ -67,6 +74,13 @@ export const getReturnTaxAuditTool: ReadTool = {
           name,
           returnAgainst: note.returnAgainst,
           categories,
+          ...(over
+            ? {
+                gaveBack: moneyToString(over.gives),
+                paid: moneyToString(over.paid),
+                tooMuch: moneyToString(over.gives.sub(over.paid)),
+              }
+            : {}),
         });
       }
     }

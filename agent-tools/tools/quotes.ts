@@ -434,13 +434,23 @@ export const convertQuoteToInvoice: WriteTool = {
       date: input.date,
       items: ((quote.items as Doc[]) ?? []).map((row) => {
         // #17: a line in another unit is copied as it was given.
-        const { inUnit } = lineInUnit(row);
+        const { inUnit, stockUnit } = lineInUnit(row);
         return {
           item: row.item as string,
           quantity: inUnit ? inUnit.quantity : (row.quantity as number),
           rate: inUnit ? inUnit.rate : moneyToString(row.rate),
           tax: (row.tax as string) || null,
-          ...(inUnit ? { unit: inUnit.unit } : {}),
+          // Issue 190: at the factor quoted, not the item's of today.
+          ...(inUnit && stockUnit
+            ? {
+                unit: inUnit.unit,
+                copiedUnit: {
+                  unit: inUnit.unit,
+                  stockUnit,
+                  factor: inUnit.conversionFactor,
+                },
+              }
+            : {}),
           ...(row.description
             ? { description: row.description as string }
             : {}),

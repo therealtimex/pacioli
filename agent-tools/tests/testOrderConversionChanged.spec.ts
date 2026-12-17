@@ -411,6 +411,15 @@ test('an old line at 0, once its item converts: a draft comes right, no more', a
       200,
       'and is confirmed at that'
     );
+    const [audit] = (await c.fyo.db.getAllRaw('AuditRecord', {
+      fields: ['before', 'after'],
+      filters: { targetName: draft, kind: 'OrderConfirmed' },
+    })) as Any[];
+    t.deepEqual(
+      [audit.before, audit.after].map((r) => JSON.parse(r).grandTotal),
+      [0, 200],
+      'the audit record has it as stored before, 0, and after, 200.00'
+    );
     for (const [tool, name, is] of [
       ['close_order', closed, 'closed'],
       ['cancel_order', cancelled, 'cancelled'],

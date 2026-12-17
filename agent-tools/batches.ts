@@ -127,6 +127,7 @@ import {
   outsideBooksOf,
   redeemedReturnRefusal,
 } from './redeemedReturn';
+import { assertOverReturnNotApproved, overReturnRefusal } from './overReturn';
 import { dimensionRefusal } from './lineDimensions';
 import {
   agentVatSideWords,
@@ -1106,6 +1107,13 @@ export async function requestBatchApproval(
         field: `documents[${i}].name`,
         message: notPostable(doc, redeemedReturn),
       });
+    // Issue 192: a return's draft that gives back more than was paid.
+    const overReturn = await overReturnRefusal(doc);
+    if (overReturn)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, overReturn),
+      });
     // #111 P5 (core2 r185): a profit remittance not yet paid whose year
     // doesn't allow it.
     const remittanceRefused = await remittanceRefusedWords(doc);
@@ -1776,7 +1784,9 @@ async function heldReturnsIn(
   batch: BatchRecord,
   items: BatchItem[],
   effectiveStatus: string
-): Promise<{ heldReturns?: { invoice: string; returnAgainst: string }[] }> {
+): Promise<{
+  heldReturns?: { invoice: string; returnAgainst: string; overSale?: true }[];
+}> {
   if (['rejected', 'superseded', 'lapsed', 'posted'].includes(effectiveStatus))
     return {};
   const held = [];
@@ -1788,6 +1798,12 @@ async function heldReturnsIn(
     });
     if (redeemedReturnRefusal(doc))
       held.push({ invoice: i.name, returnAgainst: String(doc.returnAgainst) });
+    else if (await overReturnRefusal(doc))
+      held.push({
+        invoice: i.name,
+        returnAgainst: String(doc.returnAgainst),
+        overSale: true as const,
+      });
   }
   return held.length ? { heldReturns: held } : {};
 }
@@ -2464,6 +2480,8 @@ export async function decideBatch(
       if (!doc.submitted && !doc.cancelled) {
         // Task lp1 (#179): nor a return of a sale that redeemed points.
         assertRedeemedReturnNotApproved(doc, `Approval batch ${id}`, true);
+        // Issue 192: nor a return that gives back more than was paid.
+        await assertOverReturnNotApproved(doc, `Approval batch ${id}`, true);
         // Core r117: nor anything inside a closed partnership year.
         await assertPartnersYearOpenFor(
           doc,
