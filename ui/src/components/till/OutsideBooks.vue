@@ -72,12 +72,20 @@ MadeAgain.props = ['r'];
             ><MadeAgain :r="r"
           /></span>
           <span v-else-if="r.tooMuch" class="font-bold">{{
-            t(`till.outsideBooks.again${r.cash ? 'Cash' : ''}`, {
-              method: methodLabel(r.method),
-            })
+            t(
+              `till.outsideBooks.again${r.positive ? 'Positive' : ''}${
+                r.cash ? 'Cash' : ''
+              }`,
+              {
+                method: methodLabel(r.method),
+                amount: amt(r.amount, currency),
+              }
+            )
           }}</span>
           {{ ' ' }}
-          <span v-if="!r.madeAgain && (r.cash || Number(r.tooMuch))">
+          <span
+            v-if="!r.madeAgain && (r.cash ? !r.positive : Number(r.tooMuch))"
+          >
             {{
               t(`till.outsideBooks.over${r.cash ? 'Cash' : ''}`, {
                 over: amt(r.tooMuch, currency),

@@ -271,6 +271,97 @@ test('issue 192: after the discard: make the return again once, hand over nothin
   );
 });
 
+test('issue 213: a held return saved with a positive quantity says that, in every language', async (t) => {
+  const held = {
+    ...HELD,
+    tooMuch: '0.00',
+    overSale: true,
+    positive: true,
+    canDiscard: true,
+    step: 'discard',
+    outsideDrawer: [{ method: 'Transfer', amount: '218.18' }],
+  };
+  const page = await mountPage(path.join(dir, 'HeldPointsReturn.vue'), {
+    props: {
+      held,
+      batch: 'APB-0003',
+      status: 'approved',
+      currency: 'USD',
+      cashier: false,
+      sending: false,
+      error: '',
+    },
+  });
+  await settle(2);
+  const words = textOf(page.byTest('till-held-return')[0]);
+  t.match(words, /saved with a positive quantity/, 'says why');
+  t.match(
+    words,
+    /hand over only what the new return gives back beyond/,
+    'next'
+  );
+  t.doesNotMatch(
+    words,
+    /more than was paid|too much|Hand over nothing|0\.00/,
+    'not that it gave back too much'
+  );
+  await (page.byTest('till-held-discard')[0].props.onClick as () => unknown)();
+  await settle(2);
+  const asked = textOf(page.byTest('till-held-outside')[0]);
+  t.match(asked, /218\.18.* paid back by/, 'what is not recorded');
+  t.match(asked, /hand over only what the new return gives back beyond/);
+  page.unmount?.();
+
+  const books = await mountPage(path.join(dir, 'OutsideBooks.vue'), {
+    props: {
+      rows: ['Transfer', 'Cash'].map((method) => ({
+        invoice: 'SINV-1005',
+        returnAgainst: 'SINV-1002',
+        method,
+        amount: '218.18',
+        tooMuch: '0.00',
+        positive: true,
+        ...(method === 'Cash' ? { cash: true } : {}),
+      })),
+      currency: 'USD',
+    },
+  });
+  await settle(2);
+  const left = textOf(books.byTest('till-outside-books')[0]);
+  t.equal(left.match(/already has the .*?218\.18/g)?.length, 2, 'both rows');
+  t.doesNotMatch(left, /Hand over nothing|the other|by the new return/);
+  books.unmount?.();
+
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    for (const key of [
+      'till.held.whatPositive',
+      'till.held.positiveThen',
+      'till.held.inBatchPositive',
+      'till.held.outsidePositive',
+      'till.outsideBooks.againPositive',
+      'till.outsideBooks.againPositiveCash',
+    ]) {
+      const out = translate(lang, key, {
+        invoice: 'A',
+        sale: 'B',
+        paid: '1',
+        amount: '1',
+        method: 'C',
+      });
+      t.ok(out !== key && !/[{}]/.test(out), `${lang} ${key}`);
+    }
+
+  const { tillRefusalText } = await import('../src/lib/useTillSend');
+  const { ApiError } = await import('../src/lib/api');
+  t.match(
+    tillRefusalText(
+      new ApiError(409, 'SESSION_HOLDS_POINTS_RETURN', 'x', { ...held })
+    ) ?? '',
+    /saved with a positive quantity/,
+    'and so does a close'
+  );
+});
+
 test('issue 192: a return refused at the till says what to do with the customer there', async (t) => {
   const { tillRefusalText } = await import('../src/lib/useTillSend');
   const { ApiError } = await import('../src/lib/api');

@@ -113,6 +113,14 @@ export default defineEntry({
       }),
     },
     {
+      id: 'positive',
+      kind: 'other',
+      label: 'It was saved with a positive quantity: its figures are wrong',
+      render: notice('approved', {
+        held: { overSale: true, positive: true, endsApproval: true },
+      }),
+    },
+    {
       id: 'focus',
       kind: 'focus',
       label: 'Keyboard focus on the discard',

@@ -546,6 +546,171 @@ test('approved before the update, with two wrong returns and a right one: it sto
   await closeAndPost(next);
 });
 
+/**
+ * Issue 213: runs `work` as if the till's return had its lines above zero.
+ * No version's till made one; a file brought over could hold it.
+ */
+async function positive<T>(work: () => Promise<T>): Promise<T> {
+  const model = Invoice.prototype as Any;
+  const own = {
+    negateReturnLines: model.negateReturnLines,
+    hasPositiveReturnLine: model.hasPositiveReturnLine,
+    getReturnTakes: model.getReturnTakes,
+    sync: model.sync,
+  };
+  model.negateReturnLines = () => undefined;
+  model.hasPositiveReturnLine = () => false;
+  model.getReturnTakes = async () => [[]];
+  model.sync = async function () {
+    if (this.isReturn && this.notInserted) {
+      for (const item of this.items) item.quantity = Math.abs(item.quantity);
+      await this.runFormulas();
+    }
+    return await own.sync.call(this);
+  };
+  try {
+    return await work();
+  } finally {
+    Object.assign(model, own);
+  }
+}
+
+test('issue 213: approved with returns saved above zero: it stops, says why, and the session can be finished', async (t) => {
+  // 1 of 2: 109,999 less half is 54,999 with VAT; above zero the discount is
+  // added and the VAT taken off.
+  const sale = await sell(6);
+  const session = await open();
+  const right = await giveBack(session, sale.name);
+  const [first, second] = await positive(async () => [
+    await giveBack(session, sale.name),
+    await giveBack(session, sale.name, 'Bank'),
+  ]);
+  const [paid] = await first.read();
+  const tooMuch = Math.max(0, (paid as number) - 54999);
+  const refused = await closeOnly(session);
+  t.deepEqual(
+    [refused.status, refused.payload.code],
+    [409, 'SESSION_HOLDS_POINTS_RETURN'],
+    'not closed with one in it'
+  );
+  t.match(
+    refused.payload.error,
+    /saved with a positive quantity, so its discount and tax go the wrong way and it can't post.*Discard \S+, then close.*hand over only what the new return gives back beyond that/,
+    'says why, and what to do'
+  );
+
+  const batch = await positive(async () => {
+    const { payload } = await closeOnly(session);
+    const id = payload.batch.id as string;
+    t.equal((await approve(id)).status, 200, 'approved as it was');
+    return id;
+  });
+  t.deepEqual(
+    (await held(session)).map((h: Any) => h.slice(0, 4)),
+    [
+      [first.note, 'post', false, true],
+      [second.note, 'after', false, true],
+    ],
+    'the session holds both'
+  );
+  const shown = (await tillSessionView(fyo, session)) as Any;
+  t.deepEqual(
+    shown.session.heldPointsReturns.map((h: Any) => [
+      h.positive,
+      Number(h.paidBack),
+      Number(h.tooMuch),
+    ]),
+    [
+      [true, paid, tooMuch],
+      [true, paid, tooMuch],
+    ],
+    'as returns saved above zero, with what was paid back'
+  );
+  const { stoppedAt } = (await post(batch)).payload.result;
+  t.equal(stoppedAt?.name, first.note, 'posting stops at the first');
+  t.match(
+    JSON.stringify(stoppedAt),
+    /saved with a positive quantity.*discard it on the page of till session \S+, and the session can be closed.*make the return again once, paid back the same way.*hand over only what the new return gives back beyond that/,
+    'and says how to finish'
+  );
+  const gone = await discard(session, first.note);
+  t.equal(gone.status, 200, 'discarded');
+  t.match(
+    gone.payload.sale?.message ?? '',
+    /make the return again once, paid back in cash\. The customer already has the [\d.]+: hand over only what the new return gives back beyond that\.$/,
+    'the next step, in cash'
+  );
+  t.equal((await discard(session, second.note)).status, 200, 'the second too');
+  const again = await closeOnly(session);
+  t.equal(again.status, 200, 'closed again');
+  t.equal((await approve(again.payload.batch.id)).status, 200, 'approved');
+  t.equal(
+    (await post(again.payload.batch.id)).payload.result.complete,
+    true,
+    'posted to the end'
+  );
+  const view = ((await tillSessionView(fyo, session)) as Any).session;
+  t.deepEqual(
+    [view.status, view.outsideBooks.map((o: Any) => [o.method, o.positive])],
+    [
+      'posted',
+      [
+        ['Cash', true],
+        ['Bank', true],
+      ],
+    ],
+    'the session has ended, and still says what is to be made again'
+  );
+  t.deepEqual(await posted(right.note), [true], 'the right return with it');
+
+  const next = await open();
+  const made = await giveBack(next, sale.name);
+  t.equal((await made.read())[0], 54999, 'made again: what was paid');
+  const after = ((await tillSessionView(fyo, session)) as Any).session;
+  t.equal(
+    after.outsideBooks.find((o: Any) => o.cash)?.madeAgain,
+    made.note,
+    'and the old session says by which'
+  );
+  await closeAndPost(next);
+});
+
+test('issue 213: one that paid back too little: nothing is called too much', async (t) => {
+  const sale = fyo.doc.getNewDoc('SalesInvoice', {
+    party: CUSTOMER,
+    date: daysAgo(4),
+  }) as Any;
+  await sale.append('items', {
+    item: TEA,
+    quantity: 2,
+    rate: fyo.pesa(99999),
+    tax: 'VAT-10-OUT',
+  });
+  await sale.sync();
+  await postAgent([sale]);
+  const session = await open();
+  const less = await positive(() => giveBack(session, sale.name));
+  const [h] = ((await tillSessionView(fyo, session)) as Any).session
+    .heldPointsReturns;
+  t.deepEqual(
+    [h.invoice, h.positive, Number(h.tooMuch), h.step],
+    [less.note, true, 0, 'discard'],
+    'held, none of it too much'
+  );
+  const gone = await discard(session, less.note);
+  t.doesNotMatch(
+    String(gone.payload.sale?.message ?? ''),
+    /Hand over nothing/,
+    'the customer may still have something to get'
+  );
+  const empty = await closeOnly(session);
+  t.deepEqual(
+    [empty.status, empty.payload.batch],
+    [200, null],
+    'and the session closes, with nothing to approve'
+  );
+});
+
 test('one return made again answers for one discard, whichever session', async (t) => {
   const sale = await sell(5);
   const wrong = async () => {

@@ -69,12 +69,19 @@ function send() {
   <Alert tone="warn" data-test="till-held-return" :data-invoice="held.invoice">
     <p>
       {{
-        t(held.overSale ? 'till.held.whatOver' : 'till.held.what', {
-          invoice: held.invoice,
-          sale: held.returnAgainst,
-          paid: amt(held.paidBack, currency),
-          over: amt(held.tooMuch, currency),
-        })
+        t(
+          held.positive
+            ? 'till.held.whatPositive'
+            : held.overSale
+            ? 'till.held.whatOver'
+            : 'till.held.what',
+          {
+            invoice: held.invoice,
+            sale: held.returnAgainst,
+            paid: amt(held.paidBack, currency),
+            over: amt(held.tooMuch, currency),
+          }
+        )
       }}
     </p>
     <p class="font-bold mt-1" data-test="till-held-step">
@@ -85,7 +92,11 @@ function send() {
       class="mt-1"
       data-test="till-held-then"
     >
-      {{ t('till.held.overThen') }}
+      {{
+        held.positive
+          ? t('till.held.positiveThen', { paid: amt(held.paidBack, currency) })
+          : t('till.held.overThen')
+      }}
     </p>
     <p v-if="error" class="mt-1" role="alert" data-test="till-held-error">
       {{ error }}
@@ -136,11 +147,18 @@ function send() {
         data-test="till-held-outside"
       >
         {{
-          t(held.overSale ? 'till.held.outsideOver' : 'till.held.outside', {
-            amount: amt(o.amount, currency),
-            over: amt(held.tooMuch, currency),
-            method: methodLabel(o.method),
-          })
+          t(
+            held.positive
+              ? 'till.held.outsidePositive'
+              : held.overSale
+              ? 'till.held.outsideOver'
+              : 'till.held.outside',
+            {
+              amount: amt(o.amount, currency),
+              over: amt(held.tooMuch, currency),
+              method: methodLabel(o.method),
+            }
+          )
         }}
       </p>
       <div class="space-y-1" :class="{ 'mt-3': held.outsideDrawer?.length }">

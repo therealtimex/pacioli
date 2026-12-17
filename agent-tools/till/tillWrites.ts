@@ -1098,7 +1098,9 @@ async function refuseHeldPointsReturn(
     throw refuse(
       'SESSION_HOLDS_POINTS_RETURN',
       `${name} is a return of ${r.returnAgainst}${
-        r.overSale
+        r.positive
+          ? ` that was saved with a positive quantity, so its discount and tax go the wrong way and it can't post.`
+          : r.overSale
           ? ` that gave back more than was paid for the goods, so it can't post.`
           : `, which was paid with loyalty points, and Pacioli can't post such a return yet.`
       } ${r.paidBack} was paid back for it, ${r.tooMuch} of it too much. ${step} What was paid back in cash will show as a shortage at the count.${outsideBooksWords(
@@ -1189,7 +1191,9 @@ async function lapseForRedeemedReturn(
       `Till session ${session} is approved, and its batch ${String(
         s.batch
       )} hasn't been refused at ${invoice} yet. Post the batch: it stops at ${invoice}, a return ${
-        own.overSale
+        own.positive
+          ? 'that was saved with a positive quantity'
+          : own.overSale
           ? 'that gave back more than was paid'
           : 'of a sale paid with loyalty points'
       }, which can't post. Then discard ${invoice}, and close the session again for a new approval. Nothing was discarded.`

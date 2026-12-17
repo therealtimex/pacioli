@@ -4,8 +4,10 @@
  */
 import type { DocValueMap } from 'fyo/core/types';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { withReturnReason } from 'tests/helpers';
+import { allowAllPostingGateForTests, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
+import { decideApproval } from '../approvals';
+import { approvalsPostingGate } from '../postingGate';
 import type { Any, ReturnsCompany, SaleLine, SaleTerms } from './returnsWithin';
 import { closingTest as test, returnsCompany } from './returnsWithin';
 
@@ -164,45 +166,296 @@ for (const country of ['United States', 'Vietnam'] as const)
       );
   });
 
-test('stored before this: a draft and a posted return keep their sign', async (t) => {
+/** Runs `work` as the code before this did: lines keep the sign they have. */
+async function asBefore<T>(work: () => Promise<T>): Promise<T> {
+  const model = Invoice.prototype as Any;
+  const { negateReturnLines, hasPositiveReturnLine, getReturnTakes } = model;
+  model.negateReturnLines = () => undefined;
+  model.hasPositiveReturnLine = () => false;
+  // Without the lines it takes from, the limit has nothing to compare: some
+  // of these were refused by it, and an older version had none.
+  model.getReturnTakes = async () => [[]];
+  try {
+    return await work();
+  } finally {
+    Object.assign(model, {
+      negateReturnLines,
+      hasPositiveReturnLine,
+      getReturnTakes,
+    });
+  }
+}
+
+/** The issue's three sales and two more, of 4 x 100; what 1 gives back. */
+const ROWS: [string, boolean, boolean, Partial<SaleLine>, SaleTerms, number][] =
+  [
+    ['10% off the line', false, false, { percent: 10 }, {}, 90],
+    ['10% off the whole', false, false, {}, { percent: 10 }, 90],
+    ['10% off the whole, after 9% tax', true, true, {}, { percent: 10 }, 98.1],
+    ['9% tax, no discount', true, false, {}, {}, 109],
+    [
+      '10% off the whole, before 9% tax',
+      true,
+      false,
+      {},
+      { percent: 10 },
+      98.1,
+    ],
+  ];
+
+const TOKEN = 'test-approver-token-return-sign-00001';
+const REFUSED =
+  /This return of \S+ was saved with a positive quantity, so its discount and tax go the wrong way\. Delete this draft and make the return again\./;
+/** Open for the set-up; `gated` on, it posts only what was approved. */
+let gated = false;
+const gate = {
+  ...approvalsPostingGate,
+  check: (...a: Any[]) =>
+    ((gated ? approvalsPostingGate : allowAllPostingGateForTests) as Any).check(
+      ...a
+    ),
+  confirmed: (...a: Any[]) =>
+    gated ? (approvalsPostingGate as Any).confirmed(...a) : Promise.resolve(),
+} as typeof approvalsPostingGate;
+
+for (const purchase of [false, true])
+  test(`the issue's sales, ${
+    purchase ? 'purchases' : 'sales'
+  }: a new return gives back what was paid, a draft saved before is refused`, async (t) => {
+    const had = process.env.PACIOLI_APPROVER_TOKEN;
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+    try {
+      const c = await returnsCompany('United States', { postingGate: gate });
+      const { fyo, call } = c;
+      const schemaName = purchase ? 'PurchaseInvoice' : 'SalesInvoice';
+      const read = async (name: string) =>
+        (await fyo.doc.getDoc(schemaName, name, {
+          skipDocumentCache: true,
+        } as Any)) as Invoice;
+      const ledger = async (name: string) =>
+        (
+          await fyo.db.getAllRaw('AccountingLedgerEntry', {
+            filters: { referenceName: name },
+          })
+        ).length;
+      const says = async (work: () => Promise<unknown>) => {
+        try {
+          const out = (await work()) as Any;
+          return JSON.stringify(out?.stoppedAt ?? out ?? 'went through');
+        } catch (err) {
+          return (err as Error).message;
+        }
+      };
+      const approve = {
+        decision: 'approve',
+        approverId: 'h',
+        approverKind: 'human',
+        reason: 'ok',
+      } as const;
+      for (const [name, taxed, afterTax, line, terms, right] of ROWS) {
+        const sell = async () =>
+          await c.post(
+            [
+              {
+                quantity: 4,
+                rate: 100,
+                tax: taxed ? c.taxes[1] : null,
+                ...line,
+              },
+            ],
+            { ...terms, purchase, afterTax }
+          );
+        const minus = await sell();
+        const negative = await figuresOf(
+          c,
+          minus,
+          await WAYS['added to the return'](c, minus, -1)
+        );
+        const plus = await sell();
+        const positive = await figuresOf(
+          c,
+          plus,
+          await WAYS['added to the return'](c, plus, 1)
+        );
+        t.equal(positive.total, -right, `${name}: new, entered as 1`);
+        t.deepEqual(positive, negative, `${name}: the same as -1, ledger too`);
+
+        const saved = async () => {
+          const sale = await sell();
+          return await asBefore(async () => {
+            const doc = await WAYS['added to the return'](c, sale, 1);
+            doc.date = DATE;
+            withReturnReason(doc);
+            await doc.runFormulas();
+            await doc.sync();
+            return { schemaName, name: doc.name as string, sale: sale.name! };
+          });
+        };
+        const ask = async ({ name }: { name: string }) =>
+          (await call('request_approval', { schemaName, name })).approval
+            .id as string;
+        const fresh = await saved();
+        t.equal(
+          (await read(fresh.name)).items![0].quantity,
+          1,
+          `${name}: a draft saved before keeps its line`
+        );
+        gated = true;
+        t.match(await says(() => ask(fresh)), REFUSED, `${name}: asking`);
+        t.match(
+          await says(() =>
+            call('request_batch_approval', {
+              documents: [{ schemaName, name: fresh.name }],
+            })
+          ),
+          REFUSED,
+          `${name}: asking in a batch`
+        );
+        t.match(
+          await says(async () => (await read(fresh.name)).submit()),
+          REFUSED,
+          `${name}: posting, whatever the gate says`
+        );
+        t.match(
+          await says(async () => {
+            const doc = await read(fresh.name);
+            doc.returnReason = 'changed';
+            await doc.sync();
+          }),
+          REFUSED,
+          `${name}: saving it again`
+        );
+
+        gated = false;
+        const waiting = await saved();
+        const given = await saved();
+        gated = true;
+        const first = await asBefore(async () => {
+          const ids = [await ask(waiting), await ask(given)];
+          await decideApproval(fyo, ids[1], approve, TOKEN);
+          return ids[0];
+        });
+        t.match(
+          await says(() => decideApproval(fyo, first, approve, TOKEN)),
+          /can't be approved.*was saved with a positive quantity.*Delete this draft and make the return again.*Nothing was approved; reject it/,
+          `${name}: deciding one asked for before`
+        );
+        t.match(
+          await says(() =>
+            call('submit_document', {
+              schemaName,
+              name: given.name,
+            })
+          ),
+          REFUSED,
+          `${name}: posting one approved before`
+        );
+        t.deepEqual(
+          [
+            (await read(given.name)).submitted,
+            await ledger(given.name),
+            Number((await read(given.sale)).outstandingAmount!.float),
+          ],
+          [false, 0, right * 4],
+          `${name}: nothing posted, and the sale as it was`
+        );
+        await call('discard_draft', { schemaName, name: given.name });
+        t.notOk(
+          await fyo.db.exists(schemaName, given.name),
+          `${name}: the approved draft can be deleted`
+        );
+        gated = false;
+        const original = await read(given.sale);
+        const again = await figuresOf(
+          c,
+          original,
+          await WAYS['added to the return'](c, original, 1)
+        );
+        t.deepEqual(again, negative, `${name}: and the return made again`);
+      }
+    } finally {
+      gated = false;
+      if (had === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+      else process.env.PACIOLI_APPROVER_TOKEN = had;
+    }
+  });
+
+test('a return posted before this stays as it posted, and can be cancelled', async (t) => {
   const c = await returnsCompany('United States');
-  const read = async (name: string) =>
+  const sale = await c.post([{ quantity: 4, rate: 100, tax: c.taxes[1] }]);
+  const name = await asBefore(async () => {
+    const doc = await WAYS['added to the return'](c, sale, 1);
+    doc.date = DATE;
+    withReturnReason(doc);
+    await doc.runFormulas();
+    await doc.sync();
+    await doc.submit();
+    return doc.name as string;
+  });
+  const read = async () =>
     (await c.fyo.doc.getDoc('SalesInvoice', name, {
       skipDocumentCache: true,
     } as Any)) as Invoice;
-  // As an earlier version stored it.
-  const { negateReturnLines } = Invoice.prototype;
-  Invoice.prototype.negateReturnLines = () => undefined;
-  let name: string;
-  try {
-    const sale = await c.post([{ quantity: 4, rate: 100 }]);
+  const rows = async () =>
+    await c.fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit', 'reverted'],
+      filters: { referenceName: name },
+      orderBy: 'name',
+    });
+  const before = await rows();
+  const doc = await read();
+  await doc.runFormulas();
+  await doc.setAndSync('attachment', null);
+  t.deepEqual(
+    [doc.items!.map((i) => i.quantity), doc.grandTotal!.float, await rows()],
+    [[1], 91, before],
+    'read, worked out and saved: as it posted'
+  );
+  await (await read()).cancel();
+  t.ok((await read()).cancelled, 'cancelled');
+});
+
+test('a line added to a draft saved before this is negative; it is refused all the same', async (t) => {
+  const c = await returnsCompany('United States');
+  const sale = await c.post([{ quantity: 4, rate: 100 }]);
+  const doc = await asBefore(async () => {
     const draft = await WAYS['added to the return'](c, sale, 1);
     draft.date = DATE;
     withReturnReason(draft);
     await draft.runFormulas();
     await draft.sync();
-    name = draft.name;
-  } finally {
-    Invoice.prototype.negateReturnLines = negateReturnLines;
-  }
-  const says = (doc: Invoice) => [
+    return (await c.fyo.doc.getDoc('SalesInvoice', draft.name, {
+      skipDocumentCache: true,
+    } as Any)) as Invoice;
+  });
+  await doc.append('items', { item: 'Two', quantity: 1, rate: c.fyo.pesa(5) });
+  t.deepEqual(
     doc.items!.map((i) => i.quantity),
-    doc.grandTotal!.float,
-  ];
-  const old = await read(name);
-  await old.runFormulas();
-  t.deepEqual(says(old), [[1], 100], 'read and worked out: as stored');
-  await old.set('returnReason', 'changed');
-  await old.sync();
-  await old.runFormulas();
-  t.deepEqual(says(old), [[1], 100], 'saved again: as stored');
-  await old.append('items', { item: 'Two', quantity: 1, rate: c.fyo.pesa(5) });
-  t.deepEqual(says(old)[0], [1, -1], 'a line added to it now is negative');
-  await old.remove('items', 1);
-  await old.submit();
-  const posted = await read(name);
-  await posted.runFormulas();
-  t.deepEqual(says(posted), [[1], 100], 'posted: as stored');
+    [1, -1],
+    'the old one as stored, the new one negative'
+  );
+  const said = await doc.submit().then(
+    () => 'posted',
+    (err: Error) => err.message
+  );
+  t.match(said, REFUSED, 'refused');
+});
+
+test('a line pushed on with no figures worked out: refused, not posted as it is', async (t) => {
+  const c = await returnsCompany('United States');
+  const sale = await c.post([{ quantity: 4, rate: 100, tax: c.taxes[1] }]);
+  const doc = (await sale.getReturnDoc()) as Invoice;
+  await doc.items![0].set('quantity', -1);
+  doc.date = DATE;
+  withReturnReason(doc);
+  await doc.runFormulas();
+  await doc.sync();
+  (doc.items![0] as Any).quantity = 1;
+  const said = await doc.submit().then(
+    () => 'posted',
+    (err: Error) => err.message
+  );
+  t.match(said, REFUSED);
 });
 
 test('a unit of its own: both quantities turn', async (t) => {
