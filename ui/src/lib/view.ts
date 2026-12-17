@@ -821,6 +821,27 @@ export const changedItems = (b: Pick<Batch, 'notCurrent'>) =>
 /** A batch's year-end closes out of date (core r125b). */
 export const staleCloses = (b: Pick<Batch, 'notCurrent'>) =>
   (b.notCurrent ?? []).filter((n) => n.closingStale);
+/**
+ * Task lp1 (vn9 follow-up 1): a household's old year start (4212 to 4211).
+ * A household has none, so it is discarded and no close is drafted again.
+ */
+export const isHouseholdYearStart = (c: unknown): boolean =>
+  (c as { code?: unknown } | null | undefined)?.code ===
+  'CLOSING_YEAR_START_HOUSEHOLD';
+/**
+ * The way out of a batch whose closes are out of date, as the keys to say
+ * one after the other. `documents`: how many the batch holds.
+ */
+export const closesStaleWayOutKeys = (
+  closes: unknown[],
+  documents: number
+): string[] =>
+  !closes.length || !closes.every(isHouseholdYearStart)
+    ? ['batch.closesStaleWayOut']
+    : [
+        'batch.householdYearStartWayOut',
+        ...(documents > closes.length ? ['batch.householdYearStartRest'] : []),
+      ];
 /** "Since it was drafted, …." : the server's clause as a sentence. */
 /**
  * ui r167 (Product/UX r166 S3; core r126 lists it too): a single approval

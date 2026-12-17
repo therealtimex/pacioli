@@ -13,6 +13,8 @@ import {
   batchOutOfDate,
   changedItems,
   staleCloses,
+  closesStaleWayOutKeys,
+  isHouseholdYearStart,
   contentOf,
   documentSummary,
   postingNotice,
@@ -684,7 +686,14 @@ const typeName = (
                   {{ typeName(n.schemaName) }} {{ n.name }}:
                   {{ itemStateText(n.status, t) }}
                   <div class="text-sm">
-                    <ClosingReason :stale="n.closingStale!" />
+                    <!-- Task lp1: a household has no year start: said in
+                       the page's language, as the single approval does. -->
+                    <span
+                      v-if="isHouseholdYearStart(n.closingStale)"
+                      data-test="closing-reason"
+                      >{{ t('signedPosting.householdYearStartTitle') }}</span
+                    >
+                    <ClosingReason v-else :stale="n.closingStale!" />
                   </div>
                 </li>
               </ul>
@@ -701,7 +710,14 @@ const typeName = (
                 >{{ closesWayOut.after }}
               </p>
               <p v-else data-test="closes-stale-way-out">
-                {{ t('batch.closesStaleWayOut') }}
+                {{
+                  closesStaleWayOutKeys(
+                    closes.map((n) => n.closingStale),
+                    batch.documents
+                  )
+                    .map((key) => t(key))
+                    .join(' ')
+                }}
               </p>
             </div>
             <!-- r45: what posts to a disabled account; Post stays: enabling

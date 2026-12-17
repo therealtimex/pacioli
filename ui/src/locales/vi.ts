@@ -603,6 +603,8 @@ export default language({
       '{count} chứng từ đã thay đổi sau yêu cầu. Phê duyệt sẽ bị từ chối; hãy yêu cầu agent gửi lại.',
     'batch.closesStale': 'Bút toán kết chuyển đã lỗi thời: {count}.',
     'batch.closesStaleWayOut': 'Hãy từ chối lô này, và agent của bạn sẽ lập lại bút toán kết chuyển.',
+    'batch.householdYearStartWayOut': 'Hãy từ chối lô này, và agent của bạn sẽ bỏ bút toán này. Không cần lập bút toán nào thay thế.',
+    'batch.householdYearStartRest': 'Sau đó agent sẽ yêu cầu duyệt lại các chứng từ còn lại.',
     'batch.unbalancedDocs':
       '{count} chứng từ không cân khi ghi sổ. Sổ cái sẽ từ chối chúng. Hãy từ chối lô và yêu cầu agent sửa.',
     'batch.docList': 'Chứng từ theo thứ tự ghi sổ',

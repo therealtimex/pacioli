@@ -2632,7 +2632,7 @@ export async function decideBatch(
                   } and requests a new batch.`
                 : 'the agent must request a new batch.'
             }`,
-        { field: 'id', notCurrent }
+        { field: 'id', notCurrent, documents: items.length }
       );
     }
   }

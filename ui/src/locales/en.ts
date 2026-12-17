@@ -621,6 +621,8 @@ export default language({
       'Documents changed since the request: {count}. Approving will be refused; ask the agent to request again.',
     'batch.closesStale': 'Year-end closes out of date: {count}.',
     'batch.closesStaleWayOut': 'Reject the batch, and your agent drafts the close again.',
+    'batch.householdYearStartWayOut': 'Reject the batch, and your agent discards this entry. Nothing takes its place.',
+    'batch.householdYearStartRest': 'It then asks for approval of the rest again.',
     'batch.unbalancedDocs':
       'Documents that do not balance as they would post: {count}. The ledger would refuse them. Reject the batch and ask the agent to fix them.',
     'batch.docList': 'Documents in posting order',
