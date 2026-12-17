@@ -229,6 +229,74 @@ test('issue 221: only lines to 3389, and a debit note negative', async (t) => {
   t.end();
 });
 
+test('issue 221: a receipt made from the invoice takes the net cost; 3389 clears', async (t) => {
+  const acc = fyo.singles.InventorySettings!
+    .stockReceivedButNotBilled as string;
+  const balance = async () =>
+    (
+      (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['debit', 'credit'],
+        filters: { account: acc, reverted: false },
+      })) as { debit: string; credit: string }[]
+    ).reduce((a, r) => a + Number(r.credit) - Number(r.debit), 0);
+  const start = await balance();
+  const cases: [string, [number, number, DocValueMap][], DocValueMap][] = [
+    ['3 at 100,000 less 10 %', [[3, 100000, { itemDiscountPercent: 10 }]], {}],
+    ['7 at 100,000 less 1 %', [[7, 100000, { itemDiscountPercent: 1 }]], {}],
+    ['9 at 33,333 less 7 %', [[9, 33333, { itemDiscountPercent: 7 }]], {}],
+    ['2.5 at 40,001 less 3 %', [[2.5, 40001, { itemDiscountPercent: 3 }]], {}],
+    [
+      'two lines, 7 % off the whole invoice',
+      [
+        [3, 70001, {}],
+        [7, 12345, {}],
+      ],
+      { discountPercent: 7 },
+    ],
+    ['no discount', [[4, 50000, {}]], {}],
+  ];
+  for (const [label, lines, whole] of cases) {
+    const inv = fyo.doc.getNewDoc('PurchaseInvoice', {
+      party: 'NCC Ba Ba',
+      date: day('2026-05-04'),
+      ...whole,
+    }) as Invoice;
+    for (const [quantity, rate, extra] of lines)
+      await inv.append('items', { item: 'Hàng Ba', quantity, rate, ...extra });
+    await inv.sync();
+    await inv.submit();
+    const posted = (await receiptLineDiscounts(inv)).map((x) =>
+      amount(x.posted)
+    );
+    const d = await draftStockTransferFromInvoice(fyo, {
+      invoiceType: 'PurchaseInvoice',
+      invoice: inv.name!,
+      date: '2026-05-06',
+      location: 'Kho Ba',
+    });
+    const r = (await fyo.doc.getDoc('PurchaseReceipt', d.name)) as Doc;
+    await r.submit();
+    const values = (
+      (await fyo.db.getAllRaw('StockLedgerEntry', {
+        fields: ['value', 'quantity'],
+        filters: { referenceName: r.name! },
+        orderBy: 'name',
+        order: 'asc',
+      })) as { value: string }[]
+    ).map((x) => Number(x.value));
+    if (label === 'no discount')
+      t.deepEqual(values, [200000], `${label}: the rate as it was`);
+    else
+      t.deepEqual(
+        values.slice().sort(),
+        posted.slice().sort(),
+        `${label}: the stock comes in at what the lines posted (${posted})`
+      );
+    t.equal(await balance(), start, `${label}: 3389 clears`);
+  }
+  t.end();
+});
+
 test('close', async (t) => {
   await fyo.close();
   t.end();

@@ -61,6 +61,7 @@ import { StockTransfer } from 'models/inventory/StockTransfer';
 import { validateBatch } from 'models/inventory/helpers';
 import { derivePosting } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
+import { receiptLineDiscounts } from 'models/inventory/receiptDiscount';
 import { Money } from 'pesa';
 import { FieldTypeEnum, Schema } from 'schemas/types';
 import { getIsNullOrUndef, joinMapLists, safeParseFloat } from 'utils';
@@ -4601,6 +4602,12 @@ export abstract class Invoice extends Transactional {
     }
 
     const transfer = this.fyo.doc.getNewDoc(schemaName, data) as StockTransfer;
+    const netCosts =
+      this.schemaName === ModelNameEnum.PurchaseInvoice
+        ? new Map(
+            (await receiptLineDiscounts(this)).map((x) => [x.row, x.posted])
+          )
+        : null;
 
     for (const row of this.items ?? []) {
       if (!row.item) {
@@ -4646,6 +4653,16 @@ export abstract class Invoice extends Transactional {
 
       if (this.exchangeRate && this.exchangeRate > 1) {
         rate = rate.mul(this.exchangeRate);
+      }
+
+      // Issue 221: a Vietnamese purchase line's discount before tax lowers
+      // what it posts to goods received not yet invoiced (3389). Its goods
+      // come in at that net cost per unit, so the account clears and the
+      // stock is at cost from the start. Not rounded: rates keep 11
+      // decimals, and × quantity gives the line back.
+      const net = netCosts?.get(row.name as string);
+      if (net && row.quantity) {
+        rate = net.div(String(row.quantity));
       }
 
       if (!quantity && itemVisibility === 'Inventory Items') {
