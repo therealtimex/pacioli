@@ -477,7 +477,9 @@ export async function loyaltyDriftFacts(
   fyo: Fyo,
   doc: Doc
 ): Promise<DriftLine[]> {
-  if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return [];
+  // Issue 201: a return gives points back, whatever the customer has now.
+  if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram || doc.isReturn)
+    return [];
   const drift: DriftLine[] = [];
   const program = doc.loyaltyProgram as string;
   const points = Number(doc.loyaltyPoints ?? 0);

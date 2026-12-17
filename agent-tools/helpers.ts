@@ -6,6 +6,7 @@ import {
   addressSnapshotOf,
   parseAddressSnapshot,
 } from 'models/baseModels/Invoice/addressSnapshot';
+import { pointsBackOf } from './pointsBack';
 import { formatAddress } from './addressFormat';
 import {
   foreignInvoicePosition,
@@ -193,6 +194,18 @@ export function linePricing(doc: Doc, row: Doc) {
 export async function loyaltyRedemption(fyo: Fyo, doc: Doc) {
   if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return {};
   const points = Number(doc.loyaltyPoints ?? 0);
+  // Issue 201: a return gives points back.
+  if (doc.isReturn) {
+    const back = await pointsBackOf(fyo, doc);
+    return back
+      ? {
+          loyaltyReturned: {
+            ...back,
+            expenseAccount: (doc.loyaltyExpenseAccount as string) || null,
+          },
+        }
+      : {};
+  }
   return {
     loyaltyRedemption: {
       program: doc.loyaltyProgram as string,
@@ -203,6 +216,18 @@ export async function loyaltyRedemption(fyo: Fyo, doc: Doc) {
       expenseAccount: (doc.loyaltyExpenseAccount as string) || null,
     },
   };
+}
+
+/** What an invoice's points took off it, or (issue 201) off a return; null without any. */
+export async function loyaltyValueOf(
+  fyo: Fyo,
+  doc: Doc
+): Promise<string | null> {
+  const { loyaltyRedemption: took, loyaltyReturned: gave } =
+    (await loyaltyRedemption(fyo, doc)) as Partial<
+      Record<'loyaltyRedemption' | 'loyaltyReturned', { value: string }>
+    >;
+  return (took ?? gave)?.value ?? null;
 }
 
 /** #15: the coupon codes on a sales document, only when there are any. */

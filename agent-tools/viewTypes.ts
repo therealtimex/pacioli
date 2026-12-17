@@ -57,6 +57,36 @@ export type ApprovalAction = 'submit' | 'cancel' | 'confirm';
 export type ApproverKind = 'human' | 'delegate';
 export type BatchStatus = 'pending' | 'approved' | 'rejected';
 
+/**
+ * Whether the customer can use points now: `ok`; `expired`, their last day
+ * has passed, whatever the program; `none`, they are in no
+ * program; or their program is switched `off`, has `ended`, or is `usedUp`.
+ */
+export type PointsUse = 'ok' | 'expired' | 'none' | 'off' | 'ended' | 'usedUp';
+
+export interface PointsBack {
+  /** The sale it returns. */
+  sale: string;
+  program: string;
+  points: number;
+  /** What was paid with points on the goods returned. */
+  value: string;
+  /**
+   * All the goods are back, but this of the sale's points isn't: a discount or
+   * tax on a return was changed. Absent when nothing stays.
+   */
+  stays?: { points: number; value: string };
+  /** The last day they can be used; null when they don't expire. */
+  lastDay: string | null;
+  /** Null when it gives back no point. */
+  today: {
+    program: string | null;
+    use: PointsUse;
+    /** What they are worth now, only when a point isn't worth what it was on the sale. */
+    worth: string | null;
+  } | null;
+}
+
 /** Task pr1: the rates of one signed tax row (approvalTaxRates.ts). */
 export interface ApprovalTaxRate {
   account: string;
@@ -516,6 +546,12 @@ export interface ApprovalView {
    */
   taxRates?: ApprovalTaxRate[];
   /**
+   * Issue 201: what a return gives back in loyalty points
+   * (approvalPointsBack.ts). Display only beside the signed figures. Absent
+   * on any other document.
+   */
+  pointsBack?: PointsBack;
+  /**
    * #120 SG9a part 2: a Singapore sale under review (an open submit) whose
    * SRCA-S lines come to S$10,000 or less excluding GST, in SGD
    * (tools/sgGstF5.ts customerAccountingNotOverThreshold), for the page's
@@ -701,6 +737,12 @@ export interface BatchItemView extends DocumentFacts {
    * the posting or the signature.
    */
   taxRates?: ApprovalTaxRate[];
+  /**
+   * Issue 201: what a return gives back in loyalty points
+   * (approvalPointsBack.ts). Display only beside the signed figures. Absent
+   * on any other document.
+   */
+  pointsBack?: PointsBack;
 }
 
 export interface BatchView {

@@ -90,21 +90,16 @@ export class SalesInvoice extends Invoice {
         this.loyaltyProgram
       )) as LoyaltyProgram;
 
-      let loyaltyAmount;
-
-      if (this.isReturn) {
-        loyaltyAmount = this.fyo.pesa(await getReturnLoyaltyPoints(this));
-      } else {
-        // Task ly1 (Refs #176): a posted sale's, as it posted.
-        loyaltyAmount = await this.loyaltyValue();
-      }
-
-      // #122: less the tax the points carve out of themselves (on the tax
-      // rows instead); zero on a return and on the old way.
-      loyaltyAmount = loyaltyAmount.sub(state.carve.loyalty);
+      // Task ly1 (Refs #176): a posted sale's, as it posted; less the tax the
+      // points carve out of themselves (#122), which is on the tax rows.
+      // Issue 201: a return gives its share back, on the other side.
+      const old = this.isOldPointsReturn;
+      const loyaltyAmount = old
+        ? this.fyo.pesa(await getReturnLoyaltyPoints(this))
+        : await this.pointsRowAmount();
 
       // Pacioli: the stored account the approval signed (postedAccounts.ts).
-      await posting.debit(
+      await posting[this.isReturn && !old ? 'credit' : 'debit'](
         this.loyaltyExpenseAccount ||
           (loyaltyProgramDoc.expenseAccount as string),
         loyaltyAmount

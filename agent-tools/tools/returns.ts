@@ -53,7 +53,9 @@ import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { Money } from 'pesa';
 import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationError } from '../errors';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
+import { isSingaporeCompany } from 'regional/sg';
 import {
   PURCHASE_INVOICE,
   SALES_INVOICE,
@@ -158,7 +160,12 @@ function refusalFor(invoice: Doc): string | null {
     const row = rows[surcharge];
     return `line ${surcharge + 1} of ${name} (item "${String(row.item)}") has a discount amount below zero (${moneyToString(row.itemDiscountAmount)}), a surcharge; a credit note can't return it, since it would credit more than was charged. Cancel ${name} if nothing has been filed on it; otherwise make an adjusting entry with the accountant. get_line_discount_audit lists such invoices`;
   }
-  if (invoice.redeemLoyaltyPoints) return `${name} redeems loyalty points, which the core refuses to return`;
+  // Issue 201: its points go back with the money, where what they were worth
+  // is known. Not at a till or in Singapore yet (Invoice.redeemedReturnRefusal).
+  if (invoice.redeemLoyaltyPoints) {
+    if (invoice.tillSession || isSingaporeCompany(invoice.fyo)) return `${name} was partly paid with loyalty points, and returns of such ${invoice.tillSession ? 'till sales' : 'sales in Singapore'} are not supported yet`;
+    if (!(invoice as Invoice).keptLoyaltyValue()) return `it isn't known what the loyalty points on ${name} were worth when it posted, so its return can't be worked out. Ask the accountant how to record what is given back`;
+  }
   if (((invoice.pricingRuleDetail as Doc[]) ?? []).length) return `${name} had a pricing rule applied`;
   return null;
 }
@@ -270,7 +277,9 @@ function checkMatches(
   if (!exact && doc.setDiscountAmount) problems.push('the credit note has a discount amount');
   if (doc.discountAfterTax) problems.push('the credit note applies its discount after tax');
   if (((doc.pricingRuleDetail as Doc[]) ?? []).length) problems.push('a pricing rule was applied');
-  if (!(doc.grandTotal as Money)?.isNegative()) problems.push(`grandTotal is ${moneyToString(doc.grandTotal)}, expected a negative total`);
+  // Issue 201: a sale paid wholly in points pays back no money.
+  const noMoney = !!doc.redeemLoyaltyPoints && !!(doc.grandTotal as Money)?.isZero();
+  if (!noMoney && !(doc.grandTotal as Money)?.isNegative()) problems.push(`grandTotal is ${moneyToString(doc.grandTotal)}, expected a negative total`);
   return problems;
 }
 
@@ -549,7 +558,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. To post it: request_approval, wait for the approver, then submit_document. An invoice-level discount given as an amount, and discount after tax, are refused.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. Refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. An invoice-level discount given as an amount, and discount after tax, are refused.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;

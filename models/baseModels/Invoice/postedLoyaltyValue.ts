@@ -603,7 +603,7 @@ export async function keepWaitingTillValues(
   fyo: Fyo
 ): Promise<{ kept: { name: string; value: string }[]; unproven: string[] }> {
   const rows = (await fyo.db.getAllRaw(SALES_INVOICE, {
-    fields: ['name', 'tillSession', 'netTotal', 'grandTotal'],
+    fields: ['name', 'tillSession', 'netTotal', 'grandTotal', 'returnAgainst'],
     filters: {
       submitted: false,
       cancelled: false,
@@ -616,7 +616,8 @@ export async function keepWaitingTillValues(
   const kept: { name: string; value: string }[] = [];
   const unproven: string[] = [];
   for (const row of rows) {
-    if (!row.tillSession) continue;
+    // Issue 201: a return's is its sale's share, never read from its figures.
+    if (!row.tillSession || row.returnAgainst) continue;
     let value: string | undefined;
     try {
       value = await provenWaitingValue(fyo, row);
@@ -637,6 +638,7 @@ export async function keepWaitingTillValues(
 
 interface WaitingSale {
   name: string;
+  returnAgainst?: string | null;
   tillSession: string;
   netTotal: string;
   grandTotal: string;
@@ -750,8 +752,8 @@ export async function backfillPostedLoyaltyValues(
   const message = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
 
-  const found = (await fyo.db.getAllRaw(SALES_INVOICE, {
-    fields: ['name', 'loyaltyPoints', 'loyaltyProgram'],
+  const stored = (await fyo.db.getAllRaw(SALES_INVOICE, {
+    fields: ['name', 'loyaltyPoints', 'loyaltyProgram', 'returnAgainst'],
     filters: {
       submitted: true,
       redeemLoyaltyPoints: true,
@@ -759,7 +761,15 @@ export async function backfillPostedLoyaltyValues(
     },
     orderBy: 'name',
     order: 'asc',
-  })) as { name: string; loyaltyPoints: unknown; loyaltyProgram: unknown }[];
+  })) as {
+    name: string;
+    loyaltyPoints: unknown;
+    loyaltyProgram: unknown;
+    returnAgainst: unknown;
+  }[];
+  // Issue 201: a return posted elsewhere (Frappe Books) stays unknown: its
+  // points weren't given back as Pacioli does.
+  const found = stored.filter((r) => !r.returnAgainst);
   const names = found.map((r) => r.name);
   /** Those that redeemed some (Invoice.redeemsPoints). */
   const points = new Set(

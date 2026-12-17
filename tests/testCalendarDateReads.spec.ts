@@ -82,8 +82,8 @@ const READS: Record<string, [number, string]> = {
     `${DATE_FIELD} (inServiceDate, openingDate)`,
   ],
   'models/helpers.ts': [
-    4,
-    `${DATE_FIELD} (a loyalty program's fromDate); ${IN_MEMORY}; twice ${NOW}`,
+    5,
+    `${DATE_FIELD} (a loyalty program's fromDate); ${IN_MEMORY}; the last day of a return's points, worked out from parseCalendarDate; twice ${NOW}`,
   ],
   'models/inventory/invoiceReturnStock.ts': [1, `${IN_MEMORY} (the note)`],
   'models/inventory/stockLinks.ts': [

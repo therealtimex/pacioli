@@ -37,6 +37,8 @@ export interface LoyaltyEntry {
    * (currency-rounded, e.g. '5.00'); null for points earned.
    */
   redeemedValue?: string | null;
+  /** Issue 201: the sale this return is of; it gave points back. */
+  returnOf?: string;
 }
 
 export interface CustomerLoyalty {
@@ -50,7 +52,13 @@ export interface CustomerLoyalty {
   entries: LoyaltyEntry[];
 }
 
-export type EntryState = 'redeemed' | 'expired' | 'later' | 'active';
+export type EntryState =
+  | 'redeemed'
+  | 'expired'
+  | 'later'
+  | 'active'
+  // Issue 201: what a return gave back, taken back when it was cancelled.
+  | 'takenBack';
 
 /**
  * An entry as at a date, the way redemption counts it
@@ -61,7 +69,7 @@ export type EntryState = 'redeemed' | 'expired' | 'later' | 'active';
  */
 export function entryState(e: LoyaltyEntry, asOf: string): EntryState {
   if (e.date && e.date > asOf) return 'later';
-  if (e.points < 0) return 'redeemed';
+  if (e.points < 0) return e.returnOf ? 'takenBack' : 'redeemed';
   if (e.expiryDate && e.expiryDate <= asOf) return 'expired';
   return 'active';
 }

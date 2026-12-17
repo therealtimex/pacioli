@@ -1789,18 +1789,25 @@ export const cancelDocument: WriteTool = {
   },
 };
 
-type ProgramBefore = { name: string; enabled: boolean; byUsage: boolean };
+type ProgramBefore = { name: string; enabled: boolean; byUsage: boolean; ofReturn: boolean; used: number };
 
 /** A redeeming sales invoice's program, as it is before the cancel. */
 async function redeemedProgramState(fyo: Fyo, doc: Doc): Promise<ProgramBefore | null> {
   const name = doc.loyaltyProgram as string | undefined;
   if (doc.schemaName !== 'SalesInvoice' || !doc.redeemLoyaltyPoints || !name) return null;
   if (!(await fyo.db.exists('LoyaltyProgram', name))) return null;
-  const row = (await fyo.db.get('LoyaltyProgram', name, ['isEnabled', 'disabledByUsage'])) as {
+  const row = (await fyo.db.get('LoyaltyProgram', name, ['isEnabled', 'disabledByUsage', 'used'])) as {
     isEnabled?: unknown;
     disabledByUsage?: unknown;
+    used?: unknown;
   };
-  return { name, enabled: Boolean(Number(row.isEnabled)), byUsage: Boolean(Number(row.disabledByUsage)) };
+  return {
+    name,
+    enabled: Boolean(Number(row.isEnabled)),
+    byUsage: Boolean(Number(row.disabledByUsage)),
+    ofReturn: Boolean(doc.isReturn),
+    used: Number(row.used ?? 0),
+  };
 }
 
 /**
@@ -1818,6 +1825,15 @@ async function cancelledProgramWords(fyo: Fyo, before: ProgramBefore) {
   const used = Number(row.used ?? 0);
   const limit = Number(row.maximumUse ?? 0) > 0 ? Number(row.maximumUse) : null;
   const uses = limit === null ? `${used} used, no limit` : `${used} of ${limit} used`;
+  // Issue 201: cancelling a return that had brought the whole sale back makes
+  // that sale a use of the program again.
+  if (before.ofReturn) {
+    const again = used > before.used;
+    const message = `Loyalty program ${before.name}: the points this return gave back were taken from the customer.${
+      again ? ` Its sale counts as a use again (${uses}).` : ''
+    }${before.enabled && !enabled ? ' That reached its use limit and switched it off.' : ''}`;
+    return { name: before.name, enabledBefore: before.enabled, enabled, used, maximumUse: limit, message };
+  }
   const message = enabled
     ? before.enabled
       ? `Loyalty program ${before.name} stays on; one use came back (${uses}).`

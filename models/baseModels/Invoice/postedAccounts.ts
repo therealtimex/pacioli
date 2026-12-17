@@ -61,6 +61,15 @@ export async function loyaltyExpenseAccountFormula(
   if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) {
     return null;
   }
+  // Issue 201: a return gives back to the account its sale posted to.
+  if (doc.isReturn && doc.returnAgainst) {
+    const posted = await doc.fyo.getValue(
+      doc.schemaName,
+      doc.returnAgainst as string,
+      'loyaltyExpenseAccount'
+    );
+    if (typeof posted === 'string' && posted) return posted;
+  }
   const account = await doc.fyo.getValue(
     ModelNameEnum.LoyaltyProgram,
     doc.loyaltyProgram as string,

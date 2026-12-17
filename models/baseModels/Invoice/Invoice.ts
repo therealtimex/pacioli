@@ -44,6 +44,7 @@ import {
   pricingRuleBasis,
   pricingRuleCandidates,
   loyaltyPointsForReturn,
+  returnedPointsSpentWords,
   reverseLoyaltyPointsOf,
   assertLoyaltyRedemptionCovered,
   roundFreeItemQty,
@@ -124,13 +125,25 @@ import {
 } from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
-import { assertReturnWithinSale, overpaidBy } from './returnLimit';
+import {
+  assertReturnWithinSale,
+  overpaidBy,
+  ReturnChargesError,
+} from './returnLimit';
+import {
+  assertPointsWithinSale,
+  makesSaleWhole,
+  returnedPointsOf,
+  UNKNOWN_VALUE,
+} from './returnedPoints';
 import { validateReturnReason } from './returnReason';
 import {
   lineTaxBases,
   moneyUnits,
   TaxBaseLineResult,
   unitsMoney,
+  exclusivePart,
+  largestRemainderSplit,
 } from './taxBase';
 
 /**
@@ -373,10 +386,17 @@ export abstract class Invoice extends Transactional {
         typeof stored === 'string' && stored ? stored : null;
       return;
     }
+    // Issue 201: a return keeps its stored one until validate, or the submit,
+    // works it out again: one that holds none was made before
+    // (isOldPointsReturn), so it is never empty in between.
+    const kept =
+      this.isReturn && this.redeemLoyaltyPoints
+        ? (row?.postedLoyaltyValue as string | null) || null
+        : null;
     this.postedLoyaltyValue =
       this.submitted && this._submitting && this.redeemsPoints
         ? (await this.redeemedLoyaltyValue()).store
-        : null;
+        : kept;
   }
 
   /** postedWithDiscounting from the stored totals alone (as before pd1). */
@@ -666,10 +686,15 @@ export abstract class Invoice extends Transactional {
     if (
       this.tillSession &&
       this.redeemsPoints &&
+      !this.isReturn &&
       !this.submitted &&
       !this.postedLoyaltyValue
     )
       this.postedLoyaltyValue = (await this.redeemedLoyaltyValue()).store;
+    // Issue 201: and what a return gives back, from each of its saves.
+    if (this.isReturn && this.redeemsPoints && !this.submitted)
+      this.postedLoyaltyValue =
+        (await returnedPointsOf(this))?.value.store ?? UNKNOWN_VALUE;
     // #42 P2: the lines' cost centres and projects; a quote's too (lead
     // core2-task r86), its lines stored unchanged left alone.
     await assertLineDimensions(this);
@@ -717,7 +742,9 @@ export abstract class Invoice extends Transactional {
       await this.validateReturnQuantities();
     }
     if (!this.cancelled && !(await this.isStoredAsSubmitted())) {
+      this.validateReturnGivesBack();
       await this.validateReturnLimit();
+      await assertPointsWithinSale(this);
     }
     // Pacioli (#47): made from an order, it stays within the order's lines
     // (net of posted returns), on every path that posts.
@@ -986,17 +1013,48 @@ export abstract class Invoice extends Transactional {
   }
 
   /**
-   * Why a return of a sale that redeemed points can't post; null for any
-   * other document. Pacioli (Spike 03 / WP1.1): upstream computes such a
-   * return's total from loyalty points as if they were money and posts the
-   * redemption on the wrong side. Refused until that is fixed. Asked by the
-   * submit, and (task lp1, #179) when an approval is requested or given, so
-   * nobody is asked to approve figures that can't post.
+   * Why a return of a sale that redeemed points can't post; null where it
+   * can, and for any other document. Issue 201: at a till and in Singapore
+   * they aren't supported yet; nor where the points' value isn't known; and a
+   * draft made before they were (it holds no value) has upstream's figures,
+   * which took the points for money. Asked by the submit, and
+   * (task lp1, #179) when an approval is requested or given, so nobody is
+   * asked to approve figures that can't post.
    */
   redeemedReturnRefusal(): string | null {
-    return this.isReturn && this.redeemLoyaltyPoints
-      ? t`Returns of invoices that redeemed loyalty points are not supported yet.`
-      : null;
+    if (!this.isReturn || !this.redeemLoyaltyPoints) return null;
+    if (this.tillSession || isSingaporeCompany(this.fyo))
+      return t`Returns of invoices that redeemed loyalty points are not supported yet.`;
+    const sale = this.returnAgainst as string;
+    if (this.postedLoyaltyValue === UNKNOWN_VALUE)
+      return t`It isn't known what the loyalty points on ${sale} were worth when it posted, so its return can't be worked out. Ask your accountant how to record what you give back.`;
+    if (this.isOldPointsReturn)
+      return t`This return of ${sale} was drafted before returns could give loyalty points back. Delete this draft and make the return again.`;
+    return null;
+  }
+
+  /**
+   * Issue 210: a return whose discounts come to more than its goods would
+   * charge the customer (or owe the supplier more), while what is open on its
+   * invoice goes down by the same amount (_applyReturnToOriginal): the ledger
+   * would part from it. The total then goes against the goods; a line added
+   * with a positive quantity has both above zero, and gives back.
+   */
+  validateReturnGivesBack() {
+    if (!this.isReturn || !this.grandTotal?.isPositive()) return;
+    if (this.netTotal?.isPositive()) return;
+    // One that can't post says why, and an old draft's figures are upstream's.
+    if (this.redeemedReturnRefusal()) return;
+    const party = this.party as string;
+    const amount = this.fyo.format(this.grandTotal, 'Currency');
+    const sale = (this.returnAgainst as string) || 'the same invoice';
+    throw new ReturnChargesError(
+      this.schemaName === ModelNameEnum.PurchaseInvoice
+        ? this.fyo
+            .t`This return would add ${amount} to what you owe ${party} instead of taking it off: its discounts come to more than its goods. Return these goods together with others of ${sale}.`
+        : this.fyo
+            .t`This return would charge ${party} ${amount} instead of giving it back: its discounts come to more than its goods. Return these goods together with others of ${sale}.`
+    );
   }
 
   async beforeSubmit() {
@@ -1013,7 +1071,10 @@ export abstract class Invoice extends Transactional {
       this.party
     )) as Party;
 
-    if (this.redeemLoyaltyPoints && (this.loyaltyPoints as number) > 0) {
+    if (this.isReturn && this.redeemLoyaltyPoints) {
+      // Issue 201: it gives points back (assertPointsWithinSale, once its
+      // figures are worked out again).
+    } else if (this.redeemLoyaltyPoints && (this.loyaltyPoints as number) > 0) {
       // Pacioli (#16): the redemption must be covered on the invoice's
       // date once every posted redemption, earlier or later, is replayed
       // with it in date order (expired points left out). Frappe Books also
@@ -1038,7 +1099,7 @@ export abstract class Invoice extends Transactional {
       );
     }
 
-    if (this.loyaltyProgram) {
+    if (this.loyaltyProgram && !(this.isReturn && this.redeemLoyaltyPoints)) {
       await validateLoyaltyProgram(this, this.loyaltyProgram);
     }
 
@@ -1057,8 +1118,10 @@ export abstract class Invoice extends Transactional {
     this._submitting = false;
     await super.afterSubmit();
     if (this.isReturn) {
-      // Pacioli (#16): the return takes back its share of the points.
-      await loyaltyPointsForReturn(this);
+      // Pacioli (#16): the return takes back its share of the points the sale
+      // earned; issue 201: or gives back its share of those it redeemed.
+      if (this.redeemLoyaltyPoints) await this._createLoyaltyPointEntry();
+      else await loyaltyPointsForReturn(this);
       await this._updateIsItemsReturned();
       this.reduceUsedCountOfCoupons();
       await this.updateIsItemsFullyReturned(this);
@@ -1128,7 +1191,12 @@ export abstract class Invoice extends Transactional {
       this.updateUsedCountOfCoupons();
     }
 
-    if (this.loyaltyProgram) {
+    // Issue 201: a return is no use of the program, and a sale returned whole
+    // no longer is one.
+    if (this.isReturn) {
+      if (await makesSaleWhole(this))
+        await this.reduceUsedCountOfLoyaltyProgram();
+    } else if (this.loyaltyProgram) {
       await this.updateUsedCountOfLoyaltyProgram();
     }
   }
@@ -1145,7 +1213,10 @@ export abstract class Invoice extends Transactional {
     await reverseLoyaltyPointsOf(this);
     this.reduceUsedCountOfCoupons();
 
-    if (this.loyaltyProgram) {
+    if (this.isReturn) {
+      if (await makesSaleWhole(this))
+        await this.updateUsedCountOfLoyaltyProgram();
+    } else if (this.loyaltyProgram) {
       await this.reduceUsedCountOfLoyaltyProgram();
     }
   }
@@ -1320,21 +1391,68 @@ export abstract class Invoice extends Transactional {
     return isVietnamCompany(this.fyo) || isSingaporeCompany(this.fyo);
   }
 
-  /** Whether this is a sale that pays in points. */
-  get redeemsPoints(): boolean {
+  /**
+   * Issue 201: a return of a sale that redeemed points, saved before returns
+   * gave points back: it holds no value for them, and its figures took them
+   * for money. It can't post (redeemedReturnRefusal), so it keeps those
+   * figures: what was approved still reads as it was signed.
+   */
+  get isOldPointsReturn(): boolean {
     return (
-      this.schemaName === ModelNameEnum.SalesInvoice &&
-      !this.isReturn &&
+      !!this.isReturn &&
       !!this.redeemLoyaltyPoints &&
-      !!this.loyaltyProgram &&
-      (this.loyaltyPoints ?? 0) > 0
+      !!this.inserted &&
+      !this.postedLoyaltyValue
     );
   }
 
-  /** The value of the points this sale redeems, or 0. */
+  /**
+   * Whether this is a sale that pays in points, or (issue 201) a return of
+   * one, which gives its share of them back (it can be 0 points, whose value
+   * still comes off the money).
+   */
+  get redeemsPoints(): boolean {
+    return (
+      this.schemaName === ModelNameEnum.SalesInvoice &&
+      !!this.redeemLoyaltyPoints &&
+      !!this.loyaltyProgram &&
+      !this.isOldPointsReturn &&
+      (this.isReturn || (this.loyaltyPoints ?? 0) > 0)
+    );
+  }
+
+  /** The value of the points this sale redeems, or this return gives back, or 0. */
   async redeemedLoyaltyValue(): Promise<Money> {
     if (!this.redeemsPoints) return this.fyo.pesa(0);
     return (await this.loyaltyValue()).abs();
+  }
+
+  /**
+   * Issue 201: what the points' own ledger row posts: their value less the
+   * tax it carves out of itself, which is on the tax rows.
+   */
+  async pointsRowAmount(): Promise<Money> {
+    if (!this.redeemsPoints) return this.fyo.pesa(0);
+    await this.loadTaxBase();
+    return await this.getPostedLoyaltyValue();
+  }
+
+  /**
+   * The same of a posted document, for another one that counts it in: kept
+   * like postedBases, and under its rule. A return asks it of each return
+   * before it, and each of those asked the ones before it again.
+   */
+  async postedPointsRow(): Promise<Money> {
+    const key = this.storedStateKey();
+    const hit = postedPointsRowCache.get(key);
+    if (hit) return hit;
+    const row = await this.pointsRowAmount();
+    const asStored = !this.redeemsPoints || !!this.keptLoyaltyValue();
+    if (this.keepsStoredAmounts && this.modified && asStored) {
+      if (postedPointsRowCache.size >= 5000) postedPointsRowCache.clear();
+      postedPointsRowCache.set(key, row);
+    }
+    return row;
   }
 
   /**
@@ -1346,6 +1464,12 @@ export abstract class Invoice extends Transactional {
    * put the difference on Round Off.
    */
   async loyaltyValue(): Promise<Money> {
+    if (this.isReturn)
+      return (
+        this.keptLoyaltyValue() ??
+        (this.redeemsPoints ? (await returnedPointsOf(this))?.value : null) ??
+        this.fyo.pesa(0)
+      );
     return (
       this._triedLoyaltyValue ??
       this.keptLoyaltyValue() ??
@@ -1462,13 +1586,17 @@ export abstract class Invoice extends Transactional {
   }
 
   /** #122: each line's reductions, and the tax the after-tax ones carve. */
-  async computeTaxBase(way: TaxBaseState['way']): Promise<TaxBaseState> {
+  async computeTaxBase(
+    way: TaxBaseState['way'],
+    /** Issue 201: as if it had no points and completed nothing (goodsTotal). */
+    goodsOnly = false
+  ): Promise<TaxBaseState> {
     const items = this.items ?? [];
     await this.refreshLineTotals();
     if (way === 'old') return this.zeroTaxBase();
     // #167: a return that completes its invoice takes what is left of the
     // invoice's base, as its tax rows take what is left of its tax.
-    if (this.isReturn && this.returnAgainst) {
+    if (this.isReturn && this.returnAgainst && !goodsOnly) {
       const rest = await this.completionTaxBase();
       if (rest) return rest;
     }
@@ -1487,9 +1615,10 @@ export abstract class Invoice extends Transactional {
     // until the accountant answers H-122-3; SG: the sg lane, until plan-120
     // Q10 is answered, SG7's F5 naming such sales). An invoice discount
     // still reduces the base there.
-    const loyalty = this.pointsArePayment
-      ? 0n
-      : units(await this.redeemedLoyaltyValue());
+    const loyalty =
+      goodsOnly || this.pointsArePayment
+        ? 0n
+        : units(await this.redeemedLoyaltyValue());
     const lines = [];
     let anyLineAfterTax = false;
     for (const item of items) {
@@ -1525,6 +1654,35 @@ export abstract class Invoice extends Transactional {
       })),
       carve: { discount: t0.sub(t1), loyalty: t1.sub(t2) },
     };
+  }
+
+  /**
+   * Issue 201: what its goods come to, after discounts and with tax, whether
+   * paid in money or in points (a magnitude). A posted one's is what it posted;
+   * a draft's is its total worked out without points, at its own terms. Points
+   * only move its tax between rows, so money and points' value add up to this.
+   */
+  async goodsTotal(): Promise<Money> {
+    const zero = this.fyo.pesa(0);
+    if (this.keepsStoredAmounts)
+      return (this.grandTotal ?? zero)
+        .abs()
+        .add(this.keptLoyaltyValue()?.abs() ?? zero);
+    const state = await this.computeTaxBase(await this.taxBaseWay(), true);
+    // The tax before the discounts after tax: those come off with their tax.
+    const tax = await this.roundedTaxOn(
+      this.basesOf({
+        ...state,
+        lines: state.lines.map((line) => ({ ...line, afterTaxExTax: zero })),
+      })
+    );
+    // A return's tax bases are negative, whatever its quantities' sign.
+    const total = (this.items ?? [])
+      .reduce((sum, item) => sum.add(item.amount ?? zero), zero)
+      .abs()
+      .add(this.isReturn ? tax.neg() : tax)
+      .sub(this.getTotalDiscount().abs());
+    return total.isNegative() ? zero : total;
   }
 
   /**
@@ -1802,6 +1960,32 @@ export abstract class Invoice extends Transactional {
       bases = bases.map((a, i) => (i === at ? a.add(residue) : a));
     }
 
+    // Issue 201: the points' part of it, before tax, on each line; and the
+    // tax they carve, which is the sale's less the earlier returns'.
+    let carveLoyalty = zero;
+    let pointsExTax: Money[] = [];
+    if (this.redeemsPoints && !this.pointsArePayment) {
+      const value = await this.redeemedLoyaltyValue();
+      let row = await original.postedPointsRow();
+      for (const ret of earlier) row = row.sub(await ret.postedPointsRow());
+      carveLoyalty = value.sub(row);
+      const decimals = this.taxBaseDecimals;
+      const rates: number[] = [];
+      for (const item of this.items ?? [])
+        rates.push(await this.lineTaxRate(item));
+      const withTax = bases.map((base, i) =>
+        BigInt(
+          Math.round(Number(moneyUnits(base, decimals)) * (1 + rates[i] / 100))
+        )
+      );
+      pointsExTax = largestRemainderSplit(
+        moneyUnits(value, decimals),
+        withTax
+      ).map((units, i) =>
+        unitsMoney(this.fyo, exclusivePart(units, rates[i]), decimals)
+      );
+    }
+
     // What comes off each line to leave that base (magnitudes): before
     // tax, beside the line's own discount (lineTaxBase takes that off).
     const afterTax = !!this.discountAfterTax;
@@ -1809,11 +1993,12 @@ export abstract class Invoice extends Transactional {
       const before = afterTax
         ? item.amount!.abs()
         : item.amount!.abs().sub(this.getDiscountAmount(item).abs());
-      const off = before.sub(bases[i] ?? zero);
+      const points = pointsExTax[i] ?? zero;
+      const off = before.sub(bases[i] ?? zero).sub(points);
       return {
         beforeTaxShare: afterTax ? zero : off,
         afterTaxExTax: afterTax ? off : zero,
-        loyaltyExTax: zero,
+        loyaltyExTax: points,
       };
     });
     // The tax an after-tax discount carves (none before tax): the tax on
@@ -1826,12 +2011,12 @@ export abstract class Invoice extends Transactional {
         (sum, tax) => sum.add(tax.amount),
         zero
       );
-      carve = full.abs().sub(taken.abs());
+      carve = full.abs().sub(taken.abs()).sub(carveLoyalty);
     }
     return {
       way: 'spread',
       lines,
-      carve: { discount: carve, loyalty: zero },
+      carve: { discount: carve, loyalty: carveLoyalty },
     };
   }
 
@@ -2344,7 +2529,14 @@ export abstract class Invoice extends Transactional {
       // a sale whose earlier note took more discount than its share has a
       // remainder the other way round (it debits it back); the magnitude
       // read it as a credit, and Rounded Off took twice the difference.
-      if (this.keepsStoredAmounts) return postedDiscountSigned(this);
+      if (this.keepsStoredAmounts) {
+        // Issue 201: net + tax - total holds the points' row too.
+        const kept = this.keptLoyaltyValue();
+        const signed = postedDiscountSigned(this);
+        return kept
+          ? signed.add(kept.sub(this.taxBaseState.carve.loyalty))
+          : signed;
+      }
       if (this._afterTaxCompletionDiscount)
         return this._afterTaxCompletionDiscount.neg();
     }
@@ -2357,6 +2549,8 @@ export abstract class Invoice extends Transactional {
    * #122: the redeemed points' value less the tax they carve out of
    * themselves: what the loyalty row posts, and what a receipt shows beside
    * the tax, so its parts add up. Call loadTaxBase() first.
+   * The tax is signed: what the last return is left with can be a cent or two
+   * the other way round, where the returns before it rounded up.
    */
   async getPostedLoyaltyValue(): Promise<Money> {
     const value = await this.redeemedLoyaltyValue();
@@ -2837,7 +3031,7 @@ export abstract class Invoice extends Transactional {
 
     const earlier = before ?? (await original.getSubmittedReturns(this.name));
     const state = newAllocation(invoiceLinesOf(original));
-    let remainingDiscount = postedDiscount(original);
+    let remainingDiscount = await postedOwnDiscount(original, this);
     // Issue 192: and each line's own, so it stays on its line.
     const ownDiscount = (original.items ?? []).map((item) =>
       original.getDiscountAmount(item).abs()
@@ -2867,7 +3061,9 @@ export abstract class Invoice extends Transactional {
       ) {
         return null;
       }
-      remainingDiscount = remainingDiscount.sub(postedDiscount(ret));
+      remainingDiscount = remainingDiscount.sub(
+        await postedOwnDiscount(ret, this)
+      );
     }
 
     const remainingQty = [...state.remaining];
@@ -2948,10 +3144,9 @@ export abstract class Invoice extends Transactional {
     }
 
     // What each document posted as discount: net + Σ tax − grand.
-    const discount = earlier.reduce(
-      (a, ret) => a.sub(postedDiscount(ret)),
-      postedDiscount(original)
-    );
+    let discount = await postedOwnDiscount(original, this);
+    for (const ret of earlier)
+      discount = discount.sub(await postedOwnDiscount(ret, this));
 
     let idx = 0;
     return {
@@ -2977,11 +3172,13 @@ export abstract class Invoice extends Transactional {
       this.returnAgainst
     )) as Invoice;
     const state = newAllocation(invoiceLinesOf(original));
-    let remainingDiscount = postedDiscount(original);
+    let remainingDiscount = await postedOwnDiscount(original, this);
     for (const ret of await original.getSubmittedReturns()) {
       if (ret.name === this.name) break;
       allocateReturnLines(state, returnLinesOf(ret));
-      remainingDiscount = remainingDiscount.sub(postedDiscount(ret));
+      remainingDiscount = remainingDiscount.sub(
+        await postedOwnDiscount(ret, this)
+      );
     }
     const { takes, leftover } = allocateReturnLines(state, returnLinesOf(this));
     const differences = await this.returnTermsDifferences(
@@ -3694,21 +3891,26 @@ export abstract class Invoice extends Transactional {
       );
     }
 
-    if (this.isReturn) {
-      const loyaltyAmount = await getReturnLoyaltyPoints(this);
-
-      const totalAmount = baseTotal.abs().sub(loyaltyAmount);
-
-      this.loyaltyPoints = loyaltyAmount;
-      if (totalAmount.isNegative()) {
-        this.loyaltyPoints = totalAmount.abs().float - Math.abs(loyaltyAmount);
-        return this.fyo.pesa(0);
-      }
-
-      return baseTotal.abs().sub(loyaltyAmount);
+    if (this.isOldPointsReturn) {
+      const points = await getReturnLoyaltyPoints(this);
+      const total = baseTotal.abs().sub(points);
+      this.loyaltyPoints = total.isNegative()
+        ? total.abs().float - Math.abs(points)
+        : points;
+      return total.isNegative() ? this.fyo.pesa(0) : total;
     }
 
-    return baseTotal;
+    // Issue 201: signed, as a return's figures are; the points' value comes
+    // off the money it pays back.
+    if (!this.keepsStoredAmounts)
+      this.loyaltyPoints = (await returnedPointsOf(this))?.points ?? 0;
+    return (this.taxes ?? [])
+      .reduce(
+        (sum, tax) => sum.add(tax.amount as Money),
+        this.netTotal as Money
+      )
+      .sub(totalDiscount)
+      .add(await this.pointsRowAmount());
   }
 
   formulas: FormulaMap = {
@@ -3814,6 +4016,22 @@ export abstract class Invoice extends Transactional {
     },
     loyaltyProgram: {
       formula: async () => {
+        // Issue 201: a posted one keeps the program it posted with, though the
+        // customer has left it or moved since (a return saves its sale again).
+        if (this.keepsStoredAmounts) return this.loyaltyProgram ?? '';
+        // And points go back to the program they were used in, wherever the
+        // customer is now: its account and its use count are the sale's.
+        if (
+          this.isReturn &&
+          this.redeemLoyaltyPoints &&
+          this.returnAgainst &&
+          !this.isOldPointsReturn
+        )
+          return ((await this.fyo.getValue(
+            this.schemaName,
+            this.returnAgainst,
+            'loyaltyProgram'
+          )) ?? '') as string;
         const partyDoc = await this.fyo.doc.getDoc(
           ModelNameEnum.Party,
           this.party
@@ -4449,6 +4667,9 @@ export abstract class Invoice extends Transactional {
     await super.beforeCancel();
     await this._validateStockTransferCancelled();
     await this._validateHasLinkedReturnInvoices();
+    // Issue 201: not when the points it gave back have been used since.
+    const spent = await returnedPointsSpentWords(this);
+    if (spent) throw new ValidationError(spent);
     // Pacioli (Spike 06 WP10): a journal entry that settles it is cancelled
     // first (its other lines are not this invoice's to reverse).
     await assertNotSettledByJournalEntry(this);
@@ -5043,6 +5264,18 @@ function lineDiscountsOn(
   }, invoice.fyo.pesa(0));
 }
 
+/**
+ * Issue 201: the discount alone: without the points' row, which net + tax -
+ * total holds too. With it for an old draft return `of` it (isOldPointsReturn).
+ */
+async function postedOwnDiscount(
+  invoice: Invoice,
+  of: Invoice
+): Promise<Money> {
+  const all = postedDiscount(invoice);
+  return of.isOldPointsReturn ? all : all.sub(await invoice.postedPointsRow());
+}
+
 /** Magnitude of the discount `invoice` posted, from its stored totals. */
 function postedDiscount(invoice: Invoice): Money {
   const zero = invoice.fyo.pesa(0);
@@ -5062,6 +5295,9 @@ const postedDiscountingCache = new Map<string, boolean>();
 /** Invoice.postedBases, by Invoice.storedStateKey. */
 const postedBasesCache = new Map<string, Money[]>();
 
+/** Invoice.postedPointsRow, by Invoice.storedStateKey. */
+const postedPointsRowCache = new Map<string, Money>();
+
 /**
  * Task pd1: forget every cached posted reading (postedDiscounting.ts, after
  * it stores values: they don't change `modified`, the caches' key).
@@ -5069,6 +5305,7 @@ const postedBasesCache = new Map<string, Money[]>();
 export function clearPostedReadingCaches(): void {
   postedDiscountingCache.clear();
   postedBasesCache.clear();
+  postedPointsRowCache.clear();
 }
 
 /** Task pd1: the stored values of Invoice.postedDiscounting. */

@@ -11,7 +11,7 @@ import {
   documentStatusKey,
   type DocumentViewPayload,
 } from '../lib/views';
-import { journalParty, journalSettles } from '../lib/view';
+import { journalParty, journalSettles, type PointsBack } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
 import { session, t } from '../lib/session';
 import { historyOf, settlementsOf } from '../lib/settlements';
@@ -46,6 +46,7 @@ import DocumentHistory from '../components/DocumentHistory.vue';
 import StockLinksCard from '../components/StockLinksCard.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import EInvoiceCard from '../components/EInvoiceCard.vue';
+import PointsBackCard from '../components/PointsBackCard.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
 
@@ -65,6 +66,13 @@ const doc = useLoad(() =>
     )}`
   )
 );
+/** Issue 201: the loyalty points a return gives back; none once cancelled. */
+const pointsBack = computed(() => {
+  const d = doc.data.value?.document;
+  return d && !d.cancelled
+    ? (d.loyaltyReturned as PointsBack | undefined)
+    : undefined;
+});
 /**
  * issue 114 (task 114p): a Vietnamese sales invoice's e-invoice state
  * (a card, with a link to its page) while e-invoicing is on. Its read
@@ -320,6 +328,16 @@ const printing = printState();
             :hide-outstanding="Boolean(pays && showPays)"
           />
         </Card>
+
+        <!-- Issue 201: the loyalty points a return gives back. -->
+        <PointsBackCard
+          v-if="pointsBack"
+          :back="pointsBack"
+          :total="d.grandTotal"
+          :currency="session.company?.currency ?? null"
+          :posted="Boolean(d.submitted)"
+          page
+        />
 
         <!-- #22: outside the document's card: read from the import record,
            never signed, never what is approved. -->

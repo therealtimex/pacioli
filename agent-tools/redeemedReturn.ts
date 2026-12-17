@@ -7,6 +7,7 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { returnedPointsSpentWords } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { AgentToolError } from './errors';
@@ -53,6 +54,33 @@ export function assertRedeemedReturnNotApproved(
         words
       )} Nothing was approved; reject ${batch ? 'the batch' : 'it'}.`
     );
+}
+
+/**
+ * Issue 201: a cancel of a return whose points other sales have used since
+ * can't happen (the core's beforeCancel refuses it). Said at the request and
+ * at the decision (`what`) too.
+ */
+export async function assertReturnedPointsUnspent(
+  doc: Doc,
+  field: string,
+  what?: string
+): Promise<void> {
+  if (!doc.isReturn || !doc.redeemLoyaltyPoints) return;
+  const words = await returnedPointsSpentWords(doc as Invoice);
+  if (!words) return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    what
+      ? `${what} can't be approved: ${words} Nothing was approved; reject it.`
+      : `${field}: ${words} No approval was requested.`,
+    {
+      field,
+      reason: 'RETURNED_POINTS_USED',
+      schemaName: doc.schemaName,
+      name: doc.name as string,
+    }
+  );
 }
 
 /**

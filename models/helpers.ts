@@ -851,6 +851,11 @@ export async function addItem<M extends ModelsWithItems>(name: string, doc: M) {
   }
 }
 
+/**
+ * Upstream's points of a return: what is left of the sale's, taken for money.
+ * Issue 201: only for one drafted before that was put right
+ * (Invoice.isOldPointsReturn), which can't post.
+ */
 export async function getReturnLoyaltyPoints(doc: Invoice) {
   const returnDocs = await doc.fyo.db.getAll(doc.schemaName, {
     fields: ['name', 'loyaltyPoints'],
@@ -1023,6 +1028,52 @@ export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
   };
 }
 
+/**
+ * When an invoice's points count from, and when they expire.
+ *
+ * Pacioli (#16, lead core2-task r4): points belong to the sale, so they
+ * expire expiryDuration days after the invoice's date, not after the day
+ * it is posted (an old invoice posted late keeps the old schedule).
+ * Issue 201: those a return gives back are new ones, from its own date (or
+ * the sale's, if that is later).
+ */
+async function pointEntryDates(doc: Invoice, program: LoyaltyProgram) {
+  const day =
+    storedCalendarDate(doc.date as Date | string) ??
+    (toCalendarDate(new Date()) as string);
+  const saleDate =
+    doc.isReturn && doc.returnAgainst
+      ? ((await doc.fyo.getValue(doc.schemaName, doc.returnAgainst, 'date')) as
+          | Date
+          | string
+          | undefined)
+      : undefined;
+  const saleDay = saleDate ? storedCalendarDate(saleDate) : undefined;
+  const fromSale = !!saleDay && saleDay > day;
+  const expiryDate = parseCalendarDate(fromSale ? saleDay : day);
+  expiryDate.setDate(
+    expiryDate.getDate() + (Number(program.expiryDuration) || 0)
+  );
+  return { postingDate: fromSale ? saleDate : doc.date, expiryDate };
+}
+
+/**
+ * Issue 201: the last day the points a return gives back can be used; null
+ * where they don't expire. They expire on their expiry date itself.
+ */
+export async function returnedPointsLastDay(
+  ret: Invoice
+): Promise<string | null> {
+  const program = (await ret.fyo.doc.getDoc(
+    ModelNameEnum.LoyaltyProgram,
+    ret.loyaltyProgram
+  )) as LoyaltyProgram;
+  if (!(Number(program.expiryDuration) > 0)) return null;
+  const { expiryDate } = await pointEntryDates(ret, program);
+  expiryDate.setDate(expiryDate.getDate() - 1);
+  return toCalendarDate(expiryDate) ?? null;
+}
+
 export async function createLoyaltyPointEntry(doc: Invoice) {
   const loyaltyProgramDoc = (await doc.fyo.doc.getDoc(
     ModelNameEnum.LoyaltyProgram,
@@ -1045,22 +1096,18 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
     return;
   }
 
-  // Pacioli (#16, lead core2-task r4): points belong to the sale, so they
-  // expire expiryDuration days after the invoice's date, not after the day
-  // it is posted (an old invoice posted late keeps the old schedule).
-  const expiryDate = parseCalendarDate(
-    storedCalendarDate(doc.date as Date | string) ??
-      (toCalendarDate(new Date()) as string)
-  );
-  expiryDate.setDate(
-    expiryDate.getDate() + (Number(loyaltyProgramDoc.expiryDuration) || 0)
+  const { postingDate, expiryDate } = await pointEntryDates(
+    doc,
+    loyaltyProgramDoc
   );
 
   let loyaltyProgramTier;
   let loyaltyPoint: number;
 
   if (doc.redeemLoyaltyPoints) {
-    loyaltyPoint = -(doc.loyaltyPoints || 0);
+    const points = doc.loyaltyPoints || 0;
+    if (doc.isReturn && !points) return;
+    loyaltyPoint = doc.isReturn ? points : -points;
   } else {
     loyaltyProgramTier = getLoyaltyProgramTier(
       loyaltyProgramDoc,
@@ -1081,7 +1128,7 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
       loyaltyProgram: doc.loyaltyProgram,
       customer: doc.party,
       invoice: doc.name,
-      postingDate: doc.date,
+      postingDate,
       purchaseAmount: doc.grandTotal,
       expiryDate: expiryDate,
       loyaltyProgramTier: loyaltyProgramTier?.tierName,
@@ -1175,6 +1222,7 @@ export function getLoyaltyProgramTier(
  *   after its posting date (expiryDuration 0) never expires. A lot can be
  *   used from its posting date until the day before its expiry date (on the
  *   expiry date itself it has expired).
+ *   Issue 201: so is what a return of a redeeming sale gives back.
  * - Redemptions: the entries of a redeeming invoice net to what it redeems
  *   (less what it earns; a cancel's reversal nets it to 0), dated on its
  *   earliest entry.
@@ -1195,9 +1243,11 @@ export interface LoyaltyRedemption {
 
 export async function loyaltyLotsOf(
   fyo: Fyo,
-  party: string
+  party: string,
+  /** Issue 201: as if this document had made no entries. */
+  without?: string
 ): Promise<{ lots: LoyaltyLot[]; redemptions: LoyaltyRedemption[] }> {
-  const entries = (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
+  const all = (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
     fields: ['invoice', 'loyaltyPoints', 'expiryDate', 'postingDate'],
     filters: { customer: party },
   })) as {
@@ -1206,6 +1256,7 @@ export async function loyaltyLotsOf(
     expiryDate?: Date;
     postingDate?: Date;
   }[];
+  const entries = all.filter((e) => e.invoice !== without);
   if (!entries.length) {
     return { lots: [], redemptions: [] };
   }
@@ -1214,11 +1265,15 @@ export async function loyaltyLotsOf(
   const redeeming = new Set(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-        fields: ['name', 'redeemLoyaltyPoints'],
+        fields: ['name', 'redeemLoyaltyPoints', 'returnAgainst'],
         filters: { name: ['in', invoices] },
-      })) as { name: string; redeemLoyaltyPoints?: unknown }[]
+      })) as {
+        name: string;
+        redeemLoyaltyPoints?: unknown;
+        returnAgainst?: unknown;
+      }[]
     )
-      .filter((r) => r.redeemLoyaltyPoints)
+      .filter((r) => r.redeemLoyaltyPoints && !r.returnAgainst)
       .map((r) => r.name)
   );
 
@@ -1478,6 +1533,50 @@ export async function assertLoyaltyRedemptionCovered(
           : '')
     );
   }
+}
+
+/** What cancelling a return would take from sales that used its points. */
+export interface SpentReturnedPoints {
+  points: number;
+  /** The posted sales that would be left short. */
+  usedOn: string[];
+}
+
+/**
+ * Issue 201: the points `ret` gave back that other posted sales used, which
+ * cancelling it would take from them; null when the customer's other points,
+ * valid on those sales' dates, cover them all.
+ */
+export async function returnedPointsSpent(
+  ret: Invoice
+): Promise<SpentReturnedPoints | null> {
+  if (!ret.isReturn || !ret.redeemLoyaltyPoints || !ret.party) return null;
+  const party = ret.party;
+  const now = await loyaltyLotsOf(ret.fyo, party);
+  const after = await loyaltyLotsOf(ret.fyo, party, ret.name);
+  const short = replayLoyaltyRedemptions(now.lots, now.redemptions).short;
+  const left = replayLoyaltyRedemptions(after.lots, after.redemptions).short;
+  let points = 0;
+  const usedOn: string[] = [];
+  for (const { invoice } of after.redemptions) {
+    const more = (left.get(invoice) ?? 0) - (short.get(invoice) ?? 0);
+    if (more <= 0) continue;
+    points += more;
+    usedOn.push(invoice);
+  }
+  return usedOn.length ? { points, usedOn } : null;
+}
+
+/** The same, in words; null when it can be cancelled. */
+export async function returnedPointsSpentWords(
+  ret: Invoice
+): Promise<string | null> {
+  const spent = await returnedPointsSpent(ret);
+  if (!spent) return null;
+  const sales = spent.usedOn.join(', ');
+  return ret.fyo.t`Can't cancel ${ret.name as string}: ${
+    spent.points
+  } of the points it gave back were used on ${sales}. Cancel ${sales} first, or leave this return and invoice the goods again.`;
 }
 
 /**

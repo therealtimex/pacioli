@@ -292,6 +292,12 @@ function invoiceContent(doc: Doc): PostingContent {
     loyaltyProgram: str(doc.loyaltyProgram),
     redeemLoyaltyPoints: bool(doc.redeemLoyaltyPoints),
     loyaltyPoints: str(doc.loyaltyPoints),
+    // Issue 201: what the points a return gives back are worth. Only on such
+    // a return that has it, so no other document's content changes, nor that
+    // of one made before (it can't post, and says why).
+    ...(doc.isReturn && doc.redeemLoyaltyPoints && doc.postedLoyaltyValue
+      ? { returnedPointsValue: str(doc.postedLoyaltyValue) }
+      : {}),
     // Pacioli: master-data accounts the posting uses, kept on the invoice
     // (models/baseModels/Invoice/postedAccounts.ts).
     discountAccount: str(doc.discountAccount),

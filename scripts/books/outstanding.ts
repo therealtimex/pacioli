@@ -3,7 +3,8 @@
  * yarn books:outstanding --db <company file> --fix --by <who> [--yes]
  *
  * Lists the invoices whose stored outstanding isn't what their documents
- * say (scripts/books/invoiceOutstanding.ts), read-only. With --fix it
+ * say (scripts/books/invoiceOutstanding.ts), and those with a credit note
+ * that charges the customer (issue 210), read-only. With --fix it
  * re-prints that list and, only with --yes, backs the file up and corrects
  * them (one OutstandingCorrected audit record each). Running --fix on a
  * real company file is the Human's decision. The output names that
@@ -25,15 +26,21 @@ if (!dbPath) {
   process.exit(2);
 }
 const report = outstandingProblems(dbPath);
+const wrong = report.problems.length + report.charging.length;
 if (args.includes('--json') && !args.includes('--fix')) {
   console.log(JSON.stringify(report, null, 2));
-  process.exit(report.problems.length ? 1 : 0);
+  process.exit(wrong ? 1 : 0);
 }
 for (const p of report.problems) {
   console.log(
     `${p.schemaName} ${p.name} (${p.party}): stored ${p.stored}, expected ${
       p.expected
     } [${p.parts.join('; ')}]`
+  );
+}
+for (const n of report.charging) {
+  console.log(
+    `${n.schemaName} ${n.name}: its return ${n.note} has a total of ${n.by} the wrong way round, so the ledger and what is open on the two differ. Cancel ${n.note}, then return its goods together with others of ${n.name}. --fix leaves them as they are.`
   );
 }
 for (const n of report.notChecked) {
@@ -43,7 +50,7 @@ console.log(
   `${report.problems.length} invoice(s) with a wrong stored outstanding.`
 );
 if (!args.includes('--fix')) {
-  process.exit(report.problems.length ? 1 : 0);
+  process.exit(wrong ? 1 : 0);
 }
 const by = arg('--by');
 if (!by) {
@@ -52,7 +59,7 @@ if (!by) {
 }
 if (!report.problems.length) {
   console.log('Nothing to correct.');
-  process.exit(0);
+  process.exit(wrong ? 1 : 0);
 }
 if (!args.includes('--yes')) {
   console.log(
@@ -67,4 +74,6 @@ void correctOutstanding(dbPath, by).then((out) => {
       ', '
     )}`
   );
+  // Issue 210: those are still wrong.
+  if (report.charging.length) process.exitCode = 1;
 });

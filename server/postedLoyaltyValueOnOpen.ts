@@ -19,6 +19,8 @@ import {
   keepWaitingTillValues,
   PostedLoyaltyBackfill,
 } from 'models/baseModels/Invoice/postedLoyaltyValue';
+import { restorePostedPrograms } from 'models/baseModels/Invoice/postedProgram';
+import { backupBeforeRepair } from './writeOffRepairOnOpen';
 
 export async function postedLoyaltyValueOnOpen(
   fyo: Fyo,
@@ -90,6 +92,42 @@ export async function waitingTillValuesOnOpen(
     console.warn(
       `[pacioli] redeemed points: the till sales waiting in ${dbPath} were ` +
         `not read (${detail}); the next open tries again`
+    );
+  }
+}
+
+/**
+ * Issue 201: and before both, each posted sale whose loyalty program an older
+ * version overwrote with the customer's later one gets its own back, from its
+ * point entries. It changes a stored value, so the file is backed up first
+ * (`backups/<file>_before-loyalty-program-repair_<open time>.books.db`);
+ * nothing to change, nothing written and no backup. Never stops the open: the
+ * next one tries again.
+ */
+export async function postedProgramsOnOpen(
+  fyo: Fyo,
+  dbPath: string
+): Promise<void> {
+  try {
+    let backup = '';
+    const restored = await restorePostedPrograms(fyo, () => {
+      backup = backupBeforeRepair(dbPath, 'loyalty-program-repair');
+    });
+    if (restored.length)
+      console.log(
+        `[pacioli] loyalty program: ${restored.length} posted sale(s) ` +
+          `repaired; backup ${backup}`
+      );
+    for (const { name, was, program } of restored)
+      console.log(
+        `[pacioli] loyalty program: ${name} posted in ${program}, and has it ` +
+          `back (an earlier version had saved ${was ?? 'none'} over it)`
+      );
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.warn(
+      `[pacioli] loyalty program: posted sales not checked on opening ` +
+        `${dbPath} (${detail}); the next open tries again`
     );
   }
 }

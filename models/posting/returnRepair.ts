@@ -93,7 +93,7 @@ export async function planReturnRepair(fyo: Fyo): Promise<ReturnRepairPlan> {
           schemaName,
           name: candidate.name,
           reason:
-            'The return redeems loyalty points; Pacioli does not post such returns yet, so it cannot say what the fixed posting is.',
+            'The return is of a sale partly paid with loyalty points, posted before returns gave points back, so Pacioli cannot say what the fixed posting is.',
         });
         continue;
       }

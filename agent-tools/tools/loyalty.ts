@@ -358,7 +358,7 @@ export const getCustomerLoyaltyTool: ReadTool = {
   name: 'get_customer_loyalty',
   kind: 'read',
   description:
-    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiry, invoiceTotal: the invoice's grand total; for a redemption, redeemedValue: what the points took off the invoice when it posted, whatever the program's point value is now; null for points earned).",
+    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiry, invoiceTotal: the invoice's grand total; for a redemption, redeemedValue: what the points took off the invoice when it posted, whatever the program's point value is now; null for points earned). An entry with `returnOf` is a return of a sale partly paid with points, against that sale: it gave the points back (positive, on the return's date; redeemedValue is negative), and a later negative one took them back when the return was cancelled.",
   input: s.object({
     party: s.string({ max: 200, description: 'The customer.' }),
     asOf: s.optional(
@@ -416,23 +416,26 @@ export const getCustomerLoyaltyTool: ReadTool = {
     // Task ly1 (Refs #176): what each redemption's points were worth when the
     // sale posted (Invoice.postedLoyaltyValue); today's point value only
     // where that isn't known.
-    const redeemedOn = [
-      ...new Set(
-        entries
-          .filter((e) => Number(e.loyaltyPoints ?? 0) < 0)
-          .map((e) => e.invoice as string)
-      ),
-    ];
+    const redeemedOn = [...new Set(entries.map((e) => e.invoice as string))];
     const postedValues = new Map<string, Money>();
+    // Issue 201: a return of such a sale gives points back.
+    const returnOf = new Map<string, string>();
     for (let i = 0; i < redeemedOn.length; i += 500) {
       for (const row of (await fyo.db.getAllRaw('SalesInvoice', {
-        fields: ['name', 'redeemLoyaltyPoints', 'postedLoyaltyValue'],
+        fields: [
+          'name',
+          'redeemLoyaltyPoints',
+          'postedLoyaltyValue',
+          'returnAgainst',
+        ],
         filters: { name: ['in', redeemedOn.slice(i, i + 500)] },
       })) as Record<string, unknown>[]) {
         const value = row.redeemLoyaltyPoints
           ? postedLoyaltyValueOf(fyo, row.postedLoyaltyValue)
           : undefined;
         if (value) postedValues.set(row.name as string, value);
+        if (row.redeemLoyaltyPoints && row.returnAgainst)
+          returnOf.set(row.name as string, row.returnAgainst as string);
       }
     }
     return {
@@ -469,8 +472,11 @@ export const getCustomerLoyaltyTool: ReadTool = {
       entries: await Promise.all(
         entries.map(async (e) => {
           const entryPoints = Number(e.loyaltyPoints ?? 0);
+          const sale = returnOf.get(e.invoice as string);
+          const given = postedValues.get(e.invoice as string)?.abs();
           return {
             invoice: e.invoice as string,
+            ...(sale ? { returnOf: sale } : {}),
             date: dateToISO(e.postingDate),
             points: entryPoints,
             program: e.loyaltyProgram as string,
@@ -479,17 +485,20 @@ export const getCustomerLoyaltyTool: ReadTool = {
             invoiceTotal: moneyToString(fyo.pesa(e.purchaseAmount as string)),
             // agent r214 (core2 r168 sweep): what a redemption took off the
             // invoice, as it posted; null for points earned.
-            redeemedValue:
-              entryPoints < 0
-                ? moneyToString(
-                    postedValues.get(e.invoice as string) ??
-                      loyaltyAmountOf(
-                        fyo,
-                        -entryPoints,
-                        await factorOf(e.loyaltyProgram as string)
-                      )
-                  )
-                : null,
+            redeemedValue: sale
+              ? given
+                ? moneyToString(entryPoints < 0 ? given : given.neg())
+                : null
+              : entryPoints < 0
+              ? moneyToString(
+                  postedValues.get(e.invoice as string) ??
+                    loyaltyAmountOf(
+                      fyo,
+                      -entryPoints,
+                      await factorOf(e.loyaltyProgram as string)
+                    )
+                )
+              : null,
           };
         })
       ),

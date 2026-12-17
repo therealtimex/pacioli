@@ -113,6 +113,7 @@ const STATE: Record<
   expired: { key: 'loyalty.state.expired', variant: 'outline' },
   redeemed: { key: 'loyalty.state.redeemed', variant: 'info' },
   later: { key: 'loyalty.state.later', variant: 'default' },
+  takenBack: { key: 'loyalty.state.takenBack', variant: 'outline' },
 };
 const signed = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 onMounted(view.load);
@@ -313,6 +314,14 @@ const { page, shown, total } = useListPage(
                     }"
                     >{{ e.invoice }}</router-link
                   >
+                  <!-- Issue 201: points a return gave back. -->
+                  <div
+                    v-if="e.returnOf"
+                    class="text-sm text-text-muted break-words"
+                    data-test="loyalty-entry-return"
+                  >
+                    {{ t('loyalty.returnOf', { sale: e.returnOf }) }}
+                  </div>
                   <div>
                     <Badge
                       :variant="

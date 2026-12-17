@@ -15,6 +15,11 @@
  * invoice's settlements go through its FX entries, so it is listed as not
  * checked rather than judged.
  *
+ * An invoice with a credit note that charges the customer (issue 210: a total
+ * above zero against its goods, which Pacioli refuses now) is named with that
+ * note, and never corrected: its outstanding went down by what the note charged, and cancelling
+ * the note puts that back, so a figure set here would then be wrong.
+ *
  * `outstandingProblems` only reads (SQLite read-only, not fyo).
  * `correctOutstanding` writes: a SQLite backup first, then per invoice the
  * outstanding set to the expected figure with one `OutstandingCorrected`
@@ -45,6 +50,8 @@ export type OutstandingProblem = {
 export type OutstandingReport = {
   problems: OutstandingProblem[];
   notChecked: { schemaName: string; name: string; reason: string }[];
+  /** Issue 210: to cancel, not to correct. */
+  charging: { schemaName: string; name: string; note: string; by: number }[];
 };
 
 const SCHEMAS = ['SalesInvoice', 'PurchaseInvoice'] as const;
@@ -61,7 +68,11 @@ export function outstandingProblems(dbPath: string): OutstandingReport {
         )
         .get() as { value?: string } | undefined
     )?.value;
-    const report: OutstandingReport = { problems: [], notChecked: [] };
+    const report: OutstandingReport = {
+      problems: [],
+      notChecked: [],
+      charging: [],
+    };
     for (const schemaName of SCHEMAS) {
       const live = `submitted = 1 and coalesce(cancelled, 0) = 0`;
       const invoices = db
@@ -79,7 +90,7 @@ export function outstandingProblems(dbPath: string): OutstandingReport {
             and p.submitted = 1 and coalesce(p.cancelled, 0) = 0`
       );
       const notes = db.prepare(
-        `select name, baseGrandTotal, outstandingAmount from "${schemaName}"
+        `select name, netTotal, baseGrandTotal, outstandingAmount from "${schemaName}"
           where returnAgainst = ? and ${live}`
       );
       const journal = db.prepare(
@@ -98,6 +109,19 @@ export function outstandingProblems(dbPath: string): OutstandingReport {
               inv.currency
             )}): settled through its FX entries`,
           });
+          continue;
+        }
+        const charges = (notes.all(name) as Record<string, unknown>[]).filter(
+          (r) => c(r.baseGrandTotal) > 0 && c(r.netTotal) <= 0
+        );
+        if (charges.length) {
+          for (const r of charges)
+            report.charging.push({
+              schemaName,
+              name,
+              note: String(r.name),
+              by: c(r.baseGrandTotal) / 100,
+            });
           continue;
         }
         let expected = c(inv.baseGrandTotal);
