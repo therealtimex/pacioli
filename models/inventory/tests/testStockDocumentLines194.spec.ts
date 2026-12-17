@@ -12,6 +12,7 @@ import { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { StockManager } from '../StockManager';
 import { MovementTypeEnum } from '../types';
 import { getItem, getStockMovement, getStockTransfer } from './helpers';
 
@@ -76,6 +77,8 @@ async function transfer(
     rows.map((r) => ({ rate: 10, location: A, ...r })) as Any[],
     fyo
   );
+  for (const [i, { batch }] of rows.entries())
+    if (batch) await (doc as Any).items[i].set('batch', batch);
   await doc.sync();
   await doc.submit();
   return doc;
@@ -378,6 +381,68 @@ test('cancelled: each serial number, at every later date', async (t) => {
   await (await fyo.doc.getDoc(away.schemaName, away.name!)).cancel();
   await (await fyo.doc.getDoc(receipt.schemaName, receipt.name!)).cancel();
   t.equal(await held(item), 1, 'nothing taken since: it cancels');
+});
+
+test('cancelled: a batch an earlier version left below zero', async (t) => {
+  const item = await stocked(9, { batch: 'LOT-5' });
+  const batch = 'LOT-6';
+  const receive = (on: number, quantity: number) =>
+    transfer(ModelNameEnum.PurchaseReceipt, on, [{ item, quantity, batch }]);
+  const again = async (doc: Doc) =>
+    await (await fyo.doc.getDoc(doc.schemaName, doc.name!)).cancel();
+  const first = await receive(1, 5);
+  // Nothing in all: there and back, of a batch that is below zero then.
+  const trip = await move(MaterialTransfer, 3, [
+    { item, from: A, to: B, quantity: 1, batch },
+    { item, from: B, to: A, quantity: 1, batch },
+  ]);
+  const gone = await move(MaterialIssue, 4, [
+    { item, from: A, quantity: 5, batch },
+  ]);
+  const other = await receive(6, 3);
+  const returned = (await (other as Any).getReturnDoc()) as Doc;
+  await returned.set('date', day(7));
+  await returned.sync();
+  await returned.submit();
+  const check = StockManager.prototype.validateCancel;
+  StockManager.prototype.validateCancel = () => Promise.resolve();
+  try {
+    await first.cancel();
+  } finally {
+    StockManager.prototype.validateCancel = check;
+  }
+  t.equal(await held(item, A, batch), -5, 'as v0.4.26 left it');
+
+  await returned.cancel();
+  t.equal(await held(item, A, batch), -2, 'a return to the supplier undone');
+  await trip.cancel();
+  t.equal(await held(item, A, batch), -2, 'there and back undone');
+  let said = '';
+  try {
+    await other.cancel();
+  } catch (e) {
+    said = (e as Error).message;
+  }
+  t.match(
+    said,
+    /batch LOT-6, went below zero in Shelf A on 2026-03-04/,
+    'since when'
+  );
+  t.match(
+    said,
+    /receipt of 5 that is missing, dated 2026-03-04 or earlier/,
+    'and how'
+  );
+  t.equal(await held(item, A, batch), -2, 'nothing was cancelled');
+
+  const missing = await receive(4, 5);
+  await again(other);
+  t.equal(await held(item, A, batch), 0, 'that received, it cancels');
+  await refused(t, () => missing.cancel(), item, 9, 'not the one now needed');
+  await gone.cancel();
+  t.equal(await held(item, A, batch), 5, 'what took it out always cancels');
+  await again(missing);
+  t.equal(await held(item, A, batch), 0, 'and then the receipt');
 });
 
 closeTestFyo(fyo, __filename);

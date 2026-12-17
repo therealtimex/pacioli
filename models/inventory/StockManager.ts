@@ -193,6 +193,52 @@ export class StockManager {
     throw new ValidationError(t`Both From and To Location cannot be undefined`);
   }
 
+  /**
+   * Issue 194: a cancel that takes stock away (`change`, below 0) where an
+   * earlier version had already let it go below zero: says since when, and
+   * what makes the cancel possible.
+   */
+  async #assertNotBelowZero(
+    of: {
+      item: string;
+      location: string;
+      batch?: string;
+      serialNumber?: string;
+    },
+    day: string,
+    change: number
+  ) {
+    const { later } = await stockQuantityAround(this.fyo, { ...of, date: '' });
+    const balance = new Total();
+    const days: { date: string; balance: number }[] = [];
+    for (const { date, quantity } of later) {
+      balance.add(quantity);
+      if (days.at(-1)?.date === date) days.pop();
+      days.push({ date, balance: balance.value });
+    }
+    let since = days.findIndex((d) => d.date >= day && isShort(0, d.balance));
+    if (since < 0) return;
+    while (since > 0 && isShort(0, days[since - 1].balance)) since--;
+    const missing = Math.max(
+      ...days
+        .slice(since)
+        .map((d) => shortBy(0, d.balance + (d.date >= day ? change : 0)))
+    );
+    const { date } = days[since];
+    const which = of.serialNumber
+      ? t`${of.item}, serial number ${of.serialNumber},`
+      : of.batch
+      ? t`${of.item}, batch ${of.batch},`
+      : of.item;
+    throw new ValidationError(
+      [
+        t`Insufficient Quantity.`,
+        t`${which} went below zero in ${of.location} on ${date}, and this cancel would take it further down. Nothing was cancelled.`,
+        t`First put that right: cancel the document that took out too much, or record the receipt of ${missing} that is missing, dated ${date} or earlier. Then cancel this one again.`,
+      ].join('\n')
+    );
+  }
+
   async #validateStockAvailability(details: SMIDetails, others: DocumentLines) {
     const trackItem = await this.fyo.getValue(
       ModelNameEnum.Item,
@@ -260,6 +306,21 @@ export class StockManager {
       0;
 
     const ownKey = { item: details.item, location, batch, serialNumbers };
+    if (this.isCancelled && around) {
+      const change = changeBy(others.all, ownKey) - quantity;
+      // It takes nothing away in all: never refused, also below zero.
+      if (!isShort(0, change)) return;
+      await this.#assertNotBelowZero(
+        {
+          item: details.item,
+          location,
+          batch,
+          serialNumber: serialNumbers[0],
+        },
+        day,
+        change
+      );
+    }
     quantityBefore += changeBy(others.before, ownKey);
 
     const batchMessage = !!batch ? t` in Batch ${batch}` : '';
