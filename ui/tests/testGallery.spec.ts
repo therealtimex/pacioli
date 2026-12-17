@@ -605,6 +605,11 @@ test('gallery #77 G1b: the Pages workflow builds the gallery on master pushes th
     runners.length === 2 && runners.every((r) => /^ubuntu-/.test(r)),
     `Linux runners only: ${runners.join(', ')}`
   );
+  t.equal(
+    runners[0],
+    'ubuntu-24.04',
+    'the build on an Ubuntu that the repository’s Playwright has a browser for'
+  );
   const uses = [...code.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]);
   t.deepEqual(
     uses,
