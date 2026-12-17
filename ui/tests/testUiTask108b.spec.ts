@@ -16,11 +16,13 @@ import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { UNPLACED_WORDS } from 'agent-tools/forms/cashLines';
+import { STATUTORY_FORMS } from 'regional/forms';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { formatAmount } from '../src/lib/money';
+import { hasTrace, sectionLine } from '../src/lib/reports';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -1103,6 +1105,489 @@ const b03 = {
 };
 
 for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`task vn10: ${lang}: a form's checks stand apart from its lines, and a heading has no source`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const made = (code: string, more: Any) => ({
+      ...b03.lines[0],
+      code,
+      label: { local: code, en: code },
+      trace: [{ column: 'current', none: 'words' }],
+      ...more,
+    });
+    const note = {
+      ...b03,
+      lines: [
+        made('HEAD', { source: { kind: 'none', reason: 'Section heading.' } }),
+        made('CHECK', { checkOnly: true }),
+        made('OWN', { source: { kind: 'none', reason: 'Own words.' } }),
+      ],
+    };
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B03-DNN&from=2026-01-01&to=2026-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) =>
+          name === 'statutory-form'
+            ? { statutoryForm: note }
+            : name === 'statutory-forms'
+            ? {
+                statutoryForms: {
+                  count: 1,
+                  forms: [{ ...b03.form, applies: true }],
+                },
+              }
+            : {},
+      }),
+    });
+    try {
+      await settle(10);
+      const rows = allNodes(page.root).filter((n: Any) =>
+        ['form-line', 'form-checks-heading'].includes(n.props?.['data-test'])
+      );
+      t.deepEqual(
+        rows.map((n: Any) => n.props['data-code'] ?? textOf(n).trim()),
+        ['HEAD', 'OWN', words(lang)['forms.checkLines'], 'CHECK'],
+        'the form, then the checks under their own heading'
+      );
+      t.deepEqual(
+        rows
+          .filter((n: Any) =>
+            allNodes(n).some(
+              (x: Any) => x.props?.['data-test'] === 'trace-toggle'
+            )
+          )
+          .map((n: Any) => n.props['data-code']),
+        ['OWN', 'CHECK'],
+        'every line has its source but the heading'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
+/** Vietnam's notes as the server lists and reads them, with no figures. */
+const NOTES = STATUTORY_FORMS.filter((f) => f.country === 'Vietnam');
+const listed = NOTES.map((f) => ({
+  ...b03.form,
+  id: f.id,
+  name: f.name,
+  kind: f.kind,
+  applies: !/DNN/.test(f.id),
+}));
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`task vn10: ${lang}: the notes are grouped in the list, and say who fills a line`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const m = words(lang);
+    /** Every reason a line of these notes is left empty, once each. */
+    const reasons = new Map<string, Any>();
+    for (const f of NOTES.filter((x) => /^VN-B09-DNN?-/.test(x.id)))
+      for (const l of f.lines)
+        if (l.fill && !/^See /.test(l.fill.en)) reasons.set(l.fill.en, l);
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B09-DN-V04&to=2026-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) =>
+          name === 'statutory-form'
+            ? {
+                statutoryForm: {
+                  ...b03,
+                  form: listed.find((f) => f.id === 'VN-B09-DN-V04'),
+                  warnings: [],
+                  lines: [...reasons.values()].map((l, k) => ({
+                    ...b03.lines[0],
+                    ...l,
+                    code: `R${k}`,
+                    amounts: { current: null, comparative: null },
+                  })),
+                },
+              }
+            : name === 'statutory-forms'
+            ? { statutoryForms: { count: listed.length, forms: listed } }
+            : {},
+      }),
+    });
+    try {
+      await settle(10);
+      const of = (root: Any, tag: string) =>
+        allNodes(root).filter((n: Any) => n.tag === tag);
+      const groups = of(page.one('form-choice'), 'optgroup');
+      t.deepEqual(
+        groups.map((g: Any) => g.props.label),
+        ['B09-DNN', 'B09-DN'].map((form) =>
+          m['forms.notesOf'].replace('{form}', form)
+        ),
+        'one heading for each set of notes'
+      );
+      const options = of(page.one('form-choice'), 'option');
+      t.deepEqual(
+        options.map((o: Any) => o.props.value),
+        listed.map((f) => f.id),
+        'every form once, in the order the server gives'
+      );
+      const own = of(groups[1], 'option').map((o: Any) => textOf(o).trim());
+      t.equal(own.length, 19, 'the outline and 18 tables');
+      t.deepEqual(
+        own.slice(0, 5),
+        [
+          'Bản thuyết minh Báo cáo tài chính',
+          'V.1: Tiền và các khoản tương đương tiền',
+          'V.2: Các khoản đầu tư tài chính',
+          'V.3: Phải thu của khách hàng',
+          'V.4, V.5: Phải thu khác, tài sản thiếu',
+        ],
+        'named by section and subject'
+      );
+      t.deepEqual(
+        own.filter((x: string) => x.length > 42),
+        [],
+        'short enough to read at 390'
+      );
+      t.ok(
+        of(groups[0], 'option').every(
+          (o: Any) =>
+            o.props.disabled && textOf(o).includes(m['forms.notApplies'])
+        ),
+        "the other regime's are there, not for this company"
+      );
+      const text = textOf(page.root);
+      const missing = [...reasons.values()].filter(({ fill }) =>
+        lang === 'vi' ? !text.includes(fill.local) : text.includes(fill.local)
+      );
+      t.ok(reasons.size > 18, `${reasons.size} reasons`);
+      t.deepEqual(missing, [], 'each in the reader’s language');
+      t.notOk(text.includes('forms.'), 'no key shown for want of its words');
+      if (lang === 'pl')
+        t.deepEqual(
+          [...reasons.keys()].filter((en) => text.includes(en)),
+          [],
+          'none left in English'
+        );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`task vn10: ${lang}: why V.6 leaves impairment empty, in the reader’s words`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const own = STATUTORY_FORMS.find((f) => f.id === 'VN-B09-DNN-V06')!;
+    const impairment = own.lines.find((l) => l.code === '6b3')!;
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B03-DNN&from=2026-01-01&to=2026-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) =>
+          name === 'statutory-form'
+            ? {
+                statutoryForm: {
+                  ...b03,
+                  warnings: [],
+                  lines: [{ ...b03.lines[0], ...impairment }],
+                },
+              }
+            : name === 'statutory-forms'
+            ? {
+                statutoryForms: {
+                  count: 1,
+                  forms: [{ ...b03.form, applies: true }],
+                },
+              }
+            : {},
+      }),
+    });
+    try {
+      await settle(10);
+      const text = textOf(page.root);
+      t.ok(
+        text.includes(words(lang)['forms.fill.impairment']),
+        'the reason is there'
+      );
+      t.equal(
+        text.includes(impairment.fill!.en),
+        lang === 'en',
+        'in English for an English reader only'
+      );
+      t.notOk(text.includes('forms.fill.'), 'and never its key');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
+test('task vn10: an outline link lands on its own section of a shared page (Product/UX ask 4, S3-1)', async (t) => {
+  // Every link of both outlines, against the forms themselves.
+  const landings = ['VN-B09-DN', 'VN-B09-DNN'].map((id) =>
+    NOTES.find((f) => f.id === id)!.lines.flatMap((l) => {
+      const to = /^See (\S+?)\.$/.exec(l.fill?.en ?? '')?.[1];
+      if (!to) return [];
+      const target = NOTES.find((f) => f.id === to);
+      t.ok(target, `${l.code} → ${to}`);
+      const code = sectionLine(to, l.code, target!.lines);
+      const row = target!.lines.find((x) => x.code === code);
+      return code ? [[l.code, code, row?.label.en.slice(0, 14)]] : [];
+    })
+  );
+  t.deepEqual(
+    landings,
+    [
+      [
+        ['V.5', '5', '5. Shortages a'],
+        ['V.8', '8', '8. Long-term a'],
+        ['V.10', 'B', 'B. Intangible '],
+        ['V.11', 'C', 'C. Finance-lea'],
+        ['V.13', 'D', 'D. Investment '],
+        ['V.15', '15', '15. Other asse'],
+        ['V.20', '20', '20. Accrued ex'],
+        ['V.21', '21a', '21. a) Other s'],
+        ['V.22', '22', '22. Unearned r'],
+        ['V.26', '26a', '26. a) Deferre'],
+      ],
+      [],
+    ],
+    'the sections further down a shared page; every other note opens at its top'
+  );
+  t.equal(
+    sectionLine('X', 'V.2', [{ code: '1' }, { code: '20' }, { code: '2a' }]),
+    '2a',
+    'V.2 is not 20'
+  );
+
+  const g = globalThis as Any;
+  const saved = g.document;
+  let focused: string | null = null;
+  const at: string[] = [];
+  let moveAway = false;
+  const s = signedIn('en');
+  s.companyView = COMPANY_VIEW as Any;
+  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+    route: '/forms?form=VN-B09-DN&from=2026-01-01&to=2026-12-31',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string, q: Any) => {
+        if (name === 'statutory-forms')
+          return { statutoryForms: { count: listed.length, forms: listed } };
+        if (name !== 'statutory-form') return {};
+        if (moveAway) {
+          await new Promise((r) => setTimeout(r, 0));
+          focused = 'elsewhere';
+        }
+        const def = NOTES.find((f) => f.id === q.form)!;
+        return {
+          statutoryForm: {
+            ...b03,
+            form: listed.find((f) => f.id === def.id),
+            warnings: [],
+            lines: def.lines.map((l) => ({
+              ...b03.lines[0],
+              ...l,
+              level: l.level ?? 0,
+              trace: [{ column: 'current', none: 'words' }],
+            })),
+          },
+        };
+      },
+    }),
+  });
+  g.document = {
+    ...saved,
+    get activeElement() {
+      return focused ? { id: focused } : null;
+    },
+    getElementById: (id: string) =>
+      allNodes(page.root).some((n: Any) => n.props?.id === id)
+        ? {
+            setAttribute() {},
+            scrollIntoView: () => at.push(`scroll ${id}`),
+            focus: () => {
+              focused = id;
+              at.push(id);
+            },
+          }
+        : null,
+  };
+  try {
+    const follow = async (code: string) => {
+      at.length = 0;
+      await page.push('/forms?form=VN-B09-DN&from=2026-01-01&to=2026-12-31');
+      await settle(10);
+      const row = allNodes(page.root).find(
+        (n: Any) =>
+          n.props?.['data-test'] === 'form-line' &&
+          n.props['data-code'] === code
+      );
+      const link = allNodes(row as Any).find(
+        (n: Any) => n.props?.['data-test'] === 'form-line-see'
+      ) as Any;
+      for (const click of [link.props.onClick].flat())
+        click({ preventDefault() {}, button: 0 });
+      await settle(10);
+      return [...at];
+    };
+    await settle(10);
+    t.deepEqual(
+      await follow('V.22'),
+      ['form-choice', 'scroll line-22', 'line-22'],
+      'V.22: its own section, once the note is read'
+    );
+    at.length = 0;
+    focused = 'form-choice';
+    await page.push('/forms?form=VN-B09-DN-V18&to=2025-12-31');
+    await settle(10);
+    t.deepEqual(at, [], 'another date on the same note: focus stays put');
+    t.deepEqual(
+      await follow('V.18'),
+      ['form-choice'],
+      'V.18, the first: the top'
+    );
+    t.deepEqual(
+      await follow('V.25'),
+      ['form-choice'],
+      'a page of its own: the top'
+    );
+    moveAway = true;
+    t.deepEqual(
+      await follow('V.22'),
+      ['form-choice'],
+      'the reader moved on while it loaded: focus stays with them'
+    );
+  } finally {
+    g.document = saved;
+    page.unmount();
+  }
+  const outline = NOTES.find((f) => f.id === 'VN-B09-DN')!;
+  t.deepEqual(
+    outline.lines
+      .map((l) => ({ ...l, trace: [{ column: 'current', none: 'words' }] }))
+      .filter((l) => hasTrace(l as Any))
+      .map((l) => l.code),
+    [],
+    'no source link where the words already say who fills it (S4-1)'
+  );
+  t.end();
+});
+
+test('task vn10: a figure left out is said in its column’s name', async (t) => {
+  const s = signedIn('en');
+  s.companyView = COMPANY_VIEW as Any;
+  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+    route: '/forms?form=VN-B03-DNN&from=2026-01-01&to=2026-12-31',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string) =>
+        name === 'statutory-form'
+          ? {
+              statutoryForm: {
+                ...b03,
+                warnings: [],
+                leftOut: [
+                  { account: '900 - Mẫu', column: 'current', balance: '7.00' },
+                ],
+              },
+            }
+          : name === 'statutory-forms'
+          ? {
+              statutoryForms: {
+                count: 1,
+                forms: [{ ...b03.form, applies: true }],
+              },
+            }
+          : {},
+    }),
+  });
+  try {
+    await settle(10);
+    const text = textOf(page.root).replace(/\s+/g, ' ');
+    t.ok(/900 - Mẫu · Năm nay \(This year[^)]*\): 7/.test(text), 'this year');
+    t.notOk(/· current/.test(text), 'never the key');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`task vn10: ${lang}: a note that leaves an account out warns before the form, though no check fails`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const m = words(lang);
+    const shown = async (id: string, more: Any) => {
+      const own = { ...b03.form, id };
+      const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+        route: `/forms?form=${id}&from=2026-01-01&to=2026-12-31`,
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) =>
+            name === 'statutory-form'
+              ? { statutoryForm: { ...b03, form: own, warnings: [], ...more } }
+              : name === 'statutory-forms'
+              ? {
+                  statutoryForms: {
+                    count: 1,
+                    forms: [{ ...own, applies: true }],
+                  },
+                }
+              : {},
+        }),
+      });
+      try {
+        await settle(10);
+        return page
+          .byTest('form-tie')
+          .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim());
+      } finally {
+        page.unmount();
+      }
+    };
+    const leftOut = [
+      { account: '900 - Mẫu', column: 'current', balance: '7.00' },
+    ];
+    const check = (ties: boolean) => ({
+      id: 'k',
+      label: L('k', 'k'),
+      lines: ['21', '21'],
+      ties,
+      difference: ties ? '0.00' : '-7.00',
+      byColumn: [
+        { column: 'current', ties, difference: ties ? '0.00' : '-7.00' },
+      ],
+    });
+    const [none] = await shown('VN-B09-DNN-V08', { leftOut });
+    t.ok(
+      none?.startsWith(m['forms.tie.missing']) &&
+        /900 - Mẫu · Năm nay.*: 7/.test(none),
+      `no check: ${none}`
+    );
+    const [tied] = await shown('VN-B09-DNN-V02', {
+      leftOut,
+      checks: [check(true)],
+    });
+    t.ok(
+      tied?.startsWith(m['forms.tie.missing']),
+      'a check that ties: the same'
+    );
+    const failed = await shown('VN-B09-DNN-V04', {
+      leftOut,
+      checks: [check(false)],
+    });
+    t.deepEqual(
+      [failed.length, failed[0]?.startsWith(m['forms.tie.title'])],
+      [1, true],
+      'a failed check: its own warning only'
+    );
+    t.deepEqual(
+      await shown('VN-B09-DNN-V08', {}),
+      [],
+      'nothing left out: none'
+    );
+    t.deepEqual(
+      await shown('VN-B03-DNN', { leftOut }),
+      [],
+      'another form: in its coverage report, as before'
+    );
+    t.end();
+  });
+
+for (const lang of ['en', 'vi', 'pl'] as const)
   test(`task vn10: ${lang}: B03 names the entries it can't place, by column, each linked`, async (t) => {
     const s = signedIn(lang);
     s.companyView = COMPANY_VIEW as Any;
@@ -1180,6 +1665,69 @@ for (const lang of ['en', 'vi', 'pl'] as const)
     } finally {
       page.unmount();
     }
+    t.end();
+  });
+
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`issue 198: ${lang}: the account for loans made is named, with where it is and why`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const m = words(lang);
+    const shown = async (loansMade?: Any[]) => {
+      const own = { ...b03.form, id: 'VN-B01a-DNN' };
+      const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+        route: '/forms?form=VN-B01a-DNN&from=2026-01-01&to=2026-12-31',
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) =>
+            name === 'statutory-form'
+              ? {
+                  statutoryForm: {
+                    ...b03,
+                    form: own,
+                    warnings: [],
+                    ...(loansMade ? { loansMade } : {}),
+                  },
+                }
+              : name === 'statutory-forms'
+              ? {
+                  statutoryForms: {
+                    count: 1,
+                    forms: [{ ...own, applies: true }],
+                  },
+                }
+              : {},
+        }),
+      });
+      try {
+        await settle(10);
+        return page
+          .byTest('form-loans-made')
+          .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim());
+      } finally {
+        page.unmount();
+      }
+    };
+    const account = '12883 - Cho vay (thử nghiệm)';
+    const said = (key: string, line: string) =>
+      m[key]
+        .replace('{account}', account)
+        .replace('{line}', line)
+        .replace('{receivables}', '134');
+    t.deepEqual(
+      await shown([
+        { account, counted: true, line: '134', receivables: '134' },
+      ]),
+      [said('forms.loansMade.counted', '134')],
+      'counted'
+    );
+    t.deepEqual(
+      await shown([
+        { account, counted: false, line: '122', receivables: '134' },
+      ]),
+      [said('forms.loansMade.stays', '122')],
+      'not counted'
+    );
+    t.deepEqual(await shown(), [], 'no such account: nothing');
     t.end();
   });
 

@@ -27,6 +27,7 @@ import {
 } from './vnClose';
 import type { CloseApproval, OtherEntry } from './vnClose';
 import { vatSideRefusalWords } from './vatSide';
+import { settledRefusalWords } from './settledSince';
 import { amt, day } from './format';
 import { approvalStaleWords } from './incomeDistribution';
 import type { Approval } from './view';
@@ -253,6 +254,9 @@ export function refusalText(
   // core2 r183: approving an older draft on the other side's VAT template.
   const vatSide = vatSideRefusalWords(err, t);
   if (vatSide) return vatSide;
+  // Task lp1: approving what an invoice no longer owes.
+  const settled = settledRefusalWords(err, t);
+  if (settled) return settled;
   return (
     refusalWords(err.code, err.details, t) ??
     t(fallback, {
@@ -286,16 +290,25 @@ export function ownDraftNote(args: {
   draftedBy: string | null | undefined;
   /** Issue 182: a till batch's second maker. */
   alsoMadeBy?: string | null;
+  /** Issue 199: who counted a cashier's session, when an approver did. */
+  countedBy?: string | null;
+  /** Issue 199: a cashier's session: the approver asked or counted. */
+  cashiers?: boolean;
   approverKind: 'human' | 'delegate';
   approverId: string;
   requireSecondApprover: boolean;
 }): string | null {
   if (
     !samePrincipal(args.draftedBy, args.approverId) &&
-    !samePrincipal(args.alsoMadeBy, args.approverId)
+    !samePrincipal(args.alsoMadeBy, args.approverId) &&
+    !samePrincipal(args.countedBy, args.approverId)
   )
     return null;
   if (args.approverKind === 'delegate') return 'own.note.delegate';
+  if (args.cashiers)
+    return args.requireSecondApprover
+      ? 'own.note.cashiersSecond'
+      : 'own.note.cashiersSelf';
   return args.requireSecondApprover ? 'own.note.second' : 'own.note.self';
 }
 

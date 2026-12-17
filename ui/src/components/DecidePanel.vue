@@ -29,7 +29,9 @@ import {
 } from '../lib/view';
 import { api, handleError, token } from '../lib/useApi';
 import { ApiError, isTokenRefusal } from '../lib/api';
+import { cashierName, isCashierWho } from '../lib/cashierNames';
 import { ownDraftNote, refusalText } from '../lib/ownDraft';
+import { samePerson } from '../lib/till';
 import { deciderName } from '../lib/decider';
 import { QUICK_APPROVE, QUICK_KEEP, isQuickApproveReason } from '../lib/review';
 import { focusAfter } from '../lib/focusHeading';
@@ -61,6 +63,8 @@ const props = defineProps<{
   draftedBy?: string | null;
   /** Issue 182: a till batch's second maker. */
   alsoMadeBy?: string | null;
+  /** Issue 199: the approver who counted a cashier's session. */
+  countedBy?: string | null;
   /** Task 70b: a cancel request (Approve the cancellation, Keep the invoice). */
   cancel?: boolean;
   /**
@@ -173,12 +177,28 @@ const ownNote = computed(() =>
   ownDraftNote({
     draftedBy: props.draftedBy,
     alsoMadeBy: props.alsoMadeBy,
+    countedBy: props.countedBy,
+    cashiers: isCashierWho(props.draftedBy),
     approverKind: decider.kind,
     approverId:
       decider.kind === 'delegate' ? decider.delegateId : deciderName(),
     requireSecondApprover: secondRequired.value,
   })
 );
+/**
+ * Issue 199: the way out of a cashier's session you may not approve. One
+ * approver counted and another asked: neither can, until the cashier or the
+ * one who counted asks (Product/UX, ask 5).
+ */
+const cashiersWayOut = computed(() => {
+  const { countedBy, alsoMadeBy } = props;
+  if (!countedBy) return 'own.note.cashiersWayOut';
+  if (!alsoMadeBy || samePerson(countedBy, alsoMadeBy))
+    return 'own.note.countedWayOut';
+  return samePerson(countedBy, deciderName())
+    ? 'own.note.bothWayOutCounted'
+    : 'own.note.bothWayOutAsked';
+});
 /** The sign-in name reads like an agent's id: say what a Human decision records. */
 const nameWarning = computed(
   () => decider.kind === 'human' && looksLikeAgentId(deciderName())
@@ -288,6 +308,10 @@ async function send() {
     decidedElsewhere.value = elsewhere;
     error.value = elsewhere
       ? alreadyDecidedWords(elsewhere, t, session.lang, today())
+      : err instanceof ApiError &&
+        err.code === 'SECOND_APPROVER_REQUIRED' &&
+        isCashierWho(props.draftedBy)
+      ? t('own.refused.secondCashiers')
       : err instanceof ApiError && !isTokenRefusal(err)
       ? refusalText(err, 'decide.refused', t, { sentence: true })
       : handleError(err);
@@ -435,7 +459,11 @@ async function send() {
       }}</FieldError>
       <Alert
         v-if="ownNote"
-        :tone="ownNote === 'own.note.self' ? 'warn' : 'error'"
+        :tone="
+          ownNote === 'own.note.self' || ownNote === 'own.note.cashiersSelf'
+            ? 'warn'
+            : 'error'
+        "
         data-test="own-note"
         >{{ t(ownNote, { name: draftedBy ?? '' })
         }}<span
@@ -447,6 +475,22 @@ async function send() {
               name: draftedBy ?? '',
               second: alsoMadeBy,
             })
+          }}</span
+        ><span
+          v-else-if="ownNote === 'own.note.cashiersSecond'"
+          class="block mt-1"
+          data-test="own-note-way-out"
+          >{{
+            t(cashiersWayOut, {
+              name: cashierName(draftedBy) ?? '',
+              counted: countedBy ?? '',
+              second: alsoMadeBy ?? '',
+            })
+          }}{{
+            // The cashier may have left: the other ways out.
+            cashiersWayOut === 'own.note.countedWayOut'
+              ? ''
+              : ` ${t('till.session.wayLast')}`
           }}</span
         ></Alert
       >

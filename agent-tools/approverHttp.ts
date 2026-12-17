@@ -2257,7 +2257,8 @@ export async function recordReadBy(
 
 /** Who a till request is from: the approver, or one of the company's cashiers. */
 export type TillCredential =
-  | { kind: 'approver' }
+  /** Issue 199: `who`: the owner's key or a named approver's sign-in. */
+  | { kind: 'approver'; who?: ApproverWho }
   | { kind: 'cashier'; cashier: CashierIdentity };
 
 /**
@@ -2279,8 +2280,7 @@ export function authorizeTill(
     }
     return { kind: 'cashier', cashier };
   }
-  authorizeApprover(headers);
-  return { kind: 'approver' };
+  return { kind: 'approver', who: authorizeApproverWho(headers).who };
 }
 
 function parse<T>(spec: { parse: (v: unknown, p: string, i: FieldIssue[]) => unknown }, value: unknown): T {

@@ -2,7 +2,7 @@
  * Task lp1 (Refs #182): whose session it is, when someone else asking for its
  * approval again would have made the new batch too.
  *
- * On a till without cashier sign-ins a session's drafts keep the name of
+ * A session's drafts keep the name of
  * whoever closed it, and whoever asks again made the new batch with them
  * (batches.ts batchDrafter). Said before the button is pressed, whenever
  * something is left to ask for; the request still decides.
@@ -20,15 +20,15 @@ export async function mustAskAgain(
   s: {
     name: string;
     status: string;
-    cashierLogin: string | null;
     closedBy: string | null;
     closingTotal: unknown;
     closingEntry: string | null;
     cashOut: boolean;
   }
 ): Promise<string | null> {
-  // A cashier's session's batch is drafted by that cashier, whoever asks.
-  if (s.cashierLogin || s.closingTotal == null) return null;
+  // Issue 199: in a cashier's session too, where an approver who asks is
+  // recorded beside the cashier (batches.ts cashiersOtherMakers).
+  if (s.closingTotal == null) return null;
   if (!['closingRequested', 'rejected', 'approved'].includes(s.status))
     return null;
   let drafter = s.closedBy;

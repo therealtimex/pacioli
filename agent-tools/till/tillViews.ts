@@ -493,7 +493,6 @@ export async function tillSessionView(fyo: Fyo, name: string) {
       : await mustAskAgain(fyo, {
           name,
           status,
-          cashierLogin: (s.cashierLogin as string) || null,
           closedBy: (s.closedBy as string) || null,
           closingTotal: s.closingTotal,
           closingEntry: (s.closingEntry as string) || null,
@@ -515,6 +514,11 @@ export async function tillSessionView(fyo: Fyo, name: string) {
       ...(heldReturns.length ? { heldPointsReturns: heldReturns } : {}),
       ...(asksAgain ? { asksAgain } : {}),
       ...(nothingLeft ? { nothingLeft } : {}),
+      // Issue 199: who to ask why. Not the reason: a cashier reads this view,
+      // and approvers write it without knowing that (the lead's call).
+      ...(status === 'rejected' && batch?.approverId
+        ? { rejectedBy: batch.approverId }
+        : {}),
       ...(outside.length ? { outsideBooks: outside } : {}),
       name,
       till: (s.till as string) || null,

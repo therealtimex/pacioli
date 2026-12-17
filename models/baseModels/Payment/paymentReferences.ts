@@ -29,9 +29,15 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Money } from 'pesa';
 import { tillBatchSettles } from 'models/inventory/Point of Sale/tillSessionCore';
+import {
+  ExceedsOutstanding,
+  outstandingKey,
+  PendingOutstanding,
+} from './pendingOutstanding';
 
 export class PaymentReferenceError extends ValidationError {
   code: string;
+  exceeds?: ExceedsOutstanding;
   constructor(code: string, message: string) {
     super(message);
     this.code = code;
@@ -59,7 +65,10 @@ type RawInvoice = {
   outstandingAmount?: string | number;
 };
 
-export async function assertReferencesWithinOutstanding(payment: Doc) {
+export async function assertReferencesWithinOutstanding(
+  payment: Doc,
+  before?: PendingOutstanding
+) {
   const fyo = payment.fyo;
   const totals = new Map<
     string,
@@ -91,7 +100,9 @@ export async function assertReferencesWithinOutstanding(payment: Doc) {
       filters: { name: ref.name },
     })) as RawInvoice[];
 
-    if (!invoice?.submitted || invoice.cancelled) {
+    const pending = before?.get(outstandingKey(ref.schemaName, ref.name));
+    if (pending === null) continue;
+    if ((!invoice?.submitted && !pending) || invoice?.cancelled) {
       throw new PaymentReferenceError(
         'PAYMENT_REFERENCE_NOT_POSTED',
         `${label}: ${ref.name} is ${
@@ -105,7 +116,7 @@ export async function assertReferencesWithinOutstanding(payment: Doc) {
     }
 
     // A return's outstanding is <= 0 (owed back to the party).
-    const stored = fyo.pesa(invoice.outstandingAmount ?? 0);
+    const stored = pending ?? fyo.pesa(invoice.outstandingAmount ?? 0);
     const outstanding = invoice.returnAgainst ? stored.neg() : stored;
     const amount = fyo.format(ref.amount, 'Currency');
     const left = fyo.format(
@@ -113,13 +124,23 @@ export async function assertReferencesWithinOutstanding(payment: Doc) {
       'Currency'
     );
     if (ref.amount.gt(outstanding)) {
-      throw new PaymentReferenceError(
+      const error = new PaymentReferenceError(
         'PAYMENT_REFERENCE_EXCEEDS_OUTSTANDING',
         `${label}: its rows against ${ref.name} come to ${amount}, more than ` +
           `its outstanding ${left} now (it was settled after the payment was ` +
           `drafted). The payment was not posted; re-draft it for what is ` +
           `left.`
       );
+      error.exceeds = {
+        invoice: ref.name,
+        amount,
+        owes: left,
+        nothingLeft: !outstanding.isPositive(),
+        currency: String(fyo.singles.SystemSettings?.currency ?? ''),
+        takes: ref.amount.store,
+        left: (outstanding.isNegative() ? fyo.pesa(0) : outstanding).store,
+      };
+      throw error;
     }
 
     if (

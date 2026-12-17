@@ -35,12 +35,14 @@ export async function overReturnOf(
 ): Promise<PointsReturn | null> {
   if (!(await overReturnRefusal(doc))) return null;
   const limit = (await returnOverLimit(doc as Invoice))!;
-  const over = paidBack.sub(limit.most);
+  // Where the sale still owed money, the return took that off first: less was
+  // paid back than it gives, and a right one would have paid back less still.
+  const over = limit.gives.sub(limit.most);
   return {
     invoice: doc.name as string,
     returnAgainst: doc.returnAgainst as string,
     paidBack: moneyToString(paidBack),
-    tooMuch: moneyToString(over.isPositive() ? over : doc.fyo.pesa(0)),
+    tooMuch: moneyToString(over.lt(paidBack) ? over : paidBack),
     overSale: true,
   };
 }

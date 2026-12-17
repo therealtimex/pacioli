@@ -21,10 +21,10 @@ export function fillFor(reason: string): Label | undefined {
       'Kế toán lập bảng này; Pacioli chưa lập.',
       'The accountant prepares this table; Pacioli does not fill it yet.'
     );
-  if (/Pacioli does not know which parties are related/.test(reason))
+  if (/Pacioli knows only the related parties marked for tax/.test(reason))
     return L(
-      'Kế toán điền; Pacioli không biết các bên liên quan.',
-      'The accountant fills this in; Pacioli does not know related parties.'
+      'Kế toán điền; Pacioli chỉ biết các bên liên kết đã đánh dấu cho thuế, và chưa dùng ở đây.',
+      'The accountant fills this in; Pacioli knows only the related parties marked for tax, and does not read them here.'
     );
   if (
     /each party holding 10% or more of the total is for the accountant/.test(
@@ -75,6 +75,63 @@ export function fillFor(reason: string): Label | undefined {
     return L(
       'Kế toán điền; thuế Nhà nước còn phải trả lại đang là số âm ở phần a).',
       'The accountant fills this in; a tax the State owes shows as a negative in part a).'
+    );
+  // Task vn10 (#108): B09-DNN V.4 and V.6.
+  if (/does not record what is pledged/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không ghi nhận tài sản thế chấp, cầm cố.',
+      'The accountant fills this in; Pacioli does not record what is pledged.'
+    );
+  if (/does not judge the condition of stock/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không đánh giá phẩm chất hàng tồn kho.',
+      'The accountant fills this in; Pacioli does not judge the condition of stock.'
+    );
+  if (/does not measure a fall in value of property/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không tính tổn thất do suy giảm giá trị.',
+      'The accountant fills this in; Pacioli does not measure a fall in value.'
+    );
+  if (/does not list fully depreciated property/.test(reason))
+    return L(
+      'Kế toán điền theo sổ tài sản cố định.',
+      'The accountant fills this in from the asset register.'
+    );
+  // Task vn10 (#110): B09-DN's other tables.
+  if (/does not keep fair or recoverable values/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không theo dõi giá trị hợp lý hay giá trị có thể thu hồi.',
+      'The accountant fills this in; Pacioli does not keep fair or recoverable values.'
+    );
+  if (/2292 holds the provision for every investment/.test(reason))
+    return L(
+      'Kế toán điền; TK 2292 dùng chung cho mọi khoản đầu tư, số này đang nằm ở phần c).',
+      'The accountant fills this in; account 2292 covers every investment, and is under c).'
+    );
+  if (/2293 provides for receivables of every kind/.test(reason))
+    return L(
+      'Kế toán điền; TK 2293 dùng chung cho mọi khoản phải thu.',
+      'The accountant fills this in; account 2293 covers every kind of receivable.'
+    );
+  if (/does not set deferred tax assets off/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không bù trừ thuế thu nhập hoãn lại.',
+      'The accountant fills this in; Pacioli does not set deferred tax off.'
+    );
+  if (/does not tell restricted cash/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không tách tiền bị hạn chế sử dụng, nên số này đang nằm ở V.1.',
+      'The accountant fills this in; Pacioli does not separate restricted cash, so it is in V.1.'
+    );
+  if (/counts as a decrease and an increase/.test(reason))
+    return L(
+      'Được tính cả vào cột giảm và cột tăng; kế toán xem lại.',
+      'Counted as both a decrease and an increase; the accountant reviews it.'
+    );
+  if (/does not translate statements kept in another currency/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không chuyển đổi báo cáo tài chính lập bằng ngoại tệ.',
+      'The accountant fills this in; Pacioli does not translate statements kept in another currency.'
     );
   const table = /Pacioli fills this table: ([A-Z0-9.-]+?)\.(?: |$)/.exec(
     reason

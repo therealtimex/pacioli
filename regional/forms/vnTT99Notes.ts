@@ -11,27 +11,27 @@
  * Pacioli fills the tables the books can: V.1 cash, V.3 receivables from
  * customers, V.9–V.11 and V.13 fixed asset and investment property
  * movements, V.16 borrowings, V.17 payables to suppliers, V.19 taxes, V.27
- * a) owners' equity, and VII's income statement details. VN-B09-DN itself
- * lists every section: the narrative ones are headings for the accountant
- * to write, and so are the tables Pacioli does not fill yet.
+ * a) owners' equity, and VII's income statement details. The other tables of
+ * V are in vnTT99Tables.ts. VN-B09-DN itself lists every section: the
+ * narrative ones are headings for the accountant to write.
  */
 import type { AccountTerm, FormDefinition, FormLine } from './types';
 import { fillFor } from './fill';
 import { INTEREST_99, NO_TERM, TT99_APPLIES, TT99_NOTE } from './vnTT99';
 
-const L = (local: string, en: string) => ({ local, en });
+export const L = (local: string, en: string) => ({ local, en });
 
 const B09_BASIS =
   'Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)';
-const B09_NOTE = `${TT99_NOTE} B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form.`;
+export const B09_NOTE = `${TT99_NOTE} B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form.`;
 
-const net = (prefixes: string[], sign: 1 | -1 = 1): AccountTerm => ({
+export const net = (prefixes: string[], sign: 1 | -1 = 1): AccountTerm => ({
   prefixes,
   measure: 'balance',
   side: 'net',
   sign,
 });
-const side = (
+export const side = (
   prefixes: string[],
   s: 'debit' | 'credit',
   byParty = false
@@ -48,7 +48,7 @@ const credits = (prefixes: string[]): AccountTerm => ({
   side: 'net',
 });
 /** A movement table's term: what the column asks, in the account's nature. */
-const byCol = (
+export const byCol = (
   prefixes: string[],
   nature: 'debit' | 'credit' = 'debit',
   extra: Partial<AccountTerm> = {}
@@ -59,7 +59,7 @@ const byCol = (
   nature,
   ...extra,
 });
-const acc = (
+export const acc = (
   code: string,
   local: string,
   en: string,
@@ -71,7 +71,7 @@ const acc = (
   level,
   source: { kind: 'accounts', terms },
 });
-const sum = (
+export const sum = (
   code: string,
   local: string,
   en: string,
@@ -85,7 +85,7 @@ const sum = (
   ...extra,
 });
 /** A line Pacioli leaves empty, with the reason (memo: not a figure). */
-const heading = (
+export const heading = (
   code: string,
   local: string,
   en: string,
@@ -99,21 +99,26 @@ const heading = (
   source: { kind: 'none', reason },
   ...(fillFor(reason) ? { fill: fillFor(reason) } : {}),
 });
-const check = (line: FormLine): FormLine => ({ ...line, checkOnly: true });
+export const check = (line: FormLine): FormLine => ({
+  ...line,
+  checkOnly: true,
+});
 
-const NARRATIVE =
+export const NARRATIVE =
   'Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it.';
 const NOT_YET =
   'Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant.';
 const filledBy = (id: string) =>
   `Pacioli lập bảng này: ${id} (get_statutory_form). Pacioli fills this table: ${id}.`;
-const RELATED =
-  'Pacioli does not know which parties are related: for the accountant.';
+export const RELATED =
+  'Pacioli knows only the related parties marked for tax, and does not read them here: for the accountant.';
 const TEN_PERCENT =
   'The detail of each party holding 10% or more of the total is for the accountant: Pacioli gives the total (get_aged_receivables and get_aged_payables list the parties).';
-const SECTION = 'Section heading.';
+export const SECTION = 'Section heading.';
+export const RESTRICTED_CASH =
+  'Pacioli does not tell restricted cash from the rest, so it is in V.1; the circular shows it in V.15 (B01-DN 165): for the accountant to move.';
 
-const POSITION: Pick<
+export const POSITION: Pick<
   FormDefinition,
   'kind' | 'columns' | 'columnLabels' | 'coverage' | 'appliesTo' | 'basis'
 > = {
@@ -124,10 +129,10 @@ const POSITION: Pick<
     current: L('Cuối năm', 'End of year'),
     opening: L('Đầu năm', 'Beginning of year'),
   },
-  coverage: { rootTypes: [] },
+  coverage: { rootTypes: [], underRead: true },
   appliesTo: TT99_APPLIES,
 };
-const MOVEMENT: Pick<
+export const MOVEMENT: Pick<
   FormDefinition,
   'kind' | 'columns' | 'columnLabels' | 'coverage' | 'appliesTo' | 'basis'
 > = {
@@ -140,7 +145,7 @@ const MOVEMENT: Pick<
     decrease: L('Giảm trong năm', 'Decreases'),
     periodClosing: L('Số dư cuối năm', 'Closing balance'),
   },
-  coverage: { rootTypes: [] },
+  coverage: { rootTypes: [], underRead: true },
   appliesTo: TT99_APPLIES,
 };
 
@@ -156,23 +161,38 @@ const V_ITEMS: [number, string, string, string][] = [
     'Cash and cash equivalents',
     filledBy('VN-B09-DN-V01'),
   ],
-  [2, 'Các khoản đầu tư tài chính', 'Financial investments', NOT_YET],
+  [
+    2,
+    'Các khoản đầu tư tài chính',
+    'Financial investments',
+    filledBy('VN-B09-DN-V02'),
+  ],
   [
     3,
     'Phải thu của khách hàng',
     'Receivables from customers',
     filledBy('VN-B09-DN-V03'),
   ],
-  [4, 'Phải thu khác', 'Other receivables', NOT_YET],
-  [5, 'Tài sản thiếu chờ xử lý', 'Shortages awaiting resolution', NOT_YET],
+  [4, 'Phải thu khác', 'Other receivables', filledBy('VN-B09-DN-V04')],
+  [
+    5,
+    'Tài sản thiếu chờ xử lý',
+    'Shortages awaiting resolution',
+    filledBy('VN-B09-DN-V04'),
+  ],
   [
     6,
     'Nợ xấu',
     'Bad debts',
     'Pacioli does not classify debts as bad (overdue and doubtful): for the accountant.',
   ],
-  [7, 'Hàng tồn kho', 'Inventories', NOT_YET],
-  [8, 'Tài sản dở dang dài hạn', 'Long-term assets in progress', NOT_YET],
+  [7, 'Hàng tồn kho', 'Inventories', filledBy('VN-B09-DN-V07')],
+  [
+    8,
+    'Tài sản dở dang dài hạn',
+    'Long-term assets in progress',
+    filledBy('VN-B09-DN-V07'),
+  ],
   [
     9,
     'Tăng, giảm tài sản cố định hữu hình',
@@ -191,15 +211,15 @@ const V_ITEMS: [number, string, string, string][] = [
     'Finance-leased fixed asset movements',
     filledBy('VN-B09-DN-V09'),
   ],
-  [12, 'Tài sản sinh học', 'Biological assets', NOT_YET],
+  [12, 'Tài sản sinh học', 'Biological assets', filledBy('VN-B09-DN-V12')],
   [
     13,
     'Tăng, giảm bất động sản đầu tư',
     'Investment property movements',
     filledBy('VN-B09-DN-V09'),
   ],
-  [14, 'Chi phí chờ phân bổ', 'Prepaid expenses', NOT_YET],
-  [15, 'Tài sản khác', 'Other assets', NOT_YET],
+  [14, 'Chi phí chờ phân bổ', 'Prepaid expenses', filledBy('VN-B09-DN-V14')],
+  [15, 'Tài sản khác', 'Other assets', filledBy('VN-B09-DN-V14')],
   [
     16,
     'Vay và nợ thuê tài chính',
@@ -216,7 +236,7 @@ const V_ITEMS: [number, string, string, string][] = [
     18,
     'Phải trả về cổ tức, lợi nhuận',
     'Dividends and profits payable',
-    NOT_YET,
+    filledBy('VN-B09-DN-V18'),
   ],
   [
     19,
@@ -224,22 +244,22 @@ const V_ITEMS: [number, string, string, string][] = [
     'Taxes payable to the State',
     filledBy('VN-B09-DN-V19'),
   ],
-  [20, 'Chi phí phải trả', 'Accrued expenses', NOT_YET],
-  [21, 'Phải trả khác', 'Other payables', NOT_YET],
-  [22, 'Doanh thu chờ phân bổ', 'Unearned revenue', NOT_YET],
-  [23, 'Trái phiếu phát hành', 'Bonds issued', NOT_YET],
+  [20, 'Chi phí phải trả', 'Accrued expenses', filledBy('VN-B09-DN-V18')],
+  [21, 'Phải trả khác', 'Other payables', filledBy('VN-B09-DN-V18')],
+  [22, 'Doanh thu chờ phân bổ', 'Unearned revenue', filledBy('VN-B09-DN-V18')],
+  [23, 'Trái phiếu phát hành', 'Bonds issued', filledBy('VN-B09-DN-V23')],
   [
     24,
     'Cổ phiếu ưu đãi phân loại là nợ phải trả',
     'Preference shares classified as liabilities',
-    NOT_YET,
+    NARRATIVE,
   ],
-  [25, 'Dự phòng phải trả', 'Provisions', NOT_YET],
+  [25, 'Dự phòng phải trả', 'Provisions', filledBy('VN-B09-DN-V25')],
   [
     26,
     'Tài sản thuế thu nhập hoãn lại và thuế thu nhập hoãn lại phải trả',
     'Deferred tax assets and liabilities',
-    NOT_YET,
+    filledBy('VN-B09-DN-V23'),
   ],
   [
     27,
@@ -253,9 +273,9 @@ const V_ITEMS: [number, string, string, string][] = [
     28,
     'Chênh lệch đánh giá lại tài sản',
     'Asset revaluation differences',
-    NOT_YET,
+    `${NARRATIVE} The balance (412) is in V.27: VN-B09-DN-V27.`,
   ],
-  [29, 'Chênh lệch tỷ giá', 'Exchange differences', NOT_YET],
+  [29, 'Chênh lệch tỷ giá', 'Exchange differences', filledBy('VN-B09-DN-V29')],
   [
     30,
     'Các khoản mục ngoài Báo cáo tình hình tài chính',
@@ -275,6 +295,15 @@ const V_ITEMS: [number, string, string, string][] = [
     NARRATIVE,
   ],
 ];
+
+/** V.12.2 is a table of movements, apart from V.12.1's balances. */
+const GROWN_LIVESTOCK = heading(
+  'V.12.2',
+  '12.2. Súc vật cho sản phẩm định kỳ đã trưởng thành',
+  '12.2. Grown livestock for recurring yields',
+  filledBy('VN-B09-DN-V12B'),
+  2
+);
 
 export const VN_B09_DN: FormDefinition = {
   ...POSITION,
@@ -329,9 +358,10 @@ export const VN_B09_DN: FormDefinition = {
       SECTION,
       0
     ),
-    ...V_ITEMS.map(([n, vi, en, reason]) =>
-      heading(`V.${n}`, `${n}. ${vi}`, `${n}. ${en}`, reason)
-    ),
+    ...V_ITEMS.flatMap(([n, vi, en, reason]) => [
+      heading(`V.${n}`, `${n}. ${vi}`, `${n}. ${en}`, reason),
+      ...(n === 12 ? [GROWN_LIVESTOCK] : []),
+    ]),
     heading(
       'VII',
       'VII. Thông tin bổ sung cho các khoản mục trình bày trong Báo cáo kết quả hoạt động kinh doanh',
@@ -379,7 +409,7 @@ export const VN_B09_DN_V01: FormDefinition = {
     'Notes (B09-DN) V.1: cash and cash equivalents'
   ),
   status: 'preview',
-  statusNote: `${B09_NOTE} V.1: cash equivalents are empty, as B01-DN 112 (Pacioli does not tell a deposit of up to 3 months from other 128 deposits); the details by bank are for the accountant.`,
+  statusNote: `${B09_NOTE} V.1: cash equivalents are empty, as B01-DN 112 (Pacioli does not tell a deposit of up to 3 months from other 128 deposits); the details by bank are for the accountant. Cash the company may not use freely is here too, and belongs in V.15 (B01-DN 165): your accountant moves it.`,
   csvHeaders: { label: 'Khoản mục', code: 'Mã', note: 'Ghi chú' },
   lines: [
     acc('1.1', '- Tiền mặt', '- Cash on hand', [net(['111'])]),
@@ -390,6 +420,13 @@ export const VN_B09_DN_V01: FormDefinition = {
       '- Tương đương tiền',
       '- Cash equivalents',
       'As B01-DN 112: Pacioli does not tell a deposit of up to 3 months from other 128 deposits (they are all on B01-DN 123).',
+      2
+    ),
+    heading(
+      '1.5',
+      '- Trong đó: tiền bị hạn chế sử dụng, trình bày ở V.15 (dòng do Pacioli thêm)',
+      '- Of which: restricted cash, which belongs in V.15 (a line Pacioli adds)',
+      RESTRICTED_CASH,
       2
     ),
     sum('1T', 'Cộng', 'Total', '1.1 + 1.2 + 1.3', { level: 0, top: true }),
@@ -869,7 +906,7 @@ export const VN_B09_DN_VII: FormDefinition = {
   excludeClosingEntries: true,
   closingAccounts: ['911'],
   csvHeaders: { label: 'Khoản mục', code: 'Mã', note: 'Ghi chú' },
-  coverage: { rootTypes: [] },
+  coverage: { rootTypes: [], underRead: true },
   appliesTo: TT99_APPLIES,
   lines: [
     heading(

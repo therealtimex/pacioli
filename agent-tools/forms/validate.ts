@@ -13,7 +13,7 @@
  * receivable's debit balances mapped and its credit balances not).
  */
 import { findBook } from 'regional/books';
-import { MOVEMENT_COLUMNS } from 'regional/forms/types';
+import { LOANS_MADE_NUMBER, MOVEMENT_COLUMNS } from 'regional/forms/types';
 import type {
   AccountTerm,
   FormDefinition,
@@ -408,6 +408,53 @@ export function formAccountNumbers(
   return out;
 }
 
+/** Whether an account's name says it is loans made: "cho vay" or "loan(s)". */
+const saysLoans = (name: string) =>
+  / (cho vay|loans?) /.test(
+    ` ${name
+      .normalize('NFC')
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .join(' ')} `
+  );
+
+/**
+ * Issue 198: the company's own accounts numbered for loans made, each
+ * `counted` as loans only when the name it is shown by says so (a third
+ * deposit may have the number), and the accounts read as loans: those, and
+ * every account under them (one per borrower, say).
+ */
+export function loansMadeAccounts(
+  def: FormDefinition,
+  chart: {
+    name: string;
+    label?: string | null;
+    accountNumber: string | null;
+    parentAccount: string | null;
+  }[]
+): { own: { account: string; counted: boolean }[]; read: Set<string> } {
+  const read = new Set<string>();
+  if (!def.loansMade) return { own: [], read };
+  const numbered = chart.filter((a) => a.accountNumber === LOANS_MADE_NUMBER);
+  const own = numbered.map((a) => {
+    const shown = a.label || a.name;
+    const counted = saysLoans(shown);
+    if (counted) read.add(a.name);
+    return {
+      account: shown.includes(LOANS_MADE_NUMBER)
+        ? shown
+        : `${LOANS_MADE_NUMBER} - ${shown}`,
+      counted,
+    };
+  });
+  for (let size = -1; size !== read.size; ) {
+    size = read.size;
+    for (const a of chart)
+      if (a.parentAccount && read.has(a.parentAccount)) read.add(a.name);
+  }
+  return { own, read };
+}
+
 export function termTakes(term: AccountTerm, a: ChartAccount): boolean {
   const code = a.accountNumber ?? '';
   const lineage = a.lineage ?? [a.name];
@@ -456,6 +503,59 @@ export interface Coverage {
   }[];
 }
 
+/** An account's code, or one above it, is among these. */
+const codeIn = (chain: ChartAccount[], codes?: string[]) =>
+  chain.some((x) => codes?.some((p) => x.accountNumber?.startsWith(p)));
+/**
+ * Task vn10 (#108): whether a term reads this account, or one above it
+ * whatever this one's own code. What the term excludes, with all under it,
+ * it doesn't.
+ */
+export function termReads(
+  term: AccountTerm,
+  a: ChartAccount,
+  byName: Map<string, ChartAccount>
+): boolean {
+  const above = (a.lineage ?? [])
+    .filter((n) => n !== a.name)
+    .flatMap((n) => byName.get(n) ?? []);
+  const chain = [a, ...above];
+  return (
+    !codeIn(chain, term.exclude) &&
+    !chain.some((x) => term.excludeAccounts?.includes(x.name)) &&
+    chain.some((x) => termTakes(term, x))
+  );
+}
+
+/**
+ * Task vn10 (#108): the leaf accounts a note misses (`coverage.underRead`):
+ * the form reads them or an account above them, and no line but a check
+ * takes them.
+ * The engine adds them to the checks' own lines, so the check fails.
+ */
+export function missedUnderRead(
+  def: FormDefinition,
+  chart: ChartAccount[]
+): ChartAccount[] {
+  if (!def.coverage.underRead) return [];
+  const byName = new Map(chart.map((a) => [a.name, a]));
+  const read = def.lines.flatMap((line) =>
+    line.source.kind === 'accounts'
+      ? line.source.terms.map((term) => ({ term, check: !!line.checkOnly }))
+      : []
+  );
+  return chart.filter(
+    (a) =>
+      !a.isGroup &&
+      !codeIn(
+        [a, ...(a.lineage ?? []).flatMap((n) => byName.get(n) ?? [])],
+        def.coverage.exclude
+      ) &&
+      !read.some(({ term, check }) => !check && termTakes(term, a)) &&
+      read.some(({ term }) => termReads(term, a, byName))
+  );
+}
+
 export function coverageOf(
   def: FormDefinition,
   chart: ChartAccount[]
@@ -470,6 +570,8 @@ export function coverageOf(
       )
   );
   const out: Coverage = { unmapped: [], overlapping: [], oneSided: [] };
+  for (const a of missedUnderRead(def, chart))
+    out.unmapped.push({ account: a.name, accountNumber: a.accountNumber });
   for (const a of scope) {
     const takers: { line: string; group: string; sides: string[] }[] = [];
     for (const line of def.lines) {

@@ -605,6 +605,18 @@ export default language({
     'batch.closesStaleWayOut': 'Hãy từ chối lô này, và agent của bạn sẽ lập lại bút toán kết chuyển.',
     'batch.householdYearStartWayOut': 'Hãy từ chối lô này, và agent của bạn sẽ bỏ bút toán này. Không cần lập bút toán nào thay thế.',
     'batch.householdYearStartRest': 'Sau đó agent sẽ yêu cầu duyệt lại các chứng từ còn lại.',
+    'settled.only': '{document} tất toán {amount} của {invoice}, nhưng {invoice} chỉ còn {owes} chưa tất toán.',
+    'settled.onlyAfter': '{document} tất toán {amount} của {invoice}, nhưng sau các chứng từ đứng trước trong lô này, {invoice} chỉ còn {owes} chưa tất toán.',
+    'settled.nothing': '{document} tất toán {amount} của {invoice}, nhưng {invoice} không còn khoản nào chưa tất toán.',
+    'settled.nothingAfter': '{document} tất toán {amount} của {invoice}, nhưng sau các chứng từ đứng trước trong lô này, {invoice} không còn khoản nào chưa tất toán.',
+    'settled.cancelled': '{document} tất toán {invoice}, nhưng {invoice} đã bị hủy.',
+    'settled.reject': 'Chưa có gì được duyệt. Hãy từ chối yêu cầu này.',
+    'settled.rejectBatch': 'Chưa có gì được duyệt. Hãy từ chối lô này.',
+    'settled.again': 'Sau đó {name} được lập lại với số tiền không quá {owes}.',
+    'settled.part': 'Sau đó {name} được lập lại, trong đó phần của {invoice} không quá {owes}.',
+    'settled.without': 'Sau đó {name} được lập lại, không có {invoice}.',
+    'settled.discard': 'Sau đó {name} được bỏ.',
+    'settled.rest': 'Các chứng từ còn lại của lô được gửi duyệt lại.',
     'batch.unbalancedDocs':
       '{count} chứng từ không cân khi ghi sổ. Sổ cái sẽ từ chối chúng. Hãy từ chối lô và yêu cầu agent sửa.',
     'batch.docList': 'Chứng từ theo thứ tự ghi sổ',
@@ -4137,6 +4149,14 @@ export default language({
       'Bạn đã lập chứng từ này. Tự duyệt sẽ được ghi lại là tự duyệt, kèm tên bạn.',
     'own.note.second':
       'Bạn đã lập chứng từ này, và công ty yêu cầu người duyệt thứ hai: người khác phải duyệt. Bạn duyệt sẽ bị từ chối.',
+    'own.note.cashiersSecond':
+      'Bạn đã kiểm đếm hoặc xin duyệt lần đóng ca này, và công ty yêu cầu người duyệt thứ hai: người khác phải duyệt. Bạn duyệt sẽ bị từ chối.',
+    'own.note.cashiersSelf':
+      'Bạn đã kiểm đếm hoặc xin duyệt lần đóng ca này. Nếu bạn tự duyệt, việc này được ghi là tự phê duyệt, kèm tên bạn.',
+    'own.note.cashiersWayOut':
+      'Nếu không có người duyệt nào khác, hãy từ chối lô này. Sau đó {name} đăng nhập tại quầy và yêu cầu phê duyệt lại trên trang của ca, rồi bạn có thể duyệt lô đó.',
+    'own.note.countedWayOut':
+      'Nếu không có người duyệt nào khác, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt. Khi đó lô này có thể được duyệt.',
     'own.note.twoWayOut':
       'Nếu chỉ có hai người có quyền duyệt, hãy từ chối lô này. Sau đó {name} yêu cầu phê duyệt lại trên trang của ca, và {second} có thể duyệt lô mới.',
     'own.note.delegate':
@@ -4801,9 +4821,34 @@ export default language({
     'forms.noteName.VN-B09-DNN-V13': 'Thuyết minh BCTC (B09-DNN) V.13: Bảng đối chiếu biến động của vốn chủ sở hữu',
     'forms.noteName.VN-B09-DNN-V11': 'Thuyết minh BCTC (B09-DNN) V.11: Vay và nợ thuê tài chính',
     'forms.noteName.VN-B09-DNN-V10': 'Thuyết minh BCTC (B09-DNN) V.10: Thuế và các khoản phải nộp nhà nước',
+    'forms.noteName.VN-B09-DNN-V01': 'Thuyết minh BCTC (B09-DNN) V.1: Tiền và tương đương tiền',
+    'forms.noteName.VN-B09-DNN-V02': 'Thuyết minh BCTC (B09-DNN) V.2: Các khoản đầu tư tài chính',
+    'forms.noteName.VN-B09-DNN-V04': 'Thuyết minh BCTC (B09-DNN) V.4: Hàng tồn kho',
+    'forms.noteName.VN-B09-DNN-V06': 'Thuyết minh BCTC (B09-DNN) V.6: Tăng, giảm bất động sản đầu tư',
+    'forms.noteName.VN-B09-DNN-V07': 'Thuyết minh BCTC (B09-DNN) V.7: Xây dựng cơ bản dở dang',
+    'forms.noteName.VN-B09-DNN-V08': 'Thuyết minh BCTC (B09-DNN) V.8: Tài sản khác',
+    'forms.noteName.VN-B09-DNN-V12': 'Thuyết minh BCTC (B09-DNN) V.12: Dự phòng phải trả',
     'forms.noteName.VN-B09-DNN-V09': 'Thuyết minh BCTC (B09-DNN) V.9: Các khoản phải trả',
     'forms.noteName.VN-B09-DNN-V05': 'Thuyết minh BCTC (B09-DNN) V.5: Tăng, giảm tài sản cố định',
     'forms.noteName.VN-B09-DNN-V03': 'Thuyết minh BCTC (B09-DNN) V.3: Các khoản phải thu',
+    'forms.noteName.VN-B09-DN-V01': 'Thuyết minh BCTC (B09-DN) V.1: Tiền và các khoản tương đương tiền',
+    'forms.noteName.VN-B09-DN-V02': 'Thuyết minh BCTC (B09-DN) V.2: Các khoản đầu tư tài chính',
+    'forms.noteName.VN-B09-DN-V03': 'Thuyết minh BCTC (B09-DN) V.3: Phải thu của khách hàng',
+    'forms.noteName.VN-B09-DN-V04': 'Thuyết minh BCTC (B09-DN) V.4, V.5: Phải thu khác và tài sản thiếu chờ xử lý',
+    'forms.noteName.VN-B09-DN-V07': 'Thuyết minh BCTC (B09-DN) V.7, V.8: Hàng tồn kho và tài sản dở dang dài hạn',
+    'forms.noteName.VN-B09-DN-V09': 'Thuyết minh BCTC (B09-DN) V.9–V.11, V.13: Tăng, giảm tài sản cố định và bất động sản đầu tư',
+    'forms.noteName.VN-B09-DN-V12': 'Thuyết minh BCTC (B09-DN) V.12.1: Tài sản sinh học, trừ súc vật đã trưởng thành',
+    'forms.noteName.VN-B09-DN-V12B': 'Thuyết minh BCTC (B09-DN) V.12.2: Súc vật cho sản phẩm định kỳ đã trưởng thành',
+    'forms.noteName.VN-B09-DN-V14': 'Thuyết minh BCTC (B09-DN) V.14, V.15: Chi phí chờ phân bổ và tài sản khác',
+    'forms.noteName.VN-B09-DN-V16': 'Thuyết minh BCTC (B09-DN) V.16: Vay và nợ thuê tài chính',
+    'forms.noteName.VN-B09-DN-V17': 'Thuyết minh BCTC (B09-DN) V.17: Phải trả người bán',
+    'forms.noteName.VN-B09-DN-V18': 'Thuyết minh BCTC (B09-DN) V.18, V.20–V.22: Cổ tức, chi phí phải trả, phải trả khác và doanh thu chờ phân bổ',
+    'forms.noteName.VN-B09-DN-V19': 'Thuyết minh BCTC (B09-DN) V.19: Thuế và các khoản phải nộp nhà nước',
+    'forms.noteName.VN-B09-DN-V23': 'Thuyết minh BCTC (B09-DN) V.23, V.26: Trái phiếu phát hành và thuế thu nhập hoãn lại',
+    'forms.noteName.VN-B09-DN-V25': 'Thuyết minh BCTC (B09-DN) V.25: Dự phòng phải trả',
+    'forms.noteName.VN-B09-DN-V27': 'Thuyết minh BCTC (B09-DN) V.27 a): Bảng đối chiếu biến động của vốn chủ sở hữu',
+    'forms.noteName.VN-B09-DN-V29': 'Thuyết minh BCTC (B09-DN) V.29: Chênh lệch tỷ giá',
+    'forms.noteName.VN-B09-DN-VII': 'Thuyết minh BCTC (B09-DN) VII: Thông tin bổ sung cho Báo cáo kết quả hoạt động kinh doanh',
     'forms.fill.prepares': 'Kế toán lập bảng này; Pacioli chưa lập.',
     'forms.fill.writes': 'Kế toán viết phần thuyết minh này.',
     'forms.fill.term': 'Kế toán điền; Pacioli không theo dõi kỳ hạn, nên số này đang nằm ở phần ngắn hạn.',
@@ -4814,7 +4859,18 @@ export default language({
     'forms.fill.detail': 'Kế toán điền chi tiết; Pacioli cho số tổng.',
     'forms.fill.property': 'Kế toán điền; doanh thu và giá vốn bán bất động sản đầu tư nằm trong TK 511 và 632.',
     'forms.fill.taxOwed': 'Kế toán điền; thuế Nhà nước còn phải trả lại đang là số âm ở phần a).',
-    'forms.fill.related': 'Kế toán điền; Pacioli không biết các bên liên quan.',
+    'forms.fill.pledged': 'Kế toán điền; Pacioli không ghi nhận tài sản thế chấp, cầm cố.',
+    'forms.fill.stock': 'Kế toán điền; Pacioli không đánh giá phẩm chất hàng tồn kho.',
+    'forms.fill.impairment': 'Kế toán điền; Pacioli không tính tổn thất do suy giảm giá trị.',
+    'forms.fill.register': 'Kế toán điền theo sổ tài sản cố định.',
+    'forms.fill.fairValue': 'Kế toán điền; Pacioli không theo dõi giá trị hợp lý hay giá trị có thể thu hồi.',
+    'forms.fill.investmentProvision': 'Kế toán điền; TK 2292 dùng chung cho mọi khoản đầu tư, số này đang nằm ở phần c).',
+    'forms.fill.debtProvision': 'Kế toán điền; TK 2293 dùng chung cho mọi khoản phải thu.',
+    'forms.fill.taxSetOff': 'Kế toán điền; Pacioli không bù trừ thuế thu nhập hoãn lại.',
+    'forms.fill.restrictedCash': 'Kế toán điền; Pacioli không tách tiền bị hạn chế sử dụng, nên số này đang nằm ở V.1.',
+    'forms.fill.movedKind': 'Được tính cả vào cột giảm và cột tăng; kế toán xem lại.',
+    'forms.fill.translation': 'Kế toán điền; Pacioli không chuyển đổi báo cáo tài chính lập bằng ngoại tệ.',
+    'forms.fill.related': 'Kế toán điền; Pacioli chỉ biết các bên liên kết đã đánh dấu cho thuế, và chưa dùng ở đây.',
     'forms.tt132NotPrinted': 'Kỳ này thuộc năm tài chính vẫn áp dụng Thông tư 132/2018 (bắt đầu trước ngày 01/7/2026), nên Pacioli chỉ hiển thị báo cáo theo Thông tư 58 trên màn hình, không in và không lưu thành tệp: báo cáo in theo Thông tư 58 sẽ như được lập theo sai thông tư. Năm này nộp báo cáo nào là câu hỏi dành cho kế toán của bạn.',
     'forms.refused': 'Máy chủ đã từ chối yêu cầu này ({code}); không có gì được lưu hay thay đổi.',
     'forms.otherType.tt133': '{form} là mẫu theo Thông tư 133/2016, dành cho công ty thuộc loại hình đó. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách.',
@@ -4838,6 +4894,8 @@ export default language({
     'forms.col.code': 'Mã số',
     'forms.col.note': 'Thuyết minh',
     'forms.col.trace': 'Nguồn số liệu',
+    'forms.checkLines': 'Phần kiểm tra của Pacioli, không thuộc mẫu in',
+    'forms.notesOf': 'Thuyết minh ({form})',
     'forms.showTrace': 'Xem nguồn',
     'forms.hideTrace': 'Ẩn',
     'forms.traceOf': 'Chỉ tiêu {code}: nguồn của từng số',
@@ -4985,6 +5043,9 @@ export default language({
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':
       '{column}: chỉ tiêu {left} là {leftAmount} và chỉ tiêu {right} là {rightAmount}, chênh lệch {difference}.',
+    'forms.tie.missing': 'Thuyết minh này còn thiếu tài khoản có số liệu: kiểm tra trước khi nộp.',
+    'forms.loansMade.counted': '{account} được tính là khoản cho vay, ở phải thu khác ({line}). Phần dài hạn do kế toán tách.',
+    'forms.loansMade.stays': '{account} vẫn ở đầu tư nắm giữ đến ngày đáo hạn ({line}), vì tên không nói là khoản cho vay. Nếu đúng là cho vay, kế toán chuyển sang phải thu khác ({receivables}).',
     'forms.tie.seeLeftOut': 'Xem số liệu không được đưa vào mẫu ({count})',
     'forms.tie.seeCoverage': 'Xem báo cáo mức độ bao phủ',
     // r17: source files (#36).
@@ -5617,6 +5678,12 @@ export default language({
       'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}. Đừng đưa thêm tiền: khách đã nhận rồi.',
     'till.outsideBooks.againCash':
       'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt. Đừng đưa thêm tiền: khách đã nhận rồi.',
+    'till.outsideBooks.madeAgain':
+      'Phiếu này đã được lập lại là {again}. Nếu sổ sách chưa có {over} còn lại, hãy ghi sổ khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
+    'till.outsideBooks.otherWay':
+      'Phiếu này đã được lập lại là {again}, nhưng ghi nhận phương thức hoàn tiền khác với cách tiền đã được hoàn. Chủ doanh nghiệp hoặc kế toán phải sửa lại.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} đã được lập lại là {again}.',
     'till.outsideBooks.over':
       'Ghi sổ {over} còn lại khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.outsideBooks.overCash':
@@ -5704,6 +5771,14 @@ export default language({
     'till.close.cashOutAccount': 'Hãy chọn nơi nhận tiền.',
     'till.close.cashOutMore': 'Số tiền rút nhiều hơn số đếm được.',
     'till.close.check': 'Kiểm tra số đếm',
+    'till.close.ownerCounts':
+      'Đây là ca của thu ngân {cashier}',
+    'till.close.ownerCountsSecond':
+      'Nếu bạn kiểm đếm và đóng ca, bạn được ghi cùng {cashier} là người lập yêu cầu. Công ty này yêu cầu người duyệt thứ hai, nên bạn sẽ không được duyệt: người duyệt khác phải duyệt. Nếu {cashier} còn đăng nhập được, hãy để họ đóng ca. Nếu không có người duyệt nào khác, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt, trước hoặc sau khi đóng ca.',
+    'till.close.ownerCountsSelf':
+      'Đây là ca của thu ngân {cashier}. Nếu bạn kiểm đếm và đóng ca, bạn được ghi cùng {cashier} là người lập yêu cầu. Bạn vẫn có thể duyệt; khi đó việc này được ghi là bạn tự duyệt việc của mình.',
+    'till.close.ownerCountsUnknown':
+      'Đây là ca của thu ngân {cashier}. Nếu bạn kiểm đếm và đóng ca, bạn được ghi cùng {cashier} là người lập yêu cầu. Nếu công ty yêu cầu người duyệt thứ hai, bạn sẽ không được duyệt.',
     'till.close.whoApproves':
       'Đóng ca sẽ yêu cầu một lần phê duyệt cho cả ca. Bất kỳ ai ở màn hình này đều có thể phê duyệt; nếu công ty yêu cầu người phê duyệt thứ hai, người khác phải phê duyệt.',
     'till.close.send': 'Đóng ca và yêu cầu phê duyệt',
@@ -5811,8 +5886,56 @@ export default language({
     'till.session.requestAgain': 'Xin duyệt lại',
     'till.session.asksAgain':
       '{name} đã đóng ca này. Nếu bạn yêu cầu phê duyệt lại, cả bạn và {name} đều được ghi là người lập yêu cầu.',
+    'till.session.counted':
+      '{name} đã kiểm đếm tiền mặt của ca do thu ngân {cashier} bán. {name}, {cashier} và người duyệt yêu cầu lại đều được ghi là người lập yêu cầu.',
     'till.session.asksAgainSecond':
       'Công ty này yêu cầu người duyệt thứ hai, nên cả hai đều không được duyệt: phải là người thứ ba. Nếu {name} yêu cầu thay bạn thì bạn có thể duyệt.',
+    'batch.secondNow':
+      '{name} đã lập yêu cầu này và tự duyệt, còn công ty nay yêu cầu người duyệt thứ hai. Vì vậy không thể ghi sổ lô này.',
+    'batch.secondNowStep':
+      'Nếu có người duyệt khác, hãy xin duyệt lại ở trang của ca. Sau đó người đó duyệt yêu cầu mới.',
+    'batch.secondNowAlone':
+      'Nếu không có người duyệt nào khác, khoan xin duyệt lại. {rest}',
+    'batch.secondNowOff':
+      'Chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt: khi tắt, lô này ghi sổ được như hiện tại. Khi đã có yêu cầu mới thay thế, lô này không bao giờ ghi sổ được nữa.',
+    'batch.secondNowHeld':
+      'Lô này còn có một phiếu trả hàng không ghi sổ được. Chủ công ty có thể tắt yêu cầu người duyệt thứ hai trong Cài đặt, ghi sổ lô này đến phiếu trả hàng đó, rồi bỏ phiếu đó.',
+    'till.session.secondNow':
+      '{name} đã lập yêu cầu của ca này và tự duyệt, còn công ty nay yêu cầu người duyệt thứ hai. Vì vậy không thể ghi sổ. Nếu có người duyệt khác, hãy xin duyệt lại, rồi người đó duyệt yêu cầu mới. Yêu cầu cũ được để sang một bên.',
+    'batch.requestedAt':
+      'Yêu cầu lúc {at}',
+    'own.refused.secondCashiers':
+      'Công ty này yêu cầu người duyệt thứ hai, và bạn đã kiểm đếm hoặc xin duyệt ca này: người khác phải duyệt. Chưa có gì được duyệt hoặc ghi sổ.',
+    'own.note.bothWayOutAsked':
+      'Hãy từ chối lô này trước. Sau đó {name} (tại quầy) hoặc {counted} xin duyệt lại trên trang của ca, rồi bạn có thể duyệt lô đó.',
+    'own.note.bothWayOutCounted':
+      'Hãy từ chối lô này trước. Sau đó {name} (tại quầy) hoặc bạn xin duyệt lại trên trang của ca, rồi {second} có thể duyệt lô đó.',
+    'till.session.cantYou':
+      'Công ty này yêu cầu người duyệt thứ hai, nên bạn không được duyệt: người duyệt khác phải duyệt.',
+    'till.session.cantBoth':
+      'Công ty này yêu cầu người duyệt thứ hai: nếu bạn xin duyệt, cả bạn và {name} đều không được duyệt.',
+    'till.session.wayEither':
+      'Hãy để {cashier} (tại quầy) hoặc {name} xin duyệt thay bạn. Khi đó bạn có thể duyệt.',
+    'till.session.wayCounter':
+      'Hãy để {name} xin duyệt thay bạn. Khi đó bạn có thể duyệt.',
+    'till.session.wayCashier':
+      'Hãy để {cashier} đăng nhập tại quầy và xin duyệt thay bạn. Khi đó bạn có thể duyệt.',
+    'till.session.wayRejectFirst':
+      'Để tự duyệt, trước hết hãy từ chối yêu cầu đang chờ. Sau đó {cashier} có thể đăng nhập tại quầy và xin duyệt, rồi bạn có thể duyệt yêu cầu đó.',
+    'till.session.wayAskThenReject':
+      'Để tự duyệt, hãy xin duyệt rồi từ chối yêu cầu mới. Sau đó {cashier} có thể đăng nhập tại quầy và xin duyệt, rồi bạn có thể duyệt yêu cầu đó.',
+    'till.session.wayStuck':
+      'Nếu {cashier} vẫn đăng nhập được tại quầy, bạn có thể tự duyệt: hãy xin duyệt rồi từ chối yêu cầu mới. Sau đó {cashier} xin duyệt tại quầy và bạn có thể duyệt yêu cầu đó.',
+    'till.session.secondNowAlone':
+      'Nếu không có người duyệt nào khác và {cashier} không đăng nhập được, khoan xin duyệt lại. {rest}',
+    'till.session.wayLast':
+      'Nếu không được, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu này trong Cài đặt.',
+    'till.session.wayNone':
+      'Nếu không có ai, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu này trong Cài đặt.',
+    'till.session.rejectedBy':
+      '{name} đã từ chối yêu cầu này. Hãy hỏi {name} lý do trước khi xin duyệt lại. Yêu cầu mới lấy các bản nháp của ca như hiện tại.',
+    'till.session.needsNew':
+      'Không thể ghi sổ lô của ca này như hiện tại, nên cần có người xin duyệt lại.',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).
@@ -6209,6 +6332,10 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
+    'forms.cashLines.bondRepo':
+      'Có tiền thu hoặc chi từ giao dịch mua bán lại trái phiếu Chính phủ (tài khoản 171). Khoản này đang ở mã số 16 và 17, vì tài khoản không cho biết doanh nghiệp là bên bán hay bên mua. Nếu là bên bán, khoản này thuộc mã số 33 và 34. Nếu là bên mua, khoản này thuộc mã số 23 và 24. Agent của bạn có thể ghi nhận doanh nghiệp là bên nào, và biểu mẫu sẽ theo đó.',
+    'forms.cashLines.preferredShares':
+      'Có tiền thu hoặc chi cho cổ phiếu ưu đãi (tài khoản 41112). Khoản này đang ở mã số 31 và 32, như vốn chủ sở hữu. Nếu doanh nghiệp có nghĩa vụ mua lại cổ phiếu, đây là nợ phải trả và khoản tiền thuộc mã số 33 và 34. Agent của bạn có thể ghi nhận điều đó, và biểu mẫu sẽ theo đó.',
     'forms.cashLines.incomeTax':
       'Một khoản đầu tư hoặc tài chính được bù trừ với thuế thu nhập doanh nghiệp, không phát sinh tiền. Khoản này vẫn nằm ở mã số của nó.',
     'forms.cashLines.assetOtherAccount':
@@ -6686,6 +6813,10 @@ export default language({
     'own.draftedByCashier':
       'Do {name} lập tại quầy, bằng đăng nhập thu ngân của họ',
     'own.draftedAtTill': 'thu ngân lập tại quầy',
+    'own.countedForCashier':
+      '{counted} kiểm đếm và đóng ca, cho thu ngân {name}',
+    'own.countedForCashierAsked':
+      '{counted} kiểm đếm và đóng ca, cho thu ngân {name}; {second} xin duyệt lại',
     'own.draftedAtTillByTwo':
       '{name} đóng ca tại quầy, {second} yêu cầu phê duyệt lại',
     'own.draftedAtTillBy': 'Do {name} lập tại quầy',
@@ -8746,7 +8877,7 @@ export default language({
     "pitReturn.problem.entryRequired": "{code} ({month}): ghi chứng từ lương tương ứng.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Các chứng từ này còn là bản nháp: sổ ghi nhận sau khi được duyệt và ghi sổ.",
     "vatReturn.issue.fctDeduction": "Thuế GTGT nhà thầu tại [24] là {declared} VND; chứng từ gốc ghi Nợ 1331 là {booked} VND. Nhờ kế toán kiểm tra khoản khấu trừ.",
-    "vatReturn.issue.fctUndecided": "Thông tin nhà thầu {parties} chưa đầy đủ; thuế GTGT của họ chưa được tính cho đến khi thiết lập điều khoản trên trang Thuế nhà thầu nước ngoài.",
+    "vatReturn.issue.fctUndecided": "Thông tin nhà thầu {parties} chưa đầy đủ; thuế GTGT của họ chưa được tính cho đến khi thiết lập điều khoản trên trang Nhà thầu nước ngoài.",
     "citVnd.units": "Tờ khai và lựa chọn: VND. Đối chiếu sổ: {currency}.",
     "citVnd.counts": "{entered} chứng từ giữ số VND đã nhập; {converted} chứng từ quy đổi theo tỷ giá riêng.",
     "citVnd.sources": "Nguồn tỷ giá VND",
@@ -9060,11 +9191,88 @@ export default language({
     'related.rel.l': '(l) Trong kỳ tính thuế: nhượng, nhận chuyển nhượng ít nhất 25% vốn góp của chủ sở hữu của công ty; hoặc vay, cho vay, mượn, cho mượn ít nhất 10% vốn góp của chủ sở hữu tại thời điểm phát sinh giao dịch với cá nhân điều hành, kiểm soát công ty hoặc người có quan hệ gia đình với cá nhân đó',
     'related.rel.m': '(m) Tổ chức tín dụng với công ty con, công ty kiểm soát hoặc công ty liên kết của tổ chức tín dụng đó',
     'related.rel.de': '(đ) hoặc (e): hãy chọn một',
-    // issue 111 (task vn11): the Foreign contractor tax page.
-    'nav.contractorTax': 'Thuế nhà thầu nước ngoài',
+    // issue 109 (task vn11): the contractor tax return 01/NTNN, by month.
+    'nav.contractorReturn': 'Tờ khai thuế nhà thầu (01/NTNN)',
+    'nav.about.contractorReturn': 'Thuế khấu trừ của nhà thầu nước ngoài trong tháng, lập từ sổ sách.',
+    'fctTerms.backToReturn': 'Quay lại tờ khai thuế nhà thầu',
+    'fctReturn.title': 'Tờ khai thuế nhà thầu (01/NTNN)',
+    'fctReturn.intro': 'Thuế phải khấu trừ của nhà thầu nước ngoài cho các khoản thanh toán trong tháng.',
+    'fctReturn.basis': 'Trang này chỉ có số liệu của cả tháng. Tờ khai này khai theo từng lần thanh toán; hạn nộp tờ khai và nộp thuế đều là trong 10 ngày sau ngày thanh toán. Đừng đợi đến cuối tháng: hãy hỏi kế toán trước khi thanh toán.',
+    'fctReturn.basisMonth': 'Nếu công ty đã đăng ký khai theo tháng, hạn của cả hai là ngày {date}. Hạn rơi vào ngày nghỉ thì chuyển sang ngày làm việc liền sau.',
+    'fctReturn.basisSingle': 'Tháng này chỉ có một lần thanh toán, nên tờ khai của lần đó có cùng số liệu.',
+    'fctReturn.monthWith': '{month} · có thanh toán hoặc thuế',
+    'fctReturn.empty': 'Không có khoản thanh toán nào cho nhà thầu nước ngoài trong {month}.',
+    'fctReturn.noneMarked': 'Chưa có nhà cung cấp nào được đánh dấu là nhà thầu nước ngoài.',
+    'fctReturn.openContractors': 'Mở trang Nhà thầu nước ngoài',
+    'fctReturn.latest': 'Đến tháng gần nhất có thanh toán, {month}',
+    'fctReturn.total': 'Thuế của {month}',
+    'fctReturn.vat': 'Thuế GTGT',
+    'fctReturn.cit': 'Thuế TNDN',
+    'fctReturn.sum': 'Tổng',
+    'fctReturn.noTotal': 'Chưa có tổng số: chưa nhà thầu nào được thanh toán trong tháng này có đủ điều khoản.',
+    'fctReturn.without': 'Chưa gồm {names}: còn điều khoản chưa xác định.',
+    'fctReturn.withoutCount.other': 'Chưa gồm {count} nhà thầu: còn điều khoản chưa xác định.',
+    'fctReturn.booksDiffer': 'Sổ sách ghi số thuế khác cho {party}.',
+    'fctReturn.low': 'Thuế của {party} có thể bị thiếu: sổ sách tháng này chưa có đủ số thuế của họ.',
+    'fctReturn.lowWhy': 'Giá đã gồm thuế, nên thuế được tính trên số đã thanh toán cộng số thuế ghi trong tháng này. Nếu một phần thuế nằm ở bút toán của tháng khác, số liệu ở đây bị thiếu.',
+    'fctReturn.lowNext': 'Hãy tìm bút toán thuế của nhà thầu này ở tháng sau. Nếu có, hãy hỏi kế toán cần kê khai số liệu nào. Nếu không có và điều khoản đúng, hãy nhờ agent của bạn ghi số thuế còn thiếu.',
+    'fctReturn.high': 'Thuế của {party} có thể bị thừa: sổ sách tháng này có nhiều thuế hơn số tính ở đây.',
+    'fctReturn.highWhy': 'Giá đã gồm thuế, nên thuế được tính trên số đã thanh toán cộng số thuế ghi trong tháng này. Nếu một phần số thuế đó là của khoản thanh toán ở tháng khác, số liệu ở đây bị thừa.',
+    'fctReturn.taxOnly': '{party} có thuế ghi trong tháng này nhưng không có khoản thanh toán, nên số liệu này không phải của trọn một lần thanh toán.',
+    'fctReturn.taxOnlyWhy': 'Số thuế này có thể là của khoản thanh toán ở tháng khác, và số liệu của tháng đó khi ấy bị thiếu. Hãy hỏi kế toán khoản này thuộc tờ khai nào.',
+    'fctReturn.lowNextNet': 'Số thuế có thể nằm ở bút toán của tháng khác. Hãy tìm ở đó trước để không ghi hai lần. Nếu không có và điều khoản đúng, hãy nhờ agent của bạn ghi số thuế còn thiếu.',
+    'fctReturn.taxOnlyNextNet': 'Số thuế này có thể là của khoản thanh toán ở tháng khác, nên bút toán có thể đúng. Hãy hỏi kế toán trước khi sửa.',
+    'fctReturn.loose': 'Tài khoản {account} còn có thuế không ghi tên nhà thầu, nên tổng số này có thể thiếu.',
+    'fctReturn.reinsurer': 'Nếu {party} là công ty tái bảo hiểm, thuế của họ không thuộc tờ khai này mà khai theo quý trên mẫu 01/TBH, nên tổng số này bị thừa. Hãy hỏi kế toán.',
+    'fctReturn.see': 'Xem lý do',
+    'fctReturn.seeFor': 'Xem lý do: {party}',
+    'fctReturn.leftOut': 'Chưa có trong tờ khai cho đến khi xác định đủ điều khoản:',
+    'fctReturn.leftOutOne': '{party}, đã thanh toán {paid}. Chưa xác định: {missing}.',
+    'fctReturn.decide': 'Xác định',
+    'fctReturn.decideFor': 'Xác định: {party}',
+    'fctReturn.ownerDecides': 'Chủ sở hữu quyết định các điều khoản này.',
+    'fctReturn.missing.vatGroup': 'tỷ lệ thuế GTGT',
+    'fctReturn.missing.citLine': 'tỷ lệ thuế TNDN',
+    'fctReturn.missing.priceIncludesTax': 'giá đã gồm thuế hay chưa',
+    'fctReturn.missing.treatyCitReliefPercent': 'miễn giảm theo hiệp định',
+    'fctReturn.col.5': 'Số tiền thanh toán',
+    'fctReturn.col.6': 'Ngày thanh toán',
+    'fctReturn.col.7': 'Doanh thu tính thuế GTGT',
+    'fctReturn.col.8': 'Tỷ lệ thuế GTGT',
+    'fctReturn.col.9': 'Thuế GTGT phải nộp',
+    'fctReturn.col.10': 'Doanh thu tính thuế TNDN',
+    'fctReturn.col.11': 'Tỷ lệ thuế TNDN',
+    'fctReturn.col.12': 'Số thuế được miễn giảm theo hiệp định',
+    'fctReturn.col.13': 'Thuế TNDN phải nộp',
+    'fctReturn.col.14': 'Tổng số thuế',
+    'fctReturn.grossedUp': 'Giá chưa gồm thuế, nên phần thuế được cộng vào số tiền đã thanh toán.',
+    'fctReturn.ties': 'Sổ sách có cùng số thuế: GTGT {vat} ở {vatAccount}, TNDN {cit} ở {citAccount}.',
+    'fctReturn.differs.vat': 'Thuế GTGT: sổ sách ghi {books} ở {account}, còn tờ khai này là {expected}.',
+    'fctReturn.differs.cit': 'Thuế TNDN: sổ sách ghi {books} ở {account}, còn tờ khai này là {expected}.',
+    'fctReturn.differs.next': 'Hãy xem lại điều khoản trước. Nếu điều khoản đúng, một phần thuế có thể là của khoản thanh toán ở tháng khác: hãy xem tháng đó trước khi nhờ agent của bạn sửa bút toán. Nếu không chắc bên nào sai, hãy hỏi kế toán.',
+    'fctReturn.withheldIn': 'Số thuế trong sổ sách nằm ở',
+    'fctReturn.withheldNowhere': 'Không có bút toán nào trong tháng khấu trừ thuế cho nhà thầu này.',
+    'fctReturn.changedSince': 'Các điều khoản này được thay đổi ngày {date}, sau khi tháng này kết thúc. Nếu đã nộp tờ khai, số liệu ở đây có thể khác số đã nộp.',
+    'fctReturn.terms': 'Xem điều khoản',
+    'fctReturn.termsFor': 'Xem điều khoản: {party}',
+    'fctReturn.idle': 'Không có thanh toán trong tháng: {names}.',
+    'fctReturn.accountantFills': 'Kế toán điền các cột (2) đến (4): mã số thuế của nhà thầu tại Việt Nam, số và ngày hợp đồng. Nhà thầu có nhiều ngành kinh doanh cần một dòng cho mỗi ngành. Hãng hàng không và hãng tàu nước ngoài có mẫu riêng (01/HKNN, 01/VTNN).',
+    'fctReturn.look.unattributed': '({date}) ghi {amount} vào {account} mà không có tên nhà thầu. Nếu đó là thuế của nhà thầu, hãy nhờ agent của bạn sửa bút toán để có tên nhà thầu.',
+    'fctReturn.look.shared': '({date}) thanh toán chung cho {names}, nên số tiền được chia theo tỷ lệ giữa họ. Mỗi nhà thầu một bút toán thì số liệu chính xác hơn.',
+    'fctReturn.look.rateChanged': 'đã được thay đổi tỷ giá VND. Số liệu ở đây dùng tỷ giá mới.',
+    'fctReturn.look.possible': 'Nhà cung cấp được thanh toán bằng tiền khác đồng Việt Nam và chưa được đánh dấu là nhà thầu. Mua hàng từ nước ngoài thường không phải là việc của nhà thầu: chỉ đánh dấu những bên mà công ty khấu trừ thuế.',
+    'fctReturn.form.unit': 'đơn vị tiền: đồng Việt Nam',
+    'fctReturn.form.1': 'Nhà thầu',
+    'fctReturn.form.2': 'Mã số thuế tại Việt Nam (nếu có)',
+    'fctReturn.form.contract': 'Hợp đồng',
+    'fctReturn.form.3': 'Số',
+    'fctReturn.form.4': 'Ngày',
+    'fctReturn.form.work': 'GTGT: {vat}. TNDN: {cit}.',
+    // issue 111 (task vn11): the Foreign contractors page.
+    'nav.contractorTax': 'Nhà thầu nước ngoài',
     'nav.about.contractorTax':
       'Nhà thầu nước ngoài mà công ty khấu trừ thuế, và các điều khoản để tính thuế.',
-    'fctTerms.title': 'Thuế nhà thầu nước ngoài',
+    'fctTerms.title': 'Nhà thầu nước ngoài',
     'fctTerms.intro':
       'Các nhà thầu nước ngoài mà công ty khấu trừ thuế, và các điều khoản dùng để tính thuế.',
     'fctTerms.preview':

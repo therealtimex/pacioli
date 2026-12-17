@@ -27,7 +27,7 @@ import {
   rateWords,
   runWords,
   termsLink,
-  vatReturnBack,
+  returnBack,
 } from '../src/lib/fctTerms';
 import { saysVatCut } from '../src/lib/fctTerms';
 import type { FctTerms, ForeignContractors } from '../src/lib/fctTerms';
@@ -624,12 +624,23 @@ test('vn11 8: lib: the body, the months, the checks, the links', (t) => {
     rateWords('cit', 'services', 0.1, 'vi', inLang('vi')),
     '0,1% · Dịch vụ'
   );
-  t.deepEqual(vatReturnBack(termsLink(ALPHA, '2026-Q3').query), {
-    path: '/vat-return',
-    query: { period: '2026-Q3' },
+  t.deepEqual(returnBack(termsLink(ALPHA, '2026-Q3').query), {
+    to: { path: '/vat-return', query: { period: '2026-Q3' } },
+    label: 'nav.vatReturn',
+    back: 'fctTerms.backToVat',
   });
-  t.equal(vatReturnBack({ from: 'https://example.com' }), null);
-  t.deepEqual(vatReturnBack({ from: 'vat-return', period: 'x' })?.query, {});
+  // Product/UX vn11 ask 5, S3-5: the contractor tax return's month too.
+  t.deepEqual(
+    returnBack(termsLink(ALPHA, '2026-08', 'contractor-return').query),
+    {
+      to: { path: '/contractor-return', query: { period: '2026-08' } },
+      label: 'nav.contractorReturn',
+      back: 'fctTerms.backToReturn',
+    }
+  );
+  t.equal(returnBack({ from: 'constructor' }), null, 'a name every object has');
+  t.equal(returnBack({ from: 'https://example.com' }), null);
+  t.deepEqual(returnBack({ from: 'vat-return', period: 'x' })?.to.query, {});
   t.end();
 });
 

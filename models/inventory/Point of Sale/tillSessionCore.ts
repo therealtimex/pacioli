@@ -331,12 +331,12 @@ async function audit(
 
 /**
  * Task lp1 (#182): someone other than who closed the session asked for its
- * approval again, and drafted its closing entry: the new batch has two
- * makers, recorded here by name.
+ * approval again: the new batch has more than one maker, recorded here by
+ * name (a cashier by `cashier:<id>`).
  */
 export async function auditAskedAgain(
   fyo: Fyo,
-  input: { session: string; batch: string; draftedBy: string; askedBy: string }
+  input: { session: string; batch: string; askedBy: string; makers: string[] }
 ): Promise<string> {
   return await audit(fyo, {
     at: new Date().toISOString(),
@@ -344,7 +344,7 @@ export async function auditAskedAgain(
     kind: 'TillSessionAskedAgain',
     tag: `asked-${input.batch}`,
     after: { batch: input.batch },
-    note: { by: input.askedBy, makers: [input.draftedBy, input.askedBy] },
+    note: { by: input.askedBy, makers: input.makers },
   });
 }
 

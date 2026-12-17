@@ -34,6 +34,7 @@
  *
  * All names and figures are made up (shared rule 9).
  */
+import { createHash } from 'crypto';
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
@@ -303,6 +304,31 @@ test('listed: B01-DN, B02-DN, B03-DN apply to the tt99 company only', async (t) 
     [b01.status, /secondary/.test(b01.statusNote), b01.checks[0].lines],
     ['preview', true, ['280', '440']],
     'a preview, its source secondary, 280 = 440'
+  );
+  t.end();
+});
+
+test('task vn10: a form with no onlyWithBalance line is, byte for byte, what it was before the flag', async (t) => {
+  // The accounts no line takes come in the order setup made them, which
+  // varies: put in order here, so the pin is on the form.
+  const hash = async (args: Record<string, unknown>) => {
+    const out = await read(tt99, 'get_statutory_form', {
+      form: 'VN-B01-DN',
+      ...END,
+      ...args,
+    });
+    for (const list of Object.values(out.coverage ?? {}))
+      if (Array.isArray(list))
+        list.sort((a: Any, b: Any) => (a.account < b.account ? -1 : 1));
+    return createHash('sha256')
+      .update(out.csv ?? JSON.stringify(out))
+      .digest('hex')
+      .slice(0, 16);
+  };
+  t.deepEqual(
+    [await hash({}), await hash({ format: 'csv' })],
+    ['8305054c064200f1', 'b9720af7014e1b58'],
+    "B01-DN's result and CSV (change these only with the form)"
   );
   t.end();
 });
@@ -649,7 +675,9 @@ test('B09-DN: the outline, every section of the printed form, and who fills it',
       'III',
       'IV',
       'V',
-      ...range(1, 32).map((n) => `V.${n}`),
+      ...range(1, 12).map((n) => `V.${n}`),
+      'V.12.2',
+      ...range(13, 32).map((n) => `V.${n}`),
       'VII',
       'VIII',
       'IX',
@@ -667,18 +695,44 @@ test('B09-DN: the outline, every section of the printed form, and who fills it',
     filled,
     [
       ['V.1', 'VN-B09-DN-V01'],
+      ['V.2', 'VN-B09-DN-V02'],
       ['V.3', 'VN-B09-DN-V03'],
+      ['V.4', 'VN-B09-DN-V04'],
+      ['V.5', 'VN-B09-DN-V04'],
+      ['V.7', 'VN-B09-DN-V07'],
+      ['V.8', 'VN-B09-DN-V07'],
       ['V.9', 'VN-B09-DN-V09'],
       ['V.10', 'VN-B09-DN-V09'],
       ['V.11', 'VN-B09-DN-V09'],
+      ['V.12', 'VN-B09-DN-V12'],
+      ['V.12.2', 'VN-B09-DN-V12B'],
       ['V.13', 'VN-B09-DN-V09'],
+      ['V.14', 'VN-B09-DN-V14'],
+      ['V.15', 'VN-B09-DN-V14'],
       ['V.16', 'VN-B09-DN-V16'],
       ['V.17', 'VN-B09-DN-V17'],
+      ['V.18', 'VN-B09-DN-V18'],
       ['V.19', 'VN-B09-DN-V19'],
+      ['V.20', 'VN-B09-DN-V18'],
+      ['V.21', 'VN-B09-DN-V18'],
+      ['V.22', 'VN-B09-DN-V18'],
+      ['V.23', 'VN-B09-DN-V23'],
+      ['V.25', 'VN-B09-DN-V25'],
+      ['V.26', 'VN-B09-DN-V23'],
       ['V.27', 'VN-B09-DN-V27'],
+      ['V.29', 'VN-B09-DN-V29'],
       ['VII', 'VN-B09-DN-VII'],
     ],
     'each table Pacioli fills, named on its section'
+  );
+  t.deepEqual(
+    ['V.6', 'V.24', 'V.28'].map((c) => line(out, c).fill.en),
+    [
+      'The accountant fills this in; Pacioli does not tell overdue or doubtful debts here.',
+      'The accountant writes this note.',
+      'The accountant writes this note.',
+    ],
+    'bad debts, preference shares and revaluation: the accountant, who is told so'
   );
   t.end();
 });

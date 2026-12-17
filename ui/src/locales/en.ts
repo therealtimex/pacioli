@@ -623,6 +623,18 @@ export default language({
     'batch.closesStaleWayOut': 'Reject the batch, and your agent drafts the close again.',
     'batch.householdYearStartWayOut': 'Reject the batch, and your agent discards this entry. Nothing takes its place.',
     'batch.householdYearStartRest': 'It then asks for approval of the rest again.',
+    'settled.only': '{document} settles {amount} of {invoice}, which owes only {owes}.',
+    'settled.onlyAfter': '{document} settles {amount} of {invoice}, which owes only {owes} after the documents before it in this batch.',
+    'settled.nothing': '{document} settles {amount} of {invoice}, which owes nothing more.',
+    'settled.nothingAfter': '{document} settles {amount} of {invoice}, which owes nothing more after the documents before it in this batch.',
+    'settled.cancelled': '{document} settles {invoice}, which was cancelled.',
+    'settled.reject': 'Nothing was approved. Reject this request.',
+    'settled.rejectBatch': 'Nothing was approved. Reject the batch.',
+    'settled.again': '{name} is then drafted again for {owes} or less.',
+    'settled.part': '{name} is then drafted again with {owes} or less for {invoice}.',
+    'settled.without': '{name} is then drafted again without {invoice}.',
+    'settled.discard': '{name} is then discarded.',
+    'settled.rest': 'The rest of the batch is asked for again.',
     'batch.unbalancedDocs':
       'Documents that do not balance as they would post: {count}. The ledger would refuse them. Reject the batch and ask the agent to fix them.',
     'batch.docList': 'Documents in posting order',
@@ -4233,6 +4245,14 @@ export default language({
       'You drafted this. Approving it yourself is recorded as self-approved, with your name.',
     'own.note.second':
       'You drafted this, and this company requires a second approver: someone else must approve it. Your approval would be refused.',
+    'own.note.cashiersSecond':
+      'You counted or asked for this closing, and this company requires a second approver: someone else must approve it. Your approval would be refused.',
+    'own.note.cashiersSelf':
+      'You counted or asked for this closing. Approving it yourself is recorded as self-approved, with your name.',
+    'own.note.cashiersWayOut':
+      'If there is no other approver, reject this batch. Then {name} signs in at the till and asks for approval again on the session’s page, and you can approve that one.',
+    'own.note.countedWayOut':
+      'If there is no other approver, the owner can add one under Sign-ins, or turn “Require a second approver” off in Settings. This batch can then be approved.',
     'own.note.twoWayOut':
       'If only the two of you can approve, reject this batch. Then {name} asks for approval again on the session’s page, and {second} can approve that one.',
     'own.note.delegate':
@@ -4920,9 +4940,34 @@ export default language({
     'forms.noteName.VN-B09-DNN-V13': "Notes (B09-DNN) V.13: reconciliation of owners' equity",
     'forms.noteName.VN-B09-DNN-V11': 'Notes (B09-DNN) V.11: borrowings and finance lease liabilities',
     'forms.noteName.VN-B09-DNN-V10': 'Notes (B09-DNN) V.10: taxes payable to the State',
+    'forms.noteName.VN-B09-DNN-V01': 'Notes (B09-DNN) V.1: cash and cash equivalents',
+    'forms.noteName.VN-B09-DNN-V02': 'Notes (B09-DNN) V.2: financial investments',
+    'forms.noteName.VN-B09-DNN-V04': 'Notes (B09-DNN) V.4: inventories',
+    'forms.noteName.VN-B09-DNN-V06': 'Notes (B09-DNN) V.6: investment property movements',
+    'forms.noteName.VN-B09-DNN-V07': 'Notes (B09-DNN) V.7: construction in progress',
+    'forms.noteName.VN-B09-DNN-V08': 'Notes (B09-DNN) V.8: other assets',
+    'forms.noteName.VN-B09-DNN-V12': 'Notes (B09-DNN) V.12: provisions',
     'forms.noteName.VN-B09-DNN-V09': 'Notes (B09-DNN) V.9: payables',
     'forms.noteName.VN-B09-DNN-V05': 'Notes (B09-DNN) V.5: fixed asset movements',
     'forms.noteName.VN-B09-DNN-V03': 'Notes (B09-DNN) V.3: receivables',
+    'forms.noteName.VN-B09-DN-V01': 'Notes (B09-DN) V.1: cash and cash equivalents',
+    'forms.noteName.VN-B09-DN-V02': 'Notes (B09-DN) V.2: financial investments',
+    'forms.noteName.VN-B09-DN-V03': 'Notes (B09-DN) V.3: receivables from customers',
+    'forms.noteName.VN-B09-DN-V04': 'Notes (B09-DN) V.4, V.5: other receivables and shortages',
+    'forms.noteName.VN-B09-DN-V07': 'Notes (B09-DN) V.7, V.8: inventories and long-term assets in progress',
+    'forms.noteName.VN-B09-DN-V09': 'Notes (B09-DN) V.9–V.11, V.13: fixed asset and investment property movements',
+    'forms.noteName.VN-B09-DN-V12': 'Notes (B09-DN) V.12.1: biological assets, except grown livestock',
+    'forms.noteName.VN-B09-DN-V12B': 'Notes (B09-DN) V.12.2: grown livestock for recurring yields',
+    'forms.noteName.VN-B09-DN-V14': 'Notes (B09-DN) V.14, V.15: prepaid expenses and other assets',
+    'forms.noteName.VN-B09-DN-V16': 'Notes (B09-DN) V.16: borrowings and finance lease liabilities',
+    'forms.noteName.VN-B09-DN-V17': 'Notes (B09-DN) V.17: payables to suppliers',
+    'forms.noteName.VN-B09-DN-V18': 'Notes (B09-DN) V.18, V.20–V.22: dividends, accrued expenses, other payables and unearned revenue',
+    'forms.noteName.VN-B09-DN-V19': 'Notes (B09-DN) V.19: taxes payable to the State',
+    'forms.noteName.VN-B09-DN-V23': 'Notes (B09-DN) V.23, V.26: bonds issued and deferred tax',
+    'forms.noteName.VN-B09-DN-V25': 'Notes (B09-DN) V.25: provisions',
+    'forms.noteName.VN-B09-DN-V27': "Notes (B09-DN) V.27 a): reconciliation of owners' equity",
+    'forms.noteName.VN-B09-DN-V29': 'Notes (B09-DN) V.29: exchange differences',
+    'forms.noteName.VN-B09-DN-VII': 'Notes (B09-DN) VII: notes to the income statement',
     'forms.fill.prepares': 'The accountant prepares this table; Pacioli does not fill it yet.',
     'forms.fill.writes': 'The accountant writes this note.',
     'forms.fill.term': 'The accountant fills this in; Pacioli keeps no due dates, so the amount is in the short-term part.',
@@ -4933,7 +4978,18 @@ export default language({
     'forms.fill.detail': 'The accountant fills in the detail; Pacioli gives the total.',
     'forms.fill.property': 'The accountant fills this in; the sale of investment property is inside accounts 511 and 632.',
     'forms.fill.taxOwed': 'The accountant fills this in; a tax the State owes shows as a negative in part a).',
-    'forms.fill.related': 'The accountant fills this in; Pacioli does not know related parties.',
+    'forms.fill.pledged': 'The accountant fills this in; Pacioli does not record what is pledged.',
+    'forms.fill.stock': 'The accountant fills this in; Pacioli does not judge the condition of stock.',
+    'forms.fill.impairment': 'The accountant fills this in; Pacioli does not measure a fall in value.',
+    'forms.fill.register': 'The accountant fills this in from the asset register.',
+    'forms.fill.fairValue': 'The accountant fills this in; Pacioli does not keep fair or recoverable values.',
+    'forms.fill.investmentProvision': 'The accountant fills this in; account 2292 covers every investment, and is under c).',
+    'forms.fill.debtProvision': 'The accountant fills this in; account 2293 covers every kind of receivable.',
+    'forms.fill.taxSetOff': 'The accountant fills this in; Pacioli does not set deferred tax off.',
+    'forms.fill.restrictedCash': 'The accountant fills this in; Pacioli does not separate restricted cash, so it is in V.1.',
+    'forms.fill.movedKind': 'Counted as both a decrease and an increase; the accountant reviews it.',
+    'forms.fill.translation': 'The accountant fills this in; Pacioli does not translate statements kept in another currency.',
+    'forms.fill.related': 'The accountant fills this in; Pacioli knows only the related parties marked for tax, and does not read them here.',
     'forms.tt132NotPrinted': 'This period is in a fiscal year still on Circular 132/2018 (it began before 1 July 2026), so Pacioli shows Circular 58’s statement on screen but doesn’t print it or save it as a file: a printed Circular 58 statement would look filed under the wrong circular. Which statement this year files is a question for your accountant.',
     'forms.refused': 'The server refused this ({code}); nothing was saved or changed.',
     'forms.otherType.tt133': '{form} is a Circular 133/2016 form, for a company of that type. This company’s type: {type}. Its own forms are in the list.',
@@ -4957,6 +5013,8 @@ export default language({
     'forms.col.code': 'Code',
     'forms.col.note': 'Note',
     'forms.col.trace': 'Where it comes from',
+    'forms.checkLines': 'Pacioli’s checks, not part of the printed form',
+    'forms.notesOf': 'Notes ({form})',
     'forms.showTrace': 'See its source',
     'forms.hideTrace': 'Hide',
     'forms.traceOf': 'Line {code}: where each figure comes from',
@@ -5117,6 +5175,9 @@ export default language({
       'This form does not tie: check the figures before you file it.',
     'forms.tie.line':
       '{column}: line {left} is {leftAmount} and line {right} is {rightAmount}, a difference of {difference}.',
+    'forms.tie.missing': 'This note leaves out an account with a balance: check it before you file.',
+    'forms.loansMade.counted': '{account} is counted as loans made, under other receivables ({line}). The long-term part is for your accountant.',
+    'forms.loansMade.stays': '{account} stays with held-to-maturity investments ({line}), because its name doesn’t say it is loans. If it is, your accountant moves it to other receivables ({receivables}).',
     'forms.tie.seeLeftOut': 'See the figures left out of the form ({count})',
     'forms.tie.seeCoverage': 'See the coverage report',
     // r17: source files (#36).
@@ -5763,6 +5824,12 @@ export default language({
       'If it hasn’t been made again yet, make the return again once, paid back by {method}. Hand over nothing: the customer already has the money.',
     'till.outsideBooks.againCash':
       'If it hasn’t been made again yet, make the return again once, paid back in cash. Hand over nothing: the customer already has the money.',
+    'till.outsideBooks.madeAgain':
+      'It was made again as {again}. If the other {over} isn’t in your books yet, record it when the bank line comes in, or with a journal entry the owner approves.',
+    'till.outsideBooks.otherWay':
+      'It was made again as {again}, but recorded with another payment method than the money was paid back by. The owner or the accountant has to correct it.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} was made again as {again}.',
     'till.outsideBooks.over':
       'Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
     'till.outsideBooks.overCash':
@@ -5850,6 +5917,14 @@ export default language({
     'till.close.cashOutAccount': 'Choose where the cash goes.',
     'till.close.cashOutMore': 'More is taken out than was counted.',
     'till.close.check': 'Check the count',
+    'till.close.ownerCounts':
+      'This is cashier {cashier}’s session',
+    'till.close.ownerCountsSecond':
+      'If you count and close it, you are recorded with {cashier} as having made the request. This company requires a second approver, so you won’t be able to approve it: another approver must. If {cashier} can still sign in, let them close it. If there is no other approver, the owner can add one under Sign-ins, or turn “Require a second approver” off in Settings, before or after closing.',
+    'till.close.ownerCountsSelf':
+      'This is cashier {cashier}’s session. If you count and close it, you are recorded with {cashier} as having made the request. You can still approve it; it is then recorded as approving your own work.',
+    'till.close.ownerCountsUnknown':
+      'This is cashier {cashier}’s session. If you count and close it, you are recorded with {cashier} as having made the request. If this company requires a second approver, you won’t be able to approve it.',
     'till.close.whoApproves':
       'Closing asks for one approval of the whole session. Anyone at this screen can give it; if the company requires a second approver, someone else must.',
     'till.close.send': 'Close and ask for approval',
@@ -5960,8 +6035,56 @@ export default language({
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.asksAgain':
       '{name} closed this session. If you ask for approval again, you and {name} are both recorded as having made the request.',
+    'till.session.counted':
+      '{name} counted the cash of cashier {cashier}’s session. {name}, {cashier} and the approver who asks again are all recorded as having made the request.',
     'till.session.asksAgainSecond':
       'This company requires a second approver, so neither of you can approve it: a third person must. If {name} asks instead, you can approve it.',
+    'batch.secondNow':
+      '{name} made this request and approved it, and this company now requires a second approver. So it can’t post.',
+    'batch.secondNowStep':
+      'If there is another approver, ask for approval again on the till session’s page. They then approve the new request.',
+    'batch.secondNowAlone':
+      'If there is no other approver, don’t ask again yet. {rest}',
+    'batch.secondNowOff':
+      'The owner can add an approver under Sign-ins, or turn “Require a second approver” off in Settings: this batch can then post as it is. Once a newer request replaces it, it never posts.',
+    'batch.secondNowHeld':
+      'It also holds a return that can’t post. The owner can turn the requirement off in Settings, post this batch up to that return, and discard the return.',
+    'till.session.secondNow':
+      '{name} made this session’s request and approved it, and this company now requires a second approver. So it can’t post. If there is another approver, ask again, and they approve the new request. The old one is set aside.',
+    'batch.requestedAt':
+      'Requested at {at}',
+    'own.refused.secondCashiers':
+      'This company requires a second approver, and you counted this till or asked for its approval: someone else must approve it. Nothing was approved or posted.',
+    'own.note.bothWayOutAsked':
+      'Reject this batch first. Then {name} (at the till) or {counted} asks for approval again on the session’s page, and you can approve that one.',
+    'own.note.bothWayOutCounted':
+      'Reject this batch first. Then {name} (at the till) or you ask for approval again on the session’s page, and {second} can approve that one.',
+    'till.session.cantYou':
+      'This company requires a second approver, so you can’t approve it: another approver must.',
+    'till.session.cantBoth':
+      'This company requires a second approver: if you ask, neither you nor {name} can approve it.',
+    'till.session.wayEither':
+      'Let {cashier} (at the till) or {name} ask instead. Then you can approve it.',
+    'till.session.wayCounter':
+      'Let {name} ask instead. Then you can approve it.',
+    'till.session.wayCashier':
+      'Let {cashier} sign in at the till and ask instead. Then you can approve it.',
+    'till.session.wayRejectFirst':
+      'To approve it yourself, reject the waiting request first. {cashier} can then sign in at the till and ask, and you can approve that one.',
+    'till.session.wayAskThenReject':
+      'To approve it yourself, ask, then reject the new request. {cashier} can then sign in at the till and ask, and you can approve that one.',
+    'till.session.wayStuck':
+      'If {cashier} can still sign in at the till, you can approve it yourself: ask, then reject the new request. {cashier} then asks at the till, and you can approve that one.',
+    'till.session.secondNowAlone':
+      'If there is no other approver and {cashier} can’t sign in, don’t ask again yet. {rest}',
+    'till.session.wayLast':
+      'If that isn’t possible, the owner can add an approver under Sign-ins, or turn the requirement off in Settings.',
+    'till.session.wayNone':
+      'If there is none, the owner can add one under Sign-ins, or turn the requirement off in Settings.',
+    'till.session.rejectedBy':
+      '{name} rejected this request. Ask {name} why before you ask for approval again. The new request takes the session’s drafts as they are now.',
+    'till.session.needsNew':
+      'The session’s batch can’t post as it is, so someone has to ask for approval again.',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
@@ -6365,6 +6488,10 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materials from stock went into an asset. They are on line 21 as if paid for now, and off the change in inventories.',
+    'forms.cashLines.bondRepo':
+      'Cash was paid or received for government bonds sold with a promise to buy them back (account 171). It is on lines 16 and 17, because the account does not say which side your company is on. If you sold the bonds, it belongs on lines 33 and 34. If you bought them, it belongs on 23 and 24. Your agent can record which it is, and the form then follows.',
+    'forms.cashLines.preferredShares':
+      'Cash was paid or received for preferred shares (account 41112). It is on lines 31 and 32, as equity. If your company must buy the shares back, they are a debt, and the cash belongs on lines 33 and 34. Your agent can record that, and the form then follows.',
     'forms.cashLines.incomeTax':
       'An investing or financing amount was set against income tax, with no cash. It is still on its line.',
     'forms.cashLines.assetOtherAccount':
@@ -6853,6 +6980,10 @@ export default language({
       'Drafted at the till by {name}, with their cashier sign-in',
     'own.draftedAtTill': 'drafted at the till by a cashier',
     // Product/UX r173 S4 2: an owner's till batch.
+    'own.countedForCashier':
+      'Counted and closed by {counted}, for cashier {name}',
+    'own.countedForCashierAsked':
+      'Counted and closed by {counted}, for cashier {name}; asked for again by {second}',
     'own.draftedAtTillByTwo':
       'Closed at the till by {name}, asked for again by {second}',
     'own.draftedAtTillBy': 'Drafted at the till by {name}',
@@ -8960,7 +9091,7 @@ export default language({
     "pitReturn.problem.entryRequired": "{code} ({month}): give its payroll journal entry.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "These entries are drafts: the ledger counts them once they are approved and posted.",
     "vatReturn.issue.fctDeduction": "Contractor VAT in [24] is {declared} VND; the source documents debit 1331 by {booked} VND. Ask your accountant to check the deduction.",
-    "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until their terms are set on the Foreign contractor tax page.",
+    "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until their terms are set on the Foreign contractors page.",
     "citVnd.units": "Form and choices: VND. Ledger check: {currency}.",
     "citVnd.counts": "{entered} documents as entered in VND; {converted} converted at each document’s rate.",
     "citVnd.sources": "VND rate sources",
@@ -9290,11 +9421,89 @@ export default language({
     'related.rel.l': '(l) In the tax period: a transfer of 25% or more of this company’s contributed capital; or money or assets worth 10% or more of it, lent to or borrowed from a person who runs or controls this company, or their family',
     'related.rel.m': '(m) A credit institution of which this company is a subsidiary, parent or affiliate, or the other way round',
     'related.rel.de': '(đ) or (e): choose which',
-    // issue 111 (task vn11): the Foreign contractor tax page.
-    'nav.contractorTax': 'Foreign contractor tax',
+    // issue 109 (task vn11): the contractor tax return 01/NTNN, by month.
+    'nav.contractorReturn': 'Contractor tax return (01/NTNN)',
+    'nav.about.contractorReturn': 'The tax you withheld from foreign contractors in a month, from the books.',
+    'fctTerms.backToReturn': 'Back to the contractor tax return',
+    'fctReturn.title': 'Contractor tax return (01/NTNN)',
+    'fctReturn.intro': 'The tax to withhold from foreign contractors for the payments in a month.',
+    'fctReturn.basis': 'This page shows the whole month only. The form is declared for each payment, and the form and the tax are both due within 10 days after it. Don’t wait for the end of the month: ask your accountant before you pay.',
+    'fctReturn.basisMonth': 'If the company has registered to declare by month, both are due by {date} instead. A due date on a day off moves to the next working day.',
+    'fctReturn.basisSingle': 'There was one payment this month, so its own return has the same figures.',
+    'fctReturn.monthWith': '{month} · has payments or tax',
+    'fctReturn.empty': 'No payments to foreign contractors in {month}.',
+    'fctReturn.noneMarked': 'No supplier is marked as a foreign contractor.',
+    'fctReturn.openContractors': 'Open Foreign contractors',
+    'fctReturn.latest': 'Go to the latest month with payments, {month}',
+    'fctReturn.total': 'Tax for {month}',
+    'fctReturn.vat': 'VAT',
+    'fctReturn.cit': 'CIT',
+    'fctReturn.sum': 'Total',
+    'fctReturn.noTotal': 'No total yet: nobody paid this month has all their terms decided.',
+    'fctReturn.without': 'Without {names}: some of their terms aren’t decided.',
+    'fctReturn.withoutCount.one': 'Without {count} contractor: some of their terms aren’t decided.',
+    'fctReturn.withoutCount.other': 'Without {count} contractors: some of their terms aren’t decided.',
+    'fctReturn.booksDiffer': 'The books have a different tax for {party}.',
+    'fctReturn.low': 'The tax for {party} may be too low: its tax isn’t all in this month’s books.',
+    'fctReturn.lowWhy': 'The price includes the taxes, so the tax is worked out on what was paid and the tax recorded this month. If some of it is in another month’s entry, the figures here are too low.',
+    'fctReturn.lowNext': 'Look for this contractor’s tax entry in the next month. If it’s there, ask your accountant which figures to file. If there is none and the terms are right, ask your agent to record the missing tax.',
+    'fctReturn.high': 'The tax for {party} may be too high: this month’s books have more tax than these figures ask for.',
+    'fctReturn.highWhy': 'The price includes the taxes, so the tax is worked out on what was paid and the tax recorded this month. If some of that tax is for a payment in another month, the figures here are too high.',
+    'fctReturn.taxOnly': '{party} has tax recorded this month and no payment, so these figures aren’t a whole payment’s.',
+    'fctReturn.taxOnlyWhy': 'The tax is likely for a payment in another month, whose figures are then too low. Ask your accountant which return it goes on.',
+    'fctReturn.lowNextNet': 'The tax may be in another month’s entry. Look for it there first, so that it isn’t recorded twice. If it isn’t there and the terms are right, ask your agent to record the missing tax.',
+    'fctReturn.taxOnlyNextNet': 'The tax is likely for a payment in another month, so the entry may be right. Ask your accountant before you change it.',
+    'fctReturn.loose': '{account} also has tax with no contractor on it, so this total may be too low.',
+    'fctReturn.reinsurer': 'If {party} is a reinsurer, its tax isn’t on this form: it goes on 01/TBH, by quarter, and this total is too high. Ask your accountant.',
+    'fctReturn.see': 'See why',
+    'fctReturn.seeFor': 'See why: {party}',
+    'fctReturn.leftOut': 'Not in the return until their terms are decided:',
+    'fctReturn.leftOutOne': '{party}, paid {paid}. Not decided: {missing}.',
+    'fctReturn.decide': 'Decide it',
+    'fctReturn.decideFor': 'Decide it: {party}',
+    'fctReturn.ownerDecides': 'The owner decides these.',
+    'fctReturn.missing.vatGroup': 'VAT rate',
+    'fctReturn.missing.citLine': 'CIT rate',
+    'fctReturn.missing.priceIncludesTax': 'whether the price includes the taxes',
+    'fctReturn.missing.treatyCitReliefPercent': 'treaty relief',
+    'fctReturn.col.5': 'Paid to the contractor',
+    'fctReturn.col.6': 'Paid on',
+    'fctReturn.col.7': 'Amount the VAT is worked out on',
+    'fctReturn.col.8': 'VAT rate',
+    'fctReturn.col.9': 'VAT',
+    'fctReturn.col.10': 'Amount the CIT is worked out on',
+    'fctReturn.col.11': 'CIT rate',
+    'fctReturn.col.12': 'CIT relief under a tax treaty',
+    'fctReturn.col.13': 'CIT',
+    'fctReturn.col.14': 'Total tax',
+    'fctReturn.grossedUp': 'The price excludes the taxes, so they’re added to what was paid.',
+    'fctReturn.ties': 'The books have the same tax: VAT {vat} on {vatAccount}, CIT {cit} on {citAccount}.',
+    'fctReturn.differs.vat': 'VAT: {account} has {books} in the books, and this return has {expected}.',
+    'fctReturn.differs.cit': 'CIT: {account} has {books} in the books, and this return has {expected}.',
+    'fctReturn.differs.next': 'Check the terms first. If they’re right, some of the tax may be for a payment in another month: look there before you ask your agent to correct the entry. If you aren’t sure which is wrong, ask your accountant.',
+    'fctReturn.withheldIn': 'The books’ tax is in',
+    'fctReturn.withheldNowhere': 'No entry this month withholds tax for this contractor.',
+    'fctReturn.changedSince': 'These terms were changed on {date}, after this month ended. If you’ve already filed it, the figures here may not be the ones you filed.',
+    'fctReturn.terms': 'See the terms',
+    'fctReturn.termsFor': 'See the terms: {party}',
+    'fctReturn.idle': 'Nothing paid this month: {names}.',
+    'fctReturn.accountantFills': 'Your accountant fills in columns (2) to (4): the contractor’s tax code in Vietnam, and the contract’s number and date. A contractor with several kinds of work needs a line for each. Foreign airlines and shipping lines have forms of their own (01/HKNN, 01/VTNN).',
+    'fctReturn.look.unattributed': '({date}) puts {amount} on {account} with no contractor. If it’s a contractor’s tax, ask your agent to correct the entry so it names the contractor.',
+    'fctReturn.look.shared': '({date}) settles {names} together, so its amounts are shared between them in proportion. One entry for each contractor keeps their figures exact.',
+    'fctReturn.look.rateChanged': 'had its VND rate changed. The figures here use the new one.',
+    'fctReturn.look.possible': 'Suppliers paid in a currency other than đồng and not marked as contractors. Buying goods from abroad is often no contractor’s work: mark only those you withhold tax for.',
+    'fctReturn.form.unit': 'in đồng',
+    'fctReturn.form.1': 'Contractor',
+    'fctReturn.form.2': 'Tax code in Vietnam (if any)',
+    'fctReturn.form.contract': 'Contract',
+    'fctReturn.form.3': 'Number',
+    'fctReturn.form.4': 'Date',
+    'fctReturn.form.work': 'VAT: {vat}. CIT: {cit}.',
+    // issue 111 (task vn11): the Foreign contractors page.
+    'nav.contractorTax': 'Foreign contractors',
     'nav.about.contractorTax':
       'The foreign suppliers you withhold tax for, and the terms their tax is worked out from.',
-    'fctTerms.title': 'Foreign contractor tax',
+    'fctTerms.title': 'Foreign contractors',
     'fctTerms.intro':
       'The foreign suppliers you withhold tax for, and the terms their tax is worked out from.',
     'fctTerms.preview':
