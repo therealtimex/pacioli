@@ -16,6 +16,7 @@ import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { UNPLACED_WORDS } from 'agent-tools/forms/cashLines';
+import { STATUTORY_FORMS } from 'regional/forms';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
@@ -1158,6 +1159,53 @@ for (const lang of ['en', 'vi', 'pl'] as const)
         ['OWN', 'CHECK'],
         'every line has its source but the heading'
       );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`task vn10: ${lang}: why V.6 leaves impairment empty, in the reader’s words`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const own = STATUTORY_FORMS.find((f) => f.id === 'VN-B09-DNN-V06')!;
+    const impairment = own.lines.find((l) => l.code === '6b3')!;
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B03-DNN&from=2026-01-01&to=2026-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) =>
+          name === 'statutory-form'
+            ? {
+                statutoryForm: {
+                  ...b03,
+                  warnings: [],
+                  lines: [{ ...b03.lines[0], ...impairment }],
+                },
+              }
+            : name === 'statutory-forms'
+            ? {
+                statutoryForms: {
+                  count: 1,
+                  forms: [{ ...b03.form, applies: true }],
+                },
+              }
+            : {},
+      }),
+    });
+    try {
+      await settle(10);
+      const text = textOf(page.root);
+      t.ok(
+        text.includes(words(lang)['forms.fill.impairment']),
+        'the reason is there'
+      );
+      t.equal(
+        text.includes(impairment.fill!.en),
+        lang === 'en',
+        'in English for an English reader only'
+      );
+      t.notOk(text.includes('forms.fill.'), 'and never its key');
     } finally {
       page.unmount();
     }

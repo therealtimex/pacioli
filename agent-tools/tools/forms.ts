@@ -35,7 +35,7 @@ import {
   evaluateAccountTable,
   TOTAL_CODE,
 } from '../forms/accountTable';
-import { formWhen, printedCell } from '../forms/cells';
+import { formWhen, missingFromNote, printedCell } from '../forms/cells';
 import { evaluateForm, EvaluatedForm, interimOf } from '../forms/engine';
 import { interimPeriodOf, interimPeriodsOf } from '../forms/interim';
 import { makeTranslator, TRANSLATABLE_FORMS } from '../forms/translate';
@@ -387,6 +387,11 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
     ),
   ];
   const printed = out.lines.filter((l) => !l.checkOnly);
+  // Task vn10 (#108): what a note misses, after its lines, as on the PDF.
+  const missing = missingFromNote(def, out).map(({ label, balances }) => ({
+    words: `Chưa có trong bảng này / Not in this table: ${label}`,
+    balances,
+  }));
   if (def.layout === 'transposed') {
     // #108: B09-DNN's equity table: the lines across, the columns down.
     return `${[
@@ -401,6 +406,15 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
           ...printed.map((l) =>
             printedCell(l, c.key, c.key === out.columns[0]?.key)
           ),
+        ])
+      ),
+      ...missing.map(({ words, balances }) =>
+        csvLine([
+          words,
+          out.columns
+            .filter((c) => balances[c.key])
+            .map((c) => `${c.label?.local ?? c.key} ${balances[c.key]!}`)
+            .join('; '),
         ])
       ),
     ].join('\n')}\n`;
@@ -427,6 +441,9 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
           .join('; '),
         ...out.columns.map((c) => printedCell(l, c.key)),
       ])
+    ),
+    ...missing.map(({ words, balances }) =>
+      csvLine([words, '', '', ...out.columns.map((c) => balances[c.key] ?? '')])
     ),
   ];
   return `${lines.join('\n')}\n`;
