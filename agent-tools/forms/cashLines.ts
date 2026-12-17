@@ -131,7 +131,7 @@ export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
   stakePaid:
     'Cash was paid to, or came back from, the seller of a stake in another company, and the books do not say exactly what it was for. It is on the line for stakes (25 on B03-DN, 23 on B03-DNN) as far as the stake goes. Link the payment to its invoice, or check the amount.',
   interestUnclear:
-    'Loan interest may have been paid here, and the books do not say: the account paid from (335) also holds other costs, or the interest was paid in advance (242) and is only known as interest now. The cash is on the line of that account, not on the line for interest paid. A sub-account of 335, or of 242, that holds interest only would make it certain.',
+    'Loan interest may have been paid here, and the books do not say: the account paid from (335) also holds other costs, or the interest was paid in advance (242) and is only known as interest now. The cash is on the line of that account, not on the line for interest paid. A separate account for interest only, numbered under 335 or 242 (such as 3351), would make it certain.',
   soldApart:
     'A stake in another company or an investment property left the books in an entry that does not have all the cash: its cost was written off on its own, or it was sold on credit. What is received for it is in operating. It belongs on 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period it is received: correct the form before you file it.',
   incomeTax:

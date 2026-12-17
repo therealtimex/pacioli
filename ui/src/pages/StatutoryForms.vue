@@ -1137,7 +1137,7 @@ watch(
               v-if="chosen?.loanInterest"
               :accounts="form.data.value.interest?.accounts ?? []"
               :cap="chosen.loanInterest.cap"
-              @saved="void form.load()"
+              @saved="void form.load({ keep: true })"
             />
 
             <!-- ui r181 (issue 105; Product/UX 105-1 S3): a private foundation's

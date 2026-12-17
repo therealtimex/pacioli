@@ -28,7 +28,10 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
-import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import {
+  createSubAccount,
+  getAccountByCode,
+} from 'models/baseModels/Account/accountCode';
 import { decideBatch } from '../batches';
 import { setCitReturnChoices } from '../citReturnChoices';
 import { invokeAgentTool } from '../invoke';
@@ -371,6 +374,38 @@ for (const type of ['tt133', 'tt99'] as const)
       reason: 'which accounts hold interest received',
     });
     t.deepEqual(await sold(), [11, 1], 'ticked as interest: not a gain');
+
+    // The way out the notice names: an account for accrued interest only,
+    // numbered under 335 but beside it (335 in use can't become a group).
+    const owed = (await getAccountByCode(fyo, '335'))!;
+    await fyo.doc
+      .getNewDoc('Account', {
+        name: 'Lãi vay phải trả',
+        accountNumber: '3351',
+        rootType: 'Liability',
+        parentAccount: owed.parentAccount,
+        isGroup: false,
+      })
+      .sync();
+    await je('2027-02-01', [
+      ['6351', 4],
+      ['3351', -4],
+    ]);
+    await je('2027-02-10', [
+      ['3351', 4],
+      ['1111', -4],
+    ]);
+    const feb = { fromDate: '2027-02-01', toDate: '2027-02-28' };
+    t.deepEqual(
+      [
+        await figure(form, t99 ? '14' : '15', feb),
+        (
+          (await read('get_statutory_form', { form, ...feb })).warnings ?? []
+        ).filter((w: Any) => w.code === 'CASH_LINES_interestUnclear').length,
+      ],
+      [-4, 0],
+      'accrued on 3351 and paid: on the line for interest paid, not named'
+    );
 
     await tick(null);
     t.equal(await everything(), before, 'cleared: every form as it was');

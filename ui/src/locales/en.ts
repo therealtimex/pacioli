@@ -6491,7 +6491,7 @@ export default language({
     'forms.interest.noAccount':
       'Your chart has no 635 account, so there is no loan interest to show.',
     'forms.interest.single':
-      '635 has no sub-accounts. If you tick it, everything on it counts as loan interest, except the exchange differences Pacioli posted itself. To show interest alone, ask your agent to open a sub-account for it.',
+      '635 has no sub-accounts. If you tick it, everything on it counts as loan interest, except the exchange differences Pacioli posted itself. To show interest alone, ask your agent to open a separate account for it, such as 6351, and to move the interest there.',
     'forms.interest.save':
       'Save',
     'forms.interest.saving':
@@ -6501,7 +6501,7 @@ export default language({
     'forms.interest.reason':
       'Saved on the statutory forms page',
     'forms.cashLines.interestUnclear':
-      'Loan interest may have been paid here, and your books don’t say: the account it was paid from (335) also holds other costs, or it was paid in advance (242). The cash is on that account’s line, not on the line for interest paid. A sub-account of 335 or 242 that holds interest only makes it certain.',
+      'Loan interest may have been paid here, and your books don’t say: the account it was paid from (335) also holds other costs, or it was paid in advance (242). The cash is on that account’s line, not on the line for interest paid. A separate account for interest only, such as 3351, makes it certain.',
     'forms.cashLines.bondRepo':
       'Cash was paid or received for government bonds sold with a promise to buy them back (account 171). It is on lines 16 and 17, because the account does not say which side your company is on. If you sold the bonds, it belongs on lines 33 and 34. If you bought them, it belongs on 23 and 24. Your agent can record which it is, and the form then follows.',
     'forms.cashLines.preferredShares':

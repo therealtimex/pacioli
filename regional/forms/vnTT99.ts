@@ -824,7 +824,7 @@ export const VN_B01_DN: FormDefinition = {
 /* ------------------------------------------------------------------ */
 
 export const INTEREST_99 =
-  "Circular 99's chart keeps interest inside 635 and 335, with no interest sub-account to read it from. Give the figure from the loan records, or open a sub-account of 635 for interest.";
+  "Circular 99's chart keeps interest inside 635 and 335, with no interest sub-account to read it from. Give the figure from the loan records, or open an account for interest numbered under 635 (such as 6351), and the owner ticks it on this form.";
 
 export const VN_B02_DN: FormDefinition = {
   id: 'VN-B02-DN',

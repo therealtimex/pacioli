@@ -6877,7 +6877,7 @@ export default language({
     'forms.interest.noAccount':
       'Plan kont nie ma konta 635, więc nie ma odsetek do pokazania.',
     'forms.interest.single':
-      '635 nie ma subkont. Jeśli je zaznaczysz, wszystko na nim liczy się jako odsetki, oprócz różnic kursowych zaksięgowanych przez Pacioli. Aby pokazać same odsetki, poproś agenta o otwarcie subkonta.',
+      '635 nie ma subkont. Jeśli je zaznaczysz, wszystko na nim liczy się jako odsetki, oprócz różnic kursowych zaksięgowanych przez Pacioli. Aby pokazać same odsetki, poproś agenta o otwarcie osobnego konta, np. 6351, i przeniesienie tam odsetek.',
     'forms.interest.save':
       'Zapisz',
     'forms.interest.saving':
@@ -6887,7 +6887,7 @@ export default language({
     'forms.interest.reason':
       'Zapisano na stronie formularzy',
     'forms.cashLines.interestUnclear':
-      'Mogły tu zostać zapłacone odsetki, a księgi tego nie mówią: konto, z którego je zapłacono (335), zawiera też inne koszty, albo zapłacono je z góry (242). Kwota jest w pozycji tego konta, a nie w pozycji zapłaconych odsetek. Subkonto 335 lub 242 tylko na odsetki da pewność.',
+      'Mogły tu zostać zapłacone odsetki, a księgi tego nie mówią: konto, z którego je zapłacono (335), zawiera też inne koszty, albo zapłacono je z góry (242). Kwota jest w pozycji tego konta, a nie w pozycji zapłaconych odsetek. Osobne konto tylko na odsetki, np. 3351, da pewność.',
     'forms.cashLines.bondRepo':
       'Zapłacono lub otrzymano pieniądze za obligacje skarbowe sprzedane z obietnicą odkupu (konto 171). Są w pozycjach 16 i 17, bo konto nie mówi, po której stronie transakcji jest firma. Jeśli firma sprzedała obligacje, kwota należy do pozycji 33 i 34. Jeśli je kupiła, należy do pozycji 23 i 24. Twój agent może zapisać, która to strona, a formularz się do tego dostosuje.',
     'forms.cashLines.preferredShares':

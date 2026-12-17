@@ -447,7 +447,7 @@ export const VN_B02_DNN: FormDefinition = {
       source: {
         kind: 'none',
         reason:
-          'TT133 keeps interest inside 635; the chart has no interest sub-account to read it from. Give the figure from the loan records, or open a sub-account of 635 for interest.',
+          'TT133 keeps interest inside 635; the chart has no interest sub-account to read it from. Give the figure from the loan records, or open an account for interest numbered under 635 (such as 6351), and the owner ticks it on this form.',
       },
     },
     acc(
@@ -562,7 +562,7 @@ const OTHER_WC = [
   ...TRADING_SECURITIES,
 ];
 const INTEREST =
-  'TT133 keeps interest inside 635 and 335, and the chart has no interest sub-account to read it from (as B02-DNN line 23): interest is in 01 and in 12, not on its own line. Give the figure from the loan records, or open a sub-account of 635 for interest.';
+  'TT133 keeps interest inside 635 and 335, and the chart has no interest sub-account to read it from (as B02-DNN line 23): interest is in 01 and in 12, not on its own line. Give the figure from the loan records, or open an account for interest numbered under 635 (such as 6351), and the owner ticks it on this form.';
 
 /**
  * B03-DNN, Báo cáo lưu chuyển tiền tệ (theo phương pháp gián tiếp): #28's
