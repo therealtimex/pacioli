@@ -79,7 +79,8 @@ export async function microRevenueTaxRead(
 }
 
 /**
- * The owner's page: one quarter (today's when none is asked), the quarters
+ * The owner's page: one quarter (today's when none is asked, or one the page
+ * can't show, said in `askedIgnored`), the quarters
  * it can show (from the first day a tax group may apply, newest first), and
  * the kinds of the years a quarter can need: this year's and last year's.
  */
@@ -96,14 +97,7 @@ export async function microRevenueTaxPage(
     quarters.unshift(q);
     q = quarterOf(addDays(parseQuarter(q)!.to, 1)).quarter;
   }
-  const quarter = asked ?? now;
-  if (!quarters.includes(quarter))
-    throw fieldError(
-      'quarter',
-      `"${quarter}" isn't a quarter this page can show (${
-        quarters[quarters.length - 1]
-      } to ${now}).`
-    );
+  const quarter = asked && quarters.includes(asked) ? asked : now;
   const range = parseQuarter(quarter)!;
   const to = range.to < today ? range.to : today;
   const year = Number(today.slice(0, 4));
@@ -112,6 +106,7 @@ export async function microRevenueTaxPage(
     from: range.from,
     to,
     wholeQuarter: to === range.to,
+    askedIgnored: asked && asked !== quarter ? asked : null,
     quarters: quarters.map((quarter) => {
       // Its days only: a household's due date isn't a company's.
       const { from, to } = parseQuarter(quarter)!;

@@ -393,7 +393,12 @@ test('the agent’s read: cut where the group changes, only the taxes on revenue
     'with this year’s and last year’s lines for the form'
   );
   t.notOk('due' in page.quarters[0], 'no due date taken from a household');
-  t.equal((await view({ quarter: '2028-Q2' })).status, 400, 'not a future one');
+  const future = (await view({ quarter: '2028-Q2' })).payload.microRevenueTax;
+  t.deepEqual(
+    [future.quarter, future.askedIgnored],
+    ['2028-Q1', '2028-Q2'],
+    'a future quarter gives today’s and says so'
+  );
   t.end();
 });
 

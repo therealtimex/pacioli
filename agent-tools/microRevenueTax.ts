@@ -52,7 +52,7 @@ export type MicroRevenueTaxKind = 'vat' | 'cit';
 /** The rate one kind of business takes, and why there is no figure if so. */
 export interface MicroKindRate {
   percent: string;
-  article: string;
+  article: MicroWords;
   noFigure: MicroWords | null;
 }
 

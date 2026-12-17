@@ -202,6 +202,11 @@ const notTheirs = computed(() =>
     microGroup.data.value?.next
   )
 );
+/** The quarter of the period's last day, for the link to the tax on revenue. */
+const revenueQuarter = computed(() => {
+  const to = vatPeriodTo(period.value) || today();
+  return `${to.slice(0, 4)}-Q${Math.ceil(Number(to.slice(5, 7)) / 3)}`;
+});
 onMounted(() => {
   void view.load();
   if (hidden.value === 'micro') void microGroup.load();
@@ -314,6 +319,21 @@ watch(period, () => {
         })
       }}</Notice
     >
+
+    <!-- issue 116 (task vn12): where the VAT on revenue is worked out. -->
+    <p
+      v-if="
+        hidden === 'micro' &&
+        (percentDays.length || notTheirs || refused === NOT_BY_DEDUCTION)
+      "
+    >
+      <router-link
+        :to="{ name: 'revenue-tax', query: { quarter: revenueQuarter } }"
+        class="underline"
+        data-test="vat-return-revenue-tax"
+        >{{ t('revenueTax.fromVat') }}</router-link
+      >
+    </p>
 
     <FctContractorsSection
       v-if="ret && vatFctShown(ret)"

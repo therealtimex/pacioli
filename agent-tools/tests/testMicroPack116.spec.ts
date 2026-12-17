@@ -403,7 +403,7 @@ test('1d. the rates (VAT Law 48/2024 Art. 12(2)(b), Decree 320 Art. 12(4)), the 
   );
   const cit = pack.MICRO_CIT_REVENUE_RATES;
   t.deepEqual(
-    cit.rows.map((r) => [r.percent, r.article.slice(-3)]),
+    cit.rows.map((r) => [r.percent, r.article.en.slice(-3)]),
     [
       ['0.3', '(a)'],
       ['1.2', '(b)'],

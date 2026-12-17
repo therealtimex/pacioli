@@ -564,7 +564,7 @@ export interface MicroRateRow {
   percent: string;
   /** Task vn12 (piece 4): the kinds of business the row takes, and its point. */
   kinds: readonly HouseholdSectorGroup[];
-  article: string;
+  article: MicroWords;
   activity: MicroWords;
   /**
    * Set when the reproductions read disagree on this row: the figure is
@@ -585,6 +585,17 @@ export interface MicroRateTable {
   checkedAgainst?: { source: MicroSource; reading: MicroWords };
 }
 
+const vatArticle = (point: string): MicroWords => ({
+  en: `Law 48/2024 Art. 12(2)(${point})`,
+  vi: `Luật 48/2024 Điều 12 khoản 2 điểm ${point}`,
+  pl: `ustawa 48/2024 art. 12 ust. 2 lit. ${point}`,
+});
+const citArticle = (point: string): MicroWords => ({
+  en: `Decree 320/2025 Art. 12(4)(${point})`,
+  vi: `Nghị định 320/2025 Điều 12 khoản 4 điểm ${point}`,
+  pl: `dekret 320/2025 art. 12 ust. 4 lit. ${point}`,
+});
+
 export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
   tax: 'VAT',
   from: '2025-07-01',
@@ -600,7 +611,7 @@ export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '1',
       kinds: ['goods'],
-      article: 'Law 48/2024 Art. 12(2)(b1)',
+      article: vatArticle('b1'),
       activity: {
         en: 'Distribution and supply of goods',
         vi: 'Phân phối, cung cấp hàng hóa',
@@ -610,7 +621,7 @@ export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '5',
       kinds: ['services', 'leasing', 'agents', 'digital'],
-      article: 'Law 48/2024 Art. 12(2)(b2)',
+      article: vatArticle('b2'),
       activity: {
         en: 'Services; construction without materials',
         vi: 'Dịch vụ, xây dựng không bao thầu nguyên vật liệu',
@@ -620,7 +631,7 @@ export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '3',
       kinds: ['production'],
-      article: 'Law 48/2024 Art. 12(2)(b3)',
+      article: vatArticle('b3'),
       activity: {
         en: 'Production, transport, services tied to goods; construction with materials',
         vi: 'Sản xuất, vận tải, dịch vụ có gắn với hàng hóa, xây dựng có bao thầu nguyên vật liệu',
@@ -630,7 +641,7 @@ export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '2',
       kinds: ['other'],
-      article: 'Law 48/2024 Art. 12(2)(b4)',
+      article: vatArticle('b4'),
       activity: {
         en: 'Other business activities',
         vi: 'Hoạt động kinh doanh khác',
@@ -655,7 +666,7 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '0.3',
       kinds: ['goods'],
-      article: 'Decree 320/2025 Art. 12(4)(a)',
+      article: citArticle('a'),
       activity: {
         en: 'Distribution and supply of goods',
         vi: 'Phân phối, cung cấp hàng hóa',
@@ -665,7 +676,7 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '1.2',
       kinds: ['production'],
-      article: 'Decree 320/2025 Art. 12(4)(b)',
+      article: citArticle('b'),
       activity: {
         en: 'Production, transport, services tied to goods; construction with materials',
         vi: 'Sản xuất, vận tải, dịch vụ có gắn với hàng hóa, xây dựng có bao thầu nguyên vật liệu',
@@ -675,7 +686,7 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '1.5',
       kinds: ['services'],
-      article: 'Decree 320/2025 Art. 12(4)(c)',
+      article: citArticle('c'),
       activity: {
         en: 'Services (deposit and loan interest included); construction without materials',
         vi: 'Dịch vụ (bao gồm cả lãi tiền gửi, lãi tiền cho vay), xây dựng không bao thầu nguyên vật liệu',
@@ -685,7 +696,7 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '4',
       kinds: ['leasing', 'agents'],
-      article: 'Decree 320/2025 Art. 12(4)(c)',
+      article: citArticle('c'),
       activity: {
         en: 'Leasing of assets; insurance, lottery and multi-level sales agency',
         vi: 'Cho thuê tài sản, đại lý bảo hiểm, đại lý xổ số, đại lý bán hàng đa cấp',
@@ -695,7 +706,7 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '4',
       kinds: ['digital'],
-      article: 'Decree 320/2025 Art. 12(4)(d)',
+      article: citArticle('d'),
       activity: {
         en: 'Digital content: entertainment, games, digital film, photos, music, advertising',
         vi: 'Cung cấp sản phẩm và dịch vụ nội dung thông tin số về giải trí, trò chơi điện tử, phim số, ảnh số, nhạc số, quảng cáo số',
@@ -705,7 +716,7 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     {
       percent: '0.5',
       kinds: ['other'],
-      article: 'Decree 320/2025 Art. 12(4)(đ)',
+      article: citArticle('đ'),
       activity: {
         en: 'Other activities',
         vi: 'Hoạt động khác',
