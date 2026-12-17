@@ -2671,11 +2671,6 @@ pdfjs-dist@6.5.438:
   optionalDependencies:
     "@napi-rs/canvas" "^1.0.13"
 
-pesa@^1.1.12:
-  version "1.1.12"
-  resolved "https://registry.npmjs.org/pesa/-/pesa-1.1.12.tgz"
-  integrity sha512-OnbJne4T1vRXbBbvnRy3NZVI1hVmcDBsBZ2GcQk3KydbONuDUE7R3xB604bnXTgt44h2ujcVBJvMU9I7ObqBRQ==
-
 pg-connection-string@2.5.0:
   version "2.5.0"
   resolved "https://registry.npmjs.org/pg-connection-string/-/pg-connection-string-2.5.0.tgz"
