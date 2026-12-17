@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * issue 111 (task vn11; Product/UX vn11 ask 1): Reports → Foreign contractor
- * tax, for a Vietnamese company: the foreign suppliers it withholds tax
+ * issue 111 (task vn11; Product/UX vn11 ask 1): Reports → Foreign
+ * contractors, for a Vietnamese company: the foreign suppliers it withholds tax
  * for, the terms their tax is worked out from, what isn't decided yet and
  * who last changed them, from `GET /api/view/foreign-contractors`. The
  * owner changes them here (FctTermsForm); a named approver reads the page;
@@ -11,7 +11,8 @@
  *   Change (S4-3); wider, they're a full-width line under its row.
  * - Other suppliers: the likeliest first, ten and "Show all" (S3-4), each
  *   saying why it's listed (S4-1).
- * - From the VAT return page (`?party=&from=vat-return&period=`): the owner
+ * - From the VAT return or the contractor tax return
+ *   (`?party=&from=vat-return|contractor-return&period=`): the owner
  *   gets the form open on the first undecided term, whoever that page
  *   named (S3-2); others, focus on the name. The way back is in the header
  *   and in the saved line (S3-1); the party leaves the address after Save.
@@ -29,7 +30,7 @@ import {
   OTHERS_SHOWN,
   percentWords,
   rateWords,
-  vatReturnBack,
+  returnBack,
   type FctContractor,
   type FctNow,
   type FctOther,
@@ -77,10 +78,10 @@ const block = computed(() =>
 );
 const owner = computed(() => isOwnerSignIn());
 
-const vatBack = computed(() => vatReturnBack(route.query));
+const toReturn = computed(() => returnBack(route.query));
 const back = computed(() =>
-  vatBack.value
-    ? { to: vatBack.value, label: t('nav.vatReturn') }
+  toReturn.value
+    ? { to: toReturn.value.to, label: t(toReturn.value.label) }
     : reportsBack()
 );
 
@@ -218,7 +219,7 @@ async function tryAgain() {
   );
 }
 
-/** The VAT return's link: the form for the owner, the name for others. */
+/** A return's link: the form for the owner, the name for others. */
 async function openLinked() {
   const party =
     typeof route.query.party === 'string' ? route.query.party.trim() : '';
@@ -277,11 +278,11 @@ const columns = computed(() => (owner.value ? 6 : 5));
         >
           {{ notice }}
           <RouterLink
-            v-if="vatBack"
-            :to="vatBack"
+            v-if="toReturn"
+            :to="toReturn.to"
             class="link"
             data-test="ctax-notice-back"
-            >{{ t('fctTerms.backToVat') }}</RouterLink
+            >{{ t(toReturn.back) }}</RouterLink
           >
         </Alert>
         <Notice v-if="outOfDate" level="attention" data-test="ctax-stale">

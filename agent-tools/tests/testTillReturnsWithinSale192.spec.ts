@@ -18,6 +18,7 @@ import { decideBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { outsideBooksOf, outsideBooksWords } from '../redeemedReturn';
 import { handleTillRequest } from '../till/tillHttp';
 import { discardSale } from '../till/tillWrites';
 import { tillSessionView } from '../till/tillViews';
@@ -414,6 +415,165 @@ test('approved before the update, with two wrong returns and a right one: it sto
     both,
     "and so do the discards' audit records"
   );
+
+  // Made again, in a later session: what is still to be done, by discard.
+  const next = await open();
+  const left = async () =>
+    (
+      ((await tillSessionView(fyo, session)) as Any).session.outsideBooks ?? []
+    ).map((o: Any) => [
+      o.invoice,
+      o.method,
+      o.madeAgain ?? null,
+      ...(o.otherWay ? ['other way'] : []),
+    ]);
+  const back = async (quantity: number, refundMethod: string) => {
+    const out = await till([next, 'returns'], {
+      idempotencyKey: key(),
+      draftedBy: 'Mai',
+      returnAgainst: sale.name,
+      lines: [{ item: TEA, quantity }],
+      refundMethod,
+    });
+    if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
+    return out.payload.sale.invoice as string;
+  };
+  await back(2, 'Cash');
+  t.deepEqual(
+    await left(),
+    [
+      [first.note, 'Cash', null],
+      [second.note, 'Bank', null],
+    ],
+    '2 units back, another return of the sale: neither is made again'
+  );
+  const two = await back(1, 'Bank');
+  t.deepEqual(
+    await left(),
+    [
+      [first.note, 'Cash', null],
+      [second.note, 'Bank', two],
+    ],
+    '1 unit back by bank: that one is made again, with its rest to record'
+  );
+  const one = await back(1, 'Cash');
+  t.deepEqual(
+    await left(),
+    [
+      [first.note, 'Cash', one],
+      [second.note, 'Bank', two],
+    ],
+    'and one in cash: by which return'
+  );
+  const words = async () =>
+    outsideBooksWords(await outsideBooksOf(fyo, session));
+  t.ok(
+    (await words()).startsWith(` ${first.note} was made again as ${one}. `),
+    'for an agent: of the cash only that'
+  );
+  t.match(
+    await words(),
+    new RegExp(
+      `was made again as ${two}\\. If the books don't have the other 55,?000(\\.00)? yet, record it`
+    ),
+    'and by bank, what is left to record'
+  );
+  // A record of v0.4.26 doesn't have the goods: by the amount that was right.
+  const { getAllRaw } = fyo.db as Any;
+  let alsoSold: Any[] = [];
+  (fyo.db as Any).getAllRaw = async function (schema: string, options: Any) {
+    const rows = (await getAllRaw.call(this, schema, options)) as Any[];
+    if (schema === 'SalesInvoiceItem') return [...rows, ...alsoSold];
+    if (schema !== 'AuditRecord') return rows;
+    return rows.map((r) => {
+      const note = JSON.parse(String(r.note ?? '{}'));
+      if (!note.pointsReturn) return r;
+      t.deepEqual(
+        note.pointsReturn.goods,
+        [{ item: TEA, quantity: 1 }],
+        'the record has the goods'
+      );
+      delete note.pointsReturn.goods;
+      return { ...r, note: JSON.stringify(note) };
+    });
+  };
+  try {
+    t.deepEqual(
+      await left(),
+      [
+        [first.note, 'Cash', one],
+        [second.note, 'Bank', two],
+      ],
+      'the same without, and not the one of another amount'
+    );
+    alsoSold = [{ parent: sale.name, item: 'Cake', quantity: 1 }];
+    t.deepEqual(
+      await left(),
+      [
+        [first.note, 'Cash', null],
+        [second.note, 'Bank', null],
+      ],
+      'a sale of two items: the amount alone is no proof'
+    );
+  } finally {
+    (fyo.db as Any).getAllRaw = getAllRaw;
+  }
+  t.equal((await discard(next, one)).status, 200, 'one of them discarded');
+  t.deepEqual(
+    await left(),
+    [
+      [first.note, 'Cash', null],
+      [second.note, 'Bank', two],
+    ],
+    'then the one in cash is to be made again once more'
+  );
+  const three = await back(1, 'Bank');
+  t.deepEqual(
+    await left(),
+    [
+      [first.note, 'Cash', three, 'other way'],
+      [second.note, 'Bank', two],
+    ],
+    'made again by bank: not to be repeated, but to be corrected'
+  );
+  t.match(
+    await words(),
+    new RegExp(
+      `${three}, but recorded with another payment method than the money was paid back by\\. The owner or the accountant has to correct it`
+    ),
+    'and an agent hears it'
+  );
+  await closeAndPost(next);
+});
+
+test('one return made again answers for one discard, whichever session', async (t) => {
+  const sale = await sell(5);
+  const wrong = async () => {
+    const session = await open();
+    const { note } = await asBefore(() => giveBack(session, sale.name));
+    t.equal((await discard(session, note)).status, 200, `${note} discarded`);
+    await closeOnly(session);
+    return session;
+  };
+  const sessions = [await wrong(), await wrong()];
+  const next = await open();
+  const again = async () =>
+    (await Promise.all(sessions.map((s) => outsideBooksOf(fyo, s)))).map(
+      ([o]) => o.madeAgain ?? null
+    );
+  t.deepEqual(await again(), [null, null], 'both are to be made again');
+  const inApp = (await (
+    (await fyo.doc.getDoc('SalesInvoice', sale.name)) as Any
+  ).getReturnDoc()) as Any;
+  await inApp.items[0].set('quantity', -1);
+  await inApp.set('returnReason', 'Returned in the shop');
+  await inApp.sync();
+  t.deepEqual(await again(), [null, null], "a return that isn't the till's");
+  const one = (await giveBack(next, sale.name)).note;
+  t.deepEqual(await again(), [one, null], 'one made again: the first');
+  const two = (await giveBack(next, sale.name)).note;
+  t.deepEqual(await again(), [one, two], 'and the other');
+  await closeAndPost(next);
 });
 
 test('a wrong return, approved with a key replaced since: no way out, and it says so', async (t) => {

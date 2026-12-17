@@ -21,6 +21,8 @@
  *
  * See agent-tools/APPROVALS.md for the threat model.
  */
+import { openingBeside } from './openings';
+import type { OpeningBesideView } from './viewTypes';
 import { assertRemittanceRequestable, remittanceMarks } from './remittance';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
@@ -1319,6 +1321,9 @@ export async function describeApproval(
     remittancePaidEarly: null,
     remittanceNote: null,
   };
+  // Task vn12 (issue 116): an Opening Entry beside another live one, or with
+  // stock received item by item too (display only: neither hashed nor signed).
+  let beside: OpeningBesideView | null = null;
   // #120 SG9a part 2: a Singapore sale's SRCA-S lines at S$10,000 or less,
   // for the page's attention (display only: neither hashed nor signed).
   let customerAccounting: { value: string } | null = null;
@@ -1374,6 +1379,8 @@ export async function describeApproval(
       a.schemaName === ModelNameEnum.JournalEntry
     )
       remittance = await remittanceMarks(doc);
+    if (open && a.schemaName === ModelNameEnum.JournalEntry)
+      beside = await openingBeside(fyo, doc);
     if (
       open &&
       a.action === 'submit' &&
@@ -1497,6 +1504,7 @@ export async function describeApproval(
     ...(remittance.remittanceNote
       ? { remittanceNote: remittance.remittanceNote }
       : {}),
+    ...(beside ? { openingBeside: beside } : {}),
     ...(customerAccounting
       ? { customerAccountingNotOverThreshold: customerAccounting }
       : {}),
@@ -2557,6 +2565,13 @@ function andList(items: string[]): string {
 }
 
 /**
+ * Task lp1 (vn9 follow-up 1): a household's year start from before issue 138
+ * is discarded and nothing takes its place, so no draft follows it.
+ */
+export const notDraftedAgain = (stale: ClosingStale): boolean =>
+  stale.code === 'CLOSING_YEAR_START_HOUSEHOLD';
+
+/**
  * core r125 (#118; Product/UX words-r125 Q3): the decision's refusal for a
  * year-end close posting would refuse as stale; one sentence for the agent
  * and the page.
@@ -2571,7 +2586,9 @@ export function closingStaleAtDecision(
       'APPROVAL_STALE',
       `Year-end close ${approval.name} can't be posted: ${stale.since}. ` +
         `Nothing was approved. Once ${approval.id} is rejected, the agent ` +
-        `discards ${approval.name} and drafts the close again.`,
+        `discards ${approval.name}${
+          notDraftedAgain(stale) ? '' : ' and drafts the close again'
+        }.`,
       details
     );
   // core2 r170 (Product/UX words-core2-r170): a Vietnamese close is one

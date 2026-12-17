@@ -684,6 +684,8 @@ export default language({
       'Dokumenty zmienione od wniosku: {count}. Zatwierdzenie zostanie odrzucone; poproś agenta o nowy wniosek.',
     'batch.closesStale': 'Nieaktualne zamknięcia roku: {count}.',
     'batch.closesStaleWayOut': 'Odrzuć pakiet, a agent przygotuje zamknięcie od nowa.',
+    'batch.householdYearStartWayOut': 'Odrzuć pakiet, a agent usunie ten zapis. Nic go nie zastąpi.',
+    'batch.householdYearStartRest': 'Potem ponownie poprosi o zatwierdzenie pozostałych dokumentów.',
     'batch.unbalancedDocs':
       'Dokumenty, które nie bilansują się tak, jak zostałyby zaksięgowane: {count}. Księga by je odrzuciła. Odrzuć pakiet i poproś agenta o poprawki.',
     'batch.docList': 'Dokumenty w kolejności księgowania',
@@ -866,6 +868,32 @@ export default language({
       'Status tego wniosku: {status}; rozstrzygnąć można tylko oczekujący wniosek.',
 
     'review.documents': 'Dokumenty',
+    'openingBeside.title':
+      'Istnieje już inny bilans otwarcia',
+    'openingBeside.stockTitle':
+      'Zapasy otwarcia mogą być policzone dwa razy',
+    'openingBeside.others':
+      'Oprócz tego zapisu: {entries}.',
+    'openingBeside.posted':
+      '{name} z {date} (zaksięgowany)',
+    'openingBeside.draft':
+      '{name} z {date} (szkic)',
+    'openingBeside.none':
+      'Żadne konto nie występuje w obu zapisach.',
+    'openingBeside.both':
+      'W obu zapisach. Sprawdź, czy to samo saldo nie jest wpisane dwa razy:',
+    'openingBeside.row':
+      '{account}: tutaj {here}, w {entry} {there}',
+    'openingBeside.debit':
+      '{amount} po stronie Wn',
+    'openingBeside.credit':
+      '{amount} po stronie Ma',
+    'openingBeside.stockInBoth':
+      '{entries} też zawiera zapasy. Jeśli to te same zapasy, zostaną policzone dwa razy.',
+    'openingBeside.stockReceived':
+      'Zapasy o wartości {value} są w bilansie otwarcia, a przyjęto je też na magazyn według pozycji ({receipts}), więc mogą być policzone dwa razy.',
+    'openingBeside.step':
+      'Jeśli to to samo saldo, nie zatwierdzaj: poproś osobę, która to przesłała, o poprawienie.',
     'review.caNotOverThreshold.title':
       'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
     'review.caNotOverThreshold.factOption':
@@ -4849,6 +4877,16 @@ export default language({
       '{form} pomija konto {account}, {amount} w tym okresie, więc zysk jest o {amount} niższy niż przychody minus koszty w księgach i nie zgodzi się z kapitałem własnym w {position}. Rozlicz lub zamknij konto {account}, zanim oprzesz się na zysku.',
     'close.leftOut.position':
       '{form} pomija konto {account}, saldo {amount} na dzień {date}, więc jego sumy go nie obejmują. Rozlicz lub przenieś saldo, zanim oprzesz się na sprawozdaniu.',
+    'close.openingStock.twice':
+      'Zapasy otwarcia o wartości {amount} są policzone dwa razy: są w bilansie otwarcia i przyjęto je też według pozycji. Poproś agenta o szkic zapisu, który to skoryguje.',
+    'close.openingStock.changed':
+      'Zapasy otwarcia zmieniły się, odkąd skorygował je zapis {entries}, więc wartość zapasów w księgach nie zgadza się z pozycjami. Poproś agenta, aby wycofał {entries} i przygotował zapis ponownie.',
+    'close.openingStock.first':
+      'Trzeba to poprawić przed zamknięciem ksiąg za {date}.',
+    'close.openingStock.reopen':
+      'Dzień {date} jest już zamknięty (księgi zamknięto do {lock}), więc najpierw otwórz je ponownie.',
+    'close.openingStock.waiting':
+      'Zapasy otwarcia o wartości {amount} są policzone dwa razy, dopóki {entries} nie zostanie zaksięgowany. Czeka na zatwierdzenie lub zaksięgowanie.',
     'close.leftOut.unread': 'Nie udało się odczytać {form} za ten okres: {message}',
     'close.item.drafts': 'Niezaksięgowane szkice: {count}',
     'close.item.drafts.ok': 'Brak niezaksięgowanych szkiców.',
@@ -6112,6 +6150,12 @@ export default language({
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze.',
     'till.outsideBooks.againCash':
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce. Nic nie wypłacaj: klient ma już pieniądze.',
+    'till.outsideBooks.madeAgain':
+      'Zrobiono go ponownie jako {again}. Jeśli pozostałych {over} nie ma jeszcze w księgach, zaksięguj je, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.outsideBooks.otherWay':
+      'Zrobiono go ponownie jako {again}, ale z inną metodą płatności niż ta, którą wypłacono pieniądze. Musi to poprawić właściciel albo księgowy.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} zrobiono ponownie jako {again}.',
     'till.outsideBooks.over':
       'Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.outsideBooks.overCash':
@@ -9442,7 +9486,7 @@ export default language({
     "pitReturn.problem.entryRequired": "{code} ({month}): podaj zapis księgowy tej listy płac.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Te zapisy są szkicami: księga uwzględni je po zatwierdzeniu i zaksięgowaniu.",
     "vatReturn.issue.fctDeduction": "VAT wykonawców w [24] wynosi {declared} VND; dokumenty źródłowe obciążają 1331 kwotą {booked} VND. Poproś księgowego o sprawdzenie odliczenia.",
-    "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT jest pominięty, dopóki nie ustalisz warunków na stronie Podatek od wykonawców zagranicznych.",
+    "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT jest pominięty, dopóki nie ustalisz warunków na stronie Wykonawcy zagraniczni.",
     "citVnd.units": "Formularz i wybory: VND. Kontrola księgi: {currency}.",
     "citVnd.counts": "{entered} dokumentów wprowadzonych w VND; {converted} przeliczonych według własnego kursu.",
     "citVnd.sources": "Źródła kursów VND",
@@ -9805,11 +9849,91 @@ export default language({
     'related.rel.l': '(l) W okresie podatkowym: przeniesienie co najmniej 25% kapitału wniesionego spółki; albo pieniądze lub rzeczy o wartości co najmniej 10% tego kapitału pożyczone osobie zarządzającej spółką lub ją kontrolującej albo członkowi jej rodziny, lub od nich',
     'related.rel.m': '(m) Instytucja kredytowa, której spółka jest podmiotem zależnym, kontrolującym lub stowarzyszonym, albo odwrotnie',
     'related.rel.de': '(đ) lub (e): wybierz jedną',
-    // issue 111 (task vn11): the Foreign contractor tax page.
-    'nav.contractorTax': 'Podatek od wykonawców zagranicznych',
+    // issue 109 (task vn11): the contractor tax return 01/NTNN, by month.
+    'nav.contractorReturn': 'Deklaracja podatku od wykonawców (01/NTNN)',
+    'nav.about.contractorReturn': 'Podatek pobrany od zagranicznych wykonawców w miesiącu, z ksiąg.',
+    'fctTerms.backToReturn': 'Wróć do deklaracji podatku od wykonawców',
+    'fctReturn.title': 'Deklaracja podatku od wykonawców (01/NTNN)',
+    'fctReturn.intro': 'Podatek do pobrania od zagranicznych wykonawców od płatności w miesiącu.',
+    'fctReturn.basis': 'Ta strona pokazuje tylko cały miesiąc. Formularz składa się od każdej płatności, a termin złożenia i zapłaty podatku to 10 dni po niej. Nie czekaj do końca miesiąca: zapytaj księgowego przed zapłatą.',
+    'fctReturn.basisMonth': 'Jeśli firma zarejestrowała rozliczanie miesięczne, termin obu to {date}. Termin w dniu wolnym przechodzi na następny dzień roboczy.',
+    'fctReturn.basisSingle': 'W tym miesiącu była jedna płatność, więc jej własna deklaracja ma te same kwoty.',
+    'fctReturn.monthWith': '{month} · są płatności lub podatek',
+    'fctReturn.empty': 'Brak płatności dla zagranicznych wykonawców: {month}.',
+    'fctReturn.noneMarked': 'Żaden dostawca nie jest oznaczony jako zagraniczny wykonawca.',
+    'fctReturn.openContractors': 'Otwórz stronę Wykonawcy zagraniczni',
+    'fctReturn.latest': 'Przejdź do ostatniego miesiąca z płatnościami: {month}',
+    'fctReturn.total': 'Podatek za {month}',
+    'fctReturn.vat': 'VAT',
+    'fctReturn.cit': 'CIT',
+    'fctReturn.sum': 'Razem',
+    'fctReturn.noTotal': 'Nie ma jeszcze sumy: żaden wykonawca opłacony w tym miesiącu nie ma ustalonych wszystkich warunków.',
+    'fctReturn.without': 'Bez: {names}. Część warunków nie jest ustalona.',
+    'fctReturn.withoutCount.one': 'Bez {count} wykonawcy: część warunków nie jest ustalona.',
+    'fctReturn.withoutCount.few': 'Bez {count} wykonawców: część warunków nie jest ustalona.',
+    'fctReturn.withoutCount.many': 'Bez {count} wykonawców: część warunków nie jest ustalona.',
+    'fctReturn.withoutCount.other': 'Bez {count} wykonawcy: część warunków nie jest ustalona.',
+    'fctReturn.booksDiffer': 'W księgach podatek jest inny: {party}.',
+    'fctReturn.low': 'Podatek za {party} może być za niski: w księgach tego miesiąca nie ma całego podatku.',
+    'fctReturn.lowWhy': 'Cena zawiera podatki, więc podatek liczy się od zapłaconej kwoty i podatku zapisanego w tym miesiącu. Jeśli część jest w zapisie z innego miesiąca, kwoty tutaj są za niskie.',
+    'fctReturn.lowNext': 'Poszukaj zapisu podatku tego wykonawcy w następnym miesiącu. Jeśli tam jest, zapytaj księgowego, które kwoty zgłosić. Jeśli go nie ma, a warunki są poprawne, poproś agenta o zapisanie brakującego podatku.',
+    'fctReturn.high': 'Podatek za {party} może być za wysoki: w księgach tego miesiąca jest więcej podatku, niż wynika z tych kwot.',
+    'fctReturn.highWhy': 'Cena zawiera podatki, więc podatek liczy się od zapłaconej kwoty i podatku zapisanego w tym miesiącu. Jeśli część tego podatku dotyczy płatności z innego miesiąca, kwoty tutaj są za wysokie.',
+    'fctReturn.taxOnly': '{party} ma w tym miesiącu zapisany podatek, ale nie ma płatności, więc te kwoty nie dotyczą całej płatności.',
+    'fctReturn.taxOnlyWhy': 'To zapewne podatek od płatności z innego miesiąca, a kwoty tamtego miesiąca są wtedy za niskie. Zapytaj księgowego, do której deklaracji należy.',
+    'fctReturn.lowNextNet': 'Podatek może być w zapisie z innego miesiąca. Najpierw poszukaj go tam, żeby nie zapisać go dwa razy. Jeśli go tam nie ma, a warunki są poprawne, poproś agenta o zapisanie brakującego podatku.',
+    'fctReturn.taxOnlyNextNet': 'To zapewne podatek od płatności z innego miesiąca, więc zapis może być poprawny. Zapytaj księgowego, zanim go zmienisz.',
+    'fctReturn.loose': 'Na koncie {account} jest też podatek bez wskazanego wykonawcy, więc ta suma może być za niska.',
+    'fctReturn.reinsurer': 'Jeśli {party} to reasekurator, jego podatek nie należy do tego formularza: składa się go co kwartał na 01/TBH, a ta suma jest za wysoka. Zapytaj księgowego.',
+    'fctReturn.see': 'Zobacz dlaczego',
+    'fctReturn.seeFor': 'Zobacz dlaczego: {party}',
+    'fctReturn.leftOut': 'Poza deklaracją, dopóki warunki nie są ustalone:',
+    'fctReturn.leftOutOne': '{party}, zapłacono {paid}. Nieustalone: {missing}.',
+    'fctReturn.decide': 'Ustal',
+    'fctReturn.decideFor': 'Ustal: {party}',
+    'fctReturn.ownerDecides': 'Ustala to właściciel.',
+    'fctReturn.missing.vatGroup': 'stawka VAT',
+    'fctReturn.missing.citLine': 'stawka CIT',
+    'fctReturn.missing.priceIncludesTax': 'czy cena zawiera podatki',
+    'fctReturn.missing.treatyCitReliefPercent': 'ulga z umowy podatkowej',
+    'fctReturn.col.5': 'Zapłacono wykonawcy',
+    'fctReturn.col.6': 'Data płatności',
+    'fctReturn.col.7': 'Podstawa VAT',
+    'fctReturn.col.8': 'Stawka VAT',
+    'fctReturn.col.9': 'VAT',
+    'fctReturn.col.10': 'Podstawa CIT',
+    'fctReturn.col.11': 'Stawka CIT',
+    'fctReturn.col.12': 'Ulga w CIT z umowy podatkowej',
+    'fctReturn.col.13': 'CIT',
+    'fctReturn.col.14': 'Podatek razem',
+    'fctReturn.grossedUp': 'Cena nie zawiera podatków, więc dodano je do zapłaconej kwoty.',
+    'fctReturn.ties': 'W księgach jest ten sam podatek: VAT {vat} na {vatAccount}, CIT {cit} na {citAccount}.',
+    'fctReturn.differs.vat': 'VAT: w księgach na {account} jest {books}, a w tej deklaracji {expected}.',
+    'fctReturn.differs.cit': 'CIT: w księgach na {account} jest {books}, a w tej deklaracji {expected}.',
+    'fctReturn.differs.next': 'Najpierw sprawdź warunki. Jeśli są poprawne, część podatku może dotyczyć płatności z innego miesiąca: sprawdź to, zanim poprosisz agenta o poprawienie zapisu. Jeśli nie wiadomo, co jest błędne, zapytaj księgowego.',
+    'fctReturn.withheldIn': 'Podatek w księgach jest w',
+    'fctReturn.withheldNowhere': 'W tym miesiącu żaden zapis nie pobiera podatku od tego wykonawcy.',
+    'fctReturn.changedSince': 'Te warunki zmieniono {date}, po zakończeniu tego miesiąca. Jeśli deklaracja jest już złożona, kwoty tutaj mogą być inne niż złożone.',
+    'fctReturn.terms': 'Zobacz warunki',
+    'fctReturn.termsFor': 'Zobacz warunki: {party}',
+    'fctReturn.idle': 'Bez płatności w tym miesiącu: {names}.',
+    'fctReturn.accountantFills': 'Kolumny (2)–(4) uzupełnia księgowy: numer podatkowy wykonawcy w Wietnamie oraz numer i datę umowy. Wykonawca z kilkoma rodzajami działalności potrzebuje wiersza dla każdego. Zagraniczne linie lotnicze i żeglugowe mają własne formularze (01/HKNN, 01/VTNN).',
+    'fctReturn.look.unattributed': '({date}) zapisuje {amount} na {account} bez wykonawcy. Jeśli to podatek wykonawcy, poproś agenta o poprawienie zapisu, aby wskazywał wykonawcę.',
+    'fctReturn.look.shared': '({date}) rozlicza razem: {names}, więc kwoty są dzielone między nich proporcjonalnie. Osobny zapis dla każdego wykonawcy daje dokładne kwoty.',
+    'fctReturn.look.rateChanged': 'ma zmieniony kurs VND. Kwoty tutaj używają nowego.',
+    'fctReturn.look.possible': 'Dostawcy opłaceni w walucie innej niż dong i nieoznaczeni jako wykonawcy. Zakup towarów z zagranicy często nie jest pracą wykonawcy: oznacz tylko tych, od których pobierasz podatek.',
+    'fctReturn.form.unit': 'w dongach',
+    'fctReturn.form.1': 'Wykonawca',
+    'fctReturn.form.2': 'Numer podatkowy w Wietnamie (jeśli jest)',
+    'fctReturn.form.contract': 'Umowa',
+    'fctReturn.form.3': 'Numer',
+    'fctReturn.form.4': 'Data',
+    'fctReturn.form.work': 'VAT: {vat}. CIT: {cit}.',
+    // issue 111 (task vn11): the Foreign contractors page.
+    'nav.contractorTax': 'Wykonawcy zagraniczni',
     'nav.about.contractorTax':
       'Zagraniczni dostawcy, od których pobierasz podatek, i warunki jego obliczania.',
-    'fctTerms.title': 'Podatek od wykonawców zagranicznych',
+    'fctTerms.title': 'Wykonawcy zagraniczni',
     'fctTerms.intro':
       'Zagraniczni dostawcy, od których pobierasz podatek, i warunki, według których jest obliczany.',
     'fctTerms.preview':

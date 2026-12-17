@@ -84,6 +84,24 @@ export const TILL_SESSION_SCHEMAS = [
 const money = (fyo: Fyo, v: unknown): Money =>
   isPesa(v) ? v : fyo.pesa((v as string | number | undefined) ?? 0);
 
+/** A cash-out as sent: an account's name and an amount, or INVALID_CASH_OUT. */
+function cashOutGiven(
+  fyo: Fyo,
+  given: unknown
+): { account: string; amount: Money } {
+  const { account, amount } = given as Record<string, unknown>;
+  try {
+    if (typeof account === 'string' && account && amount != null)
+      return { account, amount: money(fyo, amount) };
+  } catch {
+    /* not an amount */
+  }
+  throw new TillSessionError(
+    'INVALID_CASH_OUT',
+    'Cash out: give the account it went to (account) and how much (amount, a number). Nothing was changed.'
+  );
+}
+
 function countTotal(fyo: Fyo, rows: CountRow[]): Money {
   let total = fyo.pesa(0);
   for (const r of rows) {
@@ -1402,8 +1420,7 @@ export async function draftTillClosingEntry(
 
   let cashOut: ClosingEntry['cashOut'] = null;
   if (input.cashOut) {
-    const amount = money(fyo, input.cashOut.amount);
-    const account = input.cashOut.account;
+    const { account, amount } = cashOutGiven(fyo, input.cashOut);
     const acc = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
       fields: ['name', 'isGroup'],
       filters: { name: account },

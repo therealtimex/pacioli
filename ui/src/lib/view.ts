@@ -268,11 +268,30 @@ export interface Batch {
   submitRefusals?: SubmitRefusal[];
   /** r45: unposted items that post to an account disabled since. */
   postsToDisabled?: PostsToDisabled[];
+  /** Task vn12: its opening entries, as a single approval's openingBeside. */
+  openingsBeside?: ({ name: string } & OpeningBeside)[];
   /**
    * r29 (master 87daa889): a later batch replaced this one (a till session
    * asked for again); this one can no longer be decided.
    */
   supersededBy?: string | null;
+}
+
+/** Task vn12: the server's OpeningBesideView (agent-tools/openings.ts). */
+export interface OpeningBeside {
+  others: { name: string; date: string; submitted: boolean }[];
+  both: {
+    account: string;
+    party: string | null;
+    /** Debit positive, credit negative. */
+    here: string;
+    there: string;
+    entry: string;
+  }[];
+  stock:
+    | { why: 'openings'; entries: string[] }
+    | { why: 'receipts'; here: boolean; value: string; receipts: string[] }
+    | null;
 }
 
 /**
@@ -385,6 +404,11 @@ export interface Approval {
    * display only (not hashed or signed).
    */
   customerAccountingNotOverThreshold?: { value: string };
+  /**
+   * Task vn12 (issue 116): an opening entry beside another live one, or
+   * with its stock received by item too; display only (OpeningBesideNotice).
+   */
+  openingBeside?: OpeningBeside;
   /** core2 r169 (#90 P5): a release's page: what it does, read live. */
   restrictionRelease?: RestrictionReleaseFacts;
   /** issue 104 P2 (core2 r178): a transfer between an association's funds. */
@@ -821,6 +845,27 @@ export const changedItems = (b: Pick<Batch, 'notCurrent'>) =>
 /** A batch's year-end closes out of date (core r125b). */
 export const staleCloses = (b: Pick<Batch, 'notCurrent'>) =>
   (b.notCurrent ?? []).filter((n) => n.closingStale);
+/**
+ * Task lp1 (vn9 follow-up 1): a household's old year start (4212 to 4211).
+ * A household has none, so it is discarded and no close is drafted again.
+ */
+export const isHouseholdYearStart = (c: unknown): boolean =>
+  (c as { code?: unknown } | null | undefined)?.code ===
+  'CLOSING_YEAR_START_HOUSEHOLD';
+/**
+ * The way out of a batch whose closes are out of date, as the keys to say
+ * one after the other. `documents`: how many the batch holds.
+ */
+export const closesStaleWayOutKeys = (
+  closes: unknown[],
+  documents: number
+): string[] =>
+  !closes.length || !closes.every(isHouseholdYearStart)
+    ? ['batch.closesStaleWayOut']
+    : [
+        'batch.householdYearStartWayOut',
+        ...(documents > closes.length ? ['batch.householdYearStartRest'] : []),
+      ];
 /** "Since it was drafted, …." : the server's clause as a sentence. */
 /**
  * ui r167 (Product/UX r166 S3; core r126 lists it too): a single approval

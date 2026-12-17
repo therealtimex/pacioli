@@ -15590,9 +15590,13 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
       }),
   });
   const pp = mountSfc(PrintHost, {});
+  const inBody = (id: string) =>
+    allNodes(testBody).filter((n) => n.props['data-test'] === id);
   try {
     const nodesOf = (id: string) =>
       allNodes(pp.root).filter((n) => n.props['data-test'] === id);
+    // Issue 203: the pictures go in the body, beside the app. A receipt runs
+    // on; a document's page (here A4) fits on one sheet.
     const before = [nodesOf('drawing-frame').length, prints.length];
     printBytes.value = out.bytes;
     await settle();
@@ -15601,9 +15605,11 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
         before,
         frameModes,
         nodesOf('drawing-frame').length,
-        nodesOf('print-page').map((n) =>
-          String((n.props.style as Record<string, string>)?.width)
-        ),
+        inBody('print-page').map((n) => [
+          String((n.props.style as Record<string, string>)?.width),
+          String(n.props.class ?? '').includes('pdf-print-sheet'),
+        ]),
+        nodesOf('print-page').length,
         prints,
         bodyClasses.filter((c) => c === '+pdf-printing'),
         printedEvents,
@@ -15612,7 +15618,11 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
         [0, 0],
         ['print'],
         0,
-        ['80mm', '210mm'],
+        [
+          ['80mm', false],
+          ['210mm', true],
+        ],
+        0,
         ['print'],
         ['+pdf-printing'],
         ['printed'],
@@ -15622,6 +15632,7 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
   } finally {
     pp.unmount();
   }
+  t.equal(inBody('print-page').length, 0, 'the pictures leave with the page');
   // The receipt prints through PdfPrint (a stub here), never by itself.
   const handed: number[] = [];
   const StubPrint = vue.defineComponent({
@@ -15675,12 +15686,27 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
   } finally {
     rp.unmount();
   }
-  // What only the stylesheet says: in print, only the pictures show.
+  // What only the source says (issue 203): the pictures sit in the body, and
+  // the rest is out of the layout while they print. Only invisible, it still
+  // made blank pages and shrank the receipt to fit its width.
+  const printSource = read('ui/src/components/PdfPrint.vue');
   t.ok(
-    /body\.pdf-printing \.pdf-print/.test(
-      read('ui/src/components/PdfPrint.vue')
+    /<Teleport v-if="pages\.length" to="body">\s*<div\s+class="pdf-print"/.test(
+      printSource
     ),
-    'PdfPrint’s print styles: only its pictures show while it prints'
+    'PdfPrint’s pictures are the body’s own children'
+  );
+  t.ok(
+    /body\.pdf-printing > :not\(\.pdf-print\) \{\s*display: none !important;/.test(
+      printSource
+    ) && !/visibility/.test(printSource.slice(printSource.indexOf('<style>'))),
+    'PdfPrint’s print styles: the rest of the page takes no room'
+  );
+  t.ok(
+    /img:not\(\.pdf-print-sheet\) \{\s*max-width: calc\(100% - 2mm\);\s*margin: 0 1mm;/.test(
+      printSource
+    ),
+    'a receipt stays clear of the 4 mm a roll printer can’t print'
   );
   bodyClass.add = classAdd;
   bodyClass.remove = classRemove;

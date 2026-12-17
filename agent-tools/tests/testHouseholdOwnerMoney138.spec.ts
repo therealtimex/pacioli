@@ -521,6 +521,7 @@ test('a party’s own name is taken out of the remark, a bar too (verifier v2)',
 
 test('two opening entries start the books: neither is money put in', async (t) => {
   const fyo = await company('Hộ Thử Số Dư');
+  const before: string[] = [];
   for (const [account, v] of [
     ['1121', 70],
     ['1111', 30],
@@ -528,12 +529,14 @@ test('two opening entries start the books: neither is money put in', async (t) =
     const d = await write(fyo, 'create_draft_journal_entry', {
       date: '2026-01-01',
       entryType: 'Opening Entry',
+      ...(before.length ? { besideOpening: [...before] } : {}),
       userRemark: 'Số dư đầu kỳ',
       lines: [
         { account, debit: M(v) },
         { account: '4111', credit: M(v) },
       ],
     });
+    before.push(d.name as string);
     await post(fyo, [d.name]);
   }
   await owner(fyo, 'putIn', 5, '2026-01-01');
