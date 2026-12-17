@@ -4158,7 +4158,7 @@ export default language({
     'citReturn.issue.rate.differs': 'You gave {given}%, but {prior}’s total revenue was {total} (sales, financial revenue and other income), which points to {rate}%.',
     'citReturn.issue.rate.differsSoFar': 'You gave {given}%, but the books already show revenue of {total} in {months} of {prior}’s 12 months, which points to at least {rate}%.',
     'citReturn.issue.rate.nothingBooked': 'The books show nothing for {prior}, so Pacioli can’t tell whether 15% or 17% applies. A company that started in {year} goes by its revenue in {year}: at most 3 billion đồng for 15%, at most 50 billion for 17%.',
-    'citReturn.issue.rate.someMonths': 'The books have entries in only {months} of {prior}’s 12 months (revenue of {total}), so Pacioli can’t tell whether 15% or 17% applies. A company that started during {prior} divides that year’s revenue by its months in operation and multiplies by 12.',
+    'citReturn.issue.rate.someMonths': 'The books have entries in only {months} of {prior}’s 12 months (revenue of {total}), so Pacioli can’t tell whether 15% or 17% applies. A company that started during {prior} divides that year’s revenue by its months in operation and multiplies by 12. The month it was founded, converted, merged or split counts as a whole month (Art. 11(4)(a)).',
     'citReturn.issue.rate.leftOut': '{prior}’s revenue leaves out exchange differences that have no VND amount yet, so Pacioli can’t tell whether 15% or 17% applies.',
     'citReturn.issue.rate.atGeneral': 'The tax here is at the general 20%; give the rate above once an accountant confirms it.',
     'citReturn.issue.rate.atGiven': 'The tax here is at the {given}% you gave: check it before you file.',

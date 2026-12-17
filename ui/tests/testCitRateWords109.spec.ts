@@ -23,6 +23,13 @@ const issue = (o: Record<string, unknown>): CitReturnIssue => ({
   ...o,
 });
 
+/** Art. 11(4)(a): the month founded, merged or split is a whole month. */
+const WHOLE_MONTH: Record<string, string> = {
+  en: 'counts as a whole month (Art. 11(4)(a))',
+  vi: 'được tính đủ tháng (Điều 11 khoản 4 điểm a)',
+  pl: 'liczy się jako pełny (art. 11 ust. 4 lit. a)',
+};
+
 test('each reason in the reader’s language, with its figures', (t) => {
   for (const [lang, m] of Object.entries(LOCALES)) {
     const tr = (k: string, p: Record<string, string | number> = {}) => {
@@ -53,7 +60,7 @@ test('each reason in the reader’s language, with its figures', (t) => {
       [
         'some months',
         { why: 'someMonths', months: 7, pointsTo: null },
-        ['2025', '<4000000000>', '7', '12'],
+        ['2025', '<4000000000>', '7', '12', WHOLE_MONTH[lang]],
       ],
       ['left out', { why: 'leftOut', pointsTo: null }, ['2025', 'VND']],
     ];

@@ -835,7 +835,7 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
   - `lower`: no rate is stated and a lower one may apply.
   - `differs`: the 15% or 17% stated isn't the one the year before points to.
   - `nothingBooked`, `someMonths`, `leftOut`: the books hold nothing of the year before, or entries in only some of its months, or leave out exchange differences with no VND amount, so it can't be told. With some months booked and their revenue already above a limit, it can: the whole year was at least that.
-  - A company new this year goes by this year's revenue (4)(b), and a shorter year before is divided by its months in operation and multiplied by 12 (4)(a). The books don't tell either, so the warning explains them.
+  - A company new this year goes by this year's revenue (4)(b), and a shorter year before is divided by its months in operation and multiplied by 12 (4)(a), the month it was founded, converted, changed its ownership, merged or split counting as a whole month. The books don't tell either, so the warning explains them.
 - **A related company** (Art. 11(4)(c)): neither rate is for a subsidiary or a related company unless the enterprise it is related to is within the limits itself. With a related party marked in the year, `CIT_RATE_RELATED_COMPANY` asks the owner.
 - **A cooperative**: both rates are open to it on the same test, because Art. 2(1) (pp. 29–30) calls every taxpayer it lists "doanh nghiệp", cooperatives and their unions among them (d). One in farming, forestry, fishery or salt may be exempt (Art. 4(1) and 4(2), pp. 37–38) or at 10% (Art. 19(2)(d), p. 89), and `CIT_RATE_COOPERATIVE` says so.
 - **C9 = C17 = E1 = E**, the tax.

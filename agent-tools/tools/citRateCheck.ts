@@ -153,7 +153,7 @@ export async function citRateCheck(
         unknown === 'nothingBooked'
           ? `The books show nothing for ${priorYear}, so Pacioli can't tell whether 15% or 17% applies. A company that started in ${year} goes by its revenue in ${year}: at most 3 billion đồng for 15%, at most 50 billion for 17%.`
           : unknown === 'someMonths'
-          ? `The books have entries in only ${months.length} of ${priorYear}'s 12 months (${total} đồng of revenue), so Pacioli can't tell whether 15% or 17% applies. A company that started during ${priorYear} divides its revenue by its months in operation and multiplies by 12.`
+          ? `The books have entries in only ${months.length} of ${priorYear}'s 12 months (${total} đồng of revenue), so Pacioli can't tell whether 15% or 17% applies. A company that started during ${priorYear} divides its revenue by its months in operation and multiplies by 12; the month it was founded, converted, merged or split counts as a whole month (Art. 11(4)(a)).`
           : `${priorYear}'s revenue leaves out exchange differences Pacioli couldn't read in VND, so it can't tell whether 15% or 17% applies.`
       } ${at}`,
     });

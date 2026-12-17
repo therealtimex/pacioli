@@ -188,6 +188,12 @@ test('only some months of it: it can’t tell, unless what is there is already o
   const r = await c.read();
   t.deepEqual(said(r), ['someMonths', null, null], '11 of 12 months');
   t.equal(r.rateCheck.monthsBooked.length, 11);
+  t.ok(
+    r.issues
+      .find((x: Any) => x.code === 'CIT_RATE_CHECK')
+      .message.includes('counts as a whole month (Art. 11(4)(a))'),
+    'the month founded, merged or split is a whole month'
+  );
   t.deepEqual(said(await c.read('15')), ['someMonths', null, 15]);
   await c.entry('2025-03-02', '1111', '511', 4 * BN);
   t.deepEqual(
