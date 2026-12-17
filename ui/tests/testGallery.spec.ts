@@ -742,6 +742,35 @@ function pageWider(): number {
   return d.scrollWidth - d.clientWidth;
 }
 
+/**
+ * Issue 77 (task vn11): on Linux, the pages are drawn with DejaVu Sans, the
+ * widest of the usual fonts and what GitHub's runner has. Our farm's image
+ * also has Noto Sans, which is narrower: pages passed there and then were too
+ * wide on GitHub. Where DejaVu isn't installed, the host's own font is used.
+ */
+function wideFonts(dir: string): string {
+  const file = path.join(dir, 'fonts.conf');
+  const families = ['system-ui', 'sans-serif', 'sans']
+    .map(
+      (f) => `<match target="pattern">
+  <test name="family"><string>${f}</string></test>
+  <edit name="family" mode="prepend" binding="strong"><string>DejaVu Sans</string></edit>
+</match>`
+    )
+    .join('\n');
+  fs.writeFileSync(
+    file,
+    `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+${families}
+<include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+</fontconfig>
+`
+  );
+  return file;
+}
+
 async function headlessPass(t: test.Test) {
   // A Chromium as the approve-flow smoke finds one (testApprovalUi, ui
   // #58): PACIOLI_CHROMIUM; else, on Linux, Playwright's headless shell;
@@ -776,11 +805,18 @@ async function headlessPass(t: test.Test) {
   const preview = await startPreview(out);
   const base = preview.base;
   let browser: import('playwright').Browser;
+  const fonts = fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-fonts-'));
   try {
-    browser = await chromium.launch(
-      linuxShell ? {} : { executablePath: chromiumPath }
-    );
+    browser = await chromium.launch({
+      ...(linuxShell ? {} : { executablePath: chromiumPath }),
+      ...(process.platform === 'linux'
+        ? {
+            env: { ...process.env, FONTCONFIG_FILE: wideFonts(fonts) } as never,
+          }
+        : {}),
+    });
   } catch (err) {
+    fs.rmSync(fonts, { recursive: true, force: true });
     preview.stop();
     fs.rmSync(out, { recursive: true, force: true });
     if (linuxShell && /Executable doesn't exist/i.test(String(err))) {
@@ -1502,6 +1538,7 @@ async function headlessPass(t: test.Test) {
     t.deepEqual(requests, [], 'nothing requested outside the gallery’s files');
   } finally {
     await browser.close();
+    fs.rmSync(fonts, { recursive: true, force: true });
     preview.stop();
     fs.rmSync(out, { recursive: true, force: true });
   }

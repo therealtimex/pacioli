@@ -55,7 +55,6 @@ async function showAll() {
           :id="`cit-exchange-item-${i}`"
           :key="d.line ?? i"
           tabindex="-1"
-          class="whitespace-nowrap"
         >
           <router-link
             class="link"
@@ -65,7 +64,7 @@ async function showAll() {
             }"
             >{{ d.name }}</router-link
           >
-          · {{ day(d.date) }} ·
+          · <span class="whitespace-nowrap">{{ day(d.date) }}</span> ·
           {{
             t(
               d.kind === 'gain'
@@ -73,7 +72,9 @@ async function showAll() {
                 : 'citVnd.exchange.loss'
             )
           }}
-          {{ unsigned(d.amount) }} {{ currency }}
+          <span class="whitespace-nowrap"
+            >{{ unsigned(d.amount) }} {{ currency }}</span
+          >
         </li>
       </ul>
       <Button
