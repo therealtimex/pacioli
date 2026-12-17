@@ -172,9 +172,14 @@ test('Tax on revenue: the results first, what they leave out, the owner’s cond
     p.byTest('revenue-tax-row').find((r) => r.props['data-kind'] === 'agents')
   );
   t.ok(
-    agents.includes('until an accountant confirms') &&
-      agents.includes(money('320000.00')),
-    'agents: why there is no VAT, and their CIT'
+    agents.includes('no figure yet') && agents.includes(money('320000.00')),
+    'agents: a few words for the VAT, and their CIT'
+  );
+  t.ok(
+    flat(
+      p.one('revenue-tax-notes')!.children.filter((n) => n.tag === 'li')[0]
+    ).includes('until an accountant confirms'),
+    'why there is no VAT: the first note under the table'
   );
   const law = flat(p.one('revenue-tax-law'));
   t.ok(
@@ -215,6 +220,28 @@ test('Tax on revenue: a card per tax group; only the taxes on revenue; a return 
     flat(cards[1]).includes(money('90000.00')),
     'financial income beside the figure'
   );
+  t.equal(
+    flat(
+      allNodes(cards[1]).find(
+        (n) => n.props['data-test'] === 'revenue-tax-without'
+      )
+    ),
+    'Chưa gồm doanh thu chưa phân loại, doanh thu tài chính',
+    'and the result says it is left out'
+  );
+  const results = flat(
+    allNodes(cards[1]).find(
+      (n) => n.props['data-test'] === 'revenue-tax-results'
+    )
+  );
+  t.ok(
+    /^Thuế TNDN\s*chưa tính\s*Chưa gồm/.test(results),
+    'no kind gives a figure: in words, not 0'
+  );
+  const foot = allNodes(cards[1]).find(
+    (n) => n.props['data-test'] === 'revenue-tax-total'
+  );
+  t.ok(flat(foot).endsWith('chưa tính'), 'nor in the total row');
   t.ok(p.text('revenue-tax-none').includes('nhóm 4'), 'group 4: in words');
   t.ok(p.one('revenue-tax-so-far'), 'the quarter isn’t over');
   t.deepEqual(
@@ -259,6 +286,16 @@ test('Tax on revenue: the owner’s form', async (t) => {
   t.deepEqual(reads, [
     { name: 'micro-revenue-tax', query: { quarter: '2028-Q1' } },
   ]);
+  t.equal(
+    p.one('revenue-tax-open')!.props['data-variant'],
+    'primary',
+    'nothing saved for the year: choosing is the main button'
+  );
+  t.equal(
+    p.text('revenue-tax-first-choice'),
+    words('en')['revenueTax.mustChoose'],
+    'and a sentence says it comes first'
+  );
   await p.click('revenue-tax-open');
   t.ok(
     p.text('revenue-tax-last-year').includes('2027'),
@@ -276,6 +313,18 @@ test('Tax on revenue: the owner’s form', async (t) => {
     )({ preventDefault() {} });
     for (let i = 0; i < 6; i++) await settle(2);
   };
+  set(p.where('id', 'revenue-tax-kind-0')[0], '');
+  set(p.where('id', 'revenue-tax-reason')[0], 'thử');
+  await settle();
+  await submit();
+  t.deepEqual(posts, [], 'no line has a kind: nothing sent');
+  t.ok(
+    flat(p.root).includes(words('en')['revenueTax.allEmpty']),
+    'and it asks for one'
+  );
+  set(p.where('id', 'revenue-tax-kind-0')[0], 'goods');
+  set(p.where('id', 'revenue-tax-reason')[0], '');
+  await settle();
   await submit();
   t.deepEqual(posts, [], 'no reason: nothing sent');
   t.ok(
@@ -301,12 +350,42 @@ test('Tax on revenue: the owner’s form', async (t) => {
   await waitFor(() => !!p.one('revenue-tax-saved'));
   t.equal(reads.length, 2, 'the figures are read again');
   t.notOk(p.one('revenue-tax-form'), 'the form closes');
+  t.equal(
+    p.text('revenue-tax-saved'),
+    words('en')['revenueTax.saved'],
+    'every line has a kind'
+  );
+  await p.click('revenue-tax-open');
+  set(p.where('id', 'revenue-tax-kind-1')[0], '');
+  set(p.where('id', 'revenue-tax-reason')[0], 'một phần');
+  await settle();
+  await submit();
+  await waitFor(() => !!p.one('revenue-tax-saved'));
+  t.ok(
+    p.text('revenue-tax-saved').includes('1 line still has no kind'),
+    'some lines only: saved, and how many are left'
+  );
+  await p.click('revenue-tax-open');
+  set(p.where('id', 'revenue-tax-kind-1')[0], 'other');
+  await settle();
+  await p.push('/revenue-tax?quarter=2027-Q4');
+  for (let i = 0; i < 6; i++) await settle(2);
+  t.equal(
+    p.where('id', 'revenue-tax-kind-1')[0]?.props.value,
+    'other',
+    'another quarter: the form stays, with what was chosen'
+  );
   p.unmount();
 
   signedIn('en', 'micro', 'named');
   const named = await page(fresh);
   t.ok(named.one('revenue-tax-table'), 'a named approver reads it');
   t.notOk(named.one('revenue-tax-open'), 'but can’t sort the lines');
+  t.equal(
+    named.text('revenue-tax-first-choice'),
+    words('en')['revenueTax.ownerChooses'],
+    'and reads who does'
+  );
   named.unmount();
   t.notOk(VIEWER_PAGES.has('revenue-tax'), 'not a viewer’s page');
 
@@ -315,6 +394,53 @@ test('Tax on revenue: the owner’s form', async (t) => {
   t.ok(other.one('revenue-tax-not-micro'), 'any other company: one sentence');
   t.deepEqual(reads, [], 'and nothing is read');
   other.unmount();
+  t.end();
+});
+
+test('the revenue book: each tax is named in the reader’s words', async (t) => {
+  signedIn('en');
+  const row = (kind: string, tax?: string) => ({
+    kind,
+    ...(tax ? { tax } : {}),
+    cells: { description: 'x', amount: '1.00' },
+  });
+  const sample = (await import('../gallery/sample/accountingBooks'))
+    .S2B_DNSN_TT132;
+  const p = await mountPage(
+    path.resolve(__dirname, '../src/components/AccountingBookSheet.vue'),
+    {
+      props: {
+        book: {
+          ...sample,
+          sections: [
+            {
+              ...sample.sections[0],
+              rows: [
+                row('taxWorkedOut', 'vat'),
+                row('payable', 'cit'),
+                row('payable'),
+                row('paid', 'vat'),
+              ],
+            },
+          ],
+        },
+      },
+      mocks: {},
+    }
+  );
+  await settle(4);
+  const m = words('en');
+  t.deepEqual(
+    p.byTest('book-row-words').map(flat),
+    [
+      m['books.row.taxWorkedOut.vat'],
+      m['books.row.payable.cit'],
+      m['books.row.payable'],
+      m['books.row.paid'],
+    ],
+    'the tax’s own words where there are some, else the row’s'
+  );
+  p.unmount();
   t.end();
 });
 

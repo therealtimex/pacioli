@@ -527,6 +527,8 @@ export interface AccountingBookDefinition {
     /** Revenue: a voucher debiting it with the tax is a sales return. */
     returns?: string[];
     movements?: Label;
+    /** With a CIT `workedOut`: 515, beside the figure and not in it. */
+    financialIncome?: Label;
     taxes: {
       account: string;
       opening?: Label;

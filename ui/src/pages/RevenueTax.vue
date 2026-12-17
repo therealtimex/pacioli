@@ -11,7 +11,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { isOwnerSignIn, session, t } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { day } from '../lib/format';
@@ -64,6 +64,10 @@ const years = computed(() =>
   v.value && isOwnerSignIn() ? kindYears(v.value) : []
 );
 const kindsOf = (year: number) => v.value?.kinds.find((k) => k.year === year);
+/** Nothing saved yet for a year the quarter needs: the first thing to do. */
+const firstChoice = computed(() =>
+  v.value ? kindYears(v.value).some((y) => !kindsOf(y)?.setBy) : false
+);
 const formYear = ref<number | null>(null);
 const form = computed(() =>
   formYear.value === null ? null : kindsOf(formYear.value) ?? null
@@ -73,7 +77,7 @@ const savedEl = ref<HTMLElement | null>(null);
 watch(
   asked,
   () => {
-    formYear.value = null;
+    // An open form stays: it is a year's, and what was chosen isn't lost.
     saved.value = '';
     void view.load({ keep: true });
   },
@@ -95,10 +99,14 @@ function close() {
     document?.getElementById(`revenue-tax-open-${year}`)?.focus()
   );
 }
-async function onSaved(changed: boolean) {
+async function onSaved(changed: boolean, left: number) {
   formYear.value = null;
   await view.load({ keep: true });
-  saved.value = t(changed ? 'revenueTax.saved' : 'revenueTax.unchanged');
+  saved.value = !changed
+    ? t('revenueTax.unchanged')
+    : left
+    ? tn('revenueTax.savedPart', left)
+    : t('revenueTax.saved');
   await nextTick();
   savedEl.value?.focus();
 }
@@ -169,12 +177,21 @@ function onQuarter(quarter: string) {
             @cancel="close"
           />
         </Card>
-        <div v-else-if="years.length" class="flex flex-wrap gap-2">
+        <p v-else-if="firstChoice" data-test="revenue-tax-first-choice">
+          {{
+            t(
+              isOwnerSignIn()
+                ? 'revenueTax.mustChoose'
+                : 'revenueTax.ownerChooses'
+            )
+          }}
+        </p>
+        <div v-if="!form && years.length" class="flex flex-wrap gap-2">
           <Button
             v-for="y in years"
             :id="`revenue-tax-open-${y}`"
             :key="y"
-            variant="outline"
+            :variant="kindsOf(y)?.setBy ? 'outline' : 'primary'"
             data-test="revenue-tax-open"
             @click="open(y)"
             >{{ buttonWords(y) }}</Button

@@ -254,8 +254,13 @@ test('the revenue book shows the function’s own figures, the kinds and their l
     );
     t.equal(
       row(s, 'groupVat'),
-      k.vat.amount ?? k.vat.noFigure!.vi,
-      `${k.kind}: VAT, or why there is none`
+      k.vat.amount ?? 'chưa có số',
+      `${k.kind}: VAT, or a few words`
+    );
+    t.equal(
+      s.rows.find((r: Any) => r.kind === 'groupVat').cells.description,
+      k.vat.amount === null ? `Thuế GTGT. ${k.vat.noFigure!.vi}` : 'Thuế GTGT',
+      `${k.kind}: why there is no VAT is in the description, which wraps`
     );
     t.equal(row(s, 'groupCit'), k.cit.amount, `${k.kind}: CIT`);
   }
@@ -561,6 +566,38 @@ test('the book: booked as worked out, no sentence; S2a has the VAT only, S3a the
       ['taxNotBooked', ''],
     ],
     'S3a: 0.3 % of 30 million'
+  );
+  const interest = B.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: '2027-11-30',
+    userRemark: 'Lãi tiền gửi (synthetic)',
+    accounts: [
+      { account: await leaf(B, '1111'), debit: B.pesa(5_000) },
+      { account: await leaf(B, '515'), credit: B.pesa(5_000) },
+    ],
+  });
+  await interest.sync();
+  await interest.submit();
+  const q4 = ['2027-10-01', '2027-12-31'] as const;
+  t.deepEqual(
+    (await book('VN-S3a-DNSN', ...q4)).slice(0, 3),
+    [
+      ['taxWorkedOutPart', '90000.00'],
+      ['taxNotCounted', '5000.00'],
+      ['taxNotBooked', ''],
+    ],
+    'with interest on 515: the same CIT, not called complete, 515 beside it'
+  );
+  const whole = await microRevenueTax(B, ...q4);
+  t.deepEqual(
+    [
+      whole.totals.cit,
+      whole.totals.citComplete,
+      whole.totals.vatComplete,
+      whole.financialIncome,
+    ],
+    ['90000.00', false, true, '5000.00'],
+    'the page and the agent’s tool say the same; VAT isn’t concerned'
   );
   t.end();
 });

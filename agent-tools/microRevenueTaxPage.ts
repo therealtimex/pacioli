@@ -10,12 +10,11 @@ import {
 } from 'regional/vnHouseholdTax';
 import { MICRO_GROUPS, MICRO_REVENUE_TAX_WORDS } from 'regional/vnMicro';
 import { microSpans } from './books/microSpans';
-import { revenueVouchers } from './books/revenue';
 import { fieldError } from './errors';
 import { parseQuarter, quarterOf } from './householdTax';
 import { microGroupEarliestFrom, requireMicroOn } from './micro';
 import { kindsOfYear, microRevenueTax } from './microRevenueTax';
-import { addDays, moneyToString } from './money';
+import { addDays } from './money';
 
 /**
  * The tax over a period, cut where the tax group changes: each span with
@@ -35,12 +34,11 @@ export async function microRevenueTaxRead(
     const group = MICRO_GROUPS.find((g) => g.group === span.group);
     const vatOnRevenue = group?.vat === 'revenuePercent';
     const citOnRevenue = group?.cit === 'revenuePercent';
-    const taxed = vatOnRevenue || citOnRevenue;
-    const financial = citOnRevenue
-      ? (
-          await revenueVouchers(fyo, span.fromDate, span.toDate, ['515'])
-        ).reduce((a, v) => a.add(v.net), fyo.pesa(0))
-      : null;
+    const tax =
+      vatOnRevenue || citOnRevenue
+        ? await microRevenueTax(fyo, span.fromDate, span.toDate)
+        : null;
+    const financialIncome = citOnRevenue ? tax!.financialIncome : null;
     spans.push({
       fromDate: span.fromDate,
       toDate: span.toDate,
@@ -48,11 +46,8 @@ export async function microRevenueTaxRead(
       missing: span.missing ?? null,
       vatOnRevenue,
       citOnRevenue,
-      tax: taxed
-        ? await microRevenueTax(fyo, span.fromDate, span.toDate)
-        : null,
-      financialIncome:
-        financial && !financial.isZero() ? moneyToString(financial) : null,
+      tax,
+      financialIncome,
       notes: {
         ...(vatOnRevenue
           ? { vatCondition: MICRO_REVENUE_TAX_WORDS.vatCondition }
@@ -66,7 +61,7 @@ export async function microRevenueTaxRead(
               citExempt: MICRO_REVENUE_TAX_WORDS.citExempt,
             }
           : {}),
-        ...(financial && !financial.isZero()
+        ...(financialIncome
           ? { interest: MICRO_REVENUE_TAX_WORDS.interest }
           : {}),
         ...(span.group === 4

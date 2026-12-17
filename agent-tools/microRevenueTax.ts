@@ -99,6 +99,12 @@ export interface MicroRevenueTax {
    * isn't in the books.
    */
   toSort: { line: string | null; year: number | null; revenue: string }[];
+  /**
+   * Financial income (515), null when none: interest is taxed too, but 515
+   * holds other income, so it stands beside the CIT, which isn't complete
+   * while there is any (Q-116-18).
+   */
+  financialIncome: string | null;
   totals: {
     revenue: string;
     vat: string;
@@ -270,17 +276,21 @@ export async function microRevenueTax(
       year: u.year,
       revenue: moneyToString(u.net),
     }));
+  const financial = (
+    await revenueVouchers(fyo, fromDate, toDate, ['515'])
+  ).reduce((a, v) => a.add(v.net), zero());
   return {
     fromDate,
     toDate,
     kinds,
     toSort,
+    financialIncome: financial.isZero() ? null : moneyToString(financial),
     totals: {
       revenue: moneyToString(total),
       vat: moneyToString(sums.vat),
       cit: moneyToString(sums.cit),
       vatComplete: complete.vat && !toSort.length,
-      citComplete: complete.cit && !toSort.length,
+      citComplete: complete.cit && !toSort.length && financial.isZero(),
     },
   };
 }

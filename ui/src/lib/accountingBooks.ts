@@ -87,6 +87,7 @@ export type BookRowKind =
   | 'groupCit'
   | 'taxWorkedOut'
   | 'taxWorkedOutPart'
+  | 'taxNotCounted'
   | 'taxNotBooked'
   | 'payableVat'
   // Task vn12 (issue 188): the VAT is at the full rate.
@@ -99,6 +100,8 @@ export type BookRowKind =
 
 export interface BookRow {
   kind: BookRowKind;
+  /** Which tax, where a book has both. */
+  tax?: 'vat' | 'cit';
   cells: Record<string, string>;
   reference?: { referenceType: string; referenceName: string };
   /** Task vn10: the note's foreign amounts, an entry's with its sign. */

@@ -71,10 +71,14 @@ const workedOut = (tax: 'vat' | 'cit', account: string) => ({
     `${tax.toUpperCase()} worked out from the revenue above, not all of it: some revenue has no figure for this tax`
   ),
   notBooked: L(
-    `Dòng dưới là số đã ghi vào sổ cái (tài khoản ${account}), khác với số tính ở trên. Pacioli không tự ghi số thuế này.`,
-    `The line below is what the ledger holds (account ${account}), not the amount worked out above. Pacioli doesn't post this tax.`
+    `Dòng dưới là số đã ghi vào sổ cái (tài khoản ${account}), khác với số tính ở trên. Pacioli không tự ghi số thuế này: hãy nhờ kế toán hoặc trợ lý ghi.`,
+    `The line below is what the ledger holds (account ${account}), not the amount worked out above. Pacioli doesn't post this tax itself: your accountant or agent does.`
   ),
 });
+const FINANCIAL_INCOME = L(
+  'Doanh thu tài chính (tài khoản 515), chưa tính vào số thuế TNDN ở trên; lãi tiền gửi, lãi cho vay cũng chịu thuế',
+  'Financial income (account 515), not in the CIT above; interest on deposits and loans is taxed too'
+);
 const TAX_DUE_NOTE = (tax: string, account: string) =>
   `The ${tax} rows are the ledger's ${account} (credit − debit): the balance before the period is what is payable at the start (1); in the period, a debit is paid (3) up to its entry's money credits (111, 112; a fine paid with it is not tax), unless the entry debits revenue (a sales return), and the rest is payable for the period (2); (4) = (1) + (2) − (3).`;
 const revenueColumns = [
@@ -117,6 +121,7 @@ export const VN_S1_DNSN: AccountingBookDefinition = {
   taxDue: {
     money: ['111', '112'],
     returns: ['511'],
+    financialIncome: FINANCIAL_INCOME,
     taxes: [
       {
         account: '33311',
@@ -214,6 +219,7 @@ export const VN_S3A_DNSN: AccountingBookDefinition = {
   taxDue: {
     money: ['111', '112'],
     returns: ['511'],
+    financialIncome: FINANCIAL_INCOME,
     movements: L('Số phát sinh trong kỳ', "The period's revenue"),
     taxes: [
       {

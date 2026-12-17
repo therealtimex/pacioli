@@ -58,27 +58,46 @@ const without = (k: Tax) => [
   ...(tax.value?.kinds ?? [])
     .filter((x) => x[k].amount === null && Number(x.revenue) !== 0)
     .map((x) => w(x.short)),
+  ...(k === 'cit' && props.span.financialIncome
+    ? [t('revenueTax.financialShort')]
+    : []),
 ];
+/** The total; in words while there is revenue and no kind gives a figure. */
+const total = (k: Tax) =>
+  tax.value!.totals[k === 'vat' ? 'vatComplete' : 'citComplete'] ||
+  tax.value!.kinds.some((x) => x[k].amount !== null) ||
+  (!tax.value!.kinds.length && !tax.value!.toSort.length)
+    ? money(tax.value!.totals[k])
+    : t('revenueTax.notInFigure');
 const rate = (g: KindTax, k: Tax) =>
   t('revenueTax.rate', { percent: percentText(g[k].percent, session.lang) });
 /** The taxes of a kind that have a figure, for the laws' fold. */
 const figured = (g: KindTax) => taxes.value.filter((k) => !g[k].noFigure);
 const name = (k: Tax) => t(k === 'vat' ? 'revenueTax.vat' : 'revenueTax.cit');
-const notes = computed(() =>
-  (['interest', 'vatCut', 'citExempt', 'vatCondition'] as const).flatMap((k) =>
-    props.span.notes[k]
-      ? [
-          {
-            key: k,
-            text: w(props.span.notes[k]!).replace(
-              '{amount}',
-              money(props.span.financialIncome ?? '0')
-            ),
-          },
-        ]
-      : []
-  )
-);
+const notes = computed(() => [
+  // Why a kind has no figure, first: its cell has only a few words.
+  ...(tax.value?.kinds ?? []).flatMap((g) =>
+    taxes.value.flatMap((k) =>
+      g[k].noFigure
+        ? [{ key: `noFigure-${g.kind}-${k}`, text: w(g[k].noFigure!) }]
+        : []
+    )
+  ),
+  ...(['interest', 'vatCut', 'citExempt', 'vatCondition'] as const).flatMap(
+    (k) =>
+      props.span.notes[k]
+        ? [
+            {
+              key: k,
+              text: w(props.span.notes[k]!).replace(
+                '{amount}',
+                money(props.span.financialIncome ?? '0')
+              ),
+            },
+          ]
+        : []
+  ),
+]);
 const why = computed(() =>
   props.span.notes.noGroup
     ? w(props.span.notes.noGroup)
@@ -112,7 +131,7 @@ const why = computed(() =>
         <div v-for="k in taxes" :key="k" :data-tax="k">
           <dt class="text-sm text-text-muted">{{ name(k) }}</dt>
           <dd class="text-xl font-semibold tabular-nums">
-            {{ money(tax.totals[k]) }}
+            {{ total(k) }}
           </dd>
           <dd
             v-if="without(k).length"
@@ -178,7 +197,7 @@ const why = computed(() =>
               v-for="k in taxes"
               :key="k"
               role="cell"
-              :class="g[k].amount === null ? 'rt-words' : 'num'"
+              class="num"
               :data-label="name(k)"
               :data-tax="k"
             >
@@ -188,11 +207,9 @@ const why = computed(() =>
                   rate(g, k)
                 }}</span>
               </template>
-              <WholeText
-                v-else
-                class="text-sm"
-                :text="g[k].noFigure ? w(g[k].noFigure!) : ''"
-              />
+              <span v-else class="text-text-muted">{{
+                t('revenueTax.noFigure')
+              }}</span>
             </td>
           </tr>
           <tr
@@ -248,7 +265,7 @@ const why = computed(() =>
               class="num whitespace-nowrap"
               :data-label="name(k)"
             >
-              {{ money(tax.totals[k]) }}
+              {{ total(k) }}
             </td>
           </tr>
         </tfoot>
@@ -294,10 +311,5 @@ const why = computed(() =>
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 2.5rem;
-}
-.rt-words {
-  white-space: normal;
-  text-align: left;
-  max-width: 24rem;
 }
 </style>

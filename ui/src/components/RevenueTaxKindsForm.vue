@@ -31,7 +31,8 @@ import WholeText from './WholeText.vue';
 
 const props = defineProps<{ setup: KindsOfYear }>();
 const emit = defineEmits<{
-  (e: 'saved', changed: boolean): void;
+  /** `left`: the lines that still have no kind. */
+  (e: 'saved', changed: boolean, left: number): void;
   (e: 'cancel'): void;
 }>();
 
@@ -59,6 +60,9 @@ const chosen = ref<Record<string, SectorGroup | ''>>(
 const fromLastYear = computed(() =>
   props.setup.lines.some((l) => !l.kind && l.lastYearKind)
 );
+const noneChosen = computed(() =>
+  props.setup.lines.every((l) => !chosen.value[l.businessLine])
+);
 const reason = ref('');
 const tried = ref(false);
 const sending = ref(false);
@@ -76,6 +80,7 @@ onMounted(() => {
 async function save() {
   tried.value = true;
   error.value = '';
+  if (noneChosen.value) return focusId(idOf(0));
   if (!reason.value.trim()) return focusId('revenue-tax-reason');
   sending.value = true;
   try {
@@ -89,7 +94,11 @@ async function save() {
       },
       ...ownerAct(session.name, reason.value),
     });
-    emit('saved', out.microBusinessKindsRequest?.changed !== false);
+    emit(
+      'saved',
+      out.microBusinessKindsRequest?.changed !== false,
+      props.setup.lines.filter((l) => !chosen.value[l.businessLine]).length
+    );
   } catch (err) {
     error.value = handleError(err);
   } finally {
@@ -160,6 +169,7 @@ async function save() {
           :id="idOf(i)"
           :model-value="chosen[l.businessLine] ?? ''"
           class="w-full"
+          :aria-invalid="tried && noneChosen"
           data-test="revenue-tax-line-kind"
           @update:model-value="
             (v) => (chosen[l.businessLine] = v as SectorGroup | '')
@@ -178,6 +188,11 @@ async function save() {
         </p>
       </div>
     </div>
+    <FieldError
+      v-if="tried && noneChosen && setup.lines.length"
+      field="revenueTaxKinds"
+      >{{ t('revenueTax.allEmpty') }}</FieldError
+    >
     <p
       v-if="setup.noLineRevenue"
       class="text-sm"
@@ -232,7 +247,7 @@ async function save() {
 }
 @media (min-width: 640px) {
   .rt-form-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+    grid-template-columns: minmax(0, 18rem) minmax(0, 22rem);
   }
 }
 </style>

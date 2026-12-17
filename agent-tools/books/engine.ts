@@ -113,6 +113,8 @@ export type BookRowKind =
   | 'taxWorkedOut'
   // The same while some revenue has no figure.
   | 'taxWorkedOutPart'
+  // Financial income (515), beside the CIT and not in it.
+  | 'taxNotCounted'
   | 'taxNotBooked'
   | 'payableVat'
   // Task vn12 (issue 188): the VAT is at the full rate.
@@ -134,6 +136,8 @@ export interface BookRow {
   kind: BookRowKind;
   /** One per column of the book, '' when blank. */
   cells: Record<string, string>;
+  /** TT58's tax rows: which tax, where a book has both (vn12-9 S4-4). */
+  tax?: 'vat' | 'cit';
   /** An entry's document. */
   reference?: { referenceType: string; referenceName: string };
   /**
@@ -1404,6 +1408,9 @@ interface RevenueLine {
   net: Money;
 }
 
+/** A tax row's amount where a rate gives no figure yet. */
+const NO_FIGURE_YET = { local: 'chưa có số', en: 'no figure yet' };
+
 /**
  * A revenue book: per section (the business location, or each business
  * line), a line per document, or per day of till sales; then the fixed
@@ -1529,6 +1536,21 @@ async function revenueBook(
     c.amount = amount;
     return { kind, cells: pick(def, c) };
   };
+  /**
+   * A tax row: the figure, or in the amount a few words and in the
+   * description, which wraps, the sentence that says why there is none
+   * (Product/UX vn12-9 S2-2: in the amount it ran off the printed page).
+   */
+  const taxRow = (
+    kind: BookRowKind,
+    label: { local: string },
+    amount: string | null,
+    why: string | undefined,
+    none: string
+  ): BookRow =>
+    amount !== null || !why
+      ? fixed(kind, label, amount ?? none)
+      : fixed(kind, { local: `${label.local}. ${why}` }, NO_FIGURE_YET.local);
   const entries = (lines: Map<string, RevenueLine>) => {
     const rows: BookRow[] = [];
     let total = zero();
@@ -1655,15 +1677,15 @@ async function revenueBook(
         const row = sector ? sectorGroupRow(sector.group) : null;
         if (g.vat)
           rows.push(
-            fixed(
-              'groupVat',
-              g.vat,
-              !sector
-                ? why
-                : sector.vat ??
-                    row!.vatUnconfirmed?.vi ??
-                    g.taxNotConfirmed.local
-            ),
+            sector
+              ? taxRow(
+                  'groupVat',
+                  g.vat,
+                  sector.vat,
+                  row!.vatUnconfirmed?.vi,
+                  g.taxNotConfirmed.local
+                )
+              : fixed('groupVat', g.vat, why),
             // Task vn12 (#188): what the owner's amounts took off it.
             ...(sector?.vatCut
               ? [
@@ -1686,13 +1708,21 @@ async function revenueBook(
       } else {
         // The figure, or why there is none: no kind chosen, or a rate that
         // gives none yet.
-        const figure = (t?: MicroKindTax['vat']) =>
-          t?.amount ?? t?.noFigure?.vi ?? g.taxNotConfirmed.local;
-        if (g.vat) rows.push(fixed('groupVat', g.vat, figure(kind?.vat)));
-        if (g.pit)
-          rows.push(
-            fixed(micro ? 'groupCit' : 'groupPit', g.pit, figure(kind?.cit))
+        const figure = (
+          k: BookRowKind,
+          label: { local: string },
+          t?: MicroKindTax['vat']
+        ) =>
+          taxRow(
+            k,
+            label,
+            t?.amount ?? null,
+            t?.noFigure?.vi,
+            g.taxNotConfirmed.local
           );
+        if (g.vat) rows.push(figure('groupVat', g.vat, kind?.vat));
+        if (g.pit)
+          rows.push(figure(micro ? 'groupCit' : 'groupPit', g.pit, kind?.cit));
       }
       bookTotal = bookTotal.add(total);
       const rates = sector
@@ -1741,6 +1771,10 @@ async function revenueBook(
           ? {
               amount: fyo.pesa(microTax.totals[tax]),
               complete: microTax.totals[`${tax}Complete`],
+              beside:
+                tax === 'cit' && microTax.financialIncome
+                  ? fyo.pesa(microTax.financialIncome)
+                  : null,
             }
           : null;
       due = await taxDue(ctx, def, args, {

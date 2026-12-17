@@ -342,7 +342,10 @@ export async function taxDue(
   def: AccountingBookDefinition,
   args: BookArgs,
   /** The groups' tax added up; null where no group has a figure. */
-  workedOut?: Record<'vat' | 'cit', { amount: Money; complete: boolean } | null>
+  workedOut?: Record<
+    'vat' | 'cit',
+    { amount: Money; complete: boolean; beside: Money | null } | null
+  >
 ): Promise<{ before: BookSection[]; after: BookSection[]; check: BookCheck }> {
   const { fyo } = ctx;
   const spec = def.taxDue!;
@@ -380,11 +383,16 @@ export async function taxDue(
 
   const blank = (): Record<string, string> =>
     Object.fromEntries(def.columns.map((c) => [c.key, '']));
-  const row = (kind: BookRowKind, label: Label, v: Money): BookRow => {
+  const row = (
+    kind: BookRowKind,
+    label: Label,
+    v: Money,
+    tax?: 'vat' | 'cit'
+  ): BookRow => {
     const c = blank();
     c.description = label.local;
     c.amount = money(v);
-    return { kind, cells: c };
+    return { kind, cells: c, ...(tax ? { tax } : {}) };
   };
   const section = (
     key: string,
@@ -458,19 +466,21 @@ export async function taxDue(
     if (t.opening) before.push(row('openingPayable', t.opening, opening));
     const worked = t.workedOut && workedOut?.[t.workedOut.tax];
     if (worked) {
-      const { label, partLabel } = t.workedOut!;
+      const { label, partLabel, tax } = t.workedOut!;
       after.push(
         worked.complete
-          ? row('taxWorkedOut', label, worked.amount)
-          : row('taxWorkedOutPart', partLabel, worked.amount)
+          ? row('taxWorkedOut', label, worked.amount, tax)
+          : row('taxWorkedOutPart', partLabel, worked.amount, tax)
       );
+      if (worked.beside)
+        after.push(row('taxNotCounted', spec.financialIncome!, worked.beside));
       if (!worked.amount.eq(payable)) {
         const c = blank();
         c.description = t.workedOut!.notBooked.local;
         after.push({ kind: 'taxNotBooked', cells: c });
       }
     }
-    after.push(row('payable', t.payable, payable));
+    after.push(row('payable', t.payable, payable, t.workedOut?.tax));
     if (t.paid) after.push(row('paid', t.paid, paid));
     if (t.closing) after.push(row('closingPayable', t.closing, closing));
   }

@@ -324,12 +324,13 @@ watch(period, () => {
     <p
       v-if="
         hidden === 'micro' &&
-        (percentDays.length || notTheirs || refused === NOT_BY_DEDUCTION)
+        refused !== NOT_BY_DEDUCTION &&
+        (percentDays.length || notTheirs)
       "
     >
       <router-link
         :to="{ name: 'revenue-tax', query: { quarter: revenueQuarter } }"
-        class="underline"
+        class="link"
         data-test="vat-return-revenue-tax"
         >{{ t('revenueTax.fromVat') }}</router-link
       >
@@ -373,6 +374,15 @@ watch(period, () => {
       <Notice v-else-if="refused" level="note" data-test="vat-return-refused">{{
         refusedWords
       }}</Notice>
+      <!-- After the sentence it goes with (Product/UX vn12-9 S4-1). -->
+      <p v-if="hidden === 'micro' && refused === NOT_BY_DEDUCTION" class="mt-2">
+        <router-link
+          :to="{ name: 'revenue-tax', query: { quarter: revenueQuarter } }"
+          class="link"
+          data-test="vat-return-revenue-tax"
+          >{{ t('revenueTax.fromVat') }}</router-link
+        >
+      </p>
       <VatReturnSheet
         v-if="ret"
         :ret="ret"
