@@ -153,9 +153,11 @@ export const latestMonth = (
 
 /* ---- what the page says of a month ---- */
 
-/** Contractors with something in the month: a block each. */
+/** Contractors with something in the month, by name: a block each. */
 export const inReturn = (r: FctReturn) =>
-  r.contractors.filter((c) => c.movement);
+  r.contractors
+    .filter((c) => c.movement)
+    .sort((a, b) => a.party.localeCompare(b.party));
 /** Paid or withheld for in the month, but a term isn't decided. */
 export const leftOut = (r: FctReturn) => r.undecided.filter((c) => c.movement);
 export const differing = (r: FctReturn) =>

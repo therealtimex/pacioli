@@ -8987,7 +8987,7 @@ export default language({
     'fctReturn.look.unattributed': '({date}) ghi {amount} vào {account} mà không có tên nhà thầu. Nếu đó là thuế của nhà thầu, hãy nhờ agent của bạn sửa bút toán để có tên nhà thầu.',
     'fctReturn.look.shared': '({date}) thanh toán chung cho {names}, nên số tiền được chia theo tỷ lệ giữa họ. Mỗi nhà thầu một bút toán thì số liệu chính xác hơn.',
     'fctReturn.look.rateChanged': 'đã được thay đổi tỷ giá VND. Số liệu ở đây dùng tỷ giá mới.',
-    'fctReturn.look.possible': 'Nhà cung cấp được thanh toán bằng ngoại tệ và chưa được đánh dấu là nhà thầu. Mua hàng từ nước ngoài thường không phải là việc của nhà thầu: chỉ đánh dấu những bên mà công ty khấu trừ thuế.',
+    'fctReturn.look.possible': 'Nhà cung cấp được thanh toán bằng tiền khác đồng Việt Nam và chưa được đánh dấu là nhà thầu. Mua hàng từ nước ngoài thường không phải là việc của nhà thầu: chỉ đánh dấu những bên mà công ty khấu trừ thuế.',
     'fctReturn.form.unit': 'đơn vị tiền: đồng Việt Nam',
     'fctReturn.form.1': 'Nhà thầu',
     'fctReturn.form.2': 'Mã số thuế tại Việt Nam (nếu có)',

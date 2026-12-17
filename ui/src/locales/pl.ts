@@ -9764,7 +9764,7 @@ export default language({
     'fctReturn.look.unattributed': '({date}) zapisuje {amount} na {account} bez wykonawcy. Jeśli to podatek wykonawcy, poproś agenta o poprawienie zapisu, aby wskazywał wykonawcę.',
     'fctReturn.look.shared': '({date}) rozlicza razem: {names}, więc kwoty są dzielone między nich proporcjonalnie. Osobny zapis dla każdego wykonawcy daje dokładne kwoty.',
     'fctReturn.look.rateChanged': 'ma zmieniony kurs VND. Kwoty tutaj używają nowego.',
-    'fctReturn.look.possible': 'Dostawcy opłaceni w obcej walucie i nieoznaczeni jako wykonawcy. Zakup towarów z zagranicy często nie jest pracą wykonawcy: oznacz tylko tych, od których pobierasz podatek.',
+    'fctReturn.look.possible': 'Dostawcy opłaceni w walucie innej niż dong i nieoznaczeni jako wykonawcy. Zakup towarów z zagranicy często nie jest pracą wykonawcy: oznacz tylko tych, od których pobierasz podatek.',
     'fctReturn.form.unit': 'w dongach',
     'fctReturn.form.1': 'Wykonawca',
     'fctReturn.form.2': 'Numer podatkowy w Wietnamie (jeśli jest)',

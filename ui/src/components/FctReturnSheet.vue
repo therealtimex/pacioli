@@ -367,6 +367,7 @@ const anythingToLookAt = computed(
                       >{{ p.name }}</router-link
                     >
                   </span>
+                  {{ ' ' }}
                   <span class="tnum whitespace-nowrap">{{
                     amt(p.paid, ret.currency)
                   }}</span>

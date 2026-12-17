@@ -81,7 +81,7 @@ const own = (key: string) => (foreign.value ? t(key) : '');
 <template>
   <div class="fct-form" data-test="fct-form">
     <p class="fct-form-notice">{{ t('vatReturn.preview') }}</p>
-    <h1>{{ t('fctReturn.title') }}</h1>
+    <p class="fct-form-title">{{ t('fctReturn.title') }}</p>
     <p>{{ companyName }} · {{ month }} · {{ t('fctReturn.form.unit') }}</p>
     <p>{{ t('fctReturn.basis') }}</p>
     <ul
@@ -90,6 +90,7 @@ const own = (key: string) => (foreign.value ? t(key) : '');
       data-test="fct-form-not-whole"
     >
       <li v-for="c in out" :key="c.party">
+        {{ t('fctReturn.leftOut') }}
         {{
           t('fctReturn.leftOutOne', {
             party: c.party,
@@ -112,40 +113,40 @@ const own = (key: string) => (foreign.value ? t(key) : '');
         <tr>
           <th rowspan="2" scope="col">{{ HEAD.no }}</th>
           <th rowspan="2" scope="col">
-            {{ HEAD[1] }}<small>{{ own('fctReturn.form.1') }}</small>
+            {{ HEAD[1] }}{{ ' ' }}<small>{{ own('fctReturn.form.1') }}</small>
           </th>
           <th rowspan="2" scope="col">
-            {{ HEAD[2] }}<small>{{ own('fctReturn.form.2') }}</small>
+            {{ HEAD[2] }}{{ ' ' }}<small>{{ own('fctReturn.form.2') }}</small>
           </th>
           <th colspan="2" scope="colgroup">
-            {{ HEAD.contract
+            {{ HEAD.contract }}{{ ' '
             }}<small>{{ own('fctReturn.form.contract') }}</small>
           </th>
           <th rowspan="2" scope="col">
-            {{ HEAD[5] }}<small>{{ own('fctReturn.col.5') }}</small>
+            {{ HEAD[5] }}{{ ' ' }}<small>{{ own('fctReturn.col.5') }}</small>
           </th>
           <th rowspan="2" scope="col">
-            {{ HEAD[6] }}<small>{{ own('fctReturn.col.6') }}</small>
+            {{ HEAD[6] }}{{ ' ' }}<small>{{ own('fctReturn.col.6') }}</small>
           </th>
           <th colspan="3" scope="colgroup">{{ HEAD.vat }}</th>
           <th colspan="4" scope="colgroup">{{ HEAD.cit }}</th>
           <th rowspan="2" scope="col">
-            {{ HEAD[14] }}<small>{{ own('fctReturn.col.14') }}</small>
+            {{ HEAD[14] }}{{ ' ' }}<small>{{ own('fctReturn.col.14') }}</small>
           </th>
         </tr>
         <tr>
           <th scope="col">
-            {{ HEAD[3] }}<small>{{ own('fctReturn.form.3') }}</small>
+            {{ HEAD[3] }}{{ ' ' }}<small>{{ own('fctReturn.form.3') }}</small>
           </th>
           <th scope="col">
-            {{ HEAD[4] }}<small>{{ own('fctReturn.form.4') }}</small>
+            {{ HEAD[4] }}{{ ' ' }}<small>{{ own('fctReturn.form.4') }}</small>
           </th>
           <th
             v-for="n in ([7, 8, 9, 10, 11, 12, 13] as const)"
             :key="n"
             scope="col"
           >
-            {{ HEAD[n] }}<small>{{ own(`fctReturn.col.${n}`) }}</small>
+            {{ HEAD[n] }}{{ ' ' }}<small>{{ own(`fctReturn.col.${n}`) }}</small>
           </th>
         </tr>
         <tr class="fct-form-numbers">
@@ -157,7 +158,7 @@ const own = (key: string) => (foreign.value ? t(key) : '');
         <tr v-for="(c, i) in rows" :key="c.party" data-test="fct-form-row">
           <td>{{ i + 1 }}</td>
           <td class="fct-form-name">
-            {{ c.party
+            {{ c.party }}{{ ' '
             }}<small>{{
               t('fctReturn.form.work', {
                 vat: t(`fctTerms.vat.${c.vatGroup}.name`),
@@ -170,7 +171,11 @@ const own = (key: string) => (foreign.value ? t(key) : '');
           <td></td>
           <td class="n">{{ money(c.columns['5']) }}</td>
           <td>
-            <div v-for="p in c.payments" :key="`${p.schemaName}/${p.name}`">
+            <div
+              v-for="p in c.payments"
+              :key="`${p.schemaName}/${p.name}`"
+              class="fct-form-day"
+            >
               {{ day(p.date) }}
             </div>
           </td>
@@ -186,7 +191,7 @@ const own = (key: string) => (foreign.value ? t(key) : '');
         <tr class="fct-form-total" data-test="fct-form-total">
           <td></td>
           <td>
-            Tổng<small>{{ own('fctReturn.sum') }}</small>
+            Tổng{{ ' ' }}<small>{{ own('fctReturn.sum') }}</small>
           </td>
           <td colspan="7"></td>
           <td class="n">{{ money(ret.totals['9']) }}</td>
@@ -198,18 +203,21 @@ const own = (key: string) => (foreign.value ? t(key) : '');
       </tbody>
     </table>
     <p>{{ t('fctReturn.accountantFills') }}</p>
+    <p v-if="ret.vatCut">{{ t('fctTerms.vatCut') }}</p>
   </div>
 </template>
 
 <style>
-/* Paper: black on white whatever the theme. */
+/* Paper: dark on white whatever the theme (a token would print the dark
+   theme's light text). */
 .fct-form {
-  color: #000;
-  background: #fff;
+  color-scheme: light;
+  color: CanvasText;
+  background: Canvas;
   font-size: 9pt;
   line-height: 1.35;
 }
-.fct-form h1 {
+.fct-form .fct-form-title {
   font-size: 13pt;
   font-weight: 600;
   margin: 0.5rem 0 0.25rem;
@@ -229,7 +237,7 @@ const own = (key: string) => (foreign.value ? t(key) : '');
 }
 .fct-form th,
 .fct-form td {
-  border: 1px solid #000;
+  border: 1px solid CanvasText;
   padding: 2px 3px;
   vertical-align: top;
 }
@@ -253,6 +261,9 @@ const own = (key: string) => (foreign.value ? t(key) : '');
 .fct-form .fct-form-name {
   min-width: 7rem;
   overflow-wrap: anywhere;
+}
+.fct-form .fct-form-day {
+  white-space: nowrap;
 }
 .fct-form .fct-form-numbers th {
   font-weight: 400;

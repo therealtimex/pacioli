@@ -403,7 +403,11 @@ test('vn11 r8: the paper: the form’s table, with what isn’t whole on it', as
     const form = clean(p.text('fct-form'));
     const say = inLang(lang);
     t.ok(form.includes(say('vatReturn.preview')), `${lang} preview`);
-    t.ok(form.includes(DELTA), `${lang} left out`);
+    t.ok(
+      form.includes(`${say('fctReturn.leftOut')} ${DELTA}`),
+      `${lang} left out, and that it is`
+    );
+    t.ok(form.includes(say('fctTerms.vatCut')), `${lang} the 2026 VAT cut`);
     t.ok(form.includes(say('fctReturn.booksDiffer', { party: ORION })));
     t.ok(form.includes('Tổng số thuế phải nộp vào Ngân sách Nhà nước'));
     t.ok(form.includes('[13=(10x11)-(12)]'), 'the column numbers');

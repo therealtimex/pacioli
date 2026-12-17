@@ -9218,7 +9218,7 @@ export default language({
     'fctReturn.look.unattributed': '({date}) puts {amount} on {account} with no contractor. If it’s a contractor’s tax, ask your agent to correct the entry so it names the contractor.',
     'fctReturn.look.shared': '({date}) settles {names} together, so its amounts are shared between them in proportion. One entry for each contractor keeps their figures exact.',
     'fctReturn.look.rateChanged': 'had its VND rate changed. The figures here use the new one.',
-    'fctReturn.look.possible': 'Suppliers paid in a foreign currency and not marked as contractors. Buying goods from abroad is often no contractor’s work: mark only those you withhold tax for.',
+    'fctReturn.look.possible': 'Suppliers paid in a currency other than đồng and not marked as contractors. Buying goods from abroad is often no contractor’s work: mark only those you withhold tax for.',
     'fctReturn.form.unit': 'in đồng',
     'fctReturn.form.1': 'Contractor',
     'fctReturn.form.2': 'Tax code in Vietnam (if any)',

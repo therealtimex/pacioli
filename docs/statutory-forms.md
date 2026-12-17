@@ -920,6 +920,8 @@ So that a contractor's tax ties, **put its payable on the entry**:
 - a quarter or a year (`FCT_RETURN_MONTHLY_ONLY`);
 - a month before 2026-07 (`FCT_RETURN_FORM_NOT_VERIFIED`).
 
+**The page** (task vn11): Reports → Contractor tax return, `/contractor-return?period=2026-08`, for the owner and a named approver. It sends no `contractors`, so the saved terms decide. It says that the form is declared for each payment unless the company registered to declare by month (Art. 30.2(a), p. 73), and it prints Part I's table with the headings as printed (pp. 475–476). Columns (2) to (4), the contractor's tax code in Vietnam and the contract's number and date, are left for the accountant.
+
 **Not built:**
 - Part II (foreign suppliers and non-residents on e-commerce platforms);
 - 02/NTNN (the finalisation when the contract ends);
