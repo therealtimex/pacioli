@@ -153,7 +153,7 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 - **Prototypes** (Screens and proposed components) have their own rules: Prototyping in the design gallery, below.
 - **The checks:**
   - `ui/tests/testDesign.spec.ts`: every component has an entry with its states (components from before the gallery are listed with the round they're due in, and that list only shrinks); where Screens and proposed components live and what they may import; sample data is pure data; no storage or fetch in the gallery.
-  - `ui/tests/testGallery.spec.ts`: the build passes `check.cjs` (the workflow's own check); the headless pass draws every page and scenario in Chromium at the five widths, light and dark, with no sideways scroll (of the page, of any box inside it, or of a dialog's text past the window), no console error, and focus where the scenario says. `yarn gallery:preview` serves that pass, and once more under `/pacioli/` as Pages does. The Pages workflow runs the same pass on the build it is about to publish (`PACIOLI_GALLERY_PUBLISH=ui/gallery/dist sh scripts/test.sh ui/tests/testGallery.spec.ts`): a finding stops the publish, and so does a missing browser, which an ordinary test run skips.
+  - `ui/tests/testGallery.spec.ts`: the build passes `check.cjs` (the workflow's own check); the headless pass draws every page and scenario in Chromium at the five widths, light and dark, with no sideways scroll (of the page, of any box inside it, or of a dialog's text past the window), no console error, and focus where the scenario says. An ordinary run draws the pages in `ui/tests/testGalleryPages1.spec.ts` to `4`, a quarter each, so they run side by side; a new page joins one by itself. `yarn gallery:preview` serves that pass, and once more under `/pacioli/` as Pages does. The Pages workflow runs the same pass, every page in `testGallery.spec.ts` itself, on the build it is about to publish (`PACIOLI_GALLERY_PUBLISH=ui/gallery/dist sh scripts/test.sh ui/tests/testGallery.spec.ts`): a finding stops the publish, and so does a missing browser, which an ordinary test run skips.
 
 ## Prototyping in the design gallery
 
@@ -219,7 +219,7 @@ G3's Screens are Pacioli's page templates. Each is a whole page in the real shel
 6. Tables with the shared classes (Widths); a box that scrolls is named and focusable. Headline amounts in the figure size (`text-figure font-semibold tnum`).
 7. Its width in `PAGE_WIDTHS` (`lib/nav.ts`) as the table says. The document page moves from 56 to 72 rem.
 8. New owner-visible words in en and vi (and pl where the UI has it).
-9. Check its states against the Screen in both themes and both languages, then `testDesign`, `testGallery` and the page's own tests.
+9. Check its states against the Screen in both themes and both languages, then `testDesign`, `testGallery`, `testGalleryPages1` to `4` and the page's own tests.
 
 **The page areas, in migration order** (all moved, areas 1 to 8 in tasks ga1 to ga7, a5l and hm6; task ga8 moved the Foundation page and checked every page against the 9 steps (issue 169). The GST F5 return and Household are the last two pages writing their own `h1`, planned to move once the sg lane's and vn8's work lands):
 
@@ -344,7 +344,7 @@ Run it for each page and each state that applies:
    - Enter records the decision, and focus lands on the notice.
 4. **Facts first:** on a remark-less journal entry, the party or first account is on the line, whole. The agent's words come under it, violet, cut to two lines until opened.
 5. **Roles:** a Human decision and a Delegate decision differ at a glance (colour, border, icon).
-6. **The gallery:** a new component has its gallery entry with its states and sample data (see Gallery), and `ui/tests/testGallery.spec.ts` passes.
+6. **The gallery:** a new component has its gallery entry with its states and sample data (see Gallery), and `ui/tests/testGallery.spec.ts` and `testGalleryPages1` to `4` pass.
 7. **No raw colours, AA contrast, and real spaces:** `ui/tests/testDesign.spec.ts` passes. Two pieces of inline text (a label and a link) need a real space between them, not just a margin, or a screen reader reads them as one word. Vue's default whitespace mode drops the line break between two elements written on separate lines, so write `{{ ' ' }}`.
 8. **The gate:**
 
