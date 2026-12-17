@@ -380,6 +380,20 @@ test('entries: interest on its row, principal and capital apart, the rest named'
     ['1388', 80_000_000, 0, ME],
     ['4111', 0, 80_000_000],
   ]);
+  // Another account, and another party: each on its own line.
+  await journal('2026-05-07', [
+    ['1388', 6_000_000, 0, ME],
+    ['4112', 0, 6_000_000],
+  ]);
+  // CHI is related from 1 July: only the second counts.
+  for (const [day, amount] of [
+    ['2026-05-08', 4_000_000],
+    ['2026-07-08', 5_000_000],
+  ] as const)
+    await journal(day, [
+      ['1388', amount, 0, CHI],
+      ['4111', 0, amount],
+    ]);
   // A sale by entry with its own cost: 10m sold, not 10m and 7m.
   await journal('2026-08-01', [
     ['131', 10_000_000, 0, CHI],
@@ -430,14 +444,23 @@ test('entries: interest on its row, principal and capital apart, the rest named'
     'the opening balance isn’t the year’s loan'
   );
   t.deepEqual(
-    r.notOnForm.capital.map((c: Any) => [
-      c.party,
-      c.debit,
-      c.credit,
-      c.documents.map((d: Any) => d.credit),
-    ]),
-    [[ME, '0.00', '80000000.00', ['80000000.00']]],
-    'capital is listed, not counted'
+    r.notOnForm.capital
+      .map((c: Any) => [
+        c.party,
+        c.account.slice(0, 4),
+        c.debit,
+        c.credit,
+        c.documents.map((d: Any) => d.credit),
+      ])
+      .sort((x: string[], y: string[]) =>
+        `${x[0]} ${x[1]}`.localeCompare(`${y[0]} ${y[1]}`)
+      ),
+    [
+      [ME, '4111', '0.00', '80000000.00', ['80000000.00']],
+      [ME, '4112', '0.00', '6000000.00', ['6000000.00']],
+      [CHI, '4111', '0.00', '5000000.00', ['5000000.00']],
+    ].sort((x, y) => `${x[0]} ${x[1]}`.localeCompare(`${y[0]} ${y[1]}`)),
+    'capital is listed by party and account, not counted'
   );
   t.deepEqual(
     [
