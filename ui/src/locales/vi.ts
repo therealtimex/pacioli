@@ -543,6 +543,7 @@ export default language({
     'stock.trace.title': 'Lô hàng và số sê-ri',
     'stock.trace.intro':
       'Lô hàng hoặc số sê-ri đang ở đâu tại một ngày, theo sổ kho, và đã xuất nhập thế nào. Tra một mặt hàng để xem các lô và số sê-ri của nó.',
+    'stock.trace.intro.owner': 'Lô hàng hoặc số sê-ri đang ở đâu tại một ngày, và đã xuất nhập thế nào. Tra một mặt hàng để xem các lô và số sê-ri của nó.',
     'stock.trace.kind': 'Tra theo',
     'stock.trace.kind.item': 'Mặt hàng',
     'stock.trace.kind.batch': 'Lô',
@@ -1047,6 +1048,7 @@ export default language({
     'chart.emptyLink': 'Mở Phê duyệt',
     'chart.range':
       'Từ {from} đến {to}, đơn vị {currency}. Lấy từ báo cáo kết quả kinh doanh và sổ các tài khoản ngân hàng.',
+    'chart.range.owner': 'Từ {from} đến {to}, đơn vị {currency}. Lấy từ sổ của bạn.',
     'chart.notStarted': 'Năm tài chính chưa bắt đầu.',
     'chart.incomeExpense': 'Doanh thu và chi phí theo tháng',
     'chart.legend': 'Chú giải',
@@ -1541,6 +1543,7 @@ export default language({
     'bank.title': 'Ngân hàng',
     'bank.col.account': 'Tài khoản',
     'bank.col.ledger': 'Số dư sổ',
+    'bank.col.ledger.owner': 'Theo sổ của bạn',
     'bank.col.statement': 'Số dư sao kê',
     'bank.col.state': 'Đối chiếu',
     'bank.col.description': 'Nội dung',
@@ -1563,6 +1566,7 @@ export default language({
     'bank.pick': 'Chọn một tài khoản để xem dòng sao kê.',
     'cardClearing.title': 'Tiền thẻ đang chờ',
     'cardClearing.what': 'Doanh thu bằng thẻ nằm chờ trên tài khoản trung gian cho đến khi đơn vị xử lý thẻ chuyển tiền về ngân hàng. Trang này cho thấy số tiền còn đang chờ, và lập nháp khoản tiền về từ dòng sao kê ngân hàng ghi nhận nó.',
+    'cardClearing.what.owner': 'Tiền bán hàng bằng thẻ nằm chờ ở đây cho đến khi đơn vị xử lý thẻ chuyển về ngân hàng. Trang này cho thấy số tiền còn đang chờ, và lập nháp khoản tiền về từ dòng sao kê ngân hàng ghi nhận nó.',
     'cardClearing.none': 'Chưa có phương thức thanh toán thẻ nào. Chủ sở hữu bật tài khoản trung gian thẻ trong Cài đặt.',
     'cardClearing.method': 'Phương thức thẻ',
     'cardClearing.pickMethod': 'Hãy chọn một phương thức thẻ.',
@@ -3639,7 +3643,7 @@ export default language({
     // issue 112: a household business's page.
     'household.pitStaff': 'Nếu bạn trả lương cho người lao động, thuế khấu trừ từ lương có tờ khai riêng:',
     'nav.household': 'Sổ thu chi và thuế hộ kinh doanh',
-    'household.title': 'Sổ thu chi hộ kinh doanh',
+    'household.title': 'Sổ thu chi và thuế hộ kinh doanh',
     'household.preview': 'Bản xem trước từ sổ sách. Pacioli không nộp hồ sơ: số thuế dưới đây tính từ sổ sách, để bạn và kế toán kiểm tra.',
     'household.moneyIn': 'Tiền vào',
     'household.moneyOut': 'Tiền ra',
@@ -4567,6 +4571,7 @@ export default language({
     'home.close.behind': '{month} đã kết thúc hơn một tháng trước.',
     'home.close.action': 'Mở khoá sổ cuối kỳ',
     'home.close.item.trialBalance': 'bảng cân đối thử chưa cân',
+    'home.close.item.trialBalance.owner': 'sổ chưa khớp',
     'home.close.unit.other': 'việc còn mở',
     'home.close.item.drafts.other': '{count} bản nháp chưa ghi sổ',
     'home.close.item.approvals.other': '{count} yêu cầu chưa duyệt',
@@ -4637,6 +4642,7 @@ export default language({
     'close.check.title': 'Trước khi khóa: những gì còn dở dang',
     'close.ready':
       'Sẵn sàng khóa {from} – {to}: không còn gì dở dang, bảng cân đối số phát sinh cân.',
+    'close.ready.owner': 'Sẵn sàng khóa {from} – {to}: không còn gì dở dang, sổ đã khớp.',
     'close.notReady': 'Chưa sẵn sàng khóa {from} – {to}. Còn dở dang: {count}.',
     // v121 (issue 124): what the period's statements leave out, apart from ready.
     'close.leftOut.higher':
@@ -4663,7 +4669,9 @@ export default language({
     'close.item.bank': 'Dòng sao kê ngân hàng chưa đối chiếu: {count}',
     'close.item.bank.ok': 'Mọi dòng sao kê ngân hàng đã được đối chiếu.',
     'close.item.trialBalance': 'Bảng cân đối số phát sinh không cân.',
+    'close.item.trialBalance.owner': 'Sổ chưa khớp. Hãy cho kế toán xem.',
     'close.item.trialBalance.ok': 'Bảng cân đối số phát sinh cân.',
+    'close.item.trialBalance.ok.owner': 'Sổ đã khớp.',
     'close.drafts': 'Chứng từ nháp ghi ngày trong kỳ: {count}',
     'close.approvals': 'Yêu cầu duyệt chưa xong của kỳ: {count}',
     'close.batchInPeriod': 'chứng từ trong kỳ: {count}',
@@ -4673,6 +4681,7 @@ export default language({
     'close.openBank': 'Mở trang ngân hàng',
     'close.tbBalanced': 'Bảng cân đối số phát sinh của kỳ cân.',
     'close.tbNotBalanced': 'Bảng cân đối số phát sinh của kỳ không cân.',
+    'close.tbNotBalanced.owner': 'Sổ của kỳ này chưa khớp.',
     'close.openTb': 'Mở bảng cân đối số phát sinh',
     'close.tbSplit': 'Số dư Nợ đầu kỳ {opening}, phát sinh Nợ trong kỳ {period}, số dư Nợ cuối kỳ {closing}.',
     'close.tbOpeningIncludes': 'Như trên bảng cân đối số phát sinh, số dư đầu kỳ gồm bút toán số dư đầu kỳ mở sổ:',
@@ -5074,6 +5083,7 @@ export default language({
       'Mẫu thuế ghi tài khoản và thuế suất của một loại thuế, để dòng hóa đơn tính được thuế đó. Để thêm, hãy nhờ trợ lý của bạn: cho biết loại thuế, thuế suất và tài khoản ghi nhận.',
     'tax.intro':
       'Các mẫu thuế dùng trên dòng hóa đơn: tài khoản và thuế suất từng dòng, nơi sử dụng và lịch sử thay đổi. Ở đây chỉ để xem.',
+    'tax.intro.owner': 'Các mức thuế dùng trên dòng hóa đơn, nơi sử dụng và lịch sử thay đổi. Ở đây chỉ để xem.',
     'tax.total': 'Tổng {rate}',
     'tax.frozen': 'Đã khóa: dùng trên chứng từ đã ghi sổ',
     'tax.reserved': 'Tên dành riêng',
@@ -5332,6 +5342,7 @@ export default language({
     'assets.title': 'Sổ tài sản cố định',
     'assets.intro':
       'Tài sản cố định tại một ngày: nguyên giá, hao mòn lũy kế, giá trị còn lại, và đối chiếu với sổ cái.',
+    'assets.intro.owner': 'Tài sản dùng lâu năm tại một ngày: giá mua, phần đã khấu hao, phần còn lại, và danh sách này có khớp với sổ của bạn không.',
     'assets.asOf': 'Tại ngày',
     'assets.none': 'Không có tài sản nào trong sổ tại ngày {date}.',
     'assets.ties': 'Sổ tài sản khớp với sổ cái tại ngày {date}.',
@@ -5475,6 +5486,7 @@ export default language({
     'nav.stock': 'Kho',
     'nav.stockBalance': 'Tồn kho',
     'nav.stockLedger': 'Sổ kho',
+    'nav.stockLedger.owner': 'Sổ kho',
     'nav.stockTie': 'Đối chiếu sổ cái',
     'field.movementType': 'Loại phiếu',
     'field.backReference': 'Từ chứng từ',
@@ -5485,8 +5497,10 @@ export default language({
       'Số lượng và giá trị của từng mặt hàng tại từng kho tại một ngày.',
     'stock.balance.none': 'Không có hàng tồn tại ngày {date}.',
     'stock.ledger.title': 'Sổ kho',
+    'stock.ledger.title.owner': 'Sổ kho',
     'stock.ledger.intro':
       'Mọi bút toán kho theo thứ tự tính giá: nhập hoặc xuất, giá trị tăng giảm, và số dư sau đó.',
+    'stock.ledger.intro.owner': 'Mọi lần nhập và xuất kho theo thứ tự, kèm giá trị và số còn lại sau đó.',
     'stock.ledger.none': 'Không có bút toán kho.',
     'stock.ledger.range': '{from} – {to}: {count} bút toán',
     'stock.ledger.toOnly': 'Đến {to}: {count} bút toán',
@@ -5991,6 +6005,7 @@ export default language({
     'till.sessions.title': 'Các ca bán hàng',
     'till.sessions.intro':
       'Mỗi ca từ lúc mở đến lúc đóng, phê duyệt của ca, và sau khi ghi sổ thì sổ có khớp với nội dung đã phê duyệt hay không.',
+    'till.sessions.intro.owner': 'Mỗi ca từ lúc mở đến lúc đóng, phê duyệt của ca, và số đã ghi vào sổ của bạn có khớp với số đã phê duyệt hay không.',
     'till.sessions.status': 'Trạng thái',
     'till.sessions.all': 'Tất cả',
     'till.sessions.none': 'Chưa có ca bán hàng nào.',
@@ -9099,7 +9114,7 @@ export default language({
     // issue 139 (task hh5): an individual landlord's page and type.
     "nav.landlord": "Tiền thuê và thuế",
     "nav.about.landlord": "Hợp đồng cho thuê, tiền thuê trong năm và thuế phải nộp.",
-    "landlord.title": "Cho thuê bất động sản",
+    "landlord.title": "Tiền thuê và thuế",
     "landlord.preview": "Bản xem trước: Pacioli tính thuế cho thuê từ các hợp đồng trợ lý của bạn ghi lại và không nộp hồ sơ. Hãy đối chiếu với kế toán trước khi khai, nộp.",
     "landlord.periodLabel": "Tờ khai",
     "landlord.periodOption": "{period} · hạn {date}",

@@ -623,6 +623,7 @@ export default language({
     'stock.trace.title': 'Partie i numery seryjne',
     'stock.trace.intro':
       'Gdzie jest partia lub numer seryjny na dany dzień, według księgi magazynowej, i jak się przemieszczały. Wyszukaj pozycję, aby zobaczyć jej partie i numery seryjne.',
+    'stock.trace.intro.owner': 'Gdzie jest partia lub numer seryjny na dany dzień i jak się przemieszczały. Wyszukaj pozycję, aby zobaczyć jej partie i numery seryjne.',
     'stock.trace.kind': 'Szukaj',
     'stock.trace.kind.item': 'Pozycja',
     'stock.trace.kind.batch': 'Partia',
@@ -1137,6 +1138,7 @@ export default language({
     'chart.emptyLink': 'Otwórz Zatwierdzenia',
     'chart.range':
       'Od {from} do {to}, w {currency}. Z rachunku zysków i strat oraz ksiąg kont bankowych.',
+    'chart.range.owner': 'Od {from} do {to}, w {currency}. Z twoich ksiąg.',
     'chart.notStarted': 'Rok obrotowy jeszcze się nie zaczął.',
     'chart.incomeExpense': 'Przychody i koszty według miesięcy',
     'chart.legend': 'Legenda',
@@ -1699,6 +1701,7 @@ export default language({
     'bank.title': 'Bank',
     'bank.col.account': 'Konto',
     'bank.col.ledger': 'Saldo w księgach',
+    'bank.col.ledger.owner': 'W twoich księgach',
     'bank.col.statement': 'Saldo wyciągu',
     'bank.col.state': 'Uzgodnienie',
     'bank.col.description': 'Opis',
@@ -1721,6 +1724,7 @@ export default language({
     'bank.pick': 'Wybierz konto, aby zobaczyć pozycje jego wyciągu.',
     'cardClearing.title': 'Wpływy z kart w drodze',
     'cardClearing.what': 'Sprzedaż kartą czeka na koncie rozliczeniowym, aż operator kart wypłaci ją na rachunek bankowy. Ta strona pokazuje, co jeszcze czeka, i przygotowuje wypłatę z wiersza wyciągu, na którym wpłynęła.',
+    'cardClearing.what.owner': 'Pieniądze ze sprzedaży kartą czekają tutaj, aż operator kart wypłaci je na rachunek bankowy. Ta strona pokazuje, co jeszcze czeka, i przygotowuje wypłatę z wiersza wyciągu, na którym wpłynęła.',
     'cardClearing.none': 'Nie ma jeszcze metody płatności kartą. Właściciel włącza rozliczanie kart w Ustawieniach.',
     'cardClearing.method': 'Metoda płatności kartą',
     'cardClearing.pickMethod': 'Wybierz metodę płatności kartą.',
@@ -3986,7 +3990,7 @@ export default language({
     // issue 112: a household business's page.
     'household.pitStaff': 'Jeśli wypłacasz wynagrodzenia, podatek pobrany z nich ma osobną deklarację:',
     'nav.household': 'Księgi i podatki gospodarstwa',
-    'household.title': 'Księgi działalności gospodarstwa domowego',
+    'household.title': 'Księgi i podatki gospodarstwa',
     'household.preview': 'Podgląd z ksiąg. Pacioli niczego nie składa: podatek poniżej jest wyliczony z ksiąg, do sprawdzenia przez Ciebie i księgowego.',
     'household.moneyIn': 'Wpływy',
     'household.moneyOut': 'Wydatki',
@@ -4956,6 +4960,7 @@ export default language({
     'home.close.action': 'Otwórz zamknięcie miesiąca',
     'home.close.item.trialBalance':
       'zestawienie obrotów i sald się nie bilansuje',
+    'home.close.item.trialBalance.owner': 'księgi się nie zgadzają',
     'home.close.unit.one': 'otwarta sprawa',
     'home.close.unit.few': 'otwarte sprawy',
     'home.close.unit.many': 'otwartych spraw',
@@ -5065,6 +5070,7 @@ export default language({
     'close.check.title': 'Przed zamknięciem: co jest jeszcze otwarte',
     'close.ready':
       'Gotowe do zamknięcia {from} – {to}: nic nie jest otwarte, a zestawienie obrotów i sald się bilansuje.',
+    'close.ready.owner': 'Gotowe do zamknięcia {from} – {to}: nic nie jest otwarte, a księgi się zgadzają.',
     'close.notReady':
       'Okres {from} – {to} nie jest gotowy do zamknięcia. Otwarte: {count}.',
     // v121 (issue 124): what the period's statements leave out, apart from ready.
@@ -5092,7 +5098,9 @@ export default language({
     'close.item.bank': 'Nieuzgodnione pozycje wyciągu bankowego: {count}',
     'close.item.bank.ok': 'Wszystkie pozycje wyciągu bankowego są uzgodnione.',
     'close.item.trialBalance': 'Zestawienie obrotów i sald się nie bilansuje.',
+    'close.item.trialBalance.owner': 'Księgi się nie zgadzają. Pokaż to księgowemu.',
     'close.item.trialBalance.ok': 'Zestawienie obrotów i sald się bilansuje.',
+    'close.item.trialBalance.ok.owner': 'Księgi się zgadzają.',
     'close.drafts': 'Szkice z datą w okresie: {count}',
     'close.approvals': 'Otwarte zatwierdzenia w okresie: {count}',
     'close.batchInPeriod': 'dokumenty w okresie: {count}',
@@ -5103,6 +5111,7 @@ export default language({
     'close.tbBalanced': 'Zestawienie obrotów i sald za okres się bilansuje.',
     'close.tbNotBalanced':
       'Zestawienie obrotów i sald za okres się nie bilansuje.',
+    'close.tbNotBalanced.owner': 'Księgi za ten okres się nie zgadzają.',
     'close.openTb': 'Otwórz zestawienie obrotów i sald',
     'close.tbSplit': 'Salda Wn na początek {opening}, obroty Wn w okresie {period}, salda Wn na koniec {closing}.',
     'close.tbOpeningIncludes': 'Jak w zestawieniu obrotów i sald, początek obejmuje zapis bilansu otwarcia, od którego zaczynają się księgi:',
@@ -5527,6 +5536,7 @@ export default language({
       'Szablon podatku wskazuje konto i stawkę podatku, aby pozycje faktur mogły go naliczać. Aby dodać szablon, poproś swojego agenta: podaj podatek, jego stawkę i konto, na które trafia.',
     'tax.intro':
       'Szablony podatków podawane w pozycjach faktur: konto i stawka każdego wiersza, gdzie szablon jest używany, i jego zmiany. Tutaj tylko do odczytu.',
+    'tax.intro.owner': 'Stawki podatku używane w pozycjach faktur, gdzie każda jest używana i jak się zmieniała. Tutaj tylko do odczytu.',
     'tax.total': 'Razem {rate}',
     'tax.frozen': 'Zamrożony: użyty w zaksięgowanym dokumencie',
     'tax.reserved': 'Nazwa zastrzeżona',
@@ -5814,6 +5824,7 @@ export default language({
     'assets.title': 'Ewidencja środków trwałych',
     'assets.intro':
       'Środki trwałe na dzień: wartość początkowa, umorzenie, wartość netto i uzgodnienie z księgą główną.',
+    'assets.intro.owner': 'Rzeczy używane w firmie przez lata, na dany dzień: ile kosztowały, ile już odpisano, ile zostało i czy ta lista zgadza się z księgami.',
     'assets.asOf': 'Na dzień',
     'assets.none': 'Brak środków trwałych w ewidencji na dzień {date}.',
     'assets.ties': 'Ewidencja zgadza się z księgą główną na dzień {date}.',
@@ -5966,6 +5977,7 @@ export default language({
     'nav.stock': 'Magazyn',
     'nav.stockBalance': 'Stan',
     'nav.stockLedger': 'Kartoteka',
+    'nav.stockLedger.owner': 'Ruchy magazynowe',
     'nav.stockTie': 'Uzgodnienie z księgą',
     'field.movementType': 'Ruch',
     'field.backReference': 'Z dokumentu',
@@ -5976,8 +5988,10 @@ export default language({
       'Ilość i wartość każdego towaru w każdym miejscu na dzień.',
     'stock.balance.none': 'Brak zapasów na dzień {date}.',
     'stock.ledger.title': 'Kartoteka magazynowa',
+    'stock.ledger.title.owner': 'Ruchy magazynowe',
     'stock.ledger.intro':
       'Wszystkie zapisy magazynowe w kolejności wyceny: przyjęcie lub wydanie, zmiana wartości i stan po nim.',
+    'stock.ledger.intro.owner': 'Wszystko, co przyjęto lub wydano, po kolei, z wartością i stanem po każdym ruchu.',
     'stock.ledger.none': 'Brak zapisów magazynowych.',
     'stock.ledger.range': '{from} – {to}: zapisów {count}',
     'stock.ledger.toOnly': 'Do {to}: zapisów {count}',
@@ -6528,6 +6542,7 @@ export default language({
     'till.sessions.title': 'Zmiany kasowe',
     'till.sessions.intro':
       'Każda zmiana od otwarcia do zamknięcia, jej zatwierdzenie i, po zaksięgowaniu, czy księgi zgadzają się z tym, co zatwierdzono.',
+    'till.sessions.intro.owner': 'Każda zmiana od otwarcia do zamknięcia, jej zatwierdzenie i czy to, co trafiło do ksiąg, zgadza się z tym, co zatwierdzono.',
     'till.sessions.status': 'Stan',
     'till.sessions.all': 'Wszystkie',
     'till.sessions.none': 'Brak zmian kasowych.',
@@ -9838,7 +9853,7 @@ export default language({
     // issue 139 (task hh5): an individual landlord's page and type.
     "nav.landlord": "Najem i podatki",
     "nav.about.landlord": "Umowy najmu, roczny czynsz i podatek od niego.",
-    "landlord.title": "Wynajem",
+    "landlord.title": "Najem i podatki",
     "landlord.preview": "Podgląd: Pacioli liczy podatek od czynszu z umów zapisanych przez agenta i niczego nie składa. Sprawdź z księgowym przed złożeniem i zapłatą.",
     "landlord.periodLabel": "Zeznanie",
     "landlord.periodOption": "{period} · termin {date}",

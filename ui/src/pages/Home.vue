@@ -40,6 +40,7 @@ import { pack } from '../locales';
 import { bankAccountInUse } from '../lib/views';
 import type { AgentActionsView, BankView, CompanyView } from '../lib/views';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import { approvalOutOfDate, batchOutOfDate } from '../lib/view';
 import { amt, day, num, today, when } from '../lib/format';
 import { isHousehold } from '../lib/household';
@@ -516,7 +517,7 @@ function closeCard(c: PeriodCloseCheck): HomeCard {
   const month = openMonthWords.value;
   const named = open.map((i) =>
     i.key === 'trialBalance'
-      ? t('home.close.item.trialBalance')
+      ? t(plain('home.close.item.trialBalance'))
       : tn(`home.close.item.${i.key}`, i.count)
   );
   const what = listNames(named, pack(session.lang).locale);

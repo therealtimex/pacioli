@@ -68,7 +68,9 @@ export async function answerHouseholdOwnerMoney(
     })) as Record<string, unknown>[];
     const day = row ? calendarDateString(row.date) : null;
     if (!day) return false;
-    const { toCheck } = await besideOf(fyo, day, day);
+    // The entry's year, as the card asks: a status can change within it.
+    const y = day.slice(0, 4);
+    const { toCheck } = await besideOf(fyo, `${y}-01-01`, `${y}-12-31`);
     return [
       ...toCheck.costs.documents,
       ...toCheck.revenue.documents,

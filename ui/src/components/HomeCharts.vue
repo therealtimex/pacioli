@@ -35,6 +35,7 @@ import { ownerBooks } from '../lib/ownerBooks';
 import type { ProfitAndLoss } from '../lib/statements';
 import type { LedgerView } from '../lib/views';
 import { session, t, tn } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import { amt, day, periodText, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -218,7 +219,9 @@ const cashSeries = computed<ChartSeries[]>(() => {
         class="text-sm text-text-muted tnum"
         data-test="charts-range"
       >
-        {{ t('chart.range', { from: range.from, to: range.to, currency }) }}
+        {{
+          t(plain('chart.range'), { from: range.from, to: range.to, currency })
+        }}
       </p>
     </div>
     <p v-if="!range" class="text-text-muted">{{ t('chart.notStarted') }}</p>

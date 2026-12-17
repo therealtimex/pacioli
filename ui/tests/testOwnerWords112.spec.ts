@@ -1,0 +1,285 @@
+/**
+ * Task vn12 piece 7, step 3 (issues 112, 116): the pages the owner of a
+ * household business, a rental or a micro-enterprise keeps are in plain
+ * words: no account number, no debit or credit, no trial balance. Every
+ * other company, and a viewer, reads the accountant's words as before, and
+ * the figures are the same. Rendered (#58 style), synthetic data only.
+ */
+import path from 'path';
+import test from 'tape';
+import { LANGUAGES } from '../src/locales';
+import { VAT_RETURN_OCTOBER } from '../gallery/sample/vatReturn';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const src = path.resolve(__dirname, '../src');
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const OWNERS = ['household', 'landlord', 'micro'];
+
+async function as(type: string, who: { role?: string; lang?: string } = {}) {
+  const ses = await import('../src/lib/session');
+  ses.signIn('approver-sample', 'Sample Owner');
+  ses.session.lang = (who.lang ?? 'en') as never;
+  ses.session.role = (who.role ?? 'approver') as never;
+  ses.session.companyView = {
+    companyName: 'Sample (sample)',
+    currency: 'VND',
+    country: 'Vietnam',
+    organizationType: type,
+  } as never;
+}
+const mocks = (answer: Any) => ({
+  'lib/useApi': {
+    api: {
+      view: async () => answer,
+      periodLock: async () => ({
+        periodLock: { lockDate: null, lastChange: null, history: [] },
+      }),
+    },
+    token: () => 'synthetic',
+    handleError: (e: unknown) => String(e),
+  },
+});
+const account = (name: string, balance: string) => ({
+  account: name,
+  currency: 'VND',
+  foreign: false,
+  ledgerBalance: balance,
+  baseLedgerBalance: balance,
+  latestStatement: null,
+  unreconciledLines: 0,
+});
+async function bank(...accounts: Any[]) {
+  const p = await mountPage(path.join(src, 'components/BankAccounts.vue'), {
+    props: { accounts },
+  });
+  const text = flat(p.root);
+  p.unmount();
+  return text;
+}
+const close = (balanced: boolean) => ({
+  periodClose: {
+    fromDate: '2027-01-01',
+    toDate: '2027-01-31',
+    currency: 'VND',
+    ready: balanced,
+    drafts: { count: 0, documents: [] },
+    openApprovals: { count: 0, approvals: [], batches: [] },
+    unreconciledBankLines: { count: 0, lines: [] },
+    trialBalance: {
+      balanced,
+      totals: {
+        openingDebit: '180000000',
+        debit: '200000000',
+        closingDebit: '270000000',
+      },
+    },
+    lock: { lockDate: null, lastChange: null, periodLocked: false },
+    yearEnd: null,
+  },
+});
+async function monthEnd(balanced: boolean) {
+  const p = await mountPage(path.join(src, 'pages/MonthEnd.vue'), {
+    route: '/month-end?from=2027-01-01&to=2027-01-31',
+    mocks: mocks(close(balanced)),
+  });
+  await settle(8);
+  const out = {
+    text: flat(p.root),
+    link: allNodes(p.root).some(
+      (n) => n.tag === 'a' && String(n.props.href).startsWith('/tb')
+    ),
+    split: p.byTest('check-tb-split').length,
+  };
+  p.unmount();
+  return out;
+}
+
+test('vn12 piece 7: the bank, for an owner: names without numbers, no Dr or Cr, a minus when overdrawn', async (t) => {
+  const two = [
+    account('1121 - Tiền Việt Nam', '130000000'),
+    account('1122 - Ngoại tệ', '-5000000'),
+  ];
+  for (const type of OWNERS) {
+    await as(type);
+    const text = await bank(...two);
+    t.ok(/In your books/.test(text), `${type}: in your books`);
+    t.notOk(/112[12]|\bDr\b|\bCr\b|[Ll]edger/.test(text), `${type}: ${text}`);
+    t.ok(/130,000,000/.test(text) && /[-−]5,000,000/.test(text), type);
+  }
+  for (const [type, role] of [
+    ['tt133', 'approver'],
+    ['household', 'viewer'],
+  ]) {
+    await as(type, { role });
+    const text = await bank(...two);
+    t.ok(
+      /1121 - Tiền Việt Nam/.test(text) &&
+        /130,000,000(\.00)? Dr/.test(text) &&
+        /5,000,000(\.00)? Cr/.test(text) &&
+        /Ledger balance/.test(text),
+      `${type} ${role}: the accountant's words`
+    );
+  }
+  await as('micro');
+  const same = await bank(
+    account('1121-01 - Vietcombank', '1'),
+    account('1121-02 - Vietcombank', '2')
+  );
+  t.ok(
+    /1121-01 - Vietcombank/.test(same) && /1121-02 - Vietcombank/.test(same),
+    'two with one name keep their numbers'
+  );
+  t.end();
+});
+
+test('vn12 piece 7: month end, for an owner: the books add up, and the trial balance only when they don’t', async (t) => {
+  for (const type of OWNERS) {
+    await as(type);
+    const ok = await monthEnd(true);
+    t.ok(/The books add up\./.test(ok.text), `${type}: the books add up`);
+    t.deepEqual(
+      [/trial balance|[Dd]ebit/.test(ok.text), ok.link, ok.split],
+      [false, false, 0],
+      `${type}: no trial balance`
+    );
+    const bad = await monthEnd(false);
+    t.deepEqual(
+      [/The books don’t add up\./.test(bad.text), bad.link, bad.split],
+      [true, true, 0],
+      `${type}: they don't: said, with the way to it`
+    );
+  }
+  await as('tt133');
+  const full = await monthEnd(true);
+  t.deepEqual(
+    [/The trial balance balances\./.test(full.text), full.link, full.split],
+    [true, true, 1],
+    'any other company as before'
+  );
+  t.end();
+});
+
+test('vn12 piece 7: tax templates and the VAT return: the numbers are the accountant’s', async (t) => {
+  const taxes = async () => {
+    const p = await mountPage(path.join(src, 'pages/TaxTemplates.vue'), {
+      route: '/tax-templates',
+      mocks: mocks({
+        taxTemplates: {
+          templates: [
+            {
+              name: 'VAT 10%',
+              totalRate: 10,
+              details: [{ account: '33311 - Thuế GTGT đầu ra', rate: 10 }],
+              usedBy: [],
+              lineCount: 0,
+              defaultFor: [],
+              frozen: false,
+              reserved: false,
+            },
+          ],
+        },
+      }),
+    });
+    await settle(6);
+    const text = flat(p.root);
+    p.unmount();
+    return text;
+  };
+  const vat = async (ties: boolean) => {
+    const p = await mountPage(path.join(src, 'components/VatReturnSheet.vue'), {
+      props: {
+        ret: {
+          ...VAT_RETURN_OCTOBER,
+          ledger: { ...VAT_RETURN_OCTOBER.ledger, ties },
+        },
+      },
+    });
+    const n = p.one('vat-return-accountant');
+    const out = [n?.tag, n?.props.open ?? null, !!p.one('vat-return-tie')];
+    p.unmount();
+    return out;
+  };
+  await as('micro');
+  const owner = await taxes();
+  t.ok(/Thuế GTGT đầu ra/.test(owner) && !/33311/.test(owner), owner);
+  t.deepEqual(await vat(true), ['details', null, true], 'folded when it ties');
+  t.deepEqual(
+    await vat(false),
+    ['details', true, true],
+    'open when it differs'
+  );
+  await as('tt133');
+  t.ok(/33311 - Thuế GTGT đầu ra/.test(await taxes()), 'others: the account');
+  t.deepEqual(await vat(true), ['div', null, true], 'others: no fold');
+  t.end();
+});
+
+test('vn12 piece 7: Settings: the accounts and the chart under one fold', async (t) => {
+  const { SETTINGS_VIEW } = await import('../gallery/sample/settingsView');
+  const groups = async () => {
+    const p = await mountPage(
+      path.join(src, 'components/SettingsAgentGroups.vue'),
+      { props: { view: SETTINGS_VIEW, chart: 'Sample chart' } }
+    );
+    const fold = p.one('settings-accountant');
+    const out = [
+      fold?.tag,
+      flat(fold).startsWith('For your accountant'),
+      /Sample chart/.test(flat(fold)),
+      p.byTest('settings-accountant').length,
+    ];
+    p.unmount();
+    return out;
+  };
+  for (const type of OWNERS) {
+    await as(type);
+    t.deepEqual(await groups(), ['details', true, true, 1], type);
+  }
+  await as('tt133');
+  t.deepEqual(await groups(), ['div', false, false, 1], 'others: as before');
+  t.end();
+});
+
+test('vn12 piece 7: the plain words, in every language, name no ledger, trial balance or account', async (t) => {
+  const { OWNER_WORDED, plain } = await import('../src/lib/ownerWords');
+  const { routeTitleKey } = await import('../src/lib/nav');
+  const banned =
+    /ledger|trial balance|debit|credit|sổ cái|bảng cân đối|tài khoản|bút toán|księga główna|księgi głównej|zestawienie obrotów|\bkonto|koncie/i;
+  for (const { code, messages } of LANGUAGES) {
+    const m = messages as Record<string, string>;
+    for (const k of [...OWNER_WORDED, 'nav.stockLedger']) {
+      const own = m[`${k}.owner`];
+      t.ok(own && !banned.test(own), `${code} ${k}: ${own}`);
+      t.deepEqual(
+        (own ?? '').match(/\{\w+\}/g) ?? [],
+        (m[k] ?? '').match(/\{\w+\}/g) ?? [],
+        `${code} ${k}: the same values in it`
+      );
+    }
+    for (const [page, menu] of [
+      ['household.title', 'nav.household'],
+      ['landlord.title', 'nav.landlord'],
+    ])
+      t.equal(m[page], m[menu], `${code}: ${page} says what the menu says`);
+  }
+  await as('micro');
+  t.equal(plain('bank.col.ledger'), 'bank.col.ledger.owner');
+  t.equal(plain('bank.title'), 'bank.title', 'no version: the key itself');
+  t.deepEqual(
+    [routeTitleKey('reports'), routeTitleKey('stock-ledger')],
+    ['nav.accountant', 'stock.ledger.title.owner'],
+    'the tab’s name in an owner’s menu (verdict v19)'
+  );
+  await as('tt133');
+  t.equal(plain('bank.col.ledger'), 'bank.col.ledger', 'others: the key');
+  t.deepEqual(
+    [routeTitleKey('reports'), routeTitleKey('stock-ledger')],
+    ['nav.reports', 'stock.ledger.title'],
+    'and in every other'
+  );
+  t.end();
+});

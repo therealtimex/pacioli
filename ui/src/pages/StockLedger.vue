@@ -21,6 +21,7 @@ import { useRoute, useRouter } from 'vue-router';
 import type { StockBalanceView, StockLedgerView } from '../lib/stock';
 import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
 import { t } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, day, isIsoDate, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -181,8 +182,8 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
 <template>
   <main class="p-3 sm:p-6 space-y-4" data-test="stock-ledger">
     <PageHeader
-      :title="t('stock.ledger.title')"
-      :intro="t('stock.ledger.intro')"
+      :title="t(plain('stock.ledger.title'))"
+      :intro="t(plain('stock.ledger.intro'))"
     />
     <!-- Product/UX ga3 Q3: one form; Enter or Apply applies every field. -->
     <form data-test="stock-form" novalidate @submit.prevent="apply">

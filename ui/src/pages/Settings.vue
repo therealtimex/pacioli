@@ -2310,7 +2310,12 @@ function zoneChange(a: ApproverAction): string {
 
         <!-- task set3: Selling, Stock, Accounts Pacioli posts to, Your agent
          and people (SettingsAgentGroups, from GET /api/view/settings). -->
-        <SettingsAgentGroups v-if="current !== null" :view="view" selling>
+        <SettingsAgentGroups
+          v-if="current !== null"
+          :view="view"
+          :chart="company?.chart"
+          selling
+        >
           <template #selling>
             <!-- ui r157 (issue 74): card clearing, a change row (task set3 P3). -->
             <CardClearingRow

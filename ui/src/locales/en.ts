@@ -561,6 +561,7 @@ export default language({
     'stock.trace.title': 'Batches and serial numbers',
     'stock.trace.intro':
       'Where a batch or a serial number is as at a date, from the stock ledger, and how it moved. Look up an item to list its batches and serial numbers.',
+    'stock.trace.intro.owner': 'Where a batch or a serial number is as at a date, and how it moved. Look up an item to list its batches and serial numbers.',
     'stock.trace.kind': 'Look up',
     'stock.trace.kind.item': 'Item',
     'stock.trace.kind.batch': 'Batch',
@@ -1073,6 +1074,7 @@ export default language({
     'chart.emptyLink': 'Open Approvals',
     'chart.range':
       '{from} to {to}, in {currency}. From the profit and loss and the bank ledgers.',
+    'chart.range.owner': '{from} to {to}, in {currency}. From your books.',
     'chart.notStarted': 'The fiscal year has not started yet.',
     'chart.incomeExpense': 'Income and expenses by month',
     'chart.legend': 'Legend',
@@ -1586,6 +1588,7 @@ export default language({
     'bank.title': 'Bank',
     'bank.col.account': 'Account',
     'bank.col.ledger': 'Ledger balance',
+    'bank.col.ledger.owner': 'In your books',
     'bank.col.statement': 'Statement balance',
     'bank.col.state': 'Reconciliation',
     'bank.col.description': 'Description',
@@ -1608,6 +1611,7 @@ export default language({
     'bank.pick': 'Choose an account to see its statement lines.',
     'cardClearing.title': 'Card takings waiting',
     'cardClearing.what': 'Card sales wait on a clearing account until the card processor pays them out to the bank. This page shows what is still waiting, and drafts the payout from the bank line it came in on.',
+    'cardClearing.what.owner': 'Money from card sales waits here until the card processor pays it into the bank. This page shows what is still waiting, and drafts the payout from the bank line it came in on.',
     'cardClearing.none': 'No card method yet. The owner turns card clearing on in Settings.',
     'cardClearing.method': 'Card method',
     'cardClearing.pickMethod': 'Choose a card method.',
@@ -3736,7 +3740,7 @@ export default language({
     // issue 112: a household business's page.
     'household.pitStaff': 'If you pay staff, the tax withheld from their pay has a return of its own:',
     'nav.household': 'Household books and tax',
-    'household.title': 'Household business books',
+    'household.title': 'Household books and tax',
     'household.preview': 'A preview from your books. Pacioli files nothing: the tax below is worked out from your books, for you and your accountant to check.',
     'household.moneyIn': 'Money in',
     'household.moneyOut': 'Money out',
@@ -4670,6 +4674,7 @@ export default language({
     'home.close.behind': '{month} ended over a month ago.',
     'home.close.action': 'Open month end',
     'home.close.item.trialBalance': 'the trial balance doesn’t balance',
+    'home.close.item.trialBalance.owner': 'the books don’t add up',
     'home.close.unit.one': 'open item',
     'home.close.unit.other': 'open items',
     'home.close.item.drafts.one': '{count} draft not posted',
@@ -4753,6 +4758,7 @@ export default language({
     'close.check.title': 'Before closing: what is still open',
     'close.ready':
       'Ready to close {from} – {to}: nothing open, and the trial balance balances.',
+    'close.ready.owner': 'Ready to close {from} – {to}: nothing open, and the books add up.',
     'close.notReady': 'Not ready to close {from} – {to}. Open: {count}.',
     // v121 (issue 124): what the period's statements leave out, apart from ready.
     'close.leftOut.higher':
@@ -4779,7 +4785,9 @@ export default language({
     'close.item.bank': 'Bank statement lines not reconciled: {count}',
     'close.item.bank.ok': 'Every bank statement line is reconciled.',
     'close.item.trialBalance': 'The trial balance does not balance.',
+    'close.item.trialBalance.owner': 'The books don’t add up. Show this to your accountant.',
     'close.item.trialBalance.ok': 'The trial balance balances.',
+    'close.item.trialBalance.ok.owner': 'The books add up.',
     'close.drafts': 'Drafts dated in the period: {count}',
     'close.approvals': 'Approvals still open for the period: {count}',
     'close.batchInPeriod': 'documents in the period: {count}',
@@ -4789,6 +4797,7 @@ export default language({
     'close.openBank': 'Open the bank page',
     'close.tbBalanced': 'The trial balance for the period balances.',
     'close.tbNotBalanced': 'The trial balance for the period does not balance.',
+    'close.tbNotBalanced.owner': 'The books for the period don’t add up.',
     'close.openTb': 'Open the trial balance',
     'close.tbSplit': 'Debit balances at the start {opening}, debits in the period {period}, debit balances at the end {closing}.',
     'close.tbOpeningIncludes': 'As on the trial balance, the start includes the opening entry the books start with:',
@@ -5197,6 +5206,7 @@ export default language({
       'A tax template names a tax’s account and rate, so invoice lines can charge it. To add one, ask your agent: say the tax, its rate and the account it goes to.',
     'tax.intro':
       "The tax templates invoice lines name: each row's account and rate, where a template is used, and its changes. Read-only here.",
+    'tax.intro.owner': 'The tax rates used on invoice lines, where each is used, and its changes. You can only read them here.',
     'tax.total': 'Total {rate}',
     'tax.frozen': 'Frozen: used on a posted document',
     'tax.reserved': 'Reserved name',
@@ -5465,6 +5475,7 @@ export default language({
     'assets.title': 'Fixed asset register',
     'assets.intro':
       'Fixed assets as at a date: cost, accumulated depreciation, net book value, and how the register ties to the ledger.',
+    'assets.intro.owner': 'What the business owns and uses for years, as at a date: what it cost, how much has been written off, what is left, and whether this list matches your books.',
     'assets.asOf': 'As at',
     'assets.none': 'No fixed assets in the register as at {date}.',
     'assets.ties': 'The register ties to the ledger as at {date}.',
@@ -5613,6 +5624,7 @@ export default language({
     'nav.stock': 'Stock',
     'nav.stockBalance': 'Balance',
     'nav.stockLedger': 'Stock ledger',
+    'nav.stockLedger.owner': 'Stock movements',
     'nav.stockTie': 'Tie to the ledger',
     'field.movementType': 'Movement',
     'field.backReference': 'From',
@@ -5623,8 +5635,10 @@ export default language({
       'Quantity and value of each item at each place as at a date.',
     'stock.balance.none': 'No stock as at {date}.',
     'stock.ledger.title': 'Stock ledger',
+    'stock.ledger.title.owner': 'Stock movements',
     'stock.ledger.intro':
       'Every stock entry in valuation order: what came in or went out, the value it adds, and the balance after it.',
+    'stock.ledger.intro.owner': 'Everything that came in or went out, in order, with its value and what was left after it.',
     'stock.ledger.none': 'No stock entries.',
     'stock.ledger.range': '{from} – {to}: {count} entries',
     'stock.ledger.toOnly': 'To {to}: {count} entries',
@@ -6143,6 +6157,7 @@ export default language({
     'till.sessions.title': 'Till sessions',
     'till.sessions.intro':
       'Each session from opening to closing, its approval, and once posted whether the ledger matches what was approved.',
+    'till.sessions.intro.owner': 'Each session from opening to closing, its approval, and whether what went into your books matches what was approved.',
     'till.sessions.status': 'Status',
     'till.sessions.all': 'All',
     'till.sessions.none': 'No till sessions.',
@@ -9318,7 +9333,7 @@ export default language({
     // issue 139 (task hh5): an individual landlord's page and type.
     "nav.landlord": "Rent and tax",
     "nav.about.landlord": "Your leases, the year’s rent and the tax on it.",
-    "landlord.title": "Rent and leases",
+    "landlord.title": "Rent and tax",
     "landlord.preview": "A preview: Pacioli works out your rent tax from the leases your agent records, and files nothing. Check it with your accountant before you file or pay.",
     "landlord.periodLabel": "Return",
     "landlord.periodOption": "{period} · due {date}",
