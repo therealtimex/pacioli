@@ -261,6 +261,8 @@ export type VndRateDocument = DocRef & {
   amount: string;
   /** null: the document doesn't say (a journal entry, a stock document). */
   side: VndRateSide | null;
+  /** A journal entry not posted yet: the PIT return reads one by name. */
+  draft?: true;
   /**
    * An invoice's payments dated before it. That part keeps the rate of the
    * day it was paid (Circular 133 Art. 52(1.4.1)(a)), which one rate per
@@ -288,7 +290,7 @@ export interface VndRatesView {
     method: VndRateMethod;
     sources: { both?: string; in?: string; out?: string };
   } | null;
-  /** Posted in the period with no VND figure, by date. */
+  /** In the period with no VND figure, by date: posted, or `draft`. */
   missing: VndRateDocument[];
   recorded: RecordedVndRate[];
   /** The latest rate before the period, by currency and side. */
@@ -321,15 +323,27 @@ export async function vndRatesView(
     currency: string;
     total: unknown;
     side: VndRateSide | null;
+    draft: boolean;
   };
   const heads = new Map<string, Head>();
   for (const referenceType of VND_RATE_DOCUMENTS) {
     if (!fyo.schemaMap[referenceType]) continue;
     const rows = (await fyo.db.getAllRaw(referenceType, {
-      fields: ['name', 'date', ...(FIELDS[referenceType] ?? [])],
-      filters: { submitted: true, cancelled: false },
+      fields: [
+        'name',
+        'date',
+        'submitted',
+        'cancelled',
+        ...(FIELDS[referenceType] ?? []),
+      ],
+      // The PIT return takes a payroll entry before it is posted, and
+      // refuses one without a rate: drafts of journal entries are listed.
+      ...(referenceType === ModelNameEnum.JournalEntry
+        ? {}
+        : { filters: { submitted: true, cancelled: false } }),
     })) as Row[];
     for (const r of rows) {
+      if (r.cancelled) continue;
       const currency = String(r.currency || books);
       const date = storedCalendarDate(r.date as string) ?? '';
       if (currency === 'VND' || !date || date > to) continue;
@@ -341,6 +355,7 @@ export async function vndRatesView(
         currency,
         total: r.grandTotal,
         side: ownSide(referenceType, r.paymentType),
+        draft: !r.submitted,
       });
     }
   }
@@ -364,9 +379,10 @@ export async function vndRatesView(
       currency: h.currency,
       amount:
         h.total === undefined
-          ? await documentAmount(fyo, h)
+          ? await (h.draft ? draftDebits : documentAmount)(fyo, h)
           : fyo.pesa(String(h.total || 0)).round(2),
       side: h.side,
+      ...(h.draft ? { draft: true as const } : {}),
       ...(paid.length ? { advances: paid } : {}),
     };
   };
@@ -419,10 +435,21 @@ const byDate = (a: DocRef & { date: string }, b: DocRef & { date: string }) => {
   return x < y ? -1 : x > y ? 1 : 0;
 };
 
+/** A draft has no ledger rows: its own lines' debits. */
+async function draftDebits(fyo: Fyo, ref: DocRef) {
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['debit'],
+    filters: { parent: ref.referenceName },
+  })) as Row[];
+  return lines
+    .reduce((n, l) => n.add(fyo.pesa(String(l.debit || 0))), fyo.pesa(0))
+    .round(2);
+}
+
 /**
  * What a journal entry set against an invoice, by invoice: a receipt for an
- * invoice in a third currency posts as one. Its exchange differences settle
- * nothing. In the books' currency, as a Payment's amount is.
+ * invoice in a third currency posts as one. In the books' currency, as a
+ * Payment's amount is.
  */
 async function entryAdvances(fyo: Fyo) {
   const entries = new Map(
@@ -434,15 +461,7 @@ async function entryAdvances(fyo: Fyo) {
     ).map((e) => [String(e.name), storedCalendarDate(e.date as string) ?? ''])
   );
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
-    fields: [
-      'parent',
-      'referenceType',
-      'referenceName',
-      'debit',
-      'credit',
-      'fxAdjustment',
-      'isExchangeDifference',
-    ],
+    fields: ['parent', 'referenceType', 'referenceName', 'debit', 'credit'],
     filters: { referenceType: ['in', ['SalesInvoice', 'PurchaseInvoice']] },
   })) as Row[];
   const sums = new Map<
@@ -451,7 +470,7 @@ async function entryAdvances(fyo: Fyo) {
   >();
   for (const l of lines) {
     const date = entries.get(String(l.parent));
-    if (!date || l.fxAdjustment || l.isExchangeDifference) continue;
+    if (!date) continue;
     const invoice = refKey({
       referenceType: String(l.referenceType),
       referenceName: String(l.referenceName),

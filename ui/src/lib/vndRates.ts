@@ -90,6 +90,8 @@ export interface RateDocument {
   currency: string;
   amount: string;
   side: Side | null;
+  /** A journal entry not posted yet. */
+  draft?: boolean;
   advances?: { payment: string; date: string; amount: string }[];
 }
 export interface RecordedRate extends RateDocument {

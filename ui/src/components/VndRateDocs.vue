@@ -36,6 +36,10 @@ const shown = computed(() =>
           class="link id whitespace-nowrap"
           >{{ d.referenceName }}</router-link
         >{{ ' ' }}
+        <span v-if="d.draft" class="text-text-muted" data-test="rates-draft">{{
+          t('docStatus.Draft')
+        }}</span
+        >{{ ' ' }}
         <span v-if="d.party" class="wrap-anywhere min-w-0 text-text-muted">{{
           d.party
         }}</span

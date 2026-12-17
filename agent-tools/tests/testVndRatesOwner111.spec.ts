@@ -500,6 +500,15 @@ test('an invoice in a third currency names a receipt before it, posted as a jour
   const early = await receive('2026-11-05', '400');
   await receive('2026-11-20', '100');
   await receive('2026-11-25', '100');
+  await write('create_draft_payment', {
+    invoiceType: 'SalesInvoice',
+    invoice: inv.name,
+    date: '2026-11-06',
+    amount: '50',
+    exchangeRate: '1.2',
+    cashAccount: acc('1121-08'),
+    paymentMethod: 'Cash',
+  });
   const v = (await view(APPROVER_TOKEN, '2026-11-01', '2026-11-30')).payload
     .vndRates as Any;
   const shown = [...v.missing, ...v.recorded].find(
@@ -509,6 +518,39 @@ test('an invoice in a third currency names a receipt before it, posted as a jour
     shown.advances,
     [{ payment: early, date: '2026-11-05', amount: '440.00' }],
     'what it settled of the invoice, without the exchange difference'
+  );
+});
+
+test('a journal entry not posted yet: listed as a draft, and takes a rate', async (t) => {
+  const entry = await write('create_draft_journal_entry', {
+    date: '2026-10-05',
+    lines: [
+      { account: acc('6421'), debit: '2000' },
+      { account: acc('1121-08'), credit: '1900' },
+      { account: acc('3335'), credit: '100' },
+    ],
+  });
+  const october = async () =>
+    (await view(APPROVER_TOKEN, '2026-10-01', '2026-10-31')).payload
+      .vndRates as Any;
+  const of = (docs: Any[]) =>
+    docs
+      .filter((d) => d.referenceName === entry.name)
+      .map((d) => [d.draft, d.amount]);
+  t.deepEqual(of((await october()).missing), [[true, '2000.00']]);
+  const out = await save({
+    method: 'one',
+    rates: [rate('JournalEntry', entry.name, '25400')],
+  });
+  t.equal(out.status, 200, JSON.stringify(out.payload).slice(0, 200));
+  const after = await october();
+  t.deepEqual(of(after.missing), []);
+  t.deepEqual(of(after.recorded), [[true, '2000.00']]);
+  t.notOk(
+    [...after.missing, ...after.recorded].some(
+      (d: Any) => d.draft && d.referenceType !== 'JournalEntry'
+    ),
+    'no other kind of draft'
   );
 });
 

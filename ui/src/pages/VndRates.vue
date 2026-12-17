@@ -128,7 +128,9 @@ function start() {
 const missing = computed(() => {
   const all = v.value?.missing ?? [];
   const docs = asked.value?.docs;
-  return docs ? all.filter((d) => docs.has(docKey(d))) : all;
+  if (docs) return all.filter((d) => docs.has(docKey(d)));
+  // Only the PIT return reads an entry before it is posted.
+  return asked.value?.kind === 'pit-return' ? all : all.filter((d) => !d.draft);
 });
 const days = computed(() => rateDays(missing.value, draft.method, draft.sides));
 const reads = computed(() =>

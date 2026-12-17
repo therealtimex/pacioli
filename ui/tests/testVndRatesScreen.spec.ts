@@ -685,6 +685,32 @@ test('vn11 rates 8b: a return names documents before and after its own period: b
   q.unmount();
 });
 
+test('vn11 rates 8c: a draft payroll entry the PIT return names is listed; elsewhere a draft is not', async (t) => {
+  const DRAFT = {
+    ...doc('JournalEntry', 'JV-2001', '2026-09-27', '2000.00', 'out'),
+    draft: true,
+  };
+  view = () => viewOf({ choice: ONE, missing: [S1, DRAFT] });
+  nameDocuments('pit-return', '2026-Q3', [DRAFT]);
+  const link = ratesLink('pit-return', '2026-Q3', [DRAFT]).query;
+  const query = `?${new URLSearchParams(
+    link as Record<string, string>
+  ).toString()}`;
+  const p = await page({ query });
+  t.equal(p.byTest('rates-doc').length, 1);
+  t.equal(p.text('rates-draft'), w('docStatus.Draft'));
+  t.equal(p.one('rates-open-return'), null, 'not sent back to the refusal');
+  p.unmount();
+  nameDocuments('vat-return', '2026-Q3', []);
+  const q = await page({ query });
+  t.ok(q.one('rates-draft'), 'after a reload too');
+  q.unmount();
+  const r = await page();
+  t.equal(r.byTest('rates-doc').length, 1);
+  t.equal(r.one('rates-draft'), null, 'a plain period: posted documents');
+  r.unmount();
+});
+
 test('vn11 rates 9: Recorded: a row per day, rate and source; Change says how many, and saves them', async (t) => {
   const rows = [saved(S1, '25400'), saved(P1, '25400.00'), saved(S2, '25410')];
   view = () => viewOf({ choice: TWO, missing: [J1], recorded: rows });
