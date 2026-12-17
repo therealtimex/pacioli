@@ -286,6 +286,61 @@ test('vn11 year 4: two sums and their limits, the law’s other conditions, neve
   none.unmount();
 });
 
+test('vn11 year 4b: an entry with several parties: what no line of theirs shows, with its document, not counted (verdict v17, S2)', async (t) => {
+  const p = await sheet(RELATED_2026);
+  const several = p.text('rel-year-several');
+  for (const x of [
+    w('relYear.severalHow'),
+    'JV-1007',
+    LENDER,
+    w('relYear.interest.paidWhole', { amount: money('6000000') }),
+    w('relYear.bought', { amount: money('1500000') }),
+  ])
+    t.ok(several.includes(x), x);
+  p.unmount();
+  const [entry] = RELATED_2026.severalParties;
+  const only = await sheet({
+    ...RELATED_PLACED,
+    severalParties: [
+      {
+        ...entry,
+        bought: '0.00',
+        interestPaid: '0.00',
+        interestEarned: '3000000.00',
+        sold: '2000000.00',
+        loans: [{ kind: 'lent', amount: '7000000.00' }],
+        capital: [{ account: '4111', debit: '0.00', credit: '8000000.00' }],
+      },
+    ],
+  });
+  t.equal(
+    only.text('rel-year-several').split(`${LENDER}:`)[1].trim(),
+    [
+      w('relYear.interest.earnedWhole', { amount: money('3000000') }),
+      w('relYear.sold', { amount: money('2000000') }),
+      w('relYear.loan.lent', { amount: money('7000000') }),
+      `4111: ${w('relYear.credit', { amount: money('8000000') })}`,
+    ].join('; '),
+    'only what it has, and the section shows for it alone'
+  );
+  only.unmount();
+});
+
+test('vn11 year 4c: the form’s row I, and what on 515 or 635 isn’t interest, are said', async (t) => {
+  const p = await sheet(RELATED_2026);
+  t.equal(p.text('rel-year-row-one'), w('relYear.rowOne'));
+  p.unmount();
+  const none = await sheet({
+    ...RELATED_2026,
+    interestAccounts: { ticked: { paid: false, earned: false } },
+  });
+  const from = none.text('rel-year-interest-from');
+  for (const k of ['paid', 'earned'])
+    t.ok(from.includes(w(`relYear.interestFrom.${k}.all`)), k);
+  t.match(from, /dividend/);
+  none.unmount();
+});
+
 test('vn11 year 5: the page reads the year in the address, and goes back where it came from', async (t) => {
   let p = await page('?year=2026&from=cit-return');
   t.deepEqual(asked, [{ year: '2026' }], 'one read');
@@ -372,6 +427,16 @@ test('vn11 year 7: the lib: the year it opens on, the years offered, the CSV', (
   );
   t.ok(lines.some((l) => l.startsWith('otherIncome,')));
   t.ok(lines.some((l) => l.startsWith('checkRow1.2,')));
+  t.deepEqual(
+    lines.slice(lines.findIndex((l) => l.startsWith('not counted,')) + 1),
+    [
+      `severalParties: interest,${LENDER},JV-1007,2026-10-31,,0.00,6000000.00`,
+      `severalParties: other,${LENDER},JV-1007,2026-10-31,,0.00,1500000.00`,
+      'interestNoParty,,JV-1003,2026-04-30,,0.00,4000000.00',
+      '',
+    ],
+    'and what isn’t counted'
+  );
   t.end();
 });
 

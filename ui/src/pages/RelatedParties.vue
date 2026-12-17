@@ -32,6 +32,7 @@ import {
   relatedDefaultYear,
   relatedYearBack,
   relatedYearLink,
+  typeNotReadKey,
 } from '../lib/relatedYear';
 import { hiddenChartType } from '../lib/organizationType';
 import { errorWords } from '../lib/pageState';
@@ -79,6 +80,8 @@ const isEnded = (p: RelatedPartyRow) => ended(p, today());
 
 const citBack = computed(() => citReturnBack(route.query));
 /** From the year's transactions, on its year (Product/UX, S4-1). */
+/** A type whose year isn't read: said in its words, with no link. */
+const notReadFor = computed(() => hiddenChartType(session.companyView));
 const yearBack = computed(() => relatedYearBack(route.query));
 const back = computed(() =>
   citBack.value
@@ -250,11 +253,9 @@ onMounted(read);
         </Notice>
 
         <p v-if="rows.length" class="text-sm">
-          <span
-            v-if="hiddenChartType(session.companyView)"
-            data-test="related-year-not-read"
-            >{{ t('relYear.refused.micro') }}</span
-          >
+          <span v-if="notReadFor" data-test="related-year-not-read">{{
+            t(typeNotReadKey(notReadFor))
+          }}</span>
           <RouterLink
             v-else
             :to="relatedYearLink(thisYear)"

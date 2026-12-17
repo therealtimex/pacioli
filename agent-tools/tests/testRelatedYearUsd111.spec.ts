@@ -4,6 +4,7 @@
  * rate, every missing rate refused at once. Synthetic data (rule 9).
  */
 import type { DocValueMap } from 'fyo/core/types';
+import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
@@ -152,6 +153,112 @@ test('each document at its own rate', async (t) => {
         'Sample bank, on the day',
       ])
       .sort()
+  );
+});
+
+const rated = async (
+  referenceType: string,
+  referenceName: string,
+  rate: string
+) =>
+  await invokeAgentTool(fyo, 'set_vnd_rates', {
+    idempotencyKey: `related-usd-${referenceName}`,
+    agentId: 'related-agent',
+    reason: 'related year in USD',
+    rates: [
+      { referenceType, referenceName, rate, source: 'Sample bank, on the day' },
+    ],
+  });
+
+test('a loan on a VND account: the đồng entered, not dollars at a rate', async (t) => {
+  const tool = async (name: string, args: Record<string, unknown>) =>
+    (
+      await invokeAgentTool(fyo, name, {
+        idempotencyKey: `related-usd-${name}-${JSON.stringify(args).length}`,
+        agentId: 'related-agent',
+        reason: 'a loan in VND',
+        ...args,
+      })
+    ).result as Any;
+  for (const [parent, code] of [
+    ['1121', '1121-09'],
+    ['3411', '3411-09'],
+  ])
+    await createSubAccount(fyo, {
+      parent,
+      code,
+      name: `VND ${parent} (sample)`,
+      currency: 'VND',
+    });
+  const draft = await tool('create_draft_journal_entry', {
+    date: '2026-07-01',
+    lines: [
+      {
+        account: '1121-09',
+        foreignDebit: '25500100',
+        exchangeRate: '0.00004',
+      },
+      {
+        account: '3411-09',
+        foreignCredit: '25500100',
+        exchangeRate: '0.00004',
+        party: ME,
+      },
+    ],
+  });
+  await (await fyo.doc.getDoc(ModelNameEnum.JournalEntry, draft.name)).submit();
+  const r = await read();
+  t.equal(r.notOnForm.loans[0]?.borrowed, '25500100.00');
+});
+
+test('what an invoice posts beyond its lines is said on dollar books too (verdict v17, S4)', async (t) => {
+  await fyo.singles.AccountingSettings!.setAndSync({
+    enableDiscounting: true,
+    discountAccount: accountName('6421'),
+  } as DocValueMap);
+  await invokeAgentTool(fyo, 'create_loyalty_program', {
+    idempotencyKey: 'related-usd-club',
+    agentId: 'related-agent',
+    reason: 'points',
+    name: 'Club',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'M', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 1,
+    expiryDays: 300,
+    expenseAccount: accountName('642290'),
+  });
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.Party, ME)
+  ).setAndSync('loyaltyProgram', 'Club');
+  const sell = async (date: string, more: Record<string, unknown>) =>
+    await post('SalesInvoice', {
+      party: ME,
+      account: accountName('131'),
+      date: parseCalendarDate(date),
+      items: [{ item: 'Service', rate: fyo.pesa(200), quantity: 1 }],
+      loyaltyProgram: 'Club',
+      ...more,
+    });
+  await rated('SalesInvoice', await sell('2026-08-01', {}), '25000');
+  const name = await sell('2026-08-02', {
+    redeemLoyaltyPoints: true,
+    loyaltyPoints: 50,
+    setDiscountAmount: true,
+    discountAmount: fyo.pesa(10),
+    discountAfterTax: true,
+  });
+  await rated('SalesInvoice', name, '26000');
+  const r = await read();
+  t.deepEqual(
+    r.notPlaced.lines
+      .filter((l: Any) => l.name === name)
+      .map((l: Any) => [l.why, l.sold, l.bought]),
+    [
+      ['discount', '-260000.00', '0.00'],
+      ['invoiceRest', '-1300000.00', '0.00'],
+    ],
+    '10 USD off and 50 points at 1 USD, at 26,000'
   );
 });
 

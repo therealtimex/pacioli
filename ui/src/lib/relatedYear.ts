@@ -80,6 +80,17 @@ export interface RelatedYear {
   };
   likelyServices: (TwoSums & { item: string; lines: YearLine[] })[];
   interestAccounts: { ticked: { paid: boolean; earned: boolean } };
+  /** Entries with several parties: what no line of theirs shows. */
+  severalParties: (YearDoc & {
+    parties: string[];
+    interestPaid: string;
+    interestEarned: string;
+    loans: {
+      kind: 'borrowed' | 'repaid' | 'lent' | 'collected';
+      amount: string;
+    }[];
+    capital: { account: string; debit: string; credit: string }[];
+  })[];
   interestNoParty: {
     paid: string;
     earned: string;
@@ -158,6 +169,10 @@ export const relatedYearBack = (query: Record<string, unknown>) =>
       )
     : null;
 
+/** Why the year isn't read for a type with a hidden chart, in its words. */
+export const typeNotReadKey = (type: string) =>
+  type === 'micro' ? 'relYear.refused.micro' : `cit.hiddenChart.${type}`;
+
 /** The refusal shown as a note, or null. */
 export function relatedYearRefusal(err: unknown): string | null {
   if (!(err instanceof ApiError) || err.code !== 'BUSINESS_RULE_VIOLATION')
@@ -165,8 +180,7 @@ export function relatedYearRefusal(err: unknown): string | null {
   // A type whose CIT return isn't read: a micro-enterprise (not yet), or one
   // that files none.
   const type = formTypeRefusal(err);
-  if (type === 'micro') return 'relYear.refused.micro';
-  if (type && type !== 'another') return `cit.hiddenChart.${type}`;
+  if (type && type !== 'another') return typeNotReadKey(type);
   const reason = (err.details as { reason?: unknown } | undefined)?.reason;
   return reason === 'RELATED_YEAR_CALENDAR_YEAR_ONLY'
     ? 'relYear.refused.calendar'
@@ -180,7 +194,7 @@ export const relatedYearFileName = (year: number) =>
 
 /**
  * The CSV: one line for each row of the form and party, then each amount to
- * place by hand with its document. Plain values, as the view gives them.
+ * place by hand with its document, then what isn't counted. Plain values, as the view gives them.
  */
 export function relatedYearCsv(r: RelatedYear): string {
   const rows: string[][] = [
@@ -221,6 +235,36 @@ export function relatedYearCsv(r: RelatedYear): string {
       l.sold,
       l.bought,
     ]),
+    [],
+    ['not counted', 'party', 'document', 'date', 'item', 'sold', 'bought'],
+    ...[
+      ...r.severalParties.flatMap((d) => [
+        {
+          ...d,
+          why: 'severalParties: interest',
+          sold: d.interestEarned,
+          bought: d.interestPaid,
+        },
+        { ...d, why: 'severalParties: other' },
+      ]),
+      ...r.interestNoParty.documents.map((d) => ({
+        ...d,
+        parties: [] as string[],
+        why: 'interestNoParty',
+        sold: d.earned,
+        bought: d.paid,
+      })),
+    ]
+      .filter((l) => /[1-9]/.test(l.sold + l.bought))
+      .map((l) => [
+        l.why,
+        l.parties.join('; '),
+        l.name,
+        l.date,
+        '',
+        l.sold,
+        l.bought,
+      ]),
   ];
   return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

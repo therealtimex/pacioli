@@ -762,6 +762,19 @@ test('vn11 related 10c: a party shows every relationship; the link to the year; 
   t.equal(micro.one('related-year-link'), null, 'micro: no link');
   t.equal(micro.text('related-year-not-read'), w('relYear.refused.micro'));
   micro.unmount();
+  // By address only (the menu hides the page): said for its own type.
+  for (const type of ['household', 'landlord']) {
+    Object.assign(ses().session.companyView as object, {
+      organizationType: type,
+    });
+    const q = await mountPage(PAGE, {
+      mocks: mocks(),
+      route: '/related-parties',
+    });
+    await settle(8);
+    t.equal(q.text('related-year-not-read'), w(`cit.hiddenChart.${type}`));
+    q.unmount();
+  }
 });
 
 test('vn11 related 11: the words: every key in each language, the law cited, none read as a plural', (t) => {

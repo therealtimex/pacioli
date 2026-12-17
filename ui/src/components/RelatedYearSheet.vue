@@ -162,9 +162,35 @@ const nameless = computed(() => ({
       .join('; '),
   })),
 }));
+/** What an entry with several parties doesn't put on a line of theirs. */
+const several = computed(() =>
+  props.r.severalParties.map((d) => ({
+    ...d,
+    who: d.parties.join(', '),
+    words: [
+      ...(
+        [
+          ['relYear.interest.paidWhole', d.interestPaid],
+          ['relYear.interest.earnedWhole', d.interestEarned],
+          ['relYear.sold', d.sold],
+          ['relYear.bought', d.bought],
+        ] as const
+      )
+        .filter(([, v]) => !isZero(v))
+        .map(([key, v]) => t(key, { amount: money(v) })),
+      ...d.loans.map((l) =>
+        t(`relYear.loan.${l.kind}`, { amount: money(l.amount) })
+      ),
+      ...d.capital.map((c) => `${c.account}: ${side(c)}`),
+    ].join('; '),
+  }))
+);
 const apart = computed(
   () =>
-    loans.value.length + capital.value.length + nameless.value.documents.length
+    loans.value.length +
+    capital.value.length +
+    several.value.length +
+    nameless.value.documents.length
 );
 </script>
 
@@ -336,6 +362,9 @@ const apart = computed(
           </table>
         </Card>
         <p class="text-sm text-text-muted">{{ t('relYear.otherColumns') }}</p>
+        <p class="text-sm text-text-muted" data-test="rel-year-row-one">
+          {{ t('relYear.rowOne') }}
+        </p>
         <p class="text-sm text-text-muted" data-test="rel-year-interest-from">
           {{ interestWords.join(' ') }}
         </p>
@@ -477,6 +506,29 @@ const apart = computed(
             </p>
             <RelatedYearDocs :documents="c.documents" :open="printing" />
           </div>
+        </div>
+        <div
+          v-if="several.length"
+          class="space-y-1 text-sm"
+          data-test="rel-year-several"
+        >
+          <h3 class="font-medium">{{ t('relYear.several') }}</h3>
+          <p>{{ t('relYear.severalHow') }}</p>
+          <ul class="space-y-2">
+            <li v-for="d in several" :key="d.name">
+              <router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: d.schemaName, name: d.name },
+                }"
+                class="link wrap-anywhere"
+                >{{ d.name }}</router-link
+              >{{ ' ' }}<span class="whitespace-nowrap">{{ day(d.date) }}</span
+              >{{ ' '
+              }}<span class="wrap-anywhere"><WholeText :text="d.who" /></span>:
+              {{ d.words }}
+            </li>
+          </ul>
         </div>
         <div
           v-if="nameless.documents.length"

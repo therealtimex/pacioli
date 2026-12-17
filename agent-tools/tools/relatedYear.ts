@@ -16,13 +16,20 @@
  *   the interest accounts, without the exchange differences Pacioli posted;
  *   anything else it bought or sold isn't placed;
  * - **an entry naming several parties** isn't placed: the party's own
- *   amount, when the entry does more than settle.
+ *   amount, when the entry does more than settle. What its own line doesn't
+ *   show (interest, a cost or income, a loan or capital line that names
+ *   nobody) is in `severalParties`, not counted: the books can't say whose
+ *   it is.
+ * Revenue received ahead (3387) is income and a cost paid ahead (242) is a
+ * cost, named or not: counted when it is booked, so the month that moves it
+ * to 511 or 642 comes to nothing.
  * Interest accounts: the ones the owner ticked on the CIT return; with none
  * ticked for a side, all of 635 or 515.
  *
  * Nothing is left out without a word: `notPlaced` is in the total, `loans`
- * and `capital` are listed as not on the form, and `interestNoParty` gives
- * interest on entries that name nobody. A payment or an offset only settles.
+ * and `capital` are listed as not on the form, `severalParties` gives what an
+ * entry with several parties doesn't put on a line of its own, and
+ * `interestNoParty` the interest on entries that name nobody. A payment or an offset only settles.
  * Goods received or delivered without an invoice count with their invoice.
  *
  * Read-only. It never says who is excused: the tick is the accountant's.
@@ -90,12 +97,16 @@ export type NotPlacedWhy =
 
 const FIXED_ASSET = ['211', '212', '213', '241'];
 const CASH = ['111', '112', '113'];
-const LOANS = ['128', '341'];
-const CAPITAL = ['411', '419', '421', '221', '222', '228'];
+const LOANS = ['128', '341', '343'];
+/** Principal owed to them: a loan or bonds. */
+const BORROWED = ['341', '343'];
+const CAPITAL = ['411', '419', '421', '121', '221', '222', '228'];
 const FINANCIAL = ['515', '635'];
 /** What is owed either way, and taxes: a line here settles. */
 const OWED = ['131', '133', '136', '138', '141', '244', '33', '344'];
+/** Revenue received ahead: income when it is booked, whoever it names. */
 const DEFERRED = '3387';
+const VAT = ['133', '3331'];
 
 interface Line {
   account: string;
@@ -105,6 +116,19 @@ interface Line {
   party: string;
   /** Debit less credit, in VND. */
   net: Units;
+}
+type LoanKind = 'borrowed' | 'repaid' | 'lent' | 'collected';
+/** An entry with several parties: what no line of its own shows. */
+interface SeveralRest extends DocRef {
+  date: string;
+  /** The related ones it names. */
+  parties: string[];
+  interestPaid: Units;
+  interestEarned: Units;
+  bought: Units;
+  sold: Units;
+  loans: { kind: LoanKind; amount: Units }[];
+  capital: { account: string; debit: Units; credit: Units }[];
 }
 interface Placed extends DocRef {
   date: string;
@@ -119,7 +143,7 @@ interface Placed extends DocRef {
 export const getRelatedPartyTransactionsTool: ReadTool = {
   name: 'get_related_party_transactions',
   description:
-    'Vietnam (#111, preview): a `year`’s transactions with related parties (from 2026), read-only, for Appendix I of Decree 255/2026/NĐ-CP. `parties` (section I): name, country, taxId, `letters` (every relationship of Art. 5(2) that applies, the main one first), the related days, `missing` (country, taxId) and `hasTransactions`. `rows` (section III, columns 3 `sold` and 7 `bought`, before VAT at the books’ value, in VND): II the total, 1 goods (1.1 forming fixed assets, 1.2 other), 2 services in total, of which 2.4.2 interest; each with `parties` and their `documents`. `accountantRows` (2.1, 2.2, 2.3, 2.4.1, 2.5): the kinds of service, which the books don’t tell apart. `notPlaced`: amounts with no row, with their document and `why` (otherIncome: a sale on 711, maybe a fixed asset; discount; invoiceRest; entry: a journal entry or payment’s other lines; financial: a 635 or 515 account not ticked as interest; severalParties); they are in row II’s total. `servicesToSort`: the services, with their documents, for the kinds above. `toPlace`: both together, what is left to place by hand on the form. `notOnForm`: `loans` (principal borrowed, repaid, lent, collected) and `capital` (capital, profit shares, investments, by party and account), each with its documents. `likelyServices`: items on row 1.2 with no stock movement in the year (an item is a product unless someone changed it), with their documents; they are on a row, so not in `toPlace`. `interestNoParty`: interest on entries that name no party, so not counted. `sectionII`: the year’s revenue and the related transactions against Art. 20(2)(a)’s 50 and 30 billion đồng; the law has other conditions and Pacioli never says the company is excused. Interest is read from the accounts ticked on the CIT return, or all of 635 and 515 (`interestAccounts`). On books in another currency each document is at its recorded VND rate; missing ones are refused together (VND_RATE_MISSING). A year before 2026: RELATED_YEAR_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: RELATED_YEAR_CALENDAR_YEAR_ONLY. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files.',
+    'Vietnam (#111, preview): a `year`’s transactions with related parties (from 2026), read-only, for Appendix I of Decree 255/2026/NĐ-CP. `parties` (section I): name, country, taxId, `letters` (every relationship of Art. 5(2) that applies, the main one first), the related days, `missing` (country, taxId) and `hasTransactions`. `rows` (section III, columns 3 `sold` and 7 `bought`, before VAT at the books’ value, in VND): II the total, 1 goods (1.1 forming fixed assets, 1.2 other), 2 services in total, of which 2.4.2 interest; each with `parties` and their `documents`. `accountantRows` (2.1, 2.2, 2.3, 2.4.1, 2.5): the kinds of service, which the books don’t tell apart. `notPlaced`: amounts with no row, with their document and `why` (otherIncome: a sale on 711, maybe a fixed asset; discount; invoiceRest; entry: a journal entry or payment’s other lines; financial: a 635 or 515 account not ticked as interest; severalParties); they are in row II’s total. `servicesToSort`: the services, with their documents, for the kinds above. `toPlace`: both together, what is left to place by hand on the form. `notOnForm`: `loans` (principal borrowed, repaid, lent, collected) and `capital` (capital, profit shares, investments, by party and account), each with its documents. `likelyServices`: items on row 1.2 with no stock movement in the year (an item is a product unless someone changed it), with their documents; they are on a row, so not in `toPlace`. `severalParties`: entries naming several parties, with what no line of a party’s own shows (interestPaid, interestEarned, sold, bought, with any VAT; loans and capital lines naming nobody), not counted: the books don’t say whose it is. `interestNoParty`: interest on entries that name no party, so not counted. `sectionII`: the year’s revenue and the related transactions against Art. 20(2)(a)’s 50 and 30 billion đồng; the law has other conditions and Pacioli never says the company is excused. Interest is read from the accounts ticked on the CIT return, or all of 635 and 515 (`interestAccounts`). On books in another currency each document is at its recorded VND rate; missing ones are refused together (VND_RATE_MISSING). A year before 2026: RELATED_YEAR_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: RELATED_YEAR_CALENDAR_YEAR_ONLY. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files.',
   kind: 'read',
   input: s.object({
     year: s.int({ min: 2000, max: 2999, description: 'The tax year, YYYY.' }),
@@ -399,9 +423,10 @@ export async function readRelatedYear(ctx: ToolContext, year: number) {
   const loans: (DocRef & {
     party: string;
     date: string;
-    kind: 'borrowed' | 'repaid' | 'lent' | 'collected';
+    kind: LoanKind;
     amount: Units;
   })[] = [];
+  const severalRest: SeveralRest[] = [];
   const capital: (DocRef & {
     party: string;
     date: string;
@@ -447,29 +472,10 @@ export async function readRelatedYear(ctx: ToolContext, year: number) {
       const alone = parties.length === 1;
       const own = (l: Line) => l.party === party || (alone && !l.party);
       for (const l of lines.filter(own)) {
-        if (under(l.number, LOANS) && l.net !== ZERO)
-          loans.push({
-            ...ref,
-            party,
-            date: d.date,
-            kind: l.number.startsWith('341')
-              ? l.net < ZERO
-                ? 'borrowed'
-                : 'repaid'
-              : l.net > ZERO
-              ? 'lent'
-              : 'collected',
-            amount: l.net < ZERO ? -l.net : l.net,
-          });
-        if (under(l.number, CAPITAL) && l.net !== ZERO)
-          capital.push({
-            ...ref,
-            party,
-            date: d.date,
-            account: l.account,
-            debit: l.net > ZERO ? l.net : ZERO,
-            credit: l.net < ZERO ? -l.net : ZERO,
-          });
+        if (isLoan(l))
+          loans.push({ ...ref, party, date: d.date, ...loanOf(l) });
+        if (isCapital(l))
+          capital.push({ ...ref, party, date: d.date, ...capitalOf(l) });
       }
       if (alone) {
         put(party, '2.4.2', 'bought', sides.interestPaid);
@@ -478,19 +484,13 @@ export async function readRelatedYear(ctx: ToolContext, year: number) {
         put(party, null, 'sold', sides.financialEarned, { why: 'financial' });
         put(party, null, 'sold', sides.sold, { why: 'entry' });
         put(party, null, 'bought', sides.bought, { why: 'entry' });
-      } else if (sides.any) {
-        const net = lines
-          .filter(
-            (l) =>
-              l.party === party &&
-              !under(l.number, LOANS) &&
-              !under(l.number, CAPITAL)
-          )
-          .reduce((a, l) => a + l.net, ZERO);
-        const more = { why: 'severalParties' as const };
-        if (net < ZERO) put(party, null, 'bought', -net, more);
-        else put(party, null, 'sold', net, more);
       }
+    }
+    if (parties.length > 1) {
+      const { own, rest } = placeSeveral(lines, sides, parties, here);
+      for (const o of own)
+        put(o.party, null, o.side, o.amount, { why: 'severalParties' });
+      if (rest) severalRest.push({ ...ref, date: d.date, ...rest });
     }
   }
 
@@ -540,7 +540,31 @@ export async function readRelatedYear(ctx: ToolContext, year: number) {
     }
     const discount = u(String(v.discount));
     put(party, null, side, -discount, { why: 'discount' });
-    if (!inVnd) return;
+    if (!inVnd) {
+      // The same on books in another currency: the rows the document doesn't
+      // give, at its rate for one unit of the books' currency (vndFigures).
+      const given = new Set(
+        [
+          doc.get('account'),
+          doc.get('discountAccount') ||
+            fyo.singles.AccountingSettings?.discountAccount,
+          ...((doc.get('items') as Doc[]) ?? []).map((i) => i.get('account')),
+          ...((doc.get('taxes') as Doc[]) ?? []).map((x) => x.get('account')),
+        ].map((x) => String(x ?? ''))
+      );
+      const perUnit = String(
+        fyo
+          .pesa(rateOf(d))
+          .div(foreign ? rateString(doc.get('exchangeRate')) : 1).float
+      );
+      const inDong = (v: unknown) =>
+        u(String(toVnd(fyo, String(v ?? 0), perUnit)));
+      const beyond = d.rows
+        .filter((r) => !given.has(String(r.account)))
+        .reduce((a, r) => a + inDong(r.debit) - inDong(r.credit), ZERO);
+      put(party, null, side, sale ? -beyond : beyond, { why: 'invoiceRest' });
+      return;
+    }
     // What the ledger has before VAT beyond the lines (points redeemed, a
     // round-off), so that a party's figures tie to its ledger rows.
     let before = ZERO;
@@ -732,6 +756,21 @@ export async function readRelatedYear(ctx: ToolContext, year: number) {
         earned: !!ticked.interestIncomeAccounts,
       },
     },
+    // Entries with several parties: what no line of theirs shows, not counted.
+    severalParties: severalRest.map((x) => ({
+      ...doc(x),
+      parties: x.parties,
+      interestPaid: money(x.interestPaid),
+      interestEarned: money(x.interestEarned),
+      sold: money(x.sold),
+      bought: money(x.bought),
+      loans: x.loans.map((l) => ({ ...l, amount: money(l.amount) })),
+      capital: x.capital.map((c) => ({
+        ...c,
+        debit: money(c.debit),
+        credit: money(c.credit),
+      })),
+    })),
     interestNoParty: {
       paid: money(interest.paid),
       earned: money(interest.earned),
@@ -766,6 +805,31 @@ export async function readRelatedYear(ctx: ToolContext, year: number) {
   };
 }
 
+const isLoan = (l: Line) => under(l.number, LOANS) && l.net !== ZERO;
+const isCapital = (l: Line) => under(l.number, CAPITAL) && l.net !== ZERO;
+const loanOf = (l: Line): { kind: LoanKind; amount: Units } => ({
+  kind: under(l.number, BORROWED)
+    ? l.net < ZERO
+      ? 'borrowed'
+      : 'repaid'
+    : l.net > ZERO
+    ? 'lent'
+    : 'collected',
+  amount: l.net < ZERO ? -l.net : l.net,
+});
+const capitalOf = (l: Line) => ({
+  account: l.account,
+  debit: l.net > ZERO ? l.net : ZERO,
+  credit: l.net < ZERO ? -l.net : ZERO,
+});
+/** Cash, what is owed and taxes: a line here settles. */
+const settles = (l: Line) =>
+  !l.number.startsWith(DEFERRED) &&
+  (under(l.number, CASH) ||
+    under(l.number, OWED) ||
+    ['Bank', 'Cash', 'Receivable', 'Payable', 'Tax'].includes(l.type));
+
+type Sides = ReturnType<typeof classify>;
 /** What one entry's lines do, once settling, loans and capital are apart. */
 function classify(lines: Line[], isInterest: (number: string) => boolean) {
   let interestPaid = ZERO;
@@ -785,16 +849,8 @@ function classify(lines: Line[], isInterest: (number: string) => boolean) {
       } else if (paid) financialPaid += l.net;
       else financialEarned -= l.net;
     } else if (under(n, LOANS) || under(n, CAPITAL)) continue;
-    else if (l.root === 'Income') sold -= l.net;
-    else if (
-      !n.startsWith(DEFERRED) &&
-      (under(n, CASH) ||
-        under(n, OWED) ||
-        ['Bank', 'Cash', 'Receivable', 'Payable', 'Tax'].includes(l.type) ||
-        (l.party && ['Asset', 'Liability'].includes(l.root)))
-    )
-      continue;
-    else rest += l.net;
+    else if (l.root === 'Income' || n.startsWith(DEFERRED)) sold -= l.net;
+    else if (!settles(l)) rest += l.net;
   }
   if (rest < ZERO) sold -= rest;
   return {
@@ -804,14 +860,92 @@ function classify(lines: Line[], isInterest: (number: string) => boolean) {
     financialEarned,
     sold,
     bought: rest > ZERO ? rest : ZERO,
-    any: [
-      interestPaid,
-      interestEarned,
-      financialPaid,
-      financialEarned,
-      sold,
-      rest,
-    ].some((v) => v !== ZERO),
+  };
+}
+
+const plus = (v: Units) => (v > ZERO ? v : ZERO);
+
+/**
+ * An entry naming several parties. Each related one gets its own amount, by
+ * what it is owed or owes (with any VAT), on a side the entry has something
+ * on: otherwise its line only settles. What those amounts don't show is the
+ * `rest`: the books can't say whose it is, unless every line names a party
+ * or is the cost itself, which then is theirs by their own lines.
+ */
+function placeSeveral(
+  lines: Line[],
+  sides: Sides,
+  parties: string[],
+  here: string[]
+) {
+  // Each side's amounts; a negative one is the other side's.
+  const paid = [sides.interestPaid, sides.financialPaid, sides.bought];
+  const earned = [sides.interestEarned, sides.financialEarned, sides.sold];
+  const sum = (list: Units[]) => list.reduce((a, v) => a + plus(v), ZERO);
+  const minus = (list: Units[]) => list.map((v) => -v);
+  const all = {
+    bought: sum(paid) + sum(minus(earned)),
+    sold: sum(earned) + sum(minus(paid)),
+  };
+  const owed = (party: string) =>
+    lines
+      .filter((l) => l.party === party && settles(l))
+      .reduce((a, l) => a + l.net, ZERO);
+  const isVat = (l: Line) => under(l.number, VAT);
+  const vat = lines.filter(isVat).reduce((a, l) => a + l.net, ZERO);
+  const least = (a: Units, b: Units) => (a < b ? a : b);
+  const gross = (side: 'sold' | 'bought') =>
+    all[side] === ZERO
+      ? ZERO
+      : all[side] + plus(side === 'bought' ? vat : -vat);
+  const own = here
+    .map((party) => {
+      const net = owed(party);
+      const side: 'sold' | 'bought' = net < ZERO ? 'bought' : 'sold';
+      // Never more than the entry has on that side: the rest settles.
+      return {
+        party,
+        side,
+        amount: least(plus(net) + plus(-net), gross(side)),
+      };
+    })
+    .filter((o) => o.amount !== ZERO);
+
+  const nameless = lines.filter((l) => !l.party);
+  const loans = nameless.filter(isLoan).map(loanOf);
+  const capital = nameless.filter(isCapital).map(capitalOf);
+  const nets = parties.map(owed);
+  const shared =
+    (all.bought === ZERO || all.sold === ZERO) &&
+    !lines.some((l) => isLoan(l) || isCapital(l)) &&
+    !nameless.some((l) => settles(l) && !isVat(l)) &&
+    (nets.every((n) => n <= ZERO) || nets.every((n) => n >= ZERO));
+  const left = (side: 'sold' | 'bought') => {
+    const shown = own
+      .filter((o) => o.side === side)
+      .reduce((a, o) => a + o.amount, ZERO);
+    return shared ? ZERO : least(plus(gross(side) - shown), all[side]);
+  };
+  const bought = left('bought');
+  const sold = left('sold');
+  const interestPaid = least(bought, plus(sides.interestPaid));
+  const interestEarned = least(sold, plus(sides.interestEarned));
+  const any =
+    bought !== ZERO || sold !== ZERO || loans.length > 0 || capital.length > 0;
+  return {
+    own,
+    rest:
+      any && here.length
+        ? {
+            parties: here,
+            interestPaid,
+            interestEarned,
+            bought: bought - interestPaid,
+            sold: sold - interestEarned,
+            loans,
+            capital,
+          }
+        : null,
   };
 }
 
