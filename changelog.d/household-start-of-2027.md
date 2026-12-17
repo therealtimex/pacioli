@@ -1,3 +1,0 @@
-### Changed
-
-- **Vietnamese households: the start of 2027** (Refs #112, #188, #189). When no sector groups are saved for the new year, the form opens with last year's filled in, marked as last year's. No tax is worked out until the owner saves, and last year's split of the 1 billion đồng allowance isn't carried over. The returns card now has a year choice, so 2026's returns can still be opened after 31 January. Settings no longer offers to take back a change to PIT on income when the two-year rule would refuse it. The given-back note names the accountant once, and dates in the notes are written the way the page writes them.
