@@ -155,6 +155,23 @@ for (const [what, who, session, second, recorded, cant, ways] of [
     true,
     'asksAgain',
     'cantYou',
+    'wayStuck',
+  ],
+  [
+    'approved and changed since',
+    'Owner',
+    {
+      ...closed,
+      status: 'approved',
+      batchView: {
+        ...STUCK,
+        effectiveStatus: 'stale',
+        needsSecondApprover: false,
+      },
+    },
+    true,
+    'asksAgain',
+    'cantYou',
     'wayAskThenReject',
   ],
   ['rejected', 'Owner', closed, false, 'asksAgain', '', ''],
@@ -205,7 +222,12 @@ for (const [what, who, session, second, recorded, cant, ways] of [
     );
     t.equal(
       line(m, 'till-session-second-alone'),
-      stuck ? translate('en', 'batch.secondNowAlone') : '',
+      stuck
+        ? translate('en', 'till.session.secondNowAlone', {
+            cashier: 'Fay',
+            rest: translate('en', 'batch.secondNowOff'),
+          })
+        : '',
       'with one approver: the way that asking again would close'
     );
     if (stuck)
@@ -495,7 +517,11 @@ for (const held of [false, true])
     );
     t.equal(
       line(m, 'batch-second-now-alone'),
-      held ? '' : translate('en', 'batch.secondNowAlone'),
+      held
+        ? ''
+        : translate('en', 'batch.secondNowAlone', {
+            rest: translate('en', 'batch.secondNowOff'),
+          }),
       'and the way with one approver, before asking again'
     );
     t.ok(
@@ -514,6 +540,7 @@ test('issue 199: every sentence in the three languages, its names filled', (t) =
     counted: 'K1',
     second: 'S1',
     at: 'A1',
+    rest: 'R1',
   };
   for (const key of [
     'own.note.cashiersSecond',
@@ -538,6 +565,9 @@ test('issue 199: every sentence in the three languages, its names filled', (t) =
     'batch.secondNowStep',
     'batch.secondNowHeld',
     'batch.secondNowAlone',
+    'batch.secondNowOff',
+    'till.session.secondNowAlone',
+    'till.session.wayStuck',
     'batch.requestedAt',
     'own.refused.secondCashiers',
     'own.note.bothWayOutAsked',

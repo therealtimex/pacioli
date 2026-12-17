@@ -5933,13 +5933,15 @@ export default language({
     'batch.secondNow':
       '{name} made this request and approved it, and this company now requires a second approver. So it can’t post.',
     'batch.secondNowStep':
-      'Ask for approval again on the till session’s page. Another approver then approves the new request.',
+      'If there is another approver, ask for approval again on the till session’s page. They then approve the new request.',
     'batch.secondNowAlone':
-      'If there is no other approver, don’t ask again yet. The owner can add one under Sign-ins, or turn “Require a second approver” off in Settings: this batch can then post as it is. Once a newer request replaces it, it never posts.',
+      'If there is no other approver, don’t ask again yet. {rest}',
+    'batch.secondNowOff':
+      'The owner can add an approver under Sign-ins, or turn “Require a second approver” off in Settings: this batch can then post as it is. Once a newer request replaces it, it never posts.',
     'batch.secondNowHeld':
       'It also holds a return that can’t post. The owner can turn the requirement off in Settings, post this batch up to that return, and discard the return.',
     'till.session.secondNow':
-      '{name} made this session’s request and approved it, and this company now requires a second approver. So it can’t post. Ask again, and another approver approves the new request. The old one is set aside.',
+      '{name} made this session’s request and approved it, and this company now requires a second approver. So it can’t post. If there is another approver, ask again, and they approve the new request. The old one is set aside.',
     'batch.requestedAt':
       'Requested at {at}',
     'own.refused.secondCashiers':
@@ -5962,6 +5964,10 @@ export default language({
       'To approve it yourself, reject the waiting request first. {cashier} can then sign in at the till and ask, and you can approve that one.',
     'till.session.wayAskThenReject':
       'To approve it yourself, ask, then reject the new request. {cashier} can then sign in at the till and ask, and you can approve that one.',
+    'till.session.wayStuck':
+      'If {cashier} can still sign in at the till, you can approve it yourself: ask, then reject the new request. {cashier} then asks at the till, and you can approve that one.',
+    'till.session.secondNowAlone':
+      'If there is no other approver and {cashier} can’t sign in, don’t ask again yet. {rest}',
     'till.session.wayLast':
       'If that isn’t possible, the owner can add an approver under Sign-ins, or turn the requirement off in Settings.',
     'till.session.wayNone':

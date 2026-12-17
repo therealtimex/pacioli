@@ -5784,13 +5784,15 @@ export default language({
     'batch.secondNow':
       '{name} đã lập yêu cầu này và tự duyệt, còn công ty nay yêu cầu người duyệt thứ hai. Vì vậy không thể ghi sổ lô này.',
     'batch.secondNowStep':
-      'Hãy xin duyệt lại ở trang của ca. Sau đó người duyệt khác duyệt yêu cầu mới.',
+      'Nếu có người duyệt khác, hãy xin duyệt lại ở trang của ca. Sau đó người đó duyệt yêu cầu mới.',
     'batch.secondNowAlone':
-      'Nếu không có người duyệt nào khác, khoan xin duyệt lại. Chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt: khi tắt, lô này ghi sổ được như hiện tại. Khi đã có yêu cầu mới thay thế, lô này không bao giờ ghi sổ được nữa.',
+      'Nếu không có người duyệt nào khác, khoan xin duyệt lại. {rest}',
+    'batch.secondNowOff':
+      'Chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt: khi tắt, lô này ghi sổ được như hiện tại. Khi đã có yêu cầu mới thay thế, lô này không bao giờ ghi sổ được nữa.',
     'batch.secondNowHeld':
       'Lô này còn có một phiếu trả hàng không ghi sổ được. Chủ công ty có thể tắt yêu cầu người duyệt thứ hai trong Cài đặt, ghi sổ lô này đến phiếu trả hàng đó, rồi bỏ phiếu đó.',
     'till.session.secondNow':
-      '{name} đã lập yêu cầu của ca này và tự duyệt, còn công ty nay yêu cầu người duyệt thứ hai. Vì vậy không thể ghi sổ. Hãy xin duyệt lại, rồi người duyệt khác duyệt yêu cầu mới. Yêu cầu cũ được để sang một bên.',
+      '{name} đã lập yêu cầu của ca này và tự duyệt, còn công ty nay yêu cầu người duyệt thứ hai. Vì vậy không thể ghi sổ. Nếu có người duyệt khác, hãy xin duyệt lại, rồi người đó duyệt yêu cầu mới. Yêu cầu cũ được để sang một bên.',
     'batch.requestedAt':
       'Yêu cầu lúc {at}',
     'own.refused.secondCashiers':
@@ -5813,6 +5815,10 @@ export default language({
       'Để tự duyệt, trước hết hãy từ chối yêu cầu đang chờ. Sau đó {cashier} có thể đăng nhập tại quầy và xin duyệt, rồi bạn có thể duyệt yêu cầu đó.',
     'till.session.wayAskThenReject':
       'Để tự duyệt, hãy xin duyệt rồi từ chối yêu cầu mới. Sau đó {cashier} có thể đăng nhập tại quầy và xin duyệt, rồi bạn có thể duyệt yêu cầu đó.',
+    'till.session.wayStuck':
+      'Nếu {cashier} vẫn đăng nhập được tại quầy, bạn có thể tự duyệt: hãy xin duyệt rồi từ chối yêu cầu mới. Sau đó {cashier} xin duyệt tại quầy và bạn có thể duyệt yêu cầu đó.',
+    'till.session.secondNowAlone':
+      'Nếu không có người duyệt nào khác và {cashier} không đăng nhập được, khoan xin duyệt lại. {rest}',
     'till.session.wayLast':
       'Nếu không được, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu này trong Cài đặt.',
     'till.session.wayNone':
