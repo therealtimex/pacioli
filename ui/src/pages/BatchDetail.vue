@@ -66,6 +66,7 @@ import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import ClosingReason from '../components/ClosingReason.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
+import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
 import { blockersLeft, stopReasons } from '../lib/approvalStop';
@@ -797,6 +798,15 @@ const typeName = (
               {{ batch.requestReason }}
             </p>
           </Card>
+          <!-- Task vn12 (issue 116): as the single approval's. -->
+          <OpeningBesideNotice
+            v-for="o in batch.openingsBeside"
+            :key="o.name"
+            :beside="o"
+            :name="o.name"
+            :currency="companyCurrency"
+            :reader="reader"
+          />
 
           <!-- #21: a till session's batch: its till section, as stored. -->
           <TillSectionCard

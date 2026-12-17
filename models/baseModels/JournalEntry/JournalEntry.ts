@@ -5,6 +5,7 @@ import {
 import { assertRemittancePostable } from 'models/regionalModels/vn/profitRemittance';
 import { validateHouseholdOwnerMoney } from 'models/regionalModels/vn/householdOwnerMoney';
 import { assertDistributionPostable } from 'models/cooperative/distribution';
+import { assertOpeningStockOffsetCurrent } from 'models/openings/openingStock';
 import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
 import {
@@ -207,6 +208,9 @@ export class JournalEntry extends Transactional {
     // #113 C4 (task i113): a cooperative's income distribution posts only
     // while its rows are the year's distribution as it is then.
     await assertDistributionPostable(this);
+    // Task vn12 (issue 116): the entry that takes opening stock out posts
+    // only for what the posted opening holds then.
+    await assertOpeningStockOffsetCurrent(this);
   }
 
   async afterSubmit() {

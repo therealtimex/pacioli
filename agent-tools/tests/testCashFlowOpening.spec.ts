@@ -392,6 +392,7 @@ const pick = (r: Any) =>
       await write('create_draft_journal_entry', {
         date: '2027-01-01',
         entryType: 'Opening Entry',
+        besideOpening: [ob],
         referenceNumber: 'OB-2027-EUR',
         userRemark: 'synthetic EUR opening balances',
         lines: [

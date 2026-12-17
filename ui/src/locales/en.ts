@@ -803,6 +803,32 @@ export default language({
       'This request is {status}; only a pending request can be decided.',
 
     'review.documents': 'Documents',
+    'openingBeside.title':
+      'Another opening entry exists',
+    'openingBeside.stockTitle':
+      'Opening stock may be counted twice',
+    'openingBeside.others':
+      'Besides this one: {entries}.',
+    'openingBeside.posted':
+      '{name} of {date} (posted)',
+    'openingBeside.draft':
+      '{name} of {date} (a draft)',
+    'openingBeside.none':
+      'No account is in both.',
+    'openingBeside.both':
+      'In both entries. Check that the same balance isn’t entered twice:',
+    'openingBeside.row':
+      '{account}: {here} here, {there} in {entry}',
+    'openingBeside.debit':
+      '{amount} debit',
+    'openingBeside.credit':
+      '{amount} credit',
+    'openingBeside.stockInBoth':
+      '{entries} also holds stock. If it’s the same stock, it would be counted twice.',
+    'openingBeside.stockReceived':
+      '{value} of stock is in the opening and was also received item by item ({receipts}), so it may be counted twice.',
+    'openingBeside.step':
+      'If it’s the same balance, don’t approve: ask whoever sent this to correct it.',
     'review.caNotOverThreshold.title':
       'Customer accounting at S$10,000 or less',
     'review.caNotOverThreshold.factOption':
@@ -4537,6 +4563,16 @@ export default language({
       "{form} leaves out {account}, {amount} in this period, so its profit is {amount} lower than the books' income less expenses, and won't agree with the equity on {position}. Allocate or close {account} before relying on the profit.",
     'close.leftOut.position':
       "{form} leaves out {account}, a balance of {amount} at {date}, so its totals don't include it. Clear or transfer it before relying on the statement.",
+    'close.openingStock.twice':
+      'Opening stock worth {amount} is counted twice: it’s in the opening balances and was also received item by item. Ask your agent to draft the entry that takes it out.',
+    'close.openingStock.changed':
+      'The opening stock has changed since {entries} took it out, so stock in the books doesn’t match the items. Ask your agent to undo {entries} and draft it again.',
+    'close.openingStock.first':
+      'This has to be put right before the books are closed for {date}.',
+    'close.openingStock.reopen':
+      '{date} is already closed (the books are closed up to {lock}), so reopen the books first.',
+    'close.openingStock.waiting':
+      'Opening stock worth {amount} is counted twice until {entries} posts. It’s waiting for approval or posting.',
     'close.leftOut.unread': '{form} could not be read for this period: {message}',
     'close.item.drafts': 'Drafts not posted: {count}',
     'close.item.drafts.ok': 'No drafts left unposted.',

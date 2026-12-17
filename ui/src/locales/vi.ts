@@ -780,6 +780,32 @@ export default language({
       'Yêu cầu đang ở trạng thái {status}; chỉ yêu cầu chờ duyệt mới quyết định được.',
 
     'review.documents': 'Chứng từ',
+    'openingBeside.title':
+      'Đã có một bút toán đầu kỳ khác',
+    'openingBeside.stockTitle':
+      'Hàng tồn kho đầu kỳ có thể bị tính hai lần',
+    'openingBeside.others':
+      'Ngoài bút toán này còn có: {entries}.',
+    'openingBeside.posted':
+      '{name} ngày {date} (đã ghi sổ)',
+    'openingBeside.draft':
+      '{name} ngày {date} (bản nháp)',
+    'openingBeside.none':
+      'Không có tài khoản nào nằm ở cả hai bút toán.',
+    'openingBeside.both':
+      'Có ở cả hai bút toán. Hãy kiểm tra để cùng một số dư không bị nhập hai lần:',
+    'openingBeside.row':
+      '{account}: ở đây {here}, ở {entry} {there}',
+    'openingBeside.debit':
+      '{amount} bên Nợ',
+    'openingBeside.credit':
+      '{amount} bên Có',
+    'openingBeside.stockInBoth':
+      '{entries} cũng có hàng tồn kho. Nếu là cùng số hàng đó thì sẽ bị tính hai lần.',
+    'openingBeside.stockReceived':
+      '{value} hàng tồn kho đã có trong số dư đầu kỳ và cũng đã được nhập kho theo từng mặt hàng ({receipts}), nên có thể bị tính hai lần.',
+    'openingBeside.step':
+      'Nếu là cùng một số dư, đừng phê duyệt: hãy yêu cầu người gửi sửa lại.',
     'review.caNotOverThreshold.title':
       'Bên mua kê khai với giá trị không quá 10.000 SGD',
     'review.caNotOverThreshold.factOption':
@@ -4425,6 +4451,16 @@ export default language({
       '{form} không tính tài khoản {account}, {amount} trong kỳ, nên lợi nhuận thấp hơn {amount} so với doanh thu trừ chi phí trên sổ, và không khớp với vốn chủ sở hữu trên {position}. Hãy phân bổ hoặc kết chuyển tài khoản {account} trước khi dựa vào số lợi nhuận.',
     'close.leftOut.position':
       '{form} không tính tài khoản {account}, số dư {amount} tại ngày {date}, nên các chỉ tiêu tổng không bao gồm số này. Hãy kết chuyển hoặc xử lý số dư trước khi dựa vào báo cáo.',
+    'close.openingStock.twice':
+      'Hàng tồn kho đầu kỳ trị giá {amount} đang bị tính hai lần: đã có trong số dư đầu kỳ và cũng đã được nhập kho theo từng mặt hàng. Hãy yêu cầu agent soạn bút toán loại phần tính trùng.',
+    'close.openingStock.changed':
+      'Hàng tồn kho đầu kỳ đã thay đổi sau khi {entries} loại phần tính trùng, nên giá trị hàng tồn kho trên sổ không khớp với từng mặt hàng. Hãy yêu cầu agent hủy {entries} và soạn lại.',
+    'close.openingStock.first':
+      'Cần xử lý xong việc này trước khi khóa sổ ngày {date}.',
+    'close.openingStock.reopen':
+      'Ngày {date} đã khóa sổ (sổ đã khóa đến {lock}), nên cần mở lại sổ trước.',
+    'close.openingStock.waiting':
+      'Hàng tồn kho đầu kỳ trị giá {amount} còn bị tính hai lần cho đến khi {entries} được ghi sổ. Bút toán này đang chờ duyệt hoặc ghi sổ.',
     'close.leftOut.unread': 'Không đọc được {form} cho kỳ này: {message}',
     'close.item.drafts': 'Chứng từ nháp chưa ghi sổ: {count}',
     'close.item.drafts.ok': 'Không còn chứng từ nháp chưa ghi sổ.',

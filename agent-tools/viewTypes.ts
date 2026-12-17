@@ -521,6 +521,38 @@ export interface ApprovalView {
    * or the signature. Absent otherwise.
    */
   customerAccountingNotOverThreshold?: { value: string };
+  /**
+   * Task vn12 (issue 116): an unposted Opening Entry beside other live ones
+   * (openings.ts openingBeside), or with stock received item by item too.
+   * Display only: not in contentHash, the snapshot, the posting or the
+   * signature. Absent otherwise.
+   */
+  openingBeside?: OpeningBesideView;
+}
+
+/** An approval's note on an Opening Entry: display only, never signed. */
+export interface OpeningBesideView {
+  /** The other live Opening Entries. */
+  others: { name: string; date: string; submitted: boolean }[];
+  /** Each account and party in this one and another, with both amounts. */
+  both: {
+    account: string;
+    party: string | null;
+    /** Decimal strings, debit positive, credit negative. */
+    here: string;
+    there: string;
+    /** The other entry. */
+    entry: string;
+  }[];
+  /**
+   * Stock that may be counted twice: in this one and another (`openings`),
+   * or received item by item as well (`receipts`, with the value; `here`:
+   * the stock is in this entry, not in another one).
+   */
+  stock:
+    | { why: 'openings'; entries: string[] }
+    | { why: 'receipts'; here: boolean; value: string; receipts: string[] }
+    | null;
 }
 
 /**
@@ -717,6 +749,8 @@ export interface BatchView {
     closingStale?: ClosingStaleView;
   }[];
   postsToDisabled?: PostsToDisabledView[];
+  /** Task vn12: its Opening Entries, as openingBeside. Display only. */
+  openingsBeside?: ({ name: string } & OpeningBesideView)[];
   staleBecause?: string;
   /** With `?items=1` (or `?snapshots=1`). */
   items?: BatchItemView[];

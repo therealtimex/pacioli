@@ -20,6 +20,7 @@
  * counts, at most 500 each). The history: Pager 25 with a count
  * (Product/UX ga7 Q6), instead of Show more.
  */
+import LinkedText from '../components/LinkedText.vue';
 import WholeText from '../components/WholeText.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -177,6 +178,31 @@ const reviewOpen = () => {
   const first = openItems.value.find((i) => LIST_OF[i.key]);
   if (first) toList(first.key);
 };
+/**
+ * Task vn12 (issue 116): opening stock that is wrong in the books, and that
+ * the entry correcting it can't post once its day is closed.
+ */
+const openingStockText = computed(() => {
+  const s = check.data.value?.openingStock;
+  if (!s) return '';
+  const locked = !!current.value && s.date <= current.value;
+  return [
+    t(`close.openingStock.${s.state}`, {
+      amount: amt(s.amount ?? '0', check.data.value?.currency),
+      entries: s.entries.join(', '),
+    }),
+    t(locked ? 'close.openingStock.reopen' : 'close.openingStock.first', {
+      date: day(s.date),
+      lock: day(current.value ?? ''),
+    }),
+  ].join(' ');
+});
+const openingStockEntries = computed(() =>
+  (check.data.value?.openingStock?.entries ?? []).map((name) => ({
+    schemaName: 'JournalEntry',
+    name,
+  }))
+);
 /** Issue 186: balances in another currency at no revaluation's rate. */
 const rates = ref<InstanceType<typeof YearEndRates> | null>(null);
 const ratesCount = computed(() => {
@@ -414,6 +440,17 @@ const typeName = (
                   }}
                 </Notice>
               </template>
+              <!-- Task vn12 (issue 116): apart from ready as well. -->
+              <Notice
+                v-if="check.data.value.openingStock"
+                level="attention"
+                data-test="check-opening-stock"
+              >
+                <LinkedText
+                  :text="openingStockText"
+                  :documents="openingStockEntries"
+                />
+              </Notice>
               <!-- Issue 186: apart from ready, and it stops nothing. -->
               <Notice
                 v-if="ratesCount"

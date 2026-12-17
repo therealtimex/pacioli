@@ -266,11 +266,30 @@ export interface Batch {
   submitRefusals?: SubmitRefusal[];
   /** r45: unposted items that post to an account disabled since. */
   postsToDisabled?: PostsToDisabled[];
+  /** Task vn12: its opening entries, as a single approval's openingBeside. */
+  openingsBeside?: ({ name: string } & OpeningBeside)[];
   /**
    * r29 (master 87daa889): a later batch replaced this one (a till session
    * asked for again); this one can no longer be decided.
    */
   supersededBy?: string | null;
+}
+
+/** Task vn12: the server's OpeningBesideView (agent-tools/openings.ts). */
+export interface OpeningBeside {
+  others: { name: string; date: string; submitted: boolean }[];
+  both: {
+    account: string;
+    party: string | null;
+    /** Debit positive, credit negative. */
+    here: string;
+    there: string;
+    entry: string;
+  }[];
+  stock:
+    | { why: 'openings'; entries: string[] }
+    | { why: 'receipts'; here: boolean; value: string; receipts: string[] }
+    | null;
 }
 
 /**
@@ -383,6 +402,11 @@ export interface Approval {
    * display only (not hashed or signed).
    */
   customerAccountingNotOverThreshold?: { value: string };
+  /**
+   * Task vn12 (issue 116): an opening entry beside another live one, or
+   * with its stock received by item too; display only (OpeningBesideNotice).
+   */
+  openingBeside?: OpeningBeside;
   /** core2 r169 (#90 P5): a release's page: what it does, read live. */
   restrictionRelease?: RestrictionReleaseFacts;
   /** issue 104 P2 (core2 r178): a transfer between an association's funds. */
