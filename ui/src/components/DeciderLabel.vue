@@ -42,7 +42,7 @@ const split = computed(() => {
     :data-kind="label.kind"
     data-test="decider-label"
   >
-    <Icon :name="delegate ? 'shield' : 'user'" />
+    <template #icon><Icon :name="delegate ? 'shield' : 'user'" /></template>
     <span v-if="split" class="min-w-0"
       >{{ split.before }} <span class="decider-id">{{ split.id }}</span></span
     >
