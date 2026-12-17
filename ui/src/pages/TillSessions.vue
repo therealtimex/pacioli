@@ -21,6 +21,7 @@ import {
   type TillSessionRow,
 } from '../lib/till';
 import { session, t, tn } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import { amt, whenBare, zoned } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -93,7 +94,7 @@ const refresh = () =>
           t(
             session.role === 'cashier'
               ? 'till.sessions.introCashier'
-              : 'till.sessions.intro'
+              : plain('till.sessions.intro')
           )
         }}</span></template
       >

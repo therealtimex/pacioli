@@ -44,6 +44,7 @@ import {
 } from '../lib/sgIdentifiers';
 import type { SgIdentifiers } from '../lib/sgIdentifiers';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
+import { hasOwnerMenu } from '../lib/nav';
 import {
   currencyWithdrawnOf,
   newCompanyLink,
@@ -862,7 +863,7 @@ const taxRow = ref<{ start(): void } | null>(null);
         data-row="company-fiscal-year"
       />
       <SettingsRow
-        v-if="company.chart"
+        v-if="company.chart && !hasOwnerMenu()"
         kind="fixed"
         id-base="company-chart"
         :label="t('company.chart.label')"

@@ -623,6 +623,7 @@ export default language({
     'stock.trace.title': 'Partie i numery seryjne',
     'stock.trace.intro':
       'Gdzie jest partia lub numer seryjny na dany dzień, według księgi magazynowej, i jak się przemieszczały. Wyszukaj pozycję, aby zobaczyć jej partie i numery seryjne.',
+    'stock.trace.intro.owner': 'Gdzie jest partia lub numer seryjny na dany dzień i jak się przemieszczały. Wyszukaj pozycję, aby zobaczyć jej partie i numery seryjne.',
     'stock.trace.kind': 'Szukaj',
     'stock.trace.kind.item': 'Pozycja',
     'stock.trace.kind.batch': 'Partia',
@@ -1137,6 +1138,7 @@ export default language({
     'chart.emptyLink': 'Otwórz Zatwierdzenia',
     'chart.range':
       'Od {from} do {to}, w {currency}. Z rachunku zysków i strat oraz ksiąg kont bankowych.',
+    'chart.range.owner': 'Od {from} do {to}, w {currency}. Z twoich ksiąg.',
     'chart.notStarted': 'Rok obrotowy jeszcze się nie zaczął.',
     'chart.incomeExpense': 'Przychody i koszty według miesięcy',
     'chart.legend': 'Legenda',
@@ -1235,6 +1237,7 @@ export default language({
     'settings.zone.short':
       'Godziny na tych stronach są pokazywane w tej strefie.',
     'settings.orgType.short': 'Decyduje o planie kont i sprawozdaniach firmy.',
+    'settings.orgType.short.owner': 'Od niego zależą twoje księgi, formularze i podatki.',
     'settings.household.what':
       'Decyduje, jaką księgę Pacioli prowadzi dla działalności domowej.',
     'settings.household.value': '{status}, od {date}',
@@ -1391,6 +1394,7 @@ export default language({
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Sprzedaż kartą czeka na koncie rozliczeniowym, aż wypłata operatora wpłynie do banku.',
+    'settings.cardClearing.short.owner': 'Pieniądze ze sprzedaży kartą są liczone osobno, aż operator kart wypłaci je na rachunek bankowy.',
     'settings.cardClearing.alreadyOn':
       '„{method}” jest już objęta rozliczaniem kart: wpisz inną metodę albo wybierz Anuluj.',
     // task set3 P3: an association's kind and late-fee rows.
@@ -1699,6 +1703,7 @@ export default language({
     'bank.title': 'Bank',
     'bank.col.account': 'Konto',
     'bank.col.ledger': 'Saldo w księgach',
+    'bank.col.ledger.owner': 'W twoich księgach',
     'bank.col.statement': 'Saldo wyciągu',
     'bank.col.state': 'Uzgodnienie',
     'bank.col.description': 'Opis',
@@ -1721,6 +1726,7 @@ export default language({
     'bank.pick': 'Wybierz konto, aby zobaczyć pozycje jego wyciągu.',
     'cardClearing.title': 'Wpływy z kart w drodze',
     'cardClearing.what': 'Sprzedaż kartą czeka na koncie rozliczeniowym, aż operator kart wypłaci ją na rachunek bankowy. Ta strona pokazuje, co jeszcze czeka, i przygotowuje wypłatę z wiersza wyciągu, na którym wpłynęła.',
+    'cardClearing.what.owner': 'Pieniądze ze sprzedaży kartą czekają tutaj, aż operator kart wypłaci je na rachunek bankowy. Ta strona pokazuje, co jeszcze czeka, i przygotowuje wypłatę z wiersza wyciągu, na którym wpłynęła.',
     'cardClearing.none': 'Nie ma jeszcze metody płatności kartą. Właściciel włącza rozliczanie kart w Ustawieniach.',
     'cardClearing.method': 'Metoda płatności kartą',
     'cardClearing.pickMethod': 'Wybierz metodę płatności kartą.',
@@ -2126,6 +2132,7 @@ export default language({
     'vatReturn.col.label': 'Treść',
     'vatReturn.col.value': 'Kwota',
     'vatReturn.source.ledger': 'Z księgi (1331 minus 33311 w dniu przed okresem)',
+    'vatReturn.source.ledger.owner': 'Z twoich ksiąg, z dnia przed okresem',
     'vatReturn.source.stated': 'Jak podano',
     'vatReturn.source.statedOver': 'Jak podano (księga daje {amount})',
     'vatReturn.secondary': 'Źródło wtórne',
@@ -2136,8 +2143,11 @@ export default language({
     'vatReturn.notFilled.32b': 'Sprzedaż nieliczona do podstawy VAT (uwaga 3): księgi jej nie wyodrębniają, więc 0 w [27].',
     'vatReturn.notFilled.34a': 'Sprzedaż poza zakresem ustawy o VAT (uwaga 4): księgi jej nie wyodrębniają, więc 0 w [34].',
     'vatReturn.ledgerTitle': 'Uzgodnienie z księgą',
+    'vatReturn.ledgerTitle.owner': 'Czy zgadza się z twoimi księgami?',
     'vatReturn.ties': 'Zgodne z księgą',
+    'vatReturn.ties.owner': 'Zgadza się z twoimi księgami',
     'vatReturn.differs': 'Różni się od księgi',
+    'vatReturn.differs.owner': 'Różni się od twoich ksiąg',
     'vatReturn.col.account': 'Konto · pozycja',
     'vatReturn.col.ledger': 'Księga',
     'vatReturn.col.declared': 'Deklaracja',
@@ -3546,8 +3556,8 @@ export default language({
     'orgType.tt133': 'Małe lub średnie przedsiębiorstwo (okólnik 133/2016)',
     'orgType.tt99': 'Przedsiębiorstwo według okólnika 99/2025',
     'orgType.brings.tt99': 'Okólnik 99/2025 wnosi własny plan kont i własne sprawozdania: B01-DN, B02-DN i B03-DN. Przechodzisz z okólnika 200/2014? Poproś swojego agenta o przygotowanie zapisu otwarcia z ostatniego zestawienia obrotów i sald TT200: przygotuje szkic do przejrzenia i zatwierdzenia, a nic nie zostanie zaksięgowane, dopóki go nie zatwierdzisz.',
-    'orgType.brings.household': 'Okólnik 152/2025: księgi według statusu podatkowego (S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD; S3a-HKD przy innych podatkach) na stronie Księgi rachunkowe, a księga przychodów i próg 1 mld na stronie Księgi gospodarstwa. Status podatkowy wybierasz tam po utworzeniu firmy.',
-    'orgType.bringsMade.household': 'Okólnik 152/2025: księgi według statusu podatkowego (S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD; S3a-HKD przy innych podatkach) na stronie Księgi rachunkowe, a księga przychodów i próg 1 mld na stronie Księgi gospodarstwa, gdzie wybierasz status podatkowy.',
+    'orgType.brings.household': 'Okólnik 152/2025: księgi według statusu podatkowego (S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD; S3a-HKD przy innych podatkach) na stronie Księgi rachunkowe, a księga przychodów i próg 1 mld na stronie Księgi i podatki gospodarstwa. Status podatkowy wybierasz tam po utworzeniu firmy.',
+    'orgType.bringsMade.household': 'Okólnik 152/2025: księgi według statusu podatkowego (S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD; S3a-HKD przy innych podatkach) na stronie Księgi rachunkowe, a księga przychodów i próg 1 mld na stronie Księgi i podatki gospodarstwa, gdzie wybierasz status podatkowy.',
     'orgType.brings.nonprofit': 'Nonprofit: dla organizacji 501(c)(3). Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Płace nie naliczają FUTA, którego organizacja 501(c)(3) nie płaci; inna organizacja 501(c) płaci FUTA i nie jest jeszcze obsługiwana.',
     'orgType.brings.micro': 'Okólnik 58/2026: księgi, a dla grup podatkowych 2 i 4 sprawozdania B01-DNSN i B02-DNSN, według grupy podatkowej firmy (metody VAT i metody CIT). Rok obrotowy rozpoczęty przed 1 lipca 2026 podlega okólnikowi 132/2018.',
     'setup.typeBrings': 'Co obejmuje',
@@ -3986,7 +3996,7 @@ export default language({
     // issue 112: a household business's page.
     'household.pitStaff': 'Jeśli wypłacasz wynagrodzenia, podatek pobrany z nich ma osobną deklarację:',
     'nav.household': 'Księgi i podatki gospodarstwa',
-    'household.title': 'Księgi działalności gospodarstwa domowego',
+    'household.title': 'Księgi i podatki gospodarstwa',
     'household.preview': 'Podgląd z ksiąg. Pacioli niczego nie składa: podatek poniżej jest wyliczony z ksiąg, do sprawdzenia przez Ciebie i księgowego.',
     'household.moneyIn': 'Wpływy',
     'household.moneyOut': 'Wydatki',
@@ -4956,6 +4966,7 @@ export default language({
     'home.close.action': 'Otwórz zamknięcie miesiąca',
     'home.close.item.trialBalance':
       'zestawienie obrotów i sald się nie bilansuje',
+    'home.close.item.trialBalance.owner': 'księgi się nie zgadzają',
     'home.close.unit.one': 'otwarta sprawa',
     'home.close.unit.few': 'otwarte sprawy',
     'home.close.unit.many': 'otwartych spraw',
@@ -5065,6 +5076,7 @@ export default language({
     'close.check.title': 'Przed zamknięciem: co jest jeszcze otwarte',
     'close.ready':
       'Gotowe do zamknięcia {from} – {to}: nic nie jest otwarte, a zestawienie obrotów i sald się bilansuje.',
+    'close.ready.owner': 'Gotowe do zamknięcia {from} – {to}: nic nie jest otwarte, a księgi się zgadzają.',
     'close.notReady':
       'Okres {from} – {to} nie jest gotowy do zamknięcia. Otwarte: {count}.',
     // v121 (issue 124): what the period's statements leave out, apart from ready.
@@ -5092,7 +5104,9 @@ export default language({
     'close.item.bank': 'Nieuzgodnione pozycje wyciągu bankowego: {count}',
     'close.item.bank.ok': 'Wszystkie pozycje wyciągu bankowego są uzgodnione.',
     'close.item.trialBalance': 'Zestawienie obrotów i sald się nie bilansuje.',
+    'close.item.trialBalance.owner': 'Księgi się nie zgadzają. Pokaż to księgowemu.',
     'close.item.trialBalance.ok': 'Zestawienie obrotów i sald się bilansuje.',
+    'close.item.trialBalance.ok.owner': 'Księgi się zgadzają.',
     'close.drafts': 'Szkice z datą w okresie: {count}',
     'close.approvals': 'Otwarte zatwierdzenia w okresie: {count}',
     'close.batchInPeriod': 'dokumenty w okresie: {count}',
@@ -5103,6 +5117,7 @@ export default language({
     'close.tbBalanced': 'Zestawienie obrotów i sald za okres się bilansuje.',
     'close.tbNotBalanced':
       'Zestawienie obrotów i sald za okres się nie bilansuje.',
+    'close.tbNotBalanced.owner': 'Księgi za ten okres się nie zgadzają.',
     'close.openTb': 'Otwórz zestawienie obrotów i sald',
     'close.tbSplit': 'Salda Wn na początek {opening}, obroty Wn w okresie {period}, salda Wn na koniec {closing}.',
     'close.tbOpeningIncludes': 'Jak w zestawieniu obrotów i sald, początek obejmuje zapis bilansu otwarcia, od którego zaczynają się księgi:',
@@ -5469,13 +5484,13 @@ export default language({
     'forms.otherType.tt133': '{form} to formularz według okólnika 133/2016, dla firmy tego typu. Typ tej firmy: {type}. Jej formularze są na liście.',
     'forms.otherType.noType': 'nieustawiony',
     'forms.otherType.household': '{form} to formularz według okólnika 133/2016, dla przedsiębiorstwa. Gospodarstwo domowe prowadzące działalność nim nie jest: prowadzi księgi według okólnika 152/2025 (S1a-HKD lub S2a-HKD), na własnej stronie.',
-    'forms.hiddenChart.household': 'Gospodarstwo domowe prowadzące działalność nie jest przedsiębiorstwem, więc żaden formularz tutaj nie jest jego. Jego księgi (okólnik 152/2025) są na stronie Księgi gospodarstwa.',
+    'forms.hiddenChart.household': 'Gospodarstwo domowe prowadzące działalność nie jest przedsiębiorstwem, więc żaden formularz tutaj nie jest jego. Jego księgi (okólnik 152/2025) są na stronie Księgi i podatki gospodarstwa.',
     'forms.householdLink': 'Otwórz Księgi gospodarstwa',
     'forms.otherType.micro': '{form} to formularz według okólnika 133/2016. Mikroprzedsiębiorstwo prowadzi księgi i sprawozdania według okólnika 58/2026 (w roku obrotowym rozpoczętym przed 1 lipca 2026: okólnika 132/2018), zależnie od swojej grupy podatkowej.',
     'forms.hiddenChart.micro': 'Mikroprzedsiębiorstwo prowadzi księgi i sprawozdania według okólnika 58/2026, zależnie od swojej grupy podatkowej, więc formularze okólnika 133 nie są jego. Jego sprawozdania, B01-DNSN i B02-DNSN, są na liście poniżej (składają je grupy podatkowe 2 i 4).',
     'cit.hiddenChart.another': 'Podatek dochodowy od przedsiębiorstw nie jest tu odczytywany dla typu tej firmy: odczytuje się go z B02-DNN, formularza okólnika 133, który nie jest formularzem tej firmy.',
     'cit.hiddenChart.micro': 'Pacioli nie przygotowuje jeszcze podatku dochodowego od osób prawnych mikroprzedsiębiorstwa. Dane na tej stronie pochodzą z B02-DNN, formularza okólnika 133, a mikroprzedsiębiorstwo prowadzi księgi i sprawozdania według okólnika 58/2026 (w roku obrotowym rozpoczętym przed 1 lipca 2026: okólnika 132/2018). Jego księgi są w Księgach rachunkowych.',
-    'cit.hiddenChart.household': 'Gospodarstwo domowe prowadzące działalność nie rozlicza podatku dochodowego od przedsiębiorstw (03/TNDN ani kwartalnie): nie jest przedsiębiorstwem. Jego księgi i podatki są na stronie Księgi gospodarstwa.',
+    'cit.hiddenChart.household': 'Gospodarstwo domowe prowadzące działalność nie rozlicza podatku dochodowego od przedsiębiorstw (03/TNDN ani kwartalnie): nie jest przedsiębiorstwem. Jego księgi i podatki są na stronie Księgi i podatki gospodarstwa.',
     'forms.booksLinkPlain': 'Otwórz Księgi rachunkowe',
     'forms.chooseOne': 'Wybierz formularz',
     'forms.asOf': 'Na dzień',
@@ -5527,6 +5542,7 @@ export default language({
       'Szablon podatku wskazuje konto i stawkę podatku, aby pozycje faktur mogły go naliczać. Aby dodać szablon, poproś swojego agenta: podaj podatek, jego stawkę i konto, na które trafia.',
     'tax.intro':
       'Szablony podatków podawane w pozycjach faktur: konto i stawka każdego wiersza, gdzie szablon jest używany, i jego zmiany. Tutaj tylko do odczytu.',
+    'tax.intro.owner': 'Stawki podatku używane w pozycjach faktur, gdzie każda jest używana i jak się zmieniała. Tutaj tylko do odczytu.',
     'tax.total': 'Razem {rate}',
     'tax.frozen': 'Zamrożony: użyty w zaksięgowanym dokumencie',
     'tax.reserved': 'Nazwa zastrzeżona',
@@ -5814,6 +5830,7 @@ export default language({
     'assets.title': 'Ewidencja środków trwałych',
     'assets.intro':
       'Środki trwałe na dzień: wartość początkowa, umorzenie, wartość netto i uzgodnienie z księgą główną.',
+    'assets.intro.owner': 'Rzeczy używane w firmie przez lata, na dany dzień: ile kosztowały, ile już odpisano, ile zostało i czy ta lista zgadza się z księgami.',
     'assets.asOf': 'Na dzień',
     'assets.none': 'Brak środków trwałych w ewidencji na dzień {date}.',
     'assets.ties': 'Ewidencja zgadza się z księgą główną na dzień {date}.',
@@ -5966,6 +5983,7 @@ export default language({
     'nav.stock': 'Magazyn',
     'nav.stockBalance': 'Stan',
     'nav.stockLedger': 'Kartoteka',
+    'nav.stockLedger.owner': 'Ruchy magazynowe',
     'nav.stockTie': 'Uzgodnienie z księgą',
     'field.movementType': 'Ruch',
     'field.backReference': 'Z dokumentu',
@@ -5976,8 +5994,10 @@ export default language({
       'Ilość i wartość każdego towaru w każdym miejscu na dzień.',
     'stock.balance.none': 'Brak zapasów na dzień {date}.',
     'stock.ledger.title': 'Kartoteka magazynowa',
+    'stock.ledger.title.owner': 'Ruchy magazynowe',
     'stock.ledger.intro':
       'Wszystkie zapisy magazynowe w kolejności wyceny: przyjęcie lub wydanie, zmiana wartości i stan po nim.',
+    'stock.ledger.intro.owner': 'Wszystko, co przyjęto lub wydano, po kolei, z wartością i stanem po każdym ruchu.',
     'stock.ledger.none': 'Brak zapisów magazynowych.',
     'stock.ledger.range': '{from} – {to}: zapisów {count}',
     'stock.ledger.toOnly': 'Do {to}: zapisów {count}',
@@ -6528,6 +6548,7 @@ export default language({
     'till.sessions.title': 'Zmiany kasowe',
     'till.sessions.intro':
       'Każda zmiana od otwarcia do zamknięcia, jej zatwierdzenie i, po zaksięgowaniu, czy księgi zgadzają się z tym, co zatwierdzono.',
+    'till.sessions.intro.owner': 'Każda zmiana od otwarcia do zamknięcia, jej zatwierdzenie i czy to, co trafiło do ksiąg, zgadza się z tym, co zatwierdzono.',
     'till.sessions.status': 'Stan',
     'till.sessions.all': 'Wszystkie',
     'till.sessions.none': 'Brak zmian kasowych.',
@@ -8475,9 +8496,9 @@ export default language({
     'forms.booksLink.tt99': 'Księgi rachunkowe (okólnik 99)',
     'books.all': 'Wszystkie księgi',
     'books.unknown': 'Nie ma tu księgi {book} do otwarcia.',
-    'books.intro.household': 'Księgi, które okólnik 152/2025 każe prowadzić gospodarstwu domowemu prowadzącemu działalność, odczytane z księgi głównej we własnych kolumnach okólnika: S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD, według statusu podatkowego, oraz S3a-HKD przy innych podatkach. Gospodarstwo nie jest przedsiębiorstwem, więc księgi okólnika 133 nie są wymienione. Podgląd: Pacioli niczego nie składa.',
+    'books.intro.household': 'Księgi, które okólnik 152/2025 każe prowadzić gospodarstwu domowemu prowadzącemu działalność, wypełnione z zapisów we własnych kolumnach okólnika: S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD, według statusu podatkowego, oraz S3a-HKD przy innych podatkach. Gospodarstwo nie jest przedsiębiorstwem, więc księgi okólnika 133 nie są wymienione. Podgląd: Pacioli niczego nie składa.',
     'books.notOwn.household': '{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Gospodarstwo domowe prowadzące działalność nim nie jest: jego księgi są poniżej.',
-    'books.intro.micro': 'Księgi, które okólnik 58/2026 każe prowadzić mikroprzedsiębiorstwu, zależnie od grupy podatkowej, odczytane z księgi głównej we własnych kolumnach okólnika. Księgi okólnika 133 nie są wymienione: nie są księgami mikroprzedsiębiorstwa. Podgląd: Pacioli niczego nie składa.',
+    'books.intro.micro': 'Księgi, które okólnik 58/2026 każe prowadzić mikroprzedsiębiorstwu, zależnie od grupy podatkowej, wypełnione z zapisów we własnych kolumnach okólnika. Księgi okólnika 133 nie są wymienione: nie są księgami mikroprzedsiębiorstwa. Podgląd: Pacioli niczego nie składa.',
     'books.micro.tt132': 'Ten rok obrotowy zaczął się {date}, przed 1 lipca 2026, więc obowiązuje okólnik 132/2018, nie 58/2026 (art. 12). Pacioli nie ma ksiąg według okólnika 132: księgi okólnika 58 pokazują tylko liczby.',
     'books.micro.tt132NotPrinted': 'Ten okres należy do roku obrotowego wciąż według okólnika 132/2018 (rozpoczętego przed 1 lipca 2026), więc Pacioli pokazuje księgę okólnika 58 na ekranie, ale jej nie drukuje: wydrukowana księga okólnika 58 wyglądałaby na prowadzoną według złego okólnika. Wydrukuj okres z roku obrotowego rozpoczynającego się 1 lipca 2026 lub później.',
     'books.micro.noGroup': 'Nie ustawiono grupy podatkowej, więc żadna księga okólnika 58 nie jest jeszcze prowadzona: o tym, które, decyduje grupa (metody VAT i CIT) (art. 4 ust. 1). Właściciel ustawia ją w Ustawieniach, na karcie rodzaju organizacji.',
@@ -9838,7 +9859,7 @@ export default language({
     // issue 139 (task hh5): an individual landlord's page and type.
     "nav.landlord": "Najem i podatki",
     "nav.about.landlord": "Umowy najmu, roczny czynsz i podatek od niego.",
-    "landlord.title": "Wynajem",
+    "landlord.title": "Najem i podatki",
     "landlord.preview": "Podgląd: Pacioli liczy podatek od czynszu z umów zapisanych przez agenta i niczego nie składa. Sprawdź z księgowym przed złożeniem i zapłatą.",
     "landlord.periodLabel": "Zeznanie",
     "landlord.periodOption": "{period} · termin {date}",
@@ -9938,14 +9959,14 @@ export default language({
     "landlord.reg.prop.land": "Grunt",
     "landlord.reg.prop.otherKind": "Inne",
     "orgType.landlord": "Osoba fizyczna wynajmująca nieruchomości",
-    "orgType.brings.landlord": "Rejestr umów zamiast ksiąg przedsiębiorstwa: nieruchomości i umowy, roczny czynsz wobec 1 mld đồng oraz VAT i PIT od niego jako 01/BĐS z 01/BK-BĐS, na stronie Wynajem. Podgląd: Pacioli niczego nie składa.",
+    "orgType.brings.landlord": "Rejestr umów zamiast ksiąg przedsiębiorstwa: nieruchomości i umowy, roczny czynsz wobec 1 mld đồng oraz VAT i PIT od niego jako 01/BĐS z 01/BK-BĐS, na stronie Najem i podatki. Podgląd: Pacioli niczego nie składa.",
     "forms.otherType.landlord": "{form} to formularz według okólnika 133/2016, dla przedsiębiorstwa. Osoba wynajmująca nim nie jest: jej czynsz i podatek są na własnej stronie.",
-    "forms.hiddenChart.landlord": "Osoba wynajmująca nie jest przedsiębiorstwem, więc żaden formularz tutaj nie jest jej. Czynsz, 01/BĐS i 01/BK-BĐS są na stronie Wynajem.",
-    "forms.landlordLink": "Otwórz Wynajem",
-    "cit.hiddenChart.landlord": "Osoba wynajmująca nie rozlicza podatku dochodowego od przedsiębiorstw: nie jest przedsiębiorstwem. PIT od czynszu jest na stronie Wynajem.",
-    "vatReturn.notTheirs.landlord": "Osoba wynajmująca nie składa 01/GTGT: VAT od czynszu deklaruje się na 01/BĐS, na stronie Wynajem. Ta strona odczytuje 01/GTGT, deklarację metody odliczeń.",
-    "books.intro.landlord": "Osoba wynajmująca prowadzi rejestr umów, nie księgi przedsiębiorstwa: księgi okólnika 133 nie są wymienione. Czynsz i podatek są na stronie Wynajem. Podgląd: Pacioli niczego nie składa.",
-    "books.notOwn.landlord": "{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Osoba wynajmująca nim nie jest: jej umowy są na stronie Wynajem.",
+    "forms.hiddenChart.landlord": "Osoba wynajmująca nie jest przedsiębiorstwem, więc żaden formularz tutaj nie jest jej. Czynsz, 01/BĐS i 01/BK-BĐS są na stronie Najem i podatki.",
+    "forms.landlordLink": "Otwórz stronę Najem i podatki",
+    "cit.hiddenChart.landlord": "Osoba wynajmująca nie rozlicza podatku dochodowego od przedsiębiorstw: nie jest przedsiębiorstwem. PIT od czynszu jest na stronie Najem i podatki.",
+    "vatReturn.notTheirs.landlord": "Osoba wynajmująca nie składa 01/GTGT: VAT od czynszu deklaruje się na 01/BĐS, na stronie Najem i podatki. Ta strona odczytuje 01/GTGT, deklarację metody odliczeń.",
+    "books.intro.landlord": "Osoba wynajmująca prowadzi rejestr umów, nie księgi przedsiębiorstwa: księgi okólnika 133 nie są wymienione. Czynsz i podatek są na stronie Najem i podatki. Podgląd: Pacioli niczego nie składa.",
+    "books.notOwn.landlord": "{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Osoba wynajmująca nim nie jest: jej umowy są na stronie Najem i podatki.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     // issue 111 (task vn11): the Related parties page.
     'nav.vndRates': 'Kursy VND',

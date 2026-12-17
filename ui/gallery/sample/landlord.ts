@@ -260,9 +260,9 @@ export const LANDLORD_DEFAULT = {
         {
           key: 'defaultFiling',
           words: {
-            en: 'You haven’t said whether you file once or twice a year, so Pacioli shows two returns (by 31 July and by 31 January), the earlier due date. Choose on the Landlord page.',
-            vi: 'Bạn chưa chọn khai một lần hay hai lần trong năm, nên Pacioli hiển thị hai lần (hạn 31/7 và 31/1), theo hạn sớm hơn. Bạn có thể chọn ở trang Cho thuê bất động sản.',
-            pl: 'Nie wybrano, czy rozliczasz się raz czy dwa razy w roku, więc Pacioli pokazuje dwa zeznania (do 31 lipca i do 31 stycznia), z wcześniejszym terminem. Wybierz na stronie Wynajem.',
+            en: 'You haven’t said whether you file once or twice a year, so Pacioli shows two returns (by 31 July and by 31 January), the earlier due date. Choose on the Rent and tax page.',
+            vi: 'Bạn chưa chọn khai một lần hay hai lần trong năm, nên Pacioli hiển thị hai lần (hạn 31/7 và 31/1), theo hạn sớm hơn. Bạn có thể chọn ở trang Tiền thuê và thuế.',
+            pl: 'Nie wybrano, czy rozliczasz się raz czy dwa razy w roku, więc Pacioli pokazuje dwa zeznania (do 31 lipca i do 31 stycznia), z wcześniejszym terminem. Wybierz na stronie Najem i podatki.',
           },
         },
         {
@@ -474,9 +474,9 @@ export const LANDLORD_DEFAULT = {
         {
           key: 'defaultFiling',
           words: {
-            en: 'You haven’t said whether you file once or twice a year, so Pacioli shows two returns (by 31 July and by 31 January), the earlier due date. Choose on the Landlord page.',
-            vi: 'Bạn chưa chọn khai một lần hay hai lần trong năm, nên Pacioli hiển thị hai lần (hạn 31/7 và 31/1), theo hạn sớm hơn. Bạn có thể chọn ở trang Cho thuê bất động sản.',
-            pl: 'Nie wybrano, czy rozliczasz się raz czy dwa razy w roku, więc Pacioli pokazuje dwa zeznania (do 31 lipca i do 31 stycznia), z wcześniejszym terminem. Wybierz na stronie Wynajem.',
+            en: 'You haven’t said whether you file once or twice a year, so Pacioli shows two returns (by 31 July and by 31 January), the earlier due date. Choose on the Rent and tax page.',
+            vi: 'Bạn chưa chọn khai một lần hay hai lần trong năm, nên Pacioli hiển thị hai lần (hạn 31/7 và 31/1), theo hạn sớm hơn. Bạn có thể chọn ở trang Tiền thuê và thuế.',
+            pl: 'Nie wybrano, czy rozliczasz się raz czy dwa razy w roku, więc Pacioli pokazuje dwa zeznania (do 31 lipca i do 31 stycznia), z wcześniejszym terminem. Wybierz na stronie Najem i podatki.',
           },
         },
         {
@@ -696,9 +696,9 @@ export const LANDLORD_DEFAULT = {
         {
           key: 'defaultFiling',
           words: {
-            en: 'You haven’t said whether you file once or twice a year, so Pacioli shows two returns (by 31 July and by 31 January), the earlier due date. Choose on the Landlord page.',
-            vi: 'Bạn chưa chọn khai một lần hay hai lần trong năm, nên Pacioli hiển thị hai lần (hạn 31/7 và 31/1), theo hạn sớm hơn. Bạn có thể chọn ở trang Cho thuê bất động sản.',
-            pl: 'Nie wybrano, czy rozliczasz się raz czy dwa razy w roku, więc Pacioli pokazuje dwa zeznania (do 31 lipca i do 31 stycznia), z wcześniejszym terminem. Wybierz na stronie Wynajem.',
+            en: 'You haven’t said whether you file once or twice a year, so Pacioli shows two returns (by 31 July and by 31 January), the earlier due date. Choose on the Rent and tax page.',
+            vi: 'Bạn chưa chọn khai một lần hay hai lần trong năm, nên Pacioli hiển thị hai lần (hạn 31/7 và 31/1), theo hạn sớm hơn. Bạn có thể chọn ở trang Tiền thuê và thuế.',
+            pl: 'Nie wybrano, czy rozliczasz się raz czy dwa razy w roku, więc Pacioli pokazuje dwa zeznania (do 31 lipca i do 31 stycznia), z wcześniejszym terminem. Wybierz na stronie Najem i podatki.',
           },
         },
         {

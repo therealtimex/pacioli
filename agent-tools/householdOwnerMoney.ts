@@ -45,7 +45,7 @@ import {
   bookStartOpeningRowsOn,
 } from 'reports/statements/ledger';
 import type { LedgerEntry } from 'reports/types';
-import { householdTaxStatusOn } from './household';
+import { householdStatusSpans, householdTaxStatusOn } from './household';
 import {
   incomePit,
   incomeYearInTable,
@@ -61,6 +61,9 @@ import { foldText } from './textSearch';
 /** The cost and revenue accounts an owner's money can be mistaken into. */
 const COSTS = ['632', '635', '642', '811'];
 const REVENUE = ['511', '515', '711'];
+/** Profit not paid out yet, and the money it is paid out from. */
+const PROFIT = ['421'];
+const CASH = ['111', '112'];
 /**
  * Compulsory insurance owed (BHXH, BHYT, BHTN), which Art. 6(2)(c) leaves a
  * cost. Not 338 as a whole: 3388 is other payables (what the business owes
@@ -316,6 +319,7 @@ export async function ownerMoneyBeside(
   );
   const bank = await bankTexts(fyo, heads);
   const answers = await ownerAnswers(fyo);
+  const asksCosts = await costsMoveTheTax(fyo, args);
 
   const putIn: OwnerMoneyDocument[] = [];
   const takenOut: OwnerMoneyOut[] = [];
@@ -360,7 +364,7 @@ export async function ownerMoneyBeside(
     const onOwner = rows.some((e) => owner.has(e.account));
     if (onOwner) {
       const net = sum(rows, (e) => owner.has(e.account));
-      const profit = sum(rows, (_e, c) => isOf(c, ['421']));
+      const profit = sum(rows, (_e, c) => isOf(c, PROFIT));
       const money = net.add(profit);
       if (money.isNegative()) {
         putIn.push(doc(money.neg()));
@@ -378,6 +382,22 @@ export async function ownerMoneyBeside(
         });
         t.takenOut = t.takenOut.add(money);
         byKind[k ?? 'unstated'] = byKind[k ?? 'unstated'].add(money);
+      }
+    } else if (
+      rows.every((e) => isOf(read.code(e.account), [...PROFIT, ...CASH]))
+    ) {
+      // Profit paid straight out of cash or the bank (Dr 4212): the
+      // owner's, though their own account isn't on the entry.
+      const paid = sum(rows, (_e, c) => isOf(c, PROFIT));
+      if (!paid.isZero() && !paid.isNegative()) {
+        takenOut.push({
+          ...doc(paid),
+          kind: null,
+          rule: null,
+          words: HOUSEHOLD_OWNER_WORDS.fromProfit,
+        });
+        t.takenOut = t.takenOut.add(paid);
+        byKind.unstated = byKind.unstated.add(paid);
       }
     }
 
@@ -401,7 +421,7 @@ export async function ownerMoneyBeside(
         const q = await question(fyo, doc(asked), matched, answers);
         if (q.answer?.answer === 'business')
           answered.push({ ...q, side: 'costs' });
-        else {
+        else if (asksCosts) {
           costs.push(q);
           t.costs = t.costs.add(asked);
         }
@@ -481,6 +501,21 @@ export async function ownerMoneyBeside(
     source: HOUSEHOLD_OWNER_SOURCE,
     preview: HOUSEHOLD_OWNER_WORDS.preview,
   };
+}
+
+/**
+ * Whether costs can move the household's tax in these dates: on taxable
+ * income for some of them, or no status recorded yet. On % of revenue, or
+ * under the threshold, they can't, so nothing is asked about them.
+ */
+async function costsMoveTheTax(
+  fyo: Fyo,
+  args: { fromDate: string; toDate: string }
+) {
+  const { history } = await householdTaxStatusOn(fyo, args.toDate);
+  return householdStatusSpans(history, args.fromDate, args.toDate).some(
+    (s) => s.status === null || s.status === 'taxableIncome'
+  );
 }
 
 /** An entry asked about, with its answer and the request to cancel it. */

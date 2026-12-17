@@ -179,9 +179,9 @@ export const LANDLORD_TAX_WORDS: Record<
     pl: 'Najemca składa i płaci podatek od tych umów za ciebie (dekret 68/2026 art. 8 ust. 3 lit. đ), więc nie ma ich w twoim 01/BĐS i nie są opodatkowane dwa razy. Ich czynsz nadal liczy się do progu 1 mld, a kwotę odliczenia każdej umowy podaje jej treść.',
   },
   defaultFiling: {
-    en: 'You haven’t said whether you file once or twice a year, so Pacioli shows two returns (by 31 July and by 31 January), the earlier due date. Choose on the Landlord page.',
-    vi: 'Bạn chưa chọn khai một lần hay hai lần trong năm, nên Pacioli hiển thị hai lần (hạn 31/7 và 31/1), theo hạn sớm hơn. Bạn có thể chọn ở trang Cho thuê bất động sản.',
-    pl: 'Nie wybrano, czy rozliczasz się raz czy dwa razy w roku, więc Pacioli pokazuje dwa zeznania (do 31 lipca i do 31 stycznia), z wcześniejszym terminem. Wybierz na stronie Wynajem.',
+    en: 'You haven’t said whether you file once or twice a year, so Pacioli shows two returns (by 31 July and by 31 January), the earlier due date. Choose on the Rent and tax page.',
+    vi: 'Bạn chưa chọn khai một lần hay hai lần trong năm, nên Pacioli hiển thị hai lần (hạn 31/7 và 31/1), theo hạn sớm hơn. Bạn có thể chọn ở trang Tiền thuê và thuế.',
+    pl: 'Nie wybrano, czy rozliczasz się raz czy dwa razy w roku, więc Pacioli pokazuje dwa zeznania (do 31 lipca i do 31 stycznia), z wcześniejszym terminem. Wybierz na stronie Najem i podatki.',
   },
   defaultAllowance: {
     en: 'You haven’t chosen which leases take the 1 billion allowance, so Pacioli uses your tenants’ contract amounts first, then your own leases from the earliest start. All rent is taxed at 5%, so this changes where the tax is paid, not how much (Decree 68/2026 Art. 4(4)).',

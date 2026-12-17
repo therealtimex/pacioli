@@ -1,0 +1,3 @@
+### Fixed
+
+- **A return's line counts the same whether its quantity is entered as 1 or −1** (Refs #213). A line added to a return with a positive quantity had its tax worked out the wrong way round, and a discount added to the amount given back instead of taken off. The credit note tool, the till and the pages already entered it as negative, so only code that adds such a line itself was affected. Returns already posted and drafts already saved don't change: a saved draft that gives back too much is refused when it is posted, and one with tax but no discount can give back too little. If a draft return shows a positive quantity, delete it and make the return again.

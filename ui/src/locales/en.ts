@@ -561,6 +561,7 @@ export default language({
     'stock.trace.title': 'Batches and serial numbers',
     'stock.trace.intro':
       'Where a batch or a serial number is as at a date, from the stock ledger, and how it moved. Look up an item to list its batches and serial numbers.',
+    'stock.trace.intro.owner': 'Where a batch or a serial number is as at a date, and how it moved. Look up an item to list its batches and serial numbers.',
     'stock.trace.kind': 'Look up',
     'stock.trace.kind.item': 'Item',
     'stock.trace.kind.batch': 'Batch',
@@ -1073,6 +1074,7 @@ export default language({
     'chart.emptyLink': 'Open Approvals',
     'chart.range':
       '{from} to {to}, in {currency}. From the profit and loss and the bank ledgers.',
+    'chart.range.owner': '{from} to {to}, in {currency}. From your books.',
     'chart.notStarted': 'The fiscal year has not started yet.',
     'chart.incomeExpense': 'Income and expenses by month',
     'chart.legend': 'Legend',
@@ -1163,6 +1165,7 @@ export default language({
     'settings.zone.short': 'Times on these pages are shown in this zone.',
     'settings.orgType.short':
       'It decides the chart of accounts and the company’s reports.',
+    'settings.orgType.short.owner': 'It decides your books, forms and taxes.',
     'settings.household.what':
       'Decides which book Pacioli keeps for the household business.',
     'settings.household.value': '{status}, from {date}',
@@ -1299,6 +1302,7 @@ export default language({
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Card sales wait on a clearing account until the processor’s payout reaches the bank.',
+    'settings.cardClearing.short.owner': 'Money from card sales is kept apart until the card processor pays it into the bank.',
     'settings.cardClearing.alreadyOn':
       '“{method}” is already on card clearing: type another method, or Cancel.',
     // task set3 P3: an association's kind and late-fee rows.
@@ -1586,6 +1590,7 @@ export default language({
     'bank.title': 'Bank',
     'bank.col.account': 'Account',
     'bank.col.ledger': 'Ledger balance',
+    'bank.col.ledger.owner': 'In your books',
     'bank.col.statement': 'Statement balance',
     'bank.col.state': 'Reconciliation',
     'bank.col.description': 'Description',
@@ -1608,6 +1613,7 @@ export default language({
     'bank.pick': 'Choose an account to see its statement lines.',
     'cardClearing.title': 'Card takings waiting',
     'cardClearing.what': 'Card sales wait on a clearing account until the card processor pays them out to the bank. This page shows what is still waiting, and drafts the payout from the bank line it came in on.',
+    'cardClearing.what.owner': 'Money from card sales waits here until the card processor pays it into the bank. This page shows what is still waiting, and drafts the payout from the bank line it came in on.',
     'cardClearing.none': 'No card method yet. The owner turns card clearing on in Settings.',
     'cardClearing.method': 'Card method',
     'cardClearing.pickMethod': 'Choose a card method.',
@@ -2005,6 +2011,7 @@ export default language({
     'vatReturn.col.label': 'Line',
     'vatReturn.col.value': 'Amount',
     'vatReturn.source.ledger': 'From the ledger (1331 less 33311 the day before the period)',
+    'vatReturn.source.ledger.owner': 'From your books, the day before the period',
     'vatReturn.source.stated': 'As stated',
     'vatReturn.source.statedOver': 'As stated (the ledger gives {amount})',
     'vatReturn.secondary': 'Secondary source',
@@ -2015,8 +2022,11 @@ export default language({
     'vatReturn.notFilled.32b': 'Sales not counted in the VAT taxable price (note 3): the books don’t tell them apart, so 0 in [27].',
     'vatReturn.notFilled.34a': 'Sales outside the scope of VAT law (note 4): the books don’t tell them apart, so 0 in [34].',
     'vatReturn.ledgerTitle': 'The tie to the ledger',
+    'vatReturn.ledgerTitle.owner': 'Does it match your books?',
     'vatReturn.ties': 'Ties to the ledger',
+    'vatReturn.ties.owner': 'It matches your books',
     'vatReturn.differs': 'Differs from the ledger',
+    'vatReturn.differs.owner': 'It differs from your books',
     'vatReturn.col.account': 'Account · line',
     'vatReturn.col.ledger': 'Ledger',
     'vatReturn.col.declared': 'Return',
@@ -3304,8 +3314,8 @@ export default language({
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',
     'orgType.tt99': 'Enterprise on Circular 99/2025',
     'orgType.brings.tt99': 'Circular 99/2025 brings its own chart of accounts and its statements: B01-DN, B02-DN and B03-DN. Moving from Circular 200/2014? Ask your agent to prepare the opening entry from your last TT200 trial balance: it drafts it for you to look over and approve, and nothing posts until you do.',
-    'orgType.brings.household': 'Circular 152/2025: the books for your tax status (S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD; S3a-HKD for other taxes) on the Accounting books page, and the revenue book and the 1-billion threshold on the Household books page. You choose the tax status there after the company is made.',
-    'orgType.bringsMade.household': 'Circular 152/2025: the books for your tax status (S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD; S3a-HKD for other taxes) on the Accounting books page, and the revenue book and the 1-billion threshold on the Household books page, where you choose the tax status.',
+    'orgType.brings.household': 'Circular 152/2025: the books for your tax status (S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD; S3a-HKD for other taxes) on the Accounting books page, and the revenue book and the 1-billion threshold on the Household books and tax page. You choose the tax status there after the company is made.',
+    'orgType.bringsMade.household': 'Circular 152/2025: the books for your tax status (S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD; S3a-HKD for other taxes) on the Accounting books page, and the revenue book and the 1-billion threshold on the Household books and tax page, where you choose the tax status.',
     'orgType.brings.nonprofit': 'Nonprofit: for a 501(c)(3) organization. Net assets instead of equity, and the Statement of activities and Statement of financial position. Payroll computes no FUTA, which a 501(c)(3) organization doesn’t owe; another kind of 501(c) organization owes FUTA and isn’t supported yet.',
     'orgType.brings.micro': 'Circular 58/2026: the books, and for tax groups 2 and 4 the statements B01-DNSN and B02-DNSN, by your tax group (the VAT method and the CIT method). A fiscal year that began before 1 July 2026 is on Circular 132/2018.',
     'setup.typeBrings': 'What it brings',
@@ -3736,7 +3746,7 @@ export default language({
     // issue 112: a household business's page.
     'household.pitStaff': 'If you pay staff, the tax withheld from their pay has a return of its own:',
     'nav.household': 'Household books and tax',
-    'household.title': 'Household business books',
+    'household.title': 'Household books and tax',
     'household.preview': 'A preview from your books. Pacioli files nothing: the tax below is worked out from your books, for you and your accountant to check.',
     'household.moneyIn': 'Money in',
     'household.moneyOut': 'Money out',
@@ -4670,6 +4680,7 @@ export default language({
     'home.close.behind': '{month} ended over a month ago.',
     'home.close.action': 'Open month end',
     'home.close.item.trialBalance': 'the trial balance doesn’t balance',
+    'home.close.item.trialBalance.owner': 'the books don’t add up',
     'home.close.unit.one': 'open item',
     'home.close.unit.other': 'open items',
     'home.close.item.drafts.one': '{count} draft not posted',
@@ -4753,6 +4764,7 @@ export default language({
     'close.check.title': 'Before closing: what is still open',
     'close.ready':
       'Ready to close {from} – {to}: nothing open, and the trial balance balances.',
+    'close.ready.owner': 'Ready to close {from} – {to}: nothing open, and the books add up.',
     'close.notReady': 'Not ready to close {from} – {to}. Open: {count}.',
     // v121 (issue 124): what the period's statements leave out, apart from ready.
     'close.leftOut.higher':
@@ -4779,7 +4791,9 @@ export default language({
     'close.item.bank': 'Bank statement lines not reconciled: {count}',
     'close.item.bank.ok': 'Every bank statement line is reconciled.',
     'close.item.trialBalance': 'The trial balance does not balance.',
+    'close.item.trialBalance.owner': 'The books don’t add up. Show this to your accountant.',
     'close.item.trialBalance.ok': 'The trial balance balances.',
+    'close.item.trialBalance.ok.owner': 'The books add up.',
     'close.drafts': 'Drafts dated in the period: {count}',
     'close.approvals': 'Approvals still open for the period: {count}',
     'close.batchInPeriod': 'documents in the period: {count}',
@@ -4789,6 +4803,7 @@ export default language({
     'close.openBank': 'Open the bank page',
     'close.tbBalanced': 'The trial balance for the period balances.',
     'close.tbNotBalanced': 'The trial balance for the period does not balance.',
+    'close.tbNotBalanced.owner': 'The books for the period don’t add up.',
     'close.openTb': 'Open the trial balance',
     'close.tbSplit': 'Debit balances at the start {opening}, debits in the period {period}, debit balances at the end {closing}.',
     'close.tbOpeningIncludes': 'As on the trial balance, the start includes the opening entry the books start with:',
@@ -5197,6 +5212,7 @@ export default language({
       'A tax template names a tax’s account and rate, so invoice lines can charge it. To add one, ask your agent: say the tax, its rate and the account it goes to.',
     'tax.intro':
       "The tax templates invoice lines name: each row's account and rate, where a template is used, and its changes. Read-only here.",
+    'tax.intro.owner': 'The tax rates used on invoice lines, where each is used, and its changes. You can only read them here.',
     'tax.total': 'Total {rate}',
     'tax.frozen': 'Frozen: used on a posted document',
     'tax.reserved': 'Reserved name',
@@ -5465,6 +5481,7 @@ export default language({
     'assets.title': 'Fixed asset register',
     'assets.intro':
       'Fixed assets as at a date: cost, accumulated depreciation, net book value, and how the register ties to the ledger.',
+    'assets.intro.owner': 'What the business owns and uses for years, as at a date: what it cost, how much has been written off, what is left, and whether this list matches your books.',
     'assets.asOf': 'As at',
     'assets.none': 'No fixed assets in the register as at {date}.',
     'assets.ties': 'The register ties to the ledger as at {date}.',
@@ -5613,6 +5630,7 @@ export default language({
     'nav.stock': 'Stock',
     'nav.stockBalance': 'Balance',
     'nav.stockLedger': 'Stock ledger',
+    'nav.stockLedger.owner': 'Stock movements',
     'nav.stockTie': 'Tie to the ledger',
     'field.movementType': 'Movement',
     'field.backReference': 'From',
@@ -5623,8 +5641,10 @@ export default language({
       'Quantity and value of each item at each place as at a date.',
     'stock.balance.none': 'No stock as at {date}.',
     'stock.ledger.title': 'Stock ledger',
+    'stock.ledger.title.owner': 'Stock movements',
     'stock.ledger.intro':
       'Every stock entry in valuation order: what came in or went out, the value it adds, and the balance after it.',
+    'stock.ledger.intro.owner': 'Everything that came in or went out, in order, with its value and what was left after it.',
     'stock.ledger.none': 'No stock entries.',
     'stock.ledger.range': '{from} – {to}: {count} entries',
     'stock.ledger.toOnly': 'To {to}: {count} entries',
@@ -6143,6 +6163,7 @@ export default language({
     'till.sessions.title': 'Till sessions',
     'till.sessions.intro':
       'Each session from opening to closing, its approval, and once posted whether the ledger matches what was approved.',
+    'till.sessions.intro.owner': 'Each session from opening to closing, its approval, and whether what went into your books matches what was approved.',
     'till.sessions.status': 'Status',
     'till.sessions.all': 'All',
     'till.sessions.none': 'No till sessions.',
@@ -8012,9 +8033,9 @@ export default language({
     'forms.booksLink.tt99': 'Accounting books (Circular 99)',
     'books.all': 'All books',
     'books.unknown': 'There is no book {book} to open here.',
-    'books.intro.household': 'The books Circular 152/2025 asks a household business to keep, read from the ledger in the circular’s own columns: S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD, by its tax status, and S3a-HKD for other taxes. A household is not an enterprise, so Circular 133’s books are not listed. A preview: Pacioli never files.',
+    'books.intro.household': 'The books Circular 152/2025 asks a household business to keep, filled from your books in the circular’s own columns: S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD, by its tax status, and S3a-HKD for other taxes. A household is not an enterprise, so Circular 133’s books are not listed. A preview: Pacioli never files.',
     'books.notOwn.household': '{book} is a Circular 133/2016 book for an enterprise. A household business is not one: its books are below.',
-    'books.intro.micro': 'The books Circular 58/2026 asks a micro-enterprise to keep, by its tax group, read from the ledger in the circular’s own columns. Circular 133’s books are not listed: they are not a micro-enterprise’s. A preview: Pacioli never files.',
+    'books.intro.micro': 'The books Circular 58/2026 asks a micro-enterprise to keep, by its tax group, filled from your books in the circular’s own columns. Circular 133’s books are not listed: they are not a micro-enterprise’s. A preview: Pacioli never files.',
     'books.micro.tt132': 'This fiscal year began on {date}, before 1 July 2026, so it is on Circular 132/2018, not Circular 58/2026 (Art. 12). Pacioli has no Circular 132 books: Circular 58’s show the figures only.',
     'books.micro.tt132NotPrinted': 'This period is in a fiscal year still on Circular 132/2018 (it began before 1 July 2026), so Pacioli shows Circular 58’s book on screen but doesn’t print it: a printed Circular 58 book would look filed under the wrong circular. Print a period from a fiscal year that begins on or after 1 July 2026.',
     'books.micro.noGroup': 'No tax group is set, so none of Circular 58’s books is kept yet: the group (the VAT and CIT methods) decides which (Art. 4(1)). The owner sets it in Settings, on the organization type card.',
@@ -9318,7 +9339,7 @@ export default language({
     // issue 139 (task hh5): an individual landlord's page and type.
     "nav.landlord": "Rent and tax",
     "nav.about.landlord": "Your leases, the year’s rent and the tax on it.",
-    "landlord.title": "Rent and leases",
+    "landlord.title": "Rent and tax",
     "landlord.preview": "A preview: Pacioli works out your rent tax from the leases your agent records, and files nothing. Check it with your accountant before you file or pay.",
     "landlord.periodLabel": "Return",
     "landlord.periodOption": "{period} · due {date}",
@@ -9418,14 +9439,14 @@ export default language({
     "landlord.reg.prop.land": "Land",
     "landlord.reg.prop.otherKind": "Other",
     "orgType.landlord": "Individual landlord (rents out real estate)",
-    "orgType.brings.landlord": "A lease register instead of enterprise books: your properties and leases, the year’s rent against 1 billion đồng, and the VAT and PIT on it as 01/BĐS with 01/BK-BĐS, on the Rent and leases page. A preview: Pacioli files nothing.",
+    "orgType.brings.landlord": "A lease register instead of enterprise books: your properties and leases, the year’s rent against 1 billion đồng, and the VAT and PIT on it as 01/BĐS with 01/BK-BĐS, on the Rent and tax page. A preview: Pacioli files nothing.",
     "forms.otherType.landlord": "{form} is a Circular 133/2016 form for an enterprise. An individual landlord is not one: its rent and tax are on its own page.",
-    "forms.hiddenChart.landlord": "An individual landlord is not an enterprise, so no statutory form here is its own. Its rent, 01/BĐS and 01/BK-BĐS are on the Rent and leases page.",
-    "forms.landlordLink": "Open Rent and leases",
-    "cit.hiddenChart.landlord": "An individual landlord doesn’t file corporate income tax: it isn’t an enterprise. The PIT on its rent is on the Rent and leases page.",
-    "vatReturn.notTheirs.landlord": "An individual landlord doesn’t file 01/GTGT: the VAT on rent is declared on 01/BĐS, on the Rent and leases page. This page reads 01/GTGT, the deduction method’s return.",
-    "books.intro.landlord": "An individual landlord keeps a lease register, not enterprise books: Circular 133’s books are not listed. Its rent and tax are on the Rent and leases page. A preview: Pacioli never files.",
-    "books.notOwn.landlord": "{book} is a Circular 133/2016 book for an enterprise. An individual landlord is not one: its leases are on the Rent and leases page.",
+    "forms.hiddenChart.landlord": "An individual landlord is not an enterprise, so no statutory form here is its own. Its rent, 01/BĐS and 01/BK-BĐS are on the Rent and tax page.",
+    "forms.landlordLink": "Open Rent and tax",
+    "cit.hiddenChart.landlord": "An individual landlord doesn’t file corporate income tax: it isn’t an enterprise. The PIT on its rent is on the Rent and tax page.",
+    "vatReturn.notTheirs.landlord": "An individual landlord doesn’t file 01/GTGT: the VAT on rent is declared on 01/BĐS, on the Rent and tax page. This page reads 01/GTGT, the deduction method’s return.",
+    "books.intro.landlord": "An individual landlord keeps a lease register, not enterprise books: Circular 133’s books are not listed. Its rent and tax are on the Rent and tax page. A preview: Pacioli never files.",
+    "books.notOwn.landlord": "{book} is a Circular 133/2016 book for an enterprise. An individual landlord is not one: its leases are on the Rent and tax page.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     // issue 111 (task vn11): the Related parties page.
     'nav.vndRates': 'VND rates',

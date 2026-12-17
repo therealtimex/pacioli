@@ -1488,3 +1488,21 @@ test('issue 112: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
 });
+
+test('vn12 piece 7 (verdict v19): the staff pay return under the household is the owner’s sign-in only', async (t) => {
+  const seen: boolean[] = [];
+  for (const credential of ['owner', 'APC-0001']) {
+    asOwner();
+    ses().session.credential = credential as never;
+    const page = await mountPage(PAGE, {
+      route: '/household?from=2026-08-01&to=2026-08-31',
+      mocks: mocks(() => ({ household: HOUSEHOLD_NEAR })),
+    });
+    await settle(6);
+    seen.push(!!page.one('household-pit'));
+    page.unmount();
+  }
+  ses().session.credential = 'owner' as never;
+  t.deepEqual(seen, [true, false], 'the owner; not a named approver');
+  t.end();
+});

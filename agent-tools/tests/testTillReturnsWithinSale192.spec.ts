@@ -836,7 +836,7 @@ test('earlier till returns gave back more than the whole sale: the last is refus
  * Issue 210: a return's total goes the way of its goods, or it is refused.
  * `goods`: 1 of 2, no discount. `free`: the free one of two items, with 20,000
  * off the whole (issue 196), so its share of that is more than it cost.
- * A line added with a quantity above zero has its total above zero too.
+ * Issue 213: a line added with a quantity above zero comes out the same.
  */
 const WAYS: [
   where: 'till' | 'SalesInvoice' | 'PurchaseInvoice',
@@ -846,13 +846,13 @@ const WAYS: [
   outcome: number | RegExp
 ][] = [
   ['SalesInvoice', -1, 'goods', -99999],
-  ['SalesInvoice', 1, 'goods', 99999],
+  ['SalesInvoice', 1, 'goods', -99999],
   ['SalesInvoice', -1, 'free', /would charge Khách Trả .*10[.]000/],
-  ['SalesInvoice', 1, 'free', /only .*79[.]999.* is left to give back/],
+  ['SalesInvoice', 1, 'free', /would charge Khách Trả .*10[.]000/],
   ['PurchaseInvoice', -1, 'goods', -99999],
-  ['PurchaseInvoice', 1, 'goods', 99999],
+  ['PurchaseInvoice', 1, 'goods', -99999],
   ['PurchaseInvoice', -1, 'free', /would add .*10[.]000.* to what you owe/],
-  ['PurchaseInvoice', 1, 'free', /only .*79[.]999.* is left to give back/],
+  ['PurchaseInvoice', 1, 'free', /would add .*10[.]000.* to what you owe/],
   ['till', -1, 'free', /10[.]000.* that the customer owes/],
   ['till', -1, 'goods', -99999],
 ];

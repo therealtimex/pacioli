@@ -13,6 +13,7 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { lineCell, type BankLinesView, type BankView } from '../lib/views';
 import { t, tn } from '../lib/session';
+import { accountWords } from '../lib/ownerWords';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -39,6 +40,13 @@ const status = computed(() =>
 const bank = useLoad(() => api.view<BankView>(token(), 'bank'));
 const lines = useLoad(() =>
   api.view<BankLinesView>(token(), 'bank/lines', { account: account.value, status: status.value })
+);
+/** Its name on the page: an owner's without its number. */
+const shownAccount = computed(() =>
+  accountWords(
+    account.value,
+    (bank.data.value?.accounts ?? []).map((a) => a.account)
+  )
 );
 const selected = computed(() => bank.data.value?.accounts.find((a) => a.account === account.value) ?? null);
 // Line amounts are in the account's currency.
@@ -123,7 +131,7 @@ const typeName = (
     <section v-if="account" class="space-y-2" data-test="bank-lines">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-semibold text-lg break-words">
-          {{ t('bank.lines', { account }) }}
+          {{ t('bank.lines', { account: shownAccount }) }}
         </h2>
         <Tabs
           :model-value="status"

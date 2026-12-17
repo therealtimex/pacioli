@@ -1,0 +1,3 @@
+### Changed
+
+- Vietnam, household businesses, landlords and micro-enterprises: the pages the owner keeps are in plain words. Bank shows each account by name with "In your books", without account numbers or Dr and Cr; Month end says whether the books add up, and shows the trial balance only when they don't; tax templates name what the tax is for; the accounts in Settings and the account check under the VAT return are under "For your accountant". The figures are the same, and viewers still read the accountant's words. On a household's own-money card, profit paid straight out of cash or the bank (account 4212) is now listed as taken out, and costs are no longer asked about when they can't change the tax: on % of revenue, or not subject to tax. (Refs #112, #116)

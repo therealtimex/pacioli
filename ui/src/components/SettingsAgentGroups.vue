@@ -22,6 +22,8 @@
 import { computed } from 'vue';
 import type { SettingsView } from '../../../agent-tools/viewTypes';
 import { t, tn } from '../lib/session';
+import { hasOwnerMenu } from '../lib/nav';
+import { accountWords } from '../lib/ownerWords';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import SettingsRow from './ui/SettingsRow.vue';
 // Task ga8 (Product/UX ga8 ask 3 S3-2): the next number kept whole.
@@ -31,10 +33,16 @@ const props = defineProps<{
   view: SettingsView | null;
   /** Show the Selling group's own rows even before the view is read. */
   selling?: boolean;
+  /** The chart of accounts, for the accountant's fold of an owner. */
+  chart?: string | null;
 }>();
 
 const notSet = () => t('settings.agentSet.notSet');
 const acc = (v: string | null | undefined) => v || notSet();
+/** Outside the accountant's fold an owner reads no account number. */
+const place = (v: string | null | undefined) =>
+  v ? accountWords(v) : notSet();
+const owner = computed(hasOwnerMenu);
 const onOff = (on: boolean) => t(on ? 'settings.on' : 'settings.off');
 
 const days = (n: number | null) =>
@@ -184,91 +192,109 @@ const tills = computed(() => props.view?.selling.tills ?? 0);
         <template #value
           ><span class="block">{{
             t('settings.agentSet.stock.inHand', {
-              account: acc(view.stock.stockInHand),
+              account: place(view.stock.stockInHand),
             })
           }}</span
           ><span class="block">{{
             t('settings.agentSet.stock.notBilled', {
-              account: acc(view.stock.stockReceivedButNotBilled),
+              account: place(view.stock.stockReceivedButNotBilled),
             })
           }}</span
           ><span class="block">{{
             t('settings.agentSet.stock.cogs', {
-              account: acc(view.stock.costOfGoodsSold),
+              account: place(view.stock.costOfGoodsSold),
             })
           }}</span></template
         >
       </SettingsRow>
     </SettingsGroup>
 
-    <SettingsGroup
-      id-base="set-accounts"
-      :title="t('settings.group.accounts')"
-      data-group="accounts"
-    >
-      <SettingsRow
-        kind="agent"
-        id-base="set-acc-exchange"
-        :label="t('settings.agentSet.acc.exchange')"
-        :help="t('settings.agentSet.acc.exchangeWhat')"
-        data-row="exchange-accounts"
+    <!-- Task vn12 (issue 116): an owner without a chart of accounts finds
+         the accounts under one fold, as the accountant's. -->
+    <component :is="owner ? 'details' : 'div'" data-test="settings-accountant">
+      <summary v-if="owner" class="cursor-pointer mb-2">
+        <h2 class="inline ui-settings-group-title">
+          {{ t('nav.accountant') }}
+        </h2>
+      </summary>
+      <SettingsGroup
+        id-base="set-accounts"
+        :title="t('settings.group.accounts')"
+        data-group="accounts"
       >
-        <template #value
-          ><span class="block">{{
-            t('settings.agentSet.acc.gain', {
-              account: acc(view.accounts.exchangeGain),
-            })
-          }}</span
-          ><span class="block">{{
-            t('settings.agentSet.acc.loss', {
-              account: acc(view.accounts.exchangeLoss),
-            })
-          }}</span
-          ><span class="block">{{
-            t('settings.agentSet.acc.revaluation', {
-              account: acc(view.accounts.exchangeRevaluation),
-            })
-          }}</span></template
+        <SettingsRow
+          v-if="owner && chart"
+          kind="fixed"
+          id-base="company-chart"
+          :label="t('company.chart.label')"
+          :value="chart"
+          :why="t('company.chart.why')"
+          data-row="company-chart"
+        />
+        <SettingsRow
+          kind="agent"
+          id-base="set-acc-exchange"
+          :label="t('settings.agentSet.acc.exchange')"
+          :help="t('settings.agentSet.acc.exchangeWhat')"
+          data-row="exchange-accounts"
         >
-      </SettingsRow>
-      <SettingsRow
-        kind="agent"
-        id-base="set-acc-discount"
-        :label="t('settings.agentSet.acc.discount')"
-        :value="acc(view.accounts.discount)"
-        :help="t('settings.agentSet.acc.discountWhat')"
-        data-row="discount-account"
-      />
-      <SettingsRow
-        kind="agent"
-        id-base="set-acc-writeoff"
-        :label="t('settings.agentSet.acc.writeOff')"
-        :help="t('settings.agentSet.acc.writeOffWhat')"
-        data-row="writeoff-accounts"
-      >
-        <template #value
-          ><span class="block">{{
-            t('settings.agentSet.acc.writeOffLine', {
-              account: acc(view.accounts.writeOff),
-            })
-          }}</span
-          ><span class="block">{{
-            t('settings.agentSet.acc.roundOffLine', {
-              account: acc(view.accounts.roundOff),
-            })
-          }}</span></template
+          <template #value
+            ><span class="block">{{
+              t('settings.agentSet.acc.gain', {
+                account: acc(view.accounts.exchangeGain),
+              })
+            }}</span
+            ><span class="block">{{
+              t('settings.agentSet.acc.loss', {
+                account: acc(view.accounts.exchangeLoss),
+              })
+            }}</span
+            ><span class="block">{{
+              t('settings.agentSet.acc.revaluation', {
+                account: acc(view.accounts.exchangeRevaluation),
+              })
+            }}</span></template
+          >
+        </SettingsRow>
+        <SettingsRow
+          kind="agent"
+          id-base="set-acc-discount"
+          :label="t('settings.agentSet.acc.discount')"
+          :value="acc(view.accounts.discount)"
+          :help="t('settings.agentSet.acc.discountWhat')"
+          data-row="discount-account"
+        />
+        <SettingsRow
+          kind="agent"
+          id-base="set-acc-writeoff"
+          :label="t('settings.agentSet.acc.writeOff')"
+          :help="t('settings.agentSet.acc.writeOffWhat')"
+          data-row="writeoff-accounts"
         >
-      </SettingsRow>
-      <SettingsRow
-        v-if="view.payroll.mappings.length"
-        kind="agent"
-        id-base="set-acc-payroll"
-        :label="t('settings.agentSet.acc.payroll')"
-        :value="view.payroll.mappings.join(', ')"
-        :help="t('settings.agentSet.acc.payrollWhat')"
-        data-row="payroll-mapping"
-      />
-    </SettingsGroup>
+          <template #value
+            ><span class="block">{{
+              t('settings.agentSet.acc.writeOffLine', {
+                account: acc(view.accounts.writeOff),
+              })
+            }}</span
+            ><span class="block">{{
+              t('settings.agentSet.acc.roundOffLine', {
+                account: acc(view.accounts.roundOff),
+              })
+            }}</span></template
+          >
+        </SettingsRow>
+        <SettingsRow
+          v-if="view.payroll.mappings.length"
+          kind="agent"
+          id-base="set-acc-payroll"
+          :label="t('settings.agentSet.acc.payroll')"
+          :value="view.payroll.mappings.join(', ')"
+          :help="t('settings.agentSet.acc.payrollWhat')"
+          data-row="payroll-mapping"
+        />
+      </SettingsGroup>
+    </component>
   </template>
 
   <SettingsGroup

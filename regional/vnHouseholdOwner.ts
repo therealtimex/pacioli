@@ -39,6 +39,7 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
   | 'putIn'
   | 'takenOut'
   | 'unstated'
+  | 'fromProfit'
   | 'toCheckCosts'
   | 'toCheckRevenue'
   | 'effect'
@@ -65,6 +66,11 @@ export const HOUSEHOLD_OWNER_WORDS: Record<
     en: 'Taken out straight on the owner’s account, with no record of what for. It isn’t in costs.',
     vi: 'Ghi thẳng vào tài khoản vốn của chủ hộ, chưa ghi rút để làm gì. Khoản này không nằm trong chi phí.',
     pl: 'Wypłacone bezpośrednio z konta właściciela, bez zapisu na jaki cel. Nie ma tego w kosztach.',
+  },
+  fromProfit: {
+    en: 'Paid out of the profit, with no record of what for. It isn’t in costs.',
+    vi: 'Chi thẳng từ lợi nhuận, chưa ghi rút để làm gì. Khoản này không nằm trong chi phí.',
+    pl: 'Wypłacone prosto z zysku, bez zapisu na jaki cel. Nie ma tego w kosztach.',
   },
   toCheckCosts: {
     en: 'Are these the owner’s own money? Their descriptions suggest they may be, and they’re booked as costs. If one is, cancel it and record it as the owner’s. If not, leave it.',

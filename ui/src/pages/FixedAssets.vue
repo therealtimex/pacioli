@@ -31,6 +31,7 @@ import {
   type FixedAssetRegister,
 } from '../lib/assets';
 import { t } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -107,7 +108,7 @@ watch(asOf, () => void reg.load());
 
 <template>
   <main class="p-3 sm:p-6 space-y-4" data-test="fixed-assets">
-    <PageHeader :title="t('assets.title')" :intro="t('assets.intro')">
+    <PageHeader :title="t('assets.title')" :intro="t(plain('assets.intro'))">
       <template #actions>
         <Button
           variant="ghost"
