@@ -13,6 +13,11 @@
  * net profit by month at full width, then income and expenses and cash
  * side by side from 960 px of content (Product/UX PRODUCTUX-1 P2: all
  * three kept).
+ *
+ * Task vn12 piece 7: in an owner's menu (a household, a landlord, a
+ * micro-enterprise) the income, expenses and net profit cards also say this
+ * month's figure and open the owner's own book (lib/ownerBooks), with one
+ * line and Profit and loss under them.
  */
 import { computed, onMounted } from 'vue';
 import {
@@ -23,6 +28,10 @@ import {
   shortMonth,
   type ChartSeries,
 } from '../lib/charts';
+import { bookCode, type BookSummary } from '../lib/accountingBooks';
+import { isLandlord } from '../lib/landlord';
+import { hasOwnerMenu } from '../lib/nav';
+import { ownerBooks } from '../lib/ownerBooks';
 import type { ProfitAndLoss } from '../lib/statements';
 import type { LedgerView } from '../lib/views';
 import { session, t, tn } from '../lib/session';
@@ -77,6 +86,47 @@ const data = useLoad(async () => {
 onMounted(data.load);
 
 /**
+ * The owner's books, read apart: the figures don't wait for them, and
+ * without an answer there's no link and no line. A landlord's income is on
+ * their own page.
+ */
+const owner = computed(hasOwnerMenu);
+const books = useLoad(async () => {
+  if (!owner.value) return null;
+  if (isLandlord(session.companyView)) return { income: null, expense: null };
+  const { accountingBooks } = await api.view<{
+    accountingBooks: { books: BookSummary[] };
+  }>(token(), 'accounting-books', { asOf: today() });
+  return ownerBooks(accountingBooks.books);
+});
+onMounted(books.load);
+/** Where a figure's card leads: a book, the landlord's page, or nowhere. */
+function leadsTo(key: string) {
+  const b = books.data.value;
+  if (!b) return null;
+  if (key === 'income' && isLandlord(session.companyView))
+    return { to: { name: 'landlord' }, label: t('nav.landlord') };
+  const id = key === 'income' ? b.income : b.expense;
+  return id
+    ? {
+        to: { name: 'accounting-books', query: { book: id } },
+        label: t('home.year.openBook', { book: bookCode(id) }),
+      }
+    : null;
+}
+/**
+ * What to say of the books, beside Profit and loss. That none of expenses
+ * is kept only when a revenue book in force shows it: with no tax status or
+ * group set yet (and for a landlord) nothing says which books the rules
+ * ask for, so nothing is said of them (verifier, vn12 piece 7).
+ */
+const booksLine = computed(() => {
+  const b = books.data.value;
+  if (b?.expense) return 'home.year.booksDiffer';
+  return b?.income ? 'home.year.noExpenseBook' : null;
+});
+
+/**
  * #76 S4-2: a year with no income, no expense and no cash yet draws no
  * chart (its axes would read 0–1): an empty state says what to do next.
  */
@@ -94,15 +144,19 @@ const figures = computed(() => {
   const p = data.data.value?.profit;
   if (!p) return [];
   const total = (vs: string[]) => unitsToString(sumUnits(vs));
+  // This month's, the last of the year's months so far.
+  const month = (vs: string[]) =>
+    owner.value && vs.length ? vs[vs.length - 1] || '0' : null;
   const losses = p.net.filter((v) => (toUnits(v) ?? 0n) < 0n).length;
   const out = [
-    { key: 'income', label: t('home.year.income'), amount: total(p.income), note: t('home.year.toDate') },
-    { key: 'expense', label: t('home.year.expense'), amount: total(p.expense), note: t('home.year.toDate') },
+    { key: 'income', label: t('home.year.income'), amount: total(p.income), note: t('home.year.toDate'), month: month(p.income) },
+    { key: 'expense', label: t('home.year.expense'), amount: total(p.expense), note: t('home.year.toDate'), month: month(p.expense) },
     {
       key: 'net',
       label: t('home.year.net'),
       amount: total(p.net),
       note: losses ? tn('home.year.lossMonths', losses) : t('home.year.noLoss'),
+      month: month(p.net),
     },
   ];
   if (props.cash)
@@ -111,6 +165,7 @@ const figures = computed(() => {
       label: t('home.year.cash'),
       amount: props.cash.amount,
       note: tn('home.year.cashNote', props.cash.accounts),
+      month: null,
     });
   return out;
 });
@@ -207,8 +262,30 @@ const cashSeries = computed<ChartSeries[]>(() => {
             }}</span>
           </p>
           <p class="text-sm text-text-muted">{{ f.note }}</p>
+          <p v-if="f.month !== null" class="text-sm" data-test="figure-month">
+            {{ t('home.year.thisMonth') }}{{ ' '
+            }}<span class="whitespace-nowrap tnum font-medium"
+              >{{ amt(f.month) }} {{ currency }}</span
+            >
+          </p>
+          <router-link
+            v-if="f.month !== null && leadsTo(f.key)"
+            :to="leadsTo(f.key)!.to"
+            class="link text-sm"
+            data-test="figure-book"
+            >{{ leadsTo(f.key)!.label }}</router-link
+          >
         </li>
       </ul>
+      <p v-if="books.data.value" class="text-sm" data-test="figures-books">
+        <template v-if="booksLine">{{ t(booksLine) }}{{ ' ' }}</template>
+        <router-link
+          :to="{ name: 'profit-and-loss' }"
+          class="link"
+          data-test="figures-pl"
+          >{{ t('home.year.openPl') }}</router-link
+        >
+      </p>
       <!-- 1. Net profit by month, at full width (the Home Screen). -->
       <figure class="space-y-2 min-w-0" data-test="chart-net">
         <figcaption id="chart-net-caption" class="font-medium">

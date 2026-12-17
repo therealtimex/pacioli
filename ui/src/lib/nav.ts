@@ -7,7 +7,7 @@
  */
 import { computed, onUnmounted, ref, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { isNamedApprover, session } from './session';
+import { isNamedApprover, session, t } from './session';
 import { isUs } from './donors';
 import { isIndia } from './gst';
 import { OWNER_PAGES, viewerMayOpen } from './credentials';
@@ -603,6 +603,129 @@ export const GROUPS: Group[] = [
 ];
 
 /**
+ * Task vn12 piece 7 (issues 112, 116): whether this sign-in gets the
+ * owner's menu, without a chart of accounts: a household business's, an
+ * individual landlord's or a micro-enterprise's owner, and their named
+ * approvers (the lead's decision). A viewer, often the accountant, keeps
+ * the full menu. It says what is offered, never what may be opened.
+ */
+export const hasOwnerMenu = (): boolean =>
+  session.role === 'approver' &&
+  (isHousehold(session.companyView) ||
+    isLandlord(session.companyView) ||
+    session.companyView?.organizationType === 'micro');
+
+/** Pages of Lists, Month end and Stock an owner keeps where they were. */
+const OWNER_KEEPS: ReadonlySet<string> = new Set([
+  '/prices',
+  '/pricing',
+  '/loyalty',
+  '/tax-templates',
+  '/contacts',
+  '/csv-imports',
+  '/month-end',
+  '/assets',
+  '/stock/balance',
+  '/stock/ledger',
+  '/stock/trace',
+]);
+/** The accountant's page's heading and line for a page moved to it. */
+const ACCOUNTANT_PLACE: Record<string, Pick<Link, 'part' | 'about'>> = {
+  '/group-accounts': { part: 'ledgers' },
+  '/dimensions': { part: 'planning' },
+  '/schedules': { part: 'planning', about: 'nav.about.schedules' },
+  '/stock/tie': { part: 'ledgers', about: 'nav.about.stockTie' },
+  '/stock/received-not-billed': { part: 'ledgers', about: 'nav.about.rnb' },
+};
+/** One page for both sides, as orders: customers', then suppliers'. */
+const OVERDUE = LISTS.find((l) => l.to === '/overdue')!;
+
+/**
+ * The owner's sections. Their own page is in the menu itself, Overdue
+ * under Sales and Purchases, and every page not placed here is on the
+ * accountant's page (Reports' address), so a page added to a section
+ * later is never left out.
+ */
+function ownerGroups(): Group[] {
+  const micro = session.companyView?.organizationType === 'micro';
+  const report = (to: string) => REPORTS.find((l) => l.to === to)!;
+  const books = micro ? ['/books', '/forms'].map(report) : [];
+  // A household's books (S2c-HKD and the rest) and its staff's PIT return
+  // sit under its own page, which holds its taxes: no Tax section, which
+  // would open a form a household without staff doesn't file (Product/UX).
+  // A landlord's are the accountant's.
+  const underOwn = isHousehold(session.companyView)
+    ? ['/books', '/pit-return'].map(report)
+    : [];
+  const taxes = micro
+    ? ['/vat-return', '/cit-quarters', '/cit-return', '/pit-return'].map(report)
+    : [];
+  const own = REPORTS.filter((l) => l.household || l.landlord);
+  const placed = new Set([...books, ...underOwn, ...taxes, ...own, OVERDUE]);
+  const kept = (links: Link[]) => links.filter((l) => OWNER_KEEPS.has(l.to));
+  const accountant = [...REPORTS, ...LISTS, ...MONTH_END, ...STOCK]
+    .filter((l) => !placed.has(l) && !OWNER_KEEPS.has(l.to))
+    .map((l) => ({ ...l, ...ACCOUNTANT_PLACE[l.to] }));
+  const out: Group[] = GROUPS.flatMap((g): Group[] => {
+    if (g.key === 'nav.sales')
+      return [{ ...g, children: [...SALES, { ...OVERDUE, side: 'sales' }] }];
+    if (g.key === 'nav.purchases')
+      return [
+        {
+          ...g,
+          children: [
+            ...PURCHASES,
+            { ...OVERDUE, to: '/overdue?side=payable', side: 'purchase' },
+          ],
+        },
+      ];
+    if (g.key === 'nav.stock') return [{ ...g, children: kept(STOCK) }];
+    if (g.key === 'nav.lists') return [{ ...g, children: kept(LISTS) }];
+    if (g.key === 'nav.monthEnd') return [{ ...g, children: kept(MONTH_END) }];
+    if (g.key === 'nav.reports')
+      return [
+        {
+          ...g,
+          key: 'nav.accountant',
+          icon: 'user-circle',
+          children: accountant,
+        },
+      ];
+    return [g];
+  });
+  const mine = own.filter((l) =>
+    l.landlord
+      ? isLandlord(session.companyView)
+      : isHousehold(session.companyView)
+  );
+  out.push(
+    ...mine.map(
+      (l): Group => ({
+        to: l.to,
+        key: l.key,
+        icon: 'file-text',
+        ...(underOwn.length ? { children: [l, ...underOwn] } : {}),
+      })
+    )
+  );
+  if (books.length)
+    out.push({
+      to: books[0].to,
+      key: 'nav.books',
+      icon: 'file-text',
+      children: books,
+    });
+  if (taxes.length)
+    out.push({
+      to: taxes[0].to,
+      key: 'nav.tax',
+      icon: 'coins',
+      children: taxes,
+    });
+  return out;
+}
+
+/**
  * #71 (ui r94): the sidebar's groups, by section key, in order. Home and
  * Approvals sit above them (NAV_TOP). Task 71: Sales and Purchases lead
  * Trading, with quotes and orders under them.
@@ -626,6 +749,23 @@ export const NAV_GROUPS: { key: string; sections: string[] }[] = [
   },
 ];
 
+/** Task vn12 piece 7: the same groups for an owner's menu. */
+export const OWNER_NAV_GROUPS: typeof NAV_GROUPS = NAV_GROUPS.map((g) =>
+  g.key === 'nav.group.books'
+    ? {
+        key: 'nav.group.booksTax',
+        sections: [
+          'nav.household',
+          'nav.landlord',
+          'nav.books',
+          'nav.tax',
+          'nav.monthEnd',
+          'nav.accountant',
+        ],
+      }
+    : g
+);
+
 /**
  * G3 S6 (D3): a section page's headings, in order, each with the links
  * whose `part` it is (Link.part). A heading with no link for this company
@@ -638,6 +778,13 @@ export const SECTION_PARTS: Record<string, { key: string; title: string }[]> = {
     { key: 'tax', title: 'nav.part.tax' },
     { key: 'planning', title: 'nav.part.planning' },
     { key: 'giving', title: 'nav.part.giving' },
+  ],
+  // Task vn12 piece 7: the accountant's page of an owner's menu.
+  'nav.accountant': [
+    { key: 'statements', title: 'nav.part.statements' },
+    { key: 'ledgers', title: 'nav.part.ledgers' },
+    { key: 'tax', title: 'nav.part.tax' },
+    { key: 'planning', title: 'nav.part.planning' },
   ],
   'nav.lists': [
     { key: 'people', title: 'nav.part.people' },
@@ -695,22 +842,28 @@ export function useNav() {
   };
   const under = (to: string) =>
     route.path === to || route.path.startsWith(`${to}/`);
-  /** The address's side (?side=purchase), else the page's, else sales. */
+  /**
+   * The address's side (?side=purchase; Overdue's suppliers: payable), else
+   * the page's, else sales.
+   */
   const side = computed<Side>(() =>
-    route.query.side === 'purchase' ? 'purchase' : pageSide.value ?? 'sales'
+    route.query.side === 'purchase' || route.query.side === 'payable'
+      ? 'purchase'
+      : pageSide.value ?? 'sales'
   );
   const within = (l: Link) =>
     ((l.exact ? route.path === pathOf(l.to) : under(pathOf(l.to))) ||
       (l.also ?? []).some(under)) &&
     (!l.side || l.side === side.value);
   const groups = computed(() => {
+    const all = hasOwnerMenu() ? ownerGroups() : GROUPS;
     if (session.role === 'cashier')
       return GROUPS.filter((g) => g.to === '/till');
-    if (session.role !== 'viewer' && !isNamedApprover()) return GROUPS;
+    if (session.role !== 'viewer' && !isNamedApprover()) return all;
     // #95: the sections with a page this sign-in opens, each opening on
     // its first such page when its own isn't one (a viewer's Lists:
     // Cost centres and projects).
-    return GROUPS.flatMap((g): Group[] => {
+    return all.flatMap((g): Group[] => {
       if (!g.children) return mayOpen(g.to) ? [g] : [];
       const kids = g.children.filter((l) => mayOpen(l.to));
       if (!kids.length) return [];
@@ -782,12 +935,14 @@ export function useNav() {
   );
   /** The groups with the sections this person sees (a cashier: Trading). */
   const sectionGroups = computed(() =>
-    NAV_GROUPS.map((ng) => ({
-      key: ng.key,
-      sections: ng.sections
-        .map((k) => groups.value.find((g) => g.key === k))
-        .filter((g): g is Group => g !== undefined),
-    })).filter((ng) => ng.sections.length > 0)
+    (hasOwnerMenu() ? OWNER_NAV_GROUPS : NAV_GROUPS)
+      .map((ng) => ({
+        key: ng.key,
+        sections: ng.sections
+          .map((k) => groups.value.find((g) => g.key === k))
+          .filter((g): g is Group => g !== undefined),
+      }))
+      .filter((ng) => ng.sections.length > 0)
   );
   return {
     groups,
@@ -800,6 +955,24 @@ export function useNav() {
     sectionGroups,
   };
 }
+
+/**
+ * Task vn12 piece 7: a report's link back: to Reports, or in an owner's
+ * menu to the section the page now sits in, by its name; none on the page
+ * its section opens on (the menu has it). Given the page's own path.
+ */
+export function backFrom(path: string): { to: string; label: string } | null {
+  if (!hasOwnerMenu()) return { to: '/reports', label: t('nav.reports') };
+  const g = ownerGroups().find((x) =>
+    (x.children ?? [x]).some((l) => pathOf(l.to) === path)
+  );
+  const at = g ?? { to: '/reports', key: 'nav.accountant' };
+  return pathOf(at.to) === path ? null : { to: at.to, label: t(at.key) };
+}
+
+/** A page's name for the tab: Reports' address is the accountant's page. */
+export const routeTitleKey = (name: string): string | undefined =>
+  name === 'reports' && hasOwnerMenu() ? 'nav.accountant' : ROUTE_TITLES[name];
 
 /**
  * S4-1: each page's name for the browser tab ("Page · Company · Pacioli"),
