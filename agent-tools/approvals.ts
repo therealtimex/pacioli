@@ -104,6 +104,7 @@ import {
 } from './tools/pricingApply';
 import { customerAccountingNotOverThreshold } from './tools/sgGstF5';
 import { srcaSNoCustomerGst } from 'models/baseModels/Invoice/invoiceNow';
+import { assertNotOverReturn, assertOverReturnNotApproved } from './overReturn';
 import { assertNotRedeemedReturn, assertRedeemedReturnNotApproved } from './redeemedReturn';
 import {
   documentFacts,
@@ -1915,6 +1916,8 @@ export async function requestApproval(
   // Task lp1 (#179): a return of a sale that redeemed points; the core
   // refuses it at submit.
   if (action === 'submit') assertNotRedeemedReturn(doc, 'name');
+  // Issue 192: a return's draft that gives back more than was paid.
+  if (action === 'submit') await assertNotOverReturn(doc, 'name');
   // task gstn (#120, L-gstn-1 = A): a Singapore SRCA-S sale whose customer
   // has no GST registration number; the core refuses it at submit.
   if (action === 'submit') {
@@ -2356,6 +2359,8 @@ export async function decideApproval(
   // Task lp1 (#179): nor a return of a sale that redeemed points, asked for
   // before its request was refused.
   if (input.decision === 'approve' && approval.action === 'submit') assertRedeemedReturnNotApproved(doc, `Approval ${id}`, false);
+  // Issue 192: nor a return that gives back more than was paid.
+  if (input.decision === 'approve' && approval.action === 'submit') await assertOverReturnNotApproved(doc, `Approval ${id}`, false);
 
   const currentContent = approvalContent(doc, approval.action);
   if (input.decision === 'approve') await assertPeriodOpenFor(fyo, currentContent, 'id');

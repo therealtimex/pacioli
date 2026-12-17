@@ -246,7 +246,10 @@ function checkMatches(
     if (line.amount && !(row.amount as Money)?.eq(line.amount.neg())) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(line.amount.neg())}`);
     if ((row.tax || null) !== line.tax) problems.push(`items[${i}].tax is ${String(row.tax || null)}`);
     if (row.account !== line.account) problems.push(`items[${i}].account is ${String(row.account)}`);
-    if (Number(row.itemDiscountPercent ?? 0) !== line.itemDiscountPercent) problems.push(`items[${i}].itemDiscountPercent is ${String(row.itemDiscountPercent)}`);
+    // Issue 192: what is left of a line's percentage, on the last note, is an
+    // amount off each unit (Invoice.applyReturnCompletion).
+    const moved = exact && !!row.setItemDiscountAmount && !Number(row.itemDiscountPercent ?? 0);
+    if (!moved && Number(row.itemDiscountPercent ?? 0) !== line.itemDiscountPercent) problems.push(`items[${i}].itemDiscountPercent is ${String(row.itemDiscountPercent)}`);
     if (dim(row.costCenter) !== line.costCenter) problems.push(`items[${i}].costCenter is ${String(dim(row.costCenter))}`);
     if (dim(row.project) !== line.project) problems.push(`items[${i}].project is ${String(dim(row.project))}`);
     if (dim(row.donorRestriction) !== line.donorRestriction) problems.push(`items[${i}].donorRestriction is ${String(dim(row.donorRestriction))}`);

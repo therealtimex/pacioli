@@ -1666,10 +1666,7 @@ const payWords = computed(() => {
               :sending="sending"
               @submit="sendReturn"
             />
-            <Alert
-              v-if="returnError"
-              tone="error"
-              data-test="till-return-error"
+            <Alert v-if="returnError" tone="error" data-test="till-return-error"
               >{{ returnError }}</Alert
             >
           </Card>

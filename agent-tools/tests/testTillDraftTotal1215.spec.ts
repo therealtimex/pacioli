@@ -315,15 +315,15 @@ test('setup', async () => {
   await c.setup();
 });
 
-test('1c: a pre-#158 draft refund (saved -219.00, paid 219.00) is refused at the close', async (t) => {
+test('1c: a pre-#158 draft refund, saved and paid at another total (180.00 or 219.00), is refused at the close', async (t) => {
   const { sold, posted } = await soldDay();
   t.ok(posted, 'the sale posted with its day: 398.00');
   const { session, refund } = await refundDraft(sold.name);
-  await asBefore158(session, refund, 219);
+  await asBefore158(session, refund, 180);
   const before = await sessionOf(session);
 
   const preview = await refusal(() =>
-    previewClose(fyo, session, closeBody(498 - 219))
+    previewClose(fyo, session, closeBody(498 - 180))
   );
   t.equal(preview?.code, 'DRAFT_TOTAL_CHANGED', 'the preview refuses it');
   t.equal(preview?.status, 409, '409');
@@ -335,18 +335,18 @@ test('1c: a pre-#158 draft refund (saved -219.00, paid 219.00) is refused at the
       preview?.details.now,
       preview?.details.paid,
     ],
-    [refund, true, '-219.00', '-199.00', '219.00'],
+    [refund, true, '-180.00', '-199.00', '180.00'],
     "it names the refund, its saved total, today's and the payout"
   );
   t.ok(
-    /^Refund \S+ was saved at -219\.00 but works out at -199\.00 now, so the 219\.00 paid out no longer matches\. Cancel the draft and record it again, then close the session\. Nothing was posted\. Phiếu hoàn tiền /.test(
+    /^Refund \S+ was saved at -180\.00 but works out at -199\.00 now, so the 180\.00 paid out no longer matches\. Cancel the draft and record it again, then close the session\. Nothing was posted\. Phiếu hoàn tiền /.test(
       preview?.message ?? ''
     ),
     `the words: ${preview?.message}`
   );
 
   const closed = await refusal(() =>
-    closeSession(fyo, session, closeBody(498 - 219))
+    closeSession(fyo, session, closeBody(498 - 180))
   );
   t.equal(closed?.code, 'DRAFT_TOTAL_CHANGED', 'the close refuses it');
   t.equal(await ledgerRows(refund), 0, 'nothing posted for the refund');
@@ -355,6 +355,33 @@ test('1c: a pre-#158 draft refund (saved -219.00, paid 219.00) is refused at the
     before,
     'the session is as it was: open, not counted, no batch'
   );
+
+  // 219.00, 20.00 more than was paid for the goods: issue 192's refusal.
+  await asBefore158(session, refund, 219);
+  for (const [what, call] of [
+    ['preview', previewClose],
+    ['close', closeSession],
+  ] as [string, (...args: Any[]) => Promise<unknown>][]) {
+    const over = await refusal(() => call(fyo, session, closeBody(498 - 219)));
+    t.deepEqual(
+      [
+        over?.code,
+        over?.status,
+        over?.details.document,
+        over?.details.paidBack,
+        over?.details.tooMuch,
+      ],
+      ['SESSION_HOLDS_POINTS_RETURN', 409, refund, '219.00', '20.00'],
+      `the ${what}: 219.00 was paid back, 20.00 of it too much`
+    );
+    t.match(
+      over?.message ?? '',
+      /gave back more than was paid.* Discard \S+, then .*Nothing was posted/,
+      `with the way out: ${over?.message}`
+    );
+  }
+  t.equal(await ledgerRows(refund), 0, 'nothing posted for it either');
+  t.deepEqual(await sessionOf(session), before, 'and the session as it was');
 
   // The way out: cancel the draft (and its payout), record it again.
   const pays = (await fyo.db.getAllRaw('PaymentFor', {

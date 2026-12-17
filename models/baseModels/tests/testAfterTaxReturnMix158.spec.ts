@@ -293,6 +293,8 @@ function postedTheOldWay(doc: Invoice) {
 async function oldNote(inv: Invoice, w1216Before: boolean) {
   const before = withReturnReason(await inv.getReturnDoc())!;
   for (const item of before.items ?? []) await item.set('quantity', -1);
+  // It gave back more than was paid: refused since issue 192.
+  before.validateReturnLimit = async () => undefined;
   before.getItemDiscountAmount = beforeTheFix.bind(before);
   if (w1216Before) postedTheOldWay(before);
   before.date = DATE;
@@ -406,6 +408,8 @@ test('#158 (lead): an old-way note posted before the fix reads the discount it p
 
   const old = withReturnReason(await inv.getReturnDoc())!;
   for (const item of old.items ?? []) await item.set('quantity', -1);
+  // It gave back more than was paid: refused since issue 192.
+  old.validateReturnLimit = async () => undefined;
   old.getItemDiscountAmount = beforeTheFix.bind(old);
   old.taxBaseWay = async () => 'old';
   old.date = DATE;
