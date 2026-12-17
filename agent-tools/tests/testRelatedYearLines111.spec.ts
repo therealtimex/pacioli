@@ -167,6 +167,27 @@ test('several parties: interest no line of theirs shows is said, not counted (S2
     },
     'the principal on its list, the 1m interest with its document'
   );
+  // Paid by another party, with no bank line: still nobody's on its own line.
+  const onBehalf = await entry([
+    ['635-05', M],
+    ['3411', 5 * M, ME],
+    ['331', -6 * M, SUP],
+  ]);
+  t.deepEqual(
+    (await about(onBehalf)).rest,
+    { ...REST, interestPaid: M },
+    'a loan in the entry: the supplier’s 6m doesn’t explain the interest'
+  );
+  // Money received in the same entry: the two lines don't add up to the cost.
+  const received = await entry([
+    ['635-05', M],
+    ['1121-02', 5 * M],
+    ['331', -5.6 * M, SUP],
+    ['331', -0.4 * M, ME],
+  ]);
+  const c = await about(received);
+  t.deepEqual(c.placed, [[ME, 'severalParties', 0, 0.4 * M]]);
+  t.deepEqual(c.rest, { ...REST, interestPaid: 0.6 * M });
   const earned = await entry([
     ['1121-02', 8 * M],
     ['1288', -5 * M, ME],
@@ -270,6 +291,17 @@ test('several parties: a line that only settles isn’t a sale; loans and capita
   t.deepEqual(b.placed, [[ME, 'severalParties', 0, 3 * M]]);
   t.deepEqual(b.loans, [[ME, 'borrowed', 20 * M]]);
   t.deepEqual(b.capital, [[ME, 10 * M, 0]]);
+  // 3m bought while 2m of its loan is repaid: 3m, not 1m.
+  const netted = await entry([
+    ['64227', 10 * M],
+    ['3411', 2 * M, ME],
+    ['331', -3 * M, ME],
+    ['331', M, SUP],
+    ['1121-02', -10 * M],
+  ]);
+  const c = await about(netted);
+  t.deepEqual(c.placed, [[ME, 'severalParties', 0, 3 * M]]);
+  t.deepEqual(c.rest, { ...REST, bought: 7 * M });
 });
 
 test('paid ahead: counted once, when booked, whoever the month’s entry names (S3)', async (t) => {
@@ -312,6 +344,13 @@ test('paid ahead: counted once, when booked, whoever the month’s entry names (
   ]);
   const a = await about(two);
   t.deepEqual([a.placed, a.rest], [[], undefined]);
+  // Nor when the other one is invoiced in the same entry.
+  const beside = await entry([
+    ['3387', M, ME],
+    ['131', 4 * M, SUP],
+    ['5113-05', -5 * M],
+  ]);
+  t.deepEqual((await about(beside)).placed, [], 'its 1m was counted before');
 });
 
 test('an asset or a debt: works in progress that name the party are bought; what is owed only settles', async (t) => {
