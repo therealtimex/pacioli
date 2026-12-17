@@ -265,9 +265,35 @@ test('the revenue book shows the function’s own figures, the kinds and their l
     'Chưa xác định tỷ lệ % của ngành nghề này',
     'a line with no kind says its rate is not set'
   );
+  const agents = sections[tax.kinds.findIndex((k) => k.kind === 'agents')];
   t.ok(
-    result.checks.every((c: Any) => c.ok !== false),
+    agents.heading.endsWith('(TNDN 4%)'),
+    'agents: no VAT rate in the heading, as there is no figure'
+  );
+  t.deepEqual(
+    result.checks.map((c: Any) => c.ties),
+    [true, true, true],
     'the book still ties to the ledger'
+  );
+  const due = (s: Any[]) =>
+    s[s.length - 1].rows.map((r: Any) => [r.kind, r.cells.amount]);
+  const PART = ' (chưa đủ: còn doanh thu chưa tính được thuế này)';
+  t.deepEqual(
+    due(sections),
+    [
+      ['taxWorkedOut', `4480000.00${PART}`],
+      ['taxNotBooked', ''],
+      ['payable', '0.00'],
+      ['taxWorkedOut', `2210000.00${PART}`],
+      ['taxNotBooked', ''],
+      ['payable', '0.00'],
+    ],
+    'the groups’ tax added up, the page’s own totals, and that the ledger holds another amount'
+  );
+  t.deepEqual(
+    [tax.totals.vat, tax.totals.cit],
+    ['4480000.00', '2210000.00'],
+    'the same as the function'
   );
   t.notOk(
     JSON.stringify(sections).includes('hộ kinh doanh'),
@@ -462,6 +488,80 @@ test('the owner’s choice: saved once, refused where it can’t be kept', async
   t.ok(
     no.status >= 400 && JSON.stringify(no.payload).includes('NOT_MICRO'),
     'a company that is not micro is refused'
+  );
+  t.end();
+});
+
+test('the book: booked as worked out, no sentence; S2a has the VAT only, S3a the CIT only', async (t) => {
+  const B = await company();
+  await B.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: CUSTOMER,
+      role: 'Customer',
+      defaultAccount: await leaf(B, '131'),
+    })
+    .sync();
+  await item(B, 'Rau', 'Rau củ');
+  await kinds(B, 2027, { 'Rau củ': 'goods' });
+  await sale(B, '2027-04-05', [['Rau', 10_000_000]]);
+  for (const [effectiveFrom, vat, cit] of [
+    ['2027-01-01', 'revenuePercent', 'revenuePercent'],
+    ['2027-07-01', 'revenuePercent', 'taxableIncome'],
+    ['2027-10-01', 'deduction', 'revenuePercent'],
+  ])
+    t.equal(
+      (await settings(B, { microTaxGroup: { vat, cit, effectiveFrom } }))
+        .status,
+      200
+    );
+  const book = async (id: string, fromDate: string, toDate: string) => {
+    const b = (await invokeAgentTool(B, 'get_accounting_book', {
+      book: id,
+      fromDate,
+      toDate,
+    })) as Any;
+    const s = (b.result ?? b.data ?? b).sections as Any[];
+    return s[s.length - 1].rows.map((r: Any) => [r.kind, r.cells.amount]);
+  };
+  const entry = B.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: '2027-06-30',
+    userRemark: 'Thuế quý 2 (synthetic)',
+    accounts: [
+      { account: await leaf(B, '6422'), debit: B.pesa(100_000) },
+      { account: await leaf(B, '33311'), credit: B.pesa(100_000) },
+    ],
+  });
+  await entry.sync();
+  await entry.submit();
+  t.deepEqual(
+    await book('VN-S1-DNSN', '2027-04-01', '2027-06-30'),
+    [
+      ['taxWorkedOut', '100000.00'],
+      ['payable', '100000.00'],
+      ['taxWorkedOut', '30000.00'],
+      ['taxNotBooked', ''],
+      ['payable', '0.00'],
+    ],
+    'VAT booked as worked out: nothing to say; CIT not booked: said'
+  );
+  await sale(B, '2027-08-05', [['Rau', 20_000_000]]);
+  await sale(B, '2027-11-05', [['Rau', 30_000_000]]);
+  t.deepEqual(
+    (await book('VN-S2a-DNSN', '2027-07-01', '2027-09-30')).slice(0, 2),
+    [
+      ['taxWorkedOut', '200000.00'],
+      ['taxNotBooked', ''],
+    ],
+    'S2a: 1 % of 20 million'
+  );
+  t.deepEqual(
+    (await book('VN-S3a-DNSN', '2027-10-01', '2027-12-31')).slice(0, 2),
+    [
+      ['taxWorkedOut', '90000.00'],
+      ['taxNotBooked', ''],
+    ],
+    'S3a: 0.3 % of 30 million'
   );
   t.end();
 });

@@ -175,6 +175,11 @@ test('Tax on revenue: the results first, what they leave out, the owner’s cond
       agents.includes(money('320000.00')),
     'agents: why there is no VAT, and their CIT'
   );
+  const law = flat(p.one('revenue-tax-law'));
+  t.ok(
+    law.includes('Insurance, lottery agent: Corporate income tax 4%'),
+    'the laws: agents have no VAT rate there either'
+  );
   const sort = p.byTest('revenue-tax-to-sort').map(flat);
   t.ok(
     sort[0].includes('Ngành mới') &&
@@ -257,6 +262,12 @@ test('Tax on revenue: the owner’s form', async (t) => {
   t.ok(
     p.text('revenue-tax-last-year').includes('2027'),
     'last year’s kinds, said as last year’s'
+  );
+  const covers = flat(p.one('revenue-tax-covers'));
+  t.ok(
+    covers.includes('VAT: no figure yet · CIT 4%') &&
+      covers.includes('VAT 1% · CIT 0.3%'),
+    'the form’s rates: none for agents’ VAT, as there is no figure'
   );
   const submit = async () => {
     await (

@@ -340,7 +340,9 @@ export async function vatBook(
 export async function taxDue(
   ctx: ToolContext,
   def: AccountingBookDefinition,
-  args: BookArgs
+  args: BookArgs,
+  /** The groups' tax added up; null where no group has a figure. */
+  workedOut?: Record<'vat' | 'cit', { amount: Money; complete: boolean } | null>
 ): Promise<{ before: BookSection[]; after: BookSection[]; check: BookCheck }> {
   const { fyo } = ctx;
   const spec = def.taxDue!;
@@ -454,6 +456,18 @@ export async function taxDue(
     const closing = opening.add(payable).sub(paid);
     amounts.push({ account: t.account, opening, closing });
     if (t.opening) before.push(row('openingPayable', t.opening, opening));
+    const worked = t.workedOut && workedOut?.[t.workedOut.tax];
+    if (worked) {
+      const r = row('taxWorkedOut', t.workedOut!.label, worked.amount);
+      if (!worked.complete)
+        r.cells.amount += ` (${t.workedOut!.incomplete.local})`;
+      after.push(r);
+      if (!worked.amount.eq(payable)) {
+        const c = blank();
+        c.description = t.workedOut!.notBooked.local;
+        after.push({ kind: 'taxNotBooked', cells: c });
+      }
+    }
     after.push(row('payable', t.payable, payable));
     if (t.paid) after.push(row('paid', t.paid, paid));
     if (t.closing) after.push(row('closingPayable', t.closing, closing));

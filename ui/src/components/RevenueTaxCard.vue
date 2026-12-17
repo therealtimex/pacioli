@@ -61,6 +61,8 @@ const without = (k: Tax) => [
 ];
 const rate = (g: KindTax, k: Tax) =>
   t('revenueTax.rate', { percent: percentText(g[k].percent, session.lang) });
+/** The taxes of a kind that have a figure, for the laws' fold. */
+const figured = (g: KindTax) => taxes.value.filter((k) => !g[k].noFigure);
 const name = (k: Tax) => t(k === 'vat' ? 'revenueTax.vat' : 'revenueTax.cit');
 const notes = computed(() =>
   (['interest', 'vatCut', 'citExempt', 'vatCondition'] as const).flatMap((k) =>
@@ -268,9 +270,12 @@ const why = computed(() =>
       >
         <summary class="cursor-pointer">{{ t('revenueTax.law') }}</summary>
         <ul class="mt-2 space-y-1">
-          <li v-for="g in tax.kinds" :key="g.kind">
+          <li
+            v-for="g in tax.kinds.filter((x) => figured(x).length)"
+            :key="g.kind"
+          >
             <WholeText :text="w(g.short)" />:
-            <template v-for="(k, i) in taxes" :key="k"
+            <template v-for="(k, i) in figured(g)" :key="k"
               ><template v-if="i">; </template>{{ name(k) }} {{ rate(g, k) }},
               {{ w(g[k].article) }}</template
             >

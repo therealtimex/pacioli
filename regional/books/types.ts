@@ -533,6 +533,18 @@ export interface AccountingBookDefinition {
       payable: Label;
       paid?: Label;
       closing?: Label;
+      /**
+       * Task vn12 (issue 116, piece 4), with `revenueGroups.microTax`: the
+       * groups' tax added up, above the ledger's rows, and the sentence for
+       * when the ledger holds another amount (nothing is posted for it).
+       */
+      workedOut?: {
+        tax: 'vat' | 'cit';
+        label: Label;
+        /** Beside the amount while some revenue has no figure. */
+        incomplete: Label;
+        notBooked: Label;
+      };
     }[];
   };
   appliesTo: FormDefinition['appliesTo'];

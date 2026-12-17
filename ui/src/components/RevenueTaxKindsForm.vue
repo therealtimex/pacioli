@@ -40,8 +40,9 @@ const w = (x: { en: string; vi: string; pl: string }) =>
 const money = (v: string) => amt(v, 'VND');
 const kindRow = (k: SectorGroup) =>
   props.setup.kinds.find((r) => r.kind === k)!;
+/** No VAT rate where it gives no figure (agents): the card says why. */
 const rates = (k: SectorGroup) =>
-  t('revenueTax.rates', {
+  t(kindRow(k).vat.noFigure ? 'revenueTax.ratesNoVat' : 'revenueTax.rates', {
     vat: percentText(kindRow(k).vat.percent, session.lang),
     cit: percentText(kindRow(k).cit.percent, session.lang),
   });

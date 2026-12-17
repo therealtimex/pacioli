@@ -82,6 +82,9 @@ export type BookRowKind =
   | 'groupTotal'
   | 'groupVat'
   | 'groupPit'
+  // Task vn12 (issue 116, piece 4): TT58's revenue books.
+  | 'taxWorkedOut'
+  | 'taxNotBooked'
   | 'payableVat'
   // Task vn12 (issue 188): the VAT is at the full rate.
   | 'payableVatCut'

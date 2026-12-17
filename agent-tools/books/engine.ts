@@ -106,6 +106,10 @@ export type BookRowKind =
   | 'groupTotal'
   | 'groupVat'
   | 'groupPit'
+  // Task vn12 (issue 116, piece 4): the groups' tax added up, and that the
+  // ledger holds another amount.
+  | 'taxWorkedOut'
+  | 'taxNotBooked'
   | 'payableVat'
   // Task vn12 (issue 188): the VAT is at the full rate.
   | 'payableVatCut'
@@ -1695,9 +1699,14 @@ async function revenueBook(
       const percent = (p: string) => `${p.replace('.', ',')}%`;
       const kindHeading = kind
         ? `${kind.words.vi}: ${kind.businessLines.join('; ')} (${[
-            ...(g.vat ? [`GTGT ${percent(kind.vat.percent)}`] : []),
-            ...(g.pit ? [`TNDN ${percent(kind.cit.percent)}`] : []),
-          ].join(', ')})`
+            // No rate where the rate gives no figure: the tax row says why.
+            ...(g.vat && !kind.vat.noFigure
+              ? [`GTGT ${percent(kind.vat.percent)}`]
+              : []),
+            ...(g.pit && !kind.cit.noFigure
+              ? [`TNDN ${percent(kind.cit.percent)}`]
+              : []),
+          ].join(', ')})`.replace(' ()', '')
         : name;
       sections.push(
         section(
@@ -1720,7 +1729,17 @@ async function revenueBook(
     }
     if (def.taxDue) {
       // #116 (TT58): the tax due, from the ledger.
-      due = await taxDue(ctx, def, args);
+      const worked = (tax: 'vat' | 'cit') =>
+        microTax?.kinds.some((k) => k[tax].amount !== null)
+          ? {
+              amount: fyo.pesa(microTax.totals[tax]),
+              complete: microTax.totals[`${tax}Complete`],
+            }
+          : null;
+      due = await taxDue(ctx, def, args, {
+        vat: worked('vat'),
+        cit: worked('cit'),
+      });
       sections.unshift(...due.before);
       sections.push(...due.after);
     } else if (hh && tax && tax.groups.length) {
