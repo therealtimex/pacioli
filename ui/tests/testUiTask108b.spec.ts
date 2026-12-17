@@ -1256,6 +1256,7 @@ for (const lang of ['en', 'vi', 'pl'] as const)
       );
       t.ok(reasons.size > 18, `${reasons.size} reasons`);
       t.deepEqual(missing, [], 'each in the reader’s language');
+      t.notOk(text.includes('forms.'), 'no key shown for want of its words');
       if (lang === 'pl')
         t.deepEqual(
           [...reasons.keys()].filter((en) => text.includes(en)),
