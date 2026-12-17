@@ -1468,6 +1468,44 @@ test('task vn10: an outline link lands on its own section of a shared page (Prod
   t.end();
 });
 
+test('task vn10: a figure left out is said in its column’s name', async (t) => {
+  const s = signedIn('en');
+  s.companyView = COMPANY_VIEW as Any;
+  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+    route: '/forms?form=VN-B03-DNN&from=2026-01-01&to=2026-12-31',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string) =>
+        name === 'statutory-form'
+          ? {
+              statutoryForm: {
+                ...b03,
+                warnings: [],
+                leftOut: [
+                  { account: '900 - Mẫu', column: 'current', balance: '7.00' },
+                ],
+              },
+            }
+          : name === 'statutory-forms'
+          ? {
+              statutoryForms: {
+                count: 1,
+                forms: [{ ...b03.form, applies: true }],
+              },
+            }
+          : {},
+    }),
+  });
+  try {
+    await settle(10);
+    const text = textOf(page.root).replace(/\s+/g, ' ');
+    t.ok(/900 - Mẫu · Năm nay \(This year[^)]*\): 7/.test(text), 'this year');
+    t.notOk(/· current/.test(text), 'never the key');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
 for (const lang of ['en', 'vi', 'pl'] as const)
   test(`task vn10: ${lang}: B03 names the entries it can't place, by column, each linked`, async (t) => {
     const s = signedIn(lang);

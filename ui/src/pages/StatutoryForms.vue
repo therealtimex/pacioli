@@ -1602,7 +1602,8 @@ watch(
                     :key="i"
                     class="break-words"
                   >
-                    {{ a.account }} · {{ a.column }}: {{ amt(a.balance) }}
+                    {{ a.account }} · {{ columnLabel(a.column) }}:
+                    {{ amt(a.balance) }}
                   </li>
                 </ul>
               </div>
