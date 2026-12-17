@@ -488,17 +488,24 @@ test('task 112b 4b: Accounting books for a household and a micro-enterprise: onl
 test('task 112b 4c: Reports: no Statutory forms link for a household or a micro-enterprise', async (t) => {
   const linkFor = async (type: string) => {
     signedIn('en', type);
+    const { hasOwnerMenu } = await import('../src/lib/nav');
     const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
-      // G3 S6: Reports' links are on its own page.
+      // G3 S6: Reports' links are on its own page; task vn12 piece 7: for
+      // an owner's menu, the accountant's page and the menu's own sections.
       route: '/reports',
-      props: { section: 'nav.reports' },
+      props: { section: hasOwnerMenu() ? 'nav.accountant' : 'nav.reports' },
       mocks: mocks(() => ({})),
     });
-    const link = allNodes(n.root).some(
-      (x) => x.tag === 'a' && x.props.href === '/forms'
-    );
+    const bar = await mountPage(path.join(src, 'components/NavBar.vue'), {
+      route: '/books',
+    });
+    const hrefs = [...allNodes(n.root), ...allNodes(bar.root)]
+      .filter((x) => x.tag === 'a')
+      .map((x) => String(x.props.href));
     n.unmount();
-    return link;
+    bar.unmount();
+    t.ok(hrefs.includes('/tb') && hrefs.includes('/books'), `${type}: read`);
+    return hrefs.includes('/forms');
   };
   t.deepEqual(
     [

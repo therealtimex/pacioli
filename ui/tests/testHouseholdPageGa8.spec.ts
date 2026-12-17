@@ -125,7 +125,7 @@ function choose(n: TestNode | undefined, value: string) {
   (h as (e: unknown) => void)({ target: { value } });
 }
 
-test('task ga8 piece 3: the Report template: PageHeader back to Reports, the period bar, the preview, then StateBlock', async (t) => {
+test('task ga8 piece 3: the Report template: PageHeader, the period bar, the preview, then StateBlock', async (t) => {
   asOwner();
   reads = [];
   const page = await mountPage(PAGE, { route: ROUTE, mocks: mocks(view) });
@@ -140,7 +140,8 @@ test('task ga8 piece 3: the Report template: PageHeader back to Reports, the per
     const back = allNodes(page.root).find(
       (n) => n.props['data-test'] === 'page-back'
     );
-    t.ok(flat(back).includes(en()['nav.reports']), 'back to Reports');
+    // Task vn12 piece 7: the page is in the menu itself, no longer in Reports.
+    t.equal(back, undefined, 'no link back: its section opens on it');
     t.ok(
       page.before('period', 'household-preview') &&
         page.before('household-preview', 'household-state'),

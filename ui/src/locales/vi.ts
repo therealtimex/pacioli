@@ -3610,7 +3610,7 @@ export default language({
     'citQuarters.title': 'Thuế TNDN tạm nộp theo quý',
     // issue 112: a household business's page.
     'household.pitStaff': 'Nếu bạn trả lương cho người lao động, thuế khấu trừ từ lương có tờ khai riêng:',
-    'nav.household': 'Sổ thu chi hộ kinh doanh',
+    'nav.household': 'Sổ thu chi và thuế hộ kinh doanh',
     'household.title': 'Sổ thu chi hộ kinh doanh',
     'household.preview': 'Bản xem trước từ sổ sách. Pacioli không nộp hồ sơ: số thuế dưới đây tính từ sổ sách, để bạn và kế toán kiểm tra.',
     'household.moneyIn': 'Tiền vào',
@@ -9067,7 +9067,7 @@ export default language({
     "citVnd.amountHelp": "Nhập số VND nguyên đồng. Thuế ước tính và quyết toán giữ đơn vị VND.",
     "citVnd.priorIncomplete": "Doanh thu năm trước chưa tính chênh lệch tỷ giá tự sinh. Nhờ kế toán xác nhận miễn thuế; bản xem trước không tự miễn thuế.",
     // issue 139 (task hh5): an individual landlord's page and type.
-    "nav.landlord": "Cho thuê bất động sản",
+    "nav.landlord": "Tiền thuê và thuế",
     "nav.about.landlord": "Hợp đồng cho thuê, tiền thuê trong năm và thuế phải nộp.",
     "landlord.title": "Cho thuê bất động sản",
     "landlord.preview": "Bản xem trước: Pacioli tính thuế cho thuê từ các hợp đồng trợ lý của bạn ghi lại và không nộp hồ sơ. Hãy đối chiếu với kế toán trước khi khai, nộp.",

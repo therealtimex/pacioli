@@ -3706,7 +3706,7 @@ export default language({
     'citQuarters.title': 'Provisional CIT by quarter',
     // issue 112: a household business's page.
     'household.pitStaff': 'If you pay staff, the tax withheld from their pay has a return of its own:',
-    'nav.household': 'Household books',
+    'nav.household': 'Household books and tax',
     'household.title': 'Household business books',
     'household.preview': 'A preview from your books. Pacioli files nothing: the tax below is worked out from your books, for you and your accountant to check.',
     'household.moneyIn': 'Money in',
@@ -9285,7 +9285,7 @@ export default language({
     "citVnd.amountHelp": "Enter whole VND. The estimate and finalised tax stay in VND.",
     "citVnd.priorIncomplete": "The prior-year revenue leaves out generated exchange differences. Ask an accountant to confirm the exemption; no exemption is applied here.",
     // issue 139 (task hh5): an individual landlord's page and type.
-    "nav.landlord": "Rent and leases",
+    "nav.landlord": "Rent and tax",
     "nav.about.landlord": "Your leases, the year’s rent and the tax on it.",
     "landlord.title": "Rent and leases",
     "landlord.preview": "A preview: Pacioli works out your rent tax from the leases your agent records, and files nothing. Check it with your accountant before you file or pay.",

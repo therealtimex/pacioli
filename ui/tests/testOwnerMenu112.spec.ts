@@ -140,14 +140,16 @@ test('vn12 piece 7: the sections of each owner’s menu, their own page in it, a
     bar.unmount();
   }
   t.deepEqual(seen, {
-    household: ['nav.household', 'nav.tax', 'nav.monthEnd', 'nav.accountant'],
+    household: ['nav.household', 'nav.monthEnd', 'nav.accountant'],
     landlord: ['nav.landlord', 'nav.monthEnd', 'nav.accountant'],
     micro: ['nav.books', 'nav.tax', 'nav.monthEnd', 'nav.accountant'],
   });
   const month = ['/month-end', '/assets'];
+  // Product/UX: no Tax section for a household; its taxes are on its page.
+  const house = ['/household', '/books', '/pit-return'];
   const tax = ['/vat-return', '/cit-quarters', '/cit-return', '/pit-return'];
   t.deepEqual(under, {
-    household: [[], ['/household', '/books'], ['/pit-return'], month],
+    household: [[], house, house, month],
     landlord: [[], [], [], month],
     micro: [tax, ['/books', '/forms'], tax, month],
   });
@@ -222,6 +224,7 @@ test('vn12 piece 7: the link back goes where the page sits in the owner’s menu
     });
   };
   const acc = ['/reports', 'For your accountant'];
+  const own = ['/household', 'Household books and tax'];
   t.deepEqual(
     await at(
       'micro',
@@ -243,7 +246,7 @@ test('vn12 piece 7: the link back goes where the page sits in the owner’s menu
   );
   t.deepEqual(
     await at('household', '/household', '/books', '/vat-return', '/pit-return'),
-    [null, ['/household', 'Household books'], acc, null]
+    [null, own, acc, own]
   );
   t.deepEqual(await at('tt133', '/tb', '/books'), [
     ['/reports', 'Reports'],

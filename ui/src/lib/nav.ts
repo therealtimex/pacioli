@@ -650,18 +650,18 @@ function ownerGroups(): Group[] {
   const micro = session.companyView?.organizationType === 'micro';
   const report = (to: string) => REPORTS.find((l) => l.to === to)!;
   const books = micro ? ['/books', '/forms'].map(report) : [];
-  // A household's books (S2c-HKD and the rest) are their own too: they sit
-  // under their page. A landlord's are the accountant's.
-  const ownBooks = isHousehold(session.companyView) ? [report('/books')] : [];
-  const taxes = (
-    micro
-      ? ['/vat-return', '/cit-quarters', '/cit-return', '/pit-return']
-      : isHousehold(session.companyView)
-      ? ['/pit-return']
-      : []
-  ).map(report);
+  // A household's books (S2c-HKD and the rest) and its staff's PIT return
+  // sit under its own page, which holds its taxes: no Tax section, which
+  // would open a form a household without staff doesn't file (Product/UX).
+  // A landlord's are the accountant's.
+  const underOwn = isHousehold(session.companyView)
+    ? ['/books', '/pit-return'].map(report)
+    : [];
+  const taxes = micro
+    ? ['/vat-return', '/cit-quarters', '/cit-return', '/pit-return'].map(report)
+    : [];
   const own = REPORTS.filter((l) => l.household || l.landlord);
-  const placed = new Set([...books, ...ownBooks, ...taxes, ...own, OVERDUE]);
+  const placed = new Set([...books, ...underOwn, ...taxes, ...own, OVERDUE]);
   const kept = (links: Link[]) => links.filter((l) => OWNER_KEEPS.has(l.to));
   const accountant = [...REPORTS, ...LISTS, ...MONTH_END, ...STOCK]
     .filter((l) => !placed.has(l) && !OWNER_KEEPS.has(l.to))
@@ -704,7 +704,7 @@ function ownerGroups(): Group[] {
         to: l.to,
         key: l.key,
         icon: 'file-text',
-        ...(ownBooks.length ? { children: [l, ...ownBooks] } : {}),
+        ...(underOwn.length ? { children: [l, ...underOwn] } : {}),
       })
     )
   );

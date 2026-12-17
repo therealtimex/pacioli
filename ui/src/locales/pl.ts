@@ -3955,7 +3955,7 @@ export default language({
     'citQuarters.title': 'Zaliczki CIT kwartalnie',
     // issue 112: a household business's page.
     'household.pitStaff': 'Jeśli wypłacasz wynagrodzenia, podatek pobrany z nich ma osobną deklarację:',
-    'nav.household': 'Księgi gospodarstwa',
+    'nav.household': 'Księgi i podatki gospodarstwa',
     'household.title': 'Księgi działalności gospodarstwa domowego',
     'household.preview': 'Podgląd z ksiąg. Pacioli niczego nie składa: podatek poniżej jest wyliczony z ksiąg, do sprawdzenia przez Ciebie i księgowego.',
     'household.moneyIn': 'Wpływy',
@@ -9804,7 +9804,7 @@ export default language({
     "citVnd.amountHelp": "Wpisz pełne VND. Szacunek i podatek ostateczny pozostają w VND.",
     "citVnd.priorIncomplete": "Przychody poprzedniego roku pomijają automatyczne różnice kursowe. Poproś księgowego o potwierdzenie zwolnienia; tutaj go nie zastosowano.",
     // issue 139 (task hh5): an individual landlord's page and type.
-    "nav.landlord": "Wynajem",
+    "nav.landlord": "Najem i podatki",
     "nav.about.landlord": "Umowy najmu, roczny czynsz i podatek od niego.",
     "landlord.title": "Wynajem",
     "landlord.preview": "Podgląd: Pacioli liczy podatek od czynszu z umów zapisanych przez agenta i niczego nie składa. Sprawdź z księgowym przed złożeniem i zapłatą.",

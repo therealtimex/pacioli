@@ -138,16 +138,24 @@ const RAW =
 test('ui r148a 1: Reports: no CIT link for a household business; both for a micro-enterprise and a TT133 company', async (t) => {
   const linksFor = async (type: string) => {
     asOwner('en', type);
+    const { hasOwnerMenu } = await import('../src/lib/nav');
     const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
-      // G3 S6: Reports' links are on its own page.
+      // G3 S6: Reports' links are on its own page; task vn12 piece 7: for
+      // an owner's menu, the accountant's page and the menu's Tax section.
       route: '/reports',
-      props: { section: 'nav.reports' },
+      props: { section: hasOwnerMenu() ? 'nav.accountant' : 'nav.reports' },
       mocks: mocks([]),
     });
-    const hrefs = allNodes(n.root)
+    const bar = await mountPage(path.join(src, 'components/NavBar.vue'), {
+      route: '/pit-return',
+      mocks: mocks([]),
+    });
+    const hrefs = [...allNodes(n.root), ...allNodes(bar.root)]
       .filter((x) => x.tag === 'a')
       .map((x) => String(x.props.href));
     n.unmount();
+    bar.unmount();
+    t.ok(hrefs.includes('/pit-return'), `${type}: the tax links were read`);
     return ['/cit-return', '/cit-quarters'].filter((h) => hrefs.includes(h));
   };
   t.deepEqual(await linksFor('household'), [], 'household: neither');
