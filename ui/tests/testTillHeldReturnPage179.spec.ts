@@ -285,6 +285,14 @@ for (const c of COUNTRIES) {
       get: () => (reads++ === 0 ? false : value),
       set() {},
     });
+    // Such a return comes to money the customer owes, and the till paid it
+    // out all the same. It refuses that since issue 192.
+    const { sync } = Invoice.prototype;
+    Invoice.prototype.sync = async function (this: Invoice) {
+      const doc = await sync.call(this);
+      if (this.isReturn) (this.grandTotal as Any).isPositive = () => false;
+      return doc;
+    };
     try {
       const { sale } = (await recordReturn(fyo, session, {
         idempotencyKey: key('return'),
@@ -297,6 +305,7 @@ for (const c of COUNTRIES) {
       if (refundMethod === 'Cash') cash -= paid;
       return { name: sale.invoice as string, paid };
     } finally {
+      Invoice.prototype.sync = sync;
       Object.defineProperty(orig, 'redeemLoyaltyPoints', {
         configurable: true,
         writable: true,
@@ -673,6 +682,11 @@ for (const c of COUNTRIES) {
       textOf(page.byTest('till-session-closed-empty')[0])
     );
     t.equal(says().length, 1, 'and it still says what left the bank');
+    t.doesNotMatch(
+      says()[0],
+      /make the return again|Hand over/i,
+      'a points return is not made again: its own words (issue 192)'
+    );
     const figures = textOf(page.byTest('till-section-points-return')[0]);
     t.notOk(/short/.test(figures), `no cash is short: ${figures}`);
     page.unmount?.();
@@ -685,6 +699,108 @@ for (const c of COUNTRIES) {
       ).length,
       'the return never posted'
     );
+  });
+
+  test(`${c.country}: gave back too much, discarded: made again once, hand over nothing (issue 192)`, async (t) => {
+    signedIn.role = 'approver';
+    signedIn.name = 'Dee';
+    const first = await open();
+    const half = { item: 'Plain Cup', points: 0, due: 100, percent: 50 };
+    const sales = [await ring(first, half), await ring(first, half)];
+    await finish(t, first, 'the sales post');
+    /** As v0.4.19 to v0.4.25: the line's discount lost, and no check. */
+    const asOld = async <T>(call: () => Promise<T>): Promise<T> => {
+      const model = Invoice.prototype as Any;
+      const { getReturnTakes, getReturnDoc } = model;
+      model.getReturnTakes = async () => [[]];
+      model.getReturnDoc = async function () {
+        const doc = await getReturnDoc.call(this);
+        for (const item of doc.items) await item.set('itemDiscountPercent', 0);
+        return doc;
+      };
+      try {
+        return await call();
+      } finally {
+        Object.assign(model, { getReturnTakes, getReturnDoc });
+      }
+    };
+    const session = await open();
+    const back = async (source: string, refundMethod: string) => {
+      const { sale } = (await recordReturn(fyo, session, {
+        idempotencyKey: key('return'),
+        draftedBy: 'Dee',
+        returnAgainst: source,
+        lines: [{ item: 'Plain Cup', quantity: 1 }],
+        refundMethod,
+      })) as Any;
+      if (refundMethod === 'Cash')
+        cash -= Number(sale.payments[0].amount) / c.k;
+      return sale.invoice as string;
+    };
+    const right = await back(sales[0], 'Cash');
+    const [inCash, byBank] = await asOld(async () => [
+      await back(sales[1], 'Cash'),
+      await back(sales[0], 'Bank'),
+    ]);
+    const old = await asOld(async () => {
+      const b = await close(session);
+      await decide(b);
+      return b;
+    });
+    await postUiBatch(fyo, old, 'Owner');
+
+    /** What the session's page says, opened in each language. */
+    const said = async (state: string) => {
+      for (const [lang, again, nothing] of [
+        ['en', /If it hasn’t been made again yet/g, /Hand over nothing/g],
+        ['vi', /Nếu chưa lập lại/g, /Đừng đưa thêm tiền/g],
+        ['pl', /nie zrobiono ponownie/g, /Nic nie wypłacaj/g],
+      ] as [typeof signedIn.lang, RegExp, RegExp][]) {
+        const was = signedIn.lang;
+        signedIn.lang = lang;
+        const page = await pageOf(session);
+        await waitFor(() => page.byTest('till-outside-books').length > 0);
+        const notices = page.byTest('till-outside-books').map(textOf);
+        const words = notices[0] ?? '';
+        t.deepEqual(
+          [
+            notices.length,
+            words.match(again)?.length,
+            words.match(nothing)?.length,
+          ],
+          [1, 2, 2],
+          `${state}, ${lang}: each step, once: ${words}`
+        );
+        t.deepEqual(
+          [inCash, byBank, right].map((name) => words.includes(name)),
+          [true, true, false],
+          'the one in cash, the one by bank, and not the right one'
+        );
+        page.unmount?.();
+        signedIn.lang = was;
+      }
+    };
+    const page = await pageOf(session);
+    for (const left of [1, 0]) {
+      await waitFor(() => page.byTest('till-held-discard').length > 0);
+      await click(page, 'till-held-discard');
+      await discardOn(page);
+      await waitFor(() => page.byTest('till-held-return').length === left);
+    }
+    await waitFor(() => page.byTest('till-session-again').length > 0);
+    await said('it needs a new request');
+    await click(page, 'till-session-request-again');
+    await waitFor(() => page.byTest('till-session-asked').length > 0);
+    page.unmount?.();
+    await said('it awaits approval');
+    const [{ batch }] = await raw('TillSession', {
+      fields: ['batch'],
+      filters: { name: session },
+    });
+    await decide(batch);
+    await posts(t, batch, 'the rest posts');
+    t.equal(await status(session), 'posted', 'the session has ended');
+    await said('it is posted');
   });
 
   test(`${c.country}: discarded, and the page can't be read again (issue 182)`, async (t) => {

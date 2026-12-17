@@ -65,6 +65,17 @@ export abstract class InvoiceItem extends Doc {
 
   tax?: string;
   stockNotTransferred?: number;
+  /**
+   * Issue 192: the discount a completion replaced on this line, and by what
+   * (Invoice.applyReturnCompletion), to give it back if the return is cut.
+   * Not stored.
+   */
+  _replacedDiscount?: {
+    by: Money;
+    setItemDiscountAmount: boolean;
+    itemDiscountAmount: Money;
+    itemDiscountPercent: number;
+  };
 
   setItemDiscountAmount?: boolean;
   itemDiscountAmount?: Money;

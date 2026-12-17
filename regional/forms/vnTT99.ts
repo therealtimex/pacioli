@@ -1070,6 +1070,7 @@ export const VN_B03_DN: FormDefinition = {
   country: 'Vietnam',
   // core2 116-3: books starting mid-span are brought in once (60).
   openingBroughtIn: true,
+  cashLines: true,
   name: L(
     'Báo cáo lưu chuyển tiền tệ (Theo phương pháp gián tiếp) (Mẫu số B03-DN)',
     'Cash flow statement, indirect method (form B03-DN)'
@@ -1077,7 +1078,7 @@ export const VN_B03_DN: FormDefinition = {
   basis:
     'Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B03-DN (phương pháp gián tiếp)',
   status: 'preview',
-  statusNote: `${TT99_NOTE} B03-DN: Pacioli's cash flow statement in the form's lines, as TT133's B03-DNN; 06, 14 (borrowing costs) and 27 (interest and dividends received, in operating) are empty; 23/24, 25/26, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; dividends paid through 332 are on 36.`,
+  statusNote: `${TT99_NOTE} B03-DN: Pacioli's cash flow statement in the form's lines, as TT133's B03-DNN; 06, 14 (borrowing costs) and 27 (interest and dividends received, in operating) are empty; 21 to 36 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (1.10); deferred tax is not on 15; dividends paid through 332 are on 36.`,
   kind: 'period',
   columns: ['current', 'comparative'],
   columnLabels: {
@@ -1149,11 +1150,16 @@ export const VN_B03_DN: FormDefinition = {
       '- Borrowing costs paid',
       INTEREST_99
     ),
-    as(
-      '16',
+    // Task vn10: 8212 (deferred tax) isn't tax paid; cashLines.ts sets it
+    // against 243 and 347.
+    acc(
       '15',
       '- Thuế thu nhập doanh nghiệp đã nộp',
-      '- Corporate income tax paid'
+      '- Corporate income tax paid',
+      [
+        { prefixes: ['8211'], measure: 'movement', side: 'net', sign: -1 },
+        { prefixes: ['3334'], measure: 'movement', side: 'net', sign: -1 },
+      ]
     ),
     cf(
       '16',

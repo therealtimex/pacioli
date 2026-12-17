@@ -658,6 +658,7 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           v-if="s.data.value.section"
           :section="s.data.value.section"
           source="stored"
+          outside-said
           :denominations="tillNotes"
         />
 

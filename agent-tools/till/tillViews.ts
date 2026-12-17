@@ -467,7 +467,7 @@ export async function tillSessionView(fyo: Fyo, name: string) {
       fyo,
       { status, batch: (s.batch as string) || null },
       r.invoice,
-      held.map((h) => h.invoice)
+      held
     );
     heldReturns.push({ ...r, ...way, canDiscard: way.step === 'discard' });
   }

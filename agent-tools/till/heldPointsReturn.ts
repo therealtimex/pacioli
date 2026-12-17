@@ -1,6 +1,7 @@
 /**
  * Task lp1 (Refs #179, #180): a till session's unposted returns of sales that
- * redeemed points, recorded before the till refused them. None can post, so
+ * redeemed points, recorded before the till refused them; and (issue 192)
+ * those that gave back more than was paid. None can post, so
  * the close, the discard and the session's page all ask here which there are,
  * what was paid back, and whether one can be discarded now.
  */
@@ -16,6 +17,7 @@ import { batchSignatureCheck, describeBatch, getBatch } from '../batches';
 import { discardCovers } from '../lapse';
 import type { DiscardCovers } from '../lapse';
 import { moneyToString } from '../money';
+import { overReturnOf } from '../overReturn';
 import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
 
@@ -57,25 +59,24 @@ export async function heldPointsReturns(
   session: string
 ): Promise<PointsReturn[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-    fields: ['name'],
-    filters: {
-      tillSession: session,
-      submitted: false,
-      cancelled: false,
-      redeemLoyaltyPoints: true,
-    },
+    fields: ['name', 'returnAgainst'],
+    filters: { tillSession: session, submitted: false, cancelled: false },
     orderBy: 'name',
     order: 'asc',
-  })) as { name: string }[];
+  })) as { name: string; returnAgainst?: string | null }[];
   const out: PointsReturn[] = [];
   // The first is the drawer's.
-  const methods = rows.length ? await expectedPerMethod(fyo, session) : [];
-  for (const { name } of rows) {
+  let methods: { method: string }[] | null = null;
+  for (const { name, returnAgainst } of rows) {
+    if (!returnAgainst) continue;
     const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name, {
       skipDocumentCache: true,
     });
-    const r = await pointsReturnOf(fyo, doc, await paidFor(fyo, session, name));
+    const paid = await paidFor(fyo, session, name);
+    const r =
+      (await pointsReturnOf(fyo, doc, paid)) ?? (await overReturnOf(doc, paid));
     if (!r) continue;
+    methods ??= await expectedPerMethod(fyo, session);
     const outsideDrawer = [];
     let inCash = fyo.pesa(r.paidBack);
     for (const m of methods.slice(1)) {
@@ -103,11 +104,13 @@ export async function heldPointsReturns(
 export async function lapsingBatch(
   fyo: Fyo,
   batch: string,
-  invoice: string
+  invoice: string,
+  overSale: boolean
 ): Promise<DiscardCovers['lapsing'] | null> {
   const covers = await discardCovers(fyo, ModelNameEnum.SalesInvoice, invoice);
+  // The Human allowed the replaced key for returns of points sales only.
   if (covers.approvals.length || covers.batches.length)
-    return await replacedKeyLapse(fyo, batch, invoice);
+    return overSale ? null : await replacedKeyLapse(fyo, batch, invoice);
   const lapsing = covers.lapsing.filter(
     (l) => l.id === batch && l.kind === 'batch' && !l.closing
   );
@@ -171,11 +174,12 @@ export async function heldWayOut(
   s: { status: string; batch: string | null },
   invoice: string,
   /** Every return the session holds, in the batch's order (by name). */
-  held: string[]
+  held: PointsReturn[]
 ): Promise<HeldWayOut> {
   if (s.status === 'closingRequested') return { step: 'reject' };
   if (s.status !== 'approved' || !s.batch) return { step: 'discard' };
-  const lapsing = await lapsingBatch(fyo, s.batch, invoice);
+  const overSale = held.some((h) => h.invoice === invoice && h.overSale);
+  const lapsing = await lapsingBatch(fyo, s.batch, invoice, overSale);
   if (lapsing)
     return {
       step: 'discard',
@@ -187,9 +191,9 @@ export async function heldWayOut(
   const batch = await getBatch(fyo, s.batch);
   const shown = batch ? await describeBatch(fyo, batch) : null;
   if (shown?.effectiveStatus === 'unverifiable') return { step: 'keyReplaced' };
-  return held[0] === invoice
+  return held[0].invoice === invoice
     ? { step: 'post' }
-    : { step: 'after', first: held[0] };
+    : { step: 'after', first: held[0].invoice };
 }
 
 /**

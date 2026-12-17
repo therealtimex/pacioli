@@ -45,7 +45,6 @@ import {
   outsideBooks,
   outsideBooksOf,
   outsideBooksWords,
-  redeemedReturnRefusal,
 } from '../redeemedReturn';
 import type { OutsideBooks } from '../redeemedReturn';
 import { tillReceiptModel } from '../print/tillReceiptModel';
@@ -57,6 +56,7 @@ import {
   lapsingBatch,
   paidFor,
 } from './heldPointsReturn';
+import { ReturnOverSaleError } from 'models/baseModels/Invoice/returnLimit';
 import { lastCloseView, tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
@@ -124,6 +124,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   SALE_POSTED: ['SALE_POSTED', 409],
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
+  RETURN_OVER_SALE: ['RETURN_OVER_SALE', 409],
   RETURN_REDEEMED_POINTS: ['RETURN_REDEEMED_POINTS', 409],
   SESSION_HOLDS_POINTS_RETURN: ['SESSION_HOLDS_POINTS_RETURN', 409],
   // Core's posting check (8220d3d2): a document of the session, or the
@@ -1040,8 +1041,10 @@ export async function discardSale(
 }
 
 /** Said where the session has no way out yet (heldWayOut). */
-const KEY_REPLACED = (invoice: string) =>
-  `The key in use now can't check this session's approval, and it can't be told whether the key was replaced, so its batch can't post, and ${invoice} can't be discarded. This session can't be finished yet.`;
+const KEY_REPLACED = (invoice: string, overSale = false) =>
+  `The key in use now can't check this session's approval${
+    overSale ? '' : `, and it can't be told whether the key was replaced`
+  }, so its batch can't post, and ${invoice} can't be discarded. This session can't be finished yet.`;
 
 /**
  * Task lp1 (#179, #180): a session still holding such a return can't be
@@ -1064,7 +1067,7 @@ async function refuseHeldPointsReturn(
       fyo,
       s,
       name,
-      held.map((h) => h.invoice)
+      held
     );
     const step = {
       reject: `Reject the session's batch, discard ${name}, then close again.`,
@@ -1073,11 +1076,15 @@ async function refuseHeldPointsReturn(
         ? `The session was approved with an approver key that has been replaced since, so that approval posts nothing. Discard ${name}: that ends it, for good. Then close again for a new approval.`
         : `Discard ${name}, then close.`,
       after: `Discard ${String(first)} first, then ${name}, and close again.`,
-      keyReplaced: KEY_REPLACED(name),
+      keyReplaced: KEY_REPLACED(name, r.overSale),
     }[way];
     throw refuse(
       'SESSION_HOLDS_POINTS_RETURN',
-      `${name} is a return of ${r.returnAgainst}, which was paid with loyalty points, and Pacioli can't post such a return yet. ${r.paidBack} was paid back for it, ${r.tooMuch} of it too much. ${step} What was paid back in cash will show as a shortage at the count.${outsideBooksWords(
+      `${name} is a return of ${r.returnAgainst}${
+        r.overSale
+          ? ` that gave back more than was paid for the goods, so it can't post.`
+          : `, which was paid with loyalty points, and Pacioli can't post such a return yet.`
+      } ${r.paidBack} was paid back for it, ${r.tooMuch} of it too much. ${step} What was paid back in cash will show as a shortage at the count.${outsideBooksWords(
         outsideBooks(r)
       )} Nothing was posted.`,
       {
@@ -1101,6 +1108,10 @@ async function refuseHeldPointsReturn(
  * batch and a new approval. Returns that batch's id, or undefined for
  * anything else, which stays locked as before.
  *
+ * Issue 192: the same for a return that gave back more than was paid, held
+ * since before the till refused it; but not where its approver key was
+ * replaced (lapsingBatch).
+ *
  * Not for a cashier's sign-in: it would end an owner's approval.
  */
 async function lapseForRedeemedReturn(
@@ -1119,20 +1130,28 @@ async function lapseForRedeemedReturn(
   });
   if (doc.tillSession !== session || doc.submitted || doc.cancelled)
     return undefined;
-  if (!redeemedReturnRefusal(doc)) return undefined;
+  const held = await heldPointsReturns(fyo, session);
+  // Issue 192: a return over what was paid too, as it works out now.
+  const own = held.find((h) => h.invoice === invoice);
+  if (!own) return undefined;
   if (actor) {
     throw refuse(
       'TILL_SESSION_LOCKED',
       `Till session ${session} is approved: only the owner, or their agent, can discard ${invoice} now, because that ends the approval. Nothing was discarded.`
     );
   }
-  const lapsing = await lapsingBatch(fyo, String(s.batch), invoice);
+  const lapsing = await lapsingBatch(
+    fyo,
+    String(s.batch),
+    invoice,
+    !!own.overSale
+  );
   if (!lapsing) {
     const { step, first } = await heldWayOut(
       fyo,
       { status: 'approved', batch: String(s.batch) },
       invoice,
-      (await heldPointsReturns(fyo, session)).map((h) => h.invoice)
+      held
     );
     if (step === 'after')
       throw refuse(
@@ -1146,13 +1165,17 @@ async function lapseForRedeemedReturn(
     if (step === 'keyReplaced')
       throw refuse(
         'TILL_SESSION_LOCKED',
-        `${KEY_REPLACED(invoice)} Nothing was discarded.`
+        `${KEY_REPLACED(invoice, own.overSale)} Nothing was discarded.`
       );
     throw refuse(
       'TILL_SESSION_LOCKED',
       `Till session ${session} is approved, and its batch ${String(
         s.batch
-      )} hasn't been refused at ${invoice} yet. Post the batch: it stops at ${invoice}, a return of a sale paid with loyalty points, which can't post. Then discard ${invoice}, and close the session again for a new approval. Nothing was discarded.`
+      )} hasn't been refused at ${invoice} yet. Post the batch: it stops at ${invoice}, a return ${
+        own.overSale
+          ? 'that gave back more than was paid'
+          : 'of a sale paid with loyalty points'
+      }, which can't post. Then discard ${invoice}, and close the session again for a new approval. Nothing was discarded.`
     );
   }
   await recordLapses(
@@ -1304,7 +1327,35 @@ export async function recordReturn(
         // note does: the cashier's own reason, else "Returned at the till"
         // in the company's print language.
         await ret.set('returnReason', tillReturnReason(fyo, body.returnReason));
-        await ret.sync();
+        await ret.sync().catch((err: unknown) => {
+          if (!(err instanceof ReturnOverSaleError)) throw err;
+          const { gives, most, earlier, after } = err.limit;
+          throw refuse('RETURN_OVER_SALE', `${err.message} Nothing was recorded.`, {
+            returnAgainst: source,
+            gives: moneyToString(gives),
+            most: moneyToString(most),
+            ...(after?.length ? { after: after.map((r) => r.name) } : {}),
+            ...(earlier && !after?.length
+              ? {
+                  earlier: earlier.name,
+                  gave: moneyToString(earlier.gives),
+                  paid: moneyToString(earlier.paid),
+                }
+              : {}),
+          });
+        });
+        // Issue 196: where the sale's discount isn't shared evenly, one item
+        // back alone can come to money the customer owes. Never paid out.
+        if ((ret.grandTotal as Money).isPositive()) {
+          throw refuse(
+            'RETURN_OVER_SALE',
+            `These goods alone can't be returned: the return would come to ${fyo.format(
+              ret.grandTotal,
+              'Currency'
+            )} that the customer owes. Return everything left of ${source} in one return. Nothing was recorded.`,
+            { returnAgainst: source }
+          );
+        }
         // The goods back: the shipment's return, for the stock lines.
         let back: Doc | null = null;
         const shipped = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {

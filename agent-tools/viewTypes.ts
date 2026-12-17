@@ -592,6 +592,8 @@ export interface TillSectionView extends TillOpeningView {
     returnAgainst: string;
     paidBack: string;
     tooMuch: string;
+    /** Issue 192: it gave back more than was paid; absent: a sale paid with points. */
+    overSale?: true;
     stillCounted?: true;
     /** What of it was paid from the drawer: the count is short by it. */
     inCash?: string;
@@ -603,7 +605,7 @@ export interface TillSectionView extends TillOpeningView {
    * batch still holds. It can't post them; the session's page says what is
    * next. Not signed.
    */
-  heldReturns?: { invoice: string; returnAgainst: string }[];
+  heldReturns?: { invoice: string; returnAgainst: string; overSale?: true }[];
 }
 
 export interface BatchSummaryView {

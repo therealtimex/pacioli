@@ -156,6 +156,7 @@ import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
 import { setFctChoices } from './fctChoices';
 import { setFctTermsByOwner } from './fctTermsOwner';
 import { setRelatedPartyByOwner } from './relatedPartyOwner';
+import { recordVndRatesByOwner, vndRatesSpec } from './vndRateOwner';
 import { FCT_CIT_LINES, FCT_VAT_GROUPS } from './tools/fctReturn';
 import { RELATED_PARTY_CHOICES } from 'models/regionalModels/vn/relatedParties';
 import {
@@ -1066,6 +1067,8 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // #111 (task vn11): documents' VND rates (agent-tools/vndRateOwner.ts).
+  vndRates: s.optional(vndRatesSpec),
   // #143 (task set4): a US corporation's tax depreciation for a tax year,
   // saved by the owner on the Form 1120 or 1120-S page
   // (agent-tools/taxDepreciationFigures.ts); an empty amount clears it.
@@ -2766,6 +2769,7 @@ async function handleDrafting(
     input.fctChoices === undefined &&
     input.foreignContractorTerms === undefined &&
     input.relatedParty === undefined &&
+    input.vndRates === undefined &&
     input.taxDepreciation === undefined &&
     input.scheduleCChoices === undefined &&
     input.payee1099 === undefined &&
@@ -2774,7 +2778,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, foreignContractorTerms, relatedParty, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, foreignContractorTerms, relatedParty, vndRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2985,6 +2989,11 @@ async function handleDrafting(
       input.relatedParty === undefined
         ? null
         : await setRelatedPartyByOwner(fyo, input.relatedParty, who);
+    // #111 (task vn11): documents' VND rates.
+    const vndRates =
+      input.vndRates === undefined
+        ? null
+        : await recordVndRatesByOwner(fyo, input.vndRates, who);
     // #143 (task set4): a US corporation's tax depreciation for a year.
     const taxDep =
       input.taxDepreciation === undefined
@@ -3162,6 +3171,7 @@ async function handleDrafting(
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
       ...(related ? { relatedPartyRequest: related } : {}),
+      ...(vndRates ? { vndRatesRequest: vndRates } : {}),
       ...(taxDep ? { taxDepreciationRequest: taxDep } : {}),
       ...(scheduleC ? { scheduleCChoicesRequest: scheduleC } : {}),
       ...(payee1099 ? { payee1099Request: payee1099 } : {}),
@@ -3206,6 +3216,7 @@ async function handleDrafting(
           fctChoices?.changed ||
           fctTerms?.changed ||
           related?.changed ||
+          vndRates?.changed ||
           taxDep?.changed ||
           scheduleC?.changed ||
           payee1099?.changed ||
