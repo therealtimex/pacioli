@@ -337,9 +337,9 @@ async function saveValue(c: DonorContribution, row: string) {
           </p>
         </Card>
         <!-- 91b (Product/UX S4 2): said once, under the check. -->
-        <Notice level="note" data-test="donors-letter-help">{{
-          t('donors.letterHelp')
-        }}</Notice>
+        <Notice level="note" data-test="donors-letter-help"
+          >{{ t('donors.letterHelp') }} {{ t('donors.receivedOnly') }}</Notice
+        >
         <!-- 91b (Product/UX S3 8): what the letter needs and the company lacks. -->
         <Notice
           v-if="letterMissing.length"
@@ -479,6 +479,14 @@ async function saveValue(c: DonorContribution, row: string) {
               </li>
             </ul>
           </div>
+          <!-- Issue 219: a letter sent keeps its figures; how to correct it. -->
+          <p
+            v-if="d.contributions.some((c) => c.madeFor)"
+            class="text-sm"
+            data-test="donor-changed-how"
+          >
+            {{ t('donors.changedHow') }}
+          </p>
           <div v-if="d.contributions.length" class="overflow-x-auto">
             <table class="tbl tbl-cards" role="table">
               <thead role="rowgroup">

@@ -290,6 +290,11 @@ export default language({
       'Khoản hoàn tiền và khoản bị trả lại toàn bộ được trừ khỏi Thực nhận ròng. Giấy báo có lập trong cùng năm với khoản tài trợ được trừ vào chính khoản đó, cả trong thư; giấy báo có lập vào năm sau thì không, và được liệt kê ở đây.',
     'donors.notInLetter':
       'Không có trong thư: hãy hỏi chuyên viên thuế của bạn.',
+    // Issue 219.
+    'donors.receivedOnly':
+      'Thư và danh sách này tính số tiền đã nhận trong năm. Nếu tổ chức ghi sổ theo phương pháp dồn tích, Form 990 và các Schedule A, B tính khoản đóng góp theo cách khác, nên đừng chép các tổng này sang đó.',
+    'donors.changedHow':
+      'Một thư đã tạo trước đây ghi số tiền khác. Thư đó giữ nguyên như khi đã gửi. Để đính chính, hãy tạo thư mới ở đây và gửi cho nhà tài trợ, nói rõ thư mới thay cho thư trước.',
     'donors.pledgedHelp':
       'Đã lập hóa đơn nhưng chưa thanh toán đến cuối năm. Thư chỉ tính số tiền đã nhận.',
     'donors.pledged': 'Đã cam kết, chưa nhận',

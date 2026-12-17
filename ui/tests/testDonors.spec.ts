@@ -837,6 +837,20 @@ test('91b item 5: the S4s on the page', async (t) => {
     ),
     'Made for 300.00, changed since'
   );
+  // Issue 219: how to correct it, on the donor it is about only; and what
+  // the totals count, in the note under the check.
+  t.deepEqual(
+    page
+      .where('data-test', 'donor')
+      .filter((n) => textOf(n).includes(m['donors.changedHow']))
+      .map((n) => n.props['data-party']),
+    ['Festival Sponsor'],
+    'how to send a corrected letter'
+  );
+  t.ok(
+    textOf(page.one('donors-letter-help')).includes(m['donors.receivedOnly']),
+    'the totals count money received'
+  );
   // v1 S4 5.
   t.ok(
     textOf(sponsor).includes(m['donors.value.overGift']),
