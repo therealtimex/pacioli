@@ -678,10 +678,16 @@ test('the balance sheets say on which line loans made belong (#198)', (t) => {
     ['VN-B01b-DNN', '123', ['133', '214']],
   ] as const) {
     const def = STATUTORY_FORMS.find((f) => f.id === id)!;
-    const said = /Loans made \(kept in 1288\).*?moves them\./.exec(
-      def.statusNote ?? ''
-    )?.[0];
+    const said =
+      /Loans made \(kept in 1288\).*stays for your accountant\./.exec(
+        def.statusNote ?? ''
+      )?.[0];
     t.ok(said, `${id}: says it`);
+    t.match(
+      said ?? '',
+      /12883 under 128 .*"cho vay" or "loan".*journal entry, which a person approves/,
+      `${id}: how to have Pacioli do it`
+    );
     const lineOf = (code: string) => def.lines.find((l) => l.code === code)!;
     t.ok(said?.includes(`on line ${now}`), `${id}: where they are, ${now}`);
     t.match(lineOf(now).label.en, /Held-to-maturity|held-to-maturity/, now);

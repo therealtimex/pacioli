@@ -5431,6 +5431,8 @@ export default language({
     'forms.tie.line':
       '{column}: pozycja {left} wynosi {leftAmount}, a pozycja {right} {rightAmount}, różnica {difference}.',
     'forms.tie.missing': 'Ta nota pomija konto z kwotą: sprawdź ją przed złożeniem.',
+    'forms.loansMade.counted': '{account} jest liczone jako udzielone pożyczki, w pozostałych należnościach ({line}). Część długoterminową wydziela księgowy.',
+    'forms.loansMade.stays': '{account} pozostaje w inwestycjach utrzymywanych do terminu wymagalności ({line}), bo nazwa nie mówi, że to pożyczki. Jeśli to pożyczki, dodaj do nazwy „cho vay” lub „loan”.',
     'forms.tie.seeLeftOut': 'Zobacz kwoty pominięte w formularzu ({count})',
     'forms.tie.seeCoverage': 'Zobacz raport pokrycia',
     // r17: source files (#36).

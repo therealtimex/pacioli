@@ -461,13 +461,13 @@ const VN10_TABLES = [
 ];
 const withoutLoans = (note: string) =>
   note.replace(
-    " Loans made are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances on 1288. The circular shows them here, in c): your accountant moves them.",
+    / Loans made are not in this table: .*?stays for your accountant\./,
     ''
   );
 /** Task vn10 (#198): the two TT133 balance sheets' word on loans made. */
 const withoutLoansMade = (note: string) =>
   note.replace(
-    /( B01a-DNN:)? Loans made \(kept in 1288\) are on line .*?moves them\./,
+    /( B01a-DNN:)? Loans made \(kept in 1288\) are on line .*?stays for your accountant\./,
     ''
   );
 /** Task vn10 (#110): B09-DN V.1's word on restricted cash, put back too. */

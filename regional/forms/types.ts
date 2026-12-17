@@ -284,6 +284,14 @@ export interface FormCheck {
   booksStartLateNote?: Label;
 }
 
+/** A TT133 company's own account for loans made (issue 198). */
+export const LOANS_MADE_NUMBER = '12883';
+/**
+ * What its balance is read as, shown in a line's source: still under 128 and
+ * 1288 for other forms.
+ */
+export const LOANS_MADE_CODE = '12883 (cho vay)';
+
 export interface FormDefinition {
   /** Stable id, e.g. "VN-B01a-DNN". */
   id: string;
@@ -349,6 +357,14 @@ export interface FormDefinition {
      */
     underRead?: boolean;
   };
+  /**
+   * Issue 198, Circular 133 (Điều 81): loans made, kept in 1288, belong under
+   * other receivables. The forms tell them apart when they are in an account
+   * numbered `LOANS_MADE_NUMBER` whose name says loans; that account, and
+   * those without a number under it, are then read as `LOANS_MADE_CODE`.
+   * `now` and `right`: where the form has it without that name, and with it.
+   */
+  loansMade?: { now: string; right: string };
   /** When this form applies to a company (e.g. its chart has 911 and 4212). */
   appliesTo: {
     country?: string;

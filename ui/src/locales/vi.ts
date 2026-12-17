@@ -4960,6 +4960,8 @@ export default language({
     'forms.tie.line':
       '{column}: chỉ tiêu {left} là {leftAmount} và chỉ tiêu {right} là {rightAmount}, chênh lệch {difference}.',
     'forms.tie.missing': 'Thuyết minh này còn thiếu tài khoản có số liệu: kiểm tra trước khi nộp.',
+    'forms.loansMade.counted': '{account} được tính là khoản cho vay, ở phải thu khác ({line}). Phần dài hạn do kế toán tách.',
+    'forms.loansMade.stays': '{account} vẫn ở đầu tư nắm giữ đến ngày đáo hạn ({line}), vì tên không nói là khoản cho vay. Nếu đúng là cho vay, hãy thêm “cho vay” vào tên.',
     'forms.tie.seeLeftOut': 'Xem số liệu không được đưa vào mẫu ({count})',
     'forms.tie.seeCoverage': 'Xem báo cáo mức độ bao phủ',
     // r17: source files (#36).

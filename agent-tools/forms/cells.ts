@@ -40,6 +40,17 @@ export function formWhen(out: EvaluatedForm): string {
     .join('; ');
 }
 
+/** Issue 198: what the CSV and the PDF say of the account for loans made. */
+export function loansMadeWords(
+  out: Pick<EvaluatedForm, 'loansMade'>
+): string[] {
+  return (out.loansMade ?? []).map(({ account, counted, line }) =>
+    counted
+      ? `${account}: được tính là khoản cho vay, ở phải thu khác (${line}); phần dài hạn do kế toán tách / counted as loans made, under other receivables (${line}); the long-term part is for your accountant`
+      : `${account}: vẫn ở đầu tư nắm giữ đến ngày đáo hạn (${line}), vì tên không nói là khoản cho vay; nếu đúng là cho vay, hãy thêm "cho vay" vào tên / stays with held-to-maturity investments (${line}), because its name doesn't say it is loans; if it is, put "cho vay" or "loan" in its name`
+  );
+}
+
 /**
  * Task vn10 (#108): the accounts a note leaves out, each once, with its
  * balance in each column that has one: for its CSV and PDF, which don't show

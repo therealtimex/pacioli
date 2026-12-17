@@ -5092,6 +5092,8 @@ export default language({
     'forms.tie.line':
       '{column}: line {left} is {leftAmount} and line {right} is {rightAmount}, a difference of {difference}.',
     'forms.tie.missing': 'This note leaves out an account with a balance: check it before you file.',
+    'forms.loansMade.counted': '{account} is counted as loans made, under other receivables ({line}). The long-term part is for your accountant.',
+    'forms.loansMade.stays': '{account} stays with held-to-maturity investments ({line}), because its name doesn’t say it is loans. If it is, put “cho vay” or “loan” in its name.',
     'forms.tie.seeLeftOut': 'See the figures left out of the form ({count})',
     'forms.tie.seeCoverage': 'See the coverage report',
     // r17: source files (#36).

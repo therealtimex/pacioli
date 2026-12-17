@@ -680,6 +680,8 @@ export interface StatutoryForm {
     oneSided: { account: string; accountNumber?: string | null }[];
   };
   leftOut: { account: string; column: string; balance: string }[];
+  /** Issue 198: the account for loans made, and whether it counts as one. */
+  loansMade?: { account: string; counted: boolean; line: string }[];
   /**
    * The form's own checks, from the engine (core-dev's r8: two lines that
    * must be equal in every column). Absent from an engine before them.
