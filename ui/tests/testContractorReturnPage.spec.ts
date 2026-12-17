@@ -19,6 +19,8 @@ import {
   changedSince,
   contractorMonthOf,
   inDoubt,
+  nextKey,
+  sameAsOwnReturn,
   contractorMonths,
   lastMonth,
   latestMonth,
@@ -245,7 +247,8 @@ test('vn11 r2: the total says when it isn’t whole (S2-1)', async (t) => {
   );
   t.notOk(/CIT: 3334/.test(differs), 'only the tax that differs');
   t.ok(differs.includes('JV-1015'));
-  t.ok(differs.includes(w('fctReturn.differs.next')), 'and what to do');
+  // Orion's price is before tax, and its VAT isn't in the month's books.
+  t.ok(differs.includes(w('fctReturn.lowNextNet')), 'and what to do');
   const l = lines(p, ORION);
   t.match(l['6'], /PAY-1003.*100,000,000.*PAY-1007.*80,000,000/);
   t.ok(l['7'].includes(w('fctReturn.grossedUp')));
@@ -527,6 +530,10 @@ test('vn11 r13: paid in one month, its tax recorded in the next: neither month r
     const said = w(key, { party: HARBOR });
     t.ok(clean(p.text('fct-return-not-whole')).includes(said), `${key} box`);
     t.ok(clean(p.text('fct-form-not-whole')).includes(said), `${key} paper`);
+    t.notOk(
+      p.text('fct-return-basis').includes(w('fctReturn.basisSingle')),
+      `${key}: its own return does not have these figures`
+    );
     const notice = p.text('fct-return-differs');
     t.ok(notice.includes(w(`${key}Why`)), `${key} why`);
     t.notOk(
@@ -550,6 +557,70 @@ test('vn11 r13: paid in one month, its tax recorded in the next: neither month r
     null,
     'more tax in the books than the terms ask: only different'
   );
+});
+
+test('vn11 r14: the tax may be in another month: where to look, for a price before tax too, and when one payment has the month’s figures', async (t) => {
+  const net = { ...late, priceIncludesTax: false };
+  const netTax = { ...taxAlone, priceIncludesTax: false };
+  for (const [c, key] of [
+    [net, 'fctReturn.lowNextNet'],
+    [netTax, 'fctReturn.taxOnlyNextNet'],
+  ] as const) {
+    const p = await page({ ...MONTH, contractors: [c] });
+    const notice = p.text('fct-return-differs');
+    t.ok(notice.includes(w(key)), key);
+    t.notOk(notice.includes(w('fctReturn.differs.next')), `${key}, not fix it`);
+    t.ok(
+      clean(p.text('fct-return-not-whole')).includes(
+        w('fctReturn.booksDiffer', { party: HARBOR })
+      ),
+      'and not "too low": it is worked out from what was paid'
+    );
+    p.unmount();
+  }
+  const more = {
+    ...harbor,
+    ledger: { vat: '9000000.00', cit: '9000000.00', ties: false },
+  };
+  t.equal(nextKey(more), 'fctReturn.differs.next');
+  for (const l of LANGUAGES)
+    t.match(
+      words(l.code)['fctReturn.differs.next'],
+      /another month|tháng khác|innego miesiąca/,
+      `${l.code}: more tax than asked may be another month’s`
+    );
+
+  const pay = {
+    ...harbor.payments[0],
+    schemaName: 'JournalEntry',
+    name: 'JV-1',
+  };
+  const own = {
+    ...harbor,
+    payments: [pay],
+    withholdings: [
+      {
+        ...harbor.withholdings[0],
+        ...{ schemaName: 'JournalEntry', name: 'JV-1' },
+      },
+    ],
+  };
+  const of = (c: typeof harbor, more = {}) =>
+    sameAsOwnReturn({
+      ...MONTH,
+      contractors: [c],
+      undecided: [],
+      ledger: { ...MONTH.ledger, unattributed: [] },
+      ...more,
+    });
+  t.equal(of(own), true, 'one payment with its own tax');
+  t.equal(
+    of({ ...own, withholdings: [{ ...own.withholdings[0], name: 'JV-2' }] }),
+    false,
+    'tax in another entry, though it ties: it may be another month’s'
+  );
+  t.equal(of({ ...own, ledger: { ...own.ledger, ties: false } }), false);
+  t.equal(of(own, { undecided: [delta] }), false, 'someone left out');
 });
 
 test('vn11 r10: the words: every key in each language', (t) => {

@@ -223,25 +223,62 @@ export function tieLines(c: FctReturnContractor, currency: string) {
   };
 }
 /**
- * When the price includes the taxes, the base is what was paid with the tax
- * the books have, so a tax recorded in another month leaves this month's
- * figures worked out on too little (the lead, 2026-12-17). `low`: the books
- * have less tax than these figures ask. `taxOnly`: a tax entry and no
- * payment, so it is likely for another month's.
+ * The books' tax may be in another month (the lead, 2026-12-17). `low`: they
+ * have less than these figures ask. `taxOnly`: a tax entry and no payment,
+ * so it is likely for another month's. Either entry may be right, so the
+ * next step is to look there, never to correct it or record it again.
  */
-export function inDoubt(c: FctReturnContractor): 'low' | 'taxOnly' | null {
-  if (c.ledger.ties || !c.priceIncludesTax) return null;
+function gapOf(c: FctReturnContractor): 'low' | 'taxOnly' | null {
+  if (c.ledger.ties) return null;
   if (!c.payments.length) return c.withholdings.length ? 'taxOnly' : null;
   const tie = tieLines(c, '');
   const books = Number(tie.vat.books) + Number(tie.cit.books);
   const asked = Number(tie.vat.expected) + Number(tie.cit.expected);
   return books < asked ? 'low' : null;
 }
+/**
+ * Whether these figures may be wrong for that. Only when the price includes
+ * the taxes: the base is then what was paid with the tax in the month's
+ * books. A price before tax is worked out from what was paid.
+ */
+export const inDoubt = (c: FctReturnContractor) =>
+  c.priceIncludesTax ? gapOf(c) : null;
 /** What the month's box and the paper say of a contractor that differs. */
 export const differKey = (c: FctReturnContractor) => {
   const doubt = inDoubt(c);
   return doubt ? `fctReturn.${doubt}` : 'fctReturn.booksDiffer';
 };
+/** What to do about it; null when the sentence before it says so. */
+export function nextKey(c: FctReturnContractor): string | null {
+  const gap = gapOf(c);
+  if (!gap) return 'fctReturn.differs.next';
+  if (!c.priceIncludesTax) return `fctReturn.${gap}NextNet`;
+  return gap === 'low' ? 'fctReturn.lowNext' : null;
+}
+/**
+ * One payment, so its own return has the month's figures. Only when nothing
+ * puts them in doubt: nobody left out, no tax without a contractor, the books
+ * tie, and the tax is in the payment's own entry. A tax entry of its own may
+ * be for another month's payment, even when it ties.
+ */
+export function sameAsOwnReturn(r: FctReturn): boolean {
+  const all = inReturn(r);
+  return (
+    all.length > 0 &&
+    paymentsIn(r) === 1 &&
+    !leftOut(r).length &&
+    !r.ledger.unattributed.length &&
+    all.every(
+      (c) =>
+        c.ledger.ties &&
+        c.withholdings.every((w) =>
+          c.payments.some(
+            (x) => x.schemaName === w.schemaName && x.name === w.name
+          )
+        )
+    )
+  );
+}
 /** Equal as money: "500" and "500.00". Both are the server's own text. */
 export const sameMoney = (a: string, b: string) => Number(a) === Number(b);
 

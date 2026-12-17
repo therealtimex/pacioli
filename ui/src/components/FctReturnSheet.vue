@@ -30,8 +30,9 @@ import {
   maybeReinsurers,
   monthDue,
   nothingPaid,
-  paymentsIn,
+  nextKey,
   POSSIBLE_SHOWN,
+  sameAsOwnReturn,
   sameMoney,
   tieLines,
   type FctReturn,
@@ -235,7 +236,7 @@ const anythingToLookAt = computed(
       <div class="space-y-1 text-sm" data-test="fct-return-basis">
         <p>
           {{ t('fctReturn.basis')
-          }}<template v-if="blocks.length && paymentsIn(ret) === 1"
+          }}<template v-if="sameAsOwnReturn(ret)"
             >{{ ' ' }}{{ t('fctReturn.basisSingle') }}</template
           >
         </p>
@@ -451,13 +452,9 @@ const anythingToLookAt = computed(
         <p v-if="inDoubt(c)" class="mt-1" data-test="fct-return-in-doubt">
           {{ t(`${differKey(c)}Why`) }}
         </p>
-        <!-- Tax with no payment: its sentence above ends with what to do. -->
-        <p
-          v-if="inDoubt(c) !== 'taxOnly'"
-          class="mt-1"
-          data-test="fct-return-differs-next"
-        >
-          {{ t(inDoubt(c) ? 'fctReturn.lowNext' : 'fctReturn.differs.next') }}
+        <!-- None for tax with no payment: the sentence above ends with it. -->
+        <p v-if="nextKey(c)" class="mt-1" data-test="fct-return-differs-next">
+          {{ t(nextKey(c)!) }}
         </p>
       </Notice>
       <p
