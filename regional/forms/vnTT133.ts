@@ -92,6 +92,10 @@ const sum = (
   ...extra,
 });
 
+/** Issue 198: Điều 81 puts loans made under other receivables. */
+const loansMade = (now: string, right: string) =>
+  `Loans made (kept in 1288) are on line ${now} with the other held-to-maturity investments, because Pacioli can't tell them apart. The circular (Điều 81) shows them under other receivables, line ${right}: your accountant moves them.`;
+
 export const VN_B01A_DNN: FormDefinition = {
   id: 'VN-B01a-DNN',
   country: 'Vietnam',
@@ -101,7 +105,7 @@ export const VN_B01A_DNN: FormDefinition = {
   ),
   basis: 'Thông tư 133/2016/TT-BTC, Phụ lục 1, Mẫu số B01a-DNN',
   status: 'preview',
-  statusNote: PREVIEW_NOTE,
+  statusNote: `${PREVIEW_NOTE} B01a-DNN: ${loansMade('122', '134')}`,
   kind: 'position',
   columns: ['current', 'opening'],
   columnLabels: {
@@ -1055,7 +1059,10 @@ export const VN_B01B_DNN: FormDefinition = {
   basis:
     'Thông tư 133/2016/TT-BTC, Điều 71.1, Điều 81 mục 2.2.2 và Phụ lục 1, Mẫu số B01b-DNN',
   status: 'preview',
-  statusNote: `${PREVIEW_NOTE} B01b-DNN: read from the circular's instructions (Điều 81 mục 2.2.2), not its printed form. Pacioli keeps no term on a balance, so every amount is on its short-term line and the long-term lines are empty.`,
+  statusNote: `${PREVIEW_NOTE} B01b-DNN: read from the circular's instructions (Điều 81 mục 2.2.2), not its printed form. Pacioli keeps no term on a balance, so every amount is on its short-term line and the long-term lines are empty. ${loansMade(
+    '123',
+    '133, or 214 when long-term'
+  )}`,
   kind: 'position',
   columns: ['current', 'opening'],
   columnLabels: {

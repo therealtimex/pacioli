@@ -16,6 +16,7 @@
  */
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { ModelNameEnum } from 'models/types';
+import { STATUTORY_FORMS } from 'regional/forms';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
@@ -670,3 +671,24 @@ test('an account numbered unlike its parent is named, and fails its table’s ch
 });
 
 closeTestFyo(fyo, __filename);
+
+test('the balance sheets say on which line loans made belong (#198)', (t) => {
+  for (const [id, now, right] of [
+    ['VN-B01a-DNN', '122', ['134']],
+    ['VN-B01b-DNN', '123', ['133', '214']],
+  ] as const) {
+    const def = STATUTORY_FORMS.find((f) => f.id === id)!;
+    const said = /Loans made \(kept in 1288\).*?moves them\./.exec(
+      def.statusNote ?? ''
+    )?.[0];
+    t.ok(said, `${id}: says it`);
+    const lineOf = (code: string) => def.lines.find((l) => l.code === code)!;
+    t.ok(said?.includes(`on line ${now}`), `${id}: where they are, ${now}`);
+    t.match(lineOf(now).label.en, /Held-to-maturity|held-to-maturity/, now);
+    for (const code of right) {
+      t.ok(said?.includes(code), `${id}: where they belong, ${code}`);
+      t.match(lineOf(code).label.en, /[Oo]ther .*receivables/, code);
+    }
+  }
+  t.end();
+});
