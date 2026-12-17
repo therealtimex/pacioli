@@ -4963,7 +4963,7 @@ export default language({
     'forms.fill.restrictedCash': 'The accountant fills this in; Pacioli does not separate restricted cash, so it is in V.1.',
     'forms.fill.movedKind': 'Counted as both a decrease and an increase; the accountant reviews it.',
     'forms.fill.translation': 'The accountant fills this in; Pacioli does not translate statements kept in another currency.',
-    'forms.fill.related': 'The accountant fills this in; Pacioli does not know related parties.',
+    'forms.fill.related': 'The accountant fills this in; Pacioli knows only the related parties marked for tax, and does not read them here.',
     'forms.tt132NotPrinted': 'This period is in a fiscal year still on Circular 132/2018 (it began before 1 July 2026), so Pacioli shows Circular 58’s statement on screen but doesn’t print it or save it as a file: a printed Circular 58 statement would look filed under the wrong circular. Which statement this year files is a question for your accountant.',
     'forms.refused': 'The server refused this ({code}); nothing was saved or changed.',
     'forms.otherType.tt133': '{form} is a Circular 133/2016 form, for a company of that type. This company’s type: {type}. Its own forms are in the list.',

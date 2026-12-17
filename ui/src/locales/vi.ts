@@ -4844,7 +4844,7 @@ export default language({
     'forms.fill.restrictedCash': 'Kế toán điền; Pacioli không tách tiền bị hạn chế sử dụng, nên số này đang nằm ở V.1.',
     'forms.fill.movedKind': 'Được tính cả vào cột giảm và cột tăng; kế toán xem lại.',
     'forms.fill.translation': 'Kế toán điền; Pacioli không chuyển đổi báo cáo tài chính lập bằng ngoại tệ.',
-    'forms.fill.related': 'Kế toán điền; Pacioli không biết các bên liên quan.',
+    'forms.fill.related': 'Kế toán điền; Pacioli chỉ biết các bên liên kết đã đánh dấu cho thuế, và chưa dùng ở đây.',
     'forms.tt132NotPrinted': 'Kỳ này thuộc năm tài chính vẫn áp dụng Thông tư 132/2018 (bắt đầu trước ngày 01/7/2026), nên Pacioli chỉ hiển thị báo cáo theo Thông tư 58 trên màn hình, không in và không lưu thành tệp: báo cáo in theo Thông tư 58 sẽ như được lập theo sai thông tư. Năm này nộp báo cáo nào là câu hỏi dành cho kế toán của bạn.',
     'forms.refused': 'Máy chủ đã từ chối yêu cầu này ({code}); không có gì được lưu hay thay đổi.',
     'forms.otherType.tt133': '{form} là mẫu theo Thông tư 133/2016, dành cho công ty thuộc loại hình đó. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách.',
