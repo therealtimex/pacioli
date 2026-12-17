@@ -918,6 +918,7 @@ export const VN_B02_DN: FormDefinition = {
         INTEREST_99
       ),
       memo: true,
+      interest: 'expense',
     },
     acc(
       '25',
@@ -1113,7 +1114,10 @@ export const VN_B03_DN: FormDefinition = {
       '- Lãi, lỗ từ hoạt động đầu tư, tài chính',
       '- Gains/losses from investing and financing activities'
     ),
-    none('06', '- Chi phí đi vay', '- Borrowing costs', INTEREST_99),
+    {
+      ...none('06', '- Chi phí đi vay', '- Borrowing costs', INTEREST_99),
+      interest: 'expense',
+    },
     as('08', '07', '- Các khoản điều chỉnh khác', '- Other adjustments'),
     sum(
       '08',
@@ -1146,12 +1150,15 @@ export const VN_B03_DN: FormDefinition = {
       '- Tăng, giảm chứng khoán kinh doanh',
       '- Change in trading securities'
     ),
-    none(
-      '14',
-      '- Chi phí đi vay đã trả',
-      '- Borrowing costs paid',
-      INTEREST_99
-    ),
+    {
+      ...none(
+        '14',
+        '- Chi phí đi vay đã trả',
+        '- Borrowing costs paid',
+        INTEREST_99
+      ),
+      interest: 'paid',
+    },
     // Task vn10: 8212 (deferred tax) isn't tax paid; cashLines.ts sets it
     // against 243 and 347.
     acc(

@@ -62,6 +62,7 @@ import {
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { microStatementsFiling } from '../micro';
 import { ToolContext } from '../types';
+import { interestCodes, ownDifferences, withInterest } from './interest';
 import { cashLines, INSIDE_A_TOTAL, UNPLACED_WORDS } from './cashLines';
 import type { CashLineMove, CashPart } from './cashLines';
 import { fiscalYearOf, previousFiscalYear } from './fiscalYear';
@@ -458,11 +459,16 @@ export interface IndeterminateColumn {
 
 export async function evaluateForm(
   ctx: ToolContext,
-  def: FormDefinition,
+  asDefined: FormDefinition,
   args: FormArgs,
   /** #111 P1: the form in VND from books in another currency. */
   translator: Translator | null = null
 ) {
+  // Issue 205: the accounts the owner says hold loan interest. Not on a form
+  // presented in VND from other books: what Pacioli posted itself for the
+  // exchange is not translated apart.
+  const interest = translator ? [] : await interestCodes(ctx.fyo, asDefined);
+  const def = withInterest(asDefined, interest);
   const problems = validateDefinition(def);
   if (problems.length) {
     throw new AgentToolError(
@@ -737,7 +743,8 @@ export async function evaluateForm(
       ctx.fyo,
       result,
       range,
-      (name) => formNumber(name, ownNumber.get(name) ?? null)
+      (name) => formNumber(name, ownNumber.get(name) ?? null),
+      interest
     );
     cashMoves.set(span.key, moves);
     for (const reason of [...new Set(unplaced.map((u) => u.reason))]) {
@@ -837,6 +844,14 @@ export async function evaluateForm(
     }))
   );
 
+  const interestAccounts = new Set(
+    chart
+      .filter((a) => {
+        const n = formNumber(String(a.name), ownNumber.get(a.name) ?? null);
+        return !!n && interest.some((code) => n.startsWith(code));
+      })
+      .map((a) => String(a.name))
+  );
   const values = new Map<string, Map<FormColumn, Money>>();
   const traces = new Map<string, Any[]>();
   const byCode = new Map(def.lines.map((l) => [l.code, l]));
@@ -982,7 +997,25 @@ export async function evaluateForm(
             });
           } else terms.push({ term, accounts: parts });
         }
-        trace.push({ column: span.key, terms });
+        if (line.interest && interestAccounts.size) {
+          const own = await ownDifferences(
+            ctx.fyo,
+            interestAccounts,
+            span.fromDate,
+            span.toDate
+          );
+          const apart = [...own.values()]
+            .flatMap((m) => [...m.values()])
+            .reduce((a, v) => a.add(v), zero());
+          total = total.sub(apart);
+          trace.push({
+            column: span.key,
+            terms,
+            ...(apart.isZero()
+              ? {}
+              : { exchangeDifferences: moneyToString(apart) }),
+          });
+        } else trace.push({ column: span.key, terms });
       } else if (src.kind === 'formula') {
         for (const t of parseFormula(src.expression)) {
           const v = (await evaluate(t.code)).get(span.key) ?? zero();
@@ -1338,6 +1371,17 @@ export async function evaluateForm(
      */
     warnings,
     ...(filing ? { filing } : {}),
+    /** Issue 205: the accounts counted as loan interest, as ticked. */
+    ...(interest.length
+      ? {
+          interest: {
+            accounts: interest.map((code) => {
+              const a = chart.find((x) => x.accountNumber === code);
+              return { code, account: a ? a.label ?? a.name : code };
+            }),
+          },
+        }
+      : {}),
     /** Issue 198: the account for loans made, and whether it counts as one. */
     ...(def.loansMade && loans.own.length
       ? {

@@ -38,6 +38,7 @@ import {
 import {
   formWhen,
   cashNoticeWords,
+  interestWords,
   loansMadeWords,
   missingFromNote,
   printedCell,
@@ -393,6 +394,7 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
     ),
     ...loansMadeWords(out).map((words) => csvLine([words])),
     ...cashNoticeWords(out).map((words) => csvLine([words])),
+    ...interestWords(out).map((words) => csvLine([words])),
   ];
   const printed = out.lines.filter((l) => !l.checkOnly);
   // Task vn10 (#108): what a note misses, after its lines, as on the PDF.

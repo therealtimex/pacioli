@@ -53,6 +53,21 @@ export function loansMadeWords(
   );
 }
 
+/** Issue 205: the accounts whose figures are the interest lines'. */
+export function interestWords(out: Pick<EvaluatedForm, 'interest'>): string[] {
+  return out.interest
+    ? [
+        `Tài khoản tính là lãi vay / Accounts counted as loan interest: ${out.interest.accounts
+          .map((a) =>
+            a.account.startsWith(a.code)
+              ? a.account
+              : `${a.code} - ${a.account}`
+          )
+          .join('; ')}`,
+      ]
+    : [];
+}
+
 /** B03's notices on paper: short, the page and the agent have them in full. */
 const NOTICE_WORDS: Record<UnplacedReason, { local: string; en: string }> = {
   materials: {
@@ -133,6 +148,11 @@ const NOTICE_WORDS: Record<UnplacedReason, { local: string; en: string }> = {
     local:
       'tiền trả cho hoặc nhận lại từ bên bán khoản đầu tư vào đơn vị khác, sổ không nói rõ trả cho gì, ở mã số 25 (B03-DN) hoặc 23 (B03-DNN)',
     en: 'cash paid to or back from the seller of a stake, not clear what for, on 25 (B03-DN) or 23 (B03-DNN)',
+  },
+  interestUnclear: {
+    local:
+      'có thể có trả lãi vay, sổ không nói rõ (335 còn chi phí khác, hoặc lãi trả trước qua 242), ở mã số của tài khoản đó',
+    en: "loan interest may have been paid, and the books don't say (335 holds other costs too, or it was paid in advance through 242), on that account's line",
   },
   soldApart: {
     local:
