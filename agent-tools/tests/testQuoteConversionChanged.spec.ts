@@ -9,7 +9,7 @@
  * 0.00, which was saved at the item's rate.
  */
 import test from 'tape';
-import { Any, company, enteredAs, line } from './stockUnitsCompany';
+import { Any, company, enteredAs, line, said } from './stockUnitsCompany';
 
 test('an invoice and an order from a quote, after the conversion changed', async (t) => {
   const c = await company();
@@ -147,6 +147,90 @@ test('an order line given at 0.00 stays at 0.00', async (t) => {
       await total(order?.name ?? order),
       [['0.00'], '0.00'],
       'quoted at 0.00, ordered at 0.00'
+    );
+  } finally {
+    await c.fyo.close();
+  }
+});
+
+test('no tool takes a conversion from outside, and a blank price is not 0.00', async (t) => {
+  const c = await company();
+  try {
+    await c.item('Ten', 'Unit');
+    await c.write('create_unit', { name: 'Crate', whole: true });
+    await c.write('set_item_units', {
+      item: 'Ten',
+      conversions: [{ unit: 'Crate', factor: 4 }],
+    });
+    const head = { party: 'Buyer', date: '2026-03-04' };
+    const invoice = await c.write('create_draft_sales_invoice', {
+      ...head,
+      items: [line('Ten')],
+    });
+    for (const field of ['copiedUnit', 'conversion']) {
+      const items = [
+        line('Ten', {
+          unit: 'Crate',
+          [field]: { unit: 'Crate', stockUnit: 'Unit', factor: 1000 },
+        }),
+      ];
+      for (const [tool, input] of [
+        ['create_draft_sales_invoice', head],
+        ['create_draft_purchase_invoice', { ...head, party: 'Maker' }],
+        ['create_draft_quote', head],
+        ['create_draft_sales_order', head],
+        ['create_draft_purchase_order', { ...head, party: 'Maker' }],
+        [
+          'update_draft_invoice',
+          { invoiceType: 'SalesInvoice', name: invoice.name },
+        ],
+      ] as [string, Record<string, unknown>][]) {
+        const err = await said(() => c.write(tool, { ...input, items }));
+        t.ok(
+          err && String((err as Any).message).includes(field),
+          `${tool}: ${field} refused`
+        );
+      }
+    }
+    for (const side of ['sales', 'purchase'])
+      for (const rate of [undefined, null, '', ' ']) {
+        const err = await said(() =>
+          c.write(`create_draft_${side}_order`, {
+            ...head,
+            party: side === 'sales' ? 'Buyer' : 'Maker',
+            items: [
+              {
+                item: 'Ten',
+                quantity: 2,
+                tax: null,
+                ...(rate === undefined ? {} : { rate }),
+              },
+            ],
+          })
+        );
+        t.ok(
+          err,
+          `${side} order, price ${JSON.stringify(rate) ?? 'left out'}: refused`
+        );
+      }
+    const doc = c.fyo.doc.getNewDoc('SalesOrder', {
+      party: 'Buyer',
+      date: new Date('2026-03-04'),
+    }) as Any;
+    await doc.append('items', {
+      item: 'Ten',
+      transferQuantity: 2,
+      rate: null,
+    });
+    await doc.sync();
+    const [item] = (await c.fyo.db.getAllRaw('Item', {
+      fields: ['rate'],
+      filters: { name: 'Ten' },
+    })) as Any[];
+    t.equal(
+      doc.items[0].rate.float,
+      Number(item.rate),
+      'a line added with a null price: the item’s'
     );
   } finally {
     await c.fyo.close();
