@@ -21,6 +21,7 @@ import {
 } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { postUiBatch } from '../approverPost';
+import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -340,6 +341,52 @@ for (const c of COUNTRIES) {
     t.equal(Number(sale.payments[0].amount) / c.k, 220, 'what was paid');
     cash -= 220;
     await finish(t, session, 'and its session posts');
+  });
+
+  test(`${c.country}: a customer with points below zero still buys and returns (issue 214)`, async (t) => {
+    const points = async () =>
+      Number(await fyo.getValue('Party', 'Member', 'loyaltyPoints'));
+    // The sale that earned what the sales above used.
+    const [{ name: earned }] = await raw(SI, {
+      filters: { party: 'Member' },
+      orderBy: 'created',
+      order: 'asc',
+      limit: 1,
+    });
+    const { approval } = await tool('request_approval', {
+      schemaName: SI,
+      name: earned,
+      action: 'cancel',
+    });
+    await decideApproval(
+      fyo,
+      approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+    await tool('cancel_document', { schemaName: SI, name: earned });
+    const was = await points();
+    t.ok(was < 0, `${was} points`);
+    const first = await open();
+    const name = await ring(first, { item: 'Taxed Cup', points: 0, due: 220 });
+    await finish(t, first, 'a till sale without points: its session posts');
+    t.equal(await points(), was + 220 * c.k, 'and it earns');
+    const session = await open();
+    await recordReturn(fyo, session, {
+      idempotencyKey: key('return'),
+      draftedBy: 'Dee',
+      returnAgainst: name,
+      lines: [{ item: 'Taxed Cup', quantity: 2 }],
+      refundMethod: 'Cash',
+    });
+    cash -= 220;
+    await finish(t, session, 'and so does its return’s');
+    t.equal(await points(), was, 'which takes them back');
   });
 
   closeTestFyo(fyo, `${__filename}-${c.country}`);
