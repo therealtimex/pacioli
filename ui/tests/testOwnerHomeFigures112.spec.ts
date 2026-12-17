@@ -155,7 +155,41 @@ test('vn12 piece 7: no book of expenses: income alone has a link, one line says 
   const land = await home('landlord', []);
   t.equal(land.cards[0][2].split(' ').pop(), '/landlord', 'a landlord’s page');
   t.equal(land.asked, false, 'a landlord’s books aren’t asked for');
-  t.ok(/no book of expenses/.test(land.line));
+  t.equal(
+    land.line,
+    'See what’s in these figures in Profit and loss',
+    'nothing is said of a landlord’s books: no rule here tells which'
+  );
+  t.end();
+});
+
+test('vn12 piece 7: no tax status or tax group set: no word that a book isn’t kept, only Profit and loss', async (t) => {
+  const HKD = [
+    book('VN-S1a-HKD', 'revenue', false),
+    book('VN-S2a-HKD', 'revenue', false),
+    book('VN-S2c-HKD', 'costs', false),
+  ];
+  for (const [type, books] of [
+    ['household', HKD],
+    ['micro', MICRO()],
+  ] as const) {
+    const h = await home(type, books);
+    t.deepEqual(
+      [h.cards.map((c) => c[2]).join(''), h.line],
+      ['', 'See what’s in these figures in Profit and loss'],
+      `${type}: no book opened, none said not to be kept`
+    );
+    t.equal(h.cards[0][1], 'This month: 300 VND', `${type}: the month stays`);
+  }
+  const set = await home('household', [
+    { ...HKD[0], kept: true },
+    HKD[1],
+    HKD[2],
+  ]);
+  t.ok(
+    /no book of expenses/.test(set.line),
+    'said once a status keeps S1a-HKD'
+  );
   t.end();
 });
 

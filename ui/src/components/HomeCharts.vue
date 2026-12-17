@@ -114,10 +114,16 @@ function leadsTo(key: string) {
       }
     : null;
 }
+/**
+ * What to say of the books, beside Profit and loss. That none of expenses
+ * is kept only when a revenue book in force shows it: with no tax status or
+ * group set yet (and for a landlord) nothing says which books the rules
+ * ask for, so nothing is said of them (verifier, vn12 piece 7).
+ */
 const booksLine = computed(() => {
   const b = books.data.value;
-  if (!b) return null;
-  return b.expense ? 'home.year.booksDiffer' : 'home.year.noExpenseBook';
+  if (b?.expense) return 'home.year.booksDiffer';
+  return b?.income ? 'home.year.noExpenseBook' : null;
 });
 
 /**
@@ -271,8 +277,8 @@ const cashSeries = computed<ChartSeries[]>(() => {
           >
         </li>
       </ul>
-      <p v-if="booksLine" class="text-sm" data-test="figures-books">
-        {{ t(booksLine) }}{{ ' ' }}
+      <p v-if="books.data.value" class="text-sm" data-test="figures-books">
+        <template v-if="booksLine">{{ t(booksLine) }}{{ ' ' }}</template>
         <router-link
           :to="{ name: 'profit-and-loss' }"
           class="link"
