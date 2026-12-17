@@ -39,7 +39,7 @@ if (args.includes('--json')) {
   console.log(
     `${found.length} item and location(s) with stock valued below zero${
       found.length
-        ? ': an outflow from them is refused; tell the accountant.'
+        ? ': goods go out from there at a cost of 0 until new ones make up for it; tell the accountant.'
         : '.'
     }`
   );

@@ -671,7 +671,7 @@ test('backstop: setup', async () => {
   await company(bad, 'FIFO', ['B1']);
 });
 
-test('backstop: an outflow whose cost would be negative is refused, nothing posted', async (t) => {
+test('backstop: stock worth less than nothing goes out at 0, not below; the rest stays (issue 208)', async (t) => {
   await receipt(bad, 'B1', '02-01', 2, 1);
   const s1 = await ship(bad, 'B1', '04-01', 1);
   // A stock ledger whose stored value is wrong (here edited): the layer
@@ -679,41 +679,8 @@ test('backstop: an outflow whose cost would be negative is refused, nothing post
   for (const r of await sle(bad, s1.name!)) {
     await bad.db.update('StockLedgerEntry', { name: r.name, value: -50 });
   }
-  const count = async (schema: string) =>
-    (await bad.db.getAllRaw(schema, { fields: ['name'] })).length;
-  const before = [
-    await count('StockLedgerEntry'),
-    await count('AccountingLedgerEntry'),
-  ];
-  const s2 = bad.doc.getNewDoc('Shipment', {
-    party: 'BD Customer',
-    date: day('06-01'),
-  });
-  await s2.append('items', {
-    item: 'B1',
-    location: 'Kho A',
-    quantity: 1,
-    rate: bad.pesa(1),
-  });
-  let message = 'posted';
-  try {
-    // Refused when its values are worked out: at save already.
-    await s2.sync();
-    await s2.submit();
-  } catch (e) {
-    message = String((e as Error).message);
-  }
-  t.ok(/less than nothing/.test(message), `refused: ${message.slice(0, 120)}`);
-  t.ok(
-    message.includes('B1') && message.includes('Kho A'),
-    'naming the item and the location'
-  );
-  t.notOk(s2.submitted, 'not submitted');
-  t.deepEqual(
-    [await count('StockLedgerEntry'), await count('AccountingLedgerEntry')],
-    before,
-    'no stock ledger or ledger row written'
-  );
+  const s2 = await ship(bad, 'B1', '06-01', 1);
+  t.equal(await valueOf(bad, s2.name!), 0, 'the last unit: at 0');
 });
 
 closeTestFyo(bad, `${__filename}-backstop`);

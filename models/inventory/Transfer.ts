@@ -3,7 +3,11 @@ import { StockManager } from './StockManager';
 import type { SMTransferDetails } from './types';
 import type { TransferItem } from './TransferItem';
 import { createSerialNumbers } from './helpers';
-import { documentLineValues, LineValues } from './valuation';
+import {
+  assertCancelKeepsWorth,
+  documentLineValues,
+  LineValues,
+} from './valuation';
 
 export abstract class Transfer extends Transactional {
   date?: Date;
@@ -52,6 +56,7 @@ export abstract class Transfer extends Transactional {
     const stockManager = this._getStockManager();
     stockManager.isCancelled = true;
     await stockManager.validateCancel(transferDetails);
+    await assertCancelKeepsWorth(this);
   }
 
   async afterCancel(): Promise<void> {
