@@ -1,0 +1,3 @@
+### Fixed
+
+- **Stock held in fractions can all be shipped, moved, issued or returned** (Refs #187). With 3.8, 1.8 and 4.3 kg received, taking all 9.9 kg was refused as "Insufficient Quantity" after it was approved, because of a tiny rounding error in the sum. In other cases the stock went out but left 0.000000000000002 behind, and then no stock document of any item would post. Both are fixed, also for a company file that is already stuck. Being short by even 0.000001 is still refused. A back-dated document that takes exactly what later ones leave posts a cost in whole cents. No quantity or cost already posted changes.

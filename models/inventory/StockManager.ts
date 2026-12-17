@@ -5,6 +5,7 @@ import { Money } from 'pesa';
 import { StockLedgerEntry } from './StockLedgerEntry';
 import { SMDetails, SMIDetails, SMTransferDetails } from './types';
 import { getSerialNumbers } from './helpers';
+import { isShort, quantityText, shortBy, Total } from './quantities';
 import { getItemVisibility } from 'models/helpers';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import {
@@ -13,9 +14,6 @@ import {
   stockQuantityAround,
 } from './valuation';
 import { storedCalendarDate } from 'utils/dates';
-
-/** a + b without the float error: 0.3 less 0.1 is 0.2. */
-const addQuantity = (a: number, b: number) => Number((a + b).toFixed(10));
 
 /** Issue 194: the lines of the same document that count beside one. */
 interface DocumentLines {
@@ -33,7 +31,7 @@ function changeBy(
     serialNumbers: string[];
   }
 ): number {
-  let change = 0;
+  const change = new Total();
   for (const line of lines) {
     if (line.item !== of.item) continue;
     if (of.batch && line.batch !== of.batch) continue;
@@ -44,11 +42,10 @@ function changeBy(
       ).length;
       quantity = quantity < 0 ? -shared : shared;
     }
-    if (line.fromLocation === of.location)
-      change = addQuantity(change, -quantity);
-    if (line.toLocation === of.location) change = addQuantity(change, quantity);
+    if (line.fromLocation === of.location) change.add(-quantity);
+    if (line.toLocation === of.location) change.add(quantity);
   }
-  return change;
+  return change.value;
 }
 
 export class StockManager {
@@ -263,20 +260,18 @@ export class StockManager {
       0;
 
     const ownKey = { item: details.item, location, batch, serialNumbers };
-    quantityBefore = addQuantity(
-      quantityBefore,
-      changeBy(others.before, ownKey)
-    );
+    quantityBefore += changeBy(others.before, ownKey);
 
     const batchMessage = !!batch ? t` in Batch ${batch}` : '';
 
-    if ((takesOut || !details.isReturn) && quantityBefore < quantity) {
+    if ((takesOut || !details.isReturn) && isShort(quantity, quantityBefore)) {
       throw new ValidationError(
         [
           t`Insufficient Quantity.`,
-          t`Additional quantity (${
-            quantity - quantityBefore
-          }) required${batchMessage} to make outward transfer of item ${
+          t`Additional quantity (${shortBy(
+            quantity,
+            quantityBefore
+          )}) required${batchMessage} to make outward transfer of item ${
             details.item
           } from ${location} on ${formattedDate}`,
         ].join('\n')
@@ -288,13 +283,12 @@ export class StockManager {
       // above 0 at every later entry, not only their net: a back-dated
       // outward entry must not take stock a later-dated one already took.
       // Issue 194: and the whole document against each of them.
-      let balance = addQuantity(
-        addQuantity(around.before, changeBy(others.all, ownKey)),
-        -quantity
-      );
+      const balance = new Total(around.before)
+        .add(changeBy(others.all, ownKey))
+        .add(-quantity);
       for (const later of around.later) {
-        balance = addQuantity(balance, later.quantity);
-        if (balance < 0) {
+        balance.add(later.quantity);
+        if (isShort(0, balance.value)) {
           throw new ValidationError(
             [
               t`Insufficient Quantity.`,
@@ -302,9 +296,10 @@ export class StockManager {
                 details.item
               }${batchMessage} from ${location} on ${formattedDate} would leave ${
                 later.referenceType
-              } ${later.referenceName} (${
-                later.date
-              }) short by ${-balance}: a later-dated entry already uses that stock.`,
+              } ${later.referenceName} (${later.date}) short by ${shortBy(
+                0,
+                balance.value
+              )}: a later-dated entry already uses that stock.`,
             ].join('\n')
           );
         }
@@ -328,12 +323,15 @@ export class StockManager {
 
     const quantityRemaining = quantityBefore - quantity;
     const futureQuantity = quantityRemaining + quantityAfter;
-    if (futureQuantity < 0) {
+    if (isShort(0, futureQuantity)) {
       throw new ValidationError(
         [
           t`Insufficient Quantity.`,
           t`Transfer will cause future entries to have negative stock.`,
-          t`Additional quantity (${-futureQuantity}) required${batchMessage} to make outward transfer of item ${
+          t`Additional quantity (${shortBy(
+            0,
+            futureQuantity
+          )}) required${batchMessage} to make outward transfer of item ${
             details.item
           } from ${location} on ${formattedDate}`,
         ].join('\n')
@@ -528,7 +526,7 @@ class StockManagerItem {
     // Frappe Books' stock reports read the same cost.
     const rate =
       value && quantity !== 0
-        ? value.abs().div(String(Math.abs(quantity)))
+        ? value.abs().div(quantityText(Math.abs(quantity)))
         : this.rate;
     return this.fyo.doc.getNewDoc(ModelNameEnum.StockLedgerEntry, {
       date: this.date,
