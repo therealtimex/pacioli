@@ -1098,6 +1098,27 @@ watch(
               </details>
             </Notice>
 
+            <!-- Issue 198: the company's account numbered for loans made,
+           named with where the form has it. -->
+            <Notice
+              v-for="a in form.data.value.loansMade ?? []"
+              :key="a.account"
+              level="note"
+              data-test="form-loans-made"
+              >{{
+                t(
+                  a.counted
+                    ? 'forms.loansMade.counted'
+                    : 'forms.loansMade.stays',
+                  {
+                    account: a.account,
+                    line: a.line,
+                    receivables: a.receivables,
+                  }
+                )
+              }}</Notice
+            >
+
             <!-- ui r181 (issue 105; Product/UX 105-1 S3): a private foundation's
            year: these Form 990 lines are for reference; it files 990-PF. -->
             <Notice

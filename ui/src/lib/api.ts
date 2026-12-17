@@ -1070,6 +1070,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           allowanceMode?: 'lowestTax' | 'own' | null;
           allowances?: { sectorGroup: string; amount: string }[] | null;
         };
+        /** issue 188: revenue invoiced with the temporary VAT cut. */
+        householdVatCut?: {
+          period: string;
+          /** The row the page showed, or null for none. */
+          seen: string | null;
+          lines: { sectorGroup: string; revenue: string }[];
+        };
         /** issue 139 (task hh5): a landlord's filing and allowance spread. */
         landlordYear?: {
           year: number;
@@ -1382,6 +1389,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         householdTaxSetupRequest?: {
           year: number;
           allowanceMode: string;
+          changed: boolean;
+          actionId: string | null;
+        };
+        /** issue 188: what saving the revenue invoiced with the cut did. */
+        householdVatCutRequest?: {
+          period: string;
           changed: boolean;
           actionId: string | null;
         };

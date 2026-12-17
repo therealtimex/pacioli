@@ -64,6 +64,7 @@ import {
   HOUSEHOLD_STATUS_DATE_WORDS,
   householdMethodLimitWords,
   householdMethodRule,
+  householdAmountWords,
 } from 'regional/vnHouseholdTax';
 import { accountCodes, revenueVouchers } from './books/revenue';
 import { AgentToolError, fieldError } from './errors';
@@ -594,10 +595,6 @@ async function correctHouseholdTaxStatus(
   };
 }
 
-/** "1.234.567" (vi grouping) for the words. */
-const groupedAmount = (m: Money) =>
-  String(Math.round(m.float)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-
 /**
  * #136 (task hh4): Decree 68/2026 Art. 4(5)(d). PIT on revenue from
  * `effectiveFrom` is refused
@@ -696,7 +693,7 @@ export async function requireRevenueMethodAllowed(
         words: fillReturnWords(HOUSEHOLD_INCOME_WORDS.revenueMethodEnded, {
           prev: String(year - 1),
           year: String(year),
-          revenue: groupedAmount(prev),
+          revenue: householdAmountWords(moneyToString(prev)),
           limit,
           basis,
         }),

@@ -445,6 +445,13 @@ export type HouseholdReturnNote =
   | 'reductionNone10bn'
   // Task vn12 (#188): the tax card's words.
   | 'vatCut'
+  | 'vatCutEntered'
+  | 'vatCutEnteredBack'
+  | 'vatCutMissing'
+  | 'vatCutDropped'
+  | 'vatCutPartDates'
+  | 'vatCutOtherKind'
+  | 'vatCutColumn'
   | 'mealsExempt'
   | 'taxCodeMissing'
   | 'monthly'
@@ -546,6 +553,13 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
   reductionLost: HOUSEHOLD_INCOME_WORDS.reductionLost,
   reductionNone10bn: HOUSEHOLD_INCOME_WORDS.reductionNone10bn,
   vatCut: HOUSEHOLD_TAX_WORDS.vatCut,
+  vatCutEntered: HOUSEHOLD_TAX_WORDS.vatCutEntered,
+  vatCutEnteredBack: HOUSEHOLD_TAX_WORDS.vatCutEnteredBack,
+  vatCutMissing: HOUSEHOLD_TAX_WORDS.vatCutMissing,
+  vatCutDropped: HOUSEHOLD_TAX_WORDS.vatCutDropped,
+  vatCutPartDates: HOUSEHOLD_TAX_WORDS.vatCutPartDates,
+  vatCutOtherKind: HOUSEHOLD_TAX_WORDS.vatCutOtherKind,
+  vatCutColumn: HOUSEHOLD_TAX_WORDS.vatCutColumn,
   mealsExempt: HOUSEHOLD_TAX_WORDS.mealsExempt,
   taxCodeMissing: {
     en: 'The tax code isn’t set: add it in Settings → Company.',

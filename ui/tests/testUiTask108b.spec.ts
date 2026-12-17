@@ -1668,5 +1668,68 @@ for (const lang of ['en', 'vi', 'pl'] as const)
     t.end();
   });
 
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`issue 198: ${lang}: the account for loans made is named, with where it is and why`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const m = words(lang);
+    const shown = async (loansMade?: Any[]) => {
+      const own = { ...b03.form, id: 'VN-B01a-DNN' };
+      const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+        route: '/forms?form=VN-B01a-DNN&from=2026-01-01&to=2026-12-31',
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) =>
+            name === 'statutory-form'
+              ? {
+                  statutoryForm: {
+                    ...b03,
+                    form: own,
+                    warnings: [],
+                    ...(loansMade ? { loansMade } : {}),
+                  },
+                }
+              : name === 'statutory-forms'
+              ? {
+                  statutoryForms: {
+                    count: 1,
+                    forms: [{ ...own, applies: true }],
+                  },
+                }
+              : {},
+        }),
+      });
+      try {
+        await settle(10);
+        return page
+          .byTest('form-loans-made')
+          .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim());
+      } finally {
+        page.unmount();
+      }
+    };
+    const account = '12883 - Cho vay (thử nghiệm)';
+    const said = (key: string, line: string) =>
+      m[key]
+        .replace('{account}', account)
+        .replace('{line}', line)
+        .replace('{receivables}', '134');
+    t.deepEqual(
+      await shown([
+        { account, counted: true, line: '134', receivables: '134' },
+      ]),
+      [said('forms.loansMade.counted', '134')],
+      'counted'
+    );
+    t.deepEqual(
+      await shown([
+        { account, counted: false, line: '122', receivables: '134' },
+      ]),
+      [said('forms.loansMade.stays', '122')],
+      'not counted'
+    );
+    t.deepEqual(await shown(), [], 'no such account: nothing');
+    t.end();
+  });
+
 test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>
   takeBack(t, before, shared));

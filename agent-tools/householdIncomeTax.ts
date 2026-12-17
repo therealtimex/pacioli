@@ -62,12 +62,7 @@ import { companyCurrency } from './helpers';
 const ddmmyyyy = (d: string) =>
   `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
-/** "1.234.567" for the words (vi grouping; the page formats its own). */
-const amountText = (m: Money) => {
-  const n = Math.round(m.float);
-  const t = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${n < 0 ? '−' : ''}${t}`;
-};
+const amountText = (m: Money) => householdAmountWords(moneyToString(m));
 
 export type HouseholdSettlementNote =
   | 'notIncomeYear'

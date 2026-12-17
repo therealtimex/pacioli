@@ -88,6 +88,8 @@ export type UnplacedReason =
   | 'assetOtherAccount'
   | 'incomeTax'
   | 'advanceBilledLater'
+  | 'bondRepo'
+  | 'preferredShares'
   | AssetPaymentReason;
 
 /** In words, for the agent; the page has its own (forms.cashLines.*). */
@@ -96,6 +98,10 @@ export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
     'Materials from stock used on an asset are on line 21 as if paid for now, and off the change in inventories.',
   assetOtherAccount:
     "Fixed assets were recorded against an account that isn't a supplier's, such as import duty: the amount is on line 21 as if paid now.",
+  bondRepo:
+    'Cash was paid or received for government bonds sold with a promise to buy them back (171). It is on lines 16 and 17, because the account does not say which side of the deal the company is on. If it sold the bonds, the cash belongs on 33 and 34; if it bought them, on 23 and 24. set_statement_classification puts the account in financing (borrowings) or in investing (investments), and the form follows.',
+  preferredShares:
+    'Cash was paid or received for preferred shares (41112). It is on lines 31 and 32, as equity. If the company must buy the shares back, they are a debt and the cash belongs on 33 and 34. set_statement_classification puts the account in financing (borrowings), and the form follows.',
   incomeTax:
     'An investing or financing amount stood against income tax, with no cash: it is still on its line.',
   foreignInvoice:
@@ -171,6 +177,12 @@ const starts = (code: string, prefixes: string[]) =>
 const isLoan = (code: string) =>
   (code.startsWith('341') && !code.startsWith('3412')) ||
   code.startsWith(BONDS_ISSUED);
+const INVESTMENT_PROPERTY = '217';
+/** Circular 99's accounts whose line depends on what the company agreed. */
+const ONLY_THE_COMPANY_KNOWS: [string, UnplacedReason][] = [
+  ['171', 'bondRepo'],
+  ['41112', 'preferredShares'],
+];
 /** Read from the trial balance by the form, not from the statement. */
 const INCOME_TAX = ['3334', '821'];
 const INTEREST = ['635', '335'];
@@ -256,6 +268,12 @@ export async function cashLines(
     if (!f) flows.set(account, (f = { in: zero(), out: zero(), all: zero() }));
     return f;
   };
+  /**
+   * Investment property: what a refund or a correction takes off line 21. The
+   * form splits 217 between 21 and 22 by sign, and 22 is for sales, so these
+   * go to the fixed assets' line, which is on 21 whole.
+   */
+  const offLine21 = new Map<string, Money>();
   /** Per other account: what to add to its own line. */
   const deltas = new Map<string, Money>();
   const delta = (account: string, v: Money) =>
@@ -437,6 +455,17 @@ export async function cashLines(
       for (const n of items(nodes)) n.shown = n.shown.add(n.rest);
     }
 
+    for (const [code, reason] of ONLY_THE_COMPANY_KNOWS)
+      if (
+        nodes.some(
+          (n) =>
+            n.code.startsWith(code) &&
+            !n.shown.isZero() &&
+            classOf(n.account)?.cashFlow?.source !== 'company'
+        )
+      )
+        leave(reason);
+
     // 3. What it did on 331, for the assets' payments (below).
     for (const party of new Set(own.filter(onSuppliers).map((r) => r.party)))
       onSupplier(key, own, nodes, party ?? '', cash, bought331);
@@ -486,6 +515,11 @@ export async function cashLines(
     if (!within(p.at.date)) continue;
     const f = flowOf(p.account);
     if (p.amount.isPositive()) f.out = f.out.sub(p.amount);
+    else if (codeOf(p.account)?.startsWith(INVESTMENT_PROPERTY))
+      offLine21.set(
+        p.account,
+        (offLine21.get(p.account) ?? zero()).sub(p.amount)
+      );
     else f.in = f.in.sub(p.amount);
     delta(p.payable, p.amount);
     moves.push({
@@ -532,6 +566,17 @@ export async function cashLines(
   function onSuppliers(r: Row) {
     return starts(codeOf(r.account) ?? '', SUPPLIERS);
   }
+  /** On lines 21 and 22: fixed assets, and investment property (217), which
+   * the statement has with the investments. */
+  function isAsset(account: string): boolean {
+    const c = classOf(account)?.cashFlow;
+    return (
+      c?.line === 'fixedAssets' ||
+      (c?.section === 'investing' &&
+        !!codeOf(account)?.startsWith(INVESTMENT_PROPERTY))
+    );
+  }
+
   function billOf(
     invoice: string | null,
     total: Money,
@@ -567,7 +612,7 @@ export async function cashLines(
     if (invoice) {
       const assets = new Map<string, Money>();
       for (const r of own) {
-        if (classOf(r.account)?.cashFlow?.line !== 'fixedAssets') continue;
+        if (!isAsset(r.account)) continue;
         const v = r.debit.sub(r.credit);
         assets.set(
           r.account,
@@ -668,7 +713,7 @@ export async function cashLines(
           rest: zero(),
           shown: zero(),
           item,
-          asset: item && classOf(r.account)?.cashFlow?.line === 'fixedAssets',
+          asset: item && isAsset(r.account),
         };
         map.set(key, n);
       }
@@ -738,6 +783,8 @@ export async function cashLines(
       put(parts, account, f.in);
       put(parts, account, f.out);
     }
+    for (const [account, v] of offLine21)
+      put(lineOf('investing', 'fixedAssets'), account, v);
     for (const [account, v] of profitPaid)
       put(lineOf('financing', 'distributions'), account, v);
     // The form reads a line's own total when no account is left on it.

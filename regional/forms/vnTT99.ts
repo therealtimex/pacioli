@@ -1064,6 +1064,8 @@ const withoutDividendsPayable = (terms: CashFlowTerm[]): CashFlowTerm[] =>
   }));
 const NOT_INVESTING_SPLIT = ['fixedAssets', 'fixedAssetDisposals'];
 const TRADING_SECURITIES = ['121'];
+/** On 21 and 22, as on B03-DNN. */
+const INVESTMENT_PROPERTY = ['217'];
 
 export const VN_B03_DN: FormDefinition = {
   id: 'VN-B03-DN',
@@ -1200,7 +1202,11 @@ export const VN_B03_DN: FormDefinition = {
         {
           from: 'investing',
           excludeLines: NOT_INVESTING_SPLIT,
-          exclude: [...TRADING_SECURITIES, ...EQUITY_INVESTMENTS],
+          exclude: [
+            ...TRADING_SECURITIES,
+            ...INVESTMENT_PROPERTY,
+            ...EQUITY_INVESTMENTS,
+          ],
           side: 'out',
         },
       ]
@@ -1213,7 +1219,11 @@ export const VN_B03_DN: FormDefinition = {
         {
           from: 'investing',
           excludeLines: NOT_INVESTING_SPLIT,
-          exclude: [...TRADING_SECURITIES, ...EQUITY_INVESTMENTS],
+          exclude: [
+            ...TRADING_SECURITIES,
+            ...INVESTMENT_PROPERTY,
+            ...EQUITY_INVESTMENTS,
+          ],
           side: 'in',
         },
       ]

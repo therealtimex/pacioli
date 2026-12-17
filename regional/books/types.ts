@@ -496,6 +496,11 @@ export interface AccountingBookDefinition {
       vatCut: Label;
       /** The same where the period's VAT is negative: it comes back. */
       vatCutBack: Label;
+      /** The VAT before the cut the owner entered, and what it took off. */
+      vatFull: Label;
+      vatCutOff: Label;
+      /** The rest of it stays at the full rate. */
+      vatCutRest: Label;
       /** PIT under the taxableIncome status: S2c-HKD's. */
       pitOnIncome: Label;
       /** Added to a payable total when some revenue has no figure. */

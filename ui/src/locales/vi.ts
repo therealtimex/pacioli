@@ -3691,6 +3691,24 @@ export default language({
     'householdTax.allowanceOne': 'Các nhóm của bạn có cùng một thuế suất TNCN, nên không cần chọn: mức trừ 01 tỷ (thuế TNCN) được trừ vào doanh thu theo thứ tự phát sinh.',
     'householdTax.save': 'Lưu nhóm ngành nghề',
     'householdTax.cancel': 'Hủy',
+    'householdTax.cut.title': 'Doanh thu đã lập hóa đơn có giảm thuế GTGT, {period}',
+    'householdTax.cut.intro': 'Với mỗi nhóm, nhập doanh thu mà hóa đơn có ghi số giảm thuế GTGT tạm thời (Nghị định 174/2025): số tiền trước khi giảm. Pacioli không kiểm tra hàng hóa, dịch vụ nào được giảm. Để trống nếu không hóa đơn nào của nhóm ghi số giảm.',
+    'householdTax.cut.month': 'Tháng',
+    'householdTax.cut.late': 'Hạn nộp tờ khai {period} là {date}. Số nhập bây giờ là để khai bổ sung: hãy xử lý hóa đơn trước (Nghị định 174/2025 Điều 1 khoản 5), và hỏi kế toán.',
+    'householdTax.cut.row': 'Doanh thu {amount} · thuế GTGT {full}%, có giảm {after}%',
+    'householdTax.cut.all': 'Toàn bộ',
+    'householdTax.cut.allOf': 'Toàn bộ: {group}',
+    'householdTax.cut.off': 'Số thuế được giảm theo các số này: {amount}',
+    'householdTax.cut.enteredBy': '{who} đã nhập. Xóa số tiền để bỏ số đã nhập.',
+    'householdTax.cut.before': 'Khi {period} bắt đầu, sổ chưa ghi hộ này thuộc diện chịu thuế GTGT. Hãy hỏi kế toán xem doanh thu từ trước khi thuộc diện đó có được giảm không.',
+    'householdTax.cut.others': 'Nút Lưu chỉ lưu {period}. Số đã gõ cho {others} không được lưu cùng: hãy lưu riêng từng kỳ.',
+    'householdTax.cut.save': 'Lưu số tiền',
+    'householdTax.cut.saved': 'Đã lưu số tiền và ghi vào nhật ký thao tác.',
+    'householdTax.cut.unchanged': 'Không có gì thay đổi: số tiền vẫn như cũ. Không ghi nhật ký.',
+    'householdTax.cut.enter': 'Nhập doanh thu có giảm thuế GTGT',
+    'householdTax.cut.change': 'Sửa doanh thu có giảm thuế GTGT',
+    'householdTax.cut.rowOff': 'Giảm thuế GTGT (Nghị định 174/2025)',
+    'householdTax.cut.rowNet': 'Thuế GTGT sau khi giảm',
     // issue 138 (task vn9): the owner's money on the Household page.
     'ownerMoney.title': 'Tiền của chủ hộ năm {year}',
     'ownerMoney.soFar': 'Tính đến {day}.',
@@ -3760,6 +3778,7 @@ export default language({
     'householdReturns.tiePit': 'Dòng {row}: thuế TNCN {shown}, nhưng ([15] − [16]) × {percent}% là {worked}.',
     'householdReturns.givenBackTitle': 'Đã giảm lại trên tờ khai 01/CNKD {period}',
     'householdReturns.toGroups': 'Chọn nhóm ngành nghề ở thẻ thuế',
+    'householdReturns.toVatCut': 'Sửa số tiền ở thẻ thuế',
     'householdReturns.col.group': 'Nhóm ngành nghề',
     'householdReturns.col.tknRevenue': '(2) Doanh thu',
     'householdReturns.zeros': '{codes}: bằng 0 ở mọi dòng (toàn bộ doanh thu chịu thuế theo tỷ lệ của nhóm).',
@@ -3771,6 +3790,13 @@ export default language({
     'householdReturns.reductionAmount': 'Số được giảm',
     'householdReturns.payBack': 'Số nộp lại',
     'householdReturns.pitAfter': 'Thuế TNCN phải nộp',
+    'householdReturns.cutTitle': 'Giảm thuế GTGT (Nghị định 174/2025, mẫu 01): bản xem trước, không phải tờ khai',
+    'householdReturns.cutList': 'Mẫu này nộp kèm tờ khai và yêu cầu ghi tên từng hàng hóa, dịch vụ. Pacioli chỉ biết nhóm ngành nghề, nên bạn tự liệt kê từng loại.',
+    'householdReturns.cutRevenue': '(3) Doanh thu',
+    'householdReturns.cutPercent': '(4) Tỷ lệ % GTGT',
+    'householdReturns.cutAfter': '(5) Tỷ lệ % sau giảm',
+    'householdReturns.cutAmount': '(6) Thuế GTGT được giảm',
+    'householdReturns.cutTotal': 'Tổng cộng [07], [08]',
     'householdReturns.qtt.line': 'Mã chỉ tiêu',
     'householdReturns.qtt.amount': 'Số tiền (đồng)',
     'householdReturns.qtt.reductionTitle': 'Giảm 30% số thuế [13] (Nghị định 398/2026)',
@@ -5018,6 +5044,8 @@ export default language({
     'forms.tie.line':
       '{column}: chỉ tiêu {left} là {leftAmount} và chỉ tiêu {right} là {rightAmount}, chênh lệch {difference}.',
     'forms.tie.missing': 'Thuyết minh này còn thiếu tài khoản có số liệu: kiểm tra trước khi nộp.',
+    'forms.loansMade.counted': '{account} được tính là khoản cho vay, ở phải thu khác ({line}). Phần dài hạn do kế toán tách.',
+    'forms.loansMade.stays': '{account} vẫn ở đầu tư nắm giữ đến ngày đáo hạn ({line}), vì tên không nói là khoản cho vay. Nếu đúng là cho vay, kế toán chuyển sang phải thu khác ({receivables}).',
     'forms.tie.seeLeftOut': 'Xem số liệu không được đưa vào mẫu ({count})',
     'forms.tie.seeCoverage': 'Xem báo cáo mức độ bao phủ',
     // r17: source files (#36).
@@ -6304,6 +6332,10 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
+    'forms.cashLines.bondRepo':
+      'Có tiền thu hoặc chi từ giao dịch mua bán lại trái phiếu Chính phủ (tài khoản 171). Khoản này đang ở mã số 16 và 17, vì tài khoản không cho biết doanh nghiệp là bên bán hay bên mua. Nếu là bên bán, khoản này thuộc mã số 33 và 34. Nếu là bên mua, khoản này thuộc mã số 23 và 24. Agent của bạn có thể ghi nhận doanh nghiệp là bên nào, và biểu mẫu sẽ theo đó.',
+    'forms.cashLines.preferredShares':
+      'Có tiền thu hoặc chi cho cổ phiếu ưu đãi (tài khoản 41112). Khoản này đang ở mã số 31 và 32, như vốn chủ sở hữu. Nếu doanh nghiệp có nghĩa vụ mua lại cổ phiếu, đây là nợ phải trả và khoản tiền thuộc mã số 33 và 34. Agent của bạn có thể ghi nhận điều đó, và biểu mẫu sẽ theo đó.',
     'forms.cashLines.incomeTax':
       'Một khoản đầu tư hoặc tài chính được bù trừ với thuế thu nhập doanh nghiệp, không phát sinh tiền. Khoản này vẫn nằm ở mã số của nó.',
     'forms.cashLines.assetOtherAccount':
@@ -7653,6 +7685,10 @@ export default language({
     'books.row.payableVat': 'Thuế GTGT phải nộp',
     'books.row.payableVatCutBack': 'Chưa trừ phần giảm thuế GTGT đến 31/12/2026: nếu đã khai có trừ phần này thì số được giảm lại ít hơn',
     'books.row.payableVatCut': 'Chưa trừ phần giảm thuế GTGT đến 31/12/2026: có thể tới 1/5 không phải nộp, nếu hóa đơn ghi số được giảm',
+    'books.row.groupVatCutOff': 'Đã trừ phần giảm thuế GTGT',
+    'books.row.payableVatFull': 'Trước khi giảm: thuế GTGT theo tỷ lệ đầy đủ',
+    'books.row.payableVatCutOff': 'Đã trừ phần giảm thuế GTGT theo doanh thu chủ hộ nhập là đã lập hóa đơn có giảm (Nghị định 174/2025)',
+    'books.row.payableVatCutRest': 'Một phần doanh thu tính theo tỷ lệ đầy đủ: chưa nhập số, số đã nhập không còn khớp với sổ, hoặc các ngày của sổ này chỉ là một phần của kỳ đã nhập',
     'books.row.groupPit': 'Thuế TNCN',
     'books.row.groupVat': 'Thuế GTGT',
     'books.row.groupTotal': 'Tổng cộng',

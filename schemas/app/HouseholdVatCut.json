@@ -1,0 +1,45 @@
+{
+  "name": "HouseholdVatCut",
+  "label": "Household VAT Cut",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "period",
+      "label": "Period",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true,
+      "description": "The return's period: a quarter (2026-Q4), or a month (2026-12) for a monthly filer."
+    },
+    {
+      "fieldname": "lines",
+      "label": "Revenue Invoiced With The Cut",
+      "fieldtype": "Table",
+      "target": "HouseholdVatCutLine",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Entered By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["period", "approverId"],
+  "keywordFields": ["period"]
+}

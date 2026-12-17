@@ -4027,6 +4027,24 @@ export default language({
     'householdTax.allowanceOne': 'Twoje grupy mają jedną stawkę PIT, więc nie ma czego wybierać: odliczenie 1 mld (PIT) odejmowane jest od przychodu w kolejności, w jakiej wpływa.',
     'householdTax.save': 'Zapisz grupy branżowe',
     'householdTax.cancel': 'Anuluj',
+    'householdTax.cut.title': 'Przychód zafakturowany z obniżką VAT, {period}',
+    'householdTax.cut.intro': 'Dla każdej grupy wpisz przychód, którego faktury pokazują czasową obniżkę VAT (dekret 174/2025): kwotę przed obniżką. Pacioli nie sprawdza, które sprzedaże mogą ją mieć. Zostaw puste, jeśli żadna faktura grupy jej nie pokazuje.',
+    'householdTax.cut.month': 'Miesiąc',
+    'householdTax.cut.late': 'Termin deklaracji za {period} minął {date}. Kwota wpisana teraz służy korekcie deklaracji: najpierw popraw faktury (dekret 174/2025 art. 1 ust. 5) i zapytaj księgowego.',
+    'householdTax.cut.row': 'Przychód {amount} · VAT {full}%, z obniżką {after}%',
+    'householdTax.cut.all': 'Całość',
+    'householdTax.cut.allOf': 'Całość: {group}',
+    'householdTax.cut.off': 'Obniżka od tych kwot: {amount}',
+    'householdTax.cut.enteredBy': 'Wpisane przez: {who}. Wyczyść kwotę, aby ją wycofać.',
+    'householdTax.cut.before': 'Na początku okresu {period} to gospodarstwo nie podlegało tu jeszcze VAT. Zapytaj księgowego, czy sprzedaż sprzed tej zmiany może mieć obniżkę.',
+    'householdTax.cut.others': 'Zapis dotyczy tylko okresu {period}. To, co wpisano dla {others}, nie zapisze się razem z nim: zapisz każdy osobno.',
+    'householdTax.cut.save': 'Zapisz kwoty',
+    'householdTax.cut.saved': 'Kwoty zapisane i odnotowane w dzienniku działań.',
+    'householdTax.cut.unchanged': 'Nic się nie zmieniło: kwoty są takie same. Niczego nie odnotowano.',
+    'householdTax.cut.enter': 'Wpisz przychód z obniżką VAT',
+    'householdTax.cut.change': 'Zmień przychód z obniżką VAT',
+    'householdTax.cut.rowOff': 'Obniżka VAT (dekret 174/2025)',
+    'householdTax.cut.rowNet': 'VAT po obniżce',
     // issue 138 (task vn9): the owner's money on the Household page.
     'ownerMoney.title': 'Pieniądze właściciela w {year} r.',
     'ownerMoney.soFar': 'Do tej pory, do {day}.',
@@ -4096,6 +4114,7 @@ export default language({
     'householdReturns.tiePit': 'Wiersz {row}: PIT {shown}, a ([15] − [16]) × {percent}% to {worked}.',
     'householdReturns.givenBackTitle': 'Oddane w deklaracji 01/CNKD za {period}',
     'householdReturns.toGroups': 'Wybierz grupy na karcie podatku',
+    'householdReturns.toVatCut': 'Zmień kwoty na karcie podatku',
     'householdReturns.col.group': 'Grupa branżowa',
     'householdReturns.col.tknRevenue': '(2) Przychód',
     'householdReturns.zeros': '{codes}: 0 w każdym wierszu (cały przychód opodatkowany stawką grupy).',
@@ -4107,6 +4126,13 @@ export default language({
     'householdReturns.reductionAmount': 'Obniżka',
     'householdReturns.payBack': 'Do zwrotu',
     'householdReturns.pitAfter': 'PIT do zapłaty',
+    'householdReturns.cutTitle': 'Obniżka VAT (dekret 174/2025, formularz 01): podgląd, nie deklaracja',
+    'householdReturns.cutList': 'Formularz składa się z deklaracją i wymaga nazwy każdego towaru lub usługi. Pacioli zna tylko grupy branżowe, więc wypisz je samodzielnie.',
+    'householdReturns.cutRevenue': '(3) Przychód',
+    'householdReturns.cutPercent': '(4) VAT %',
+    'householdReturns.cutAfter': '(5) % po obniżce',
+    'householdReturns.cutAmount': '(6) Obniżka VAT',
+    'householdReturns.cutTotal': 'Razem [07], [08]',
     'householdReturns.qtt.line': 'Kod i pozycja',
     'householdReturns.qtt.amount': 'Kwota (đồng)',
     'householdReturns.qtt.reductionTitle': '30% mniej od [13] (dekret 398/2026)',
@@ -5489,6 +5515,8 @@ export default language({
     'forms.tie.line':
       '{column}: pozycja {left} wynosi {leftAmount}, a pozycja {right} {rightAmount}, różnica {difference}.',
     'forms.tie.missing': 'Ta nota pomija konto z kwotą: sprawdź ją przed złożeniem.',
+    'forms.loansMade.counted': '{account} jest liczone jako udzielone pożyczki, w pozostałych należnościach ({line}). Część długoterminową wydziela księgowy.',
+    'forms.loansMade.stays': '{account} pozostaje w inwestycjach utrzymywanych do terminu wymagalności ({line}), bo nazwa nie mówi, że to pożyczki. Jeśli to pożyczki, księgowy przenosi je do pozostałych należności ({receivables}).',
     'forms.tie.seeLeftOut': 'Zobacz kwoty pominięte w formularzu ({count})',
     'forms.tie.seeCoverage': 'Zobacz raport pokrycia',
     // r17: source files (#36).
@@ -6846,6 +6874,10 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materiały z magazynu zużyto na środek trwały. Są w pozycji 21, jakby zapłacono za nie teraz, i poza zmianą stanu zapasów.',
+    'forms.cashLines.bondRepo':
+      'Zapłacono lub otrzymano pieniądze za obligacje skarbowe sprzedane z obietnicą odkupu (konto 171). Są w pozycjach 16 i 17, bo konto nie mówi, po której stronie transakcji jest firma. Jeśli firma sprzedała obligacje, kwota należy do pozycji 33 i 34. Jeśli je kupiła, należy do pozycji 23 i 24. Twój agent może zapisać, która to strona, a formularz się do tego dostosuje.',
+    'forms.cashLines.preferredShares':
+      'Zapłacono lub otrzymano pieniądze za akcje uprzywilejowane (konto 41112). Są w pozycjach 31 i 32, jako kapitał własny. Jeśli firma musi te akcje odkupić, są długiem, a kwota należy do pozycji 33 i 34. Twój agent może to zapisać, a formularz się do tego dostosuje.',
     'forms.cashLines.incomeTax':
       'Kwotę inwestycyjną lub finansową rozliczono z podatkiem dochodowym, bez przepływu pieniędzy. Nadal jest w swojej pozycji.',
     'forms.cashLines.assetOtherAccount':
@@ -8299,6 +8331,10 @@ export default language({
     'books.row.payableVat': 'VAT należny',
     'books.row.payableVatCutBack': 'Bez obniżki VAT do 31.12.2026: jeśli złożono deklaracje z obniżką, wraca mniej',
     'books.row.payableVatCut': 'Bez obniżki VAT do 31.12.2026: nawet jedna piąta może nie być należna, jeśli faktura pokazuje obniżkę',
+    'books.row.groupVatCutOff': 'Odjęta obniżka VAT',
+    'books.row.payableVatFull': 'Przed obniżką: VAT według pełnej stawki',
+    'books.row.payableVatCutOff': 'Odjęta obniżka VAT, od przychodu wpisanego przez właściciela jako zafakturowany z nią (dekret 174/2025)',
+    'books.row.payableVatCutRest': 'Część przychodu jest według pełnej stawki: nic dla niej nie wpisano, kwota nie pasuje już do ksiąg albo daty tej księgi obejmują tylko część wpisanego okresu',
     'books.row.groupPit': 'Podatek dochodowy od osób fizycznych',
     'books.row.groupVat': 'VAT',
     'books.row.groupTotal': 'Razem',

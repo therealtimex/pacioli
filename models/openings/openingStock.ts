@@ -402,13 +402,37 @@ export async function assertOpeningStockOffsetCurrent(doc: Doc): Promise<void> {
   });
   if (!made) return;
   const stock = await openingStock(fyo, true);
-  const refuse = (why: string): never => {
+  const refuse = (why: string, draftOpenings: string[] = []): never => {
+    const drafts = draftOpenings.join(', ');
     throw new OpeningStockError(
       `${String(
         doc.name
-      )} takes out opening stock that was also received item by item, but ${why}. Nothing was posted. Discard this draft; if the stock is still counted twice, draft it again.`,
-      { field: 'name', name: String(doc.name) }
+      )} takes out opening stock that was also received item by item, but ${why}. Nothing was posted. ${
+        drafts
+          ? `${drafts}, an opening that is still a draft, is counted in this amount: post or discard that one first. If you discard it, discard this draft too and draft it again.`
+          : 'Discard this draft; if the stock is still counted twice, draft it again.'
+      }`,
+      {
+        field: 'name',
+        name: String(doc.name),
+        ...(drafts ? { draftOpenings } : {}),
+      }
     );
+  };
+  // An opening not posted yet that this entry's amount counts (the tool
+  // reads drafts too): drafting it again would give the same amount.
+  const draftHolds = async (account: string, missing: Money) => {
+    const drafts = (await liveOpeningEntries(fyo)).filter((e) => !e.submitted);
+    const held = (
+      await journalLinesOf(
+        fyo,
+        drafts.map((e) => e.name)
+      )
+    ).filter((l) => l.account === account);
+    const sum = held.reduce((a, l) => a.add(l.net), fyo.pesa(0));
+    return held.length && sum.eq(missing)
+      ? [...new Set(held.map((l) => l.entry))]
+      : [];
   };
   if (!stock?.entries.length)
     return refuse('no posted opening entry holds stock now');
@@ -427,7 +451,8 @@ export async function assertOpeningStockOffsetCurrent(doc: Doc): Promise<void> {
       refuse(
         `the opening’s stock still to take out on ${account} is ${left.round(
           2
-        )} now, not ${amount.round(2)}`
+        )} now, not ${amount.round(2)}`,
+        await draftHolds(account, amount.sub(left))
       );
   }
 }

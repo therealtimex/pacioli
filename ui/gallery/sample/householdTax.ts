@@ -11,6 +11,7 @@ import type {
   TaxGroupRow,
   TaxReduction,
   TaxSetupView,
+  VatCutEntry,
 } from '../../src/lib/householdTax';
 
 type W3 = { en: string; vi: string; pl: string };
@@ -1054,5 +1055,191 @@ export const TAX_CARD_2027: HouseholdTaxCard = {
     quarter: '2027-Q1',
     vatSpan: { from: '2027-01-01', to: '2027-02-10' },
     notes: [NOTES.under, NOTES.lastYearOver],
+  },
+};
+
+/** issue 188: the words of the notes the cut brings (agent-tools' own). */
+const CUT_ENTERED = [
+  {
+    key: 'vatCutEntered' as const,
+    words: {
+      en: 'This VAT is after the temporary cut, for the revenue the owner entered as invoiced with it: 950,000 at the full rate, less 160,000. Pacioli hasn’t checked which sales can have the cut, and each of those invoices must show it (Decree 174/2025 Art. 1). Check with your accountant before you file.',
+      vi: 'Số thuế GTGT này đã trừ phần giảm thuế tạm thời, theo doanh thu chủ hộ nhập là đã lập hóa đơn có giảm: 950.000 theo tỷ lệ đầy đủ, trừ 160.000. Pacioli không kiểm tra hàng hóa, dịch vụ nào được giảm, và từng hóa đơn đó phải ghi số được giảm (Nghị định 174/2025 Điều 1). Hãy kiểm tra với kế toán trước khi khai.',
+      pl: 'Ten VAT jest po czasowej obniżce, od przychodu, który właściciel wpisał jako zafakturowany z nią: 950 000 według pełnej stawki, minus 160 000. Pacioli nie sprawdza, która sprzedaż może mieć obniżkę, a każda z tych faktur musi ją pokazywać (dekret 174/2025 art. 1). Sprawdź z księgowym przed złożeniem.',
+    },
+  },
+];
+const CUT_DROPPED = [
+  {
+    key: 'vatCutDropped' as const,
+    words: {
+      en: 'This VAT is 100,000 higher than with the cut that was entered: the part below is back at the full rate, because the books now show less revenue than was entered as invoiced with the cut. Trade in goods, Q4 2026: 50,000,000 entered, 40,000,000 in the books. Check the books, then the owner enters the amount again.',
+      vi: 'Số thuế GTGT này cao hơn 100.000 so với khi trừ phần giảm đã nhập: phần dưới đây trở lại tỷ lệ đầy đủ, vì doanh thu trên sổ nay ít hơn số đã nhập là đã lập hóa đơn có giảm thuế. Bán hàng, quý 4/2026: đã nhập 50.000.000, trên sổ 40.000.000. Hãy kiểm tra sổ, rồi chủ hộ nhập lại số này.',
+      pl: 'Ten VAT jest o 100 000 wyższy niż z wpisaną obniżką: poniższa część wróciła do pełnej stawki, bo księgi pokazują teraz mniejszy przychód niż wpisany jako zafakturowany z obniżką. Handel, 4 kw. 2026: wpisano 50 000 000, w księgach 40 000 000. Sprawdź księgi, potem właściciel wpisuje kwotę ponownie.',
+    },
+  },
+];
+
+const cutLine = (
+  group: SectorGroup,
+  entered: string,
+  revenue: string,
+  cut: string
+) => ({
+  period: '2026-Q4',
+  group,
+  entered,
+  revenue,
+  vatPercent: groupOf(group).vatPercent,
+  vatPercentAfter: group === 'goods' ? '0.8' : '2.4',
+  cut,
+  enteredBy: 'Chủ hộ',
+});
+
+const cutPeriod = (
+  entered: [string | null, string | null],
+  over: Partial<VatCutEntry['periods'][number]> = {}
+): VatCutEntry['periods'][number] => ({
+  key: '2026-Q4',
+  kind: 'quarter',
+  from: '2026-10-01',
+  to: '2026-12-31',
+  due: '2027-01-31',
+  words: { en: 'Q4 2026', vi: 'quý 4/2026', pl: '4 kw. 2026' },
+  returnWords: { en: 'Q4 2026', vi: 'quý 4/2026', pl: '4 kw. 2026' },
+  late: false,
+  beforeVat: false,
+  seen: entered[0] || entered[1] ? '0007' : null,
+  enteredBy: entered[0] || entered[1] ? 'Chủ hộ' : null,
+  groups: [
+    {
+      group: 'goods',
+      words: groupOf('goods').words,
+      vatPercent: '1',
+      vatPercentAfter: '0.8',
+      revenue: '50000000.00',
+      entered: entered[0],
+    },
+    {
+      group: 'production',
+      words: groupOf('production').words,
+      vatPercent: '3',
+      vatPercentAfter: '2.4',
+      revenue: '15000000.00',
+      entered: entered[1],
+    },
+  ],
+  ...over,
+});
+
+/** issue 188: nothing entered yet; entered; past its due date; by month. */
+export const VAT_CUT_ENTRY: VatCutEntry = {
+  kind: 'quarter',
+  periods: [cutPeriod([null, null])],
+  otherKind: [],
+};
+export const VAT_CUT_ENTRY_SAVED: VatCutEntry = {
+  ...VAT_CUT_ENTRY,
+  periods: [cutPeriod(['50000000.00', '10000000.00'])],
+};
+export const VAT_CUT_ENTRY_LATE: VatCutEntry = {
+  ...VAT_CUT_ENTRY_SAVED,
+  periods: [cutPeriod(['50000000.00', '10000000.00'], { late: true })],
+};
+export const VAT_CUT_ENTRY_MONTHS: VatCutEntry = {
+  kind: 'month',
+  periods: [10, 11].map((m) =>
+    cutPeriod([null, null], {
+      key: `2026-${m}`,
+      kind: 'month',
+      from: `2026-${m}-01`,
+      to: `2026-${m}-30`,
+      due: `2026-${m + 1}-20`,
+      words: {
+        en: `${m}/2026`,
+        vi: `tháng ${m}/2026`,
+        pl: `${m}/2026`,
+      },
+    })
+  ),
+  otherKind: [],
+};
+
+const quarterOf = (n: number) => ({
+  en: `Q${n} 2026`,
+  vi: `quý ${n}/2026`,
+  pl: `${n} kw. 2026`,
+});
+/**
+ * issue 188 (Product/UX 188a S2-1): not subject to VAT until 1 July, over 1
+ * billion in August: opened from Q3, whose return carries the year so far.
+ */
+export const VAT_CUT_ENTRY_YEAR: VatCutEntry = {
+  kind: 'quarter',
+  periods: [1, 2, 3].map((n) =>
+    cutPeriod([null, null], {
+      key: `2026-Q${n}`,
+      due: '2026-10-31',
+      words: quarterOf(n),
+      returnWords: quarterOf(3),
+      beforeVat: n < 3,
+    })
+  ),
+  otherKind: [],
+};
+
+const own = TAX_CARD_OWN.tax!;
+const notesWithoutCut = own.notes.filter((n) => n.key !== 'vatCut');
+
+/** issue 188: the owner can enter revenue invoiced with the VAT cut. */
+export const TAX_CARD_VAT_CUT_NONE: HouseholdTaxCard = {
+  ...TAX_CARD_OWN,
+  vatCut: VAT_CUT_ENTRY,
+};
+
+/** issue 188: 950.000 at the full rate, 160.000 off, 790.000 left. */
+export const TAX_CARD_VAT_CUT: HouseholdTaxCard = {
+  ...TAX_CARD_OWN,
+  tax: {
+    ...own,
+    groups: own.groups.map((g) =>
+      g.group === 'goods'
+        ? { ...g, vat: '400000.00', vatFull: '500000.00', vatCut: '100000.00' }
+        : { ...g, vat: '390000.00', vatFull: '450000.00', vatCut: '60000.00' }
+    ),
+    totals: { ...own.totals, vat: '790000.00' },
+    vatCut: {
+      kind: 'quarter',
+      full: '950000.00',
+      cut: '160000.00',
+      net: '790000.00',
+      lines: [
+        cutLine('goods', '50000000.00', '50000000.00', '100000.00'),
+        cutLine('production', '10000000.00', '15000000.00', '60000.00'),
+      ],
+      dropped: [],
+      missing: [],
+      partDates: [],
+      otherKind: [],
+    },
+    notes: [...notesWithoutCut, ...CUT_ENTERED],
+  },
+  vatCut: VAT_CUT_ENTRY_SAVED,
+};
+
+/** issue 188: the books now hold less than was entered: the full rate. */
+export const TAX_CARD_VAT_CUT_DROPPED: HouseholdTaxCard = {
+  ...TAX_CARD_VAT_CUT,
+  tax: {
+    ...own,
+    vatCut: {
+      ...TAX_CARD_VAT_CUT.tax!.vatCut!,
+      full: own.totals.vat,
+      cut: '0.00',
+      net: own.totals.vat,
+      lines: [],
+      dropped: [cutLine('goods', '50000000.00', '40000000.00', '100000.00')],
+    },
+    notes: [...own.notes, ...CUT_DROPPED],
   },
 };

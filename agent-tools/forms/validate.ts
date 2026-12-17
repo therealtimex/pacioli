@@ -13,7 +13,7 @@
  * receivable's debit balances mapped and its credit balances not).
  */
 import { findBook } from 'regional/books';
-import { MOVEMENT_COLUMNS } from 'regional/forms/types';
+import { LOANS_MADE_NUMBER, MOVEMENT_COLUMNS } from 'regional/forms/types';
 import type {
   AccountTerm,
   FormDefinition,
@@ -406,6 +406,53 @@ export function formAccountNumbers(
   };
   for (const a of chart) resolve(a.name);
   return out;
+}
+
+/** Whether an account's name says it is loans made: "cho vay" or "loan(s)". */
+const saysLoans = (name: string) =>
+  / (cho vay|loans?) /.test(
+    ` ${name
+      .normalize('NFC')
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .join(' ')} `
+  );
+
+/**
+ * Issue 198: the company's own accounts numbered for loans made, each
+ * `counted` as loans only when the name it is shown by says so (a third
+ * deposit may have the number), and the accounts read as loans: those, and
+ * every account under them (one per borrower, say).
+ */
+export function loansMadeAccounts(
+  def: FormDefinition,
+  chart: {
+    name: string;
+    label?: string | null;
+    accountNumber: string | null;
+    parentAccount: string | null;
+  }[]
+): { own: { account: string; counted: boolean }[]; read: Set<string> } {
+  const read = new Set<string>();
+  if (!def.loansMade) return { own: [], read };
+  const numbered = chart.filter((a) => a.accountNumber === LOANS_MADE_NUMBER);
+  const own = numbered.map((a) => {
+    const shown = a.label || a.name;
+    const counted = saysLoans(shown);
+    if (counted) read.add(a.name);
+    return {
+      account: shown.includes(LOANS_MADE_NUMBER)
+        ? shown
+        : `${LOANS_MADE_NUMBER} - ${shown}`,
+      counted,
+    };
+  });
+  for (let size = -1; size !== read.size; ) {
+    size = read.size;
+    for (const a of chart)
+      if (a.parentAccount && read.has(a.parentAccount)) read.add(a.name);
+  }
+  return { own, read };
 }
 
 export function termTakes(term: AccountTerm, a: ChartAccount): boolean {

@@ -27,6 +27,7 @@
  * leaves closing entries out of the movements, so a closed year still shows
  * its revenue and costs.
  */
+import { LOANS_MADE_CODE, LOANS_MADE_HOW } from './types';
 import type { AccountTerm, FormDefinition, FormLine } from './types';
 import { fillFor } from './fill';
 
@@ -94,7 +95,7 @@ const sum = (
 
 /** Issue 198: Điều 81 puts loans made under other receivables. */
 const loansMade = (now: string, right: string) =>
-  `Loans made (kept in 1288) are on line ${now} with the other held-to-maturity investments, because Pacioli can't tell them apart. The circular (Điều 81) shows them under other receivables, line ${right}: your accountant moves them.`;
+  `Loans made (kept in 1288) are on line ${now} with the other held-to-maturity investments, because Pacioli can't tell them apart. The circular (Điều 81) shows them under other receivables, line ${right}: your accountant moves them. ${LOANS_MADE_HOW}`;
 
 export const VN_B01A_DNN: FormDefinition = {
   id: 'VN-B01a-DNN',
@@ -113,6 +114,7 @@ export const VN_B01A_DNN: FormDefinition = {
     opening: L('Số đầu năm', 'Beginning of year'),
   },
   csvHeaders: { label: 'CHỈ TIÊU', code: 'Mã số', note: 'Thuyết minh' },
+  loansMade: { now: '122', right: '134' },
   coverage: {
     rootTypes: ['Asset', 'Liability', 'Equity', 'Income', 'Expense'],
   },
@@ -138,7 +140,7 @@ export const VN_B01A_DNN: FormDefinition = {
       '122',
       '2. Đầu tư nắm giữ đến ngày đáo hạn',
       '2. Held-to-maturity investments',
-      [net(['128'])]
+      [{ ...net(['128']), exclude: [LOANS_MADE_CODE] }]
     ),
     acc(
       '123',
@@ -171,7 +173,7 @@ export const VN_B01A_DNN: FormDefinition = {
       [net(['1361'])]
     ),
     acc('134', '4. Phải thu khác', '4. Other receivables', [
-      net(['1368', '1386', '141']),
+      net(['1368', '1386', '141', LOANS_MADE_CODE]),
       side(['1388'], 'debit'),
       side(['334'], 'debit'),
       side(['338'], 'debit'),
@@ -530,6 +532,16 @@ const WC_PAYABLES = ['33'];
 const WC_PREPAID = ['242'];
 const SCIENCE_FUND = ['356'];
 const TRADING_SECURITIES = ['121'];
+/** On 21 and 22 (Điều 81: "TSCĐ hữu hình, BĐSĐT, TSCĐ vô hình"), though the
+ * statement has it with the investments. */
+const INVESTMENT_PROPERTY = ['217'];
+const NOT_LENT = ['fixedAssets', 'fixedAssetDisposals'];
+const propertyTerm = (side: 'in' | 'out') => ({
+  from: 'investing' as const,
+  excludeLines: NOT_LENT,
+  prefixes: INVESTMENT_PROPERTY,
+  side,
+});
 const CIT_PAYABLE = ['3334'];
 /** The adjustments lines 03 to 06 take; the rest go to 08. */
 const NAMED_ADJUSTMENTS = [
@@ -731,13 +743,16 @@ export const VN_B03_DNN: FormDefinition = {
       '21',
       '1. Tiền chi để mua sắm, xây dựng TSCĐ, BĐSĐT và các tài sản dài hạn khác',
       '1. Purchase and construction of fixed assets and other long-term assets',
-      [{ from: 'investing', lines: ['fixedAssets'] }]
+      [{ from: 'investing', lines: ['fixedAssets'] }, propertyTerm('out')]
     ),
     cf(
       '22',
       '2. Tiền thu từ thanh lý, nhượng bán TSCĐ, BĐSĐT và các tài sản dài hạn khác',
       '2. Proceeds from disposal of fixed assets and other long-term assets',
-      [{ from: 'investing', lines: ['fixedAssetDisposals'] }]
+      [
+        { from: 'investing', lines: ['fixedAssetDisposals'] },
+        propertyTerm('in'),
+      ]
     ),
     cf(
       '23',
@@ -746,8 +761,8 @@ export const VN_B03_DNN: FormDefinition = {
       [
         {
           from: 'investing',
-          excludeLines: ['fixedAssets', 'fixedAssetDisposals'],
-          exclude: TRADING_SECURITIES,
+          excludeLines: NOT_LENT,
+          exclude: [...TRADING_SECURITIES, ...INVESTMENT_PROPERTY],
           side: 'out',
         },
       ]
@@ -759,8 +774,8 @@ export const VN_B03_DNN: FormDefinition = {
       [
         {
           from: 'investing',
-          excludeLines: ['fixedAssets', 'fixedAssetDisposals'],
-          exclude: TRADING_SECURITIES,
+          excludeLines: NOT_LENT,
+          exclude: [...TRADING_SECURITIES, ...INVESTMENT_PROPERTY],
           side: 'in',
         },
       ]
@@ -1070,6 +1085,7 @@ export const VN_B01B_DNN: FormDefinition = {
     opening: L('Số đầu năm', 'Beginning of year'),
   },
   csvHeaders: { label: 'CHỈ TIÊU', code: 'Mã số', note: 'Thuyết minh' },
+  loansMade: { now: '123', right: '133' },
   coverage: {
     rootTypes: ['Asset', 'Liability', 'Equity', 'Income', 'Expense'],
   },
@@ -1108,7 +1124,7 @@ export const VN_B01B_DNN: FormDefinition = {
       '123',
       '3. Đầu tư nắm giữ đến ngày đáo hạn ngắn hạn',
       '3. Short-term held-to-maturity investments',
-      [net(['128'])]
+      [{ ...net(['128']), exclude: [LOANS_MADE_CODE] }]
     ),
     sum(
       '130',
@@ -1129,7 +1145,7 @@ export const VN_B01B_DNN: FormDefinition = {
       [side(['331'], 'debit', true)]
     ),
     acc('133', '3. Phải thu ngắn hạn khác', '3. Other short-term receivables', [
-      net(['1368', '1386', '141']),
+      net(['1368', '1386', '141', LOANS_MADE_CODE]),
       side(['1388'], 'debit'),
       side(['334'], 'debit'),
       side(['338'], 'debit'),
@@ -1670,7 +1686,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
   ),
   basis: B09_BASIS,
   status: 'preview',
-  statusNote: `${B09_NOTE} V.3: no line for related parties (those marked for tax are not read here) or bad debts (Pacioli does not know them). Loans made are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances on 1288. The circular shows them here, in c): your accountant moves them.`,
+  statusNote: `${B09_NOTE} V.3: no line for related parties (those marked for tax are not read here) or bad debts (Pacioli does not know them). Loans made that are kept in 1288 are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances there. The circular shows them here, in c): your accountant moves them. ${LOANS_MADE_HOW}`,
   kind: 'position',
   columns: ['current', 'opening'],
   columnLabels: {
@@ -1678,6 +1694,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
     opening: L('Đầu năm', 'Beginning of year'),
   },
   csvHeaders: { label: 'Nội dung', code: 'Mã', note: 'Ghi chú' },
+  loansMade: { now: 'V.2 b', right: 'V.3 c' },
   coverage: { rootTypes: [], underRead: true },
   appliesTo: TT133_APPLIES,
   lines: [
@@ -1702,7 +1719,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
       3
     ),
     acc('3c', 'c) Phải thu khác', 'c) Other receivables', [
-      net(['1368', '1386', '141']),
+      net(['1368', '1386', '141', LOANS_MADE_CODE]),
       side(['1388'], 'debit'),
       side(['334'], 'debit'),
       side(['338'], 'debit'),
@@ -1865,6 +1882,7 @@ const positionNote = (
     `Notes (B09-DNN) V.${no}: ${en}`
   ),
   statusNote: `${B09_NOTE} V.${no}: ${statusNote}`,
+  loansMade: undefined,
   lines,
   checks,
 });
@@ -1922,7 +1940,7 @@ export const VN_B09_DNN_V01 = positionNote(
 );
 
 const V02B = ownCheck('held-to-maturity-equals-128', '2b', 'K128', '128', [
-  net(['128']),
+  { ...net(['128']), exclude: [LOANS_MADE_CODE] },
 ]);
 const V02C = ownCheck(
   'investment-provisions-equal-229',
@@ -1935,11 +1953,11 @@ const V02C = ownCheck(
 const INSIDE_121 =
   'The chart has no sub-account for it: 121 holds shares, bonds and other securities together.';
 /** B09-DNN V.2, Các khoản đầu tư tài chính (B01b-DNN's 121–123, 251–253). */
-export const VN_B09_DNN_V02 = positionNote(
+const V02_TABLE = positionNote(
   '2',
   'Các khoản đầu tư tài chính',
   'financial investments',
-  "a)'s total and the line for investments in other entities (228) are Pacioli's own: the printed form has neither. Ask your accountant how to show them. Loans made are kept in 1288 under TT133, and Pacioli can't tell them from the other balances there, so they are included in b). The circular shows them under V.3 c), \"Phải thu về cho vay\": your accountant moves them. Provisions are shown as positive amounts.",
+  `a)'s total and the line for investments in other entities (228) are Pacioli's own: the printed form has neither. Ask your accountant how to show them. Loans made that are kept in 1288 are included in b), because Pacioli can't tell them from the other balances there. The circular shows them under V.3 c), "Phải thu về cho vay": your accountant moves them. ${LOANS_MADE_HOW} Provisions are shown as positive amounts.`,
   [
     {
       ...acc(
@@ -1972,7 +1990,7 @@ export const VN_B09_DNN_V02 = positionNote(
       '2b2',
       '- Các khoản đầu tư khác nắm giữ đến ngày đáo hạn',
       '- Other held-to-maturity investments',
-      [net(['1288'])]
+      [{ ...net(['1288']), exclude: [LOANS_MADE_CODE] }]
     ),
     {
       ...acc(
@@ -2009,6 +2027,10 @@ export const VN_B09_DNN_V02 = positionNote(
   ],
   [V02B.check, V02C.check]
 );
+export const VN_B09_DNN_V02: FormDefinition = {
+  ...V02_TABLE,
+  loansMade: VN_B09_DNN_V03.loansMade,
+};
 
 const V04 = ownCheck('inventories-equal-15', '4T', 'K15', '15x', [net(['15'])]);
 /** B09-DNN V.4, Hàng tồn kho (B01b-DNN's 141, before the provision). */

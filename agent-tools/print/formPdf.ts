@@ -25,7 +25,13 @@ import { getCountryInfo } from 'utils/misc';
 import { AgentToolError } from '../errors';
 import type { EvaluatedAccountTable } from '../forms/accountTable';
 import { TOTAL_CODE } from '../forms/accountTable';
-import { formWhen, missingFromNote, printedCell } from '../forms/cells';
+import {
+  formWhen,
+  cashNoticeWords,
+  loansMadeWords,
+  missingFromNote,
+  printedCell,
+} from '../forms/cells';
 import type { EvaluatedForm } from '../forms/engine';
 import { AmountStyle, amountStyle, formatAmount } from './numberFormat';
 import {
@@ -123,7 +129,9 @@ export async function formPrintModel(
             .filter((c) => balances[c.key])
             .map((c) => `${c.label.local} ${amount(balances[c.key])}`)
             .join('; ')}`
-      )
+      ),
+      ...loansMadeWords(read.out),
+      ...cashNoticeWords(read.out, amount)
     );
 
   if (read.table) {

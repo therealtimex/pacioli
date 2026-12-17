@@ -3784,6 +3784,24 @@ export default language({
     'householdTax.allowanceOne': 'Your groups have one PIT rate, so there is nothing to choose: the 1 billion allowance comes off your revenue as it comes.',
     'householdTax.save': 'Save the sector groups',
     'householdTax.cancel': 'Cancel',
+    'householdTax.cut.title': 'Revenue invoiced with the VAT cut, {period}',
+    'householdTax.cut.intro': 'For each group, enter the revenue whose invoices show the temporary VAT cut (Decree 174/2025): the amount before the cut. Pacioli doesn’t check which sales can have it. Leave a group empty if none of its invoices show it.',
+    'householdTax.cut.month': 'Month',
+    'householdTax.cut.late': 'The return for {period} was due by {date}. An amount you enter now is for an adjusted return: put the invoices right first (Decree 174/2025 Art. 1(5)), and ask your accountant.',
+    'householdTax.cut.row': 'Revenue {amount} · VAT {full}%, {after}% with the cut',
+    'householdTax.cut.all': 'All of it',
+    'householdTax.cut.allOf': 'All of it: {group}',
+    'householdTax.cut.off': 'The cut on these amounts: {amount}',
+    'householdTax.cut.enteredBy': 'Entered by {who}. Clear an amount to take it back.',
+    'householdTax.cut.before': 'When {period} began, this household wasn’t subject to VAT here yet. Ask your accountant whether sales from before it was can have the cut.',
+    'householdTax.cut.others': 'Save is for {period} only. What you typed for {others} isn’t saved with it: save each one on its own.',
+    'householdTax.cut.save': 'Save the amounts',
+    'householdTax.cut.saved': 'Amounts saved and recorded in the actions log.',
+    'householdTax.cut.unchanged': 'Nothing changed: the amounts are as they were. Nothing was recorded.',
+    'householdTax.cut.enter': 'Enter revenue invoiced with the VAT cut',
+    'householdTax.cut.change': 'Change revenue invoiced with the VAT cut',
+    'householdTax.cut.rowOff': 'VAT cut (Decree 174/2025)',
+    'householdTax.cut.rowNet': 'VAT after the cut',
     // issue 138 (task vn9): the owner's money on the Household page.
     'ownerMoney.title': 'The owner’s money in {year}',
     'ownerMoney.soFar': 'So far, up to {day}.',
@@ -3853,6 +3871,7 @@ export default language({
     'householdReturns.tiePit': 'Row {row}: PIT {shown}, but ([15] − [16]) × {percent}% is {worked}.',
     'householdReturns.givenBackTitle': 'Given back on the 01/CNKD for {period}',
     'householdReturns.toGroups': 'Choose the groups on the tax card',
+    'householdReturns.toVatCut': 'Change the amounts on the tax card',
     'householdReturns.col.group': 'Sector group',
     'householdReturns.col.tknRevenue': '(2) Revenue',
     'householdReturns.zeros': '{codes}: 0 in every row (all revenue is taxed at its group’s rate).',
@@ -3864,6 +3883,13 @@ export default language({
     'householdReturns.reductionAmount': 'Reduction',
     'householdReturns.payBack': 'Paid back',
     'householdReturns.pitAfter': 'PIT to pay',
+    'householdReturns.cutTitle': 'The VAT cut (Decree 174/2025, form 01): preview, not a filing',
+    'householdReturns.cutList': 'The form goes with the return and asks for each product or service by name. Pacioli only knows the sector groups, so list each one yourself.',
+    'householdReturns.cutRevenue': '(3) Revenue',
+    'householdReturns.cutPercent': '(4) VAT %',
+    'householdReturns.cutAfter': '(5) % after the cut',
+    'householdReturns.cutAmount': '(6) VAT cut',
+    'householdReturns.cutTotal': 'Total [07], [08]',
     'householdReturns.qtt.line': 'Code and line',
     'householdReturns.qtt.amount': 'Amount (đồng)',
     'householdReturns.qtt.reductionTitle': '30% off [13] (Decree 398/2026)',
@@ -5150,6 +5176,8 @@ export default language({
     'forms.tie.line':
       '{column}: line {left} is {leftAmount} and line {right} is {rightAmount}, a difference of {difference}.',
     'forms.tie.missing': 'This note leaves out an account with a balance: check it before you file.',
+    'forms.loansMade.counted': '{account} is counted as loans made, under other receivables ({line}). The long-term part is for your accountant.',
+    'forms.loansMade.stays': '{account} stays with held-to-maturity investments ({line}), because its name doesn’t say it is loans. If it is, your accountant moves it to other receivables ({receivables}).',
     'forms.tie.seeLeftOut': 'See the figures left out of the form ({count})',
     'forms.tie.seeCoverage': 'See the coverage report',
     // r17: source files (#36).
@@ -6460,6 +6488,10 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materials from stock went into an asset. They are on line 21 as if paid for now, and off the change in inventories.',
+    'forms.cashLines.bondRepo':
+      'Cash was paid or received for government bonds sold with a promise to buy them back (account 171). It is on lines 16 and 17, because the account does not say which side your company is on. If you sold the bonds, it belongs on lines 33 and 34. If you bought them, it belongs on 23 and 24. Your agent can record which it is, and the form then follows.',
+    'forms.cashLines.preferredShares':
+      'Cash was paid or received for preferred shares (account 41112). It is on lines 31 and 32, as equity. If your company must buy the shares back, they are a debt, and the cash belongs on lines 33 and 34. Your agent can record that, and the form then follows.',
     'forms.cashLines.incomeTax':
       'An investing or financing amount was set against income tax, with no cash. It is still on its line.',
     'forms.cashLines.assetOtherAccount':
@@ -7843,6 +7875,10 @@ export default language({
     'books.row.payableVat': 'VAT payable',
     'books.row.payableVatCutBack': 'The VAT cut to 31/12/2026 isn’t taken off: if you filed with it, less comes back',
     'books.row.payableVatCut': 'The VAT cut to 31/12/2026 isn’t taken off: up to a fifth may not be owed, if the invoice shows the cut',
+    'books.row.groupVatCutOff': 'The VAT cut taken off',
+    'books.row.payableVatFull': 'Before the cut: VAT at the full rate',
+    'books.row.payableVatCutOff': 'The VAT cut taken off, for the revenue the owner entered as invoiced with it (Decree 174/2025)',
+    'books.row.payableVatCutRest': 'Some revenue is at the full rate: nothing is entered for it, the amount no longer fits the books, or this book’s dates cover only part of the period entered',
     'books.row.groupPit': 'Personal income tax',
     'books.row.groupVat': 'VAT',
     'books.row.groupTotal': 'Total',

@@ -149,6 +149,40 @@ for (const type of ['tt133', 'tt99'] as const) {
     const end = new Date(Date.UTC(year, m, 0)).getUTCDate();
     return form(`${year}-${p}-01`, `${year}-${p}-${end}`);
   };
+  /**
+   * The PDF and the CSV say what the form says: a line per notice, with its
+   * column and every entry, and nothing of the kind without one.
+   */
+  const onPaper = async (t: test.Test, out: Any): Promise<string[]> => {
+    const { fromDate, toDate } = out.columns[0];
+    const input = { form: out.form.id, fromDate, toDate };
+    const said = (lines: string[]) =>
+      lines.filter((l) => l.includes('Cần kiểm tra / To check'));
+    const { checks } = (await read('print_statutory_form', input)).model;
+    const pdf = said(checks);
+    const { csv } = await read('get_statutory_form', {
+      ...input,
+      format: 'csv',
+    });
+    t.equal(
+      checks.length,
+      pdf.length + out.checks.length,
+      'PDF: no other line'
+    );
+    t.equal(said(csv.split('\n')).length, pdf.length, 'CSV: the same notices');
+    t.equal(pdf.length, out.warnings.length, 'PDF: a line per notice');
+    out.warnings.forEach((w: Any, i: number) => {
+      const column = out.columns.find((c: Any) => c.key === w.column);
+      t.ok(
+        pdf[i].startsWith(`Cần kiểm tra / To check, ${column.label.local}: `),
+        'its column'
+      );
+      for (const e of w.entries)
+        for (const name of [e.referenceName, e.bill?.referenceName])
+          if (name) t.ok(pdf[i].includes(name) && csv.includes(name), name);
+    });
+    return pdf;
+  };
   const made: Record<string, string> = {};
   /** 2028's form before 2029's bills. */
   let unbilled: Any;
@@ -868,6 +902,7 @@ for (const type of ['tt133', 'tt99'] as const) {
         '50, 60 and 70 tie'
       );
       t.deepEqual(named_(out), names(), 'the entries named');
+      await onPaper(t, out);
     });
 
   test(`${type} entries: an advance billed the next year: both years side by side`, async (t) => {
@@ -932,6 +967,18 @@ for (const type of ['tt133', 'tt99'] as const) {
       notice,
       "so does 2029's last-year column"
     );
+    const billed =
+      'ứng trước cho nhà thầu xây dựng, ở mã số 21 theo hóa đơn ghi ngày sau kỳ này / an advance to a building contractor, on line 21 by a bill dated after this period';
+    for (const [f, when] of [
+      [first, 'Năm nay'],
+      [second, 'Năm trước'],
+    ] as const)
+      t.ok(
+        (await onPaper(t, f)).includes(
+          `Cần kiểm tra / To check, ${when}: ${billed}: ${made.advance6}, hóa đơn / bill ${made.billed6} (25.000.000)`
+        ),
+        `${when}: on paper, with the bill and the amount`
+      );
     t.deepEqual(
       said(second, 'current', 'advanceBilledLater'),
       [],

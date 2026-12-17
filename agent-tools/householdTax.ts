@@ -19,6 +19,7 @@
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { withDbTransaction } from 'models/dbTransaction';
+import { companyToday } from 'models/companyTimeZone';
 import { storedOrganizationType } from 'models/organizationType';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { HOUSEHOLD_THRESHOLDS } from 'regional/vnHousehold';
@@ -42,6 +43,7 @@ import {
   HouseholdWords,
   householdMethodLimitWords,
   householdMethodRule,
+  householdAmountWords,
 } from 'regional/vnHouseholdTax';
 import {
   businessLineShares,
@@ -55,6 +57,16 @@ import {
   householdTaxStatusOn,
   requireHousehold,
 } from './household';
+import {
+  VAT_CUT_GROUPS,
+  VatCutFigures,
+  vatCutFigures,
+  vatCutKindFor,
+  vatCutPeriod,
+  vatCutPeriodsOf,
+  vatCutRows,
+  vatPercentAfterCut,
+} from './householdVatCut';
 import { moneyToString } from './money';
 import { recordApproverAction } from './selfApproval';
 
@@ -506,11 +518,19 @@ const spanWords = (from: string, to: string): HouseholdWords => {
   };
 };
 /** "1.234.567" for the words (vi grouping; the page formats its own). */
-const amountText = (m: Money) => {
-  const n = Math.round(m.float);
-  const t = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${n < 0 ? '−' : ''}${t}`;
+/** "2026-Q4" or "2026-12" in words. */
+export const vatCutPeriodWords = (key: string): HouseholdWords => {
+  if (key.includes('Q')) return quarterWords(key);
+  const [y, m] = key.split('-');
+  return { en: `${m}/${y}`, vi: `tháng ${m}/${y}`, pl: `${m}/${y}` };
 };
+export const listWords = (xs: HouseholdWords[], by = ', '): HouseholdWords => ({
+  en: xs.map((x) => x.en).join(by),
+  vi: xs.map((x) => x.vi).join(by),
+  pl: xs.map((x) => x.pl).join(by),
+});
+
+export const amountText = (m: Money) => householdAmountWords(moneyToString(m));
 
 export type HouseholdTaxNote =
   // #136 (task hh4): the income method's provisional PIT, ND398's 30 %.
@@ -535,6 +555,12 @@ export type HouseholdTaxNote =
   | 'methodTakeBack'
   | 'lastYearOver'
   | 'vatCut'
+  | 'vatCutEntered'
+  | 'vatCutEnteredBack'
+  | 'vatCutMissing'
+  | 'vatCutDropped'
+  | 'vatCutPartDates'
+  | 'vatCutOtherKind'
   | 'mealsExempt'
   | 'pitOnIncome'
   | 'notSubject';
@@ -653,6 +679,33 @@ export async function householdTax(
   const pitA = pitOnRevenue ? A.pit : provisional(A, end.byGroup);
   const pitB = pitOnRevenue ? B.pit : provisional(B, before.byGroup);
 
+  // Last year's revenue: the method for this year (#136), and whether the
+  // household files by quarter or by month.
+  let lastYear = zero;
+  for (const v of await revenueVouchers(
+    fyo,
+    `${year - 1}-01-01`,
+    `${year - 1}-12-31`
+  ))
+    lastYear = lastYear.add(v.net);
+
+  // Task vn12 (#188): the temporary cut, for the revenue the owner entered.
+  const cutYear = fromDate <= HOUSEHOLD_VAT_CUT.through;
+  const vatCut: VatCutFigures | null = cutYear
+    ? vatCutFigures(fyo, {
+        rows: await vatCutRows(fyo, year),
+        kind: vatCutKindFor(lastYear),
+        year,
+        fromDate,
+        toDate,
+        today: today ?? (await companyToday(fyo)),
+        over: A.over,
+        overBefore: B.over,
+        parts,
+        decimals,
+      })
+    : null;
+
   const groups = HOUSEHOLD_SECTOR_GROUPS.filter(
     (g) => end.byGroup.has(g) || before.byGroup.has(g)
   ).map((g) => {
@@ -662,7 +715,9 @@ export async function householdTax(
     );
     const vatA = A.vat.get(g);
     const vatB = B.vat.get(g) ?? zero;
-    const vat = vatA === null || vatA === undefined ? null : vatA.sub(vatB);
+    const vatFull = vatA === null || vatA === undefined ? null : vatA.sub(vatB);
+    const cutHere = vatCut?.byGroup.get(g) ?? zero;
+    const vat = vatFull === null ? null : vatFull.sub(cutHere);
     const pit = (pitA.get(g) ?? zero).sub(pitB.get(g) ?? zero);
     return {
       group: g,
@@ -682,7 +737,11 @@ export async function householdTax(
       allowanceUsed: money(A.allowance.get(g) ?? zero),
       /** #135: the allowance the group had used the day before fromDate. */
       allowanceUsedBefore: money(B.allowance.get(g) ?? zero),
+      /** After the cut the owner entered, if any (#188). */
       vat: vat === null ? null : money(vat),
+      ...(vatFull !== null && !cutHere.isZero()
+        ? { vatFull: money(vatFull), vatCut: money(cutHere) }
+        : {}),
       pit: money(pit),
     };
   });
@@ -758,13 +817,6 @@ export async function householdTax(
   // PIT on revenue: this year it must be on taxable income. Task vn12
   // (#189): the limit is the year's own, and between 2027's two limits
   // nothing is a must.
-  let lastYear = zero;
-  for (const v of await revenueVouchers(
-    fyo,
-    `${year - 1}-01-01`,
-    `${year - 1}-12-31`
-  ))
-    lastYear = lastYear.add(v.net);
   const mustSwitch =
     status === 'revenuePercent' &&
     householdMethodRule(year, lastYear.float) === 'income';
@@ -890,7 +942,46 @@ export async function householdTax(
       until: ddmmyyyy(HOUSEHOLD_METHOD_TAKE_BACK.through),
     });
   // Task vn12 (#188): the figure is at the full rate; no cut after 2026.
-  if (fromDate <= HOUSEHOLD_VAT_CUT.through && !vatTotal.isZero())
+  // Once the owner entered some, what that took off instead.
+  const fullVat = vatCut ? vatTotal.add(vatCut.total) : vatTotal;
+  if (vatCut && !vatCut.total.isZero())
+    note(vatCut.total.isNegative() ? 'vatCutEnteredBack' : 'vatCutEntered', {
+      amount: amountText(vatCut.total.abs()),
+      full: amountText(fullVat.abs()),
+    });
+  if (vatCut?.dropped.length) {
+    const sum = vatCut.dropped.reduce((a, l) => a.add(fyo.pesa(l.cut)), zero);
+    note('vatCutDropped', {
+      amount: amountText(sum),
+      list: listWords(
+        vatCut.dropped.map((l) =>
+          fillReturnWords(HOUSEHOLD_TAX_WORDS.vatCutDroppedLine, {
+            group: sectorGroupRow(l.group).words,
+            period: vatCutPeriodWords(l.period),
+            entered: amountText(fyo.pesa(l.entered)),
+            revenue: amountText(fyo.pesa(l.revenue)),
+          })
+        ),
+        '; '
+      ),
+    });
+  }
+  if (vatCut?.lines.length && vatCut.missing.length)
+    note('vatCutMissing', {
+      periods: listWords(vatCut.missing.map(vatCutPeriodWords)),
+    });
+  if (vatCut?.partDates.length && !vatTotal.isZero())
+    note('vatCutPartDates', {
+      periods: listWords(vatCut.partDates.map(vatCutPeriodWords)),
+    });
+  if (vatCut?.otherKind.length)
+    note('vatCutOtherKind', {
+      periods: listWords(vatCut.otherKind.map(vatCutPeriodWords)),
+      kind: HOUSEHOLD_TAX_WORDS[
+        vatCut.kind === 'month' ? 'vatCutByMonth' : 'vatCutByQuarter'
+      ],
+    });
+  if (vatCut && vatCut.total.isZero() && !vatTotal.isZero())
     notes.push({
       key: 'vatCut',
       words: vatTotal.isNegative()
@@ -986,7 +1077,24 @@ export async function householdTax(
       /** Task vn12 (#189): between the two limits; no method is named. */
       methodUnsure,
     },
+    /**
+     * Task vn12 (#188): the cut in this VAT, for the revenue the owner
+     * entered as invoiced with it; null after 2026. `lines`: Form 01's.
+     * Pacioli never says a sale is eligible.
+     */
+    vatCut: vatCut && {
+      kind: vatCut.kind,
+      full: money(fullVat),
+      cut: money(vatCut.total),
+      net: money(vatTotal),
+      lines: vatCut.lines,
+      dropped: vatCut.dropped,
+      missing: vatCut.missing,
+      partDates: vatCut.partDates,
+      otherKind: vatCut.otherKind,
+    },
     totals: {
+      /** After the cut the owner entered, if any. */
       vat: money(vatTotal),
       /** #136: under the income method, the provisional PIT. */
       pit: money(pitTotal),
@@ -1117,6 +1225,117 @@ export async function householdTaxSetupView(fyo: Fyo, day: string) {
   };
 }
 
+/** A year's revenue by sector group, from `from` to `to`. */
+export async function householdGroupRevenue(
+  fyo: Fyo,
+  year: number,
+  from: string,
+  to: string
+): Promise<Map<HouseholdSectorGroup, Money>> {
+  const setup = await householdTaxSetupFor(fyo, year);
+  const groupOf = new Map(
+    (setup?.lines ?? []).map((l) => [l.businessLine, l.sectorGroup])
+  );
+  const vouchers = await revenueVouchers(fyo, from, to);
+  const shares = await businessLineShares(fyo, vouchers);
+  const out = new Map<HouseholdSectorGroup, Money>();
+  for (const v of vouchers)
+    for (const s of shares.get(v) ?? []) {
+      const g = groupOf.get(s.line);
+      if (g) out.set(g, (out.get(g) ?? fyo.pesa(0)).add(s.net));
+    }
+  return out;
+}
+
+/**
+ * Task vn12 (#188): what the owner can enter from a quarter's card: every
+ * period its VAT covers (`span`: the quarter, or the year so far where the
+ * year passes 1 billion in it, whatever the tax status was before; its
+ * months for a monthly filer), each group with revenue, and what was
+ * entered last (`seen`: that row, which a save names). null after 2026.
+ *
+ * `crossedOn`: the day the year passed 1 billion. The return of that
+ * period carries the VAT of the ones before it, so theirs is its due date;
+ * with none, no return has VAT and nothing is late.
+ */
+export async function householdVatCutEntry(
+  fyo: Fyo,
+  span: { from: string; to: string },
+  kind: 'quarter' | 'month',
+  today: string,
+  crossedOn: string | null
+) {
+  if (span.to > HOUSEHOLD_VAT_CUT.through) return null;
+  const year = Number(span.from.slice(0, 4));
+  const all = vatCutPeriodsOf(year, kind);
+  const first = crossedOn
+    ? all.find((p) => p.from <= crossedOn && crossedOn <= p.to) ?? null
+    : null;
+  const { history } = await householdTaxStatusOn(fyo, today);
+  const statusOn = (day: string) =>
+    history.filter((h) => h.effectiveFrom <= day).pop()?.status ?? null;
+  const rows = await vatCutRows(fyo, year);
+  const periods = [];
+  for (const p of all) {
+    if (p.from < span.from || p.to > span.to || p.from > today) continue;
+    const row = rows.get(p.key) ?? null;
+    const carrier = first && p.to < first.from ? first : p;
+    const revenue = await householdGroupRevenue(
+      fyo,
+      year,
+      p.from,
+      p.to < today ? p.to : today
+    );
+    const entered = new Map(
+      (row?.lines ?? []).map((l) => [l.sectorGroup, l.revenue])
+    );
+    periods.push({
+      ...p,
+      words: vatCutPeriodWords(p.key),
+      /** The return that carries its VAT, and that one's due date. */
+      returnWords: vatCutPeriodWords(carrier.key),
+      due: carrier.due,
+      /** That date has passed (Decree 174 Art. 1(5)). */
+      late: !!first && carrier.due < today,
+      /**
+       * Not subject to VAT (or no status yet) when it began: whether those
+       * sales can have the cut is the accountant's question.
+       */
+      beforeVat: [null, 'notSubject'].includes(statusOn(p.from)),
+      seen: row?.name ?? null,
+      enteredBy: row?.lines.length ? row.approverId : null,
+      groups: HOUSEHOLD_SECTOR_GROUPS.filter(
+        (g) =>
+          VAT_CUT_GROUPS.includes(g) &&
+          (revenue.get(g)?.isPositive() || entered.has(g))
+      ).map((g) => ({
+        group: g,
+        words: sectorGroupRow(g).words,
+        vatPercent: sectorGroupRow(g).vatPercent,
+        vatPercentAfter: vatPercentAfterCut(sectorGroupRow(g).vatPercent),
+        revenue: moneyToString(revenue.get(g) ?? fyo.pesa(0)),
+        entered: entered.get(g) ?? null,
+      })),
+    });
+  }
+  return {
+    kind,
+    periods,
+    /** Entered for the kind of period this household doesn't file. */
+    otherKind: [...rows.values()]
+      .filter((r) => r.lines.length && vatCutPeriod(r.period)?.kind !== kind)
+      .map((r) => ({ period: r.period, lines: r.lines })),
+  };
+}
+
+/** The day the year passed 1 billion, as of today; null while under. */
+async function crossedOnIn(fyo: Fyo, day: string, today: string) {
+  const year = day.slice(0, 4);
+  const end = today < `${year}-12-31` ? today : `${year}-12-31`;
+  return (await householdTax(fyo, `${year}-01-01`, end, 'fromDate', today))
+    .yearToDate.crossedOn;
+}
+
 /** The settings' answer for a household (nothing for any other company). */
 export async function householdTaxSetupSettings(fyo: Fyo, today: string) {
   const view = await householdTaxSetupView(fyo, today);
@@ -1202,16 +1421,28 @@ export async function householdTaxCard(
         words: fill(HOUSEHOLD_TAX_WORDS.yearNotInTable, { year }),
       },
       askedIgnored,
+      vatCut: null,
       // No form for a year the table lacks: nothing to set for it.
       setup: null,
     };
   }
+  const tax = await householdTax(fyo, chosen.from, asOf, 'quarter', today);
   return {
     quarter,
     quarters: options,
-    tax: await householdTax(fyo, chosen.from, asOf, 'quarter', today),
+    tax,
     refused: null,
     askedIgnored,
+    /** Task vn12 (#188): what the owner can enter for this quarter. */
+    vatCut: tax.vatCut
+      ? await householdVatCutEntry(
+          fyo,
+          { from: tax.vatSpan.from, to: chosen.to },
+          tax.vatCut.kind,
+          today,
+          await crossedOnIn(fyo, chosen.from, today)
+        )
+      : null,
     setup: await householdTaxSetupView(fyo, setupDay),
   };
 }

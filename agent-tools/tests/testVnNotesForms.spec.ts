@@ -26,6 +26,7 @@
  * All names and figures are made up (shared rule 9).
  */
 import { createHash } from 'crypto';
+import { LOANS_MADE_CODE } from 'regional/forms/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
@@ -234,7 +235,15 @@ test('task vn10: a form with no onlyWithBalance line is, byte for byte, what it 
         ''
       );
     return createHash('sha256')
-      .update(out.csv ?? JSON.stringify(out))
+      .update(
+        // Issue 198: and its lines' sources, which name the loans' account.
+        out.csv ??
+          JSON.stringify(out)
+            .split(`,"exclude":["${LOANS_MADE_CODE}"]`)
+            .join('')
+            .split(`,"${LOANS_MADE_CODE}"`)
+            .join('')
+      )
       .digest('hex')
       .slice(0, 16);
   };

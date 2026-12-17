@@ -24,7 +24,11 @@
  *   `ytdComparative` = the same dates a year earlier.
  */
 import { Money } from 'pesa';
-import { MOVEMENT_COLUMNS } from 'regional/forms/types';
+import {
+  LOANS_MADE_CODE,
+  LOANS_MADE_HOW,
+  MOVEMENT_COLUMNS,
+} from 'regional/forms/types';
 import type {
   AccountTerm,
   CashFlowTerm,
@@ -85,6 +89,7 @@ import {
   coverageOf,
   accountLineages,
   formAccountNumbers,
+  loansMadeAccounts,
   missedUnderRead,
   parseFormula,
   termReads,
@@ -784,9 +789,17 @@ export async function evaluateForm(
   // nearest numbered ancestor's (an unnumbered sub-account, e.g. a bank
   // account under 112).
   const chart = (await ctx.fyo.db.getAllRaw('Account', {
-    fields: ['name', 'accountNumber', 'parentAccount', 'rootType', 'isGroup'],
+    fields: [
+      'name',
+      'label',
+      'accountNumber',
+      'parentAccount',
+      'rootType',
+      'isGroup',
+    ],
   })) as {
     name: string;
+    label: string | null;
     accountNumber: string | null;
     parentAccount: string | null;
     rootType: string;
@@ -799,8 +812,11 @@ export async function evaluateForm(
       parentAccount: (a.parentAccount as string) || null,
     }))
   );
+  const loans = loansMadeAccounts(def, chart);
   const formNumber = (name: string, own: string | null) =>
-    own || formNumbers.get(name) || null;
+    loans.read.has(name)
+      ? LOANS_MADE_CODE
+      : own || formNumbers.get(name) || null;
   const ownNumber = new Map(
     chart.map((a) => [String(a.name), (a.accountNumber as string) || null])
   );
@@ -926,7 +942,8 @@ export async function evaluateForm(
             if (v.isZero()) continue;
             if (grouped) groupNet = groupNet.add(v);
             else total = sign === 1 ? total.add(v) : total.sub(v);
-            const mappedAs = formNumber(r.account, r.accountNumber);
+            const mappedAs =
+              r.accountNumber || formNumbers.get(r.account) || null;
             parts.push({
               account: r.account,
               accountNumber: r.accountNumber,
@@ -1281,7 +1298,11 @@ export async function evaluateForm(
       name: def.name,
       basis: def.basis,
       status: def.status,
-      statusNote: def.statusNote ?? null,
+      // Issue 198: how to open the loans' account, until the company has it.
+      statusNote:
+        (loans.read.size
+          ? def.statusNote?.replace(` ${LOANS_MADE_HOW}`, '')
+          : def.statusNote) ?? null,
       kind: def.kind,
     },
     currency: translator ? 'VND' : companyCurrency(ctx.fyo),
@@ -1307,6 +1328,16 @@ export async function evaluateForm(
      */
     warnings,
     ...(filing ? { filing } : {}),
+    /** Issue 198: the account for loans made, and whether it counts as one. */
+    ...(def.loansMade && loans.own.length
+      ? {
+          loansMade: loans.own.map((a) => ({
+            ...a,
+            line: a.counted ? def.loansMade!.right : def.loansMade!.now,
+            receivables: def.loansMade!.right,
+          })),
+        }
+      : {}),
     // #110 (core2 r135): the interim period read, and the readings shown
     // where the text is unclear (words for the owner; `question` is the
     // team's id, never shown).
