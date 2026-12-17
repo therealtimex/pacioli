@@ -5201,6 +5201,7 @@ export default language({
     'forms.fill.taxOwed': 'Uzupełnia księgowy; podatek do zwrotu przez państwo jest w części a) ze znakiem minus.',
     'forms.fill.pledged': 'Uzupełnia księgowy; Pacioli nie zapisuje, co jest zastawione.',
     'forms.fill.stock': 'Uzupełnia księgowy; Pacioli nie ocenia stanu zapasów.',
+    'forms.fill.impairment': 'Wypełnia księgowy; Pacioli nie mierzy utraty wartości.',
     'forms.fill.register': 'Uzupełnia księgowy na podstawie ewidencji środków trwałych.',
     'forms.fill.related': 'Uzupełnia księgowy; Pacioli nie wie, które strony są powiązane.',
     'forms.tt132NotPrinted': 'Ten okres należy do roku obrotowego wciąż według okólnika 132/2018 (rozpoczętego przed 1 lipca 2026), więc Pacioli pokazuje sprawozdanie okólnika 58 na ekranie, ale go nie drukuje ani nie zapisuje do pliku: wydrukowane sprawozdanie okólnika 58 wyglądałoby na sporządzone według złego okólnika. Które sprawozdanie składa się za ten rok, to pytanie do Twojego księgowego.',

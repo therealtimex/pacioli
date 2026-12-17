@@ -456,6 +456,40 @@ export interface Coverage {
   }[];
 }
 
+/**
+ * Task vn10 (#108): the leaf accounts a note misses (`coverage.underRead`):
+ * a term reads an account above them, and no line but a check takes them.
+ * What a term excludes, with everything under it, isn't missed by it.
+ */
+function missedUnderRead(
+  def: FormDefinition,
+  chart: ChartAccount[]
+): ChartAccount[] {
+  const byName = new Map(chart.map((a) => [a.name, a]));
+  const read = def.lines.flatMap((line) =>
+    line.source.kind === 'accounts'
+      ? line.source.terms.map((term) => ({ term, check: !!line.checkOnly }))
+      : []
+  );
+  return chart.filter((a) => {
+    if (a.isGroup) return false;
+    if (read.some(({ term, check }) => !check && termTakes(term, a)))
+      return false;
+    const above = (a.lineage ?? [])
+      .filter((n) => n !== a.name)
+      .flatMap((n) => byName.get(n) ?? []);
+    const excludes = (term: AccountTerm) =>
+      [a, ...above].some(
+        (x) =>
+          term.excludeAccounts?.includes(x.name) ||
+          term.exclude?.some((p) => x.accountNumber?.startsWith(p))
+      );
+    return read.some(
+      ({ term }) => !excludes(term) && above.some((x) => termTakes(term, x))
+    );
+  });
+}
+
 export function coverageOf(
   def: FormDefinition,
   chart: ChartAccount[]
@@ -470,6 +504,9 @@ export function coverageOf(
       )
   );
   const out: Coverage = { unmapped: [], overlapping: [], oneSided: [] };
+  if (def.coverage.underRead)
+    for (const a of missedUnderRead(def, chart))
+      out.unmapped.push({ account: a.name, accountNumber: a.accountNumber });
   for (const a of scope) {
     const takers: { line: string; group: string; sides: string[] }[] = [];
     for (const line of def.lines) {

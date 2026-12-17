@@ -337,7 +337,17 @@ export interface FormDefinition {
    * report lists the chart's leaf accounts of these root types that no
    * account term takes (or that two terms take on the same side).
    */
-  coverage: { rootTypes: string[]; exclude?: string[] };
+  coverage: {
+    rootTypes: string[];
+    exclude?: string[];
+    /**
+     * Task vn10 (#108): for a note, which reads a few accounts only: a leaf
+     * account is in the report when an account above it is read by the form
+     * (its checks too) but no line takes the leaf. One numbered unlike its
+     * parent (900 under 156) is missed by the line and by its check alike.
+     */
+    underRead?: boolean;
+  };
   /** When this form applies to a company (e.g. its chart has 911 and 4212). */
   appliesTo: {
     country?: string;

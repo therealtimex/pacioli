@@ -4878,6 +4878,7 @@ export default language({
     'forms.fill.taxOwed': 'The accountant fills this in; a tax the State owes shows as a negative in part a).',
     'forms.fill.pledged': 'The accountant fills this in; Pacioli does not record what is pledged.',
     'forms.fill.stock': 'The accountant fills this in; Pacioli does not judge the condition of stock.',
+    'forms.fill.impairment': 'The accountant fills this in; Pacioli does not measure a fall in value.',
     'forms.fill.register': 'The accountant fills this in from the asset register.',
     'forms.fill.related': 'The accountant fills this in; Pacioli does not know related parties.',
     'forms.tt132NotPrinted': 'This period is in a fiscal year still on Circular 132/2018 (it began before 1 July 2026), so Pacioli shows Circular 58’s statement on screen but doesn’t print it or save it as a file: a printed Circular 58 statement would look filed under the wrong circular. Which statement this year files is a question for your accountant.',

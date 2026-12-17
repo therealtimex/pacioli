@@ -4759,6 +4759,7 @@ export default language({
     'forms.fill.taxOwed': 'Kế toán điền; thuế Nhà nước còn phải trả lại đang là số âm ở phần a).',
     'forms.fill.pledged': 'Kế toán điền; Pacioli không ghi nhận tài sản thế chấp, cầm cố.',
     'forms.fill.stock': 'Kế toán điền; Pacioli không đánh giá phẩm chất hàng tồn kho.',
+    'forms.fill.impairment': 'Kế toán điền; Pacioli không tính tổn thất do suy giảm giá trị.',
     'forms.fill.register': 'Kế toán điền theo sổ tài sản cố định.',
     'forms.fill.related': 'Kế toán điền; Pacioli không biết các bên liên quan.',
     'forms.tt132NotPrinted': 'Kỳ này thuộc năm tài chính vẫn áp dụng Thông tư 132/2018 (bắt đầu trước ngày 01/7/2026), nên Pacioli chỉ hiển thị báo cáo theo Thông tư 58 trên màn hình, không in và không lưu thành tệp: báo cáo in theo Thông tư 58 sẽ như được lập theo sai thông tư. Năm này nộp báo cáo nào là câu hỏi dành cho kế toán của bạn.',
