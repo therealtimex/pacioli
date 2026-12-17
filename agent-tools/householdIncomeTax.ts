@@ -145,6 +145,44 @@ export function overpaidOffset(
 }
 
 /**
+ * A year's revenue, costs by kind and taxable income from S2c-HKD, to
+ * `asOf`: the settlement's Section A and the methods side by side (task
+ * vn12) read the same.
+ */
+export async function householdIncomeBook(
+  fyo: Fyo,
+  yearStart: string,
+  asOf: string
+) {
+  const zero = fyo.pesa(0);
+  const book = await evaluateBook(
+    { fyo, store: new AgentCallStore(fyo) },
+    VN_S2C_HKD,
+    { fromDate: yearStart, toDate: asOf }
+  );
+  const totalOf = (key: string) => {
+    const s = book.sections.find((x) => x.key === key);
+    const row = s?.rows.find((r) => r.kind === 'groupTotal');
+    return row ? fyo.pesa(row.cells.amount || '0') : zero;
+  };
+  const revenue = totalOf('revenue');
+  const kinds = new Map(
+    HOUSEHOLD_SETTLEMENT_FORM.lines
+      .filter((l) => l.kind)
+      .map((l) => [l.code, totalOf(`cost|${l.kind!}`)])
+  );
+  const costs = [...kinds.values()].reduce((a, x) => a.add(x), zero);
+  return {
+    book,
+    revenue,
+    kinds,
+    costs,
+    outside: totalOf('cost|outside'),
+    income: revenue.sub(costs),
+  };
+}
+
+/**
  * The household's PIT settlement for `year` (02/CNKD-TNCN-QTT), a preview.
  * Refused for a year outside the household tax table, one not started,
  * and a company that isn't a household. A year whose status on 31/12 isn't
@@ -248,28 +286,11 @@ export async function householdIncomeSettlement(
     });
 
   // Section A from S2c-HKD over the year (to today while it runs).
-  const book = await evaluateBook(
-    { fyo, store: new AgentCallStore(fyo) },
-    VN_S2C_HKD,
-    { fromDate: yearStart, toDate: asOf }
-  );
-  const totalOf = (key: string) => {
-    const s = book.sections.find((x) => x.key === key);
-    const row = s?.rows.find((r) => r.kind === 'groupTotal');
-    return row ? fyo.pesa(row.cells.amount || '0') : zero;
-  };
+  const { book, revenue, kinds, costs, outside, income } =
+    await householdIncomeBook(fyo, yearStart, asOf);
   const line4 = book.sections
     .find((x) => x.key === 'tax')
     ?.rows.find((r) => r.kind === 'payablePit')?.cells.amount;
-  const revenue = totalOf('revenue');
-  const kinds = new Map(
-    F.lines
-      .filter((l) => l.kind)
-      .map((l) => [l.code, totalOf(`cost|${l.kind!}`)])
-  );
-  const costs = [...kinds.values()].reduce((a, x) => a.add(x), zero);
-  const outside = totalOf('cost|outside');
-  const income = revenue.sub(costs);
   const pit = incomePit(income, revenue, decimals);
 
   // [15]: the year's quarters, each with its own status's figure, after

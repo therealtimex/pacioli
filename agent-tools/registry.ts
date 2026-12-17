@@ -138,6 +138,7 @@ import {
   getHouseholdBankAccountsNoticeTool,
   getHouseholdOpeningListTool,
   getHouseholdIncomeSettlementTool,
+  getHouseholdTaxMethodsTool,
   getHouseholdReturnsTool,
   getHouseholdReturnTool,
   getHouseholdTaxStatusTool,
@@ -657,6 +658,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #137 (task hh4): the opening list 01/BK-HTK, read-only.
     getHouseholdOpeningListTool,
     getHouseholdIncomeSettlementTool,
+    getHouseholdTaxMethodsTool,
     // Issue 138 (task vn9): the owner's own money, read and drafted.
     getHouseholdOwnerMoneyTool,
     createDraftHouseholdOwnerMoneyTool,

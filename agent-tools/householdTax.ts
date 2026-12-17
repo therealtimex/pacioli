@@ -576,7 +576,12 @@ export async function householdTax(
   toDate: string,
   field = 'fromDate',
   /** The company's day (default: today in its zone). */
-  today?: string
+  today?: string,
+  /**
+   * Task vn12 (#112): the figures by this PIT method whatever the status
+   * says (householdTaxMethods.ts); default: the status's.
+   */
+  method?: 'revenue' | 'taxableIncome'
 ) {
   await requireHousehold(fyo);
   if (fromDate > toDate)
@@ -647,7 +652,9 @@ export async function householdTax(
 
   const { inForce } = await householdTaxStatusOn(fyo, toDate);
   const status = inForce?.status ?? null;
-  const pitOnRevenue = status !== 'taxableIncome';
+  const pitOnRevenue = method
+    ? method === 'revenue'
+    : status !== 'taxableIncome';
 
   // hh2 FU 8 (task hh3): the last day the year's revenue went from 1 bn
   // or less to over it, up to toDate. A year that crosses, goes back under

@@ -507,7 +507,6 @@ defineExpose({
       focus-checked="household-tax-status"
       :label="t('household.taxStatus')"
       :value="statusValue"
-      :help="t('settings.household.what')"
       :read-only="!owner"
       :dirty="statusDirty"
       :saving="statusSaving"
@@ -517,6 +516,17 @@ defineExpose({
       @open="openStatus"
       @save="saveStatus"
     >
+      <!-- issue 112 (task vn12): the two methods side by side. -->
+      <template #help>
+        {{ t('settings.household.what') }}
+        {{ ' '
+        }}<router-link
+          class="link"
+          :to="{ name: 'household-methods', query: { from: 'settings' } }"
+          data-test="household-methods-link"
+          >{{ t('methods.link') }}</router-link
+        >
+      </template>
       <fieldset class="space-y-2">
         <legend class="text-sm font-medium mb-1">
           {{ t('household.taxStatusChoose') }}

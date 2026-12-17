@@ -77,10 +77,12 @@ const props = withDefaults(
     busy?: boolean;
     /** Task ga8: the reread after a change here failed, in words ('' none). */
     failed?: string;
+    /** issue 112: the reader may open the two methods' page (not a viewer). */
+    canCompare?: boolean;
     /** Task ga8: the quarter the owner asked for ('' for the next due). */
     asked?: string;
   }>(),
-  { canEdit: false, open: false, cutOpen: false, saved: '', busy: false, failed: '', asked: '' }
+  { canEdit: false, canCompare: false, open: false, cutOpen: false, saved: '', busy: false, failed: '', asked: '' }
 );
 const emit = defineEmits<{
   (e: 'quarter', key: string): void;
@@ -730,6 +732,15 @@ watch(
       <Notice level="note" data-test="household-tax-reading"
         ><WholeText :text="w(tax.reading)"
       /></Notice>
+      <!-- issue 112 (task vn12): the year by each of the two methods. -->
+      <p v-if="canCompare" class="text-sm">
+        <router-link
+          class="link"
+          :to="{ name: 'household-methods' }"
+          data-test="household-tax-methods-link"
+          >{{ t('methods.link') }}</router-link
+        >
+      </p>
     </template>
 
     <p
