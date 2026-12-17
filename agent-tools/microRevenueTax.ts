@@ -93,8 +93,12 @@ export interface MicroRevenueTax {
   fromDate: string;
   toDate: string;
   kinds: MicroKindTax[];
-  /** Revenue with no kind yet, by line; `line` null: no line on the item. */
-  toSort: { line: string | null; revenue: string }[];
+  /**
+   * Revenue with no kind yet, by line and the year whose kinds it goes by;
+   * `line` null: no line on the item; `year` null: a return whose sale
+   * isn't in the books.
+   */
+  toSort: { line: string | null; year: number | null; revenue: string }[];
   totals: {
     revenue: string;
     vat: string;
@@ -108,14 +112,19 @@ export interface MicroRevenueTax {
 export interface MicroShare {
   line: string;
   kind: HouseholdSectorGroup | null;
+  /** The year whose kinds it goes by: a return's is its sale's. */
+  year: number | null;
   net: Money;
 }
 
-/** Each sale's year for a return that names it (invoice name → year). */
+/**
+ * For each return, its sale's year (invoice name → year); null when the
+ * sale it names isn't in the books, so its kind can't be known.
+ */
 async function saleYears(
   fyo: Fyo,
   vouchers: RevenueVoucher[]
-): Promise<Map<string, number>> {
+): Promise<Map<string, number | null>> {
   const names = vouchers
     .filter((v) => v.referenceType === 'SalesInvoice')
     .map((v) => v.referenceName);
@@ -147,12 +156,9 @@ async function saleYears(
       ),
     ])
   );
-  const out = new Map<string, number>();
-  for (const [name, sale] of against) {
-    const year = dates.get(sale);
-    if (year) out.set(name, year);
-  }
-  return out;
+  return new Map(
+    [...against].map(([name, sale]) => [name, dates.get(sale) || null])
+  );
 }
 
 /** Every voucher's shares with their kinds, for the books and the totals. */
@@ -176,13 +182,15 @@ export async function microShares(
   };
   const out = new Map<RevenueVoucher, MicroShare[]>();
   for (const v of vouchers) {
-    const year = soldIn.get(v.referenceName) ?? Number(v.date.slice(0, 4));
-    const of = await kindsOf(year);
+    const sold = soldIn.get(v.referenceName);
+    const year = sold === undefined ? Number(v.date.slice(0, 4)) : sold;
+    const of = year === null ? null : await kindsOf(year);
     out.set(
       v,
       (shares.get(v) ?? []).map((s) => ({
         line: s.line,
-        kind: of.get(s.line) ?? null,
+        kind: of?.get(s.line) ?? null,
+        year,
         net: s.net,
       }))
     );
@@ -202,13 +210,18 @@ export async function microRevenueTax(
   const shares = await microShares(fyo, vouchers);
   const revenue = new Map<HouseholdSectorGroup, Money>();
   const lines = new Map<HouseholdSectorGroup, Set<string>>();
-  const unsorted = new Map<string, Money>();
+  const unsorted = new Map<
+    string,
+    { line: string; year: number | null; net: Money }
+  >();
   let total = zero();
   for (const v of vouchers)
     for (const s of shares.get(v) ?? []) {
       total = total.add(s.net);
       if (!s.kind) {
-        unsorted.set(s.line, (unsorted.get(s.line) ?? zero()).add(s.net));
+        const key = `${s.year ?? ''}|${s.line}`;
+        const was = unsorted.get(key)?.net ?? zero();
+        unsorted.set(key, { line: s.line, year: s.year, net: was.add(s.net) });
         continue;
       }
       revenue.set(s.kind, (revenue.get(s.kind) ?? zero()).add(s.net));
@@ -243,18 +256,19 @@ export async function microRevenueTax(
       };
     }
   );
-  const toSort = [...unsorted]
-    .filter(([, m]) => !m.isZero())
-    .sort(([a], [b]) =>
-      a === NO_BUSINESS_LINE
-        ? 1
-        : b === NO_BUSINESS_LINE
-        ? -1
-        : a.localeCompare(b, 'vi')
+  const noLine = (line: string) => line === NO_BUSINESS_LINE;
+  const toSort = [...unsorted.values()]
+    .filter((u) => !u.net.isZero())
+    .sort(
+      (a, b) =>
+        Number(noLine(a.line)) - Number(noLine(b.line)) ||
+        a.line.localeCompare(b.line, 'vi') ||
+        (a.year ?? 0) - (b.year ?? 0)
     )
-    .map(([line, m]) => ({
-      line: line === NO_BUSINESS_LINE ? null : line,
-      revenue: moneyToString(m),
+    .map((u) => ({
+      line: noLine(u.line) ? null : u.line,
+      year: u.year,
+      revenue: moneyToString(u.net),
     }));
   return {
     fromDate,
@@ -374,6 +388,11 @@ export async function setMicroBusinessKinds(
  */
 export async function microBusinessKindsSettings(fyo: Fyo, day: string) {
   if ((await organizationTypeOn(fyo, day)) !== 'micro') return {};
+  return { microBusinessKinds: await kindsOfYear(fyo, day) };
+}
+
+/** A year's business lines and kinds, its revenue to `day`. */
+export async function kindsOfYear(fyo: Fyo, day: string) {
   const year = Number(day.slice(0, 4));
   const setup = await householdTaxSetupFor(fyo, year);
   const last = setup ? null : await householdTaxSetupFor(fyo, year - 1);
@@ -399,35 +418,33 @@ export async function microBusinessKindsSettings(fyo: Fyo, day: string) {
     .sort((a, b) => a.localeCompare(b, 'vi'));
   const noLine = revenue.get(NO_BUSINESS_LINE);
   return {
-    microBusinessKinds: {
-      year,
-      asOf: day,
-      lines: names.map((businessLine) => ({
-        businessLine,
-        revenueYearToDate: moneyToString(
-          revenue.get(businessLine) ?? fyo.pesa(0)
-        ),
-        kind: now.get(businessLine) ?? null,
-        lastYearKind: then.get(businessLine) ?? null,
-      })),
-      lastYear: last?.lines.length ? year - 1 : null,
-      /** Revenue with no business line on its item: the items', not the owner's. */
-      noLineRevenue: noLine && !noLine.isZero() ? moneyToString(noLine) : null,
-      kinds: HOUSEHOLD_SECTOR_GROUPS.map((kind) => ({
-        kind,
-        words: sectorGroupRow(kind).words,
-        short: sectorGroupRow(kind).short,
-        examples: sectorGroupRow(kind).examples,
-        vat: microKindRate('vat', kind),
-        cit: microKindRate('cit', kind),
-      })),
-      setBy: setup
-        ? {
-            approverId: setup.approverId,
-            reason: setup.reason,
-            actionId: setup.actionId,
-          }
-        : null,
-    },
+    year,
+    asOf: day,
+    lines: names.map((businessLine) => ({
+      businessLine,
+      revenueYearToDate: moneyToString(
+        revenue.get(businessLine) ?? fyo.pesa(0)
+      ),
+      kind: now.get(businessLine) ?? null,
+      lastYearKind: then.get(businessLine) ?? null,
+    })),
+    lastYear: last?.lines.length ? year - 1 : null,
+    /** Revenue with no business line on its item: the items', not the owner's. */
+    noLineRevenue: noLine && !noLine.isZero() ? moneyToString(noLine) : null,
+    kinds: HOUSEHOLD_SECTOR_GROUPS.map((kind) => ({
+      kind,
+      words: sectorGroupRow(kind).words,
+      short: sectorGroupRow(kind).short,
+      examples: sectorGroupRow(kind).examples,
+      vat: microKindRate('vat', kind),
+      cit: microKindRate('cit', kind),
+    })),
+    setBy: setup
+      ? {
+          approverId: setup.approverId,
+          reason: setup.reason,
+          actionId: setup.actionId,
+        }
+      : null,
   };
 }

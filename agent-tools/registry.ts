@@ -112,6 +112,7 @@ import {
 } from './tools/books';
 import { getOrganizationTypesInForceTool } from './tools/typesInForce';
 import { getMicroUntakenEntriesTool } from './tools/microCoverage';
+import { getMicroRevenueTaxTool } from './tools/microRevenueTax';
 import { getMicroStatusTool } from './tools/microStatus';
 import {
   createDraftOpeningFromTt132Tool,
@@ -642,6 +643,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #116 116-5 (agent r193): a micro-enterprise's status and its TT132 opening.
     getMicroStatusTool,
     getMicroUntakenEntriesTool,
+    // Task vn12 (piece 4): its VAT and CIT as a % of revenue, read-only.
+    getMicroRevenueTaxTool,
     createDraftOpeningFromTt132Tool,
     // Task vn12: opening stock received by item counts once.
     createDraftOpeningStockOffsetTool,
@@ -818,6 +821,8 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   correct_household_tax_status:
     "correct_household_tax_status is not an agent tool: only the owner corrects a household business's tax status row entered by mistake, on the day it was recorded, on the approver surface (POST /api/approvals/settings householdTaxStatus with correction: true). Agents read it with get_household_tax_status.",
   // #134: a household business's sector groups and allowance spread.
+  set_micro_business_kinds:
+    "set_micro_business_kinds is not an agent tool: only the owner says which kind of business each of a micro-enterprise's business lines is, on the approver surface (POST /api/approvals/settings microBusinessKinds). Read the result with get_micro_revenue_tax.",
   set_household_tax_setup:
     "set_household_tax_setup is not an agent tool: only the owner chooses a household business's sector groups and how the 1-billion allowance is spread, on the approver surface (POST /api/approvals/settings householdTaxSetup). Agents read them with get_household_tax.",
   // Task vn12 (#188): revenue invoiced with the temporary VAT cut.

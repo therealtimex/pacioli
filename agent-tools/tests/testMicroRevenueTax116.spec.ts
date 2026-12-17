@@ -12,9 +12,12 @@ import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import { pinClock } from 'tests/pinClock';
 import { getTestFyo } from 'tests/helpers';
+import { knexOf } from './dbFailures';
 import { handleApprovalsRequest } from 'agent-tools/approverHttp';
+import { revenueVouchers } from 'agent-tools/books/revenue';
 import { invokeAgentTool } from 'agent-tools/invoke';
-import { microRevenueTax } from 'agent-tools/microRevenueTax';
+import { microRevenueTax, microShares } from 'agent-tools/microRevenueTax';
+import { handleViewRequest } from 'agent-tools/viewHttp';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
 pinClock('2028-03-15T12:00:00+07:00');
@@ -270,6 +273,127 @@ test('the revenue book shows the function’s own figures, the kinds and their l
     JSON.stringify(sections).includes('hộ kinh doanh'),
     'no word about a household'
   );
+  t.end();
+});
+
+test('a return whose sale isn’t in the books, or whose line had no kind that year, is to sort', async (t) => {
+  const q3 = { from: '2028-01-01', to: '2028-03-31' };
+  const first = await sale(A, '2027-12-28', [['Mới', 700_000]]);
+  await sale(A, '2028-02-01', [['Mới', 700_000]], first);
+  const r = await microRevenueTax(A, q3.from, q3.to);
+  t.deepEqual(
+    r.toSort,
+    [{ line: 'Ngành mới', year: 2027, revenue: '-700000.00' }],
+    'it goes by 2027’s kinds, and 2027 has none for the line'
+  );
+  t.equal(r.totals.vatComplete, false);
+  const vouchers = await revenueVouchers(A, q3.from, q3.to);
+  const name = vouchers.find((v) => v.net.float === -2_000_000)!.referenceName;
+  // A sale the books don't hold (an import that lost it).
+  const knex = await knexOf(A);
+  await knex.raw('PRAGMA foreign_keys = OFF');
+  await knex('SalesInvoice')
+    .where({ name })
+    .update({ returnAgainst: 'SINV-GONE' });
+  const lost = (await microShares(A, vouchers)).get(
+    vouchers.find((v) => v.referenceName === name)!
+  )!;
+  t.deepEqual(
+    lost.map((x) => [x.line, x.kind, x.year]),
+    [['Làm đẹp', null, null]],
+    'its sale is unknown: no kind is guessed'
+  );
+  await knex('SalesInvoice')
+    .where({ name })
+    .update({ returnAgainst: december });
+  await knex.raw('PRAGMA foreign_keys = ON');
+  t.end();
+});
+
+test('the agent’s read: cut where the group changes, only the taxes on revenue, what the owner must know beside them', async (t) => {
+  const entry = A.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: '2028-02-10',
+    userRemark: 'Lãi tiền gửi (synthetic)',
+    accounts: [
+      { account: await leaf(A, '1111'), debit: A.pesa(90_000) },
+      { account: await leaf(A, '515'), credit: A.pesa(90_000) },
+    ],
+  });
+  await entry.sync();
+  await entry.submit();
+  const groups = [
+    ['2028-02-01', 'deduction', 'revenuePercent'],
+    ['2028-03-01', 'deduction', 'taxableIncome'],
+  ];
+  for (const [effectiveFrom, vat, cit] of groups) {
+    const r = await settings(A, { microTaxGroup: { vat, cit, effectiveFrom } });
+    t.equal(r.status, 200, `the group from ${effectiveFrom}`);
+  }
+  const out = (await invokeAgentTool(A, 'get_micro_revenue_tax', {
+    quarter: '2028-Q1',
+  })) as Any;
+  const read = out.result ?? out.data ?? out;
+  t.deepEqual(
+    read.spans.map((x: Any) => [
+      x.fromDate,
+      x.group,
+      x.vatOnRevenue,
+      x.citOnRevenue,
+      !!x.tax,
+      x.financialIncome,
+    ]),
+    [
+      ['2028-01-01', 1, true, true, true, null],
+      ['2028-02-01', 3, false, true, true, '90000.00'],
+      ['2028-03-01', 4, false, false, false, null],
+    ],
+    'group 1, then 3 (CIT only, with 515 beside it), then 4 (neither)'
+  );
+  t.deepEqual(
+    read.spans.map((x: Any) => Object.keys(x.notes)),
+    [
+      ['vatCondition', 'citConditions', 'citExempt'],
+      ['citConditions', 'citExempt', 'interest'],
+      ['noGroup'],
+    ],
+    'the conditions go with the tax they are for'
+  );
+  t.equal(
+    read.spans[1].tax.totals.cit,
+    '0.00',
+    'the interest is not in the figure'
+  );
+  const book = (await invokeAgentTool(A, 'get_accounting_book', {
+    book: 'VN-S3a-DNSN',
+    fromDate: '2028-02-01',
+    toDate: '2028-02-29',
+  })) as Any;
+  t.ok((book.result ?? book.data ?? book).sections, 'S3a reads those days');
+  const view = async (query: Record<string, string>) =>
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'micro-revenue-tax',
+        params: {},
+        query,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => A }
+    )) as { status: number; payload: Any };
+  const page = (await view({})).payload.microRevenueTax;
+  t.deepEqual(
+    [page.quarter, page.to, page.wholeQuarter, page.quarters.length],
+    ['2028-Q1', '2028-03-15', false, 5],
+    'the page opens on this quarter, to today, and goes back to the first group’s'
+  );
+  t.deepEqual(
+    page.kinds.map((k: Any) => k.year),
+    [2028, 2027],
+    'with this year’s and last year’s lines for the form'
+  );
+  t.notOk('due' in page.quarters[0], 'no due date taken from a household');
+  t.equal((await view({ quarter: '2028-Q2' })).status, 400, 'not a future one');
   t.end();
 });
 
