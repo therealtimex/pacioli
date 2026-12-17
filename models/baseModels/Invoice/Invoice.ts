@@ -530,11 +530,39 @@ export abstract class Invoice extends Transactional {
     changedFieldname?: string,
     retriggerChildDocApplyChange?: boolean
   ): Promise<boolean> {
+    this.negateReturnLines();
     await this.loadPostedDiscounting();
     return await super._applyFormula(
       changedFieldname,
       retriggerChildDocApplyChange
     );
+  }
+
+  /** Issue 213: rows read from the database above zero: they stay so. */
+  _storedAboveZero = new WeakSet<Doc>();
+
+  async _syncValues(data: DocValueMap) {
+    await super._syncValues(data);
+    for (const row of this.items ?? [])
+      if (Number(row.quantity) > 0) this._storedAboveZero.add(row);
+  }
+
+  /**
+   * Issue 213: a return's quantities are negative. Setting one on a line
+   * makes it so (InvoiceItem's quantity), but a line added with its quantity
+   * was left as entered, and its discount was then added to what the return
+   * gives back, and its tax went the other way. Made negative before any
+   * figure is worked out. A posted return, and the lines of a draft stored
+   * before this, keep the sign they have.
+   */
+  negateReturnLines() {
+    if (!this.isReturn || this.submitted || this.cancelled) return;
+    for (const row of this.items ?? []) {
+      if (!(Number(row.quantity) > 0) || this._storedAboveZero.has(row))
+        continue;
+      for (const field of ['quantity', 'qty', 'transferQuantity'] as const)
+        if (Number(row[field]) > 0) row[field] = -Number(row[field]);
+    }
   }
 
   /** #167 piece 2 (task tb1): a posted invoice loads as it posted. */
@@ -1037,8 +1065,9 @@ export abstract class Invoice extends Transactional {
    * Issue 210: a return whose discounts come to more than its goods would
    * charge the customer (or owe the supplier more), while what is open on its
    * invoice goes down by the same amount (_applyReturnToOriginal): the ledger
-   * would part from it. The total then goes against the goods; a line added
-   * with a positive quantity has both above zero, and gives back.
+   * would part from it. The total then goes against the goods; a draft
+   * stored with positive quantities (issue 213) has both above zero, and
+   * gives back.
    */
   validateReturnGivesBack() {
     if (!this.isReturn || !this.grandTotal?.isPositive()) return;

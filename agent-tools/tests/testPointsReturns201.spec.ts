@@ -858,27 +858,41 @@ test('issue 210: a credit note without points never charges the customer', async
     `a purchase return, in its own words: ${owed}`
   );
 
-  // One entered with a positive quantity gives back, though it is above zero.
-  const other = await b.sell(await b.customer(30), 0, [b.line(2)], {
-    redeemLoyaltyPoints: false,
-  });
-  const positive = (await other.getReturnDoc())! as Any;
-  positive.returnReason = 'test';
-  positive.date = new Date('2026-03-20');
-  positive.items = [];
-  await positive.append('items', b.line(1));
-  await positive.runFormulas();
-  await positive.sync();
-  await positive.submit();
-  t.deepEqual(
-    [
-      positive.grandTotal.float,
-      await openAgrees(b, [other.name, positive.name]),
-      outstandingProblems(dbPath).charging,
-    ],
-    [100, true, []],
-    'a positive quantity: posted, and not named by books:outstanding'
-  );
+  // Issue 213: a line added with a positive quantity counts as a negative one,
+  // also where points were used: 110.00 of goods gives back 110.00.
+  for (const points of [0, 30]) {
+    const made = async (quantity: number) => {
+      const other = await b.sell(
+        await b.customer(points || 30),
+        points,
+        [b.line(2, { tax: 'T10' })],
+        points ? {} : { redeemLoyaltyPoints: false }
+      );
+      const ret = (await other.getReturnDoc())! as Any;
+      ret.returnReason = 'test';
+      ret.date = new Date('2026-03-20');
+      ret.items = [];
+      await ret.append('items', b.line(quantity, { tax: 'T10' }));
+      await ret.runFormulas();
+      await ret.sync();
+      await ret.submit();
+      return {
+        open: await openAgrees(b, [other.name, ret.name]),
+        charging: outstandingProblems(dbPath).charging,
+        total: ret.grandTotal.float as number,
+        points: (ret.loyaltyPoints as number) || 0,
+        taxes: ret.taxes.map((x: Any) => x.amount.float),
+        ledger: await b.ledger([ret.name]),
+      };
+    };
+    const right = await made(-1);
+    t.deepEqual(await made(1), right, `${points} points: as entered negative`);
+    t.deepEqual(
+      [right.open, right.charging, right.total + right.points < -109],
+      [true, [], points === 0],
+      `gives back ${-right.total} and ${right.points} points`
+    );
+  }
 
   // One an earlier version posted.
   const { validateReturnGivesBack } = Invoice.prototype;
