@@ -293,6 +293,8 @@ export default language({
     // Issue 219.
     'donors.receivedOnly':
       'Letters and this list count the money received in the year. On the accrual method, Form 990 and its Schedules A and B count gifts differently, so don’t copy these totals there.',
+    'donors.writtenOff':
+      '{document}: {amount} of what counts as received was written off, not paid. That is right if it was a card company’s fee. If you forgave it, the letter says too much: ask your tax preparer before you send it.',
     'donors.changedHow':
       'A letter made earlier shows another amount. It stays as it was sent. To correct it, make a new letter here and send it to the donor, saying that it replaces the earlier one.',
     'donors.pledgedHelp':

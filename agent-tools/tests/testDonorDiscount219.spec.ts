@@ -508,6 +508,115 @@ test('issue 219: points used are not money given; another currency', async (t) =
   t.end();
 });
 
+test('issue 219: a gift with a part written off is named, with the amount', async (t) => {
+  const [expense] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: false },
+  })) as { name: string }[];
+  await fyo.singles.AccountingSettings!.setAndSync(
+    'writeOffAccount',
+    expense.name
+  );
+  const settle = async (
+    inv: Invoice,
+    date: string,
+    amount: string,
+    writeoff: number
+  ) => {
+    const p = await write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: inv.name,
+      date,
+      amount,
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    const doc = await fyo.doc.getDoc('Payment', p.payment.name);
+    await doc.setMultiple({ writeoff: fyo.pesa(writeoff) });
+    await doc.sync();
+    await doc.submit();
+  };
+  const gift = async (year: number, party: string) => {
+    const c = (await list(year, party)).contributions[0];
+    return [c.amount, c.writtenOff];
+  };
+
+  const one = await sell('Fee', '2026-05-05', [{ item: GIFT, rate: 1000 }]);
+  await settle(one, '2026-05-06', '1000.00', 29);
+  t.deepEqual(await gift(2026, 'Fee'), ['1000.00', '29.00'], 'a payment');
+
+  // Half off, beside goods of 500: half of what was paid is the gift's.
+  const mixed = await sell('Mixed off', '2026-05-05', [
+    { item: GIFT, rate: 1000, percent: 50 },
+    { item: SHOP, rate: 500 },
+  ]);
+  await settle(mixed, '2026-12-06', '400.00', 100);
+  await settle(mixed, '2027-01-06', '600.00', 0);
+  t.deepEqual(
+    await gift(2026, 'Mixed off'),
+    ['200.00', '50.00'],
+    'the gift’s share, in its year'
+  );
+  t.deepEqual(
+    await gift(2027, 'Mixed off'),
+    ['300.00', '0.00'],
+    'and none the year after'
+  );
+
+  const entry = await sell('By entry', '2026-05-05', [
+    { item: GIFT, rate: 1000 },
+  ]);
+  const j = await write('create_draft_journal_entry', {
+    date: '2026-05-07',
+    userRemark: 'settled',
+    lines: [
+      { account: 'Cash', debit: '600.00' },
+      { account: expense.name, debit: '400.00' },
+      {
+        account: entry.account,
+        credit: '1000.00',
+        party: 'By entry',
+        against: { schemaName: 'SalesInvoice', name: entry.name },
+      },
+    ],
+  });
+  await (await fyo.doc.getDoc('JournalEntry', j.name)).submit();
+  t.deepEqual(
+    await gift(2026, 'By entry'),
+    ['1000.00', '400.00'],
+    'a journal entry'
+  );
+
+  const check = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.deepEqual(
+    check.writtenOff.map((w: Any) => [w.party, w.name, w.writtenOff]).sort(),
+    [
+      ['By entry', entry.name, '400.00'],
+      ['Fee', one.name, '29.00'],
+      ['Mixed off', mixed.name, '50.00'],
+    ],
+    'the check before a letter names each'
+  );
+  t.ok(/card company/.test(check.writtenOffNote), 'and says when it is right');
+  const all = await read('get_donor_contributions', { year: 2026 });
+  t.equal(all.writtenOff.length, 3, 'the list too');
+  const letter = await write('print_donor_letter', {
+    party: 'Fee',
+    year: 2026,
+  });
+  t.deepEqual(
+    letter.writtenOff.map((w: Any) => w.writtenOff),
+    ['29.00'],
+    'and the letter’s answer'
+  );
+  const none = await read('get_donor_contributions', {
+    year: 2026,
+    party: 'In euros',
+  });
+  t.notOk('writtenOff' in none, 'nothing said where there is none');
+  t.end();
+});
+
 test('close', async (t) => {
   await closeTestFyo(fyo, __filename);
   t.end();

@@ -407,6 +407,19 @@ async function saveValue(c: DonorContribution, row: string) {
               >
             </div>
           </div>
+          <!-- Issue 219: named before the letter is made. -->
+          <Notice
+            v-for="c in d.contributions.filter((x) => Number(x.writtenOff) > 0)"
+            :key="`off-${c.name}`"
+            level="attention"
+            data-test="donor-written-off"
+            >{{
+              t('donors.writtenOff', {
+                document: c.name,
+                amount: amt(c.writtenOff!),
+              })
+            }}</Notice
+          >
           <!-- 91b (Product/UX S4 7): an in-kind-only donor has no cash totals.
              v3 (Product/UX, v0.4.6 check): the headline is the letter's. -->
           <div

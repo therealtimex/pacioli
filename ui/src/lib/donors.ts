@@ -33,6 +33,8 @@ export interface DonorContribution {
   invoiceDate?: string | null;
   invoiced?: string;
   pledged?: string;
+  /** Issue 219: how much of `amount` was written off, not paid in. */
+  writtenOff?: string;
   /** v3: the whole value in return, across the years it is paid in. */
   valueInReturnTotal?: string;
   /**

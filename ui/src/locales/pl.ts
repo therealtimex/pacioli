@@ -315,6 +315,8 @@ export default language({
     // Issue 219.
     'donors.receivedOnly':
       'Listy i ten wykaz liczą pieniądze otrzymane w danym roku. Przy metodzie memoriałowej Form 990 oraz Schedule A i B liczą darowizny inaczej, więc nie przepisuj tam tych sum.',
+    'donors.writtenOff':
+      '{document}: {amount} z kwoty liczonej jako otrzymana zostało odpisane, a nie zapłacone. To prawidłowe, jeśli była to opłata operatora kart. Jeśli kwota została darowana, list podaje za dużo: zapytaj doradcę podatkowego, zanim go wyślesz.',
     'donors.changedHow':
       'Wcześniej utworzony list podaje inną kwotę. Zostaje taki, jaki został wysłany. Aby go skorygować, utwórz tutaj nowy list i wyślij go darczyńcy z informacją, że zastępuje poprzedni.',
     'donors.pledgedHelp':

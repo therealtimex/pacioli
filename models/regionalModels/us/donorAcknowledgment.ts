@@ -147,6 +147,12 @@ export interface Contribution {
    */
   invoiced?: bigint;
   pledged?: bigint;
+  /**
+   * Issue 219 (lead; the figure itself is issue 220): how much of `amount`
+   * was written off when the invoice was settled, not paid in. It counts as
+   * received: right for a card company's fee, too high if it was forgiven.
+   */
+  writtenOff?: bigint;
   invoiceDate?: string;
   /**
    * v3 (lead, verifier v2 must 1): of an invoice gift, the contribution
@@ -530,10 +536,13 @@ async function receivedByPayment(
   }
   for (const g of gifts.values()) {
     const settled = await settlementsOf(fyo, g.docs);
-    const paidBy = (end: string, before = false) =>
+    const paidBy = (end: string, before = false, withWrittenOff = true) =>
       settled
         .filter((x) => (before ? x.date < end : x.date <= end))
-        .reduce((s, x) => s + x.amount, 0n);
+        .reduce(
+          (s, x) => s + x.amount - (withWrittenOff ? 0n : x.writtenOff),
+          0n
+        );
     const contribution = g.amount;
     const shareOf = (paid: bigint, whole: bigint, grand: bigint) => {
       if (whole <= 0n || grand <= 0n || paid <= 0n) return 0n;
@@ -551,6 +560,14 @@ async function receivedByPayment(
       g.grand - g.laterGrand
     );
     const amount = toEnd - before;
+    // The year's amount without what was written off, the same way.
+    const paidIn =
+      shareOf(paidBy(to, false, false), contribution, g.grand) -
+      shareOf(
+        paidBy(from, true, false),
+        contribution - g.laterAmount,
+        g.grand - g.laterGrand
+      );
     const firstPaid = settled.find(
       (x) => x.date >= from && x.date <= to && x.amount > 0n
     );
@@ -572,6 +589,7 @@ async function receivedByPayment(
       pledged: contribution > toEnd ? contribution - toEnd : 0n,
       receivedToEnd: toEnd,
       receivedBefore: before,
+      writtenOff: amount > paidIn ? amount - paidIn : 0n,
     });
   }
   return out;
@@ -579,13 +597,18 @@ async function receivedByPayment(
 
 /**
  * Live payments and settling journal lines on these invoices, by date: a
- * Receive is money in, a Pay (a refund) money out. Exported for its pin.
+ * Receive is money in, a Pay (a refund) money out. `writtenOff`: how much of
+ * the amount was no money: a payment's write-off (its share, where the payment
+ * settles several invoices), or a journal entry's debits to expenses. Exported
+ * for its pin.
  */
 export async function settlementsOf(
   fyo: Fyo,
   names: string[]
-): Promise<{ date: string; amount: bigint }[]> {
-  const out: { date: string; amount: bigint }[] = [];
+): Promise<{ date: string; amount: bigint; writtenOff: bigint }[]> {
+  const out: { date: string; amount: bigint; writtenOff: bigint }[] = [];
+  const part = (amount: bigint, of: bigint, whole: bigint) =>
+    whole > 0n && of > 0n ? (amount * of) / whole : 0n;
   const pays = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
     fields: ['parent', 'amount'],
     filters: {
@@ -595,14 +618,23 @@ export async function settlementsOf(
   })) as Record<string, unknown>[];
   for (const p of pays) {
     const [h] = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-      fields: ['date', 'paymentType', 'submitted', 'cancelled'],
+      fields: [
+        'date',
+        'paymentType',
+        'submitted',
+        'cancelled',
+        'amount',
+        'writeoff',
+      ],
       filters: { name: String(p.parent) },
     })) as Record<string, unknown>[];
     if (!h?.submitted || h.cancelled) continue;
     const a = toCents(p.amount);
+    const off = part(a, toCents(h.writeoff), toCents(h.amount));
     out.push({
       date: isoDay(h.date),
       amount: h.paymentType === 'Pay' ? -a : a,
+      writtenOff: h.paymentType === 'Pay' ? -off : off,
     });
   }
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
@@ -618,9 +650,29 @@ export async function settlementsOf(
       filters: { name: String(l.parent) },
     })) as Record<string, unknown>[];
     if (!h?.submitted || h.cancelled) continue;
+    const amount = toCents(l.credit) - toCents(l.debit);
+    const all = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+      fields: ['account', 'debit'],
+      filters: { parent: String(l.parent) },
+    })) as Record<string, unknown>[];
+    let debits = 0n;
+    let expenses = 0n;
+    for (const row of all) {
+      debits += toCents(row.debit);
+      if (
+        toCents(row.debit) > 0n &&
+        (await fyo.getValue(
+          ModelNameEnum.Account,
+          String(row.account),
+          'rootType'
+        )) === 'Expense'
+      )
+        expenses += toCents(row.debit);
+    }
     out.push({
       date: isoDay(h.date),
-      amount: toCents(l.credit) - toCents(l.debit),
+      amount,
+      writtenOff: amount > 0n ? part(amount, expenses, debits) : 0n,
     });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));

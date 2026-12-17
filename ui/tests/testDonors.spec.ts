@@ -784,6 +784,8 @@ test('91b item 5: the S4s on the page', async (t) => {
       acknowledgment: 'DACK-2026-0001',
       amount: '300.00',
     };
+    // Issue 219: a part written off when it was settled.
+    s.contributions[0].writtenOff = '400.00';
     // v1 S4 5: a value above the gift.
     s.contributions[0].lines[0].value = '1200.00';
     // v1 S4 7: an in-kind-only donor.
@@ -836,6 +838,22 @@ test('91b item 5: the S4s on the page', async (t) => {
       m['donors.acknowledged.changed'].replace('{amount}', '300.00')
     ),
     'Made for 300.00, changed since'
+  );
+  // Issue 219: named with its amount, over the totals the letter takes.
+  const off = page.byTest('donor-written-off');
+  t.deepEqual(
+    off.map((n) => textOf(n).trim()),
+    [
+      m['donors.writtenOff']
+        .replace('{document}', 'SINV-1001')
+        .replace('{amount}', '400.00'),
+    ],
+    'the one gift with a part written off, and no other'
+  );
+  t.ok(
+    textOf(sponsor).indexOf(textOf(off[0]).trim()) <
+      textOf(sponsor).indexOf(m['donors.inLetter']),
+    'before what is in the letter'
   );
   // Issue 219: how to correct it, on the donor it is about only; and what
   // the totals count, in the note under the check.
