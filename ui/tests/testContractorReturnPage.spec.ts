@@ -527,7 +527,17 @@ test('vn11 r13: paid in one month, its tax recorded in the next: neither month r
     const said = w(key, { party: HARBOR });
     t.ok(clean(p.text('fct-return-not-whole')).includes(said), `${key} box`);
     t.ok(clean(p.text('fct-form-not-whole')).includes(said), `${key} paper`);
-    t.ok(p.text('fct-return-differs').includes(w(`${key}Why`)), `${key} why`);
+    const notice = p.text('fct-return-differs');
+    t.ok(notice.includes(w(`${key}Why`)), `${key} why`);
+    t.notOk(
+      notice.includes(w('fctReturn.differs.next')),
+      `${key}: the entry may be right, so not "correct the entry"`
+    );
+    t.equal(
+      notice.includes(w('fctReturn.lowNext')),
+      key === 'fctReturn.low',
+      `${key}: look in the next month only when tax is missing`
+    );
     p.unmount();
   }
   t.equal(inDoubt(harbor), null, 'the same tax in the books');

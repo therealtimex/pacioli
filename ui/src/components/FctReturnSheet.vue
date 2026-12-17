@@ -451,8 +451,13 @@ const anythingToLookAt = computed(
         <p v-if="inDoubt(c)" class="mt-1" data-test="fct-return-in-doubt">
           {{ t(`${differKey(c)}Why`) }}
         </p>
-        <p class="mt-1" data-test="fct-return-differs-next">
-          {{ t('fctReturn.differs.next') }}
+        <!-- Tax with no payment: its sentence above ends with what to do. -->
+        <p
+          v-if="inDoubt(c) !== 'taxOnly'"
+          class="mt-1"
+          data-test="fct-return-differs-next"
+        >
+          {{ t(inDoubt(c) ? 'fctReturn.lowNext' : 'fctReturn.differs.next') }}
         </p>
       </Notice>
       <p
