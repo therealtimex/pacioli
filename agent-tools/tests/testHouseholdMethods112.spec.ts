@@ -413,6 +413,25 @@ test('no figure, and why: no group, no costs; a loss and 1 billion or less are n
     [['Bán hàng'], null, null],
     'its line named; no VAT either'
   );
+  // Every line has its group; only revenue in no business line is left.
+  const loose = await shop('Hộ Ngoài Ngành', {
+    sales: [['2026-02-10', 2000]],
+    costs: [['2026-02-20', 1700]],
+  });
+  await journal(loose, '2026-03-05', 'Bán lẻ không ghi ngành (thử)', [
+    ['1111', 5],
+    ['5111', -5],
+  ]);
+  const noLine = await at(loose);
+  t.deepEqual(
+    [
+      noLine.onRevenue.missing,
+      noLine.onRevenue.noGroup,
+      noLine.onRevenue.figures,
+    ],
+    ['noGroup', [], null],
+    'revenue with no business line alone: no figure either'
+  );
   const bare = await at(
     await shop('Hộ Không Chi Phí', { sales: [['2026-02-10', 2000]] })
   );
@@ -459,6 +478,18 @@ test('this year: to today, so far; the running month isn’t missing costs', asy
     spring.onIncome.monthsWithoutCosts,
     ['2027-01', '2027-02'],
     'in March: January and February, not March'
+  );
+  // Every cost account has a kind (811's is "e", the rest), so a month with
+  // only such a cost isn't missing costs; none falls outside the six kinds.
+  await journal(N, '2027-02-15', 'Chi khác (thử)', [
+    ['811', 1],
+    ['1111', -1],
+  ]);
+  const paid = await at(N, 2027, '2027-03-10');
+  t.deepEqual(
+    paid.onIncome.monthsWithoutCosts,
+    ['2027-01'],
+    'a cost of the last kind counts'
   );
   t.end();
 });

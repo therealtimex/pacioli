@@ -14,6 +14,7 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import { today } from '../src/lib/format';
 import { HOUSEHOLD_CROSSED } from '../gallery/sample/household';
+import { SIZE_ANY, SIZE_INDUSTRY } from '../gallery/sample/microOwner';
 import { monthsBefore } from '../src/lib/home';
 import { LANGUAGES } from '../src/locales';
 import { mountPage, settle, textOf } from './sfc';
@@ -98,6 +99,8 @@ interface Setup {
   lockDate?: string;
   /** A household over the threshold, its next return in 5 days. */
   household?: boolean;
+  /** issue 116: a micro-enterprise, and what its size read answers. */
+  micro?: unknown;
   /** Issue 168 (task cur2): the company's currency is no longer in use. */
   withdrawn?: Record<string, unknown> | null;
   /** The credential signed in (default the owner's key). */
@@ -120,7 +123,11 @@ async function home(o: Setup = {}) {
     companyName: 'Sample Trading (sample)',
     currency: 'USD',
     country: 'United States',
-    organizationType: o.household ? 'household' : 'company',
+    organizationType: o.household
+      ? 'household'
+      : o.micro !== undefined
+      ? 'micro'
+      : 'company',
     lockDate: o.lockDate ?? LOCK_BEHIND,
     booksStart: '2026-01-02',
     fiscalYearStart: '2026-01-01',
@@ -190,6 +197,8 @@ async function home(o: Setup = {}) {
                 account('1030 Payroll (sample)', '0'),
               ],
             }
+          : route === 'micro-size'
+          ? { microSize: o.micro }
           : route === 'household'
           ? {
               household: {
@@ -759,5 +768,43 @@ test('issue 168: Dismiss hides it for this person on this device, focus on Needs
   } finally {
     g.window.localStorage = before;
   }
+  t.end();
+});
+
+test('issue 116: a micro-enterprise over the size limits has a card; within them, another type or a viewer none', async (t) => {
+  const over = await home({ micro: SIZE_ANY });
+  t.ok(over.cards().includes('microSize'), 'the card');
+  const said = flat(over.card('microSize'));
+  t.ok(
+    said.includes('revenue and capital are over the limits') &&
+      said.includes('2029-01-01'),
+    `what, and from which day: ${said}`
+  );
+  over.page.unmount();
+  const some = await home({ micro: SIZE_INDUSTRY });
+  t.deepEqual(
+    [some.cards().includes('microSize'), some.reads['micro-size']],
+    [false, 1],
+    'over for some lines of business only: no card it could never clear'
+  );
+  some.page.unmount();
+  const within = await home({ micro: null });
+  t.deepEqual(
+    [within.cards().includes('microSize'), within.reads['micro-size']],
+    [false, 1],
+    'within: read, no card'
+  );
+  within.page.unmount();
+  for (const o of [{}, { micro: SIZE_ANY, role: 'viewer' as const }]) {
+    const none = await home(o);
+    t.equal(none.reads['micro-size'], undefined, 'not read');
+    none.page.unmount();
+  }
+  const failed = await home({ micro: SIZE_ANY, fail: ['micro-size'] });
+  t.ok(
+    failed.page.text('home-unchecked').includes(EN('home.unchecked.microSize')),
+    'a failed read is said, not silent'
+  );
+  failed.page.unmount();
   t.end();
 });

@@ -194,6 +194,7 @@ import {
 import { householdTaxCard } from './householdTax';
 import { landlordView } from './landlordTax';
 import { householdTaxMethodsView } from './householdTaxMethods';
+import { microSize } from './microSize';
 import { householdOwnerCard } from './householdOwnerCard';
 import { householdReturnsCard } from './householdReturns';
 import { companyToday } from 'models/companyTimeZone';
@@ -455,6 +456,10 @@ export const VIEW_ROUTES = [
   'household',
   // #112 (task vn12): its income tax by each method, side by side.
   'household-methods',
+  // #116 (task vn12): what a micro-enterprise's required books leave out,
+  // and its size against Decree 80's limits.
+  'micro-untaken',
+  'micro-size',
   // #139 (task hh5): a Vietnamese landlord's page.
   'landlord',
   'cash-flow',
@@ -1345,6 +1350,11 @@ const householdQuery = s.object({
   return: s.optional(s.string({ max: 40 })),
 });
 // #139 (task hh5): the landlord's page, a year (default: today's).
+const microUntakenQuery = s.object({
+  from: s.optional(s.date('First day (default: the fiscal year’s).')),
+  to: s.optional(s.date('Last day (default: today).')),
+  offset: s.optional(s.string({ max: 7 })),
+});
 const landlordQuery = s.object({
   year: s.optional(s.string({ max: 4 })),
 });
@@ -2529,6 +2539,34 @@ const ROUTES: Record<
     );
     const year = q.year && /^\d{4}$/.test(q.year) ? Number(q.year) : null;
     return { landlord: await landlordView(fyo, year) };
+  },
+
+  // #116 (task vn12): a period's (default this fiscal year's) entries no required book takes: the
+  // counts by optional book, and the ones in no DNSN book at all.
+  async 'micro-untaken'(fyo, query) {
+    const q = parse<InferShape<typeof microUntakenQuery.shape>>(
+      microUntakenQuery,
+      query
+    );
+    return {
+      microUntaken: await read(
+        fyo,
+        'get_micro_untaken_entries',
+        defined({
+          fromDate: q.from,
+          toDate: q.to,
+          book: 'none',
+          limit: 50,
+          offset: q.offset ? Number(q.offset) : undefined,
+        })
+      ),
+    };
+  },
+
+  // #116 (task vn12): null when micro and within the limits, or not micro.
+  async 'micro-size'(fyo, query) {
+    parse(noQuery, query);
+    return { microSize: await microSize(fyo) };
   },
 
   // #112 (task vn12): the income tax by each method, side by side; a year

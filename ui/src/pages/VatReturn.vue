@@ -87,7 +87,7 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn } | { refused: string; documents: { referenceType?: string; referenceName: string }[]; count: number };
+type Answer = { ret: VatReturn } | { refused: string; group?: number; documents: { referenceType?: string; referenceName: string }[]; count: number };
 const view = useLoad<Answer>(async () => {
   try {
     const out = await api.view<{ vatReturn: VatReturn }>(
@@ -100,8 +100,8 @@ const view = useLoad<Answer>(async () => {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
     if (refused) {
-      const details = (err as { details?: { documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
-      return { refused, documents: details?.documents ?? [], count: details?.count ?? 0 };
+      const details = (err as { details?: { group?: number; documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
+      return { refused, group: details?.group, documents: details?.documents ?? [], count: details?.count ?? 0 };
     }
     throw err;
   }
@@ -124,6 +124,11 @@ const refusedWords = computed(() =>
     ? t(refused.value, {
         currency:
           session.companyView?.currency ?? session.company?.currency ?? '',
+        group: String(
+          (view.data.value && 'refused' in view.data.value
+            ? view.data.value.group
+            : null) ?? ''
+        ),
       })
     : ''
 );
@@ -156,6 +161,8 @@ onBeforeUnmount(donePrinting);
  * line says which form is its own. The page still reads 01/GTGT (the
  * deduction method's) for whoever asks. A micro's group is the one in
  * force on the period's last day (the books list's `micro`, by asOf).
+ * Task vn12: in group 1 or 2 all period, the server gives no return and its
+ * refusal says this, so it isn't said twice.
  */
 const hidden = computed(() => hiddenChartType(session.companyView));
 const microGroup = useLoad<
@@ -180,6 +187,7 @@ const microGroup = useLoad<
   const micro = out.accountingBooks?.micro;
   return { group: micro?.group ?? null, next: micro?.next ?? null };
 });
+const NOT_BY_DEDUCTION = 'vatReturn.refused.notByDeduction';
 const notTheirs = computed(() =>
   vatNotTheirsKey(
     hidden.value,
@@ -260,10 +268,18 @@ watch(period, () => {
         </Select>
       </div>
     </div>
-    <Notice level="attention" data-test="vat-return-preview">{{
+    <Notice
+      v-if="refused !== NOT_BY_DEDUCTION"
+      level="attention"
+      data-test="vat-return-preview"
+      >{{
       t('vatReturn.preview')
     }}</Notice>
-    <Notice v-if="notTheirs" level="note" data-test="vat-return-not-theirs">{{
+    <Notice
+      v-if="notTheirs && refused !== NOT_BY_DEDUCTION"
+      level="note"
+      data-test="vat-return-not-theirs"
+      >{{
       t(notTheirs, {
         group: String(
           microGroup.data.value?.group ??

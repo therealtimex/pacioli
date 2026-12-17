@@ -111,6 +111,7 @@ import {
   printAccountingBookTool,
 } from './tools/books';
 import { getOrganizationTypesInForceTool } from './tools/typesInForce';
+import { getMicroUntakenEntriesTool } from './tools/microCoverage';
 import { getMicroStatusTool } from './tools/microStatus';
 import {
   createDraftOpeningFromTt132Tool,
@@ -640,6 +641,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getOrganizationTypesInForceTool,
     // #116 116-5 (agent r193): a micro-enterprise's status and its TT132 opening.
     getMicroStatusTool,
+    getMicroUntakenEntriesTool,
     createDraftOpeningFromTt132Tool,
     // Task vn12: opening stock received by item counts once.
     createDraftOpeningStockOffsetTool,

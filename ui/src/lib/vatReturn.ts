@@ -268,6 +268,8 @@ export function periodFrom(
 /** The refusals the view gives in its details.reason, in words (keys). */
 export const VAT_RETURN_REFUSALS: Record<string, string> = {
   VAT_RETURN_FORM_NOT_VERIFIED: 'vatReturn.refused.beforeForm',
+  // Task vn12 (issue 116): a micro-enterprise in group 1 or 2 all period.
+  VAT_RETURN_NOT_BY_DEDUCTION: 'vatReturn.refused.notByDeduction',
   VAT_RETURN_NOT_VIETNAM_TT133: 'vatReturn.refused.notVietnam',
   // ui r185 (core2 r175; words-r185 W7): books kept in another currency;
   // `{currency}` is the company's, from the session.
