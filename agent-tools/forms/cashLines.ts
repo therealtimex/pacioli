@@ -268,6 +268,12 @@ export async function cashLines(
     if (!f) flows.set(account, (f = { in: zero(), out: zero(), all: zero() }));
     return f;
   };
+  /**
+   * Investment property: what a refund or a correction takes off line 21. The
+   * form splits 217 between 21 and 22 by sign, and 22 is for sales, so these
+   * go to the fixed assets' line, which is on 21 whole.
+   */
+  const offLine21 = new Map<string, Money>();
   /** Per other account: what to add to its own line. */
   const deltas = new Map<string, Money>();
   const delta = (account: string, v: Money) =>
@@ -509,6 +515,11 @@ export async function cashLines(
     if (!within(p.at.date)) continue;
     const f = flowOf(p.account);
     if (p.amount.isPositive()) f.out = f.out.sub(p.amount);
+    else if (codeOf(p.account)?.startsWith(INVESTMENT_PROPERTY))
+      offLine21.set(
+        p.account,
+        (offLine21.get(p.account) ?? zero()).sub(p.amount)
+      );
     else f.in = f.in.sub(p.amount);
     delta(p.payable, p.amount);
     moves.push({
@@ -772,6 +783,8 @@ export async function cashLines(
       put(parts, account, f.in);
       put(parts, account, f.out);
     }
+    for (const [account, v] of offLine21)
+      put(lineOf('investing', 'fixedAssets'), account, v);
     for (const [account, v] of profitPaid)
       put(lineOf('financing', 'distributions'), account, v);
     // The form reads a line's own total when no account is left on it.

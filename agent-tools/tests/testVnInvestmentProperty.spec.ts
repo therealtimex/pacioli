@@ -16,7 +16,11 @@
  *   goods of 10 from another, 16 from a third, paid at once: 21 −16;
  * - Sep: 18 of the 30 paid, linked to nothing: 21 −18;
  * - Oct: the second bill paid: the property on 21 −20, the goods not;
- * - Nov: the third takes its property back and refunds it: 22 +16;
+ * - Nov: the third takes its property back and refunds it: off 21, +16, not a
+ *   sale on 22, and named;
+ * - Dec: 18 paid to a fourth, owed 18 for goods and 30 for a property,
+ *   linked to nothing: 21 −18. Jan 2027: the property's 30 paid, so the 18
+ *   was for the goods: 21 −12, and named;
  * - Jul: (Circular 99) 6 received for bonds sold with a promise to buy them
  *   back (171), and 11 for preferred shares: both named.
  */
@@ -81,12 +85,12 @@ for (const type of ['tt133', 'tt99'] as const)
       return name as string;
     };
     /** The month's investing and financing lines, and what the form names. */
-    const month = async (m: string) => {
-      const end = new Date(Date.UTC(2026, Number(m), 0)).getUTCDate();
+    const month = async (m: string, year = 2026) => {
+      const end = new Date(Date.UTC(year, Number(m), 0)).getUTCDate();
       const out = await read('get_statutory_form', {
         form,
-        fromDate: `2026-${m}-01`,
-        toDate: `2026-${m}-${end}`,
+        fromDate: `${year}-${m}-01`,
+        toDate: `${year}-${m}-${end}`,
       });
       t.deepEqual(
         out.checks.filter((c: Any) => !c.ties),
@@ -192,7 +196,8 @@ for (const type of ['tt133', 'tt99'] as const)
         tax,
       });
     const bill = async (party: string, lines: [string, number][]) => {
-      await write('create_party', { name: party, role: 'Supplier' });
+      if (!(await fyo.db.exists('Party', party)))
+        await write('create_party', { name: party, role: 'Supplier' });
       const d = await write('create_draft_purchase_invoice', {
         party,
         date: '2026-08-10',
@@ -240,9 +245,20 @@ for (const type of ['tt133', 'tt99'] as const)
       lines: [{ item: ITEMS[0], quantity: 1 }],
     });
     await post('PurchaseInvoice', back.name);
-    await je('2026-11-20', [
+    const refund = await je('2026-11-20', [
       ['1111', 16],
       ['331', -16, { party: 'Chủ Nhà C' }],
+    ]);
+
+    await bill('Chủ Nhà D', [['1561', 18]]);
+    const fourth = await bill('Chủ Nhà D', [['217', 30]]);
+    const guessed = await je('2026-12-10', [
+      ['331', 18, { party: 'Chủ Nhà D' }],
+      ['1111', -18],
+    ]);
+    const told = await je('2027-01-10', [
+      ['331', 30, settles('Chủ Nhà D', fourth)],
+      ['1111', -30],
     ]);
 
     const none = { lines: {}, named: [] as unknown[] };
@@ -267,13 +283,33 @@ for (const type of ['tt133', 'tt99'] as const)
       ['08', { '21': -16 }, 'billed, and one bill paid'],
       ['09', { '21': -18 }, 'a bill paid in part, linked to nothing'],
       ['10', { '20': -10, '21': -20 }, 'a bill with goods on it, paid'],
-      ['11', { '22': 16 }, 'taken back and refunded'],
     ] as const)
       t.deepEqual(
         (await month(m)).lines,
         lines,
         `by purchase invoice: ${what}`
       );
+    t.deepEqual(
+      await month('11'),
+      { lines: { '21': 16 }, named: [['CASH_LINES_refund', [refund]]] },
+      'taken back and refunded: off 21, as its notice says, and not a sale'
+    );
+    t.deepEqual(
+      await month('12'),
+      {
+        lines: { '21': -18 },
+        named: [['CASH_LINES_unlinkedPayment', [guessed]]],
+      },
+      'paid, linked to nothing: as if for the property'
+    );
+    t.deepEqual(
+      await month('01', 2027),
+      {
+        lines: { '20': -18, '21': -12 },
+        named: [['CASH_LINES_correctedHere', [told]]],
+      },
+      'it was for the goods: put right on 21, as its notice says'
+    );
     if (t99) {
       const repo = await je('2026-07-05', [
         ['1111', 6],
