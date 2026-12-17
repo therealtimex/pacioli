@@ -627,6 +627,14 @@ for (const c of COUNTRIES) {
       const both = await ask(session, 'Owner');
       t.notEqual(both.id, first.id, 'a new batch, also while the first waits');
       t.deepEqual(makers(both), ['Dee', 'Owner'], 'both are recorded');
+      t.deepEqual(
+        await raw('TillSession', {
+          fields: ['closedBy'],
+          filters: { name: session },
+        }),
+        [{ closedBy: 'Dee' }],
+        'who closed the session stays'
+      );
       if (kind !== 'left')
         t.ok(
           await refusal(() => say(first.id, 'Owner')),
