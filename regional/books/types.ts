@@ -541,8 +541,8 @@ export interface AccountingBookDefinition {
       workedOut?: {
         tax: 'vat' | 'cit';
         label: Label;
-        /** Beside the amount while some revenue has no figure. */
-        incomplete: Label;
+        /** The same while some revenue has no figure. */
+        partLabel: Label;
         notBooked: Label;
       };
     }[];

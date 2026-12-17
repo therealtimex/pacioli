@@ -8140,6 +8140,8 @@ export default language({
     'books.row.payableVatCutRest': 'Some revenue is at the full rate: nothing is entered for it, the amount no longer fits the books, or this book’s dates cover only part of the period entered',
     'books.row.groupPit': 'Personal income tax',
     'books.row.taxWorkedOut': 'Tax worked out from the revenue above',
+    'books.row.groupCit': 'Corporate income tax',
+    'books.row.taxWorkedOutPart': 'Tax worked out from the revenue above, not all of it: some revenue has no figure for this tax',
     'books.row.taxNotBooked': 'What is booked differs from the tax worked out above. Pacioli doesn’t book this tax itself',
     'books.row.groupVat': 'VAT',
     'books.row.groupTotal': 'Total',

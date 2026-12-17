@@ -8603,6 +8603,8 @@ export default language({
     'books.row.payableVatCutRest': 'Część przychodu jest według pełnej stawki: nic dla niej nie wpisano, kwota nie pasuje już do ksiąg albo daty tej księgi obejmują tylko część wpisanego okresu',
     'books.row.groupPit': 'Podatek dochodowy od osób fizycznych',
     'books.row.taxWorkedOut': 'Podatek policzony od przychodu powyżej',
+    'books.row.groupCit': 'CIT',
+    'books.row.taxWorkedOutPart': 'Podatek policzony od przychodu powyżej, niepełny: część przychodu nie ma kwoty tego podatku',
     'books.row.taxNotBooked': 'Kwota w księgach różni się od podatku policzonego powyżej. Pacioli sam go nie księguje',
     'books.row.groupVat': 'VAT',
     'books.row.groupTotal': 'Razem',

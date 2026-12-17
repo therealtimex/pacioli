@@ -13,6 +13,7 @@
 import path from 'path';
 import test from 'tape';
 import * as build from '../src/lib/build';
+import { bookAmount } from '../src/lib/accountingBooks';
 import { amt } from '../src/lib/format';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
@@ -314,6 +315,18 @@ test('Tax on revenue: the owner’s form', async (t) => {
   t.ok(other.one('revenue-tax-not-micro'), 'any other company: one sentence');
   t.deepEqual(reads, [], 'and nothing is read');
   other.unmount();
+  t.end();
+});
+
+test('the books’ amounts: a total with words after it is formatted, words stay words', (t) => {
+  t.equal(
+    bookAmount('4480000.00 (chưa đủ: còn doanh thu)', 'VND'),
+    `${amt('4480000.00', 'VND')} (chưa đủ: còn doanh thu)`
+  );
+  t.equal(bookAmount('-5000.00', 'VND'), amt('-5000.00', 'VND'));
+  for (const words of ['Chưa xác định tỷ lệ %', '12 (a) 3', ''])
+    t.equal(bookAmount(words, 'VND'), words);
+  t.equal(words('en')['books.row.groupCit'], 'Corporate income tax');
   t.end();
 });
 

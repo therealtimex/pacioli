@@ -257,7 +257,7 @@ test('the revenue book shows the function’s own figures, the kinds and their l
       k.vat.amount ?? k.vat.noFigure!.vi,
       `${k.kind}: VAT, or why there is none`
     );
-    t.equal(row(s, 'groupPit'), k.cit.amount, `${k.kind}: CIT`);
+    t.equal(row(s, 'groupCit'), k.cit.amount, `${k.kind}: CIT`);
   }
   t.ok(sections[0].heading.endsWith('(GTGT 1%, TNDN 0,3%)'), 'with its rates');
   t.equal(
@@ -277,14 +277,13 @@ test('the revenue book shows the function’s own figures, the kinds and their l
   );
   const due = (s: Any[]) =>
     s[s.length - 1].rows.map((r: Any) => [r.kind, r.cells.amount]);
-  const PART = ' (chưa đủ: còn doanh thu chưa tính được thuế này)';
   t.deepEqual(
     due(sections),
     [
-      ['taxWorkedOut', `4480000.00${PART}`],
+      ['taxWorkedOutPart', '4480000.00'],
       ['taxNotBooked', ''],
       ['payable', '0.00'],
-      ['taxWorkedOut', `2210000.00${PART}`],
+      ['taxWorkedOutPart', '2210000.00'],
       ['taxNotBooked', ''],
       ['payable', '0.00'],
     ],

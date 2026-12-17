@@ -6,6 +6,7 @@
  * says which narrowing a book has, groups the header and finds each
  * column's words in the reader's language.
  */
+import { amt } from './format';
 
 export interface BookLabel {
   local: string;
@@ -83,7 +84,9 @@ export type BookRowKind =
   | 'groupVat'
   | 'groupPit'
   // Task vn12 (issue 116, piece 4): TT58's revenue books.
+  | 'groupCit'
   | 'taxWorkedOut'
+  | 'taxWorkedOutPart'
   | 'taxNotBooked'
   | 'payableVat'
   // Task vn12 (issue 188): the VAT is at the full rate.
@@ -178,6 +181,15 @@ export interface AccountingBook {
  * a local host name).
  */
 export const localWords = ({ local }: BookLabel) => local;
+
+/**
+ * A book's amount in the reader's way; a total the server marks ("4480000.00
+ * (incomplete: …)") keeps its words after the number. Words stay words.
+ */
+export function bookAmount(v: string, currency: string): string {
+  const m = /^(-?\d+(?:\.\d+)?)( \(.+\))?$/.exec(v);
+  return m ? `${amt(m[1], currency)}${m[2] ?? ''}` : v;
+}
 
 /** The form's own code: "VN-S03a-DNN" → "S03a-DNN". */
 export const bookCode = (id: string) => id.replace(/^[A-Z]{2}-/, '');

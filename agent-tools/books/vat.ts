@@ -458,10 +458,12 @@ export async function taxDue(
     if (t.opening) before.push(row('openingPayable', t.opening, opening));
     const worked = t.workedOut && workedOut?.[t.workedOut.tax];
     if (worked) {
-      const r = row('taxWorkedOut', t.workedOut!.label, worked.amount);
-      if (!worked.complete)
-        r.cells.amount += ` (${t.workedOut!.incomplete.local})`;
-      after.push(r);
+      const { label, partLabel } = t.workedOut!;
+      after.push(
+        worked.complete
+          ? row('taxWorkedOut', label, worked.amount)
+          : row('taxWorkedOutPart', partLabel, worked.amount)
+      );
       if (!worked.amount.eq(payable)) {
         const c = blank();
         c.description = t.workedOut!.notBooked.local;

@@ -64,9 +64,11 @@ const workedOut = (tax: 'vat' | 'cit', account: string) => ({
     `Thuế ${tax === 'vat' ? 'GTGT' : 'TNDN'} tính theo doanh thu ở trên`,
     `${tax.toUpperCase()} worked out from the revenue above`
   ),
-  incomplete: L(
-    'chưa đủ: còn doanh thu chưa tính được thuế này',
-    'incomplete: some revenue has no figure for this tax'
+  partLabel: L(
+    `Thuế ${
+      tax === 'vat' ? 'GTGT' : 'TNDN'
+    } tính theo doanh thu ở trên, chưa đủ: còn doanh thu chưa tính được thuế này`,
+    `${tax.toUpperCase()} worked out from the revenue above, not all of it: some revenue has no figure for this tax`
   ),
   notBooked: L(
     `Dòng dưới là số đã ghi vào sổ cái (tài khoản ${account}), khác với số tính ở trên. Pacioli không tự ghi số thuế này.`,

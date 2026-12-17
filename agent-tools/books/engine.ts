@@ -106,9 +106,13 @@ export type BookRowKind =
   | 'groupTotal'
   | 'groupVat'
   | 'groupPit'
+  // A company's: TNDN, not a person's TNCN.
+  | 'groupCit'
   // Task vn12 (issue 116, piece 4): the groups' tax added up, and that the
   // ledger holds another amount.
   | 'taxWorkedOut'
+  // The same while some revenue has no figure.
+  | 'taxWorkedOutPart'
   | 'taxNotBooked'
   | 'payableVat'
   // Task vn12 (issue 188): the VAT is at the full rate.
@@ -1685,7 +1689,10 @@ async function revenueBook(
         const figure = (t?: MicroKindTax['vat']) =>
           t?.amount ?? t?.noFigure?.vi ?? g.taxNotConfirmed.local;
         if (g.vat) rows.push(fixed('groupVat', g.vat, figure(kind?.vat)));
-        if (g.pit) rows.push(fixed('groupPit', g.pit, figure(kind?.cit)));
+        if (g.pit)
+          rows.push(
+            fixed(micro ? 'groupCit' : 'groupPit', g.pit, figure(kind?.cit))
+          );
       }
       bookTotal = bookTotal.add(total);
       const rates = sector

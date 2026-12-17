@@ -485,7 +485,7 @@ test('no sector group yet: no figure, every line named, the totals incomplete', 
   t.ok(
     spread &&
       /Pacioli’s default/.test(spread.words.en) &&
-      /Household page/.test(spread.words.en),
+      /page Household books and tax/.test(spread.words.en),
     "never saved: the spread is said to be Pacioli's default, with the way to choose"
   );
   t.deepEqual(

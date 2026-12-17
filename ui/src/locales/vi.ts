@@ -7946,6 +7946,8 @@ export default language({
     'books.row.payableVatCutRest': 'Một phần doanh thu tính theo tỷ lệ đầy đủ: chưa nhập số, số đã nhập không còn khớp với sổ, hoặc các ngày của sổ này chỉ là một phần của kỳ đã nhập',
     'books.row.groupPit': 'Thuế TNCN',
     'books.row.taxWorkedOut': 'Số thuế tính theo doanh thu ở trên',
+    'books.row.groupCit': 'Thuế TNDN',
+    'books.row.taxWorkedOutPart': 'Số thuế tính theo doanh thu ở trên, chưa đủ: còn doanh thu chưa tính được thuế này',
     'books.row.taxNotBooked': 'Số đã ghi sổ khác với số thuế tính ở trên. Pacioli không tự ghi số thuế này',
     'books.row.groupVat': 'Thuế GTGT',
     'books.row.groupTotal': 'Tổng cộng',

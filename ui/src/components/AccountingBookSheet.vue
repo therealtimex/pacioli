@@ -25,6 +25,7 @@ import {
 import { session, t } from '../lib/session';
 import { amt } from '../lib/format';
 import {
+  bookAmount,
   checkKey,
   hasGroups,
   headerGroups,
@@ -120,7 +121,8 @@ watch(() => [props.book, session.lang], measure, { flush: 'post' });
 /** A cell: an amount grouped in the reader's way, else as the server says. */
 function cell(c: BookColumn & { amount?: boolean }, v: string | undefined) {
   if (!v) return '';
-  return c.amount ? amt(v, props.book.currency) : v;
+  if (!c.amount) return v;
+  return bookAmount(v, props.book.currency);
 }
 /**
  * Task vn10 (Product/UX S3-2, S3-3): the note's foreign amounts in the
