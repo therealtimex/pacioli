@@ -603,3 +603,37 @@ export const INTEREST_CAP_FX: CitReturnInterestCap = {
   exchangeNote:
     'Exchange differences Pacioli posted on payments, transfers and revaluations (2 entries) are left out: …',
 };
+
+/**
+ * Task vn11: a cooperative with a related party that gave 15% when the year
+ * before points to 17%: the rate's three notes together.
+ */
+export const CIT_RETURN_RATE_NOTES: CitReturn = {
+  ...CIT_RETURN_STATED,
+  interestCap: INTEREST_CAP_PROMPT,
+  issues: [
+    {
+      code: 'CIT_RATE_CHECK',
+      why: 'differs',
+      basis: 'read',
+      priorYear: 2025,
+      priorYearTotal: '4200000000',
+      months: 12,
+      pointsTo: 17,
+      stated: 15,
+      message: '2025’s total revenue on the books is 4200000000 đồng, …',
+    },
+    {
+      code: 'CIT_RATE_RELATED_COMPANY',
+      basis: 'read',
+      stated: 15,
+      message: 'A related party is marked for 2026. …',
+    },
+    {
+      code: 'CIT_RATE_COOPERATIVE',
+      basis: 'read',
+      stated: 15,
+      message: 'A cooperative has 15% and 17% on the same test …',
+    },
+  ],
+};

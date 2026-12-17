@@ -215,7 +215,20 @@ test('the owner marks one: one action and record, and the cap shows; no figure m
   );
   const { interestCap, ...after } = await cit(2027);
   t.ok(interestCap?.prompt, 'the cap asks for the interest accounts');
-  t.deepEqual(after, before, 'every figure on the form as it was');
+  // Issue 109 (vn11): it also asks about the related company's own revenue.
+  const asked = (after.issues as Any[]).filter(
+    (i) => i.code === 'CIT_RATE_RELATED_COMPANY'
+  );
+  t.equal(asked.length, 1, 'the related-company question');
+  t.deepEqual(
+    {
+      ...after,
+      issues: (after.issues as Any[]).filter((i) => !asked.includes(i)),
+      rateCheck: { ...after.rateCheck, related: false },
+    },
+    before,
+    'every figure on the form as it was'
+  );
   const given = (await cit(2027, { interestAccounts: ['635-05'] })).interestCap;
   t.equal(
     given.rows.find((x: Any) => x.id === 'interestExpense').value,
