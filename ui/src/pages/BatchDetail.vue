@@ -35,6 +35,7 @@ import { api, handleError, token } from '../lib/useApi';
 import {
   cashierName,
   draftedByText,
+  giveCashierName,
   requesterText,
 } from '../lib/cashierNames';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -340,6 +341,12 @@ const askedAgainText = computed(() => {
 /** Issue 182: returns in it that can't post; what's next is on the session. */
 const till = computed(() =>
   batch.value ? tillSectionOf(batch.value.summary) : null
+);
+// Issue 199: a named approver can't list the cashiers; the batch says who.
+watch(
+  till,
+  (s) => s && giveCashierName(batch.value?.draftedBy, s.cashier),
+  { immediate: true }
 );
 const heldReturns = computed(() => till.value?.heldReturns ?? []);
 /** Its posting stopped at one of them: posting again only stops there again. */

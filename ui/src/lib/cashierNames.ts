@@ -23,6 +23,21 @@ const read = reactive({
 });
 let reading: Promise<void> | null = null;
 
+/** Issue 199: names the page's own record gives, by sign-in id. */
+const given = reactive({ token: '', byId: {} as Record<string, string> });
+
+/**
+ * Issue 199: a till batch carries its cashier's name. An approver other than
+ * the owner can't read the list, and must still see whose session it was.
+ */
+export function giveCashierName(who: string | null | undefined, name: string) {
+  const id = cashierIdOf(who);
+  if (!id || !name) return;
+  if (given.token !== (session.token ?? '')) given.byId = {};
+  given.token = session.token ?? '';
+  given.byId[id] = name;
+}
+
 /** Reads the list for `id` unless it is there, or was read for already. */
 function readFor(tk: string, id: string) {
   if (reading) return;
@@ -57,7 +72,11 @@ export function cashierName(who: string | null | undefined): string | null {
   if (!id) return null;
   // Only the approver reads the list (a cashier never sees approval pages).
   if (session.token && session.role === 'approver') readFor(session.token, id);
-  return read.byId[id]?.fullName ?? t('cashiers.someone');
+  return (
+    read.byId[id]?.fullName ??
+    (given.token === (session.token ?? '') ? given.byId[id] : undefined) ??
+    t('cashiers.someone')
+  );
 }
 
 /**

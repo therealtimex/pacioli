@@ -234,6 +234,101 @@ test('issue 199: whose own batch it is, and who made it', async (t) => {
   }
 });
 
+for (const listed of [false, true])
+  test(`issue 199: a named approver on the batch, the cashiers ${
+    listed ? 'listed' : 'not theirs to list'
+  }`, async (t) => {
+    signedIn.role = 'approver';
+    signedIn.name = 'Ana';
+    signedIn.token = `synthetic-${String(listed)}`;
+    const id = listed ? 'CSH-00000003' : 'CSH-00000002';
+    const batch = {
+      id: 'APB-0009',
+      kind: 'batch',
+      action: 'submit',
+      status: 'pending',
+      effectiveStatus: 'pending',
+      batchHash: 'x',
+      integrity: { ok: true },
+      documents: 0,
+      posted: 0,
+      decision: null,
+      items: [],
+      requestedBy: `till:cashier:${id}`,
+      draftedBy: `cashier:${id}`,
+      alsoMadeBy: 'Owner',
+      countedBy: 'Owner',
+      requestReason: 'Till session',
+      requestedAt: '2026-12-01T18:00:00.000Z',
+      summary: {
+        count: 0,
+        byType: {},
+        dateRange: { from: '2026-12-01', to: '2026-12-01' },
+        totals: [],
+        accounts: [],
+        partial: [],
+        till: {
+          session: 'TILL-0007',
+          till: 'Main',
+          cashier: 'Fay',
+          openedAt: '2026-12-01T08:00:00.000Z',
+          closedAt: '2026-12-01T18:00:00.000Z',
+          currency: 'USD',
+          sales: { count: 0, total: '0' },
+          returns: { count: 0, total: '0' },
+          discounts: '0',
+          taxes: '0',
+          loyaltyRedeemed: { points: 0, amount: '0' },
+          byMethod: [],
+          openingCount: [],
+          openingTotal: '0',
+          expectedCash: '0',
+          closingCount: [],
+          closingTotal: '0',
+          difference: '0',
+          overShort: null,
+          cashOut: null,
+        },
+      },
+    };
+    const m = await mountPage(path.join(pages, 'BatchDetail.vue'), {
+      props: { id: batch.id },
+      route: `/a/${batch.id}`,
+      mocks: {
+        'lib/useApi': {
+          token: () => 'synthetic',
+          handleError: String,
+          api: {
+            getBatch: async () => ({ batch }),
+            getBatchItems: async () => ({ batch }),
+            approvalSettings: async () => ({
+              settings: { requireSecondApprover: true },
+            }),
+            view: async () => ({ rows: [], actions: [] }),
+            cashiers: () =>
+              listed
+                ? Promise.resolve({ cashiers: [{ id, fullName: 'Fay Tran' }] })
+                : Promise.reject(new Error('the owner only')),
+            waitingCount: async () => 0,
+          },
+        },
+        'lib/build': { checkBuild: async () => false },
+      },
+    } as Any);
+    await settle(20);
+    t.equal(
+      line(m, 'drafted-by'),
+      `Counted and closed by Owner, for cashier ${listed ? 'Fay Tran' : 'Fay'}`,
+      'whose session it was'
+    );
+    t.notOk(
+      textOf(m.root).includes(translate('en', 'cashiers.someone')),
+      'nowhere on the page is it just a cashier'
+    );
+    m.unmount?.();
+    signedIn.token = '';
+  });
+
 test('issue 199: every sentence in the three languages, its names filled', (t) => {
   const names = { name: 'N1', cashier: 'C1', counted: 'K1', second: 'S1' };
   for (const key of [
