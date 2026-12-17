@@ -47,6 +47,7 @@ import Form1099 from './pages/Form1099.vue';
 import ContractorReturn from './pages/ContractorReturn.vue';
 import ContractorTax from './pages/ContractorTax.vue';
 import RelatedParties from './pages/RelatedParties.vue';
+import RelatedYear from './pages/RelatedYear.vue';
 import VndRates from './pages/VndRates.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
@@ -240,6 +241,13 @@ export const router = createRouter({
       path: '/related-parties',
       name: 'related-parties',
       component: RelatedParties,
+    },
+    // and the year's transactions with them, opened from there and from the
+    // CIT return.
+    {
+      path: '/related-parties/year',
+      name: 'related-year',
+      component: RelatedYear,
     },
     // issue 111 (task vn11): documents' VND rates, for books in another currency.
     { path: '/vnd-rates', name: 'vnd-rates', component: VndRates },

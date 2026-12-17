@@ -26,6 +26,8 @@ export const STOP_ORDER = [
   'changed',
   /** A year-end close or an income distribution is out of date. */
   'closeStale',
+  /** Issue 215: posting would refuse it now (the goods are gone). */
+  'cantPost',
   /** An account it posts to is disabled: enabling it fixes this. */
   'postsToDisabled',
   /** Any other reason Approve is not offered (DecidePanel's list). */
@@ -57,6 +59,7 @@ const SAID_BY: Record<string, StopReason> = {
   'block.pricingDrift': 'changed',
   'block.closingStale': 'closeStale',
   'block.distributionStale': 'closeStale',
+  'block.cantPost': 'cantPost',
   'block.postsToDisabled': 'postsToDisabled',
 };
 

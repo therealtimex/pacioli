@@ -457,6 +457,16 @@ export const CIT_2026_STATED: CitQuarters = {
 /** The same, with Q4's 60,000,000 paid after its last day. */
 export const CIT_2026_LATE: CitQuarters = {
   ...CIT_2026_STATED,
+  // The oldest is settled first, as the server does: Q3's 20,000,000, then Q4.
+  quarters: [
+    ...CIT_2026_STATED.quarters.slice(0, 2),
+    quarter(3, '70000000.00', '70000000.00', '0.00', {
+      paidAfterYearEnd: '20000000.00',
+    }),
+    quarter(4, '60000000.00', '40000000.00', '20000000.00', {
+      paidAfterYearEnd: '40000000.00',
+    }),
+  ],
   ledger: {
     ...CIT_2026_STATED.ledger,
     payments: [
@@ -466,7 +476,7 @@ export const CIT_2026_LATE: CitQuarters = {
         name: 'JV-CIT-PAY-0225',
         date: '2027-02-25',
         amount: '60000000.00',
-        settles: { Q4: '60000000.00' },
+        settles: { Q3: '20000000.00', Q4: '40000000.00' },
         afterYearEnd: true,
       },
     ],

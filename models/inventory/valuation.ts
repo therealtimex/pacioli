@@ -1728,6 +1728,10 @@ export async function stockQuantityAround(
     referenceType: string;
     referenceName: string;
   }[];
+  // Issue 215: and a batch's earlier drafts (withPendingStockEntries), last
+  // on their date, as rawEntries counts them.
+  for (const e of pendingStock.get(fyo) ?? [])
+    if (e.item === input.item && e.location === input.location) rows.push(e);
   const before = new Total();
   let after: Total | null = null;
   const later: (LaterEntry & { i: number })[] = [];

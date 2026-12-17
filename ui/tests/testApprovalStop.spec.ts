@@ -278,10 +278,11 @@ test('os1 1: the order, most serious first; the decide panel’s reasons no item
       'vatWrongSide',
       'changed',
       'closeStale',
+      'cantPost',
       'postsToDisabled',
       'approveBlocked',
     ],
-    'the ten, in the plan’s order'
+    'the ten, in the plan’s order, and issue 215’s'
   );
   t.deepEqual(
     stopReasons({
