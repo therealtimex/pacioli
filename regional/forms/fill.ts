@@ -87,6 +87,11 @@ export function fillFor(reason: string): Label | undefined {
       'Kế toán điền; Pacioli không đánh giá phẩm chất hàng tồn kho.',
       'The accountant fills this in; Pacioli does not judge the condition of stock.'
     );
+  if (/does not measure a fall in value of property/.test(reason))
+    return L(
+      'Kế toán điền; Pacioli không tính tổn thất do suy giảm giá trị.',
+      'The accountant fills this in; Pacioli does not measure a fall in value.'
+    );
   if (/does not list fully depreciated property/.test(reason))
     return L(
       'Kế toán điền theo sổ tài sản cố định.',

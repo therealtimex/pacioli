@@ -461,7 +461,7 @@ const VN10_TABLES = [
 ];
 const withoutLoans = (note: string) =>
   note.replace(
-    ' Loans made are kept in 1288 under TT133, so they are in V.2 b), not in V.3 c).',
+    " Loans made are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances on 1288. The circular shows them here, in c): your accountant moves them.",
     ''
   );
 const withoutDnsnForms = (out: Any) => {

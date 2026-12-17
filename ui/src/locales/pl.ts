@@ -5219,6 +5219,7 @@ export default language({
     'forms.fill.taxOwed': 'Uzupełnia księgowy; podatek do zwrotu przez państwo jest w części a) ze znakiem minus.',
     'forms.fill.pledged': 'Uzupełnia księgowy; Pacioli nie zapisuje, co jest zastawione.',
     'forms.fill.stock': 'Uzupełnia księgowy; Pacioli nie ocenia stanu zapasów.',
+    'forms.fill.impairment': 'Wypełnia księgowy; Pacioli nie mierzy utraty wartości.',
     'forms.fill.register': 'Uzupełnia księgowy na podstawie ewidencji środków trwałych.',
     'forms.fill.fairValue': 'Uzupełnia księgowy; Pacioli nie prowadzi wartości godziwych ani odzyskiwalnych.',
     'forms.fill.investmentProvision': 'Uzupełnia księgowy; konto 2292 obejmuje wszystkie inwestycje i jest w części c).',

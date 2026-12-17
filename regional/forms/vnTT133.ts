@@ -1663,7 +1663,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
   ),
   basis: B09_BASIS,
   status: 'preview',
-  statusNote: `${B09_NOTE} V.3: no line for related parties or bad debts (Pacioli knows neither). Loans made are kept in 1288 under TT133, so they are in V.2 b), not in V.3 c).`,
+  statusNote: `${B09_NOTE} V.3: no line for related parties or bad debts (Pacioli knows neither). Loans made are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances on 1288. The circular shows them here, in c): your accountant moves them.`,
   kind: 'position',
   columns: ['current', 'opening'],
   columnLabels: {
@@ -1671,7 +1671,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
     opening: L('Đầu năm', 'Beginning of year'),
   },
   csvHeaders: { label: 'Nội dung', code: 'Mã', note: 'Ghi chú' },
-  coverage: { rootTypes: [] },
+  coverage: { rootTypes: [], underRead: true },
   appliesTo: TT133_APPLIES,
   lines: [
     acc('3a', 'a) Phải thu của khách hàng', 'a) Receivables from customers', [
@@ -1736,7 +1736,7 @@ export const VN_B09_DNN_V05: FormDefinition = {
     periodClosing: L('Số dư cuối năm', 'Closing balance'),
   },
   csvHeaders: { label: 'Khoản mục', code: 'Mã', note: 'Ghi chú' },
-  coverage: { rootTypes: [] },
+  coverage: { rootTypes: [], underRead: true },
   appliesTo: TT133_APPLIES,
   lines: [
     heading(
@@ -1932,7 +1932,7 @@ export const VN_B09_DNN_V02 = positionNote(
   '2',
   'Các khoản đầu tư tài chính',
   'financial investments',
-  "a)'s total and the line for investments in other entities (228) are Pacioli's own: the printed form has neither. Ask your accountant how to show them. Loans made are kept in 1288 under TT133, so they are in b). Provisions are shown as positive amounts.",
+  "a)'s total and the line for investments in other entities (228) are Pacioli's own: the printed form has neither. Ask your accountant how to show them. Loans made are kept in 1288 under TT133, and Pacioli can't tell them from the other balances there, so they are included in b). The circular shows them under V.3 c), \"Phải thu về cho vay\": your accountant moves them. Provisions are shown as positive amounts.",
   [
     {
       ...acc(
@@ -2061,6 +2061,8 @@ export const VN_B09_DNN_V04 = positionNote(
 
 const INSIDE_217 =
   'The chart has no sub-account for it: 217 holds property that is let and property held to gain value together.';
+const NO_IMPAIRMENT =
+  'Pacioli does not measure a fall in value of property: for the accountant.';
 /**
  * B09-DNN V.6, Tăng, giảm bất động sản đầu tư: 217's and 2147's movements
  * (B01b-DNN's 231 and 232). No check: each line is one whole account.
@@ -2097,16 +2099,41 @@ export const VN_B09_DNN_V06: FormDefinition = {
     }),
     heading(
       '6a',
-      'a) Bất động sản đầu tư cho thuê: nguyên giá, hao mòn lũy kế, giá trị còn lại',
-      'a) Property that is let: cost, depreciation, net book value',
-      INSIDE_217
+      'a) Bất động sản đầu tư cho thuê',
+      'a) Property that is let',
+      'Section heading.'
     ),
+    heading('6a1', '- Nguyên giá', '- Cost', INSIDE_217, 2),
+    heading(
+      '6a2',
+      '- Giá trị hao mòn lũy kế',
+      '- Accumulated depreciation',
+      INSIDE_217,
+      2
+    ),
+    heading('6a3', '- Giá trị còn lại', '- Net book value', INSIDE_217, 2),
     heading(
       '6b',
-      'b) Bất động sản đầu tư nắm giữ chờ tăng giá: nguyên giá, hao mòn lũy kế, tổn thất do suy giảm giá trị, giá trị còn lại',
-      'b) Property held to gain value: cost, depreciation, impairment, net book value',
-      INSIDE_217
+      'b) Bất động sản đầu tư nắm giữ chờ tăng giá',
+      'b) Property held to gain value',
+      'Section heading.'
     ),
+    heading('6b1', '- Nguyên giá', '- Cost', INSIDE_217, 2),
+    heading(
+      '6b2',
+      '- Giá trị hao mòn lũy kế của BĐSĐT cho thuê/TSCĐ chuyển sang BĐSĐT nắm giữ chờ tăng giá',
+      '- Accumulated depreciation of let property or fixed assets that became property held to gain value',
+      INSIDE_217,
+      2
+    ),
+    heading(
+      '6b3',
+      '- Tổn thất do suy giảm giá trị',
+      '- Impairment',
+      NO_IMPAIRMENT,
+      2
+    ),
+    heading('6b4', '- Giá trị còn lại', '- Net book value', INSIDE_217, 2),
     heading(
       '6c',
       '- Giá trị còn lại cuối kỳ của BĐSĐT dùng để thế chấp, cầm cố đảm bảo khoản vay',
@@ -2446,7 +2473,7 @@ export const VN_B09_DNN_VI: FormDefinition = {
   basis: B09_BASIS,
   statusNote: `${B09_NOTE} VI: from the accounts as B02-DNN reads them (closing entries left out). TT133 has no accounts for the sub-items of deductions, cost of sales, financial income and expense, or other income and expense, so those are their totals; interest is not separated.`,
   csvHeaders: { label: 'Chỉ tiêu', code: 'Mã', note: 'Ghi chú' },
-  coverage: { rootTypes: [] },
+  coverage: { rootTypes: [], underRead: true },
   lines: [
     acc('1.1', '- Doanh thu bán hàng hóa', '- Sales of goods', [
       credits(['5111']),

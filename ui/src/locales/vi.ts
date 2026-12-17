@@ -4777,6 +4777,7 @@ export default language({
     'forms.fill.taxOwed': 'Kế toán điền; thuế Nhà nước còn phải trả lại đang là số âm ở phần a).',
     'forms.fill.pledged': 'Kế toán điền; Pacioli không ghi nhận tài sản thế chấp, cầm cố.',
     'forms.fill.stock': 'Kế toán điền; Pacioli không đánh giá phẩm chất hàng tồn kho.',
+    'forms.fill.impairment': 'Kế toán điền; Pacioli không tính tổn thất do suy giảm giá trị.',
     'forms.fill.register': 'Kế toán điền theo sổ tài sản cố định.',
     'forms.fill.fairValue': 'Kế toán điền; Pacioli không theo dõi giá trị hợp lý hay giá trị có thể thu hồi.',
     'forms.fill.investmentProvision': 'Kế toán điền; TK 2292 dùng chung cho mọi khoản đầu tư, số này đang nằm ở phần c).',

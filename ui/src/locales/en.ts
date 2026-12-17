@@ -4896,6 +4896,7 @@ export default language({
     'forms.fill.taxOwed': 'The accountant fills this in; a tax the State owes shows as a negative in part a).',
     'forms.fill.pledged': 'The accountant fills this in; Pacioli does not record what is pledged.',
     'forms.fill.stock': 'The accountant fills this in; Pacioli does not judge the condition of stock.',
+    'forms.fill.impairment': 'The accountant fills this in; Pacioli does not measure a fall in value.',
     'forms.fill.register': 'The accountant fills this in from the asset register.',
     'forms.fill.fairValue': 'The accountant fills this in; Pacioli does not keep fair or recoverable values.',
     'forms.fill.investmentProvision': 'The accountant fills this in; account 2292 covers every investment, and is under c).',

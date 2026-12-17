@@ -363,4 +363,108 @@ test("an account of the company's own that fits no line fails its table's check"
   t.end();
 });
 
+test('V.6 has the printed form’s rows, each for the accountant', async (t) => {
+  const f = await form('VN-B09-DNN-V06', {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+  });
+  t.deepEqual(
+    f.lines
+      .filter((l: Any) => /^6[ab]/.test(l.code))
+      .map((l: Any) => [l.code, l.label.local, !!l.fill]),
+    [
+      ['6a', 'a) Bất động sản đầu tư cho thuê', false],
+      ['6a1', '- Nguyên giá', true],
+      ['6a2', '- Giá trị hao mòn lũy kế', true],
+      ['6a3', '- Giá trị còn lại', true],
+      ['6b', 'b) Bất động sản đầu tư nắm giữ chờ tăng giá', false],
+      ['6b1', '- Nguyên giá', true],
+      [
+        '6b2',
+        '- Giá trị hao mòn lũy kế của BĐSĐT cho thuê/TSCĐ chuyển sang BĐSĐT nắm giữ chờ tăng giá',
+        true,
+      ],
+      ['6b3', '- Tổn thất do suy giảm giá trị', true],
+      ['6b4', '- Giá trị còn lại', true],
+    ]
+  );
+  t.end();
+});
+
+test("an account numbered unlike its parent is named, though its table's check ties", async (t) => {
+  const numbers = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'isGroup'],
+  })) as { name: string; accountNumber: string; isGroup: number }[];
+  const tables = ['V01', 'V02', 'V03', 'V04', 'V07', 'V08', 'V12'];
+  const missed = async (v: string, year: number) => {
+    const f = await form(`VN-B09-DNN-${v}`, END(year));
+    return {
+      unmapped: f.coverage.unmapped.map((a: Any) => a.accountNumber).sort(),
+      leftOut: f.leftOut.map((a: Any) => [a.column, a.balance]),
+    };
+  };
+  const before: Record<string, Any> = {};
+  for (const v of tables) before[v] = await missed(v, 2027);
+  t.deepEqual(
+    tables.map((v) => [v, before[v].unmapped, before[v].leftOut]),
+    [
+      ['V01', [], []],
+      ['V02', ['128-9', '229-9'], []],
+      ['V03', [], []],
+      ['V04', [], []],
+      ['V07', ['241-9'], []],
+      ['V08', [], []],
+      ['V12', ['352-9'], []],
+    ],
+    'the chart’s own accounts: none named; the company’s that only a check reads: named'
+  );
+  for (const v of ['V05', 'V06', 'V13', 'VI'])
+    t.deepEqual(
+      (
+        await form(`VN-B09-DNN-${v}`, {
+          fromDate: '2027-01-01',
+          toDate: '2027-12-31',
+        })
+      ).coverage.unmapped,
+      [],
+      `${v}: none named`
+    );
+  const made: [string, string, string][] = [
+    ['900', '156', 'V04'],
+    ['XD1', '241', 'V07'],
+    ['T1', '112', 'V01'],
+    ['DP1', '352', 'V12'],
+    ['TT1', '242', 'V08'],
+    ['PT1', '131', 'V03'],
+  ];
+  const groups = made.filter(
+    ([, parent]) => numbers.find((a) => a.accountNumber === parent)?.isGroup
+  );
+  t.ok(groups.length >= 4, `parents that are groups: ${groups.length}`);
+  let v = 1;
+  for (const [code, parent, table] of groups) {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.Account, {
+      name: `${code} - Mẫu`,
+      accountNumber: code,
+      parentAccount: numbers.find((a) => a.accountNumber === parent)!.name,
+      rootType: parent.startsWith('3') ? 'Liability' : 'Asset',
+      isGroup: false,
+    });
+    await doc.sync();
+    own.set(code, doc.name as string);
+    await je('2029-03-01', [[code, v]]);
+    const out = await missed(table, 2029);
+    t.ok(out.unmapped.includes(code), `${table} names ${code}`);
+    t.ok(
+      out.leftOut.some(
+        ([column, balance]: string[]) =>
+          column === 'current' && balance === M(v)
+      ),
+      `${table}: its ${v} million is said to be left out`
+    );
+    v *= 2;
+  }
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);

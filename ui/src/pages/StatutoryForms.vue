@@ -609,6 +609,8 @@ const FILL_KEYS: Record<string, string> = {
     'forms.fill.pledged',
   'The accountant fills this in; Pacioli does not judge the condition of stock.':
     'forms.fill.stock',
+  'The accountant fills this in; Pacioli does not measure a fall in value.':
+    'forms.fill.impairment',
   'The accountant fills this in from the asset register.':
     'forms.fill.register',
   'The accountant fills this in; Pacioli does not keep fair or recoverable values.':
