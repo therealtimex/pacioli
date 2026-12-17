@@ -107,6 +107,11 @@ import { srcaSNoCustomerGst } from 'models/baseModels/Invoice/invoiceNow';
 import { assertNotOverReturn, assertOverReturnNotApproved } from './overReturn';
 import { assertNotRedeemedReturn, assertRedeemedReturnNotApproved } from './redeemedReturn';
 import {
+  assertSettlesWhatIsOwed,
+  settledAtDecision,
+  settledRefusal,
+} from './settledSince';
+import {
   documentFacts,
   overviewOf,
   paymentSettles,
@@ -1918,6 +1923,9 @@ export async function requestApproval(
   if (action === 'submit') assertNotRedeemedReturn(doc, 'name');
   // Issue 192: a return's draft that gives back more than was paid.
   if (action === 'submit') await assertNotOverReturn(doc, 'name');
+  // Task lp1 (follow-ups 28, 29): a payment or a journal line against an
+  // invoice settled since; posting's own check.
+  if (action === 'submit') await assertSettlesWhatIsOwed(fyo, doc, 'name');
   // task gstn (#120, L-gstn-1 = A): a Singapore SRCA-S sale whose customer
   // has no GST registration number; the core refuses it at submit.
   if (action === 'submit') {
@@ -2417,6 +2425,11 @@ export async function decideApproval(
     // distribution posting would refuse (DISTRIBUTION_STALE), as the close.
     const dist = await distributionStaleView(fyo, doc);
     if (dist) throw distributionStaleAtDecision(approval, dist);
+  }
+  // Task lp1 (follow-ups 28, 29): nor what takes more than its invoice owes.
+  if (input.decision === 'approve' && approval.action === 'submit') {
+    const settled = await settledRefusal(fyo, doc);
+    if (settled) throw settledAtDecision(doc, settled, `Approval ${id}`, null);
   }
   // core2 r183: nor an older Vietnamese draft on the other side's VAT
   // template (a request made before r183): its submit is refused.
