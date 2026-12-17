@@ -9220,6 +9220,8 @@ export default language({
     'fctReturn.low': 'The tax for {party} may be too low: its tax isn’t all in this month’s books.',
     'fctReturn.lowWhy': 'The price includes the taxes, so the tax is worked out on what was paid and the tax recorded this month. If some of it is in another month’s entry, the figures here are too low.',
     'fctReturn.lowNext': 'Look for this contractor’s tax entry in the next month. If it’s there, ask your accountant which figures to file. If there is none and the terms are right, ask your agent to record the missing tax.',
+    'fctReturn.high': 'The tax for {party} may be too high: this month’s books have more tax than these figures ask for.',
+    'fctReturn.highWhy': 'The price includes the taxes, so the tax is worked out on what was paid and the tax recorded this month. If some of that tax is for a payment in another month, the figures here are too high.',
     'fctReturn.taxOnly': '{party} has tax recorded this month and no payment, so these figures aren’t a whole payment’s.',
     'fctReturn.taxOnlyWhy': 'The tax is likely for a payment in another month, whose figures are then too low. Ask your accountant which return it goes on.',
     'fctReturn.lowNextNet': 'The tax may be in another month’s entry. Look for it there first, so that it isn’t recorded twice. If it isn’t there and the terms are right, ask your agent to record the missing tax.',

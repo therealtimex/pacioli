@@ -8989,6 +8989,8 @@ export default language({
     'fctReturn.low': 'Thuế của {party} có thể bị thiếu: sổ sách tháng này chưa có đủ số thuế của họ.',
     'fctReturn.lowWhy': 'Giá đã gồm thuế, nên thuế được tính trên số đã thanh toán cộng số thuế ghi trong tháng này. Nếu một phần thuế nằm ở bút toán của tháng khác, số liệu ở đây bị thiếu.',
     'fctReturn.lowNext': 'Hãy tìm bút toán thuế của nhà thầu này ở tháng sau. Nếu có, hãy hỏi kế toán cần kê khai số liệu nào. Nếu không có và điều khoản đúng, hãy nhờ agent của bạn ghi số thuế còn thiếu.',
+    'fctReturn.high': 'Thuế của {party} có thể bị thừa: sổ sách tháng này có nhiều thuế hơn số tính ở đây.',
+    'fctReturn.highWhy': 'Giá đã gồm thuế, nên thuế được tính trên số đã thanh toán cộng số thuế ghi trong tháng này. Nếu một phần số thuế đó là của khoản thanh toán ở tháng khác, số liệu ở đây bị thừa.',
     'fctReturn.taxOnly': '{party} có thuế ghi trong tháng này nhưng không có khoản thanh toán, nên số liệu này không phải của trọn một lần thanh toán.',
     'fctReturn.taxOnlyWhy': 'Số thuế này có thể là của khoản thanh toán ở tháng khác, và số liệu của tháng đó khi ấy bị thiếu. Hãy hỏi kế toán khoản này thuộc tờ khai nào.',
     'fctReturn.lowNextNet': 'Số thuế có thể nằm ở bút toán của tháng khác. Hãy tìm ở đó trước để không ghi hai lần. Nếu không có và điều khoản đúng, hãy nhờ agent của bạn ghi số thuế còn thiếu.',

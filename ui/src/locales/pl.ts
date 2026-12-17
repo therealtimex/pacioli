@@ -9766,6 +9766,8 @@ export default language({
     'fctReturn.low': 'Podatek za {party} może być za niski: w księgach tego miesiąca nie ma całego podatku.',
     'fctReturn.lowWhy': 'Cena zawiera podatki, więc podatek liczy się od zapłaconej kwoty i podatku zapisanego w tym miesiącu. Jeśli część jest w zapisie z innego miesiąca, kwoty tutaj są za niskie.',
     'fctReturn.lowNext': 'Poszukaj zapisu podatku tego wykonawcy w następnym miesiącu. Jeśli tam jest, zapytaj księgowego, które kwoty zgłosić. Jeśli go nie ma, a warunki są poprawne, poproś agenta o zapisanie brakującego podatku.',
+    'fctReturn.high': 'Podatek za {party} może być za wysoki: w księgach tego miesiąca jest więcej podatku, niż wynika z tych kwot.',
+    'fctReturn.highWhy': 'Cena zawiera podatki, więc podatek liczy się od zapłaconej kwoty i podatku zapisanego w tym miesiącu. Jeśli część tego podatku dotyczy płatności z innego miesiąca, kwoty tutaj są za wysokie.',
     'fctReturn.taxOnly': '{party} ma w tym miesiącu zapisany podatek, ale nie ma płatności, więc te kwoty nie dotyczą całej płatności.',
     'fctReturn.taxOnlyWhy': 'To zapewne podatek od płatności z innego miesiąca, a kwoty tamtego miesiąca są wtedy za niskie. Zapytaj księgowego, do której deklaracji należy.',
     'fctReturn.lowNextNet': 'Podatek może być w zapisie z innego miesiąca. Najpierw poszukaj go tam, żeby nie zapisać go dwa razy. Jeśli go tam nie ma, a warunki są poprawne, poproś agenta o zapisanie brakującego podatku.',

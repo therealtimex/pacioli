@@ -934,7 +934,7 @@ So that a contractor's tax ties, **put its payable on the entry**:
 - **By month, a month with nothing withheld** needs no return (Art. 11(8)).
 - **Not found:** how a company registers to declare by month.
 
-**A payment in one month and its tax in the next.** When the price includes the taxes, the base is what was paid with the tax recorded in the month, so both months are worked out on too little. The page and the paper say so in the total's box: the first month's tax may be too low, and the second has tax and no payment. The page then says to look in the other month before anything is corrected or recorded again, for a price before tax too.
+**A payment in one month and its tax in the next.** When the price includes the taxes, the base is what was paid with the tax recorded in the month, so neither month is worked out on the right amount. The page and the paper say so in the total's box: the first month's tax may be too low, and the second has tax and no payment, or, if it also has a payment of its own, may be too high. The page then says to look in the other month before anything is corrected or recorded again, for a price before tax too.
 
 **Other forms.** Reinsurance is declared by quarter on 01/TBH (Art. 30.2(đ), Appendix I 15.6), foreign airlines on 01/HKNN and shipping lines on 01/VTNN. The CIT line `securitiesReinsurance` takes in both securities transfers and reinsurance, so the tool still counts it here, and the page says the total is too high if it's a reinsurer.
 

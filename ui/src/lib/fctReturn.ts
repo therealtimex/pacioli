@@ -224,17 +224,18 @@ export function tieLines(c: FctReturnContractor, currency: string) {
 }
 /**
  * The books' tax may be in another month (the lead, 2026-12-17). `low`: they
- * have less than these figures ask. `taxOnly`: a tax entry and no payment,
- * so it is likely for another month's. Either entry may be right, so the
- * next step is to look there, never to correct it or record it again.
+ * have less than these figures ask. `high`: more, as when the month also has
+ * an earlier month's late tax. `taxOnly`: a tax entry and no payment, so it
+ * is likely for another month's. Any of these entries may be right, so the
+ * next step is to look there before one is corrected or recorded again.
  */
-function gapOf(c: FctReturnContractor): 'low' | 'taxOnly' | null {
+function gapOf(c: FctReturnContractor): 'low' | 'high' | 'taxOnly' | null {
   if (c.ledger.ties) return null;
   if (!c.payments.length) return c.withholdings.length ? 'taxOnly' : null;
   const tie = tieLines(c, '');
   const books = Number(tie.vat.books) + Number(tie.cit.books);
   const asked = Number(tie.vat.expected) + Number(tie.cit.expected);
-  return books < asked ? 'low' : null;
+  return books < asked ? 'low' : books > asked ? 'high' : null;
 }
 /**
  * Whether these figures may be wrong for that. Only when the price includes
@@ -251,7 +252,7 @@ export const differKey = (c: FctReturnContractor) => {
 /** What to do about it; null when the sentence before it says so. */
 export function nextKey(c: FctReturnContractor): string | null {
   const gap = gapOf(c);
-  if (!gap) return 'fctReturn.differs.next';
+  if (!gap || gap === 'high') return 'fctReturn.differs.next';
   if (!c.priceIncludesTax) return `fctReturn.${gap}NextNet`;
   return gap === 'low' ? 'fctReturn.lowNext' : null;
 }

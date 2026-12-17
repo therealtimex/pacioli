@@ -10,6 +10,7 @@
  * - the way to the terms carries the month (S3-5); a named approver reads
  *   that the owner decides; Print only with figures (S4-3).
  */
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
@@ -549,14 +550,6 @@ test('vn11 r13: paid in one month, its tax recorded in the next: neither month r
   }
   t.equal(inDoubt(harbor), null, 'the same tax in the books');
   t.equal(inDoubt(orion), null, 'a price before tax: worked out from it');
-  t.equal(
-    inDoubt({
-      ...harbor,
-      ledger: { vat: '5000000.00', cit: '9000000.00', ties: false },
-    }),
-    null,
-    'more tax in the books than the terms ask: only different'
-  );
 });
 
 test('vn11 r14: the tax may be in another month: where to look, for a price before tax too, and when one payment has the month’s figures', async (t) => {
@@ -583,6 +576,18 @@ test('vn11 r14: the tax may be in another month: where to look, for a price befo
     ledger: { vat: '9000000.00', cit: '9000000.00', ties: false },
   };
   t.equal(nextKey(more), 'fctReturn.differs.next');
+  t.equal(inDoubt({ ...more, priceIncludesTax: false }), null);
+  // July's late tax in August: August is worked out on too much.
+  const high = await page({ ...MONTH, contractors: [more] });
+  for (const at of ['fct-return-not-whole', 'fct-form-not-whole'])
+    t.ok(
+      clean(high.text(at)).includes(w('fctReturn.high', { party: HARBOR })),
+      `${at}: may be too high`
+    );
+  const why = high.text('fct-return-differs');
+  t.ok(why.includes(w('fctReturn.highWhy')), 'and why');
+  t.ok(why.includes(w('fctReturn.differs.next')), 'and where to look');
+  high.unmount();
   for (const l of LANGUAGES)
     t.match(
       words(l.code)['fctReturn.differs.next'],
@@ -620,6 +625,37 @@ test('vn11 r14: the tax may be in another month: where to look, for a price befo
     'tax in another entry, though it ties: it may be another month’s'
   );
   t.equal(of({ ...own, ledger: { ...own.ledger, ties: false } }), false);
+  const second = { ...pay, name: 'JV-3' };
+  t.equal(
+    of({
+      ...own,
+      payments: [pay, second],
+      withholdings: [
+        own.withholdings[0],
+        { ...own.withholdings[0], name: 'JV-3' },
+      ],
+    }),
+    false,
+    'two payments, each with its own tax'
+  );
+  t.equal(
+    of(own, {
+      ledger: {
+        ...MONTH.ledger,
+        unattributed: [
+          {
+            schemaName: 'JournalEntry',
+            name: 'JV-9',
+            date: '2026-09-30',
+            amount: '1000000.00',
+            account: '3334',
+          },
+        ],
+      },
+    }),
+    false,
+    'tax with no contractor on it'
+  );
   t.equal(of(own, { undecided: [delta] }), false, 'someone left out');
 });
 
@@ -644,4 +680,22 @@ test('vn11 return: teardown', (t) => {
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
+});
+
+test('vn11 r15: the paper is landscape from its own named page, in the CSS', (t) => {
+  const form = fs.readFileSync(
+    path.join(__dirname, '../src/components/FctReturnForm.vue'),
+    'utf8'
+  );
+  t.match(form, /@page fct-form \{\s*size: A4 landscape;/);
+  t.match(form, /\.fct-form-paper \{\s*page: fct-form;/);
+  const page = fs.readFileSync(
+    path.join(__dirname, '../src/pages/ContractorReturn.vue'),
+    'utf8'
+  );
+  t.notOk(
+    /createElement\('style'\)/.test(page),
+    'a style added while printing is blocked by the server’s policy'
+  );
+  t.end();
 });

@@ -127,20 +127,10 @@ const printable = computed(
   () => !!answer.value && inReturn(answer.value.ret).length > 0
 );
 
-/* ---- print: the form alone, landscape ---- */
+/* ---- print: the form alone; landscape is FctReturnForm's own @page ---- */
 const PRINTING = 'fct-return-printing';
-let sheet: HTMLStyleElement | null = null;
-function donePrinting() {
-  document.body.classList.remove(PRINTING);
-  sheet?.remove();
-  sheet = null;
-}
+const donePrinting = () => document.body.classList.remove(PRINTING);
 function print() {
-  donePrinting();
-  // @page can't be limited to a class, so it's there only while printing.
-  sheet = document.createElement('style');
-  sheet.textContent = '@page { size: A4 landscape; margin: 12mm; }';
-  document.head.appendChild(sheet);
   document.body.classList.add(PRINTING);
   window.addEventListener('afterprint', donePrinting, { once: true });
   window.print();

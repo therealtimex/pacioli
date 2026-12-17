@@ -299,7 +299,16 @@ const own = (key: string) => (foreign.value ? t(key) : '');
     display: none;
   }
 }
+/* A named page, so no other page prints landscape for it. In the CSS: the
+   server's style policy blocks a <style> added while printing. */
+@page fct-form {
+  size: A4 landscape;
+  margin: 12mm;
+}
 @media print {
+  .fct-form-paper {
+    page: fct-form;
+  }
   body.fct-return-printing > :not(.fct-form-paper) {
     display: none !important;
   }
