@@ -581,8 +581,8 @@ for (const c of COUNTRIES) {
         [0, 1, true],
         `the old figures say they are old: ${String(before[0])}`
       );
-      // Someone else: told that both made it only if that is so. Once the sale
-      // has posted, only the new closing entry is left, theirs to draft.
+      // Someone else is told that both made it, also once the sale has posted
+      // and only the difference is left (the Human's decision, 12-17).
       signedIn.name = 'Sam';
       const other = await pageOf(session);
       await waitFor(() => other.byTest('till-session-again').length > 0);
@@ -591,7 +591,7 @@ for (const c of COUNTRIES) {
           other.byTest('till-session-asks-again').length,
           other.byTest('till-session-request-again').length,
         ],
-        state === 'counted' ? [1, 1] : [0, 1],
+        [1, 1],
         'what another person is offered'
       );
       other.unmount?.();
