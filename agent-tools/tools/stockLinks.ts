@@ -25,6 +25,7 @@ import {
   draftStockTransferFromInvoice,
 } from 'models/inventory/stockLinks';
 import { draftStockReturnForInvoiceReturn } from 'models/inventory/invoiceReturnStock';
+import { leftToTransfer } from 'models/inventory/quantities';
 import { AgentToolError, AgentToolErrorCode } from '../errors';
 import {
   PURCHASE_INVOICE,
@@ -137,7 +138,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
       // An open draft from the invoice refuses a second, unless nothing is
       // left to transfer (the core then says NOTHING_TO_TRANSFER).
       const invoiceRow = await loadRaw(fyo, invoiceType, raw.invoice);
-      const left = Number(invoiceRow?.stockNotTransferred ?? 0) > 0;
+      const left = leftToTransfer(invoiceRow ?? {}) > 0;
       const open = left
         ? (await linkedTo(fyo, transferType, raw.invoice)).filter(
             (d) => d.status === 'Draft'

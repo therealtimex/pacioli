@@ -13,6 +13,7 @@ import { getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { stockLinksOf } from '../stockLinkView';
 
 const APPROVER_TOKEN = 'test-approver-token-fractional-stock-01';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -294,6 +295,73 @@ test('issue 194: a document is drafted by what its lines take and bring, in orde
     'posted',
     'out, back and out again'
   );
+  await b.fyo.close();
+  t.end();
+});
+
+test('issue 193: an invoice shipped in parts has nothing left to ship', async (t) => {
+  const b = await books('FIFO', false);
+  await b.item('Rice');
+  await b.receive('Rice', 20, '2026-03-02', '4.00');
+  const draft = await b.write('create_draft_sales_invoice', {
+    party: 'Buyer',
+    date: '2026-03-03',
+    items: [{ item: 'Rice', quantity: ALL, rate: '9.00', tax: null }],
+  });
+  const invoice = (await b.fyo.doc.getDoc('SalesInvoice', draft.name)) as Any;
+  await invoice.submit();
+  const next = () =>
+    b
+      .write('draft_shipment_from_invoice', {
+        invoice: draft.name,
+        date: '2026-03-04',
+        location: 'Dock',
+      })
+      .catch((err) => (err as Any).details?.linkCode ?? (err as Any).code);
+  const left = async () =>
+    (
+      await stockLinksOf(
+        b.fyo,
+        await b.fyo.doc.getDoc('SalesInvoice', draft.name)
+      )
+    ).notTransferred;
+
+  for (const quantity of [4.3, 5.6]) {
+    const shipment = (await b.fyo.doc.getDoc(
+      'Shipment',
+      (
+        await next()
+      ).name
+    )) as Any;
+    await shipment.items[0].set('quantity', quantity);
+    await shipment.sync();
+    await shipment.submit();
+  }
+  t.deepEqual(await left(), [], 'nothing left is shown');
+  t.equal(await next(), 'NOTHING_TO_TRANSFER', 'nor drafted');
+
+  // As v0.4.25 stored it, with a draft made then still open.
+  const rest = ALL - 4.3 - 5.6;
+  for (const [schemaName, name] of [
+    ['SalesInvoiceItem', invoice.items[0].name],
+    ['SalesInvoice', draft.name],
+  ])
+    await b.fyo.db.update(schemaName, { name, stockNotTransferred: rest });
+  b.fyo.doc.removeFromCache('SalesInvoice', draft.name);
+  const open = b.fyo.doc.getNewDoc('Shipment', {
+    party: 'Buyer',
+    date: new Date(2026, 2, 4),
+  }) as Any;
+  await open.append('items', {
+    item: 'Rice',
+    location: 'Dock',
+    quantity: 1,
+    rate: b.fyo.pesa(9),
+  });
+  open.backReference = draft.name;
+  await open.sync();
+  t.deepEqual(await left(), [], 'a rest stored before: nothing left is shown');
+  t.equal(await next(), 'NOTHING_TO_TRANSFER', 'nor drafted, nor a conflict');
   await b.fyo.close();
   t.end();
 });

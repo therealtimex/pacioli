@@ -37,6 +37,7 @@ import { Router } from 'vue-router';
 import { Item } from 'models/baseModels/Item/Item';
 import { SalesInvoice } from './baseModels/SalesInvoice/SalesInvoice';
 import { SalesQuote } from './baseModels/SalesQuote/SalesQuote';
+import { leftToTransfer } from './inventory/quantities';
 import { StockMovement } from './inventory/StockMovement';
 import { StockTransfer } from './inventory/StockTransfer';
 import { ValidationError } from 'fyo/utils/errors';
@@ -169,7 +170,7 @@ export function getMakeStockTransferAction(
   return {
     label,
     group: fyo.t`Create`,
-    condition: (doc: Doc) => doc.isSubmitted && !!doc.stockNotTransferred,
+    condition: (doc: Doc) => doc.isSubmitted && !!leftToTransfer(doc),
     action: async (doc: Doc, router) => {
       const transfer = await (doc as Invoice).getStockTransfer();
       if (!transfer || !transfer.name) {

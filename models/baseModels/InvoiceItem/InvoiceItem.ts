@@ -19,6 +19,7 @@ import { Invoice } from '../Invoice/Invoice';
 import { Item } from '../Item/Item';
 import { StockTransfer } from 'models/inventory/StockTransfer';
 import { allocateToLines } from 'models/inventory/lineAllocation';
+import { leftToTransfer } from 'models/inventory/quantities';
 import { isPesa } from 'fyo/utils';
 import { PricingRule } from '../PricingRule/PricingRule';
 import {
@@ -614,7 +615,13 @@ export abstract class InvoiceItem extends Doc {
           }))
         );
 
-        return Math.max(0, this.quantity - taken[index === -1 ? 0 : index]);
+        return leftToTransfer({
+          quantity: this.quantity,
+          stockNotTransferred: Math.max(
+            0,
+            this.quantity - taken[index === -1 ? 0 : index]
+          ),
+        });
       },
       dependsOn: ['item', 'quantity'],
     },

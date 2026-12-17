@@ -23,6 +23,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import { dimensionKey } from './lineAllocation';
+import { isShort, leftToTransfer } from './quantities';
 
 const INVOICE_OF: Record<string, string> = {
   [ModelNameEnum.Shipment]: ModelNameEnum.SalesInvoice,
@@ -66,7 +67,7 @@ export async function transferPastInvoiceProblems(
   const remaining: Record<string, number> = {};
   const remainingByKey = new Map<string, number>();
   for (const row of rows) {
-    const left = Number(row.stockNotTransferred ?? 0);
+    const left = leftToTransfer(row);
     remaining[row.item] = (remaining[row.item] ?? 0) + left;
     remainingByKey.set(
       keyOf(row),
@@ -116,7 +117,7 @@ export async function transferPastInvoiceProblems(
       problems.push(
         `${item} is not on ${invoiceName}, which this document was made from`
       );
-    } else if (quantity > remaining[item] + 1e-9) {
+    } else if (isShort(quantity, remaining[item])) {
       problems.push(
         `${quantity} of ${item} is more than ${invoiceName} has left to ${verb} (${remaining[item]}, in the stock unit)`
       );
@@ -131,12 +132,12 @@ export async function transferPastInvoiceProblems(
     if (
       !remainingByKey.has(k) ||
       !(item in remaining) ||
-      asked[item] > remaining[item] + 1e-9
+      isShort(asked[item], remaining[item])
     ) {
       continue;
     }
     const left = remainingByKey.get(k)!;
-    if (quantity > left + 1e-9) {
+    if (isShort(quantity, left)) {
       const centre = dimensionKey(row.costCenter);
       const project = dimensionKey(row.project);
       problems.push(

@@ -28,6 +28,26 @@ export const isShort = (needed: number, available: number): boolean =>
 export const shortBy = (needed: number, available: number): number =>
   isShort(needed, available) ? Number((needed - available).toFixed(6)) : 0;
 
+/**
+ * What an invoice (or one line of it) still has to ship or receive, issue
+ * 193. 9.9 shipped as 4.3 and 5.6 leaves 0.0000000000000009, which no
+ * shipment could take and which left a credit note with nothing to take
+ * back. A rest under SHORT is 0, and a line that lacks less than that is
+ * whole again (shipments cancelled). Any other rest stays as it is. Below 0
+ * on a credit note.
+ */
+export function leftToTransfer(row: object): number {
+  const { quantity, stockNotTransferred } = row as {
+    quantity?: unknown;
+    stockNotTransferred?: unknown;
+  };
+  const left = Number(stockNotTransferred ?? 0) || 0;
+  if (typeof quantity === 'number' && Math.abs(quantity - left) < SHORT) {
+    return quantity;
+  }
+  return Math.abs(left) < SHORT ? 0 : left;
+}
+
 /** Whether `rest` of `whole` is nothing but float error. */
 export const isNothing = (rest: number, whole: number): boolean =>
   rest <= floatError(whole);

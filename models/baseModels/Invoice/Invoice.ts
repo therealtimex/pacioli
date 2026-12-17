@@ -115,6 +115,7 @@ import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { orderQuantityProblems } from '../Order/orderChecks';
+import { leftToTransfer } from 'models/inventory/quantities';
 import { invoiceSourceProblem } from 'models/inventory/stockLinkChecks';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
 import {
@@ -4022,7 +4023,7 @@ export abstract class Invoice extends Transactional {
             this.returnAgainst
           )) as Invoice;
 
-          if (sinvreturnedDoc.stockNotTransferred === 0) {
+          if (leftToTransfer(sinvreturnedDoc) === 0) {
             return this.getStockNotTransferred();
           } else {
             return 0;
@@ -4066,8 +4067,7 @@ export abstract class Invoice extends Transactional {
 
   getStockTransferred() {
     return (this.items ?? []).reduce(
-      (acc, item) =>
-        (item.quantity ?? 0) - (item.stockNotTransferred ?? 0) + acc,
+      (acc, item) => (item.quantity ?? 0) - leftToTransfer(item) + acc,
       0
     );
   }
@@ -4081,7 +4081,7 @@ export abstract class Invoice extends Transactional {
 
   getStockNotTransferred() {
     return (this.items ?? []).reduce(
-      (acc, item) => (item.stockNotTransferred ?? 0) + acc,
+      (acc, item) => leftToTransfer(item) + acc,
       0
     );
   }
@@ -4295,7 +4295,7 @@ export abstract class Invoice extends Transactional {
 
     const itemVisibility = await getItemVisibility(this.fyo);
 
-    if (!this.stockNotTransferred && itemVisibility === 'Inventory Items') {
+    if (!leftToTransfer(this) && itemVisibility === 'Inventory Items') {
       return null;
     }
 
@@ -4366,7 +4366,7 @@ export abstract class Invoice extends Transactional {
 
       let quantity;
       if (itemDoc.trackItem) {
-        quantity = row.stockNotTransferred;
+        quantity = leftToTransfer(row);
       } else {
         quantity = row.quantity;
       }

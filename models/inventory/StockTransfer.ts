@@ -20,6 +20,7 @@ import { TargetField } from 'schemas/types';
 import { SerialNumber } from './SerialNumber';
 import { StockTransferItem, invoiceLineOf } from './StockTransferItem';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
+import { leftToTransfer } from './quantities';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
 import { Transfer } from './Transfer';
 import {
@@ -528,7 +529,13 @@ export abstract class StockTransfer extends Transfer {
     // drafted from the invoice then shipping that centre's units again).
     const rows = (invoice.items ?? []) as InvoiceItem[];
     const num = (v: unknown) => (typeof v === 'number' ? v : 0);
-    const notTransferredOf = (row: InvoiceItem) => num(row.stockNotTransferred);
+    // Issue 193: read and stored without float error, so that all of it
+    // shipped in parts is 0 left.
+    const setLeft = (row: InvoiceItem, left: number) =>
+      row.set(
+        'stockNotTransferred',
+        leftToTransfer({ quantity: row.quantity, stockNotTransferred: left })
+      );
     const lines = (this.items ?? []).filter((r) => r.item && r.quantity);
     if (this.isReturn && invoice.isReturn) {
       // A return taking back a note's goods: the note's lines and the
@@ -540,17 +547,17 @@ export abstract class StockTransfer extends Transfer {
         .map((r) => ({ line: r, quantity: -num(r.quantity) }));
       const room = rows.map((row) =>
         this.isCancelled
-          ? notTransferredOf(row) - num(row.quantity)
-          : -notTransferredOf(row)
+          ? leftToTransfer(row) - num(row.quantity)
+          : -leftToTransfer(row)
       );
       const { taken } = allocateToLines(rows, room, wanted);
       for (const [i, row] of rows.entries()) {
         if (taken[i] > 0) {
-          await row.set(
-            'stockNotTransferred',
+          await setLeft(
+            row,
             this.isCancelled
-              ? notTransferredOf(row) - taken[i]
-              : notTransferredOf(row) + taken[i]
+              ? leftToTransfer(row) - taken[i]
+              : leftToTransfer(row) + taken[i]
           );
         }
       }
@@ -573,18 +580,16 @@ export abstract class StockTransfer extends Transfer {
         continue;
       }
       const room = rows.map((row) =>
-        takeOff
-          ? notTransferredOf(row)
-          : num(row.quantity) - notTransferredOf(row)
+        takeOff ? leftToTransfer(row) : num(row.quantity) - leftToTransfer(row)
       );
       const { taken } = allocateToLines(rows, room, wanted);
       for (const [i, row] of rows.entries()) {
         if (taken[i] > 0) {
-          await row.set(
-            'stockNotTransferred',
+          await setLeft(
+            row,
             takeOff
-              ? notTransferredOf(row) - taken[i]
-              : notTransferredOf(row) + taken[i]
+              ? leftToTransfer(row) - taken[i]
+              : leftToTransfer(row) + taken[i]
           );
         }
       }

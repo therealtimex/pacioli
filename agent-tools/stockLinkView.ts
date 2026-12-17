@@ -7,6 +7,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { AgentToolError, FieldIssue } from './errors';
 import { dimensionKey } from 'models/inventory/lineAllocation';
+import { leftToTransfer } from 'models/inventory/quantities';
 import {
   invoiceSourceProblem as coreInvoiceSourceProblem,
   transferPastInvoiceProblems,
@@ -74,7 +75,7 @@ export function remainingByLine(invoice: Doc): NotTransferred[] {
       ...(project ? { project } : {}),
       quantity: 0,
     };
-    entry.quantity += Number(row.stockNotTransferred ?? 0);
+    entry.quantity += leftToTransfer(row);
     out.set(key, entry);
   }
   return [...out.values()];
