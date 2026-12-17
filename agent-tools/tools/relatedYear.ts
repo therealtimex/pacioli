@@ -119,7 +119,7 @@ interface Placed extends DocRef {
 export const getRelatedPartyTransactionsTool: ReadTool = {
   name: 'get_related_party_transactions',
   description:
-    'Vietnam (#111, preview): a `year`’s transactions with related parties (from 2026), read-only, for Appendix I of Decree 255/2026/NĐ-CP. `parties` (section I): name, country, taxId, `letters` (every relationship of Art. 5(2) that applies, the main one first), the related days, `missing` (country, taxId) and `hasTransactions`. `rows` (section III, columns 3 `sold` and 7 `bought`, before VAT at the books’ value, in VND): II the total, 1 goods (1.1 forming fixed assets, 1.2 other), 2 services in total, of which 2.4.2 interest; each with `parties` and their `documents`. `accountantRows` (2.1, 2.2, 2.3, 2.4.1, 2.5): the kinds of service, which the books don’t tell apart. `notPlaced`: amounts with no row, with their document and `why` (otherIncome: a sale on 711, maybe a fixed asset; discount; invoiceRest; entry: a journal entry or payment’s other lines; financial: a 635 or 515 account not ticked as interest; severalParties); they are in row II’s total. `servicesToSort`: the services, with their documents, for the kinds above. `toPlace`: both together, what is left to place by hand on the form. `notOnForm`: `loans` (principal borrowed, repaid, lent, collected) and `capital` (capital, profit shares, investments). `likelyServices`: items on row 1.2 with no stock movement in the year (an item is a product unless someone changed it). `interestNoParty`: interest on entries that name no party, so not counted. `sectionII`: the year’s revenue and the related transactions against Art. 20(2)(a)’s 50 and 30 billion đồng; the law has other conditions and Pacioli never says the company is excused. Interest is read from the accounts ticked on the CIT return, or all of 635 and 515 (`interestAccounts`). On books in another currency each document is at its recorded VND rate; missing ones are refused together (VND_RATE_MISSING). A year before 2026: RELATED_YEAR_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: RELATED_YEAR_CALENDAR_YEAR_ONLY. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files.',
+    'Vietnam (#111, preview): a `year`’s transactions with related parties (from 2026), read-only, for Appendix I of Decree 255/2026/NĐ-CP. `parties` (section I): name, country, taxId, `letters` (every relationship of Art. 5(2) that applies, the main one first), the related days, `missing` (country, taxId) and `hasTransactions`. `rows` (section III, columns 3 `sold` and 7 `bought`, before VAT at the books’ value, in VND): II the total, 1 goods (1.1 forming fixed assets, 1.2 other), 2 services in total, of which 2.4.2 interest; each with `parties` and their `documents`. `accountantRows` (2.1, 2.2, 2.3, 2.4.1, 2.5): the kinds of service, which the books don’t tell apart. `notPlaced`: amounts with no row, with their document and `why` (otherIncome: a sale on 711, maybe a fixed asset; discount; invoiceRest; entry: a journal entry or payment’s other lines; financial: a 635 or 515 account not ticked as interest; severalParties); they are in row II’s total. `servicesToSort`: the services, with their documents, for the kinds above. `toPlace`: both together, what is left to place by hand on the form. `notOnForm`: `loans` (principal borrowed, repaid, lent, collected) and `capital` (capital, profit shares, investments, by party and account), each with its documents. `likelyServices`: items on row 1.2 with no stock movement in the year (an item is a product unless someone changed it), with their documents; they are on a row, so not in `toPlace`. `interestNoParty`: interest on entries that name no party, so not counted. `sectionII`: the year’s revenue and the related transactions against Art. 20(2)(a)’s 50 and 30 billion đồng; the law has other conditions and Pacioli never says the company is excused. Interest is read from the accounts ticked on the CIT return, or all of 635 and 515 (`interestAccounts`). On books in another currency each document is at its recorded VND rate; missing ones are refused together (VND_RATE_MISSING). A year before 2026: RELATED_YEAR_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: RELATED_YEAR_CALENDAR_YEAR_ONLY. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files.',
   kind: 'read',
   input: s.object({
     year: s.int({ min: 2000, max: 2999, description: 'The tax year, YYYY.' }),
@@ -693,13 +693,27 @@ export async function readRelatedYear(ctx: ToolContext, year: number) {
             .filter((l) => l.party === party)
             .map((l) => ({ ...doc(l), kind: l.kind, amount: money(l.amount) })),
         })),
-      capital: capital.map((c) => ({
-        party: c.party,
-        ...doc(c),
-        account: c.account,
-        debit: money(c.debit),
-        credit: money(c.credit),
-      })),
+      // By party and account, with the documents (lead, 12-17).
+      capital: [
+        ...new Map(
+          capital.map((c) => [JSON.stringify([c.party, c.account]), c])
+        ).values(),
+      ].map(({ party, account }) => {
+        const own = capital.filter(
+          (c) => c.party === party && c.account === account
+        );
+        return {
+          party,
+          account,
+          debit: money(own.reduce((a, c) => a + c.debit, ZERO)),
+          credit: money(own.reduce((a, c) => a + c.credit, ZERO)),
+          documents: own.map((c) => ({
+            ...doc(c),
+            debit: money(c.debit),
+            credit: money(c.credit),
+          })),
+        };
+      }),
     },
     likelyServices: goods
       .filter((i) => !moved.has(i))
@@ -707,6 +721,9 @@ export async function readRelatedYear(ctx: ToolContext, year: number) {
       .map((item) => ({
         item,
         ...total(on('1.2').filter((p) => p.item === item)),
+        lines: on('1.2')
+          .filter((p) => p.item === item)
+          .map(line),
       })),
     interestAccounts: {
       ...interestCodes,

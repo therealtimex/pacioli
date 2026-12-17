@@ -501,6 +501,35 @@ test('a party already holding the old (đ) or (e) opens, keeps it, and takes one
   t.deepEqual(await stored(old), [null, null, null]);
 });
 
+test('no agent tool takes a relationship: refused by every tool that writes a party, nothing stored (lead)', async (t) => {
+  const was = await rows('Party', ['name', 'relatedParty', 'relatedAlso']);
+  const NEW = 'Foxtrot (synthetic)';
+  const tools: [string, Record<string, unknown>][] = [
+    ['create_party', { name: NEW, role: 'Both' }],
+    ['set_party_contact', { party: OTHER, email: 'a@example.com' }],
+    ['set_party_foreign_contractor', { party: OTHER, foreignContractor: true }],
+    ['update_party_payment_terms', { party: OTHER, paymentTermDays: 30 }],
+  ];
+  for (const [tool, input] of tools)
+    for (const more of [{ relatedParty: 'a' }, { relatedAlso: 'd,k' }])
+      await write(tool, { ...input, ...more }).then(
+        () => t.fail(`${tool} took ${Object.keys(more)[0]}`),
+        (e: Any) =>
+          t.ok(
+            e.code === 'VALIDATION_ERROR' &&
+              JSON.stringify([e.message, e.details]).includes(
+                Object.keys(more)[0]
+              ),
+            `${tool}: ${Object.keys(more)[0]} refused by name`
+          )
+      );
+  t.deepEqual(
+    await rows('Party', ['name', 'relatedParty', 'relatedAlso']),
+    was,
+    'no party added, no relationship changed'
+  );
+});
+
 test('a failed AuditRecord rolls the party and the action back', async (t) => {
   const before = await counts();
   const err = await withSaveRefused(

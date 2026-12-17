@@ -182,16 +182,36 @@ export const RELATED_2026: RelatedYear = {
     capital: [
       {
         party: PARENT,
-        schemaName: 'JournalEntry',
-        name: 'JV-1001',
-        date: '2026-01-05',
         account: '4111 - Contributed capital',
         debit: '0.00',
         credit: '900000000.00',
+        documents: [
+          {
+            schemaName: 'JournalEntry',
+            name: 'JV-1001',
+            date: '2026-01-05',
+            debit: '0.00',
+            credit: '900000000.00',
+          },
+        ],
       },
     ],
   },
-  likelyServices: [{ item: 'Setup fee', sold: '0.00', bought: '20000000.00' }],
+  likelyServices: [
+    {
+      item: 'Setup fee',
+      sold: '0.00',
+      bought: '20000000.00',
+      lines: [
+        {
+          ...GOODS,
+          party: PARENT,
+          item: 'Setup fee',
+          bought: '20000000.00',
+        },
+      ],
+    },
+  ],
   interestAccounts: { ticked: { paid: true, earned: false } },
   interestNoParty: {
     paid: '4000000.00',
@@ -232,6 +252,11 @@ export const RELATED_PLACED: RelatedYear = {
   likelyServices: [],
   interestNoParty: { paid: '0.00', earned: '0.00', documents: [] },
   sectionII: { ...RELATED_2026.sectionII, related: '495000000.00' },
+};
+/** Only products to check: the line at the top and section 3 for them. */
+export const RELATED_CHECK: RelatedYear = {
+  ...RELATED_PLACED,
+  likelyServices: RELATED_2026.likelyServices,
 };
 /** Related, but nothing between them in the year. */
 export const RELATED_QUIET: RelatedYear = {

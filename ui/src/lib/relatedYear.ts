@@ -65,15 +65,19 @@ export interface RelatedYear {
     }[];
     capital: {
       party: string;
-      schemaName: string;
-      name: string;
-      date: string;
       account: string;
       debit: string;
       credit: string;
+      documents: {
+        schemaName: string;
+        name: string;
+        date: string;
+        debit: string;
+        credit: string;
+      }[];
     }[];
   };
-  likelyServices: (TwoSums & { item: string })[];
+  likelyServices: (TwoSums & { item: string; lines: YearLine[] })[];
   interestAccounts: { ticked: { paid: boolean; earned: boolean } };
   interestNoParty: {
     paid: string;
@@ -136,11 +140,22 @@ export const relatedYearLink = (year?: string, from?: 'cit-return') => ({
   path: '/related-parties/year',
   query: { ...(year ? { year } : {}), ...(from ? { from } : {}) },
 });
-/** To one party's row on Related parties, with its full relationships. */
-export const partyRowLink = (party: string) => ({
+/**
+ * To one party's row on Related parties, with its full relationships, and
+ * back to this year from there (Product/UX, as built, S4-1). `via`: the
+ * year itself was opened from the CIT return.
+ */
+export const partyRowLink = (party: string, year: string, via = '') => ({
   path: '/related-parties',
-  query: { party },
+  query: { party, from: 'related-year', year, ...(via ? { via } : {}) },
 });
+export const relatedYearBack = (query: Record<string, unknown>) =>
+  query.from === 'related-year'
+    ? relatedYearLink(
+        /^\d{4}$/.test(String(query.year)) ? String(query.year) : undefined,
+        query.via === 'cit-return' ? 'cit-return' : undefined
+      )
+    : null;
 
 /** The refusal shown as a note, or null. */
 export function relatedYearRefusal(err: unknown): string | null {
@@ -188,6 +203,9 @@ export function relatedYearCsv(r: RelatedYear): string {
     ...[
       ...r.servicesToSort.lines.map((l) => ({ ...l, why: 'service' })),
       ...r.notPlaced.lines,
+      ...r.likelyServices.flatMap((i) =>
+        i.lines.map((l) => ({ ...l, why: 'checkRow1.2' }))
+      ),
     ].map((l) => [
       l.why,
       l.party,

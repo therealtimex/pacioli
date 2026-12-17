@@ -164,7 +164,13 @@ onBeforeUnmount(donePrinting);
       <Notice v-if="refused" level="note" data-test="rel-year-refused">{{
         t(refused)
       }}</Notice>
-      <RelatedYearSheet v-if="r" :r="r" :as-of="today()" :printing="printing" />
+      <RelatedYearSheet
+        v-if="r"
+        :r="r"
+        :as-of="today()"
+        :printing="printing"
+        :from="route.query.from === 'cit-return' ? 'cit-return' : undefined"
+      />
     </StateBlock>
   </main>
 </template>

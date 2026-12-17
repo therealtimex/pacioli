@@ -295,6 +295,17 @@ test('invoices: before VAT, returns netted, each line on its row', async (t) => 
     ],
     'neither moved in stock'
   );
+  t.deepEqual(
+    r.likelyServices.map((i: Any) => [
+      i.lines.map((l: Any) => l.party),
+      i.lines.reduce((a: number, l: Any) => a + Number(l.bought), 0),
+    ]),
+    [
+      [[ME], 4_000_000],
+      [[ME], 1_500_000],
+    ],
+    'each with its documents'
+  );
 });
 
 test('a product that moved in stock in the year is no likely service', async (t) => {
@@ -419,8 +430,13 @@ test('entries: interest on its row, principal and capital apart, the rest named'
     'the opening balance isn’t the year’s loan'
   );
   t.deepEqual(
-    r.notOnForm.capital.map((c: Any) => [c.party, c.debit, c.credit]),
-    [[ME, '0.00', '80000000.00']],
+    r.notOnForm.capital.map((c: Any) => [
+      c.party,
+      c.debit,
+      c.credit,
+      c.documents.map((d: Any) => d.credit),
+    ]),
+    [[ME, '0.00', '80000000.00', ['80000000.00']]],
     'capital is listed, not counted'
   );
   t.deepEqual(

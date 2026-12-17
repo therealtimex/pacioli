@@ -8,7 +8,7 @@
  * excused: two sums and their limits, and that the law asks for more.
  */
 import { computed, nextTick } from 'vue';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { partyRowLink, whyKey, yearRuns } from '../lib/relatedYear';
 import type { RelatedYear, TwoSums, YearLine } from '../lib/relatedYear';
@@ -22,6 +22,8 @@ const props = defineProps<{
   /** Today in the company's time zone. */
   asOf: string;
   printing?: boolean;
+  /** The year was opened from there: a party's row leads back through it. */
+  from?: 'cit-return';
 }>();
 
 const money = (v: string) => amt(v, 'VND');
@@ -74,6 +76,24 @@ const toSort = computed(() => {
 const left = computed(
   () => props.r.servicesToSort.lines.length + props.r.notPlaced.lines.length > 0
 );
+/** On row 1.2, but maybe services: not in the sum, they have a row. */
+const toCheck = computed(() =>
+  props.r.likelyServices.map((i) => ({
+    item: i.item,
+    words: sums(i),
+    documents: i.lines.map((l) => ({ ...l, words: `${l.party}: ${sums(l)}` })),
+  }))
+);
+/** Which interest is on row 2.4.2 (lead, 12-17). */
+const interestWords = computed(() =>
+  (['paid', 'earned'] as const).map((k) =>
+    t(
+      `relYear.interestFrom.${k}.${
+        props.r.interestAccounts.ticked[k] ? 'ticked' : 'all'
+      }`
+    )
+  )
+);
 async function seeLeft() {
   await nextTick();
   document.getElementById('rel-year-left')?.focus();
@@ -101,21 +121,18 @@ const loans = computed(() =>
     })),
   }))
 );
-const capital = computed(() => {
-  const by = new Map<string, RelatedYear['notOnForm']['capital']>();
-  for (const c of props.r.notOnForm.capital)
-    by.set(c.party, [...(by.get(c.party) ?? []), c]);
-  return [...by].map(([party, list]) => ({
-    party,
-    documents: list.map((c) => ({
-      ...c,
-      words: `${c.account}: ${t(
-        isZero(c.debit) ? 'relYear.credit' : 'relYear.debit',
-        { amount: money(isZero(c.debit) ? c.credit : c.debit) }
-      )}`,
-    })),
-  }));
-});
+const side = (c: { debit: string; credit: string }) =>
+  (['debit', 'credit'] as const)
+    .filter((k) => !isZero(c[k]))
+    .map((k) => t(`relYear.${k}`, { amount: money(c[k]) }))
+    .join('; ');
+const capital = computed(() =>
+  props.r.notOnForm.capital.map((c) => ({
+    party: c.party,
+    words: `${c.account}: ${side(c)}`,
+    documents: c.documents.map((d) => ({ ...d, words: side(d) })),
+  }))
+);
 const nameless = computed(() => ({
   words: [
     isZero(props.r.interestNoParty.paid)
@@ -179,9 +196,16 @@ const apart = computed(
     </p>
 
     <template v-else>
-      <Notice v-if="left" level="attention" data-test="rel-year-left-said">
-        <p>{{ t('relYear.left', { sums: sums(r.toPlace) }) }}</p>
-        <template #action>
+      <Notice
+        v-if="left || toCheck.length"
+        level="attention"
+        data-test="rel-year-left-said"
+      >
+        <p v-if="left">{{ t('relYear.left', { sums: sums(r.toPlace) }) }}</p>
+        <p v-if="toCheck.length" data-test="rel-year-check-said">
+          {{ tn('relYear.check', toCheck.length, { count: toCheck.length }) }}
+        </p>
+        <template v-if="!printing" #action>
           <a
             href="#rel-year-left"
             class="link rel-year-no-print"
@@ -203,7 +227,7 @@ const apart = computed(
           >
             <p>
               <router-link
-                :to="partyRowLink(p.party)"
+                :to="partyRowLink(p.party, String(r.year), from)"
                 class="link wrap-anywhere font-medium"
                 ><WholeText :text="p.party" /></router-link
               >{{ ' '
@@ -312,22 +336,16 @@ const apart = computed(
           </table>
         </Card>
         <p class="text-sm text-text-muted">{{ t('relYear.otherColumns') }}</p>
-        <div
-          v-if="r.likelyServices.length"
-          class="space-y-1 text-sm"
-          data-test="rel-year-likely"
-        >
-          <p>{{ t('relYear.likely') }}</p>
-          <ul class="list-disc space-y-1 pl-5">
-            <li v-for="i in r.likelyServices" :key="i.item">
-              <span class="wrap-anywhere">{{ i.item }}</span
-              >: {{ sums(i) }}
-            </li>
-          </ul>
-        </div>
+        <p class="text-sm text-text-muted" data-test="rel-year-interest-from">
+          {{ interestWords.join(' ') }}
+        </p>
       </section>
 
-      <section v-if="left" class="space-y-3" data-test="rel-year-left">
+      <section
+        v-if="left || toCheck.length"
+        class="space-y-3"
+        data-test="rel-year-left"
+      >
         <h2 id="rel-year-left" tabindex="-1" class="text-lg font-semibold">
           {{ t('relYear.s3left') }}
         </h2>
@@ -379,6 +397,23 @@ const apart = computed(
             </li>
           </ul>
         </div>
+        <div
+          v-if="toCheck.length"
+          class="space-y-2"
+          data-test="rel-year-likely"
+        >
+          <h3 class="font-medium">{{ t('relYear.checkThese') }}</h3>
+          <p class="text-sm">{{ t('relYear.likely') }}</p>
+          <ul class="space-y-2">
+            <li v-for="i in toCheck" :key="i.item" class="text-sm">
+              <p>
+                <span class="wrap-anywhere font-medium">{{ i.item }}</span
+                >: {{ i.words }}
+              </p>
+              <RelatedYearDocs :documents="i.documents" :open="printing" />
+            </li>
+          </ul>
+        </div>
       </section>
 
       <section class="space-y-2" data-test="rel-year-limits">
@@ -420,6 +455,7 @@ const apart = computed(
           data-test="rel-year-loans"
         >
           <h3 class="font-medium">{{ t('relYear.loans') }}</h3>
+          <p>{{ t('relYear.loansWhy') }}</p>
           <div v-for="l in loans" :key="l.party">
             <p>
               <span class="wrap-anywhere"><WholeText :text="l.party" /></span>:
@@ -434,8 +470,11 @@ const apart = computed(
           data-test="rel-year-capital"
         >
           <h3 class="font-medium">{{ t('relYear.capital') }}</h3>
-          <div v-for="c in capital" :key="c.party">
-            <p class="wrap-anywhere"><WholeText :text="c.party" /></p>
+          <p>{{ t('relYear.capitalWhy') }}</p>
+          <div v-for="(c, i) in capital" :key="i">
+            <p class="wrap-anywhere">
+              <WholeText :text="c.party" />, {{ c.words }}
+            </p>
             <RelatedYearDocs :documents="c.documents" :open="printing" />
           </div>
         </div>

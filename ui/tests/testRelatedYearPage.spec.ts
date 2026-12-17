@@ -16,6 +16,7 @@ import {
   PARENT,
   QUIET,
   RELATED_2026,
+  RELATED_CHECK,
   RELATED_NONE,
   RELATED_PLACED,
 } from '../gallery/sample/relatedYear';
@@ -29,7 +30,9 @@ import { amt } from '../src/lib/format';
 import type { Lang } from '../src/lib/i18n';
 import {
   askedYear,
+  partyRowLink,
   relatedDefaultYear,
+  relatedYearBack,
   relatedYearCsv,
   relatedYearRefusal,
   relatedYears,
@@ -158,9 +161,41 @@ test('vn11 year 1: what is left to place counts the services too, at the top and
   const done = await sheet(RELATED_PLACED);
   t.equal(done.one('rel-year-left-said'), null, 'nothing left: not said');
   t.equal(done.one('rel-year-left'), null);
+  t.ok(
+    done
+      .text('rel-year-interest-from')
+      .includes(w('relYear.interestFrom.paid.ticked')),
+    'which interest is used'
+  );
   t.equal(done.one('rel-year-kinds'), null);
   t.equal(done.one('rel-year-apart'), null);
   done.unmount();
+});
+
+test('vn11 year 1b: products that may be services: at the top and in section 3 with their documents, never in the sum (Product/UX S3)', async (t) => {
+  const p = await sheet(RELATED_CHECK);
+  t.equal(
+    p.text('rel-year-left-said').split(w('relYear.leftLink'))[0].trim(),
+    w('relYear.check.one', { count: 1 }),
+    'said at the top, with no sum: they have a row'
+  );
+  const left = p.text('rel-year-left');
+  for (const x of [w('relYear.checkThese'), 'Setup fee', 'PINV-1001'])
+    t.ok(left.includes(x), x);
+  t.equal(p.one('rel-year-sort'), null);
+  p.unmount();
+  const all = await sheet(RELATED_2026, { printing: true });
+  const top = all.text('rel-year-left-said');
+  t.ok(top.includes(money('52000000')), 'the sum is the same with them');
+  t.ok(top.includes(w('relYear.check.one', { count: 1 })));
+  t.equal(all.one('rel-year-left-link'), null, 'on paper no empty link line');
+  t.notOk(
+    allNodes(all.root).some((n: TestNode) =>
+      String(n.props.class ?? '').includes('ui-notice-action')
+    ),
+    'nor the space it took'
+  );
+  all.unmount();
 });
 
 test('vn11 year 2: the form’s own rows, each party under its row, the documents closed and open on paper', async (t) => {
@@ -227,7 +262,13 @@ test('vn11 year 4: two sums and their limits, the law’s other conditions, neve
   t.ok(limits.includes(w('relYear.limits')));
   t.notOk(/excused|exempt|you don’t need/i.test(limits), 'never a verdict');
   t.ok(p.text('rel-year-loans').includes(money('500000000')));
-  t.ok(p.text('rel-year-capital').includes('JV-1001'));
+  const capital = p.text('rel-year-capital');
+  for (const x of ['JV-1001', money('900000000'), w('relYear.capitalWhy')])
+    t.ok(capital.includes(x), 'capital: its amount, its reason, its document');
+  t.ok(p.text('rel-year-loans').includes(w('relYear.loansWhy')));
+  const from = p.text('rel-year-interest-from');
+  t.ok(from.includes(w('relYear.interestFrom.paid.ticked')), '635: ticked');
+  t.ok(from.includes(w('relYear.interestFrom.earned.all')), '515: all of it');
   t.ok(p.text('rel-year-nameless').includes(money('4000000')));
   t.ok(p.text('rel-year-likely').includes('Setup fee'));
   p.unmount();
@@ -292,6 +333,18 @@ test('vn11 year 7: the lib: the year it opens on, the years offered, the CSV', (
   t.equal(askedYear(undefined, '2026-12-17'), null);
   t.ok(yearRuns(2026, '2026-12-31'));
   t.notOk(yearRuns(2026, '2027-01-01'));
+  t.deepEqual(
+    relatedYearBack(partyRowLink('A', '2026', 'cit-return').query),
+    {
+      path: '/related-parties/year',
+      query: { year: '2026', from: 'cit-return' },
+    },
+    'from a party’s name back to its year, and on to the CIT return'
+  );
+  t.deepEqual(relatedYearBack(partyRowLink('A', '2026').query)?.query, {
+    year: '2026',
+  });
+  t.equal(relatedYearBack({ from: 'cit-return', year: '2026' }), null);
   t.equal(whyKey('somethingNew'), 'relYear.why.entry');
   const lines = relatedYearCsv(RELATED_2026).split('\r\n');
   t.ok(lines.includes('II,,135000000.00,427000000.00'));
@@ -302,6 +355,7 @@ test('vn11 year 7: the lib: the year it opens on, the years offered, the CSV', (
     )
   );
   t.ok(lines.some((l) => l.startsWith('otherIncome,')));
+  t.ok(lines.some((l) => l.startsWith('checkRow1.2,')));
   t.end();
 });
 
@@ -310,7 +364,9 @@ test('vn11 year 8: the words in each language; the link on the CIT return is for
   t.ok(keys.length > 60, `${keys.length} keys`);
   for (const lang of ['vi', 'pl'] as Lang[]) {
     t.deepEqual(
-      keys.filter((k) => !k.startsWith('relYear.docs.') && !words(lang)[k]),
+      keys.filter(
+        (k) => !/^relYear\.(docs|check)\./.test(k) && !words(lang)[k]
+      ),
       [],
       `${lang}: none missing`
     );

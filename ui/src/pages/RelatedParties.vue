@@ -28,7 +28,11 @@ import {
   type RelatedPartyRow,
   type RelatedTerms,
 } from '../lib/relatedParties';
-import { relatedDefaultYear, relatedYearLink } from '../lib/relatedYear';
+import {
+  relatedDefaultYear,
+  relatedYearBack,
+  relatedYearLink,
+} from '../lib/relatedYear';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
@@ -73,9 +77,13 @@ const rows = computed(() => listed(r.value?.parties ?? [], today()));
 const isEnded = (p: RelatedPartyRow) => ended(p, today());
 
 const citBack = computed(() => citReturnBack(route.query));
+/** From the year's transactions, on its year (Product/UX, S4-1). */
+const yearBack = computed(() => relatedYearBack(route.query));
 const back = computed(() =>
   citBack.value
     ? { to: citBack.value, label: t('nav.citReturn') }
+    : yearBack.value
+    ? { to: yearBack.value, label: t('relYear.title') }
     : reportsBack()
 );
 

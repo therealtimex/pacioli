@@ -6,6 +6,7 @@ import { LONG_WORD } from '../demo';
 import {
   PARENT,
   RELATED_2026,
+  RELATED_CHECK,
   RELATED_NONE,
   RELATED_PLACED,
   RELATED_QUIET,
@@ -61,6 +62,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Everything has its row',
       render: sheet(RELATED_PLACED),
+    },
+    {
+      id: 'check',
+      kind: 'other',
+      label: 'Only a product that may be a service is left to check',
+      render: sheet(RELATED_CHECK),
     },
     {
       id: 'quiet',
