@@ -538,5 +538,40 @@ test("Pacioli's own exchange difference on a ticked account is not interest", as
     [5, -5, -30.4],
     'added back and paid: 5, and the rest of the cash is the supplier'
   );
+
+  // The forms list says which have lines for interest, for the page's control.
+  const flagged = async () =>
+    ((await read('list_statutory_forms', {})).forms as Any[])
+      .filter((f) => f.loanInterest)
+      .map((f) => [f.id, f.loanInterest.cap]);
+  const forms = [
+    'VN-B02-DNN',
+    'VN-B03-DNN',
+    'VN-B09-DNN-VI',
+    'VN-B02-DN',
+    'VN-B03-DN',
+    'VN-B09-DN-VII',
+    'VN-B02a-DN',
+    'VN-B03a-DN',
+  ].sort();
+  const sorted = (x: [string, boolean][]) =>
+    x.sort((p, q) => (p[0] < q[0] ? -1 : 1));
+  t.deepEqual(
+    sorted((await flagged()) as [string, boolean][]),
+    forms.map((id) => [id, false]),
+    'the forms with the lines, not the condensed ones; no cap yet'
+  );
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'Công ty Mẹ Mẫu',
+      role: 'Both',
+      relatedParty: 'a',
+    })
+    .sync();
+  t.deepEqual(
+    sorted((await flagged()) as [string, boolean][]),
+    forms.map((id) => [id, true]),
+    'a related party: the list feeds the interest cap'
+  );
   await fyo.close();
 });
