@@ -223,10 +223,10 @@ export function assetPayments(
         p.left = p.left.sub(v);
         const assets = share(bill, v);
         guesses.push({ event: p.event, bill, amount: v, assets });
-        // A contractor's is on 21 from when it was one; before the books, never.
+        // A contractor's is on 21 from when it was one.
         if (!event.onSite) {
           if (pay(p.event, bill, assets, event)) name(event, 'paidInAdvance');
-        } else if (!p.event.opening) pay(p.event, bill, assets, p.since);
+        } else pay(p.event, bill, assets, p.since);
       }
     }
 
@@ -416,8 +416,7 @@ export function assetPayments(
       left = min(left, bill.unpaid);
       const settle = (event: Of<'payment'>, v: Money) => {
         left = left.sub(v);
-        if (pay(event, bill, share(bill, v), at) && !event.opening)
-          name(at, 'correctedHere', event.date);
+        pay(event, bill, share(bill, v), at);
       };
       for (const f of undo((b) => b !== bill, left, at))
         settle(f.event, f.left);
@@ -477,6 +476,8 @@ export function assetPayments(
     at: SupplierEvent
   ) {
     let any = false;
+    // A contractor's is on 21 when it was paid: before the books, never.
+    if (e.opening && bill.event.onSite) return any;
     for (const [account, v] of parts) {
       const amount = kept(e, v);
       if (!amount.isPositive()) continue;
@@ -491,6 +492,8 @@ export function assetPayments(
         paidOn: e.opening ? null : e.date,
         bill: ref(bill.event),
       });
+      // Not its own day nor its bill's: an entry showed what it was for.
+      if (at !== e && at !== bill.event) name(at, 'correctedHere', e.date);
       if (bill.event.foreign) name(at, 'foreignInvoice');
       if (e.unclear.isPositive()) name(at, 'partlyCash');
     }
