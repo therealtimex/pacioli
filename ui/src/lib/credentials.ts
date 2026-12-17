@@ -357,6 +357,7 @@ const VIEW_WORDS: Record<string, string> = {
   'gst-f5': 'nav.gstF5',
   'foreign-contractors': 'nav.contractorTax',
   'related-parties': 'nav.relatedParties',
+  'vnd-rates': 'nav.vndRates',
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
   'cit-return': 'nav.citReturn',
