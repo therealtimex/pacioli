@@ -136,6 +136,7 @@ test('a mistake corrected the same day: the lock it made goes, the old row stays
       status: 'taxableIncome',
       effectiveFrom: '2026-01-01',
       until: null,
+      to: ['notSubject', 'revenuePercent'],
     },
     'settings: the row the owner may correct today'
   );

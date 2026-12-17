@@ -216,7 +216,10 @@ export interface TaxSetupView {
     businessLine: string;
     revenueYearToDate: string;
     sectorGroup: SectorGroup | null;
+    /** Last year's, while this year has none saved. */
+    lastYearGroup?: SectorGroup | null;
   }[];
+  lastYear?: number | null;
   noLineRevenue: string | null;
   allowanceMode: 'lowestTax' | 'own' | null;
   allowances: { sectorGroup: SectorGroup; amount: string }[];

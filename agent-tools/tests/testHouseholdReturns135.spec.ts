@@ -682,6 +682,14 @@ test('back under at year end (verdict-v1 S2-1): Q2–Q4 listed; Q4 gives it back
   const said = (x: Any, key: string) =>
     (x.notes as Any[]).find((n) => n.key === key)?.words.en ?? '';
   t.match(said(y, 'givenBack'), /less comes back/, 'on the notice');
+  const gave = (y.notes as Any[]).find((n) => n.key === 'givenBack').words;
+  t.deepEqual(
+    [/accountant/gi, /kế toán/gi, /księgow/gi].map(
+      (re, i) => [gave.en, gave.vi, gave.pl][i].match(re)?.length
+    ),
+    [1, 1, 1],
+    'the accountant named once (vn12 follow-up 5)'
+  );
   t.match(
     said(await householdReturn(back.fyo, { quarter: '2026-Q4' }, TODAY), 'vatCut'),
     /less comes back/,

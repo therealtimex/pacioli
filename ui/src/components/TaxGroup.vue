@@ -268,10 +268,18 @@ const statusDirty = computed(
  * row's and the status differs.
  */
 const correction = ref(false);
+/** Follow-up 4: only a status the server would take back to. */
+const canBe = (c: HouseholdTaxStatusCorrectable, to: string) =>
+  !c.to || c.to.includes(to);
+/** It can go back to PIT on revenue: what the take-back is for. */
+const takeBack = computed(() => {
+  const c = props.household?.correctable;
+  return c?.until && canBe(c, 'revenuePercent') ? c : null;
+});
 const correctable = computed(() => {
   const c = props.household?.correctable;
   return c && statusFrom.value === c.effectiveFrom && status.value
-    ? status.value !== c.status
+    ? status.value !== c.status && canBe(c, status.value)
       ? c
       : null
     : null;
@@ -282,9 +290,9 @@ const correctable = computed(() => {
  * do first.
  */
 const takeBackPick = computed(() => {
-  const c = props.household?.correctable;
+  const c = takeBack.value;
   // Not once it was taken back: the row from that day is then the owner's own.
-  return c?.until &&
+  return c &&
     c.status === 'taxableIncome' &&
     statusFrom.value === c.effectiveFrom &&
     status.value === c.status
@@ -294,8 +302,8 @@ const takeBackPick = computed(() => {
 function openStatus() {
   status.value = (props.household?.status as HouseholdTaxStatusValue) ?? '';
   // Task vn12 (issue 189): a change that can be taken back opens on its day.
-  statusFrom.value = props.household?.correctable?.until
-    ? props.household.correctable.effectiveFrom
+  statusFrom.value = takeBack.value
+    ? takeBack.value.effectiveFrom
     : yearStart();
   statusTried.value = false;
   statusError.value = '';

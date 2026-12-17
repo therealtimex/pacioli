@@ -939,7 +939,7 @@ async function tknSection(
                     ? fillReturnWords(HOUSEHOLD_TAX_WORDS.vatCutGivenBack, {
                         amount: householdAmountWords(last.cut!),
                       })
-                    : HOUSEHOLD_TAX_WORDS.vatCutBack
+                    : HOUSEHOLD_TAX_WORDS.vatCutGivenBackFull
                 )
               : '',
         })
@@ -1514,7 +1514,9 @@ const NOT_IN_TABLE: HouseholdWords = {
  * with `tableOnly` said. The return opened: `asked` ("2026", "2026-Q3",
  * "2026-07" or "2026-bkstk": the bank list), or the next one due. An
  * `asked` that isn't one, hasn't started or is refused falls back to the
- * default, named in `askedIgnored` (never an error).
+ * default, named in `askedIgnored` (never an error). One of another year
+ * brings that year's list with it (task vn12: 2026's after 31/01/2027), and
+ * `years` names the return each year opens on.
  */
 export async function householdReturnsCard(
   fyo: Fyo,
@@ -1535,6 +1537,7 @@ export async function householdReturnsCard(
     return {
       ...base,
       year: todayYear,
+      years: [],
       tableOnly: null,
       calendar: null,
       openedKey: null,
@@ -1565,15 +1568,23 @@ export async function householdReturnsCard(
       year = y;
       break;
     }
-  const calendar = await calendarOf(year);
+  const nextYear = year;
+  let calendar = await calendarOf(year);
+  const toYear = async (y: number) => {
+    year = y;
+    calendar = await calendarOf(y);
+  };
+  const yearAsked = Number((asked ?? '').slice(0, 4));
   const tableOnly = TABLE_YEARS.includes(todayYear)
     ? null
     : fillReturnWords(TABLE_ONLY, { years: yearsWords, year: String(year) });
 
-  const returns = calendar.entries.filter((e) => e.form !== '01/BK-STK');
-  const next =
-    returns.find((e) => e.due >= today) ?? returns[returns.length - 1];
-  const fallback = next?.key ?? String(year);
+  /** The return a year opens on: the next one due, else its last. */
+  const firstOf = (c: typeof calendar) => {
+    const returns = c.entries.filter((e) => e.form !== '01/BK-STK');
+    return returns.find((e) => e.due >= today) ?? returns[returns.length - 1];
+  };
+  const fallback = firstOf(calendar)?.key ?? String(year);
   let settlement: HouseholdIncomeSettlement | null = null;
   const open = async (key: string) => {
     if (key === `${year}-bkstk`) return null;
@@ -1595,23 +1606,31 @@ export async function householdReturnsCard(
     // A bank list of another year, a period not started or not in the
     // table: refused by `open`, so the default instead.
     const bankOfOther =
-      /^\d{4}-(bkstk|qtt)$/.test(asked) &&
-      asked !== `${year}-bkstk` &&
-      asked !== `${year}-qtt`;
+      /^\d{4}-(bkstk|qtt)$/.test(asked) && !years.includes(yearAsked);
     try {
       if (bankOfOther) throw fieldError('return', 'not this year');
+      // Task vn12 (follow-up 3): the list follows the return asked for.
+      if (years.includes(yearAsked)) await toYear(yearAsked);
       opened = await open(asked);
       openedKey = asked;
     } catch (e) {
       if (!(e instanceof AgentToolError)) throw e;
       askedIgnored = asked;
+      await toYear(nextYear);
     }
   }
   if (openedKey === fallback) opened = await open(fallback);
+  const yearChoice: { year: number; key: string }[] = [];
+  for (const y of years) {
+    const key = firstOf(await calendarOf(y))?.key;
+    if (key) yearChoice.push({ year: y, key });
+  }
   return {
     ...base,
     year,
-    tableOnly,
+    /** Each year with a return, and the one it opens on (a choice of two or more). */
+    years: yearChoice,
+    tableOnly: year === nextYear ? tableOnly : null,
     calendar,
     openedKey,
     opened,

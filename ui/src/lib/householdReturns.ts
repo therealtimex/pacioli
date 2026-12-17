@@ -344,6 +344,8 @@ export interface BankList {
 export interface HouseholdReturnsCard {
   /** The year shown: the year of the next return due (Product/UX S2-2). */
   year: number;
+  /** Each year with a return, and the return it opens on. */
+  years?: { year: number; key: string }[];
   tableYears: number[];
   /** Today's year isn't in the table: the year shown is the last that is. */
   tableOnly: Words3 | null;

@@ -24,6 +24,7 @@ import { pinClock } from 'tests/pinClock';
 import { handleApprovalsRequest } from 'agent-tools/approverHttp';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import {
+  householdTaxStatusCorrectable,
   householdTaxStatusHistory,
   setHouseholdTaxStatus,
 } from 'agent-tools/household';
@@ -565,6 +566,20 @@ test('every other start date still locks as before', async (t) => {
     keys(await q(R, '2027-Q1')).includes('methodTakeBack'),
     'so the notice doesn’t offer it'
   );
+  t.deepEqual(
+    (await householdTaxStatusCorrectable(R, undefined, '2027-01-15'))?.to,
+    ['notSubject'],
+    'nor Settings: only what the server would take (follow-up 4)'
+  );
+  const C = await shop('Hộ Đổi Lại Được', 'revenuePercent', [
+    ['2026-06-10', 4000],
+  ]);
+  await statusOn(C, '2026-12-16', 'taxableIncome', '2027-01-01');
+  t.deepEqual(
+    (await householdTaxStatusCorrectable(C, undefined, '2027-01-15'))?.to,
+    ['notSubject', 'revenuePercent'],
+    'a change from 2027 only: back to PIT on revenue too'
+  );
   const extra = await approve(four, {
     householdTaxStatus: {
       status: 'notSubject',
@@ -573,6 +588,116 @@ test('every other start date still locks as before', async (t) => {
     },
   });
   t.notEqual(extra.status, 200, 'a request can’t name its own day');
+  t.end();
+});
+
+test('2027 with no groups saved: last year’s are there to open the form with, and no figure uses them (follow-up 2)', async (t) => {
+  const N = await company('Hộ Nhóm Năm Trước');
+  await item(N, 'Hàng Thử', 'Bán hàng', '5111');
+  await item(N, 'Suất Ăn Thử', 'Suất ăn', '5113');
+  await item(N, 'Sửa Xe Thử', 'Sửa xe', '5113');
+  await status(N, 'revenuePercent', '2026-01-01');
+  const own = await approve(N, {
+    householdTaxSetup: {
+      year: 2026,
+      lines: [
+        { businessLine: 'Bán hàng', sectorGroup: 'goods' },
+        { businessLine: 'Suất ăn', sectorGroup: 'production' },
+      ],
+      allowanceMode: 'own',
+      allowances: [{ sectorGroup: 'goods', amount: '1000000000' }],
+    },
+  });
+  t.equal(own.status, 200, '2026: groups, and an allowance split of its own');
+  await sale(N, '2027-01-10', 'Hàng Thử', 1200);
+  const setup = async (day: string) =>
+    ((await householdTaxCard(N, day, undefined)) as Any).setup;
+  const s = await setup('2027-02-10');
+  t.deepEqual(
+    [
+      s.year,
+      s.lastYear,
+      s.lines.map((l: Any) => [l.businessLine, l.sectorGroup, l.lastYearGroup]),
+    ],
+    [
+      2027,
+      2026,
+      [
+        ['Bán hàng', null, 'goods'],
+        ['Suất ăn', null, 'production'],
+        ['Sửa xe', null, null],
+      ],
+    ],
+    'last year’s, apart from this year’s'
+  );
+  t.deepEqual(
+    [s.allowanceMode, s.allowances, s.setBy],
+    [null, [], null],
+    'the split isn’t carried over, and nothing reads as saved'
+  );
+  const q1 = await q(N, '2027-Q1');
+  t.deepEqual(
+    [q1.totals.vat, keys(q1).includes('noGroup')],
+    [M(0), true],
+    'no tax from last year’s groups'
+  );
+  await groups(N, [['Bán hàng', 'goods']], 2027);
+  const after = await setup('2027-02-10');
+  t.deepEqual(
+    [after.lastYear, after.lines.map((l: Any) => l.lastYearGroup)],
+    [null, [null, null, null]],
+    'saved: this year’s own, nothing from last year'
+  );
+  t.equal((await q(N, '2027-Q1')).totals.vat, M(12), 'and the tax: 1 %');
+  t.equal((await setup('2026-12-20')).lastYear, null, '2026: its own');
+  t.end();
+});
+
+test('from February 2027 the year can be chosen, and a 2026 return brings 2026’s list (follow-up 3)', async (t) => {
+  const at = async (asked?: string, today = '2027-02-10') => {
+    const c = (await householdReturnsCard(edge, today, asked, false)) as Any;
+    return [c.year, c.calendar.year, c.openedKey, c.askedIgnored];
+  };
+  const c = (await householdReturnsCard(
+    edge,
+    '2027-02-10',
+    undefined,
+    false
+  )) as Any;
+  const key = (y: number) => c.years.find((x: Any) => x.year === y)?.key;
+  t.deepEqual(
+    [c.year, c.years.map((x: Any) => x.year), c.openedKey],
+    [2027, [2026, 2027], key(2027)],
+    'opens on 2027, 2026 beside it'
+  );
+  t.deepEqual(
+    await at(key(2026)),
+    [2026, 2026, key(2026), null],
+    'what 2026 opens on: its list'
+  );
+  t.deepEqual(await at('2026-Q4'), [2026, 2026, '2026-Q4', null], 'Q4 2026');
+  t.deepEqual(
+    await at('2026-bkstk'),
+    [2026, 2026, '2026-bkstk', null],
+    'and its bank list'
+  );
+  for (const bad of ['2026-Q9', '2026-qtt', '2025-Q4', 'x'])
+    t.deepEqual(
+      await at(bad),
+      [2027, 2027, key(2027), bad],
+      `${bad}: ignored, back on 2027’s list`
+    );
+  const dec = (await householdReturnsCard(
+    edge,
+    '2026-12-20',
+    undefined,
+    false
+  )) as Any;
+  t.deepEqual(
+    dec.years.map((x: Any) => x.year),
+    [2026],
+    'December 2026: one year, no choice'
+  );
   t.end();
 });
 

@@ -209,6 +209,10 @@ function onQuarter(key: string) {
   void router.replace({ query: { ...route.query, quarter: key } });
 }
 
+function onReturn(key: string) {
+  void router.replace({ query: { ...route.query, return: key } });
+}
+
 const h = computed(() => view.data.value);
 /** The PDF is an approver's (the owner or a named approver), not a viewer's. */
 const canPdf = computed(() => session.role === 'approver');
@@ -350,6 +354,7 @@ async function savePdf(part: HouseholdPart) {
             :busy="view.loading.value"
             :failed="cardFailed?.at === 'returns' ? cardFailed.words : ''"
             :asked="returnKey"
+            @open="onReturn"
             :owner-unanswered="h.ownerMoney?.toCheck.unanswered ?? 0"
             @groups="toGroups"
             @vat-cut="toVatCut"

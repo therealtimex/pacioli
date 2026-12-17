@@ -21,6 +21,7 @@
  * amounts are exact decimal strings in the company currency.
  */
 import { Fyo } from 'fyo';
+import { balanceWithBookStart } from 'models/openings/bookStart';
 import {
   assetState,
   disposalRemark,
@@ -1191,6 +1192,35 @@ async function assetBook(
           r.balance
         )}`
     );
+  // Task vn12 (#116): the register names only the accounts its assets use, so
+  // an asset that was never registered isn't compared at all, and an empty
+  // register would tie. Every other fixed asset account with a balance is a
+  // difference. Not 2147: investment property (217) isn't in this book.
+  const registered = new Set(
+    [
+      ...register.ledger.assetAccounts,
+      ...register.ledger.accumulatedAccounts,
+    ].map((r) => r.account)
+  );
+  const others = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountType'],
+    filters: {
+      accountType: ['in', ['Fixed Asset', 'Accumulated Depreciation']],
+      isGroup: false,
+    } as never,
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; accountType: string }[];
+  for (const { name, accountType } of others) {
+    if (registered.has(name) || chart.code(name)?.startsWith('2147')) continue;
+    const balance = (await balanceWithBookStart(fyo, name, args.toDate)).mul(
+      accountType === 'Fixed Asset' ? 1 : -1
+    );
+    if (!balance.isZero())
+      differences.push(
+        `${name}: register ${money(zero())}, ledger ${money(balance)}`
+      );
+  }
   const cost = [...sums.values()].reduce((a, s) => a.add(s.cost), zero());
   return {
     sections,

@@ -57,6 +57,8 @@ import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
+import Label from './ui/Label.vue';
+import Select from './ui/Select.vue';
 import WholeText from './WholeText.vue';
 
 const props = withDefaults(
@@ -83,6 +85,8 @@ const emit = defineEmits<{
   /** issue 138: to the owner's money card (Product/UX vn9 ask 1 S3-1). */
   (e: 'owner-money'): void;
   (e: 'retry'): void;
+  /** Another year: the return it opens on. */
+  (e: 'open', key: string): void;
 }>();
 /** Task ga8: the return marked opened: the one asked for, while it failed. */
 const currentKey = computed(() =>
@@ -95,6 +99,12 @@ const w = (x: { en: string; vi: string; pl: string }) => wordsIn(x, lang.value);
 const money = (v: string | null) => (v === null ? '—' : amt(v, 'VND'));
 
 const cal = computed(() => props.card.calendar);
+/** Task vn12: the other years' lists (2026's from February 2027). */
+const years = computed(() => props.card.years ?? []);
+function toYear(v: string) {
+  const y = years.value.find((x) => String(x.year) === v);
+  if (y && y.year !== props.card.year) emit('open', y.key);
+}
 const entries = computed(() => cal.value?.entries ?? []);
 const openedEntry = computed(
   () => entries.value.find((e) => e.key === props.card.openedKey) ?? null
@@ -143,6 +153,12 @@ watch(
   () => props.card.openedKey,
   (now, before) => {
     if (before === undefined || now === before) return;
+    // Chosen in the year's select: focus stays there.
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement?.id === 'household-returns-year'
+    )
+      return;
     void nextTick(() => {
       const el = openedEl.value;
       if (!el) return;
@@ -365,9 +381,26 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
     :data-year="card.year"
     :aria-busy="busy ? 'true' : undefined"
   >
-    <h2 class="text-lg font-semibold" data-test="household-returns-heading">
-      {{ t('householdReturns.title', { year: String(card.year) }) }}
-    </h2>
+    <div class="hh-ret-head">
+      <h2 class="text-lg font-semibold" data-test="household-returns-heading">
+        {{ t('householdReturns.title', { year: String(card.year) }) }}
+      </h2>
+      <div v-if="years.length > 1" class="space-y-1">
+        <Label for="household-returns-year">{{
+          t('householdReturns.year')
+        }}</Label>
+        <Select
+          id="household-returns-year"
+          :model-value="String(card.year)"
+          data-test="household-returns-year"
+          @update:model-value="toYear"
+        >
+          <option v-for="y in years" :key="y.year" :value="String(y.year)">
+            {{ y.year }}
+          </option>
+        </Select>
+      </div>
+    </div>
 
     <p
       v-if="card.askedIgnored"
@@ -1469,6 +1502,13 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
 <style>
 .hh-ret {
   overflow-wrap: anywhere;
+}
+.hh-ret-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 .hh-ret-list {
   display: grid;

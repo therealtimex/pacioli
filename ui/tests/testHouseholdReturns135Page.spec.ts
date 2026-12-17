@@ -173,6 +173,7 @@ async function card(
       card: c,
       canEdit: more.canEdit ?? true,
       onGroups: () => emitted.push('groups'),
+      onOpen: (k: string) => emitted.push(`open:${k}`),
     },
     mocks: mocks(),
   });
@@ -583,6 +584,65 @@ test('issue 135 7: the page: the return in the address, read once more, the card
   });
   t.equal(reads[0]?.query.return, '2026-Q3', 'the address’s return read (F5)');
   again.unmount();
+  t.end();
+});
+
+test('vn12 follow-ups 3 and 6: the year’s choice on the card; a day in the words as the page writes days', async (t) => {
+  const two = {
+    ...RETURNS_CROSSING,
+    years: [
+      { year: 2026, key: '2026-Q4' },
+      { year: 2027, key: '2027-Q1' },
+    ],
+  };
+  const c = await card(two);
+  const select = c.one('household-returns-year')!;
+  t.deepEqual(
+    [
+      select.props.value,
+      select.children.filter((x) => x.tag === 'option').map((x) => flat(x)),
+    ],
+    ['2026', ['2026', '2027']],
+    'on the year shown'
+  );
+  for (const v of ['2026', '2027'])
+    (select.props.onChange as (e: unknown) => void)({ target: { value: v } });
+  await settle();
+  t.deepEqual(emitted, ['open:2027-Q1'], 'the other year: what it opens on');
+  c.unmount();
+  for (const years of [undefined, [{ year: 2026, key: '2026-Q4' }]]) {
+    const one = await card({ ...RETURNS_CROSSING, years });
+    t.notOk(one.one('household-returns-year'), 'one year: no choice');
+    one.unmount();
+  }
+  reads = [];
+  asOwner();
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-01-01&to=2026-12-31',
+    mocks: mocks(() => ({
+      household: { ...HOUSEHOLD_S2A, returns: two },
+    })),
+  });
+  (page.one('household-returns-year')!.props.onChange as (e: unknown) => void)({
+    target: { value: '2027' },
+  });
+  for (let i = 0; i < 10; i++) await settle(2);
+  t.equal(
+    reads[reads.length - 1].query.return,
+    '2027-Q1',
+    'the page reads that return'
+  );
+  page.unmount();
+  const day3 = {
+    en: 'until 30/04/2027 (Decree 174/2025)',
+    vi: 'đến 30/04/2027',
+    pl: 'do 30/04/2027',
+  };
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) => wordsIn(day3, l)),
+    ['until 2027-04-30 (Decree 174/2025)', 'đến 2027-04-30', 'do 30.04.2027'],
+    'as the dates beside them; a decree’s number stays'
+  );
   t.end();
 });
 

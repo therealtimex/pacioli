@@ -10,6 +10,8 @@
  *   the line, and under it the chosen group's full name and rates (S3-4:
  *   the options are short). "What each group covers" holds Circular 69's
  *   examples. Revenue with no business line is one read-only line (S2-3).
+ * - No groups saved for this year yet: each row opens on last year's, said
+ *   as last year's until it is saved (vn12 follow-up 2).
  * - The allowance (S2-2, S3-3): only under the % of revenue status with
  *   two or more different PIT rates among the groups chosen, live. Lowest
  *   tax (the default; it follows revenue all year) or my own amounts, which
@@ -40,6 +42,7 @@ import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
 import Input from './ui/Input.vue';
 import Label from './ui/Label.vue';
+import Notice from './ui/Notice.vue';
 import Select from './ui/Select.vue';
 import Textarea from './ui/Textarea.vue';
 import WholeText from './WholeText.vue';
@@ -72,8 +75,15 @@ const ratesOf = (g: SectorGroup) =>
 /** The rows' choices, by business line ('' for none). */
 const chosen = ref<Record<string, SectorGroup | ''>>(
   Object.fromEntries(
-    props.setup.lines.map((l) => [l.businessLine, l.sectorGroup ?? ''])
+    props.setup.lines.map((l) => [
+      l.businessLine,
+      l.sectorGroup ?? l.lastYearGroup ?? '',
+    ])
   )
+);
+/** Rows filled in with last year's group. */
+const fromLastYear = computed(() =>
+  props.setup.lines.some((l) => !l.sectorGroup && l.lastYearGroup)
 );
 const idOf = (i: number) => `household-tax-group-${i}`;
 
@@ -229,6 +239,17 @@ async function save() {
       </dl>
     </details>
 
+    <Notice
+      v-if="fromLastYear"
+      level="attention"
+      data-test="household-tax-last-year"
+      >{{
+        t('householdTax.lastYear', {
+          last: String(setup.lastYear ?? setup.year - 1),
+          year: String(setup.year),
+        })
+      }}</Notice
+    >
     <p
       v-if="!setup.lines.length"
       class="text-sm text-text-muted"

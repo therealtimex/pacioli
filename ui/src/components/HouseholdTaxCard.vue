@@ -209,7 +209,18 @@ const quarterRevenue = computed(() =>
 const attention = computed(() => {
   const x = tax.value;
   if (!x || x.flags.under) return null;
-  const lines = x.unassigned.map((u) => u.businessLine);
+  // Task vn12 (Product/UX 188b S4-1): the open form says which lines it
+  // filled in with last year's group; here only the ones still empty.
+  const filled = new Set(
+    formOpenWith.value
+      ? props.card
+          .setup!.lines.filter((l) => !l.sectorGroup && l.lastYearGroup)
+          .map((l) => l.businessLine)
+      : []
+  );
+  const lines = x.unassigned
+    .map((u) => u.businessLine)
+    .filter((l) => !filled.has(l));
   const noLine = x.noLine?.revenueYearToDate ?? null;
   if (!lines.length && !noLine) return null;
   return { lines, noLine };
