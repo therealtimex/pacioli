@@ -294,6 +294,11 @@ test('a batch waiting when the company became a household: the year start goes, 
   await typeChange(fyo, '2027-01-01', 'tt133', 'household');
   const no = await refused(() => decideBatch(fyo, id, approve, TOKEN));
   t.equal(no?.code, 'APPROVAL_STALE', 'it can’t be approved');
+  t.equal(
+    no?.details?.documents,
+    names.length,
+    'the page is told the batch holds others'
+  );
   t.ok(
     String(no?.message).endsWith(
       `Once batch ${id} is rejected, the agent discards ${ys} and requests a new batch with the rest.`

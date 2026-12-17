@@ -13,7 +13,11 @@ import { documentTypeName } from './docTypes';
 import { tillSectionOf } from './till';
 import { credentialRefusalKey, nameMismatchParams } from './credentials';
 import { session, tn } from './session';
-import { sinceSentence } from './view';
+import {
+  closesStaleWayOutKeys,
+  isHouseholdYearStart,
+  sinceSentence,
+} from './view';
 import {
   andText,
   closeEntryWords,
@@ -132,6 +136,8 @@ export function closingStaleWords(err: ApiError, t: Translate): string | null {
   const d = (err.details ?? {}) as {
     closingStale?: Stale;
     notCurrent?: { closingStale?: Stale }[];
+    /** How many documents the batch holds (absent from an older server). */
+    documents?: unknown;
   };
   const isStale = (c: Stale | undefined): c is Stale & { since: string } =>
     typeof c?.since === 'string';
@@ -151,6 +157,11 @@ export function closingStaleWords(err: ApiError, t: Translate): string | null {
   const closes = items.map((n) => n?.closingStale).filter(isStale);
   if (!isStale(single) && !closes.length) return null;
   if (session.lang === 'en' && err.message) return err.message;
+  // Task lp1: a household's old year start: the approval page's own words.
+  if (isStale(single) && isHouseholdYearStart(single) && !single.otherEntry)
+    return `${t('signedPosting.householdYearStartTitle')} ${t(
+      'signedPosting.householdYearStartWayOut'
+    )}`;
   if (isStale(single)) {
     // ui r170 (core2 r170; words-r170): a Vietnamese close is one unit: the
     // other entry out of date (W1), and every pending approval of the close
@@ -188,8 +199,15 @@ export function closingStaleWords(err: ApiError, t: Translate): string | null {
   const changed = items.length - closes.length;
   return [
     t('batch.closesStale', { count: closes.length }),
-    ...closes.map(reason),
-    t('batch.closesStaleWayOut'),
+    ...closes.map((c) =>
+      isHouseholdYearStart(c)
+        ? t('signedPosting.householdYearStartTitle')
+        : reason(c)
+    ),
+    ...closesStaleWayOutKeys(
+      closes,
+      typeof d.documents === 'number' ? d.documents : items.length
+    ).map((key) => t(key)),
     ...(changed > 0 ? [t('batch.notCurrent', { count: changed })] : []),
   ].join(' ');
 }
