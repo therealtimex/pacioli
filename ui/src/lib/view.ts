@@ -226,6 +226,13 @@ export interface Batch {
   draftedBy?: string | null;
   /** Issue 182: a till batch's second maker, who asked again (absent: none). */
   alsoMadeBy?: string;
+  /** Issue 199: the approver who counted and closed a cashier's session. */
+  countedBy?: string;
+  /**
+   * Issue 199: a till batch one of its makers approved, with a second approver
+   * required since: it posts nothing, and its session asks again.
+   */
+  needsSecondApprover?: true;
   /**
    * #95 P2: an agent's request, whom the owner said the agent drafts for
    * (`owner` or a named approver's `APC-…`; signed with the decision); null
@@ -1792,6 +1799,7 @@ export function postingNotice(r: {
   documents: number;
   effectiveStatus?: string;
   lapsed?: Lapse | null;
+  needsSecondApprover?: true;
 }): { key: string; posted: number; documents: number } | null {
   if (r.decision?.decision !== 'approve') return null;
   // A lapsed approval or batch posts nothing: no next step to offer.
@@ -1803,6 +1811,8 @@ export function postingNotice(r: {
   // #87: nor one decided under a key today's can't check: it posts
   // nothing, and the decision says to approve it again.
   if (r.effectiveStatus === 'unverifiable') return null;
+  // Issue 199: nor one that needs a second approver first.
+  if (r.needsSecondApprover) return null;
   if (r.posted >= r.documents) return null;
   return {
     key: r.posted === 0 ? 'posting.next' : 'posting.advancing',

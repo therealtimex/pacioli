@@ -623,6 +623,18 @@ export default language({
     'batch.closesStaleWayOut': 'Reject the batch, and your agent drafts the close again.',
     'batch.householdYearStartWayOut': 'Reject the batch, and your agent discards this entry. Nothing takes its place.',
     'batch.householdYearStartRest': 'It then asks for approval of the rest again.',
+    'settled.only': '{document} settles {amount} of {invoice}, which owes only {owes}.',
+    'settled.onlyAfter': '{document} settles {amount} of {invoice}, which owes only {owes} after the documents before it in this batch.',
+    'settled.nothing': '{document} settles {amount} of {invoice}, which owes nothing more.',
+    'settled.nothingAfter': '{document} settles {amount} of {invoice}, which owes nothing more after the documents before it in this batch.',
+    'settled.cancelled': '{document} settles {invoice}, which was cancelled.',
+    'settled.reject': 'Nothing was approved. Reject this request.',
+    'settled.rejectBatch': 'Nothing was approved. Reject the batch.',
+    'settled.again': '{name} is then drafted again for {owes} or less.',
+    'settled.part': '{name} is then drafted again with {owes} or less for {invoice}.',
+    'settled.without': '{name} is then drafted again without {invoice}.',
+    'settled.discard': '{name} is then discarded.',
+    'settled.rest': 'The rest of the batch is asked for again.',
     'batch.unbalancedDocs':
       'Documents that do not balance as they would post: {count}. The ledger would refuse them. Reject the batch and ask the agent to fix them.',
     'batch.docList': 'Documents in posting order',
@@ -4207,6 +4219,14 @@ export default language({
       'You drafted this. Approving it yourself is recorded as self-approved, with your name.',
     'own.note.second':
       'You drafted this, and this company requires a second approver: someone else must approve it. Your approval would be refused.',
+    'own.note.cashiersSecond':
+      'You counted or asked for this closing, and this company requires a second approver: someone else must approve it. Your approval would be refused.',
+    'own.note.cashiersSelf':
+      'You counted or asked for this closing. Approving it yourself is recorded as self-approved, with your name.',
+    'own.note.cashiersWayOut':
+      'If there is no other approver, reject this batch. Then {name} signs in at the till and asks for approval again on the session’s page, and you can approve that one.',
+    'own.note.countedWayOut':
+      'If there is no other approver, the owner can add one under Sign-ins, or turn “Require a second approver” off in Settings. This batch can then be approved.',
     'own.note.twoWayOut':
       'If only the two of you can approve, reject this batch. Then {name} asks for approval again on the session’s page, and {second} can approve that one.',
     'own.note.delegate':
@@ -5871,6 +5891,14 @@ export default language({
     'till.close.cashOutAccount': 'Choose where the cash goes.',
     'till.close.cashOutMore': 'More is taken out than was counted.',
     'till.close.check': 'Check the count',
+    'till.close.ownerCounts':
+      'This is cashier {cashier}’s session',
+    'till.close.ownerCountsSecond':
+      'If you count and close it, you are recorded with {cashier} as having made the request. This company requires a second approver, so you won’t be able to approve it: another approver must. If {cashier} can still sign in, let them close it. If there is no other approver, the owner can add one under Sign-ins, or turn “Require a second approver” off in Settings, before or after closing.',
+    'till.close.ownerCountsSelf':
+      'This is cashier {cashier}’s session. If you count and close it, you are recorded with {cashier} as having made the request. You can still approve it; it is then recorded as approving your own work.',
+    'till.close.ownerCountsUnknown':
+      'This is cashier {cashier}’s session. If you count and close it, you are recorded with {cashier} as having made the request. If this company requires a second approver, you won’t be able to approve it.',
     'till.close.whoApproves':
       'Closing asks for one approval of the whole session. Anyone at this screen can give it; if the company requires a second approver, someone else must.',
     'till.close.send': 'Close and ask for approval',
@@ -5981,8 +6009,56 @@ export default language({
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.asksAgain':
       '{name} closed this session. If you ask for approval again, you and {name} are both recorded as having made the request.',
+    'till.session.counted':
+      '{name} counted the cash of cashier {cashier}’s session. {name}, {cashier} and the approver who asks again are all recorded as having made the request.',
     'till.session.asksAgainSecond':
       'This company requires a second approver, so neither of you can approve it: a third person must. If {name} asks instead, you can approve it.',
+    'batch.secondNow':
+      '{name} made this request and approved it, and this company now requires a second approver. So it can’t post.',
+    'batch.secondNowStep':
+      'If there is another approver, ask for approval again on the till session’s page. They then approve the new request.',
+    'batch.secondNowAlone':
+      'If there is no other approver, don’t ask again yet. {rest}',
+    'batch.secondNowOff':
+      'The owner can add an approver under Sign-ins, or turn “Require a second approver” off in Settings: this batch can then post as it is. Once a newer request replaces it, it never posts.',
+    'batch.secondNowHeld':
+      'It also holds a return that can’t post. The owner can turn the requirement off in Settings, post this batch up to that return, and discard the return.',
+    'till.session.secondNow':
+      '{name} made this session’s request and approved it, and this company now requires a second approver. So it can’t post. If there is another approver, ask again, and they approve the new request. The old one is set aside.',
+    'batch.requestedAt':
+      'Requested at {at}',
+    'own.refused.secondCashiers':
+      'This company requires a second approver, and you counted this till or asked for its approval: someone else must approve it. Nothing was approved or posted.',
+    'own.note.bothWayOutAsked':
+      'Reject this batch first. Then {name} (at the till) or {counted} asks for approval again on the session’s page, and you can approve that one.',
+    'own.note.bothWayOutCounted':
+      'Reject this batch first. Then {name} (at the till) or you ask for approval again on the session’s page, and {second} can approve that one.',
+    'till.session.cantYou':
+      'This company requires a second approver, so you can’t approve it: another approver must.',
+    'till.session.cantBoth':
+      'This company requires a second approver: if you ask, neither you nor {name} can approve it.',
+    'till.session.wayEither':
+      'Let {cashier} (at the till) or {name} ask instead. Then you can approve it.',
+    'till.session.wayCounter':
+      'Let {name} ask instead. Then you can approve it.',
+    'till.session.wayCashier':
+      'Let {cashier} sign in at the till and ask instead. Then you can approve it.',
+    'till.session.wayRejectFirst':
+      'To approve it yourself, reject the waiting request first. {cashier} can then sign in at the till and ask, and you can approve that one.',
+    'till.session.wayAskThenReject':
+      'To approve it yourself, ask, then reject the new request. {cashier} can then sign in at the till and ask, and you can approve that one.',
+    'till.session.wayStuck':
+      'If {cashier} can still sign in at the till, you can approve it yourself: ask, then reject the new request. {cashier} then asks at the till, and you can approve that one.',
+    'till.session.secondNowAlone':
+      'If there is no other approver and {cashier} can’t sign in, don’t ask again yet. {rest}',
+    'till.session.wayLast':
+      'If that isn’t possible, the owner can add an approver under Sign-ins, or turn the requirement off in Settings.',
+    'till.session.wayNone':
+      'If there is none, the owner can add one under Sign-ins, or turn the requirement off in Settings.',
+    'till.session.rejectedBy':
+      '{name} rejected this request. Ask {name} why before you ask for approval again. The new request takes the session’s drafts as they are now.',
+    'till.session.needsNew':
+      'The session’s batch can’t post as it is, so someone has to ask for approval again.',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
@@ -6874,6 +6950,10 @@ export default language({
       'Drafted at the till by {name}, with their cashier sign-in',
     'own.draftedAtTill': 'drafted at the till by a cashier',
     // Product/UX r173 S4 2: an owner's till batch.
+    'own.countedForCashier':
+      'Counted and closed by {counted}, for cashier {name}',
+    'own.countedForCashierAsked':
+      'Counted and closed by {counted}, for cashier {name}; asked for again by {second}',
     'own.draftedAtTillByTwo':
       'Closed at the till by {name}, asked for again by {second}',
     'own.draftedAtTillBy': 'Drafted at the till by {name}',

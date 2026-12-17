@@ -605,6 +605,18 @@ export default language({
     'batch.closesStaleWayOut': 'Hãy từ chối lô này, và agent của bạn sẽ lập lại bút toán kết chuyển.',
     'batch.householdYearStartWayOut': 'Hãy từ chối lô này, và agent của bạn sẽ bỏ bút toán này. Không cần lập bút toán nào thay thế.',
     'batch.householdYearStartRest': 'Sau đó agent sẽ yêu cầu duyệt lại các chứng từ còn lại.',
+    'settled.only': '{document} tất toán {amount} của {invoice}, nhưng {invoice} chỉ còn {owes} chưa tất toán.',
+    'settled.onlyAfter': '{document} tất toán {amount} của {invoice}, nhưng sau các chứng từ đứng trước trong lô này, {invoice} chỉ còn {owes} chưa tất toán.',
+    'settled.nothing': '{document} tất toán {amount} của {invoice}, nhưng {invoice} không còn khoản nào chưa tất toán.',
+    'settled.nothingAfter': '{document} tất toán {amount} của {invoice}, nhưng sau các chứng từ đứng trước trong lô này, {invoice} không còn khoản nào chưa tất toán.',
+    'settled.cancelled': '{document} tất toán {invoice}, nhưng {invoice} đã bị hủy.',
+    'settled.reject': 'Chưa có gì được duyệt. Hãy từ chối yêu cầu này.',
+    'settled.rejectBatch': 'Chưa có gì được duyệt. Hãy từ chối lô này.',
+    'settled.again': 'Sau đó {name} được lập lại với số tiền không quá {owes}.',
+    'settled.part': 'Sau đó {name} được lập lại, trong đó phần của {invoice} không quá {owes}.',
+    'settled.without': 'Sau đó {name} được lập lại, không có {invoice}.',
+    'settled.discard': 'Sau đó {name} được bỏ.',
+    'settled.rest': 'Các chứng từ còn lại của lô được gửi duyệt lại.',
     'batch.unbalancedDocs':
       '{count} chứng từ không cân khi ghi sổ. Sổ cái sẽ từ chối chúng. Hãy từ chối lô và yêu cầu agent sửa.',
     'batch.docList': 'Chứng từ theo thứ tự ghi sổ',
@@ -4111,6 +4123,14 @@ export default language({
       'Bạn đã lập chứng từ này. Tự duyệt sẽ được ghi lại là tự duyệt, kèm tên bạn.',
     'own.note.second':
       'Bạn đã lập chứng từ này, và công ty yêu cầu người duyệt thứ hai: người khác phải duyệt. Bạn duyệt sẽ bị từ chối.',
+    'own.note.cashiersSecond':
+      'Bạn đã kiểm đếm hoặc xin duyệt lần đóng ca này, và công ty yêu cầu người duyệt thứ hai: người khác phải duyệt. Bạn duyệt sẽ bị từ chối.',
+    'own.note.cashiersSelf':
+      'Bạn đã kiểm đếm hoặc xin duyệt lần đóng ca này. Nếu bạn tự duyệt, việc này được ghi là tự phê duyệt, kèm tên bạn.',
+    'own.note.cashiersWayOut':
+      'Nếu không có người duyệt nào khác, hãy từ chối lô này. Sau đó {name} đăng nhập tại quầy và yêu cầu phê duyệt lại trên trang của ca, rồi bạn có thể duyệt lô đó.',
+    'own.note.countedWayOut':
+      'Nếu không có người duyệt nào khác, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt. Khi đó lô này có thể được duyệt.',
     'own.note.twoWayOut':
       'Nếu chỉ có hai người có quyền duyệt, hãy từ chối lô này. Sau đó {name} yêu cầu phê duyệt lại trên trang của ca, và {second} có thể duyệt lô mới.',
     'own.note.delegate':
@@ -5725,6 +5745,14 @@ export default language({
     'till.close.cashOutAccount': 'Hãy chọn nơi nhận tiền.',
     'till.close.cashOutMore': 'Số tiền rút nhiều hơn số đếm được.',
     'till.close.check': 'Kiểm tra số đếm',
+    'till.close.ownerCounts':
+      'Đây là ca của thu ngân {cashier}',
+    'till.close.ownerCountsSecond':
+      'Nếu bạn kiểm đếm và đóng ca, bạn được ghi cùng {cashier} là người lập yêu cầu. Công ty này yêu cầu người duyệt thứ hai, nên bạn sẽ không được duyệt: người duyệt khác phải duyệt. Nếu {cashier} còn đăng nhập được, hãy để họ đóng ca. Nếu không có người duyệt nào khác, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt, trước hoặc sau khi đóng ca.',
+    'till.close.ownerCountsSelf':
+      'Đây là ca của thu ngân {cashier}. Nếu bạn kiểm đếm và đóng ca, bạn được ghi cùng {cashier} là người lập yêu cầu. Bạn vẫn có thể duyệt; khi đó việc này được ghi là bạn tự duyệt việc của mình.',
+    'till.close.ownerCountsUnknown':
+      'Đây là ca của thu ngân {cashier}. Nếu bạn kiểm đếm và đóng ca, bạn được ghi cùng {cashier} là người lập yêu cầu. Nếu công ty yêu cầu người duyệt thứ hai, bạn sẽ không được duyệt.',
     'till.close.whoApproves':
       'Đóng ca sẽ yêu cầu một lần phê duyệt cho cả ca. Bất kỳ ai ở màn hình này đều có thể phê duyệt; nếu công ty yêu cầu người phê duyệt thứ hai, người khác phải phê duyệt.',
     'till.close.send': 'Đóng ca và yêu cầu phê duyệt',
@@ -5832,8 +5860,56 @@ export default language({
     'till.session.requestAgain': 'Xin duyệt lại',
     'till.session.asksAgain':
       '{name} đã đóng ca này. Nếu bạn yêu cầu phê duyệt lại, cả bạn và {name} đều được ghi là người lập yêu cầu.',
+    'till.session.counted':
+      '{name} đã kiểm đếm tiền mặt của ca do thu ngân {cashier} bán. {name}, {cashier} và người duyệt yêu cầu lại đều được ghi là người lập yêu cầu.',
     'till.session.asksAgainSecond':
       'Công ty này yêu cầu người duyệt thứ hai, nên cả hai đều không được duyệt: phải là người thứ ba. Nếu {name} yêu cầu thay bạn thì bạn có thể duyệt.',
+    'batch.secondNow':
+      '{name} đã lập yêu cầu này và tự duyệt, còn công ty nay yêu cầu người duyệt thứ hai. Vì vậy không thể ghi sổ lô này.',
+    'batch.secondNowStep':
+      'Nếu có người duyệt khác, hãy xin duyệt lại ở trang của ca. Sau đó người đó duyệt yêu cầu mới.',
+    'batch.secondNowAlone':
+      'Nếu không có người duyệt nào khác, khoan xin duyệt lại. {rest}',
+    'batch.secondNowOff':
+      'Chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu người duyệt thứ hai trong Cài đặt: khi tắt, lô này ghi sổ được như hiện tại. Khi đã có yêu cầu mới thay thế, lô này không bao giờ ghi sổ được nữa.',
+    'batch.secondNowHeld':
+      'Lô này còn có một phiếu trả hàng không ghi sổ được. Chủ công ty có thể tắt yêu cầu người duyệt thứ hai trong Cài đặt, ghi sổ lô này đến phiếu trả hàng đó, rồi bỏ phiếu đó.',
+    'till.session.secondNow':
+      '{name} đã lập yêu cầu của ca này và tự duyệt, còn công ty nay yêu cầu người duyệt thứ hai. Vì vậy không thể ghi sổ. Nếu có người duyệt khác, hãy xin duyệt lại, rồi người đó duyệt yêu cầu mới. Yêu cầu cũ được để sang một bên.',
+    'batch.requestedAt':
+      'Yêu cầu lúc {at}',
+    'own.refused.secondCashiers':
+      'Công ty này yêu cầu người duyệt thứ hai, và bạn đã kiểm đếm hoặc xin duyệt ca này: người khác phải duyệt. Chưa có gì được duyệt hoặc ghi sổ.',
+    'own.note.bothWayOutAsked':
+      'Hãy từ chối lô này trước. Sau đó {name} (tại quầy) hoặc {counted} xin duyệt lại trên trang của ca, rồi bạn có thể duyệt lô đó.',
+    'own.note.bothWayOutCounted':
+      'Hãy từ chối lô này trước. Sau đó {name} (tại quầy) hoặc bạn xin duyệt lại trên trang của ca, rồi {second} có thể duyệt lô đó.',
+    'till.session.cantYou':
+      'Công ty này yêu cầu người duyệt thứ hai, nên bạn không được duyệt: người duyệt khác phải duyệt.',
+    'till.session.cantBoth':
+      'Công ty này yêu cầu người duyệt thứ hai: nếu bạn xin duyệt, cả bạn và {name} đều không được duyệt.',
+    'till.session.wayEither':
+      'Hãy để {cashier} (tại quầy) hoặc {name} xin duyệt thay bạn. Khi đó bạn có thể duyệt.',
+    'till.session.wayCounter':
+      'Hãy để {name} xin duyệt thay bạn. Khi đó bạn có thể duyệt.',
+    'till.session.wayCashier':
+      'Hãy để {cashier} đăng nhập tại quầy và xin duyệt thay bạn. Khi đó bạn có thể duyệt.',
+    'till.session.wayRejectFirst':
+      'Để tự duyệt, trước hết hãy từ chối yêu cầu đang chờ. Sau đó {cashier} có thể đăng nhập tại quầy và xin duyệt, rồi bạn có thể duyệt yêu cầu đó.',
+    'till.session.wayAskThenReject':
+      'Để tự duyệt, hãy xin duyệt rồi từ chối yêu cầu mới. Sau đó {cashier} có thể đăng nhập tại quầy và xin duyệt, rồi bạn có thể duyệt yêu cầu đó.',
+    'till.session.wayStuck':
+      'Nếu {cashier} vẫn đăng nhập được tại quầy, bạn có thể tự duyệt: hãy xin duyệt rồi từ chối yêu cầu mới. Sau đó {cashier} xin duyệt tại quầy và bạn có thể duyệt yêu cầu đó.',
+    'till.session.secondNowAlone':
+      'Nếu không có người duyệt nào khác và {cashier} không đăng nhập được, khoan xin duyệt lại. {rest}',
+    'till.session.wayLast':
+      'Nếu không được, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu này trong Cài đặt.',
+    'till.session.wayNone':
+      'Nếu không có ai, chủ công ty có thể thêm người duyệt ở trang “Mã đăng nhập”, hoặc tắt yêu cầu này trong Cài đặt.',
+    'till.session.rejectedBy':
+      '{name} đã từ chối yêu cầu này. Hãy hỏi {name} lý do trước khi xin duyệt lại. Yêu cầu mới lấy các bản nháp của ca như hiện tại.',
+    'till.session.needsNew':
+      'Không thể ghi sổ lô của ca này như hiện tại, nên cần có người xin duyệt lại.',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).
@@ -6707,6 +6783,10 @@ export default language({
     'own.draftedByCashier':
       'Do {name} lập tại quầy, bằng đăng nhập thu ngân của họ',
     'own.draftedAtTill': 'thu ngân lập tại quầy',
+    'own.countedForCashier':
+      '{counted} kiểm đếm và đóng ca, cho thu ngân {name}',
+    'own.countedForCashierAsked':
+      '{counted} kiểm đếm và đóng ca, cho thu ngân {name}; {second} xin duyệt lại',
     'own.draftedAtTillByTwo':
       '{name} đóng ca tại quầy, {second} yêu cầu phê duyệt lại',
     'own.draftedAtTillBy': 'Do {name} lập tại quầy',

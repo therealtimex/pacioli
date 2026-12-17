@@ -35,6 +35,8 @@ import { api, handleError, token } from '../lib/useApi';
 import {
   cashierName,
   draftedByText,
+  giveCashierName,
+  isCashierWho,
   requesterText,
 } from '../lib/cashierNames';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -333,11 +335,20 @@ const askedAgainText = computed(() => {
   if (!g) return '';
   const words = askedAgainWords(g, t, when, (w) => cashierName(w) ?? w);
   // Who can approve it is said in the decide panel, while it is undecided.
-  return batch.value?.alsoMadeBy ? `${words} ${t('own.twoMakers')}` : words;
+  // Issue 199: who counted a cashier's session is said under "Requested by".
+  return batch.value?.alsoMadeBy && !batch.value.countedBy
+    ? `${words} ${t('own.twoMakers')}`
+    : words;
 });
 /** Issue 182: returns in it that can't post; what's next is on the session. */
 const till = computed(() =>
   batch.value ? tillSectionOf(batch.value.summary) : null
+);
+// Issue 199: a named approver can't list the cashiers; the batch says who.
+watch(
+  till,
+  (s) => s && giveCashierName(batch.value?.draftedBy, s.cashier),
+  { immediate: true }
 );
 const heldReturns = computed(() => till.value?.heldReturns ?? []);
 /** Its posting stopped at one of them: posting again only stops there again. */
@@ -379,6 +390,15 @@ async function postOwn() {
   try {
     const { result } = await api.postBatch(token(), b.id, session.name);
     await load();
+    // Issue 199: the second-approver setting was switched on since this page
+    // loaded: the note says why, and what to do.
+    if (batch.value?.needsSecondApprover) {
+      await nextTick();
+      document
+        .querySelector<HTMLElement>('[data-test=batch-second-now]')
+        ?.focus();
+      return;
+    }
     if (result.stoppedAt) {
       // #35: e.g. PERIOD_LOCKED. Not "posted": say how far it got and why.
       postError.value = batchStopText(result.posted, result.stoppedAt, t);
@@ -548,7 +568,9 @@ const typeName = (
       <template v-if="batch" #status>
         <StatusBadge
           :status="batch.status"
-          :effective-status="batch.effectiveStatus"
+          :effective-status="
+            batch.needsSecondApprover ? 'unverifiable' : batch.effectiveStatus
+          "
           :out-of-date="batchOutOfDate(batch)"
         />
       </template>
@@ -760,6 +782,38 @@ const typeName = (
             >{{ t('till.held.openSession', { session: till!.session }) }}</Button
           >
         </Alert>
+        <Alert
+          v-if="batch.needsSecondApprover"
+          tone="warn"
+          tabindex="-1"
+          data-test="batch-second-now"
+        >
+          <p>
+            {{
+              t('batch.secondNow', { name: batch.decision?.approverId ?? '' })
+            }}
+          </p>
+          <p class="font-bold mt-1" data-test="batch-second-now-step">
+            {{
+              t(heldReturns.length ? 'batch.secondNowHeld' : 'batch.secondNowStep')
+            }}
+          </p>
+          <p
+            v-if="!heldReturns.length"
+            class="mt-1"
+            data-test="batch-second-now-alone"
+          >
+            {{ t('batch.secondNowAlone', { rest: t('batch.secondNowOff') }) }}
+          </p>
+          <Button
+            v-if="till && !heldReturns.length"
+            class="mt-2"
+            size="sm"
+            :to="{ name: 'till-session', params: { name: till.session } }"
+            data-test="batch-second-now-session"
+            >{{ t('till.held.openSession', { session: till.session }) }}</Button
+          >
+        </Alert>
         <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
           askedAgainText
         }}</Alert>
@@ -829,10 +883,14 @@ const typeName = (
             </dl>
             <p class="text-text-muted">
               {{
-                t('batch.requested', {
-                  who: requesterText(batch.requestedBy),
-                  at: when(batch.requestedAt),
-                })
+                // Issue 199: an approver counted or asked for a cashier's
+                // session: the line below says who; only the time here.
+                isCashierWho(batch.draftedBy) && batch.alsoMadeBy
+                  ? t('batch.requestedAt', { at: when(batch.requestedAt) })
+                  : t('batch.requested', {
+                      who: requesterText(batch.requestedBy),
+                      at: when(batch.requestedAt),
+                    })
               }}
             </p>
             <p
@@ -840,7 +898,14 @@ const typeName = (
               class="font-medium"
               data-test="drafted-by"
             >
-              {{ draftedByText(batch.draftedBy, atTill, batch.alsoMadeBy) }}
+              {{ 
+                draftedByText(
+                  batch.draftedBy,
+                  atTill,
+                  batch.alsoMadeBy,
+                  batch.countedBy
+                )
+              }}
             </p>
             <p
               v-if="draftedFor"
@@ -1116,6 +1181,7 @@ const typeName = (
               :decision="batch.decision"
               :drafted-by="batch.draftedBy"
               :also-made-by="batch.alsoMadeBy"
+              :counted-by="batch.countedBy"
               :effective-status="batch.effectiveStatus"
               :again-via="batchAgainVia(batch)"
               :not-yet="heldReturns.length > 0"
@@ -1138,7 +1204,7 @@ const typeName = (
               :effective-status="batch.effectiveStatus"
               :drafted-by="batch.draftedBy"
               :replayed="replayed"
-              :next="next"
+              :next="batch.needsSecondApprover && !next ? null : next"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
@@ -1154,6 +1220,7 @@ const typeName = (
               :quick-reasons="quickReasons"
               :drafted-by="batch.draftedBy"
               :also-made-by="batch.alsoMadeBy"
+              :counted-by="batch.countedBy"
               :confirm="{
                 kind: 'batch',
                 documents: batch.documents,

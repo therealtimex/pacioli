@@ -730,6 +730,14 @@ export interface BatchView {
    * approver. Absent on every other batch.
    */
   alsoMadeBy?: string;
+  /** Issue 199: the approver who counted and closed a cashier's session. */
+  countedBy?: string;
+  /**
+   * Issue 199: a till session's batch one of its makers approved, with a
+   * second approver required since: posting refuses it, and the session can be
+   * asked for again.
+   */
+  needsSecondApprover?: true;
   /** #95 P2: an agent's batch, whom the owner said the agent drafts for. */
   draftedFor: string | null;
   /** #95 r94: the name on that sign-in; null for `owner` or none. */

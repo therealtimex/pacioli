@@ -686,6 +686,18 @@ export default language({
     'batch.closesStaleWayOut': 'Odrzuć pakiet, a agent przygotuje zamknięcie od nowa.',
     'batch.householdYearStartWayOut': 'Odrzuć pakiet, a agent usunie ten zapis. Nic go nie zastąpi.',
     'batch.householdYearStartRest': 'Potem ponownie poprosi o zatwierdzenie pozostałych dokumentów.',
+    'settled.only': '{document} rozlicza {amount} z {invoice}, a do rozliczenia zostało tylko {owes}.',
+    'settled.onlyAfter': '{document} rozlicza {amount} z {invoice}, a po wcześniejszych dokumentach tego pakietu do rozliczenia zostaje tylko {owes}.',
+    'settled.nothing': '{document} rozlicza {amount} z {invoice}, a nie ma tam już nic do rozliczenia.',
+    'settled.nothingAfter': '{document} rozlicza {amount} z {invoice}, a po wcześniejszych dokumentach tego pakietu nie ma tam już nic do rozliczenia.',
+    'settled.cancelled': '{document} rozlicza {invoice}, a {invoice} anulowano.',
+    'settled.reject': 'Nic nie zatwierdzono. Odrzuć tę prośbę.',
+    'settled.rejectBatch': 'Nic nie zatwierdzono. Odrzuć pakiet.',
+    'settled.again': 'Potem {name} trzeba przygotować od nowa na kwotę nie większą niż {owes}.',
+    'settled.part': 'Potem {name} trzeba przygotować od nowa, z kwotą dla {invoice} nie większą niż {owes}.',
+    'settled.without': 'Potem {name} trzeba przygotować od nowa, bez {invoice}.',
+    'settled.discard': 'Potem {name} trzeba usunąć.',
+    'settled.rest': 'O zatwierdzenie pozostałych dokumentów pakietu trzeba poprosić ponownie.',
     'batch.unbalancedDocs':
       'Dokumenty, które nie bilansują się tak, jak zostałyby zaksięgowane: {count}. Księga by je odrzuciła. Odrzuć pakiet i poproś agenta o poprawki.',
     'batch.docList': 'Dokumenty w kolejności księgowania',
@@ -4459,6 +4471,14 @@ export default language({
       'To Ty przygotowałeś ten szkic. Zatwierdzenie go samodzielnie zostanie zapisane jako zatwierdzenie przez siebie, z Twoim nazwiskiem.',
     'own.note.second':
       'To Ty przygotowałeś ten szkic, a ta firma wymaga drugiego zatwierdzającego: musi go zatwierdzić ktoś inny. Twoje zatwierdzenie zostałoby odrzucone.',
+    'own.note.cashiersSecond':
+      'To Ty policzyłeś(-aś) kasę lub poprosiłeś(-aś) o zatwierdzenie tego zamknięcia, a ta firma wymaga drugiego zatwierdzającego: musi je zatwierdzić ktoś inny. Twoje zatwierdzenie zostałoby odrzucone.',
+    'own.note.cashiersSelf':
+      'To Ty policzyłeś(-aś) kasę lub poprosiłeś(-aś) o zatwierdzenie tego zamknięcia. Jeśli sam(a) je zatwierdzisz, zostanie to zapisane jako samodzielne zatwierdzenie, z Twoim nazwiskiem.',
+    'own.note.cashiersWayOut':
+      'Jeśli nie ma innego zatwierdzającego, odrzuć ten pakiet. Potem {name} loguje się przy kasie i ponownie prosi o zatwierdzenie na stronie zmiany, a Ty możesz zatwierdzić tamten pakiet.',
+    'own.note.countedWayOut':
+      'Jeśli nie ma innego zatwierdzającego, właściciel może go dodać na stronie „Loginy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach. Wtedy ten pakiet będzie można zatwierdzić.',
     'own.note.twoWayOut':
       'Jeśli zatwierdzać możecie tylko Wy dwoje, odrzuć ten pakiet. Potem {name} ponownie prosi o zatwierdzenie na stronie zmiany, a {second} może zatwierdzić nowy pakiet.',
     'own.note.delegate':
@@ -6245,6 +6265,14 @@ export default language({
     'till.close.cashOutAccount': 'Wybierz, dokąd trafia gotówka.',
     'till.close.cashOutMore': 'Wypłacono więcej, niż policzono.',
     'till.close.check': 'Sprawdź stan',
+    'till.close.ownerCounts':
+      'To zmiana kasjera: {cashier}',
+    'till.close.ownerCountsSecond':
+      'Jeśli policzysz gotówkę i zamkniesz tę zmianę, zostaniesz zapisany(-a) razem z kasjerem ({cashier}) jako autor prośby. Ta firma wymaga drugiego zatwierdzającego, więc nie będziesz móc jej zatwierdzić: musi to zrobić inny zatwierdzający. Jeśli {cashier} może się jeszcze zalogować, niech sam(a) zamknie zmianę. Jeśli nie ma innego zatwierdzającego, właściciel może go dodać na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach, przed zamknięciem lub po nim.',
+    'till.close.ownerCountsSelf':
+      'To zmiana kasjera: {cashier}. Jeśli policzysz gotówkę i zamkniesz tę zmianę, zostaniesz zapisany(-a) razem z kasjerem ({cashier}) jako autor prośby. Nadal możesz ją zatwierdzić; zostanie to zapisane jako zatwierdzenie własnej pracy.',
+    'till.close.ownerCountsUnknown':
+      'To zmiana kasjera: {cashier}. Jeśli policzysz gotówkę i zamkniesz tę zmianę, zostaniesz zapisany(-a) razem z kasjerem ({cashier}) jako autor prośby. Jeśli ta firma wymaga drugiego zatwierdzającego, nie będziesz móc jej zatwierdzić.',
     'till.close.whoApproves':
       'Zamknięcie prosi o jedno zatwierdzenie całej zmiany. Może go udzielić każdy przy tym ekranie; jeśli firma wymaga drugiego zatwierdzającego, musi to zrobić ktoś inny.',
     'till.close.send': 'Zamknij i poproś o zatwierdzenie',
@@ -6361,8 +6389,56 @@ export default language({
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.asksAgain':
       'Osoba, która zamknęła tę zmianę: {name}. Jeśli teraz Ty ponownie poprosisz o zatwierdzenie, obie osoby zostaną zapisane jako autorzy prośby.',
+    'till.session.counted':
+      'Gotówkę policzył(a): {name}. Kasjer tej zmiany: {cashier}. Obie te osoby i zatwierdzający, który poprosi ponownie, zostaną zapisane jako autorzy prośby.',
     'till.session.asksAgainSecond':
       'Ta firma wymaga drugiego zatwierdzającego, więc żadna z tych osób nie może jej zatwierdzić: musi to zrobić ktoś trzeci. Jeśli zamiast Ciebie poprosi {name}, Ty możesz zatwierdzić.',
+    'batch.secondNow':
+      '{name} – ta osoba przygotowała tę prośbę i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego pakietu nie można zaksięgować.',
+    'batch.secondNowStep':
+      'Jeśli jest inny zatwierdzający, poproś ponownie o zatwierdzenie na stronie zmiany. Ta osoba zatwierdzi nową prośbę.',
+    'batch.secondNowAlone':
+      'Jeśli nie ma innego zatwierdzającego, na razie nie proś ponownie. {rest}',
+    'batch.secondNowOff':
+      'Właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach: po wyłączeniu ten pakiet można zaksięgować bez zmian. Gdy zastąpi go nowsza prośba, nie da się go już zaksięgować.',
+    'batch.secondNowHeld':
+      'Pakiet zawiera też zwrot, którego nie można zaksięgować. Właściciel może wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach, zaksięgować ten pakiet do tego zwrotu i odrzucić zwrot.',
+    'till.session.secondNow':
+      '{name} – ta osoba przygotowała prośbę dla tej zmiany i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego nie można jej zaksięgować. Jeśli jest inny zatwierdzający, poproś ponownie, a ta osoba zatwierdzi nową prośbę. Stara zostanie odłożona.',
+    'batch.requestedAt':
+      'Data prośby: {at}',
+    'own.refused.secondCashiers':
+      'Ta firma wymaga drugiego zatwierdzającego, a to Ty policzyłeś(-aś) tę kasę lub poprosiłeś(-aś) o zatwierdzenie: musi zatwierdzić ktoś inny. Nic nie zostało zatwierdzone ani zaksięgowane.',
+    'own.note.bothWayOutAsked':
+      'Najpierw odrzuć ten pakiet. Potem {name} (przy kasie) lub {counted} ponownie prosi o zatwierdzenie na stronie zmiany, a Ty możesz zatwierdzić tamten pakiet.',
+    'own.note.bothWayOutCounted':
+      'Najpierw odrzuć ten pakiet. Potem {name} (przy kasie) lub Ty ponownie prosisz o zatwierdzenie na stronie zmiany, a tamten pakiet może zatwierdzić {second}.',
+    'till.session.cantYou':
+      'Ta firma wymaga drugiego zatwierdzającego, więc nie możesz jej zatwierdzić: musi to zrobić inny zatwierdzający.',
+    'till.session.cantBoth':
+      'Ta firma wymaga drugiego zatwierdzającego: jeśli poprosisz Ty, zatwierdzić nie będzie mógł nikt z Was: ani Ty, ani {name}.',
+    'till.session.wayEither':
+      'Niech zamiast Ciebie poprosi {cashier} (przy kasie) lub {name}. Wtedy Ty możesz zatwierdzić.',
+    'till.session.wayCounter':
+      'Niech zamiast Ciebie poprosi {name}. Wtedy Ty możesz zatwierdzić.',
+    'till.session.wayCashier':
+      'Niech {cashier} zaloguje się przy kasie i poprosi zamiast Ciebie. Wtedy Ty możesz zatwierdzić.',
+    'till.session.wayRejectFirst':
+      'Aby zatwierdzić samodzielnie, najpierw odrzuć oczekującą prośbę. Potem {cashier} może zalogować się przy kasie i poprosić, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.wayAskThenReject':
+      'Aby zatwierdzić samodzielnie, poproś, a potem odrzuć nową prośbę. Wtedy {cashier} może zalogować się przy kasie i poprosić, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.wayStuck':
+      'Jeśli {cashier} nadal może zalogować się przy kasie, możesz zatwierdzić samodzielnie: poproś, a potem odrzuć nową prośbę. Następnie {cashier} poprosi przy kasie, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.secondNowAlone':
+      'Jeśli nie ma innego zatwierdzającego, a {cashier} nie może się zalogować, na razie nie proś ponownie. {rest}',
+    'till.session.wayLast':
+      'Jeśli to niemożliwe, właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
+    'till.session.wayNone':
+      'Jeśli nikogo takiego nie ma, właściciel może go dodać na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
+    'till.session.rejectedBy':
+      'Tę prośbę odrzucił(a) {name}. Zanim ponownie poprosisz o zatwierdzenie, zapytaj tę osobę o powód. Nowa prośba obejmie szkice tej zmiany w obecnej postaci.',
+    'till.session.needsNew':
+      'Pakietu tej zmiany nie można zaksięgować w obecnej postaci, więc ktoś musi ponownie poprosić o zatwierdzenie.',
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
@@ -7270,6 +7346,10 @@ export default language({
     'own.draftedByCashier':
       'Przygotowane przy kasie, własnym logowaniem kasjera, przez: {name}',
     'own.draftedAtTill': 'przygotowane przy kasie przez kasjera',
+    'own.countedForCashier':
+      'Kasę policzył(a) i zamknął(-ęła): {counted}; kasjer: {name}',
+    'own.countedForCashierAsked':
+      'Kasę policzył(a) i zamknął(-ęła): {counted}; kasjer: {name}; ponownie prosi: {second}',
     'own.draftedAtTillByTwo':
       'Zmianę zamknęła osoba: {name}; ponownie o zatwierdzenie prosi: {second}',
     'own.draftedAtTillBy': 'Przygotowane przy kasie przez: {name}',

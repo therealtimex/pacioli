@@ -121,8 +121,10 @@ watch(
 );
 const again = computed(
   () =>
-    !cashier.value &&
     !!s.data.value &&
+    // Issue 199: a cashier asks again for their own once it was rejected (they
+    // don't read its batch); anything else is the approver's.
+    (!cashier.value || s.data.value.status === 'rejected') &&
     // Task lp1 (issue 180): not while a return in it can't post.
     !s.data.value.heldPointsReturns?.length &&
     !batch.loading.value &&
@@ -147,27 +149,107 @@ const requester = send.sender<Record<string, unknown>, CloseResult>(
 /** Issue 182: someone else closed it, so both will have made the new request. */
 const asksAgain = computed(() => {
   const by = s.data.value?.asksAgain;
-  return by && !cashier.value && !samePerson(by, signedIn.name) ? by : null;
+  if (!by || cashier.value) return null;
+  // Issue 199: a cashier's session: always said to the approver who asks.
+  if (s.data.value?.cashierLogin) return by;
+  return samePerson(by, signedIn.name) ? null : by;
 });
 /** Both will have made it: who can approve it then, if a second one must. */
 const secondRequired = ref(false);
+/** Read, or can't be: what is said doesn't change under the reader. */
+const secondRead = ref(false);
 watch(asksAgain, async (by) => {
-  if (!by) return;
+  if (!by || secondRead.value) return;
   try {
     secondRequired.value = (
       await api.approvalSettings(token())
     ).settings.requireSecondApprover;
   } catch {
     /* not said here then; the batch's page says it, and the server decides */
+  } finally {
+    secondRead.value = true;
   }
 });
+/**
+ * Issue 199 (Product/UX): its batch lacks only a second approver, so with no
+ * other approver there is a way that asking again would close.
+ */
+const alone = computed(() => !!batch.data.value?.needsSecondApprover);
+/**
+ * Who will have made the new request, who then can't approve it, and the way
+ * out, the easiest first (Product/UX, ask 5). `locksBoth`: an approver other
+ * than the one who counted asks, so that neither of them could approve.
+ */
 const asksAgainWords = computed(() => {
-  const name = asksAgain.value ?? '';
-  const words = t('till.session.asksAgain', { name });
-  return secondRequired.value
-    ? `${words} ${t('till.session.asksAgainSecond', { name })}`
-    : words;
+  const words = whoAndWays();
+  // The cashier's way out stands beside it: for when that isn't open either.
+  const cashierWay = alone.value && words.way === 'till.session.wayStuck';
+  return {
+    ...words,
+    alone: alone.value
+      ? t(cashierWay ? 'till.session.secondNowAlone' : 'batch.secondNowAlone', {
+          cashier: s.data.value?.cashier ?? '',
+          rest: t('batch.secondNowOff'),
+        })
+      : '',
+  };
 });
+function whoAndWays(): {
+  who: string;
+  cant: string;
+  ways: string;
+  way?: string;
+  locksBoth: boolean;
+} {
+  const name = asksAgain.value ?? '';
+  const d = s.data.value;
+  const second = secondRequired.value;
+  if (!d?.cashierLogin)
+    return {
+      who: t('till.session.asksAgain', { name }),
+      cant: second ? t('till.session.asksAgainSecond', { name }) : '',
+      ways: '',
+      locksBoth: false,
+    };
+  // Issue 199: the cashier is recorded, and whoever counted or asks.
+  const counted = !d.closedByLogin;
+  const p = { name, cashier: d.cashier };
+  const who = t(
+    counted ? 'till.session.counted' : 'till.session.asksAgain',
+    p
+  );
+  if (!second) return { who, cant: '', ways: '', locksBoth: false };
+  if (counted && samePerson(name, signedIn.name))
+    return {
+      who,
+      cant: t('till.session.cantYou'),
+      // A batch that only lacks a second approver: said once, below.
+      ways: alone.value ? '' : t('till.session.wayNone'),
+      locksBoth: false,
+    };
+  // The cashier's page has the button only once it was rejected.
+  const cashierCan = d.status === 'rejected';
+  const way = counted
+    ? cashierCan
+      ? 'till.session.wayEither'
+      : 'till.session.wayCounter'
+    : cashierCan
+    ? 'till.session.wayCashier'
+    : d.status === 'closingRequested'
+    ? 'till.session.wayRejectFirst'
+    : alone.value
+    ? 'till.session.wayStuck'
+    : 'till.session.wayAskThenReject';
+  return {
+    who,
+    cant: t(counted ? 'till.session.cantBoth' : 'till.session.cantYou', p),
+    ways: alone.value
+      ? t(way, p)
+      : `${t(way, p)} ${t('till.session.wayLast')}`,
+    way,
+    locksBoth: counted,
+  };
+}
 /** Task lp1 (issue 180): a return that can't post, discarded from here. */
 const discarder = send.sender(
   'discard',
@@ -440,31 +522,68 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           data-test="till-session-asked"
         >
           {{ t('till.session.asked') }}{{ ' '
-          }}<router-link
+          }}<span v-if="cashier" class="id">{{ asked }}</span
+          ><router-link
+            v-else
             class="link id"
             :to="{ name: 'detail', params: { id: asked } }"
             >{{ asked }}</router-link
           >
         </Alert>
-        <Card v-if="again" class="p-4 space-y-2" data-test="till-session-again">
+        <Card
+          v-if="again && (!asksAgain || secondRead)"
+          class="p-4 space-y-2"
+          data-test="till-session-again"
+        >
           <p>
             {{
               t(
                 s.data.value.nothingLeft
                   ? 'till.session.nothingLeft'
-                  : 'till.session.againHelp'
+                  : asksAgain && asksAgainWords.locksBoth
+                  ? 'till.session.needsNew'
+                  : batch.data.value?.needsSecondApprover
+                  ? 'till.session.secondNow'
+                  : cashier && s.data.value.rejectedBy
+                  ? 'till.session.rejectedBy'
+                  : 'till.session.againHelp',
+                {
+                  name:
+                    batch.data.value?.decision?.approverId ??
+                    s.data.value.rejectedBy ??
+                    '',
+                }
               )
             }}
           </p>
-          <p
+          <div
             v-if="asksAgain"
-            class="font-bold"
+            class="space-y-2"
             data-test="till-session-asks-again"
           >
-            {{ asksAgainWords }}
+            <p :class="{ 'font-bold': !asksAgainWords.cant }">
+              {{ asksAgainWords.who }}
+            </p>
+            <p
+              v-if="asksAgainWords.cant"
+              class="font-bold"
+              :class="{ 'text-status-warn-fg': asksAgainWords.locksBoth }"
+              data-test="till-session-asks-cant"
+            >
+              {{ asksAgainWords.cant }}
+            </p>
+            <p v-if="asksAgainWords.ways" data-test="till-session-asks-ways">
+              {{ asksAgainWords.ways }}
+            </p>
+          </div>
+          <p v-if="asksAgainWords.alone" data-test="till-session-second-alone">
+            {{ asksAgainWords.alone }}
           </p>
           <Button
             :loading="asking"
+            :variant="
+              asksAgain && asksAgainWords.locksBoth ? 'outline' : 'primary'
+            "
             data-test="till-session-request-again"
             @click="requestAgain"
             >{{

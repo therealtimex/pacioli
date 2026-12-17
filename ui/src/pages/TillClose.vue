@@ -213,6 +213,34 @@ async function check() {
   }
 }
 
+/**
+ * Issue 199: an approver counting a cashier's session is recorded with the
+ * cashier, and can't approve it if a second approver is required: said before
+ * they count, since the count can't be given back.
+ */
+const ownerCounts = computed(
+  () =>
+    session.role !== 'cashier' &&
+    sess.value?.status === 'open' &&
+    !!sess.value.cashierLogin
+);
+/** null: not read; the server decides either way. */
+const secondRequired = ref<boolean | null>(null);
+/** Read, or can't be: the notice doesn't change under the reader. */
+const secondRead = ref(false);
+watch(ownerCounts, async (yes) => {
+  if (!yes) return;
+  try {
+    secondRequired.value = (
+      await api.approvalSettings(token())
+    ).settings.requireSecondApprover;
+  } catch {
+    secondRequired.value = null;
+  } finally {
+    secondRead.value = true;
+  }
+});
+
 const confirming = ref(false);
 const sending = ref(false);
 const closer = send.sender('close', (b: Record<string, unknown>) =>
@@ -276,7 +304,9 @@ async function close() {
         >
       </template>
     </PageHeader>
-    <OwnerRunLine />
+    <!-- Issue 199 (Product/UX, ask 5): not over a cashier's session, where the
+         notice by the count says who can approve. -->
+    <OwnerRunLine v-if="block !== 'loading' && !ownerCounts" />
     <StateBlock
       :state="block"
       :rows="4"
@@ -367,6 +397,26 @@ async function close() {
           </Notice>
 
           <template v-else-if="till">
+            <Notice
+              v-if="ownerCounts && secondRead"
+              :level="secondRequired ? 'attention' : 'note'"
+              :title="
+                secondRequired
+                  ? t('till.close.ownerCounts', { cashier: sess.cashier })
+                  : undefined
+              "
+              data-test="till-close-owner-counts"
+              >{{
+                t(
+                  secondRequired === null
+                    ? 'till.close.ownerCountsUnknown'
+                    : secondRequired
+                    ? 'till.close.ownerCountsSecond'
+                    : 'till.close.ownerCountsSelf',
+                  { cashier: sess.cashier }
+                )
+              }}</Notice
+            >
             <Card class="p-4 sm:p-6 space-y-3">
               <h2 class="font-semibold text-lg">
                 {{ t('till.close.expected') }}

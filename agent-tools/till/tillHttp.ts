@@ -17,6 +17,8 @@
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import { authorizeTill } from '../approverHttp';
+import type { TillCredential } from '../approverHttp';
+import { ownerApproverName } from '../selfApproval';
 import { TillOp, actorOf, assertTillAccess } from './tillCashier';
 import { composeBody } from '../spec';
 import {
@@ -29,6 +31,7 @@ import {
   recordSale,
   tillError,
 } from './tillWrites';
+import type { OwnName } from './tillWrites';
 
 export interface TillRequest {
   method: string;
@@ -36,6 +39,19 @@ export interface TillRequest {
   parts: string[];
   body: unknown;
   headers: IncomingMessage['headers'];
+}
+
+/**
+ * Issue 199: the name an approver's decision would carry: their sign-in's, or
+ * the owner's as set in Settings; null when the owner set none (then the name
+ * typed at the till is all there is, as at approval).
+ */
+async function ownName(fyo: Fyo, cred: TillCredential): Promise<OwnName> {
+  if (cred.kind !== 'approver' || !cred.who) return null;
+  if (cred.who.kind === 'approver')
+    return { name: cred.who.fullName, shared: false };
+  const name = await ownerApproverName(fyo);
+  return name ? { name, shared: true } : null;
 }
 
 export async function handleTillRequest(
@@ -99,8 +115,21 @@ export async function handleTillRequest(
       out = await discardSale(fyo, name, invoice, body, actor);
     else if (op === 'return') out = await recordReturn(fyo, name, body, actor);
     else if (op === 'close-preview')
-      out = await previewClose(fyo, name, body, actor);
-    else if (op === 'close') out = await closeSession(fyo, name, body, actor);
+      out = await previewClose(
+        fyo,
+        name,
+        body,
+        actor,
+        await ownName(fyo, cred)
+      );
+    else if (op === 'close')
+      out = await closeSession(
+        fyo,
+        name,
+        body,
+        actor,
+        await ownName(fyo, cred)
+      );
     else
       return {
         status: 404,
