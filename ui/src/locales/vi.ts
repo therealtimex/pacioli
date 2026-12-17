@@ -8770,7 +8770,7 @@ export default language({
     'rates.tab.missing': 'Còn thiếu ({count})',
     'rates.tab.recorded': 'Đã ghi ({count})',
     'rates.none': 'Mọi chứng từ từ {from} đến {to} đã có tỷ giá.',
-    'rates.lost.other': '{page} cần {count} chứng từ mà trang này không tìm thấy: {documents}. Có thể chứng từ đã bị hủy sau đó. Hãy mở lại {page}. Nếu tờ khai vẫn nêu tên chứng từ, hãy nhờ trợ lý của bạn ghi tỷ giá.',
+    'rates.lost.other': '{page} cần {count} chứng từ mà trang này không tìm thấy: {documents}. Có thể chứng từ đã bị hủy sau đó. Hãy mở lại {page}. Nếu tờ khai vẫn nêu tên chứng từ, hãy nhờ agent của bạn ghi tỷ giá.',
     'rates.noneNamed': 'Mọi chứng từ tờ khai cần đã có tỷ giá.',
     'rates.noneRecorded': 'Chưa ghi tỷ giá nào cho chứng từ từ {from} đến {to}.',
     'rates.ownerOnly': 'Chủ sở hữu hoặc agent của chủ sở hữu ghi các tỷ giá này.',

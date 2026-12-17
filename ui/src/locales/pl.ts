@@ -9498,7 +9498,7 @@ export default language({
     'rates.tab.missing': 'Brakujące ({count})',
     'rates.tab.recorded': 'Zapisane ({count})',
     'rates.none': 'Każdy dokument od {from} do {to} ma kurs.',
-    'rates.lost.one': '{page}: potrzebny jest dokument {documents}, ale ta strona go nie znalazła. Mógł zostać w międzyczasie anulowany. Otwórz deklarację ponownie. Jeśli nadal go wymienia, poproś agenta o zapisanie kursu.',
+    'rates.lost.one': '{page}: ta strona nie znalazła {count} potrzebnego dokumentu: {documents}. Mógł zostać w międzyczasie anulowany. Otwórz deklarację ponownie. Jeśli nadal go wymienia, poproś agenta o zapisanie kursu.',
     'rates.lost.few': '{page}: ta strona nie znalazła potrzebnych dokumentów (liczba: {count}): {documents}. Mogły zostać w międzyczasie anulowane. Otwórz deklarację ponownie. Jeśli nadal je wymienia, poproś agenta o zapisanie kursów.',
     'rates.lost.many': '{page}: ta strona nie znalazła potrzebnych dokumentów (liczba: {count}): {documents}. Mogły zostać w międzyczasie anulowane. Otwórz deklarację ponownie. Jeśli nadal je wymienia, poproś agenta o zapisanie kursów.',
     'rates.lost.other': '{page}: ta strona nie znalazła potrzebnych dokumentów (liczba: {count}): {documents}. Mogły zostać w międzyczasie anulowane. Otwórz deklarację ponownie. Jeśli nadal je wymienia, poproś agenta o zapisanie kursów.',
