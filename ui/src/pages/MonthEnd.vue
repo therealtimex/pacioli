@@ -40,6 +40,8 @@ import {
 } from '../lib/periodClose';
 import { refusalText } from '../lib/ownDraft';
 import { isNamedApprover, session, t, tn } from '../lib/session';
+import { hasOwnerMenu } from '../lib/nav';
+import { plain } from '../lib/ownerWords';
 import { focusAfter } from '../lib/focusHeading';
 import { documentTypeName } from '../lib/docTypes';
 import {
@@ -323,6 +325,9 @@ const typeName = (
   s: unknown,
   c?: Record<string, unknown> | null
 ) => documentTypeName(t, s, c);
+
+/** An owner without a chart of accounts: plain words (issue 116). */
+const owner = computed(hasOwnerMenu);
 </script>
 
 <template>
@@ -398,7 +403,7 @@ const typeName = (
               >
                 <WholeText
                   :text="
-                    t('close.ready', {
+                    t(plain('close.ready'), {
                       from: day(check.data.value.fromDate),
                       to: day(check.data.value.toDate),
                     })
@@ -501,7 +506,9 @@ const typeName = (
                   :data-ok="i.ok"
                 >
                   <span aria-hidden="true">{{ i.ok ? '✓' : '•' }}</span>
-                  <span v-if="i.ok">{{ t(`close.item.${i.key}.ok`) }}</span>
+                  <span v-if="i.ok">{{
+                    t(plain(`close.item.${i.key}.ok`))
+                  }}</span>
                   <button
                     v-else
                     type="button"
@@ -510,7 +517,7 @@ const typeName = (
                     data-test="check-item-link"
                     @click="toList(i.key)"
                   >
-                    {{ t(`close.item.${i.key}`, { count: i.count }) }}
+                    {{ t(plain(`close.item.${i.key}`), { count: i.count }) }}
                   </button>
                 </li>
               </ul>
@@ -690,11 +697,18 @@ const typeName = (
                 :locked-to="alreadyClosed ? current : null"
               />
 
-              <p id="check-tb" class="text-sm" data-test="check-tb">
+              <!-- An owner reads the check above, and gets this line and
+          the trial balance only when the books don't add up. -->
+              <p
+                v-if="!owner || !check.data.value.trialBalance?.balanced"
+                id="check-tb"
+                class="text-sm"
+                data-test="check-tb"
+              >
                 {{
                   check.data.value.trialBalance?.balanced
                     ? t('close.tbBalanced')
-                    : t('close.tbNotBalanced')
+                    : t(plain('close.tbNotBalanced'))
                 }}
                 <router-link
                   :to="{
@@ -712,6 +726,7 @@ const typeName = (
           the period as Trial balance shows them; the check is as posted. -->
               <p
                 v-if="
+                  !owner &&
                   check.data.value.trialBalance?.totals?.debit !== undefined
                 "
                 class="text-sm text-text-muted"
@@ -983,7 +998,7 @@ const typeName = (
               :data-check="i.key"
               data-test="close-confirm-open-item"
             >
-              {{ t(`close.item.${i.key}`, { count: i.count }) }}
+              {{ t(plain(`close.item.${i.key}`), { count: i.count }) }}
             </li>
           </ul>
         </Alert>

@@ -922,8 +922,8 @@ test('ui r157 7: every new word in en, vi and pl, with the same placeholders', (
   );
   t.equal(
     keys.length,
-    82,
-    'eighty-two words (r157b: +6, −2; ui r156c: +5; ui r185: +6)'
+    83,
+    'eighty-three words (r157b: +6, −2; ui r156c: +5; ui r185: +6; vn12: +1)'
   );
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {

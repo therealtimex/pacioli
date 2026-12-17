@@ -8,8 +8,10 @@
  * entry, and what to look at. On paper (the page's Print) the preview
  * sentence heads it.
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { isOwnerSignIn, session, t } from '../lib/session';
+import { plain } from '../lib/ownerWords';
+import { hasOwnerMenu } from '../lib/nav';
 import { amt, day, today, num } from '../lib/format';
 import {
   accountCode,
@@ -49,7 +51,7 @@ const translated = (i: VatReturnIndicator) =>
   session.lang === 'vi' ? '' : t(indicatorKey(i.id));
 /** A source worth saying: [22] from the ledger or stated, [37]–[42] stated. */
 function sourceWords(i: VatReturnIndicator) {
-  if (i.source === 'ledger') return t('vatReturn.source.ledger');
+  if (i.source === 'ledger') return t(plain('vatReturn.source.ledger'));
   if (i.source === 'stated')
     return i.fromLedger !== undefined
       ? t('vatReturn.source.statedOver', {
@@ -97,6 +99,30 @@ function issueWords(i: VatReturnIssue) {
   if (i.code === 'LEDGER_DIFFERS') return t('vatReturn.issue.ledgerDiffers');
   return i.message;
 }
+
+/**
+ * Task vn12 (Product/UX S3): an owner's fold is printed open, since an
+ * accountant checks the paper; it is as it was afterwards.
+ */
+const fold = ref<HTMLDetailsElement | null>(null);
+let shut = false;
+function unfold() {
+  shut = hasOwnerMenu() && !!fold.value && !fold.value.open;
+  if (shut && fold.value) fold.value.open = true;
+}
+function refold() {
+  if (shut && fold.value) fold.value.open = false;
+  shut = false;
+}
+const win = typeof window === 'undefined' ? null : window;
+onMounted(() => {
+  win?.addEventListener?.('beforeprint', unfold);
+  win?.addEventListener?.('afterprint', refold);
+});
+onBeforeUnmount(() => {
+  win?.removeEventListener?.('beforeprint', unfold);
+  win?.removeEventListener?.('afterprint', refold);
+});
 </script>
 
 <template>
@@ -254,7 +280,7 @@ function issueWords(i: VatReturnIssue) {
     </section>
 
     <section class="space-y-2" data-test="vat-return-ledger">
-      <h2 class="text-lg font-semibold">{{ t('vatReturn.ledgerTitle') }}</h2>
+      <h2 class="text-lg font-semibold">{{ t(plain('vatReturn.ledgerTitle')) }}</h2>
       <p
         v-if="ret.ledger.currency"
         class="text-sm"
@@ -267,166 +293,179 @@ function issueWords(i: VatReturnIssue) {
           :variant="ret.ledger.ties ? 'success' : 'warning'"
           data-test="vat-return-ties"
           >{{
-            ret.ledger.ties ? t('vatReturn.ties') : t('vatReturn.differs')
+            ret.ledger.ties ? t(plain('vatReturn.ties')) : t(plain('vatReturn.differs'))
           }}</Badge
         >
       </p>
-      <Card as="div" class="overflow-x-auto">
-        <!-- Transposed (an account a column): fits 390 px without a scroll. -->
-        <table class="tbl tbl-statement" data-test="vat-return-tie">
-          <thead>
-            <tr>
-              <th scope="col">
-                <span class="sr-only">{{ t('vatReturn.col.account') }}</span>
-              </th>
-              <th scope="col" class="num" data-side="output">
-                {{ accountCode(ret.ledger.outputVat.account) }}
-                · [28]
-              </th>
-              <th scope="col" class="num" data-side="input">
-                {{ accountCode(ret.ledger.inputVat.account) }}
-                · [24]
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr data-row="ledger">
-              <th scope="row">{{ t('vatReturn.col.ledger') }}</th>
-              <td class="num">
-                {{ amt(ret.ledger.outputVat.ledger, ledgerCurrency) }}
-              </td>
-              <td class="num">
-                {{ amt(ret.ledger.inputVat.ledger, ledgerCurrency) }}
-              </td>
-            </tr>
-            <tr data-row="declared">
-              <th scope="row">
-                {{
-                  t(
-                    ret.ledger.currency
-                      ? 'vatReturn.col.postedInvoices'
-                      : 'vatReturn.col.declared'
-                  )
-                }}
-              </th>
-              <td class="num">
-                {{ amt(ret.ledger.outputVat.declared28, ledgerCurrency) }}
-              </td>
-              <td class="num">
-                {{ amt(ret.ledger.inputVat.declared24, ledgerCurrency) }}
-              </td>
-            </tr>
-            <tr data-row="difference">
-              <th scope="row">{{ t('vatReturn.col.difference') }}</th>
-              <td class="num" data-test="tie-difference">
-                {{ amt(ret.ledger.outputVat.difference, ledgerCurrency) }}
-              </td>
-              <td class="num" data-test="tie-difference">
-                {{ amt(ret.ledger.inputVat.difference, ledgerCurrency) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </Card>
-      <p class="text-sm text-text-muted" data-test="vat-return-accounts">
-        {{ ret.ledger.outputVat.account }} · {{ ret.ledger.inputVat.account }}
-      </p>
-      <div v-if="ret.ledger.differences.length" class="space-y-1">
-        <h3 class="font-semibold">{{ t('vatReturn.differencesTitle') }}</h3>
-        <ul
-          class="list-disc space-y-1 pl-5 text-sm"
-          data-test="vat-return-differences"
-        >
-          <li
-            v-for="d in ret.ledger.differences"
-            :key="`${d.schemaName}/${d.name}`"
+      <!-- Task vn12 (issue 116): the accounts are the accountant's; an
+           owner opens them, or finds them open when they differ. -->
+      <component
+        :is="hasOwnerMenu() ? 'details' : 'div'"
+        ref="fold"
+        class="space-y-2"
+        :open="hasOwnerMenu() && !ret.ledger.ties ? true : undefined"
+        data-test="vat-return-accountant"
+      >
+        <summary v-if="hasOwnerMenu()" class="link cursor-pointer text-sm">
+          {{ t('nav.accountant') }}
+        </summary>
+        <Card as="div" class="overflow-x-auto">
+          <!-- Transposed (an account a column): fits 390 px without a scroll. -->
+          <table class="tbl tbl-statement" data-test="vat-return-tie">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span class="sr-only">{{ t('vatReturn.col.account') }}</span>
+                </th>
+                <th scope="col" class="num" data-side="output">
+                  {{ accountCode(ret.ledger.outputVat.account) }}
+                  · [28]
+                </th>
+                <th scope="col" class="num" data-side="input">
+                  {{ accountCode(ret.ledger.inputVat.account) }}
+                  · [24]
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-row="ledger">
+                <th scope="row">{{ t('vatReturn.col.ledger') }}</th>
+                <td class="num">
+                  {{ amt(ret.ledger.outputVat.ledger, ledgerCurrency) }}
+                </td>
+                <td class="num">
+                  {{ amt(ret.ledger.inputVat.ledger, ledgerCurrency) }}
+                </td>
+              </tr>
+              <tr data-row="declared">
+                <th scope="row">
+                  {{
+                    t(
+                      ret.ledger.currency
+                        ? 'vatReturn.col.postedInvoices'
+                        : 'vatReturn.col.declared'
+                    )
+                  }}
+                </th>
+                <td class="num">
+                  {{ amt(ret.ledger.outputVat.declared28, ledgerCurrency) }}
+                </td>
+                <td class="num">
+                  {{ amt(ret.ledger.inputVat.declared24, ledgerCurrency) }}
+                </td>
+              </tr>
+              <tr data-row="difference">
+                <th scope="row">{{ t('vatReturn.col.difference') }}</th>
+                <td class="num" data-test="tie-difference">
+                  {{ amt(ret.ledger.outputVat.difference, ledgerCurrency) }}
+                </td>
+                <td class="num" data-test="tie-difference">
+                  {{ amt(ret.ledger.inputVat.difference, ledgerCurrency) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+        <p class="text-sm text-text-muted" data-test="vat-return-accounts">
+          {{ ret.ledger.outputVat.account }} · {{ ret.ledger.inputVat.account }}
+        </p>
+        <div v-if="ret.ledger.differences.length" class="space-y-1">
+          <h3 class="font-semibold">{{ t('vatReturn.differencesTitle') }}</h3>
+          <ul
+            class="list-disc space-y-1 pl-5 text-sm"
+            data-test="vat-return-differences"
           >
-            <router-link
-              :to="{
-                name: 'document',
-                params: { schemaName: d.schemaName, name: d.name },
-              }"
-              class="link wrap-anywhere"
-              data-test="vat-return-entry"
-              >{{ d.name }}</router-link
-            >{{ ' ' }}–
-            {{
-              t('vatReturn.difference', {
-                output: amt(d.outputVat, ledgerCurrency),
-                input: amt(d.inputVat, ledgerCurrency),
-              })
-            }}
-            <!-- issue 128 (task fc1): VAT withheld on a supplier's payable:
-                 maybe a foreign contractor's, chosen above. -->
-            <template v-if="fctSection">
-              <a
-                v-for="party in withheldParties(d)"
-                :key="party"
-                href="#fct-contractors"
-                class="link vat-return-no-print ms-1"
-                data-test="vat-return-choose-contractor"
-                @click.prevent="emit('choose-contractor', party)"
-                >{{ t('fct.chooseAbove', { party }) }}</a
-              >
-            </template>
-          </li>
-        </ul>
-      </div>
-      <div v-if="ret.ledger.fct?.entries.length" class="space-y-1">
-        <h3 class="font-semibold">{{ t('fct.tieEntries') }}</h3>
-        <ul
-          class="list-disc space-y-1 pl-5 text-sm"
-          data-test="vat-return-fct-entries"
-        >
-          <li
-            v-for="d in ret.ledger.fct.entries"
-            :key="`${d.schemaName}/${d.name}`"
+            <li
+              v-for="d in ret.ledger.differences"
+              :key="`${d.schemaName}/${d.name}`"
+            >
+              <router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: d.schemaName, name: d.name },
+                }"
+                class="link wrap-anywhere"
+                data-test="vat-return-entry"
+                >{{ d.name }}</router-link
+              >{{ ' ' }}–
+              {{
+                t('vatReturn.difference', {
+                  output: amt(d.outputVat, ledgerCurrency),
+                  input: amt(d.inputVat, ledgerCurrency),
+                })
+              }}
+              <!-- issue 128 (task fc1): VAT withheld on a supplier's payable:
+                   maybe a foreign contractor's, chosen above. -->
+              <template v-if="fctSection">
+                <a
+                  v-for="party in withheldParties(d)"
+                  :key="party"
+                  href="#fct-contractors"
+                  class="link vat-return-no-print ms-1"
+                  data-test="vat-return-choose-contractor"
+                  @click.prevent="emit('choose-contractor', party)"
+                  >{{ t('fct.chooseAbove', { party }) }}</a
+                >
+              </template>
+            </li>
+          </ul>
+        </div>
+        <div v-if="ret.ledger.fct?.entries.length" class="space-y-1">
+          <h3 class="font-semibold">{{ t('fct.tieEntries') }}</h3>
+          <ul
+            class="list-disc space-y-1 pl-5 text-sm"
+            data-test="vat-return-fct-entries"
           >
-            <router-link
-              :to="{
-                name: 'document',
-                params: { schemaName: d.schemaName, name: d.name },
-              }"
-              class="link wrap-anywhere"
-              data-test="vat-return-entry"
-              >{{ d.name }}</router-link
-            >{{ ' ' }}–
-            {{
-              t('fct.tieEntry', {
-                parties: d.parties.join(', '),
-                vat: amt(d.vatWithheld, ledgerCurrency),
-              })
-            }}
-          </li>
-        </ul>
-      </div>
-      <div v-if="ret.ledger.settlementsLeftOut.length" class="space-y-1">
-        <h3 class="font-semibold">{{ t('vatReturn.settlementsTitle') }}</h3>
-        <ul
-          class="list-disc space-y-1 pl-5 text-sm"
-          data-test="vat-return-settlements"
-        >
-          <li
-            v-for="d in ret.ledger.settlementsLeftOut"
-            :key="`${d.schemaName}/${d.name}`"
+            <li
+              v-for="d in ret.ledger.fct.entries"
+              :key="`${d.schemaName}/${d.name}`"
+            >
+              <router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: d.schemaName, name: d.name },
+                }"
+                class="link wrap-anywhere"
+                data-test="vat-return-entry"
+                >{{ d.name }}</router-link
+              >{{ ' ' }}–
+              {{
+                t('fct.tieEntry', {
+                  parties: d.parties.join(', '),
+                  vat: amt(d.vatWithheld, ledgerCurrency),
+                })
+              }}
+            </li>
+          </ul>
+        </div>
+        <div v-if="ret.ledger.settlementsLeftOut.length" class="space-y-1">
+          <h3 class="font-semibold">{{ t('vatReturn.settlementsTitle') }}</h3>
+          <ul
+            class="list-disc space-y-1 pl-5 text-sm"
+            data-test="vat-return-settlements"
           >
-            <router-link
-              :to="{
-                name: 'document',
-                params: { schemaName: d.schemaName, name: d.name },
-              }"
-              class="link wrap-anywhere"
-              data-test="vat-return-entry"
-              >{{ d.name }}</router-link
-            >{{ ' ' }}–
-            {{
-              d.kind === 'offset'
-                ? t('vatReturn.settlement.offset')
-                : t('vatReturn.settlement.payment')
-            }}
-          </li>
-        </ul>
-      </div>
+            <li
+              v-for="d in ret.ledger.settlementsLeftOut"
+              :key="`${d.schemaName}/${d.name}`"
+            >
+              <router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: d.schemaName, name: d.name },
+                }"
+                class="link wrap-anywhere"
+                data-test="vat-return-entry"
+                >{{ d.name }}</router-link
+              >{{ ' ' }}–
+              {{
+                d.kind === 'offset'
+                  ? t('vatReturn.settlement.offset')
+                  : t('vatReturn.settlement.payment')
+              }}
+            </li>
+          </ul>
+        </div>
+      </component>
     </section>
 
     <section

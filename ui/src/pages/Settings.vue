@@ -72,6 +72,7 @@ import {
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import SCorpCard from '../components/SCorpCard.vue';
 import { allocationMatters } from '../lib/partners';
 import {
@@ -1800,7 +1801,7 @@ function zoneChange(a: ApproverAction): string {
                 }}
               </span>
               <span v-else class="block" data-test="org-type-short">{{
-                t('settings.orgType.short')
+                t(plain('settings.orgType.short'))
               }}</span>
               <span
                 v-if="!otCanChange && otLater"
@@ -2310,7 +2311,12 @@ function zoneChange(a: ApproverAction): string {
 
         <!-- task set3: Selling, Stock, Accounts Pacioli posts to, Your agent
          and people (SettingsAgentGroups, from GET /api/view/settings). -->
-        <SettingsAgentGroups v-if="current !== null" :view="view" selling>
+        <SettingsAgentGroups
+          v-if="current !== null"
+          :view="view"
+          :chart="company?.chart"
+          selling
+        >
           <template #selling>
             <!-- ui r157 (issue 74): card clearing, a change row (task set3 P3). -->
             <CardClearingRow

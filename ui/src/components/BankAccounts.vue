@@ -9,9 +9,10 @@ import Icon from './ui/Icon.vue';
  */
 import { bankState, type BankAccountView } from '../lib/views';
 import { t } from '../lib/session';
-import { amt, day, drcr } from '../lib/format';
+import { accountWords, balanceWords, plain } from '../lib/ownerWords';
+import { amt, day } from '../lib/format';
 
-defineProps<{ accounts: BankAccountView[]; selected?: string }>();
+const props = defineProps<{ accounts: BankAccountView[]; selected?: string }>();
 const emit = defineEmits<{ (e: 'pick', account: string): void }>();
 
 /** The account's own currency when it is not the company's. */
@@ -19,6 +20,12 @@ const fx = (a: BankAccountView) => (a.foreign ? a.currency : null);
 /** The stated difference, in the account's currency (named when foreign). */
 const difference = (a: BankAccountView) =>
   [amt(a.latestStatement?.difference, fx(a)), fx(a)].filter(Boolean).join(' ');
+/** The account's name: an owner's without its number. */
+const named = (a: BankAccountView) =>
+  accountWords(
+    a.account,
+    props.accounts.map((x) => x.account)
+  );
 </script>
 
 <template>
@@ -28,7 +35,7 @@ const difference = (a: BankAccountView) =>
         <thead>
           <tr>
             <th>{{ t('bank.col.account') }}</th>
-            <th class="num">{{ t('bank.col.ledger') }}</th>
+            <th class="num">{{ t(plain('bank.col.ledger')) }}</th>
             <th class="num">{{ t('bank.col.statement') }}</th>
             <th>{{ t('bank.col.state') }}</th>
           </tr>
@@ -45,16 +52,16 @@ const difference = (a: BankAccountView) =>
                 class="link text-left wrap-anywhere"
                 @click="emit('pick', a.account)"
               >
-                {{ a.account }}
+                {{ named(a) }}
               </button>
               <span v-if="fx(a)" class="ml-1 text-xs text-text-muted">{{
                 a.currency
               }}</span>
             </td>
             <td class="num">
-              {{ drcr(a.ledgerBalance, fx(a)) }}
+              {{ balanceWords(a.ledgerBalance, fx(a)) }}
               <span v-if="fx(a)" class="block text-xs text-text-muted">{{
-                drcr(a.baseLedgerBalance)
+                balanceWords(a.baseLedgerBalance)
               }}</span>
             </td>
             <td class="num">
@@ -67,7 +74,10 @@ const difference = (a: BankAccountView) =>
                 <span class="block text-xs text-text-muted">{{
                   t('bank.ledgerAt', {
                     date: a.latestStatement.date,
-                    balance: drcr(a.latestStatement.ledgerBalance, fx(a)),
+                    balance: balanceWords(
+                      a.latestStatement.ledgerBalance,
+                      fx(a)
+                    ),
                   })
                 }}</span>
               </template>
@@ -121,7 +131,7 @@ const difference = (a: BankAccountView) =>
           class="link text-left font-medium wrap-anywhere"
           @click="emit('pick', a.account)"
         >
-          {{ a.account }}
+          {{ named(a) }}
         </button>
         <p
           v-if="bankState(a) === 'differs'"
@@ -145,8 +155,8 @@ const difference = (a: BankAccountView) =>
         </p>
         <p v-else class="text-text-muted">{{ t('bank.noStatement') }}</p>
         <dl class="grid grid-cols-2 gap-x-2 text-sm">
-          <dt class="text-text-muted">{{ t('bank.col.ledger') }}</dt>
-          <dd class="num">{{ drcr(a.ledgerBalance, fx(a)) }}</dd>
+          <dt class="text-text-muted">{{ t(plain('bank.col.ledger')) }}</dt>
+          <dd class="num">{{ balanceWords(a.ledgerBalance, fx(a)) }}</dd>
           <template v-if="a.latestStatement">
             <dt class="text-text-muted">
               {{ t('bank.col.statement') }} ({{ day(a.latestStatement.date) }})

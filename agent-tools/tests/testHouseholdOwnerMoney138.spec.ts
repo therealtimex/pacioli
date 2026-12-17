@@ -24,6 +24,7 @@ import { getTestFyo } from 'tests/helpers';
 import { pinClock } from 'tests/pinClock';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
+import { answerHouseholdOwnerMoney } from '../householdOwnerCard';
 import { ownerWordsIn, withoutParty } from '../householdOwnerMoney';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
@@ -632,6 +633,145 @@ test('straight on 4111, profit moved into it, and the closing entries', async (t
     rows.includes('Chủ hộ góp vốn: Nộp vốn') &&
       rows.includes('Chủ hộ rút tiền: Lấy về'),
     'S2e-HKD says whose, whatever the remark'
+  );
+  await fyo.close();
+  t.end();
+});
+
+test('profit paid straight out of cash or the bank is taken out; a move to a tax or a debt is not', async (t) => {
+  const fyo = await trading('Hộ Thử 4212');
+  const before = await figures(fyo);
+  const bank = await je(fyo, '2026-04-01', 'Chi lợi nhuận', [
+    ['4212', 12],
+    ['1121', -12],
+  ]);
+  const cash = await je(fyo, '2026-04-02', 'Chi lợi nhuận tiền mặt', [
+    ['4212', 3],
+    ['1111', -3],
+  ]);
+  await je(fyo, '2026-04-03', 'Thuế phải nộp', [
+    ['4212', 7],
+    ['3335', -7],
+  ]);
+  await je(fyo, '2026-04-04', 'Điều chỉnh', [
+    ['1121', 2],
+    ['4212', -2],
+  ]);
+  const f = await figures(fyo);
+  const r = await read(fyo, 'get_household_owner_money', YEAR);
+  t.deepEqual(
+    r.takenOut.documents.map((d: Any) => [
+      d.referenceName,
+      d.amount,
+      d.kind,
+      d.rule,
+    ]),
+    [
+      [bank, M(12), null, null],
+      [cash, M(3), null, null],
+    ],
+    'the two paid out, not the tax'
+  );
+  t.deepEqual(
+    [r.takenOut.total, r.takenOut.byKind.unstated, r.putIn.total],
+    [M(15), M(15), M(0)],
+    'counted once, with no record of what for; money back in is not said to be put in'
+  );
+  t.ok(
+    /profit/.test(r.takenOut.documents[0].words.en) &&
+      /lợi nhuận/.test(r.takenOut.documents[0].words.vi),
+    'said to be from the profit, not from the owner’s account'
+  );
+  t.deepEqual(
+    [f.revenue, f.costs, f.pit, f.due, f.ties],
+    [before.revenue, before.costs, before.pit, before.due, true],
+    'no figure of the book or the tax moved'
+  );
+  await fyo.close();
+  t.end();
+});
+
+test('costs are asked about only when they can move the tax', async (t) => {
+  const asked = async (
+    name: string,
+    status: string | null,
+    later?: [string, string]
+  ) => {
+    const fyo = await company(name, { status });
+    if (later)
+      await settings(fyo, {
+        householdTaxStatus: { status: later[0], effectiveFrom: later[1] },
+      });
+    await je(fyo, '2026-03-01', 'Học phí con chủ hộ', [
+      ['6422', 5],
+      ['1121', -5],
+    ]);
+    await je(fyo, '2026-03-02', 'Chủ hộ nộp tiền', [
+      ['1121', 9],
+      ['5111', -9],
+    ]);
+    const r = await read(fyo, 'get_household_owner_money', YEAR);
+    await fyo.close();
+    return [
+      r.toCheck.costs.documents.length,
+      r.toCheck.revenue.documents.length,
+      r.toCheck.count,
+      r.toCheck.costs.total,
+    ];
+  };
+  t.deepEqual(
+    await asked('Hộ TN', 'taxableIncome'),
+    [1, 1, 2, M(5)],
+    'on taxable income: both'
+  );
+  t.deepEqual(
+    await asked('Hộ TL', 'revenuePercent'),
+    [0, 1, 1, M(0)],
+    'on % of revenue: only the sale'
+  );
+  t.deepEqual(
+    await asked('Hộ KCT', 'notSubject'),
+    [0, 1, 1, M(0)],
+    'not subject: only the sale'
+  );
+  t.deepEqual(
+    await asked('Hộ CC', null),
+    [1, 1, 2, M(5)],
+    'no status yet: both'
+  );
+  t.deepEqual(
+    await asked('Hộ Đổi', 'revenuePercent', ['taxableIncome', '2026-07-01']),
+    [1, 1, 2, M(5)],
+    'taxable income from July: the year’s costs are asked about'
+  );
+  t.end();
+});
+
+test('a March cost can be answered when taxable income starts in July', async (t) => {
+  const fyo = await company('Hộ Trả Lời', { status: 'revenuePercent' });
+  await settings(fyo, {
+    householdTaxStatus: {
+      status: 'taxableIncome',
+      effectiveFrom: '2026-07-01',
+    },
+  });
+  const name = await je(fyo, '2026-03-01', 'Học phí con chủ hộ', [
+    ['6422', 5],
+    ['1121', -5],
+  ]);
+  await answerHouseholdOwnerMoney(fyo, {
+    schemaName: 'JournalEntry',
+    name,
+    answer: 'business',
+    approverId: 'chu',
+    approverKind: 'human',
+    reason: 'thử',
+  });
+  const r = await read(fyo, 'get_household_owner_money', YEAR);
+  t.deepEqual(
+    [r.toCheck.count, r.toCheck.answered.map((d: Any) => d.referenceName)],
+    [0, [name]],
+    'the answer is taken, as the page asks by the year'
   );
   await fyo.close();
   t.end();

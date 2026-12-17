@@ -21,6 +21,7 @@ import {
   type TaxTemplate,
 } from '../lib/reports';
 import { t } from '../lib/session';
+import { accountWords, plain } from '../lib/ownerWords';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { errorWords } from '../lib/pageState';
@@ -80,7 +81,7 @@ const docRoute = (u: { schemaName: string; name: string }) =>
 
 <template>
   <main class="p-3 sm:p-6 space-y-4" data-test="tax-templates">
-    <PageHeader :title="t('tax.title')" :intro="t('tax.intro')">
+    <PageHeader :title="t('tax.title')" :intro="t(plain('tax.intro'))">
       <template #actions>
         <Button
           variant="ghost"
@@ -129,7 +130,9 @@ const docRoute = (u: { schemaName: string; name: string }) =>
               :key="i"
               class="flex flex-wrap justify-between gap-x-4"
             >
-              <span class="break-words min-w-0">{{ d.account }}</span>
+              <span class="break-words min-w-0">{{
+                accountWords(d.account)
+              }}</span>
               <span class="tnum">{{ rateText(d.rate) }}</span>
             </li>
           </ul>

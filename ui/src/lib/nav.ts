@@ -679,7 +679,17 @@ function ownerGroups(): Group[] {
           ],
         },
       ];
-    if (g.key === 'nav.stock') return [{ ...g, children: kept(STOCK) }];
+    if (g.key === 'nav.stock')
+      return [
+        {
+          ...g,
+          children: kept(STOCK).map((l) =>
+            l.key === 'nav.stockLedger'
+              ? { ...l, key: 'nav.stockLedger.owner' }
+              : l
+          ),
+        },
+      ];
     if (g.key === 'nav.lists') return [{ ...g, children: kept(LISTS) }];
     if (g.key === 'nav.monthEnd') return [{ ...g, children: kept(MONTH_END) }];
     if (g.key === 'nav.reports')
@@ -970,9 +980,15 @@ export function backFrom(path: string): { to: string; label: string } | null {
   return pathOf(at.to) === path ? null : { to: at.to, label: t(at.key) };
 }
 
-/** A page's name for the tab: Reports' address is the accountant's page. */
+/** Pages whose name in the tab is another in an owner's menu. */
+const OWNER_TITLES: Record<string, string> = {
+  // Reports' address is the accountant's page.
+  reports: 'nav.accountant',
+  'stock-ledger': 'stock.ledger.title.owner',
+};
+/** A page's name for the tab. */
 export const routeTitleKey = (name: string): string | undefined =>
-  name === 'reports' && hasOwnerMenu() ? 'nav.accountant' : ROUTE_TITLES[name];
+  (hasOwnerMenu() && OWNER_TITLES[name]) || ROUTE_TITLES[name];
 
 /**
  * S4-1: each page's name for the browser tab ("Page · Company · Pacioli"),

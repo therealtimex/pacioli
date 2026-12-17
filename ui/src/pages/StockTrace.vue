@@ -32,6 +32,7 @@ import {
 import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import { amt, day, isIsoDate, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -215,7 +216,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
   <main class="p-3 sm:p-6 space-y-4" data-test="stock-trace">
     <PageHeader
       :title="t('stock.trace.title')"
-      :intro="t('stock.trace.intro')"
+      :intro="t(plain('stock.trace.intro'))"
     />
     <form data-test="trace-form" novalidate @submit.prevent="apply">
       <!-- Narrow, open until something is looked up: the form is the

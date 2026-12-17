@@ -39,6 +39,7 @@ import type { BankLinesView, BankView } from '../lib/views';
 import { saveKey } from '../lib/draftForm';
 import { toUnits } from '../lib/money';
 import { isOwnerSignIn, session, t } from '../lib/session';
+import { plain } from '../lib/ownerWords';
 import { amt, day, today } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { focusFirstFilter } from '../lib/listPage';
@@ -281,7 +282,7 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
   <main class="p-3 sm:p-6 space-y-4" data-test="card-clearing">
     <PageHeader
       :title="t('cardClearing.title')"
-      :intro="t('cardClearing.what')"
+      :intro="t(plain('cardClearing.what'))"
     >
       <template #actions>
         <Button
