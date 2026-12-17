@@ -6469,7 +6469,7 @@ export default language({
     'forms.cashLines.stakePaid':
       "Cash was paid to, or came back from, the seller of a stake in another company, and your books don't say exactly what it was for. It is on line 25 (B03-DN) or 23 (B03-DNN), as far as the stake goes. Link the payment to its invoice, or check the amount.",
     'forms.cashLines.soldApart':
-      'A stake in another company or an investment property left your books in an entry that doesn't have all the cash. What you receive for it separately is in operating. It belongs on line 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period you receive it. Correct the form before you file it.',
+      "A stake in another company or an investment property left your books in an entry that doesn't have all the cash. What you receive for it separately is in operating. It belongs on line 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period you receive it. Correct the form before you file it.",
     'forms.cashLines.fullForm':
       'The line numbers are those of {form}, the full form.',
     'forms.cashLines.bondRepo':
