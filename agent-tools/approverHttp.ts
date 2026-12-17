@@ -1099,6 +1099,15 @@ const settingsSpec = s.object({
           s.enum(RELATED_PARTY_CHOICES, 'The relationship; null: not related.')
         )
       ),
+      also: s.optional(
+        s.nullable(
+          s.array(s.enum(RELATED_PARTY_CHOICES), {
+            max: RELATED_PARTY_CHOICES.length,
+            description:
+              'The other relationships that also apply (Appendix I ticks each); null or []: none.',
+          })
+        )
+      ),
       since: s.optional(s.nullable(s.date('The first day it was related.'))),
       until: s.optional(s.nullable(s.date('The last day it was related.'))),
       addParty: s.optional(

@@ -20,6 +20,7 @@ import { useLoad } from '../lib/useLoad';
 import {
   citReturnBack,
   ended,
+  lettersOf,
   listed,
   NOT_RELATED,
   relatedRefusalKey,
@@ -27,6 +28,7 @@ import {
   type RelatedPartyRow,
   type RelatedTerms,
 } from '../lib/relatedParties';
+import { relatedDefaultYear, relatedYearLink } from '../lib/relatedYear';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
@@ -102,12 +104,19 @@ let opener = '';
 const notice = ref('');
 /** Saved, but the page couldn't be read again: what shows is from before. */
 const outOfDate = ref(false);
-const partId = (party: string) =>
-  `${P}-change-${encodeURIComponent(party).replace(/%/g, '_')}`;
+const asId = (party: string) => encodeURIComponent(party).replace(/%/g, '_');
+const partId = (party: string) => `${P}-change-${asId(party)}`;
+const nameId = (party: string) => `${P}-name-${asId(party)}`;
+const thisYear = computed(() => relatedDefaultYear(today()));
 const known = (party: string): RelatedTerms => {
   const p = r.value?.parties.find((x) => x.party === party);
   return p
-    ? { relationship: p.relationship, since: p.since, until: p.until }
+    ? {
+        relationship: p.relationship,
+        also: p.also ?? [],
+        since: p.since,
+        until: p.until,
+      }
     : NOT_RELATED;
 };
 function start(party: string) {
@@ -170,6 +179,9 @@ async function tryAgain() {
 async function read() {
   await view.load();
   if (route.query.mark !== undefined && owner.value && r.value) start('');
+  // From the year's transactions: the party whose name was pressed.
+  else if (typeof route.query.party === 'string')
+    await focus(nameId(route.query.party));
 }
 onMounted(read);
 </script>
@@ -228,6 +240,15 @@ onMounted(read);
           </template>
         </Notice>
 
+        <p v-if="rows.length" class="text-sm">
+          <RouterLink
+            :to="relatedYearLink(thisYear)"
+            class="link"
+            data-test="related-year-link"
+            >{{ t('relYear.open', { year: thisYear }) }}</RouterLink
+          >
+        </p>
+
         <h2 :id="`${P}-list-title`" tabindex="-1" class="text-lg font-semibold">
           {{ t('related.list') }}
         </h2>
@@ -246,7 +267,11 @@ onMounted(read);
             :data-test="`related-row-${p.party}`"
           >
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h3 class="wrap-anywhere min-w-0 font-medium">
+              <h3
+                :id="nameId(p.party)"
+                tabindex="-1"
+                class="wrap-anywhere min-w-0 font-medium"
+              >
                 <WholeText :text="p.party" />
               </h3>
               <Badge v-if="isEnded(p)" variant="outline" size="compact">{{
@@ -254,13 +279,13 @@ onMounted(read);
               }}</Badge>
             </div>
             <p
+              v-for="l in lettersOf(p)"
+              :key="l"
               class="text-sm"
-              :class="{
-                'font-medium text-status-warn-fg': p.relationship === 'de',
-              }"
+              :class="{ 'font-medium text-status-warn-fg': l === 'de' }"
               :data-test="`related-rel-of-${p.party}`"
             >
-              {{ t(`related.rel.${p.relationship}`) }}
+              {{ t(`related.rel.${l}`) }}
             </p>
             <p class="text-sm" :data-test="`related-dates-${p.party}`">
               <WholeText :text="datesWords(p)" />

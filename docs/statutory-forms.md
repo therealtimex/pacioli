@@ -844,6 +844,14 @@ Every other indicator is in `notFilled`, with the reason; none of the appendices
 - **What the tools give:** `get_cit_quarters` and `get_cit_return` give it as `exemption`, with the issue `CIT_MAY_BE_EXEMPT` when the total is at or below 1 billion. When the prior year has nothing booked, the issue is `CIT_EXEMPTION_CHECK` instead: a company new in the year goes by its expected revenue (point c).
 - **The tax isn't changed.** A subsidiary or linked company whose linked enterprise doesn't qualify is excluded (point d), and only the owner knows that. A prior year shorter than 12 months is annualised (point b), which the books don't tell. The company and its accountant decide.
 
+**Related-party transactions (#111, Appendix I of Decree 255/2026/NĐ-CP, a preview).** `get_related_party_transactions` and the page *Transactions with related parties* (opened from Related parties and from the CIT return) give a year from 2026 for sections I and III of the appendix, filed with 03/TNDN:
+- **Section I:** each party related in the year, with every relationship of Art. 5(2) the owner ticked, its country (from its address) and tax ID. What is missing is said.
+- **Section III, columns 3 and 7:** what was sold to and bought from each, before VAT, at the books' value: II the total, 1.1 goods that became fixed assets, 1.2 other goods, 2 services, of which 2.4.2 interest. The other columns are the accountant's.
+- **To place by hand:** the services (the books don't say which of 2.1, 2.2, 2.3, 2.4.1 or 2.5 each is) and what has no row: a sale on 711, a discount on a whole invoice, other lines of an entry. They are in the total of row II, each with its document and the reason.
+- **Not transactions here:** payments and offsets, loan principal, capital, profit shares and investments. Loans and capital are listed apart.
+- **Section II, line 2a:** the year's revenue and the related transactions (column 3 + column 7, instructions Đ.1) beside Art. 20(2)(a)'s 50 and 30 billion đồng. The law has other conditions and cases, so Pacioli never says the company needs no pricing file.
+- **Who skips sections III and IV (H-111-3, answered):** Art. 20(1), a company whose related parties all pay CIT in Vietnam at the same rate, with no incentive in the period. The books don't know the other parties' rates, so it is the accountant's to say.
+
 The dossier, from Appendix I 6.2(b) (pp. 205–207):
 - 03/TNDN itself;
 - 03-2 losses carried forward;

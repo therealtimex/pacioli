@@ -459,6 +459,12 @@ export const RETURNS = {
     query: 'period',
     key: 'nav.contractorReturn',
   },
+  // issue 111 A (task vn11): the year's transactions with related parties.
+  'related-year': {
+    path: '/related-parties/year',
+    query: 'year',
+    key: 'relYear.title',
+  },
 } as const;
 export type ReturnKind = keyof typeof RETURNS;
 

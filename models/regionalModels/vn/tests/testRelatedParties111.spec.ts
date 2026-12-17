@@ -11,6 +11,8 @@ import type { DocValueMap } from 'fyo/core/types';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   letterOf,
+  relatedAlsoOf,
+  relatedAlsoText,
   relatedPartySummary,
   RELATED_PARTY_CHOICES,
 } from 'models/regionalModels/vn/relatedParties';
@@ -160,6 +162,46 @@ test('W2: the related fields are checked on save, in Product/UX words', async (t
     (['d', 'dd', 'e', 'de'] as const).map(letterOf),
     ['d', 'đ', 'e', 'đ/e'],
     "Appendix I's columns"
+  );
+});
+
+test('issue 111 A: the other relationships are checked on save', async (t) => {
+  const also = (relatedAlso: string, relatedParty?: string) =>
+    // Ended before 2026, so the summaries below don't list it.
+    refusedParty({
+      name: 'Bên B',
+      role: 'Both',
+      relatedParty,
+      relatedAlso,
+      relatedUntil: relatedParty && parseCalendarDate('2025-12-31'),
+    });
+  t.equal(
+    await also('c'),
+    "Other relationships are set, but the party isn't marked as related. Choose the main relationship, or clear the others.",
+    'others with no main one'
+  );
+  t.equal(
+    await also('c,z', 'a'),
+    'Other relationships: "z" isn\'t a relationship under Decree 255/2026 Art. 5(2).',
+    'an unknown letter'
+  );
+  t.ok(/"de" isn't/.test(await also('de', 'a')), 'nor the old (đ) or (e)');
+  t.equal(
+    await also('c,dd', 'dd'),
+    'Other relationships: (đ) is already the main relationship. Leave it out of the others.',
+    'the main one again'
+  );
+  t.equal(
+    await also('c,g,c', 'a'),
+    'Other relationships: (c) is given twice. Give it once.',
+    'twice'
+  );
+  t.equal(await also('g, c', 'a'), 'saved', 'two others');
+  t.deepEqual(relatedAlsoOf('g, c'), ['c', 'g'], 'read in the Decree’s order');
+  t.deepEqual(
+    [relatedAlsoOf(null), relatedAlsoText([]), relatedAlsoText(['e', 'dd'])],
+    [[], null, 'dd,e'],
+    'none, and as stored'
   );
 });
 

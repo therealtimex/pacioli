@@ -282,7 +282,7 @@ function ind(
   };
 }
 
-async function fiscalYearStartsJanuary(ctx: ToolContext): Promise<boolean> {
+export async function fiscalYearStartsJanuary(ctx: ToolContext): Promise<boolean> {
   // The stored calendar date, as budgets.ts reads it (a Date made in one
   // time zone reads as the day before in another).
   const [stored] = await ctx.fyo.db.getSingleValues({

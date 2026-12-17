@@ -4,8 +4,9 @@
  * mocked, synthetic data only (shared rule 9).
  * - the page: each party's relationship in full, its dates, who last
  *   changed it; one that ended is last, with its badge (S4-3);
- * - the form: 12 choices under four headings (S3-1), closed behind "Choose
- *   another" (S3-2), an older "(đ) or (e)" with nothing chosen (S4-5);
+ * - the form: 12 checkboxes under four headings (S3-1, ask 12), closed
+ *   behind "Change these" (S3-2), an older "(đ) or (e)" with nothing ticked
+ *   (S4-5); one is stored as the main one, which the owner never sees;
  * - the years whose CIT return starts or stops showing the cap, before
  *   Save, both ways (S3-3); "Remove this mark" apart, asked again (S2-1);
  * - a name nobody has: one press adds it and saves (S4-4);
@@ -211,13 +212,15 @@ const fire = async (p: Page, id: string, event: string, e: unknown) => {
 };
 const pick = (p: Page, id: string) =>
   fire(p, id, 'onChange', { target: { checked: true } });
+const untick = (p: Page, id: string) =>
+  fire(p, id, 'onChange', { target: { checked: false } });
 const type = (p: Page, id: string, value: string) =>
   fire(p, id, 'onInput', { target: { value } });
 const submit = (p: Page) =>
   fire(p, 'related-form', 'onSubmit', { preventDefault() {} });
-const radios = (p: Page) =>
+const boxes = (p: Page) =>
   allNodes(p.one('related-choices')!).filter(
-    (n: TestNode) => n.props.type === 'radio'
+    (n: TestNode) => n.props.type === 'checkbox'
   );
 const order = (p: Page) =>
   allNodes(p.root)
@@ -288,12 +291,14 @@ test('vn11 related 3: mark one: the 12 under four headings, never "đ or e"; (d)
   const back = watchFocus();
   await p.click('related-mark');
   t.deepEqual(
-    radios(p).map((n) => n.props.value),
+    boxes(p).map((n) =>
+      String(n.props['data-test']).slice('related-rel-'.length)
+    ),
     RELATION_GROUPS.flatMap(([, l]) => [...l]),
     'all 12, in the groups’ order'
   );
-  t.equal(radios(p).length, 12);
-  t.equal(radios(p).filter((n) => n.props.checked).length, 0, 'none chosen');
+  t.equal(boxes(p).length, 12);
+  t.equal(boxes(p).filter((n) => n.props.checked).length, 0, 'none chosen');
   t.equal(p.one('related-remove-part'), null, 'nothing to remove yet');
   t.equal(p.one('related-d-help'), null);
   await type(p, 'related-party', NEW);
@@ -303,8 +308,11 @@ test('vn11 related 3: mark one: the 12 under four headings, never "đ or e"; (d)
     p.one('related-rel-d')!.props['aria-describedby'],
     p.one('related-d-help')!.props.id
   );
-  await pick(p, 'related-rel-dd');
+  await untick(p, 'related-rel-d');
   t.equal(p.one('related-d-help'), null);
+  // Ticked in any order, saved in the decree's.
+  await pick(p, 'related-rel-k');
+  await pick(p, 'related-rel-dd');
   // No dates: every year. 2025 and 2026 have one already.
   t.equal(
     p.text('related-years-shows'),
@@ -319,6 +327,7 @@ test('vn11 related 3: mark one: the 12 under four headings, never "đ or e"; (d)
   t.deepEqual(posts[0].relatedParty, {
     party: NEW,
     relationship: 'dd',
+    also: ['k'],
     since: '2026-03-01',
   });
   t.equal(posts[0].reason, 'No reason given.');
@@ -341,21 +350,21 @@ test('vn11 related 3: mark one: the 12 under four headings, never "đ or e"; (d)
   p.unmount();
 });
 
-test('vn11 related 4: change one: the list closed behind "Choose another" (S3-2); an older "đ or e" has nothing chosen (S4-5)', async (t) => {
+test('vn11 related 4: change one: the list closed behind "Change these" (S3-2); an older "đ or e" has nothing chosen (S4-5)', async (t) => {
   const p = await page();
   const back = watchFocus();
   await p.click(`related-change-${PARENT}`);
   t.ok(p.text('related-current').includes(w('related.rel.a')));
   t.equal(p.one('related-choices'), null);
   await p.click('related-another');
-  t.equal(radios(p).length, 12);
+  t.equal(boxes(p).length, 12);
   t.equal(focused[focused.length - 1], 'rel-form-rel-a', 'on the current one');
   await p.click('related-cancel');
   t.equal(p.one('related-form'), null);
   t.match(focused[focused.length - 1], /^rel-change-/);
 
   await p.click(`related-change-${OLDER}`);
-  t.equal(radios(p).filter((n) => n.props.checked).length, 0);
+  t.equal(boxes(p).filter((n) => n.props.checked).length, 0);
   await submit(p);
   t.equal(posts.length, 0);
   t.equal(p.text('related-relationship-issue'), w('related.r.relationship'));
@@ -673,6 +682,76 @@ test('vn11 related 10: the lib: years both ways, only what changed, refusals, th
   t.equal(citReturnBack({ from: 'https://example.com' }), null);
   t.deepEqual(citReturnBack({ from: 'cit-return', year: 'x' })?.query, {});
   t.end();
+});
+
+test('vn11 related 10b: several relationships: which is stored as the main one, and what is sent', (t) => {
+  const was = { relationship: 'd', also: ['a', 'k'], since: null, until: null };
+  const p = picksOf(PARENT, was);
+  t.deepEqual([...p.letters].sort(), ['a', 'd', 'k'], 'all ticked alike');
+  t.equal(relatedBody(was, p), null, 'nothing changed sends nothing');
+  const send = (letters: string[]) => relatedBody(was, { ...p, letters });
+  t.deepEqual(
+    send(['d', 'a', 'k', 'b']),
+    { party: PARENT, also: ['a', 'b', 'k'] },
+    'the main one stays while it is ticked'
+  );
+  t.deepEqual(
+    send(['k', 'a']),
+    { party: PARENT, relationship: 'a', also: ['k'] },
+    'unticked: the first in the decree’s order'
+  );
+  t.deepEqual(
+    send(['d']),
+    { party: PARENT, also: [] },
+    'the others taken off'
+  );
+  t.equal(
+    picksProblem({ ...p, letters: [] })?.[0],
+    'relationship',
+    'none left is refused'
+  );
+  t.deepEqual(
+    relatedRefusal(
+      new ApiError(422, 'VALIDATION_ERROR', 'x', {
+        field: 'relatedParty.also',
+      })
+    )?.[0],
+    'relationship'
+  );
+  const plain = { relationship: 'a', since: null, until: null };
+  t.equal(
+    relatedBody(plain, picksOf(PARENT, plain)),
+    null,
+    'a server without `also`: the same'
+  );
+  t.end();
+});
+
+test('vn11 related 10c: a party shows every relationship; the link to the year; the name the year’s page points at', async (t) => {
+  view = () => ({
+    relatedParties: {
+      ...VIEW,
+      parties: VIEW.parties.map((x) =>
+        x.party === PARENT ? { ...x, also: ['d', 'k'] } : x
+      ),
+    },
+  });
+  as('owner');
+  const back = watchFocus();
+  const p = await page('owner', `?party=${encodeURIComponent(PARENT)}`);
+  await settle(8);
+  const row = p.text(`related-row-${PARENT}`);
+  for (const l of ['a', 'd', 'k'])
+    t.ok(row.includes(w(`related.rel.${l}`)), l);
+  t.match(focused.join(), /rel-name-Gamma/, 'focus on its name');
+  t.ok(p.one('related-year-link'), 'the way to the year');
+  p.unmount();
+  back();
+  view = () => ({ relatedParties: { ...VIEW, parties: [] } });
+  const none = await page();
+  t.equal(none.one('related-year-link'), null, 'none marked: no link');
+  none.unmount();
+  view = () => ({ relatedParties: VIEW });
 });
 
 test('vn11 related 11: the words: every key in each language, the law cited, none read as a plural', (t) => {

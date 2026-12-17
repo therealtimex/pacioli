@@ -117,6 +117,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   // #111 (task vn11).
   'foreign-contractors': '/api/view/foreign-contractors',
   'related-parties': '/api/view/related-parties',
+  'related-party-year': '/api/view/related-party-year',
   'vnd-rates': '/api/view/vnd-rates',
   einvoices: '/api/view/einvoices',
   'gst-register': '/api/view/gst-register',
