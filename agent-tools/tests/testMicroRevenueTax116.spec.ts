@@ -599,6 +599,33 @@ test('the book: booked as worked out, no sentence; S2a has the VAT only, S3a the
     ['90000.00', false, true, '5000.00'],
     'the page and the agent’s tool say the same; VAT isn’t concerned'
   );
+  const july = B.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: '2027-07-31',
+    userRemark: 'Lãi tiền gửi quý 3 (synthetic)',
+    accounts: [
+      { account: await leaf(B, '1111'), debit: B.pesa(7_000) },
+      { account: await leaf(B, '515'), credit: B.pesa(7_000) },
+    ],
+  });
+  await july.sync();
+  await july.submit();
+  const q3 = (await invokeAgentTool(B, 'get_micro_revenue_tax', {
+    quarter: '2027-Q3',
+  })) as Any;
+  const [group2] = (q3.result ?? q3.data ?? q3).spans;
+  t.deepEqual(
+    [group2.group, group2.financialIncome, Object.keys(group2.notes)],
+    [2, null, ['vatCondition']],
+    'group 2: only the VAT is on revenue, so nothing is said about interest'
+  );
+  t.deepEqual(
+    (await book('VN-S2a-DNSN', '2027-07-01', '2027-09-30')).map(
+      (r: Any) => r[0]
+    ),
+    ['taxWorkedOut', 'taxNotBooked', 'payable', 'paid', 'closingPayable'],
+    'nor in S2a'
+  );
   t.end();
 });
 
