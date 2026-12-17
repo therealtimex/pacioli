@@ -491,24 +491,18 @@ test('ui r154 4 (Product/UX on core2 r135): an interim statement’s English sou
         const en = allNodes(banner ?? page.root).find(
           (n) => n.props.lang === 'en'
         );
-        if (lang === 'en')
-          t.deepEqual(
-            [!!folded, flat(banner).includes(NOTE)],
-            [false, true],
-            'en: the note as it is'
-          );
-        else
-          t.deepEqual(
-            [
-              !!folded,
-              flat(en),
-              allNodes(folded ?? page.root).some(
-                (n) => n.tag === 'summary' && flat(n) === m['forms.layoutNotes']
-              ),
-            ],
-            [true, NOTE, true],
-            `${lang}: folded under “${m['forms.layoutNotes']}”, marked as English`
-          );
+        // Task vn10 (Product/UX ask 2, S4-1): in English too.
+        t.deepEqual(
+          [
+            !!folded,
+            flat(en),
+            allNodes(folded ?? page.root).some(
+              (n) => n.tag === 'summary' && flat(n) === m['forms.layoutNotes']
+            ),
+          ],
+          [true, NOTE, true],
+          `${lang}: folded under “${m['forms.layoutNotes']}”, marked as English`
+        );
       } finally {
         page.unmount();
       }

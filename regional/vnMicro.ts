@@ -802,12 +802,21 @@ export interface Tt132OpeningRow {
   tt132: string;
   /** As TT58 Art. 11(1) names it. */
   tt132Name: string;
-  /** The side its balance is on (Art. 11(1): "số dư Nợ" / "số dư Có"). */
+  /** Its usual side (Art. 11(1): "số dư Nợ" / "số dư Có"), the only one the
+   * article names. The other one is the caller's to say (Q-116-14). */
   side: 'debit' | 'credit';
   /** The TT58 book it opens (Art. 11(1)). */
   book: string;
-  /** TT133 leaf accounts, first the default. */
+  /** TT133 leaf accounts, first the default (unless `parts`). */
   tt133: string[];
+  /**
+   * Task vn12 (Q-116-15): TT132 keeps several things on it (loans,
+   * advances, prepaid costs) that TT133 keeps apart, so there is no
+   * default: each part names its own account.
+   */
+  parts?: true;
+  /** 211 is net of depreciation; TT133 keeps that on these, per account. */
+  depreciation?: Record<string, string>;
   note?: string;
 }
 
@@ -830,7 +839,8 @@ export const TT132_TO_TT133_OPENING = {
       tt132Name: 'Tiền gửi ngân hàng',
       side: 'debit',
       book: B.S2d,
-      tt133: ['1121'],
+      tt133: ['1121', '1281'],
+      note: 'Demand deposits 1121; a term deposit 1281',
     },
     {
       tt132: '1311',
@@ -844,7 +854,9 @@ export const TT132_TO_TT133_OPENING = {
       tt132Name: 'Các khoản nợ phải thu khác',
       side: 'debit',
       book: B.S4a,
-      tt133: ['1388'],
+      tt133: ['1388', '141', '242', '1386', '331'],
+      parts: true,
+      note: 'One line per part: other receivables 1388, an employee’s advance 141, prepaid costs 242, deposits paid 1386, an advance to a supplier 331',
     },
     {
       tt132: '3311',
@@ -867,8 +879,9 @@ export const TT132_TO_TT133_OPENING = {
       tt132Name: 'Các khoản nợ phải trả khác',
       side: 'credit',
       book: B.S4a,
-      tt133: ['3388', '331'],
-      note: 'Suppliers owed are 331 in TT133; other payables 3388',
+      tt133: ['331', '3411', '3412', '3388', '335', '3386', '3387', '131'],
+      parts: true,
+      note: 'One line per part: suppliers owed 331, loans 3411, finance leases 3412, other payables 3388, accrued costs 335, deposits taken 3386, income not yet earned 3387, a customer’s prepayment 131',
     },
     {
       tt132: '1313',
@@ -913,6 +926,7 @@ export const TT132_TO_TT133_OPENING = {
       side: 'debit',
       book: B.S4b,
       tt133: ['2111', '2113'],
+      depreciation: { '2111': '2141', '2113': '2143' },
       note: 'Tangible 2111, intangible 2113; TT133 keeps depreciation on 214 (2141, 2143), so the cost and its depreciation open separately',
     },
     {
@@ -927,8 +941,8 @@ export const TT132_TO_TT133_OPENING = {
       tt132Name: 'Thuế khác, phí, lệ phí và các khoản khác phải nộp Nhà nước',
       side: 'credit',
       book: B.S4c,
-      tt133: ['33382', '3339', '3335'],
-      note: 'TT133 splits 333 by tax: other taxes 33382, fees 3339, PIT 3335',
+      tt133: ['33382', '3339', '3335', '3332', '3333', '3336', '3337', '33381'],
+      note: 'TT133 splits 333 by tax: other taxes 33382, fees 3339, PIT 3335, special consumption 3332, import and export 3333, natural resources 3336, land 3337, environment 33381',
     },
     {
       tt132: '4111',

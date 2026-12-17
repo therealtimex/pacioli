@@ -603,6 +603,8 @@ export default language({
       '{count} chứng từ đã thay đổi sau yêu cầu. Phê duyệt sẽ bị từ chối; hãy yêu cầu agent gửi lại.',
     'batch.closesStale': 'Bút toán kết chuyển đã lỗi thời: {count}.',
     'batch.closesStaleWayOut': 'Hãy từ chối lô này, và agent của bạn sẽ lập lại bút toán kết chuyển.',
+    'batch.householdYearStartWayOut': 'Hãy từ chối lô này, và agent của bạn sẽ bỏ bút toán này. Không cần lập bút toán nào thay thế.',
+    'batch.householdYearStartRest': 'Sau đó agent sẽ yêu cầu duyệt lại các chứng từ còn lại.',
     'batch.unbalancedDocs':
       '{count} chứng từ không cân khi ghi sổ. Sổ cái sẽ từ chối chúng. Hãy từ chối lô và yêu cầu agent sửa.',
     'batch.docList': 'Chứng từ theo thứ tự ghi sổ',
@@ -782,6 +784,32 @@ export default language({
       'Yêu cầu đang ở trạng thái {status}; chỉ yêu cầu chờ duyệt mới quyết định được.',
 
     'review.documents': 'Chứng từ',
+    'openingBeside.title':
+      'Đã có một bút toán đầu kỳ khác',
+    'openingBeside.stockTitle':
+      'Hàng tồn kho đầu kỳ có thể bị tính hai lần',
+    'openingBeside.others':
+      'Ngoài bút toán này còn có: {entries}.',
+    'openingBeside.posted':
+      '{name} ngày {date} (đã ghi sổ)',
+    'openingBeside.draft':
+      '{name} ngày {date} (bản nháp)',
+    'openingBeside.none':
+      'Không có tài khoản nào nằm ở cả hai bút toán.',
+    'openingBeside.both':
+      'Có ở cả hai bút toán. Hãy kiểm tra để cùng một số dư không bị nhập hai lần:',
+    'openingBeside.row':
+      '{account}: ở đây {here}, ở {entry} {there}',
+    'openingBeside.debit':
+      '{amount} bên Nợ',
+    'openingBeside.credit':
+      '{amount} bên Có',
+    'openingBeside.stockInBoth':
+      '{entries} cũng có hàng tồn kho. Nếu là cùng số hàng đó thì sẽ bị tính hai lần.',
+    'openingBeside.stockReceived':
+      '{value} hàng tồn kho đã có trong số dư đầu kỳ và cũng đã được nhập kho theo từng mặt hàng ({receipts}), nên có thể bị tính hai lần.',
+    'openingBeside.step':
+      'Nếu là cùng một số dư, đừng phê duyệt: hãy yêu cầu người gửi sửa lại.',
     'review.caNotOverThreshold.title':
       'Bên mua kê khai với giá trị không quá 10.000 SGD',
     'review.caNotOverThreshold.factOption':
@@ -4431,6 +4459,16 @@ export default language({
       '{form} không tính tài khoản {account}, {amount} trong kỳ, nên lợi nhuận thấp hơn {amount} so với doanh thu trừ chi phí trên sổ, và không khớp với vốn chủ sở hữu trên {position}. Hãy phân bổ hoặc kết chuyển tài khoản {account} trước khi dựa vào số lợi nhuận.',
     'close.leftOut.position':
       '{form} không tính tài khoản {account}, số dư {amount} tại ngày {date}, nên các chỉ tiêu tổng không bao gồm số này. Hãy kết chuyển hoặc xử lý số dư trước khi dựa vào báo cáo.',
+    'close.openingStock.twice':
+      'Hàng tồn kho đầu kỳ trị giá {amount} đang bị tính hai lần: đã có trong số dư đầu kỳ và cũng đã được nhập kho theo từng mặt hàng. Hãy yêu cầu agent soạn bút toán loại phần tính trùng.',
+    'close.openingStock.changed':
+      'Hàng tồn kho đầu kỳ đã thay đổi sau khi {entries} loại phần tính trùng, nên giá trị hàng tồn kho trên sổ không khớp với từng mặt hàng. Hãy yêu cầu agent hủy {entries} và soạn lại.',
+    'close.openingStock.first':
+      'Cần xử lý xong việc này trước khi khóa sổ ngày {date}.',
+    'close.openingStock.reopen':
+      'Ngày {date} đã khóa sổ (sổ đã khóa đến {lock}), nên cần mở lại sổ trước.',
+    'close.openingStock.waiting':
+      'Hàng tồn kho đầu kỳ trị giá {amount} còn bị tính hai lần cho đến khi {entries} được ghi sổ. Bút toán này đang chờ duyệt hoặc ghi sổ.',
     'close.leftOut.unread': 'Không đọc được {form} cho kỳ này: {message}',
     'close.item.drafts': 'Chứng từ nháp chưa ghi sổ: {count}',
     'close.item.drafts.ok': 'Không còn chứng từ nháp chưa ghi sổ.',
@@ -6148,6 +6186,34 @@ export default language({
     'gstr1.notFilled.14_15':
       'giao dịch qua sàn thương mại điện tử: chưa ghi nhận.',
     'forms.warningsTitle': 'Cần kiểm tra trước khi nộp',
+    // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
+    'forms.cashLines.materials':
+      'Vật tư xuất kho dùng cho tài sản. Số tiền này đang ở mã số 21 như thể trả tiền trong kỳ, và đã loại khỏi tăng, giảm hàng tồn kho.',
+    'forms.cashLines.incomeTax':
+      'Một khoản đầu tư hoặc tài chính được bù trừ với thuế thu nhập doanh nghiệp, không phát sinh tiền. Khoản này vẫn nằm ở mã số của nó.',
+    'forms.cashLines.assetOtherAccount':
+      'Tài sản cố định được ghi đối ứng với tài khoản không phải của nhà cung cấp, như thuế nhập khẩu. Số tiền đang ở mã số 21 như thể trả tiền trong kỳ.',
+    'forms.cashLines.foreignInvoice':
+      'Đã thanh toán hóa đơn ngoại tệ có tài sản cố định. Mã số 21 ghi tài sản theo tỷ giá của hóa đơn; chênh lệch tỷ giá nằm ở hoạt động kinh doanh.',
+    'forms.cashLines.partlyCash':
+      'Khoản nợ mua tài sản cố định được tất toán bằng tài khoản khác, không bằng tiền. Khoản này đang ở mã số 21 như thể đã trả tiền.',
+    'forms.cashLines.refund':
+      'Nhà cung cấp nhận lại tài sản cố định đã trả tiền nhưng khoản tiền không gắn với hóa đơn trả lại. Khoản này được trừ khỏi mã số 21.',
+    'forms.cashLines.unlinkedPayment':
+      'Khoản trả cho nhà cung cấp còn hóa đơn tài sản cố định chưa thanh toán nhưng không gắn với hóa đơn nào. Khoản này đang ở mã số 21 như thể trả tiền mua tài sản. Hãy gắn với hóa đơn đã thanh toán.',
+    'forms.cashLines.paidInAdvance':
+      'Tài sản cố định mua của nhà cung cấp đã được ứng trước tiền. Khoản ứng trước ở mã số 21 cùng với hóa đơn. Khoản này được trả từ kỳ trước, hoặc chưa gắn với hóa đơn.',
+    'forms.cashLines.openAdvance':
+      'Nhà cung cấp được ứng trước tiền nhưng chưa có hóa đơn. Khoản ứng trước đang nằm trong các khoản phải trả. Nếu ứng trước cho nhà thầu xây dựng, khoản này thuộc mã số 21 của kỳ trả tiền: hãy sửa trên biểu mẫu trước khi nộp. Pacioli sẽ chuyển sang đó khi ghi sổ hóa đơn của nhà thầu. Nếu ứng trước cho việc khác, giữ nguyên.',
+    'forms.cashLines.advanceFreed':
+      'Bút toán này cho thấy một khoản thanh toán trước đó cho nhà cung cấp chưa có hóa đơn. Từ bút toán này, đó là khoản ứng trước, nằm trong các khoản phải trả. Nếu là tiền ứng cho nhà thầu xây dựng, khoản này thuộc mã số 21 của kỳ này: hãy sửa biểu mẫu trước khi nộp. Pacioli sẽ chuyển khoản này sang mã số 21 khi ghi sổ hóa đơn của nhà thầu. Nếu là khoản khác thì giữ nguyên.',
+    'forms.cashLines.correctedHere':
+      'Mã số 21 được điều chỉnh tại đây: bút toán này cho thấy một khoản thanh toán trước đó, không gắn với hóa đơn nào, là trả cho khoản khác với khoản Pacioli đã tính. Biểu mẫu đã nộp giữ nguyên.',
+    'forms.cashLines.advanceBilledLater':
+      'Khoản ứng trước cho nhà thầu xây dựng nằm ở mã số 21 do có hóa đơn ghi ngày sau kỳ này. Trước khi ghi sổ hóa đơn, khoản này nằm trong các khoản phải trả. Biểu mẫu đã nộp vẫn theo cách chia cũ; các số tổng không đổi.',
+    'forms.cashLines.moved': '{amount} chuyển từ các khoản phải trả sang mã số 21 theo hóa đơn',
+    'forms.cashLines.assetByJournal':
+      'Đã trả tiền cho nhà cung cấp còn nợ cả tiền tài sản cố định và khoản khác. Khoản thanh toán ở mã số 21, tối đa bằng giá trị tài sản.',
     'forms.statement.gstr3b': 'GSTR-3B',
     // #47: sales and purchase orders.
     'nav.orders': 'Đơn hàng',

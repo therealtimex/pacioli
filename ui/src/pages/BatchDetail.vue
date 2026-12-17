@@ -13,6 +13,8 @@ import {
   batchOutOfDate,
   changedItems,
   staleCloses,
+  closesStaleWayOutKeys,
+  isHouseholdYearStart,
   contentOf,
   documentSummary,
   postingNotice,
@@ -66,6 +68,7 @@ import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import ClosingReason from '../components/ClosingReason.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
+import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
 import { blockersLeft, stopReasons } from '../lib/approvalStop';
@@ -684,7 +687,14 @@ const typeName = (
                   {{ typeName(n.schemaName) }} {{ n.name }}:
                   {{ itemStateText(n.status, t) }}
                   <div class="text-sm">
-                    <ClosingReason :stale="n.closingStale!" />
+                    <!-- Task lp1: a household has no year start: said in
+                       the page's language, as the single approval does. -->
+                    <span
+                      v-if="isHouseholdYearStart(n.closingStale)"
+                      data-test="closing-reason"
+                      >{{ t('signedPosting.householdYearStartTitle') }}</span
+                    >
+                    <ClosingReason v-else :stale="n.closingStale!" />
                   </div>
                 </li>
               </ul>
@@ -701,7 +711,14 @@ const typeName = (
                 >{{ closesWayOut.after }}
               </p>
               <p v-else data-test="closes-stale-way-out">
-                {{ t('batch.closesStaleWayOut') }}
+                {{
+                  closesStaleWayOutKeys(
+                    closes.map((n) => n.closingStale),
+                    batch.documents
+                  )
+                    .map((key) => t(key))
+                    .join(' ')
+                }}
               </p>
             </div>
             <!-- r45: what posts to a disabled account; Post stays: enabling
@@ -842,6 +859,15 @@ const typeName = (
               {{ batch.requestReason }}
             </p>
           </Card>
+          <!-- Task vn12 (issue 116): as the single approval's. -->
+          <OpeningBesideNotice
+            v-for="o in batch.openingsBeside"
+            :key="o.name"
+            :beside="o"
+            :name="o.name"
+            :currency="companyCurrency"
+            :reader="reader"
+          />
 
           <!-- #21: a till session's batch: its till section, as stored. -->
           <TillSectionCard

@@ -7,6 +7,7 @@
  */
 import { IndivisibleError } from 'models/cooperative/indivisible';
 import { DistributionError } from 'models/cooperative/distribution';
+import { OpeningStockError } from 'models/openings/openingStock';
 import { MemberTransactionError } from 'models/cooperative/memberTransaction';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import type { FieldRule } from './fieldRules';
@@ -384,6 +385,16 @@ export function toAgentToolError(err: unknown): AgentToolError {
       message,
       { ...core, ...(err.more ?? {}), reason: err.code }
     );
+  }
+
+  // Task vn12 (issue 116): the entry that takes opening stock out no longer
+  // matches the opening.
+  if (err instanceof OpeningStockError) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      ...(err.more ?? {}),
+      reason: err.code,
+    });
   }
 
   // #113 C5 (task m113): a cooperative's invoice marked "with a member"

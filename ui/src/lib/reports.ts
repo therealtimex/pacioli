@@ -710,6 +710,15 @@ export interface StatutoryForm {
     message: string;
     invoice?: string;
     journalEntries?: string[];
+    /** Task vn10: B03's CASH_LINES_…: the entries its lines can't place. */
+    entries?: {
+      referenceType: string;
+      referenceName: string;
+      date: string;
+      /** An advance a later period's bill moved to line 21, and how much. */
+      bill?: { referenceType: string; referenceName: string; date: string };
+      amount?: string;
+    }[];
     count?: number;
     debit?: string;
     credit?: string;
