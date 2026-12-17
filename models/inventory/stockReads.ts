@@ -15,6 +15,7 @@ import { Total } from './quantities';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
+import { MovementTypeEnum } from './types';
 import { valuedEntries as storedValues } from './valuation';
 
 export interface StockLedgerRow {
@@ -271,4 +272,69 @@ export async function stockValueTie(
     difference,
     ties: difference.isZero(),
   };
+}
+
+export interface OneWayMovement {
+  name: string;
+  date: string;
+  movementType: string;
+  /** The line's number, from 1. */
+  line: number;
+  item: string;
+  quantity: number;
+  fromLocation: string;
+  toLocation: string;
+}
+
+/**
+ * Posted material issues with a "To" location and receipts with a "From" one
+ * (issue 193): the goods only moved, while the ledger changed the value of
+ * stock in hand, so the tie is off by it. Refused at posting since
+ * (StockMovement.assertOneWay); this finds the ones from before.
+ */
+export async function oneWayMovements(
+  fyo: Fyo,
+  asOf: string
+): Promise<OneWayMovement[]> {
+  const posted = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.StockMovement, {
+        fields: ['name', 'date', 'movementType'],
+        filters: {
+          submitted: true,
+          cancelled: false,
+          movementType: [
+            'in',
+            [MovementTypeEnum.MaterialIssue, MovementTypeEnum.MaterialReceipt],
+          ],
+        },
+      })) as { name: string; date: string; movementType: string }[]
+    ).map((m) => [m.name, m])
+  );
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.StockMovementItem, {
+    fields: ['parent', 'idx', 'item', 'quantity', 'fromLocation', 'toLocation'],
+  })) as Record<string, unknown>[];
+  return lines
+    .flatMap((line) => {
+      const of = posted.get(String(line.parent));
+      const date = storedCalendarDate(of?.date) ?? '';
+      if (!of || !line.fromLocation || !line.toLocation || date > asOf)
+        return [];
+      return {
+        name: of.name,
+        date,
+        movementType: of.movementType,
+        line: Number(line.idx ?? 0) + 1,
+        item: String(line.item),
+        quantity: Number(line.quantity ?? 0),
+        fromLocation: String(line.fromLocation),
+        toLocation: String(line.toLocation),
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.name.localeCompare(b.name) ||
+        a.line - b.line
+    );
 }

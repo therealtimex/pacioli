@@ -573,7 +573,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
 - **Reading:**
   - `get_stock_balance` (asOf, item, location): quantity and value per item and location, and the total.
   - `get_stock_ledger` (toDate, fromDate, item, location): every entry with its value and the running balance.
-  - `get_stock_value_tie` (asOf): the stock's value against stock in hand's ledger balance; `ties` true when they agree, else the `difference`.
+  - `get_stock_value_tie` (asOf): the stock's value against stock in hand's ledger balance; `ties` true when they agree, else the `difference`. `oneWayMovements`, when there are any, lists posted material issues with a `toLocation` and receipts with a `fromLocation` (refused at posting since issue 193): they moved goods while the ledger changed stock in hand. Cancel them, and draft a transfer if the goods did move.
   - The views: `/api/view/stock-balance`, `/stock-ledger`, `/stock-value-tie`, and the stock document view (VIEW.md).
 - **Batches:** a stock document's content signs its `posting`, so a batch summary itemises it like a journal entry, and `balanced` is true or false. Stock content from before that (no `posting`) is listed in `partial`, and `balanced` is then `null`.
 

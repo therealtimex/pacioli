@@ -8,10 +8,12 @@
  *
  * All names and figures are made up (shared rule 9).
  */
+import { getStockValueTieTool } from 'agent-tools/tools/stock';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { StockMovement } from '../StockMovement';
+import { oneWayMovements } from '../stockReads';
 import { MovementTypeEnum } from '../types';
 import { getItem, getStockMovement } from './helpers';
 
@@ -124,26 +126,82 @@ test('a receipt with a From location', async (t) => {
   );
 });
 
-test('one posted before is left alone, and can be cancelled', async (t) => {
+test('ones posted before are left alone, listed, and can be cancelled', async (t) => {
   const check = StockMovement.prototype.assertOneWay;
   StockMovement.prototype.assertOneWay = () => undefined;
-  const old = await draft(MaterialIssue, 4, [
-    { item: FLOUR, from: A, to: B, quantity: 4 },
-  ]);
+  const old = [
+    await draft(MaterialIssue, 4, [
+      { item: FLOUR, from: A, quantity: 1 },
+      { item: FLOUR, from: A, to: B, quantity: 4 },
+    ]),
+    await draft(MaterialReceipt, 5, [
+      { item: SUGAR, from: A, to: B, quantity: 2 },
+    ]),
+  ];
   try {
-    await old.submit();
+    for (const doc of old) await doc.submit();
   } finally {
     StockMovement.prototype.assertOneWay = check;
   }
-  t.equal(await held(FLOUR, B), 4, 'as v0.4.27 posted it');
-  const stored = await fyo.doc.getDoc(old.schemaName, old.name!, {
-    skipDocumentCache: true,
-  });
-  await stored.cancel();
+  t.equal(await held(FLOUR, B), 4, 'as v0.4.28 posted it');
+  const tie = () =>
+    getStockValueTieTool.run({ fyo } as Any, {
+      asOf: '2026-03-31',
+    }) as Promise<Any>;
+  const { ties, difference, oneWayMovements: listed } = await tie();
+  t.deepEqual(
+    [ties, Number(difference)],
+    [false, 20],
+    'the ledger is 40 short by the issue and 20 over by the receipt'
+  );
+  const [issue, receipt] = old.map((doc) => doc.name);
+  t.deepEqual(
+    listed,
+    [
+      {
+        name: issue,
+        date: '2026-03-04',
+        movementType: 'MaterialIssue',
+        line: 2,
+        item: FLOUR,
+        quantity: 4,
+        fromLocation: A,
+        toLocation: B,
+      },
+      {
+        name: receipt,
+        date: '2026-03-05',
+        movementType: 'MaterialReceipt',
+        line: 1,
+        item: SUGAR,
+        quantity: 2,
+        fromLocation: A,
+        toLocation: B,
+      },
+    ],
+    'both are listed, not the transfer nor the issue that only takes out'
+  );
+  t.deepEqual(
+    (await oneWayMovements(fyo, '2026-03-04')).map((m) => m.name),
+    [issue],
+    'as at the day asked'
+  );
+  for (const doc of old) {
+    const stored = await fyo.doc.getDoc(doc.schemaName, doc.name!, {
+      skipDocumentCache: true,
+    });
+    await stored.cancel();
+  }
   t.deepEqual(
     [await held(FLOUR, A), await held(FLOUR, B)],
     [18, 0],
     'cancelled: the goods are back'
+  );
+  const after = await tie();
+  t.deepEqual(
+    [after.ties, after.oneWayMovements],
+    [true, undefined],
+    'stock and the ledger agree, and nothing is listed'
   );
 });
 
