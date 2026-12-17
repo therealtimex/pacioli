@@ -709,6 +709,76 @@ test('issue 219 (Product/UX S2): under 250, or only the value changed: still to 
   t.end();
 });
 
+test('verifier v23 S2-1: an untaxed gift’s own discount after tax, beside a taxed line', async (t) => {
+  for (const [how, line] of [
+    ['a percent', { percent: 50 }],
+    ['an amount', { off: 500 }],
+  ] as [string, Partial<L>][]) {
+    const donor = `Gala, ${how} after tax`;
+    const inv = await sell(
+      donor,
+      '2026-09-09',
+      [
+        { item: GIFT, rate: 1000, ...line },
+        { item: SHOP, rate: 500, tax: 'Sales tax 8' },
+      ],
+      { discountAfterTax: true }
+    );
+    t.equal(inv.grandTotal!.float, 1040, `${how}: charged 500 + 500 + 40 tax`);
+    const p = await write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: inv.name,
+      date: '2026-09-10',
+      amount: '1040.00',
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    const doc = await fyo.doc.getDoc('Payment', p.payment.name);
+    await doc.setMultiple({ writeoff: fyo.pesa(104) });
+    await doc.sync();
+    await doc.submit();
+    const d = await list(2026, donor);
+    t.deepEqual(
+      [d.total, d.letter.total, d.contributions[0].writtenOff],
+      ['500.00', '500.00', '50.00'],
+      `${how}: the gift is 500, not 666.67; written off its share, 104 × 500 / 1,040`
+    );
+  }
+  t.end();
+});
+
+test('verifier v23 S2-1: a taxed gift’s discount after tax, on an invoice posted the old way', async (t) => {
+  // Before #122 the tax was on the full line: 8 % of 1,000 = 80, not 72.
+  const inv = await sell(
+    'Posted the old way',
+    '2026-09-09',
+    [
+      { item: GIFT, rate: 1000, percent: 10, tax: 'Sales tax 8' },
+      { item: SHOP, rate: 500 },
+    ],
+    { discountAfterTax: true }
+  );
+  t.equal(inv.grandTotal!.float, 1472, '1,080 less 108, and 500');
+  const [row] = (await fyo.db.getAllRaw('TaxSummary', {
+    fields: ['name', 'amount'],
+    filters: { parent: inv.name! },
+  })) as { name: string; amount: string }[];
+  t.equal(Number(row.amount), 72, 'stored the new way: 8 % of 900');
+  await fyo.db.update('TaxSummary', { name: row.name, amount: fyo.pesa(80) });
+  const stored = (await fyo.doc.getDoc('SalesInvoice', inv.name!, {
+    skipDocumentCache: true,
+  })) as Invoice;
+  t.equal(await stored.taxBaseWay(), 'old', 'and now reads the old way');
+  await pay(inv.name!, '2026-09-10', '1472.00');
+  const d = await list(2026, 'Posted the old way');
+  t.equal(
+    d.total,
+    '892.00',
+    'the gift: 1,080 less 108, less its tax of 80 (1,392 less 500)'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   await closeTestFyo(fyo, __filename);
   t.end();

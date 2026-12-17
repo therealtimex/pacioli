@@ -731,8 +731,31 @@ async function discountedNets(
     skipDocumentCache: true,
   })) as Invoice;
   await invoice.loadPostedDiscounting();
-  const bases = await invoice.postedBases();
   const zero = fyo.pesa(0);
+  // Read the old way (its tax rows the same either way: a discount after tax
+  // on untaxed lines, or posted before #122), postedBases are the lines'
+  // full amounts. A line's share is then by its amount less its own
+  // discount (verifier v23 S2-1), as getItemDiscountAmount takes it: an
+  // amount per unit, or a percent of the amount (before tax) or of the
+  // taxed total (after tax). The old way took no tax off, so a discount
+  // after tax comes off the line whole.
+  const bases =
+    (await invoice.taxBaseWay()) === 'old'
+      ? (invoice.items ?? []).map((item) => {
+          const amount = item.amount ?? zero;
+          if (!invoice.enableDiscounting) return amount;
+          if (item.setItemDiscountAmount)
+            return amount.sub(
+              (item.itemDiscountAmount ?? zero).mul(item.quantity ?? 1)
+            );
+          const of = invoice.discountAfterTax
+            ? item.itemTaxedTotal ?? amount
+            : amount;
+          return amount.sub(
+            of.mul(Math.abs(item.itemDiscountPercent ?? 0) / 100)
+          );
+        })
+      : await invoice.postedBases();
   const of = bases.reduce((a, b) => a.add(b), zero);
   // From the stored total in the company's currency, as it posted.
   const rate = invoice.exchangeRate || 1;
