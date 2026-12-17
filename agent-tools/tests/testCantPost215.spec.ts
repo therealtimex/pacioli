@@ -450,6 +450,120 @@ for (const method of ['FIFO', 'MovingAverage']) {
     t.end();
   });
 
+  test(`${method} 215: deciding asks posting's one check: goods left worth less than nothing`, async (t) => {
+    // (b), issue 208: the request and posting refuse it; deciding too now.
+    for (const mode of ['single', 'batch'] as const) {
+      const name = `Gia ${method} ${mode}`;
+      await item(name);
+      const first = await make(PR, 10, name, 10, 10000);
+      await post(first);
+      await post(await make(PR, 9, name, 10, 1000));
+      const back = await first.getReturnDoc();
+      await back.set('date', daysAgo(8));
+      await back.items[0].set('quantity', -5);
+      await back.sync();
+      const id =
+        mode === 'single'
+          ? ((await write('request_approval', refOf(back))).approval
+              .id as string)
+          : await ask(back);
+      await post(await make('Shipment', 6, name, 15, 20000));
+      const what =
+        mode === 'single' ? `Approval ${id}` : `Approval batch ${id}`;
+      const decided = await decideHttp(id, 'approve');
+      t.equal(decided.status, 422, `${mode}: refused`);
+      if (method === 'FIFO') {
+        // FIFO keeps lots: the sale took the first one, so the return's lot
+        // check (c) refuses before the worth rule; deciding did so before.
+        t.match(
+          String(decided.payload.error),
+          /left to return/,
+          `${mode}: the lot check first: ${decided.payload.error}`
+        );
+      } else {
+        t.equal(decided.payload.details?.reason, 'CANT_POST', `${mode}: why`);
+        t.match(
+          String(decided.payload.error),
+          new RegExp(
+            `^${what} can't be approved: PurchaseReceipt ${back.name} can't post as it stands: .*less than nothing`,
+            's'
+          ),
+          `${mode}: in the page's words: ${decided.payload.error}`
+        );
+      }
+      const p = (await page(id)).payload;
+      const x = p.approval ?? p.batch;
+      t.match(
+        x.cantPost?.[0]?.message ?? '',
+        method === 'FIFO' ? /left to return/ : /less than nothing/,
+        'the page says the same'
+      );
+      t.equal(x.status, 'pending', 'nothing recorded');
+      t.equal(
+        await code(() => write('submit_document', refOf(back))),
+        'BUSINESS_RULE_VIOLATION',
+        'and posting refuses it, as before'
+      );
+    }
+    t.end();
+  });
+
+  if (method === 'FIFO')
+    test("FIFO 215: deciding asks posting's one check: a purchase return whose lot is gone", async (t) => {
+      // (c): the linked return's lot checks, single and batch.
+      const name = 'Lo FIFO';
+      await item(name);
+      const receipt = await make(PR, 6, name, 20, 10000);
+      await post(receipt);
+      const alone = await sendBack(receipt, 5);
+      const { approval } = await write('request_approval', refOf(alone));
+      const inBatch = await sendBack(receipt, 5);
+      const batch = await ask(inBatch);
+      await post(await make('Shipment', 1, name, 18, 20000));
+      for (const [id, d] of [
+        [approval.id as string, alone],
+        [batch, inBatch],
+      ] as const) {
+        const decided = await decideHttp(id, 'approve');
+        t.equal(decided.status, 422, `${id}: refused`);
+        t.equal(decided.payload.code, 'BUSINESS_RULE_VIOLATION');
+        t.match(
+          String(decided.payload.error),
+          /left to return/,
+          `the core's words: ${decided.payload.error}`
+        );
+        const p = (await page(id)).payload;
+        const x = p.approval ?? p.batch;
+        t.equal(x.cantPost?.[0]?.name, d.name, 'the page names it');
+        t.equal(x.status, 'pending', 'nothing recorded');
+      }
+      t.end();
+    });
+
+  test(`${method} 215: approved, then too few left: only the one that is short`, async (t) => {
+    // Verifier's (a): an approved batch reads approved, not stale, when goods
+    // run short; its page names only the short one.
+    const name = `Thieu ${method}`;
+    await item(name);
+    await post(await make(PR, 6, name, 10, 10000));
+    const big = await make('Shipment', 1, name, 5, 20000);
+    const small = await make('Shipment', 1, name, 1, 20000);
+    const batch = await ask(big, small);
+    await approveBatch(batch);
+    await post(await make('Shipment', 1, name, 8, 20000));
+    const b = (await page(batch)).payload.batch;
+    t.equal(b.effectiveStatus, 'approved', 'the batch stands');
+    t.deepEqual(
+      (b.cantPost ?? []).map((c: Any) => c.name),
+      [big.name],
+      'the big one: the 2 left cover the small one'
+    );
+    t.match(b.cantPost?.[0]?.message ?? '', /Insufficient Quantity/);
+    const out = await write('submit_batch', { batchId: batch });
+    t.equal(out.stoppedAt?.name, big.name, 'posting stops there, as said');
+    t.end();
+  });
+
   test(`${method} 215: goods to go out, sold: too few left`, async (t) => {
     const name = `Ban ${method}`;
     await item(name);
