@@ -144,7 +144,7 @@ interface Guess {
 export interface NamedEntry {
   at: EntryRef;
   reason: AssetPaymentReason;
-  /** correctedHere: when the payment it corrects was made. */
+  /** correctedHere: when what it corrects was paid; none before the books. */
   paidOn?: string;
 }
 
@@ -170,8 +170,12 @@ export function assetPayments(
   const name = (at: EntryRef, reason: AssetPaymentReason, paidOn?: string) => {
     const old = named.find((n) => n.reason === reason && sameEntry(n.at, at));
     if (!old) named.push({ at: ref(at), reason, paidOn });
-    else if (paidOn && old.paidOn && paidOn < old.paidOn) old.paidOn = paidOn;
+    else if (old.paidOn && (!paidOn || paidOn < old.paidOn))
+      old.paidOn = paidOn;
   };
+
+  /** The opening entry has a day in the books; its money was paid before. */
+  const madeOn = (e: Of<'payment'>) => (e.opening ? undefined : e.date);
 
   const bySupplier = new Map<string, SupplierEvent[]>();
   for (const e of events)
@@ -383,7 +387,7 @@ export function assetPayments(
             paidOn: g.event.opening ? null : g.event.date,
             bill: null,
           });
-          name(at, 'correctedHere', g.event.date);
+          name(at, 'correctedHere', madeOn(g.event));
         }
         freed.push({ event: g.event, left: v });
       }
@@ -493,7 +497,7 @@ export function assetPayments(
         bill: ref(bill.event),
       });
       // Not its own day nor its bill's: an entry showed what it was for.
-      if (at !== e && at !== bill.event) name(at, 'correctedHere', e.date);
+      if (at !== e && at !== bill.event) name(at, 'correctedHere', madeOn(e));
       if (bill.event.foreign) name(at, 'foreignInvoice');
       if (e.unclear.isPositive()) name(at, 'partlyCash');
     }
