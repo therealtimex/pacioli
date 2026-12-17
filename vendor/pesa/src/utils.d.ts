@@ -1,0 +1,10 @@
+export declare type ScalerInput = string | number;
+export declare function scaler(value: ScalerInput, precision: number): bigint;
+export declare function getFractionalLength(value: ScalerInput): number;
+export declare function getIsInputValid(value: string): boolean;
+export declare function toDecimalString(value: bigint, precision: number): string;
+export declare function getIsCurrencyCode(code: string): boolean;
+export declare function throwIfInvalidCurrencyCode(code: string): void;
+export declare function getConversionRateKey(from: string, to: string): string;
+export declare function matchPrecision(value: bigint, from: number, to: number): bigint;
+export declare function throwRateNotProvided(from: string, to: string): void;

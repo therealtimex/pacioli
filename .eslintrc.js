@@ -48,5 +48,12 @@ module.exports = {
       },
     },
   ],
-  ignorePatterns: ['*.mjs', '.eslintrc.js', 'node_modules', '*.spec.ts'],
+  ignorePatterns: [
+    '*.mjs',
+    '.eslintrc.js',
+    'node_modules',
+    '*.spec.ts',
+    // Issue 218: pesa as built from its source; see vendor/pesa/README.md.
+    'vendor',
+  ],
 };
