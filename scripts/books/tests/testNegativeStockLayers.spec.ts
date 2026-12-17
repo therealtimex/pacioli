@@ -121,7 +121,7 @@ test('a stored value damaged: found with its units and value; counts by default,
   t.equal(counts.status, 1, 'exit 1');
   t.equal(
     counts.stdout.trim(),
-    '1 item and location(s) with stock valued below zero: an outflow from them is refused; tell the accountant.',
+    '1 item and location(s) with stock valued below zero: goods go out from there at a cost of 0 until new ones make up for it; tell the accountant.',
     'by default, the count only'
   );
   const list = cli('--db', file, '--list');

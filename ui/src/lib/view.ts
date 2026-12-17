@@ -114,6 +114,19 @@ export function settlesOf(
  * Issue 201: what a return of a sale partly paid with loyalty points gives
  * back, and what the customer can do with it now (agent-tools/viewTypes.ts).
  */
+export interface CostsNothingRow {
+  item: string;
+  location: string;
+  quantity: number;
+  /**
+   * The stock there is worth less than nothing; or it was, and these goods'
+   * value went to make up for it.
+   */
+  reason: 'BELOW_ZERO' | 'MADE_UP';
+  /** What the stock there is worth: below 0. Null otherwise, or once posted. */
+  worth: string | null;
+  posted: boolean;
+}
 export interface PointsBack {
   sale: string;
   program: string;
@@ -161,6 +174,8 @@ export interface BatchItem {
   taxRates?: SignedTaxRate[];
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
+  /** Issue 208: goods out at a cost of 0, and why, read live. */
+  costsNothing?: CostsNothingRow[];
   /**
    * #70 B (agent r128): date, party, total and currency from the signed
    * snapshot (the server's documentFacts); absent from an older server.
@@ -486,6 +501,8 @@ export interface Approval {
   taxRates?: SignedTaxRate[];
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
+  /** Issue 208: goods out at a cost of 0, and why, read live. */
+  costsNothing?: CostsNothingRow[];
   /** #70 (agent r128): kind, total, parties, dates, from what is signed. */
   overview?: Overview;
   /** #70 B: a cancel's document as signed. */

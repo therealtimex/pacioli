@@ -49,6 +49,7 @@ import {
   takeOf,
   Total,
 } from './quantities';
+import { assertWorthKept, StoredEntry, WorthChange } from './stockWorth';
 import { ValuationMethod } from './types';
 
 export const decimalsOf = (fyo: Fyo) =>
@@ -89,6 +90,8 @@ interface Layer {
   value: Money;
   /** The document that brought it in (`PurchaseReceipt:PREC-1001`). */
   source?: string;
+  /** Issue 208: its value went to what was below 0 there. */
+  levelled?: boolean;
 }
 
 interface KeyState {
@@ -102,8 +105,16 @@ interface KeyState {
    * wanted when the lots were used up. The next lot takes it up.
    */
   gap: Total;
-  /** The value of receipts that only filled the gap: the next lot's. */
+  /**
+   * Value with no goods: of receipts that only filled the gap, or left when
+   * the last unit went (issue 208). The next lot takes it.
+   */
   waiting: Money;
+  /**
+   * Issue 208: it, or a lot of it, was worth less than 0 at some time. Never
+   * so: no goods of it can go out at a cost of 0 for that reason.
+   */
+  wasBelow?: boolean;
 }
 
 /** A part of a line's quantity, by the document that brought it in. */
@@ -219,6 +230,8 @@ export interface PendingStockEntry {
   referenceName: string;
   lot: string;
   lots?: LotPart[];
+  /** Why it goes out at a cost of 0, where value below 0 is why (208). */
+  nothing?: WhyNothing;
 }
 
 const pendingStock = new WeakMap<Fyo, PendingStockEntry[]>();
@@ -290,6 +303,7 @@ export async function pendingStockEntriesOf(
         lot: '',
         // A return's lots put back, or (#63) the lots an outflow took.
         ...(v.lots?.length ? { lots: v.lots } : {}),
+        ...(q > 0 && v.nothing ? { nothing: v.nothing } : {}),
       });
     }
     if (line.toLocation && q) {
@@ -302,6 +316,7 @@ export async function pendingStockEntriesOf(
         // #63: an unlinked purchase return's lots taken (not a transfer's
         // inward side, which takes none).
         ...(q < 0 && v.lots?.length ? { lots: v.lots } : {}),
+        ...(q < 0 && v.nothing ? { nothing: v.nothing } : {}),
       });
     }
   }
@@ -414,7 +429,9 @@ class Valuer {
     const s = this.state(key);
     const zero = this.fyo.pesa(0);
     const held = s.quantity.value;
-    if (quantity <= 0 || held <= 0) {
+    // Stock worth less than 0 (an older version's) goes out at 0, the last
+    // unit too: what is below 0 waits for the next goods (issue 208).
+    if (quantity <= 0 || held <= 0 || s.value.isNegative()) {
       return zero;
     }
     if (takeOf(quantity, held) === held) {
@@ -438,6 +455,25 @@ class Valuer {
       left -= take;
     }
     return this.round(total);
+  }
+
+  /** Why taking `quantity` out costs 0, where value below 0 is why (208). */
+  whyNothing(key: string, quantity: number): WhyNothing | null {
+    const s = this.state(key);
+    if (s.quantity.value <= 0 || !this.cost(key, quantity).isZero())
+      return null;
+    if (s.value.isNegative()) return { reason: 'BELOW_ZERO', worth: s.value };
+    // A quantity so small that its cost rounds to 0 isn't what made up.
+    if (this.method === ValuationMethod.MovingAverage && !s.value.isZero())
+      return null;
+    let left = quantity;
+    for (const l of s.layers) {
+      if (isNothing(left, quantity)) break;
+      if (l.levelled && l.value.isZero())
+        return { reason: 'MADE_UP', worth: null };
+      left -= takeOf(left, l.quantity);
+    }
+    return null;
   }
 
   /** The units left in a lot (a receipt's layer) of this key. */
@@ -627,16 +663,45 @@ class Valuer {
         } else {
           this.spread(kept, diff);
         }
-      } else if (!kept.length && !s.waiting.isZero()) {
-        // All the stock is out, with the value that waited for a lot.
+      } else if (!kept.length) {
+        // All the stock is out. What its cost left behind (a document dated
+        // back since, or value that waited for a lot) stays in the stock's
+        // value, so the next lot has it (issue 208).
         s.waiting = s.waiting.add(diff);
       }
       s.layers = kept;
+      this.level(s);
       s.gap.add(quantity);
     }
     s.quantity.add(quantity);
     s.value = s.value.add(value);
+    if (s.value.isNegative()) s.wasBelow = true;
     return taken;
+  }
+
+  /**
+   * Issue 208: no lot is worth less than 0, so no outflow costs less than 0.
+   * What is below 0 comes off the lots down to 0, the first one first; the
+   * remainder waits for the next goods. The lots and what waits still add up
+   * to the stock's value.
+   */
+  level(s: KeyState) {
+    const zero = this.fyo.pesa(0);
+    for (const l of s.layers) {
+      if (!l.value.isNegative()) continue;
+      s.waiting = s.waiting.add(l.value);
+      l.value = zero;
+      l.levelled = true;
+      s.wasBelow = true;
+    }
+    for (const l of s.layers) {
+      if (!s.waiting.isNegative()) return;
+      if (l.value.isZero()) continue;
+      const both = l.value.add(s.waiting);
+      l.levelled = true;
+      l.value = both.isNegative() ? zero : both;
+      s.waiting = both.isNegative() ? both : zero;
+    }
   }
 
   /**
@@ -657,8 +722,12 @@ class Valuer {
       return;
     }
     lot.quantity = quantity;
-    lot.value = lot.value.add(s.waiting);
-    s.waiting = this.fyo.pesa(0);
+    if (s.waiting.isPositive()) {
+      lot.value = lot.value.add(s.waiting);
+      s.waiting = this.fyo.pesa(0);
+    }
+    // The other lots are level already.
+    if (s.waiting.isNegative() || lot.value.isNegative()) this.level(s);
     s.gap = new Total();
   }
 }
@@ -720,17 +789,17 @@ export interface NegativeStockLayer {
   item: string;
   location: string;
   batch: string;
-  /** Units in the layers valued below zero, and their value. */
+  /** The units there, and what the stock is worth. */
   quantity: number;
   value: Money;
 }
 
 /**
  * #63 (lead r47): replays a company's stock ledger rows (`inValuationOrder`)
- * by the rule above and lists each item, location and batch whose stock is
- * left in layers valued below zero. An outflow taking from one would cost
- * less than nothing (refused since #63). For `books:negative-stock-layers`;
- * it reads only the rows it is given.
+ * by the rule above and lists each item, location and batch with goods whose
+ * stock is worth less than nothing. They go out at a cost of 0, and what is
+ * below 0 waits for the next goods (issue 208). For
+ * `books:negative-stock-layers`; it reads only the rows it is given.
  */
 export function negativeStockLayers(
   fyo: Fyo,
@@ -744,16 +813,10 @@ export function negativeStockLayers(
   );
   const out: NegativeStockLayer[] = [];
   for (const [key, s] of v.states) {
-    const bad = s.layers.filter((l) => l.quantity > 0 && l.value.isNegative());
-    if (!bad.length) continue;
+    const quantity = s.layers.reduce((a, l) => a + l.quantity, 0);
+    if (quantity <= 0 || !s.value.isNegative()) continue;
     const [item, location, batch] = key.split('\u0000');
-    out.push({
-      item,
-      location,
-      batch,
-      quantity: bad.reduce((a, l) => a + l.quantity, 0),
-      value: bad.reduce((a, l) => a.add(l.value), fyo.pesa(0)),
-    });
+    out.push({ item, location, batch, quantity, value: s.value });
   }
   return out.sort((a, b) =>
     `${a.item}\u0000${a.location}\u0000${a.batch}` <
@@ -761,6 +824,46 @@ export function negativeStockLayers(
       ? -1
       : 1
   );
+}
+
+/**
+ * The live entries of `items` with the values they were posted with, in
+ * valuation order. No costs are worked out again, unless one was posted
+ * before values were stored.
+ */
+async function storedEntries(
+  fyo: Fyo,
+  items: string[]
+): Promise<StoredEntry[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: [
+      'date',
+      'item',
+      'location',
+      'batch',
+      'quantity',
+      'value',
+      'referenceType',
+      'referenceName',
+    ],
+    filters: { item: ['in', items] },
+    orderBy: ['date', 'created', 'name'],
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  const stored = (v: unknown) => v !== null && v !== undefined && v !== '';
+  if (!rows.every((r) => stored(r.value))) {
+    return (await valuedEntries(fyo)).filter((e) => items.includes(e.item));
+  }
+  return inValuationOrder(rows).map((r) => ({
+    date: r.calendarDate,
+    item: String(r.item),
+    location: String(r.location),
+    batch: (r.batch as string) || '',
+    quantity: Number(r.quantity),
+    value: fyo.pesa(String(r.value)),
+    referenceType: String(r.referenceType),
+    referenceName: String(r.referenceName),
+  }));
 }
 
 /**
@@ -809,6 +912,15 @@ export interface TransferLine {
   isReturn?: boolean;
 }
 
+/**
+ * Why goods go out at a cost of 0 (issue 208): the stock there is worth less
+ * than nothing (`worth`), or it was, and their value went to make up for it.
+ */
+export interface WhyNothing {
+  reason: 'BELOW_ZERO' | 'MADE_UP';
+  worth: Money | null;
+}
+
 /** Each line's value out of its "from" side and into its "to" side. */
 export interface LineValues {
   out: Money | null;
@@ -821,6 +933,8 @@ export interface LineValues {
    * lots (stored on the entry as `lots`, JSON).
    */
   lots?: LotPart[] | null;
+  /** Issue 208: why the outflow costs 0, where value below 0 is why. */
+  nothing?: WhyNothing;
 }
 
 /**
@@ -833,9 +947,9 @@ export async function documentLineValues(
   lines: TransferLine[],
   /**
    * #63: posting (submit) refuses an outflow that later records hold (lead
-   * r52 (c)) or that would cost less than nothing; a preview (a draft, an
-   * approval, a batch) never refuses, and where posting would, it costs
-   * from all the stock there.
+   * r52 (c)) or that leaves stock worth less than nothing (208); a preview
+   * (a draft, an approval, a batch) never refuses, and where posting would,
+   * it costs from all the stock there.
    */
   opts: { posting?: boolean } = {}
 ): Promise<LineValues[]> {
@@ -845,10 +959,12 @@ export async function documentLineValues(
     storedCalendarDate(doc.date as Date | string) ??
     (toCalendarDate(new Date()) as string);
   const later: ValuedEntry[] = [];
+  const others: ValuedEntry[] = [];
   for (const e of await valuedEntries(fyo)) {
     if (e.referenceType === doc.schemaName && e.referenceName === doc.name) {
       continue;
     }
+    others.push(e);
     if (e.date > date) {
       later.push(e);
       continue;
@@ -962,7 +1078,9 @@ export async function documentLineValues(
       const qty = -q;
       const key = keyOf(line.item, line.fromLocation, line.batch);
       if (qty < 0) {
-        const cost = outwardCost(key, -qty, line, line.fromLocation, index);
+        const cost = v.cost(key, -qty);
+        const nothing = cost.isZero() ? v.whyNothing(key, -qty) : null;
+        if (nothing) value.nothing = nothing;
         const taken = v.apply(key, qty, cost.neg(), { costing: true });
         value.out = cost;
         // #63 (lead r47): every outflow records the lots it took (a
@@ -1053,7 +1171,9 @@ export async function documentLineValues(
         value.out = cost;
         value.lot = rate.receipt;
       } else if (qty < 0) {
-        const cost = outwardCost(key, -qty, line, line.toLocation, index);
+        const cost = v.cost(key, -qty);
+        const nothing = cost.isZero() ? v.whyNothing(key, -qty) : null;
+        if (nothing) value.nothing = nothing;
         const taken = v.apply(key, qty, cost.neg(), { costing: true });
         value.out = cost;
         if (taken.length) value.lots = taken;
@@ -1086,32 +1206,30 @@ export async function documentLineValues(
       out[i].in = share;
     });
   }
-  return out;
-
-  /**
-   * #63 (lead r47): what an outflow costs by the method; a negative cost
-   * (stock whose layers went negative) is refused, nothing posted.
-   */
-  function outwardCost(
-    key: string,
-    quantity: number,
-    line: TransferLine,
-    location: string,
-    index: number
-  ): Money {
-    const cost = v.cost(key, quantity);
-    if (cost.isNegative() && opts.posting) {
-      throw new ValidationError(
-        `Row ${index + 1}: ${quantity} of ${
-          line.item
-        } out of ${location} on ${date} would cost ${fyo.format(
-          cost,
-          'Currency'
-        )}, less than nothing: the stock there is valued below zero. Nothing was posted; run books:negative-stock-layers on the company file and tell the accountant.`
-      );
+  if (opts.posting) {
+    const changes: WorthChange[] = [];
+    for (const [i, line] of lines.entries()) {
+      const q = Number(line.quantity ?? 0);
+      for (const [location, quantity] of [
+        [line.fromLocation, -q],
+        [line.toLocation, q],
+      ] as const) {
+        if (!location || !quantity) continue;
+        const value =
+          quantity > 0 ? out[i].in ?? zero : (out[i].out ?? zero).neg();
+        const { item } = line;
+        changes.push({
+          item,
+          location,
+          batch: line.batch ?? '',
+          quantity,
+          value,
+        });
+      }
     }
-    return cost;
+    await assertWorthKept(doc, others, date, v.decimals, changes);
   }
+  return out;
 
   function inwardValue(line: TransferLine, qty: number): Money {
     const unit = returnedCost.get(`${line.item}\u0000${line.batch ?? ''}`);
@@ -1122,10 +1240,107 @@ export async function documentLineValues(
   }
 }
 
+/** Goods that go out, or went out, at a cost of 0, and why. */
+export interface CostsNothing extends WhyNothing {
+  item: string;
+  location: string;
+  quantity: number;
+}
+
+/**
+ * Issue 208: what a stock document takes out, or took out, at a cost of 0
+ * because of value below 0 there, one row per item and location. For the
+ * approver, who would else read it as a missing cost. Once posted without
+ * `worth`, which can have changed since.
+ */
+export async function costsNothingOf(doc: Doc): Promise<CostsNothing[]> {
+  const getLines = (
+    doc as unknown as { _getTransferDetails?: () => TransferLine[] }
+  )._getTransferDetails;
+  if (typeof getLines !== 'function' || doc.cancelled) return [];
+  if (doc.submitted) {
+    const taken: CostsNothing[] = [];
+    const own = { referenceType: doc.schemaName, referenceName: doc.name };
+    const stored = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+      fields: ['quantity', 'value'],
+      filters: own as Record<string, string>,
+    })) as { quantity: number; value: string | null }[];
+    // Rare, so the whole ledger is read only then.
+    if (!stored.some((r) => r.quantity < 0 && Number(r.value ?? 1) === 0))
+      return [];
+    const v = new Valuer(doc.fyo);
+    for (const r of await rawEntries(doc.fyo)) {
+      const item = String(r.item);
+      const location = String(r.location);
+      const quantity = -Number(r.quantity);
+      if (
+        r.referenceType === own.referenceType &&
+        r.referenceName === own.referenceName &&
+        quantity > 0 &&
+        Number(r.value ?? 1) === 0
+      ) {
+        const key = keyOf(item, location, (r.batch as string) || '');
+        const why = v.whyNothing(key, quantity);
+        if (why) taken.push({ item, location, quantity, ...why, worth: null });
+      }
+      replayRow(v, r);
+    }
+    return perPlace(taken);
+  }
+  try {
+    return costsNothingIn(await pendingStockEntriesOf(doc));
+  } catch (err) {
+    // Valuation refuses it (goods to return to a supplier, sold since): it
+    // costs nothing yet, and its own warning says why.
+    if (err instanceof ValidationError) return [];
+    throw err;
+  }
+}
+
+/**
+ * The same from what a draft would write. A batch has that for each of its
+ * drafts, with the earlier ones counted as posted, as what it signs is: so
+ * the two can't differ.
+ */
+export function costsNothingIn(entries: PendingStockEntry[]): CostsNothing[] {
+  return perPlace(
+    entries.flatMap(({ item, location, quantity, nothing }) =>
+      nothing ? [{ item, location, quantity: -quantity, ...nothing }] : []
+    )
+  );
+}
+
+/** One row per item and location. */
+function perPlace(all: CostsNothing[]): CostsNothing[] {
+  const rows = new Map<string, CostsNothing>();
+  for (const row of all) {
+    const key = keyOf(row.item, row.location);
+    const same = rows.get(key);
+    if (same) same.quantity += row.quantity;
+    else rows.set(key, row);
+  }
+  return [...rows.values()];
+}
+
+/**
+ * Issue 208: the items whose stock somewhere was worth less than nothing at
+ * some time, from one read of the stock ledger. Only goods of these can go
+ * out at a cost of 0 because of it.
+ */
+export async function itemsOnceBelowZero(fyo: Fyo): Promise<Set<string>> {
+  const v = new Valuer(fyo);
+  for (const r of await rawEntries(fyo)) replayRow(v, r);
+  return new Set(
+    [...v.states]
+      .filter(([, s]) => s.wasBelow)
+      .map(([key]) => key.split('\u0000')[0])
+  );
+}
+
 /**
  * #63 (lead r53/r56): whether posting `doc` would be refused by valuation,
  * read-only: it throws as posting would (lead r52 (c) under FIFO, the
- * negative-cost backstop, a linked purchase return's lot checks) and
+ * stock left worth less than nothing, a linked purchase return's lot checks) and
  * writes nothing. For a request for approval, before a Human decides.
  * Valuation only: the stock manager's quantity forward check stays at
  * submit. A no-op for anything but a Shipment, PurchaseReceipt or
@@ -1147,6 +1362,37 @@ export async function assertOutflowsPostable(doc: Doc): Promise<void> {
     return;
   }
   await documentLineValues(doc, getLines.call(doc), { posting: true });
+}
+
+/**
+ * Issue 208: refuses a cancel of `doc` that would leave goods worth less than
+ * nothing. Read-only: the cancel runs it, and a request to cancel asks it
+ * before anyone decides.
+ */
+export async function assertCancelKeepsWorth(doc: Doc): Promise<void> {
+  if (
+    ![
+      ModelNameEnum.Shipment,
+      ModelNameEnum.PurchaseReceipt,
+      ModelNameEnum.StockMovement,
+    ].includes(doc.schemaName as ModelNameEnum)
+  ) {
+    return;
+  }
+  const { fyo } = doc;
+  const own = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'quantity'],
+    filters: { referenceType: doc.schemaName, referenceName: String(doc.name) },
+  })) as { item: string; quantity: number }[];
+  // Only goods it brought in have a value that its cancel takes away.
+  const items = own.filter((r) => Number(r.quantity) > 0).map((r) => r.item);
+  if (!items.length) return;
+  await assertWorthKept(
+    doc,
+    await storedEntries(fyo, [...new Set(items)]),
+    storedCalendarDate(doc.date as Date | string) ?? '',
+    decimalsOf(fyo)
+  );
 }
 
 /**
