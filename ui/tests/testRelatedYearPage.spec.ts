@@ -321,6 +321,22 @@ test('vn11 year 6: refusals are notes; a missing VND rate has its notice; anothe
     'relYear.refused.early'
   );
   t.equal(relatedYearRefusal(refuse('OTHER')), 'relYear.refused.company');
+  const typed = (organizationType: string) =>
+    relatedYearRefusal(
+      new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'x', {
+        reason: 'FORM_NOT_FOR_ORGANIZATION_TYPE',
+        organizationType,
+      })
+    );
+  t.deepEqual(
+    ['micro', 'household', 'tt99'].map(typed),
+    [
+      'relYear.refused.micro',
+      'cit.hiddenChart.household',
+      'relYear.refused.company',
+    ],
+    'a type whose CIT return isn’t read: said for that type'
+  );
   t.equal(relatedYearRefusal(new Error('x')), null);
 });
 

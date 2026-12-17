@@ -13,7 +13,7 @@
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { isOwnerSignIn, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
 import { day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -33,6 +33,7 @@ import {
   relatedYearBack,
   relatedYearLink,
 } from '../lib/relatedYear';
+import { hiddenChartType } from '../lib/organizationType';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
@@ -249,7 +250,13 @@ onMounted(read);
         </Notice>
 
         <p v-if="rows.length" class="text-sm">
+          <span
+            v-if="hiddenChartType(session.companyView)"
+            data-test="related-year-not-read"
+            >{{ t('relYear.refused.micro') }}</span
+          >
           <RouterLink
+            v-else
             :to="relatedYearLink(thisYear)"
             class="link"
             data-test="related-year-link"

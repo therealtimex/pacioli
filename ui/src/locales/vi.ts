@@ -9391,6 +9391,7 @@ export default language({
     'relYear.source': 'Biểu mẫu: Phụ lục I ban hành kèm theo Nghị định 255/2026/NĐ-CP. Thanh toán và bù trừ công nợ không phải là giao dịch nên không được liệt kê. Hàng đã giao nhận nhưng chưa có hóa đơn được tính khi lập hóa đơn.',
     'relYear.refused.calendar': 'Năm tài chính của công ty không bắt đầu từ ngày 01/01. Trang này chỉ đọc theo năm dương lịch, như tờ khai quyết toán TNDN.',
     'relYear.refused.early': 'Biểu mẫu này áp dụng từ năm 2026.',
+    'relYear.refused.micro': 'Pacioli chưa đọc giao dịch với bên liên kết trong năm cho doanh nghiệp siêu nhỏ, vì cũng chưa đọc tờ khai quyết toán TNDN của loại hình này. Hãy hỏi kế toán xem có phải nộp Phụ lục I không.',
     'relYear.refused.company': 'Trang này dành cho công ty tại Việt Nam nộp tờ khai quyết toán thuế TNDN.',
     'relYear.docs.other': '{count} chứng từ',
     'related.title': 'Bên liên kết',

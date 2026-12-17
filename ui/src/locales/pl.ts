@@ -10179,6 +10179,7 @@ export default language({
     'relYear.source': 'Formularz: Załącznik I do dekretu 255/2026/NĐ-CP. Zapłata i kompensata nie są transakcją, więc ich tu nie ma. Towary wydane lub przyjęte bez faktury liczą się po jej wystawieniu.',
     'relYear.refused.calendar': 'Rok obrotowy spółki nie zaczyna się 1 stycznia. Ta strona czyta tylko lata kalendarzowe, jak zeznanie CIT.',
     'relYear.refused.early': 'Ten formularz obowiązuje od 2026 roku.',
+    'relYear.refused.micro': 'Pacioli nie czyta jeszcze transakcji z podmiotami powiązanymi dla mikroprzedsiębiorstwa, bo nie czyta też jego zeznania CIT. Zapytaj księgowego, czy składasz Załącznik I.',
     'relYear.refused.company': 'Ta strona jest dla spółki w Wietnamie, która składa zeznanie CIT.',
     'relYear.docs.one': '{count} dokument',
     'relYear.docs.few': '{count} dokumenty',

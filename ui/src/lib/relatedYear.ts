@@ -5,6 +5,7 @@
  * get_related_party_transactions); no figure is worked out here.
  */
 import { ApiError } from './api';
+import { formTypeRefusal } from './organizationType';
 import { csvCell } from './vatReturn';
 
 /** The first year of the decree (agent-tools CIT_RETURN_FROM_YEAR). */
@@ -161,6 +162,11 @@ export const relatedYearBack = (query: Record<string, unknown>) =>
 export function relatedYearRefusal(err: unknown): string | null {
   if (!(err instanceof ApiError) || err.code !== 'BUSINESS_RULE_VIOLATION')
     return null;
+  // A type whose CIT return isn't read: a micro-enterprise (not yet), or one
+  // that files none.
+  const type = formTypeRefusal(err);
+  if (type === 'micro') return 'relYear.refused.micro';
+  if (type && type !== 'another') return `cit.hiddenChart.${type}`;
   const reason = (err.details as { reason?: unknown } | undefined)?.reason;
   return reason === 'RELATED_YEAR_CALENDAR_YEAR_ONLY'
     ? 'relYear.refused.calendar'

@@ -700,11 +700,7 @@ test('vn11 related 10b: several relationships: which is stored as the main one, 
     { party: PARENT, relationship: 'a', also: ['k'] },
     'unticked: the first in the decree’s order'
   );
-  t.deepEqual(
-    send(['d']),
-    { party: PARENT, also: [] },
-    'the others taken off'
-  );
+  t.deepEqual(send(['d']), { party: PARENT, also: [] }, 'the others taken off');
   t.equal(
     picksProblem({ ...p, letters: [] })?.[0],
     'relationship',
@@ -741,8 +737,7 @@ test('vn11 related 10c: a party shows every relationship; the link to the year; 
   const p = await page('owner', `?party=${encodeURIComponent(PARENT)}`);
   await settle(8);
   const row = p.text(`related-row-${PARENT}`);
-  for (const l of ['a', 'd', 'k'])
-    t.ok(row.includes(w(`related.rel.${l}`)), l);
+  for (const l of ['a', 'd', 'k']) t.ok(row.includes(w(`related.rel.${l}`)), l);
   t.match(focused.join(), /rel-name-Gamma/, 'focus on its name');
   t.ok(p.one('related-year-link'), 'the way to the year');
   p.unmount();
@@ -752,6 +747,21 @@ test('vn11 related 10c: a party shows every relationship; the link to the year; 
   t.equal(none.one('related-year-link'), null, 'none marked: no link');
   none.unmount();
   view = () => ({ relatedParties: VIEW });
+  // A micro-enterprise's CIT return isn't read, nor is this year: no link to
+  // a refusal (lead, 12-17).
+  as('owner');
+  Object.assign(ses().session.companyView as object, {
+    organizationType: 'micro',
+  });
+  posts = [];
+  const micro = await mountPage(PAGE, {
+    mocks: mocks(),
+    route: '/related-parties',
+  });
+  await settle(8);
+  t.equal(micro.one('related-year-link'), null, 'micro: no link');
+  t.equal(micro.text('related-year-not-read'), w('relYear.refused.micro'));
+  micro.unmount();
 });
 
 test('vn11 related 11: the words: every key in each language, the law cited, none read as a plural', (t) => {

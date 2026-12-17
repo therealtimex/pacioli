@@ -9626,6 +9626,7 @@ export default language({
     'relYear.source': 'Form: Appendix I of Decree 255/2026/NĐ-CP. A payment or an offset isn’t a transaction, so it isn’t listed. Goods moved without an invoice count once they’re invoiced.',
     'relYear.refused.calendar': 'Your company’s fiscal year doesn’t start on 1 January. This page reads calendar years only, as the CIT return does.',
     'relYear.refused.early': 'This form applies from 2026.',
+    'relYear.refused.micro': 'Pacioli doesn’t read the year’s transactions with related parties for a micro-enterprise yet, as it doesn’t read its CIT return. Ask your accountant whether you file Appendix I.',
     'relYear.refused.company': 'This page is for a company in Vietnam that files a CIT return.',
     'relYear.docs.one': '{count} document',
     'relYear.docs.other': '{count} documents',
