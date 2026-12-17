@@ -68,7 +68,24 @@ const zero = (y: SampleYear): SampleYear => ({
 });
 const VN_BANKS = ['1121 · Bank account (sample)', '1122 · Savings (sample)'];
 const US_BANKS = ['1010 · Operating checking (sample)'];
-const answers = (y: SampleYear, banks: string[]): Answers => ({
+/** Task vn12 piece 7: a micro-enterprise in tax group 4, its books kept. */
+const MICRO_OWNER: SampleSession = {
+  ...SIGNED_IN.vnOwner,
+  companyView: {
+    ...SIGNED_IN.vnOwner.companyView!,
+    organizationType: 'micro',
+  },
+};
+const BOOKS = (id: string, kind: string) => ({
+  accountingBooks: {
+    books: [{ id, applies: true, kept: true, reads: { kind } }],
+  },
+});
+const answers = (
+  y: SampleYear,
+  banks: string[],
+  books?: ReturnType<typeof BOOKS>
+): Answers => ({
   view: (
     _token: string,
     route: string,
@@ -82,6 +99,8 @@ const answers = (y: SampleYear, banks: string[]): Answers => ({
           y,
           banks.indexOf(String(params?.account)) === 0 ? 0.7 : 0.3
         )
+      : route === 'accounting-books' && books
+      ? books
       : refused(501, 'GALLERY_NO_ANSWER', `api.view ${route}`),
 });
 const charts =
@@ -128,6 +147,27 @@ export default defineEntry({
       kind: 'default',
       label: 'VND: four months with a loss, in red; two bank accounts',
       render: charts(answers(VN_YEAR, VN_BANKS)),
+    },
+    {
+      id: 'owner-books',
+      kind: 'other',
+      label:
+        'A micro-enterprise’s owner: this month and their book of revenue and expenses on three cards',
+      alone: true,
+      render: charts(
+        answers(VN_YEAR, VN_BANKS, BOOKS('VN-S2b-DNSN', 'costs')),
+        { who: MICRO_OWNER }
+      ),
+    },
+    {
+      id: 'owner-no-expense-book',
+      kind: 'other',
+      label: 'Tax group 1: a revenue book only, one line says so',
+      alone: true,
+      render: charts(
+        answers(VN_YEAR, VN_BANKS, BOOKS('VN-S1-DNSN', 'revenue')),
+        { who: MICRO_OWNER }
+      ),
     },
     {
       id: 'usd',

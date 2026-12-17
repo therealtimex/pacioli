@@ -1,0 +1,3 @@
+### Changed
+
+- **Vietnamese households, landlords and micro-enterprises: a menu without account numbers** (Refs #112, #116). The owner's own page, or the books, forms and tax returns of a micro-enterprise, is now in the menu itself. Reports becomes **For your accountant**: the trial balance, ledgers, Profit and loss, Balance sheet, VAT list, budgets, schedules and the stock's tie to the accounts are there, and every address still works. Overdue moves from Lists to Sales (customers) and Purchases (suppliers). On Home, income, expenses and net profit also show this month and open the owner's book. Viewers and every other company type keep their menu.
