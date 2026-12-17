@@ -23,8 +23,9 @@
  * Each entry is read on its own. Its rows off cash are its sources (credit)
  * and uses (debit); its net cash is matched first, to investing and financing
  * accounts before others, assets first. What is left moved no cash:
- * - a loan (341, not a finance lease, 3412) against an asset, a payable or a
- *   purchase: shown, as 1.10 says; not against interest (635, 335);
+ * - a loan (341 but not a finance lease, 3412; or bonds, 343) against an
+ *   asset, a payable or a purchase: shown, as 1.10 says; not against interest
+ *   (635, 335);
  * - a loan against a customer's debt (131, 136, 138): both sides shown, 1.11;
  * - an asset against stock (15x), an advance to staff (141) or another
  *   account that isn't a supplier's: on 21 as the statement has it (the
@@ -47,7 +48,11 @@ import {
   companyCurrency,
   currencyDecimals,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
-import { lineInfo, loadClassification } from 'models/statements/classification';
+import {
+  BONDS_ISSUED,
+  lineInfo,
+  loadClassification,
+} from 'models/statements/classification';
 import { closingEntriesOf } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -164,7 +169,8 @@ interface Settlement {
 const starts = (code: string, prefixes: string[]) =>
   prefixes.some((p) => code.startsWith(p));
 const isLoan = (code: string) =>
-  code.startsWith('341') && !code.startsWith('3412');
+  (code.startsWith('341') && !code.startsWith('3412')) ||
+  code.startsWith(BONDS_ISSUED);
 /** Read from the trial balance by the form, not from the statement. */
 const INCOME_TAX = ['3334', '821'];
 const INTEREST = ['635', '335'];
