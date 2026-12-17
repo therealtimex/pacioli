@@ -78,7 +78,7 @@ import {
 } from './companyContext';
 import { AgentToolError, EXPORT_FIELDS } from './errors';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
-import { assertCancelKeepsStockWorth, assertDraftPostable, notPostable } from './outflowsPostable';
+import { assertCancelKeepsStockWorth, assertDraftPostable, notPostable, outflowRefusal, quantityRefusal } from './outflowsPostable';
 import { assertDimensionsPostable } from './lineDimensions';
 import {
   VatWrongSideMark,
@@ -91,6 +91,7 @@ import { ExportError, assertExportPostable } from 'models/regionalModels/in/expo
 import {
   PostingDifference,
   PostingLine,
+  orRefusal,
   parsePosting,
   postingDifference,
   postingHashOf,
@@ -488,6 +489,37 @@ export function contentMatches(
   if (!inShape) return false;
   const shaped = current.action === 'cancel' ? { action: 'cancel', document: inShape } : inShape;
   return contentHashOf(shaped) === stored.contentHash;
+}
+
+/** Issue 215: a return's `returnAgainst`, from its signed content, for its name. */
+export function returnOf(snapshot: Record<string, unknown> | null | undefined): { returnAgainst?: string } {
+  const against = documentContentOf(snapshot ?? {})?.returnAgainst;
+  return typeof against === 'string' && against ? { returnAgainst: against } : {};
+}
+
+/**
+ * Issue 215: what deciding answers for a draft posting would refuse now,
+ * in the page's words (cantPost), as for one whose cost can't be read.
+ */
+export function cantPostAtDecision(doc: Doc, refusal: string, what: string): AgentToolError {
+  return new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `${what} can't be approved: ${notPostable(doc, refusal)} Nothing was approved.`,
+    { field: 'id', reason: 'CANT_POST', schemaName: doc.schemaName, name: doc.name as string, coreError: 'ValidationError' }
+  );
+}
+
+/**
+ * Issue 215: whether a stock draft is as it was asked for but for what it
+ * posts: nobody edited it, its cost moved with the goods. It stays changed
+ * (it is asked for again); its page may also say why posting is refused now.
+ */
+export function onlyCostMoved(
+  stored: { snapshot: Record<string, unknown> },
+  current: Record<string, unknown>
+): boolean {
+  const rest = (c: Record<string, unknown>) => contentHashOf({ ...c, posting: null });
+  return Array.isArray(current.posting) && !!stored.snapshot && rest(current) === rest(stored.snapshot);
 }
 
 /**
@@ -1293,6 +1325,9 @@ export async function describeApproval(
   // Lead r13 item 1: whether the draft still posts what was requested; null
   // when nothing was stored, or it is no longer a draft.
   let postsDifferently: PostingDifference | null = null;
+  // Issue 215: why posting would refuse it now, in the core's words: read
+  // each time, so it goes when the draft can post again.
+  let refusedNow: string | null = null;
   // verifier-2 r61 note 1, lead r58: as a batch's detail does, name a
   // disabled account the draft would post to before Post (same field and
   // shape as describeBatch's postsToDisabled). Only for a current, unposted
@@ -1351,16 +1386,25 @@ export async function describeApproval(
     current = contentMatches(a, content);
     documentStatus = documentStatusOf(doc);
     if (checkPosting && current && a.posting && !a.consumedAt && documentStatus === 'Draft') {
-      postsDifferently = postingDifference(a.posting, await postingOf(doc), (x) =>
-        fyo.format(fyo.pesa(x), 'Currency')
-      );
+      const now = await orRefusal(() => postingOf(doc));
+      if (now.value)
+        postsDifferently = postingDifference(a.posting, now.value, (x) =>
+          fyo.format(fyo.pesa(x), 'Currency')
+        );
+      else refusedNow = now.refusal;
     }
-    const open =
-      current &&
+    const undone =
       !a.consumedAt &&
       a.action === 'submit' &&
       (a.status === 'pending' || a.status === 'approved') &&
       documentStatus === 'Draft';
+    const open = current && undone;
+    // Issue 215: and what the request asks (#63): goods a later outflow took
+    // are refused only at posting, not when its cost is read.
+    // Goods that are gone also move the cost, so it reads as changed too.
+    if (!undone) refusedNow = null;
+    else if (checkPosting && (current || onlyCostMoved(a, content)))
+      refusedNow ??= (await outflowRefusal(doc)) ?? (await quantityRefusal(doc));
     if (checkPosting && open) {
       const accounts = await disabledPostingAccounts(doc);
       if (accounts.length)
@@ -1506,6 +1550,9 @@ export async function describeApproval(
     ...(distributionStale ? { distributionStale } : {}),
     ...(restrictionRelease ? { restrictionRelease } : {}),
     ...(fundTransfer ? { fundTransfer } : {}),
+    ...(refusedNow && !events.lapsed
+      ? { cantPost: [{ schemaName: a.schemaName, name: a.name, message: refusedNow, ...returnOf(a.snapshot) }] }
+      : {}),
     ...(vatWrongSide ? { vatWrongSide } : {}),
     ...(remittance.remittancePaidEarly
       ? { remittancePaidEarly: remittance.remittancePaidEarly }
@@ -2424,6 +2471,12 @@ export async function decideApproval(
       (a) => fyo.format(fyo.pesa(a), 'Currency')
     );
     if (difference) throw postsDifferentlyAtDecision(approval, difference);
+  }
+  // Issue 215 (lead): nor one posting would refuse for goods a later outflow
+  // took, as the request refuses it (#63); its cost reads, so only asked.
+  if (input.decision === 'approve' && approval.action === 'submit') {
+    const refusal = await outflowRefusal(doc);
+    if (refusal) throw cantPostAtDecision(doc, refusal, `Approval ${id}`);
   }
   // #86 (lead r165): nor is a draft approved whose pricing or loyalty
   // redemption posting would refuse (APPROVAL_STALE there too).

@@ -43,6 +43,9 @@ import {
   markConsumed,
   contentHashOf,
   contentMatches,
+  onlyCostMoved,
+  cantPostAtDecision,
+  returnOf,
   journalImbalance,
   unbalancedAtDecision,
   unbalancedWords,
@@ -94,7 +97,6 @@ import {
   withPendingForeignRows,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
 import type { Doc } from 'fyo/model/doc';
-import { ValidationError } from 'fyo/utils/errors';
 import {
   assertAdjustableEInvoice,
   EInvoiceAdjustError,
@@ -136,7 +138,11 @@ import {
   VN_OTHER_CLOSING_DRAFTS,
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
-import { notPostable, outflowRefusal } from './outflowsPostable';
+import {
+  notPostable,
+  outflowRefusal,
+  quantityRefusal,
+} from './outflowsPostable';
 import {
   assertRedeemedReturnNotApproved,
   discardedPointsReturns,
@@ -166,7 +172,9 @@ import {
   credentialRecordOf,
 } from './personCredential';
 import {
+  CantPost,
   PostingLine,
+  orRefusal,
   parsePosting,
   postingDifference,
   postingHashOf,
@@ -292,7 +300,25 @@ type Projection = {
    * 0, by item id: from the costing its state was checked with.
    */
   nothing?: Map<string, CostsNothing[]>;
+  /**
+   * Issue 215: for a page: the items posting would refuse now, with the
+   * core's words, by item id. Without it (the decision) the refusal is thrown.
+   */
+  refused?: Map<string, string>;
+  /** And what is refused only at posting, not when costed (#63). */
+  asPosting?: ReadonlySet<string>;
+  /** Deciding (issue 215): refuse what posting would, said as `<this> can't be approved`. */
+  decide?: string;
+  /**
+   * An earlier draft's cost can't be read, so a later one's can differ from
+   * what was previewed only because of that: one whose rows are unchanged
+   * counts as current.
+   */
+  gap?: true;
 };
+
+/** Issue 215: `itemState` of a draft that posting would refuse now. */
+export const CANT_POST = "can't post";
 
 const projected = <T>(fyo: Fyo, p: Projection, fn: () => Promise<T>) =>
   withPendingForeignRows(fyo, p.foreign, () =>
@@ -1582,6 +1608,7 @@ export async function describeBatch(
 
   let stale: NotCurrentItem[] | null = null;
   let nothing: Map<string, CostsNothing[]> = new Map();
+  const refused = new Map<string, string>();
   // agent-dev's review of 8220d3d2: an unposted item that posts to an account
   // disabled since it was approved. It is not stale (its content and posting
   // are as approved), but Post would stop at it: say so before.
@@ -1609,9 +1636,21 @@ export async function describeBatch(
       if (beside) openingsBeside.push({ name: i.name, ...beside });
     }
   }
+  // Issue 215: only these can be refused now though the request took them.
+  const moved =
+    (options.checkCurrent || options.checkDisabled) &&
+    (batch.status === 'pending' || batch.status === 'approved')
+      ? await movedSinceRequest(fyo, batch, items)
+      : new Set<string>();
   if (options.checkCurrent) {
     stale = [];
-    const projection: Projection = { foreign: [], stock: [], nothing };
+    const projection: Projection = {
+      foreign: [],
+      stock: [],
+      nothing,
+      refused,
+      asPosting: moved,
+    };
     for (const i of items) {
       if (i.consumedAt) continue;
       // Spike 08 r3: a draft with foreign-account lines can go stale with
@@ -1639,6 +1678,8 @@ export async function describeBatch(
         continue;
       }
       const state = await itemState(fyo, i, projection);
+      // Issue 215: not changed, so not out of date: it says why by itself.
+      if (state === CANT_POST) continue;
       if (state !== 'current')
         stale.push({ schemaName: i.schemaName, name: i.name, status: state });
       else {
@@ -1654,8 +1695,17 @@ export async function describeBatch(
     }
   }
 
-  if (options.costsNothing && !options.checkCurrent)
-    nothing = await unpostedCostsNothing(fyo, items);
+  if (!options.checkCurrent) {
+    // Issue 215: an approved batch is where Post would stop, as at a
+    // disabled account: each draft not posted yet is costed to say so.
+    if (options.costsNothing) nothing = await unpostedCostsNothing(fyo, items);
+    if (options.checkDisabled && batch.status === 'approved')
+      await costUnposted(
+        fyo,
+        items.filter((i) => moved.has(i.id)),
+        { nothing: new Map(), refused, asPosting: moved }
+      );
+  }
 
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, batch.id);
@@ -1769,6 +1819,9 @@ export async function describeBatch(
     submitRefusals: events.submitRefusals,
     ...(stale ? { notCurrent: stale } : {}),
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
+    ...(refused.size && !events.lapsed && batch.status !== 'rejected'
+      ? { cantPost: cantPostOf(items, refused) }
+      : {}),
     ...(openingsBeside.length ? { openingsBeside } : {}),
     // agent-dev N5: why it's stale, in words: "posts differently" (what it
     // posts moved; the draft as approved), "changed" (the draft was
@@ -2497,18 +2550,62 @@ async function itemState(
   if (doc.cancelled) return 'cancelled';
   if (doc.submitted) return 'submitted';
   projection.foreign.push(...pendingForeignRowsOf(fyo, item.snapshot));
-  if (!contentMatches(item, approvalContent(doc, 'submit'))) return 'changed';
+  const afterGap =
+    projection.gap === true &&
+    STOCK_SCHEMAS.includes(item.schemaName) &&
+    (await rowsUnchanged(fyo, item));
+  const content = approvalContent(doc, 'submit');
+  // Issue 215: too few goods (it takes none, so a later draft may still have
+  // its own), or goods a later outflow took.
+  const refusedAtPosting = async () => {
+    if (!projection.asPosting?.has(item.id)) return null;
+    const short = await projected(fyo, projection, () =>
+      quantityRefusal(doc, true)
+    );
+    const refusal =
+      short ?? (await projected(fyo, projection, () => outflowRefusal(doc)));
+    if (refusal) projection.refused?.set(item.id, refusal);
+    return refusal ? { short: short !== null } : null;
+  };
+  if (!afterGap && !contentMatches(item, content)) {
+    // Goods that are gone also move the cost: it says why, beside "changed".
+    if (onlyCostMoved(item, content)) await refusedAtPosting();
+    return 'changed';
+  }
   // #21: and it posts what was previewed (master data outside the content,
   // a stock cost).
-  const now = item.posting
-    ? await projected(fyo, projection, () => postingOf(doc))
-    : [];
-  const entries = await projected(fyo, projection, () =>
-    pendingStockEntriesOf(doc)
-  );
+  const cost = async () => ({
+    now: item.posting
+      ? await projected(fyo, projection, () => postingOf(doc))
+      : [],
+    entries: await projected(fyo, projection, () => pendingStockEntriesOf(doc)),
+  });
+  let costed: Awaited<ReturnType<typeof cost>>;
+  if (projection.refused) {
+    const asked = await orRefusal(cost);
+    if (!asked.value) {
+      projection.refused.set(item.id, asked.refusal);
+      projection.gap = true;
+      return CANT_POST;
+    }
+    costed = asked.value;
+  } else costed = await cost();
+  const { now, entries } = costed;
+  // Issue 215 (lead): deciding refuses one posting would refuse for goods a
+  // later outflow took, as the request does (#63), in the page's words.
+  if (projection.decide) {
+    const refusal = await projected(fyo, projection, () => outflowRefusal(doc));
+    if (refusal) throw cantPostAtDecision(doc, refusal, projection.decide);
+  }
+  const refusal = await refusedAtPosting();
+  if (refusal?.short) {
+    projection.gap = true;
+    return CANT_POST;
+  }
   projection.stock.push(...entries);
-  if (item.posting && postingDifference(item.posting, now))
+  if (!afterGap && item.posting && postingDifference(item.posting, now))
     return 'posts differently';
+  if (refusal) return CANT_POST;
   projection.nothing?.set(item.id, costsNothingIn(entries));
   return 'current';
 }
@@ -2540,20 +2637,109 @@ async function unpostedCostsNothing(
     );
   });
   if (!asked) return nothing;
-  const projection: Projection = { foreign: [], stock: [], nothing };
-  try {
-    for (const i of stock) await itemState(fyo, i, projection);
-  } catch (err) {
-    // Valuation refuses a draft now: nothing is said of it, nor of those
-    // after it, whose costs depend on it.
-    if (!(err instanceof ValidationError)) throw err;
-  }
+  await costUnposted(fyo, stock, { nothing, refused: new Map() });
   return nothing;
 }
 
 /**
+ * Issue 215: the batch's unposted stock drafts that posting may refuse now
+ * though it took them at the request: those whose goods moved since, by
+ * documents outside the batch. Costing every draft is slow (about 8 s for 100
+ * shipments), so the page costs only these. A cancel deletes its stock
+ * entries, so cancelled documents are read by when they were cancelled. A
+ * draft sharing goods with one of these is costed too: what an earlier one
+ * brings in, a later one may take.
+ */
+async function movedSinceRequest(
+  fyo: Fyo,
+  batch: Pick<BatchRecord, 'requestedAt'>,
+  items: BatchItem[]
+): Promise<Set<string>> {
+  const goodsOf = (i: BatchItem) =>
+    (
+      ((documentContentOf(i.snapshot ?? {}) ?? {}).items ?? []) as {
+        item?: string;
+      }[]
+    ).map((l) => String(l.item));
+  const stock = items
+    .filter((i) => !i.consumedAt && STOCK_SCHEMAS.includes(i.schemaName))
+    .map((i) => ({ id: i.id, goods: goodsOf(i) }));
+  if (!stock.length) return new Set();
+  // Exact: the request costs its drafts and saves the batch in one turn of
+  // the company's queue (invoke.ts serialized), which every write takes, so
+  // nothing else posts in between. No time at all: everything counts.
+  const since = new Date(batch.requestedAt ?? 0).toISOString();
+  const own = new Set(items.map((i) => `${i.schemaName}/${i.name}`));
+  const moved = new Set<string>();
+  const entries = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'referenceType', 'referenceName'],
+    filters: { created: ['>=', since] },
+  })) as Record<string, string>[];
+  for (const e of entries)
+    if (!own.has(`${e.referenceType}/${e.referenceName}`)) moved.add(e.item);
+  for (const schemaName of STOCK_SCHEMAS) {
+    const gone = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name'],
+      filters: { cancelled: true, modified: ['>=', since] },
+    })) as { name: string }[];
+    if (!gone.length) continue;
+    const lines = (await fyo.db.getAllRaw(`${schemaName}Item`, {
+      fields: ['item'],
+      filters: { parent: ['in', gone.map((g) => g.name)] },
+    })) as { item: string }[];
+    for (const l of lines) moved.add(l.item);
+  }
+  const ids = new Set<string>();
+  for (let grew = moved.size > 0; grew; ) {
+    grew = false;
+    for (const d of stock) {
+      if (ids.has(d.id) || !d.goods.some((g) => moved.has(g))) continue;
+      ids.add(d.id);
+      for (const g of d.goods) moved.add(g);
+      grew = true;
+    }
+  }
+  return ids;
+}
+
+/**
+ * The stock drafts of a batch not posted yet, costed in its order for its
+ * page: what each takes out at a cost of 0 (issue 208), and which posting
+ * would refuse now, with the core's words (issue 215).
+ */
+async function costUnposted(
+  fyo: Fyo,
+  items: BatchItem[],
+  into: Required<Pick<Projection, 'nothing' | 'refused'>> &
+    Pick<Projection, 'asPosting'>
+): Promise<void> {
+  const projection: Projection = {
+    foreign: [],
+    stock: [],
+    ...into,
+  };
+  for (const i of items)
+    if (!i.consumedAt && STOCK_SCHEMAS.includes(i.schemaName))
+      await itemState(fyo, i, projection);
+}
+
+const cantPostOf = (
+  items: BatchItem[],
+  refused: Map<string, string>
+): CantPost[] =>
+  items
+    .filter((i) => refused.has(i.id))
+    .map((i) => ({
+      schemaName: i.schemaName,
+      name: i.name,
+      message: refused.get(i.id)!,
+      ...returnOf(i.snapshot),
+    }));
+
+/**
  * Lead's discard rule: each unposted item's state ('current', 'changed',
  * 'missing', …), projected in the batch's order as describeBatch does.
+ * CANT_POST (issue 215): as approved, but posting would refuse it now.
  */
 export async function batchItemStates(
   fyo: Fyo,
@@ -2561,7 +2747,11 @@ export async function batchItemStates(
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   // #21: projected with the earlier items' foreign rows and stock entries.
-  const projection: Projection = { foreign: [], stock: [] };
+  const projection: Projection = {
+    foreign: [],
+    stock: [],
+    refused: new Map(),
+  };
   for (const i of await getBatchItems(fyo, batchId)) {
     if (i.consumedAt) continue;
     out.set(i.id, await itemState(fyo, i, projection));
@@ -2705,7 +2895,11 @@ export async function decideBatch(
       settling.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
     }
     const notCurrent: NotCurrentItem[] = [];
-    const projection: Projection = { foreign: [], stock: [] };
+    const projection: Projection = {
+      foreign: [],
+      stock: [],
+      decide: `Approval batch ${id}`,
+    };
     for (const i of items) {
       const state = await itemState(fyo, i, projection);
       if (state !== 'current') {

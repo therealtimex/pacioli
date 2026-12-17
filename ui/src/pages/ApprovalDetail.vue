@@ -12,6 +12,7 @@ import {
   approvalImbalance,
   approvalOutOfDate,
   contentOf,
+  cantPostWarning,
   disabledWarning,
   isLapsed,
   postingNotice,
@@ -60,6 +61,7 @@ import {
   signedNotSaid,
   stopReasons,
 } from '../lib/approvalStop';
+import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import OrderConfirmCard from '../components/OrderConfirmCard.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
@@ -222,6 +224,7 @@ const stopShown = computed(() => {
     changed: (s === 'differs' && Boolean(a.postsDifferently)) || s === 'pricing',
     closeStale:
       s === 'closing' || (s === 'distribution' && Boolean(a.distributionStale)),
+    cantPost: Boolean(cantPostWarning(a, a.cantPost, 'Single')),
     postsToDisabled: Boolean(
       disabledWarning(a, a.postsToDisabled, false)
     ),
@@ -231,7 +234,9 @@ const stopShown = computed(() => {
 const blockersOnly = computed(() =>
   blockersLeft(
     blockers.value,
-    stopShown.value,
+    // Issue 215: the server says cantPost of a changed draft only when its
+    // cost alone moved: then "can't post" says it (Product/UX).
+    { ...stopShown.value, changed: stopShown.value.changed || stopShown.value.cantPost },
     signedNotSaid(signedState.value)
   )
 );
@@ -551,6 +556,12 @@ usePageTitle(() =>
             <SignedPostingStop
               v-else-if="r === 'changed' || r === 'closeStale'"
               :approval="approval"
+            />
+            <!-- Issue 215: why it can't post now; Reject and Post stay. -->
+            <CantPostNow
+              v-else-if="r === 'cantPost'"
+              :record="approval"
+              :items="approval.cantPost"
             />
             <!-- r52 (agent-dev r59, master 4ca54636): the single approval's
                postsToDisabled, as on a batch (r45): by its effective state;

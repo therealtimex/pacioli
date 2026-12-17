@@ -1103,7 +1103,9 @@ async function refuseHeldPointsReturn(
           : r.overSale
           ? ` that gave back more than was paid for the goods, so it can't post.`
           : `, which was paid with loyalty points, and Pacioli can't post such a return yet.`
-      } ${r.paidBack} was paid back for it, ${r.tooMuch} of it too much. ${step} What was paid back in cash will show as a shortage at the count.${outsideBooksWords(
+      } ${r.paidBack} was paid back for it${
+        Number(r.tooMuch) ? `, ${r.tooMuch} of it too much` : ''
+      }. ${step} What was paid back in cash will show as a shortage at the count.${outsideBooksWords(
         outsideBooks(r)
       )} Nothing was posted.`,
       {
