@@ -113,15 +113,18 @@ export async function formPrintModel(
       : `${PREVIEW_WORDS.off} ${amount(c.difference)}`;
     return `${c.label.local}: ${words}`;
   });
-  // Task vn10 (#108): a note names what it misses under its checks.
+  // Task vn10 (#108): a note names what it misses, before its checks: some
+  // of them can tie without it.
   if (!read.table)
-    for (const { label, balances } of missingFromNote(read.def, read.out))
-      checks.push(
-        `${PREVIEW_WORDS.missing}: ${label}, ${read.out.columns
-          .filter((c) => balances[c.key])
-          .map((c) => `${c.label.local} ${amount(balances[c.key])}`)
-          .join('; ')}`
-      );
+    checks.unshift(
+      ...missingFromNote(read.def, read.out).map(
+        ({ label, balances }) =>
+          `${PREVIEW_WORDS.missing}: ${label}, ${read.out.columns
+            .filter((c) => balances[c.key])
+            .map((c) => `${c.label.local} ${amount(balances[c.key])}`)
+            .join('; ')}`
+      )
+    );
 
   if (read.table) {
     const { def, out } = read;

@@ -1507,6 +1507,87 @@ test('task vn10: a figure left out is said in its column’s name', async (t) =>
 });
 
 for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`task vn10: ${lang}: a note that leaves an account out warns before the form, though no check fails`, async (t) => {
+    const s = signedIn(lang);
+    s.companyView = COMPANY_VIEW as Any;
+    const m = words(lang);
+    const shown = async (id: string, more: Any) => {
+      const own = { ...b03.form, id };
+      const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+        route: `/forms?form=${id}&from=2026-01-01&to=2026-12-31`,
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) =>
+            name === 'statutory-form'
+              ? { statutoryForm: { ...b03, form: own, warnings: [], ...more } }
+              : name === 'statutory-forms'
+              ? {
+                  statutoryForms: {
+                    count: 1,
+                    forms: [{ ...own, applies: true }],
+                  },
+                }
+              : {},
+        }),
+      });
+      try {
+        await settle(10);
+        return page
+          .byTest('form-tie')
+          .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim());
+      } finally {
+        page.unmount();
+      }
+    };
+    const leftOut = [
+      { account: '900 - Mẫu', column: 'current', balance: '7.00' },
+    ];
+    const check = (ties: boolean) => ({
+      id: 'k',
+      label: L('k', 'k'),
+      lines: ['21', '21'],
+      ties,
+      difference: ties ? '0.00' : '-7.00',
+      byColumn: [
+        { column: 'current', ties, difference: ties ? '0.00' : '-7.00' },
+      ],
+    });
+    const [none] = await shown('VN-B09-DNN-V08', { leftOut });
+    t.ok(
+      none?.startsWith(m['forms.tie.missing']) &&
+        /900 - Mẫu · Năm nay.*: 7/.test(none),
+      `no check: ${none}`
+    );
+    const [tied] = await shown('VN-B09-DNN-V02', {
+      leftOut,
+      checks: [check(true)],
+    });
+    t.ok(
+      tied?.startsWith(m['forms.tie.missing']),
+      'a check that ties: the same'
+    );
+    const failed = await shown('VN-B09-DNN-V04', {
+      leftOut,
+      checks: [check(false)],
+    });
+    t.deepEqual(
+      [failed.length, failed[0]?.startsWith(m['forms.tie.title'])],
+      [1, true],
+      'a failed check: its own warning only'
+    );
+    t.deepEqual(
+      await shown('VN-B09-DNN-V08', {}),
+      [],
+      'nothing left out: none'
+    );
+    t.deepEqual(
+      await shown('VN-B03-DNN', { leftOut }),
+      [],
+      'another form: in its coverage report, as before'
+    );
+    t.end();
+  });
+
+for (const lang of ['en', 'vi', 'pl'] as const)
   test(`task vn10: ${lang}: B03 names the entries it can't place, by column, each linked`, async (t) => {
     const s = signedIn(lang);
     s.companyView = COMPANY_VIEW as Any;

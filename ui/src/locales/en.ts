@@ -5090,6 +5090,7 @@ export default language({
       'This form does not tie: check the figures before you file it.',
     'forms.tie.line':
       '{column}: line {left} is {leftAmount} and line {right} is {rightAmount}, a difference of {difference}.',
+    'forms.tie.missing': 'This note leaves out an account with a balance: check it before you file.',
     'forms.tie.seeLeftOut': 'See the figures left out of the form ({count})',
     'forms.tie.seeCoverage': 'See the coverage report',
     // r17: source files (#36).
