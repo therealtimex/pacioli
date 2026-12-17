@@ -369,7 +369,11 @@ export async function cashLines(
     // 1. The cash, to items before others, assets first.
     let left = cash.abs();
     const side = cash.isPositive() ? sources : uses;
-    const rank = (n: Node) => (n.asset ? 0 : n.item ? 1 : 2);
+    // In a sale, the tax collected with the price is no part of what the
+    // property brought in, whichever row comes first.
+    const selling = side === sources && sources.some(isSold);
+    const rank = (n: Node) =>
+      n.asset ? 0 : n.item ? 1 : selling && n.code.startsWith('3331') ? 2 : 3;
     for (const n of [...side].sort((a, b) => rank(a) - rank(b))) {
       const take = min(n.rest, left);
       n.rest = n.rest.sub(take);
