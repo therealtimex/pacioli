@@ -740,7 +740,11 @@ const IN_243 = inside(
 const CONVERTIBLE =
   'Trái phiếu chuyển đổi, phần nợ gốc (dòng do Pacioli thêm; mẫu in chỉ hỏi bằng lời)';
 export const VN_B09_DN_V23 = note(
-  POSITION,
+  // 341 is V.16's: read here only to check the two against B01-DN's 321.
+  {
+    ...POSITION,
+    coverage: { ...POSITION.coverage, exclude: ['341'] },
+  },
   'V23',
   [
     'V.23, V.26',

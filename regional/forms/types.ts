@@ -345,6 +345,7 @@ export interface FormDefinition {
      * account is in the report when an account above it is read by the form
      * (its checks too) but no line takes the leaf. One numbered unlike its
      * parent (900 under 156) is missed by the line and by its check alike.
+     * `exclude`: what a check reads that another note's lines take.
      */
     underRead?: boolean;
   };

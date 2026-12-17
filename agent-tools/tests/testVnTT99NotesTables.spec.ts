@@ -521,6 +521,85 @@ test('V.23: convertible bonds have a line only with a balance, and tie either wa
   t.end();
 });
 
+const NOTES = STATUTORY_FORMS.filter((f) => /^VN-B09-DN-/.test(f.id));
+const missed = async (year: number) =>
+  Promise.all(
+    NOTES.map(async (def) => {
+      const f = await form(
+        def.id,
+        def.kind === 'position' ? END(year) : YEAR(year)
+      );
+      return [
+        def.id.slice(10),
+        f.coverage.unmapped.map((x: Any) => x.accountNumber).sort(),
+        f.leftOut
+          .filter((x: Any) => ['current', 'periodClosing'].includes(x.column))
+          .map((x: Any) => x.balance),
+      ] as [string, string[], string[]];
+    })
+  );
+test('no note names an account of the standard chart as left out', async (t) => {
+  const out = await missed(2027);
+  t.ok(out.length >= 18, `${out.length} notes`);
+  t.deepEqual(
+    out.filter(([, codes]) => codes.length),
+    [],
+    'the loans V.23 is checked with are V.16’s, so not named either'
+  );
+  t.end();
+});
+
+test("an account numbered unlike its parent is named, though its table's check ties", async (t) => {
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'rootType', 'isGroup'],
+  })) as Record<string, string>[];
+  // 338 is in two: V.4 reads its debit balances, V.18 its credit ones.
+  const OWN: [string, string, number, string][] = [
+    ['X338', '338', -4, 'V04'],
+    ['X156', '156', 1, 'V07'],
+    ['X241', '241', 2, 'V07'],
+    ['X338', '338', -4, 'V18'],
+    ['X352', '352', -8, 'V25'],
+    ['X112', '112', 16, 'V01'],
+    ['X215', '215', 32, 'V12'],
+    ['X343', '343', -64, 'V23'],
+    ['X128', '128', 128, 'V02'],
+  ];
+  const MADE = OWN.slice(1);
+  for (const [code, under] of MADE) {
+    const a = rows.find((x) => x.accountNumber === under)!;
+    t.ok(a.isGroup, `${under} is a group`);
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.Account, {
+      name: `${code} - Mẫu`,
+      accountNumber: code,
+      parentAccount: a.name,
+      rootType: a.rootType,
+      isGroup: false,
+    });
+    await doc.sync();
+    names.set(code, doc.name as string);
+  }
+  await je(
+    '2029-03-01',
+    MADE.map(([code, , v]) => [code, v])
+  );
+  t.deepEqual(
+    Object.fromEntries(
+      (await missed(2029))
+        .filter(([, codes]) => codes.length)
+        .map(([v, codes, left]) => [v, [codes, left.sort()]])
+    ),
+    Object.fromEntries(
+      [...new Set(OWN.map(([, , , v]) => v))].map((v) => {
+        const of = OWN.filter((o) => o[3] === v);
+        return [v, [of.map(([c]) => c).sort(), of.map((o) => M(o[2])).sort()]];
+      })
+    ),
+    'each in its own table, with its balance, and in no other'
+  );
+  t.end();
+});
+
 test("an account of the company's own that fits no line fails its table's check", async (t) => {
   const rows = (await fyo.db.getAllRaw('Account', {
     fields: ['name', 'accountNumber', 'parentAccount', 'rootType'],

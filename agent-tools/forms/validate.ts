@@ -478,12 +478,14 @@ function missedUnderRead(
     const above = (a.lineage ?? [])
       .filter((n) => n !== a.name)
       .flatMap((n) => byName.get(n) ?? []);
-    const excludes = (term: AccountTerm) =>
-      [a, ...above].some(
-        (x) =>
-          term.excludeAccounts?.includes(x.name) ||
-          term.exclude?.some((p) => x.accountNumber?.startsWith(p))
+    const codeIn = (codes?: string[]) =>
+      [a, ...above].some((x) =>
+        codes?.some((p) => x.accountNumber?.startsWith(p))
       );
+    if (codeIn(def.coverage.exclude)) return false;
+    const excludes = (term: AccountTerm) =>
+      codeIn(term.exclude) ||
+      [a, ...above].some((x) => term.excludeAccounts?.includes(x.name));
     return read.some(
       ({ term }) => !excludes(term) && above.some((x) => termTakes(term, x))
     );

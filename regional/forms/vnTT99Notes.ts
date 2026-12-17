@@ -127,7 +127,7 @@ export const POSITION: Pick<
     current: L('Cuối năm', 'End of year'),
     opening: L('Đầu năm', 'Beginning of year'),
   },
-  coverage: { rootTypes: [] },
+  coverage: { rootTypes: [], underRead: true },
   appliesTo: TT99_APPLIES,
 };
 export const MOVEMENT: Pick<
@@ -143,7 +143,7 @@ export const MOVEMENT: Pick<
     decrease: L('Giảm trong năm', 'Decreases'),
     periodClosing: L('Số dư cuối năm', 'Closing balance'),
   },
-  coverage: { rootTypes: [] },
+  coverage: { rootTypes: [], underRead: true },
   appliesTo: TT99_APPLIES,
 };
 
@@ -897,7 +897,7 @@ export const VN_B09_DN_VII: FormDefinition = {
   excludeClosingEntries: true,
   closingAccounts: ['911'],
   csvHeaders: { label: 'Khoản mục', code: 'Mã', note: 'Ghi chú' },
-  coverage: { rootTypes: [] },
+  coverage: { rootTypes: [], underRead: true },
   appliesTo: TT99_APPLIES,
   lines: [
     heading(
