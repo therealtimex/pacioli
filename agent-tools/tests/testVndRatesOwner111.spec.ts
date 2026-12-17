@@ -18,6 +18,7 @@ import os from 'os';
 import path from 'path';
 import test from 'tape';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import { vndFiguresFor } from 'models/regionalModels/vn/vndFigures';
 import { resolveSetupWizardOptions } from 'server/core';
 import { makeCredential } from 'server/credentials';
 import setupInstance from 'setup/setupInstance';
@@ -654,6 +655,58 @@ test('the owner only: an approver reads; a viewer and the agent key do neither',
   for (const token of [viewer, AGENT_TOKEN])
     t.notEqual((await view(token)).status, 200);
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+});
+
+test('a shipment and a receipt: the refusal names the day the page lists, in Vietnam', async (t) => {
+  const tz = process.env.TZ;
+  process.env.TZ = 'Asia/Ho_Chi_Minh';
+  try {
+    await write('create_item', {
+      name: 'Crate',
+      for: 'Both',
+      itemType: 'Product',
+      incomeAccount: acc('5111'),
+      tax: null,
+      trackItem: true,
+    });
+    const receipt = await write('create_draft_purchase_receipt', {
+      party: 'Pier Supplier (synthetic)',
+      date: '2026-12-14',
+      items: [{ item: 'Crate', quantity: 5, location: 'Stores', rate: '10' }],
+    });
+    await post([{ schemaName: 'PurchaseReceipt', name: receipt.name }]);
+    const shipment = await write('create_draft_shipment', {
+      party: 'Harbor Buyer (synthetic)',
+      date: '2026-12-15',
+      items: [{ item: 'Crate', quantity: 2, location: 'Stores', rate: '20' }],
+    });
+    await post([{ schemaName: 'Shipment', name: shipment.name }]);
+    const refs = [
+      { referenceType: 'PurchaseReceipt', referenceName: receipt.name },
+      { referenceType: 'Shipment', referenceName: shipment.name },
+    ];
+    const day = (d: Any) => [d.referenceName, d.date];
+    const want = [
+      [receipt.name, '2026-12-14'],
+      [shipment.name, '2026-12-15'],
+    ];
+    t.deepEqual((await vndFiguresFor(fyo, refs)).missing.map(day), want);
+    const cit = (
+      await answer(invokeAgentTool(fyo, 'get_cit_return', { year: 2026 }))
+    ).payload.error as Any;
+    const named = cit.details.documents as Any[];
+    t.deepEqual(
+      named.filter((d) => d.referenceName === shipment.name).map(day),
+      [want[1]],
+      'the CIT return’s refusal'
+    );
+    const listed = (await view(APPROVER_TOKEN, '2026-12-14', '2026-12-15'))
+      .payload.vndRates.missing as Any[];
+    t.deepEqual(listed.map(day), want, 'the page');
+  } finally {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  }
 });
 
 test('books in VND have no such page', async (t) => {

@@ -8985,6 +8985,8 @@ export default language({
     'rates.tab.missing': 'Missing ({count})',
     'rates.tab.recorded': 'Recorded ({count})',
     'rates.none': 'Every document from {from} to {to} has its rate.',
+    'rates.lost.one': '{page} needs {documents}, and this page couldn’t find it. It may have been cancelled since. Open {page} again. If it still names the document, ask your agent to record its rate.',
+    'rates.lost.other': '{page} needs {count} documents this page couldn’t find: {documents}. They may have been cancelled since. Open {page} again. If it still names them, ask your agent to record their rates.',
     'rates.noneNamed': 'Every document the return needs has its rate.',
     'rates.noneRecorded': 'No rates recorded for documents from {from} to {to} yet.',
     'rates.ownerOnly': 'The owner, or the owner’s agent, records the rates.',

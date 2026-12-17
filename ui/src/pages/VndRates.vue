@@ -132,6 +132,17 @@ const missing = computed(() => {
   // Only the PIT return reads an entry before it is posted.
   return asked.value?.kind === 'pit-return' ? all : all.filter((d) => !d.draft);
 });
+/** Documents the return named that aren't in this answer: said, by name. */
+const lost = computed(() => {
+  if (!v.value || !asked.value?.docs) return [];
+  const here = new Set(
+    [...v.value.missing, ...v.value.recorded].map((d) => docKey(d))
+  );
+  return [...asked.value.docs]
+    .filter((k) => !here.has(k))
+    .map((k) => k.slice(k.indexOf('/') + 1));
+});
+const left = computed(() => missing.value.length + lost.value.length);
 const days = computed(() => rateDays(missing.value, draft.method, draft.sides));
 const reads = computed(() =>
   readFields(
@@ -269,7 +280,7 @@ async function save() {
       text: tn('rates.saved', out.vndRatesRequest?.recorded ?? 0, {
         id: out.vndRatesRequest?.actionId ?? '',
       }),
-      left: missing.value.length,
+      left: left.value,
     };
     sending.value = false;
     await focus('rates-notice');
@@ -316,7 +327,7 @@ async function changed(out: { count: number; actionId: string | null }) {
   await view.load({ keep: true });
   notice.value = {
     text: tn('rates.saved', out.count, { id: out.actionId ?? '' }),
-    left: missing.value.length,
+    left: left.value,
   };
   await focus('rates-notice');
 }
@@ -411,7 +422,7 @@ onBeforeUnmount(() => {
     }}</Notice>
     <p v-if="asked && v" class="text-sm font-medium" data-test="rates-for">
       {{
-        tn(asked.docs ? 'rates.forReturn' : 'rates.forPeriod', missing.length, {
+        tn(asked.docs ? 'rates.forReturn' : 'rates.forPeriod', left, {
           page: t(RETURNS[asked.kind].key),
           period: periodName(asked.period),
           from: day(period.from),
@@ -443,8 +454,21 @@ onBeforeUnmount(() => {
           <span v-if="notice.left">{{ tn('rates.left', notice.left) }}</span>
           <span v-else>{{ t('rates.noneLeft') }}</span>
         </Alert>
+        <Notice
+          v-if="asked && lost.length"
+          level="attention"
+          data-test="rates-lost"
+          ><WholeText
+            :text="
+              tn('rates.lost', lost.length, {
+                page: t(RETURNS[asked.kind].key),
+                documents:
+                  lost.slice(0, 10).join(', ') + (lost.length > 10 ? '…' : ''),
+              })
+            "
+        /></Notice>
         <Button
-          v-if="asked && !missing.length"
+          v-if="asked && !left"
           :to="asked.back"
           data-test="rates-open-return"
           >{{
@@ -467,7 +491,7 @@ onBeforeUnmount(() => {
         >
           <div v-show="tab === 'missing'" class="space-y-4">
             <p
-              v-if="!missing.length"
+              v-if="!left"
               class="text-sm text-text-muted"
               data-test="rates-none"
             >
@@ -480,7 +504,7 @@ onBeforeUnmount(() => {
                     })
               }}
             </p>
-            <template v-else>
+            <template v-else-if="missing.length">
               <template v-if="owner">
                 <VndRateSetup
                   :draft="draft"

@@ -23,6 +23,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
+import { storedCalendarDate } from 'utils/dates';
 
 export const VND_RATE = 'VndRate';
 
@@ -187,15 +188,11 @@ async function documentHead(
   if (!r) return null;
   return {
     currency: text(r.currency) || booksCurrency(fyo),
-    date: isoDate(r.date),
+    // A shipment's or receipt's is an instant: its day here, not in UTC.
+    date: storedCalendarDate(r.date as string) ?? '',
     cancelled: Boolean(r.cancelled),
     exchangeRate: Number(r.exchangeRate ?? 1) || 1,
   };
-}
-
-function isoDate(v: unknown): string {
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  return text(v).slice(0, 10);
 }
 
 /**

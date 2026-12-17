@@ -588,7 +588,12 @@ test('vn11 rates 8: from a return: its documents, what is left, and the way back
   t.equal(p.one('rates-open-return'), null);
   await rate(p, key('2026-08-03', 'both'), '25,400');
   answer = () => {
-    view = () => viewOf({ choice: ONE, missing: [S2, J1] });
+    view = () =>
+      viewOf({
+        choice: ONE,
+        missing: [S2, J1],
+        recorded: [saved(S1, '25400'), saved(P1, '25400')],
+      });
     return ok(2);
   };
   await click(p, 'rates-save');
@@ -647,10 +652,12 @@ test('vn11 rates 8b: a return names documents before and after its own period: b
     p.byTest('rates-doc').map((n) => textOf(n).trim().split(/\s+/)[0]);
   t.deepEqual(listed(), ['JV-0900', 'JV-1900']);
   t.equal(p.one('rates-open-return'), null);
+  const done: Any[] = [];
   const save = async (d: Any, left: Any[]) => {
     await rate(p, key(d.date, 'both'), '25,400');
     answer = () => {
-      view = () => viewOf({ choice: ONE, missing: left });
+      done.push(saved(d, '25400'));
+      view = () => viewOf({ choice: ONE, missing: left, recorded: done });
       return ok(1);
     };
     await click(p, 'rates-save');
@@ -709,6 +716,45 @@ test('vn11 rates 8c: a draft payroll entry the PIT return names is listed; elsew
   t.equal(r.byTest('rates-doc').length, 1);
   t.equal(r.one('rates-draft'), null, 'a plain period: posted documents');
   r.unmount();
+});
+
+test('vn11 rates 8d: a document the return named and this page can’t find is named; it isn’t “all done”', async (t) => {
+  const GONE = doc('Shipment', 'SHPM-1001', '2026-08-03', '5.00', 'out');
+  nameDocuments('cit-return', '2026', [S1, GONE]);
+  const query = `?${new URLSearchParams(
+    ratesLink('cit-return', '2026', [S1, GONE]).query as Record<string, string>
+  ).toString()}`;
+  view = () => viewOf({ choice: ONE, missing: [S1] });
+  const p = await page({ query });
+  const said = () => p.text('rates-lost') ?? '';
+  t.ok(said().includes('SHPM-1001'), said());
+  t.notOk(said().includes('SINV-'), 'only what it can’t find');
+  t.ok(
+    p.text('rates-for')?.includes(' 2 '),
+    'both still count as without a rate'
+  );
+  await rate(p, key(S1.date, 'both'), '25,400');
+  answer = () => {
+    view = () =>
+      viewOf({ choice: ONE, missing: [], recorded: [saved(S1, '25400')] });
+    return ok(1);
+  };
+  await click(p, 'rates-save');
+  t.ok(said().includes('SHPM-1001'));
+  t.equal(p.one('rates-open-return'), null, 'no way back as if all were done');
+  t.equal(p.one('rates-none'), null);
+  t.notOk(p.text('rates-notice')?.includes(w('rates.noneLeft')));
+  p.unmount();
+  view = () =>
+    viewOf({
+      choice: ONE,
+      missing: [],
+      recorded: [saved(S1, '25400'), saved(GONE, '25400')],
+    });
+  const q = await page({ query });
+  t.equal(q.one('rates-lost'), null, 'recorded since: found');
+  t.ok(q.one('rates-open-return'));
+  q.unmount();
 });
 
 test('vn11 rates 9: Recorded: a row per day, rate and source; Change says how many, and saves them', async (t) => {
