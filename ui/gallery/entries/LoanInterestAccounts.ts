@@ -116,6 +116,12 @@ export default defineEntry({
       render: note({ accounts: [], act: OPEN, a: { view: chart([]) } }),
     },
     {
+      id: 'turned-off',
+      kind: 'other',
+      label: 'Open: a counted account turned off since, still to untick',
+      render: note({ act: OPEN, a: { view: chart([FINANCE, OTHER]) } }),
+    },
+    {
       id: 'loading',
       kind: 'loading',
       label: 'Open, the chart still loading',

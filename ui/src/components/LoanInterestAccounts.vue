@@ -38,9 +38,22 @@ const chart = useLoad<ChartAccount[]>(async () => {
   );
   return out.chart.accounts.filter((a) => a.accountNumber?.startsWith('635'));
 });
-const top = computed(() =>
-  Math.min(...(chart.data.value ?? []).map((a) => a.level))
-);
+/**
+ * The chart's 635 accounts, and any counted one it no longer offers (turned
+ * off since), so it can still be unticked. None until the chart is read.
+ */
+const rows = computed<ChartAccount[]>(() => {
+  const read = chart.data.value;
+  if (!read) return [];
+  const level = Math.min(1, ...read.map((a) => a.level));
+  return [
+    ...read,
+    ...props.accounts
+      .filter((c) => !read.some((a) => a.accountNumber === c.code))
+      .map((c) => ({ name: c.account, accountNumber: c.code, level })),
+  ];
+});
+const top = computed(() => Math.min(...rows.value.map((a) => a.level)));
 const words = (code: string, name: string) =>
   name.startsWith(code) ? name : `${code} ${name}`;
 
@@ -148,7 +161,7 @@ async function save() {
         >
           {{ t('citReturn.accountsUnread') }}
         </p>
-        <p v-else-if="!chart.data.value.length" class="text-sm text-text-muted">
+        <p v-else-if="!rows.length" class="text-sm text-text-muted">
           {{ t('forms.interest.noAccount') }}
         </p>
         <div
@@ -163,7 +176,7 @@ async function save() {
           "
         >
           <label
-            v-for="a in chart.data.value"
+            v-for="a in rows"
             :key="a.name"
             class="flex items-start gap-2 py-0.5 text-sm"
             :style="{ paddingInlineStart: `${a.level - top}rem` }"
@@ -187,7 +200,7 @@ async function save() {
           </label>
         </div>
         <p
-          v-if="chart.data.value?.length === 1"
+          v-if="rows.length === 1 && rows[0].accountNumber === '635'"
           class="text-xs text-text-muted"
           data-test="form-interest-single"
         >
@@ -202,6 +215,7 @@ async function save() {
       >
       <p class="flex flex-wrap gap-2">
         <Button
+          v-if="rows.length"
           type="submit"
           size="sm"
           :aria-disabled="saving"

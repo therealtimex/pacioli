@@ -1738,6 +1738,7 @@ for (const lang of ['en', 'vi', 'pl'] as const)
       who?: Who;
       cap?: boolean;
       ticked?: { code: string; account: string }[];
+      unread?: boolean;
       lines?: boolean;
       refuse?: boolean;
     }) => {
@@ -1776,6 +1777,8 @@ for (const lang of ['en', 'vi', 'pl'] as const)
                   ],
                 },
               };
+            if (name === 'accounts' && o.unread)
+              throw new ApiError(500, 'INTERNAL', 'not read');
             if (name === 'accounts')
               return {
                 chart: {
@@ -1885,6 +1888,50 @@ for (const lang of ['en', 'vi', 'pl'] as const)
       );
     } finally {
       refused.page.unmount();
+    }
+
+    const off = await mount({
+      ticked: [{ code: '6359', account: '6359 - Lãi vay cũ (mẫu)' }],
+    });
+    try {
+      (off.page.byTest('form-interest-open')[0] as Any).props.onClick();
+      await settle(10);
+      const rows = off.page.byTest('form-interest-account') as Any[];
+      t.deepEqual(
+        rows.map((n) => n.props['data-code']),
+        ['635', '6351', '6359'],
+        'a counted account the chart no longer offers is still listed'
+      );
+      const box = allNodes(rows[2]).find((n: Any) => n.tag === 'input') as Any;
+      box.props.onChange({ target: { checked: false } });
+      (off.page.byTest('form-interest-edit')[0] as Any).props.onSubmit({
+        preventDefault() {},
+      });
+      await settle(10);
+      t.deepEqual(
+        off.sent.map((b) => b.citReturnChoices.interestAccounts),
+        [[]],
+        'so it can be unticked'
+      );
+    } finally {
+      off.page.unmount();
+    }
+
+    const unread = await mount({ unread: true });
+    try {
+      (unread.page.byTest('form-interest-open')[0] as Any).props.onClick();
+      await settle(10);
+      t.deepEqual(
+        [
+          unread.page.byTest('form-interest-unread').length,
+          unread.page.byTest('form-interest-save').length,
+          unread.page.byTest('form-interest-cancel').length,
+        ],
+        [1, 0, 1],
+        'the chart not read: no Save, as there is nothing to choose'
+      );
+    } finally {
+      unread.page.unmount();
     }
 
     const other = await mount({ who: 'approver' });
