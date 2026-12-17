@@ -505,6 +505,7 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   | 'vatCutEntered'
   | 'vatCutEnteredBack'
   | 'vatCutGivenBack'
+  | 'vatCutGivenBackFull'
   | 'vatCutMissing'
   | 'vatCutDropped'
   | 'vatCutDroppedLine'
@@ -615,6 +616,12 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     en: 'The VAT is after the temporary cut the owner entered ({amount}).',
     vi: 'Số thuế GTGT này đã trừ phần giảm thuế tạm thời chủ hộ nhập ({amount}).',
     pl: 'Ten VAT jest po czasowej obniżce wpisanej przez właściciela ({amount}).',
+  },
+  // Inside the given-back note, which ends with the accountant itself.
+  vatCutGivenBackFull: {
+    en: 'The VAT given back is at the full rate: if you filed with the temporary cut (to 31/12/2026, Decree 174/2025), less comes back.',
+    vi: 'Số thuế GTGT giảm lại này tính theo tỷ lệ đầy đủ: nếu bạn đã khai có trừ phần giảm thuế (đến 31/12/2026, Nghị định 174/2025) thì số được giảm lại ít hơn.',
+    pl: 'Oddawany VAT policzono według pełnej stawki: jeśli złożono deklaracje z czasową obniżką (do 31/12/2026, dekret 174/2025), wraca mniej.',
   },
   vatCutMissing: {
     en: 'Nothing is entered as invoiced with the cut for {periods}, so that VAT is at the full rate.',

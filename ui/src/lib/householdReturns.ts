@@ -344,6 +344,8 @@ export interface BankList {
 export interface HouseholdReturnsCard {
   /** The year shown: the year of the next return due (Product/UX S2-2). */
   year: number;
+  /** Each year with a return, and the return it opens on. */
+  years?: { year: number; key: string }[];
   tableYears: number[];
   /** Today's year isn't in the table: the year shown is the last that is. */
   tableOnly: Words3 | null;
@@ -468,3 +470,16 @@ export function citedSentence(text: string, basis: string) {
     after: citedParts(text.slice(i + basis.length)),
   };
 }
+
+/**
+ * Whether a return just opened takes the focus: not on the page's first
+ * read, and not when it was chosen in the year's select, where focus stays.
+ */
+export const openedTakesFocus = (
+  before: string | null | undefined,
+  now: string | null | undefined,
+  focusedId: string | null | undefined
+): boolean =>
+  before !== undefined &&
+  now !== before &&
+  focusedId !== 'household-returns-year';

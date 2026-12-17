@@ -29,6 +29,7 @@ import {
   setHouseholdPaymentAccount,
 } from '../householdReturns';
 import { householdIncomeSettlement } from '../householdIncomeTax';
+import { householdTaxMethods } from '../householdTaxMethods';
 import { householdOpeningList } from '../householdOpeningList';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
@@ -314,5 +315,29 @@ export const getHouseholdIncomeSettlementTool: ReadTool = {
   async run(ctx, args: InferShape<typeof settlementInput.shape>) {
     const year = args.year ?? Number((await companyToday(ctx.fyo)).slice(0, 4));
     return householdIncomeSettlement(ctx.fyo, year);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* #112 (task vn12): the income tax by each method, side by side        */
+/* ------------------------------------------------------------------ */
+
+const methodsInput = s.object({
+  year: s.optional(
+    s.int({
+      description: "The calendar year (default: the company's today's).",
+    })
+  ),
+});
+
+export const getHouseholdTaxMethodsTool: ReadTool = {
+  name: 'get_household_tax_methods',
+  kind: 'read',
+  description:
+    "#112: a Vietnamese household business's income tax for a calendar year (to today while it runs) by each of its two methods, side by side, from the same books: a PREVIEW for the owner's own choice. NEVER recommend a method, say which is cheaper or give the difference: give both, with what each needs. `onRevenue.figures`: revenue − the 1 billion allowance (`takenOff`), each sector group's rate (Law 109/2025 Art. 7(3)), `pit`, Decree 398/2026's `reduction`, `result`; the same as get_household_tax. `onIncome`: revenue − the costs in the books (S2c-HKD) at 15, 17 or 20 % by the year's revenue (Art. 7(2)), in two `readings`, because whether the 1 billion also comes off here is NOT confirmed (VN-Q2a): `noAllowance` (Pacioli's reading, the settlement's) and `allowance`. Always give both with that said, unless `same`. No figure, with `missing`: `noGroup` (lines in `noGroup`, or revenue with no business line, `noLine`) or `noCosts` (the books hold no costs, so the tax would be on all the revenue). `costs` is what the books hold: Pacioli can't tell whether each has its invoice or receipt; `monthsWithoutCosts` names whole months with none, as missing costs give too much tax. `under`: 1 billion or less so far, no income tax by either method; while `inProgress` that changes once the year passes it. `vat` is the same by both (null when some revenue has no group or no confirmed rate). `choice`: what the owner may choose for `choice.year`, the first year whose first return (01/CNKD, which has a box for the method) isn't due yet; `rule`: `choice`; `incomeOnly` (revenue over `limit` the year before); `locked` (PIT on income stays 2 years in a row, until `freeFrom`; Decree 68/2026 Art. 4(5)(d)); `unsure` (2027, 3 to 10 billion: Law 33/2026's signed text hasn't been read; point to an accountant); `notInTable`. `choice.revenueSoFar`: the year before still runs, so `rule` is on `revenueBefore` to today and can still change: for 2027, over 3 billion by 31 December 2026 makes `choice` `unsure`, and over 10 billion makes it `incomeOnly`. Say so; never give it as settled. We found no separate notice or deadline for the choice in Decree 68/2026 or Circulars 18 and 50/2026: say to ask the tax office. Nothing is set (the owner does, on the approver surface), posted or filed. Refused outside the table (2026 and 2027), for a year not started and for a company that isn't a household.",
+  input: methodsInput,
+  async run(ctx, args: InferShape<typeof methodsInput.shape>) {
+    const year = args.year ?? Number((await companyToday(ctx.fyo)).slice(0, 4));
+    return householdTaxMethods(ctx.fyo, year);
   },
 };

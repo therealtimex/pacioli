@@ -209,6 +209,10 @@ function onQuarter(key: string) {
   void router.replace({ query: { ...route.query, quarter: key } });
 }
 
+function onReturn(key: string) {
+  void router.replace({ query: { ...route.query, return: key } });
+}
+
 const h = computed(() => view.data.value);
 /** The PDF is an approver's (the owner or a named approver), not a viewer's. */
 const canPdf = computed(() => session.role === 'approver');
@@ -223,15 +227,33 @@ function openTaxForm(form: 'groups' | 'vatCut') {
   openForm.value = form;
   taxSaved.value = '';
 }
-/** issue 135 (S3-5): to the tax card's sector groups button. */
+/**
+ * issue 135 (S3-5): to the tax card's sector groups button; to its quarter
+ * when the card has no such button (a status with no PIT on revenue yet).
+ */
 function toGroups() {
-  const el = document.querySelector<HTMLElement>(
-    '[data-test="household-tax-open"]'
-  );
+  const el =
+    document.querySelector<HTMLElement>('[data-test="household-tax-open"]') ??
+    document.querySelector<HTMLElement>('#household-tax-quarter');
   if (!el) return;
   el.focus({ preventScroll: true });
   el.scrollIntoView?.({ block: 'center' });
 }
+/**
+ * issue 112 (Product/UX vn12 ask 112b S3-1): opened from the two methods'
+ * page to choose the sector groups (`?focus=sector-groups`): the first read
+ * goes on to the tax card, once.
+ */
+const stopFocus = watch(
+  () => view.data.value,
+  (loaded) => {
+    if (!loaded) return;
+    void nextTick(() => {
+      stopFocus();
+      if (route.query.focus === 'sector-groups') toGroups();
+    });
+  }
+);
 /**
  * issue 188: from a return whose cut no longer fits to the tax card, on that
  * quarter: its notice has the button to change the amounts.
@@ -319,6 +341,7 @@ async function savePdf(part: HouseholdPart) {
             :card="h.taxCard"
             :status="h.taxCard.tax?.status ?? h.taxStatus.status"
             :can-edit="canSetStatus"
+            :can-compare="canPdf"
             :open="openForm === 'groups'"
             :cut-open="openForm === 'vatCut'"
             :saved="taxSaved"
@@ -350,6 +373,7 @@ async function savePdf(part: HouseholdPart) {
             :busy="view.loading.value"
             :failed="cardFailed?.at === 'returns' ? cardFailed.words : ''"
             :asked="returnKey"
+            @open="onReturn"
             :owner-unanswered="h.ownerMoney?.toCheck.unanswered ?? 0"
             @groups="toGroups"
             @vat-cut="toVatCut"

@@ -576,7 +576,12 @@ export async function householdTax(
   toDate: string,
   field = 'fromDate',
   /** The company's day (default: today in its zone). */
-  today?: string
+  today?: string,
+  /**
+   * Task vn12 (#112): the figures by this PIT method whatever the status
+   * says (householdTaxMethods.ts); default: the status's.
+   */
+  method?: 'revenue' | 'taxableIncome'
 ) {
   await requireHousehold(fyo);
   if (fromDate > toDate)
@@ -647,7 +652,9 @@ export async function householdTax(
 
   const { inForce } = await householdTaxStatusOn(fyo, toDate);
   const status = inForce?.status ?? null;
-  const pitOnRevenue = status !== 'taxableIncome';
+  const pitOnRevenue = method
+    ? method === 'revenue'
+    : status !== 'taxableIncome';
 
   // hh2 FU 8 (task hh3): the last day the year's revenue went from 1 bn
   // or less to over it, up to toDate. A year that crosses, goes back under
@@ -921,9 +928,8 @@ export async function householdTax(
     unsureFor === HOUSEHOLD_METHOD_LAW33.fromYear &&
     latest?.status === 'taxableIncome' &&
     latest.until &&
-    // Already on income before that day: the lock is the earlier run's.
-    (await householdTaxStatusOn(fyo, dayBefore(latest.effectiveFrom))).inForce
-      ?.status !== 'taxableIncome'
+    // Not when the correction would be refused (an earlier run's lock).
+    latest.to.includes('revenuePercent')
       ? latest
       : null;
   const methodUnsure =
@@ -1145,6 +1151,14 @@ export async function householdTaxSetupView(fyo: Fyo, day: string) {
   const year = Number(day.slice(0, 4));
   const inTable = inTaxTable(day);
   const setup = inTable ? await householdTaxSetupFor(fyo, year) : null;
+  // Task vn12 (follow-up 2): nothing saved for this year yet: last year's
+  // groups, for the form to open with. No figure uses them until a save,
+  // and the allowance split isn't carried over (it follows the year's own).
+  const last =
+    inTable && !setup ? await householdTaxSetupFor(fyo, year - 1) : null;
+  const lastGroupOf = new Map(
+    (last?.lines ?? []).map((l) => [l.businessLine, l.sectorGroup])
+  );
   const zero = fyo.pesa(0);
   const revenueByLine = new Map<string, Money>();
   const vouchers = await revenueVouchers(fyo, `${year}-01-01`, day);
@@ -1205,7 +1219,10 @@ export async function householdTaxSetupView(fyo: Fyo, day: string) {
       businessLine,
       revenueYearToDate: moneyToString(revenueByLine.get(businessLine) ?? zero),
       sectorGroup: groupOf.get(businessLine) ?? null,
+      lastYearGroup: lastGroupOf.get(businessLine) ?? null,
     })),
+    /** The year `lastYearGroup` is from; null: this year has its own. */
+    lastYear: last?.lines.length ? year - 1 : null,
     /** Revenue whose items have no business line: not a row (the agent's). */
     noLineRevenue: noLine.isZero() ? null : moneyToString(noLine),
     /** null: never saved (Pacioli's default, the lowest tax). */

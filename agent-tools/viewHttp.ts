@@ -193,6 +193,7 @@ import {
 } from './household';
 import { householdTaxCard } from './householdTax';
 import { landlordView } from './landlordTax';
+import { householdTaxMethodsView } from './householdTaxMethods';
 import { householdOwnerCard } from './householdOwnerCard';
 import { householdReturnsCard } from './householdReturns';
 import { companyToday } from 'models/companyTimeZone';
@@ -452,6 +453,8 @@ export const VIEW_ROUTES = [
   'organization-types',
   // #112 part 1: a household business's page.
   'household',
+  // #112 (task vn12): its income tax by each method, side by side.
+  'household-methods',
   // #139 (task hh5): a Vietnamese landlord's page.
   'landlord',
   'cash-flow',
@@ -2526,6 +2529,17 @@ const ROUTES: Record<
     );
     const year = q.year && /^\d{4}$/.test(q.year) ? Number(q.year) : null;
     return { landlord: await landlordView(fyo, year) };
+  },
+
+  // #112 (task vn12): the income tax by each method, side by side; a year
+  // that isn't one of `years` falls back to the one the page opens on.
+  async 'household-methods'(fyo, query) {
+    const q = parse<InferShape<typeof landlordQuery.shape>>(
+      landlordQuery,
+      query
+    );
+    const year = q.year && /^\d{4}$/.test(q.year) ? Number(q.year) : null;
+    return { householdMethods: await householdTaxMethodsView(fyo, year) };
   },
 
   // #112 part 1: the household's page, in one read. The threshold is as at

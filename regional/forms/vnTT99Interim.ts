@@ -472,6 +472,7 @@ export const VN_B03B_DN: FormDefinition = {
     ],
   }),
   shownLines: ['20', '30', '40', '50', '60', '61', '62', '70'],
+  fullForm: 'B03a-DN',
   interim: {
     readings: [READING_B03B_62, READING_HALF_YEAR_COLUMNS, READING_LONG_YEAR],
     set: 'condensed',

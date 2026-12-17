@@ -2167,4 +2167,6 @@ export interface HouseholdTaxStatusCorrectable {
   effectiveFrom: string;
   /** Task vn12 (issue 189): the last day it can be taken back; null: today only. */
   until?: string | null;
+  /** The statuses the server would take now; none on an older server. */
+  to?: string[];
 }

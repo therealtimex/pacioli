@@ -525,9 +525,9 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     pl: 'Pacioli nie liczy: dodatkowych miejsc działalności, platform e-commerce, faktur jednorazowych, akcyzy, podatku od zasobów i środowiskowego ani wiersza zwolnienia. Uzupełnij je z księgowym.',
   },
   givenBack: {
-    en: 'The year’s revenue ended at 1 billion đồng or less after the returns to {through} declared {vat} đồng VAT and {pit} đồng PIT. The 01/CNKD for {by} gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant.{cut}',
-    vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến {through} đã khai thuế GTGT {vat} đồng, thuế TNCN {pit} đồng. Tờ khai 01/CNKD {by} giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống. Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán.{cut}',
-    pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do {through} wykazały VAT {vat} đồng i PIT {pit} đồng. Deklaracja 01/CNKD za {by} je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta. Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego.{cut}',
+    en: 'The year’s revenue ended at 1 billion đồng or less after the returns to {through} declared {vat} đồng VAT and {pit} đồng PIT. The 01/CNKD for {by} gives them back (negative figures), so this notice asks nothing back again: section E stays empty.{cut} Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant.',
+    vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến {through} đã khai thuế GTGT {vat} đồng, thuế TNCN {pit} đồng. Tờ khai 01/CNKD {by} giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống.{cut} Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán.',
+    pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do {through} wykazały VAT {vat} đồng i PIT {pit} đồng. Deklaracja 01/CNKD za {by} je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta.{cut} Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego.',
   },
   /**
    * Task vn8 (Decree 252/2026 Art. 29(4)(b); the lead's L-1: each tax on

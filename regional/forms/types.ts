@@ -415,6 +415,8 @@ export interface FormDefinition {
    * are the full form's, line for line.
    */
   shownLines?: string[];
+  /** Task vn10: the full form whose line numbers a condensed one's notices use. */
+  fullForm?: string;
   interim?: {
     readings: {
       question: string;

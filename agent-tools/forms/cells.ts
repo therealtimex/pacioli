@@ -119,6 +119,26 @@ const NOTICE_WORDS: Record<UnplacedReason, { local: string; en: string }> = {
       'trả nhà cung cấp còn nợ cả tài sản cố định và khoản khác, ở mã số 21 tối đa bằng giá trị tài sản',
     en: 'a supplier owed for fixed assets and other things paid, on line 21 up to the assets',
   },
+  bondPaid: {
+    local:
+      'chi tiền ghi vào trái phiếu phát hành (343) trong kỳ có phát hành, ở mã số 34; nếu là chi phí phát hành thì trừ vào mã số 33',
+    en: 'cash paid on bonds issued (343) in a period with an issue, on 34; if it was the cost of issuing them, it comes off 33',
+  },
+  stakeFromLoan: {
+    local:
+      'khoản đầu tư vào đơn vị khác được trả thẳng từ tiền vay, không qua tiền của doanh nghiệp, không ở mã số nào; cần hỏi kế toán',
+    en: 'a stake in another company paid for straight from a loan, on no line; ask the accountant',
+  },
+  stakePaid: {
+    local:
+      'tiền trả cho hoặc nhận lại từ bên bán khoản đầu tư vào đơn vị khác, sổ không nói rõ trả cho gì, ở mã số 25 (B03-DN) hoặc 23 (B03-DNN)',
+    en: 'cash paid to or back from the seller of a stake, not clear what for, on 25 (B03-DN) or 23 (B03-DNN)',
+  },
+  soldApart: {
+    local:
+      'khoản đầu tư hoặc BĐSĐT được ghi giảm trong bút toán chưa có đủ tiền; phần thu riêng đang ở hoạt động kinh doanh, thuộc mã số 22 (BĐSĐT), 26 (B03-DN) hoặc 24 (B03-DNN)',
+    en: 'a stake or investment property taken off the books in an entry without all the cash; what is received for it is in operating and belongs on 22 (property), 26 (B03-DN) or 24 (B03-DNN)',
+  },
   bondRepo: {
     local:
       'mua bán lại trái phiếu Chính phủ (171), ở mã số 16 và 17; bên bán thuộc 33 và 34, bên mua thuộc 23 và 24',
@@ -156,9 +176,9 @@ export function cashNoticeWords(
         : e.referenceName
     );
     return [
-      `Cần kiểm tra / To check, ${column?.label?.local ?? String(w.column)}: ${
-        words.local
-      } / ${words.en}: ${entries.join('; ')}`,
+      `Cần kiểm tra / To check, ${column?.label?.local ?? String(w.column)}${
+        w.fullForm ? ` (mã số của / lines of ${String(w.fullForm)})` : ''
+      }: ${words.local} / ${words.en}: ${entries.join('; ')}`,
     ];
   });
 }

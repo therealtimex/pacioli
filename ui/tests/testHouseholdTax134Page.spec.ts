@@ -48,7 +48,7 @@ import {
   cardLabel,
   reductionRows,
 } from '../src/lib/householdTax';
-import type { SectorGroup } from '../src/lib/householdTax';
+import type { HouseholdTaxCard, SectorGroup } from '../src/lib/householdTax';
 import type { HouseholdView } from '../src/lib/household';
 import {
   allNodes,
@@ -599,6 +599,109 @@ test('issue 134 6: the form: rows named by their line, the allowance with two PI
   t.end();
 });
 
+test('vn12 (Product/UX 188b S4-1): with the form open on last year’s groups, the card names only the lines still empty', async (t) => {
+  const base = TAX_CARD_CROSSING;
+  const names = base.setup!.lines.map((l) => l.businessLine);
+  const newYear = (filled: number): HouseholdTaxCard => ({
+    ...base,
+    tax: {
+      ...base.tax!,
+      groups: [],
+      unassigned: names.map((businessLine) => ({
+        ...base.tax!.unassigned[0],
+        businessLine,
+      })),
+    },
+    setup: {
+      ...base.setup!,
+      lastYear: 2025,
+      lines: base.setup!.lines.map((l, i) => ({
+        ...l,
+        sectorGroup: null,
+        lastYearGroup: i < filled ? 'goods' : null,
+      })),
+    },
+  });
+  const named = async (filled: number, open: boolean) => {
+    const c = await card({ card: newYear(filled), open });
+    const out = c.one('household-tax-attention')
+      ? names.filter((n) => c.text('household-tax-no-group').includes(`“${n}”`))
+      : null;
+    t.equal(!!c.one('household-tax-last-year'), open, 'the form’s own notice');
+    c.unmount();
+    return out;
+  };
+  t.deepEqual(await named(names.length, false), names, 'closed: every line');
+  t.equal(await named(names.length, true), null, 'open, all filled: no notice');
+  t.deepEqual(
+    await named(1, true),
+    names.slice(1),
+    'open, one filled: the others are still named'
+  );
+  t.end();
+});
+
+test('vn12 follow-up 2: no groups saved for the year: the form opens on last year’s, says so, and sends what is chosen', async (t) => {
+  asOwner();
+  posts = [];
+  const base = TAX_CARD_CROSSING.setup!;
+  const f = await mountPage(FORM, {
+    props: {
+      setup: {
+        ...base,
+        year: 2027,
+        lastYear: 2026,
+        allowanceMode: null,
+        allowances: [],
+        lines: base.lines.map((l, i) => ({
+          ...l,
+          sectorGroup: null,
+          lastYearGroup: i < 2 ? l.sectorGroup : null,
+        })),
+      },
+      status: 'revenuePercent',
+    },
+    mocks: mocks(),
+  });
+  t.equal(
+    flat(f.one('household-tax-last-year')),
+    fill(en()['householdTax.lastYear'], { last: '2026', year: '2027' }),
+    'said as last year’s, nothing worked out yet'
+  );
+  t.deepEqual(
+    f.byTest('household-tax-line-group').map((s) => s.props.value),
+    [base.lines[0].sectorGroup, base.lines[1].sectorGroup, ''],
+    'filled in; a line that had none stays empty'
+  );
+  typeInto(f.where('id', 'household-tax-setup-reason')[0], 'như năm trước');
+  await settle();
+  await (
+    f.one('household-tax-setup-form')!.props.onSubmit as (e: unknown) => unknown
+  )({ preventDefault() {} });
+  for (let i = 0; i < 10; i++) await settle(2);
+  t.deepEqual(
+    posts.map((x) => [x.householdTaxSetup.year, x.householdTaxSetup.lines]),
+    [
+      [
+        2027,
+        base.lines.slice(0, 2).map((l) => ({
+          businessLine: l.businessLine,
+          sectorGroup: l.sectorGroup,
+        })),
+      ],
+    ],
+    'saved for 2027'
+  );
+  f.unmount();
+  const own = await mountPage(FORM, {
+    props: { setup: base, status: 'revenuePercent' },
+    mocks: mocks(),
+  });
+  t.notOk(own.one('household-tax-last-year'), 'this year’s own: not said');
+  own.unmount();
+  t.end();
+});
+
 test('issue 134 7: one PIT rate, or taxable income: no allowance choice; lowest tax sends no amounts', async (t) => {
   asOwner('vi');
   posts = [];
@@ -908,7 +1011,7 @@ test('task vn12: the VAT cut, the unsure method and taking a change back (issues
   const own = await card({ card: TAX_CARD_TAKE_BACK });
   const said = own.text('household-tax-take-back');
   t.ok(
-    /Law 33\/2026/.test(said) && /until 30\/04\/2027/.test(said),
+    /Law 33\/2026/.test(said) && /until 2027-04-30/.test(said),
     'why, and the last day, in one notice'
   );
   t.notOk(noteKeys(own).includes('methodUnsure'), 'not said twice');

@@ -58,6 +58,21 @@ const money = (v: string | null | undefined) =>
   v === null || v === undefined || v === '' ? '' : amt(v, currency.value);
 const cell = (v: string, amount: boolean) =>
   amount && isFigure(v) ? money(v) : v;
+/**
+ * Task vn12 (the verifier, issue 188 v10): a fixed row's words for a reader of en
+ * or pl, under the form's own, as Accounting books shows them; none in
+ * Vietnamese.
+ */
+const rowWords = (p: HouseholdPart, kind: string, column: string) => {
+  if (session.lang === 'vi' || kind === 'entry') return '';
+  const text =
+    p.read.columns.find((c) => c.key === 'description') ??
+    p.read.columns.find((c) => !c.amount);
+  if (column !== text?.key) return '';
+  const key = `books.row.${kind}`;
+  const w = t(key);
+  return w === key ? '' : w;
+};
 const th = computed(() => props.h.threshold);
 const status = computed(() =>
   th.value ? THRESHOLD_STATUS[th.value.status] : null
@@ -338,7 +353,7 @@ const taxWords = computed(() => {
                 v-for="c in p.read.columns"
                 :key="c.key"
                 scope="col"
-                class="text-left p-2"
+                class="text-left px-1 py-2 sm:px-2"
                 :class="{ 'text-right': c.amount }"
               >
                 {{ localText(c.label) }} ({{ c.code }})
@@ -350,7 +365,14 @@ const taxWords = computed(() => {
               <th
                 scope="rowgroup"
                 :colspan="p.read.columns.length"
-                class="text-left p-2 border-t border-border font-semibold"
+                class="
+                  text-left
+                  px-1
+                  py-2
+                  sm:px-2
+                  border-t border-border
+                  font-semibold
+                "
               >
                 {{ s.heading }}
               </th>
@@ -364,7 +386,7 @@ const taxWords = computed(() => {
               <td
                 v-for="c in p.read.columns"
                 :key="c.key"
-                class="p-2 border-t border-border"
+                class="px-1 py-2 sm:px-2 border-t border-border"
                 :class="{ 'text-right tabular-nums': c.amount }"
               >
                 {{
@@ -372,6 +394,19 @@ const taxWords = computed(() => {
                     ? day(r.cells[c.key])
                     : cell(r.cells[c.key] ?? '', c.amount)
                 }}
+                <span
+                  v-if="r.cells[c.key] && rowWords(p, r.kind, c.key)"
+                  class="
+                    block
+                    text-xs
+                    font-normal
+                    text-text-muted
+                    wrap-anywhere
+                  "
+                  :lang="session.lang"
+                  data-test="household-row-words"
+                  >{{ rowWords(p, r.kind, c.key) }}</span
+                >
               </td>
             </tr>
           </tbody>

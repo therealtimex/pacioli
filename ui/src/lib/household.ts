@@ -4,6 +4,7 @@
  * revenue threshold (1 billion đồng, Decree 141/2026), the tax status,
  * money in and out, and the revenue book S1a-HKD. Read-only.
  */
+import { formatDay } from './i18n';
 import type { OwnerMoneyCard } from './householdOwner';
 import type { CompanyView } from './views';
 import type { HouseholdTaxCard } from './householdTax';
@@ -205,11 +206,18 @@ export const revenueDay = (asOf: string, today: string) =>
 export const showNearRule = (th: HouseholdThreshold) =>
   (th.status === 'under' || th.status === 'near') && th.percentOfThreshold > 0;
 
-/** The server's three-language words in the page's language (else English). */
+/**
+ * The server's three-language words in the page's language (else English).
+ * They write a day as 30/04/2027; the page shows it its own way, as beside
+ * them (Product/UX vn12 ask 1 S4-2).
+ */
 export function wordsIn(w: Words3, lang: string): string {
   // task hh6: a book's code keeps its hyphen on one line: task ga8, by
   // the page showing it in WholeText, no longer by word joiners here.
-  return lang === 'vi' ? w.vi : lang === 'pl' ? w.pl : w.en;
+  return (lang === 'vi' ? w.vi : lang === 'pl' ? w.pl : w.en).replace(
+    /\b(\d{2})\/(\d{2})\/(\d{4})\b/g,
+    (_, d: string, m: string, y: string) => formatDay(lang, `${y}-${m}-${d}`)
+  );
 }
 
 /** The status's key in the locales, and its badge. */
