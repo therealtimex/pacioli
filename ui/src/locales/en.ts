@@ -5109,7 +5109,7 @@ export default language({
     'forms.otherType.micro': '{form} is a Circular 133/2016 form. A micro-enterprise keeps Circular 58/2026’s books and statements instead (for a fiscal year that began before 1 July 2026, Circular 132/2018’s), by its tax group.',
     'forms.hiddenChart.micro': 'A micro-enterprise keeps Circular 58/2026’s books and statements, by its tax group, so Circular 133’s forms aren’t its own. Its statements, B01-DNSN and B02-DNSN, are in the list below (tax groups 2 and 4 submit them).',
     'cit.hiddenChart.another': 'Corporate income tax isn’t read here for this company’s type: it’s read from B02-DNN, a Circular 133 form, which isn’t this company’s.',
-    'cit.hiddenChart.micro': 'Corporate income tax is read here from B02-DNN, a Circular 133 form. A micro-enterprise’s own statements (Circular 58/2026; for a fiscal year that began before 1 July 2026, Circular 132/2018) aren’t in Pacioli yet, so it isn’t read for one. Its books are under Accounting books.',
+    'cit.hiddenChart.micro': 'Pacioli doesn’t prepare a micro-enterprise’s corporate income tax yet. What is here is read from B02-DNN, a Circular 133 form, and a micro-enterprise keeps Circular 58/2026’s books and statements instead (for a fiscal year that began before 1 July 2026, Circular 132/2018’s). Its books are under Accounting books.',
     'cit.hiddenChart.household': 'A household business doesn’t file corporate income tax (03/TNDN, or by quarter): it isn’t an enterprise. Its books and taxes are on the household page.',
     'forms.booksLinkPlain': 'Open Accounting books',
     'forms.chooseOne': 'Choose a form',
@@ -7149,6 +7149,15 @@ export default language({
     'page.document': 'Document',
     // #71 (ui r94): the sidebar's groups, Hide, the panel's Close, the role.
     'nav.group.trading': 'Trading',
+    // Task vn12 piece 7: an owner's menu, without a chart of accounts.
+    'nav.accountant': 'For your accountant',
+    'accountant.intro': 'Pages with account numbers, for the person who checks your books.',
+    'nav.books': 'Books and forms',
+    'nav.tax': 'Tax',
+    'nav.group.booksTax': 'Books and tax',
+    'nav.about.schedules': 'Costs and income spread over several months.',
+    'nav.about.stockTie': 'The stock’s value beside the stock accounts.',
+    'nav.about.rnb': 'Goods received whose invoice hasn’t come yet.',
     'nav.group.books': 'Books',
     'nav.group.manage': 'Manage',
     // G3 S6 (D3): Reports' and Lists' own pages: intros, headings, one line per link.

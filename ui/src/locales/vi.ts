@@ -4987,7 +4987,7 @@ export default language({
     'forms.otherType.micro': '{form} là mẫu theo Thông tư 133/2016. Doanh nghiệp siêu nhỏ ghi sổ và lập báo cáo theo Thông tư 58/2026 (năm tài chính bắt đầu trước ngày 01/7/2026: Thông tư 132/2018), theo nhóm thuế của mình.',
     'forms.hiddenChart.micro': 'Doanh nghiệp siêu nhỏ ghi sổ và lập báo cáo theo Thông tư 58/2026, theo nhóm thuế của mình, nên các mẫu theo Thông tư 133 không dành cho doanh nghiệp. Báo cáo của doanh nghiệp, B01-DNSN và B02-DNSN, có trong danh sách dưới đây (nhóm 2 và nhóm 4 phải nộp).',
     'cit.hiddenChart.another': 'Thuế thu nhập doanh nghiệp ở đây không đọc cho loại hình của công ty này: nó được đọc từ B02-DNN, một mẫu theo Thông tư 133, không phải của công ty này.',
-    'cit.hiddenChart.micro': 'Thuế thu nhập doanh nghiệp ở đây được đọc từ B02-DNN, một mẫu theo Thông tư 133. Báo cáo riêng của doanh nghiệp siêu nhỏ (Thông tư 58/2026; năm tài chính bắt đầu trước ngày 01/7/2026: Thông tư 132/2018) chưa có trong Pacioli, nên chưa đọc cho loại hình này. Sổ của doanh nghiệp ở mục Sổ kế toán.',
+    'cit.hiddenChart.micro': 'Pacioli chưa lập số liệu thuế thu nhập doanh nghiệp cho doanh nghiệp siêu nhỏ. Số liệu ở đây được đọc từ B02-DNN, một mẫu theo Thông tư 133, còn doanh nghiệp siêu nhỏ lập sổ và báo cáo theo Thông tư 58/2026 (năm tài chính bắt đầu trước ngày 01/7/2026: Thông tư 132/2018). Sổ của doanh nghiệp ở mục Sổ kế toán.',
     'cit.hiddenChart.household': 'Hộ kinh doanh không kê khai thuế thu nhập doanh nghiệp (03/TNDN, hay tạm nộp theo quý): hộ không phải doanh nghiệp. Sổ và thuế của hộ ở trang Sổ thu chi hộ kinh doanh.',
     'forms.booksLinkPlain': 'Mở Sổ kế toán',
     'forms.chooseOne': 'Chọn một mẫu',
@@ -6979,6 +6979,15 @@ export default language({
     'page.document': 'Chứng từ',
     // #71 (ui r94): the sidebar's groups, Hide, the panel's Close, the role.
     'nav.group.trading': 'Kinh doanh',
+    // Task vn12 piece 7: an owner's menu, without a chart of accounts.
+    'nav.accountant': 'Dành cho kế toán',
+    'accountant.intro': 'Các trang có số hiệu tài khoản, dành cho người kiểm tra sổ sách của bạn.',
+    'nav.books': 'Sổ và biểu mẫu',
+    'nav.tax': 'Thuế',
+    'nav.group.booksTax': 'Sổ sách và thuế',
+    'nav.about.schedules': 'Chi phí và doanh thu phân bổ qua nhiều tháng.',
+    'nav.about.stockTie': 'Giá trị hàng tồn kho đối chiếu với các tài khoản kho.',
+    'nav.about.rnb': 'Hàng đã nhận nhưng chưa có hóa đơn.',
     'nav.group.books': 'Sổ sách',
     'nav.group.manage': 'Quản lý',
     // G3 S6 (D3): Reports' and Lists' own pages: intros, headings, one line per link.

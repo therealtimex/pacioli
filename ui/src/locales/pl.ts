@@ -5438,7 +5438,7 @@ export default language({
     'forms.otherType.micro': '{form} to formularz według okólnika 133/2016. Mikroprzedsiębiorstwo prowadzi księgi i sprawozdania według okólnika 58/2026 (w roku obrotowym rozpoczętym przed 1 lipca 2026: okólnika 132/2018), zależnie od swojej grupy podatkowej.',
     'forms.hiddenChart.micro': 'Mikroprzedsiębiorstwo prowadzi księgi i sprawozdania według okólnika 58/2026, zależnie od swojej grupy podatkowej, więc formularze okólnika 133 nie są jego. Jego sprawozdania, B01-DNSN i B02-DNSN, są na liście poniżej (składają je grupy podatkowe 2 i 4).',
     'cit.hiddenChart.another': 'Podatek dochodowy od przedsiębiorstw nie jest tu odczytywany dla typu tej firmy: odczytuje się go z B02-DNN, formularza okólnika 133, który nie jest formularzem tej firmy.',
-    'cit.hiddenChart.micro': 'Podatek dochodowy od przedsiębiorstw jest tu odczytywany z B02-DNN, formularza okólnika 133. Własnych sprawozdań mikroprzedsiębiorstwa (okólnik 58/2026; w roku obrotowym rozpoczętym przed 1 lipca 2026: okólnik 132/2018) nie ma jeszcze w Pacioli, więc nie jest dla niego odczytywany. Jego księgi są w Księgach rachunkowych.',
+    'cit.hiddenChart.micro': 'Pacioli nie przygotowuje jeszcze podatku dochodowego od osób prawnych mikroprzedsiębiorstwa. Dane na tej stronie pochodzą z B02-DNN, formularza okólnika 133, a mikroprzedsiębiorstwo prowadzi księgi i sprawozdania według okólnika 58/2026 (w roku obrotowym rozpoczętym przed 1 lipca 2026: okólnika 132/2018). Jego księgi są w Księgach rachunkowych.',
     'cit.hiddenChart.household': 'Gospodarstwo domowe prowadzące działalność nie rozlicza podatku dochodowego od przedsiębiorstw (03/TNDN ani kwartalnie): nie jest przedsiębiorstwem. Jego księgi i podatki są na stronie Księgi gospodarstwa.',
     'forms.booksLinkPlain': 'Otwórz Księgi rachunkowe',
     'forms.chooseOne': 'Wybierz formularz',
@@ -7551,6 +7551,15 @@ export default language({
     'page.document': 'Dokument',
     // #71 (ui r94): the sidebar's groups, Hide, the panel's Close, the role.
     'nav.group.trading': 'Handel',
+    // Task vn12 piece 7: an owner's menu, without a chart of accounts.
+    'nav.accountant': 'Dla księgowego',
+    'accountant.intro': 'Strony z numerami kont, dla osoby, która sprawdza Twoje księgi.',
+    'nav.books': 'Księgi i formularze',
+    'nav.tax': 'Podatki',
+    'nav.group.booksTax': 'Księgi i podatki',
+    'nav.about.schedules': 'Koszty i przychody rozłożone na kilka miesięcy.',
+    'nav.about.stockTie': 'Wartość zapasów obok kont zapasów.',
+    'nav.about.rnb': 'Towary przyjęte, na które nie ma jeszcze faktury.',
     'nav.group.books': 'Księgi',
     'nav.group.manage': 'Zarządzanie',
     // G3 S6 (D3): Reports' and Lists' own pages: intros, headings, one line per link.

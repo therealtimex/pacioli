@@ -15,10 +15,15 @@
  *   nothing in it.
  */
 import { formatDay } from './i18n';
+import { useRoute } from 'vue-router';
+import { backFrom } from './nav';
 import { session, t } from './session';
 
-/** The header's back link: Reports. */
-export const reportsBack = () => ({ to: '/reports', label: t('nav.reports') });
+/**
+ * The header's back link: Reports, or where the page sits in an owner's
+ * menu (lib/nav backFrom). Read while the page renders.
+ */
+export const reportsBack = () => backFrom(useRoute().path);
 
 /** The most figure columns a statement has and stays a table on a phone. */
 export const STATEMENT_TABLE_FIGURES = 4;
