@@ -49,8 +49,8 @@ const open = ref(false);
 const picked = ref<string[]>([]);
 const saving = ref(false);
 const problem = ref('');
-const opener = ref<HTMLElement | null>(null);
-const list = ref<HTMLElement | null>(null);
+const focusOn = (selector: string) =>
+  document.querySelector<HTMLElement>(selector)?.focus();
 
 async function start() {
   picked.value = props.accounts.map((a) => a.code);
@@ -58,12 +58,12 @@ async function start() {
   open.value = true;
   if (!chart.data.value) await chart.load();
   await nextTick();
-  list.value?.querySelector('input')?.focus();
+  focusOn('[data-test=form-interest-edit] input');
 }
 async function close() {
   open.value = false;
   await nextTick();
-  opener.value?.querySelector('button')?.focus();
+  focusOn('[data-test=form-interest-open]');
 }
 function toggle(code: string, on: boolean) {
   picked.value = on
@@ -107,7 +107,7 @@ async function save() {
       }}
       <template v-if="!owner">{{ t('forms.interest.ownerOnly') }}</template>
     </p>
-    <p v-if="owner && !open" ref="opener" class="mt-2">
+    <p v-if="owner && !open" class="mt-2">
       <Button
         type="button"
         variant="outline"
@@ -126,7 +126,6 @@ async function save() {
       @submit.prevent="void save()"
     >
       <fieldset
-        ref="list"
         class="space-y-1"
         aria-describedby="form-interest-help form-interest-cap"
       >

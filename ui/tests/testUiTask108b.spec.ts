@@ -1731,5 +1731,184 @@ for (const lang of ['en', 'vi', 'pl'] as const)
     t.end();
   });
 
+for (const lang of ['en', 'vi', 'pl'] as const)
+  test(`issue 205: ${lang}: the owner ticks the accounts that hold loan interest, on the form`, async (t) => {
+    const m = words(lang);
+    const mount = async (o: {
+      who?: Who;
+      cap?: boolean;
+      ticked?: { code: string; account: string }[];
+      lines?: boolean;
+      refuse?: boolean;
+    }) => {
+      const s = signedIn(lang, o.who ?? 'owner');
+      s.companyView = COMPANY_VIEW as Any;
+      const sent: Any[] = [];
+      let reads = 0;
+      const own = { ...b03.form, id: 'VN-B03-DNN' };
+      const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+        route: '/forms?form=VN-B03-DNN&from=2026-01-01&to=2026-12-31',
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) => {
+            if (name === 'statutory-form') {
+              reads++;
+              return {
+                statutoryForm: {
+                  ...b03,
+                  form: own,
+                  warnings: [],
+                  ...(o.ticked ? { interest: { accounts: o.ticked } } : {}),
+                },
+              };
+            }
+            if (name === 'statutory-forms')
+              return {
+                statutoryForms: {
+                  count: 1,
+                  forms: [
+                    {
+                      ...own,
+                      applies: true,
+                      ...(o.lines === false
+                        ? {}
+                        : { loanInterest: { cap: !!o.cap } }),
+                    },
+                  ],
+                },
+              };
+            if (name === 'accounts')
+              return {
+                chart: {
+                  accounts: [
+                    ['635', 'Chi phí tài chính', 1],
+                    ['6351', '6351 - Lãi vay (mẫu)', 2],
+                    ['642', 'Chi phí quản lý', 1],
+                  ].map(([accountNumber, n, level]) => ({
+                    accountNumber,
+                    name: n,
+                    level,
+                  })),
+                },
+              };
+            return {};
+          },
+          setApprovalSettings: async (_tk: string, body: Any) => {
+            sent.push(body);
+            if (o.refuse) throw new ApiError(403, 'NOT_OWNER', 'not yours');
+            return {};
+          },
+        }),
+      });
+      await settle(10);
+      const text = (id: string) =>
+        page
+          .byTest(id)
+          .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim())
+          .join(' | ');
+      return { page, sent, text, reads: () => reads };
+    };
+
+    const none = await mount({});
+    try {
+      t.ok(
+        none.text('form-interest').startsWith(m['forms.interest.none']),
+        'nothing ticked: says why there is no figure'
+      );
+      (none.page.byTest('form-interest-open')[0] as Any).props.onClick();
+      await settle(10);
+      t.deepEqual(
+        none.page
+          .byTest('form-interest-account')
+          .map((n: Any) => n.props['data-code']),
+        ['635', '6351'],
+        'only the 635 accounts are offered'
+      );
+      t.equal(
+        none.text('form-interest-cap'),
+        m['forms.interest.capToo'],
+        'before saving: the interest cap uses the list too'
+      );
+      const box = allNodes(none.page.byTest('form-interest-account')[1]).find(
+        (n: Any) => n.tag === 'input'
+      ) as Any;
+      box.props.onChange({ target: { checked: true } });
+      const before = none.reads();
+      (none.page.byTest('form-interest-edit')[0] as Any).props.onSubmit({
+        preventDefault() {},
+      });
+      await settle(10);
+      t.deepEqual(
+        none.sent.map((b) => [
+          b.citReturnChoices.interestAccounts,
+          Object.keys(b.citReturnChoices).sort(),
+        ]),
+        [[['6351'], ['interestAccounts', 'year']]],
+        "saved by the CIT page's call, that list only"
+      );
+      t.equal(none.reads(), before + 1, 'and the form is read again');
+      t.equal(none.page.byTest('form-interest-edit').length, 0, 'closed');
+    } finally {
+      none.page.unmount();
+    }
+
+    const refused = await mount({
+      cap: true,
+      refuse: true,
+      ticked: [{ code: '6351', account: '6351 - Lãi vay (mẫu)' }],
+    });
+    try {
+      t.ok(
+        refused
+          .text('form-interest')
+          .startsWith(
+            m['forms.interest.counted'].replace(
+              '{list}',
+              '6351 - Lãi vay (mẫu)'
+            )
+          ),
+        'the accounts counted are named'
+      );
+      (refused.page.byTest('form-interest-open')[0] as Any).props.onClick();
+      await settle(10);
+      t.equal(
+        refused.text('form-interest-cap'),
+        m['forms.interest.capMoves'],
+        'with a related party: saving moves the cap'
+      );
+      (refused.page.byTest('form-interest-edit')[0] as Any).props.onSubmit({
+        preventDefault() {},
+      });
+      await settle(10);
+      t.ok(
+        /not yours/.test(refused.text('form-interest-problem')),
+        'refused: says so, and stays open'
+      );
+    } finally {
+      refused.page.unmount();
+    }
+
+    const other = await mount({ who: 'approver' });
+    try {
+      t.ok(
+        other.text('form-interest').endsWith(m['forms.interest.ownerOnly']) &&
+          !other.page.byTest('form-interest-open').length,
+        'not the owner: told who can, with no button'
+      );
+    } finally {
+      other.page.unmount();
+    }
+    const without = await mount({ lines: false });
+    try {
+      t.equal(
+        without.page.byTest('form-interest').length,
+        0,
+        'a form with no line for interest: nothing'
+      );
+    } finally {
+      without.page.unmount();
+    }
+    t.end();
+  });
+
 test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>
   takeBack(t, before, shared));
