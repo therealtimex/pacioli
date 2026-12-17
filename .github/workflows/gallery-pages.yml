@@ -35,7 +35,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: since 12/2026 that is 26.04, which the repository's
+    # Playwright (1.55) has no browser for.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
