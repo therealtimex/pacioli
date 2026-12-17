@@ -2042,6 +2042,7 @@ export default language({
     'vatReturn.formula.positive': 'given as a positive amount',
     'vatReturn.notOver': 'This period ends {date}; figures can still change.',
     'vatReturn.issue.ledgerDiffers': 'The ledger differs from the return: see the tie to the ledger.',
+    'vatReturn.issue.ledgerDiffers.owner': 'The return doesn’t match your books: see “Does it match your books?”.',
     // issue 99 (task 99): Schedule C.
     'nav.scheduleC': 'Schedule C',
     'nav.form1120': 'Form 1120',

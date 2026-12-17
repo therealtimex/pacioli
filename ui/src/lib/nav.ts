@@ -669,8 +669,8 @@ function ownerGroups(): Group[] {
     : [];
   const taxes = micro
     ? [
-        '/revenue-tax',
         '/vat-return',
+        '/revenue-tax',
         '/cit-quarters',
         '/cit-return',
         '/pit-return',

@@ -96,7 +96,7 @@ function issueWords(i: VatReturnIssue) {
   if (i.code === 'FCT_UNDECIDED') return t('vatReturn.issue.fctUndecided', { parties: (i.parties ?? []).join(', ') });
   if (i.code === 'FCT_SAVED_CONTRACTOR_GONE')
     return t('fct.issue.contractorGone', { parties: (i.parties ?? []).join(', ') });
-  if (i.code === 'LEDGER_DIFFERS') return t('vatReturn.issue.ledgerDiffers');
+  if (i.code === 'LEDGER_DIFFERS') return t(plain('vatReturn.issue.ledgerDiffers'));
   return i.message;
 }
 

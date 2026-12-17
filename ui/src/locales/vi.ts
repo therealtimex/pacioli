@@ -1995,6 +1995,7 @@ export default language({
     'vatReturn.formula.positive': 'ghi số dương',
     'vatReturn.notOver': 'Kỳ này kết thúc ngày {date}; số liệu còn có thể thay đổi.',
     'vatReturn.issue.ledgerDiffers': 'Sổ cái chênh lệch với tờ khai: xem phần đối chiếu sổ cái.',
+    'vatReturn.issue.ledgerDiffers.owner': 'Tờ khai không khớp với sổ của bạn: xem phần “Có khớp với sổ của bạn không?”.',
     'vatReturn.notFilled.37': 'Không có trong sổ sách: ghi 0.',
     'vatReturn.notFilled.38': 'Không có trong sổ sách: ghi 0.',
     'vatReturn.notFilled.39a': 'Không có trong sổ sách: ghi 0.',

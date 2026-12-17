@@ -147,7 +147,13 @@ test('vn12 piece 7: the sections of each owner’s menu, their own page in it, a
   const month = ['/month-end', '/assets'];
   // Product/UX: no Tax section for a household; its taxes are on its page.
   const house = ['/household', '/books', '/pit-return'];
-  const tax = ['/vat-return', '/cit-quarters', '/cit-return', '/pit-return'];
+  const tax = [
+    '/vat-return',
+    '/revenue-tax',
+    '/cit-quarters',
+    '/cit-return',
+    '/pit-return',
+  ];
   t.deepEqual(under, {
     household: [[], house, house, month],
     landlord: [[], [], [], month],

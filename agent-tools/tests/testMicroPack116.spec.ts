@@ -1028,9 +1028,20 @@ test('4d. agents cannot set it: the agent token, no token, the agent tool; no ag
       Object.keys(AGENT_TOOLS).filter((n) => /micro|tax_group/i.test(n)),
       AGENT_TOOLS.get_micro_status?.kind,
       AGENT_TOOLS.get_micro_untaken_entries?.kind,
+      AGENT_TOOLS.get_micro_revenue_tax?.kind,
     ],
-    [[], ['get_micro_status', 'get_micro_untaken_entries'], 'read', 'read'],
-    'no agent tool sets it: no write tool; get_micro_status (116-5) and get_micro_untaken_entries (task vn12) are reads'
+    [
+      [],
+      [
+        'get_micro_status',
+        'get_micro_untaken_entries',
+        'get_micro_revenue_tax',
+      ],
+      'read',
+      'read',
+      'read',
+    ],
+    'no agent tool sets it: no write tool; get_micro_status (116-5), get_micro_untaken_entries and get_micro_revenue_tax (task vn12) are reads'
   );
   t.equal(
     (await fyo.db.getAllRaw('MicroTaxGroup', { fields: ['name'] })).length,

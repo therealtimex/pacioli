@@ -483,9 +483,9 @@ export const RETURNS_CROSSING: HouseholdReturnsCard = {
       {
         key: 'noGroup',
         words: {
-          en: 'Revenue of 35.000.000 has no sector group, so it has no row: "Sửa xe" 35.000.000. The owner chooses a group for each business line on the Household page.',
-          vi: 'Doanh thu 35.000.000 chưa có nhóm ngành nghề nên chưa có dòng trên tờ khai: "Sửa xe" 35.000.000. Chủ hộ chọn nhóm cho từng ngành nghề ở trang Hộ kinh doanh.',
-          pl: 'Przychód 35.000.000 nie ma grupy, więc nie ma wiersza: "Sửa xe" 35.000.000. Właściciel wybiera grupę dla każdej działalności na stronie gospodarstwa.',
+          en: 'Revenue of 35.000.000 has no sector group, so it has no row: "Sửa xe" 35.000.000. The owner chooses a group for each business line on the page Household books and tax.',
+          vi: 'Doanh thu 35.000.000 chưa có nhóm ngành nghề nên chưa có dòng trên tờ khai: "Sửa xe" 35.000.000. Chủ hộ chọn nhóm cho từng ngành nghề ở trang Sổ thu chi và thuế hộ kinh doanh.',
+          pl: 'Przychód 35.000.000 nie ma grupy, więc nie ma wiersza: "Sửa xe" 35.000.000. Właściciel wybiera grupę dla każdej działalności na stronie Księgi i podatki gospodarstwa.',
         },
       },
       {

@@ -2163,6 +2163,7 @@ export default language({
     'vatReturn.formula.positive': 'podane jako kwota dodatnia',
     'vatReturn.notOver': 'Ten okres kończy się {date}; liczby mogą się jeszcze zmienić.',
     'vatReturn.issue.ledgerDiffers': 'Księga różni się od deklaracji: zobacz uzgodnienie z księgą.',
+    'vatReturn.issue.ledgerDiffers.owner': 'Deklaracja nie zgadza się z twoimi księgami: zobacz „Czy zgadza się z twoimi księgami?”.',
     'vatReturn.notFilled.37': 'Brak w księgach: 0.',
     'vatReturn.notFilled.38': 'Brak w księgach: 0.',
     'vatReturn.notFilled.39a': 'Brak w księgach: 0.',
