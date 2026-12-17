@@ -87,7 +87,8 @@
  *   GET  /api/view/foreign-contractors
  *   GET  /api/view/related-parties
  *   GET  /api/view/vnd-rates?from&to
- *   POST /api/view/fct-return {period, contractors, vatAccount?, citAccount?}
+ *   POST /api/view/fct-return {period, contractors, payment?, vatAccount?,
+ *                              citAccount?}
  *                                                get_fct_return (#109 part 4;
  *                                                POST, as pit-return)
  *   GET /api/view/cit-quarters?year&annualEstimate&annualFinalised&citAccount
@@ -3066,7 +3067,7 @@ const ROUTES: Record<
   async 'fct-return'(fyo, _query, _params, _cred, body) {
     const b = bodyObject(
       body,
-      '{period, contractors, vatAccount?, citAccount?}'
+      '{period, contractors, payment?, vatAccount?, citAccount?}'
     );
     return {
       fctReturn: await read(
@@ -3075,6 +3076,7 @@ const ROUTES: Record<
         defined({
           period: b.period,
           contractors: b.contractors,
+          payment: b.payment,
           vatAccount: b.vatAccount,
           citAccount: b.citAccount,
         })

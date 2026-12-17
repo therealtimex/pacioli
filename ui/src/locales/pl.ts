@@ -686,6 +686,18 @@ export default language({
     'batch.closesStaleWayOut': 'Odrzuć pakiet, a agent przygotuje zamknięcie od nowa.',
     'batch.householdYearStartWayOut': 'Odrzuć pakiet, a agent usunie ten zapis. Nic go nie zastąpi.',
     'batch.householdYearStartRest': 'Potem ponownie poprosi o zatwierdzenie pozostałych dokumentów.',
+    'settled.only': '{document} rozlicza {amount} z {invoice}, a do rozliczenia zostało tylko {owes}.',
+    'settled.onlyAfter': '{document} rozlicza {amount} z {invoice}, a po wcześniejszych dokumentach tego pakietu do rozliczenia zostaje tylko {owes}.',
+    'settled.nothing': '{document} rozlicza {amount} z {invoice}, a nie ma tam już nic do rozliczenia.',
+    'settled.nothingAfter': '{document} rozlicza {amount} z {invoice}, a po wcześniejszych dokumentach tego pakietu nie ma tam już nic do rozliczenia.',
+    'settled.cancelled': '{document} rozlicza {invoice}, a {invoice} anulowano.',
+    'settled.reject': 'Nic nie zatwierdzono. Odrzuć tę prośbę.',
+    'settled.rejectBatch': 'Nic nie zatwierdzono. Odrzuć pakiet.',
+    'settled.again': 'Potem {name} trzeba przygotować od nowa na kwotę nie większą niż {owes}.',
+    'settled.part': 'Potem {name} trzeba przygotować od nowa, z kwotą dla {invoice} nie większą niż {owes}.',
+    'settled.without': 'Potem {name} trzeba przygotować od nowa, bez {invoice}.',
+    'settled.discard': 'Potem {name} trzeba usunąć.',
+    'settled.rest': 'O zatwierdzenie pozostałych dokumentów pakietu trzeba poprosić ponownie.',
     'batch.unbalancedDocs':
       'Dokumenty, które nie bilansują się tak, jak zostałyby zaksięgowane: {count}. Księga by je odrzuciła. Odrzuć pakiet i poproś agenta o poprawki.',
     'batch.docList': 'Dokumenty w kolejności księgowania',
@@ -4543,6 +4555,14 @@ export default language({
       'To Ty przygotowałeś ten szkic. Zatwierdzenie go samodzielnie zostanie zapisane jako zatwierdzenie przez siebie, z Twoim nazwiskiem.',
     'own.note.second':
       'To Ty przygotowałeś ten szkic, a ta firma wymaga drugiego zatwierdzającego: musi go zatwierdzić ktoś inny. Twoje zatwierdzenie zostałoby odrzucone.',
+    'own.note.cashiersSecond':
+      'To Ty policzyłeś(-aś) kasę lub poprosiłeś(-aś) o zatwierdzenie tego zamknięcia, a ta firma wymaga drugiego zatwierdzającego: musi je zatwierdzić ktoś inny. Twoje zatwierdzenie zostałoby odrzucone.',
+    'own.note.cashiersSelf':
+      'To Ty policzyłeś(-aś) kasę lub poprosiłeś(-aś) o zatwierdzenie tego zamknięcia. Jeśli sam(a) je zatwierdzisz, zostanie to zapisane jako samodzielne zatwierdzenie, z Twoim nazwiskiem.',
+    'own.note.cashiersWayOut':
+      'Jeśli nie ma innego zatwierdzającego, odrzuć ten pakiet. Potem {name} loguje się przy kasie i ponownie prosi o zatwierdzenie na stronie zmiany, a Ty możesz zatwierdzić tamten pakiet.',
+    'own.note.countedWayOut':
+      'Jeśli nie ma innego zatwierdzającego, właściciel może go dodać na stronie „Loginy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach. Wtedy ten pakiet będzie można zatwierdzić.',
     'own.note.twoWayOut':
       'Jeśli zatwierdzać możecie tylko Wy dwoje, odrzuć ten pakiet. Potem {name} ponownie prosi o zatwierdzenie na stronie zmiany, a {second} może zatwierdzić nowy pakiet.',
     'own.note.delegate':
@@ -5301,9 +5321,34 @@ export default language({
     'forms.noteName.VN-B09-DNN-V13': 'Informacja dodatkowa (B09-DNN) V.13: uzgodnienie kapitału własnego',
     'forms.noteName.VN-B09-DNN-V11': 'Informacja dodatkowa (B09-DNN) V.11: kredyty, pożyczki i zobowiązania z tytułu leasingu finansowego',
     'forms.noteName.VN-B09-DNN-V10': 'Informacja dodatkowa (B09-DNN) V.10: podatki należne państwu',
+    'forms.noteName.VN-B09-DNN-V01': 'Informacja dodatkowa (B09-DNN) V.1: środki pieniężne i ich ekwiwalenty',
+    'forms.noteName.VN-B09-DNN-V02': 'Informacja dodatkowa (B09-DNN) V.2: inwestycje finansowe',
+    'forms.noteName.VN-B09-DNN-V04': 'Informacja dodatkowa (B09-DNN) V.4: zapasy',
+    'forms.noteName.VN-B09-DNN-V06': 'Informacja dodatkowa (B09-DNN) V.6: zmiany nieruchomości inwestycyjnych',
+    'forms.noteName.VN-B09-DNN-V07': 'Informacja dodatkowa (B09-DNN) V.7: środki trwałe w budowie',
+    'forms.noteName.VN-B09-DNN-V08': 'Informacja dodatkowa (B09-DNN) V.8: pozostałe aktywa',
+    'forms.noteName.VN-B09-DNN-V12': 'Informacja dodatkowa (B09-DNN) V.12: rezerwy',
     'forms.noteName.VN-B09-DNN-V09': 'Informacja dodatkowa (B09-DNN) V.9: zobowiązania',
     'forms.noteName.VN-B09-DNN-V05': 'Informacja dodatkowa (B09-DNN) V.5: zmiany środków trwałych',
     'forms.noteName.VN-B09-DNN-V03': 'Informacja dodatkowa (B09-DNN) V.3: należności',
+    'forms.noteName.VN-B09-DN-V01': 'Informacja dodatkowa (B09-DN) V.1: środki pieniężne i ich ekwiwalenty',
+    'forms.noteName.VN-B09-DN-V02': 'Informacja dodatkowa (B09-DN) V.2: inwestycje finansowe',
+    'forms.noteName.VN-B09-DN-V03': 'Informacja dodatkowa (B09-DN) V.3: należności od klientów',
+    'forms.noteName.VN-B09-DN-V04': 'Informacja dodatkowa (B09-DN) V.4, V.5: pozostałe należności i niedobory',
+    'forms.noteName.VN-B09-DN-V07': 'Informacja dodatkowa (B09-DN) V.7, V.8: zapasy i długoterminowe aktywa w toku',
+    'forms.noteName.VN-B09-DN-V09': 'Informacja dodatkowa (B09-DN) V.9–V.11, V.13: zmiany środków trwałych i nieruchomości inwestycyjnych',
+    'forms.noteName.VN-B09-DN-V12': 'Informacja dodatkowa (B09-DN) V.12.1: aktywa biologiczne, bez dojrzałych zwierząt gospodarskich',
+    'forms.noteName.VN-B09-DN-V12B': 'Informacja dodatkowa (B09-DN) V.12.2: dojrzałe zwierzęta gospodarskie',
+    'forms.noteName.VN-B09-DN-V14': 'Informacja dodatkowa (B09-DN) V.14, V.15: koszty do rozliczenia i pozostałe aktywa',
+    'forms.noteName.VN-B09-DN-V16': 'Informacja dodatkowa (B09-DN) V.16: kredyty, pożyczki i zobowiązania z tytułu leasingu finansowego',
+    'forms.noteName.VN-B09-DN-V17': 'Informacja dodatkowa (B09-DN) V.17: zobowiązania wobec dostawców',
+    'forms.noteName.VN-B09-DN-V18': 'Informacja dodatkowa (B09-DN) V.18, V.20–V.22: dywidendy, koszty do zapłaty, pozostałe zobowiązania i przychody przyszłych okresów',
+    'forms.noteName.VN-B09-DN-V19': 'Informacja dodatkowa (B09-DN) V.19: podatki należne państwu',
+    'forms.noteName.VN-B09-DN-V23': 'Informacja dodatkowa (B09-DN) V.23, V.26: wyemitowane obligacje i podatek odroczony',
+    'forms.noteName.VN-B09-DN-V25': 'Informacja dodatkowa (B09-DN) V.25: rezerwy',
+    'forms.noteName.VN-B09-DN-V27': 'Informacja dodatkowa (B09-DN) V.27 a): uzgodnienie kapitału własnego',
+    'forms.noteName.VN-B09-DN-V29': 'Informacja dodatkowa (B09-DN) V.29: różnice kursowe',
+    'forms.noteName.VN-B09-DN-VII': 'Informacja dodatkowa (B09-DN) VII: informacje do rachunku zysków i strat',
     'forms.fill.prepares': 'Tę tabelę sporządza księgowy; Pacioli jeszcze jej nie wypełnia.',
     'forms.fill.writes': 'Tę informację pisze księgowy.',
     'forms.fill.term': 'Uzupełnia księgowy; Pacioli nie zna terminów płatności, więc kwota jest w części krótkoterminowej.',
@@ -5314,7 +5359,18 @@ export default language({
     'forms.fill.detail': 'Szczegóły uzupełnia księgowy; Pacioli podaje sumę.',
     'forms.fill.property': 'Uzupełnia księgowy; sprzedaż nieruchomości inwestycyjnych jest na kontach 511 i 632.',
     'forms.fill.taxOwed': 'Uzupełnia księgowy; podatek do zwrotu przez państwo jest w części a) ze znakiem minus.',
-    'forms.fill.related': 'Uzupełnia księgowy; Pacioli nie wie, które strony są powiązane.',
+    'forms.fill.pledged': 'Uzupełnia księgowy; Pacioli nie zapisuje, co jest zastawione.',
+    'forms.fill.stock': 'Uzupełnia księgowy; Pacioli nie ocenia stanu zapasów.',
+    'forms.fill.impairment': 'Wypełnia księgowy; Pacioli nie mierzy utraty wartości.',
+    'forms.fill.register': 'Uzupełnia księgowy na podstawie ewidencji środków trwałych.',
+    'forms.fill.fairValue': 'Uzupełnia księgowy; Pacioli nie prowadzi wartości godziwych ani odzyskiwalnych.',
+    'forms.fill.investmentProvision': 'Uzupełnia księgowy; konto 2292 obejmuje wszystkie inwestycje i jest w części c).',
+    'forms.fill.debtProvision': 'Uzupełnia księgowy; konto 2293 obejmuje wszystkie należności.',
+    'forms.fill.taxSetOff': 'Uzupełnia księgowy; Pacioli nie kompensuje podatku odroczonego.',
+    'forms.fill.restrictedCash': 'Uzupełnia księgowy; Pacioli nie wydziela środków o ograniczonym dostępie, więc są w V.1.',
+    'forms.fill.movedKind': 'Liczone jako zmniejszenie i zwiększenie; sprawdza księgowy.',
+    'forms.fill.translation': 'Uzupełnia księgowy; Pacioli nie przelicza sprawozdań prowadzonych w innej walucie.',
+    'forms.fill.related': 'Uzupełnia księgowy; Pacioli zna tylko podmioty powiązane oznaczone na potrzeby podatku i nie korzysta z nich tutaj.',
     'forms.tt132NotPrinted': 'Ten okres należy do roku obrotowego wciąż według okólnika 132/2018 (rozpoczętego przed 1 lipca 2026), więc Pacioli pokazuje sprawozdanie okólnika 58 na ekranie, ale go nie drukuje ani nie zapisuje do pliku: wydrukowane sprawozdanie okólnika 58 wyglądałoby na sporządzone według złego okólnika. Które sprawozdanie składa się za ten rok, to pytanie do Twojego księgowego.',
     'forms.refused': 'Serwer odrzucił to żądanie ({code}); niczego nie zapisano ani nie zmieniono.',
     'forms.otherType.tt133': '{form} to formularz według okólnika 133/2016, dla firmy tego typu. Typ tej firmy: {type}. Jej formularze są na liście.',
@@ -5338,6 +5394,8 @@ export default language({
     'forms.col.code': 'Kod',
     'forms.col.note': 'Nota',
     'forms.col.trace': 'Skąd pochodzi',
+    'forms.checkLines': 'Kontrole Pacioli, spoza drukowanego formularza',
+    'forms.notesOf': 'Informacja dodatkowa ({form})',
     'forms.showTrace': 'Pokaż źródło',
     'forms.hideTrace': 'Ukryj',
     'forms.traceOf': 'Pozycja {code}: skąd pochodzi każda kwota',
@@ -5514,6 +5572,9 @@ export default language({
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
     'forms.tie.line':
       '{column}: pozycja {left} wynosi {leftAmount}, a pozycja {right} {rightAmount}, różnica {difference}.',
+    'forms.tie.missing': 'Ta nota pomija konto z kwotą: sprawdź ją przed złożeniem.',
+    'forms.loansMade.counted': '{account} jest liczone jako udzielone pożyczki, w pozostałych należnościach ({line}). Część długoterminową wydziela księgowy.',
+    'forms.loansMade.stays': '{account} pozostaje w inwestycjach utrzymywanych do terminu wymagalności ({line}), bo nazwa nie mówi, że to pożyczki. Jeśli to pożyczki, księgowy przenosi je do pozostałych należności ({receivables}).',
     'forms.tie.seeLeftOut': 'Zobacz kwoty pominięte w formularzu ({count})',
     'forms.tie.seeCoverage': 'Zobacz raport pokrycia',
     // r17: source files (#36).
@@ -6195,6 +6256,12 @@ export default language({
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}. Nic nie wypłacaj: klient ma już pieniądze.',
     'till.outsideBooks.againCash':
       'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce. Nic nie wypłacaj: klient ma już pieniądze.',
+    'till.outsideBooks.madeAgain':
+      'Zrobiono go ponownie jako {again}. Jeśli pozostałych {over} nie ma jeszcze w księgach, zaksięguj je, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
+    'till.outsideBooks.otherWay':
+      'Zrobiono go ponownie jako {again}, ale z inną metodą płatności niż ta, którą wypłacono pieniądze. Musi to poprawić właściciel albo księgowy.',
+    'till.outsideBooks.cashAgain':
+      '{invoice} zrobiono ponownie jako {again}.',
     'till.outsideBooks.over':
       'Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.outsideBooks.overCash':
@@ -6282,6 +6349,14 @@ export default language({
     'till.close.cashOutAccount': 'Wybierz, dokąd trafia gotówka.',
     'till.close.cashOutMore': 'Wypłacono więcej, niż policzono.',
     'till.close.check': 'Sprawdź stan',
+    'till.close.ownerCounts':
+      'To zmiana kasjera: {cashier}',
+    'till.close.ownerCountsSecond':
+      'Jeśli policzysz gotówkę i zamkniesz tę zmianę, zostaniesz zapisany(-a) razem z kasjerem ({cashier}) jako autor prośby. Ta firma wymaga drugiego zatwierdzającego, więc nie będziesz móc jej zatwierdzić: musi to zrobić inny zatwierdzający. Jeśli {cashier} może się jeszcze zalogować, niech sam(a) zamknie zmianę. Jeśli nie ma innego zatwierdzającego, właściciel może go dodać na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach, przed zamknięciem lub po nim.',
+    'till.close.ownerCountsSelf':
+      'To zmiana kasjera: {cashier}. Jeśli policzysz gotówkę i zamkniesz tę zmianę, zostaniesz zapisany(-a) razem z kasjerem ({cashier}) jako autor prośby. Nadal możesz ją zatwierdzić; zostanie to zapisane jako zatwierdzenie własnej pracy.',
+    'till.close.ownerCountsUnknown':
+      'To zmiana kasjera: {cashier}. Jeśli policzysz gotówkę i zamkniesz tę zmianę, zostaniesz zapisany(-a) razem z kasjerem ({cashier}) jako autor prośby. Jeśli ta firma wymaga drugiego zatwierdzającego, nie będziesz móc jej zatwierdzić.',
     'till.close.whoApproves':
       'Zamknięcie prosi o jedno zatwierdzenie całej zmiany. Może go udzielić każdy przy tym ekranie; jeśli firma wymaga drugiego zatwierdzającego, musi to zrobić ktoś inny.',
     'till.close.send': 'Zamknij i poproś o zatwierdzenie',
@@ -6398,8 +6473,56 @@ export default language({
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.asksAgain':
       'Osoba, która zamknęła tę zmianę: {name}. Jeśli teraz Ty ponownie poprosisz o zatwierdzenie, obie osoby zostaną zapisane jako autorzy prośby.',
+    'till.session.counted':
+      'Gotówkę policzył(a): {name}. Kasjer tej zmiany: {cashier}. Obie te osoby i zatwierdzający, który poprosi ponownie, zostaną zapisane jako autorzy prośby.',
     'till.session.asksAgainSecond':
       'Ta firma wymaga drugiego zatwierdzającego, więc żadna z tych osób nie może jej zatwierdzić: musi to zrobić ktoś trzeci. Jeśli zamiast Ciebie poprosi {name}, Ty możesz zatwierdzić.',
+    'batch.secondNow':
+      '{name} – ta osoba przygotowała tę prośbę i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego pakietu nie można zaksięgować.',
+    'batch.secondNowStep':
+      'Jeśli jest inny zatwierdzający, poproś ponownie o zatwierdzenie na stronie zmiany. Ta osoba zatwierdzi nową prośbę.',
+    'batch.secondNowAlone':
+      'Jeśli nie ma innego zatwierdzającego, na razie nie proś ponownie. {rest}',
+    'batch.secondNowOff':
+      'Właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach: po wyłączeniu ten pakiet można zaksięgować bez zmian. Gdy zastąpi go nowsza prośba, nie da się go już zaksięgować.',
+    'batch.secondNowHeld':
+      'Pakiet zawiera też zwrot, którego nie można zaksięgować. Właściciel może wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach, zaksięgować ten pakiet do tego zwrotu i odrzucić zwrot.',
+    'till.session.secondNow':
+      '{name} – ta osoba przygotowała prośbę dla tej zmiany i sama ją zatwierdziła, a firma wymaga teraz drugiego zatwierdzającego. Dlatego nie można jej zaksięgować. Jeśli jest inny zatwierdzający, poproś ponownie, a ta osoba zatwierdzi nową prośbę. Stara zostanie odłożona.',
+    'batch.requestedAt':
+      'Data prośby: {at}',
+    'own.refused.secondCashiers':
+      'Ta firma wymaga drugiego zatwierdzającego, a to Ty policzyłeś(-aś) tę kasę lub poprosiłeś(-aś) o zatwierdzenie: musi zatwierdzić ktoś inny. Nic nie zostało zatwierdzone ani zaksięgowane.',
+    'own.note.bothWayOutAsked':
+      'Najpierw odrzuć ten pakiet. Potem {name} (przy kasie) lub {counted} ponownie prosi o zatwierdzenie na stronie zmiany, a Ty możesz zatwierdzić tamten pakiet.',
+    'own.note.bothWayOutCounted':
+      'Najpierw odrzuć ten pakiet. Potem {name} (przy kasie) lub Ty ponownie prosisz o zatwierdzenie na stronie zmiany, a tamten pakiet może zatwierdzić {second}.',
+    'till.session.cantYou':
+      'Ta firma wymaga drugiego zatwierdzającego, więc nie możesz jej zatwierdzić: musi to zrobić inny zatwierdzający.',
+    'till.session.cantBoth':
+      'Ta firma wymaga drugiego zatwierdzającego: jeśli poprosisz Ty, zatwierdzić nie będzie mógł nikt z Was: ani Ty, ani {name}.',
+    'till.session.wayEither':
+      'Niech zamiast Ciebie poprosi {cashier} (przy kasie) lub {name}. Wtedy Ty możesz zatwierdzić.',
+    'till.session.wayCounter':
+      'Niech zamiast Ciebie poprosi {name}. Wtedy Ty możesz zatwierdzić.',
+    'till.session.wayCashier':
+      'Niech {cashier} zaloguje się przy kasie i poprosi zamiast Ciebie. Wtedy Ty możesz zatwierdzić.',
+    'till.session.wayRejectFirst':
+      'Aby zatwierdzić samodzielnie, najpierw odrzuć oczekującą prośbę. Potem {cashier} może zalogować się przy kasie i poprosić, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.wayAskThenReject':
+      'Aby zatwierdzić samodzielnie, poproś, a potem odrzuć nową prośbę. Wtedy {cashier} może zalogować się przy kasie i poprosić, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.wayStuck':
+      'Jeśli {cashier} nadal może zalogować się przy kasie, możesz zatwierdzić samodzielnie: poproś, a potem odrzuć nową prośbę. Następnie {cashier} poprosi przy kasie, a Ty możesz zatwierdzić tamtą prośbę.',
+    'till.session.secondNowAlone':
+      'Jeśli nie ma innego zatwierdzającego, a {cashier} nie może się zalogować, na razie nie proś ponownie. {rest}',
+    'till.session.wayLast':
+      'Jeśli to niemożliwe, właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
+    'till.session.wayNone':
+      'Jeśli nikogo takiego nie ma, właściciel może go dodać na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
+    'till.session.rejectedBy':
+      'Tę prośbę odrzucił(a) {name}. Zanim ponownie poprosisz o zatwierdzenie, zapytaj tę osobę o powód. Nowa prośba obejmie szkice tej zmiany w obecnej postaci.',
+    'till.session.needsNew':
+      'Pakietu tej zmiany nie można zaksięgować w obecnej postaci, więc ktoś musi ponownie poprosić o zatwierdzenie.',
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
@@ -6809,6 +6932,10 @@ export default language({
     // Task vn10 (issues 108 and 110): what B03's lines 21 to 36 can't place.
     'forms.cashLines.materials':
       'Materiały z magazynu zużyto na środek trwały. Są w pozycji 21, jakby zapłacono za nie teraz, i poza zmianą stanu zapasów.',
+    'forms.cashLines.bondRepo':
+      'Zapłacono lub otrzymano pieniądze za obligacje skarbowe sprzedane z obietnicą odkupu (konto 171). Są w pozycjach 16 i 17, bo konto nie mówi, po której stronie transakcji jest firma. Jeśli firma sprzedała obligacje, kwota należy do pozycji 33 i 34. Jeśli je kupiła, należy do pozycji 23 i 24. Twój agent może zapisać, która to strona, a formularz się do tego dostosuje.',
+    'forms.cashLines.preferredShares':
+      'Zapłacono lub otrzymano pieniądze za akcje uprzywilejowane (konto 41112). Są w pozycjach 31 i 32, jako kapitał własny. Jeśli firma musi te akcje odkupić, są długiem, a kwota należy do pozycji 33 i 34. Twój agent może to zapisać, a formularz się do tego dostosuje.',
     'forms.cashLines.incomeTax':
       'Kwotę inwestycyjną lub finansową rozliczono z podatkiem dochodowym, bez przepływu pieniędzy. Nadal jest w swojej pozycji.',
     'forms.cashLines.assetOtherAccount':
@@ -7307,6 +7434,10 @@ export default language({
     'own.draftedByCashier':
       'Przygotowane przy kasie, własnym logowaniem kasjera, przez: {name}',
     'own.draftedAtTill': 'przygotowane przy kasie przez kasjera',
+    'own.countedForCashier':
+      'Kasę policzył(a) i zamknął(-ęła): {counted}; kasjer: {name}',
+    'own.countedForCashierAsked':
+      'Kasę policzył(a) i zamknął(-ęła): {counted}; kasjer: {name}; ponownie prosi: {second}',
     'own.draftedAtTillByTwo':
       'Zmianę zamknęła osoba: {name}; ponownie o zatwierdzenie prosi: {second}',
     'own.draftedAtTillBy': 'Przygotowane przy kasie przez: {name}',
@@ -9529,7 +9660,7 @@ export default language({
     "pitReturn.problem.entryRequired": "{code} ({month}): podaj zapis księgowy tej listy płac.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Te zapisy są szkicami: księga uwzględni je po zatwierdzeniu i zaksięgowaniu.",
     "vatReturn.issue.fctDeduction": "VAT wykonawców w [24] wynosi {declared} VND; dokumenty źródłowe obciążają 1331 kwotą {booked} VND. Poproś księgowego o sprawdzenie odliczenia.",
-    "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT jest pominięty, dopóki nie ustalisz warunków na stronie Podatek od wykonawców zagranicznych.",
+    "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT jest pominięty, dopóki nie ustalisz warunków na stronie Wykonawcy zagraniczni.",
     "citVnd.units": "Formularz i wybory: VND. Kontrola księgi: {currency}.",
     "citVnd.counts": "{entered} dokumentów wprowadzonych w VND; {converted} przeliczonych według własnego kursu.",
     "citVnd.sources": "Źródła kursów VND",
@@ -9892,11 +10023,159 @@ export default language({
     'related.rel.l': '(l) W okresie podatkowym: przeniesienie co najmniej 25% kapitału wniesionego spółki; albo pieniądze lub rzeczy o wartości co najmniej 10% tego kapitału pożyczone osobie zarządzającej spółką lub ją kontrolującej albo członkowi jej rodziny, lub od nich',
     'related.rel.m': '(m) Instytucja kredytowa, której spółka jest podmiotem zależnym, kontrolującym lub stowarzyszonym, albo odwrotnie',
     'related.rel.de': '(đ) lub (e): wybierz jedną',
-    // issue 111 (task vn11): the Foreign contractor tax page.
-    'nav.contractorTax': 'Podatek od wykonawców zagranicznych',
+    // issue 109 (task vn11): the contractor tax return 01/NTNN, by month.
+    'nav.contractorReturn': 'Deklaracja podatku od wykonawców (01/NTNN)',
+    'nav.about.contractorReturn': 'Podatek pobrany od zagranicznych wykonawców w miesiącu, z ksiąg.',
+    'fctTerms.backToReturn': 'Wróć do deklaracji podatku od wykonawców',
+    'fctReturn.title': 'Deklaracja podatku od wykonawców (01/NTNN)',
+    'fctReturn.intro': 'Podatek do pobrania od zagranicznych wykonawców od płatności w miesiącu.',
+    'fctReturn.basis': 'Formularz składa się od każdej płatności, a termin złożenia i zapłaty podatku to 10 dni po niej. Nie czekaj do końca miesiąca: zapytaj księgowego przed zapłatą.',
+    'fctReturn.basisMonth': 'Jeśli firma zarejestrowała rozliczanie miesięczne, termin obu to {date}.',
+    'fctReturn.monthWith': '{month} · są płatności lub podatek',
+    'fctReturn.empty': 'Brak płatności dla zagranicznych wykonawców: {month}.',
+    'fctReturn.noneMarked': 'Żaden dostawca nie jest oznaczony jako zagraniczny wykonawca.',
+    'fctReturn.openContractors': 'Otwórz stronę Wykonawcy zagraniczni',
+    'fctReturn.latest': 'Przejdź do ostatniego miesiąca z płatnościami: {month}',
+    'fctReturn.total': 'Podatek za {month}',
+    'fctReturn.vat': 'VAT',
+    'fctReturn.cit': 'CIT',
+    'fctReturn.sum': 'Razem',
+    'fctReturn.noTotal': 'Nie ma jeszcze sumy: żaden wykonawca opłacony w tym miesiącu nie ma ustalonych wszystkich warunków.',
+    'fctReturn.without': 'Bez: {names}. Część warunków nie jest ustalona.',
+    'fctReturn.withoutCount.one': 'Bez {count} wykonawcy: część warunków nie jest ustalona.',
+    'fctReturn.withoutCount.few': 'Bez {count} wykonawców: część warunków nie jest ustalona.',
+    'fctReturn.withoutCount.many': 'Bez {count} wykonawców: część warunków nie jest ustalona.',
+    'fctReturn.withoutCount.other': 'Bez {count} wykonawcy: część warunków nie jest ustalona.',
+    'fctReturn.booksDiffer': 'W księgach podatek jest inny: {party}.',
+    'fctReturn.low': 'Podatek za {party} może być za niski: w księgach tego miesiąca nie ma całego podatku.',
+    'fctReturn.lowWhy': 'Cena zawiera podatki, więc podatek liczy się od zapłaconej kwoty i podatku zapisanego w tym miesiącu. Jeśli część jest w zapisie z innego miesiąca, kwoty tutaj są za niskie.',
+    'fctReturn.lowNext': 'Poszukaj zapisu podatku tego wykonawcy w następnym miesiącu. Jeśli tam jest, zapytaj księgowego, które kwoty zgłosić. Jeśli go nie ma, a warunki są poprawne, poproś agenta o zapisanie brakującego podatku.',
+    'fctReturn.high': 'Podatek za {party} może być za wysoki: w księgach tego miesiąca jest więcej podatku, niż wynika z tych kwot.',
+    'fctReturn.highWhy': 'Cena zawiera podatki, więc podatek liczy się od zapłaconej kwoty i podatku zapisanego w tym miesiącu. Jeśli część tego podatku dotyczy płatności z innego miesiąca, kwoty tutaj są za wysokie.',
+    'fctReturn.taxOnly': '{party} ma w tym miesiącu zapisany podatek, ale nie ma płatności, więc te kwoty nie dotyczą całej płatności.',
+    'fctReturn.taxOnlyWhy': 'To zapewne podatek od płatności z innego miesiąca, a kwoty tamtego miesiąca są wtedy za niskie. Zapytaj księgowego, do której deklaracji należy.',
+    'fctReturn.lowNextNet': 'Podatek może być w zapisie z innego miesiąca. Najpierw poszukaj go tam, żeby nie zapisać go dwa razy. Jeśli go tam nie ma, a warunki są poprawne, poproś agenta o zapisanie brakującego podatku.',
+    'fctReturn.taxOnlyNextNet': 'To zapewne podatek od płatności z innego miesiąca, więc zapis może być poprawny. Zapytaj księgowego, zanim go zmienisz.',
+    'fctReturn.loose': 'Na koncie {account} jest też podatek bez wskazanego wykonawcy, więc ta suma może być za niska.',
+    'fctReturn.reinsurer': 'Jeśli {party} to reasekurator, jego podatek nie należy do tego formularza: składa się go co kwartał na 01/TBH, a ta suma jest za wysoka.',
+    'fctReturn.see': 'Zobacz dlaczego',
+    'fctReturn.seeFor': 'Zobacz dlaczego: {party}',
+    'fctReturn.leftOut': 'Poza deklaracją, dopóki warunki nie są ustalone:',
+    'fctReturn.leftOutOne': '{party}, zapłacono {paid}. Nieustalone: {missing}.',
+    'fctReturn.decide': 'Ustal',
+    'fctReturn.decideFor': 'Ustal: {party}',
+    'fctReturn.ownerDecides': 'Ustala to właściciel.',
+    'fctReturn.missing.vatGroup': 'stawka VAT',
+    'fctReturn.missing.citLine': 'stawka CIT',
+    'fctReturn.missing.priceIncludesTax': 'czy cena zawiera podatki',
+    'fctReturn.missing.treatyCitReliefPercent': 'ulga z umowy podatkowej',
+    'fctReturn.col.5': 'Zapłacono wykonawcy',
+    'fctReturn.col.6': 'Data płatności',
+    'fctReturn.col.7': 'Podstawa VAT',
+    'fctReturn.col.8': 'Stawka VAT',
+    'fctReturn.col.9': 'VAT',
+    'fctReturn.col.10': 'Podstawa CIT',
+    'fctReturn.col.11': 'Stawka CIT',
+    'fctReturn.col.12': 'Ulga w CIT z umowy podatkowej',
+    'fctReturn.col.13': 'CIT',
+    'fctReturn.col.14': 'Podatek razem',
+    'fctReturn.grossedUp': 'Cena nie zawiera podatków, więc dodano je do zapłaconej kwoty.',
+    'fctReturn.ties': 'W księgach jest ten sam podatek: VAT {vat} na {vatAccount}, CIT {cit} na {citAccount}.',
+    'fctReturn.differs.vat': 'VAT: w księgach na {account} jest {books}, a w tej deklaracji {expected}.',
+    'fctReturn.differs.cit': 'CIT: w księgach na {account} jest {books}, a w tej deklaracji {expected}.',
+    'fctReturn.differs.next': 'Najpierw sprawdź warunki. Jeśli są poprawne, część podatku może dotyczyć płatności z innego miesiąca: sprawdź to, zanim poprosisz agenta o poprawienie zapisu. Jeśli nie wiadomo, co jest błędne, zapytaj księgowego.',
+    'fctReturn.withheldIn': 'Podatek w księgach jest w',
+    'fctReturn.withheldNowhere': 'W tym miesiącu żaden zapis nie pobiera podatku od tego wykonawcy.',
+    'fctReturn.changedSince': 'Te warunki zmieniono {date}, po zakończeniu tego miesiąca. Jeśli deklaracja jest już złożona, kwoty tutaj mogą być inne niż złożone.',
+    'fctReturn.terms': 'Zobacz warunki',
+    'fctReturn.termsFor': 'Zobacz warunki: {party}',
+    'fctReturn.idle': 'Bez płatności w tym miesiącu: {names}.',
+    'fctReturn.look.unattributed': '({date}) zapisuje {amount} na {account} bez wykonawcy. Jeśli to podatek wykonawcy, poproś agenta o poprawienie zapisu, aby wskazywał wykonawcę.',
+    'fctReturn.look.shared': '({date}) rozlicza razem: {names}, więc kwoty są dzielone między nich proporcjonalnie. Osobny zapis dla każdego wykonawcy daje dokładne kwoty.',
+    'fctReturn.look.rateChanged': 'ma zmieniony kurs VND. Kwoty tutaj używają nowego.',
+    'fctReturn.look.possible': 'Dostawcy opłaceni w walucie innej niż dong i nieoznaczeni jako wykonawcy. Zakup towarów z zagranicy często nie jest pracą wykonawcy: oznacz tylko tych, od których pobierasz podatek.',
+    'fctReturn.form.unit': 'w dongach',
+    'fctReturn.form.1': 'Wykonawca',
+    'fctReturn.form.2': 'Numer podatkowy w Wietnamie (jeśli jest)',
+    'fctReturn.form.contract': 'Umowa',
+    'fctReturn.form.3': 'Numer',
+    'fctReturn.form.4': 'Data',
+    'fctReturn.form.work': 'VAT: {vat}. CIT: {cit}.',
+    'fctReturn.basisOpen': 'Deklaracja każdej płatności jest niżej, pod jej datą.',
+    'fctReturn.basisMonthNot': 'Daty pod płatnościami wtedy nie obowiązują.',
+    'fctReturn.dueByMonth': 'Firma rozlicza się miesięcznie: termin złożenia formularza i zapłaty podatku za ten miesiąc to {date}.',
+    'fctReturn.holiday': 'Te terminy omijają już weekendy. Święto też przesuwa termin na następny dzień roboczy.',
+    'fctReturn.due': 'Termin {date}',
+    'fctReturn.wasDue': 'Termin minął {date}',
+    'fctReturn.ownReturn': 'Deklaracja tej płatności',
+    'fctReturn.ownReturnFor': 'Deklaracja tej płatności: {name}',
+    'fctReturn.noFiguresYet': 'Jeszcze bez kwot',
+    'fctReturn.elsewhere': 'Nieliczone tutaj, bo reasekurację deklaruje się kwartalnie na innym formularzu, 01/TBH: {names}. Pacioli nie przygotowuje tego formularza.',
+    'fctReturn.onlyElsewhere': 'W okresie {month} nic nie należy do tego formularza.',
+    'fctReturn.answer': 'Wskaż, czy tak jest',
+    'fctReturn.answerFor': 'Wskaż, czy to reasekuracja: {party}',
+    'fctReturn.accountant': 'Dla księgowego:',
+    'fctReturn.accountant.columns': 'Kolumny (2)–(4) są tu puste: numer podatkowy wykonawcy w Wietnamie oraz numer i data umowy.',
+    'fctReturn.accountant.kinds': 'Wykonawca z kilkoma rodzajami działalności potrzebuje wiersza dla każdego.',
+    'fctReturn.accountant.airlines': 'Zagraniczne linie lotnicze i żeglugowe mają własne formularze (01/HKNN, 01/VTNN).',
+    'fctReturn.accountant.final': 'Po zakończeniu umowy deklaracja końcowa (02/NTNN) jest potrzebna tylko wtedy, gdy podatek się zmienił.',
+    'fctReturn.payment': 'Płatność',
+    'fctReturn.payment.intro': 'Podatek do potrącenia od zagranicznych wykonawców, którym zapłacono tą płatnością.',
+    'fctReturn.payment.total': 'Podatek od tej płatności',
+    'fctReturn.payment.due': 'Termin złożenia formularza i zapłaty podatku od tej płatności to {date}.',
+    'fctReturn.payment.wasDue': 'Termin złożenia formularza i zapłaty podatku od tej płatności minął {date}.',
+    'fctReturn.payment.byMonth': 'Firma rozlicza się miesięcznie, więc ta płatność należy do deklaracji za {month}, z terminem {date}.',
+    'fctReturn.payment.ifMonth': 'Jeśli firma zarejestrowała rozliczanie miesięczne, płatność należy do deklaracji miesięcznej.',
+    'fctReturn.payment.onlyElsewhere': 'Ta płatność nie należy do tego formularza.',
+    'fctReturn.payment.noTotal': 'Nie ma jeszcze sumy: część warunków nie jest ustalona.',
+    'fctReturn.payment.notCompared': 'Te kwoty wynikają z tego, co zapłacono. Nie są porównane z księgami, bo księgi nie mówią, której płatności dotyczy podatek w {names}.',
+    'fctReturn.withoutFigures': 'Bez {party}: nie ma jeszcze kwot dla tej płatności.',
+    'fctReturn.noFigures.title': 'Nie ma jeszcze kwot dla tej płatności',
+    'fctReturn.noFigures.byMonth': 'Ta płatność nie ma własnych kwot i ich nie potrzebuje',
+    'fctReturn.noFigures.apart': 'Cena {party} zawiera podatki, a księgi nie mówią, której płatności dotyczy podatek w tych zapisach.',
+    'fctReturn.noFigures.none': 'Cena {party} zawiera podatki, a w tym miesiącu nie zapisano podatku od tej płatności. Bez niego nie da się wyliczyć podatku.',
+    'fctReturn.noFigures.payment': 'Płatność:',
+    'fctReturn.noFigures.others': 'Inne płatności w tym miesiącu bez podatku:',
+    'fctReturn.noFigures.tax': 'Zapisy podatku:',
+    'fctReturn.noFigures.file': 'Aby złożyć deklarację:',
+    'fctReturn.noFigures.see': 'Aby zobaczyć tu kwoty:',
+    'fctReturn.noFigures.file.apart': 'zapytaj księgowego, której płatności dotyczy podatek. Może wypełnić formularz na podstawie tych zapisów.',
+    'fctReturn.noFigures.file.none': 'zapytaj księgowego, co złożyć. Może wypełnić formularz na podstawie tego zapisu.',
+    'fctReturn.noFigures.see.apart': 'gdy już wiesz, poproś agenta o zapisanie każdej płatności z jej własnym podatkiem w jednym zapisie. Najpierw trzeba anulować te zapisy, a właściciel zatwierdza każdy krok.',
+    'fctReturn.noFigures.see.none': 'najpierw poszukaj zapisu podatku w następnym miesiącu, aby nie zapisać go dwa razy. Potem poproś agenta o zapisanie płatności i jej podatku w jednym zapisie. Najpierw trzeba anulować istniejące zapisy, a właściciel zatwierdza każdy krok.',
+    'fctReturn.noFigures.closed': 'Księgi za te dni są zamknięte, więc właściciel musi je najpierw otworzyć.',
+    'fctReturn.gone': '{name} nie jest płatnością dla zagranicznego wykonawcy w okresie {month}. Mogła zostać anulowana.',
+    'fctReturn.toMonth': 'Zobacz {month}',
+    'fctReturn.form.payment': 'Jedna płatność: {name} z {date}. Termin złożenia formularza i zapłaty podatku to {due}.',
+    'fctReturn.declares': 'Ustaw, jak firma składa deklaracje',
+    'fctReturn.byMonth.title': 'Jak firma składa deklaracje',
+    'fctReturn.byMonth.each': 'Od każdej płatności. Taka jest zasada, chyba że firma zarejestrowała rozliczanie miesięczne.',
+    'fctReturn.byMonth.in': 'Miesięcznie, za:',
+    'fctReturn.byMonth.since': 'od: {month}',
+    'fctReturn.byMonth.others': 'Pozostałe miesiące deklaruje się od każdej płatności.',
+    'fctReturn.byMonth.changeFor': 'Zmień sposób składania deklaracji',
+    'fctReturn.byMonth.help': 'Wybierz to tylko wtedy, gdy firma zarejestrowała w urzędzie rozliczanie miesięczne. Zmienia to terminy na tej stronie, a nie podatek.',
+    'fctReturn.byMonth.none': 'Deklarowane od każdej płatności.',
+    'fctReturn.byMonth.row': 'Miesiące rozliczane miesięcznie, {n}',
+    'fctReturn.byMonth.from': 'Pierwszy miesiąc',
+    'fctReturn.byMonth.stop': 'Ostatni miesiąc',
+    'fctReturn.byMonth.pick': 'Wybierz miesiąc',
+    'fctReturn.byMonth.still': 'Nadal miesięcznie',
+    'fctReturn.byMonth.add': 'Firma rozlicza się miesięcznie',
+    'fctReturn.byMonth.again': 'Później zaczęła ponownie',
+    'fctReturn.byMonth.remove': 'Usuń',
+    'fctReturn.byMonth.removeFor': 'Usuń miesiące {n}',
+    'fctReturn.byMonth.saved': 'Zapisano. Terminy na tej stronie już to uwzględniają. Numer zapisu: {id}.',
+    'fctReturn.byMonth.same': 'Nic się nie zmieniło.',
+    'fctReturn.byMonth.r.from': 'Wybierz pierwszy miesiąc.',
+    'fctReturn.byMonth.r.order': 'Ostatni miesiąc nie może być przed pierwszym.',
+    'fctReturn.byMonth.r.again': 'Można zacząć ponownie dopiero po co najmniej jednym miesiącu deklarowanym od każdej płatności.',
+    'fctReturn.byMonth.r.months': 'Pacioli nie może zapisać tych miesięcy. Sprawdź pierwszy i ostatni miesiąc.',
+    // issue 111 (task vn11): the Foreign contractors page.
+    'nav.contractorTax': 'Wykonawcy zagraniczni',
     'nav.about.contractorTax':
       'Zagraniczni dostawcy, od których pobierasz podatek, i warunki jego obliczania.',
-    'fctTerms.title': 'Podatek od wykonawców zagranicznych',
+    'fctTerms.title': 'Wykonawcy zagraniczni',
     'fctTerms.intro':
       'Zagraniczni dostawcy, od których pobierasz podatek, i warunki, według których jest obliczany.',
     'fctTerms.preview':
@@ -9925,6 +10204,8 @@ export default language({
       'Dopóki tego nie ustalisz, podatek nie jest przygotowywany przy płatnościach, a wykonawca jest pomijany w deklaracjach.',
     'fctTerms.note.account':
       'Dopóki nie wybierzesz konta na podatek ponoszony przez firmę, podatek nie jest przygotowywany przy płatnościach.',
+    'fctTerms.note.kind': 'Nie ustalono jeszcze, czy to reasekuracja. Reasekurację deklaruje się na innym formularzu (01/TBH), a do czasu ustalenia podatek jest liczony na 01/NTNN.',
+    'fctTerms.note.reinsurance': 'Reasekuracja: podatek deklaruje się kwartalnie na 01/TBH, a nie w deklaracji podatku od wykonawców. Pacioli nie przygotowuje 01/TBH.',
     'fctTerms.changed': 'Zmiana {date}: {who}.',
     'fctTerms.changedWhy': 'Zmiana {date}, {who}: {why}',
     'fctTerms.changedByAgent': 'Zmiana {date}, agent {who}.',
@@ -9951,6 +10232,10 @@ export default language({
     'fctTerms.f.vat': 'Stawka VAT',
     'fctTerms.f.cit': 'Stawka CIT',
     'fctTerms.f.undecided': 'Jeszcze nieustalone',
+    'fctTerms.f.kind': 'Czy to reasekuracja?',
+    'fctTerms.f.reinsurance': 'Tak, reasekuracja',
+    'fctTerms.f.securitiesTransfer': 'Nie, zbycie papierów wartościowych',
+    'fctTerms.f.kindHelp': 'Stawka jest taka sama. Reasekurację deklaruje się kwartalnie na innym formularzu, 01/TBH, którego Pacioli nie przygotowuje.',
     'fctTerms.f.price': 'Cena umowna',
     'fctTerms.f.includes': 'Zawiera podatki (wykonawca otrzymuje mniej)',
     'fctTerms.f.excludes': 'Nie zawiera podatków (firma płaci je dodatkowo)',

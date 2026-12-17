@@ -34,7 +34,10 @@ import {
   interimPeriodIn,
   isOtherTypeForm,
   tieLines,
+  formChoices,
   hasTrace,
+  linesInOrder,
+  sectionLine,
   termParts,
   traceFor,
   type FormLine,
@@ -373,6 +376,12 @@ const interimSetWords = (f: FormSummary) =>
   f.interimSet && session.lang !== 'vi'
     ? ` (${t(`forms.interim.set.${f.interimSet}`)})`
     : '';
+const choices = computed(() => formChoices(forms.value));
+/** One form in the list: its name, and whether it is this company's. */
+const choiceWords = (f: FormSummary, name: string) =>
+  `${name}${interimSetWords(f)}${
+    f.applies ? '' : ` (${t('forms.notApplies')})`
+  }`;
 function chooseInterim(p: InterimPeriodChoice) {
   // The period shown already: nothing is read, focus stays where it is.
   if (interimChoice.value?.key === p.key) return;
@@ -560,6 +569,17 @@ const lineLabel = (code: string) => {
   const name = l ? (session.lang === 'vi' ? l.label.local : l.label.en) : '';
   return name ? `${code} (${name})` : code;
 };
+/**
+ * Task vn10 (the lead, 12-17): what a note leaves out while no check of its
+ * own fails (V.8 has none; none of V.2's reads 121), said before the form.
+ */
+const missingText = computed(() =>
+  /^VN-B09-/.test(form.data.value?.form.id ?? '')
+    ? (form.data.value?.leftOut ?? []).map(
+        (a) => `${a.account} · ${columnLabel(a.column)}: ${amt(a.balance)}`
+      )
+    : []
+);
 /** Scroll to and focus the figures left out (or the coverage report). */
 function showLeftOut() {
   const el =
@@ -595,8 +615,30 @@ const FILL_KEYS: Record<string, string> = {
     'forms.fill.property',
   'The accountant fills this in; a tax the State owes shows as a negative in part a).':
     'forms.fill.taxOwed',
-  'The accountant fills this in; Pacioli does not know related parties.':
+  'The accountant fills this in; Pacioli knows only the related parties marked for tax, and does not read them here.':
     'forms.fill.related',
+  'The accountant fills this in; Pacioli does not record what is pledged.':
+    'forms.fill.pledged',
+  'The accountant fills this in; Pacioli does not judge the condition of stock.':
+    'forms.fill.stock',
+  'The accountant fills this in; Pacioli does not measure a fall in value.':
+    'forms.fill.impairment',
+  'The accountant fills this in from the asset register.':
+    'forms.fill.register',
+  'The accountant fills this in; Pacioli does not keep fair or recoverable values.':
+    'forms.fill.fairValue',
+  'The accountant fills this in; account 2292 covers every investment, and is under c).':
+    'forms.fill.investmentProvision',
+  'The accountant fills this in; account 2293 covers every kind of receivable.':
+    'forms.fill.debtProvision',
+  'The accountant fills this in; Pacioli does not separate restricted cash, so it is in V.1.':
+    'forms.fill.restrictedCash',
+  'Counted as both a decrease and an increase; the accountant reviews it.':
+    'forms.fill.movedKind',
+  'The accountant fills this in; Pacioli does not set deferred tax off.':
+    'forms.fill.taxSetOff',
+  'The accountant fills this in; Pacioli does not translate statements kept in another currency.':
+    'forms.fill.translation',
 };
 /**
  * ui r149 (Product/UX r149 S3, S4): a fill line in the reader's words:
@@ -629,6 +671,8 @@ function fillWords(l: FormLine): { text: string; form?: string } | null {
   const k = FILL_KEYS[l.fill.en];
   return { text: k ? t(k) : l.fill.en };
 }
+const shownLines = computed(() => linesInOrder(form.data.value?.lines ?? []));
+const firstCheck = computed(() => shownLines.value.find((l) => l.checkOnly));
 const firstColumn = (key: string) => key === form.data.value?.columns[0]?.key;
 const fillOf = (l: FormLine, key: string) =>
   (firstColumn(key) && fillWords(l)?.text) || '';
@@ -648,7 +692,9 @@ const cellColumns = (l: FormLine) => {
  * Product/UX r149 recheck S4: after a pointer is followed, focus is on the
  * form's choice, as after choosing a form there.
  */
-let pointerFollowed = false;
+let pointerFollowed = '';
+/** The outline's section to land on, once its note is read (ask 4, S3-1). */
+let landOn: { form: string; section: string } | null = null;
 /**
  * ui r151 (Product/UX r149 recheck 2 S4): after the earlier type's link,
  * the line goes; focus goes to the form choice once the list is read.
@@ -675,10 +721,28 @@ const periodQuery = computed(() => ({
 }));
 watch(
   () => chosen.value?.id,
-  () => {
+  (id) => {
+    landOn = pointerFollowed && id ? { form: id, section: pointerFollowed } : null;
     if (!pointerFollowed) return;
-    pointerFollowed = false;
+    pointerFollowed = '';
     void nextTick(() => document.getElementById('form-choice')?.focus());
+  }
+);
+watch(
+  () => form.data.value,
+  (read) => {
+    if (!read || !landOn || read.form.id !== landOn.form) return;
+    const code = sectionLine(landOn.form, landOn.section, read.lines);
+    landOn = null;
+    if (!code) return;
+    void nextTick(() => {
+      // Only from where the link left it: not from what the reader chose since.
+      if (document.activeElement?.id !== 'form-choice') return;
+      const row = document.getElementById(`line-${code}`);
+      row?.setAttribute('tabindex', '-1');
+      row?.scrollIntoView({ block: 'start' });
+      row?.focus({ preventScroll: true });
+    });
   }
 );
 /** The form a pointer row opens, in its first column only. */
@@ -921,15 +985,33 @@ watch(
             >
               {{ t('forms.chooseOne') }}
             </option>
-            <option
-              v-for="f in forms"
-              :key="f.id"
-              :value="f.id"
-              :disabled="!f.applies"
-            >
-              {{ f.name.local }}{{ interimSetWords(f)
-              }}{{ f.applies ? '' : ` (${t('forms.notApplies')})` }}
-            </option>
+            <!-- Task vn10: a form's notes under one heading, named shortly. -->
+            <template v-for="c in choices" :key="c.forms[0].form.id">
+              <optgroup
+                v-if="c.notes"
+                :label="t('forms.notesOf', { form: c.notes })"
+                data-test="form-choice-notes"
+              >
+                <option
+                  v-for="x in c.forms"
+                  :key="x.form.id"
+                  :value="x.form.id"
+                  :disabled="!x.form.applies"
+                >
+                  {{ choiceWords(x.form, x.name) }}
+                </option>
+              </optgroup>
+              <template v-else>
+                <option
+                  v-for="x in c.forms"
+                  :key="x.form.id"
+                  :value="x.form.id"
+                  :disabled="!x.form.applies"
+                >
+                  {{ choiceWords(x.form, x.name) }}
+                </option>
+              </template>
+            </template>
           </Select>
         </div>
         <StatementBar
@@ -1015,6 +1097,27 @@ watch(
                 </p>
               </details>
             </Notice>
+
+            <!-- Issue 198: the company's account numbered for loans made,
+           named with where the form has it. -->
+            <Notice
+              v-for="a in form.data.value.loansMade ?? []"
+              :key="a.account"
+              level="note"
+              data-test="form-loans-made"
+              >{{
+                t(
+                  a.counted
+                    ? 'forms.loansMade.counted'
+                    : 'forms.loansMade.stays',
+                  {
+                    account: a.account,
+                    line: a.line,
+                    receivables: a.receivables,
+                  }
+                )
+              }}</Notice
+            >
 
             <!-- ui r181 (issue 105; Product/UX 105-1 S3): a private foundation's
            year: these Form 990 lines are for reference; it files 990-PF. -->
@@ -1187,8 +1290,10 @@ watch(
             <!-- The form's own check does not tie: said before the form (shown
            only when there is something to say: FormTieAlert). -->
             <FormTieAlert
-              :title="t('forms.tie.title')"
-              :lines="tieText"
+              :title="
+                ties.length ? t('forms.tie.title') : t('forms.tie.missing')
+              "
+              :lines="tieText.length ? tieText : missingText"
               :link-text="
                 form.data.value.leftOut.length
                   ? t('forms.tie.seeLeftOut', {
@@ -1266,8 +1371,24 @@ watch(
                   </tr>
                 </thead>
                 <tbody role="rowgroup">
-                  <template v-for="l in form.data.value.lines" :key="l.code">
+                  <template v-for="l in shownLines" :key="l.code">
+                    <!-- As on the PDF: the checks apart from the form. -->
                     <tr
+                      v-if="l === firstCheck"
+                      role="row"
+                      class="bg-surface-subtle"
+                      data-test="form-checks-heading"
+                    >
+                      <td
+                        role="cell"
+                        :colspan="form.data.value.columns.length + 3"
+                        class="text-sm font-semibold"
+                      >
+                        {{ t('forms.checkLines') }}
+                      </td>
+                    </tr>
+                    <tr
+                      :id="`line-${l.code}`"
                       role="row"
                       :class="{
                         'font-semibold': l.level <= 1 || l.top,
@@ -1350,7 +1471,7 @@ watch(
                             query: { ...route.query, form: fillLink(l, c.key) },
                           }"
                           data-test="form-line-see"
-                          @click="pointerFollowed = true"
+                          @click="pointerFollowed = l.code"
                           >{{ amountOf(l, c.key) }}</router-link
                         >
                         <template v-else>{{ amountOf(l, c.key) }}</template>
@@ -1517,7 +1638,8 @@ watch(
                     :key="i"
                     class="break-words"
                   >
-                    {{ a.account }} · {{ a.column }}: {{ amt(a.balance) }}
+                    {{ a.account }} · {{ columnLabel(a.column) }}:
+                    {{ amt(a.balance) }}
                   </li>
                 </ul>
               </div>

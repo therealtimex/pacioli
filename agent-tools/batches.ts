@@ -66,6 +66,13 @@ import {
   notDraftedAgain,
 } from './approvals';
 import { einvoiceMovedWords } from './einvoiceApproval';
+import {
+  countSettled,
+  settledAtDecision,
+  settledIssue,
+  settledRefusal,
+} from './settledSince';
+import type { PendingOutstanding } from 'models/baseModels/Payment/pendingOutstanding';
 import type { DistributionStaleView, SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
@@ -74,6 +81,7 @@ import type { BatchView } from './viewTypes';
 import {
   assertDeciderName,
   assertSelfApprovalAllowed,
+  secondApproverNeededToPost,
   currentOrigin,
   originOf,
   samePrincipal,
@@ -909,6 +917,10 @@ async function batchDrafter(
   return { by, also: null };
 }
 
+/** The same person, or neither names one. */
+const samePerson = (a: string | undefined, b: string | undefined) =>
+  a || b ? samePrincipal(a ?? null, b ?? null) : true;
+
 /** Task lp1 (#182): what a till session's earlier request says of its makers. */
 interface TillAskedAgain {
   closingEntry: string | null;
@@ -1014,9 +1026,7 @@ export async function requestBatchApproval(
     (draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy) &&
     // Task lp1 (#182): with an exact count the drafts are the same ones, so a
     // waiting batch that names other makers would stand for this request.
-    (b.till?.alsoMadeBy || till?.alsoMadeBy
-      ? samePrincipal(b.till?.alsoMadeBy ?? null, till?.alsoMadeBy ?? null)
-      : true) &&
+    samePerson(b.till?.alsoMadeBy, till?.alsoMadeBy) &&
     (b.status !== 'pending' || (b.draftedFor ?? null) === draftedFor);
 
   // What each draft would post now (formulas re-applied, as for one approval).
@@ -1024,6 +1034,7 @@ export async function requestBatchApproval(
   const pending: PendingForeignRow[] = [];
   const pendingStock: PendingStockEntry[] = [];
   const projection: Projection = { foreign: pending, stock: pendingStock };
+  const settles: PendingOutstanding = new Map();
   const notDrafts: { field: string; message: string }[] = [];
   const unbalancedDrafts: { field: string; message: string }[] = [];
   const notPostableDrafts: {
@@ -1141,6 +1152,18 @@ export async function requestBatchApproval(
         field: `documents[${i}].name`,
         message: notPostable(doc, overReturn),
       });
+    // Task lp1 (follow-ups 28, 29): one that takes more than its invoice
+    // owes once the batch's earlier documents have posted.
+    const settled = await projected(fyo, projection, () =>
+      settledRefusal(fyo, doc, settles)
+    );
+    if (settled)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: settledIssue(settled),
+        invoice: settled.invoice,
+      });
+    else await countSettled(fyo, doc, settles);
     // #111 P5 (core2 r185): a profit remittance not yet paid whose year
     // doesn't allow it.
     const remittanceRefused = await remittanceRefusedWords(doc);
@@ -1328,7 +1351,14 @@ export async function requestBatchApproval(
         sameOrigin(b) &&
         !b.supersededBy &&
         stands(b) &&
-        !(await lapsedBatch(b))
+        !(await lapsedBatch(b)) &&
+        // Issue 199: nor a till session's that posting refuses until a
+        // second approver approves: it is asked for again.
+        !(
+          till &&
+          b.status === 'approved' &&
+          (await secondApproverNeededToPost(fyo, b))
+        )
       ) {
         same = b;
         break;
@@ -1626,6 +1656,13 @@ export async function describeBatch(
     (effectiveStatus === 'approved' || effectiveStatus === 'partly-posted')
   )
     effectiveStatus = 'unverifiable';
+  // Issue 199: a till session's batch one of its makers approved, with a
+  // second approver required since: posting refuses it, so it is asked for
+  // again (requestTillSessionBatch).
+  const needsSecondApprover =
+    !!batch.till &&
+    (effectiveStatus === 'approved' || effectiveStatus === 'partly-posted') &&
+    (await secondApproverNeededToPost(fyo, batch));
 
   const tillSection = batch.till
     ? {
@@ -1681,11 +1718,13 @@ export async function describeBatch(
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
     ...(batch.till?.alsoMadeBy ? { alsoMadeBy: batch.till.alsoMadeBy } : {}),
+    ...(batch.till?.countedBy ? { countedBy: batch.till.countedBy } : {}),
     draftedFor: batch.draftedFor,
     // #95 r94 (contract-r94-r139-95 A): the person's name beside the id.
     draftedForName: await credentialNameOf(fyo, batch.draftedFor),
     askedAgain: await batchAskedAgain(fyo, batch, token),
     selfApproved: batch.selfApproved,
+    ...(needsSecondApprover ? { needsSecondApprover: true as const } : {}),
     ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
     decision: batch.decidedAt
       ? {
@@ -1850,6 +1889,8 @@ export async function requestTillSessionBatch(
      * session's batch is drafted by that cashier, whoever closes it.
      */
     closedBy?: string;
+    /** Issue 199: the cashier's sign-in asking; null or absent: an approver. */
+    askedByLogin?: string | null;
     key: string;
     agentId?: string;
     reason?: string;
@@ -1927,10 +1968,12 @@ export async function requestTillSessionBatch(
   if (s.status === 'approved' && prevBatch) {
     const shown = await describeBatch(fyo, prevBatch, { checkCurrent: true });
     // #87 (lead r164): one decided under a key today's can't check posts
-    // nothing, so it is requested again, as a stale one is.
+    // nothing, so it is requested again, as a stale one is. Issue 199: and
+    // one posting refuses until a second approver approves.
     if (
       !(shown.notCurrent?.length ?? 0) &&
-      shown.effectiveStatus !== 'unverifiable'
+      shown.effectiveStatus !== 'unverifiable' &&
+      !shown.needsSecondApprover
     ) {
       throw new AgentToolError(
         'CONFLICT',
@@ -1973,6 +2016,7 @@ export async function requestTillSessionBatch(
       ...(prevBatch?.till?.postedUnder ?? []),
       ...(prevBatch && postedCount > 0 ? [prevBatch.id] : []),
     ],
+    ...cashiersOtherMakers(args, s),
   };
 
   // Posting order: what each later document needs is posted before it.
@@ -2015,13 +2059,21 @@ export async function requestTillSessionBatch(
         }
       : null,
   });
-  const second = out.batch.till?.alsoMadeBy;
-  if (out.created && second)
+  const { alsoMadeBy, countedBy } = out.batch.till ?? {};
+  if (out.created && prevBatch && alsoMadeBy)
     await auditAskedAgain(fyo, {
       session: args.session,
       batch: out.batch.id,
-      draftedBy: String(out.batch.draftedBy),
-      askedBy: second,
+      askedBy: args.askedByLogin
+        ? `cashier:${args.askedByLogin}`
+        : args.closedBy ?? args.draftedBy,
+      makers: [
+        String(out.batch.draftedBy),
+        alsoMadeBy,
+        ...(countedBy && !samePrincipal(countedBy, alsoMadeBy)
+          ? [countedBy]
+          : []),
+      ],
     });
   // C2: the earlier batch, if undecided or stuck, is superseded by this one
   // (an event on it; nothing it decided is rewritten).
@@ -2039,6 +2091,27 @@ export async function requestTillSessionBatch(
   });
   fyo.doc.removeFromCache('TillSession', args.session);
   return out;
+}
+
+/**
+ * Issue 199 (the Human's decision of 2026-12-17): a cashier's session's batch
+ * is drafted by that cashier, and an approver who counted and closed it, or
+ * who asks for it, made it too. Who counted is read from `closedByLogin`: the
+ * name in `closedBy` is typed, so the cashier's name there proves nothing.
+ */
+function cashiersOtherMakers(
+  args: { draftedBy: string; closedBy?: string; askedByLogin?: string | null },
+  s: Record<string, unknown>
+): Pick<TillHeader, 'alsoMadeBy' | 'countedBy'> {
+  if (!s.cashierLogin) return {};
+  const counted = s.closedByLogin ? '' : String(s.closedBy ?? '').trim();
+  const asks = args.askedByLogin
+    ? ''
+    : String(args.closedBy ?? args.draftedBy).trim();
+  return {
+    ...(asks || counted ? { alsoMadeBy: asks || counted } : {}),
+    ...(counted ? { countedBy: counted } : {}),
+  };
 }
 
 /**
@@ -2534,6 +2607,28 @@ export async function decideBatch(
         // template, in the owner's words.
         assertVatSideApprovable(doc, 'id');
       }
+    }
+    // Task lp1 (follow-ups 28, 29): nor what takes more than its invoice
+    // owes, each after the ones before it, as posting reaches it.
+    const settles: PendingOutstanding = new Map();
+    const settling: Projection = { foreign: [], stock: [] };
+    for (const i of items) {
+      const doc = await projected(fyo, settling, () =>
+        loadProjected(fyo, i.schemaName, i.name, 'id')
+      );
+      if (doc.submitted || doc.cancelled) continue;
+      const settled = await projected(fyo, settling, () =>
+        settledRefusal(fyo, doc, settles)
+      );
+      if (settled)
+        throw settledAtDecision(
+          doc,
+          settled,
+          `Approval batch ${id}`,
+          items.length
+        );
+      await countSettled(fyo, doc, settles);
+      settling.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
     }
     const notCurrent: NotCurrentItem[] = [];
     const projection: Projection = { foreign: [], stock: [] };

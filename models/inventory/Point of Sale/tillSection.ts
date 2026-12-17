@@ -56,8 +56,16 @@ export interface TillHeader {
    * session and the drafts keep that person's name (draftedBy): both made
    * it, and neither may be its second approver. Signed with the header.
    * Absent on every other batch.
+   * Issue 199: in a cashier's session (drafted by that cashier), the approver
+   * who asked for it, or who counted and closed the session.
    */
   alsoMadeBy?: string;
+  /**
+   * Issue 199: the approver who counted and closed a cashier's session. They
+   * may not be its second approver either, whoever asks. Signed. Absent when
+   * the cashier closed it, and on every other batch.
+   */
+  countedBy?: string;
 }
 
 export interface TillSectionItem {

@@ -11,6 +11,7 @@
  * document posted to stock in hand; so the tie holds exactly.
  */
 import type { Fyo } from 'fyo';
+import { Total } from './quantities';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
@@ -120,7 +121,10 @@ export async function stockBalance(
         balanceQuantity: 0,
         balanceValue: fyo.pesa(0),
       };
-      last.set(k, { ...r, balanceQuantity: r.balanceQuantity - p.quantity });
+      last.set(k, {
+        ...r,
+        balanceQuantity: new Total(r.balanceQuantity).add(-p.quantity).value,
+      });
     }
   }
   const rows = [...last.values()]

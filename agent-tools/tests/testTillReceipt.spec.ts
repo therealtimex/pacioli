@@ -13,7 +13,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFPage } from 'pdf-lib';
 import test from 'tape';
 import { amountStyle } from '../print/numberFormat';
 import {
@@ -285,5 +285,81 @@ test('a name the bundled font cannot draw is refused, not left blank', async (t)
       (e as { details?: { printCode?: string } }).details?.printCode,
       'FONT_MISSING'
     );
+  }
+});
+
+/** Each text and rule as drawn, its left and right edges in mm. */
+async function edges(m: ReceiptModel) {
+  const mm = (points: number) => (points / 72) * 25.4;
+  const found: { what: string; left: number; right: number }[] = [];
+  const proto = PDFPage.prototype;
+  const { drawText, drawLine } = proto;
+  proto.drawText = function (text, o) {
+    const left = o!.x!;
+    const right = left + o!.font!.widthOfTextAtSize(text, o!.size!);
+    found.push({ what: text, left: mm(left), right: mm(right) });
+    return drawText.call(this, text, o);
+  };
+  proto.drawLine = function (o) {
+    found.push({ what: 'rule', left: mm(o.start.x), right: mm(o.end.x) });
+    return drawLine.call(this, o);
+  };
+  try {
+    const out = await renderReceipt(m);
+    return { found, ...out };
+  } finally {
+    Object.assign(proto, { drawText, drawLine });
+  }
+}
+
+test('issue 203: nothing within 4.5 mm of either side: the longest amounts, names and Vietnamese', async (t) => {
+  const CODE = 'WWWW-MMMM-2026-'.repeat(5);
+  const NAME =
+    'Nước giải khát hương chanh muối Đặc biệt Thượng hạng loại lớn dành cho quầy phục vụ';
+  const VND = '999999999999999';
+  const long = (m: ReceiptModel, big: string): ReceiptModel => ({
+    ...m,
+    company: { name: `${NAME} ${CODE}`, address: [NAME, CODE], taxId: CODE },
+    session: CODE,
+    till: NAME,
+    customer: `${NAME} ${CODE}`,
+    lines: [NAME, CODE].map((itemName) => ({
+      itemName,
+      quantity: '999999.999',
+      unit: CODE,
+      rate: big,
+      discount: big,
+      discountIncludesTax: true,
+      amount: big,
+    })),
+    netTotal: big,
+    discountTotal: big,
+    taxTotal: big,
+    grandTotal: big,
+    payments: [
+      { method: NAME, amount: big },
+      { method: CODE, amount: big },
+    ],
+    change: big,
+    coupon: { code: CODE },
+    loyaltyRedeemed: { points: '999999999', amount: big, worth: big },
+  });
+  for (const [name, m] of [
+    ['a usual sale', vnSale],
+    ['VND', long(vnSale, VND)],
+    ['VND, a refund', { ...long(vnSale, `-${VND}`), isReturn: true }],
+    ['USD', long(usSale, '9999999999999.99')],
+  ] as [string, ReceiptModel][]) {
+    const { found, bytes, texts } = await edges(m);
+    keep(`edges-${name.replace(/\W+/g, '-')}.pdf`, bytes);
+    t.ok(found.length > 20, `${name}: ${found.length} drawn`);
+    t.deepEqual(
+      found.filter((f) => f.left < 4.5 || f.right > 80 - 4.5),
+      [],
+      `${name}: 4.5 mm clear on both sides`
+    );
+    // Broken, never cut: every letter of a long code is still there.
+    if (m.session === CODE)
+      t.ok(texts.join('').replace(/\s/g, '').includes(CODE), `${name}: whole`);
   }
 });

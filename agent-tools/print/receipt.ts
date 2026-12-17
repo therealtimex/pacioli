@@ -388,8 +388,14 @@ export function receiptTime(
 
 /** 80 mm, in points. */
 export const RECEIPT_WIDTH = (80 / 25.4) * 72;
+/** Above and below. */
 const MARGIN = 10;
-const CONTENT = RECEIPT_WIDTH - 2 * MARGIN;
+/**
+ * Left and right, 4.6 mm (issue 203): many 80 mm printers print 72 mm and
+ * leave 4 mm blank on each side, so nothing is drawn within 4.5 mm.
+ */
+const SIDE = 13;
+const CONTENT = RECEIPT_WIDTH - 2 * SIDE;
 const GREY = rgb(0.35, 0.35, 0.35);
 /**
  * #120 SG6b-1: a line's GST mark, smaller than its row's (8); in black,
@@ -441,11 +447,29 @@ class ReceiptLayout {
       );
   }
 
+  /** A word wider than the line, such as a long code, in parts that fit. */
+  private broken(word: string, size: number, max: number, bold: boolean) {
+    if (!word.trim() || this.width(word, size, bold) <= max) return [word];
+    const out: string[] = [];
+    let part = '';
+    // A letter keeps its combining marks.
+    for (const letter of word.match(/\P{M}\p{M}*|\p{M}+/gu) ?? [word]) {
+      if (part && this.width(part + letter, size, bold) > max) {
+        out.push(part);
+        part = letter;
+      } else part += letter;
+    }
+    return [...out, part];
+  }
+
   wrap(text: string, size: number, max: number, bold = false): string[] {
     text = nfc(text);
     const out: string[] = [];
     let line = '';
-    for (const word of text.split(/(\s+)/)) {
+    const words = text
+      .split(/(\s+)/)
+      .flatMap((w) => this.broken(w, size, max, bold));
+    for (const word of words) {
       const next = line + word;
       if (line && this.width(next.trimEnd(), size, bold) > max) {
         out.push(line.trimEnd());
@@ -493,7 +517,7 @@ class ReceiptLayout {
       const w = this.width(part, size, opts.bold);
       this.put(
         part,
-        opts.center ? MARGIN + (CONTENT - w) / 2 : MARGIN,
+        opts.center ? SIDE + (CONTENT - w) / 2 : SIDE,
         size,
         Boolean(opts.bold),
         opts.grey
@@ -521,21 +545,21 @@ class ReceiptLayout {
     let markBelow = false;
     parts.forEach((part, i) => {
       this.y += size + 2;
-      this.put(part, MARGIN + indent, size, bold);
+      this.put(part, SIDE + indent, size, bold);
       if (i === parts.length - 1) {
         if (opts.mark) {
-          const x = MARGIN + indent + this.width(`${part} `, size, bold);
-          if (x + this.width(opts.mark, MARK_SIZE) <= MARGIN + indent + max)
+          const x = SIDE + indent + this.width(`${part} `, size, bold);
+          if (x + this.width(opts.mark, MARK_SIZE) <= SIDE + indent + max)
             this.put(opts.mark, x, MARK_SIZE, false);
           else markBelow = true;
         }
-        this.put(right, MARGIN + CONTENT - rw, size, bold);
+        this.put(right, SIDE + CONTENT - rw, size, bold);
       }
     });
     if (opts.mark && markBelow)
       for (const part of this.wrap(opts.mark, MARK_SIZE, max)) {
         this.y += MARK_SIZE + 2;
-        this.put(part, MARGIN + indent, MARK_SIZE, false);
+        this.put(part, SIDE + indent, MARK_SIZE, false);
       }
   }
 
@@ -754,8 +778,8 @@ export async function renderReceipt(
   for (const op of layout.ops) {
     if (op.kind === 'rule') {
       page.drawLine({
-        start: { x: MARGIN, y: height - op.y },
-        end: { x: RECEIPT_WIDTH - MARGIN, y: height - op.y },
+        start: { x: SIDE, y: height - op.y },
+        end: { x: RECEIPT_WIDTH - SIDE, y: height - op.y },
         thickness: 0.5,
         dashArray: [2, 2],
         color: GREY,

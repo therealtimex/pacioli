@@ -197,6 +197,14 @@ const REPORTS: Link[] = [
     part: 'tax',
     about: 'nav.about.vatReturn',
   },
+  // issue 109 (task vn11): the contractor tax return 01/NTNN, by month.
+  {
+    to: '/contractor-return',
+    key: 'nav.contractorReturn',
+    vietnam: true,
+    part: 'tax',
+    about: 'nav.about.contractorReturn',
+  },
   // issue 111 (task vn11): foreign contractors and their terms.
   {
     to: '/contractor-tax',
@@ -836,6 +844,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'payroll-taxes': 'payrollTaxes.title',
   'form-1099': 'form1099.title',
   'contractor-tax': 'fctTerms.title',
+  'contractor-return': 'fctReturn.title',
   'related-parties': 'related.title',
   'vnd-rates': 'rates.title',
   einvoices: 'einv.title',
@@ -1016,6 +1025,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   // Task ga6 (Product/UX ga6 Q6): a three-column statement.
   'member-business': '48',
   'vat-return': '48',
+  'contractor-return': '48',
   'pit-return': '48',
   'cit-quarters': '48',
   'cit-return': '48',

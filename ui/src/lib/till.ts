@@ -29,7 +29,7 @@
  * shown is the server's, except the sum of a count (denomination × count)
  * and the change, both from the server's own numbers.
  */
-import { ApiError, isTokenRefusal } from './api';
+import { ApiError, isTokenRefusal } from './apiError';
 import {
   currencyDecimals,
   formatNumber,
@@ -259,6 +259,10 @@ export interface PointsReturn {
   inCash?: string;
   /** What of it wasn't, by payment method. */
   outsideDrawer?: { method: string; amount: string }[];
+  /** Discarded, and since made again: the return that did. */
+  madeAgain?: string;
+  /** But not paid back the way the money was: to be corrected. */
+  otherWay?: true;
 }
 /**
  * Money paid back outside the drawer for a return that was then discarded:
@@ -273,6 +277,10 @@ export interface OutsideBooks {
   tooMuch?: string;
   /** From the drawer: only of a return that gave back too much. */
   cash?: true;
+  /** The return that was made again: only the rest is left to record. */
+  madeAgain?: string;
+  /** But not paid back the way the money was: to be corrected. */
+  otherWay?: true;
 }
 /** As the server's (agent-tools/redeemedReturn.ts). */
 export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
@@ -281,6 +289,8 @@ export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
       invoice: r.invoice,
       returnAgainst: r.returnAgainst,
       ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
+      ...(r.madeAgain ? { madeAgain: r.madeAgain } : {}),
+      ...(r.otherWay ? { otherWay: r.otherWay } : {}),
     };
     const inCash = r.overSale && sign(r.inCash) > 0 ? r.inCash : undefined;
     return [
@@ -324,6 +334,8 @@ export interface TillSession {
   heldPointsReturns?: HeldPointsReturn[];
   /** Issue 182: who closed it; someone else asking again is its second maker (absent: they aren't). */
   asksAgain?: string;
+  /** Issue 199: who rejected its request; never their reason. */
+  rejectedBy?: string;
   /** Issue 180: nothing left to post, the count even: asking again closes it. */
   nothingLeft?: true;
   /** Issue 180: paid back outside the drawer, not in the books (absent: none). */
@@ -1450,6 +1462,7 @@ export function canRequestAgain(
     effectiveStatus: string;
     supersededBy?: string | null;
     notCurrent?: unknown[];
+    needsSecondApprover?: true;
   } | null
 ): boolean {
   if (session.status === 'open' || !session.closedAt) return false;
@@ -1464,6 +1477,9 @@ export function canRequestAgain(
   if (batch.effectiveStatus === 'unverifiable') return true;
   // Task lp1 (issue 180): lapsed when its points sale's return was discarded.
   if (batch.effectiveStatus === 'lapsed') return true;
+  // Issue 199: one of its makers approved it, and a second approver is
+  // required since.
+  if (batch.needsSecondApprover) return true;
   return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
 }
 

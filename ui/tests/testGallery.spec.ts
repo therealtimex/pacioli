@@ -9,6 +9,11 @@
  * - the review bar: the address keeps the page, scenario, theme and width,
  *   and the iframe is that wide.
  *
+ * Issue 77: PACIOLI_GALLERY_PUBLISH=<a built gallery> runs the headless
+ * pass alone, on that build, and fails instead of skipping when there is no
+ * browser: gallery-pages.yml's last check before it publishes the same
+ * folder.
+ *
  * UI side only: it serves the built files itself (no Pacioli server, no
  * company, no token) and imports nothing from ui/src at run time.
  */
@@ -23,6 +28,8 @@ import { prebuilt } from './prebuilt';
 const root = path.resolve(__dirname, '..', '..');
 const WIDTHS = [1920, 1280, 1024, 560, 390];
 const THEMES = ['light', 'dark'];
+/** The built gallery about to be published; '': an ordinary test run. */
+const PUBLISH = process.env.PACIOLI_GALLERY_PUBLISH ?? '';
 
 /**
  * The gallery's build in a fresh temporary folder (a test may change it):
@@ -33,6 +40,17 @@ function buildGallery(): string {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-gallery-'));
   fs.rmdirSync(out);
   return prebuilt('gallery', out);
+}
+
+/** The build the headless pass draws: the one to publish (a copy), or ours. */
+function galleryToDraw(): string {
+  if (!PUBLISH) return buildGallery();
+  const from = path.resolve(root, PUBLISH);
+  if (!fs.existsSync(path.join(from, 'index.html')))
+    throw new Error(`PACIOLI_GALLERY_PUBLISH: no built gallery in ${from}`);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-gallery-'));
+  fs.cpSync(from, out, { recursive: true });
+  return out;
 }
 
 function filesIn(dir: string): string[] {
@@ -605,8 +623,17 @@ test('gallery #77 G1b: the Pages workflow builds the gallery on master pushes th
       'yarn install --frozen-lockfile',
       'yarn gallery:build',
       'node ui/gallery/check.cjs ui/gallery/dist',
+      'sudo apt-get update && sudo apt-get install -y zsh',
+      'yarn playwright install --with-deps chromium-headless-shell',
+      'sh scripts/test.sh ui/tests/testGallery.spec.ts',
     ],
-    'install, build, then the publish check, before the upload'
+    'install, build, then both checks (the files, then every page in a browser), before the upload'
+  );
+  t.ok(
+    /PACIOLI_GALLERY_PUBLISH: ui\/gallery\/dist\n\s+run: sh scripts\/test\.sh/.test(
+      code
+    ) && !/continue-on-error|\|\| true/.test(code),
+    'the browser check reads the folder that is published, and its failure stops the job'
   );
   const uploaded = [...code.matchAll(/^\s+path:\s*(\S+)/gm)].map((m) => m[1]);
   t.deepEqual(
@@ -616,6 +643,8 @@ test('gallery #77 G1b: the Pages workflow builds the gallery on master pushes th
   );
   t.ok(
     code.indexOf('check.cjs') < code.indexOf('upload-pages-artifact') &&
+      code.indexOf('testGallery.spec.ts') <
+        code.indexOf('upload-pages-artifact') &&
       /deploy:\n\s+needs: build/.test(code),
     'checked before the upload; deployed only after the build job'
   );
@@ -708,7 +737,7 @@ function pageWider(): number {
   return d.scrollWidth - d.clientWidth;
 }
 
-test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 1024, 560 and 390, light and dark: no sideways scroll, no console error, focus where the scenario says; the review bar keeps the choice in the address', async (t) => {
+async function headlessPass(t: test.Test) {
   // A Chromium as the approve-flow smoke finds one (testApprovalUi, ui
   // #58): PACIOLI_CHROMIUM; else, on Linux, Playwright's headless shell;
   // else Playwright's own download. "SKIP:" first (lead r57).
@@ -726,12 +755,18 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     }
   }
   const noChromium = `SKIP: no Chromium on this host (PACIOLI_CHROMIUM unset or missing; Playwright's not downloaded): the gallery's headless pass did not run`;
-  if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath))) {
-    t.skip(noChromium);
+  // Before a publish, a pass that can't run is a failure.
+  const cantRun = () => {
+    if (PUBLISH)
+      t.fail(noChromium.replace('SKIP: no', 'Not to be published: no'));
+    else t.skip(noChromium);
     t.end();
+  };
+  if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath))) {
+    cantRun();
     return;
   }
-  const out = buildGallery();
+  const out = galleryToDraw();
   // Served as a reviewer serves it: `yarn gallery:preview` (lead r114).
   const preview = await startPreview(out);
   const base = preview.base;
@@ -744,8 +779,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     preview.stop();
     fs.rmSync(out, { recursive: true, force: true });
     if (linuxShell && /Executable doesn't exist/i.test(String(err))) {
-      t.skip(noChromium);
-      t.end();
+      cantRun();
       return;
     }
     throw err;
@@ -1273,7 +1307,13 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
             }
           }
         }
-    t.ok(views >= 50 * 2 * 2 * 5, `${views} views drawn`);
+    t.ok(
+      views >= 50 * 2 * 2 * 5,
+      `${manifest.length} pages with ${manifest.reduce(
+        (n, e) => n + e.states.length,
+        0
+      )} states checked: ${views} views drawn`
+    );
     t.deepEqual(
       scroll,
       [],
@@ -1461,4 +1501,8 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     fs.rmSync(out, { recursive: true, force: true });
   }
   t.end();
-});
+}
+(PUBLISH ? test.only : test)(
+  'gallery #77: the headless pass, every page and scenario at 1920, 1280, 1024, 560 and 390, light and dark: no sideways scroll, no console error, focus where the scenario says; the review bar keeps the choice in the address',
+  headlessPass
+);

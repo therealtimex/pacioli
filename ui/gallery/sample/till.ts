@@ -4,7 +4,9 @@
  * fails when they change shape.
  */
 import type {
+  CartLine,
   Receipt,
+  TillItem,
   TillMethod,
   TillSale,
   TillSection,
@@ -41,6 +43,46 @@ export const VND_NOTES = [
   '2000',
   '1000',
 ];
+
+const item = (
+  code: string,
+  itemName: string,
+  rate: string,
+  available: number | null,
+  unit = 'Unit'
+): TillItem => ({
+  item: code,
+  itemName,
+  barcode: null,
+  unit,
+  rate,
+  tax: null,
+  stocked: available !== null,
+  available,
+  trackedBy: null,
+});
+/** Issue 77: what the till sells (USD); "latte" finds two. */
+export const ITEMS: TillItem[] = [
+  item('BEANS-250', 'House blend beans 250 g (sample)', '12.50', 18),
+  item('LATTE-OAT', 'Oat milk latte (sample)', '2.00', null),
+  item('LATTE-ICED', 'Iced latte (sample)', '3.25', null),
+  item('FILTERS', 'Paper filters, box of 100 (sample)', '4.80', 6),
+];
+/** The same in VND, one with a name as long as real ones get. */
+export const VN_ITEMS: TillItem[] = [
+  item(
+    'CF-BIG',
+    'Cà phê rang xay nguyên chất Buôn Ma Thuột, gói quà tặng hai hộp 500 g (sample)',
+    '1150000',
+    4
+  ),
+  item('TRA-DAO', 'Trà đào cam sả (sample)', '45000', null),
+];
+export const line = (
+  of: TillItem,
+  quantity = '1',
+  discountPercent = '0'
+): CartLine => ({ item: of, quantity, rate: of.rate, discountPercent });
 
 /** The cart's total, as the server prices it (USD). */
 export const GRAND_TOTAL = '15.66';

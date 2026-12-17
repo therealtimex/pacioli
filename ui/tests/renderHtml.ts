@@ -337,8 +337,18 @@ interface TillCase {
   quick?: boolean;
   /** #97: then press Sale: recorded (the done line) or refused. */
   sell?: 'ok' | 'refused';
+  /** Issue 77: the till lets rates and discounts be typed. */
+  editable?: boolean;
+  /** Issue 77: stop at the search results, two found. */
+  search?: boolean;
+  /** Issue 77: a quantity that can't be sold, then Total. */
+  quantity?: string;
 }
 const TILL: TillCase[] = [
+  // Issue 77: the scan field and the cart.
+  { name: 'search results', paid: null, search: true },
+  { name: 'rates and discounts typed', paid: {}, editable: true },
+  { name: 'a quantity to fix', paid: {}, quantity: '0' },
   { name: 'a line in the cart, not priced', paid: null },
   { name: 'priced, nothing paid', paid: {} },
   { name: 'cash short', paid: { Cash: '10' } },
@@ -403,9 +413,26 @@ async function tillPage(c: TillCase, width: number): Promise<string> {
           view: (_tk: string, route: string) =>
             Promise.resolve(
               route === 'tills'
-                ? { tills: [till] }
+                ? {
+                    tills: [
+                      c.editable
+                        ? {
+                            ...till,
+                            canChangeRate: true,
+                            canEditDiscount: true,
+                          }
+                        : till,
+                    ],
+                  }
                 : route === 'till-items'
-                ? { items: [item] }
+                ? {
+                    items: c.search
+                      ? [
+                          { ...item, available: 12, unit: 'Unit' },
+                          { ...item, item: 'Two', itemName: 'Sample two' },
+                        ]
+                      : [item],
+                  }
                 : { session: openSession }
             ),
           till: {
@@ -435,10 +462,24 @@ async function tillPage(c: TillCase, width: number): Promise<string> {
   })) as never;
   try {
     const scan = page.where('id', 'till-scan')[0];
+    if (c.search) {
+      fire(scan, 'onInput', { target: { value: 'sample' } });
+      await new Promise((done) => setTimeout(done, 300));
+      await settle();
+      const found = html(page.root);
+      page.unmount();
+      return found;
+    }
     fire(scan, 'onInput', { target: { value: '400123' } });
     await settle();
     fire(scan, 'onKeydown', { key: 'Enter', preventDefault: noop });
     await settle();
+    if (c.quantity) {
+      fire(page.where('data-test', 'till-qty')[0], 'onInput', {
+        target: { value: c.quantity },
+      });
+      await settle();
+    }
     if (c.paid) {
       await page.click('till-price');
       if (c.other) {

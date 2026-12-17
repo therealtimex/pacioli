@@ -24,7 +24,11 @@
  *   `ytdComparative` = the same dates a year earlier.
  */
 import { Money } from 'pesa';
-import { MOVEMENT_COLUMNS } from 'regional/forms/types';
+import {
+  LOANS_MADE_CODE,
+  LOANS_MADE_HOW,
+  MOVEMENT_COLUMNS,
+} from 'regional/forms/types';
 import type {
   AccountTerm,
   CashFlowTerm,
@@ -85,7 +89,10 @@ import {
   coverageOf,
   accountLineages,
   formAccountNumbers,
+  loansMadeAccounts,
+  missedUnderRead,
   parseFormula,
+  termReads,
   termTakes,
   validateDefinition,
 } from './validate';
@@ -782,9 +789,17 @@ export async function evaluateForm(
   // nearest numbered ancestor's (an unnumbered sub-account, e.g. a bank
   // account under 112).
   const chart = (await ctx.fyo.db.getAllRaw('Account', {
-    fields: ['name', 'accountNumber', 'parentAccount', 'rootType', 'isGroup'],
+    fields: [
+      'name',
+      'label',
+      'accountNumber',
+      'parentAccount',
+      'rootType',
+      'isGroup',
+    ],
   })) as {
     name: string;
+    label: string | null;
     accountNumber: string | null;
     parentAccount: string | null;
     rootType: string;
@@ -797,8 +812,11 @@ export async function evaluateForm(
       parentAccount: (a.parentAccount as string) || null,
     }))
   );
+  const loans = loansMadeAccounts(def, chart);
   const formNumber = (name: string, own: string | null) =>
-    own || formNumbers.get(name) || null;
+    loans.read.has(name)
+      ? LOANS_MADE_CODE
+      : own || formNumbers.get(name) || null;
   const ownNumber = new Map(
     chart.map((a) => [String(a.name), (a.accountNumber as string) || null])
   );
@@ -812,6 +830,26 @@ export async function evaluateForm(
   const values = new Map<string, Map<FormColumn, Money>>();
   const traces = new Map<string, Any[]>();
   const byCode = new Map(def.lines.map((l) => [l.code, l]));
+
+  const chartAccounts: ChartAccount[] = chart.map((a) => ({
+    name: String(a.name),
+    accountNumber: formNumber(
+      String(a.name),
+      (a.accountNumber as string) || null
+    ),
+    rootType: String(a.rootType),
+    isGroup: Boolean(a.isGroup),
+    lineage: lineages.get(String(a.name)),
+  }));
+  // Task vn10 (#108): what a note's lines miss, its checks take, so they fail.
+  const chartByName = new Map(chartAccounts.map((a) => [a.name, a]));
+  const missed = new Map(
+    missedUnderRead(def, chartAccounts).map((a) => [a.name, a])
+  );
+  const checkTakes = (line: FormLine, term: AccountTerm, account: string) =>
+    !!line.checkOnly &&
+    missed.has(account) &&
+    termReads(term, missed.get(account)!, chartByName);
 
   const evaluate = async (code: string): Promise<Map<FormColumn, Money>> => {
     if (values.has(code)) return values.get(code)!;
@@ -851,14 +889,15 @@ export async function evaluateForm(
               : term.measure === 'openingBalance'
               ? await openingAt(addDays(span.fromDate, -1), !!term.byParty)
               : await columnRows(span, !!term.byParty);
-          const taken = rows.filter((r) =>
-            termTakes(term, {
-              name: r.account,
-              accountNumber: formNumber(r.account, r.accountNumber),
-              rootType: r.rootType,
-              isGroup: false,
-              lineage: lineages.get(r.account),
-            })
+          const taken = rows.filter(
+            (r) =>
+              termTakes(term, {
+                name: r.account,
+                accountNumber: formNumber(r.account, r.accountNumber),
+                rootType: r.rootType,
+                isGroup: false,
+                lineage: lineages.get(r.account),
+              }) || checkTakes(line, term, r.account)
           );
           // v121 (#121): a movement read over an interim period the books
           // start inside, on an account the opening brings in income or
@@ -903,7 +942,8 @@ export async function evaluateForm(
             if (v.isZero()) continue;
             if (grouped) groupNet = groupNet.add(v);
             else total = sign === 1 ? total.add(v) : total.sub(v);
-            const mappedAs = formNumber(r.account, r.accountNumber);
+            const mappedAs =
+              r.accountNumber || formNumbers.get(r.account) || null;
             parts.push({
               account: r.account,
               accountNumber: r.accountNumber,
@@ -1030,16 +1070,6 @@ export async function evaluateForm(
   for (const line of def.lines) await evaluate(line.code);
 
   // Coverage of the chart, and the accounts with figures that no line took.
-  const chartAccounts: ChartAccount[] = chart.map((a) => ({
-    name: String(a.name),
-    accountNumber: formNumber(
-      String(a.name),
-      (a.accountNumber as string) || null
-    ),
-    rootType: String(a.rootType),
-    isGroup: Boolean(a.isGroup),
-    lineage: lineages.get(String(a.name)),
-  }));
   const coverage: Coverage = coverageOf(def, chartAccounts);
   // #48: each account listed with its label (the number stays the key).
   const labels = await accountLabels(ctx.fyo);
@@ -1051,20 +1081,53 @@ export async function evaluateForm(
     for (const a of list) a.label = labelOf(labels, a.account);
   }
   const unmappedNames = new Set(coverage.unmapped.map((u) => u.account));
+  /**
+   * Task vn10 (#108): a note that reads one side of the accounts above a
+   * missed one (338's debit balances) leaves out that side's balance only.
+   */
+  const balanceRead = (account: string, net: Money) =>
+    !missed.has(account) ||
+    def.lines.some(
+      (l) =>
+        l.source.kind === 'accounts' &&
+        l.source.terms.some(
+          (term) =>
+            (term.byParty ||
+              (term.side !== 'debit' && term.side !== 'credit') ||
+              term.measure !== 'balance' ||
+              net.isPositive() === (term.side === 'debit')) &&
+            termReads(term, missed.get(account)!, chartByName)
+        )
+    );
   const leftOut: {
     account: string;
     label: string;
     column: FormColumn;
     balance: string;
   }[] = [];
+  /**
+   * Task vn10 (#108): a missed account in a note of movements, whose columns
+   * share one period: its balance at either end, and what the period added
+   * and took, each with the sign the note's own rows have.
+   */
+  const movedInNote = (r: TbRow, column: FormColumn): Money | undefined => {
+    const a = missed.get(r.account);
+    const term = a
+      ? def.lines
+          .flatMap((l) => (l.source.kind === 'accounts' ? l.source.terms : []))
+          .find((x) => x.measure === 'byColumn' && termReads(x, a, chartByName))
+      : undefined;
+    return term && rowValue(ctx, r, term, column);
+  };
   for (const span of spans) {
     for (const r of await columnRows(span, false)) {
       if (!unmappedNames.has(r.account)) continue;
       const net =
-        def.kind === 'position'
+        movedInNote(r, span.key) ??
+        (def.kind === 'position'
           ? ctx.fyo.pesa(r.closingDebit).sub(r.closingCredit)
-          : ctx.fyo.pesa(r.debit).sub(r.credit);
-      if (!net.isZero()) {
+          : ctx.fyo.pesa(r.debit).sub(r.credit));
+      if (!net.isZero() && balanceRead(r.account, net)) {
         leftOut.push({
           account: r.account,
           label: r.label ?? r.account,
@@ -1092,18 +1155,35 @@ export async function evaluateForm(
           en: c.booksStartLateNote.en.split('{date}').join(booksStart),
         }
       : undefined;
+  /** Task vn10 (#108): the missed accounts a check's own lines read. */
+  const missedBy = (c: FormCheck) =>
+    c.lines.flatMap((code) => {
+      const line = byCode.get(code)!;
+      return line.source.kind === 'accounts'
+        ? line.source.terms.flatMap((term) =>
+            [...missed.keys()].filter((n) => checkTakes(line, term, n))
+          )
+        : [];
+    });
   const checks = (def.checks ?? []).map((c) => {
     const [a, b] = c.lines;
+    const missing = missedBy(c);
     const byColumn = spans.map((s) => {
       const difference = (values.get(a)?.get(s.key) ?? zero()).sub(
         values.get(b)?.get(s.key) ?? zero()
       );
       const note = lateNote(c, s);
+      // Why it fails: the accounts no line of the note takes. Two that
+      // cancel out fail it too.
+      const left = leftOut
+        .filter((x) => x.column === s.key && missing.includes(x.account))
+        .map(({ account, label, balance }) => ({ account, label, balance }));
       return {
         column: s.key,
-        ties: difference.isZero(),
+        ties: difference.isZero() && !left.length,
         difference: moneyToString(difference),
         ...(note ? { note } : {}),
+        ...(left.length ? { leftOut: left } : {}),
       };
     });
     return {
@@ -1181,7 +1261,18 @@ export async function evaluateForm(
   }
   // #110 (core2 r136): a condensed form gives its own lines, in its order,
   // and the lines only a check reads.
-  const lines: EvaluatedLine[] = def.shownLines
+  // Task vn10: a line shown only with a balance, with none in any column.
+  const empty = new Set(
+    def.lines
+      .filter(
+        (l) =>
+          l.onlyWithBalance &&
+          !unknownIn.has(l.code) &&
+          spans.every((s) => values.get(l.code)!.get(s.key)!.isZero())
+      )
+      .map((l) => l.code)
+  );
+  const every: EvaluatedLine[] = def.shownLines
     ? [
         ...def.shownLines.map((c) => allLines.find((l) => l.code === c)!),
         ...allLines.filter(
@@ -1189,6 +1280,7 @@ export async function evaluateForm(
         ),
       ]
     : allLines;
+  const lines = every.filter((l) => !empty.has(l.code));
   // #116 (116-4): when B01/B02-DNSN are due, for the micro tax group at
   // the period's end.
   const filing = def.microStatements
@@ -1206,7 +1298,11 @@ export async function evaluateForm(
       name: def.name,
       basis: def.basis,
       status: def.status,
-      statusNote: def.statusNote ?? null,
+      // Issue 198: how to open the loans' account, until the company has it.
+      statusNote:
+        (loans.read.size
+          ? def.statusNote?.replace(` ${LOANS_MADE_HOW}`, '')
+          : def.statusNote) ?? null,
       kind: def.kind,
     },
     currency: translator ? 'VND' : companyCurrency(ctx.fyo),
@@ -1232,6 +1328,16 @@ export async function evaluateForm(
      */
     warnings,
     ...(filing ? { filing } : {}),
+    /** Issue 198: the account for loans made, and whether it counts as one. */
+    ...(def.loansMade && loans.own.length
+      ? {
+          loansMade: loans.own.map((a) => ({
+            ...a,
+            line: a.counted ? def.loansMade!.right : def.loansMade!.now,
+            receivables: def.loansMade!.right,
+          })),
+        }
+      : {}),
     // #110 (core2 r135): the interim period read, and the readings shown
     // where the text is unclear (words for the owner; `question` is the
     // team's id, never shown).

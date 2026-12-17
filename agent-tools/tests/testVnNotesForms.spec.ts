@@ -25,6 +25,8 @@
  *
  * All names and figures are made up (shared rule 9).
  */
+import { createHash } from 'crypto';
+import { LOANS_MADE_CODE } from 'regional/forms/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
@@ -218,6 +220,41 @@ test('setup: 2025, 2026 and 2027 on a TT133 company', async (t) => {
   t.end();
 });
 
+test('task vn10: a form with no onlyWithBalance line is, byte for byte, what it was before the flag', async (t) => {
+  // The accounts no line takes come in the order setup made them, which
+  // varies: put in order here, so the pin is on the form.
+  const hash = async (args: Record<string, unknown>) => {
+    const out = await form('VN-B01b-DNN', { ...END26, ...args });
+    for (const list of Object.values(out.coverage ?? {}))
+      if (Array.isArray(list))
+        list.sort((a: Any, b: Any) => (a.account < b.account ? -1 : 1));
+    // Issue 198: the note's sentences on loans made, its one change since.
+    if (out.form)
+      out.form.statusNote = out.form.statusNote.replace(
+        / Loans made \(kept in 1288\).*$/,
+        ''
+      );
+    return createHash('sha256')
+      .update(
+        // Issue 198: and its lines' sources, which name the loans' account.
+        out.csv ??
+          JSON.stringify(out)
+            .split(`,"exclude":["${LOANS_MADE_CODE}"]`)
+            .join('')
+            .split(`,"${LOANS_MADE_CODE}"`)
+            .join('')
+      )
+      .digest('hex')
+      .slice(0, 16);
+  };
+  t.deepEqual(
+    [await hash({}), await hash({ format: 'csv' })],
+    ['1dbc67665430dda2', 'd3bba989377c9a13'],
+    "B01b-DNN's result and CSV (change these only with the form)"
+  );
+  t.end();
+});
+
 test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => {
   const list = await read('list_statutory_forms', {});
   const ids = (list.forms as Any[])
@@ -231,11 +268,18 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
       'VN-B02-DNN',
       'VN-B03-DNN',
       'VN-B09-DNN',
+      'VN-B09-DNN-V01',
+      'VN-B09-DNN-V02',
       'VN-B09-DNN-V03',
+      'VN-B09-DNN-V04',
       'VN-B09-DNN-V05',
+      'VN-B09-DNN-V06',
+      'VN-B09-DNN-V07',
+      'VN-B09-DNN-V08',
       'VN-B09-DNN-V09',
       'VN-B09-DNN-V10',
       'VN-B09-DNN-V11',
+      'VN-B09-DNN-V12',
       'VN-B09-DNN-V13',
       'VN-B09-DNN-VI',
       // #110 part 2 (core2 r123): Circular 99's, not for this company.
@@ -244,12 +288,22 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
       'VN-B03-DN',
       'VN-B09-DN',
       'VN-B09-DN-V01',
+      'VN-B09-DN-V02',
       'VN-B09-DN-V03',
+      'VN-B09-DN-V04',
+      'VN-B09-DN-V07',
       'VN-B09-DN-V09',
+      'VN-B09-DN-V12',
+      'VN-B09-DN-V12B',
+      'VN-B09-DN-V14',
       'VN-B09-DN-V16',
       'VN-B09-DN-V17',
+      'VN-B09-DN-V18',
       'VN-B09-DN-V19',
+      'VN-B09-DN-V23',
+      'VN-B09-DN-V25',
       'VN-B09-DN-V27',
+      'VN-B09-DN-V29',
       'VN-B09-DN-VII',
       // core2 r135 (#110): Circular 99's interim statements.
       'VN-B01a-DN',
@@ -273,12 +327,22 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
     'VN-B03-DN',
     'VN-B09-DN',
     'VN-B09-DN-V01',
+    'VN-B09-DN-V02',
     'VN-B09-DN-V03',
+    'VN-B09-DN-V04',
+    'VN-B09-DN-V07',
     'VN-B09-DN-V09',
+    'VN-B09-DN-V12',
+    'VN-B09-DN-V12B',
+    'VN-B09-DN-V14',
     'VN-B09-DN-V16',
     'VN-B09-DN-V17',
+    'VN-B09-DN-V18',
     'VN-B09-DN-V19',
+    'VN-B09-DN-V23',
+    'VN-B09-DN-V25',
     'VN-B09-DN-V27',
+    'VN-B09-DN-V29',
     'VN-B09-DN-VII',
     // core2 r135 (#110): Circular 99's interim statements.
     'VN-B01a-DN',
@@ -565,11 +629,22 @@ test('B09-DNN: the outline says what Pacioli fills and what the accountant write
     f.lines.every((l: Any) => l.source.kind === 'none'),
     'headings only'
   );
+  const ids = ((await read('list_statutory_forms', {})).forms as Any[]).map(
+    (x) => x.id
+  );
+  t.deepEqual(
+    f.lines
+      .filter((l: Any) => /^V\.(\d|1[0-3])$/.test(l.code))
+      .map((l: Any) => /VN-B09-DNN-V\d\d/.exec(l.source.reason)?.[0])
+      .filter((id: string) => ids.includes(id)).length,
+    13,
+    'V.1 to V.13: each points to a table that is in the list'
+  );
   t.ok(
     /VN-B09-DNN-V05/.test(line(f, 'V.5').source.reason) &&
       /accountant/.test(line(f, 'I').source.reason) &&
-      /does not fill yet/.test(line(f, 'V.4').source.reason),
-    'V.5 points to its table; I is narrative; V.4 not filled yet'
+      /VN-B09-DNN-V04/.test(line(f, 'V.4').source.reason),
+    'V.4 and V.5 point to their tables; I is narrative'
   );
   t.end();
 });
@@ -584,22 +659,23 @@ test('r127 item 4 (bookkeeper, v0.4.8): a line the accountant writes says so, in
         en: 'The accountant writes this note.',
       },
       {
-        local: 'Kế toán lập bảng này; Pacioli chưa lập.',
-        en: 'The accountant prepares this table; Pacioli does not fill it yet.',
+        local: 'Xem VN-B09-DNN-V04.',
+        en: 'See VN-B09-DNN-V04.',
       },
       {
         local: 'Xem VN-B09-DNN-V05.',
         en: 'See VN-B09-DNN-V05.',
       },
     ],
-    'I narrative, V.4 not filled yet, V.5 in its own table: each line says who fills it'
+    'I narrative, V.4 and V.5 in their own tables: each line says who fills it'
   );
   const v03 = await form('VN-B09-DNN-V03', { asOf: '2026-12-31' });
   t.deepEqual(
     line(v03, '3a1').fill,
     {
-      local: 'Kế toán điền; Pacioli không biết các bên liên quan.',
-      en: 'The accountant fills this in; Pacioli does not know related parties.',
+      local:
+        'Kế toán điền; Pacioli chỉ biết các bên liên kết đã đánh dấu cho thuế, và chưa dùng ở đây.',
+      en: 'The accountant fills this in; Pacioli knows only the related parties marked for tax, and does not read them here.',
     },
     'V.3, related parties: the accountant fills it in'
   );

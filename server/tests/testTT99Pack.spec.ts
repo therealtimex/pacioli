@@ -789,7 +789,7 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
   const vn = listed.filter((f) => f.country === 'Vietnam');
   t.ok(vn.length >= 5, `Vietnam's forms listed (${vn.length})`);
   // #110 part 2 (core2 r123): Circular 99's own forms apply; none of
-  // Circular 133's. core2 r125: with B09-DN's outline and eight tables.
+  // Circular 133's. core2 r125: with B09-DN's outline and tables.
   t.deepEqual(
     vn.filter((f) => f.applies).map((f) => f.id),
     [
@@ -798,12 +798,22 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
       'VN-B03-DN',
       'VN-B09-DN',
       'VN-B09-DN-V01',
+      'VN-B09-DN-V02',
       'VN-B09-DN-V03',
+      'VN-B09-DN-V04',
+      'VN-B09-DN-V07',
       'VN-B09-DN-V09',
+      'VN-B09-DN-V12',
+      'VN-B09-DN-V12B',
+      'VN-B09-DN-V14',
       'VN-B09-DN-V16',
       'VN-B09-DN-V17',
+      'VN-B09-DN-V18',
       'VN-B09-DN-V19',
+      'VN-B09-DN-V23',
+      'VN-B09-DN-V25',
       'VN-B09-DN-V27',
+      'VN-B09-DN-V29',
       'VN-B09-DN-VII',
       // core2 r135 (#110): Circular 99's interim statements.
       'VN-B01a-DN',
@@ -865,12 +875,22 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
       'VN-B03-DN',
       'VN-B09-DN',
       'VN-B09-DN-V01',
+      'VN-B09-DN-V02',
       'VN-B09-DN-V03',
+      'VN-B09-DN-V04',
+      'VN-B09-DN-V07',
       'VN-B09-DN-V09',
+      'VN-B09-DN-V12',
+      'VN-B09-DN-V12B',
+      'VN-B09-DN-V14',
       'VN-B09-DN-V16',
       'VN-B09-DN-V17',
+      'VN-B09-DN-V18',
       'VN-B09-DN-V19',
+      'VN-B09-DN-V23',
+      'VN-B09-DN-V25',
       'VN-B09-DN-V27',
+      'VN-B09-DN-V29',
       'VN-B09-DN-VII',
       // core2 r135 (#110): Circular 99's interim statements.
       'VN-B01a-DN',

@@ -449,9 +449,61 @@ const cashNoteAtBase = (note: string) =>
       '21 to 36 show cash that moved, received and paid apart: a purchase on credit or a contribution in kind is on no line, and a loan the bank pays straight to a supplier is on 33 and on what it paid for (1.10); deferred tax is not on 15; dividends paid through 332 are on 36.',
       "23/24, 25/26, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; dividends paid through 332 are on 36."
     );
+/**
+ * Task vn10: B09-DNN's seven more tables (#108), and V.3's word on loans;
+ * B09-DN's ten more (#110).
+ */
+const VN10_TABLES = [
+  ...['01', '02', '04', '06', '07', '08', '12'].map((n) => `VN-B09-DNN-V${n}`),
+  ...['02', '04', '07', '12', '12B', '14', '18', '23', '25', '29'].map(
+    (n) => `VN-B09-DN-V${n}`
+  ),
+];
+const withoutLoans = (note: string) =>
+  note.replace(
+    / Loans made that are kept in 1288 are not in this table: .*?stays for your accountant\./,
+    ''
+  );
+/** Task vn10 (#198): the two TT133 balance sheets' word on loans made. */
+const withoutLoansMade = (note: string) =>
+  note.replace(
+    /( B01a-DNN:)? Loans made \(kept in 1288\) are on line .*?stays for your accountant\./,
+    ''
+  );
+/** Task vn10 (#110): B09-DN V.1's word on restricted cash, put back too. */
+const withoutRestricted = (note: string) =>
+  note.replace(
+    ' Cash the company may not use freely is here too, and belongs in V.15 (B01-DN 165): your accountant moves it.',
+    ''
+  );
+/** Task vn10: V.3's and V.9's word on parties marked as related for tax. */
+const withoutTaxMarks = (note: string) =>
+  note.replace(
+    / \(those marked for tax are not read here\) or (bad|overdue) debts \(Pacioli does not know them\)/,
+    ' or $1 debts (Pacioli knows neither)'
+  );
 const withoutDnsnForms = (out: Any) => {
   const forms = (out.forms as Any[])
-    .filter((f) => !DNSN_FORMS.includes(f.id) && !INTERIM_FORMS.includes(f.id))
+    .filter(
+      (f) =>
+        !DNSN_FORMS.includes(f.id) &&
+        !INTERIM_FORMS.includes(f.id) &&
+        !VN10_TABLES.includes(f.id)
+    )
+    .map((f) =>
+      f.id === 'VN-B09-DNN-V03'
+        ? {
+            ...f,
+            statusNote: withoutTaxMarks(withoutLoans(String(f.statusNote))),
+          }
+        : f.id === 'VN-B09-DNN-V09'
+        ? { ...f, statusNote: withoutTaxMarks(String(f.statusNote)) }
+        : ['VN-B01a-DNN', 'VN-B01b-DNN'].includes(f.id)
+        ? { ...f, statusNote: withoutLoansMade(String(f.statusNote)) }
+        : f.id === 'VN-B09-DN-V01'
+        ? { ...f, statusNote: withoutRestricted(String(f.statusNote)) }
+        : f
+    )
     // core2 r136 (verifier-2 r135 S4-2): B03-DN's note no longer names an
     // issue ("#28's"): the one deliberate change, put back for the pins.
     .map((f) =>

@@ -775,6 +775,95 @@ test('a period form: gross movements, signs, formulas, statements, comparatives'
   );
 });
 
+test('task vn10: onlyWithBalance leaves a line out when it is zero in every column, unrounded', async (t) => {
+  const cash = POSITION.lines.find((l) => l.code === 'C1')!;
+  const ZERO = {
+    kind: 'accounts' as const,
+    terms: [
+      { accounts: ['Land'], measure: 'balance' as const, side: 'net' as const },
+    ],
+  };
+  const withLine = (account: string): FormDefinition => ({
+    ...POSITION,
+    lines: [
+      cash,
+      {
+        code: 'W',
+        label: L('Shown with a balance'),
+        onlyWithBalance: true,
+        source: {
+          kind: 'accounts',
+          terms: [{ accounts: [account], measure: 'balance', side: 'net' }],
+        },
+      },
+      {
+        code: 'T',
+        label: L('Total'),
+        top: true,
+        source: { kind: 'formula', expression: 'C1 + W' },
+      },
+      { ...cash, code: 'K', checkOnly: true },
+      { ...cash, code: 'Z', checkOnly: true, source: ZERO },
+    ],
+    checks: [
+      { id: 'line', label: L('W = 0'), lines: ['W', 'Z'] },
+      { id: 'total', label: L('T = C1'), lines: ['T', 'K'] },
+    ],
+  });
+  t.deepEqual(validateDefinition(withLine('Stock In Hand')), [], 'valid');
+  const codes = (out: Any) => out.lines.map((l: Any) => l.code);
+  const read = (account: string, asOf: string) =>
+    evaluateForm(ctx(), withLine(account), { asOf });
+
+  const none = await read('Stock In Hand', '2026-12-31');
+  t.deepEqual(
+    codes(none),
+    ['C1', 'T', 'K', 'Z'],
+    'zero in all three: left out'
+  );
+  t.deepEqual(
+    none.checks.map((c) => c.ties),
+    [true, true],
+    'a total and a check still read it'
+  );
+
+  const sus = await read('Suspense Clearing', '2026-12-31');
+  t.deepEqual(codes(sus), ['C1', 'W', 'T', 'K', 'Z'], '50 now: shown');
+  t.deepEqual(
+    sus.checks.map((c) => [c.ties, c.difference]),
+    [
+      [false, '50.00'],
+      [false, '50.00'],
+    ],
+    'and in its own check, the total and its check'
+  );
+
+  // Zero now, with a balance in an earlier column only.
+  await je('2027-02-01', [
+    ['Cash', 50, 0],
+    ['Suspense Clearing', 0, 50],
+  ]);
+  const later = await read('Suspense Clearing', '2027-12-31');
+  t.deepEqual(
+    later.lines.find((l) => l.code === 'W')?.amounts,
+    { current: '0.00', opening: '50.00', comparative: '50.00' },
+    'zero now, 50 before: shown'
+  );
+
+  // Less than a cent isn't zero.
+  await je('2027-03-01', [
+    ['Stock In Hand', 0.004, 0],
+    ['Cash', 0, 0.004],
+  ]);
+  const tiny = await read('Stock In Hand', '2027-12-31');
+  t.equal(
+    tiny.lines.find((l) => l.code === 'W')?.amounts.current,
+    '0.004',
+    'a fraction of a cent: shown'
+  );
+  t.end();
+});
+
 test('a period with no data: every figure is zero', async (t) => {
   const out = await evaluateForm(ctx(), PERIOD, {
     fromDate: '2024-01-01',
@@ -798,11 +887,18 @@ test('the tools: listed, evaluated, refused', async (t) => {
       // #108: B03-DNN and F01-DNN; (r121) B09-DNN's outline and tables.
       ['VN-B03-DNN', false, 'preview'],
       ['VN-B09-DNN', false, 'preview'],
+      ['VN-B09-DNN-V01', false, 'preview'],
+      ['VN-B09-DNN-V02', false, 'preview'],
       ['VN-B09-DNN-V03', false, 'preview'],
+      ['VN-B09-DNN-V04', false, 'preview'],
       ['VN-B09-DNN-V05', false, 'preview'],
+      ['VN-B09-DNN-V06', false, 'preview'],
+      ['VN-B09-DNN-V07', false, 'preview'],
+      ['VN-B09-DNN-V08', false, 'preview'],
       ['VN-B09-DNN-V09', false, 'preview'],
       ['VN-B09-DNN-V10', false, 'preview'],
       ['VN-B09-DNN-V11', false, 'preview'],
+      ['VN-B09-DNN-V12', false, 'preview'],
       ['VN-B09-DNN-V13', false, 'preview'],
       ['VN-B09-DNN-VI', false, 'preview'],
       // #110 part 2 (core2 r123): Circular 99's statements.
@@ -811,12 +907,22 @@ test('the tools: listed, evaluated, refused', async (t) => {
       ['VN-B03-DN', false, 'preview'],
       ['VN-B09-DN', false, 'preview'],
       ['VN-B09-DN-V01', false, 'preview'],
+      ['VN-B09-DN-V02', false, 'preview'],
       ['VN-B09-DN-V03', false, 'preview'],
+      ['VN-B09-DN-V04', false, 'preview'],
+      ['VN-B09-DN-V07', false, 'preview'],
       ['VN-B09-DN-V09', false, 'preview'],
+      ['VN-B09-DN-V12', false, 'preview'],
+      ['VN-B09-DN-V12B', false, 'preview'],
+      ['VN-B09-DN-V14', false, 'preview'],
       ['VN-B09-DN-V16', false, 'preview'],
       ['VN-B09-DN-V17', false, 'preview'],
+      ['VN-B09-DN-V18', false, 'preview'],
       ['VN-B09-DN-V19', false, 'preview'],
+      ['VN-B09-DN-V23', false, 'preview'],
+      ['VN-B09-DN-V25', false, 'preview'],
       ['VN-B09-DN-V27', false, 'preview'],
+      ['VN-B09-DN-V29', false, 'preview'],
       ['VN-B09-DN-VII', false, 'preview'],
       // core2 r135 (#110): Circular 99's interim statements.
       ['VN-B01a-DN', false, 'preview'],

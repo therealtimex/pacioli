@@ -15,6 +15,7 @@ const MARKED: FctNow = {
     foreignContractor: true,
     vatGroup: 'services',
     citLine: 'securitiesReinsurance',
+    securitiesKind: null,
     priceIncludesTax: true,
     treatyCitReliefPercent: 0,
     borneTaxAccount: null,
@@ -155,6 +156,13 @@ export default defineEntry({
       kind: 'other',
       label: 'No: the terms hidden (kept), and the months named',
       render: form(saves, { act: ['[data-test=fct-withhold-no]'] }),
+    },
+    {
+      id: 'reinsurance',
+      kind: 'other',
+      label:
+        'The CIT kind that takes in reinsurance: whether it is, and the form it goes on',
+      render: form(saves, { act: ['[data-test=fct-kind-reinsurance]'] }),
     },
     {
       id: 'excludes',

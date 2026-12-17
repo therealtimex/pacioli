@@ -607,6 +607,8 @@ export interface FormLine {
   note: string | null;
   top?: boolean;
   memo?: boolean;
+  /** Read by the form's checks only: not a line of the form. */
+  checkOnly?: true;
   source:
     | { kind: 'accounts'; terms: FormTerm[] }
     | { kind: 'formula'; expression: string }
@@ -678,6 +680,14 @@ export interface StatutoryForm {
     oneSided: { account: string; accountNumber?: string | null }[];
   };
   leftOut: { account: string; column: string; balance: string }[];
+  /** Issue 198: the account for loans made, and whether it counts as one. */
+  loansMade?: {
+    account: string;
+    counted: boolean;
+    line: string;
+    /** Where loans belong: the line above, when counted. */
+    receivables: string;
+  }[];
   /**
    * The form's own checks, from the engine (core-dev's r8: two lines that
    * must be equal in every column). Absent from an engine before them.
@@ -802,7 +812,87 @@ export function traceFor(line: FormLine, column: string): FormTrace | null {
  * measured), which is what a reviewer checks.
  */
 export function hasTrace(line: FormLine): boolean {
-  return line.trace.length > 0;
+  // A section's heading has no figure to trace (task vn10); nor has a line
+  // that says who fills it, or which note does (Product/UX vn10 ask 4).
+  return (
+    line.trace.length > 0 &&
+    !(
+      line.source?.kind === 'none' &&
+      (line.source.reason === 'Section heading.' || !!line.fill)
+    )
+  );
+}
+
+/** V.9 to V.11 and V.13 share a page whose sections have letters. */
+const LETTERED: Record<string, Record<string, string>> = {
+  'VN-B09-DN-V09': { 'V.10': 'B', 'V.11': 'C', 'V.13': 'D' },
+};
+/**
+ * Task vn10 (Product/UX ask 4, S3-1): the line where an outline's section
+ * starts on the note's page ("V.22" → "22"), when it isn't the page's first:
+ * a note with a page to itself, or the first on a shared one, has none.
+ */
+export function sectionLine(
+  form: string,
+  section: string,
+  lines: { code: string }[]
+): string | undefined {
+  const no = /^V\.(\d+)$/.exec(section)?.[1];
+  if (!no) return undefined;
+  const code =
+    LETTERED[form]?.[section] ??
+    lines.find((l) => new RegExp(`^${no}(?!\\d)`).test(l.code))?.code;
+  return code && code !== lines[0]?.code ? code : undefined;
+}
+
+/** Notes whose own name is too long to be read in the list on a phone. */
+const SHORT_NOTES: Record<string, string> = {
+  'VN-B09-DNN-V13': 'V.13: Đối chiếu vốn chủ sở hữu',
+  'VN-B09-DNN-VI': 'VI: Báo cáo kết quả hoạt động kinh doanh',
+  'VN-B09-DN-V04': 'V.4, V.5: Phải thu khác, tài sản thiếu',
+  'VN-B09-DN-V07': 'V.7, V.8: Hàng tồn kho, tài sản dở dang',
+  'VN-B09-DN-V09': 'V.9–V.11, V.13: TSCĐ, bất động sản đầu tư',
+  'VN-B09-DN-V12': 'V.12.1: Tài sản sinh học khác',
+  'VN-B09-DN-V12B': 'V.12.2: Súc vật đã trưởng thành',
+  'VN-B09-DN-V14': 'V.14, V.15: Chờ phân bổ, tài sản khác',
+  'VN-B09-DN-V18': 'V.18, V.20–V.22: Cổ tức, phải trả khác',
+  'VN-B09-DN-V23': 'V.23, V.26: Trái phiếu, thuế hoãn lại',
+  'VN-B09-DN-V27': 'V.27 a): Đối chiếu vốn chủ sở hữu',
+  'VN-B09-DN-VII': 'VII: Báo cáo kết quả hoạt động kinh doanh',
+};
+export interface FormChoices {
+  /** The notes' form (B09-DNN), over its tables; null for the others. */
+  notes: string | null;
+  forms: { form: FormSummary; name: string }[];
+}
+/**
+ * Task vn10: the forms to choose from, in their order, with a form's notes
+ * together under one heading and so named by section and subject only. The
+ * page's own heading has a note's full name.
+ */
+export function formChoices(forms: FormSummary[]): FormChoices[] {
+  const out: FormChoices[] = [];
+  for (const form of forms) {
+    const notes = /^VN-(B09-DNN?)(?:-|$)/.exec(form.id)?.[1] ?? null;
+    const name = notes
+      ? SHORT_NOTES[form.id] ??
+        form.name.local
+          .replace(`Thuyết minh BCTC (${notes}) `, '')
+          .replace(` (Mẫu số ${notes})`, '')
+      : form.name.local;
+    const last = out[out.length - 1];
+    if (last && last.notes === notes) last.forms.push({ form, name });
+    else out.push({ notes, forms: [{ form, name }] });
+  }
+  return out;
+}
+
+/** A form's lines, then those only its checks read, which it doesn't print. */
+export function linesInOrder(lines: FormLine[]): FormLine[] {
+  return [
+    ...lines.filter((l) => !l.checkOnly),
+    ...lines.filter((l) => l.checkOnly),
+  ];
 }
 
 /** How many coverage findings there are (unmapped, overlapping, one-sided, left out). */

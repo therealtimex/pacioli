@@ -104,8 +104,8 @@ export async function selfApprovalOf(
     id: string;
     draftedBy: string | null;
     draftedFor?: string | null;
-    /** Task lp1 (#182): a till batch's second maker (TillHeader.alsoMadeBy). */
-    till?: { alsoMadeBy?: string } | null;
+    /** Task lp1 (#182, issue 199): a till batch's other makers (TillHeader). */
+    till?: { alsoMadeBy?: string; countedBy?: string } | null;
   },
   input: {
     decision: 'approve' | 'reject';
@@ -136,9 +136,11 @@ export async function selfApprovalOf(
     }
     return true;
   }
-  const maker = [record.draftedBy, record.till?.alsoMadeBy ?? null].find((m) =>
-    samePrincipal(m, input.approverId)
-  );
+  const maker = [
+    record.draftedBy,
+    record.till?.alsoMadeBy ?? null,
+    record.till?.countedBy ?? null,
+  ].find((m) => samePrincipal(m, input.approverId));
   if (!maker) return false;
 
   if (input.approverKind === 'delegate') {
@@ -189,6 +191,28 @@ export async function assertSelfApprovalAllowed(
       `${record.id} was self-approved by ${by ?? '?'}, and this company now requires a second approver: someone other than the drafter must approve it. Request approval again. Nothing was posted.`,
       { ...details, approvalId: record.id, draftedBy: record.draftedBy }
     );
+  }
+}
+
+/**
+ * Issue 199: whether posting would refuse `record` for that one reason now
+ * (the setting may have been switched on since the approval). Asks posting's
+ * own check, so the two can't disagree.
+ */
+export async function secondApproverNeededToPost(
+  fyo: Fyo,
+  record: Parameters<typeof assertSelfApprovalAllowed>[1]
+): Promise<boolean> {
+  try {
+    await assertSelfApprovalAllowed(fyo, record, {});
+    return false;
+  } catch (error) {
+    if (
+      error instanceof AgentToolError &&
+      error.code === 'SECOND_APPROVER_REQUIRED'
+    )
+      return true;
+    throw error;
   }
 }
 

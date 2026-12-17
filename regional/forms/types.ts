@@ -244,6 +244,13 @@ export interface FormLine {
    */
   checkOnly?: boolean;
   /**
+   * Task vn10 (#108): a line the printed form doesn't have, shown only when
+   * it has something to say: left out of the result, and so of the page, the
+   * CSV and the PDF, when its figure (unrounded) is zero in every column.
+   * Totals and checks read it either way.
+   */
+  onlyWithBalance?: true;
+  /**
    * #108: the columns the line is filled in; blank in the others (B09-DNN's
    * net book value: at the period's start and end, not its movements).
    */
@@ -276,6 +283,17 @@ export interface FormCheck {
    */
   booksStartLateNote?: Label;
 }
+
+/** A TT133 company's own account for loans made (issue 198). */
+export const LOANS_MADE_NUMBER = '12883';
+/**
+ * What its balance is read as, shown in a line's source: still under 128 and
+ * 1288 for other forms.
+ */
+export const LOANS_MADE_CODE = '12883 (cho vay)';
+/** How to open it, in the forms' notes; left out once the company has it. */
+export const LOANS_MADE_HOW =
+  'To have Pacioli do it, open account 12883 under 128 with "cho vay" or "loan" in its name from the start (a name can\'t be changed once the account is used), and move the loans to it from 1288 by a journal entry, which a person approves. Last year\'s column keeps them where they were then, and the long-term part stays for your accountant.';
 
 export interface FormDefinition {
   /** Stable id, e.g. "VN-B01a-DNN". */
@@ -330,7 +348,26 @@ export interface FormDefinition {
    * report lists the chart's leaf accounts of these root types that no
    * account term takes (or that two terms take on the same side).
    */
-  coverage: { rootTypes: string[]; exclude?: string[] };
+  coverage: {
+    rootTypes: string[];
+    exclude?: string[];
+    /**
+     * Task vn10 (#108): for a note, which reads a few accounts only: a leaf
+     * account is in the report when the form (its checks too) reads it or an
+     * account above it, but no line takes it. One numbered unlike its
+     * parent (900 under 156) is missed by the line and by its check alike.
+     * `exclude`: what a check reads that another note's lines take.
+     */
+    underRead?: boolean;
+  };
+  /**
+   * Issue 198, Circular 133 (Điều 81): loans made, kept in 1288, belong under
+   * other receivables. The forms tell them apart when they are in an account
+   * numbered `LOANS_MADE_NUMBER` whose name says loans; that account, and
+   * every account under it, are then read as `LOANS_MADE_CODE`.
+   * `now` and `right`: where the form has it without that name, and with it.
+   */
+  loansMade?: { now: string; right: string };
   /** When this form applies to a company (e.g. its chart has 911 and 4212). */
   appliesTo: {
     country?: string;

@@ -27,7 +27,7 @@ import {
   rateWords,
   runWords,
   termsLink,
-  vatReturnBack,
+  returnBack,
 } from '../src/lib/fctTerms';
 import { saysVatCut } from '../src/lib/fctTerms';
 import type { FctTerms, ForeignContractors } from '../src/lib/fctTerms';
@@ -106,6 +106,7 @@ const TERMS: FctTerms = {
   foreignContractor: true,
   vatGroup: 'services',
   citLine: 'securitiesReinsurance',
+  securitiesKind: null,
   priceIncludesTax: true,
   treatyCitReliefPercent: 0,
   borneTaxAccount: null,
@@ -257,11 +258,12 @@ test('vn11 1: the owner reads: terms with the percent first, what is undecided, 
   t.equal(p.text(`ctax-cit-${BETA}`), w('fctTerms.f.undecided'));
   t.equal(
     p.text(`ctax-notes-${ALPHA}`),
-    w('fctTerms.changedWhy', {
-      date: '2026-12-15',
-      who: 'Sample Owner',
-      why: 'annex 2',
-    })
+    w('fctTerms.note.kind') +
+      w('fctTerms.changedWhy', {
+        date: '2026-12-15',
+        who: 'Sample Owner',
+        why: 'annex 2',
+      })
   );
   t.equal(p.text(`ctax-notes-${BETA}`), w('fctTerms.note.undecided'));
   t.equal(
@@ -614,8 +616,13 @@ test('vn11 8: lib: the body, the months, the checks, the links', (t) => {
     'the account changes no return'
   );
   t.deepEqual(monthsChanged(now, { ...p, relief: '40' }), ['2026-08']);
-  t.equal(firstUndecided(p), null);
-  t.equal(firstUndecided(picksOf({ ...now, terms: excl })), 'borneTaxAccount');
+  t.equal(firstUndecided({ ...p, securitiesKind: 'securitiesTransfer' }), null);
+  t.equal(
+    firstUndecided(
+      picksOf({ ...now, terms: { ...excl, citLine: 'services' } })
+    ),
+    'borneTaxAccount'
+  );
   for (const relief of ['-1', '1.5', '101', 'x'])
     t.ok(picksProblem({ ...p, relief }), relief);
   t.equal(picksProblem({ ...p, relief: '100' }), null);
@@ -624,12 +631,75 @@ test('vn11 8: lib: the body, the months, the checks, the links', (t) => {
     rateWords('cit', 'services', 0.1, 'vi', inLang('vi')),
     '0,1% · Dịch vụ'
   );
-  t.deepEqual(vatReturnBack(termsLink(ALPHA, '2026-Q3').query), {
-    path: '/vat-return',
-    query: { period: '2026-Q3' },
+  t.deepEqual(returnBack(termsLink(ALPHA, '2026-Q3').query), {
+    to: { path: '/vat-return', query: { period: '2026-Q3' } },
+    label: 'nav.vatReturn',
+    back: 'fctTerms.backToVat',
   });
-  t.equal(vatReturnBack({ from: 'https://example.com' }), null);
-  t.deepEqual(vatReturnBack({ from: 'vat-return', period: 'x' })?.query, {});
+  // Product/UX vn11 ask 5, S3-5: the contractor tax return's month too.
+  t.deepEqual(
+    returnBack(termsLink(ALPHA, '2026-08', 'contractor-return').query),
+    {
+      to: { path: '/contractor-return', query: { period: '2026-08' } },
+      label: 'nav.contractorReturn',
+      back: 'fctTerms.backToReturn',
+    }
+  );
+  t.equal(returnBack({ from: 'constructor' }), null, 'a name every object has');
+  t.equal(returnBack({ from: 'https://example.com' }), null);
+  t.deepEqual(returnBack({ from: 'vat-return', period: 'x' })?.to.query, {});
+  t.end();
+});
+
+test('vn11 12: reinsurance: asked under its CIT rate only, said on the row, kept when the rate comes back (Product/UX ask 7)', async (t) => {
+  const p = await page('owner');
+  const note = `ctax-notes-${ALPHA}`;
+  t.ok(p.text(note).includes(w('fctTerms.note.kind')), 'not decided: counted');
+  t.notOk(p.text(`ctax-notes-${BETA}`).includes(w('fctTerms.note.kind')));
+  await p.click(`ctax-change-${ALPHA}`);
+  t.ok(p.one('fct-kind'));
+  t.ok(p.text('fct-kind').includes(w('fctTerms.f.kindHelp')));
+  await pick(p, 'fct-kind-reinsurance');
+  t.ok(p.one('fct-months'), 'its returns change');
+  const rate = (value: string) =>
+    fire(p, 'fct-cit', 'onChange', { target: { value } });
+  await rate('services');
+  t.notOk(p.one('fct-kind'), 'another rate: not asked');
+  await rate('securitiesReinsurance');
+  answer = () => saved(ALPHA);
+  await submit(p);
+  t.deepEqual(
+    posts.map((b) => b.foreignContractorTerms),
+    [{ party: ALPHA, securitiesKind: 'reinsurance' }],
+    'the answer was kept, and only it is sent'
+  );
+  p.unmount();
+
+  view = () => ({
+    foreignContractors: {
+      ...VIEW,
+      contractors: VIEW.contractors.map((c) => ({
+        ...c,
+        terms: { ...c.terms, securitiesKind: 'reinsurance' },
+      })),
+    },
+  });
+  const q = await page('approver');
+  t.ok(q.text(note).includes(w('fctTerms.note.reinsurance')));
+  q.unmount();
+  view = () => ({ foreignContractors: VIEW });
+
+  const now = { party: ALPHA, terms: TERMS, returnMonths: [] };
+  const picks = picksOf(now);
+  t.equal(firstUndecided(picks), 'securitiesKind', 'a return’s link goes here');
+  t.deepEqual(
+    fctTermsBody(
+      { ...TERMS, securitiesKind: 'reinsurance' },
+      { ...picks, citLine: 'services' }
+    ),
+    { party: ALPHA, citLine: 'services' },
+    'another rate: the server drops the answer'
+  );
   t.end();
 });
 

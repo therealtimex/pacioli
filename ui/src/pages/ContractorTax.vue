@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * issue 111 (task vn11; Product/UX vn11 ask 1): Reports → Foreign contractor
- * tax, for a Vietnamese company: the foreign suppliers it withholds tax
+ * issue 111 (task vn11; Product/UX vn11 ask 1): Reports → Foreign
+ * contractors, for a Vietnamese company: the foreign suppliers it withholds tax
  * for, the terms their tax is worked out from, what isn't decided yet and
  * who last changed them, from `GET /api/view/foreign-contractors`. The
  * owner changes them here (FctTermsForm); a named approver reads the page;
@@ -11,7 +11,8 @@
  *   Change (S4-3); wider, they're a full-width line under its row.
  * - Other suppliers: the likeliest first, ten and "Show all" (S3-4), each
  *   saying why it's listed (S4-1).
- * - From the VAT return page (`?party=&from=vat-return&period=`): the owner
+ * - From the VAT return or the contractor tax return
+ *   (`?party=&from=vat-return|contractor-return&period=`): the owner
  *   gets the form open on the first undecided term, whoever that page
  *   named (S3-2); others, focus on the name. The way back is in the header
  *   and in the saved line (S3-1); the party leaves the address after Save.
@@ -29,7 +30,8 @@ import {
   OTHERS_SHOWN,
   percentWords,
   rateWords,
-  vatReturnBack,
+  returnBack,
+  SECURITIES_LINE,
   type FctContractor,
   type FctNow,
   type FctOther,
@@ -77,10 +79,10 @@ const block = computed(() =>
 );
 const owner = computed(() => isOwnerSignIn());
 
-const vatBack = computed(() => vatReturnBack(route.query));
+const toReturn = computed(() => returnBack(route.query));
 const back = computed(() =>
-  vatBack.value
-    ? { to: vatBack.value, label: t('nav.vatReturn') }
+  toReturn.value
+    ? { to: toReturn.value.to, label: t(toReturn.value.label) }
     : reportsBack()
 );
 
@@ -110,6 +112,17 @@ const undecidedNote = (c: FctContractor) =>
     : onlyAccount(c)
     ? t('fctTerms.note.account')
     : t('fctTerms.note.undecided');
+/** Reinsurance is declared on another form; not decided, it's still counted. */
+const kindNote = (c: FctContractor) =>
+  c.terms.citLine !== SECURITIES_LINE ||
+  c.terms.securitiesKind === 'securitiesTransfer'
+    ? ''
+    : c.terms.securitiesKind
+    ? t('fctTerms.note.reinsurance')
+    : t('fctTerms.note.kind');
+const kindWarns = (c: FctContractor) => !c.terms.securitiesKind;
+const noted = (c: FctContractor) =>
+  !!(undecidedNote(c) || kindNote(c) || changedWords(c));
 function changedWords(c: FctContractor) {
   const l = c.lastChange;
   if (!l) return '';
@@ -218,7 +231,7 @@ async function tryAgain() {
   );
 }
 
-/** The VAT return's link: the form for the owner, the name for others. */
+/** A return's link: the form for the owner, the name for others. */
 async function openLinked() {
   const party =
     typeof route.query.party === 'string' ? route.query.party.trim() : '';
@@ -277,11 +290,11 @@ const columns = computed(() => (owner.value ? 6 : 5));
         >
           {{ notice }}
           <RouterLink
-            v-if="vatBack"
-            :to="vatBack"
+            v-if="toReturn"
+            :to="toReturn.to"
             class="link"
             data-test="ctax-notice-back"
-            >{{ t('fctTerms.backToVat') }}</RouterLink
+            >{{ t(toReturn.back) }}</RouterLink
           >
         </Alert>
         <Notice v-if="outOfDate" level="attention" data-test="ctax-stale">
@@ -356,7 +369,7 @@ const columns = computed(() => (owner.value ? 6 : 5));
               <template v-for="c in r.contractors" :key="c.party">
                 <tr
                   :class="{
-                    'ctax-noted': undecidedNote(c) || changedWords(c),
+                    'ctax-noted': noted(c),
                   }"
                   :data-test="`ctax-row-${c.party}`"
                 >
@@ -392,7 +405,7 @@ const columns = computed(() => (owner.value ? 6 : 5));
                     }}
                   </td>
                   <td
-                    v-if="owner || undecidedNote(c) || changedWords(c)"
+                    v-if="owner || noted(c)"
                     :class="{ 'ctax-card-only': !owner }"
                   >
                     <!-- On a card, the contractor's lines are in it, above
@@ -400,6 +413,16 @@ const columns = computed(() => (owner.value ? 6 : 5));
                     <div class="ctax-card-only space-y-1 pb-2 text-sm">
                       <p v-if="undecidedNote(c)" class="text-status-warn-fg">
                         {{ undecidedNote(c) }}
+                      </p>
+                      <p
+                        v-if="kindNote(c)"
+                        :class="
+                          kindWarns(c)
+                            ? 'text-status-warn-fg'
+                            : 'text-text-muted'
+                        "
+                      >
+                        {{ kindNote(c) }}
                       </p>
                       <p v-if="changedWords(c)" class="text-text-muted">
                         <WholeText :text="changedWords(c)" />
@@ -419,13 +442,21 @@ const columns = computed(() => (owner.value ? 6 : 5));
                   </td>
                 </tr>
                 <tr
-                  v-if="undecidedNote(c) || changedWords(c)"
+                  v-if="noted(c)"
                   class="ctax-notes"
                   :data-test="`ctax-notes-${c.party}`"
                 >
                   <td :colspan="columns" class="space-y-1 text-sm">
                     <p v-if="undecidedNote(c)" class="text-status-warn-fg">
                       {{ undecidedNote(c) }}
+                    </p>
+                    <p
+                      v-if="kindNote(c)"
+                      :class="
+                        kindWarns(c) ? 'text-status-warn-fg' : 'text-text-muted'
+                      "
+                    >
+                      {{ kindNote(c) }}
                     </p>
                     <p v-if="changedWords(c)" class="text-text-muted">
                       <WholeText :text="changedWords(c)" />

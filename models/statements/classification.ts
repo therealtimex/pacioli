@@ -348,6 +348,11 @@ const EQUITY_BY_NAME: Record<string, EquityClass> = {
   'Current Year Earnings': eq('retainedEarnings', 'other'),
 };
 
+/** Circular 99's 343, bonds issued. */
+export const BONDS_ISSUED = '343';
+const isCircular99Only = (a: AccountInfo) =>
+  [BONDS_ISSUED, '221', '222'].some((p) => a.accountNumber?.startsWith(p));
+
 /** TT133 (fixtures/verified/vn.json), by account number prefix. */
 const CASH_FLOW_BY_NUMBER: Record<string, CashFlowClass> = {
   '111': cf('cash'),
@@ -375,6 +380,12 @@ const CASH_FLOW_BY_NUMBER: Record<string, CashFlowClass> = {
   '336': cf('operating', 'otherPayables'),
   '338': cf('operating', 'otherPayables'),
   '341': cf('financing', 'borrowings'),
+  // Circular 99's own accounts, as its B03-DN (Phụ lục IV) has them: bonds
+  // issued on 33 and 34, stakes in subsidiaries, joint ventures and
+  // associates on 25 and 26. Circular 133's chart has none of them.
+  [BONDS_ISSUED]: cf('financing', 'borrowings'),
+  '221': cf('investing', 'investments'),
+  '222': cf('investing', 'investments'),
   '352': cf('operating', 'provisions'),
   '353': cf('operating', 'otherPayables'),
   '356': cf('operating', 'otherPayables'),
@@ -619,6 +630,13 @@ export async function loadClassification(fyo: Fyo): Promise<Classification> {
       const own = cashSetting.get(n.name);
       if (own) return { ...own, source: 'company', from: n.name };
       const rule = cashFlowRule(n);
+      // These had no rule before: a choice the company made on a group
+      // above one of them still counts for it.
+      if (rule && chart === 'TT133' && isCircular99Only(n))
+        for (const up of chain(n)) {
+          const choice = cashSetting.get(up.name);
+          if (choice) return { ...choice, source: 'company', from: up.name };
+        }
       if (rule) return { ...rule, source: 'chart', from: n.name };
       const byType = n.accountType ? CASH_FLOW_BY_TYPE[n.accountType] : null;
       if (byType) return { ...byType, source: 'accountType', from: n.name };

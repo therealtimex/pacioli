@@ -153,7 +153,7 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 - **Prototypes** (Screens and proposed components) have their own rules: Prototyping in the design gallery, below.
 - **The checks:**
   - `ui/tests/testDesign.spec.ts`: every component has an entry with its states (components from before the gallery are listed with the round they're due in, and that list only shrinks); where Screens and proposed components live and what they may import; sample data is pure data; no storage or fetch in the gallery.
-  - `ui/tests/testGallery.spec.ts`: the build passes `check.cjs` (the workflow's own check); the headless pass draws every page and scenario in Chromium at the five widths, light and dark, with no sideways scroll (of the page, of any box inside it, or of a dialog's text past the window), no console error, and focus where the scenario says. `yarn gallery:preview` serves that pass, and once more under `/pacioli/` as Pages does.
+  - `ui/tests/testGallery.spec.ts`: the build passes `check.cjs` (the workflow's own check); the headless pass draws every page and scenario in Chromium at the five widths, light and dark, with no sideways scroll (of the page, of any box inside it, or of a dialog's text past the window), no console error, and focus where the scenario says. `yarn gallery:preview` serves that pass, and once more under `/pacioli/` as Pages does. The Pages workflow runs the same pass on the build it is about to publish (`PACIOLI_GALLERY_PUBLISH=ui/gallery/dist sh scripts/test.sh ui/tests/testGallery.spec.ts`): a finding stops the publish, and so does a missing browser, which an ordinary test run skips.
 
 ## Prototyping in the design gallery
 
@@ -176,13 +176,13 @@ Pacioli's prototypes are made in the design gallery, from the app's own componen
 2. Write its entry, `ui/gallery/entries/screens/<Name>.ts`: group Screens, `source: 'screens/<Name>.vue'`, and its states. Each state draws the Screen with `inShell` (`ui/gallery/screenShell.ts`): the app's shell, a sample sign-in and the page's own address. Like every entry, it shows default, focus, disabled, loading, error and long text, or says in `notApplicable` why not.
 3. A proposed component gets `ui/gallery/entries/proposed/<Name>.ts` (group Proposed, `source: 'proposed/<Name>.vue'`) with the same states as a base component.
 
-The first Screen is the decided approvals list (`ui/gallery/screens/ApprovalsDecided.vue`, its entry and `sample/decided.ts`). To show a page, start from its template (Page templates, below).
+The first Screen is the approvals list, waiting and decided (`ui/gallery/screens/ApprovalsDecided.vue`, its entry and `sample/decided.ts`). The till's sale (`screens/TillSale.vue`) is one that works: find an item, take the money, finish the sale, all on sample items. To show a page, start from its template (Page templates, below).
 
 **Sample data for what Pacioli can't read yet.** A Screen may show a part the app has no source for, so the design can be judged whole, if its entry's about says so and says when the real page shows it. Home's Screen (`screens/HomePage.vue`, G3 S8) shows the next filing (a Needs you card and a band item) from sample data: Pacioli has no due-date source for returns yet, so the real Home shows them only once one exists. Until then it leaves them out.
 
 **How it shows:** a Screen is shown one state at a time, edge to edge, under a strip that links each of its states. Its shell has the app's real sidebar from 1024 px, so the gallery's sidebar band is left out.
 
-**Build and check:** `yarn gallery:build`, then `node ui/gallery/check.cjs ui/gallery/dist`, as the Pages workflow does. Look at it with `yarn gallery:preview`. `testDesign` checks where each prototype lives and what it imports. `testGallery` draws every state at every width, in light and dark.
+**Build and check:** `yarn gallery:build`, then `node ui/gallery/check.cjs ui/gallery/dist`, as the Pages workflow does before its browser check. Look at it with `yarn gallery:preview`. `testDesign` checks where each prototype lives and what it imports. `testGallery` draws every state at every width, in light and dark.
 
 ## Page templates
 

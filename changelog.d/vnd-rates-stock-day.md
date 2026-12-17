@@ -1,5 +1,0 @@
-### Fixed
-
-- **Vietnam, books in another currency, with stock: a shipment's, purchase receipt's or stock movement's day was named one day early when its VND rate was missing** (Refs #111, #109). In v0.4.19 to v0.4.26, on a computer set to Vietnam time (or any other zone ahead of UTC), the list of documents without a rate gave 14 December for a shipment of 15 December. A rate for the wrong day may have been recorded because of it. Invoices, payments and journal entries aren't affected, nor are books kept in đồng. Nothing Pacioli posted is wrong.
-  - **What to do, if your agent recorded rates for these documents:** open Reports → VND rates, choose the period, and look under Recorded. Compare the day in "where the rate comes from" with the document's own day, which the page shows. If they differ, choose Change and give the rate of the document's day. The old rate stays in the history.
-  - **If you change one,** open that period's Vietnamese returns again: their figures in đồng use the new rate. If you have already filed one, ask your accountant.

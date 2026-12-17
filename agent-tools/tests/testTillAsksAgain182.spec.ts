@@ -307,8 +307,8 @@ for (const c of COUNTRIES) {
     ['short', -5, 0, false, true],
     ['over', 5, 0, false, true],
     ['even, with cash taken out', 0, 20, false, true],
-    ["short, a cashier's own sign-in", -5, 0, true, false],
-    ["even, a cashier's own sign-in", 0, 0, true, false],
+    ["short, a cashier's own sign-in", -5, 0, true, true],
+    ["even, a cashier's own sign-in", 0, 0, true, true],
   ] as const)
     test(`${c.country}: ${label}`, async (t) => {
       if (signIn && !actor.login) actor.login = await signInOf('Fay');
@@ -360,7 +360,11 @@ for (const c of COUNTRIES) {
         TOKEN
       );
       const view = (await tillSessionView(fyo, session)).session as Any;
-      t.equal(view.asksAgain, named ? 'Dee' : undefined, 'who the page names');
+      t.equal(
+        view.asksAgain,
+        named ? drafter : undefined,
+        'who the page names'
+      );
       if (out) {
         for (const cashOut of [null, undefined]) {
           const left = await refusal(() =>

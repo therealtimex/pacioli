@@ -231,6 +231,7 @@ test('the owner sets the terms: one action, its AuditRecord; the answer names it
     foreignContractor: true,
     vatGroup: 'services',
     citLine: 'services',
+    securitiesKind: null,
     priceIncludesTax: true,
     treatyCitReliefPercent: 0,
     borneTaxAccount: null,

@@ -38,12 +38,14 @@ import {
   requestTillSessionBatch,
   tillSectionOfBatch,
 } from '../batches';
-import { AgentToolError, toAgentToolError } from '../errors';
+import { AgentToolError, toAgentToolError, fieldError } from '../errors';
+import { principalKey } from '../selfApproval';
 import { recordLapses } from '../lapse';
 import {
   outsideBooks,
   outsideBooksOf,
   outsideBooksWords,
+  returnedGoods,
 } from '../redeemedReturn';
 import type { OutsideBooks } from '../redeemedReturn';
 import { tillReceiptModel } from '../print/tillReceiptModel';
@@ -1012,7 +1014,20 @@ export async function discardSale(
           by,
           reason: String(body.reason ?? ''),
           ...(lapsed ? { lapsed } : {}),
-          ...(pointsReturn ? { pointsReturn } : {}),
+          ...(pointsReturn
+            ? {
+                pointsReturn: {
+                  ...pointsReturn,
+                  ...(pointsReturn.overSale
+                    ? {
+                        goods: (await returnedGoods(fyo, [invoice])).get(
+                          invoice
+                        ),
+                      }
+                    : {}),
+                },
+              }
+            : {}),
         });
       });
       return {
@@ -1615,13 +1630,36 @@ async function refuseChangedDrafts(
   }
 }
 
+/**
+ * Issue 199: an approver's name as their sign-in has it; `shared`: the owner's
+ * key, under the name set in Settings. Null: a cashier, or no name set.
+ */
+export type OwnName = { name: string; shared: boolean } | null;
+
+/**
+ * Issue 199: who closes it, or asks again. An approver is recorded under the
+ * name they decide with, whatever was typed. The owner's key is shared on a
+ * till without cashier sign-ins, so there its name stays the one typed.
+ */
+const closerName = (
+  s: Row,
+  body: Record<string, unknown>,
+  actor: TillActor | undefined,
+  ownName: OwnName
+) =>
+  !actor && ownName && (s.cashierLogin || !ownName.shared)
+    ? ownName.name
+    : nameOf(actor, body.closedBy);
+
 /** Count (unless already counted the same), the closing entry, the batch. */
 async function closeInTransaction(
   fyo: Fyo,
   session: string,
   body: Record<string, unknown>,
   key: string,
-  actor?: TillActor
+  actor?: TillActor,
+  /** Issue 199: the approver's own name, when their sign-in says it. */
+  ownName: OwnName = null
 ) {
   const s = await sessionRow(fyo, session);
   await refuseHeldPointsReturn(fyo, session, {
@@ -1630,7 +1668,7 @@ async function closeInTransaction(
   });
   await refuseChangedDrafts(fyo, session, !!s.closedAt);
   const count = countRows(body.closingCount);
-  const by = nameOf(actor, body.closedBy);
+  const by = closerName(s, body, actor, ownName);
   if (!s.closedAt) {
     await recordClosingCount(fyo, {
       session,
@@ -1702,6 +1740,7 @@ async function closeInTransaction(
     session,
     draftedBy: login ? `cashier:${login}` : by,
     closedBy: by,
+    askedByLogin: actor?.login ?? null,
     key,
   });
   // core-dev-2 r12: an empty session (no documents, counted even, no cash
@@ -1783,11 +1822,19 @@ export async function previewClose(
   fyo: Fyo,
   session: string,
   body: Record<string, unknown>,
-  actor?: TillActor
+  actor?: TillActor,
+  ownName: OwnName = null
 ) {
   return serialized(async () => {
     const out = await dryRun(fyo, () =>
-      closeInTransaction(fyo, session, body, `till-preview-${session}`, actor)
+      closeInTransaction(
+        fyo,
+        session,
+        body,
+        `till-preview-${session}`,
+        actor,
+        ownName
+      )
     );
     return { preview: previewOf(fyo, out) };
   });
@@ -1797,7 +1844,8 @@ export async function closeSession(
   fyo: Fyo,
   session: string,
   body: Record<string, unknown>,
-  actor?: TillActor
+  actor?: TillActor,
+  ownName: OwnName = null
 ) {
   return idempotentTillWrite(
     fyo,
@@ -1807,7 +1855,22 @@ export async function closeSession(
     async (call) => {
       const key = String(body.idempotencyKey);
       const out = await withDbTransaction(fyo, async () => {
-        const o = await closeInTransaction(fyo, session, body, key, actor);
+        // Issue 199: with no name nobody would be recorded for it, and the
+        // same person could approve it as if someone else had asked.
+        const s = await sessionRow(fyo, session);
+        if (!principalKey(closerName(s, body, actor, ownName)))
+          throw fieldError(
+            'closedBy',
+            'it is blank: send the name of the person who counted the till, or who asks again. Nothing was recorded.'
+          );
+        const o = await closeInTransaction(
+          fyo,
+          session,
+          body,
+          key,
+          actor,
+          ownName
+        );
         const difference = o.section?.difference ?? o.entry.difference;
         if (
           body.expectedDifference !== undefined &&

@@ -21,6 +21,7 @@
  *   location as at the document's date.
  */
 import { Fyo } from 'fyo';
+import { isShort, shortBy, Total } from 'models/inventory/quantities';
 import { stockQuantityAround } from 'models/inventory/valuation';
 import {
   BatchWhere,
@@ -71,6 +72,8 @@ export async function traceIssues(
   // line asking for each (the path an issue is reported on).
   // lead (r53 n1): every line going out, by item, location and batch (a
   // batched item) or item and location, checked against later entries too.
+  // Issue 194: in line order, with what the document's own lines bring in:
+  // `quantity` is the most it takes at once, `change` what it leaves.
   const goingOut = new Map<
     string,
     {
@@ -78,6 +81,7 @@ export async function traceIssues(
       location: string;
       batch: string | null;
       quantity: number;
+      change: Total;
       path: string;
     }
   >();
@@ -88,18 +92,27 @@ export async function traceIssues(
     const item = await loadRaw(fyo, 'Item', line.item);
     if (!item) continue;
     const sides = sidesOf(content, line);
-    if (sides.out && !item.hasSerialNumber) {
+    if (!item.hasSerialNumber) {
       const b = item.hasBatch && line.batch ? line.batch : null;
-      const key = `${line.item}\u0000${sides.out}\u0000${b ?? ''}`;
-      const g = goingOut.get(key) ?? {
-        item: line.item,
-        location: sides.out,
-        batch: b,
-        quantity: 0,
-        path,
-      };
-      g.quantity += stockQuantity(line);
-      goingOut.set(key, g);
+      for (const [location, sign] of [
+        [sides.out, -1],
+        [sides.in, 1],
+      ] as const) {
+        if (!location) continue;
+        const key = `${line.item}\u0000${location}\u0000${b ?? ''}`;
+        const g = goingOut.get(key) ?? {
+          item: line.item,
+          location,
+          batch: b,
+          quantity: 0,
+          change: new Total(),
+          path,
+        };
+        if (sign < 0 && !g.quantity) g.path = path;
+        g.change.add(sign * stockQuantity(line));
+        g.quantity = Math.max(g.quantity, -g.change.value);
+        goingOut.set(key, g);
+      }
     }
 
     // Batches.
@@ -236,6 +249,7 @@ export async function traceIssues(
   // balance never below 0 at a later posted entry, so a back-dated line is
   // refused at draft, before an approval.
   for (const g of goingOut.values()) {
+    if (!g.quantity) continue;
     // An unknown batch is refused above ("does not exist").
     if (g.batch && !(await loadRaw(fyo, 'Batch', g.batch))) continue;
     const around = await stockQuantityAround(fyo, {
@@ -246,8 +260,8 @@ export async function traceIssues(
     });
     const what = g.batch ? `batch ${g.batch}` : `Item "${g.item}"`;
     const field = g.batch ? `${g.path}.batch` : `${g.path}.quantity`;
-    let balance = around.before - g.quantity;
-    if (balance < -1e-9) {
+    const balance = new Total(around.before).add(g.change.value);
+    if (isShort(g.quantity, around.before)) {
       issues.push({
         field,
         message: `${what} has ${around.before} at ${g.location} on ${content.date}; the document takes ${g.quantity}`,
@@ -255,15 +269,18 @@ export async function traceIssues(
       continue;
     }
     for (const later of around.later) {
-      balance += later.quantity;
-      if (balance < -1e-9) {
+      balance.add(later.quantity);
+      if (isShort(0, balance.value)) {
         issues.push({
           field,
           message: `${what}: taking ${g.quantity} from ${g.location} on ${
             content.date
           } would leave ${later.referenceType} ${later.referenceName} (${
             later.date
-          }) short by ${-balance}: a later-dated entry already uses that stock. Date the line after it, or take less`,
+          }) short by ${shortBy(
+            0,
+            balance.value
+          )}: a later-dated entry already uses that stock. Date the line after it, or take less`,
         });
         break;
       }

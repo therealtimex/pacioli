@@ -12,6 +12,7 @@
  * host serves it under a sub-path.
  */
 import type { Approval, ApproverKind, Batch } from './view';
+import { ApiError } from './apiError';
 import { inboxSearch } from './inbox';
 import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
@@ -48,25 +49,7 @@ import type {
   TillSale,
 } from './till';
 
-export class ApiError extends Error {
-  status: number;
-  code: string;
-  /** The server's `details` (field issues on a refused draft, #11). */
-  details: unknown;
-
-  constructor(
-    status: number,
-    code: string,
-    message: string,
-    details?: unknown
-  ) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.code = code;
-    this.details = details ?? null;
-  }
-}
+export { ApiError, isTokenRefusal } from './apiError';
 
 export interface Health {
   status: string;
@@ -75,20 +58,6 @@ export interface Health {
 }
 
 type Fetch = typeof fetch;
-
-/**
- * The token itself was refused (sign in again): 401, or the approver
- * surface's 403 for agent credentials (FORBIDDEN with no field). A 403 that
- * names a field or another code is a refusal of the action (#11:
- * SELF_APPROVAL_REFUSED, SECOND_APPROVER_REQUIRED, FORBIDDEN for an agent's
- * request, APPROVAL_INVALID): the person stays signed in and is told why.
- */
-export function isTokenRefusal(err: ApiError): boolean {
-  if (err.status === 401) return true;
-  if (err.status !== 403 || err.code !== 'FORBIDDEN') return false;
-  const d = err.details as { field?: unknown } | null;
-  return !(d && typeof d === 'object' && d.field);
-}
 
 export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   async function call<T>(
@@ -1233,6 +1202,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * terms. Only the keys given change; null: not decided yet.
          */
         foreignContractorTerms?: FctTermsBody;
+        /** issue 109 (task vn11): the months declared by month, all of them. */
+        fctDeclareByMonth?: {
+          periods: { from: string; stop: string | null }[];
+        };
         /** issue 111 (task vn11): the owner marks a related party. */
         relatedParty?: RelatedBody;
         /** issue 111 (task vn11): the owner records documents' VND rates. */
@@ -1462,6 +1435,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           actionId: string | null;
         };
         /** issue 111 (task vn11): what saving a contractor's terms did. */
+        fctDeclareByMonthRequest?: {
+          changed: boolean;
+          actionId: string | null;
+        };
         foreignContractorTermsRequest?: {
           party: string;
           changed: boolean;
