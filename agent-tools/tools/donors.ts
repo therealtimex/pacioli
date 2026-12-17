@@ -76,7 +76,12 @@ function madeFor(c: Contribution, acks: AcknowledgmentRow[]) {
     const hit = a.covered.find(
       (x) => x.schemaName === c.schemaName && x.name === c.name
     );
-    if (hit) return { acknowledgment: a.name, amount: hit.amount };
+    if (hit)
+      return {
+        acknowledgment: a.name,
+        amount: hit.amount,
+        valueInReturn: hit.valueInReturn,
+      };
   }
   return null;
 }
@@ -390,6 +395,9 @@ export async function donorCheck(fyo: Fyo, year: number) {
   });
   const missingAcknowledgments = [];
   const missingDisclosures = [];
+  // Issue 219 (Product/UX S2): a letter made that no longer matches the
+  // gift, whatever its amount now: it is to be made again and sent.
+  const lettersToCorrect = [];
   const inKindNotChecked = [];
   for (const c of read.contributions) {
     if (c.kind !== 'Cash') {
@@ -398,6 +406,19 @@ export async function donorCheck(fyo: Fyo, year: number) {
       );
       continue;
     }
+    const made = coveringAcknowledgment(c, acks, true)
+      ? null
+      : madeFor(c, acks);
+    if (made)
+      lettersToCorrect.push({
+        ...item(
+          c,
+          `letter ${made.acknowledgment} says ${made.amount} received and ${made.valueInReturn} given in return; it no longer matches`
+        ),
+        letter: made.acknowledgment,
+        letterAmount: made.amount,
+        letterValueInReturn: made.valueInReturn,
+      });
     // v2 addendum (lead): the 250 test is on the contribution, the payment
     // less the value given in return; the 75 test on the gross payment.
     // (v1 had the 250 test on the gross payment.)
@@ -437,9 +458,13 @@ export async function donorCheck(fyo: Fyo, year: number) {
     },
     missingAcknowledgments,
     missingDisclosures,
+    lettersToCorrect,
     inKindNotChecked,
     ...writtenOffJson(read.contributions.filter((c) => c.kind === 'Cash')),
-    ok: !missingAcknowledgments.length && !missingDisclosures.length,
+    ok:
+      !missingAcknowledgments.length &&
+      !missingDisclosures.length &&
+      !lettersToCorrect.length,
     note: 'IRS Publication 1771: a written acknowledgment for a single contribution of 250 or more; a disclosure for a quid pro quo contribution of more than 75. Adjustments (credit notes, refunds) are in no check. Preview: review with a US tax preparer.',
   };
 }
@@ -915,7 +940,7 @@ const checkInput = s.object({ year: yearSpec });
 export const getDonorAcknowledgmentCheckTool: ReadTool = {
   name: 'get_donor_acknowledgment_check',
   kind: 'read',
-  description: `#91 (US nonprofits, preview): IRS Publication 1771 checks for a calendar year. missingAcknowledgments: contributions (received less the value given in return) of ${ACKNOWLEDGMENT_THRESHOLD} or more that no recorded letter (print_donor_letter) covers at their current amount. missingDisclosures: quid pro quo payments (a value in return) of more than ${DISCLOSURE_THRESHOLD} received that no recorded letter discloses at their current value. A contribution posted, or a value changed, after the letter shows again. inKindNotChecked: in-kind ones (a follow-up). writtenOff: as in get_donor_contributions; ask the owner before print_donor_letter. ok: both lists empty. Read-only.`,
+  description: `#91 (US nonprofits, preview): IRS Publication 1771 checks for a calendar year. missingAcknowledgments: contributions (received less the value given in return) of ${ACKNOWLEDGMENT_THRESHOLD} or more that no recorded letter (print_donor_letter) covers at their current amount. missingDisclosures: quid pro quo payments (a value in return) of more than ${DISCLOSURE_THRESHOLD} received that no recorded letter discloses at their current value. A contribution posted, or a value changed, after the letter shows again. inKindNotChecked: in-kind ones (a follow-up). writtenOff: as in get_donor_contributions; ask the owner before print_donor_letter. lettersToCorrect: contributions a recorded letter lists at another amount or value, whatever the amount now (issue 219): that letter stays as sent; make a new one (print_donor_letter) and send it, saying it replaces the earlier one. ok: all three lists empty. Read-only.`,
   input: checkInput,
   async run(ctx, i: InferShape<typeof checkInput.shape>) {
     return donorCheck(ctx.fyo, i.year);

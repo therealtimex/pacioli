@@ -139,6 +139,8 @@ const item = (what: string) => ({
   valueInReturn: '120.00',
   reason: what,
 });
+/** Issue 219: a test's own check, from the usual one. */
+let checkAs: ((c: DonorCheck) => DonorCheck) | null = null;
 const check = (ok: boolean): DonorCheck => ({
   year: 2026,
   currency: 'USD',
@@ -205,7 +207,7 @@ function mocks(
           views.push(route);
           return route === 'donors'
             ? { donors: view() }
-            : { donorCheck: check(ok) };
+            : { donorCheck: checkAs?.(check(ok)) ?? check(ok) };
         },
         donorLetter: async (_tk: string, body: Any) => {
           posts.push({ what: 'letter', body });
@@ -920,6 +922,58 @@ test('#91: nothing to send', async (t) => {
     m['donors.check.ok'].replace('{year}', '2026')
   );
   page.unmount();
+  t.end();
+});
+
+test('issue 219 (Product/UX S2): a letter that no longer matches is to send, whatever the amount', async (t) => {
+  const m = en();
+  checkAs = (c) => ({
+    ...c,
+    missingAcknowledgments: [],
+    missingDisclosures: [],
+    lettersToCorrect: [
+      {
+        ...item('no longer matches'),
+        party: 'Festival Sponsor',
+        amount: '200.00',
+        valueInReturn: '0.00',
+        letter: 'DACK-2026-0001',
+        letterAmount: '400.00',
+        letterValueInReturn: '0.00',
+      },
+    ],
+    ok: false,
+  });
+  try {
+    const page = await mountPage(path.join(pages, 'Donors.vue'), {
+      route: '/donors?year=2026',
+      mocks: mocks('en', false),
+    });
+    t.equal(page.byTest('donors-check-ok').length, 0, 'not "nothing to send"');
+    const rows = allNodes(page.one('donors-check-list')).filter(
+      (n) => n.props['data-what']
+    );
+    t.deepEqual(
+      rows.map((n) => [n.props['data-what'], n.props['data-document']]),
+      [['correct', 'SINV-1001']],
+      'listed under Letters to send'
+    );
+    t.ok(
+      textOf(rows[0]).includes(
+        m['donors.check.toCorrect'].replace('{amount}', '400.00')
+      ),
+      'with what its letter says'
+    );
+    const badge = page
+      .where('data-party', 'Festival Sponsor')
+      .flatMap((n: Any) => allNodes(n))
+      .find((n: Any) => n.props['data-test'] === 'donor-status');
+    t.equal(textOf(badge!).trim(), m['donors.status.correct'], 'its badge');
+    t.equal(badge!.props['data-variant'], 'warning', 'amber');
+    page.unmount();
+  } finally {
+    checkAs = null;
+  }
   t.end();
 });
 

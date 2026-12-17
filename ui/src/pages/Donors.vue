@@ -24,6 +24,7 @@ import {
   checkRows,
   donorYear,
   isUs,
+  letterToCorrect,
   needsLetter,
   overGift,
   validValue,
@@ -120,8 +121,14 @@ const missing = computed(() => checkRows(check.value));
 const letterMissing = computed(() =>
   missing.value.length ? data.data.value?.donors.letterMissing ?? [] : []
 );
-const checkText = (m: { what: string; valueInReturn: string }) =>
-  m.what === 'ack'
+const checkText = (m: {
+  what: string;
+  valueInReturn: string;
+  letterAmount?: string;
+}) =>
+  m.what === 'correct'
+    ? t('donors.check.toCorrect', { amount: amt(m.letterAmount ?? '0') })
+    : m.what === 'ack'
     ? t('donors.check.needsAck')
     : t(
         m.what === 'ack-disclosure'
@@ -302,7 +309,9 @@ async function saveValue(c: DonorContribution, row: string) {
           t('donors.none', { year })
         }}</span></template
       >
-      <template v-if="data.data.value">
+      <!-- Product/UX (issue 219): StateBlock wraps its contents in a block of
+           its own, so the page's space-y-4 doesn't reach them. -->
+      <div v-if="data.data.value" class="space-y-4">
         <!-- The check (IRS Publication 1771). -->
         <Card class="p-4 space-y-2" data-test="donors-check">
           <h2 class="font-semibold">{{ t('donors.check.title') }}</h2>
@@ -377,7 +386,13 @@ async function saveValue(c: DonorContribution, row: string) {
                 v-if="needsLetter(check, d.party)"
                 variant="warning"
                 data-test="donor-status"
-                >{{ t('donors.status.due') }}</Badge
+                >{{
+                  t(
+                    letterToCorrect(check, d.party)
+                      ? 'donors.status.correct'
+                      : 'donors.status.due'
+                  )
+                }}</Badge
               >
               <Badge
                 v-else-if="d.lastAcknowledgment"
@@ -828,7 +843,7 @@ async function saveValue(c: DonorContribution, row: string) {
           </ul>
           <p>{{ t('donors.unattributedHow') }}</p>
         </div>
-      </template>
+      </div>
     </StateBlock>
   </main>
 </template>

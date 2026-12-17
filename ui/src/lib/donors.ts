@@ -127,6 +127,12 @@ export interface DonorCheck {
   thresholds: { acknowledgment: string; disclosure: string };
   missingAcknowledgments: DonorCheckItem[];
   missingDisclosures: DonorCheckItem[];
+  /** Issue 219: a letter made lists it at another amount or value. */
+  lettersToCorrect?: (DonorCheckItem & {
+    letter: string;
+    letterAmount: string;
+    letterValueInReturn: string;
+  })[];
   inKindNotChecked: DonorCheckItem[];
   ok: boolean;
 }
@@ -149,21 +155,33 @@ export const isUs = (country: string | null | undefined) =>
  * 91b (Product/UX S4 1): the check's rows, one per contribution: a letter,
  * a disclosure, or a letter with a disclosure.
  */
-export function checkRows(
-  check: DonorCheck | null
-): (DonorCheckItem & { what: 'ack' | 'disclosure' | 'ack-disclosure' })[] {
+export function checkRows(check: DonorCheck | null): (DonorCheckItem & {
+  what: 'ack' | 'disclosure' | 'ack-disclosure' | 'correct';
+  letterAmount?: string;
+})[] {
   if (!check) return [];
   const key = (x: DonorCheckItem) => `${x.schemaName}\u0000${x.name}`;
   const disclosures = new Map(check.missingDisclosures.map((x) => [key(x), x]));
+  // Issue 219 (Product/UX S2): a letter to correct, whatever the amount;
+  // its new letter carries the acknowledgment and the disclosure too.
+  const correct = new Map(
+    (check.lettersToCorrect ?? []).map((x) => [key(x), x])
+  );
   const out: (DonorCheckItem & {
-    what: 'ack' | 'disclosure' | 'ack-disclosure';
-  })[] = check.missingAcknowledgments.map((x) => ({
-    ...x,
-    what: disclosures.has(key(x)) ? 'ack-disclosure' : 'ack',
-  }));
+    what: 'ack' | 'disclosure' | 'ack-disclosure' | 'correct';
+    letterAmount?: string;
+  })[] = check.missingAcknowledgments
+    .filter((x) => !correct.has(key(x)))
+    .map((x) => ({
+      ...x,
+      what: disclosures.has(key(x)) ? 'ack-disclosure' : 'ack',
+    }));
   const acks = new Set(check.missingAcknowledgments.map(key));
   for (const x of check.missingDisclosures)
-    if (!acks.has(key(x))) out.push({ ...x, what: 'disclosure' });
+    if (!acks.has(key(x)) && !correct.has(key(x)))
+      out.push({ ...x, what: 'disclosure' });
+  for (const x of correct.values())
+    out.push({ ...x, what: 'correct', letterAmount: x.letterAmount });
   return out;
 }
 
@@ -181,10 +199,16 @@ export function donorYear(raw: unknown, today: string): string {
 /** A donor still owing a letter: any of its contributions in the check. */
 export function needsLetter(check: DonorCheck | null, party: string): boolean {
   if (!check) return false;
-  return [...check.missingAcknowledgments, ...check.missingDisclosures].some(
-    (x) => x.party === party
-  );
+  return [
+    ...check.missingAcknowledgments,
+    ...check.missingDisclosures,
+    ...(check.lettersToCorrect ?? []),
+  ].some((x) => x.party === party);
 }
+
+/** Issue 219: a donor with a letter made that no longer matches. */
+export const letterToCorrect = (check: DonorCheck | null, party: string) =>
+  !!check?.lettersToCorrect?.some((x) => x.party === party);
 
 /** A value the form may send: a decimal of 0 or more, at most 2 places. */
 export const validValue = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim());

@@ -379,7 +379,15 @@ test('issue 219: a letter already made stays; the list gives both figures; a new
   const before = (await list(2026, party)).contributions[0];
   t.deepEqual(
     [before.amount, before.acknowledged, before.madeFor],
-    ['500.00', false, { acknowledgment: 'DACK-2026-9001', amount: '1000.00' }],
+    [
+      '500.00',
+      false,
+      {
+        acknowledgment: 'DACK-2026-9001',
+        amount: '1000.00',
+        valueInReturn: '0.00',
+      },
+    ],
     'both figures: 500 received, the letter says 1,000'
   );
   const check = await read('get_donor_acknowledgment_check', { year: 2026 });
@@ -387,12 +395,28 @@ test('issue 219: a letter already made stays; the list gives both figures; a new
     JSON.stringify(check.missingAcknowledgment ?? check).includes(inv.name!),
     'the check asks for a letter again'
   );
+  t.deepEqual(
+    check.lettersToCorrect.map((x: Any) => [
+      x.name,
+      x.amount,
+      x.letter,
+      x.letterAmount,
+    ]),
+    [[inv.name, '500.00', 'DACK-2026-9001', '1000.00']],
+    'a letter to correct, with both figures'
+  );
+  t.equal(check.ok, false, 'not ok');
   const letter = await write('print_donor_letter', { party, year: 2026 });
   t.ok(letter.acknowledgment !== 'DACK-2026-9001', 'a letter of its own');
   const acks = await acknowledgmentsOf(fyo, 2026, party);
   t.deepEqual(acks[0].covered, covered, 'the first one is as it was sent');
   t.equal(acks[1].covered[0].amount, '500.00', 'the new one says 500');
   const after = (await list(2026, party)).contributions[0];
+  const again = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.notOk(
+    again.lettersToCorrect.some((x: Any) => x.party === party),
+    'nothing to correct once the new one is made'
+  );
   t.deepEqual([after.acknowledged, after.madeFor], [true, null], 'now covered');
   t.end();
 });
@@ -614,6 +638,74 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     party: 'In euros',
   });
   t.notOk('writtenOff' in none, 'nothing said where there is none');
+  t.end();
+});
+
+test('issue 219 (Product/UX S2): under 250, or only the value changed: still to correct', async (t) => {
+  const record = async (
+    party: string,
+    name: string,
+    amount: string,
+    year = 2026
+  ) =>
+    fyo.doc
+      .getNewDoc('DonorAcknowledgment', {
+        name: `DACK-${year}-${party.length}${amount.length}9`,
+        party,
+        year,
+        date: `${year}-12-01`,
+        covered: JSON.stringify([
+          {
+            schemaName: 'SalesInvoice',
+            name,
+            date: `${year}-06-07`,
+            amount,
+            valueInReturn: '0.00',
+            deductible: amount,
+            description: null,
+          },
+        ]),
+        total: fyo.pesa(amount),
+        valueInReturn: fyo.pesa(0),
+        deductible: fyo.pesa(amount),
+        letterSha256: 'x',
+        producedBy: 'test',
+        reason: 'test',
+      })
+      .sync();
+  // Alone in its year: nothing else to send in 2028.
+  const small = await sell('Under 250', '2028-06-06', [
+    { item: GIFT, rate: 400, percent: 50 },
+  ]);
+  await pay(small.name!, '2028-06-07', '200.00');
+  await record('Under 250', small.name!, '400.00', 2028);
+  const only = await read('get_donor_acknowledgment_check', { year: 2028 });
+  t.deepEqual(
+    [
+      only.missingAcknowledgments.length,
+      only.missingDisclosures.length,
+      only.lettersToCorrect.map((x: Any) => [x.amount, x.letterAmount]),
+      only.ok,
+    ],
+    [0, 0, [['200.00', '400.00']], false],
+    'under 250, alone in its year: to correct, so not ok'
+  );
+  const valued = await sell('Value only', '2026-06-06', [
+    { item: GIFT, rate: 400 },
+  ]);
+  await pay(valued.name!, '2026-06-07', '400.00');
+  await record('Value only', valued.name!, '400.00');
+  await value(valued, '50.00');
+  const check = await read('get_donor_acknowledgment_check', { year: 2026 });
+  const to = (party: string) =>
+    check.lettersToCorrect
+      .filter((x: Any) => x.party === party)
+      .map((x: Any) => [x.amount, x.valueInReturn, x.letterAmount]);
+  t.deepEqual(
+    to('Value only'),
+    [['400.00', '50.00', '400.00']],
+    'the same amount, another value'
+  );
   t.end();
 });
 
