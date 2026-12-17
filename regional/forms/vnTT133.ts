@@ -1483,7 +1483,7 @@ const NARRATIVE =
 const filledBy = (id: string) =>
   `Pacioli lập bảng này: ${id} (get_statutory_form). Pacioli fills this table: ${id}.`;
 const RELATED =
-  'Pacioli does not know which parties are related: for the accountant.';
+  'Pacioli knows only the related parties marked for tax, and does not read them here: for the accountant.';
 
 export const VN_B09_DNN: FormDefinition = {
   id: 'VN-B09-DNN',
@@ -1670,7 +1670,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
   ),
   basis: B09_BASIS,
   status: 'preview',
-  statusNote: `${B09_NOTE} V.3: no line for related parties or bad debts (Pacioli knows neither). Loans made are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances on 1288. The circular shows them here, in c): your accountant moves them.`,
+  statusNote: `${B09_NOTE} V.3: no line for related parties (those marked for tax are not read here) or bad debts (Pacioli does not know them). Loans made are not in this table: Pacioli has them in V.2 b), because it can't tell them from the other balances on 1288. The circular shows them here, in c): your accountant moves them.`,
   kind: 'position',
   columns: ['current', 'opening'],
   columnLabels: {
@@ -2252,7 +2252,7 @@ export const VN_B09_DNN_V09: FormDefinition = {
     'Thuyết minh BCTC (B09-DNN) V.9: Các khoản phải trả',
     'Notes (B09-DNN) V.9: payables'
   ),
-  statusNote: `${B09_NOTE} V.9: no line for related parties or overdue debts (Pacioli knows neither); c) is the total of other payables, not its sub-items.`,
+  statusNote: `${B09_NOTE} V.9: no line for related parties (those marked for tax are not read here) or overdue debts (Pacioli does not know them); c) is the total of other payables, not its sub-items.`,
   lines: [
     acc('9a', 'a) Phải trả người bán', 'a) Payables to suppliers', [
       side(['331'], 'credit', true),

@@ -227,6 +227,12 @@ test('task vn10: a form with no onlyWithBalance line is, byte for byte, what it 
     for (const list of Object.values(out.coverage ?? {}))
       if (Array.isArray(list))
         list.sort((a: Any, b: Any) => (a.account < b.account ? -1 : 1));
+    // Issue 198: the note's sentences on loans made, its one change since.
+    if (out.form)
+      out.form.statusNote = out.form.statusNote.replace(
+        / Loans made \(kept in 1288\).*$/,
+        ''
+      );
     return createHash('sha256')
       .update(out.csv ?? JSON.stringify(out))
       .digest('hex')
@@ -658,8 +664,9 @@ test('r127 item 4 (bookkeeper, v0.4.8): a line the accountant writes says so, in
   t.deepEqual(
     line(v03, '3a1').fill,
     {
-      local: 'Kế toán điền; Pacioli không biết các bên liên quan.',
-      en: 'The accountant fills this in; Pacioli does not know related parties.',
+      local:
+        'Kế toán điền; Pacioli chỉ biết các bên liên kết đã đánh dấu cho thuế, và chưa dùng ở đây.',
+      en: 'The accountant fills this in; Pacioli knows only the related parties marked for tax, and does not read them here.',
     },
     'V.3, related parties: the accountant fills it in'
   );

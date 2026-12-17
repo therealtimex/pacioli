@@ -5266,7 +5266,7 @@ export default language({
     'forms.fill.restrictedCash': 'Uzupełnia księgowy; Pacioli nie wydziela środków o ograniczonym dostępie, więc są w V.1.',
     'forms.fill.movedKind': 'Liczone jako zmniejszenie i zwiększenie; sprawdza księgowy.',
     'forms.fill.translation': 'Uzupełnia księgowy; Pacioli nie przelicza sprawozdań prowadzonych w innej walucie.',
-    'forms.fill.related': 'Uzupełnia księgowy; Pacioli nie wie, które strony są powiązane.',
+    'forms.fill.related': 'Uzupełnia księgowy; Pacioli zna tylko podmioty powiązane oznaczone na potrzeby podatku i nie korzysta z nich tutaj.',
     'forms.tt132NotPrinted': 'Ten okres należy do roku obrotowego wciąż według okólnika 132/2018 (rozpoczętego przed 1 lipca 2026), więc Pacioli pokazuje sprawozdanie okólnika 58 na ekranie, ale go nie drukuje ani nie zapisuje do pliku: wydrukowane sprawozdanie okólnika 58 wyglądałoby na sporządzone według złego okólnika. Które sprawozdanie składa się za ten rok, to pytanie do Twojego księgowego.',
     'forms.refused': 'Serwer odrzucił to żądanie ({code}); niczego nie zapisano ani nie zmieniono.',
     'forms.otherType.tt133': '{form} to formularz według okólnika 133/2016, dla firmy tego typu. Typ tej firmy: {type}. Jej formularze są na liście.',

@@ -21,10 +21,10 @@ export function fillFor(reason: string): Label | undefined {
       'Kế toán lập bảng này; Pacioli chưa lập.',
       'The accountant prepares this table; Pacioli does not fill it yet.'
     );
-  if (/Pacioli does not know which parties are related/.test(reason))
+  if (/Pacioli knows only the related parties marked for tax/.test(reason))
     return L(
-      'Kế toán điền; Pacioli không biết các bên liên quan.',
-      'The accountant fills this in; Pacioli does not know related parties.'
+      'Kế toán điền; Pacioli chỉ biết các bên liên kết đã đánh dấu cho thuế, và chưa dùng ở đây.',
+      'The accountant fills this in; Pacioli knows only the related parties marked for tax, and does not read them here.'
     );
   if (
     /each party holding 10% or more of the total is for the accountant/.test(
