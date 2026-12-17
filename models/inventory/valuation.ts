@@ -90,6 +90,8 @@ interface Layer {
   value: Money;
   /** The document that brought it in (`PurchaseReceipt:PREC-1001`). */
   source?: string;
+  /** Issue 208: its value went to what was below 0 there. */
+  levelled?: boolean;
 }
 
 interface KeyState {
@@ -446,6 +448,21 @@ class Valuer {
     return this.round(total);
   }
 
+  /** Why taking `quantity` out costs 0, where value below 0 is why (208). */
+  whyNothing(key: string, quantity: number): WhyNothing | null {
+    const s = this.state(key);
+    if (s.quantity.value <= 0 || !this.cost(key, quantity).isZero())
+      return null;
+    if (s.value.isNegative()) return { reason: 'BELOW_ZERO', worth: s.value };
+    let left = quantity;
+    for (const l of s.layers) {
+      if (isNothing(left, quantity)) break;
+      if (l.levelled) return { reason: 'MADE_UP', worth: null };
+      left -= takeOf(left, l.quantity);
+    }
+    return null;
+  }
+
   /** The units left in a lot (a receipt's layer) of this key. */
   lotLeft(key: string, lot: string): number {
     return this.state(key)
@@ -660,10 +677,13 @@ class Valuer {
       if (!l.value.isNegative()) continue;
       s.waiting = s.waiting.add(l.value);
       l.value = zero;
+      l.levelled = true;
     }
     for (const l of s.layers) {
       if (!s.waiting.isNegative()) return;
+      if (l.value.isZero()) continue;
       const both = l.value.add(s.waiting);
+      l.levelled = true;
       l.value = both.isNegative() ? zero : both;
       s.waiting = both.isNegative() ? both : zero;
     }
@@ -691,7 +711,8 @@ class Valuer {
       lot.value = lot.value.add(s.waiting);
       s.waiting = this.fyo.pesa(0);
     }
-    this.level(s);
+    // The other lots are level already.
+    if (s.waiting.isNegative() || lot.value.isNegative()) this.level(s);
     s.gap = new Total();
   }
 }
@@ -877,6 +898,15 @@ export interface TransferLine {
 }
 
 /** Each line's value out of its "from" side and into its "to" side. */
+/**
+ * Why goods go out at a cost of 0 (issue 208): the stock there is worth less
+ * than nothing (`worth`), or it was, and their value went to make up for it.
+ */
+export interface WhyNothing {
+  reason: 'BELOW_ZERO' | 'MADE_UP';
+  worth: Money | null;
+}
+
 export interface LineValues {
   out: Money | null;
   in: Money | null;
@@ -888,6 +918,8 @@ export interface LineValues {
    * lots (stored on the entry as `lots`, JSON).
    */
   lots?: LotPart[] | null;
+  /** Issue 208: why the outflow costs 0, where value below 0 is why. */
+  nothing?: WhyNothing;
 }
 
 /**
@@ -1032,6 +1064,8 @@ export async function documentLineValues(
       const key = keyOf(line.item, line.fromLocation, line.batch);
       if (qty < 0) {
         const cost = v.cost(key, -qty);
+        const nothing = cost.isZero() ? v.whyNothing(key, -qty) : null;
+        if (nothing) value.nothing = nothing;
         const taken = v.apply(key, qty, cost.neg(), { costing: true });
         value.out = cost;
         // #63 (lead r47): every outflow records the lots it took (a
@@ -1123,6 +1157,8 @@ export async function documentLineValues(
         value.lot = rate.receipt;
       } else if (qty < 0) {
         const cost = v.cost(key, -qty);
+        const nothing = cost.isZero() ? v.whyNothing(key, -qty) : null;
+        if (nothing) value.nothing = nothing;
         const taken = v.apply(key, qty, cost.neg(), { costing: true });
         value.out = cost;
         if (taken.length) value.lots = taken;
@@ -1187,6 +1223,71 @@ export async function documentLineValues(
     }
     return v.round((line.rate ?? zero).mul(quantityText(qty)));
   }
+}
+
+/** Goods that go out, or went out, at a cost of 0, and why. */
+export interface CostsNothing extends WhyNothing {
+  item: string;
+  location: string;
+  quantity: number;
+}
+
+/**
+ * Issue 208: what a stock document takes out, or took out, at a cost of 0
+ * because of value below 0 there, one row per item and location. For the
+ * approver, who would else read it as a missing cost. Once posted without
+ * `worth`, which can have changed since.
+ */
+export async function costsNothingOf(doc: Doc): Promise<CostsNothing[]> {
+  const getLines = (
+    doc as unknown as { _getTransferDetails?: () => TransferLine[] }
+  )._getTransferDetails;
+  if (typeof getLines !== 'function' || doc.cancelled) return [];
+  const rows = new Map<string, CostsNothing>();
+  const add = (row: CostsNothing) => {
+    const key = keyOf(row.item, row.location);
+    const same = rows.get(key);
+    if (same) same.quantity += row.quantity;
+    else rows.set(key, row);
+  };
+  if (doc.submitted) {
+    const own = { referenceType: doc.schemaName, referenceName: doc.name };
+    const stored = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+      fields: ['quantity', 'value'],
+      filters: own as Record<string, string>,
+    })) as { quantity: number; value: string | null }[];
+    // Rare, so the whole ledger is read only then.
+    if (!stored.some((r) => r.quantity < 0 && Number(r.value ?? 1) === 0))
+      return [];
+    const v = new Valuer(doc.fyo);
+    for (const r of await rawEntries(doc.fyo)) {
+      const item = String(r.item);
+      const location = String(r.location);
+      const quantity = -Number(r.quantity);
+      if (
+        r.referenceType === own.referenceType &&
+        r.referenceName === own.referenceName &&
+        quantity > 0 &&
+        Number(r.value ?? 1) === 0
+      ) {
+        const key = keyOf(item, location, (r.batch as string) || '');
+        const why = v.whyNothing(key, quantity);
+        if (why) add({ item, location, quantity, ...why, worth: null });
+      }
+      replayRow(v, r);
+    }
+    return [...rows.values()];
+  }
+  const lines = getLines.call(doc);
+  const values = await documentLineValues(doc, lines);
+  for (const [i, { nothing }] of values.entries()) {
+    if (!nothing) continue;
+    const { item, fromLocation, toLocation, quantity } = lines[i];
+    const q = Number(quantity ?? 0);
+    const location = String(q > 0 ? fromLocation : toLocation);
+    add({ item, location, quantity: Math.abs(q), ...nothing });
+  }
+  return [...rows.values()];
 }
 
 /**

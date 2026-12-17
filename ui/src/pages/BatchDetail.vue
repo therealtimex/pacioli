@@ -83,6 +83,7 @@ import AfterDecision from '../components/AfterDecision.vue';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import { quickApproveFor } from '../lib/review';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
+import CostsNothingNote from '../components/CostsNothingNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 
 const props = defineProps<{ id: string }>();
@@ -1031,6 +1032,15 @@ const typeName = (
                   :total="item.snapshot && contentOf(item.snapshot).grandTotal"
                   :currency="companyCurrency"
                   :settled="Boolean(batch.decision || item.posted)"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 208: goods out at a cost of 0, and why; also while
+                     its lines are closed. -->
+                <CostsNothingNote
+                  v-if="item.costsNothing && item.snapshot"
+                  :rows="item.costsNothing"
+                  :content="contentOf(item.snapshot)"
+                  :currency="companyCurrency"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Each invoice is a link of its own. -->

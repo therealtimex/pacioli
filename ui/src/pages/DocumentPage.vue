@@ -11,7 +11,12 @@ import {
   documentStatusKey,
   type DocumentViewPayload,
 } from '../lib/views';
-import { journalParty, journalSettles, type PointsBack } from '../lib/view';
+import {
+  journalParty,
+  journalSettles,
+  type CostsNothingRow,
+  type PointsBack,
+} from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
 import { session, t } from '../lib/session';
 import { historyOf, settlementsOf } from '../lib/settlements';
@@ -46,6 +51,7 @@ import DocumentHistory from '../components/DocumentHistory.vue';
 import StockLinksCard from '../components/StockLinksCard.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import EInvoiceCard from '../components/EInvoiceCard.vue';
+import CostsNothingNote from '../components/CostsNothingNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
@@ -73,6 +79,11 @@ const pointsBack = computed(() => {
     ? (d.loyaltyReturned as PointsBack | undefined)
     : undefined;
 });
+/** Issue 208: goods a stock document takes out at a cost of 0, and why. */
+const costsNothing = computed(
+  () =>
+    doc.data.value?.document.costsNothing as CostsNothingRow[] | undefined
+);
 /**
  * issue 114 (task 114p): a Vietnamese sales invoice's e-invoice state
  * (a card, with a link to its page) while e-invoicing is on. Its read
@@ -326,6 +337,14 @@ const printing = printState();
             "
             :entered="entered"
             :hide-outstanding="Boolean(pays && showPays)"
+          />
+          <!-- Issue 208: goods out at a cost of 0, and why. -->
+          <CostsNothingNote
+            v-if="costsNothing"
+            :rows="costsNothing"
+            :content="d"
+            :currency="session.company?.currency ?? null"
+            class="mt-3"
           />
         </Card>
 

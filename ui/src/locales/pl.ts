@@ -6009,6 +6009,28 @@ export default language({
     'stock.fromDate': 'Od',
     'stock.toDate': 'Do',
     'stock.entries': 'Zapisy magazynowe',
+    'costsNothing.below':
+      '{item} w lokalizacji {location} wychodzi po koszcie 0: zapas ma tam wartość ujemną ({worth}).',
+    'costsNothing.belowPosted':
+      '{item} w lokalizacji {location} – wydanie po koszcie 0: zapas miał tam wartość ujemną.',
+    'costsNothing.madeUp':
+      '{item} w lokalizacji {location} wychodzi po koszcie 0: wartość tego towaru pokryła wcześniejszą ujemną wartość zapasu.',
+    'costsNothing.madeUpPosted':
+      '{item} w lokalizacji {location} – wydanie po koszcie 0: wartość tego towaru pokryła wcześniejszą ujemną wartość zapasu.',
+    'costsNothing.several':
+      'Te towary wychodzą po koszcie 0:',
+    'costsNothing.severalPosted':
+      'Te towary wydano po koszcie 0:',
+    'costsNothing.belowRow':
+      '{item} w lokalizacji {location}: zapas ma tam wartość ujemną ({worth})',
+    'costsNothing.belowRowPosted':
+      '{item} w lokalizacji {location}: zapas miał tam wartość ujemną',
+    'costsNothing.madeUpRow':
+      '{item} w lokalizacji {location}: wartość tego towaru pokryła wcześniejszą ujemną wartość zapasu',
+    'costsNothing.madeUpRowPosted':
+      '{item} w lokalizacji {location}: wartość tego towaru pokryła wcześniejszą ujemną wartość zapasu',
+    'costsNothing.noAmount':
+      'Dlatego dokument nie księguje żadnej kwoty.',
     'stock.refPriceHelp':
       'Cena na wydaniu jest tylko referencyjna: księguje się koszt zapasów, widoczny w liniach księgowych.',
     'stock.movement.MaterialIssue': 'Rozchód wewnętrzny',

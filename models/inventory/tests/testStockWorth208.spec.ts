@@ -16,7 +16,12 @@ import {
 } from '../stockLinks';
 import { firstBelowZero } from '../stockWorth';
 import { MovementTypeEnum, ValuationMethod } from '../types';
-import { assertOutflowsPostable, stockLots, valuedEntries } from '../valuation';
+import {
+  assertOutflowsPostable,
+  costsNothingOf,
+  stockLots,
+  valuedEntries,
+} from '../valuation';
 import { getItem, getStockMovement, getStockTransfer } from './helpers';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -437,6 +442,68 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     for (const doc of docs.reverse()) await cancel(doc);
     for (const n of [1, 2])
       await fyo.db.delete(ModelNameEnum.StockLedgerEntry, `LOW-${n}`);
+    t.end();
+  });
+
+  test(`${method}: goods an older version left worth less than nothing: no lot is below 0`, async (t) => {
+    const name = await item('Teff');
+    // 2 in for 20, then 1 out at 70: the one left was worth -50.
+    const rows = [
+      [2, 20],
+      [-1, -70],
+    ];
+    for (const [i, [quantity, value]] of rows.entries())
+      await fyo.db.insert(ModelNameEnum.StockLedgerEntry, {
+        name: `TEFF-${i}`,
+        date: day(1 + i),
+        item: name,
+        location: BAY,
+        quantity,
+        rate: fyo.pesa(value / quantity),
+        value: fyo.pesa(value),
+        referenceType: 'StockMovement',
+        referenceName: `TEFF-${i}`,
+        created: day(1 + i),
+        createdBy: 'test',
+        modified: day(1 + i),
+        modifiedBy: 'test',
+      });
+    const lots = async () => {
+      const s = (await stockLots(fyo)).find((l) => l.key.startsWith(name))!;
+      return [s.lots.map((l) => [l.quantity, l.value.float]), s.waiting.float];
+    };
+    t.deepEqual(await lots(), [[[1, 0]], -50], 'the one left at 0; -50 waits');
+    const receipt = await posted(MaterialReceipt, 3, name, 10, 10);
+    t.deepEqual(
+      await lots(),
+      [
+        [
+          [1, 0],
+          [10, 50],
+        ],
+        0,
+      ],
+      'the 10 that came in have it'
+    );
+    const draft = await move(MaterialIssue, 4, name, 1);
+    const why = async (doc: Any) =>
+      (await costsNothingOf(doc)).map((r) => [r.quantity, r.reason, r.worth]);
+    const fifo = method === ValuationMethod.FIFO;
+    const madeUp = fifo ? [[1, 'MADE_UP', null]] : [];
+    t.deepEqual(await why(draft), madeUp, 'why its cost is 0, on the draft');
+    await draft.submit();
+    const issue = draft;
+    t.deepEqual(await why(issue), madeUp, 'and once posted');
+    const own = (await valuedEntries(fyo)).filter((e) => e.item === name);
+    t.equal(
+      own[own.length - 1].value.float,
+      method === ValuationMethod.FIFO ? 0 : -4.55,
+      'one out: by FIFO the old one, at 0'
+    );
+    await cancel(issue);
+    await cancel(receipt);
+    for (const i of [0, 1])
+      await fyo.db.delete(ModelNameEnum.StockLedgerEntry, `TEFF-${i}`);
     t.end();
   });
 

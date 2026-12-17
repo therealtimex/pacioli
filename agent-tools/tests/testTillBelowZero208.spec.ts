@@ -16,6 +16,7 @@ import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { handleTillRequest } from '../till/tillHttp';
+import { serializeStockDocument } from '../tools/stock';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -105,7 +106,7 @@ for (const method of ['FIFO', 'MovingAverage']) {
     ];
   };
   /** Sells two, one each, then closes, approves and posts the session. */
-  const session = async (t: test.Test, name: string) => {
+  const session = async (t: test.Test, name: string, why: unknown[]) => {
     const opened = await till([], {
       idempotencyKey: key(),
       openedBy: 'Mai',
@@ -139,6 +140,20 @@ for (const method of ['FIFO', 'MovingAverage']) {
       )}`
     );
     const batch = closed.payload.batch?.id as string;
+    const shown = (await handleApprovalsRequest(
+      {
+        method: 'GET',
+        id: batch,
+        query: { items: '1', snapshots: '1' },
+        body: undefined,
+        headers,
+      },
+      { getFyo: () => fyo }
+    )) as Any;
+    const said = (shown.payload.batch.items as Any[])
+      .filter((d) => d.schemaName === 'Shipment')
+      .map((d) => d.costsNothing ?? null);
+    t.deepEqual(said, why, `${name}: what the approver reads about the cost`);
     await approvals(batch, 'decide', {
       decision: 'approve',
       approverId: 'Mai',
@@ -190,14 +205,65 @@ for (const method of ['FIFO', 'MovingAverage']) {
     });
     await stock('PurchaseReceipt', 4, 2, 10000);
 
-    await session(t, 'the first');
+    // A shipment on its own: its approval says why it costs 0.
+    const draft = fyo.doc.getNewDoc('Shipment', {
+      party: 'Khach',
+      date: daysAgo(3),
+    }) as Any;
+    const zero = (quantity: number, worth: string | null) => [
+      {
+        item: 'Tra',
+        location: 'Quay',
+        quantity,
+        reason: 'BELOW_ZERO',
+        worth,
+        posted: worth === null,
+      },
+    ];
+    await draft.append('items', {
+      item: 'Tra',
+      location: 'Quay',
+      quantity: 2,
+      rate: fyo.pesa(30000),
+    });
+    await draft.sync();
+    const { approval } = await write('request_approval', {
+      schemaName: 'Shipment',
+      name: draft.name,
+    });
+    t.deepEqual(approval.costsNothing, zero(2, '-3930.00'), 'its approval');
+    t.ok(
+      approval.snapshot.posting.every(
+        (l: Any) => l.debit === '0' && l.credit === '0'
+      ),
+      'its ledger lines are 0'
+    );
+    const own = await serializeStockDocument(fyo, draft);
+    t.deepEqual(own.costsNothing, zero(2, '-3930.00'), 'its own page');
+
+    const one = zero(1, '-3930.00');
+    await session(t, 'the first', [one, one]);
+    const [sold] = (await fyo.db.getAllRaw('StockLedgerEntry', {
+      fields: ['referenceName'],
+      filters: { referenceType: 'Shipment', value: fyo.pesa(0).store },
+    })) as { referenceName: string }[];
+    t.deepEqual(
+      (
+        await serializeStockDocument(
+          fyo,
+          await fyo.doc.getDoc('Shipment', sold.referenceName)
+        )
+      ).costsNothing,
+      zero(1, null),
+      'once posted: said without the value'
+    );
     t.deepEqual(
       await state(),
       [0, 0, 0, -3930, -3930],
       'both at a cost of 0; -3,930 waits'
     );
     await stock('PurchaseReceipt', 0, 10, 10000);
-    await session(t, 'the next');
+    await session(t, 'the next', [null, null]);
     t.deepEqual(
       await state(),
       [-9607, -9607, 8, 76856, 0],

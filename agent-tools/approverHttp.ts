@@ -245,6 +245,7 @@ import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
 import { withPointsBack } from './approvalPointsBack';
+import { withCostsNothing } from './costsNothing';
 import { withTaxRates } from './approvalTaxRates';
 import { bearerOf } from './http';
 import {
@@ -2572,6 +2573,7 @@ export async function handleApprovalsRequest(
               ...(await withTaxRates(fyo, out.record)),
               // Issue 201: the loyalty points a return gives back, likewise.
               ...(await withPointsBack(fyo, out.record)),
+              ...(await withCostsNothing(fyo, out.record)),
             })),
           }),
         },
@@ -2601,6 +2603,7 @@ export async function handleApprovalsRequest(
               ...(await withTaxRates(fyo, record)),
               // Issue 201: the loyalty points a return gives back, likewise.
               ...(await withPointsBack(fyo, record)),
+              ...(await withCostsNothing(fyo, record)),
             })),
           }),
         },
@@ -3493,7 +3496,8 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
       Object.assign(
         item,
         await withTaxRates(fyo, { ...item, action: 'submit' }),
-        await withPointsBack(fyo, item)
+        await withPointsBack(fyo, item),
+        await withCostsNothing(fyo, item)
       );
   return described;
 }

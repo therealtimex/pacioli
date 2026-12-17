@@ -552,6 +552,11 @@ export interface ApprovalView {
    */
   pointsBack?: PointsBack;
   /**
+   * Issue 208: goods a stock document takes out at a cost of 0, as the stock
+   * there is worth less than nothing (costsNothing.ts). Display only.
+   */
+  costsNothing?: CostsNothingRow[];
+  /**
    * #120 SG9a part 2: a Singapore sale under review (an open submit) whose
    * SRCA-S lines come to S$10,000 or less excluding GST, in SGD
    * (tools/sgGstF5.ts customerAccountingNotOverThreshold), for the page's
@@ -743,6 +748,26 @@ export interface BatchItemView extends DocumentFacts {
    * on any other document.
    */
   pointsBack?: PointsBack;
+  /**
+   * Issue 208: goods a stock document takes out at a cost of 0, as the stock
+   * there is worth less than nothing (costsNothing.ts). Display only.
+   */
+  costsNothing?: CostsNothingRow[];
+}
+
+/** Issue 208: one item and place of `costsNothing`. */
+export interface CostsNothingRow {
+  item: string;
+  location: string;
+  quantity: number;
+  /**
+   * The stock there is worth less than nothing; or it was, and these goods'
+   * value went to make up for it.
+   */
+  reason: 'BELOW_ZERO' | 'MADE_UP';
+  /** What the stock there is worth: below 0. Null otherwise, or once posted. */
+  worth: string | null;
+  posted: boolean;
 }
 
 export interface BatchView {

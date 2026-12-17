@@ -20,6 +20,7 @@ import {
   getApproval,
 } from './approvals';
 import { withPointsBack } from './approvalPointsBack';
+import { withCostsNothing } from './costsNothing';
 import { withTaxRates } from './approvalTaxRates';
 import {
   BatchDocumentRef,
@@ -109,6 +110,7 @@ export async function requestFromUi(
       ...(await withTaxRates(fyo, out.record)),
       // Issue 201: the loyalty points a return gives back, likewise.
       ...(await withPointsBack(fyo, out.record)),
+      ...(await withCostsNothing(fyo, out.record)),
     },
   };
 }
