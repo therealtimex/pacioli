@@ -347,6 +347,31 @@ for (const type of ['tt133', 'tt99'] as const)
       );
     }
 
+    // A stake of 9 sold for 11, with 1 of interest received in the entry.
+    await sub('515', '5151', 'Lãi tiền gửi');
+    await sub('515', '5152', 'Lãi bán khoản đầu tư');
+    const stake = t99 ? '221' : '2281';
+    const sale = { fromDate: '2027-01-01', toDate: '2027-01-31' };
+    await je('2027-01-10', [
+      ['1111', 12],
+      ['5151', -1],
+      [stake, -9],
+      ['5152', -2],
+    ]);
+    const sold = async () => [
+      await figure(form, t99 ? '26' : '24', sale),
+      await figure(form, '20', sale),
+    ];
+    t.deepEqual(await sold(), [12, 0], 'with no 515 account ticked, all of it');
+    await setCitReturnChoices(fyo, {
+      year: '2027',
+      interestIncomeAccounts: ['5151'],
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'which accounts hold interest received',
+    });
+    t.deepEqual(await sold(), [11, 1], 'ticked as interest: not a gain');
+
     await tick(null);
     t.equal(await everything(), before, 'cleared: every form as it was');
 

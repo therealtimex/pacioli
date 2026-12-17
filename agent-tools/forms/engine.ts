@@ -62,7 +62,12 @@ import {
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { microStatementsFiling } from '../micro';
 import { ToolContext } from '../types';
-import { interestCodes, ownDifferences, withInterest } from './interest';
+import {
+  interestCodes,
+  NO_INTEREST,
+  ownDifferences,
+  withInterest,
+} from './interest';
 import { cashLines, INSIDE_A_TOTAL, UNPLACED_WORDS } from './cashLines';
 import type { CashLineMove, CashPart } from './cashLines';
 import { fiscalYearOf, previousFiscalYear } from './fiscalYear';
@@ -467,8 +472,10 @@ export async function evaluateForm(
   // Issue 205: the accounts the owner says hold loan interest. Not on a form
   // presented in VND from other books: what Pacioli posted itself for the
   // exchange is not translated apart.
-  const interest = translator ? [] : await interestCodes(ctx.fyo, asDefined);
-  const def = withInterest(asDefined, interest);
+  const interest = translator
+    ? NO_INTEREST
+    : await interestCodes(ctx.fyo, asDefined);
+  const def = withInterest(asDefined, interest.expense);
   const problems = validateDefinition(def);
   if (problems.length) {
     throw new AgentToolError(
@@ -848,7 +855,7 @@ export async function evaluateForm(
     chart
       .filter((a) => {
         const n = formNumber(String(a.name), ownNumber.get(a.name) ?? null);
-        return !!n && interest.some((code) => n.startsWith(code));
+        return !!n && interest.expense.some((code) => n.startsWith(code));
       })
       .map((a) => String(a.name))
   );
@@ -1372,10 +1379,10 @@ export async function evaluateForm(
     warnings,
     ...(filing ? { filing } : {}),
     /** Issue 205: the accounts counted as loan interest, as ticked. */
-    ...(interest.length
+    ...(interest.expense.length
       ? {
           interest: {
-            accounts: interest.map((code) => {
+            accounts: interest.expense.map((code) => {
               const a = chart.find((x) => x.accountNumber === code);
               return { code, account: a ? a.label ?? a.name : code };
             }),

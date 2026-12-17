@@ -26,16 +26,29 @@ export const INTEREST_ADDED = 'interestExpense';
 export const INTEREST_PAID = 'interestPaid';
 
 /** The codes the owner ticked; a code takes its sub-accounts. */
+export interface InterestCodes {
+  /** Under 635: loan interest. */
+  expense: string[];
+  /** Under 515: interest received, which is no gain on what is sold. */
+  income: string[];
+}
+export const NO_INTEREST: InterestCodes = { expense: [], income: [] };
+
 export async function interestCodes(
   fyo: Fyo,
   def: FormDefinition
-): Promise<string[]> {
+): Promise<InterestCodes> {
   // A condensed form shows none of these lines: its totals don't move.
   const shown = (l: FormLine) =>
     !def.shownLines || def.shownLines.includes(l.code);
-  if (!def.lines.some((l) => l.interest && shown(l))) return [];
+  const lines = def.lines.some((l) => l.interest && shown(l));
+  if (!lines && !def.cashLines) return NO_INTEREST;
   // The lists are the company's, not a year's: any year reads them.
-  return (await savedCitReturnChoices(fyo, '')).interestAccounts?.value ?? [];
+  const saved = await savedCitReturnChoices(fyo, '');
+  return {
+    expense: (lines && saved.interestAccounts?.value) || [],
+    income: saved.interestIncomeAccounts?.value ?? [],
+  };
 }
 
 /** The form with its interest lines read from the accounts ticked. */

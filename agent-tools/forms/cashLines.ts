@@ -69,8 +69,10 @@ import {
   INTEREST_ADDED,
   INTEREST_PAID,
   InterestOwed,
+  NO_INTEREST,
   ownDifferences,
 } from './interest';
+import type { InterestCodes } from './interest';
 import type {
   AssetPayment,
   AssetPaymentReason,
@@ -243,8 +245,8 @@ export async function cashLines(
   cf: CashFlowBody,
   span: { fromDate: string; toDate: string },
   codeOf: (account: string) => string | null,
-  /** Issue 205: the codes of the accounts the owner says hold interest. */
-  interest: string[] = []
+  /** Issue 205: the accounts the owner says hold interest. */
+  interest: InterestCodes = NO_INTEREST
 ): Promise<CashLines> {
   const zero = () => fyo.pesa(0);
   const min = (a: Money, b: Money) => (a.lte(b) ? a : b);
@@ -305,9 +307,9 @@ export async function cashLines(
     entries.set(key, [...(entries.get(key) ?? []), r]);
   }
   const ticked = new Set(
-    interest.length
+    interest.expense.length
       ? [...classification.accounts.keys()].filter((a) =>
-          starts(codeOf(a) ?? '', interest)
+          starts(codeOf(a) ?? '', interest.expense)
         )
       : []
   );
@@ -428,6 +430,7 @@ export async function cashLines(
       const gains = sources.filter(
         (n) =>
           isProfitOrLoss(n.account) &&
+          !starts(n.code, interest.income) &&
           starts(n.code, property ? GAINS.property : GAINS.stake)
       );
       for (const g of gains) {
