@@ -453,6 +453,12 @@ export const RETURNS = {
     query: 'year',
     key: 'nav.citQuarters',
   },
+  // issue 109 (task vn11): the contractor tax return's month.
+  'contractor-return': {
+    path: '/contractor-return',
+    query: 'period',
+    key: 'nav.contractorReturn',
+  },
 } as const;
 export type ReturnKind = keyof typeof RETURNS;
 
