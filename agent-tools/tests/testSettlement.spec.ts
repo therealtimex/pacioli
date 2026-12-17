@@ -800,13 +800,8 @@ test('a settlement and a payment for one invoice: the second to post is refused 
     cashAccount: 'Cash',
     paymentMethod: 'Cash',
   });
-  // Both drafted while the invoice was open; the payment posts first.
-  await post('Payment', pay.payment.name);
-  t.equal(
-    await status('SalesInvoice', inv.name),
-    'Paid',
-    'the payment pays it'
-  );
+  // Both drafted and the settlement approved while the invoice was open; the
+  // payment posts first.
   const req = await run('request_approval', {
     idempotencyKey: k('r'),
     ...who,
@@ -814,6 +809,12 @@ test('a settlement and a payment for one invoice: the second to post is refused 
     name: st.name,
   });
   await decide(req.approval.id);
+  await post('Payment', pay.payment.name);
+  t.equal(
+    await status('SalesInvoice', inv.name),
+    'Paid',
+    'the payment pays it'
+  );
   const late = await fails('submit_document', {
     idempotencyKey: k('s'),
     ...who,

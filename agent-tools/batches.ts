@@ -64,6 +64,13 @@ import {
   notDraftedAgain,
 } from './approvals';
 import { einvoiceMovedWords } from './einvoiceApproval';
+import {
+  countSettled,
+  settledAtDecision,
+  settledIssue,
+  settledRefusal,
+} from './settledSince';
+import type { PendingOutstanding } from 'models/baseModels/Payment/pendingOutstanding';
 import type { DistributionStaleView, SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
@@ -997,6 +1004,7 @@ export async function requestBatchApproval(
   const pending: PendingForeignRow[] = [];
   const pendingStock: PendingStockEntry[] = [];
   const projection: Projection = { foreign: pending, stock: pendingStock };
+  const settles: PendingOutstanding = new Map();
   const notDrafts: { field: string; message: string }[] = [];
   const unbalancedDrafts: { field: string; message: string }[] = [];
   const notPostableDrafts: {
@@ -1107,6 +1115,18 @@ export async function requestBatchApproval(
         field: `documents[${i}].name`,
         message: notPostable(doc, redeemedReturn),
       });
+    // Task lp1 (follow-ups 28, 29): one that takes more than its invoice
+    // owes once the batch's earlier documents have posted.
+    const settled = await projected(fyo, projection, () =>
+      settledRefusal(fyo, doc, settles)
+    );
+    if (settled)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: settledIssue(settled),
+        invoice: settled.invoice,
+      });
+    else await countSettled(fyo, doc, settles);
     // #111 P5 (core2 r185): a profit remittance not yet paid whose year
     // doesn't allow it.
     const remittanceRefused = await remittanceRefusedWords(doc);
@@ -2478,6 +2498,28 @@ export async function decideBatch(
         // template, in the owner's words.
         assertVatSideApprovable(doc, 'id');
       }
+    }
+    // Task lp1 (follow-ups 28, 29): nor what takes more than its invoice
+    // owes, each after the ones before it, as posting reaches it.
+    const settles: PendingOutstanding = new Map();
+    const settling: Projection = { foreign: [], stock: [] };
+    for (const i of items) {
+      const doc = await projected(fyo, settling, () =>
+        loadProjected(fyo, i.schemaName, i.name, 'id')
+      );
+      if (doc.submitted || doc.cancelled) continue;
+      const settled = await projected(fyo, settling, () =>
+        settledRefusal(fyo, doc, settles)
+      );
+      if (settled)
+        throw settledAtDecision(
+          doc,
+          settled,
+          `Approval batch ${id}`,
+          items.length
+        );
+      await countSettled(fyo, doc, settles);
+      settling.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
     }
     const notCurrent: NotCurrentItem[] = [];
     const projection: Projection = { foreign: [], stock: [] };

@@ -1,0 +1,3 @@
+### Changed
+
+- **A payment of an invoice that has been settled since is refused before you approve it.** When an invoice was paid, credited or cancelled after a payment was drafted, or after a journal line against it was, the approval could still be asked for and given, and only posting refused. Now the request and the decision refuse it too. They name the draft, the invoice, what it still owes, and whether to discard the draft or draft it again for less. Nothing is approved, and you can reject the request. In a batch, each document is judged after the ones before it, so part payments that fit together still go through, and so do an invoice and its payment.

@@ -61,10 +61,16 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { foreignInvoicePosition } from '../Invoice/foreignInvoice';
+import {
+  ExceedsOutstanding,
+  outstandingKey,
+  PendingOutstanding,
+} from '../Payment/pendingOutstanding';
 import { foreignCurrencyOf, pendingSettlements } from './foreignCurrency';
 
 export class JournalReferenceError extends ValidationError {
   code: string;
+  exceeds?: ExceedsOutstanding;
   constructor(code: string, message: string) {
     super(message);
     this.code = code;
@@ -199,7 +205,10 @@ async function loadInvoice(
  * Validates the entry's references against the stored invoices. The caller
  * runs it only for an entry not stored as submitted.
  */
-export async function validateJournalReferences(entry: Doc) {
+export async function validateJournalReferences(
+  entry: Doc,
+  before?: PendingOutstanding
+) {
   const fyo = entry.fyo;
   const companyCurrency = fyo.singles.SystemSettings?.currency;
   const invoices = new Map<string, RawInvoice>();
@@ -407,11 +416,18 @@ export async function validateJournalReferences(entry: Doc) {
     const label = `${entry.name ?? 'Journal entry'}: its lines against ${name}`;
     const currency = position?.currency ?? '';
     if (!owed.isPositive() || amount.gt(owed)) {
-      throw new JournalReferenceError(
+      const error = new JournalReferenceError(
         'JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING',
         `${label} settle ${currency} ${amount.round(2)}, more than its ` +
           `outstanding ${currency} ${owed.round(2)}.`
       );
+      error.exceeds = {
+        invoice: name,
+        amount: `${currency} ${amount.round(2)}`,
+        owes: `${currency} ${owed.round(2)}`,
+        nothingLeft: !owed.isPositive(),
+      };
+      throw error;
     }
     if (!partial && amount.lt(owed)) {
       throw new JournalReferenceError(
@@ -429,15 +445,24 @@ export async function validateJournalReferences(entry: Doc) {
       continue;
     }
     const invoice = invoices.get(`${ref.schemaName}:${ref.name}`)!;
-    const outstanding = fyo.pesa(invoice.outstandingAmount ?? 0);
+    const pending = before?.get(outstandingKey(ref.schemaName, ref.name));
+    if (pending === null) continue;
+    const outstanding = pending ?? fyo.pesa(invoice.outstandingAmount ?? 0);
     const amount = fyo.format(ref.amount, 'Currency');
     const left = fyo.format(outstanding, 'Currency');
     if (!outstanding.isPositive() || ref.amount.gt(outstanding)) {
-      throw new JournalReferenceError(
+      const error = new JournalReferenceError(
         'JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING',
         `${entry.name ?? 'Journal entry'}: its lines against ${ref.name} ` +
           `settle ${amount}, more than its outstanding ${left}.`
       );
+      error.exceeds = {
+        invoice: ref.name,
+        amount,
+        owes: left,
+        nothingLeft: !outstanding.isPositive(),
+      };
+      throw error;
     }
 
     if (!partial && ref.amount.lt(outstanding)) {
