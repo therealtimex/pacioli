@@ -40,6 +40,15 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  isNothing,
+  isShort,
+  quantityText,
+  SHORT,
+  shortBy,
+  takeOf,
+  Total,
+} from './quantities';
 import { ValuationMethod } from './types';
 
 export const decimalsOf = (fyo: Fyo) =>
@@ -83,9 +92,18 @@ interface Layer {
 }
 
 interface KeyState {
-  quantity: number;
+  /** As the stock ledger has it. */
+  quantity: Total;
   value: Money;
   layers: Layer[];
+  /**
+   * Issue 187: the ledger's quantity less the lots', so the two never part.
+   * More than 0: float error dropped with a lot. Less: what an outflow still
+   * wanted when the lots were used up. The next lot takes it up.
+   */
+  gap: Total;
+  /** The value of receipts that only filled the gap: the next lot's. */
+  waiting: Money;
 }
 
 /** A part of a line's quantity, by the document that brought it in. */
@@ -374,36 +392,48 @@ class Valuer {
   state(key: string): KeyState {
     let s = this.states.get(key);
     if (!s) {
-      s = { quantity: 0, value: this.fyo.pesa(0), layers: [] };
+      s = {
+        quantity: new Total(),
+        value: this.fyo.pesa(0),
+        layers: [],
+        gap: new Total(),
+        waiting: this.fyo.pesa(0),
+      };
       this.states.set(key, s);
     }
     return s;
+  }
+
+  /** `part` of `whole` units' value (not rounded). */
+  share(value: Money, part: number, whole: number): Money {
+    return value.mul(quantityText(part)).div(quantityText(whole));
   }
 
   /** The cost of taking `quantity` out, by the method (not applied). */
   cost(key: string, quantity: number): Money {
     const s = this.state(key);
     const zero = this.fyo.pesa(0);
-    if (quantity <= 0 || s.quantity <= 0) {
+    const held = s.quantity.value;
+    if (quantity <= 0 || held <= 0) {
       return zero;
     }
-    if (quantity >= s.quantity) {
+    if (takeOf(quantity, held) === held) {
       // All that is left: exactly its value (more is not available; the
-      // stock manager refuses it).
-      return s.value;
+      // stock manager refuses it). Rounded: what later outflows hold was set
+      // aside to a fraction of a cent (reserve), so what is left may have one
+      // (issue 187).
+      return this.round(s.value);
     }
     if (this.method === ValuationMethod.MovingAverage) {
-      return this.round(s.value.mul(String(quantity)).div(String(s.quantity)));
+      return this.round(this.share(s.value, quantity, held));
     }
     let left = quantity;
     let total = zero;
     for (const l of s.layers) {
-      if (left <= 0) break;
-      const take = Math.min(left, l.quantity);
+      if (isNothing(left, quantity)) break;
+      const take = takeOf(left, l.quantity);
       total = total.add(
-        take === l.quantity
-          ? l.value
-          : l.value.mul(String(take)).div(String(l.quantity))
+        take === l.quantity ? l.value : this.share(l.value, take, l.quantity)
       );
       left -= take;
     }
@@ -432,7 +462,7 @@ class Valuer {
         i === layers.length - 1
           ? diff.sub(given)
           : total.isZero()
-          ? this.round(diff.mul(String(l.quantity)).div(String(units)))
+          ? this.round(this.share(diff, l.quantity, units))
           : this.round(diff.mul(l.value.float).div(total.float));
       l.value = l.value.add(part);
       given = given.add(part);
@@ -443,9 +473,11 @@ class Valuer {
   copyOf(key: string): KeyState {
     const s = this.state(key);
     return {
-      quantity: s.quantity,
+      quantity: s.quantity.copy(),
       value: s.value,
       layers: s.layers.map((l) => ({ ...l })),
+      gap: s.gap.copy(),
+      waiting: s.waiting,
     };
   }
 
@@ -458,16 +490,14 @@ class Valuer {
     const s = this.state(key);
     let left = quantity;
     for (const l of s.layers) {
-      if (left <= 0) break;
+      if (isNothing(left, quantity)) break;
       if (l.source !== source || l.quantity <= 0) continue;
-      const take = Math.min(left, l.quantity);
+      const take = takeOf(left, l.quantity);
       const part =
-        take === l.quantity
-          ? l.value
-          : l.value.mul(String(take)).div(String(l.quantity));
+        take === l.quantity ? l.value : this.share(l.value, take, l.quantity);
       l.quantity -= take;
       l.value = l.value.sub(part);
-      s.quantity -= take;
+      s.quantity.add(-take);
       s.value = s.value.sub(part);
       left -= take;
     }
@@ -502,50 +532,52 @@ class Valuer {
       let restValue = value;
       const parts = (opts.lots ?? []).filter((l) => l.quantity > 0);
       for (const [i, l] of parts.entries()) {
-        const q = Math.min(l.quantity, rest);
-        if (q <= 0) break;
+        if (isNothing(rest, quantity)) break;
+        const q = isNothing(rest - l.quantity, quantity) ? rest : l.quantity;
         const last = i === parts.length - 1 && q === rest;
         const part = last
           ? restValue
-          : this.round(value.mul(String(q)).div(String(quantity)));
+          : this.round(this.share(value, q, quantity));
         s.layers.push({ quantity: q, value: part, source: l.source });
         rest -= q;
         restValue = restValue.sub(part);
       }
-      if (rest > 0) {
+      if (rest > 0 && (!parts.length || !isNothing(rest, quantity))) {
         s.layers.push({
           quantity: rest,
           value: restValue,
           source: opts.source,
         });
       }
+      this.settle(s);
     } else if (quantity < 0) {
       let left = -quantity;
       let removed = this.fyo.pesa(0);
       let last: Layer | undefined;
       const takeFrom = (l: Layer, most: number) => {
-        const take = Math.min(left, most, l.quantity);
-        if (take <= 0) return 0;
+        const wants = Math.min(left, most);
+        if (isNothing(wants, -quantity) || l.quantity <= 0) return 0;
+        const take = takeOf(wants, l.quantity);
         const part =
-          take === l.quantity
-            ? l.value
-            : l.value.mul(String(take)).div(String(l.quantity));
+          take === l.quantity ? l.value : this.share(l.value, take, l.quantity);
         l.quantity -= take;
         l.value = l.value.sub(part);
         removed = removed.add(part);
         left -= take;
+        s.gap.add(take);
         last = l;
         if (l.source) {
+          // Recorded as wanted: float error isn't goods.
+          const gave = Math.min(wants, take);
           const t = taken.find((x) => x.source === l.source);
-          if (t) t.quantity += take;
-          else taken.push({ source: l.source, quantity: take });
+          if (t) t.quantity += gave;
+          else taken.push({ source: l.source, quantity: gave });
         }
         return take;
       };
       // A linked purchase return: its receipt's lot first (lead r10).
       if (opts.lot) {
         for (const l of s.layers.filter((x) => x.source === opts.lot)) {
-          if (left <= 0) break;
           takeFrom(l, Infinity);
         }
       }
@@ -557,17 +589,16 @@ class Valuer {
       for (const part of recorded) {
         let most = part.quantity;
         for (const l of s.layers.filter((x) => x.source === part.source)) {
-          if (left <= 0 || most <= 0) break;
           most -= takeFrom(l, most);
         }
       }
       // Its record held: all it recorded (up to its quantity) was there.
       const recordTotal = recorded.reduce((a, x) => a + x.quantity, 0);
       const honoured =
-        recorded.length > 0 && wanted - left >= Math.min(wanted, recordTotal);
+        recorded.length > 0 &&
+        !isShort(Math.min(wanted, recordTotal), wanted - left);
       // The rest (all of it for an outflow without a record): the head.
       for (const l of s.layers) {
-        if (left <= 0) break;
         takeFrom(l, Infinity);
       }
       // The layers carry what the stored value took, so they keep adding
@@ -581,7 +612,7 @@ class Valuer {
       const kept = s.layers.filter((l) => l.quantity > 0);
       const diff = removed.add(value);
       if (!diff.isZero() && kept.length) {
-        const lastLayer = last as Layer | undefined;
+        const lastLayer = last;
         // A rounding residue is under one minor unit. More, even with the
         // record held, means the layers' values moved since it posted
         // (fallback C elsewhere): spread that too.
@@ -596,15 +627,39 @@ class Valuer {
         } else {
           this.spread(kept, diff);
         }
+      } else if (!kept.length && !s.waiting.isZero()) {
+        // All the stock is out, with the value that waited for a lot.
+        s.waiting = s.waiting.add(diff);
       }
       s.layers = kept;
+      s.gap.add(quantity);
     }
-    s.quantity += quantity;
+    s.quantity.add(quantity);
     s.value = s.value.add(value);
-    if (s.quantity === 0 && s.layers.length === 0) {
-      s.layers = [];
-    }
     return taken;
+  }
+
+  /**
+   * Issue 187: the lot just brought in takes up the gap, and keeps its whole
+   * value. One no larger than what is owed makes no lot: its value waits for
+   * the next. A gap of SHORT or more is stock really taken below zero, which
+   * the check refuses (posted before it was: issue 194): left as it was.
+   */
+  settle(s: KeyState) {
+    const lot = s.layers.at(-1);
+    const gap = s.gap.exact;
+    if (!lot || gap <= -SHORT) return;
+    const quantity = lot.quantity + gap;
+    if (isNothing(quantity, lot.quantity)) {
+      s.layers.pop();
+      s.waiting = s.waiting.add(lot.value);
+      s.gap = new Total(quantity);
+      return;
+    }
+    lot.quantity = quantity;
+    lot.value = lot.value.add(s.waiting);
+    s.waiting = this.fyo.pesa(0);
+    s.gap = new Total();
   }
 }
 
@@ -619,7 +674,9 @@ function replayRow(v: Valuer, r: Record<string, unknown>) {
   if (r.value !== null && r.value !== undefined && r.value !== '') {
     value = v.fyo.pesa(String(r.value));
   } else if (quantity > 0) {
-    value = v.round(v.fyo.pesa(String(r.rate ?? 0)).mul(String(quantity)));
+    value = v.round(
+      v.fyo.pesa(String(r.rate ?? 0)).mul(quantityText(quantity))
+    );
   } else {
     value = v.cost(key, -quantity).neg();
   }
@@ -632,6 +689,31 @@ function replayRow(v: Valuer, r: Record<string, unknown>) {
     lots,
   });
   return { item, location, batch, quantity, key, value, lot, lots };
+}
+
+/** An item's lots at a location (and batch), as the costs have them. */
+export interface StockLots {
+  key: string;
+  /** As the stock ledger has it: the lots and the gap (issue 187). */
+  quantity: number;
+  gap: number;
+  value: Money;
+  waiting: Money;
+  lots: { source?: string; quantity: number; value: Money }[];
+}
+
+/** Every item's lots after the whole stock ledger. Read-only. */
+export async function stockLots(fyo: Fyo): Promise<StockLots[]> {
+  const v = new Valuer(fyo);
+  for (const r of await rawEntries(fyo)) replayRow(v, r);
+  return [...v.states].map(([key, s]) => ({
+    key,
+    quantity: s.quantity.exact,
+    gap: s.gap.exact,
+    value: s.value,
+    waiting: s.waiting,
+    lots: s.layers.map((l) => ({ ...l })),
+  }));
 }
 
 export interface NegativeStockLayer {
@@ -709,7 +791,7 @@ export async function valuedEntries(
       referenceName: String(r.referenceName),
       lot,
       ...(lots ? { lots } : {}),
-      balanceQuantity: s.quantity,
+      balanceQuantity: s.quantity.value,
       balanceValue: s.value,
     });
   }
@@ -815,8 +897,9 @@ export async function documentLineValues(
     }
   }
   for (const [key, needed] of need) {
-    const unheld = v.state(key).quantity;
-    if (unheld >= needed || !holders.has(key)) continue;
+    const unheld = v.state(key).quantity.value;
+    const short = shortBy(needed, unheld);
+    if (!short || !holders.has(key)) continue;
     if (!opts.posting) {
       v.states.set(key, unreserved.get(key)!);
       continue;
@@ -824,11 +907,9 @@ export async function documentLineValues(
     const [item, location] = key.split('\u0000');
     const held = [...holders.get(key)!].join(', ');
     throw new ValidationError(
-      `${needed} of ${item} out of ${location} on ${date}: only ${unheld} there then aren't already used by later outflows, by their record (${held}); ${
-        needed - unheld
-      } short. Taking theirs would value the same units twice, so nothing was posted. ${laterWayOut(
+      `${needed} of ${item} out of ${location} on ${date}: only ${unheld} there then aren't already used by later outflows, by their record (${held}); ${short} short. Taking theirs would value the same units twice, so nothing was posted. ${laterWayOut(
         key,
-        needed - unheld
+        short
       )}`
     );
   }
@@ -848,7 +929,7 @@ export async function documentLineValues(
         continue;
       const source = sourceOf(e.referenceType, e.referenceName);
       free += Math.max(0, e.quantity - (claimed.get(source) ?? 0));
-      if (free >= short) {
+      if (!isShort(short, free)) {
         return `Date it on or after ${
           e.date
         }, when later receipts cover it, or cancel and re-post ${[
@@ -915,7 +996,7 @@ export async function documentLineValues(
           // quantity less its earlier returns; what's in stock at the
           // location is the stock manager's check. "Oldest first" is FIFO's.
           const left = rate.received - (returning.get(rateKey) ?? 0);
-          if (left < -qty) {
+          if (isShort(-qty, left)) {
             throw new ValidationError(
               `Row ${index + 1}: ${rate.receipt} has ${left} of ${
                 line.item
@@ -927,7 +1008,7 @@ export async function documentLineValues(
           // verifier-2 r35 item 1: at the receipt's rate it must not take
           // more value than the location holds, or the stock goes negative
           // (a credit at zero quantity) and the next issue breaks the tie.
-          const returned = v.round(rate.rate.mul(String(-qty)));
+          const returned = v.round(rate.rate.mul(quantityText(-qty)));
           const onHand = v.state(key).value;
           if (returned.gt(onHand)) {
             const fmt = (m: Money) => fyo.format(m, 'Currency');
@@ -943,7 +1024,7 @@ export async function documentLineValues(
           }
         } else {
           const left = v.lotLeft(key, lot);
-          if (left < -qty) {
+          if (isShort(-qty, left)) {
             // Lead r11 decision 1 / r12 item 2: a customer return puts its
             // units back into its shipment's lots; one of a shipment posted
             // before lots were recorded can't, and the message says so.
@@ -967,7 +1048,7 @@ export async function documentLineValues(
           }
         }
         returning.set(rateKey, (returning.get(rateKey) ?? 0) - qty);
-        const cost = v.round(rate.rate.mul(String(-qty)));
+        const cost = v.round(rate.rate.mul(quantityText(-qty)));
         v.apply(key, qty, cost.neg(), { lot, costing: true });
         value.out = cost;
         value.lot = rate.receipt;
@@ -990,7 +1071,7 @@ export async function documentLineValues(
       .map((l, i) => ({ l, i }))
       .filter(({ l }) => l.toLocation && !l.fromLocation);
     const weights = produced.map(({ l }) =>
-      v.round((l.rate ?? zero).mul(String(l.quantity ?? 0)))
+      v.round((l.rate ?? zero).mul(quantityText(Number(l.quantity ?? 0))))
     );
     const weightTotal = weights.reduce((a, w) => a.add(w), zero);
     let given = zero;
@@ -1035,9 +1116,9 @@ export async function documentLineValues(
   function inwardValue(line: TransferLine, qty: number): Money {
     const unit = returnedCost.get(`${line.item}\u0000${line.batch ?? ''}`);
     if (doc.isReturn && unit) {
-      return v.round(unit.mul(String(qty)));
+      return v.round(unit.mul(quantityText(qty)));
     }
-    return v.round((line.rate ?? zero).mul(String(qty)));
+    return v.round((line.rate ?? zero).mul(quantityText(qty)));
   }
 }
 
@@ -1105,7 +1186,7 @@ async function returnedReceiptRates(
     const rate = doc.fyo.pesa(String(r.rate ?? 0));
     const value =
       r.value === null || r.value === undefined || r.value === ''
-        ? rate.mul(String(q))
+        ? rate.mul(quantityText(q))
         : doc.fyo.pesa(String(r.value));
     const s = by.get(k) ?? { q: 0, v: doc.fyo.pesa(0), rates: new Set() };
     s.q += q;
@@ -1115,7 +1196,9 @@ async function returnedReceiptRates(
   }
   for (const [k, s] of by) {
     const rate =
-      s.rates.size === 1 ? doc.fyo.pesa([...s.rates][0]) : s.v.div(String(s.q));
+      s.rates.size === 1
+        ? doc.fyo.pesa([...s.rates][0])
+        : s.v.div(quantityText(s.q));
     out.set(k, { receipt, rate, received: s.q });
   }
   return out;
@@ -1166,7 +1249,7 @@ function takeLots(lots: LotPart[] | undefined, quantity: number): LotPart[] {
   const out: LotPart[] = [];
   let rest = quantity;
   for (const l of lots ?? []) {
-    if (rest <= 0) break;
+    if (isNothing(rest, quantity)) break;
     const q = Math.min(l.quantity, rest);
     if (q <= 0) continue;
     out.push({ source: l.source, quantity: q });
@@ -1277,7 +1360,7 @@ async function returnedUnitCosts(doc: Doc): Promise<Map<string, Money>> {
     sums.set(k, s);
   }
   for (const [k, s] of sums) {
-    if (s.q > 0) out.set(k, s.v.div(String(s.q)));
+    if (s.q > 0) out.set(k, s.v.div(quantityText(s.q)));
   }
   return out;
 }
@@ -1324,10 +1407,23 @@ export interface LaterEntry {
  */
 export async function stockQuantityAround(
   fyo: Fyo,
-  input: { item: string; location: string; batch?: string; date: string }
+  input: {
+    item: string;
+    location: string;
+    batch?: string;
+    serialNumber?: string;
+    date: string;
+  }
 ): Promise<{ before: number; after: number | null; later: LaterEntry[] }> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['date', 'quantity', 'batch', 'referenceType', 'referenceName'],
+    fields: [
+      'date',
+      'quantity',
+      'batch',
+      'serialNumber',
+      'referenceType',
+      'referenceName',
+    ],
     filters: { item: input.item, location: input.location },
     orderBy: ['date', 'created', 'name'],
     order: 'asc',
@@ -1335,19 +1431,21 @@ export async function stockQuantityAround(
     date: string;
     quantity: number;
     batch?: string | null;
+    serialNumber?: string | null;
     referenceType: string;
     referenceName: string;
   }[];
-  let before = 0;
-  let after: number | null = null;
+  const before = new Total();
+  let after: Total | null = null;
   const later: (LaterEntry & { i: number })[] = [];
   rows.forEach((r, i) => {
     if (input.batch && (r.batch || '') !== input.batch) return;
+    if (input.serialNumber && r.serialNumber !== input.serialNumber) return;
     const d = storedCalendarDate(r.date) ?? '';
     if (d <= input.date) {
-      before += Number(r.quantity);
+      before.add(Number(r.quantity));
     } else {
-      after = (after ?? 0) + Number(r.quantity);
+      after = (after ?? new Total()).add(Number(r.quantity));
       later.push({
         i,
         date: d,
@@ -1361,8 +1459,8 @@ export async function stockQuantityAround(
     a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i
   );
   return {
-    before,
-    after,
+    before: before.value,
+    after: (after as Total | null)?.value ?? null,
     later: later.map((e) => ({
       date: e.date,
       quantity: e.quantity,

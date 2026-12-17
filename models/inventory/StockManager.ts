@@ -5,6 +5,7 @@ import { Money } from 'pesa';
 import { StockLedgerEntry } from './StockLedgerEntry';
 import { SMDetails, SMIDetails, SMTransferDetails } from './types';
 import { getSerialNumbers } from './helpers';
+import { isShort, quantityText, shortBy, Total } from './quantities';
 import { getItemVisibility } from 'models/helpers';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import {
@@ -13,6 +14,39 @@ import {
   stockQuantityAround,
 } from './valuation';
 import { storedCalendarDate } from 'utils/dates';
+
+/** Issue 194: the lines of the same document that count beside one. */
+interface DocumentLines {
+  before: SMIDetails[];
+  all: SMIDetails[];
+}
+
+/** What `lines` change of an item at a location (and batch, or serials). */
+function changeBy(
+  lines: SMIDetails[],
+  of: {
+    item: string;
+    location: string;
+    batch?: string;
+    serialNumbers: string[];
+  }
+): number {
+  const change = new Total();
+  for (const line of lines) {
+    if (line.item !== of.item) continue;
+    if (of.batch && line.batch !== of.batch) continue;
+    let quantity = line.quantity;
+    if (of.serialNumbers.length) {
+      const shared = getSerialNumbers(line.serialNumber ?? '').filter((s) =>
+        of.serialNumbers.includes(s)
+      ).length;
+      quantity = quantity < 0 ? -shared : shared;
+    }
+    if (line.fromLocation === of.location) change.add(-quantity);
+    if (line.toLocation === of.location) change.add(quantity);
+  }
+  return change.value;
+}
 
 export class StockManager {
   /**
@@ -36,15 +70,15 @@ export class StockManager {
 
   async validateTransfers(transferDetails: SMTransferDetails[]) {
     const detailsList = transferDetails.map((d) => this.#getSMIDetails(d));
-    for (const details of detailsList) {
-      await this.#validate(details);
+    for (const [i, details] of detailsList.entries()) {
+      await this.#validate(details, this.#otherLines(detailsList, i));
     }
   }
 
   async createTransfers(transferDetails: SMTransferDetails[]) {
     const detailsList = transferDetails.map((d) => this.#getSMIDetails(d));
-    for (const details of detailsList) {
-      await this.#validate(details);
+    for (const [i, details] of detailsList.entries()) {
+      await this.#validate(details, this.#otherLines(detailsList, i));
     }
 
     for (const details of detailsList) {
@@ -63,17 +97,23 @@ export class StockManager {
   }
 
   async validateCancel(transferDetails: SMTransferDetails[]) {
-    const reverseTransferDetails = transferDetails.map(
-      ({ item, rate, quantity, fromLocation, toLocation, isReturn }) => ({
-        item,
-        rate,
-        quantity,
-        fromLocation: toLocation,
-        toLocation: fromLocation,
-        isReturn,
-      })
-    );
-    await this.validateTransfers(reverseTransferDetails);
+    const reverse = transferDetails.map((d) => ({
+      item: d.item,
+      rate: d.rate,
+      quantity: d.quantity,
+      fromLocation: d.toLocation,
+      toLocation: d.fromLocation,
+      isReturn: d.isReturn,
+    }));
+    await this.validateTransfers(reverse);
+    // Issue 194: the item as a whole isn't enough, as another batch or serial
+    // number in stock hides the one that has gone out.
+    for (const key of ['batch', 'serialNumber'] as const) {
+      if (!transferDetails.some((d) => d[key])) continue;
+      await this.validateTransfers(
+        reverse.map((d, i) => ({ ...d, [key]: transferDetails[i][key] }))
+      );
+    }
   }
 
   async #sync() {
@@ -92,11 +132,25 @@ export class StockManager {
     return Object.assign({}, this.details, transferDetails);
   }
 
-  async #validate(details: SMIDetails) {
+  /**
+   * Issue 194: the document's other lines that count for line `i`: posting,
+   * those before it, in the order they are posted and valued (what one brings
+   * in a later one may take); cancelling, all of them, as they go together.
+   */
+  #otherLines(detailsList: SMIDetails[], i: number): DocumentLines {
+    return {
+      before: detailsList.filter((_, j) =>
+        this.isCancelled ? j !== i : j < i
+      ),
+      all: detailsList.filter((_, j) => j !== i),
+    };
+  }
+
+  async #validate(details: SMIDetails, others: DocumentLines) {
     this.#validateRate(details);
     await this.#validateQuantity(details);
     this.#validateLocation(details);
-    await this.#validateStockAvailability(details);
+    await this.#validateStockAvailability(details, others);
   }
 
   async #validateQuantity(details: SMIDetails) {
@@ -139,7 +193,53 @@ export class StockManager {
     throw new ValidationError(t`Both From and To Location cannot be undefined`);
   }
 
-  async #validateStockAvailability(details: SMIDetails) {
+  /**
+   * Issue 194: a cancel that takes stock away (`change`, below 0) where an
+   * earlier version had already let it go below zero: says since when, and
+   * what makes the cancel possible.
+   */
+  async #assertNotBelowZero(
+    of: {
+      item: string;
+      location: string;
+      batch?: string;
+      serialNumber?: string;
+    },
+    day: string,
+    change: number
+  ) {
+    const { later } = await stockQuantityAround(this.fyo, { ...of, date: '' });
+    const balance = new Total();
+    const days: { date: string; balance: number }[] = [];
+    for (const { date, quantity } of later) {
+      balance.add(quantity);
+      if (days.at(-1)?.date === date) days.pop();
+      days.push({ date, balance: balance.value });
+    }
+    let since = days.findIndex((d) => d.date >= day && isShort(0, d.balance));
+    if (since < 0) return;
+    while (since > 0 && isShort(0, days[since - 1].balance)) since--;
+    const missing = Math.max(
+      ...days
+        .slice(since)
+        .map((d) => shortBy(0, d.balance + (d.date >= day ? change : 0)))
+    );
+    const { date } = days[since];
+    const which = of.serialNumber
+      ? t`${of.item}, serial number ${of.serialNumber},`
+      : of.batch
+      ? t`${of.item}, batch ${of.batch},`
+      : of.item;
+    throw new ValidationError(
+      [
+        t`Insufficient Quantity.`,
+        t`${which} went below zero in ${of.location} on ${date}, and this cancel would take it further down. Nothing was cancelled.`,
+        t`First put that right: cancel the document that took out too much, or record the receipt of ${missing} that is missing, dated ${date} or earlier. Then cancel this one again.`,
+      ].join('\n')
+    );
+  }
+
+  async #validateStockAvailability(details: SMIDetails, others: DocumentLines) {
     const trackItem = await this.fyo.getValue(
       ModelNameEnum.Item,
       details.item,
@@ -171,15 +271,28 @@ export class StockManager {
     // zone, entries of the same day in posting order (upstream compared
     // UTC datetimes strictly, so a receipt posted earlier the same day did
     // not count). Serial numbers keep upstream's per-serial check.
+    // A cancel checks each number on its own, at every later entry: it may
+    // have gone out and come back (issue 194).
+    if (this.isCancelled && serialNumbers.length > 1) {
+      for (const serialNumber of serialNumbers) {
+        await this.#validateStockAvailability(
+          { ...details, serialNumber, quantity: Math.sign(details.quantity) },
+          others
+        );
+      }
+      return;
+    }
     const day = storedCalendarDate(details.date) ?? '';
-    const around = serialNumbers.length
-      ? null
-      : await stockQuantityAround(this.fyo, {
-          item: details.item,
-          location,
-          batch,
-          date: day,
-        });
+    const around =
+      serialNumbers.length && !this.isCancelled
+        ? null
+        : await stockQuantityAround(this.fyo, {
+            item: details.item,
+            location,
+            batch,
+            serialNumber: serialNumbers[0],
+            date: day,
+          });
     let quantityBefore =
       around?.before ??
       (await this.fyo.db.getStockQuantity(
@@ -192,21 +305,34 @@ export class StockManager {
       )) ??
       0;
 
-    if (this.isCancelled && !around) {
-      // Upstream's strict datetime left the document's own entries out;
-      // the calendar count already includes them.
-      quantityBefore += details.quantity;
+    const ownKey = { item: details.item, location, batch, serialNumbers };
+    if (this.isCancelled && around) {
+      const change = changeBy(others.all, ownKey) - quantity;
+      // It takes nothing away in all: never refused, also below zero.
+      if (!isShort(0, change)) return;
+      await this.#assertNotBelowZero(
+        {
+          item: details.item,
+          location,
+          batch,
+          serialNumber: serialNumbers[0],
+        },
+        day,
+        change
+      );
     }
+    quantityBefore += changeBy(others.before, ownKey);
 
     const batchMessage = !!batch ? t` in Batch ${batch}` : '';
 
-    if ((takesOut || !details.isReturn) && quantityBefore < quantity) {
+    if ((takesOut || !details.isReturn) && isShort(quantity, quantityBefore)) {
       throw new ValidationError(
         [
           t`Insufficient Quantity.`,
-          t`Additional quantity (${
-            quantity - quantityBefore
-          }) required${batchMessage} to make outward transfer of item ${
+          t`Additional quantity (${shortBy(
+            quantity,
+            quantityBefore
+          )}) required${batchMessage} to make outward transfer of item ${
             details.item
           } from ${location} on ${formattedDate}`,
         ].join('\n')
@@ -217,10 +343,13 @@ export class StockManager {
       // Pacioli (#18, verifier-2 r21): the running balance must stay at or
       // above 0 at every later entry, not only their net: a back-dated
       // outward entry must not take stock a later-dated one already took.
-      let balance = quantityBefore - quantity;
+      // Issue 194: and the whole document against each of them.
+      const balance = new Total(around.before)
+        .add(changeBy(others.all, ownKey))
+        .add(-quantity);
       for (const later of around.later) {
-        balance += later.quantity;
-        if (balance < 0) {
+        balance.add(later.quantity);
+        if (isShort(0, balance.value)) {
           throw new ValidationError(
             [
               t`Insufficient Quantity.`,
@@ -228,9 +357,10 @@ export class StockManager {
                 details.item
               }${batchMessage} from ${location} on ${formattedDate} would leave ${
                 later.referenceType
-              } ${later.referenceName} (${
-                later.date
-              }) short by ${-balance}: a later-dated entry already uses that stock.`,
+              } ${later.referenceName} (${later.date}) short by ${shortBy(
+                0,
+                balance.value
+              )}: a later-dated entry already uses that stock.`,
             ].join('\n')
           );
         }
@@ -254,12 +384,15 @@ export class StockManager {
 
     const quantityRemaining = quantityBefore - quantity;
     const futureQuantity = quantityRemaining + quantityAfter;
-    if (futureQuantity < 0) {
+    if (isShort(0, futureQuantity)) {
       throw new ValidationError(
         [
           t`Insufficient Quantity.`,
           t`Transfer will cause future entries to have negative stock.`,
-          t`Additional quantity (${-futureQuantity}) required${batchMessage} to make outward transfer of item ${
+          t`Additional quantity (${shortBy(
+            0,
+            futureQuantity
+          )}) required${batchMessage} to make outward transfer of item ${
             details.item
           } from ${location} on ${formattedDate}`,
         ].join('\n')
@@ -454,7 +587,7 @@ class StockManagerItem {
     // Frappe Books' stock reports read the same cost.
     const rate =
       value && quantity !== 0
-        ? value.abs().div(String(Math.abs(quantity)))
+        ? value.abs().div(quantityText(Math.abs(quantity)))
         : this.rate;
     return this.fyo.doc.getNewDoc(ModelNameEnum.StockLedgerEntry, {
       date: this.date,

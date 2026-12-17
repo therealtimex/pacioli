@@ -259,6 +259,10 @@ test('issue 192: after the discard: make the return again once, hand over nothin
     /again as SINV-1010, but recorded with another payment method .* has to correct it/,
     'and who corrects it'
   );
+  for (const madeAgain of [undefined, 'SINV-1009']) {
+    const none = await look([{ ...bank, tooMuch: '0.00', madeAgain }]);
+    t.doesNotMatch(none.words, /other/, 'no amount known: none is said');
+  }
   const mixed = await look([bank, { ...row, invoice: 'X-1', tooMuch: '8.18' }]);
   t.equal(mixed.tone, 'warn', 'one still to be made again: a warning');
   t.ok(

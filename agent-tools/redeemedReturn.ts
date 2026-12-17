@@ -155,13 +155,17 @@ export function outsideBooksWords(rows: OutsideBooks[]): string {
         return `${paid}: if the books don't have it yet, record it ${record}`;
       if (o.madeAgain && o.otherWay)
         return `${paid}. It was made again as ${o.madeAgain}, but recorded with another payment method than the money was paid back by. The owner or the accountant has to correct it.`;
+      if (o.madeAgain && !Number(o.tooMuch))
+        return `${paid}. It was made again as ${o.madeAgain}.`;
       if (o.madeAgain)
         return `${paid}. It was made again as ${o.madeAgain}. If the books don't have the other ${o.tooMuch} yet, record it ${record}`;
       return `${paid}. If it hasn't been made again yet, make the return again once, paid back ${by}. Hand over nothing: the customer already has the money. ${
         o.cash
           ? `The next count will be over by the new return's amount.`
-          : `Record the other ${o.tooMuch} ${record}`
-      }`;
+          : Number(o.tooMuch)
+          ? `Record the other ${o.tooMuch} ${record}`
+          : ''
+      }`.trimEnd();
     })
     .join('');
 }
@@ -260,6 +264,29 @@ async function refundMethods(
 }
 
 /**
+ * v0.4.26 took what was right from what was paid back, not from what the
+ * return gave, so where the sale still owed money it recorded too little. The
+ * record has the return's total. (Where it recorded 0, `right` isn't known,
+ * and no amount is said.)
+ */
+function tooMuchOf026(
+  fyo: Fyo,
+  before: unknown,
+  r: PointsReturn,
+  right: Money
+): string {
+  const docs = JSON.parse(String(before ?? '[]')) as {
+    name?: string;
+    grandTotal?: string | null;
+  }[];
+  const total = docs.find((d) => d.name === r.invoice)?.grandTotal;
+  if (!total) return r.tooMuch;
+  const over = fyo.pesa(total).abs().sub(right);
+  const paid = fyo.pesa(r.paidBack);
+  return moneyToString(over.lt(paid) ? over : paid);
+}
+
+/**
  * Issue 192: which discarded returns were made again since: a later till
  * return of the same sale, draft or posted, that takes back the same goods.
  * Each later return answers for one: one paid back the same way first. Paid
@@ -272,7 +299,12 @@ async function refundMethods(
  */
 async function markMadeAgain(
   fyo: Fyo,
-  gone: { r: PointsReturn; at: string; goods?: ReturnedGoods }[]
+  gone: {
+    r: PointsReturn;
+    at: string;
+    goods?: ReturnedGoods;
+    right: Money;
+  }[]
 ): Promise<void> {
   const over = gone.filter(({ r }) => r.overSale);
   if (!over.length) return;
@@ -306,9 +338,8 @@ async function markMadeAgain(
   );
   const used = new Set<string>();
   for (const sameWay of [true, false])
-    for (const { r, at, goods } of over) {
+    for (const { r, at, goods, right } of over) {
       if (r.madeAgain) continue;
-      const right = fyo.pesa(r.paidBack).sub(fyo.pesa(r.tooMuch));
       const ways = (r.outsideDrawer ?? []).map((o) => o.method);
       if (!ways.length || Number(r.inCash ?? 0) > 0) ways.push(IN_CASH);
       const made = later.find(
@@ -328,7 +359,8 @@ async function markMadeAgain(
       if (!made) continue;
       used.add(made.name);
       r.madeAgain = made.name;
-      if (!sameWay) r.otherWay = true;
+      // Nothing paid back: a right one took it all off what the sale owed.
+      if (!sameWay && methodsOf.has(made.name)) r.otherWay = true;
     }
 }
 
@@ -344,7 +376,7 @@ export async function discardedPointsReturns(
 ): Promise<(PointsReturn & { stillCounted?: true })[]> {
   const read = async (targetName?: string) =>
     (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
-      fields: ['note', 'created', 'targetName'],
+      fields: ['note', 'before', 'created', 'targetName'],
       filters: {
         targetType: ModelNameEnum.TillSession,
         kind: 'TillSaleDiscarded',
@@ -352,7 +384,12 @@ export async function discardedPointsReturns(
       },
       orderBy: 'created',
       order: 'asc',
-    })) as { note?: unknown; created: string; targetName: string }[];
+    })) as {
+      note?: unknown;
+      before?: unknown;
+      created: string;
+      targetName: string;
+    }[];
   const parse = (records: Awaited<ReturnType<typeof read>>) =>
     records.flatMap((r) => {
       try {
@@ -361,9 +398,13 @@ export async function discardedPointsReturns(
         };
         if (!note.pointsReturn) return [];
         const { goods, ...own } = note.pointsReturn;
+        const right = fyo.pesa(own.paidBack).sub(fyo.pesa(own.tooMuch));
+        if (own.overSale && !goods && Number(own.tooMuch))
+          own.tooMuch = tooMuchOf026(fyo, r.before, own, right);
         return [
           {
             r: own as PointsReturn & { stillCounted?: true },
+            right,
             at: r.created,
             goods,
             session: r.targetName,
