@@ -936,6 +936,32 @@ for (const c of COUNTRIES) {
     }
   });
 
+  test(`${c.country}: a note whose own tax or total tells reads by it, not by its invoice`, async (t) => {
+    const after = { ...TEN, discountAfterTax: true };
+    const RUNS: [string, Record<string, unknown>, typeof unitMore?][] = [
+      ['its computed tax', TEN],
+      // A stated tax is neither way's, but its total is only one's.
+      ['its total, its tax stated', after, unitMore],
+    ];
+    for (const schema of SIDES)
+      for (const [what, more, state] of RUNS) {
+        const invoice = await before122(draft(schema, '2026-03-20', TWO, more));
+        const doc = await note(schema, invoice.name, '2026-03-21', 1);
+        const n = await reading(
+          (d) => (d.isReturn ? 'spread' : undefined),
+          () => post(doc, state)
+        );
+        t.deepEqual(
+          [
+            await (await stored(schema, invoice.name)).taxBaseWay(),
+            await (await stored(schema, n.name)).taxBaseWay(),
+          ],
+          ['old', 'spread'],
+          `${schema}: ${what}`
+        );
+      }
+  });
+
   if (vietnam)
     test('Vietnam: a note with only untaxed lines whose ledger shows the discount in them reads after it, as v0.4.23 posted it', async (t) => {
       for (const schema of SIDES) {
