@@ -9,10 +9,11 @@ const ROW = {
   method: 'Bank',
   amount: '218.18',
 };
-const notice = (rows: typeof ROW[], lang?: 'vi') => () =>
-  as({ ...SIGNED_IN.owner, lang }, () =>
-    h(OutsideBooks, { rows, currency: 'USD' })
-  );
+const notice =
+  (rows: (typeof ROW & { tooMuch?: string })[], lang?: 'vi') => () =>
+    as({ ...SIGNED_IN.owner, lang }, () =>
+      h(OutsideBooks, { rows, currency: 'USD' })
+    );
 
 export default defineEntry({
   id: 'till-outside-books',
@@ -27,6 +28,13 @@ export default defineEntry({
       kind: 'default',
       label: 'One refund by bank',
       render: notice([ROW]),
+    },
+    {
+      id: 'over-sale',
+      kind: 'other',
+      label:
+        'For a return that gave back too much: only the rest is left to record',
+      render: notice([{ ...ROW, tooMuch: '8.18' }]),
     },
     {
       id: 'two',

@@ -147,7 +147,11 @@ async function sale(afterTax: boolean) {
 async function note(inv: Invoice, shape: 'ordinary' | 'today' | 'old') {
   const doc = withReturnReason((await inv.getReturnDoc())!);
   for (const item of doc.items ?? []) await item.set('quantity', -1);
-  if (shape !== 'ordinary') doc.getItemDiscountAmount = beforeTheFix.bind(doc);
+  if (shape !== 'ordinary') {
+    doc.getItemDiscountAmount = beforeTheFix.bind(doc);
+    // It gave back more than was paid: refused since issue 192.
+    doc.validateReturnLimit = async () => undefined;
+  }
   if (shape === 'old') postedTheOldWay(doc);
   doc.date = DATE;
   await doc.runFormulas();

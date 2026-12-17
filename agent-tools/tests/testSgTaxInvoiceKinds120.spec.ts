@@ -173,6 +173,8 @@ async function noteBefore158(original: Invoice, date: string) {
       );
     return off.neg();
   }.bind(note);
+  // It gave back more than was paid: refused since issue 192.
+  note.validateReturnLimit = async () => undefined;
   await note.set('date', parseCalendarDate(date));
   await note.runFormulas();
   await note.sync();

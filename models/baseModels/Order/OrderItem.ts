@@ -4,7 +4,7 @@
  * on an invoice line. The rate is per stock unit; the amount is rate ×
  * quantity, rounded to the order currency's minor unit.
  */
-import { DocValue } from 'fyo/core/types';
+import { DocValue, DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { DefaultMap, FormulaMap, ValidationMap } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
@@ -27,6 +27,31 @@ export abstract class OrderItem extends Doc {
   rate?: Money;
   tax?: string;
   amount?: Money;
+
+  /**
+   * Whether the line was given a rate, so that 0.00 is a price and not a rate
+   * still to fill from the item. `declare`: the constructor sets it, and a
+   * field here would be reset after that.
+   */
+  declare _rateGiven?: boolean;
+
+  override _setValuesWithoutChecks(data: DocValueMap, convert: boolean) {
+    super._setValuesWithoutChecks(data, convert);
+    if (data.rate !== undefined && data.rate !== null) {
+      this._rateGiven = true;
+    }
+  }
+
+  override async set(
+    fieldname: string | DocValueMap,
+    value?: DocValue | Doc[] | DocValueMap[],
+    retriggerChildDocApplyChange = false
+  ): Promise<boolean> {
+    if (fieldname === 'rate') {
+      this._rateGiven = value !== undefined && value !== null;
+    }
+    return super.set(fieldname, value, retriggerChildDocApplyChange);
+  }
 
   get order() {
     return this.parentdoc as Order | undefined;
@@ -96,7 +121,7 @@ export abstract class OrderItem extends Doc {
     },
     rate: {
       formula: async () => {
-        if (!this.notInserted || !this.item) {
+        if (!this.notInserted || !this.item || this._rateGiven) {
           return this.rate;
         }
         if (this.rate && !this.rate.isZero()) {

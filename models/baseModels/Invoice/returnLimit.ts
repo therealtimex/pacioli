@@ -1,0 +1,262 @@
+/**
+ * Issue 192: a return gives back no more than was paid for what it returns.
+ *
+ * A check of its own, apart from how a return's amounts are worked out: it
+ * makes the same return again, the same goods at the invoice's own prices,
+ * discounts and taxes, without a completion's remainder, and compares the
+ * totals. So an ordinary return agrees with it by construction, whatever its
+ * discounts, taxes and currency; and what a completion adds is the rounding
+ * of the returns before it.
+ *
+ * The return that takes the last goods may also have what those shares leave
+ * over (paidForGoods), but not what an earlier return didn't give back.
+ *
+ * Compared per return, not only with what is left of the sale: a return in
+ * the middle can give back the full price and still be under that.
+ *
+ * Its limit: a return is compared as a whole. One line giving back too much
+ * beside another giving back as much too little isn't seen. A whole-invoice
+ * discount is shared as returns share it, by price (issue 196).
+ */
+import { ValidationError } from 'fyo/utils/errors';
+import type { DocValueMap } from 'fyo/core/types';
+import type { Money } from 'pesa';
+import type { Invoice } from './Invoice';
+
+export interface ReturnLimit {
+  /** What this return gives back, and the most it may. Magnitudes. */
+  gives: Money;
+  most: Money;
+  /** Whether it is over the goods' share, or over what is left of the sale. */
+  over: 'share' | 'rest';
+  /** An earlier return that gave back too much: what it gave, what was paid. */
+  earlier?: { name: string; gives: Money; paid: Money };
+  /** The earlier returns, where this one already takes all that is left. */
+  after?: { name: string; till: boolean }[];
+}
+
+/** Refused by the limit; `limit` has the figures the words give. */
+export class ReturnOverSaleError extends ValidationError {
+  constructor(message: string, readonly limit: ReturnLimit) {
+    super(message);
+  }
+}
+
+const magnitude = (doc: Invoice) => (doc.grandTotal ?? doc.fyo.pesa(0)).abs();
+
+/** Null when the return is within what was paid (or isn't one). */
+export async function returnOverLimit(
+  ret: Invoice
+): Promise<ReturnLimit | null> {
+  const original = await saleOf(ret);
+  if (!original) return null;
+  if (await takesTooMany(ret, original)) return null;
+  const earlier = await original.getSubmittedReturns(ret.name);
+  const gives = magnitude(ret);
+  const completes = !!(await ret.getReturnCompletion());
+  const { paid, rounding } = await paidForGoods(
+    ret,
+    original,
+    completes ? earlier.length : 0
+  );
+  if (gives.gt(paid.add(rounding))) return { gives, most: paid, over: 'share' };
+
+  const none = ret.fyo.pesa(0);
+  const rest = earlier.reduce(
+    (left, doc) => left.sub(magnitude(doc)),
+    magnitude(original)
+  );
+  const figures = figuresOf(ret) * (earlier.length + 1);
+  if (gives.gt(rest.add(ret.minorUnit.mul(figures)))) {
+    const limit: ReturnLimit = {
+      gives,
+      most: rest.isNegative() ? none : rest,
+      over: 'rest',
+      ...(takesAllLeft(original, [
+        ...(await takesInOrder(original, earlier)),
+        await ret.getReturnTakes(original),
+      ])
+        ? {
+            after: earlier.map((doc) => ({
+              name: doc.name!,
+              till: !!doc.tillSession,
+            })),
+          }
+        : {}),
+    };
+    for (const doc of earlier) {
+      const over = await overpaidBy(doc);
+      if (over) return { ...limit, earlier: { name: doc.name!, ...over } };
+    }
+    return limit;
+  }
+  return null;
+}
+
+/** What a return gave back and what was paid for its goods, if that is less. */
+export async function overpaidBy(
+  ret: Invoice
+): Promise<{ gives: Money; paid: Money } | null> {
+  const original = await saleOf(ret);
+  if (!original) return null;
+  const others = (await original.getSubmittedReturns(ret.name)).length;
+  const { paid, rounding } = await paidForGoods(ret, original, others);
+  const gives = magnitude(ret);
+  return gives.gt(paid.add(rounding)) ? { gives, paid } : null;
+}
+
+async function saleOf(ret: Invoice): Promise<Invoice | null> {
+  if (!ret.isReturn || !ret.returnAgainst || !ret.items?.length) return null;
+  if (ret.minorUnitDecimals === undefined) return null;
+  // A return of a sale paid with points is refused for that (beforeSubmit).
+  if (ret.redeemLoyaltyPoints) return null;
+  return (await ret.fyo.doc.getDoc(
+    ret.schemaName,
+    ret.returnAgainst
+  )) as Invoice;
+}
+
+/**
+ * More goods than are still unreturned: Invoice.validateReturnQuantities
+ * refuses that when it is posted, and says which.
+ */
+async function takesTooMany(ret: Invoice, original: Invoice) {
+  const takes = await ret.getReturnTakes(original);
+  return ret.items!.some((item, j) => {
+    const taken = takes[j].reduce((sum, { quantity }) => sum + quantity, 0);
+    return Math.abs(item.quantity ?? 0) - taken > 1e-9;
+  });
+}
+
+/** One figure rounds by at most a unit: each line, each tax, the discount. */
+const figuresOf = (ret: Invoice) =>
+  ret.items!.length + (ret.taxes?.length ?? 0) + 1;
+
+type Takes = { line: number; quantity: number }[][];
+
+/** What each of `returns` takes of the sale's lines, one after another. */
+async function takesInOrder(original: Invoice, returns: Invoice[]) {
+  const out: Takes[] = [];
+  for (const [i, doc] of returns.entries()) {
+    out.push(await doc.getReturnTakes(original, returns.slice(0, i)));
+  }
+  return out;
+}
+
+/** Whether `taken`, by return, is every unit of the sale. */
+function takesAllLeft(original: Invoice, taken: Takes[]) {
+  const left = original.items!.map((item) => Math.abs(item.quantity ?? 0));
+  for (const { line, quantity } of taken.flat(2)) left[line] -= quantity;
+  return left.every((quantity) => quantity <= 1e-9);
+}
+
+/**
+ * What was paid for `ret`'s goods; and what rounding can add to it, with that
+ * of the `before` returns it makes up for.
+ *
+ * The goods' share of the sale. The shares of all its returns don't always
+ * come to the whole sale: a whole-sale discount is shared by price, so where
+ * tax rates differ the shares leave some tax over. The return that takes the
+ * last goods has that too. It is measured by the other returns' shares, not
+ * by what they gave: an amount someone chose not to give back stays so.
+ */
+async function paidForGoods(ret: Invoice, original: Invoice, before: number) {
+  const takes = await ret.getReturnTakes(original);
+  const share = await shareOf(ret, original, takes);
+  let paid = share.total;
+  const others = await original.getSubmittedReturns(ret.name);
+  const taken = await takesInOrder(original, others);
+  if (others.length && takesAllLeft(original, [...taken, takes])) {
+    let rest = magnitude(original);
+    for (const [i, doc] of others.entries()) {
+      rest = rest.sub((await shareOf(doc, original, taken[i])).total);
+    }
+    if (rest.gt(paid)) paid = rest;
+  }
+  return { paid, rounding: ret.minorUnit.mul(share.figures * (before + 1)) };
+}
+
+/**
+ * `ret`'s goods at the invoice's terms, worked out on a copy in memory that
+ * is never saved.
+ */
+async function shareOf(ret: Invoice, original: Invoice, takes: Takes) {
+  const data = ret.getValidDict(true, true);
+  for (const field of ['name', 'submitted', 'cancelled']) delete data[field];
+  // The invoice's, as its discounts are: an amount off each unit is more
+  // money before tax than after. (Whether discounts are on is the invoice's
+  // for every return: Invoice._postedDiscounting.)
+  data.discountAfterTax = !!original.discountAfterTax;
+  data.items = (data.items as DocValueMap[]).flatMap((row, j) => {
+    const item = { ...row };
+    for (const field of ['name', 'idx', 'parent', 'amount']) delete item[field];
+    // A line over several lines of the invoice: a line for each.
+    const rows = takes[j].map(({ line, quantity }): DocValueMap => {
+      const source = original.items![line];
+      return {
+        ...item,
+        quantity: (item.quantity as number) < 0 ? -quantity : quantity,
+        transferQuantity: undefined,
+        rate: source.rate ?? ret.fyo.pesa(0),
+        tax: source.tax ?? null,
+        setItemDiscountAmount: !!source.setItemDiscountAmount,
+        itemDiscountAmount: source.itemDiscountAmount ?? ret.fyo.pesa(0),
+        itemDiscountPercent: source.itemDiscountPercent ?? 0,
+      };
+    });
+    return rows.length ? rows : [item];
+  });
+  const doc = ret.fyo.doc.getNewDoc(ret.schemaName, data, false) as Invoice;
+  doc._withoutCompletion = true;
+  await doc.runFormulas();
+  return {
+    total: magnitude(doc),
+    figures: Math.max(figuresOf(ret), figuresOf(doc)),
+  };
+}
+
+/** Refuses a return over the limit, at its draft and when it is posted. */
+export async function assertReturnWithinSale(ret: Invoice): Promise<void> {
+  const limit = await returnOverLimit(ret);
+  if (limit) {
+    throw new ReturnOverSaleError(returnOverLimitWords(ret, limit), limit);
+  }
+}
+
+/** Why this return can't be saved or posted, with the way out. */
+export function returnOverLimitWords(ret: Invoice, limit: ReturnLimit): string {
+  const { t } = ret.fyo;
+  const money = (amount: Money) => ret.fyo.format(amount, 'Currency');
+  const gives = money(limit.gives);
+  const most = money(limit.most);
+  const sale = ret.returnAgainst as string;
+  if (ret.tillSession && ret.inserted) {
+    // Recorded at the till before this was refused: the money is paid out.
+    const begin =
+      limit.over === 'share'
+        ? t`This return gives back ${gives}, but ${most} was paid for these goods on ${sale}.`
+        : t`This return gives back ${gives}, but only ${most} of ${sale} is left to give back.`;
+    return t`${begin} It was recorded at the till: discard it on the page of till session ${
+      ret.tillSession as string
+    }. Then, if it hasn't been made again yet, make the return again once, paid back the same way. Hand over nothing: the customer already has the money.`;
+  }
+  if (limit.over === 'share') {
+    return t`This return gives back ${gives}, but ${most} was paid for these goods on ${sale}. Delete this draft and make the return again.`;
+  }
+  if (limit.after?.length) {
+    const names = limit.after.map(({ name }) => name).join(', ');
+    const begin = t`This return gives back ${gives}, but only ${most} of ${sale} is left to give back, and it already returns all of the goods that are left.`;
+    return limit.after.some(({ till }) => till)
+      ? t`${begin} ${names} went back at the till and can't be cancelled, so this return can't be made. Ask your accountant how to record what you give back.`
+      : t`${begin} Cancel ${names}, then return all of these goods in one return.`;
+  }
+  if (limit.earlier) {
+    const { name, gives: gave, paid } = limit.earlier;
+    return t`This return gives back ${gives}, but only ${most} of ${sale} is left to give back: ${name}, an earlier return, gave back ${money(
+      gave
+    )} for goods that cost ${money(
+      paid
+    )}. Return all that is left of ${sale} in one return: it gives back the ${most}.`;
+  }
+  return t`This return gives back ${gives}, but only ${most} of ${sale} is left to give back. Its discount isn't shared evenly over its goods: return all that is left in one return.`;
+}
