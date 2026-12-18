@@ -34,6 +34,7 @@ import {
 } from '../lib/lists';
 import { session, t, tn } from '../lib/session';
 import { amt, day, decimalsFor, num, today } from '../lib/format';
+import { pointsWords } from '../lib/points';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { useBackLink } from '../lib/backLink';
@@ -114,7 +115,16 @@ const STATE: Record<
   redeemed: { key: 'loyalty.state.redeemed', variant: 'info' },
   later: { key: 'loyalty.state.later', variant: 'default' },
   takenBack: { key: 'loyalty.state.takenBack', variant: 'outline' },
+  notRedeemable: { key: 'loyalty.state.notRedeemable', variant: 'outline' },
 };
+/** Issue 197: points used that no sale gives any more, and on which sales. */
+const uncovered = computed(() => {
+  const list = view.data.value?.c.uncovered ?? [];
+  return {
+    points: list.reduce((a, u) => a + u.points, 0),
+    sales: list.map((u) => u.invoice).join(', '),
+  };
+});
 const signed = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 onMounted(view.load);
 watch([asOf, () => props.party], () => void view.load());
@@ -270,6 +280,20 @@ const { page, shown, total } = useListPage(
             })
           }}
         </Notice>
+        <!-- Issue 197: a sale was undone after its points were used.
+             Plain: nothing can be decided here (Product/UX). -->
+        <Notice
+          v-if="view.data.value.c.uncovered.length"
+          level="note"
+          data-test="loyalty-uncovered"
+        >
+          {{
+            t('loyalty.uncovered', {
+              points: pointsWords(uncovered.points),
+              sales: uncovered.sales,
+            })
+          }}
+        </Notice>
 
         <Card as="div" class="overflow-x-auto">
           <!-- ga6: cards while the content is under 52 rem (pl at 1024 px
@@ -288,7 +312,7 @@ const { page, shown, total } = useListPage(
                   {{ t('loyalty.points') }}
                 </th>
                 <th role="columnheader">{{ t('loyalty.tierName') }}</th>
-                <th role="columnheader">{{ t('loyalty.expires') }}</th>
+                <th role="columnheader">{{ t('loyalty.lastDay') }}</th>
                 <th class="num" role="columnheader">
                   {{ t('loyalty.invoiceTotal') }}
                 </th>
@@ -357,10 +381,17 @@ const { page, shown, total } = useListPage(
                 <td
                   role="cell"
                   class="tnum"
-                  :class="{ 'cell-none': !e.expiryDate || e.points < 0 }"
-                  :data-label="t('loyalty.expires')"
+                  :class="{ 'cell-none': e.points < 0 }"
+                  :data-label="t('loyalty.lastDay')"
+                  data-test="loyalty-entry-last-day"
                 >
-                  {{ e.points < 0 ? '' : day(e.expiryDate) }}
+                  {{
+                    e.points < 0
+                      ? ''
+                      : e.lastDay
+                      ? day(e.lastDay)
+                      : t('loyalty.noExpiry')
+                  }}
                 </td>
                 <td
                   role="cell"

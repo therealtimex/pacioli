@@ -1991,6 +1991,7 @@ test('ui r170 4 (agent r214; lead’s core2 r168 sweep): a redemption’s value 
       program: 'Sample Club',
       tier: 'Base',
       expiryDate: '2027-11-01',
+      lastDay: '2027-10-31',
       invoiceTotal: '500.00',
       redeemedValue: null,
     },
@@ -2001,6 +2002,7 @@ test('ui r170 4 (agent r214; lead’s core2 r168 sweep): a redemption’s value 
       program: 'Sample Club',
       tier: null,
       expiryDate: null,
+      lastDay: null,
       invoiceTotal: '95.00',
       redeemedValue: '5.00',
     },
@@ -2028,6 +2030,7 @@ test('ui r170 4 (agent r214; lead’s core2 r168 sweep): a redemption’s value 
               points: 167,
               asOf: '2026-11-29',
               redeemable: 333,
+              uncovered: [],
               entries,
             },
           }

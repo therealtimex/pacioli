@@ -31,6 +31,8 @@ export interface LoyaltyEntry {
   program: string;
   tier: string | null;
   expiryDate: string | null;
+  /** Issue 197: the last day they can be used; null: they don't expire. */
+  lastDay: string | null;
   invoiceTotal: string;
   /**
    * agent r214: what a redemption took off its invoice, as it posts
@@ -39,6 +41,11 @@ export interface LoyaltyEntry {
   redeemedValue?: string | null;
   /** Issue 201: the sale this return is of; it gave points back. */
   returnOf?: string;
+  /** Issue 197: points it earned, taken back by a cancel or a credit note;
+   * on the earning itself, when none of it is left. */
+  takenBack?: boolean;
+  /** Issue 197: points earned: some can still be used as at the date. */
+  redeemable?: boolean;
 }
 
 export interface CustomerLoyalty {
@@ -49,6 +56,13 @@ export interface CustomerLoyalty {
   asOf: string;
   /** What can be redeemed as at `asOf` (what redemption checks use). */
   redeemable: number;
+  /** Issue 197: sales that used points no posted sale gives any more. */
+  uncovered: {
+    invoice: string;
+    date: string;
+    points: number;
+    value: string | null;
+  }[];
   entries: LoyaltyEntry[];
 }
 
@@ -57,21 +71,24 @@ export type EntryState =
   | 'expired'
   | 'later'
   | 'active'
-  // Issue 201: what a return gave back, taken back when it was cancelled.
-  | 'takenBack';
+  // Issues 201, 197: what a return gave back, or a sale had earned, taken back.
+  | 'takenBack'
+  // Issue 197: used, or held for a later sale.
+  | 'notRedeemable';
 
 /**
  * An entry as at a date, the way redemption counts it
  * (models/helpers.ts redeemableIn): a lot counts while it is posted by the
- * date and its expiry is after it. Anything dated after the date, a
+ * date and its last day isn't before it. Anything dated after the date, a
  * redemption too, is "after the date" (verifier-2 r31): it has not
  * happened as at then.
  */
 export function entryState(e: LoyaltyEntry, asOf: string): EntryState {
   if (e.date && e.date > asOf) return 'later';
+  if (e.takenBack) return 'takenBack';
   if (e.points < 0) return e.returnOf ? 'takenBack' : 'redeemed';
-  if (e.expiryDate && e.expiryDate <= asOf) return 'expired';
-  return 'active';
+  if (e.lastDay && e.lastDay < asOf) return 'expired';
+  return e.redeemable === false ? 'notRedeemable' : 'active';
 }
 
 /**

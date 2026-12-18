@@ -693,8 +693,8 @@ export default language({
     'line.loyaltyPoints': 'loyalty points redeemed: {count}',
     'line.loyaltyPointsBack': 'loyalty points given back: {count}',
     'pointsBack.title': 'Loyalty points',
-    'pointsBack.count.one': '{count} point',
-    'pointsBack.count.other': '{count} points',
+    'pointsBack.count.one': '{shown} point',
+    'pointsBack.count.other': '{shown} points',
     'pointsBack.gives':
       'Pays back {money}. The other {value} was paid with points, so it gives back {points}.',
     'pointsBack.givesOnly':
@@ -717,6 +717,21 @@ export default language({
       '{program} has ended, so the customer can’t use these points. Extend it, or move the customer to another program.',
     'pointsBack.use.usedUp':
       '{program} has reached its use limit, so the customer can’t use these points. Raise the limit, or move the customer to another program.',
+    'pointsSpent.title': 'Loyalty points already used',
+    'pointsSpent.cancel':
+      'The customer has used points that {sale} gave them. Once it is cancelled, no sale gives these points:',
+    'pointsSpent.cancelDone':
+      'The customer had used points that {sale} gave them before it was cancelled. No sale gives these points now:',
+    'pointsSpent.return':
+      'The customer has used points that {sale} gave them. Once these goods are back, no sale gives these points:',
+    'pointsSpent.returnDone':
+      'The customer had used points that {sale} gave them before these goods came back. No sale gives these points now:',
+    'pointsSpent.used': '{points} used on {sale}.',
+    'pointsSpent.usedWorth': '{points} used on {sale}, worth {value}.',
+    'pointsSpent.inBatch':
+      'The batch is judged in the order it posts, top to bottom: after the points the documents above this one earn, use or take back.',
+    'pointsSpent.stays':
+      'Those sales don’t change, and the points aren’t taken off what the customer earns later.',
     'pointsBack.cancel':
       'Cancelling takes back the {points} this return gave the customer.',
     'partial.writeoff':
@@ -5638,7 +5653,9 @@ export default language({
     'loyalty.date': 'Date',
     'loyalty.points': 'Points',
     'loyalty.tierName': 'Tier',
-    'loyalty.expires': 'Expires',
+    'loyalty.lastDay': 'Last day to use',
+    'loyalty.uncovered':
+      '{points} this customer used come from no sale any more: a sale was cancelled or returned after its points were used. They were used on {sales}. They aren’t taken off what the customer earns later.',
     'loyalty.invoiceTotal': 'Invoice total',
     'loyalty.redeemedValue': 'Value redeemed',
     'loyalty.state.active': 'Redeemable',
@@ -5646,6 +5663,7 @@ export default language({
     'loyalty.state.redeemed': 'Redeemed',
     'loyalty.state.later': 'After the date',
     'loyalty.state.takenBack': 'Taken back',
+    'loyalty.state.notRedeemable': 'Not redeemable',
     'loyalty.returnOf': 'Return of {sale}',
     'loyalty.pointsLink': 'Loyalty points',
     'loyalty.entryCount.one': '{count} entry',

@@ -756,10 +756,10 @@ export default language({
     'line.loyaltyPoints': 'wykorzystane punkty lojalnościowe: {count}',
     'line.loyaltyPointsBack': 'zwrócone punkty lojalnościowe: {count}',
     'pointsBack.title': 'Punkty lojalnościowe',
-    'pointsBack.count.one': '{count} punkt',
-    'pointsBack.count.few': '{count} punkty',
-    'pointsBack.count.many': '{count} punktów',
-    'pointsBack.count.other': '{count} punktu',
+    'pointsBack.count.one': '{shown} punkt',
+    'pointsBack.count.few': '{shown} punkty',
+    'pointsBack.count.many': '{shown} punktów',
+    'pointsBack.count.other': '{shown} punktu',
     'pointsBack.gives':
       'Zwraca {money}. Pozostałe {value} zapłacono punktami, więc zwraca {points}.',
     'pointsBack.givesOnly':
@@ -782,6 +782,22 @@ export default language({
       'Program {program} się zakończył, więc klient nie może użyć tych punktów. Przedłuż go albo przenieś klienta do innego programu.',
     'pointsBack.use.usedUp':
       'Program {program} osiągnął limit użyć, więc klient nie może użyć tych punktów. Zwiększ limit albo przenieś klienta do innego programu.',
+    'pointsSpent.title': 'Wykorzystane już punkty lojalnościowe',
+    'pointsSpent.cancel':
+      'Klient wykorzystał punkty przyznane za {sale}. Po jej anulowaniu żadna sprzedaż nie daje tych punktów:',
+    'pointsSpent.cancelDone':
+      'Klient wykorzystał punkty przyznane za {sale}, zanim ją anulowano. Teraz żadna sprzedaż nie daje tych punktów:',
+    'pointsSpent.return':
+      'Klient wykorzystał punkty przyznane za {sale}. Po zwrocie tych towarów żadna sprzedaż nie daje tych punktów:',
+    'pointsSpent.returnDone':
+      'Klient wykorzystał punkty przyznane za {sale}, zanim zwrócono te towary. Teraz żadna sprzedaż nie daje tych punktów:',
+    'pointsSpent.used': '{points}: wykorzystane na {sale}.',
+    'pointsSpent.usedWorth':
+      '{points}: wykorzystane na {sale}, o wartości {value}.',
+    'pointsSpent.inBatch':
+      'Pakiet ocenia się w kolejności księgowania, od góry: po punktach, które dokumenty powyżej tego przyznają, wykorzystują lub odbierają.',
+    'pointsSpent.stays':
+      'Te sprzedaże się nie zmieniają, a punktów tych nie odejmuje się od punktów przyznanych później.',
     'pointsBack.cancel': 'Anulowanie odbiera klientowi {points} z tego zwrotu.',
     'partial.writeoff':
       'Odpisy i podatki od płatności nie są wyszczególnione w tych zapisach.',
@@ -5992,7 +6008,9 @@ export default language({
     'loyalty.date': 'Data',
     'loyalty.points': 'Punkty',
     'loyalty.tierName': 'Poziom',
-    'loyalty.expires': 'Wygasa',
+    'loyalty.lastDay': 'Ostatni dzień użycia',
+    'loyalty.uncovered':
+      'Punkty wykorzystane przez klienta, których nie daje już żadna sprzedaż: {points}. Sprzedaż anulowano lub zwrócono po wykorzystaniu jej punktów. Wykorzystano je na {sales}. Nie odejmuje się ich od punktów przyznanych później.',
     'loyalty.invoiceTotal': 'Wartość faktury',
     'loyalty.redeemedValue': 'Wartość wykorzystanych punktów',
     'loyalty.state.active': 'Do wymiany',
@@ -6000,6 +6018,7 @@ export default language({
     'loyalty.state.redeemed': 'Wymienione',
     'loyalty.state.later': 'Po tej dacie',
     'loyalty.state.takenBack': 'Odebrane',
+    'loyalty.state.notRedeemable': 'Nie do wymiany',
     'loyalty.returnOf': 'Zwrot do {sale}',
     'loyalty.pointsLink': 'Punkty lojalnościowe',
     'loyalty.entryCount.one': '{count} wpis',

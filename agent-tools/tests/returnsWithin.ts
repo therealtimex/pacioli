@@ -5,7 +5,7 @@
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -84,6 +84,29 @@ export const closingTest = (
       for (const fyo of [...opened]) await fyo.close();
     }
   });
+
+/**
+ * Runs `work` with an amount off a whole document shared as returns shared it
+ * before issues 195 and 196: by prices before the lines' own discounts.
+ */
+export async function sharedAsBefore<T>(work: () => Promise<T>): Promise<T> {
+  const model = Invoice.prototype as Any;
+  const now = model.resetReturnDiscount;
+  model.resetReturnDiscount = async function (this: Invoice) {
+    const was = this._oldDiscountSplit;
+    this._oldDiscountSplit = true;
+    try {
+      await now.call(this);
+    } finally {
+      this._oldDiscountSplit = was;
+    }
+  };
+  try {
+    return await work();
+  } finally {
+    model.resetReturnDiscount = now;
+  }
+}
 
 export async function returnsCompany(
   country: Country,
