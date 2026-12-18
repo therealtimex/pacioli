@@ -13,6 +13,8 @@
  * - taxes: the invoices' tax rows, signed (returns reduce them);
  * - loyaltyRedeemed: points from the invoices, the amount from their
  *   postings (the loyalty expense account);
+ * - loyaltyReturned (#201 part 2, only when there are any): the same for
+ *   the returns that give points back, the amount positive;
  * - byMethod: the payments per method, taken (received) and refunded
  *   (paid), on the method's cash or bank account;
  * - expectedCash = opening total + cash taken − cash refunded, cash being
@@ -90,6 +92,9 @@ export interface TillSection {
   taxes: string;
   taxesByAccount: { account: string; amount: string }[];
   loyaltyRedeemed: { points: number; amount: string };
+  loyaltyReturned?: { points: number; amount: string };
+  /** #201 part 2: the loyalty expense accounts the points posted to. */
+  loyaltyAccounts?: string[];
   byMethod: {
     method: string;
     type: string;
@@ -141,6 +146,9 @@ export function tillSectionOf(
   const taxBy = new Map<string, Money>();
   let points = 0;
   let loyaltyAmount = zero;
+  let pointsBack = 0;
+  let loyaltyBack = zero;
+  const loyaltyAccounts = new Set<string>();
   const methods = new Map<
     string,
     { method: string; account: string; taken: Money; refunded: Money }
@@ -184,16 +192,20 @@ export function tillSectionOf(
             loyalty = loyalty.add(m(l.debit)).sub(m(l.credit));
           }
         }
+        loyaltyAccounts.add(String(c.loyaltyExpenseAccount));
         if (!isReturn) {
           points += Number(c.loyaltyPoints ?? 0);
           loyaltyAmount = loyaltyAmount.add(loyalty);
+        } else {
+          // #201 part 2: a return gives its points back, crediting the
+          // account the sale's points were spent on.
+          pointsBack += Number(c.loyaltyPoints ?? 0);
+          loyaltyBack = loyaltyBack.sub(loyalty);
         }
       }
-      // lines + taxes − grand − loyalty: signed (a return's are negative).
-      const discount = lines
-        .add(tax)
-        .sub(grand)
-        .sub(isReturn ? loyalty.neg() : loyalty);
+      // lines + taxes − grand − loyalty: signed (a return's are negative,
+      // its loyalty posting a credit).
+      const discount = lines.add(tax).sub(grand).sub(loyalty);
       discounts = discounts.add(discount);
     } else if (item.schemaName === ModelNameEnum.Payment) {
       const receive = c.paymentType !== 'Pay';
@@ -256,6 +268,12 @@ export function tillSectionOf(
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([account, amount]) => ({ account, amount: s(amount) })),
     loyaltyRedeemed: { points, amount: s(loyaltyAmount) },
+    ...(pointsBack
+      ? { loyaltyReturned: { points: pointsBack, amount: s(loyaltyBack) } }
+      : {}),
+    ...(loyaltyAccounts.size
+      ? { loyaltyAccounts: [...loyaltyAccounts].sort() }
+      : {}),
     byMethod: [...methods.values()]
       .sort((a, b) => a.method.localeCompare(b.method))
       .map((r) => ({
@@ -309,7 +327,9 @@ export interface TillTieRow {
     | 'cashAccount'
     | 'overShort'
     | 'cashOut'
-    | 'tax';
+    | 'tax'
+    | 'loyalty'
+    | 'loyaltyPoints';
   method?: string;
   account?: string;
   approved: string;
@@ -431,6 +451,7 @@ export async function tillSessionTie(
   const invoices = await live(ModelNameEnum.SalesInvoice, [
     'returnAgainst',
     'baseGrandTotal',
+    'redeemLoyaltyPoints',
   ]);
   const payments = await live(ModelNameEnum.Payment, [
     'paymentMethod',
@@ -518,6 +539,38 @@ export async function tillSessionTie(
       { key: 'cashOut', account: section.cashOut.account },
       m(section.cashOut.amount),
       await ledgerOn(section.cashOut.account, closing)
+    );
+  }
+  // #201 part 2: points redeemed less points given back, in money on the
+  // loyalty expense account and in points on the customers' point entries
+  // (only where the session used or gave back any).
+  if (section.loyaltyAccounts?.length) {
+    const refs = invoices.map((r) => String(r.name));
+    let ledger = zero;
+    for (const account of section.loyaltyAccounts)
+      ledger = ledger.add(await ledgerOn(account, refs));
+    push(
+      { key: 'loyalty', account: section.loyaltyAccounts.join(', ') },
+      m(section.loyaltyRedeemed.amount).sub(
+        m(section.loyaltyReturned?.amount ?? 0)
+      ),
+      ledger
+    );
+    const spending = invoices
+      .filter((r) => Number(r.redeemLoyaltyPoints))
+      .map((r) => String(r.name));
+    const entries = spending.length
+      ? ((await fyo.db.getAllRaw(ModelNameEnum.LoyaltyPointEntry, {
+          fields: ['loyaltyPoints'],
+          filters: { invoice: ['in', spending] },
+        })) as Record<string, unknown>[])
+      : [];
+    push(
+      { key: 'loyaltyPoints' },
+      fyo.pesa(
+        section.loyaltyRedeemed.points - (section.loyaltyReturned?.points ?? 0)
+      ),
+      entries.reduce((a, r) => a.sub(m(r.loyaltyPoints)), zero)
     );
   }
   for (const t of section.taxesByAccount) {

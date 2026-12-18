@@ -120,6 +120,38 @@ export default defineEntry({
         }),
     },
     {
+      id: 'return-points',
+      kind: 'other',
+      label:
+        'A return of a sale paid partly with points (issue 201): the points given back',
+      render: () =>
+        h(TillReceipt, {
+          receipt: {
+            ...RECEIPT,
+            number: 'SINV-0106',
+            isReturn: true,
+            lines: [
+              {
+                itemName: 'Coffee grinder (sample)',
+                quantity: '-1',
+                unit: 'Unit',
+                rate: '100.00',
+                discount: '0.00',
+                discountIncludesTax: false,
+                amount: '-100.00',
+              },
+            ],
+            netTotal: '-100.00',
+            discountTotal: '0.00',
+            taxTotal: '-9.55',
+            loyaltyReturned: { points: '5', amount: '4.55', worth: '5.00' },
+            grandTotal: '-105.00',
+            payments: [{ method: 'Cash', amount: '-105.00' }],
+            change: '0.00',
+          },
+        }),
+    },
+    {
       id: 'discounts',
       kind: 'other',
       label:

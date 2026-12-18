@@ -1,6 +1,8 @@
 /**
  * Task lp1 (Refs #180): the till refuses a return of a sale that redeemed
- * loyalty points, before anything is written or paid.
+ * loyalty points, before anything is written or paid. Since #201 part 2 it
+ * takes them, on the figures it showed first (testTillPointsReturn201): one
+ * sent without them is refused here, before anything is written or paid.
  *
  * The bug: the core can't post such a return and its total is wrong, but the
  * till paid the refund from that total: 218.18 for a sale paid 210.00
@@ -269,14 +271,14 @@ for (const c of COUNTRIES) {
   });
 
   for (const what of ['partly in points', 'wholly in points'])
-    test(`${c.country}: a return of a sale ${what}: refused before anything is written or paid`, async (t) => {
+    test(`${c.country}: a return of a sale ${what} sent without the figures it was shown: refused before anything is written or paid (#201 part 2)`, async (t) => {
       const s = SALES[what];
       const first = await open();
       const name = await ring(first, s);
       const source = async (session: string) =>
         (await tillReturnSourceView(fyo, { session, invoice: name })).source;
       t.equal(
-        (await source(first)).redeemedPoints,
+        ((await source(first)) as Any).pointsSale,
         true,
         'said when the sale is picked, posted or not'
       );
@@ -286,7 +288,7 @@ for (const c of COUNTRIES) {
       t.deepEqual(
         [
           (await source(session)).posted,
-          (await source(session)).redeemedPoints,
+          ((await source(session)) as Any).pointsSale,
         ],
         [true, true],
         'and once posted'
@@ -305,7 +307,7 @@ for (const c of COUNTRIES) {
           );
           t.deepEqual(
             [r?.code, r?.status],
-            ['RETURN_REDEEMED_POINTS', 409],
+            ['RETURN_PREVIEW_NEEDED', 409],
             `${quantity} of 2, ${String(refundMethod)}: ${String(r?.message)}`
           );
         }
@@ -331,7 +333,10 @@ for (const c of COUNTRIES) {
       session,
       invoice: name,
     });
-    t.notOk('redeemedPoints' in source, 'nothing said when it is picked');
+    t.notOk(
+      'redeemedPoints' in source || 'pointsSale' in source,
+      'nothing said when it is picked'
+    );
     const { sale } = (await recordReturn(fyo, session, {
       idempotencyKey: key('return'),
       draftedBy: 'Dee',

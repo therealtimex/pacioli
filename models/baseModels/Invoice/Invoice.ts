@@ -1067,8 +1067,8 @@ export abstract class Invoice extends Transactional {
 
   /**
    * Why a return of a sale that redeemed points can't post; null where it
-   * can, and for any other document. Issue 201: at a till and in Singapore
-   * they aren't supported yet; nor where the points' value isn't known; and a
+   * can, and for any other document. Issue 201: in Singapore they aren't
+   * supported yet (at a till they are since its part 2); nor where the points' value isn't known; and a
    * draft made before they were (it holds no value) has upstream's figures,
    * which took the points for money. Asked by the submit, and
    * (task lp1, #179) when an approval is requested or given, so nobody is
@@ -1076,7 +1076,7 @@ export abstract class Invoice extends Transactional {
    */
   redeemedReturnRefusal(): string | null {
     if (!this.isReturn || !this.redeemLoyaltyPoints) return null;
-    if (this.tillSession || isSingaporeCompany(this.fyo))
+    if (isSingaporeCompany(this.fyo))
       return t`Returns of invoices that redeemed loyalty points are not supported yet.`;
     const sale = this.returnAgainst as string;
     if (this.postedLoyaltyValue === UNKNOWN_VALUE)

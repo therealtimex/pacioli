@@ -1322,7 +1322,11 @@ test('issue 201: what stays refused', async (t) => {
   const fine = await reread();
   await fine.sync();
   fine.tillSession = 'TILL-0001';
-  t.ok(fine.redeemedReturnRefusal(), 'at a till');
+  t.equal(
+    fine.redeemedReturnRefusal(),
+    null,
+    'at a till too, since part 2 (testTillPointsReturn201)'
+  );
   fine.tillSession = null;
   t.equal(fine.redeemedReturnRefusal(), null, 'not otherwise');
   const country = b.fyo.singles.SystemSettings!.countryCode;

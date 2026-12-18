@@ -4,12 +4,19 @@
  * original invoice's number; the server says what can still be returned
  * (GET api/view/till-return-source). A sale of this session isn't
  * returned (it is discarded instead), and a sale whose session isn't
- * posted yet can't be. Nor can one paid with loyalty points, for now (issue
- * 180). The refund's amount is Pacioli's, from the original
+ * posted yet can't be. Nor, in Singapore, one paid with loyalty points
+ * (issue 180). The refund's amount is Pacioli's, from the original
  * sale's rates and taxes: the page sends the quantities and the method.
+ *
+ * Issue 201: elsewhere, a sale paid with points is returned on figures the
+ * cashier sees first (return-preview: pay back so much, give back so many
+ * points), sent back with the return; changed since, the page shows the
+ * new ones here (`figuresChanged`) to confirm again. The page asks for
+ * them (`check`) and drops them when what is asked changes (`edit`). None
+ * while another till session holds an unposted return of the sale.
  */
-import { computed, ref } from 'vue';
-import type { ReturnSource, TillMethod } from '../../lib/till';
+import { computed, ref, watch } from 'vue';
+import type { ReturnPreview, ReturnSource, TillMethod } from '../../lib/till';
 import {
   isZero,
   methodLabel,
@@ -17,8 +24,8 @@ import {
   unitLabel,
 } from '../../lib/till';
 import { toUnits } from '../../lib/money';
-import { session as signedIn, t } from '../../lib/session';
-import { amt } from '../../lib/format';
+import { session as signedIn, t, tn } from '../../lib/session';
+import { amt, num } from '../../lib/format';
 import { api, handleError, token } from '../../lib/useApi';
 import Alert from '../ui/Alert.vue';
 import Button from '../ui/Button.vue';
@@ -31,6 +38,12 @@ const props = defineProps<{
   currency: string;
   methods: TillMethod[];
   sending: boolean;
+  /** Issue 201: the figures shown for a sale paid with points (the page's). */
+  figures?: ReturnPreview | null;
+  /** They changed since they were first shown (RETURN_PREVIEW_CHANGED). */
+  figuresChanged?: boolean;
+  checking?: boolean;
+  checkError?: string;
 }>();
 const emit = defineEmits<{
   (
@@ -39,8 +52,20 @@ const emit = defineEmits<{
       returnAgainst: string;
       lines: { item: string; quantity: string }[];
       refundMethod: string;
+      expected?: ReturnPreview;
     }
   ): void;
+  /** Issue 201: the figures asked for these quantities and method. */
+  (
+    e: 'check',
+    body: {
+      returnAgainst: string;
+      lines: { item: string; quantity: string }[];
+      refundMethod: string;
+    }
+  ): void;
+  /** Issue 201: what was asked changed: the figures shown no longer hold. */
+  (e: 'edit'): void;
 }>();
 
 const invoice = ref('');
@@ -49,6 +74,7 @@ const qty = ref<Record<string, string>>({});
 const method = ref(props.methods.find((m) => m.type === 'Cash')?.name ?? '');
 const error = ref('');
 const looking = ref(false);
+watch([qty, method, source], () => emit('edit'), { deep: true });
 
 async function look() {
   error.value = '';
@@ -89,19 +115,53 @@ const canSend = computed(
     source.value &&
     !source.value.sameSession &&
     !source.value.redeemedPoints &&
+    !source.value.pointsReturnInOtherSession &&
     source.value.posted &&
     lines.value.length > 0 &&
     !tooMany.value.length &&
     method.value
 );
-function submit() {
-  if (!canSend.value || !source.value) return;
-  emit('submit', {
-    returnAgainst: source.value.invoice,
+function body() {
+  return {
+    returnAgainst: source.value?.invoice ?? '',
     lines: lines.value,
     refundMethod: method.value,
+  };
+}
+function submit() {
+  if (!canSend.value || !source.value) return;
+  if (source.value.pointsSale && !props.figures) {
+    emit('check', body());
+    return;
+  }
+  emit('submit', {
+    ...body(),
+    ...(props.figures ? { expected: props.figures } : {}),
   });
 }
+/** What the cashier hands over and gives back, in words. */
+const figuresText = computed(() => {
+  const f = props.figures;
+  if (!f) return '';
+  const p = Number(f.pointsBack?.points ?? 0);
+  const points = tn('till.points', p, { n: num(p) });
+  return [
+    f.refund
+      ? t('till.return.figures', {
+          amount: amt(f.refund.amount, props.currency),
+          method: methodLabel(f.refund.method),
+          points,
+        })
+      : t('till.return.figuresNothing', { points }),
+    isZero(f.creditedToAccount)
+      ? ''
+      : t('till.return.figuresCredited', {
+          amount: amt(f.creditedToAccount, props.currency),
+        }),
+  ]
+    .filter(Boolean)
+    .join(' ');
+});
 defineExpose({
   reset() {
     invoice.value = '';
@@ -141,6 +201,18 @@ defineExpose({
         tone="info"
         data-test="till-return-same"
         >{{ t('till.return.sameSession', { invoice: source.invoice }) }}</Alert
+      >
+      <Alert
+        v-else-if="source.pointsReturnInOtherSession"
+        tone="info"
+        data-test="till-return-points-in-other-session"
+        >{{
+          t('till.return.pointsInOtherSession', {
+            invoice: source.invoice,
+            earlier: source.pointsReturnInOtherSession.invoice,
+            session: source.pointsReturnInOtherSession.session,
+          })
+        }}</Alert
       >
       <Alert
         v-else-if="source.redeemedPoints"
@@ -241,6 +313,31 @@ defineExpose({
         >
           {{ t('till.return.tooMany') }}
         </p>
+        <p
+          v-if="source.pointsSale && !figures"
+          class="text-sm"
+          data-test="till-return-points-sale"
+        >
+          {{ t('till.return.pointsSale', { invoice: source.invoice }) }}
+        </p>
+        <div aria-live="polite">
+          <Alert
+            v-if="figures"
+            :tone="figuresChanged ? 'warn' : 'info'"
+            data-test="till-return-figures"
+          >
+            <p v-if="figuresChanged" class="font-bold">
+              {{ t('till.return.figuresChanged') }}
+            </p>
+            <p data-test="till-return-figures-text">{{ figuresText }}</p>
+          </Alert>
+          <Alert
+            v-if="checkError"
+            tone="error"
+            data-test="till-return-check-error"
+            >{{ checkError }}</Alert
+          >
+        </div>
         <div class="flex flex-wrap items-end gap-2">
           <div class="space-y-1">
             <Label for="till-return-method">{{
@@ -259,9 +356,17 @@ defineExpose({
           <Button
             type="submit"
             :disabled="!canSend"
-            :loading="sending"
+            :loading="sending || !!checking"
             data-test="till-return-send"
-            >{{ t('till.return.send') }}</Button
+            >{{
+              t(
+                !source.pointsSale
+                  ? 'till.return.send'
+                  : figures
+                  ? 'till.return.confirm'
+                  : 'till.return.check'
+              )
+            }}</Button
           >
         </div>
         <p class="text-sm text-text-muted">{{ t('till.return.byPacioli') }}</p>

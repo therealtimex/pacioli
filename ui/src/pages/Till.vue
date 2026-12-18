@@ -63,6 +63,7 @@ import {
   type CartIssue,
   type CartLine,
   type PricedCart,
+  type ReturnPreview,
   type SaleResult,
   type Till,
   tillLabel,
@@ -833,6 +834,31 @@ const returnError = ref('');
 const returner = send.sender('return', (b: Record<string, unknown>) =>
   api.till.returnSale(token(), sess.value?.name ?? '', b)
 );
+// Issue 201: a sale paid with points is returned on figures shown first.
+const returnFigures = ref<ReturnPreview | null>(null);
+const returnFiguresChanged = ref(false);
+const returnChecking = ref(false);
+const returnCheckError = ref('');
+function dropReturnFigures() {
+  returnFigures.value = null;
+  returnFiguresChanged.value = false;
+  returnCheckError.value = '';
+}
+async function checkReturn(body: Record<string, unknown>) {
+  dropReturnFigures();
+  returnChecking.value = true;
+  try {
+    returnFigures.value = (
+      await api.till.returnPreview(token(), sess.value?.name ?? '', body)
+    ).preview;
+  } catch (err) {
+    returnCheckError.value =
+      returnNotFoundText(err, String(body.returnAgainst ?? '')) ??
+      handleError(err);
+  } finally {
+    returnChecking.value = false;
+  }
+}
 async function sendReturn(body: Record<string, unknown>) {
   returnError.value = '';
   sending.value = true;
@@ -844,11 +870,27 @@ async function sendReturn(body: Record<string, unknown>) {
     );
     lastSale.value = out.sale;
     returnForm.value?.reset();
+    dropReturnFigures();
     await loadSession();
   } catch (err) {
-    returnError.value =
-      returnNotFoundText(err, String(body.returnAgainst ?? '')) ??
-      handleError(err);
+    // Issue 201: the figures changed since the cashier saw them: the form
+    // shows the new ones, to confirm again. Nothing was recorded.
+    const now = (err instanceof ApiError &&
+      err.code === 'RETURN_PREVIEW_CHANGED' &&
+      (err.details as { now?: unknown } | null)?.now) as
+      | Omit<ReturnPreview, 'returnAgainst'>
+      | false
+      | undefined;
+    if (now) {
+      returnFigures.value = {
+        returnAgainst: String(body.returnAgainst ?? ''),
+        ...now,
+      };
+      returnFiguresChanged.value = true;
+    } else
+      returnError.value =
+        returnNotFoundText(err, String(body.returnAgainst ?? '')) ??
+        handleError(err);
   } finally {
     sending.value = false;
   }
@@ -1497,7 +1539,13 @@ const payWords = computed(() => {
               :currency="sess.currency"
               :methods="till.methods"
               :sending="sending"
+              :figures="returnFigures"
+              :figures-changed="returnFiguresChanged"
+              :checking="returnChecking"
+              :check-error="returnCheckError"
               @submit="sendReturn"
+              @check="checkReturn"
+              @edit="dropReturnFigures"
             />
             <Alert
               v-if="returnError"
