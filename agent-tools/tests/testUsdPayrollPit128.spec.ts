@@ -130,7 +130,8 @@ test('USD payroll calculation remains exactly the VND calculation', async (t) =>
   if (!calculated.ok) throw new Error(JSON.stringify(calculated.issues));
   t.deepEqual(await read('calculate_vn_payroll', A), calculated.run);
   t.deepEqual(await read('calculate_vn_payroll', A, vnd), calculated.run);
-  t.equal(calculated.run.totals.pit, '2410000');
+  // Law 109/2025 brackets (issue 223): 500,000 + 10,300,000 × 10%.
+  t.equal(calculated.run.totals.pit, '1530000');
 });
 
 test('a foreign-books payroll draft needs its rate and source, with no draft or rate saved on refusal', async (t) => {
@@ -184,8 +185,8 @@ test('USD payroll drafts use each document rate and a disclosed rounding line; a
   );
   t.equal(
     Number(lines.find((r) => r.account === pit)?.credit),
-    94.76,
-    '2,410,000 VND / 25,432.5, rounded to USD cents'
+    60.16,
+    '1,530,000 VND / 25,432.5, rounded to USD cents'
   );
   t.equal(
     Number(lines.find((r) => r.account === rounding)?.debit),
@@ -299,7 +300,7 @@ test('quarter and annual PIT forms stay VND, while two July runs reconcile in US
   const annual = await read('get_pit_finalisation', {
     year: 2026,
     runs: runs(),
-    filedQuarters: [{ quarter: '2026-Q3', taxWithheld: '8410000' }],
+    filedQuarters: [{ quarter: '2026-Q3', taxWithheld: '7530000' }],
   });
   const vndQuarter = await read(
     'get_pit_return',
@@ -311,7 +312,7 @@ test('quarter and annual PIT forms stay VND, while two July runs reconcile in US
     {
       year: 2026,
       runs: [A, B],
-      filedQuarters: [{ quarter: '2026-Q3', taxWithheld: '8410000' }],
+      filedQuarters: [{ quarter: '2026-Q3', taxWithheld: '7530000' }],
     },
     vnd
   );
@@ -328,16 +329,16 @@ test('quarter and annual PIT forms stay VND, while two July runs reconcile in US
   t.deepEqual(annual.annex, vndAnnual.annex, 'annual annex still in VND');
   t.equal(
     quarter.indicators.find((i: Any) => i.id === '42').value,
-    '8410000.00'
+    '7530000.00'
   );
   for (const answer of [quarter, annual]) {
     t.equal(answer.currency, 'VND');
     t.equal(answer.ledger.currency, 'USD');
-    t.equal(answer.ledger.withheld, '334.76');
+    t.equal(answer.ledger.withheld, '300.16');
     t.equal(answer.ledger.ties, true);
     t.equal(
       answer.ledger.months.find((m: Any) => m.month === '2026-07').fromRuns,
-      '334.76'
+      '300.16'
     );
     t.equal(answer.ledger.latePostings[0].name, names[1]);
     t.equal(answer.ledger.rateSources.length, 2);
@@ -474,11 +475,12 @@ test('a changed document rate is named and correctly breaks the USD tie without 
     runs: runs(),
   });
   t.equal(answer.ledger.ties, false);
-  t.equal(answer.ledger.declared42, '332.69');
-  t.equal(answer.ledger.withheld, '334.76');
+  // 1,530,000 / 26,000 = 58.85, + 6,000,000 / 25,000 = 240.00.
+  t.equal(answer.ledger.declared42, '298.85');
+  t.equal(answer.ledger.withheld, '300.16');
   t.equal(
     answer.indicators.find((i: Any) => i.id === '42').value,
-    '8410000.00'
+    '7530000.00'
   );
   const changed = answer.ledger.rateSources.find(
     (d: Any) => d.referenceName === names[0]
