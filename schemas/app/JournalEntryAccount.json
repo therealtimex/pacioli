@@ -118,6 +118,38 @@
       "fieldtype": "Check",
       "default": false,
       "readOnly": true
+    },
+    {
+      "fieldname": "heldTaxOfType",
+      "label": "Held Tax Of Type",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "SalesInvoice",
+          "label": "Sales"
+        },
+        {
+          "value": "PurchaseInvoice",
+          "label": "Purchase"
+        }
+      ],
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "heldTaxOf",
+      "label": "Held Tax Of",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "A generated line moving the tax this invoice holds until payment, as the entry settles it (issue 229). Data, not a link: its type is heldTaxOfType, and a link back to the invoice would make a cycle of links."
+    },
+    {
+      "fieldname": "heldTaxFrom",
+      "label": "Held Tax Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "readOnly": true,
+      "hidden": true
     }
   ],
   "tableFields": ["account", "party", "debit", "credit"],

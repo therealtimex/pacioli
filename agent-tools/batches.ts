@@ -94,6 +94,7 @@ import {
 } from './selfApproval';
 import {
   PendingForeignRow,
+  hasForeignRows,
   pendingForeignRowsOf,
   withPendingForeignRows,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
@@ -1661,7 +1662,7 @@ export async function describeBatch(
       if (
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
-        !pendingForeignRowsOf(fyo, i.snapshot).length &&
+        !hasForeignRows(pendingForeignRowsOf(fyo, i.snapshot)) &&
         // #21: a stock document's cost depends on the ledger too.
         !STOCK_SCHEMAS.includes(i.schemaName) &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash

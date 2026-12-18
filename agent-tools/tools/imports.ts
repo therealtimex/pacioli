@@ -101,6 +101,12 @@ export async function createDraftJournalEntry(
      * Only draft_receipt_discount_correction passes it.
      */
     discountCorrectionOf?: string;
+    /**
+     * #111 piece D (task vn11): a payment from a VND account on books kept
+     * in another currency: the rate as given, đồng per one unit of the
+     * books' currency. Only create_draft_payment passes it.
+     */
+    vndRate?: string;
   }
 ): Promise<string> {
   // Task c113 items 4-5: every journal entry drafted here (the journal
@@ -128,6 +134,7 @@ export async function createDraftJournalEntry(
             : null,
         }
       : {}),
+    ...(args.vndRate ? { vndRate: args.vndRate } : {}),
     ...(args.householdOwnerMoney
       ? { householdOwnerMoney: args.householdOwnerMoney }
       : {}),

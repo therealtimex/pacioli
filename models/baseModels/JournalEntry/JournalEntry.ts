@@ -50,6 +50,7 @@ import {
   validateForeignCurrency,
 } from './foreignCurrency';
 import { updateJournalParties, validateJournalParties } from './journalParty';
+import { applyHeldTaxLines } from './heldTaxLines';
 import {
   assertGrantCommitmentCancel,
   assertGrantEntryPostable,
@@ -150,7 +151,10 @@ export class JournalEntry extends Transactional {
           return;
         }
 
-        return await applyForeignCurrency(this);
+        const difference = await applyForeignCurrency(this);
+        // Issue 229: and the lines moving a settled invoice's held tax.
+        await applyHeldTaxLines(this);
+        return difference;
       },
     },
   };
