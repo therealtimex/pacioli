@@ -10650,7 +10650,7 @@ export default language({
     'fctReturn.link.neither': 'Żadna lub nie wiem',
     'fctReturn.link.neitherNow': 'Żadna: usuń powiązanie',
     'fctReturn.link.refused': 'Nie zapisano dla {entry}: ten zapis lub jego płatność właśnie się zmieniły. Odśwież stronę, aby zobaczyć, co można teraz powiązać.',
-    'fctReturn.link.readAgain': 'Wczytaj stronę ponownie',
+    'fctReturn.link.readAgain': 'Odśwież stronę',
     'fctReturn.link.stillOpen': 'Dla {names} nie wskazano jeszcze płatności.',
     'fctReturn.link.refusedAfter': '{error} Zapisane przed tym: {names}.',
     'fctReturn.link.saveAll': 'Zapisz wszystko',
