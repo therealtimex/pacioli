@@ -1028,6 +1028,7 @@ Sales and purchase orders are core-dev-2's (`models/baseModels/Order`); these ar
   - `lineAccounts`: the accounts its lines post to;
   - `partyCreated` (`{ name, taxId }` or null).
 - **Once only, shared with the import, both ways.** An invoice is the seller's tax code, series and number.
+  - The series is stored without spaces, in capitals, on every path (a list, e-invoice XML, a receipt), and compared so, without the template digit in front of a six-character series: `c26taa`, `1 C26TAA` and `1C26TAA` are one invoice's. An older invoice stored in another case still counts.
   - If the books already hold it, from this function, from `import_purchase_invoices`, or any purchase invoice with that series, number and seller, nothing is drafted.
   - The existing one comes back with `duplicate: true` when its date and its net and VAT per rate match. It may already be submitted (`submitted: true`) and keeps its own account (`lineAccounts`).
   - When they don't match, it's `CONFLICT`, with `details.document` and `details.differences`.

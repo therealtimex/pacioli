@@ -71,6 +71,7 @@ import {
   importRecordId,
   writeImportRecord,
 } from '../imports/records';
+import { normalizeNumber, seriesKey } from '../imports/vatInvoices';
 import { dateToISO, ledgerDateToISO, moneyToString } from '../money';
 import {
   checkContent,
@@ -665,10 +666,12 @@ async function readReceipts(fyo: Fyo, input: ClaimArgs) {
           field: `${at}.amount`,
           message: `is not the VAT invoice's net + VAT (${show(fyo, sum)})`,
         });
+      // As the import's once-only compares them (issue 240): 1C26TAA and
+      // c26taa are one invoice's.
       const id = [
         v.sellerTaxId.replace(/\s/g, ''),
-        v.series.replace(/\s/g, '').toUpperCase(),
-        v.number.trim().replace(/^0+(?=\d)/, ''),
+        seriesKey(v.series),
+        normalizeNumber(v.number),
       ].join('\u0000');
       const first = invoicesSeen.get(id);
       if (first !== undefined)

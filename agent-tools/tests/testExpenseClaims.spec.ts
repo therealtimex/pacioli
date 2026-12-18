@@ -951,6 +951,29 @@ test('VAT invoices (lead r38): two batches, the bảng kê, each invoice settled
     ],
   };
 
+  // Issue 240: one invoice twice in a claim, once without its template
+  // digit and in lower case: refused, nothing drafted.
+  const invoicesBefore = await fyo.db.count('PurchaseInvoice');
+  const sameTwice = await refusal('create_draft_expense_claim', {
+    ...claim,
+    reference: 'CP-2026-58',
+    receipts: [
+      claim.receipts[0],
+      {
+        date: '2026-09-03',
+        description: 'hotel, again',
+        expenseAccount: '6422',
+        amount: '1100000',
+        vatInvoice: { ...hotel, series: 'c26tks' },
+      },
+    ],
+  });
+  t.deepEqual(
+    [fieldsOf(sameTwice), await fyo.db.count('PurchaseInvoice')],
+    [['receipts[1].vatInvoice'], invoicesBefore],
+    `1C26TKS and c26tks in one claim: one invoice, refused (${sameTwice.message})`
+  );
+
   // Lead r38: the claim line is an expense, never stock or another asset.
   const stock = await refusal('create_draft_expense_claim', {
     ...claim,

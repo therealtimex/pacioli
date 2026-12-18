@@ -56,6 +56,8 @@ import { findImportRecord, writeImportRecord } from '../imports/records';
 import {
   VatInvoice,
   normalizeNumber,
+  normalizeSeries,
+  seriesKey,
   parseEInvoiceXml,
   parseVatList,
   rateKey,
@@ -426,7 +428,9 @@ async function existingInvoices(
   for (const r of rows) {
     if (!r.invoiceSeries || !r.invoiceNumber) continue;
     const taxId = parties.byName.get(r.party)?.taxId ?? '';
-    const key = `${taxId}|${r.invoiceSeries}|${r.invoiceNumber}`;
+    // Stored rows as they are, compared normalized: an older row in another
+    // case still blocks a new draft of it (vatcase brief).
+    const key = `${taxId}|${seriesKey(r.invoiceSeries)}|${r.invoiceNumber}`;
     if (Number(r.cancelled)) cancelled.set(key, r.name);
     else out.set(key, r.name);
   }
@@ -655,7 +659,10 @@ async function importVatInvoices(
         reason,
       });
 
-    if (input.series?.length && !input.series.includes(inv.series)) {
+    if (
+      input.series?.length &&
+      !input.series.some((x) => seriesKey(x) === seriesKey(inv.series))
+    ) {
       skip(`series ${inv.series} not selected`);
       continue;
     }
@@ -702,9 +709,9 @@ async function importVatInvoices(
     // list that has since lost its unit declaration still finds it
     // (existing). A list declared in another currency is refused even so:
     // it contradicts the amounts the books hold.
-    const sourceKey = `${side === 'sales' ? 'self' : inv.taxId}|${inv.series}|${
-      inv.number
-    }`;
+    const sourceKey = `${side === 'sales' ? 'self' : inv.taxId}|${seriesKey(
+      inv.series
+    )}|${inv.number}`;
     const record = await findImportRecord(fyo, cfg.source, sourceKey);
     // lead r65: for a seller's (purchase) invoice, once only skips a
     // cancelled invoice (from the record or the books), so the corrected
@@ -721,7 +728,7 @@ async function importVatInvoices(
       Number(await fyo.getValue(record!.schemaName, recorded, 'cancelled'))
         ? recorded
         : null;
-    const indexKey = `${inv.taxId}|${inv.series}|${inv.number}`;
+    const indexKey = `${inv.taxId}|${seriesKey(inv.series)}|${inv.number}`;
     const found =
       (recorded && !recordCancelled ? recorded : null) ??
       existing.get(indexKey) ??
@@ -1128,7 +1135,7 @@ export async function draftPurchaseVatInvoice(
   call: { agentId: string; key: string }
 ): Promise<PurchaseVatInvoiceResult> {
   const taxId = input.vendor.taxId.replace(/\s/g, '');
-  const series = input.series.replace(/\s/g, '').toUpperCase();
+  const series = normalizeSeries(input.series);
   const number = normalizeNumber(input.number);
   if (!taxId)
     throw fieldError('vendor.taxId', "the seller's tax code is required");

@@ -124,6 +124,28 @@ export function vatCategory(text: string): VatLine['category'] {
     : 'invalid';
 }
 
+/**
+ * A VAT invoice's series (ký hiệu) as stored and printed: spaces out, in
+ * capitals (case means nothing in a series, as einvoiceSeriesOf reads our
+ * own). Every path that stores one or keys it uses this (vatcase brief): a
+ * list kept it as given while a receipt upper-cased it, so one e-invoice
+ * could be drafted twice.
+ */
+export function normalizeSeries(text: string): string {
+  return text.replace(/\s/g, '').toUpperCase();
+}
+
+/**
+ * The series as the once-only check compares it: normalized, and without
+ * the template digit (mẫu số) in front of a six-character series with its
+ * year (1C26TAA and C26TAA are one invoice's: a receipt or a list without
+ * the template column gives it without). Older forms are compared whole.
+ */
+export function seriesKey(text: string): string {
+  const s = normalizeSeries(text);
+  return /^[1-9][A-Z]\d\d[A-Z0-9]{3}$/.test(s) ? s.slice(1) : s;
+}
+
 /** Strip leading zeros from an all-digit invoice number. */
 export function normalizeNumber(text: string): string {
   const t = text.trim();
@@ -220,7 +242,7 @@ export function parseVatList(grid: string[][]): VatListResult {
     const r = grid[index] ?? [];
     const i = csvLineIndex(r, index);
     const number = cell(r, 'number');
-    const series = cell(r, 'series');
+    const series = normalizeSeries(cell(r, 'series'));
     const row = i + 1;
     const dateText = cell(r, 'date');
     const date = parseSourceDate(dateText);
@@ -257,7 +279,7 @@ export function parseVatList(grid: string[][]): VatListResult {
     const net = amount('net');
     const vat = amount('vat');
     if (!date) problems.push(`date "${dateText}" is not a date`);
-    const form = cell(r, 'form');
+    const form = normalizeSeries(cell(r, 'form'));
     const fullSeries =
       form && !series.startsWith(form) ? `${form}${series}` : series;
     const taxId = cell(r, 'taxId').replace(/\s/g, '');
@@ -272,7 +294,7 @@ export function parseVatList(grid: string[][]): VatListResult {
       vat,
     };
 
-    const key = `${taxId}|${fullSeries}|${normalizeNumber(number)}`;
+    const key = `${taxId}|${seriesKey(fullSeries)}|${normalizeNumber(number)}`;
     const existing = byKey.get(key);
     if (existing) {
       existing.rows!.push(row);
@@ -468,7 +490,7 @@ export function parseEInvoiceXml(xml: string, file: string): VatInvoice {
 
   return {
     file,
-    series: `${form}${series}`,
+    series: normalizeSeries(`${form}${series}`),
     number: normalizeNumber(number),
     date,
     taxId: text(buyer, 'MST').replace(/\s/g, ''),
