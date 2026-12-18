@@ -87,6 +87,18 @@ export interface PointsBack {
   } | null;
 }
 
+/**
+ * Issue 197: points `sale` earned that later sales used and no sale gives any
+ * more, once it is cancelled or its goods are back (pointsSpent.ts).
+ */
+export interface PointsSpent {
+  sale: string;
+  /** It has happened; else it would. */
+  done: boolean;
+  /** `value`: what those points took off that sale; null when not known. */
+  usedOn: { sale: string; points: number; value: string | null }[];
+}
+
 /** Task pr1: the rates of one signed tax row (approvalTaxRates.ts). */
 export interface ApprovalTaxRate {
   account: string;
@@ -553,6 +565,8 @@ export interface ApprovalView {
    * on any other document.
    */
   pointsBack?: PointsBack;
+  /** Issue 197: earned points later sales used (pointsSpent.ts). Display only. */
+  pointsSpent?: PointsSpent;
   /**
    * Issue 208: goods a stock document takes out at a cost of 0, as the stock
    * there is worth less than nothing (costsNothing.ts). Display only.
@@ -757,6 +771,8 @@ export interface BatchItemView extends DocumentFacts {
    * on any other document.
    */
   pointsBack?: PointsBack;
+  /** Issue 197: earned points later sales used (pointsSpent.ts). Display only. */
+  pointsSpent?: PointsSpent;
   /**
    * Issue 208: goods a stock document takes out at a cost of 0, as the stock
    * there is worth less than nothing (costsNothing.ts). Display only.

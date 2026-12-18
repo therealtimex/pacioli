@@ -18,6 +18,12 @@
  * under it (lead's OK, Q2), the runs form its own row under that (Show
  * reads), what's wrong with the runs an error at the field, and the
  * return, once asked for, in StateBlock.
+ *
+ * Task vn11 (Product/UX 14): the year's return, 05/QTT-TNCN, on the same
+ * page (`POST /api/view/pit-finalisation`), each year in the list above its
+ * own quarters. A year's payroll pasted once serves its quarters too. What
+ * was filed for each quarter is typed under the return, kept here by its
+ * quarter, and never sent.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -27,10 +33,11 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { downloadText } from '../lib/download';
 import {
-  lastQuarter,
+  duePeriod,
+  isPitYear,
   parseRuns,
-  pitQuarterOf,
-  pitQuarters,
+  pitPeriodOf,
+  pitPeriods,
   pitReturnCsv,
   pitReturnFileName,
   pitReturnRefusalKey,
@@ -41,6 +48,12 @@ import {
   type Region,
   type RunProblem,
 } from '../lib/pitReturn';
+import {
+  monthsMissing,
+  pitYearCsv,
+  pitYearFileName,
+  type PitYear,
+} from '../lib/pitYear';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
@@ -55,18 +68,23 @@ import Textarea from '../components/ui/Textarea.vue';
 import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import PitReturnSheet from '../components/PitReturnSheet.vue';
+import PitYearPaper from '../components/PitYearPaper.vue';
+import PitYearSheet from '../components/PitYearSheet.vue';
 
 const route = useRoute();
 const router = useRouter();
 
-/** The address's quarter, else the one just ended (2026-Q3 at the earliest). */
-const quarter = computed(
-  () => pitQuarterOf(route.query.period) ?? lastQuarter(today())
+/** The address's quarter or year, else the return that is due next. */
+const period = computed(
+  () => pitPeriodOf(route.query.period) ?? duePeriod(today())
 );
-const quarters = computed(() => {
-  const all = pitQuarters(today());
-  return all.includes(quarter.value) ? all : [quarter.value, ...all];
+const isYear = computed(() => isPitYear(period.value));
+const periods = computed(() => {
+  const all = pitPeriods(today());
+  return all.includes(period.value) ? all : [period.value, ...all];
 });
+const periodOption = (p: string) =>
+  `${p} (${isPitYear(p) ? '05/QTT' : '05/KK'})`;
 const region = computed<Region | ''>(() =>
   (REGIONS as readonly string[]).includes(String(route.query.region))
     ? (route.query.region as Region)
@@ -82,21 +100,31 @@ const foreignBooks = computed(() => (session.companyView?.currency ?? session.co
 const runColumns = computed(() => foreignBooks.value ? [...RUN_COLUMNS, 'journalEntry'] : RUN_COLUMNS);
 const problems = ref<RunProblem[]>([]);
 
-type Answer = { ret: PitReturn } | { refused: string; documents: { referenceType?: string; referenceName: string }[]; count: number; params: Record<string, string> };
+type Months = { used: string[]; left: string[] };
+type Answer = ({ ret: PitReturn } & Months) | ({ year: PitYear } & Months) | { refused: string; documents: { referenceType?: string; referenceName: string }[]; count: number; params: Record<string, string> };
 const view = useLoad<Answer>(async (): Promise<Answer> => {
-  const parsed = parseRuns(runs.value, quarter.value, region.value);
+  const parsed = parseRuns(runs.value, period.value, region.value);
   try {
+    const months = { used: parsed.used, left: parsed.left };
+    if (isYear.value) {
+      const out = await api.viewPost<{ pitFinalisation: PitYear }>(
+        token(),
+        'pit-finalisation',
+        { year: Number(period.value), runs: parsed.runs }
+      );
+      return { year: out.pitFinalisation, ...months };
+    }
     const out = await api.viewPost<{ pitReturn: PitReturn }>(
       token(),
       'pit-return',
-      { period: quarter.value, runs: parsed.runs }
+      { period: period.value, runs: parsed.runs }
     );
-    return { ret: out.pitReturn };
+    return { ret: out.pitReturn, ...months };
   } catch (err) {
     const refused = pitReturnRefusalKey(err);
     if (refused === 'pitReturn.refused.entryRequired') {
       const indexes = (err as { details?: { runs?: { index: number }[] } }).details?.runs?.map(r => r.index) ?? [];
-      const specific = parseRuns(runs.value, quarter.value, region.value, indexes).problems;
+      const specific = parseRuns(runs.value, period.value, region.value, indexes).problems;
       if (specific.length) {
         problems.value = specific;
         await nextTick();
@@ -114,6 +142,23 @@ const view = useLoad<Answer>(async (): Promise<Answer> => {
 const ret = computed(() =>
   view.data.value && 'ret' in view.data.value ? view.data.value.ret : null
 );
+const year = computed(() =>
+  view.data.value && 'year' in view.data.value ? view.data.value.year : null
+);
+const months = computed<Months>(() =>
+  view.data.value && 'used' in view.data.value
+    ? view.data.value
+    : { used: [], left: [] }
+);
+const missing = computed(() =>
+  year.value
+    ? monthsMissing(year.value.year, months.value.used, today())
+    : ret.value
+      ? monthsMissing(period.value, months.value.used, today())
+      : []
+);
+/** What was filed, as typed, by quarter: 2026's never shows under 2027. */
+const filed = ref<Record<string, string>>({});
 const refused = computed(() =>
   view.data.value && 'refused' in view.data.value
     ? view.data.value.refused
@@ -130,7 +175,7 @@ const block = computed(() =>
 
 /** Read the runs; say what isn't right at the field, else ask the view. */
 async function show() {
-  problems.value = parseRuns(runs.value, quarter.value, region.value).problems;
+  problems.value = parseRuns(runs.value, period.value, region.value).problems;
   if (problems.value.length) {
     view.data.value = null;
     await nextTick();
@@ -157,25 +202,42 @@ const problemText = (p: RunProblem) => {
     : t(p.key, params);
 };
 
-/** Another quarter or region: the last answer was for the old one. */
-watch([quarter, region], () => {
+/** Another period or region: the last answer was for the old one. */
+const opening = ref('');
+watch([period, region], () => {
   view.data.value = null;
   problems.value = [];
+  // Opened from the year's table: the same payroll, read for the quarter.
+  if (opening.value === period.value) void show();
+  opening.value = '';
 });
 
 const template = () =>
   downloadText(
-    runsTemplate(quarter.value, foreignBooks.value),
-    `payroll-runs-${quarter.value}.csv`
+    runsTemplate(period.value, foreignBooks.value),
+    `payroll-runs-${period.value}.csv`
   );
 function csv() {
-  return Promise.resolve(ret.value ? pitReturnCsv(ret.value) : undefined);
+  return Promise.resolve(
+    ret.value
+      ? pitReturnCsv(ret.value)
+      : year.value
+      ? pitYearCsv(year.value, { missing: missing.value, typed: filed.value })
+      : undefined
+  );
 }
+const fileName = computed(() =>
+  ret.value
+    ? pitReturnFileName(ret.value)
+    : year.value
+    ? pitYearFileName(year.value)
+    : ''
+);
 /** The browser's print, of the return only (PitReturnSheet's print sheet). */
-const PRINTING = 'pit-return-printing';
-const donePrinting = () => document.body.classList.remove(PRINTING);
+const PRINTING = ['pit-return-printing', 'pit-year-printing'] as const;
+const donePrinting = () => document.body.classList.remove(...PRINTING);
 function print() {
-  document.body.classList.add(PRINTING);
+  document.body.classList.add(PRINTING[isYear.value ? 1 : 0]);
   window.addEventListener('afterprint', donePrinting, { once: true });
   window.print();
 }
@@ -185,8 +247,8 @@ onBeforeUnmount(donePrinting);
 <template>
   <main class="pit-return p-3 sm:p-6 space-y-4" data-test="pit-return">
     <PageHeader :title="t('pitReturn.title')" :back="reportsBack()">
-      <template v-if="ret" #actions>
-        <CsvButton :fetch-csv="csv" :file-name="pitReturnFileName(ret)" />
+      <template v-if="ret || year" #actions>
+        <CsvButton :fetch-csv="csv" :file-name="fileName" />
         <Button
           variant="outline"
           size="sm"
@@ -202,14 +264,18 @@ onBeforeUnmount(donePrinting);
       data-test="pit-return-period"
     >
       <div class="space-y-1">
-        <Label for="pit-return-quarter">{{ t('vatReturn.quarter') }}</Label>
+        <Label for="pit-return-quarter">{{
+          t('pitReturn.choosePeriod')
+        }}</Label>
         <Select
           id="pit-return-quarter"
-          :model-value="quarter"
+          :model-value="period"
           data-test="pit-return-quarter"
           @update:model-value="(v) => setQuery('period', String(v))"
         >
-          <option v-for="q in quarters" :key="q" :value="q">{{ q }}</option>
+          <option v-for="p in periods" :key="p" :value="p">
+            {{ periodOption(p) }}
+          </option>
         </Select>
       </div>
       <div class="space-y-1">
@@ -249,7 +315,7 @@ onBeforeUnmount(donePrinting);
       }}</Notice
     >
     <div class="space-y-1" data-field="runs">
-      <Label for="pit-return-runs">{{ t('pitReturn.runs') }}</Label>
+      <Label for="pit-return-runs">{{ t('pitReturn.runs', { period }) }}</Label>
       <Textarea
         id="pit-return-runs"
         v-model="runs"
@@ -333,7 +399,7 @@ onBeforeUnmount(donePrinting);
           :count="view.data.value.count"
           :owner="isOwnerSignIn()"
           kind="pit-return"
-          :period="quarter"
+          :period="period"
         />
       </div>
       <Notice v-else-if="refused" level="note" data-test="pit-return-refused">{{
@@ -345,7 +411,33 @@ onBeforeUnmount(donePrinting);
             session.companyView?.currency ?? session.company?.currency ?? '',
         })
       }}</Notice>
-      <PitReturnSheet v-if="ret" :ret="ret" />
+      <PitReturnSheet
+        v-if="ret"
+        :ret="ret"
+        :used="months.used"
+        :left="months.left"
+        :missing="missing"
+      />
+      <PitYearSheet
+        v-else-if="year"
+        :ret="year"
+        :used="months.used"
+        :missing="missing"
+        :filed="filed"
+        @filed="(q, v) => (filed = { ...filed, [q]: v })"
+        @open="(q) => (opening = q)"
+      />
     </StateBlock>
+    <Teleport v-if="year" to="body">
+      <div class="pit-year-paper">
+        <PitYearPaper
+          :ret="year"
+          :used="months.used"
+          :missing="missing"
+          :filed="filed"
+          :company-name="session.companyView?.companyName ?? ''"
+        />
+      </div>
+    </Teleport>
   </main>
 </template>

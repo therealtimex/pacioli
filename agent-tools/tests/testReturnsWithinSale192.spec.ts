@@ -26,6 +26,7 @@ import {
   SaleLine,
   SaleTerms,
   seeded,
+  sharedAsBefore,
 } from './returnsWithin';
 
 /** More on request: RETURNS_CASES=500. */
@@ -261,13 +262,11 @@ test('the last return takes the tax the shares left over, and nothing an earlier
       t.deepEqual(
         [
           total([goods, fee]),
-          // Issue 196, as before: a Vietnam company posts the discount to
-          // each line's account, by its price, and the returns share it
-          // otherwise. The accounts of the two lines differ by it.
-          (await c.open([sale, goods, fee].map((d) => d.name!))).length,
+          // Issues 195, 196: each line's own account too.
+          await c.open([sale, goods, fee].map((d) => d.name!)),
           await overpaidBy(fee),
         ],
-        [given(sale), country === 'Vietnam' ? 2 : 0, null],
+        [given(sale), [], null],
         `${what}: ${given(goods)}, then the fee ${given(fee)}: all of it`
       );
 
@@ -440,11 +439,11 @@ test('a last return that is refused names the way out that works', async (t) => 
     ],
     { amount: 20 }
   );
-  // It charges 10.00, so it is refused now (issue 210): an earlier version's.
+  // An earlier version's: it shared the 20 by prices, so this one charges
+  // 10.00 (issue 196), which is refused now (issue 210).
   const { validateReturnGivesBack } = Invoice.prototype;
   Invoice.prototype.validateReturnGivesBack = () => undefined;
-  const first = await c
-    .postReturn(sale, [0, 1])
+  const first = await sharedAsBefore(() => c.postReturn(sale, [0, 1]))
     .catch(() => null)
     .finally(() => {
       Invoice.prototype.validateReturnGivesBack = validateReturnGivesBack;
@@ -620,11 +619,10 @@ async function oneCase(c: ReturnsCompany, r: ReturnType<typeof seeded>) {
   if (vn) {
     // A Vietnam company posts the discount to each line's own account
     // (classes 5 and 6). Between them, not in all, a unit of rounding a
-    // return can stay, and with an amount off the whole document what its
-    // returns share otherwise than the sale (issue 196, as before).
+    // return can stay.
     const own = open.filter((o) => /^[56]/.test(o));
     const left = own.map((o) => Number(o.split(' ').pop()));
-    const most = whole === 'amount' ? Infinity : names.length;
+    const most = names.length;
     if (
       left.reduce((a, b) => a + b, 0) === 0 &&
       left.every((v) => Math.abs(v) <= most)

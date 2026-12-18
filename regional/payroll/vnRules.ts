@@ -93,11 +93,12 @@ export const FAMILY_DEDUCTIONS: Effective<FamilyDeductions>[] = [
     source: 'Nghị quyết 954/2020/UBTVQH14',
   },
   {
+    // Issue 223: the same amounts are in the law itself, read in the signed
+    // text (Công báo số 37, 22-01-2026, p. 37), for the 2026 tax period on.
     from: '2026-01-01',
     value: { personal: 15_500_000, perDependant: 6_200_000 },
-    source: 'Nghị quyết 110/2025/UBTVQH15',
-    pendingReview:
-      'the 2026 family deductions: confirm the resolution and amounts',
+    source:
+      'Luật Thuế TNCN số 109/2025/QH15, Điều 10 khoản 1, áp dụng từ kỳ tính thuế năm 2026 (Điều 29 khoản 2); Nghị quyết 110/2025/UBTVQH15',
   },
 ];
 
@@ -107,7 +108,12 @@ export interface Bracket {
   rate: number;
 }
 
-/** Biểu thuế lũy tiến từng phần, for a resident employee's monthly income. */
+/**
+ * Biểu thuế lũy tiến từng phần, for a resident employee's monthly income.
+ * Issue 223: the row is the one in force on the payroll date, the day the
+ * pay is paid (Law 109/2025 Art. 8(3)): December 2025's pay paid in
+ * January 2026 is taxed on the 2026 table.
+ */
 export const PIT_BRACKETS: Effective<Bracket[]>[] = [
   {
     from: '2009-01-01',
@@ -120,9 +126,23 @@ export const PIT_BRACKETS: Effective<Bracket[]>[] = [
       { upTo: 80_000_000, rate: 0.3 },
       { upTo: null, rate: 0.35 },
     ],
-    source: 'Luật Thuế TNCN 2007 (sửa đổi 2012), Điều 22',
-    pendingReview:
-      'the new personal income tax law (2025) changes the brackets; add its table and date once confirmed',
+    source:
+      'Luật Thuế TNCN 2007 (sửa đổi 2012), Điều 22; hết hiệu lực với tiền lương, tiền công của cá nhân cư trú từ kỳ tính thuế năm 2026 (Luật 109/2025/QH15, Điều 29 khoản 3)',
+  },
+  {
+    // Issue 223: five brackets, read in the signed text (Công báo số 37,
+    // 22-01-2026, p. 37); for residents' wages from the 2026 tax period
+    // (Art. 29(2), p. 44), though the law is in force from 1 July 2026.
+    from: '2026-01-01',
+    value: [
+      { upTo: 10_000_000, rate: 0.05 },
+      { upTo: 30_000_000, rate: 0.1 },
+      { upTo: 60_000_000, rate: 0.2 },
+      { upTo: 100_000_000, rate: 0.3 },
+      { upTo: null, rate: 0.35 },
+    ],
+    source:
+      'Luật Thuế TNCN số 109/2025/QH15, Điều 9 khoản 2, áp dụng từ kỳ tính thuế năm 2026 (Điều 29 khoản 2)',
   },
 ];
 
@@ -135,8 +155,15 @@ export const NON_RESIDENT_PIT_RATE: Effective<number>[] = [
     from: '2009-01-01',
     value: 0.2,
     source: 'Luật Thuế TNCN 2007 (sửa đổi 2012), Điều 25',
-    pendingReview:
-      'secondary for periods under the 2025 personal income tax law: confirm its non-resident rate and the date it applies from',
+  },
+  {
+    // Issue 223: the same 20% in the new law, which reaches non-residents
+    // from 1 July 2026 (Art. 29(1)); Art. 29(2)'s 2026 tax period is for
+    // residents only.
+    from: '2026-07-01',
+    value: 0.2,
+    source:
+      'Luật Thuế TNCN số 109/2025/QH15, Điều 21, hiệu lực từ 01/7/2026 (Điều 29 khoản 1)',
   },
 ];
 

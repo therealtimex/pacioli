@@ -1075,6 +1075,21 @@ export async function returnedPointsLastDay(
 }
 
 export async function createLoyaltyPointEntry(doc: Invoice) {
+  const entry = await loyaltyPointEntryOf(doc);
+  if (!entry) return;
+  const newLoyaltyPointEntry = doc.fyo.doc.getNewDoc(
+    ModelNameEnum.LoyaltyPointEntry,
+    entry
+  );
+  return await newLoyaltyPointEntry.sync();
+}
+
+/**
+ * The points entry posting `doc` (a sale, or a return of a redemption) would
+ * make, not written; null when it makes none. createLoyaltyPointEntry writes
+ * it; issue 197 reads it for a batch's drafts before they post.
+ */
+export async function loyaltyPointEntryOf(doc: Invoice) {
   const loyaltyProgramDoc = (await doc.fyo.doc.getDoc(
     ModelNameEnum.LoyaltyProgram,
     doc?.loyaltyProgram
@@ -1122,21 +1137,16 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
     loyaltyPoint = Math.round(doc?.grandTotal?.float || 0) * collectionFactor;
   }
 
-  const newLoyaltyPointEntry = doc.fyo.doc.getNewDoc(
-    ModelNameEnum.LoyaltyPointEntry,
-    {
-      loyaltyProgram: doc.loyaltyProgram,
-      customer: doc.party,
-      invoice: doc.name,
-      postingDate,
-      purchaseAmount: doc.grandTotal,
-      expiryDate: expiryDate,
-      loyaltyProgramTier: loyaltyProgramTier?.tierName,
-      loyaltyPoints: loyaltyPoint,
-    }
-  );
-
-  return await newLoyaltyPointEntry.sync();
+  return {
+    loyaltyProgram: doc.loyaltyProgram,
+    customer: doc.party,
+    invoice: doc.name as string,
+    postingDate,
+    purchaseAmount: doc.grandTotal,
+    expiryDate: expiryDate,
+    loyaltyProgramTier: loyaltyProgramTier?.tierName,
+    loyaltyPoints: loyaltyPoint,
+  };
 }
 
 export async function getAddedLPWithGrandTotal(
@@ -1170,7 +1180,14 @@ export function loyaltyAmountOf(
   loyaltyPoints: number,
   conversionFactor: number
 ): Money {
-  const amount = fyo.pesa((loyaltyPoints || 0) * (conversionFactor || 0));
+  return roundedMoney(
+    fyo,
+    fyo.pesa((loyaltyPoints || 0) * (conversionFactor || 0))
+  );
+}
+
+/** To the company currency's minor unit, half away from zero. */
+export function roundedMoney(fyo: Fyo, amount: Money): Money {
   const decimals = getCurrencyMinorUnit(
     fyo.singles.SystemSettings?.currency as string | undefined
   )?.decimals;
@@ -1241,28 +1258,30 @@ export interface LoyaltyRedemption {
   points: number;
 }
 
-export async function loyaltyLotsOf(
-  fyo: Fyo,
-  party: string,
-  /** Issue 201: as if this document had made no entries. */
-  without?: string
-): Promise<{ lots: LoyaltyLot[]; redemptions: LoyaltyRedemption[] }> {
-  const all = (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
+/** What tells a customer's lots apart. */
+export const lotKey = (l: Pick<LoyaltyLot, 'posted' | 'expiry'>) =>
+  `${l.posted}|${l.expiry ?? 'never'}`;
+
+type LotEntry = Pick<
+  PointEntryRow,
+  'invoice' | 'loyaltyPoints' | 'expiryDate' | 'postingDate'
+>;
+export interface PointEntryChange {
+  /** Entries to leave out. */
+  without?: (e: LotEntry) => boolean;
+  /** Entries not made yet. */
+  plus?: LotEntry[];
+}
+
+const customerPointEntries = async (fyo: Fyo, party: string) =>
+  (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
     fields: ['invoice', 'loyaltyPoints', 'expiryDate', 'postingDate'],
     filters: { customer: party },
-  })) as {
-    invoice: string;
-    loyaltyPoints: number;
-    expiryDate?: Date;
-    postingDate?: Date;
-  }[];
-  const entries = all.filter((e) => e.invoice !== without);
-  if (!entries.length) {
-    return { lots: [], redemptions: [] };
-  }
+  })) as LotEntry[];
 
-  const invoices = [...new Set(entries.map((e) => e.invoice))];
-  const redeeming = new Set(
+/** Of `invoices`, the sales that redeem points (their entries are uses). */
+async function redeemingSales(fyo: Fyo, invoices: string[]) {
+  return new Set(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
         fields: ['name', 'redeemLoyaltyPoints', 'returnAgainst'],
@@ -1276,6 +1295,50 @@ export async function loyaltyLotsOf(
       .filter((r) => r.redeemLoyaltyPoints && !r.returnAgainst)
       .map((r) => r.name)
   );
+}
+
+/** Issue 197: a customer's point entries and which invoices redeem, read once. */
+export interface LoyaltyRead {
+  entries: LotEntry[];
+  redeeming: Set<string>;
+}
+
+/** The same, with `also` (drafts not posted yet) among the invoices asked. */
+export async function readLoyaltyEntries(
+  fyo: Fyo,
+  party: string,
+  also: string[] = []
+): Promise<LoyaltyRead> {
+  const entries = await customerPointEntries(fyo, party);
+  return {
+    entries,
+    redeeming: await redeemingSales(fyo, [
+      ...new Set([...entries.map((e) => e.invoice), ...also]),
+    ]),
+  };
+}
+
+export async function loyaltyLotsOf(
+  fyo: Fyo,
+  party: string,
+  /** Issues 201, 197: the entries as they would be, or were. */
+  change: PointEntryChange = {},
+  /** Issue 197: read once (readLoyaltyEntries), for many changes. */
+  read?: LoyaltyRead
+): Promise<{ lots: LoyaltyLot[]; redemptions: LoyaltyRedemption[] }> {
+  const all = read?.entries ?? (await customerPointEntries(fyo, party));
+  const { without, plus = [] } = change;
+  const entries = [
+    ...(without ? all.filter((e) => !without(e)) : all),
+    ...plus,
+  ];
+  if (!entries.length) {
+    return { lots: [], redemptions: [] };
+  }
+
+  const redeeming =
+    read?.redeeming ??
+    (await redeemingSales(fyo, [...new Set(entries.map((e) => e.invoice))]));
 
   const day = (d: unknown) => storedCalendarDate(d as Date | string) ?? '';
   const lots = new Map<string, LoyaltyLot>();
@@ -1301,7 +1364,7 @@ export async function loyaltyLotsOf(
     // expiring on the same day but earned on different days stay apart,
     // so neither is valid before its own earning. Returns and cancels
     // carry the dates of what they reverse, so they net into its lot.
-    const key = `${posted}|${expiry ?? 'never'}`;
+    const key = lotKey({ posted, expiry });
     const lot = lots.get(key);
     lots.set(key, {
       posted,
@@ -1402,6 +1465,23 @@ export async function redeemableLoyaltyPoints(
 }
 
 /**
+ * Issue 197: the points redeemable on `asOf`, and the lots (lotKey) that
+ * redeeming them all would draw on: the others are used, held for a later
+ * redemption, or not valid that day.
+ */
+export async function redeemableLoyaltyLots(
+  fyo: Fyo,
+  party: string,
+  asOf: string
+): Promise<{ points: number; lots: Set<string> }> {
+  const { lots, redemptions } = await loyaltyLotsOf(fyo, party);
+  const points = redeemableIn(lots, redemptions, asOf);
+  const all = { invoice: CANDIDATE, date: asOf, points };
+  const { drawn } = replayLoyaltyRedemptions(lots, redemptions, all);
+  return { points, lots: new Set((drawn.get(CANDIDATE) ?? []).map(lotKey)) };
+}
+
+/**
  * The loyalty redemptions of a till session's pending sales for `party`
  * (other than `except`), as if posted.
  */
@@ -1434,6 +1514,9 @@ export async function pendingSessionRedemptions(
     }));
 }
 
+/** No invoice has this name. */
+const CANDIDATE = '\u0000candidate';
+
 function redeemableIn(
   lots: LoyaltyLot[],
   redemptions: LoyaltyRedemption[],
@@ -1443,7 +1526,7 @@ function redeemableIn(
   const fits = (points: number) =>
     totalShort(
       replayLoyaltyRedemptions(lots, redemptions, {
-        invoice: '\u0000candidate',
+        invoice: CANDIDATE,
         date: asOf,
         points,
       })
@@ -1551,20 +1634,166 @@ export async function returnedPointsSpent(
   ret: Invoice
 ): Promise<SpentReturnedPoints | null> {
   if (!ret.isReturn || !ret.redeemLoyaltyPoints || !ret.party) return null;
-  const party = ret.party;
-  const now = await loyaltyLotsOf(ret.fyo, party);
-  const after = await loyaltyLotsOf(ret.fyo, party, ret.name);
-  const short = replayLoyaltyRedemptions(now.lots, now.redemptions).short;
-  const left = replayLoyaltyRedemptions(after.lots, after.redemptions).short;
-  let points = 0;
-  const usedOn: string[] = [];
-  for (const { invoice } of after.redemptions) {
-    const more = (left.get(invoice) ?? 0) - (short.get(invoice) ?? 0);
-    if (more <= 0) continue;
-    points += more;
-    usedOn.push(invoice);
+  const short = await shortBetween(
+    ret.fyo,
+    ret.party,
+    {},
+    { without: (e) => e.invoice === ret.name }
+  );
+  return short.length
+    ? {
+        points: short.reduce((sum, s) => sum + s.points, 0),
+        usedOn: short.map((s) => s.sale),
+      }
+    : null;
+}
+
+const byDate = (a: LoyaltyRedemption, b: LoyaltyRedemption) =>
+  `${a.date} ${a.invoice}` < `${b.date} ${b.invoice}` ? -1 : 1;
+
+/** The sales, and how many of their points, `after` covers less than `before`. */
+async function shortBetween(
+  fyo: Fyo,
+  party: string,
+  before: PointEntryChange,
+  after: PointEntryChange,
+  read?: LoyaltyRead
+): Promise<{ sale: string; points: number }[]> {
+  const [was, is] = [
+    await loyaltyLotsOf(fyo, party, before, read),
+    await loyaltyLotsOf(fyo, party, after, read),
+  ];
+  const had = replayLoyaltyRedemptions(was.lots, was.redemptions).short;
+  const has = replayLoyaltyRedemptions(is.lots, is.redemptions).short;
+  return is.redemptions
+    .sort(byDate)
+    .map(({ invoice }) => ({
+      sale: invoice,
+      points: (has.get(invoice) ?? 0) - (had.get(invoice) ?? 0),
+    }))
+    .filter((s) => s.points > 0);
+}
+
+/** Issue 197: points a sale earned that later sales used, once it is undone. */
+export interface SpentEarnedPoints {
+  /** The sale that earned them. */
+  sale: string;
+  /** It is cancelled, or the goods are back: no longer a question. */
+  done: boolean;
+  usedOn: { sale: string; points: number }[];
+}
+
+/**
+ * Issue 197: the points other sales used that no sale gives any more, once
+ * `doc` (a sale that earned points) is cancelled, or (a credit note of one)
+ * posts; null when the customer's other points cover them. Read before it
+ * happens or after. Nothing is refused for it: a sale made by mistake must
+ * stay possible to cancel.
+ */
+export async function earnedPointsSpent(
+  doc: Invoice
+): Promise<SpentEarnedPoints | null> {
+  if (
+    doc.schemaName !== ModelNameEnum.SalesInvoice ||
+    doc.redeemLoyaltyPoints ||
+    !doc.party ||
+    (doc.isReturn && (doc.cancelled || !doc.returnAgainst))
+  )
+    return null;
+  const name = doc.name as string;
+  const own = await pointEntriesOf(doc.fyo, name);
+  const taking = (e: LotEntry) => e.invoice === name && e.loyaltyPoints < 0;
+  let after: PointEntryChange = {};
+  if (doc.isReturn && !doc.submitted) {
+    const taken = await pointsTakenByReturn(doc);
+    if (!taken) return null;
+    const { postingDate, expiryDate } = taken.like;
+    after = {
+      plus: [
+        {
+          invoice: name,
+          postingDate,
+          expiryDate,
+          loyaltyPoints: -taken.points,
+        },
+      ],
+    };
+  } else if (!own.length) return null;
+  else if (!doc.isReturn) after = { without: (e) => e.invoice === name };
+  const usedOn = await shortBetween(
+    doc.fyo,
+    doc.party,
+    { without: taking },
+    after
+  );
+  return usedOn.length
+    ? {
+        sale: doc.isReturn ? (doc.returnAgainst as string) : name,
+        done: Boolean(doc.isReturn ? doc.submitted : doc.cancelled),
+        usedOn,
+      }
+    : null;
+}
+
+/**
+ * Issue 197: for one customer's drafts posted one after another (a batch, in
+ * the order postApprovedBatch posts it: getBatchItems, by position), the
+ * points each credit note of a sale that earned them leaves other sales
+ * short, after the drafts before it have posted: their points earned, used
+ * or taken back count. One read of the customer's entries.
+ */
+export async function earnedPointsSpentInOrder(
+  fyo: Fyo,
+  party: string,
+  drafts: Invoice[]
+): Promise<Map<string, SpentEarnedPoints>> {
+  const out = new Map<string, SpentEarnedPoints>();
+  const read = await readLoyaltyEntries(
+    fyo,
+    party,
+    drafts.map((d) => d.name as string)
+  );
+  let before: LotEntry[] = [];
+  for (const doc of drafts) {
+    const name = doc.name as string;
+    const taking =
+      doc.isReturn && !doc.redeemLoyaltyPoints && doc.returnAgainst;
+    let adds: LotEntry[] = [];
+    if (taking) {
+      const taken = await pointsTakenByReturn(doc);
+      if (taken)
+        adds = [
+          {
+            invoice: name,
+            postingDate: taken.like.postingDate,
+            expiryDate: taken.like.expiryDate,
+            loyaltyPoints: -taken.points,
+          },
+        ];
+    } else if (doc.loyaltyProgram) {
+      const entry = await loyaltyPointEntryOf(doc);
+      if (entry) adds = [entry as unknown as LotEntry];
+    }
+    if (!adds.length) continue;
+    const after = [...before, ...adds];
+    if (taking) {
+      const usedOn = await shortBetween(
+        fyo,
+        party,
+        { plus: before },
+        { plus: after },
+        read
+      );
+      if (usedOn.length)
+        out.set(name, {
+          sale: doc.returnAgainst as string,
+          done: false,
+          usedOn,
+        });
+    }
+    before = after;
   }
-  return usedOn.length ? { points, usedOn } : null;
+  return out;
 }
 
 /** The same, in words; null when it can be cancelled. */
@@ -1602,19 +1831,23 @@ export async function loyaltyRedemptionShortfalls(fyo: Fyo): Promise<
   ].sort();
   const out = [];
   for (const party of parties) {
-    const { lots, redemptions } = await loyaltyLotsOf(fyo, party);
-    const replay = replayLoyaltyRedemptions(lots, redemptions);
-    if (!replay.short.size) {
-      continue;
-    }
-    out.push({
-      party,
-      short: redemptions
-        .filter((r) => replay.short.has(r.invoice))
-        .map((r) => ({ ...r, short: replay.short.get(r.invoice)! })),
-    });
+    const short = await loyaltyShortfallsOf(fyo, party);
+    if (short.length) out.push({ party, short });
   }
   return out;
+}
+
+/** The same for one customer. */
+export async function loyaltyShortfallsOf(
+  fyo: Fyo,
+  party: string
+): Promise<{ invoice: string; date: string; points: number; short: number }[]> {
+  const { lots, redemptions } = await loyaltyLotsOf(fyo, party);
+  const { short } = replayLoyaltyRedemptions(lots, redemptions);
+  return redemptions
+    .filter((r) => short.has(r.invoice))
+    .sort(byDate)
+    .map((r) => ({ ...r, short: short.get(r.invoice)! }));
 }
 
 type PointEntryRow = {
@@ -1720,9 +1953,27 @@ export async function reverseLoyaltyPointsOf(doc: Doc) {
  * the original), so a returned sale kept its points.
  */
 export async function loyaltyPointsForReturn(doc: Doc) {
+  const taken = await pointsTakenByReturn(doc);
+  if (!taken) {
+    return;
+  }
+  if (taken.points > 0) {
+    await addPointEntry(doc.fyo, taken.like, doc.name as string, -taken.points);
+  }
+  await updatePartyPoints(doc.fyo, doc.party);
+}
+
+/**
+ * How many points a return takes back (above), posted or about to; null when
+ * its invoice earned none. Worked out only here: issue 197's warning says what
+ * the posting does.
+ */
+async function pointsTakenByReturn(
+  doc: Doc
+): Promise<{ like: PointEntryRow; points: number } | null> {
   const original = doc.returnAgainst as string | undefined;
   if (!original) {
-    return;
+    return null;
   }
   const fyo = doc.fyo;
   const earning = (await pointEntriesOf(fyo, original)).filter(
@@ -1730,7 +1981,7 @@ export async function loyaltyPointsForReturn(doc: Doc) {
   );
   const earned = earning.reduce((a, e) => a + Number(e.loyaltyPoints), 0);
   if (!earning.length || earned <= 0) {
-    return;
+    return null;
   }
 
   const schemaName = doc.schemaName;
@@ -1744,34 +1995,31 @@ export async function loyaltyPointsForReturn(doc: Doc) {
       )[0]?.grandTotal ?? 0
     )
   );
-  const returns = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['name', 'grandTotal'],
-    filters: { returnAgainst: original, submitted: true, cancelled: false },
-  })) as { name: string; grandTotal?: unknown }[];
+  // The other live returns of this invoice, and this one.
+  const returns = (
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'grandTotal'],
+      filters: { returnAgainst: original, submitted: true, cancelled: false },
+    })) as { name: string; grandTotal?: unknown }[]
+  ).filter((r) => r.name !== doc.name);
   const returned = returns.reduce(
     (a, r) => a + Math.abs(Number(r.grandTotal ?? 0)),
-    0
+    Math.abs((doc.grandTotal as Money | undefined)?.float ?? 0)
   );
   const target =
     total <= 0 || returned >= total
       ? earned
       : Math.round((earned * returned) / total);
 
-  // Already taken back by the other live returns of this invoice.
+  // Already taken back by them.
   let taken = 0;
   for (const r of returns) {
-    if (r.name === doc.name) {
-      continue;
-    }
     for (const e of await pointEntriesOf(fyo, r.name)) {
       taken -= Number(e.loyaltyPoints || 0);
     }
   }
   const points = Math.min(target, earned) - taken;
-  if (points > 0) {
-    await addPointEntry(fyo, earning[0], doc.name as string, -points);
-  }
-  await updatePartyPoints(fyo, doc.party);
+  return { like: earning[0], points: Math.max(points, 0) };
 }
 
 export async function validateQty(

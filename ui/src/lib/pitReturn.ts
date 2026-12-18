@@ -138,6 +138,15 @@ export function pitQuarterOf(v: unknown): string | null {
     : null;
 }
 
+const YEAR = /^\d{4}$/;
+/** issue 109 (vn11): a period of the page: a quarter, or a year from 2026. */
+export function pitPeriodOf(v: unknown): string | null {
+  return typeof v === 'string' && YEAR.test(v) && v >= '2026'
+    ? v
+    : pitQuarterOf(v);
+}
+export const isPitYear = (period: string) => YEAR.test(period);
+
 /** The quarter just ended on `today` (2026-Q3 at the earliest). */
 export function lastQuarter(today: string): string {
   const y = Number(today.slice(0, 4));
@@ -157,6 +166,60 @@ export function pitQuarters(today: string): string[] {
       if (p >= PIT_FIRST_QUARTER) out.push(p);
     }
   return out;
+}
+
+/** The periods to choose, latest first: each year above its own quarters. */
+export function pitPeriods(today: string): string[] {
+  const out: string[] = [];
+  for (const q of pitQuarters(today)) {
+    const year = q.slice(0, 4);
+    if (!out.includes(year)) out.push(year);
+    out.push(q);
+  }
+  return out;
+}
+
+/** The last day of a month, moved from a weekend to the Monday after. */
+function lastDay(year: number, month: number): string {
+  const d = new Date(Date.UTC(year, month, 0));
+  const weekday = d.getUTCDay();
+  d.setUTCDate(d.getUTCDate() + (weekday === 6 ? 2 : weekday === 0 ? 1 : 0));
+  return d.toISOString().slice(0, 10);
+}
+/**
+ * What the page opens on: the return that is due next. Once the fourth
+ * quarter's day (31 January) has passed, that is last year's, until its own
+ * day (31 March); otherwise the quarter just ended.
+ */
+export function duePeriod(today: string): string {
+  const y = Number(today.slice(0, 4));
+  return y > 2026 && today > lastDay(y, 1) && today <= lastDay(y, 3)
+    ? String(y - 1)
+    : lastQuarter(today);
+}
+
+/** A period's months, "YYYY-MM": a quarter's three or a year's twelve. */
+export function periodMonths(period: string): string[] {
+  return isPitYear(period)
+    ? Array.from(
+        { length: 12 },
+        (_, i) => `${period}-${String(i + 1).padStart(2, '0')}`
+      )
+    : quarterMonths(period);
+}
+
+/** Months of one year, short: "1–5, 8–12". */
+export function monthsShort(months: string[]): string {
+  const ns = [...new Set(months.map((m) => Number(m.slice(5))))].sort(
+    (a, b) => a - b
+  );
+  const out: [number, number][] = [];
+  for (const n of ns) {
+    const last = out[out.length - 1];
+    if (last && last[1] === n - 1) last[1] = n;
+    else out.push([n, n]);
+  }
+  return out.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(', ');
 }
 
 /** A quarter's three months, "YYYY-MM". */
@@ -285,19 +348,32 @@ const dong = (v: string) => wholeDong(v, 15);
 const YES = new Set(['', 'yes', 'y', 'true', '1', 'có', 'co', 'tak']);
 const NO = new Set(['no', 'n', 'false', '0', 'không', 'khong', 'nie']);
 
+/** The pasted runs as the page sends them, with the months they are for. */
+export interface ParsedRuns {
+  runs: PitRun[];
+  problems: RunProblem[];
+  /** The period's months with payroll, in order. */
+  used: string[];
+  /** For a quarter: the year's other months in the text, left out. */
+  left: string[];
+}
+
 /**
- * The pasted runs for `quarter`, one run per month: the text as a sheet
+ * The pasted runs for `quarter` (or a year, "2026"), one run per month: the text as a sheet
  * pasted from a spreadsheet (tabs) or a CSV (commas or semicolons), with a
  * header naming the columns (RUN_COLUMNS, in any order; others ignored).
  * `month` is "YYYY-MM" or the month's number. Returns the runs, or the
- * problems found (nothing is sent then).
+ * problems found (nothing is sent then). A quarter leaves out the lines of
+ * the year's other months (Product/UX 14 S2-1: a whole year pasted once
+ * serves its quarters too) and names those months; another year's month is
+ * still a problem.
  */
 export function parseRuns(
   text: string,
   quarter: string,
   region: Region | '',
   missingRunIndexes: number[] = []
-): { runs: PitRun[]; problems: RunProblem[] } {
+): ParsedRuns {
   const problems: RunProblem[] = [];
   if (!region) problems.push({ line: 0, key: 'pitReturn.problem.region' });
   const lines = text
@@ -306,7 +382,7 @@ export function parseRuns(
     .filter((x) => x.l.trim() !== '');
   if (!lines.length) {
     problems.push({ line: 0, key: 'pitReturn.problem.empty' });
-    return { runs: [], problems };
+    return { runs: [], problems, used: [], left: [] };
   }
   const head = lines[0].l;
   const sep = head.includes('\t') ? '\t' : head.includes(';') ? ';' : ',';
@@ -323,9 +399,13 @@ export function parseRuns(
       key: 'pitReturn.problem.columns',
       params: { columns: missing.join(', ') },
     });
-    return { runs: [], problems };
+    return { runs: [], problems, used: [], left: [] };
   }
-  const months = quarterMonths(quarter);
+  const months = periodMonths(quarter);
+  const year = quarter.slice(0, 4);
+  const yearMonths = periodMonths(year);
+  const left = new Set<string>();
+  const residency = new Map<string, { line: number; resident: boolean }>();
   const groups = new Map<string, PitRun>();
   const sourceLines = new Map<PitRun, { line: number; code: string }[]>();
   for (const { l, n } of lines.slice(1)) {
@@ -337,8 +417,12 @@ export function parseRuns(
     const month = /^\d{4}-\d{2}$/.test(m)
       ? m
       : /^\d{1,2}$/.test(m)
-      ? `${quarter.slice(0, 4)}-${m.padStart(2, '0')}`
+      ? `${year}-${m.padStart(2, '0')}`
       : '';
+    if (yearMonths.includes(month) && !months.includes(month)) {
+      left.add(month);
+      continue;
+    }
     if (!months.includes(month)) {
       say('pitReturn.problem.month', {
         month: m,
@@ -402,6 +486,14 @@ export function parseRuns(
       say('pitReturn.problem.twice', { code, month });
       continue;
     }
+    // The server refuses the whole return for it: said here, at its line.
+    const resident = employee.resident !== false;
+    const before = residency.get(code);
+    if (before && before.resident !== resident) {
+      say('pitReturn.problem.residency', { code, line: String(before.line) });
+      continue;
+    }
+    if (!before) residency.set(code, { line: n, resident });
     list.push(employee);
     sourceLines.set(group, [
       ...(sourceLines.get(group) ?? []),
@@ -410,7 +502,15 @@ export function parseRuns(
     groups.set(groupKey, group);
   }
   if (!problems.length && !groups.size)
-    problems.push({ line: 0, key: 'pitReturn.problem.empty' });
+    problems.push(
+      left.size
+        ? {
+            line: 0,
+            key: 'pitReturn.problem.otherMonths',
+            params: { period: quarter, months: monthsShort([...left]) },
+          }
+        : { line: 0, key: 'pitReturn.problem.empty' }
+    );
   const runs = [...groups.values()].sort(
     (a, b) =>
       a.period.localeCompare(b.period) ||
@@ -427,7 +527,12 @@ export function parseRuns(
             params: { code: row.code, month: run.period },
           });
     }
-  return { runs: problems.length ? [] : runs, problems };
+  return {
+    runs: problems.length ? [] : runs,
+    problems,
+    used: [...new Set(runs.map((x) => x.period))],
+    left: [...left].sort(),
+  };
 }
 
 /** A template to fill: the header, and one synthetic line per month. */
@@ -435,7 +540,7 @@ export function runsTemplate(quarter: string, foreignBooks = false): string {
   const rows = [
     [...RUN_COLUMNS, ...(foreignBooks ? ['journalEntry'] : [])],
     // The month as its number: Excel turns 2026-10 into a date (S3-2).
-    ...quarterMonths(quarter).map((m) => [
+    ...periodMonths(quarter).map((m) => [
       String(Number(m.slice(5))),
       'NV001',
       '15000000',
@@ -462,8 +567,11 @@ export const PIT_RETURN_REFUSALS: Record<string, string> = {
 export function pitReturnRefusalKey(err: unknown): string | null {
   const e = err as {
     code?: unknown;
+    status?: unknown;
     details?: { reason?: unknown; field?: unknown };
   } | null;
+  // A year for hundreds of employees can pass the server's 1 MB (S4-2).
+  if (e?.status === 413) return 'pitReturn.refused.tooLarge';
   const reason = typeof e?.details?.reason === 'string' ? e.details.reason : '';
   if (PIT_RETURN_REFUSALS[reason]) return PIT_RETURN_REFUSALS[reason];
   // requireVietnam: a company outside Vietnam.
@@ -519,3 +627,40 @@ export function pitReturnCsv(r: PitReturn): string {
 /** "05KKTNCN-2026-Q3.csv". */
 export const pitReturnFileName = (r: PitReturn) =>
   `${r.form.replace(/\W+/g, '')}-${r.period}.csv`;
+
+/* ---- "To look at", on both returns (Product/UX 14) ---- */
+
+type Words = (key: string, vars?: Record<string, string | number>) => string;
+export interface PitCheck {
+  code: string;
+  text: string;
+  /** The heading's id, and the link's words. */
+  to: string;
+  go: string;
+  /** Entries that part doesn't name itself. */
+  entries?: string[];
+}
+/** These the ledger's part already lists entry by entry. */
+const LISTED = [
+  'PIT_POSTED_LATE',
+  'PIT_OTHER_QUARTER',
+  'PIT_OTHER_YEAR',
+  'LEDGER_DIFFERS',
+];
+/** The ledger's issues as lines that lead to it, in the session's words. */
+export function ledgerChecks(
+  issues: PitReturn['issues'],
+  t: Words
+): PitCheck[] {
+  return issues.map((i) => {
+    const key = `pitReturn.issue.${i.code}`;
+    const w = t(key);
+    return {
+      code: i.code,
+      text: w === key ? i.message : w,
+      to: 'pit-ledger',
+      go: t('pitReturn.goLedger'),
+      entries: LISTED.includes(i.code) ? undefined : i.entries,
+    };
+  });
+}

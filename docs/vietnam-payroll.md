@@ -85,8 +85,18 @@ result lists every rule row it applied, with its source and any review note.
 | | 2026-01-01 | 5,310,000 / 4,730,000 / 4,140,000 / 3,700,000 | NĐ 293/2025/NĐ-CP, **to review** |
 | Insurance rates and caps | 2018-01-01 | as the table above; caps 20 × | Luật BHXH, Luật BHYT, Luật Việc làm, NĐ 58/2020, Luật Công đoàn |
 | Family deductions (personal / per dependant) | 2020-07-01 | 11,000,000 / 4,400,000 | NQ 954/2020/UBTVQH14 |
-| | 2026-01-01 | 15,500,000 / 6,200,000 | NQ 110/2025/UBTVQH15, **to review** |
-| Income tax brackets | 2009-01-01 | 5% to 5M, 10% to 10M, 15% to 18M, 20% to 32M, 25% to 52M, 30% to 80M, 35% above | Luật Thuế TNCN, Điều 22, **to review** (the 2025 law) |
+| | 2026-01-01 | 15,500,000 / 6,200,000 | Luật Thuế TNCN 109/2025/QH15, Điều 10 khoản 1 (from the 2026 tax period, Điều 29 khoản 2); NQ 110/2025/UBTVQH15 |
+| Income tax brackets | 2009-01-01 | 5% to 5M, 10% to 10M, 15% to 18M, 20% to 32M, 25% to 52M, 30% to 80M, 35% above | Luật Thuế TNCN 2007, Điều 22 (ended for residents' wages from the 2026 tax period: Luật 109/2025, Điều 29 khoản 3) |
+| | 2026-01-01 | 5% to 10M, 10% to 30M, 20% to 60M, 30% to 100M, 35% above | Luật Thuế TNCN 109/2025/QH15, Điều 9 khoản 2 (from the 2026 tax period, Điều 29 khoản 2) |
+| Non-resident rate | 2009-01-01 | 20% of taxable income, no deduction | Luật Thuế TNCN 2007, Điều 25 |
+| | 2026-07-01 | 20% (unchanged) | Luật Thuế TNCN 109/2025/QH15, Điều 21 (in force 1 July 2026, Điều 29 khoản 1) |
+
+The 2026 rows from Law 109/2025 were read in its signed text (Công báo
+số 37, 22-01-2026, pp. 37–44). The law is in force from 1 July 2026, but
+its rules on residents' wages apply from the 2026 tax period, so they are
+dated 1 January 2026. A row is picked by the payroll date, the day the pay
+is paid (Điều 8 khoản 3), so December 2025's pay paid in January 2026 is
+taxed on the new table.
 
 The first payroll date with a full set of rules is 2023-07-01. An earlier
 one is refused, naming the missing rule.
@@ -151,10 +161,12 @@ It drafts the same entry as `create_draft_vn_payroll_entry` (the same amount on 
 
 ## For the accountant's review
 
-1. **The 2026 rows.** Regional minimum wages (NĐ 293/2025) and family
-   deductions (NQ 110/2025): the amounts and the dates they apply from.
-2. **The new personal income tax law.** Its brackets, and the date they
-   apply to wages from.
+1. **The 2026 minimum wages.** Regional minimum wages (NĐ 293/2025): the
+   amounts and the date they apply from.
+2. **The new personal income tax law (109/2025).** Its brackets and family
+   deductions are in, from 1 January 2026, read in the signed text. The
+   guidance decree and circular aren't read yet; tell us if they change
+   when the 2026 rows apply.
 3. **Which date picks the rules.** One date serves both: the payroll date.
    Insurance follows the contribution month and income tax the date the
    pay is paid; tell us if they should differ.

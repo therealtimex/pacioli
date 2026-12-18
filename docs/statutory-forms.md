@@ -962,6 +962,14 @@ The totals by code are [26]–[35]. [15] is the person's highest number of depen
 - **The quarters:** each quarter's tax from the runs is compared with `filedQuarters`, the [42] figures as filed (`QUARTER_DIFFERS`). From 2026-Q3 the figure is `get_pit_return`'s [42]. Q1–Q2 2026 were declared on the earlier form.
 - **3335:** the year's tax by payroll month is tied to 3335, as `get_pit_return` ties it (`LEDGER_DIFFERS`, `PIT_POSTED_LATE`). An entry posted in the year for another year's payroll is named and left out (`PIT_OTHER_YEAR`).
 
+**The page** (task vn11, Product/UX 14): Reports → PIT returns (05/KK and 05/QTT), `/pit-return?period=2026` for the year, `?period=2026-Q3` for a quarter (`ui/src/pages/PitReturn.vue`). The list of periods puts each year above its own quarters, and the page opens on the return due next: a quarter until its day, then the year until 31 March (both moved past a weekend, `duePeriod`).
+- **One paste for both.** The runs are pasted once. A whole year serves any of its quarters: the quarter takes its own months and says which months it used and which it left. A quarter's paste with none of its months says so, with the months there are. A code resident on one line and not another is refused at the second line, naming the first.
+- **The checks first** ("To look at"): the months of the year that have ended with no payroll in the paste (S2-2: the tool can't tell a month with no payroll from one left out, so the page names them above the form and in the CSV); a quarter whose filed figure differs; the ledger's ties. Each links to its section. A quarter names its own months with no payroll the same way (Product/UX 15).
+- **What was filed.** The four quarters' tax from the runs, beside a box for the tax withheld on each return as filed ([42] from 2026-Q3; the earlier form's total before). It is compared on the page, in whole đồng (`18.000.000 đ` is read), and **never sent or saved**: the page sends no `filedQuarters`, so the form's figures never depend on a typed one. Q3 and Q4 open that quarter's own return with the same paste and region.
+- **The page is 72 rem** (`PAGE_WIDTHS`), so the annex's eight columns fit at 1280 with the sidebar; its headings wrap, codes and months don't.
+- **The annex** shows the first ten codes and totals for all; *Show all* adds the rest and moves the focus to the first one added. The non-residents in [15] but not in 05-1 are counted, with their tax from [35], and sent to annex 05-2, which isn't built.
+- **Print** gives the form on a portrait page and the annex on landscape pages (`PitYearPaper.vue`). **CSV** (`05QTTTNCN-2026.csv`) carries the form, every annex row, the quarters with what was typed, and the months with no payroll.
+
 ### 01/NTNN: what is read, and what is asked
 
 **Asked of the caller.** The books can't say who is a foreign contractor (a party has no country), so the caller names each one in `contractors`, with what the books can't decide:
