@@ -1,0 +1,63 @@
+<script setup lang="ts">
+/**
+ * Issue 215: the documents of a request that posting would refuse now, each
+ * with the server's reason (English, as everywhere), and what can be done
+ * (lib/view.ts cantPostWarning). Read each time the page loads, so it goes
+ * once they can post again. One reason in the page's stop (ApprovalStop).
+ */
+import { computed } from 'vue';
+import { cantPostWarning, type CantPost, type Lapse } from '../lib/view';
+import { documentTypeName } from '../lib/docTypes';
+import { t } from '../lib/session';
+
+const props = defineProps<{
+  /** The approval or batch: its stored status and its effective state. */
+  record: { status: string; effectiveStatus?: string; lapsed?: Lapse | null };
+  items?: CantPost[];
+  batch?: boolean;
+  /** A till session's batch. */
+  till?: boolean;
+  /** An approved batch: how many unposted documents come before the first. */
+  before?: number;
+}>();
+const warning = computed(() =>
+  cantPostWarning(
+    props.record,
+    props.items,
+    props.till ? 'Till' : props.batch ? 'Batch' : 'Single'
+  )
+);
+</script>
+
+<template>
+  <div v-if="warning" data-test="cant-post" :data-state="record.status">
+    <p class="font-semibold">{{ t(warning.title) }}</p>
+    <ul class="list-disc pl-5 space-y-0.5">
+      <li
+        v-for="i in warning.items"
+        :key="`${i.schemaName}/${i.name}`"
+        class="break-words"
+        data-test="cant-post-item"
+        :data-document="i.name"
+      >
+        {{
+          documentTypeName(t, i.schemaName, { returnAgainst: i.returnAgainst })
+        }}
+        {{ i.name }}:
+        <span lang="en" data-test="cant-post-why">{{ i.message }}</span>
+      </li>
+    </ul>
+    <p
+      v-if="batch && record.status === 'approved'"
+      data-test="cant-post-before"
+    >
+      {{
+        before
+          ? t('cantPost.before', { count: before })
+          : t('cantPost.beforeNone')
+      }}
+    </p>
+    <p data-test="cant-post-what">{{ t(warning.key) }}</p>
+    <slot />
+  </div>
+</template>

@@ -4046,7 +4046,7 @@ export default language({
     'citReturn.result.overpaid': 'Đã nộp thừa cho năm {year}: {amount}',
     'citReturn.result.settled': 'Năm {year} không còn phải nộp: đã nộp đủ thuế.',
     'citReturn.loss': 'Năm nay lỗ {amount}: không phải nộp thuế ([C4] bằng 0). Khoản lỗ được chuyển sang các năm sau theo phụ lục 03-2.',
-    'citReturn.source': 'Chỉ tiêu và công thức theo mẫu 03/TNDN của Thông tư 89/2026/TT-BTC; thuế suất theo nguồn thứ cấp (chưa đọc Luật Thuế TNDN).',
+    'citReturn.source': 'Chỉ tiêu và công thức theo mẫu 03/TNDN của Thông tư 89/2026/TT-BTC; thuế suất theo Điều 11 Nghị định 320/2025/NĐ-CP.',
     'citReturn.provisionalTitle': 'Mức 80% tạm nộp trong năm',
     'citReturn.provisional.meets': 'Số tạm nộp đạt {percent} số thuế ({amount}).',
     'citReturn.provisional.short': 'Số tạm nộp chưa đạt {percent} số thuế ({amount}).',
@@ -4067,10 +4067,19 @@ export default language({
     'citReturn.why.incentives': 'Ưu đãi thuế (phụ lục 03-3A, 03-3C, 03-3D).',
     'citReturn.why.treaties': 'Miễn, giảm theo Hiệp định thuế.',
     'citReturn.why.realEstate': 'Chuyển nhượng bất động sản (phụ lục 03-5, 03-9): sổ sách không tách riêng; toàn bộ thu nhập chịu thuế nằm ở [B14].',
-    'citReturn.issue.rateCheck': 'Doanh thu thuần của năm (chỉ tiêu 10 {form}) là {net}, không quá 50 tỷ đồng: có thể áp dụng thuế suất thấp hơn (15% hoặc 17%). Số thuế ở đây tính theo thuế suất phổ thông 20%; nhập thuế suất ở trên khi kế toán xác nhận.',
+    'citReturn.issue.rate.lower': 'Tổng doanh thu năm {prior} là {total} (bán hàng và cung cấp dịch vụ, doanh thu tài chính và thu nhập khác), nên có thể áp dụng thuế suất {rate}%.',
+    'citReturn.issue.rate.differs': 'Bạn đã nhập {given}%, nhưng tổng doanh thu năm {prior} là {total} (bán hàng và cung cấp dịch vụ, doanh thu tài chính và thu nhập khác), ứng với thuế suất {rate}%.',
+    'citReturn.issue.rate.differsSoFar': 'Bạn đã nhập {given}%, nhưng chỉ riêng {months} trong 12 tháng của năm {prior} sổ sách đã có doanh thu {total}, ứng với thuế suất ít nhất {rate}%.',
+    'citReturn.issue.rate.nothingBooked': 'Sổ sách không có phát sinh nào của năm {prior}, nên Pacioli không xác định được có áp dụng 15% hoặc 17% hay không. Công ty thành lập trong năm {year} xét theo doanh thu của chính năm {year}: không quá 3 tỷ đồng thì 15%, không quá 50 tỷ đồng thì 17%.',
+    'citReturn.issue.rate.someMonths': 'Sổ sách chỉ có phát sinh ở {months} trong 12 tháng của năm {prior} (doanh thu {total}), nên Pacioli không xác định được có áp dụng 15% hoặc 17% hay không. Công ty bắt đầu hoạt động trong năm {prior} lấy doanh thu năm đó chia cho số tháng hoạt động rồi nhân với 12. Tháng thành lập, chuyển đổi loại hình, hợp nhất, sáp nhập, chia, tách được tính đủ tháng (Điều 11 khoản 4 điểm a).',
+    'citReturn.issue.rate.leftOut': 'Doanh thu năm {prior} chưa gồm các khoản chênh lệch tỷ giá chưa có số tiền bằng VND, nên Pacioli không xác định được có áp dụng 15% hoặc 17% hay không.',
+    'citReturn.issue.rate.atGeneral': 'Số thuế ở đây tính theo thuế suất phổ thông 20%; nhập thuế suất ở trên khi kế toán xác nhận.',
+    'citReturn.issue.rate.atGiven': 'Số thuế ở đây tính theo {given}% bạn đã nhập: hãy kiểm tra trước khi nộp tờ khai.',
+    'citReturn.issue.rate.related': 'Có bên liên kết được đánh dấu trong năm {year}. Thuế suất 15% và 17% không áp dụng cho công ty con hoặc công ty có quan hệ liên kết, trừ khi doanh nghiệp liên kết đó cũng nằm trong các mức doanh thu này. Doanh nghiệp đó có đáp ứng không? Sổ sách không cho biết. Nếu không, thuế suất của công ty là 20%. Số liệu ở đây không thay đổi.',
+    'citReturn.issue.rate.cooperative': 'Hợp tác xã được áp dụng thuế suất 15% và 17% theo cùng điều kiện như công ty (Nghị định 320/2025: điểm d khoản 1 Điều 2 và Điều 11). Nếu hoạt động trong lĩnh vực nông nghiệp, lâm nghiệp, ngư nghiệp hoặc diêm nghiệp, hợp tác xã có thể nộp ít hơn. Thu nhập từ trồng trọt, chăn nuôi, nuôi trồng, chế biến nông sản, thủy sản và sản xuất muối có thể được miễn thuế (khoản 1 Điều 4); ở địa bàn khó khăn, toàn bộ thu nhập có thể được miễn thuế (khoản 2 Điều 4); ở nơi khác, phần còn lại có thể chịu thuế suất 10% (điểm d khoản 2 Điều 19). Sổ sách không cho biết trường hợp nào áp dụng: hãy hỏi kế toán. Số liệu ở đây không thay đổi.',
     'citReturn.issue.paidLate': 'Nộp cho năm {year} sau ngày {date}, nên không tính vào [G2] (ghi chú 3 của mẫu):',
     'citReturn.rate': 'Thuế suất TNDN (%)',
-    'citReturn.rateHelp': 'Để trống nếu áp dụng thuế suất phổ thông 20%. Chỉ nhập thuế suất thấp hơn (như 15 hoặc 17) khi kế toán đã xác nhận.',
+    'citReturn.rateHelp': 'Để trống nếu áp dụng thuế suất phổ thông 20%. Theo tổng doanh thu năm trước liền kề: 15% nếu không quá 3 tỷ đồng, 17% nếu trên 3 tỷ đến không quá 50 tỷ đồng. Chỉ nhập khi kế toán đã xác nhận.',
     'citReturn.accounts': 'Tài khoản chi phí không được trừ ([B4])',
     'citReturn.accountsHelp': 'Đánh dấu các tài khoản có số phát sinh trong năm không được trừ, như tiền phạt. Một tài khoản gồm cả các tài khoản con. Hệ thống tài khoản không tự đánh dấu tài khoản nào.',
     'citReturn.accountsNone': 'Hệ thống tài khoản không có tài khoản chi phí nào có số hiệu.',
@@ -6438,6 +6447,28 @@ export default language({
       'Nội dung đã duyệt không thay đổi, nên phê duyệt lô vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
     'disabled.whatPending':
       'Không thể phê duyệt khi tài khoản đang ngừng sử dụng. Hãy đề nghị agent mở lại tài khoản, hoặc sửa chứng từ nháp.',
+    'cantPost.title':
+      'Ghi sổ sẽ dừng lại: hàng hoặc giá trị của hàng không còn đủ',
+    'cantPost.titlePending':
+      'Chưa thể phê duyệt: nếu ghi sổ bây giờ sẽ bị từ chối',
+    'cantPost.pendingSingle':
+      'Bạn có thể từ chối. Hoặc để chờ: khi lý do không còn nữa (ví dụ giao dịch bán số hàng đó được hủy), chứng từ có thể được phê duyệt nguyên trạng.',
+    'cantPost.pendingBatch':
+      'Bạn có thể từ chối cả lô; agent khi đó có thể yêu cầu duyệt lại các chứng từ còn lại. Hoặc để chờ: khi lý do không còn nữa (ví dụ giao dịch bán số hàng đó được hủy), lô có thể được phê duyệt nguyên trạng.',
+    'cantPost.approvedSingle':
+      'Phê duyệt vẫn còn hiệu lực: khi lý do không còn nữa (ví dụ giao dịch bán số hàng đó được hủy), chứng từ ghi sổ được. Nếu không, hãy đề nghị agent ghi sổ rồi hủy chứng từ nháp: sau khi việc ghi sổ bị từ chối, chứng từ nháp có thể hủy được và phê duyệt hết hiệu lực.',
+    'cantPost.approvedBatch':
+      'Phê duyệt lô vẫn còn hiệu lực: khi lý do không còn nữa (ví dụ giao dịch bán số hàng đó được hủy), lô ghi sổ được. Nếu không, hãy đề nghị agent ghi sổ lô rồi hủy chứng từ nháp: sau khi việc ghi sổ bị từ chối, chứng từ nháp có thể hủy được. Khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
+    'cantPost.pendingTill':
+      'Có thể phê duyệt khi lý do không còn nữa: ví dụ hủy chứng từ đã lấy số hàng đó, rồi ghi sổ lại chứng từ ấy sau ca này. Nếu từ chối, ca chỉ có thể yêu cầu duyệt lại chính các chứng từ này.',
+    'cantPost.approvedTill':
+      'Phê duyệt vẫn còn hiệu lực. Khi lý do không còn nữa (ví dụ hủy chứng từ đã lấy số hàng đó, rồi ghi sổ lại chứng từ ấy sau ca này), hãy ghi sổ lô.',
+    'cantPost.openBatch': 'Mở lô {batch} để quyết định',
+    'cantPost.before':
+      'Số chứng từ vẫn ghi sổ trước chứng từ này: {count}. Ghi sổ dừng ở đó; các chứng từ sau không được ghi sổ.',
+    'cantPost.beforeNone':
+      'Không có chứng từ nào ghi sổ trước chứng từ này: ghi sổ dừng ở đó, các chứng từ sau không được ghi sổ.',
+    'block.cantPost': 'nếu ghi sổ bây giờ sẽ bị từ chối',
     'block.postsToDisabled': 'có chứng từ ghi vào tài khoản đã ngừng sử dụng',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'Sổ GST',

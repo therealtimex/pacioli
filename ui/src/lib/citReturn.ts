@@ -49,7 +49,6 @@ export interface CitReturnIssue {
   code: string;
   message: string;
   basis?: string;
-  netRevenue?: string;
   entries?: string[];
   loss?: string;
   from?: string;
@@ -65,7 +64,7 @@ export interface CitReturn {
   period: { from: string; to: string };
   /** issue 109 F: when the form and its tax are due. */
   deadline: TaxDeadline | null;
-  source: { read: string; secondary: string };
+  source: { read: string; rates: string };
   currency: string;
   indicators: CitReturnIndicator[];
   result: { kind: 'payable' | 'overpaid' | 'settled'; amount: string };
@@ -194,6 +193,44 @@ export function citReturnInputsOf(q: Record<string, unknown>): CitReturnInputs {
     interestAccounts: list('interestAccounts'),
     interestIncomeAccounts: list('interestIncomeAccounts'),
   };
+}
+
+/**
+ * Task vn11 (issue 109): the rate the year before points to (the tool's
+ * CIT_RATE_CHECK), in the session's words: why it's said, then what the tax
+ * here is at. A reason this page doesn't know yet: the server's text.
+ */
+export function rateIssueWords(
+  i: CitReturnIssue,
+  year: number,
+  t: (key: string, params?: Record<string, string | number>) => string,
+  money: (v: string) => string
+): string {
+  const why =
+    i.why === 'differs' && Number(i.months) < 12 ? 'differsSoFar' : i.why;
+  if (
+    ![
+      'lower',
+      'differs',
+      'differsSoFar',
+      'nothingBooked',
+      'someMonths',
+      'leftOut',
+    ].includes(String(why))
+  )
+    return i.message;
+  const params = {
+    year,
+    prior: Number(i.priorYear),
+    total: money(String(i.priorYearTotal)),
+    months: Number(i.months),
+    rate: Number(i.pointsTo),
+    given: Number(i.stated),
+  };
+  return `${t(`citReturn.issue.rate.${String(why)}`, params)} ${t(
+    `citReturn.issue.rate.${i.stated ? 'atGiven' : 'atGeneral'}`,
+    params
+  )}`;
 }
 
 /**

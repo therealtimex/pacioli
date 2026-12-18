@@ -144,8 +144,8 @@ const APPENDICES = [
 
 const SOURCE = {
   read: 'Circular 89/2026/TT-BTC, the signed text: form 03/TNDN pp. 270–273 (indicators and formulas; note 3 on G2), appendices pp. 274–299',
-  secondary:
-    'The CIT rates (Law on CIT 2025, not read): 20% general; lower rates by revenue are stated by the caller.',
+  rates:
+    'Decree 320/2025/NĐ-CP, Art. 11 (consolidated text 19/VBHN-BTC, Official Gazette No. 338, 19 June 2026, pp. 69–70)',
 };
 const ORDER = [
   'A1',
@@ -182,7 +182,7 @@ function indicators(
     id,
     label: LABELS[id],
     value: v[id] ?? '0.00',
-    basis: id === 'C7a' ? 'secondary' : 'books',
+    basis: id === 'C7a' ? 'read' : 'books',
     ...(id === 'A1' ? { from: 'B02-DNN line 50' } : {}),
     ...(id === 'G1' ? { from: 'an overpayment on 3334 at 1 January' } : {}),
     ...(extra[id] ?? {}),
@@ -279,10 +279,14 @@ export const CIT_RETURN_PAYABLE: CitReturn = {
   issues: [
     {
       code: 'CIT_RATE_CHECK',
-      basis: 'secondary',
-      netRevenue: '18500000000.00',
-      message:
-        'The year’s net revenue (B02-DNN line 10) is 18500000000.00 đồng, at most 50 billion: …',
+      why: 'lower',
+      basis: 'read',
+      priorYear: 2025,
+      priorYearTotal: '18500000000',
+      months: 12,
+      pointsTo: 17,
+      stated: null,
+      message: '2025’s total revenue on the books is 18500000000 đồng, …',
     },
   ],
 };
@@ -598,4 +602,38 @@ export const INTEREST_CAP_FX: CitReturnInterestCap = {
   },
   exchangeNote:
     'Exchange differences Pacioli posted on payments, transfers and revaluations (2 entries) are left out: …',
+};
+
+/**
+ * Task vn11: a cooperative with a related party that gave 15% when the year
+ * before points to 17%: the rate's three notes together.
+ */
+export const CIT_RETURN_RATE_NOTES: CitReturn = {
+  ...CIT_RETURN_STATED,
+  interestCap: INTEREST_CAP_PROMPT,
+  issues: [
+    {
+      code: 'CIT_RATE_CHECK',
+      why: 'differs',
+      basis: 'read',
+      priorYear: 2025,
+      priorYearTotal: '4200000000',
+      months: 12,
+      pointsTo: 17,
+      stated: 15,
+      message: '2025’s total revenue on the books is 4200000000 đồng, …',
+    },
+    {
+      code: 'CIT_RATE_RELATED_COMPANY',
+      basis: 'read',
+      stated: 15,
+      message: 'A related party is marked for 2026. …',
+    },
+    {
+      code: 'CIT_RATE_COOPERATIVE',
+      basis: 'read',
+      stated: 15,
+      message: 'A cooperative has 15% and 17% on the same test …',
+    },
+  ],
 };

@@ -323,9 +323,17 @@ export async function pendingStockEntriesOf(
   return out;
 }
 
-/** The live stock ledger entries, in valuation order. */
-async function rawEntries(fyo: Fyo) {
+/**
+ * The live stock ledger entries, in valuation order: all of them, or
+ * (issue 218) those of `items` only. Costs are kept by item, location and
+ * batch, so another item's entries change nothing of theirs.
+ */
+async function rawEntries(fyo: Fyo, items?: string[]) {
+  // No goods: no entries (an empty "in" is left to no database).
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    ...(items
+      ? { filters: { item: ['in', items.length ? items : ['']] } }
+      : {}),
     fields: [
       'name',
       'date',
@@ -348,6 +356,7 @@ async function rawEntries(fyo: Fyo) {
   // A batch's earlier drafts (withPendingStockEntries), after the posted
   // entries of their date.
   for (const [n, e] of (pendingStock.get(fyo) ?? []).entries()) {
+    if (items && !items.includes(e.item)) continue;
     rows.push({
       name: `pending:${e.referenceType}:${e.referenceName}:${n}`,
       date: e.date,
@@ -732,20 +741,51 @@ class Valuer {
   }
 }
 
+/**
+ * Issue 218: a stock ledger entry whose stored figure can't be read. Every
+ * read of the whole stock (the stock balance, the tie to the ledger, the
+ * reports) and every document with these goods stops on it and names it;
+ * other goods' documents don't read it. A plain Error, as pesa's was before:
+ * not a rule of the books (a ValidationError reads as valuation refusing a
+ * draft, and some callers take that as "nothing to say").
+ */
+function unreadableEntry(r: Record<string, unknown>, field: string) {
+  const where = `${String(r.item)} in ${String(r.location)}`;
+  return new Error(
+    `Stock entry ${String(r.name)} (${where}, from ${String(
+      r.referenceType
+    )} ${String(
+      r.referenceName
+    )}) has a ${field} that can't be read: ${JSON.stringify(
+      r[field]
+    )}. Stock costs of ${String(
+      r.item
+    )} can't be worked out until it is repaired, and nothing was changed. The company file needs repairing there: ask whoever supports your Pacioli.`
+  );
+}
+
+/** `r[field]` as money, or the entry named (issue 218). */
+function readMoney(fyo: Fyo, r: Record<string, unknown>, field: string): Money {
+  try {
+    return fyo.pesa(String(r[field] ?? 0));
+  } catch {
+    throw unreadableEntry(r, field);
+  }
+}
+
 /** Applies one stock ledger row (as rawEntries gives it) to `v`. */
 function replayRow(v: Valuer, r: Record<string, unknown>) {
   const item = String(r.item);
   const location = String(r.location);
   const batch = (r.batch as string) || '';
   const quantity = Number(r.quantity);
+  if (!Number.isFinite(quantity)) throw unreadableEntry(r, 'quantity');
   const key = keyOf(item, location, batch);
   let value: Money;
   if (r.value !== null && r.value !== undefined && r.value !== '') {
-    value = v.fyo.pesa(String(r.value));
+    value = readMoney(v.fyo, r, 'value');
   } else if (quantity > 0) {
-    value = v.round(
-      v.fyo.pesa(String(r.rate ?? 0)).mul(quantityText(quantity))
-    );
+    value = v.round(readMoney(v.fyo, r, 'rate').mul(quantityText(quantity)));
   } else {
     value = v.cost(key, -quantity).neg();
   }
@@ -837,6 +877,7 @@ async function storedEntries(
 ): Promise<StoredEntry[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: [
+      'name',
       'date',
       'item',
       'location',
@@ -860,7 +901,7 @@ async function storedEntries(
     location: String(r.location),
     batch: (r.batch as string) || '',
     quantity: Number(r.quantity),
-    value: fyo.pesa(String(r.value)),
+    value: readMoney(fyo, r, 'value'),
     referenceType: String(r.referenceType),
     referenceName: String(r.referenceName),
   }));
@@ -872,11 +913,13 @@ async function storedEntries(
  */
 export async function valuedEntries(
   fyo: Fyo,
-  toDate = '9999-12-31'
+  toDate = '9999-12-31',
+  /** Issue 218: those of these items only. */
+  items?: string[]
 ): Promise<ValuedEntry[]> {
   const v = new Valuer(fyo);
   const out: ValuedEntry[] = [];
-  for (const r of await rawEntries(fyo)) {
+  for (const r of await rawEntries(fyo, items)) {
     if (r.calendarDate > toDate) break;
     const { item, location, batch, quantity, key, value, lot, lots } =
       replayRow(v, r);
@@ -960,7 +1003,11 @@ export async function documentLineValues(
     (toCalendarDate(new Date()) as string);
   const later: ValuedEntry[] = [];
   const others: ValuedEntry[] = [];
-  for (const e of await valuedEntries(fyo)) {
+  // Issue 218: only the entries of the document's own goods. Costs are kept
+  // by item, location and batch, so other goods change nothing here, and
+  // reading the whole stock ledger for each document made batches slow.
+  const items = [...new Set(lines.map((l) => l.item).filter(Boolean))];
+  for (const e of await valuedEntries(fyo, '9999-12-31', items)) {
     if (e.referenceType === doc.schemaName && e.referenceName === doc.name) {
       continue;
     }
@@ -1681,6 +1728,10 @@ export async function stockQuantityAround(
     referenceType: string;
     referenceName: string;
   }[];
+  // Issue 215: and a batch's earlier drafts (withPendingStockEntries), last
+  // on their date, as rawEntries counts them.
+  for (const e of pendingStock.get(fyo) ?? [])
+    if (e.item === input.item && e.location === input.location) rows.push(e);
   const before = new Total();
   let after: Total | null = null;
   const later: (LaterEntry & { i: number })[] = [];

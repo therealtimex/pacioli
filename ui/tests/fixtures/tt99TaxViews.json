@@ -772,7 +772,7 @@
   },
   "source": {
    "read": "Circular 89/2026/TT-BTC, the signed text: form 03/TNDN pp. 270–273 (indicators and formulas; note 3 on G2), appendices pp. 274–299",
-   "secondary": "The CIT rates (Law on CIT 2025, not read): 20% general; lower rates by revenue are stated by the caller."
+   "rates": "Decree 320/2025/NĐ-CP, Art. 11 (consolidated text 19/VBHN-BTC, Official Gazette No. 338, 19 June 2026, pp. 69–70)"
   },
   "exemption": {
    "source": {
@@ -1176,9 +1176,14 @@
   "issues": [
    {
     "code": "CIT_RATE_CHECK",
-    "basis": "secondary",
-    "netRevenue": "1900000000.00",
-    "message": "The year’s net revenue (B02-DN line 10) is 1900000000.00 đồng, at most 50 billion: a lower rate (15% or 17%) may apply under the CIT law in force (secondary, not read). The tax is at the general 20%; state `rate` once an accountant confirms the company’s rate."
+    "why": "nothingBooked",
+    "basis": "read",
+    "priorYear": 2025,
+    "priorYearTotal": "0",
+    "months": 0,
+    "pointsTo": null,
+    "stated": null,
+    "message": "The books show nothing for 2025, so Pacioli can't tell whether 15% or 17% applies. A company that started in 2026 goes by its revenue in 2026: at most 3 billion đồng for 15%, at most 50 billion for 17%. The tax here is at the general 20%: state `rate` once the owner or an accountant confirms a lower one."
    },
    {
     "code": "CIT_EXEMPTION_CHECK",

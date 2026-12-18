@@ -4393,7 +4393,7 @@ export default language({
     'citReturn.result.overpaid': 'Nadpłata za {year}: {amount}',
     'citReturn.result.settled': 'Za {year} nie ma nic do zapłaty: podatek zapłacono.',
     'citReturn.loss': 'Strata w tym roku: {amount}, bez podatku ([C4] wynosi 0). Stratę przenosi się na kolejne lata w załączniku 03-2.',
-    'citReturn.source': 'Wiersze i wzory z formularza 03/TNDN okólnika 89/2026/TT-BTC; stawki ze źródła wtórnego (ustawy o CIT nie przeczytano).',
+    'citReturn.source': 'Wiersze i wzory z formularza 03/TNDN okólnika 89/2026/TT-BTC; stawki z art. 11 dekretu 320/2025.',
     'citReturn.provisionalTitle': '80% zapłacone w ciągu roku',
     'citReturn.provisional.meets': 'Zaliczki sięgają {percent} podatku ({amount}).',
     'citReturn.provisional.short': 'Zaliczki nie sięgają {percent} podatku ({amount}).',
@@ -4414,10 +4414,19 @@ export default language({
     'citReturn.why.incentives': 'Ulgi podatkowe (załączniki 03-3A, 03-3C, 03-3D).',
     'citReturn.why.treaties': 'Zwolnienia na podstawie umów o unikaniu podwójnego opodatkowania.',
     'citReturn.why.realEstate': 'Zbycie nieruchomości (załączniki 03-5, 03-9): księgi ich nie wyodrębniają; cały dochód jest w [B14].',
-    'citReturn.issue.rateCheck': 'Przychody netto roku (wiersz 10 {form}) to {net}, nie więcej niż 50 mld đồng: może obowiązywać niższa stawka (15% lub 17%). Podatek liczono tu według stawki podstawowej 20%; podaj stawkę powyżej, gdy potwierdzi ją księgowy.',
+    'citReturn.issue.rate.lower': 'Łączne przychody za {prior} wyniosły {total} (sprzedaż, przychody finansowe i pozostałe), więc może obowiązywać stawka {rate}%.',
+    'citReturn.issue.rate.differs': 'Podano {given}%, ale łączne przychody za {prior} wyniosły {total} (sprzedaż, przychody finansowe i pozostałe), co wskazuje na {rate}%.',
+    'citReturn.issue.rate.differsSoFar': 'Podano {given}%, ale księgi pokazują już przychody {total} w {months} z 12 miesięcy {prior}, co wskazuje na co najmniej {rate}%.',
+    'citReturn.issue.rate.nothingBooked': 'Księgi nie pokazują nic za {prior}, więc Pacioli nie może stwierdzić, czy obowiązuje 15% lub 17%. Spółka założona w {year} bierze pod uwagę przychody z {year}: najwyżej 3 mld đồng dla 15%, najwyżej 50 mld dla 17%.',
+    'citReturn.issue.rate.someMonths': 'Księgi mają zapisy tylko w {months} z 12 miesięcy {prior} (przychody {total}), więc Pacioli nie może stwierdzić, czy obowiązuje 15% lub 17%. Spółka, która zaczęła działać w {prior}, dzieli przychody tego roku przez liczbę miesięcy działalności i mnoży przez 12. Miesiąc założenia, przekształcenia, połączenia lub podziału liczy się jako pełny (art. 11 ust. 4 lit. a).',
+    'citReturn.issue.rate.leftOut': 'Przychody za {prior} nie obejmują różnic kursowych, które nie mają jeszcze kwoty w VND, więc Pacioli nie może stwierdzić, czy obowiązuje 15% lub 17%.',
+    'citReturn.issue.rate.atGeneral': 'Podatek liczono tu według stawki podstawowej 20%; podaj stawkę powyżej, gdy potwierdzi ją księgowy.',
+    'citReturn.issue.rate.atGiven': 'Podatek liczono tu według podanej stawki {given}%: sprawdź ją przed złożeniem zeznania.',
+    'citReturn.issue.rate.related': 'W {year} oznaczono podmiot powiązany. Stawki 15% i 17% nie dotyczą spółki zależnej ani powiązanej, chyba że przedsiębiorstwo, z którym jest powiązana, samo mieści się w tych limitach. Czy się mieści? Księgi tego nie mówią. Jeśli nie, stawka wynosi 20%. Żadna kwota nie jest tu zmieniana.',
+    'citReturn.issue.rate.cooperative': 'Stawki 15% i 17% przysługują spółdzielni na tych samych zasadach co spółce (dekret 320/2025, art. 2 ust. 1 lit. d i art. 11). Jeśli działa ona w rolnictwie, leśnictwie, rybołówstwie lub produkcji soli, może zapłacić mniej. Dochód z upraw, hodowli i przetwórstwa płodów oraz z soli może być zwolniony (art. 4 ust. 1); na obszarze o trudnych warunkach zwolniony może być cały jej dochód (art. 4 ust. 2); gdzie indziej reszta może być opodatkowana stawką 10% (art. 19 ust. 2 lit. d). Księgi nie mówią, co ma zastosowanie: zapytaj księgowego. Żadna kwota nie jest tu zmieniana.',
     'citReturn.issue.paidLate': 'Zapłacone za {year} po {date}, więc nie w [G2] (uwaga 3 do wzoru):',
     'citReturn.rate': 'Stawka CIT (%)',
-    'citReturn.rateHelp': 'Zostaw puste dla stawki podstawowej 20%. Niższą stawkę (np. 15 lub 17) podaj dopiero, gdy potwierdzi ją księgowy.',
+    'citReturn.rateHelp': 'Zostaw puste dla stawki podstawowej 20%. Według łącznych przychodów z poprzedniego roku: 15% do 3 mld đồng, 17% powyżej tej kwoty i do 50 mld. Podaj ją dopiero, gdy potwierdzi ją księgowy.',
     'citReturn.accounts': 'Konta kosztów niestanowiących kosztów uzyskania przychodu ([B4])',
     'citReturn.accountsHelp': 'Zaznacz te, których kwot z roku nie odlicza się, np. kary. Konto obejmuje swoje podkonta. Plan kont sam niczego nie oznacza.',
     'citReturn.accountsNone': 'Plan kont nie ma kont kosztów z numerem.',
@@ -6991,6 +7000,28 @@ export default language({
       'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie partii nadal obowiązuje. Poproś agenta o ponowne włączenie konta, a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: wygasa wtedy cała partia, a jej pozostałe dokumenty wymagają nowego wniosku.',
     'disabled.whatPending':
       'Zatwierdzenie jest odrzucane, dopóki konto jest wyłączone. Poproś agenta o ponowne włączenie konta albo o zmianę wersji roboczej.',
+    'cantPost.title':
+      'Księgowanie się zatrzyma: towaru lub jego wartości już nie ma',
+    'cantPost.titlePending':
+      'Nie można teraz zatwierdzić: księgowanie zostałoby odrzucone',
+    'cantPost.pendingSingle':
+      'Możesz to odrzucić. Albo zostaw do decyzji: jeśli przyczyna zniknie (na przykład sprzedaż tego towaru zostanie anulowana), dokument będzie można zatwierdzić bez zmian.',
+    'cantPost.pendingBatch':
+      'Możesz odrzucić pakiet; agent może wtedy ponownie poprosić o zatwierdzenie pozostałych dokumentów. Albo zostaw do decyzji: jeśli przyczyna zniknie (na przykład sprzedaż tego towaru zostanie anulowana), pakiet będzie można zatwierdzić bez zmian.',
+    'cantPost.approvedSingle':
+      'Zatwierdzenie nadal obowiązuje: jeśli przyczyna zniknie (na przykład sprzedaż tego towaru zostanie anulowana), dokument będzie można zaksięgować. Jeśli nie, poproś agenta o zaksięgowanie, a potem o odrzucenie wersji roboczej: gdy księgowanie zostanie odrzucone, wersję roboczą można odrzucić, a zatwierdzenie wygasa.',
+    'cantPost.approvedBatch':
+      'Zatwierdzenie pakietu nadal obowiązuje: jeśli przyczyna zniknie (na przykład sprzedaż tego towaru zostanie anulowana), pakiet będzie można zaksięgować. Jeśli nie, poproś agenta o zaksięgowanie pakietu, a potem o odrzucenie wersji roboczej: gdy księgowanie zostanie odrzucone, wersję roboczą można odrzucić. Wygasa wtedy cały pakiet, a jego pozostałe dokumenty wymagają nowego wniosku.',
+    'cantPost.pendingTill':
+      'Będzie można zatwierdzić, gdy przyczyna zniknie: na przykład anuluj dokument, który pobrał ten towar, i zaksięguj go ponownie po tej sesji. Jeśli odrzucisz pakiet, sesja może poprosić tylko o te same dokumenty.',
+    'cantPost.approvedTill':
+      'Zatwierdzenie nadal obowiązuje. Gdy przyczyna zniknie (na przykład anuluj dokument, który pobrał ten towar, i zaksięguj go ponownie po tej sesji), zaksięguj pakiet.',
+    'cantPost.openBatch': 'Otwórz pakiet {batch}, aby o nim zdecydować',
+    'cantPost.before':
+      'Dokumenty, które jeszcze się zaksięgują przed nim: {count}. Księgowanie zatrzyma się na nim; żaden następny się nie zaksięguje.',
+    'cantPost.beforeNone':
+      'Żaden dokument nie zaksięguje się przed nim: księgowanie zatrzyma się na nim i żaden następny się nie zaksięguje.',
+    'block.cantPost': 'księgowanie zostałoby teraz odrzucone',
     'block.postsToDisabled': 'dokument księguje na wyłączone konto',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'Rejestr GST',

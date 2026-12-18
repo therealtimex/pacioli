@@ -830,7 +830,14 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 - **A1**, the accounting profit before tax: B02-DNN line 50 (B02-DN on a Circular 99 company: see below).
 - **B4**, non-deductible expenses: the year's amounts on the accounts named in `nonDeductibleAccounts`. The chart marks none, so a company opens sub-accounts (for example of 811 for fines) and names them. A code takes its sub-accounts; an account under two named codes (811 and 8111) counts once, and the later code says so (`alreadyCounted`).
 - **B13 = A1 + B1 − B8**, all in B14 (real estate isn't told apart). **C4** is the taxable income; a loss gives 0, with `loss` for 03-2 in the following years.
-- **The rate** (secondary): the general 20% in C7/C7a, or a stated `rate` in C8/C8a. `CIT_RATE_CHECK` is raised when net revenue is at most 50 billion đồng and no rate is stated.
+- **The rate**: the general 20% in C7/C7a, or a stated `rate` in C8/C8a. The tax is at 20% until the owner gives a rate; nothing below changes a figure.
+- **Which rate, a warning only** (Decree 320/2025 Art. 11, read in the Official Gazette No. 338, 19 June 2026, pp. 69–70): 15% for total revenue of at most 3 billion đồng, 17% above that and up to 50 billion, measured on the **year before**: sales less deductions, financial revenue and other income (B02-DNN lines 10 + 21 + 31; B02-DN 10 + 22 + 31). `CIT_RATE_CHECK` says `why`:
+  - `lower`: no rate is stated and a lower one may apply.
+  - `differs`: the 15% or 17% stated isn't the one the year before points to.
+  - `nothingBooked`, `someMonths`, `leftOut`: the books hold nothing of the year before, or entries in only some of its months, or leave out exchange differences with no VND amount, so it can't be told. With some months booked and their revenue already above a limit, it can: the whole year was at least that.
+  - A company new this year goes by this year's revenue (4)(b), and a shorter year before is divided by its months in operation and multiplied by 12 (4)(a), the month it was founded, converted, changed its ownership, merged or split counting as a whole month. The books don't tell either, so the warning explains them.
+- **A related company** (Art. 11(4)(c)): neither rate is for a subsidiary or a related company unless the enterprise it is related to is within the limits itself. With a related party marked in the year, `CIT_RATE_RELATED_COMPANY` asks the owner.
+- **A cooperative**: both rates are open to it on the same test, because Art. 2(1) (pp. 29–30) calls every taxpayer it lists "doanh nghiệp", cooperatives and their unions among them (d). One in farming, forestry, fishery or salt may be exempt (Art. 4(1) and 4(2), pp. 37–38) or at 10% (Art. 19(2)(d), p. 89), and `CIT_RATE_COOPERATIVE` says so.
 - **C9 = C17 = E1 = E**, the tax.
 - **G1**, an overpayment on 3334 at 1 January.
 - **G2**, the provisional payments for the year, up to 31 March of the next year. That cutoff is the form's note 3, "từ ngày 01/01/2026 đến hết ngày 31/3/2027". The payments come from `get_cit_quarters`, settling the year's own amounts. A later one is named (`CIT_PAID_AFTER_FILING_DEADLINE`).
