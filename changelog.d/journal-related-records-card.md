@@ -1,3 +1,0 @@
-### Added
-
-- **On the screens: one "Related records" card** (Refs #231). On a journal entry it replaces "Settlements": what its lines settle, what it links, its bank line, and the entries that link to it. A settled amount and a record's total are never in the same bare column; the total is labelled. On an invoice, payment or entry that a journal entry links, the card lists the entries that link it (on an invoice, after "Payments and credits", where the settling entries stay); on a purchase invoice, it also lists the entries correcting its discount. On an approval, only the rows the approval signs are marked as part of it; on a request made stale, the links added or removed since are marked. A batch item shows a compact card.
