@@ -178,16 +178,16 @@ function takesAllLeft(original: Invoice, taken: Takes[]) {
  */
 async function paidForGoods(ret: Invoice, original: Invoice, before: number) {
   const takes = await ret.getReturnTakes(original);
-  const share = await shareOf(ret, original, takes);
-  let paid = share.total;
   const others = await original.getSubmittedReturns(ret);
+  const share = await shareOf(ret, original, takes, others);
+  let paid = share.total;
   const taken = await takesInOrder(original, others);
   if (others.length && takesAllLeft(original, [...taken, takes])) {
     let rest = magnitude(original);
     for (const [i, doc] of others.entries()) {
       rest = rest.sub(
         (await sharedBefore(doc, original, taken[i])) ??
-          (await shareOf(doc, original, taken[i])).total
+          (await shareOf(doc, original, taken[i], others.slice(0, i))).total
       );
     }
     if (rest.gt(paid)) paid = rest;
@@ -211,7 +211,7 @@ async function sharedBefore(
     ret.returnDiscountSplit === 'ByLine'
   )
     return null;
-  const { total, figures } = await shareOf(ret, original, takes, true);
+  const { total, figures } = await shareOf(ret, original, takes, [], true);
   const apart = total.sub(magnitude(ret)).abs();
   if (apart.gt(ret.minorUnit.mul(figures))) return null;
   // One that charged for a free item (issue 210) left that much more to give.
@@ -227,6 +227,8 @@ async function shareOf(
   ret: Invoice,
   original: Invoice,
   takes: Takes,
+  /** The returns before it: a line's last units take what they left (#227). */
+  returnsBefore: Invoice[],
   before = false
 ) {
   const data = ret.getValidDict(true, true);
@@ -260,6 +262,7 @@ async function shareOf(
   doc._withoutCompletion = true;
   doc._givenTakes = given;
   doc._oldDiscountSplit = before;
+  doc._returnsBefore = returnsBefore;
   await doc.runFormulas();
   return {
     total: magnitude(doc),
