@@ -18,6 +18,7 @@ import { decideBatch } from '../batches';
 import { runInCompany } from '../companyContext';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { handleViewRequest } from '../viewHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -578,6 +579,33 @@ test('verifier v35 S4: refused by name, nothing saved: not whole đồng, a day 
     rowsBefore,
     'no row written'
   );
+  t.end();
+});
+
+test('C2: the forms page reads the same through GET /api/view/vnd-statement-rates; the agent key is refused there', async (t) => {
+  const view = async (token: string, query: Record<string, string>) =>
+    (await runInCompany(company, () =>
+      handleViewRequest(
+        {
+          route: 'vnd-statement-rates',
+          method: 'GET',
+          query,
+          headers: { authorization: `Bearer ${token}` },
+        } as Any,
+        { getFyo: () => fyo }
+      )
+    )) as { status: number; payload: Any };
+  const page = await view(APPROVER_TOKEN, { fiscalYear: '2026-06-30' });
+  t.equal(page.status, 200);
+  t.deepEqual(
+    page.payload.vndStatementRates,
+    await read('get_vnd_statement_rates', { fiscalYear: Y26 }),
+    'as the tool returns it'
+  );
+  const bad = await view(APPROVER_TOKEN, { fiscalYear: '30/06/2026' });
+  t.equal(bad.status, 400, 'a date the page did not write: 400');
+  const agent = await view(AGENT_TOKEN, { fiscalYear: Y26 });
+  t.equal(agent.status, 403, 'the agent reads the tool, not the page');
   t.end();
 });
 

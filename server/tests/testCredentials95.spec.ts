@@ -350,6 +350,7 @@ const VIEWER_ALLOWED = new Set([
     'changes-in-equity',
     'statutory-forms',
     'statutory-form',
+    'vnd-statement-rates', // #111 C2: what the statements in VND need
     'period-close',
     'accounts',
     'dimensions',
