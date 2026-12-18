@@ -34,6 +34,8 @@ const ITEMS = [
   'Hàng Năm',
   'Hàng Sáu',
   'Hàng Bảy',
+  'Hàng Tám',
+  'Hàng Chín',
 ];
 const accountOf = async (number: string) =>
   (
@@ -335,6 +337,56 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       `10 shipped cost ${cost} (FIFO: the lowered first lot; moving average: 2,100,000 over 20)`
     );
     await ties(t, 'half shipped');
+  });
+
+  test(`${method}, issue 221, case 2 then a customer return of 2 of the 4`, async (t) => {
+    const item = ITEMS[7];
+    const r = await receipt(item, '2026-08-01');
+    const shipped = await ship(item, '2026-08-05', 4);
+    await invoiceOf(r.name!, '2026-08-10');
+    const back = fyo.doc.getNewDoc('Shipment', {
+      party: 'KH Bảy',
+      date: day('2026-08-12'),
+      returnAgainst: shipped.name,
+      items: [{ item, location: 'Kho Bảy', quantity: -2, rate: 150000 }],
+    });
+    await back.sync();
+    await back.submit();
+    t.deepEqual(
+      await gl(back.name!),
+      { '1561': 180000, '632': -180000 },
+      "the 2 come back at 90,000 each: 632 already took their 10,000 off (the invoice's 40,000 for the 4 gone)"
+    );
+    await ties(t, 'after the return');
+    // The 6 lowered at 90,000 and the 2 back at 90,000: 8 × 90,000.
+    t.equal(
+      await costOf(await ship(item, '2026-08-20', 8)),
+      720000,
+      'the 8 now there cost 720,000'
+    );
+    await ties(t, 'all shipped');
+  });
+
+  test(`${method}, issue 221: a shipment posted after the invoice, then returned`, async (t) => {
+    const item = ITEMS[8];
+    const r = await receipt(item, '2026-09-01');
+    await invoiceOf(r.name!, '2026-09-10');
+    const shipped = await ship(item, '2026-09-15', 4);
+    t.equal(await costOf(shipped), 360000, 'it takes lowered units: 360,000');
+    const back = fyo.doc.getNewDoc('Shipment', {
+      party: 'KH Bảy',
+      date: day('2026-09-16'),
+      returnAgainst: shipped.name,
+      items: [{ item, location: 'Kho Bảy', quantity: -2, rate: 150000 }],
+    });
+    await back.sync();
+    await back.submit();
+    t.deepEqual(
+      await gl(back.name!),
+      { '1561': 180000, '632': -180000 },
+      'they come back at its cost: nothing more off'
+    );
+    await ties(t, 'after the return');
   });
 
   test(`${method}: close`, async () => {

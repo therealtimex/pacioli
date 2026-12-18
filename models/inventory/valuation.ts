@@ -1207,6 +1207,9 @@ export async function documentLineValues(
   // Lead r12 item 2: a customer return's units go back into the lots its
   // shipment took (what earlier returns haven't put back yet).
   const shipmentLots = await returnedShipmentLots(doc);
+  // Issue 221: what purchase invoices took off those lots per unit after the
+  // shipment posted (their discount on goods still in stock).
+  const loweredSince = await lotLoweredSince(doc);
   const receiptRates = rates;
   // Per receipt item (and batch): units returned against the receipt
   // already, and by this document's earlier lines (moving average).
@@ -1232,8 +1235,19 @@ export async function documentLineValues(
         // shipment's since lead r12), so a replay takes them again.
         if (taken.length) value.lots = taken;
       } else if (qty > 0) {
-        const inValue = inwardValue(line, qty);
         const back = takeLots(shipmentLots.get(key), qty);
+        // Issue 221 (agreed with tz1): units back into a lot a purchase
+        // invoice lowered after the shipment come back lowered too; the
+        // invoice's cost-of-sales part already took their share. Rounded
+        // once per line.
+        const less = back.reduce(
+          (a, l) =>
+            a.add(
+              (loweredSince.get(l.source) ?? zero).mul(quantityText(l.quantity))
+            ),
+          zero
+        );
+        const inValue = inwardValue(line, qty).sub(v.round(less));
         v.apply(key, qty, inValue, { source: ownSource, lots: back });
         value.in = inValue;
         if (back.length) value.lots = back;
@@ -1720,6 +1734,53 @@ async function returnedShipmentLots(doc: Doc): Promise<Map<string, LotPart[]>> {
     for (const l of returnedLots[i] ?? []) {
       const t = list?.find((x) => x.source === l.source);
       if (t) t.quantity = Math.max(0, t.quantity - l.quantity);
+    }
+  }
+  return out;
+}
+
+/**
+ * Issue 221 (agreed with tz1): for a customer return, the per-unit lowering
+ * (|value| ÷ units) of each lot by the value-only entries posted after the
+ * returned shipment, by lot. A shipment posted after such an entry took its
+ * units at their lowered cost already (its stored values), and one from
+ * before #63 recorded no lots: nothing for either.
+ */
+async function lotLoweredSince(doc: Doc): Promise<Map<string, Money>> {
+  const out = new Map<string, Money>();
+  if (
+    doc.schemaName !== ModelNameEnum.Shipment ||
+    !doc.isReturn ||
+    !doc.returnAgainst
+  ) {
+    return out;
+  }
+  const fyo = doc.fyo;
+  const shipped = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'created'],
+    filters: {
+      referenceType: ModelNameEnum.Shipment,
+      referenceName: String(doc.returnAgainst),
+    },
+  })) as { item: string; created: string }[];
+  if (!shipped.length) return out;
+  const since = shipped
+    .map((r) => String(r.created))
+    .sort()
+    .at(-1) as string;
+  const items = [...new Set(shipped.map((r) => r.item))];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['quantity', 'value', 'lots', 'created'],
+    filters: { item: ['in', items] },
+  })) as Record<string, unknown>[];
+  for (const r of rows) {
+    if (Number(r.quantity) !== 0 || String(r.created) <= since) continue;
+    const lots = parseLots(r.lots) ?? [];
+    const units = lots.reduce((a, l) => a + l.quantity, 0);
+    if (!units) continue;
+    const perUnit = readMoney(fyo, r, 'value').abs().div(quantityText(units));
+    for (const l of lots) {
+      out.set(l.source, (out.get(l.source) ?? fyo.pesa(0)).add(perUnit));
     }
   }
   return out;
