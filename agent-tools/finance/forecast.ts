@@ -1,0 +1,793 @@
+/**
+ * Issue 232, FP&A phase 1, round 2: a rolling cash forecast, read-only.
+ *
+ * `cashForecast(ctx, { asOf, horizon, overdue?, runRate? })` lays out the
+ * cash Pacioli already knows will move after `asOf`, in 13 weeks (Monday
+ * to Sunday, the first holding asOf) or 12 calendar months (the first
+ * being asOf's month):
+ * - open receivables and payables as at asOf (from the ledger, with the
+ *   allocations dated on or before it: get_party_statement's ageing), each
+ *   in the row holding its due date, for what is outstanding, in company
+ *   currency at the booked rate; credit and debit notes as negatives;
+ * - each future run of an enabled recurring template not run yet: a
+ *   sales or purchase invoice for the grand total and at the due date of
+ *   the draft it would make (built in memory as the draft tool builds it,
+ *   pricing rules and the core's tax rounding included; never saved), a
+ *   journal entry for its lines on cash accounts, on the run's date;
+ * - non-cash amounts, shown and never in cash: prepaid and deferred
+ *   allocations and depreciation, in the row holding each month's end;
+ * - with `runRate`, the average cash moved each month over the last whole
+ *   months (up to 3) by entries tied to no invoice: journal entries to
+ *   cash and the unallocated part of payments; labelled as assumed.
+ *
+ * Overdue items (due before asOf) are a row of their own, out of the
+ * running balance, unless `overdue: "firstPeriod"` puts them in the first
+ * row (lead, L-3: the plan's recommendation). The run rate is off unless
+ * asked for (L-5). Drafts are listed and counted nowhere. Every answer
+ * says what Pacioli cannot know. Nothing is written.
+ */
+import type { Fyo } from 'fyo';
+import type { Money } from 'pesa';
+import { DateTime } from 'luxon';
+import {
+  allocatedTo,
+  allocationSchedules,
+} from 'models/allocations/allocations';
+import { statedFiscalYear } from 'models/fiscalYear';
+import {
+  cumulativeDepreciation,
+  fixedAssets,
+  postedDisposals,
+} from 'models/fixedAssets/fixedAssets';
+import { ModelNameEnum } from 'models/types';
+import { cashFlowData } from 'reports/statements/cashFlow';
+import { booksStartDate, liveRowsUpTo } from 'reports/statements/ledger';
+import { roundHalfAwayFromZero } from 'utils/currency';
+import { fieldError } from '../errors';
+import { companyCurrency } from '../helpers';
+import { dateToISO, moneyToString } from '../money';
+import {
+  invoiceRunPreview,
+  lastRuns,
+  listTemplates,
+  loadTemplate,
+} from '../recurring/recurring';
+import { periodsThrough } from '../recurring/schedule';
+import { partyStatement, Side } from '../tools/partyStatement';
+import { ToolContext } from '../types';
+import { windowOf } from './kpis';
+
+export type Horizon = '13weeks' | '12months';
+export type OverdueMode = 'separate' | 'firstPeriod';
+
+export interface ForecastArgs {
+  asOf: string;
+  horizon: Horizon;
+  overdue?: OverdueMode;
+  runRate?: boolean;
+}
+
+type Source = 'openItems' | 'recurring' | 'runRate' | 'overdue';
+
+interface Line {
+  source: Source;
+  referenceType: string | null;
+  referenceName: string | null;
+  party: string | null;
+  date: string;
+  /** The date the cash is expected: the due date, the run's date. */
+  expected: string;
+  amount: Money;
+  note?: string;
+}
+
+interface NonCashLine {
+  kind: 'allocation' | 'depreciation';
+  referenceType: string;
+  referenceName: string;
+  monthEnd: string;
+  amount: Money;
+  account: string;
+}
+
+interface Row {
+  fromDate: string;
+  toDate: string;
+  receipts: Line[];
+  payments: Line[];
+  nonCash: NonCashLine[];
+}
+
+const iso = (d: DateTime) => d.toISODate()!;
+const parse = (s: string) => DateTime.fromISO(s, { zone: 'utc' });
+
+/** The rows: weeks Monday to Sunday, or calendar months. */
+export function rowsOf(
+  asOf: string,
+  horizon: Horizon
+): { fromDate: string; toDate: string }[] {
+  const d = parse(asOf);
+  if (horizon === '13weeks') {
+    const monday = d.minus({ days: d.weekday - 1 });
+    return Array.from({ length: 13 }, (_, i) => ({
+      fromDate: iso(monday.plus({ weeks: i })),
+      toDate: iso(monday.plus({ weeks: i, days: 6 })),
+    }));
+  }
+  const first = d.startOf('month');
+  return Array.from({ length: 12 }, (_, i) => ({
+    fromDate: iso(first.plus({ months: i })),
+    toDate: iso(first.plus({ months: i }).endOf('month')),
+  }));
+}
+
+/** The month ends after `asOf` up to `to`, oldest first. */
+function monthEndsAfter(asOf: string, to: string): string[] {
+  const out: string[] = [];
+  let m = parse(asOf).endOf('month');
+  while (iso(m) <= to) {
+    if (iso(m) > asOf) out.push(iso(m));
+    m = m.plus({ months: 1 }).endOf('month');
+  }
+  return out;
+}
+
+const previousMonthEnd = (monthEnd: string) =>
+  iso(parse(monthEnd).startOf('month').minus({ days: 1 }));
+
+/** The leaf accounts of the side's control type. */
+async function controlAccounts(fyo: Fyo, side: Side): Promise<string[]> {
+  return (
+    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: {
+        accountType: side === 'receivable' ? 'Receivable' : 'Payable',
+        isGroup: false,
+      },
+    })) as { name: string }[]
+  ).map((r) => r.name);
+}
+
+interface OpenItems {
+  side: Side;
+  items: {
+    party: string;
+    schemaName: string;
+    name: string;
+    date: string;
+    dueDate: string;
+    outstanding: Money;
+  }[];
+  onAccount: Money;
+  /** The control accounts' balance as at asOf, on the side's sign. */
+  controlBalance: Money;
+  /** Control-account amounts with no party. */
+  withoutParty: Money;
+}
+
+/** Open items on a side as at asOf, and what they tie to. */
+async function openItems(
+  fyo: Fyo,
+  side: Side,
+  asOf: string,
+  rows: Awaited<ReturnType<typeof liveRowsUpTo>>
+): Promise<OpenItems> {
+  const zero = fyo.pesa(0);
+  const accounts = new Set(await controlAccounts(fyo, side));
+  const sign = (debit: Money, credit: Money) =>
+    side === 'receivable' ? debit.sub(credit) : credit.sub(debit);
+  let controlBalance = zero;
+  for (const r of rows)
+    if (accounts.has(r.account))
+      controlBalance = controlBalance.add(sign(r.debit, r.credit));
+
+  const ledger = accounts.size
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+        fields: ['party', 'debit', 'credit', 'date'],
+        filters: { reverted: false, account: ['in', [...accounts]] },
+      })) as {
+        party: string | null;
+        debit: string;
+        credit: string;
+        date: string;
+      }[])
+    : [];
+  let withoutParty = zero;
+  const parties = new Set<string>();
+  for (const r of ledger) {
+    if (String(r.date).slice(0, 10) > asOf) continue;
+    if (r.party) parties.add(r.party);
+    else
+      withoutParty = withoutParty.add(
+        sign(fyo.pesa(r.debit || 0), fyo.pesa(r.credit || 0))
+      );
+  }
+
+  const items: OpenItems['items'] = [];
+  let onAccount = zero;
+  for (const party of [...parties].sort()) {
+    const st = await partyStatement(fyo, {
+      party,
+      fromDate: asOf,
+      toDate: asOf,
+      side,
+    });
+    onAccount = onAccount.add(st.ageing.onAccount);
+    for (const i of st.ageing.items) {
+      if (i.bucket === 'onAccount' || i.outstanding.isZero()) continue;
+      items.push({
+        party,
+        schemaName: i.schemaName,
+        name: i.name,
+        date: i.date,
+        dueDate: i.dueDate,
+        outstanding: i.outstanding,
+      });
+    }
+  }
+  return { side, items, onAccount, controlBalance, withoutParty };
+}
+
+/** The forecast. */
+export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
+  const { fyo } = ctx;
+  const { asOf, horizon } = args;
+  const overdueMode: OverdueMode = args.overdue ?? 'separate';
+  const zero = fyo.pesa(0);
+  if (!(await statedFiscalYear(fyo))) {
+    throw fieldError(
+      'asOf',
+      'the company has no fiscal year set, so its books have no year to be read in; set it in the company settings first',
+      'BUSINESS_RULE_VIOLATION',
+      { sourceCode: 'NO_FISCAL_YEAR' }
+    );
+  }
+  const spans = rowsOf(asOf, horizon);
+  const end = spans[spans.length - 1].toDate;
+  const rows: Row[] = spans.map((s) => ({
+    ...s,
+    receipts: [],
+    payments: [],
+    nonCash: [],
+  }));
+  const rowOf = (date: string) =>
+    rows.find((r) => r.fromDate <= date && date <= r.toDate) ?? null;
+  const currency = companyCurrency(fyo);
+
+  // Cash at asOf: the cash flow statement's closing cash.
+  const cash = await cashFlowData(fyo, [{ fromDate: asOf, toDate: asOf }]);
+  const openingCash = cash.closingCash[0];
+  const cashAccounts = new Set(cash.cashAccounts);
+
+  // Open items.
+  const ledgerRows = await liveRowsUpTo(fyo, asOf);
+  const overdue: Line[] = [];
+  const beyond: Line[] = [];
+  const ties = [];
+  for (const side of ['receivable', 'payable'] as Side[]) {
+    const open = await openItems(fyo, side, asOf, ledgerRows);
+    let listed = zero;
+    for (const i of open.items) {
+      listed = listed.add(i.outstanding);
+      const line: Line = {
+        source: 'openItems',
+        referenceType: i.schemaName,
+        referenceName: i.name,
+        party: i.party,
+        date: i.date,
+        expected: i.dueDate,
+        amount: i.outstanding,
+      };
+      const into = side === 'receivable' ? 'receipts' : 'payments';
+      if (i.dueDate < asOf) {
+        overdue.push({ ...line, source: 'overdue', note: side });
+        continue;
+      }
+      const row = rowOf(i.dueDate);
+      if (row) row[into].push(line);
+      else beyond.push({ ...line, note: side });
+    }
+    const accounted = listed.add(open.onAccount).add(open.withoutParty);
+    ties.push({
+      side,
+      openItems: moneyToString(listed),
+      onAccount: moneyToString(open.onAccount),
+      withoutParty: moneyToString(open.withoutParty),
+      controlAccountsBalance: moneyToString(open.controlBalance),
+      difference: moneyToString(open.controlBalance.sub(accounted)),
+      ties: open.controlBalance.eq(accounted),
+    });
+  }
+
+  // Recurring templates.
+  const recurring = {
+    counted: 0,
+    behind: [] as { template: string; period: string }[],
+    disabled: [] as string[],
+    wouldNotDraft: [] as {
+      template: string;
+      period: string;
+      code: string;
+      message: string;
+    }[],
+    noCash: [] as string[],
+  };
+  for (const name of await listTemplates(fyo)) {
+    const t = await loadTemplate(fyo, name);
+    if (!t) continue;
+    if (t.disabled) {
+      recurring.disabled.push(name);
+      continue;
+    }
+    const done = lastRuns(t);
+    for (const period of periodsThrough(t, end)) {
+      if (done.has(period)) continue;
+      if (period < asOf) {
+        recurring.behind.push({ template: name, period });
+        continue;
+      }
+      if (t.documentType === 'JournalEntry') {
+        const lines = (t.body.lines ?? []) as Record<string, unknown>[];
+        let net = zero;
+        let touches = false;
+        for (const l of lines) {
+          if (!cashAccounts.has(String(l.account))) continue;
+          touches = true;
+          net = net
+            .add(fyo.pesa(String(l.debit || 0)))
+            .sub(fyo.pesa(String(l.credit || 0)));
+        }
+        if (!touches || net.isZero()) {
+          if (!recurring.noCash.includes(name)) recurring.noCash.push(name);
+          continue;
+        }
+        const row = rowOf(period);
+        if (!row) continue;
+        const line: Line = {
+          source: 'recurring',
+          referenceType: 'RecurringTemplate',
+          referenceName: name,
+          party: null,
+          date: period,
+          expected: period,
+          amount: net.abs(),
+        };
+        (net.isPositive() ? row.receipts : row.payments).push(line);
+        recurring.counted++;
+        continue;
+      }
+      // Verifier (232b S3): priced as its draft will be: the invoice is
+      // built in memory as the draft tool builds it, through the core's
+      // pricing rules and tax rounding, and never saved.
+      let doc;
+      try {
+        doc = await invoiceRunPreview(fyo, t.documentType, t.body, period);
+      } catch (err) {
+        const e = err as { code?: string; message?: string };
+        recurring.wouldNotDraft.push({
+          template: name,
+          period,
+          code: e.code ?? 'VALIDATION_ERROR',
+          message: String(e.message ?? err),
+        });
+        continue;
+      }
+      const total = fyo.pesa(String(doc.baseGrandTotal ?? 0));
+      const party = (t.body.party as string) ?? null;
+      const due = dateToISO(doc.dueDate) ?? period;
+      const line: Line = {
+        source: 'recurring',
+        referenceType: 'RecurringTemplate',
+        referenceName: name,
+        party,
+        date: period,
+        expected: due,
+        amount: total,
+      };
+      const row = rowOf(due);
+      const into =
+        t.documentType === ModelNameEnum.SalesInvoice ? 'receipts' : 'payments';
+      if (row) {
+        row[into].push(line);
+        recurring.counted++;
+      } else
+        beyond.push({
+          ...line,
+          note: into === 'receipts' ? 'receivable' : 'payable',
+        });
+    }
+  }
+
+  // Non-cash: allocations and depreciation, by month end.
+  const monthEnds = monthEndsAfter(asOf, end);
+  for (const s of await allocationSchedules(fyo)) {
+    for (const me of monthEnds) {
+      const amount = allocatedTo(fyo, s, me).sub(
+        allocatedTo(fyo, s, previousMonthEnd(me))
+      );
+      if (amount.isZero()) continue;
+      rowOf(me)?.nonCash.push({
+        kind: 'allocation',
+        referenceType: 'AllocationSchedule',
+        referenceName: s.name,
+        monthEnd: me,
+        amount,
+        account: s.targetAccount,
+      });
+    }
+  }
+  const disposedOn = new Map(
+    (await postedDisposals(fyo, end)).map((d) => [d.asset, d.date])
+  );
+  for (const a of await fixedAssets(fyo)) {
+    const disposed = disposedOn.get(a.name);
+    for (const me of monthEnds) {
+      if (disposed && disposed <= me) break;
+      const amount = cumulativeDepreciation(fyo, a, me).sub(
+        cumulativeDepreciation(fyo, a, previousMonthEnd(me))
+      );
+      if (amount.isZero()) continue;
+      rowOf(me)?.nonCash.push({
+        kind: 'depreciation',
+        referenceType: 'FixedAsset',
+        referenceName: a.name,
+        monthEnd: me,
+        amount,
+        account: a.depreciationExpenseAccount,
+      });
+    }
+  }
+
+  // L-5: the run rate, when asked for.
+  let runRate = null as null | RunRate;
+  if (args.runRate) runRate = await runRateOf(fyo, asOf, horizon, cashAccounts);
+  if (runRate && runRate.months.length)
+    for (const row of rows) {
+      const add = (into: Line[], amount: Money) =>
+        !amount.isZero() &&
+        into.push({
+          source: 'runRate',
+          referenceType: null,
+          referenceName: null,
+          party: null,
+          date: row.fromDate,
+          expected: row.fromDate,
+          amount,
+          note: runRate!.label,
+        });
+      add(row.receipts, runRate.perRow.receipts);
+      add(row.payments, runRate.perRow.payments);
+    }
+
+  // Overdue: own row, or in the first.
+  const overdueReceipts = overdue.filter((l) => l.note === 'receivable');
+  const overduePayments = overdue.filter((l) => l.note === 'payable');
+  const sum = (ls: Line[]) => ls.reduce((a, l) => a.add(l.amount), zero);
+  if (overdueMode === 'firstPeriod') {
+    rows[0].receipts.push(...overdueReceipts);
+    rows[0].payments.push(...overduePayments);
+  }
+
+  // Drafts: listed, counted nowhere.
+  const drafts = [];
+  for (const [schema, amountField] of [
+    [ModelNameEnum.SalesInvoice, 'baseGrandTotal'],
+    [ModelNameEnum.PurchaseInvoice, 'baseGrandTotal'],
+    [ModelNameEnum.Payment, 'amount'],
+    [ModelNameEnum.JournalEntry, null],
+  ] as const) {
+    const fields = ['name', 'date', ...(amountField ? [amountField] : [])];
+    for (const d of (await fyo.db.getAllRaw(schema, {
+      fields,
+      filters: { submitted: false, cancelled: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as Record<string, unknown>[])
+      drafts.push({
+        referenceType: schema,
+        referenceName: String(d.name),
+        date: String(d.date ?? '').slice(0, 10),
+        amount: amountField
+          ? moneyToString(fyo.pesa(String(d[amountField] || 0)))
+          : null,
+      });
+  }
+
+  // The rows, running.
+  let running = openingCash;
+  const lineOut = (l: Line) => ({
+    source: l.source,
+    referenceType: l.referenceType,
+    referenceName: l.referenceName,
+    party: l.party,
+    date: l.date,
+    expected: l.expected,
+    amount: moneyToString(l.amount),
+    ...(l.note && l.source === 'runRate' ? { label: l.note } : {}),
+  });
+  const bySource = (ls: Line[]) => {
+    const out: Record<Source, string> = {
+      openItems: '0',
+      recurring: '0',
+      runRate: '0',
+      overdue: '0',
+    };
+    for (const s of Object.keys(out) as Source[])
+      out[s] = moneyToString(sum(ls.filter((l) => l.source === s)));
+    return out;
+  };
+  const rowsOut = rows.map((r) => {
+    const receipts = sum(r.receipts);
+    const payments = sum(r.payments);
+    const opening = running;
+    running = running.add(receipts).sub(payments);
+    return {
+      fromDate: r.fromDate,
+      toDate: r.toDate,
+      openingCash: moneyToString(opening),
+      receipts: {
+        total: moneyToString(receipts),
+        bySource: bySource(r.receipts),
+        items: r.receipts.map(lineOut),
+      },
+      payments: {
+        total: moneyToString(payments),
+        bySource: bySource(r.payments),
+        items: r.payments.map(lineOut),
+      },
+      closingCash: moneyToString(running),
+      nonCash: {
+        total: moneyToString(r.nonCash.reduce((a, n) => a.add(n.amount), zero)),
+        items: r.nonCash.map((n) => ({
+          ...n,
+          amount: moneyToString(n.amount),
+        })),
+      },
+    };
+  });
+  const overdueNet = sum(overdueReceipts).sub(sum(overduePayments));
+  const closingCash = running;
+
+  const booksStart = await booksStartDate(fyo);
+  return {
+    asOf,
+    horizon,
+    currency,
+    window: { fromDate: spans[0].fromDate, toDate: end, booksStart },
+    openingCash: moneyToString(openingCash),
+    cashAccounts: [...cashAccounts].sort(),
+    rows: rowsOut,
+    closingCash: moneyToString(closingCash),
+    overdue: {
+      mode: overdueMode,
+      inRunningBalance: overdueMode === 'firstPeriod',
+      label:
+        overdueMode === 'separate'
+          ? 'overdue: date not known (not in the running balance)'
+          : 'overdue: assumed settled in the first period',
+      receipts: moneyToString(sum(overdueReceipts)),
+      payments: moneyToString(sum(overduePayments)),
+      items: overdue.map(lineOut),
+    },
+    closingCashIfOverdueSettledNow: moneyToString(
+      overdueMode === 'separate' ? closingCash.add(overdueNet) : closingCash
+    ),
+    beyondHorizon: {
+      receipts: moneyToString(
+        sum(beyond.filter((l) => l.note === 'receivable'))
+      ),
+      payments: moneyToString(sum(beyond.filter((l) => l.note === 'payable'))),
+      items: beyond.map(lineOut),
+    },
+    tiesToOpenItems: ties.every((t) => t.ties),
+    ties,
+    recurring,
+    runRate: runRate && {
+      months: runRate.months,
+      receiptsPerMonth: moneyToString(runRate.receiptsPerMonth),
+      paymentsPerMonth: moneyToString(runRate.paymentsPerMonth),
+      perRow: {
+        receipts: moneyToString(runRate.perRow.receipts),
+        payments: moneyToString(runRate.perRow.payments),
+      },
+      parts: {
+        journalEntries: {
+          receipts: moneyToString(runRate.parts.journalEntries.receipts),
+          payments: moneyToString(runRate.parts.journalEntries.payments),
+        },
+        advances: {
+          receipts: moneyToString(runRate.parts.advances.receipts),
+          payments: moneyToString(runRate.parts.advances.payments),
+        },
+      },
+      entries: runRate.entries.map((x) => ({
+        ...x,
+        amount: moneyToString(x.amount),
+      })),
+      ...(runRate.reason ? { reason: runRate.reason } : {}),
+      label: runRate.label,
+    },
+    drafts,
+    cannotKnow: [
+      'sales and purchases not yet invoiced or set up as a recurring template',
+      'payroll, tax payments and loan repayments with no recurring template',
+      'when an overdue customer actually pays, or an overdue supplier is paid',
+      'exchange rates after asOf: foreign items are at their booked rate',
+      'capital spending not yet invoiced',
+      'documents drafted but not posted (listed under drafts, in no row)',
+      'payments on account and advances: in the ties, in no row (no due date)',
+      'the rest of a credit or debit note with no open invoice to net it against: in the ties (onAccount), in no row (no due date)',
+    ],
+    assumptions: [
+      "opening cash = the cash accounts' balance at the end of asOf (get_cash_flow_statement's)",
+      'an open invoice is paid on its due date, for what is outstanding as at asOf, in company currency at its booked rate',
+      'a recurring invoice: the grand total and due date of the draft it would make on its run date (built in memory as the draft tool builds it, pricing rules and tax rounding included, never saved); a run the draft tool would refuse is listed under recurring.wouldNotDraft and counted nowhere; a recurring journal entry: its lines on cash accounts, on its run date',
+      'a recurring template behind schedule (a past run not drafted) is listed under recurring.behind and counted nowhere; a disabled one gives none',
+      'allocations and depreciation move no cash: shown under nonCash in the row holding each month end',
+      overdueMode === 'separate'
+        ? 'overdue items (due before asOf) are a row of their own, out of the running balance; closingCashIfOverdueSettledNow counts them'
+        : 'overdue items (due before asOf) are assumed settled in the first period',
+      runRate
+        ? "the run rate: the average cash a month, over the whole months given, of journal entries whose every line besides cash is on an income or expense account and of advances (payments' unallocated part), never capital, loans, transfers between cash accounts or revaluations; the same in every row (weeks: × 12 ÷ 52); runRate.parts and runRate.entries name what it holds"
+        : 'no run rate: only what Pacioli holds (ask with runRate: true for the labelled average)',
+    ],
+  };
+}
+
+/** Lead (232b): the run rate's label says what it holds. */
+export const RUN_RATE_LABEL =
+  "run rate (assumed), of journal entries whose every line besides cash is on an income or expense account and of advances (payments' unallocated part); never capital, loans, transfers between cash accounts or revaluations";
+
+interface RunRate {
+  months: { fromDate: string; toDate: string }[];
+  receiptsPerMonth: Money;
+  paymentsPerMonth: Money;
+  perRow: { receipts: Money; payments: Money };
+  /** Over the whole months, by part. */
+  parts: Record<
+    'journalEntries' | 'advances',
+    { receipts: Money; payments: Money }
+  >;
+  /** Every entry counted, by name. */
+  entries: {
+    referenceType: string;
+    referenceName: string;
+    date: string;
+    part: 'journalEntries' | 'advances';
+    side: 'receipts' | 'payments';
+    amount: Money;
+  }[];
+  label: string;
+  reason?: string;
+}
+
+/** L-5: the average monthly cash moved by entries tied to no invoice. */
+async function runRateOf(
+  fyo: Fyo,
+  asOf: string,
+  horizon: Horizon,
+  cashAccounts: Set<string>
+) {
+  const zero = fyo.pesa(0);
+  const start = await booksStartDate(fyo);
+  let months = windowOf(asOf, 3);
+  months = months.filter((m) => !!start && m.fromDate >= start);
+  const result: RunRate = {
+    months,
+    receiptsPerMonth: zero,
+    paymentsPerMonth: zero,
+    perRow: { receipts: zero, payments: zero },
+    parts: {
+      journalEntries: { receipts: zero, payments: zero },
+      advances: { receipts: zero, payments: zero },
+    },
+    entries: [],
+    label: RUN_RATE_LABEL,
+  };
+  if (!months.length) {
+    result.reason = 'no whole month in the books before asOf';
+    return result;
+  }
+  const from = months[0].fromDate;
+  const to = months[months.length - 1].toDate;
+  const rows = (await liveRowsUpTo(fyo, to)).filter((r) => r.date >= from);
+  // Per entry: its cash rows' net, and whether every other row is on an
+  // income or expense account (a transfer, a loan, the owners' money or a
+  // revaluation is no run rate); a payment counts for its unallocated part.
+  const rootTypes = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name', 'rootType'],
+      })) as { name: string; rootType: string }[]
+    ).map((a) => [a.name, a.rootType])
+  );
+  const byEntry = new Map<
+    string,
+    {
+      type: string;
+      name: string;
+      date: string;
+      cash: Money;
+      operating: boolean;
+      other: boolean;
+    }
+  >();
+  for (const r of rows) {
+    const key = `${r.referenceType}\u0000${r.referenceName}`;
+    let e = byEntry.get(key);
+    if (!e) {
+      e = {
+        type: r.referenceType,
+        name: r.referenceName,
+        date: r.date,
+        cash: zero,
+        operating: true,
+        other: false,
+      };
+      byEntry.set(key, e);
+    }
+    if (cashAccounts.has(r.account)) e.cash = e.cash.add(r.debit).sub(r.credit);
+    else {
+      e.other = true;
+      const root = rootTypes.get(r.account);
+      if (root !== 'Income' && root !== 'Expense') e.operating = false;
+    }
+  }
+  let receipts = zero;
+  let payments = zero;
+  const count = (
+    e: { type: string; name: string; date: string },
+    part: 'journalEntries' | 'advances',
+    net: Money
+  ) => {
+    const side = net.isPositive() ? 'receipts' : 'payments';
+    const amount = net.abs();
+    if (side === 'receipts') receipts = receipts.add(amount);
+    else payments = payments.add(amount);
+    result.parts[part][side] = result.parts[part][side].add(amount);
+    result.entries.push({
+      referenceType: e.type,
+      referenceName: e.name,
+      date: e.date,
+      part,
+      side,
+      amount,
+    });
+  };
+  for (const e of byEntry.values()) {
+    if (e.cash.isZero()) continue;
+    if (e.type === ModelNameEnum.JournalEntry) {
+      if (e.other && e.operating) count(e, 'journalEntries', e.cash);
+    } else if (e.type === ModelNameEnum.Payment) {
+      const p = (await fyo.db.get(ModelNameEnum.Payment, e.name)) as Record<
+        string,
+        unknown
+      >;
+      const amount = fyo.pesa(String(p.amount || 0));
+      const allocated = ((p.for ?? []) as Record<string, unknown>[]).reduce(
+        (a, f) => a.add(fyo.pesa(String(f.amount || 0))),
+        zero
+      );
+      const rest = amount.sub(allocated);
+      if (!rest.isPositive()) continue;
+      count(e, 'advances', e.cash.isPositive() ? rest : rest.neg());
+    }
+  }
+  result.entries.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      a.referenceName.localeCompare(b.referenceName)
+  );
+  result.label = `${RUN_RATE_LABEL}: the average a month over ${from}..${to}`;
+  const n = String(months.length);
+  result.receiptsPerMonth = roundHalfAwayFromZero(receipts.div(n), 2);
+  result.paymentsPerMonth = roundHalfAwayFromZero(payments.div(n), 2);
+  result.perRow =
+    horizon === '12months'
+      ? { receipts: result.receiptsPerMonth, payments: result.paymentsPerMonth }
+      : {
+          receipts: roundHalfAwayFromZero(receipts.div(n).mul(12).div(52), 2),
+          payments: roundHalfAwayFromZero(payments.div(n).mul(12).div(52), 2),
+        };
+  return result;
+}

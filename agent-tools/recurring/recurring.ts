@@ -34,6 +34,7 @@ import { CallHandle } from '../store';
 import {
   createDraftPurchaseInvoice,
   createDraftSalesInvoice,
+  invoiceAsDrafted,
 } from '../tools/invoices';
 import { createDraftJournalEntryTool } from '../tools/journal';
 import { ToolContext, WriteTool } from '../types';
@@ -243,6 +244,36 @@ async function draftThroughTool(
     );
   const out = await tool.run(ctx, parsed, stubCall(who.key));
   return out.reference as { schemaName: string; name: string };
+}
+
+/**
+ * Issue 232 (cash forecast): a sales or purchase invoice run of a
+ * template as its draft would be on `date`, in memory: the body parsed by
+ * the draft tool's own input, then invoiceAsDrafted. Nothing is written.
+ */
+export async function invoiceRunPreview(
+  fyo: Fyo,
+  type: 'SalesInvoice' | 'PurchaseInvoice',
+  body: Record<string, unknown>,
+  date: string
+): Promise<Doc> {
+  const issues: FieldIssue[] = [];
+  const parsed = TOOLS[type].input.parse(
+    {
+      ...body,
+      date,
+      idempotencyKey: 'forecast-preview',
+      agentId: 'forecast',
+      reason: 'cash forecast preview',
+    },
+    '',
+    issues
+  );
+  if (!parsed || issues.length)
+    throw validationError(
+      issues.map((i) => ({ ...i, field: i.field ? `body.${i.field}` : 'body' }))
+    );
+  return invoiceAsDrafted(fyo, type, parsed as Record<string, unknown>);
 }
 
 /** Whether a drafted document is in a currency other than the company's. */

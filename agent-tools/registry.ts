@@ -89,7 +89,7 @@ import {
   getChangesInEquityTool,
   setStatementClassificationTool,
 } from './tools/cashFlowEquity';
-import { getFinanceKpisTool } from './tools/finance';
+import { getCashForecastTool, getFinanceKpisTool } from './tools/finance';
 import { getTrialBalance } from './tools/trialBalance';
 import {
   createDraftAssetDisposalTool,
@@ -629,6 +629,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getChangesInEquityTool,
     // Issue 232: FP&A phase 1, read-only key figures.
     getFinanceKpisTool,
+    getCashForecastTool,
     setStatementClassificationTool,
     // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws.
     setUpOwnerAccountsTool,

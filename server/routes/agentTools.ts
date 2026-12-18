@@ -120,6 +120,11 @@ export function register(router: Router) {
     { agentSurface: true }
   );
   router.post(
+    '/api/agent-tools/finance/cash-forecast',
+    (ctx) => respond(ctx, 'get_cash_forecast'),
+    { agentSurface: true }
+  );
+  router.post(
     '/api/agent-tools/:tool',
     (ctx) => respond(ctx, ctx.params.tool),
     {
