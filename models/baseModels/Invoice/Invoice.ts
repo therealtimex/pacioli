@@ -1861,6 +1861,9 @@ export abstract class Invoice extends Transactional {
           for (const p of (await ret.returnDiscountParts(original)).flat())
             so.given[p.line] += p.share;
         }
+        // Its goods are out, whichever branch took it: a later return's last
+        // units are then the last (splitDiscountParts moves it for its own).
+        so.left = [...state.remaining];
       }
       takes = allocateReturnLines(state, returnLinesOf(this)).takes;
     }
