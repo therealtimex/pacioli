@@ -1768,6 +1768,8 @@ export default language({
     'ownFiles.ask.stale': 'Szkic zmienił się od ostatniej prośby, więc ona nie może go już zaksięgować. Poproś ponownie.',
     'ownFiles.refused.notYours': 'Tylko autor szkicu zmienia tu jego pliki.',
     'ownFiles.refused.notSame': 'To nie ten sam plik: jego SHA-256 różni się od zapisanego w szkicu. Nic nie wysłano.',
+    'ownFiles.missingPosted': 'Pliku nie ma w folderze firmy. Zaksięgowany zapis i jego skrót są nienaruszone: przywróć kopię z tym SHA-256; nic w zapisie się nie zmienia.',
+    'ownFiles.refused.notSamePosted': 'To nie ten sam plik: jego SHA-256 różni się od zapisanego w tym dokumencie. Nic nie zapisano.',
     'ownFiles.refused.type': 'Ten typ nie jest przyjmowany. Zapisz go jako PDF albo użyj obrazu, XML, CSV lub Excela.',
     'ownFiles.refused.mismatch': 'Zawartość nie zgadza się z nazwą (pierwsze bajty nie pasują). Zapisz go ponownie we właściwym formacie.',
     'ownFiles.refused.size': 'Większy niż 10 MB. Zmniejsz go i załącz ponownie.',
@@ -4830,6 +4832,8 @@ export default language({
     'draft.confirm.own':
       'Ten zapis przygotowałeś Ty. Zatwierdzenie go samodzielnie zostanie zapisane jako zatwierdzenie przez siebie, z Twoim nazwiskiem.',
     'draft.confirm.posts': 'Co zostanie zaksięgowane',
+    'draft.confirm.files': 'Pliki podpisane razem z nim',
+    'draft.confirm.noFiles': 'Brak plików: do tego szkicu nic nie załączono.',
     'draft.confirm.reason': 'Uzasadnienie (wymagane, zapisywane z decyzją)',
     'draft.confirm.send': 'Tak, zatwierdź i zaksięguj',
     'draft.confirm.cancel': 'Wróć',

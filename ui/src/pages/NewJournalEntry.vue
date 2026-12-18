@@ -48,8 +48,7 @@ import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import LinkPicker from '../components/LinkPicker.vue';
 import FilePicks from '../components/FilePicks.vue';
-import SourceFiles from '../components/SourceFiles.vue';
-import { ownFileRefusal, toBase64 } from '../lib/sources';
+import SavedDraftFiles from '../components/SavedDraftFiles.vue';
 import type { FileChip } from '../lib/sources';
 import {
   chipRefusal,
@@ -83,6 +82,7 @@ const linkRefusal = ref<{ index: number; text: string } | null>(null);
  * files card is live, to replace a refused one before asking.
  */
 const files = ref<FileChip<File>[]>([]);
+/** Product/UX part 3 S3: the files still going hold the page's buttons. */
 const filesSettled = ref(true);
 /**
  * Product/UX S2 (as built): once a request exists from this page, its card
@@ -90,56 +90,6 @@ const filesSettled = ref(true);
  * it waits); files change on the draft's page, which says so and asks again.
  */
 const requested = ref(false);
-const filesStatus = ref('');
-const filesRefused = ref<{ name: string; text: string }[]>([]);
-async function sendFiles(name: string) {
-  const list = files.value;
-  if (!list.length) return;
-  filesSettled.value = false;
-  filesRefused.value = [];
-  let attached = 0;
-  try {
-    for (const [i, c] of list.entries()) {
-      filesStatus.value = t('ownFiles.sending', {
-        n: i + 1,
-        count: list.length,
-        file: c.fileName,
-      });
-      try {
-        await api.attachOwnSource(token(), {
-          draftedBy: session.name,
-          idempotencyKey: `${saveKey(Date.now(), Math.random, 'src')}-${i}`,
-          schemaName: 'JournalEntry',
-          name,
-          fileName: c.fileName,
-          mediaType: c.mediaType,
-          contentBase64: toBase64(new Uint8Array(await c.file.arrayBuffer())),
-        });
-        attached++;
-      } catch (err) {
-        const key =
-          err instanceof ApiError ? ownFileRefusal(err.details) : null;
-        filesRefused.value.push({
-          name: c.fileName,
-          text: key ? t(key) : handleError(err),
-        });
-      }
-    }
-  } finally {
-    filesStatus.value = attached
-      ? t('ownFiles.attached', { count: attached })
-      : '';
-    filesSettled.value = true;
-  }
-  await nextTick();
-  document
-    .querySelector<HTMLElement>(
-      filesRefused.value.length
-        ? '[data-test=je-files-refused]'
-        : '[data-test=je-files-status]'
-    )
-    ?.focus();
-}
 
 const currency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? null
@@ -245,7 +195,6 @@ async function save() {
     });
     const d = out.draft as { name?: string; journalEntry?: { name?: string } };
     saved.value = { name: String(d.journalEntry?.name ?? d.name ?? '') };
-    await sendFiles(saved.value.name);
   } catch (err) {
     // Issue 231 (S3-2): a link the core refuses is said at its chip, which
     // takes focus; everything chosen stays.
@@ -304,8 +253,6 @@ function startAnother() {
   linkRefusal.value = null;
   files.value = [];
   requested.value = false;
-  filesStatus.value = '';
-  filesRefused.value = [];
   filesSettled.value = true;
   issues.value = [];
   saved.value = null;
@@ -579,52 +526,15 @@ const { back } = useBackLink(() => ({
     </Card>
 
     <template v-if="saved">
-      <p
-        v-if="filesStatus"
-        class="text-sm"
-        role="status"
-        tabindex="-1"
-        data-test="je-files-status"
-      >
-        {{ filesStatus }}
-      </p>
-      <Alert
-        v-if="filesRefused.length"
-        tone="error"
-        tabindex="-1"
-        data-test="je-files-refused"
-      >
-        <p>{{ t('ownFiles.notAttached') }}</p>
-        <ul class="mt-1 list-disc pl-5">
-          <li v-for="(r, i) in filesRefused" :key="i" class="break-words">
-            <span class="font-semibold">{{ r.name }}:</span>{{ ' '
-            }}{{ r.text }}
-          </li>
-        </ul>
-      </Alert>
-      <SourceFiles
-        v-if="filesSettled && !posted"
+      <SavedDraftFiles
         schema-name="JournalEntry"
         :name="saved.name"
-        :own="!requested"
-        boxed
-        @changed="filesStatus = ''"
+        :files="files"
+        :requested="requested"
+        :posted="posted"
+        prefix="je"
+        @settled="filesSettled = $event"
       />
-      <p
-        v-if="requested && !posted"
-        class="text-sm text-text-muted"
-        data-test="je-files-on-draft"
-      >
-        {{ t('ownFiles.onDraftPage') }}{{ ' '
-        }}<router-link
-          :to="{
-            name: 'document',
-            params: { schemaName: 'JournalEntry', name: saved.name },
-          }"
-          class="link"
-          >{{ t('ownFiles.openDraft') }}</router-link
-        >
-      </p>
       <OwnDraftActions
         v-if="filesSettled"
         schema-name="JournalEntry"
@@ -633,7 +543,12 @@ const { back } = useBackLink(() => ({
         @posted="posted = true"
         @asked="requested = true"
       />
-      <Button variant="outline" data-test="je-another" @click="startAnother">
+      <Button
+        v-if="filesSettled"
+        variant="outline"
+        data-test="je-another"
+        @click="startAnother"
+      >
         {{ t('new.journalEntry') }}
       </Button>
     </template>

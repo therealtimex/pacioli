@@ -1997,11 +1997,15 @@ const ROUTES: Record<
     const listed = await read(fyo, 'list_sources', { schemaName, name });
     return {
       sources: listed.sources,
-      // attach_source and detach_source on this document, oldest first.
+      // attach_source, detach_source and put-backs on this document, oldest first.
       history: (
         await serialized(() => configAuditsFor(fyo, schemaName, name))
       ).filter(
-        (h) => h.kind === 'SourceAttached' || h.kind === 'SourceRemoved'
+        (h) =>
+          h.kind === 'SourceAttached' ||
+          h.kind === 'SourceRemoved' ||
+          // Issue 231 part 3: put back on a posted record.
+          h.kind === 'SourcePutBack'
       ),
     };
   },

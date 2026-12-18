@@ -5,6 +5,7 @@ import { as, SIGNED_IN, steps } from '../as';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { approval } from '../sample/approvals';
+import { PDF_FILE, SHEET_FILE } from '../sample/sources';
 import { defineEntry } from '../types';
 
 const settings = (requireSecondApprover: boolean) => ({
@@ -22,6 +23,21 @@ const ONE = {
     kind: 'approval' as const,
     created: true,
     approval: REQUESTED,
+  },
+};
+/** Issue 231 part 3: a request that signs two files. */
+const WITH_FILES = {
+  approvalSettings: settings(false),
+  requestApproval: {
+    kind: 'approval' as const,
+    created: true,
+    approval: {
+      ...REQUESTED,
+      snapshot: {
+        ...(REQUESTED.snapshot as Record<string, unknown>),
+        sourceFiles: [PDF_FILE, SHEET_FILE],
+      },
+    },
   },
 };
 const props = {
@@ -77,6 +93,13 @@ export default defineEntry({
       label: 'Approve and post: the reason, before anything posts',
       alone: true,
       render: after(ONE, ['[data-test=own-approve-post]']),
+    },
+    {
+      id: 'confirm-files',
+      kind: 'other',
+      label: 'Approve and post: the files it signs, listed (issue 231)',
+      alone: true,
+      render: after(WITH_FILES, ['[data-test=own-approve-post]']),
     },
     {
       id: 'loading',

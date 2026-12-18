@@ -164,6 +164,22 @@ export default defineEntry({
       render: files(ownDraft([MISSING, PHOTO_FILE]), { own: true }),
     },
     {
+      id: 'posted-missing',
+      kind: 'other',
+      label:
+        'A posted record, a file missing: Put the file back (owner or approver; pick a file to see the mismatch)',
+      render: files(
+        {
+          view: listed([MISSING, PHOTO_FILE]),
+          putBackPostedSource: () =>
+            new ApiError(400, 'VALIDATION_ERROR', 'not the same file', {
+              reason: 'NOT_THE_SAME_FILE',
+            }),
+        },
+        { posted: true }
+      ),
+    },
+    {
       id: 'own-sending',
       kind: 'other',
       label:

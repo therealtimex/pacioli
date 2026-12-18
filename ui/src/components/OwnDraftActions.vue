@@ -21,6 +21,8 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { refusalText, requestReason } from '../lib/ownDraft';
+import { signedSources, sizeParts } from '../lib/sources';
+import { num } from '../lib/format';
 import { session, t } from '../lib/session';
 import {
   approvalApproveBlockers,
@@ -70,6 +72,16 @@ onMounted(async () => {
     error.value = handleError(err);
   }
 });
+
+/**
+ * Issue 231 part 3 (Product/UX S3-1 of part 2): the files the request signed,
+ * listed in the confirmation: names and sizes, the hash muted.
+ */
+const files = computed(() => signedSources(approval.value?.snapshot) ?? []);
+const size = (bytes: number) => {
+  const p = sizeParts(bytes);
+  return `${num(p.value)} ${t(p.unit)}`;
+};
 
 const blockers = computed(() =>
   approval.value ? approvalApproveBlockers(approval.value) : []
@@ -251,6 +263,33 @@ function cancel() {
           :warning="approvalImbalance(approval)"
           :tax-rates="approval.taxRates"
         />
+        <section class="space-y-1" data-test="own-confirm-files">
+          <p class="font-semibold">{{ t('draft.confirm.files') }}</p>
+          <ul v-if="files.length" class="space-y-1">
+            <li
+              v-for="f in files"
+              :key="f.sha256 + f.fileName"
+              class="text-sm min-w-0"
+              data-test="own-confirm-file"
+            >
+              <span class="font-semibold break-all">{{ f.fileName }}</span
+              >{{ ' '
+              }}<span class="text-text-muted"
+                >{{ f.mediaType }} · {{ size(f.bytes) }}</span
+              >
+              <span class="block mono text-xs text-text-muted break-all">{{
+                f.sha256
+              }}</span>
+            </li>
+          </ul>
+          <p
+            v-else
+            class="text-sm text-text-muted"
+            data-test="own-confirm-no-files"
+          >
+            {{ t('draft.confirm.noFiles') }}
+          </p>
+        </section>
         <Alert v-if="blockers.length" tone="error" data-test="own-blockers">
           <p class="font-semibold">{{ t('decide.blocked') }}</p>
           <ul class="list-disc pl-5">

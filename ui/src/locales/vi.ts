@@ -1612,6 +1612,8 @@ export default language({
     'ownFiles.ask.stale': 'Bản nháp đã thay đổi sau lần gửi duyệt trước, nên yêu cầu đó không còn ghi sổ được. Hãy gửi duyệt lại.',
     'ownFiles.refused.notYours': 'Chỉ người lập bản nháp mới thay đổi tệp ở đây.',
     'ownFiles.refused.notSame': 'Không phải cùng một tệp: SHA-256 khác với mã bản nháp ghi nhận. Không có gì được gửi.',
+    'ownFiles.missingPosted': 'Tệp không còn trong thư mục của công ty. Chứng từ đã ghi sổ và mã băm vẫn còn: hãy khôi phục bản sao có đúng SHA-256 này; nội dung chứng từ không thay đổi.',
+    'ownFiles.refused.notSamePosted': 'Không phải cùng một tệp: SHA-256 khác với mã chứng từ này ghi nhận. Không có gì được lưu.',
     'ownFiles.refused.type': 'Không nhận loại tệp này. Hãy chuyển sang PDF, hoặc dùng ảnh, XML, CSV hay Excel.',
     'ownFiles.refused.mismatch': 'Nội dung không đúng với tên tệp (các byte đầu không khớp). Hãy lưu lại đúng định dạng.',
     'ownFiles.refused.size': 'Lớn hơn 10 MB. Hãy giảm dung lượng rồi đính kèm lại.',
@@ -4461,6 +4463,8 @@ export default language({
     'draft.confirm.own':
       'Bạn đã lập chứng từ này. Tự duyệt sẽ được ghi lại là tự duyệt, kèm tên bạn.',
     'draft.confirm.posts': 'Những gì được ghi sổ',
+    'draft.confirm.files': 'Các tệp được ký kèm',
+    'draft.confirm.noFiles': 'Không có tệp: bản nháp này chưa đính kèm tệp nào.',
     'draft.confirm.reason': 'Lý do (bắt buộc, lưu cùng quyết định)',
     'draft.confirm.send': 'Đồng ý, duyệt và ghi sổ',
     'draft.confirm.cancel': 'Quay lại',

@@ -26,6 +26,11 @@ defineProps<{
   badge?: { text: string; test: string } | null;
   /** Its drafter's own draft: Remove (and Put the file back when missing). */
   own?: boolean;
+  /**
+   * Issue 231 part 3: a posted record, to the owner or an approver: Put
+   * the file back when missing (same SHA-256 only), never Remove.
+   */
+  putBack?: boolean;
   /** Issue 231 part 2: the stored copy is gone. */
   missing?: boolean;
   /** Removing or putting back now. */
@@ -73,7 +78,7 @@ defineEmits<{
           {{ viewable(file.mediaType) ? t('sources.view') : t('sources.save') }}
         </Button>
         <Button
-          v-if="own && missing"
+          v-if="(own || putBack) && missing"
           variant="outline"
           size="sm"
           :disabled="working"
@@ -109,7 +114,13 @@ defineEmits<{
       class="text-sm text-status-warn-fg break-words"
       data-test="source-missing-line"
     >
-      {{ own ? t('ownFiles.missingOwn') : t('ownFiles.missingOther') }}
+      {{
+        own
+          ? t('ownFiles.missingOwn')
+          : putBack
+          ? t('ownFiles.missingPosted')
+          : t('ownFiles.missingOther')
+      }}
     </p>
     <Alert
       v-if="error"

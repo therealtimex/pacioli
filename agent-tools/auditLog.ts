@@ -76,7 +76,10 @@ export type ConfigAuditKind =
   | 'LeaseAdded'
   | 'LeaseChanged'
   // Issue 231: a draft journal entry's linked records.
-  | 'JournalLinksChanged';
+  | 'JournalLinksChanged'
+  // Issue 231 part 3: a missing file put back on a posted record, by a
+  // person (server/routes/uiDrafts.ts; written there, not by a tool).
+  | 'SourcePutBack';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

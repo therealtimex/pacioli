@@ -536,6 +536,7 @@ const printing = printState();
           :schema-name="d.schemaName"
           :name="d.name"
           :own="ownFiles"
+          :posted="Boolean(d.submitted)"
           boxed
           @changed="doc.load()"
         />

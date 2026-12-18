@@ -20,7 +20,7 @@ import {
 } from '../src/lib/sources';
 import { requestState } from '../src/lib/ownDraft';
 import { session } from '../src/lib/session';
-import { allNodes, mountPage, settle, waitFor } from './sfc';
+import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -979,4 +979,402 @@ test('S4-1: the compact card leaves out "Party or remark" when no row has one', 
     'one has one: shown'
   );
   party.unmount();
+});
+
+/* ---- 6. part 3: New invoice's files, a send dropped, the confirmation, put back on a posted record ---- */
+
+test('part 3: New invoice keeps files as chips until Save, sends them to the invoice, and holds its buttons until each has its result', async (t) => {
+  const before = { name: session.name, role: session.role };
+  session.name = 'Lan Nguyen';
+  session.role = 'owner' as typeof session.role;
+  try {
+    const order: string[] = [];
+    const listed: Any[] = [];
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    const page = await mountPage(path.join(pages, 'NewInvoice.vue'), {
+      route: '/new/purchase-invoice',
+      props: { side: 'purchase' },
+      mocks: {
+        'lib/build': { checkBuild: async () => undefined },
+        'lib/useApi': {
+          api: {
+            view: async (_tk: string, route: string) =>
+              route.startsWith('sources/')
+                ? { sources: listed, history: [] }
+                : {},
+            createDraft: async (_tk: string, kind: string) => {
+              order.push(`draft:${kind}`);
+              return {
+                kind,
+                draftedBy: 'Lan Nguyen',
+                replayed: false,
+                draft: { name: 'PINV-1201', invoice: { name: 'PINV-1201' } },
+              };
+            },
+            attachOwnSource: async (_tk: string, body: Any) => {
+              order.push(
+                `attach:${body.schemaName}:${body.name}:${body.fileName}`
+              );
+              await held;
+              listed.push(row(body.fileName, hex('e')));
+              return { draftedBy: 'Lan Nguyen', result: { changed: true } };
+            },
+            approvalSettings: async () => ({
+              settings: { requireSecondApprover: false },
+            }),
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    });
+    t.ok(page.before('inv-terms', 'inv-files'), 'after Terms');
+    t.ok(page.before('inv-files', 'inv-save'), 'before Save');
+    await pickOn(page.one('picks-input')!, [file('hoa-don-ncc.pdf', PDF)]);
+    t.equal(page.byTest('pick-chip').length, 1, 'a chip');
+    t.deepEqual(order, [], 'nothing sent before Save');
+
+    await setValue(page.where('id', 'inv-party')[0], 'Nong trai Doi Thong');
+    await setValue(page.where('id', 'inv-item-0')[0], 'Rau');
+    await setValue(page.where('id', 'inv-rate-0')[0], '100');
+    const form = allNodes(page.root).find((n) => n.tag === 'form')!;
+    await (form.props.onSubmit as (e: unknown) => Promise<void>)({
+      preventDefault() {},
+    });
+    await waitFor(() => order.length === 2);
+    t.deepEqual(
+      order,
+      [
+        'draft:purchase-invoice',
+        'attach:PurchaseInvoice:PINV-1201:hoa-don-ncc.pdf',
+      ],
+      'the draft, then its file, to the invoice'
+    );
+    t.deepEqual(
+      [
+        page.byTest('inv-files').length,
+        page.byTest('own-draft').length,
+        page.byTest('inv-another').length,
+        page.byTest('sources').length,
+      ],
+      [0, 0, 0, 0],
+      'while it goes: no approval buttons, no "another", no card yet (Product/UX S3)'
+    );
+    release();
+    t.ok(
+      await waitFor(() => page.byTest('own-draft').length > 0),
+      'its result in: the approval buttons'
+    );
+    t.deepEqual(
+      [
+        page.text('inv-files-status'),
+        page.byTest('inv-another').length,
+        page.byTest('own-attach').length,
+        page.before('sources', 'own-draft'),
+      ],
+      [tr('ownFiles.attached', { count: 1 }), 1, 1, true],
+      'said; "another" back; the card live, before the buttons'
+    );
+    page.unmount();
+  } finally {
+    Object.assign(session, before);
+  }
+});
+
+test('part 3 (Product/UX S3, and S2 as built): the form reset while files go: every file is still sent; only the words are dropped', async (t) => {
+  const before = { name: session.name, role: session.role };
+  session.name = 'Lan Nguyen';
+  session.role = 'owner' as typeof session.role;
+  try {
+    const sent: string[] = [];
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    const settled: boolean[] = [];
+    const part = await mountPage(path.join(components, 'SavedDraftFiles.vue'), {
+      props: {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-1001',
+        files: [
+          {
+            file: file('a.pdf', PDF),
+            fileName: 'a.pdf',
+            mediaType: 'application/pdf',
+            bytes: PDF.length,
+          },
+          {
+            file: file('b.pdf', PDF),
+            fileName: 'b.pdf',
+            mediaType: 'application/pdf',
+            bytes: PDF.length,
+          },
+        ],
+        requested: false,
+        posted: false,
+        prefix: 'inv',
+        onSettled: (v: boolean) => settled.push(v),
+      },
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async () => ({ sources: [], history: [] }),
+            attachOwnSource: async (_tk: string, body: Any) => {
+              sent.push(body.fileName);
+              if (body.fileName !== 'a.pdf')
+                return { draftedBy: 'Lan Nguyen', result: { changed: true } };
+              // The first refused after the reset: the rest still go.
+              await held;
+              throw new ApiError(400, 'VALIDATION_ERROR', 'mismatch', {
+                sourceCode: 'TYPE_MISMATCH',
+              });
+            },
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    });
+    await waitFor(() => sent.length === 1);
+    t.ok(part.text('inv-files-status').includes('a.pdf'), 'the first going');
+    part.unmount();
+    release();
+    await settle();
+    await new Promise((r) => setTimeout(r, 50));
+    t.ok(
+      await waitFor(() => sent.length === 2),
+      'the second still sent: the saved draft gets every file chosen'
+    );
+    t.deepEqual(sent, ['a.pdf', 'b.pdf'], 'in order');
+    t.deepEqual(settled, [false], 'and no "settled" for the old form');
+
+    // The last file still going when the form is reset: its result, too,
+    // is dropped: no "settled" for the old form.
+    let releaseLast: () => void = () => undefined;
+    const last = new Promise<void>((r) => (releaseLast = r));
+    const settledLast: boolean[] = [];
+    const one = await mountPage(path.join(components, 'SavedDraftFiles.vue'), {
+      props: {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-1002',
+        files: [
+          {
+            file: file('c.pdf', PDF),
+            fileName: 'c.pdf',
+            mediaType: 'application/pdf',
+            bytes: PDF.length,
+          },
+        ],
+        requested: false,
+        posted: false,
+        prefix: 'inv',
+        onSettled: (v: boolean) => settledLast.push(v),
+      },
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async () => ({ sources: [], history: [] }),
+            attachOwnSource: async () => {
+              await last;
+              return { draftedBy: 'Lan Nguyen', result: { changed: true } };
+            },
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    });
+    await waitFor(() => settledLast.length === 1);
+    one.unmount();
+    releaseLast();
+    await settle();
+    await new Promise((r) => setTimeout(r, 50));
+    t.deepEqual(settledLast, [false], 'the last one’s result dropped too');
+  } finally {
+    Object.assign(session, before);
+  }
+});
+
+test('part 3 (Product/UX S3-1 of part 2): the confirmation lists the files the request signs: names and sizes, the hash muted', async (t) => {
+  const before = { name: session.name, role: session.role };
+  session.name = 'Lan Nguyen';
+  session.role = 'owner' as typeof session.role;
+  try {
+    const mount = (sourceFiles: Any[] | undefined) =>
+      mountPage(path.join(components, 'OwnDraftActions.vue'), {
+        props: {
+          schemaName: 'PurchaseInvoice',
+          name: 'PINV-1201',
+          summary: 'Nong trai',
+        },
+        mocks: {
+          'lib/useApi': {
+            api: {
+              approvalSettings: async () => ({
+                settings: { requireSecondApprover: false },
+              }),
+              requestApproval: async () => ({
+                approval: {
+                  id: 'APR-0007',
+                  status: 'pending',
+                  schemaName: 'PurchaseInvoice',
+                  name: 'PINV-1201',
+                  contentHash: 'c'.repeat(64),
+                  snapshot: {
+                    schemaName: 'PurchaseInvoice',
+                    name: 'PINV-1201',
+                    ...(sourceFiles ? { sourceFiles } : {}),
+                  },
+                },
+              }),
+            },
+            token: () => 'tk',
+            handleError: String,
+          },
+        },
+      });
+    const two = await mount([
+      row('hoa-don.pdf', hex('a'), { bytes: 2048 }),
+      row('bang-ke.xml', hex('b'), {
+        mediaType: 'application/xml',
+        bytes: 512,
+      }),
+    ]);
+    await waitFor(() => two.byTest('own-approve-post').length > 0);
+    await two.click('own-approve-post');
+    t.ok(
+      await waitFor(() => two.byTest('own-confirm-file').length === 2),
+      'two files'
+    );
+    const rows = two.byTest('own-confirm-file').map((n) => textOf(n));
+    t.ok(
+      rows[0].includes('hoa-don.pdf') &&
+        rows[0].includes('application/pdf') &&
+        rows[0].includes(hex('a')) &&
+        rows[1].includes('bang-ke.xml'),
+      'each: its name, type and size, and its hash'
+    );
+    t.ok(
+      two.before('own-confirm-files', 'own-confirm-reason'),
+      'before the reason'
+    );
+    two.unmount();
+
+    const none = await mount([]);
+    await waitFor(() => none.byTest('own-approve-post').length > 0);
+    await none.click('own-approve-post');
+    t.ok(
+      await waitFor(() => none.byTest('own-confirm-no-files').length === 1),
+      'none: said'
+    );
+    t.equal(
+      none.text('own-confirm-no-files'),
+      tr('draft.confirm.noFiles'),
+      'in words'
+    );
+    none.unmount();
+  } finally {
+    Object.assign(session, before);
+  }
+});
+
+test('part 3: a posted record’s missing file: the owner or an approver puts it back, the same file only; never Remove; a viewer gets nothing', async (t) => {
+  const before = { name: session.name, role: session.role };
+  try {
+    let same = false;
+    const calls: Any[] = [];
+    let files: Any[] = [row('hoa-don.pdf', hex('c'), { missing: true })];
+    const mocks = {
+      'lib/useApi': {
+        api: {
+          view: async () => ({ sources: files, history: [] }),
+          putBackPostedSource: async (_tk: string, body: Any) => {
+            calls.push(body);
+            if (!same)
+              throw new ApiError(400, 'VALIDATION_ERROR', 'not the same', {
+                reason: 'NOT_THE_SAME_FILE',
+                sha256: hex('c'),
+              });
+            files = [row('hoa-don.pdf', hex('c'))];
+            return {
+              putBackBy: body.putBackBy,
+              result: { putBack: true, changed: false },
+            };
+          },
+        },
+        token: () => 'tk',
+        handleError: String,
+      },
+    };
+    const props = {
+      schemaName: 'PurchaseInvoice',
+      name: 'PINV-1100',
+      posted: true,
+      boxed: true,
+    };
+
+    session.name = 'Viet Le';
+    session.role = 'viewer' as typeof session.role;
+    const seen = await mountPage(path.join(components, 'SourceFiles.vue'), {
+      props,
+      mocks,
+    });
+    t.ok(
+      await waitFor(() => seen.byTest('sources-viewer').length > 0),
+      'a viewer: source files aren’t theirs to read'
+    );
+    t.equal(seen.byTest('source-put-back').length, 0, 'nothing to do');
+    seen.unmount();
+
+    session.name = 'Hoa Pham';
+    session.role = 'approver' as typeof session.role;
+    const card = await mountPage(path.join(components, 'SourceFiles.vue'), {
+      props,
+      mocks,
+    });
+    await waitFor(() => card.byTest('source-missing').length > 0);
+    t.deepEqual(
+      [
+        card.byTest('source-put-back').length,
+        card.byTest('source-remove').length,
+        card.byTest('own-attach').length,
+        card.text('source-missing-line'),
+      ],
+      [1, 0, 0, tr('ownFiles.missingPosted')],
+      'an approver: Put the file back; no Remove, no Attach'
+    );
+    const back = card.one('own-put-back-picker')!;
+    Object.defineProperty(back, 'click', { value: () => undefined });
+    await card.click('source-put-back');
+    await pickOn(back, [file('hoa-don-khac.pdf', PDF)]);
+    t.deepEqual(
+      [
+        calls[0]?.putBackBy,
+        calls[0]?.schemaName,
+        calls[0]?.name,
+        calls[0]?.fileName,
+      ],
+      ['Hoa Pham', 'PurchaseInvoice', 'PINV-1100', 'hoa-don.pdf'],
+      'sent by who is signed in, under the row’s own name'
+    );
+    t.equal(
+      card.text('source-error'),
+      tr('ownFiles.refused.notSamePosted'),
+      'other bytes: not the same file as the record names'
+    );
+    same = true;
+    await card.click('source-put-back');
+    await pickOn(back, [file('hoa-don.pdf', PDF)]);
+    t.ok(
+      await waitFor(() => card.byTest('source-missing').length === 0),
+      'put back: no longer missing'
+    );
+    t.equal(
+      card.text('posted-status'),
+      tr('ownFiles.putBackAs', { file: 'hoa-don.pdf' }),
+      'said'
+    );
+    card.unmount();
+  } finally {
+    Object.assign(session, before);
+  }
 });

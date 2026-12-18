@@ -49,7 +49,10 @@ import {
   sha256Of,
   SOURCE_DOCUMENTS,
   sourceFilesFor,
+  storeBytes,
 } from '../../agent-tools/sources/store';
+import { randomUUID } from 'crypto';
+import { ModelNameEnum } from 'models/types';
 import { RouteContext, Router, sendJson } from '../http';
 
 export const UI_DRAFT_TOOLS = {
@@ -384,4 +387,118 @@ export function register(router: Router) {
       own: 'removes its files',
     })
   );
+  router.post('/api/ui/records/source-put-back', putBackPosted, {
+    maxBodyBytes: ATTACH_MAX_BODY,
+  });
+}
+
+/**
+ * Issue 231 part 3 (lead, LEAD-OK-231.md, Product/UX's note): "Put the file
+ * back" on a posted (or cancelled) record, for a file no backup kept. It
+ * changes nothing signed: the record names the file by its SHA-256, and only
+ * bytes with that exact hash are stored, under that hash; the record itself
+ * isn't written. The owner or an approver signed in (a viewer is refused by
+ * authorizeApproverWho, the agent key by the credential); never a different
+ * file. Each put-back is an AuditRecord (SourcePutBack) on the record, by
+ * who did it. A draft's files are put back by who drafted it (source-put-back
+ * under /api/ui/drafts), or by the agent (attach_source).
+ */
+async function putBackPosted(ctx: RouteContext) {
+  try {
+    const { who } = authorizeApproverWho(ctx.req.headers, 'ui/records/source-put-back');
+    if (companySetupPending()) throw setupRequiredError();
+    const fyo = companyFyo();
+    if (!fyo) throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
+    const input = (
+      ctx.body && typeof ctx.body === 'object' && !Array.isArray(ctx.body) ? ctx.body : {}
+    ) as Record<string, unknown>;
+    const by = putBackByOf(input.putBackBy, who);
+    const schemaName = typeof input.schemaName === 'string' ? input.schemaName : '';
+    if (!(SOURCE_DOCUMENTS as readonly string[]).includes(schemaName))
+      throw validationError([{ field: 'schemaName', message: `one of ${SOURCE_DOCUMENTS.join(', ')}` }]);
+    const name = typeof input.name === 'string' ? input.name : '';
+    if (!name) throw validationError([{ field: 'name', message: 'is required' }]);
+    const [doc] = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['submitted', 'cancelled'],
+      filters: { name },
+      limit: 1,
+    })) as { submitted?: unknown; cancelled?: unknown }[];
+    if (!doc)
+      throw new AgentToolError('NOT_FOUND', `name: ${schemaName} "${name}" was not found`, {
+        field: 'name',
+        issues: [{ field: 'name', message: 'not found' }],
+      });
+    if (!Number(doc.submitted) && !Number(doc.cancelled))
+      throw new AgentToolError(
+        'CONFLICT',
+        `${name} is a draft: who drafted it puts its files back, on its page (or the agent, with attach_source)`,
+        { field: 'name', issues: [{ field: 'name', message: 'is a draft' }], reason: 'NOT_POSTED' }
+      );
+    const asked = typeof input.fileName === 'string' ? input.fileName.trim() : '';
+    const link = (await sourceFilesFor(fyo, schemaName, name)).find((f) => f.fileName === asked);
+    if (!link)
+      throw new AgentToolError('NOT_FOUND', `fileName: "${asked}" is not a file of ${schemaName} "${name}"`, {
+        field: 'fileName',
+        issues: [{ field: 'fileName', message: 'not a file of this record' }],
+      });
+    const bytes = bytesOf(input);
+    if (!bytes || sha256Of(bytes) !== link.sha256)
+      throw new AgentToolError('VALIDATION_ERROR', `contentBase64: not the same file as "${asked}" (its SHA-256 differs)`, {
+        field: 'contentBase64',
+        issues: [{ field: 'contentBase64', message: 'not the same file: its SHA-256 differs' }],
+        reason: 'NOT_THE_SAME_FILE',
+        sha256: link.sha256,
+      });
+    if (isStored(fyo, link.sha256)) {
+      sendJson(ctx.res, 200, {
+        success: true,
+        putBackBy: by,
+        result: { file: link, alreadyThere: true, changed: false, auditRecord: null },
+      });
+      return;
+    }
+    storeBytes(fyo, bytes);
+    const auditRecord = `put-back:${randomUUID()}#${name}`;
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.AuditRecord, {
+        name: auditRecord,
+        run: 'ui',
+        source: 'put_back_source',
+        kind: 'SourcePutBack',
+        targetType: schemaName,
+        targetName: name,
+        before: JSON.stringify(link),
+        after: JSON.stringify(link),
+        note: `put_back_source by human:${by}: Put back on the posted record from a copy with the same SHA-256`,
+      })
+      .sync();
+    sendJson(ctx.res, 200, {
+      success: true,
+      putBackBy: by,
+      result: { file: link, putBack: true, changed: false, auditRecord },
+    });
+  } catch (err) {
+    const e = toAgentToolError(err);
+    sendJson(ctx.res, httpStatusFor(e.code), {
+      success: false,
+      error: e.message,
+      code: e.code,
+      details: e.details ?? null,
+    });
+  }
+}
+
+/** Who puts the file back: a named approver is their sign-in; the owner's key names the person. */
+function putBackByOf(given: unknown, who: { kind: 'owner' } | { kind: 'approver'; fullName: string }): string {
+  const text = typeof given === 'string' ? given.trim() : '';
+  if (who.kind === 'approver') {
+    if (text && !samePrincipal(text, who.fullName))
+      throw validationError([
+        { field: 'putBackBy', message: `must be ${who.fullName} (your sign-in's name), or left out` },
+      ]);
+    return who.fullName;
+  }
+  if (!text || text.length > 140)
+    throw validationError([{ field: 'putBackBy', message: 'who puts the file back: 1 to 140 characters' }]);
+  return text;
 }

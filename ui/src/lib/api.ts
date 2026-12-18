@@ -70,6 +70,8 @@ export interface OwnSourceResult {
   removed?: string;
   renamedFrom?: string;
   alreadyAttached?: boolean;
+  /** Issue 231 part 3: a posted record's file was there already. */
+  alreadyThere?: boolean;
   putBack?: boolean;
 }
 
@@ -1040,6 +1042,28 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           token,
           'POST',
           'api/ui/drafts/source-put-back',
+          body
+        )
+      ),
+    /**
+     * Issue 231 part 3: "Put the file back" on a posted record, the owner or
+     * an approver (same SHA-256 only; recorded as SourcePutBack).
+     */
+    putBackPostedSource: (
+      token: string,
+      body: {
+        putBackBy: string;
+        schemaName: string;
+        name: string;
+        fileName: string;
+        contentBase64: string;
+      }
+    ) =>
+      changing(
+        call<{ putBackBy: string; result: OwnSourceResult }>(
+          token,
+          'POST',
+          'api/ui/records/source-put-back',
           body
         )
       ),

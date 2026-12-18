@@ -72,8 +72,13 @@ const props = withDefaults(
     boxed?: boolean;
     /** Issue 231 part 2: its drafter's own draft (attach, remove, put back). */
     own?: boolean;
+    /**
+     * Issue 231 part 3: a posted (or cancelled) record: the owner or an
+     * approver puts a missing file back (same SHA-256 only, recorded).
+     */
+    posted?: boolean;
   }>(),
-  { signed: null, onApproval: false, boxed: false, own: false }
+  { signed: null, onApproval: false, boxed: false, own: false, posted: false }
 );
 const emit = defineEmits<{ (e: 'changed'): void }>();
 
@@ -225,6 +230,10 @@ async function open(f: SourceFile) {
 const editable = computed(
   () => props.own && !props.onApproval && !viewer.value
 );
+/** Issue 231 part 3: Put the file back on a posted record (never a viewer). */
+const postedPutBack = computed(
+  () => props.posted && !props.own && !props.onApproval && !viewer.value
+);
 /** The hashes list_sources says are missing (on an approval: the signed ones too). */
 const missingShas = computed(
   () =>
@@ -258,6 +267,9 @@ const body = () => ({
 function refusedText(err: unknown): string {
   if (err instanceof ApiError && !isTokenRefusal(err)) {
     const k = ownFileRefusal(err.details);
+    // Issue 231 part 3: on a posted record, the record names the file.
+    if (k === 'ownFiles.refused.notSame' && postedPutBack.value)
+      return t('ownFiles.refused.notSamePosted');
     return k
       ? t(k)
       : t('sources.failed', { message: `${err.code}: ${err.message}` });
@@ -379,16 +391,25 @@ async function pickedBack(ev: Event) {
   fileError.value = null;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    await api.putBackOwnSource(token(), {
-      ...body(),
-      idempotencyKey: keyOf(),
-      fileName: f.fileName,
-      contentBase64: toBase64(bytes),
-    });
+    if (postedPutBack.value)
+      await api.putBackPostedSource(token(), {
+        putBackBy: session.name,
+        schemaName: props.schemaName,
+        name: props.name,
+        fileName: f.fileName,
+        contentBase64: toBase64(bytes),
+      });
+    else
+      await api.putBackOwnSource(token(), {
+        ...body(),
+        idempotencyKey: keyOf(),
+        fileName: f.fileName,
+        contentBase64: toBase64(bytes),
+      });
     progress.value = t('ownFiles.putBackAs', { file: f.fileName });
     await load();
     emit('changed');
-    await focusOn('own-status');
+    await focusOn(postedPutBack.value ? 'posted-status' : 'own-status');
   } catch (err) {
     fileError.value = { sha: f.sha256, text: refusedText(err), warn: false };
   } finally {
@@ -479,6 +500,7 @@ const who = (f: SourceFile) => {
           :busy="busy === f.sha256"
           :error="errorOf(f)"
           :own="editable"
+          :put-back="postedPutBack"
           :missing="isMissing(f)"
           :working="working === f.fileName"
           @open="open"
@@ -537,6 +559,25 @@ const who = (f: SourceFile) => {
         </li>
       </ul>
     </template>
+    <input
+      v-if="editable || postedPutBack"
+      ref="putBackPicker"
+      type="file"
+      class="sr-only"
+      tabindex="-1"
+      aria-hidden="true"
+      data-test="own-put-back-picker"
+      @change="pickedBack"
+    />
+    <p
+      v-if="postedPutBack && progress"
+      class="text-sm"
+      role="status"
+      tabindex="-1"
+      data-test="posted-status"
+    >
+      {{ progress }}
+    </p>
     <div v-if="editable" class="space-y-2" data-test="own-files">
       <p v-if="!files.length" class="text-text-muted" data-test="own-none">
         {{ t('ownFiles.none') }}
@@ -551,15 +592,6 @@ const who = (f: SourceFile) => {
         :accept="ATTACH_ACCEPT"
         data-test="own-picker"
         @change="picked"
-      />
-      <input
-        ref="putBackPicker"
-        type="file"
-        class="sr-only"
-        tabindex="-1"
-        aria-hidden="true"
-        data-test="own-put-back-picker"
-        @change="pickedBack"
       />
       <Button
         variant="outline"

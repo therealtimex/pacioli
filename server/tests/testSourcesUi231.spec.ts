@@ -19,6 +19,7 @@ import { PDFDocument } from 'pdf-lib';
 import { RunningServer, startServer } from 'server/app';
 import { getFyo } from 'server/core';
 import { sourcesDir } from '../../agent-tools/sources/store';
+import { makeCredential } from 'server/credentials';
 import test from 'tape';
 
 const APPROVER_TOKEN = 'sources-231-approver-token-0123456789';
@@ -693,6 +694,208 @@ test('Product/UX S2-1: after a file change the request is stale, and its drafter
     got.body.approval?.snapshot ?? got.body.approval ?? {}
   );
   t.ok(signed.includes('chung-tu.pdf'), 'the new request signs the file');
+});
+
+test('issue 231 part 3: Put the file back on a posted record: the same hash only, the owner or an approver, recorded', async (t) => {
+  const fyo = getFyo();
+  const act = {
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'issue 231 part 3 test',
+  };
+  const approver = (
+    await makeCredential(fyo, { kind: 'approver', fullName: 'Hoa Pham' }, act)
+  ).token;
+  const viewer = (
+    await makeCredential(fyo, { kind: 'viewer', fullName: 'Viet Le' }, act)
+  ).token;
+
+  // A journal entry drafted, with a file, approved and posted.
+  const draft = await http(
+    'POST',
+    '/api/ui/drafts/journal-entry',
+    APPROVER_TOKEN,
+    {
+      idempotencyKey: `ui-je-231-posted-${++seq}`,
+      draftedBy: 'Lan Nguyen',
+      date: '2026-06-30',
+      userRemark: 'Chi phí đã ghi sổ',
+      lines: LINES('400000'),
+    }
+  );
+  const name = String(draft.body.draft?.name ?? '');
+  const bytes = await pdfBytes('Hoa don da ghi so 231');
+  t.equal(
+    (
+      await attach(
+        'JournalEntry',
+        name,
+        'Lan Nguyen',
+        'hoa-don.pdf',
+        bytes,
+        'application/pdf'
+      )
+    ).status,
+    200,
+    'a file attached to the draft'
+  );
+  const req = await http('POST', '/api/approvals/request', APPROVER_TOKEN, {
+    draftedBy: 'Lan Nguyen',
+    reason: 'Drafted in the approval UI by Lan Nguyen',
+    schemaName: 'JournalEntry',
+    name,
+  });
+  const id = String(req.body.approval?.id ?? '');
+  const decided = await http(
+    'POST',
+    `/api/approvals/${id}/decide`,
+    APPROVER_TOKEN,
+    {
+      decision: 'approve',
+      approverKind: 'human',
+      approverId: 'Minh Tran',
+      reason: 'Checked against the invoice.',
+    }
+  );
+  const posted = await http(
+    'POST',
+    `/api/approvals/${id}/post`,
+    APPROVER_TOKEN,
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.deepEqual(
+    [req.status, decided.status, posted.status],
+    [201, 200, 200],
+    `asked, approved and posted: ${name}`
+  );
+
+  const listed = async () =>
+    ((
+      await http(
+        'GET',
+        `/api/view/sources/JournalEntry/${encodeURIComponent(name)}`,
+        APPROVER_TOKEN
+      )
+    ).body ?? {}) as Any;
+  const row = ((await listed()).sources as Any[]).find(
+    (f) => f.fileName === 'hoa-don.pdf'
+  );
+  const stored = path.join(sourcesDir(fyo), String(row.sha256));
+  fs.renameSync(stored, path.join(tmpDir, 'posted-aside.pdf'));
+  t.equal(
+    ((await listed()).sources as Any[])[0]?.missing,
+    true,
+    'its file is gone: missing'
+  );
+
+  const put = (token: string, body: Record<string, unknown>) =>
+    http('POST', '/api/ui/records/source-put-back', token, {
+      schemaName: 'JournalEntry',
+      name,
+      fileName: 'hoa-don.pdf',
+      contentBase64: bytes.toString('base64'),
+      ...body,
+    });
+  const audits = async () =>
+    (await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['kind', 'source', 'note', 'targetName'],
+      filters: { kind: 'SourcePutBack', targetName: name },
+    })) as Any[];
+
+  const byViewer = await put(viewer, {});
+  t.deepEqual(
+    [byViewer.status, byViewer.body.code],
+    [403, 'VIEWER_NOT_ALLOWED'],
+    'a viewer: refused'
+  );
+  const byAgent = await put(AGENT_TOKEN, { putBackBy: 'books-agent' });
+  t.ok(
+    byAgent.status === 401 || byAgent.status === 403,
+    `the agent key: refused (${byAgent.status} ${byAgent.body.code})`
+  );
+  const wrong = await put(approver, {
+    contentBase64: (await pdfBytes('Khong phai')).toString('base64'),
+  });
+  t.deepEqual(
+    [wrong.status, wrong.body.details?.reason, wrong.body.details?.sha256],
+    [400, 'NOT_THE_SAME_FILE', row.sha256],
+    'other bytes: not the same file'
+  );
+  const unknown = await put(approver, { fileName: 'khac.pdf' });
+  t.deepEqual(
+    [unknown.status, unknown.body.code],
+    [404, 'NOT_FOUND'],
+    'a name the record has not: not found'
+  );
+  const onDraft = await put(approver, { name: mine });
+  t.deepEqual(
+    [onDraft.status, onDraft.body.details?.reason],
+    [409, 'NOT_POSTED'],
+    "a draft: its drafter's route, not this one"
+  );
+  const asOther = await put(approver, { putBackBy: 'Minh Tran' });
+  t.deepEqual(
+    [asOther.status, asOther.body.details?.issues?.[0]?.field],
+    [400, 'putBackBy'],
+    'an approver puts it back as themself only'
+  );
+  const ownerNoName = await put(APPROVER_TOKEN, {});
+  t.deepEqual(
+    [ownerNoName.status, ownerNoName.body.details?.issues?.[0]?.field],
+    [400, 'putBackBy'],
+    "the owner's key names the person"
+  );
+  t.notOk(fs.existsSync(stored), 'nothing stored by any of those');
+  t.equal((await audits()).length, 0, 'nothing recorded by any of those');
+
+  const back = await put(approver, { fileName: ' hoa-don.pdf ' });
+  t.deepEqual(
+    [
+      back.status,
+      back.body.putBackBy,
+      back.body.result?.putBack,
+      back.body.result?.changed,
+    ],
+    [200, 'Hoa Pham', true, false],
+    'the same bytes, by an approver (the name trimmed): put back, nothing signed changed'
+  );
+  t.ok(fs.existsSync(stored), 'stored under its hash');
+  t.notOk(((await listed()).sources as Any[])[0]?.missing, 'no longer missing');
+  const recorded = await audits();
+  t.deepEqual(
+    recorded.map((r) => [r.kind, r.source, r.note]),
+    [
+      [
+        'SourcePutBack',
+        'put_back_source',
+        'put_back_source by human:Hoa Pham: Put back on the posted record from a copy with the same SHA-256',
+      ],
+    ],
+    'recorded on the record, by who'
+  );
+  t.ok(
+    ((await listed()).history as Any[]).some((h) => h.kind === 'SourcePutBack'),
+    "in the record's file history"
+  );
+  const again = await put(APPROVER_TOKEN, { putBackBy: 'Lan Nguyen' });
+  t.deepEqual(
+    [again.status, again.body.result?.alreadyThere, (await audits()).length],
+    [200, true, 1],
+    'there already: said, nothing recorded twice'
+  );
+  const doc = await http(
+    'GET',
+    `/api/view/document/JournalEntry/${encodeURIComponent(name)}`,
+    APPROVER_TOKEN
+  );
+  t.deepEqual(
+    ((doc.body.document?.sources ?? []) as Any[]).map((f) => [
+      f.fileName,
+      f.sha256,
+    ]),
+    [['hoa-don.pdf', row.sha256]],
+    'the posted record names the same file'
+  );
 });
 
 test('teardown', async (t) => {

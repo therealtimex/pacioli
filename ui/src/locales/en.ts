@@ -1656,6 +1656,8 @@ export default language({
     'ownFiles.ask.stale': 'The draft changed since its last request, so that request can no longer post it. Ask again.',
     'ownFiles.refused.notYours': 'Only who drafted it changes its files here.',
     'ownFiles.refused.notSame': 'Not the same file: its SHA-256 differs from the one this draft names. Nothing was sent.',
+    'ownFiles.missingPosted': 'The file is gone from the company’s folder. The posted record and its hash are intact: put back a copy with this SHA-256; nothing the record says changes.',
+    'ownFiles.refused.notSamePosted': 'Not the same file: its SHA-256 differs from the one this record names. Nothing was stored.',
     'ownFiles.refused.type': 'This type isn’t taken. Make it a PDF, or use an image, XML, CSV or Excel file.',
     'ownFiles.refused.mismatch': 'Its content isn’t what its name says (the first bytes don’t match). Save it again in its own format.',
     'ownFiles.refused.size': 'Larger than 10 MB. Make it smaller and attach it again.',
@@ -4565,6 +4567,8 @@ export default language({
     'draft.confirm.own':
       'You drafted this entry. Approving it yourself is recorded as self-approved, with your name.',
     'draft.confirm.posts': 'What posts',
+    'draft.confirm.files': 'Files signed with it',
+    'draft.confirm.noFiles': 'No files: none is attached to this draft.',
     'draft.confirm.reason': 'Reason (required, stored with the decision)',
     'draft.confirm.send': 'Yes, approve and post',
     'draft.confirm.cancel': 'Go back',
