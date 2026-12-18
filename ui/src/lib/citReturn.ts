@@ -285,9 +285,9 @@ export const citReturnHiddenType = (
  * or null for another error: a year before 2026, a fiscal year not from
  * 1 January, a company outside Vietnam.
  */
-export function citReturnRefusalKey(err: unknown): string | null {
+export function citReturnRefusalKey(err: unknown, owner = true): string | null {
   const year = citYearRefusal(err);
-  if (year) return `citReturn.refused.${year}`;
+  if (year) return citYearRefusedKey('citReturn', year, owner);
   const e = err as { code?: unknown; details?: { field?: unknown } } | null;
   if (e?.code === 'BUSINESS_RULE_VIOLATION' && e.details?.field === 'region')
     return 'citQuarters.refused.notVietnam';
@@ -321,6 +321,37 @@ export function citYearRefusal(err: unknown): string | null {
 }
 
 /**
+ * Issue 116 follow-up (Product/UX S3-2): the first year a CIT page lists:
+ * `first`, or the year the books start (the first day anything posts) if
+ * later, but never after this year.
+ */
+export function citFirstYear(
+  first: number,
+  booksStart: string | null | undefined,
+  thisYear: string
+): number {
+  const b = /^\d{4}/.test(booksStart ?? '')
+    ? Number((booksStart as string).slice(0, 4))
+    : 0;
+  return Math.max(first, Math.min(b, Number(thisYear)));
+}
+
+/**
+ * Issue 116 follow-up (Product/UX S3-1): the words for a refused year. Only
+ * the owner's sign-in sets the tax group, so anyone else is told the owner
+ * sets it.
+ */
+export function citYearRefusedKey(
+  page: 'citReturn' | 'citQuarters',
+  reason: string,
+  owner: boolean
+): string {
+  if (reason === 'noTaxGroup' && !owner)
+    return `${page}.refused.noTaxGroupByOwner`;
+  return `${page}.refused.${reason}`;
+}
+
+/**
  * Product/UX S2-1: a year the page can't give for the company's circular
  * or type: opened with no year in the address, the page goes on to this
  * year.
@@ -330,26 +361,50 @@ export const CIT_YEAR_TRY_NEXT = ['tt132Year', 'typeChanged'];
 /**
  * Product/UX Q1: the way on from a refused year: the tax group's card in
  * Settings, or the Tax on revenue page on the year's last quarter (this
- * year: none, so today's). Null for the rest.
+ * year: none, so today's). Product/UX S4-3: a Circular 132 year's next
+ * year on the same page, once that year has begun. Null for the rest.
  */
 export function citYearLink(
   reason: string | null,
   year: string,
-  thisYear: string
-): { to: { name: string; query: Record<string, string> }; key: string } | null {
+  thisYear: string,
+  /**
+   * Verifier v35 S3-2, Product/UX fu S3: whether this sign-in may open a
+   * page (the router's redirectFor rule): a link only to a page it opens.
+   * Settings is the owner's; Tax on revenue isn't a viewer's.
+   */
+  mayOpen: (page: string) => boolean = () => true
+): {
+  to: { name?: string; query: Record<string, string> };
+  key: string;
+  params?: Record<string, string>;
+} | null {
+  if (reason === 'tt132Year' && /^\d{4}$/.test(year)) {
+    const next = String(Number(year) + 1);
+    if (next > thisYear) return null;
+    return {
+      to: { query: { year: next } },
+      key: 'citReturn.refused.nextYearLink',
+      params: { year: next },
+    };
+  }
   if (reason === 'noTaxGroup')
-    return {
-      to: { name: 'settings', query: { focus: 'tax-group' } },
-      key: 'citReturn.refused.taxGroupLink',
-    };
+    return mayOpen('settings')
+      ? {
+          to: { name: 'settings', query: { focus: 'tax-group' } },
+          key: 'citReturn.refused.taxGroupLink',
+        }
+      : null;
   if (reason === 'citOnRevenue')
-    return {
-      to: {
-        name: 'revenue-tax',
-        query: year < thisYear ? { quarter: `${year}-Q4` } : {},
-      },
-      key: 'citReturn.refused.revenueTaxLink',
-    };
+    return mayOpen('revenue-tax')
+      ? {
+          to: {
+            name: 'revenue-tax',
+            query: year < thisYear ? { quarter: `${year}-Q4` } : {},
+          },
+          key: 'citReturn.refused.revenueTaxLink',
+        }
+      : null;
   return null;
 }
 

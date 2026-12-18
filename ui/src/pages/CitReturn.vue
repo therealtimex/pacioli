@@ -33,8 +33,10 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { isOwnerSignIn, session, t } from '../lib/session';
+import { redirectFor } from '../lib/credentials';
+import { isNamedApprover, isOwnerSignIn, session, t } from '../lib/session';
 import { today } from '../lib/format';
+import { hasOwnerMenu } from '../lib/nav';
 import { ownerAct } from '../lib/companies';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -54,6 +56,7 @@ import {
   citReturnQuery,
   citReturnRefusalKey,
   citYearLink,
+  citFirstYear,
   citYearRefusal,
   CIT_YEAR_TRY_NEXT,
   citReturnHiddenType,
@@ -101,13 +104,16 @@ const router = useRouter();
  */
 const tryNextYear = ref(false);
 const thisYear = () => today().slice(0, 4);
+/** Product/UX S3-2: from the year the books start, 2026 at the earliest. */
+const firstYear = () =>
+  citFirstYear(CIT_RETURN_FIRST_YEAR, session.companyView?.booksStart, thisYear());
 const defaultYear = () =>
   tryNextYear.value
     ? thisYear()
-    : String(Math.max(CIT_RETURN_FIRST_YEAR, Number(thisYear()) - 1));
+    : String(Math.max(firstYear(), Number(thisYear()) - 1));
 const years = computed(() => {
   const out: string[] = [];
-  for (let y = Number(today().slice(0, 4)); y >= CIT_RETURN_FIRST_YEAR; y--)
+  for (let y = Number(today().slice(0, 4)); y >= firstYear(); y--)
     out.push(String(y));
   return out;
 });
@@ -145,7 +151,12 @@ const yearRefusal = ref<string | null>(null);
 const wholeYear = computed(() => notAskedReason.value || yearRefusal.value);
 /** Product/UX Q1: the way on from the refused year, if there's one. */
 const yearLink = computed(() =>
-  citYearLink(wholeYear.value || null, fromAddress().year, thisYear())
+  citYearLink(
+    wholeYear.value || null,
+    fromAddress().year,
+    thisYear(),
+    (page) => !redirectFor(session.role, isNamedApprover(), page)
+  )
 );
 /**
  * ui r148a (Product/UX 112b S2): a household business isn't read here: said
@@ -302,6 +313,35 @@ function toggleAccount(code: string, on: boolean, list: AccountList) {
   problems.value = { ...problems.value, [list]: undefined };
 }
 /**
+ * Issue 116 follow-up (Product/UX S3-3): an owner's menu has no chart, so
+ * the account lists start closed for one, under a line saying what's
+ * ticked; open with a problem. Anyone else sees them open.
+ */
+const folds = computed(hasOwnerMenu);
+/**
+ * Verifier v35 S3-1: a fold stays open once a problem opened it (ticking
+ * an account clears the problem, not the fold); only its summary closes
+ * it, and a new problem opens it again.
+ */
+const opened = ref<Partial<Record<AccountList, boolean>>>({});
+watch(problems, (now) => {
+  for (const list of [
+    'nonDeductibleAccounts',
+    'interestAccounts',
+    'interestIncomeAccounts',
+  ] as const)
+    if (now[list]) opened.value = { ...opened.value, [list]: true };
+});
+function onFold(list: AccountList, e: Event) {
+  const open = (e.target as HTMLDetailsElement).open;
+  if (opened.value[list] !== open)
+    opened.value = { ...opened.value, [list]: open };
+}
+const tickedWords = (list: AccountList) =>
+  form.value[list].length
+    ? t('citReturn.ticked', { codes: form.value[list].join(', ') })
+    : t('citReturn.tickedNone');
+/**
  * Product/UX r188 S3: codes the address named that the list doesn't hold
  * (an agent's wrong link) can't be unticked; this drops them and shows the
  * return again.
@@ -353,7 +393,7 @@ const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
       typeRefused.value = type;
       return { refused: '' };
     }
-    const refused = citReturnRefusalKey(err);
+    const refused = citReturnRefusalKey(err, owner.value);
     if (refused) {
       lastRet = null;
       const reason = citYearRefusal(err);
@@ -668,7 +708,7 @@ onBeforeUnmount(donePrinting);
             :disabled="true"
             data-test="cit-return-year-choose"
           >
-            {{ t('citReturn.chooseYear', { first: CIT_RETURN_FIRST_YEAR }) }}
+            {{ t('citReturn.chooseYear', { first: firstYear() }) }}
           </option>
           <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
         </Select>
@@ -747,42 +787,52 @@ onBeforeUnmount(donePrinting);
         >
           {{ t('citReturn.accountsNone') }}
         </p>
-        <div
+        <component
+          :is="folds ? 'details' : 'div'"
           v-else
-          class="
-            max-h-64
-            overflow-y-auto
-            scroll-reveal
-            rounded
-            border border-border
-            p-2
-          "
+          :open="folds ? !!opened.nonDeductibleAccounts : undefined"
+          data-test="cit-return-fold-nonDeductibleAccounts"
+          @toggle="onFold('nonDeductibleAccounts', $event)"
         >
-          <label
-            v-for="a in chart.data.value"
-            :key="a.name"
-            class="flex items-start gap-2 py-0.5 text-sm"
-            :style="{ paddingInlineStart: `${(a.level - top) * 1}rem` }"
-            :data-code="a.accountNumber"
-            data-test="cit-return-account"
+          <summary v-if="folds" class="link cursor-pointer text-sm">
+            {{ tickedWords('nonDeductibleAccounts') }}
+          </summary>
+          <div
+            class="
+              max-h-64
+              overflow-y-auto
+              scroll-reveal
+              rounded
+              border border-border
+              p-2
+            "
           >
-            <input
-              type="checkbox"
-              class="mt-1"
-              :checked="
-                form.nonDeductibleAccounts.includes(a.accountNumber ?? '')
-              "
-              @change="
-                toggleAccount(
-                  a.accountNumber ?? '',
-                  ($event.target as HTMLInputElement).checked,
-                  'nonDeductibleAccounts'
-                )
-              "
-            />
-            <span class="wrap-anywhere">{{ accountWords(a) }}</span>
-          </label>
-        </div>
+            <label
+              v-for="a in chart.data.value"
+              :key="a.name"
+              class="flex items-start gap-2 py-0.5 text-sm"
+              :style="{ paddingInlineStart: `${(a.level - top) * 1}rem` }"
+              :data-code="a.accountNumber"
+              data-test="cit-return-account"
+            >
+              <input
+                type="checkbox"
+                class="mt-1"
+                :checked="
+                  form.nonDeductibleAccounts.includes(a.accountNumber ?? '')
+                "
+                @change="
+                  toggleAccount(
+                    a.accountNumber ?? '',
+                    ($event.target as HTMLInputElement).checked,
+                    'nonDeductibleAccounts'
+                  )
+                "
+              />
+              <span class="wrap-anywhere">{{ accountWords(a) }}</span>
+            </label>
+          </div>
+        </component>
         <p
           v-if="otherCodes.length && chart.data.value"
           class="flex flex-wrap items-center gap-2 text-sm"
@@ -853,40 +903,50 @@ onBeforeUnmount(donePrinting);
           >
             {{ t(`citReturn.interest.noAccount${cap1(l.field)}`) }}
           </p>
-          <div
+          <component
+            :is="folds ? 'details' : 'div'"
             v-else
-            class="
-              max-h-48
-              overflow-y-auto
-              scroll-reveal
-              rounded
-              border border-border
-              p-2
-            "
+            :open="folds ? !!opened[l.field] : undefined"
+            :data-test="`cit-return-fold-${l.field}`"
+            @toggle="onFold(l.field, $event)"
           >
-            <label
-              v-for="a in l.accounts"
-              :key="a.name"
-              class="flex items-start gap-2 py-0.5 text-sm"
-              :style="{ paddingInlineStart: `${(a.level - l.top) * 1}rem` }"
-              :data-code="a.accountNumber"
-              data-test="cit-return-interest-account"
+            <summary v-if="folds" class="link cursor-pointer text-sm">
+              {{ tickedWords(l.field) }}
+            </summary>
+            <div
+              class="
+                max-h-48
+                overflow-y-auto
+                scroll-reveal
+                rounded
+                border border-border
+                p-2
+              "
             >
-              <input
-                type="checkbox"
-                class="mt-1"
-                :checked="form[l.field].includes(a.accountNumber ?? '')"
-                @change="
-                  toggleAccount(
-                    a.accountNumber ?? '',
-                    ($event.target as HTMLInputElement).checked,
-                    l.field
-                  )
-                "
-              />
-              <span class="wrap-anywhere">{{ accountWords(a) }}</span>
-            </label>
-          </div>
+              <label
+                v-for="a in l.accounts"
+                :key="a.name"
+                class="flex items-start gap-2 py-0.5 text-sm"
+                :style="{ paddingInlineStart: `${(a.level - l.top) * 1}rem` }"
+                :data-code="a.accountNumber"
+                data-test="cit-return-interest-account"
+              >
+                <input
+                  type="checkbox"
+                  class="mt-1"
+                  :checked="form[l.field].includes(a.accountNumber ?? '')"
+                  @change="
+                    toggleAccount(
+                      a.accountNumber ?? '',
+                      ($event.target as HTMLInputElement).checked,
+                      l.field
+                    )
+                  "
+                />
+                <span class="wrap-anywhere">{{ accountWords(a) }}</span>
+              </label>
+            </div>
+          </component>
           <p
             v-if="l.accounts.length === 1"
             class="text-xs text-text-muted"
@@ -1031,7 +1091,7 @@ onBeforeUnmount(donePrinting);
             class="link"
             :to="yearLink.to"
             data-test="cit-return-refused-link"
-            >{{ t(yearLink.key) }}</router-link
+            >{{ t(yearLink.key, yearLink.params) }}</router-link
           >
         </template>
       </Notice>

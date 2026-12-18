@@ -682,7 +682,7 @@ test('a December sale returned in January: the page offers the sale’s year whe
   t.deepEqual(
     totals(await microRevenueTax(C, '2027-01-01', '2027-03-31')),
     ['600000.00', '180000.00', true, 0],
-    'by hand: 1 % and 0.5 % of 20 million goods, 5 % and 1.5 % of 8 million'
+    'by hand: 1 % and 0.3 % of 20 million goods, 5 % and 1.5 % of 8 million'
   );
   t.deepEqual(
     (await microRevenueTaxPage(C, '2028-03-15', '2027-Q1')).kinds.map(
@@ -743,6 +743,39 @@ test('a sale of a TT133 year returned in the first micro year goes by the return
   t.ok(
     no.status >= 400 && JSON.stringify(no.payload).includes('NOT_MICRO'),
     '2026 is still refused'
+  );
+  t.end();
+});
+
+test('a company that became micro during 2026: a 2026 sale returned in 2027 goes by 2026’s kinds (verdict v28 S4, mutant P3)', async (t) => {
+  const F = await company('tt133');
+  await F.doc
+    .getNewDoc('OrganizationTypeChange', {
+      effectiveFrom: '2026-07-01',
+      fromType: 'tt133',
+      toType: 'micro',
+      approverId: 'chu',
+      reason: 'thử',
+    } as Any)
+    .sync();
+  await F.singles.AccountingSettings!.setAndSync('organizationType', 'micro');
+  await january2027(F, t);
+  const dec = await sale(F, '2026-12-20', [['Quần áo', 10_000_000]]);
+  await sale(F, '2027-01-12', [['Quần áo', 10_000_000]], dec);
+  t.deepEqual(
+    totals(await microRevenueTax(F, '2027-01-01', '2027-03-31')),
+    ['700000.00', '210000.00', false, 1],
+    'micro on 31 December 2026, so 2026 can have kinds: before them, the return is to sort'
+  );
+  t.equal(
+    (await kinds(F, 2026, { 'Thời trang': 'goods' })).status,
+    200,
+    '2026’s kinds saved'
+  );
+  t.deepEqual(
+    totals(await microRevenueTax(F, '2027-01-01', '2027-03-31')),
+    ['600000.00', '180000.00', true, 0],
+    'by 2026’s kinds: as the December sale in the test above'
   );
   t.end();
 });

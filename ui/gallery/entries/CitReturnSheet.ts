@@ -1,8 +1,11 @@
 import { CIT_USD_RETURN } from '../sample/citVnd';
 import { h } from 'vue';
+import { RouterLink } from 'vue-router';
+import Notice from '../../src/components/ui/Notice.vue';
 import CitReturnSheet from '../../src/components/CitReturnSheet.vue';
 import type { CitReturn } from '../../src/lib/citReturn';
 import { LONG_WORD } from '../demo';
+import { t } from '../../src/lib/session';
 import { defineEntry } from '../types';
 import {
   CIT_RETURN_LOSS,
@@ -30,13 +33,60 @@ const LONG: CitReturn = {
   ),
 };
 
-/** Issue 116 piece 5: a micro-enterprise in tax group 2 or 4: A1 from B02-DNSN line 03. */
+/**
+ * Issue 116 piece 5: a micro-enterprise in tax group 2 or 4: A1 from
+ * B02-DNSN line 03. Dated 2027 (Product/UX S4-1): 2026 is a Circular 132
+ * year, which the page refuses for a micro-enterprise.
+ */
+const NEXT_YEAR = JSON.parse(
+  JSON.stringify(CIT_RETURN_PAYABLE)
+    .replace(/\b2027-(\d\d-\d\d)/g, '2028-$1')
+    .replace(/\b2026-(\d\d-\d\d)/g, '2027-$1')
+    .replace(/JV-2026/g, 'JV-2027')
+    .replace(/for 2026: B02-DNN/g, 'for 2027: B02-DNSN')
+) as CitReturn;
 const MICRO: CitReturn = {
-  ...CIT_RETURN_PAYABLE,
-  indicators: CIT_RETURN_PAYABLE.indicators.map((i) =>
+  ...NEXT_YEAR,
+  year: 2027,
+  indicators: NEXT_YEAR.indicators.map((i) =>
     i.id === 'A1' ? { ...i, from: 'B02-DNSN line 03' } : i
   ),
+  // Verifier v35 S4-2: 2027's prior year is 2026, a Circular 132 year for
+  // this micro-enterprise: the tool gives no total (citRateCheck 'tt132').
+  issues: NEXT_YEAR.issues.map((i) =>
+    i.code === 'CIT_RATE_CHECK'
+      ? {
+          ...i,
+          why: 'tt132',
+          priorYear: 2026,
+          priorYearTotal: null,
+          pointsTo: null,
+          message:
+            '2026 is in a fiscal year still on Circular 132, for which Pacioli keeps no B02-DNSN, …',
+        }
+      : i
+  ),
 };
+
+/**
+ * Product/UX S4-2: one of the notes the page gives in place of a year's
+ * return (group 1: CIT on revenue), with its way on, as the page has it
+ * above the sheet.
+ */
+const refusedNote = () =>
+  h(
+    Notice,
+    { level: 'note', 'data-test': 'cit-return-refused' },
+    {
+      default: () => t('citReturn.refused.citOnRevenue', { year: '2027' }),
+      action: () =>
+        h(
+          RouterLink,
+          { class: 'link', to: { name: 'revenue-tax', query: {} } },
+          () => t('citReturn.refused.revenueTaxLink')
+        ),
+    }
+  );
 
 export default defineEntry({
   id: 'cit-return-sheet',
@@ -64,6 +114,13 @@ export default defineEntry({
       label:
         'A micro-enterprise (tax group 2 or 4): A1 from its B02-DNSN, line 03',
       render: () => sheet(MICRO),
+    },
+    {
+      id: 'micro-refused',
+      kind: 'other',
+      label:
+        'A micro-enterprise in tax group 1: no return, CIT is on revenue (the page’s note)',
+      render: refusedNote,
     },
     {
       id: 'loss',
@@ -139,6 +196,6 @@ export default defineEntry({
     disabled: 'Nothing to act on but links to entries.',
     loading: 'Shown once the page has read the return, never on its own.',
     error:
-      'The page says what is wrong with the rate, an account or an amount at its field, and the view’s refusals (a year before 2026, a fiscal year not from 1 January) above the sheet.',
+      'The page says what is wrong with the rate, an account or an amount at its field, and the view’s refusals above the sheet, in place of the year’s return: a year before 2026, a fiscal year not from 1 January, and for a micro-enterprise a Circular 132 year, the year it became one, no tax group for all of the year, a tax group change onto CIT on revenue, CIT on revenue (groups 1 and 3: state micro-refused) and books kept in another currency.',
   },
 });

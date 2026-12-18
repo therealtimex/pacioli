@@ -779,6 +779,72 @@ test('verifier v23 S2-1: a taxed gift’s discount after tax, on an invoice post
   t.end();
 });
 
+/** Verdict v24 S4-1, S4-2: an invoice the old way (tax on the full line). */
+async function oldWay(donor: string, lines: L[], extra: Any, oldTax: number) {
+  const inv = await sell(donor, '2026-09-11', lines, extra);
+  const [row] = (await fyo.db.getAllRaw('TaxSummary', {
+    fields: ['name', 'amount'],
+    filters: { parent: inv.name! },
+  })) as { name: string; amount: string }[];
+  const newTax = Number(row.amount);
+  await fyo.db.update('TaxSummary', {
+    name: row.name,
+    amount: fyo.pesa(oldTax),
+  });
+  const stored = (await fyo.doc.getDoc('SalesInvoice', inv.name!, {
+    skipDocumentCache: true,
+  })) as Invoice;
+  return { inv, newTax, way: await stored.taxBaseWay() };
+}
+
+test('verdict v24 S4-1: the old way, an amount off each of 3 units', async (t) => {
+  const donor = 'Old way, 3 units';
+  const { inv, way } = await oldWay(
+    donor,
+    [
+      { item: GIFT, rate: 400, quantity: 3, off: 100, tax: 'Sales tax 8' },
+      { item: SHOP, rate: 500 },
+    ],
+    { discountAfterTax: true },
+    96
+  );
+  t.equal(way, 'old', 'read the old way: 8 % of the full 1,200');
+  t.equal(inv.grandTotal!.float, 1496, '1,296 less 300, and 500');
+  await pay(inv.name!, '2026-09-12', '1496.00');
+  t.equal(
+    (await list(2026, donor)).total,
+    '900.00',
+    '1,400 charged before tax, by the bases 900 (1,200 less 100 × 3) and 500: 900, not 962.50 (one unit’s 100)'
+  );
+  t.end();
+});
+
+test('verdict v24 S4-2: the old way, a percent off before tax on a taxed line', async (t) => {
+  const donor = 'Old way, before tax';
+  const { inv, way } = await oldWay(
+    donor,
+    [
+      { item: GIFT, rate: 1000, percent: 10, tax: 'Sales tax 8' },
+      { item: SHOP, rate: 500 },
+    ],
+    { discountPercent: 10 },
+    72
+  );
+  t.equal(
+    way,
+    'old',
+    'read the old way: 8 % of 900, before the invoice’s 10 %'
+  );
+  t.equal(inv.grandTotal!.float, 1324.8, '1,400 less 10 %, and 64.80 tax');
+  await pay(inv.name!, '2026-09-12', '1324.80');
+  t.equal(
+    (await list(2026, donor)).total,
+    '805.37',
+    '1,252.80 charged before tax, by the bases 900 (1,000 less 10 % of 1,000) and 500; not 802.80 (10 % of the taxed 1,080)'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   await closeTestFyo(fyo, __filename);
   t.end();
