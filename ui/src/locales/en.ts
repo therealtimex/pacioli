@@ -8415,6 +8415,10 @@ export default language({
     'books.row.totalIn': 'Received in the period',
     'books.layout.VN-S12-DNN': 'For 131 and 331: one section per account and party (rows without a party in their own section), each with its opening balance, the rows split by contra account (E) and the balance after each row (4 Debit, 5 Credit). Column 1 (the early-payment discount term) is blank: Pacioli keeps none. In đồng only.',
     'books.layout.VN-S09-DNN': 'From the fixed asset register, one section per kind of asset: the assets in use at some time in the period. B and C are the asset’s purchase entry (blank when it came in with the opening, or none matches); E (country of manufacture) is blank; 2 and 3 are the straight-line rate and a year’s charge; 4 is the depreciation written off with the disposal; I, K and L are the disposal’s entry, date and remark.',
+    'books.layout.VN-S13-DNN':
+      'For 131 and 331: one section per account, party and currency, each row in the currency and in đồng. Column 1 is the rate each row was posted at (đồng = rate × the foreign amount): for a payment, the debt’s book rate, which may differ from the bank’s rate that day. A row’s foreign amount is the ledger’s own, an invoice’s or credit note’s total, or, for an advance with no invoice, the voucher’s one cash or bank line in that currency (the row says so). A revaluation is in đồng only. Any other row says “no foreign amount recorded” and the check names it. To keep the foreign amount on the ledger itself, set up an account in the currency (a USD sub-account of 131 or 331) before its first entry. Column 2 (the early-payment discount term) is blank: Pacioli keeps none.',
+    'books.layout.VN-S14-DNN':
+      'For 136, 138, 141, 334, 336 and 338: one section per account, party and currency, each row in the currency and in đồng. Column 1 is the rate each row was posted at (đồng = rate × the foreign amount). A row’s foreign amount is the ledger’s own or, for an entry with no invoice, the voucher’s one cash or bank line in that currency (the row says so). A revaluation is in đồng only. Any other row says “no foreign amount recorded” and the check names it. To keep the foreign amount on the ledger itself, set up an account in the currency before its first entry.',
     'books.layout.VN-S05-DNN': 'Deposits in đồng (1121), one section per bank account, headed by the account’s name (it should name the bank and the account number). Column 3 is what’s left at the bank after each row. Foreign currency deposits (1122) aren’t in this book.',
     'books.layout.VN-S04b-DNN': 'The cash book with the contra account (F), for the accountant: cash in đồng (1111), one section per cash fund, the balance (3) after each row.',
     'books.layout.VN-S04a-DNN': 'Cash in đồng (1111), one section per cash fund. Column 3 is the cash at each day’s end, on the day’s last row. Foreign currency cash (1112) isn’t in this book.',
@@ -8430,6 +8434,10 @@ export default language({
     'books.check.ties': 'ties',
     'books.check.differs': 'doesn’t tie',
     'books.check.alertTitle': 'This book doesn’t tie to the ledger',
+    'books.check.noticeTitle': 'Some rows to look at',
+    'books.check.noticeWhy':
+      'The book ties to the ledger. Some rows have no foreign amount, or one of the foreign balance and the đồng is 0 without the other: they are listed under the book. Look at them before relying on the foreign amounts.',
+    'books.check.toLookAt': 'to look at',
     'books.check.why':
       'Its figures differ from the trial balance for the same period. The differences are listed under the book: look at those entries before relying on it.',
     'books.check.journal-balances-and-equals-trial-balance':
@@ -8438,6 +8446,14 @@ export default language({
       'Each section’s balances and movements = the trial balance’s',
     'books.check.register-equals-ledger':
       'The register’s cost and depreciation = the accounts’ balances',
+    'books.check.foreign-sections-equal-party-book':
+      'Each party’s đồng, across its currencies and what is in đồng only, = its party book section',
+    'books.check.foreign-amounts-recorded':
+      'Every row has its foreign amount',
+    'books.check.foreign-balance-equals-open-invoices':
+      'The foreign balance = what the open invoices still owe + the rows that name no invoice',
+    'books.check.foreign-zero-dong-left':
+      'The foreign balance and the đồng reach 0 together',
     'books.about.VN-S03a-DNN':
       'Every entry in date order, each line with its account and its debit or credit: the book the ledger is posted from.',
     'books.about.VN-S03b-DNN':
@@ -8453,6 +8469,10 @@ export default language({
     'books.about.VN-S12-DNN':
       'What each customer owes and what is owed to each supplier, entry by entry, with the balance.',
     'books.name.VN-S03a-DNN': 'General journal',
+    'books.about.VN-S13-DNN':
+      'What each customer owes and what is owed to each supplier in a foreign currency, entry by entry, in the currency and in đồng.',
+    'books.about.VN-S14-DNN':
+      'Other debts in a foreign currency (advances, deposits, other receivables and payables), in the currency and in đồng.',
     'books.name.VN-S03b-DNN': 'General ledger',
     'books.name.VN-S04a-DNN': 'Cash book',
     'books.name.VN-S04b-DNN': 'Cash book (accounting detail)',
@@ -8460,6 +8480,10 @@ export default language({
     'books.name.VN-S09-DNN': 'Fixed asset register',
     'books.name.VN-S12-DNN': 'Receivables and payables by party',
     'books.col.postingDate': 'Posting date',
+    'books.name.VN-S13-DNN':
+      'Receivables and payables by party, in a foreign currency',
+    'books.name.VN-S14-DNN':
+      'Other debts in a foreign currency',
     'books.col.number': 'Number',
     'books.col.date': 'Date',
     'books.col.description': 'Description',
@@ -8491,6 +8515,12 @@ export default language({
     'books.col.depreciationToDecrease': 'Depreciation to the decrease',
     'books.col.decreaseReason': 'Reason',
     'books.group.voucher': 'Voucher',
+    'books.col.exchangeRate':
+      'Exchange rate',
+    'books.col.foreignCurrency':
+      'Foreign currency',
+    'books.col.inDong':
+      'In đồng',
     'books.group.voucherNumber': 'Voucher number',
     'books.group.movements': 'Movements',
     'books.group.amount': 'Amount',
@@ -8499,6 +8529,14 @@ export default language({
     'books.group.increase': 'Increase: voucher',
     'books.group.decrease': 'Decrease: voucher',
     'credentials.read.book': 'Accounting book {book}',
+    'books.group.movementsDebit':
+      'Movements, debit',
+    'books.group.movementsCredit':
+      'Movements, credit',
+    'books.group.balanceDebit':
+      'Balance, debit',
+    'books.group.balanceCredit':
+      'Balance, credit',
     'credentials.read.bookPdf': 'Accounting book {book} (PDF)',
     // task 103p (issue 103 round 4): US payroll taxes.
     'nav.payrollTaxes': 'Payroll taxes',

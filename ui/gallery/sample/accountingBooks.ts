@@ -717,3 +717,304 @@ export const S2B_DNSN_TT132: AccountingBook = {
     note: null,
   },
 };
+
+/* Issue 204: S13-DNN, debts in a foreign currency. */
+const S13_COLUMNS: (BookColumn & { amount: boolean; foreign: boolean })[] = [
+  ['postingDate', 'A', 'Ngày, tháng ghi sổ', 'Posting date', null],
+  ['voucherNo', 'B', 'Số hiệu', 'Number', VOUCHER],
+  ['voucherDate', 'C', 'Ngày, tháng', 'Date', VOUCHER],
+  ['description', 'D', 'Diễn giải', 'Description', null],
+  ['contraAccount', 'E', 'TK đối ứng', 'Contra account', null],
+  ['exchangeRate', '1', 'Tỷ giá hối đoái', 'Exchange rate', null],
+  ['discountTerm', '2', 'Thời hạn được chiết khấu', 'Discount term', null],
+  [
+    'foreignDebit',
+    '3',
+    'Ngoại tệ',
+    'Foreign currency',
+    L('Số phát sinh Nợ', 'Movements, debit'),
+  ],
+  [
+    'debit',
+    '4',
+    'Quy ra VNĐ',
+    'In đồng',
+    L('Số phát sinh Nợ', 'Movements, debit'),
+  ],
+  [
+    'foreignCredit',
+    '5',
+    'Ngoại tệ',
+    'Foreign currency',
+    L('Số phát sinh Có', 'Movements, credit'),
+  ],
+  [
+    'credit',
+    '6',
+    'Quy ra VNĐ',
+    'In đồng',
+    L('Số phát sinh Có', 'Movements, credit'),
+  ],
+  [
+    'foreignBalanceDebit',
+    '7',
+    'Ngoại tệ',
+    'Foreign currency',
+    L('Số dư Nợ', 'Balance, debit'),
+  ],
+  [
+    'balanceDebit',
+    '8',
+    'Quy ra VNĐ',
+    'In đồng',
+    L('Số dư Nợ', 'Balance, debit'),
+  ],
+  [
+    'foreignBalanceCredit',
+    '9',
+    'Ngoại tệ',
+    'Foreign currency',
+    L('Số dư Có', 'Balance, credit'),
+  ],
+  [
+    'balanceCredit',
+    '10',
+    'Quy ra VNĐ',
+    'In đồng',
+    L('Số dư Có', 'Balance, credit'),
+  ],
+].map(([key, code, local, en, group]) => ({
+  key: key as string,
+  code: code as string,
+  label: L(local as string, en as string),
+  group: group as BookLabel | null,
+  amount:
+    /^(foreign)?(debit|credit|balanceDebit|balanceCredit|Debit|Credit|BalanceDebit|BalanceCredit)$/.test(
+      key as string
+    ),
+  foreign: (key as string).startsWith('foreign'),
+}));
+const row13 = (
+  kind: BookRow['kind'],
+  cells: Record<string, string>,
+  extra: Partial<BookRow> = {}
+): BookRow => ({
+  kind,
+  cells: Object.fromEntries(
+    S13_COLUMNS.map((c) => [c.key, cells[c.key] ?? ''])
+  ),
+  ...extra,
+});
+const ref = (referenceType: string, referenceName: string) => ({
+  reference: { referenceType, referenceName },
+});
+
+/** S13-DNN for 2026: a USD customer, and one whose rows keep no USD. */
+export const S13_FOREIGN: AccountingBook = {
+  book: {
+    id: 'VN-S13-DNN',
+    country: 'Vietnam',
+    name: L(
+      'Sổ chi tiết thanh toán với người mua (người bán) bằng ngoại tệ',
+      'Receivables and payables by party, in a foreign currency'
+    ),
+    basis: BASIS,
+    source: SOURCE,
+    status: 'preview',
+    statusNote: NOTE,
+  },
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  currency: 'VND',
+  columns: S13_COLUMNS,
+  filters: { account: null, party: null },
+  sections: [
+    {
+      key: '131|Harbor Imports LLC|USD',
+      account: { name: 'Phải thu của khách hàng', code: '131' },
+      party: 'Harbor Imports LLC',
+      currency: 'USD',
+      heading:
+        'Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Harbor Imports LLC; Loại ngoại tệ: USD',
+      rows: [
+        row13('opening', {
+          description: '- Số dư đầu kỳ',
+          balanceDebit: '5000000.00',
+        }),
+        row13('movements', { description: '- Số phát sinh' }),
+        row13(
+          'entry',
+          {
+            postingDate: '2026-02-01',
+            voucherNo: 'SINV-1001',
+            voucherDate: '2026-02-01',
+            description: 'Bán dịch vụ cho Harbor Imports LLC',
+            contraAccount: '5113',
+            exchangeRate: '25000',
+            foreignDebit: '1000.00',
+            debit: '25000000.00',
+            foreignBalanceDebit: '1000.00',
+            balanceDebit: '30000000.00',
+          },
+          { ...ref('SalesInvoice', 'SINV-1001'), foreignFrom: 'invoice' }
+        ),
+        row13(
+          'entry',
+          {
+            postingDate: '2026-03-01',
+            voucherNo: 'JV-1002',
+            voucherDate: '2026-03-01',
+            description: 'Harbor Imports LLC thanh toán SINV-1001',
+            contraAccount: '1121, 515',
+            exchangeRate: '25000',
+            foreignCredit: '400.00',
+            credit: '10000000.00',
+            foreignBalanceDebit: '600.00',
+            balanceDebit: '20000000.00',
+          },
+          { ...ref('JournalEntry', 'JV-1002'), foreignFrom: 'row' }
+        ),
+        row13(
+          'entry',
+          {
+            postingDate: '2026-04-20',
+            voucherNo: 'JV-1004',
+            voucherDate: '2026-04-20',
+            description:
+              'Nhận tiền ứng trước (nguyên tệ theo dòng tiền cùng chứng từ)',
+            contraAccount: '1122',
+            exchangeRate: '25400',
+            foreignCredit: '300.00',
+            credit: '7620000.00',
+            foreignBalanceDebit: '300.00',
+            balanceDebit: '12380000.00',
+          },
+          { ...ref('JournalEntry', 'JV-1004'), foreignFrom: 'moneyLine' }
+        ),
+        row13(
+          'entry',
+          {
+            postingDate: '2026-12-31',
+            voucherNo: 'JV-1014',
+            voucherDate: '2026-12-31',
+            description:
+              'Đánh giá lại số dư ngoại tệ (đánh giá lại, chỉ có số đồng)',
+            contraAccount: '4131',
+            debit: '150000.00',
+            foreignBalanceDebit: '300.00',
+            balanceDebit: '12530000.00',
+          },
+          { ...ref('JournalEntry', 'JV-1014'), foreignFrom: 'revaluation' }
+        ),
+        row13('total', {
+          description: '- Cộng số phát sinh',
+          foreignDebit: '1000.00',
+          debit: '25150000.00',
+          foreignCredit: '700.00',
+          credit: '17620000.00',
+        }),
+        row13('closing', {
+          description: '- Số dư cuối kỳ',
+          foreignBalanceDebit: '300.00',
+          balanceDebit: '12530000.00',
+        }),
+      ],
+      opening: '5000000.00',
+      debit: '25150000.00',
+      credit: '17620000.00',
+      closing: '12530000.00',
+    },
+    {
+      key: '131|Delta Trading LLC|USD',
+      account: { name: 'Phải thu của khách hàng', code: '131' },
+      party: 'Delta Trading LLC',
+      currency: 'USD',
+      heading:
+        'Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Delta Trading LLC; Loại ngoại tệ: USD',
+      rows: [
+        row13('opening', {
+          description: '- Số dư đầu kỳ',
+          foreignBalanceDebit: '0.00',
+          balanceDebit: '0.00',
+        }),
+        row13('movements', { description: '- Số phát sinh' }),
+        row13(
+          'entry',
+          {
+            postingDate: '2026-05-10',
+            voucherNo: 'JV-1007',
+            voucherDate: '2026-05-10',
+            description:
+              'Nhận tiền, trừ phí ngân hàng (không ghi nhận nguyên tệ)',
+            contraAccount: '1122, 6422',
+            credit: '2560000.00',
+            balanceCredit: '2560000.00',
+          },
+          {
+            ...ref('JournalEntry', 'JV-1007'),
+            foreignFrom: 'none',
+            foreignMissing: 'extraLines',
+          }
+        ),
+        row13('total', {
+          description: '- Cộng số phát sinh',
+          foreignDebit: '0.00',
+          debit: '0.00',
+          foreignCredit: '0.00',
+          credit: '2560000.00',
+        }),
+        row13('closing', {
+          description: '- Số dư cuối kỳ',
+          balanceCredit: '2560000.00',
+        }),
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '2560000.00',
+      closing: '-2560000.00',
+    },
+  ],
+  totals: { debit: '25150000.00', credit: '20180000.00' },
+  checks: [
+    {
+      id: 'foreign-sections-equal-party-book',
+      label: L(
+        'Số đồng của mỗi đối tượng (mọi loại ngoại tệ và phần chỉ có đồng) = sổ chi tiết thanh toán / số dư tài khoản',
+        'Each party’s đồng, across its currencies and what is in đồng only, = its section of the party book (the trial balance by party)'
+      ),
+      ties: true,
+      differences: [],
+    },
+    {
+      id: 'foreign-amounts-recorded',
+      notice: true,
+      label: L('Mọi dòng có số nguyên tệ', 'Every row has its foreign amount'),
+      ties: false,
+      differences: [
+        'JV-1001 2026-01-01 (Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Harbor Imports LLC; Loại ngoại tệ: USD): the voucher has another line (a fee, an exchange line made by hand)',
+        'JV-1007 2026-05-10 (Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Delta Trading LLC; Loại ngoại tệ: USD): the voucher has another line (a fee, an exchange line made by hand)',
+      ],
+    },
+    {
+      id: 'foreign-balance-equals-open-invoices',
+      label: L(
+        'Số dư nguyên tệ = số hóa đơn còn phải thu, phải trả + các dòng không gắn hóa đơn',
+        'The foreign balance = what the open invoices still owe + the rows that name no invoice'
+      ),
+      ties: true,
+      differences: [],
+    },
+    {
+      id: 'foreign-zero-dong-left',
+      notice: true,
+      label: L(
+        'Số nguyên tệ và số đồng cùng về 0',
+        'The foreign balance and the đồng reach 0 together'
+      ),
+      ties: false,
+      differences: [
+        'Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Delta Trading LLC; Loại ngoại tệ: USD: 0 USD, 2560000.00 VND left on the credit side',
+      ],
+    },
+  ],
+};

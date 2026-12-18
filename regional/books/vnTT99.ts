@@ -39,6 +39,8 @@ import {
   VN_S05_DNN,
   VN_S09_DNN,
   VN_S12_DNN,
+  VN_S13_DNN,
+  VN_S14_DNN,
 } from './vnTT133';
 
 const L = (local: string, en: string): Label => ({ local, en });
@@ -67,6 +69,7 @@ const CODES: [string, string][] = [
   ['S09-DNN', 'S21-DN'],
   ['S12-DNN', 'S31-DN'],
   ['S13-DNN', 'S32-DN'],
+  ['S14-DNN', 'S33-DN'],
 ];
 const recode = (note: string) =>
   CODES.reduce((n, [a, b]) => n.split(a).join(b), note);
@@ -101,3 +104,18 @@ export const VN_S08_DN = tt99(
 );
 export const VN_S21_DN = tt99(VN_S09_DNN, 'VN-S21-DN', 'S21-DN');
 export const VN_S31_DN = tt99(VN_S12_DNN, 'VN-S31-DN', 'S31-DN');
+/** Issue 204: S13-DNN's layout, numbered as Circular 99 does. */
+export const VN_S32_DN = tt99(VN_S13_DNN, 'VN-S32-DN', 'S32-DN');
+/** Issue 204: S14-DNN's layout; Circular 99 adds 244 and 344. */
+const S33 = tt99(VN_S14_DNN, 'VN-S33-DN', 'S33-DN');
+export const VN_S33_DN: AccountingBookDefinition = {
+  ...S33,
+  statusNote: S33.statusNote.replace(
+    'For 136, 138, 141, 334, 336 and 338',
+    'For 136, 138, 141, 244, 334, 336, 338 and 344'
+  ),
+  reads: {
+    kind: 'foreignDebts',
+    accounts: ['136', '138', '141', '244', '334', '336', '338', '344'],
+  },
+};

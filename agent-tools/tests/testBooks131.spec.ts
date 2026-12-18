@@ -157,6 +157,9 @@ const TT133_BOOKS = [
   'VN-S05-DNN',
   'VN-S09-DNN',
   'VN-S12-DNN',
+  // Issue 204 (task vn10).
+  'VN-S13-DNN',
+  'VN-S14-DNN',
 ];
 const TT99_BOOKS = [
   'VN-S03a-DN',
@@ -166,6 +169,9 @@ const TT99_BOOKS = [
   'VN-S08-DN',
   'VN-S21-DN',
   'VN-S31-DN',
+  // Issue 204 (task vn10).
+  'VN-S32-DN',
+  'VN-S33-DN',
 ];
 const Y = ['2026-01-01', '2026-12-31'] as const;
 

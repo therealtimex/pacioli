@@ -342,6 +342,9 @@ const R131_BOOKS = [
   'VN-S08-DN',
   'VN-S21-DN',
   'VN-S31-DN',
+  // Issue 204 (task vn10).
+  'VN-S32-DN',
+  'VN-S33-DN',
   'VN-S2b-HKD',
   'VN-S2c-HKD',
   'VN-S2d-HKD',
@@ -396,9 +399,16 @@ const asAtBaseVn10 = (note: string | null) =>
         ? ' Foreign currency deposits (1122) are not in this book.'
         : ' Foreign currency cash (1112) is not in this book.'
     );
+/** Issue 204 (task vn10): the books of debts in a foreign currency. */
+const ISSUE204_BOOKS = ['VN-S13-DNN', 'VN-S14-DNN', 'VN-S32-DN', 'VN-S33-DN'];
 const withoutDnsn = (out: Any) => {
   const books = (out.books as Any[])
-    .filter((b) => !DNSN_BOOKS.includes(b.id) && !R131_BOOKS.includes(b.id))
+    .filter(
+      (b) =>
+        !DNSN_BOOKS.includes(b.id) &&
+        !R131_BOOKS.includes(b.id) &&
+        !ISSUE204_BOOKS.includes(b.id)
+    )
     // #134 (task hh2): S2a-HKD's name and statusNote changed with its tax
     // rows; the rest of its entry, and every other book, as at base
     // (the pins below re-taken at 53526fd1 with this map, the same there).
@@ -421,6 +431,19 @@ const withoutDnsn = (out: Any) => {
               accounts: b.reads.accounts.filter((c: string) => /1$/.test(c)),
             },
             statusNote: asAtBaseVn10(b.statusNote),
+          }
+        : b
+    )
+    // Issue 204 (task vn10): S12-DNN's note now points to S13-DNN; put
+    // back as at base.
+    .map((b) =>
+      b.id === 'VN-S12-DNN'
+        ? {
+            ...b,
+            statusNote: b.statusNote.replace(
+              'In đồng; the debts in a foreign currency are in S13-DNN.',
+              'In đồng; S13-DNN (in a foreign currency) is not built.'
+            ),
           }
         : b
     );
@@ -538,6 +561,9 @@ const DNN_BOOKS = [
   'VN-S05-DNN',
   'VN-S09-DNN',
   'VN-S12-DNN',
+  // Issue 204 (task vn10).
+  'VN-S13-DNN',
+  'VN-S14-DNN',
 ];
 
 test('2a. a household: no DNN book or form applies; its HKD books do', async (t) => {
@@ -552,7 +578,7 @@ test('2a. a household: no DNN book or form applies; its HKD books do', async (t)
       ...R131_BOOKS.filter((id) => id.endsWith('-HKD')).map((id) => [id, true]),
       ...DNSN_BOOKS.map((id) => [id, false]),
     ],
-    'books: the seven DNN and the seven DN books do not apply, the HKD books do'
+    'books: the nine DNN and the nine DN books do not apply, the HKD books do'
   );
   const forms = (await hh.read('list_statutory_forms', {})).forms as Any[];
   const vn = forms.filter((f) => f.country === 'Vietnam');
@@ -919,7 +945,7 @@ test('2d. widened (lead): a micro-enterprise, on a hidden TT133 chart too, gets 
   t.deepEqual(
     books.filter((b) => /DNN/.test(b.id)).map((b) => [b.id, b.applies]),
     DNN_BOOKS.map((id) => [id, false]),
-    'books: the seven DNN books do not apply'
+    'books: the nine DNN books do not apply'
   );
   const forms = (await micro.read('list_statutory_forms', {})).forms as Any[];
   t.deepEqual(

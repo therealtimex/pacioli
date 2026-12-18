@@ -8889,6 +8889,10 @@ export default language({
     'books.row.totalIn': 'Wpływy w okresie',
     'books.layout.VN-S12-DNN': 'Dla 131 i 331: jedna część na konto i kontrahenta (wiersze bez kontrahenta w osobnej części), każda z saldem otwarcia, wierszami rozbitymi według konta przeciwstawnego (E) i saldem po każdym wierszu (4 Winien, 5 Ma). Kolumna 1 (termin skonta) jest pusta: Pacioli go nie prowadzi. Tylko w đồng.',
     'books.layout.VN-S09-DNN': 'Z ewidencji środków trwałych, jedna część na rodzaj środka: środki używane w jakimś momencie okresu. B i C to zapis zakupu (puste, gdy środek wszedł z bilansem otwarcia lub żaden zapis nie pasuje); E (kraj produkcji) jest puste; 2 i 3 to stawka i roczny odpis liniowy; 4 to umorzenie do dnia zbycia; I, K i L to zapis, data i uwaga zbycia.',
+    'books.layout.VN-S13-DNN':
+      'Dla 131 i 331: jedna część na konto, kontrahenta i walutę, każdy wiersz w walucie i w đồng. Kolumna 1 to kurs, po którym zaksięgowano wiersz (đồng = kurs × kwota w walucie): przy zapłacie to kurs księgowy należności, który może się różnić od kursu banku z tego dnia. Kwota w walucie wiersza pochodzi z samego wiersza księgi, z sumy faktury lub korekty, a przy zaliczce bez faktury z jedynego wiersza kasy lub banku w tej walucie na tym samym dowodzie (wiersz to mówi). Wycena jest tylko w đồng. Każdy inny wiersz mówi „brak kwoty w walucie”, a kontrola go wymienia. Aby księga sama trzymała kwotę w walucie, załóż konto w tej walucie (subkonto USD dla 131 lub 331) przed pierwszym zapisem. Kolumna 2 (termin skonta) jest pusta: Pacioli go nie prowadzi.',
+    'books.layout.VN-S14-DNN':
+      'Dla 136, 138, 141, 334, 336 i 338: jedna część na konto, kontrahenta i walutę, każdy wiersz w walucie i w đồng. Kolumna 1 to kurs, po którym zaksięgowano wiersz (đồng = kurs × kwota w walucie). Kwota w walucie wiersza pochodzi z samego wiersza księgi lub, przy zapisie bez faktury, z jedynego wiersza kasy lub banku w tej walucie na tym samym dowodzie (wiersz to mówi). Wycena jest tylko w đồng. Każdy inny wiersz mówi „brak kwoty w walucie”, a kontrola go wymienia. Aby księga sama trzymała kwotę w walucie, załóż konto w tej walucie przed pierwszym zapisem.',
     'books.layout.VN-S05-DNN': 'Depozyty w đồng (1121), jedna część na rachunek bankowy, z nazwą konta w nagłówku (powinna podawać bank i numer rachunku). Kolumna 3 to stan w banku po każdym wierszu. Depozytów w walucie obcej (1122) nie ma w tej księdze.',
     'books.layout.VN-S04b-DNN': 'Księga kasowa z kontem przeciwstawnym (F), dla księgowego: gotówka w đồng (1111), jedna część na kasę, saldo (3) po każdym wierszu.',
     'books.layout.VN-S04a-DNN': 'Gotówka w đồng (1111), jedna część na kasę. Kolumna 3 to gotówka na koniec każdego dnia, w ostatnim wierszu dnia. Gotówki w walucie obcej (1112) nie ma w tej księdze.',
@@ -8904,6 +8908,10 @@ export default language({
     'books.check.ties': 'zgadza się',
     'books.check.differs': 'nie zgadza się',
     'books.check.alertTitle': 'Ta księga nie zgadza się z księgą główną',
+    'books.check.noticeTitle': 'Wiersze do sprawdzenia',
+    'books.check.noticeWhy':
+      'Księga zgadza się z księgą główną. Niektóre wiersze nie mają kwoty w walucie albo jedno z sald, w walucie lub w đồng, wynosi 0 bez drugiego: są wymienione pod księgą. Sprawdź je, zanim oprzesz się na kwotach w walucie.',
+    'books.check.toLookAt': 'do sprawdzenia',
     'books.check.why':
       'Jej kwoty różnią się od zestawienia obrotów i sald za ten sam okres. Różnice są wymienione pod księgą: sprawdź te zapisy, zanim na niej polegniesz.',
     'books.check.journal-balances-and-equals-trial-balance':
@@ -8912,6 +8920,14 @@ export default language({
       'Salda i obroty każdej części = zestawienie obrotów i sald',
     'books.check.register-equals-ledger':
       'Wartość początkowa i umorzenie w ewidencji = salda kont',
+    'books.check.foreign-sections-equal-party-book':
+      'Đồng każdego kontrahenta, we wszystkich walutach i tylko w đồng, = jego część rozrachunków',
+    'books.check.foreign-amounts-recorded':
+      'Każdy wiersz ma kwotę w walucie',
+    'books.check.foreign-balance-equals-open-invoices':
+      'Saldo w walucie = to, co otwarte faktury jeszcze winne + wiersze bez faktury',
+    'books.check.foreign-zero-dong-left':
+      'Salda w walucie i w đồng dochodzą do 0 razem',
     'books.about.VN-S03a-DNN':
       'Każdy zapis w kolejności dat, każdy wiersz z kontem i kwotą Winien lub Ma: księga, z której księguje się do księgi głównej.',
     'books.about.VN-S03b-DNN':
@@ -8927,6 +8943,10 @@ export default language({
     'books.about.VN-S12-DNN':
       'Ile winien każdy odbiorca i ile jesteśmy winni każdemu dostawcy, zapis po zapisie, z saldem.',
     'books.name.VN-S03a-DNN': 'Dziennik ogólny',
+    'books.about.VN-S13-DNN':
+      'Ile każdy odbiorca jest winien i ile jesteś winien każdemu dostawcy w walucie obcej, zapis po zapisie, w walucie i w đồng.',
+    'books.about.VN-S14-DNN':
+      'Inne rozrachunki w walucie obcej (zaliczki, kaucje, inne należności i zobowiązania), w walucie i w đồng.',
     'books.name.VN-S03b-DNN': 'Księga główna',
     'books.name.VN-S04a-DNN': 'Księga kasowa',
     'books.name.VN-S04b-DNN': 'Księga kasowa (szczegółowa)',
@@ -8934,6 +8954,10 @@ export default language({
     'books.name.VN-S09-DNN': 'Ewidencja środków trwałych',
     'books.name.VN-S12-DNN': 'Rozrachunki z odbiorcami i dostawcami',
     'books.col.postingDate': 'Data księgowania',
+    'books.name.VN-S13-DNN':
+      'Rozrachunki z odbiorcami i dostawcami w walucie obcej',
+    'books.name.VN-S14-DNN':
+      'Inne rozrachunki w walucie obcej',
     'books.col.number': 'Numer',
     'books.col.date': 'Data',
     'books.col.description': 'Opis',
@@ -8941,7 +8965,8 @@ export default language({
     'books.col.journalLine': 'Wiersz',
     'books.col.journalPage': 'Strona',
     'books.col.account': 'Konto',
-    'books.col.contraAccount': 'Konto przeciwstawne',
+    // Issue 204: a soft hyphen, so the column needn't be as wide as the word.
+    'books.col.contraAccount': 'Konto przeciw\u00adstawne',
     'books.col.discountTerm': 'Termin skonta',
     'books.col.debit': 'Winien',
     'books.col.credit': 'Ma',
@@ -8965,6 +8990,12 @@ export default language({
     'books.col.depreciationToDecrease': 'Umorzenie do dnia zejścia',
     'books.col.decreaseReason': 'Przyczyna zejścia',
     'books.group.voucher': 'Dowód',
+    'books.col.exchangeRate':
+      'Kurs',
+    'books.col.foreignCurrency':
+      'Waluta obca',
+    'books.col.inDong':
+      'W đồng',
     'books.group.voucherNumber': 'Numer dowodu',
     'books.group.movements': 'Obroty',
     'books.group.amount': 'Kwota',
@@ -8973,6 +9004,14 @@ export default language({
     'books.group.increase': 'Przyjęcie: dowód',
     'books.group.decrease': 'Zejście: dowód',
     'credentials.read.book': 'Księga rachunkowa {book}',
+    'books.group.movementsDebit':
+      'Obroty, Winien',
+    'books.group.movementsCredit':
+      'Obroty, Ma',
+    'books.group.balanceDebit':
+      'Saldo, Winien',
+    'books.group.balanceCredit':
+      'Saldo, Ma',
     'credentials.read.bookPdf': 'Księga rachunkowa {book} (PDF)',
     // task 103p (issue 103 round 4): US payroll taxes.
     'nav.payrollTaxes': 'Podatki od wynagrodzeń (USA)',
