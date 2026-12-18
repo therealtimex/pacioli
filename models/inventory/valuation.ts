@@ -1754,10 +1754,11 @@ async function returnedShipmentLots(doc: Doc): Promise<Map<string, LotPart[]>> {
 
 /**
  * Issue 221 (agreed with tz1): for a customer return, the per-unit lowering
- * (|value| ÷ units) of each lot by the value-only entries posted after the
- * returned shipment, by lot. A shipment posted after such an entry took its
- * units at their lowered cost already (its stored values), and one from
- * before #63 recorded no lots: nothing for either.
+ * (|value| ÷ units) of each lot by the value-only entries after the returned
+ * shipment in the stock order (issue 184's, the one every reader takes), by
+ * lot. A shipment after such an entry took its units at their lowered cost
+ * already (its stored values), and one from before #63 recorded no lots:
+ * nothing for either.
  */
 async function lotLoweredSince(doc: Doc): Promise<Map<string, Money>> {
   const out = new Map<string, Money>();
@@ -1770,24 +1771,28 @@ async function lotLoweredSince(doc: Doc): Promise<Map<string, Money>> {
   }
   const fyo = doc.fyo;
   const shipped = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['item', 'created'],
+    fields: ['item'],
     filters: {
       referenceType: ModelNameEnum.Shipment,
       referenceName: String(doc.returnAgainst),
     },
-  })) as { item: string; created: string }[];
+  })) as { item: string }[];
   if (!shipped.length) return out;
-  const since = shipped
-    .map((r) => String(r.created))
-    .sort()
-    .at(-1) as string;
   const items = [...new Set(shipped.map((r) => r.item))];
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['quantity', 'value', 'lots', 'created'],
-    filters: { item: ['in', items] },
-  })) as Record<string, unknown>[];
-  for (const r of rows) {
-    if (Number(r.quantity) !== 0 || String(r.created) <= since) continue;
+  const rows = await stockEntriesInOrder(
+    fyo,
+    ['quantity', 'value', 'lots', 'referenceType', 'referenceName'],
+    { item: ['in', items] }
+  );
+  let after = -1;
+  for (const [i, r] of rows.entries())
+    if (
+      r.referenceType === ModelNameEnum.Shipment &&
+      r.referenceName === String(doc.returnAgainst)
+    )
+      after = i;
+  for (const r of rows.slice(after + 1)) {
+    if (Number(r.quantity) !== 0) continue;
     const lots = parseLots(r.lots) ?? [];
     const units = lots.reduce((a, l) => a + l.quantity, 0);
     if (!units) continue;
