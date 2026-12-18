@@ -659,6 +659,12 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       `refused while the return stands: ${no?.message}`
     );
     t.ok(no?.message.includes(back.name!), 'it names the return');
+    t.ok(
+      no?.message.includes(
+        'Cancel the return first (and its debit note, if any), then cancel the invoice.'
+      ),
+      'it says what to do: the return first, then the invoice'
+    );
     t.deepEqual(
       [i.cancelled, await held()],
       [false, [8, 720000]],
