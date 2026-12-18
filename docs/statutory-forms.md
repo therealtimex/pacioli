@@ -1011,7 +1011,7 @@ So that a contractor's tax ties, **put its payable on the entry**:
 - Only an entry that withholds one contractor's tax and pays nothing can be linked, to one payment of that contractor, from July 2026. It must be dated from the payment's day to the end of the month after it. A later one is refused with the two steps from before, and with the payment's due date, saying whether it has passed.
 - The linked tax is that payment's. **An entry posted in the month after its payment counts in the payment's month**, since the tax arises when the payment is made. Both months name it, and both say "Changed by a link saved on …": a return filed before that day has other figures. The tie to 3331 and 3334 follows the same month, so it's never a difference.
 - A link whose entry is later cancelled, or no longer fits, isn't used and is named (`FCT_LINK_STALE`).
-- The VAT return (01/GTGT) reads no link: a contractor's VAT stays in the month it was withheld.
+- The VAT return (01/GTGT) reads no link: a contractor's VAT stays in the month it was withheld. When a link moves an entry that withholds VAT, both months of 01/NTNN say so: "Its VAT stays on 01/GTGT in …, the month it was withheld", and its `taxLinks` row has `vatStaysIn` (null when the entry withholds no VAT).
 
 **When it's due**, read in the signed texts and said on the page:
 

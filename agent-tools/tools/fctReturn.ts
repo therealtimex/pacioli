@@ -472,7 +472,7 @@ export const getFctReturnTool: ReadTool = {
   name: 'get_fct_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). `payment` {schemaName, name} (optional) asks for one payment’s return instead ([01a], the rule: the form is declared for each payment), a document in `period`: the same columns for the contractors it pays, `declared` "payment". Its tax is what its own entry holds, when that is exactly its tax; or, when the contractor has no other payment in the month and the month’s withholding entries name only them, the month’s. When neither holds the payment is in `unlinked` with no figures, the entries involved and what to do (FCT_PAYMENT_UNLINKED): never a guessed split. The owner can say which payment an entry that only withholds a contractor’s tax is for (saved on the payment’s page, not by you; one entry, one payment): `taxLinks` lists the links that touch the month, `payment.linkedTax` the payment’s, and each linked withholding row has `linkedTo` and `linkedOn`. The linked tax is that payment’s; an entry posted in the month after its payment counts in the payment’s month (`postedIn` on its row; `taxLinks.linkedIn` here, `linkedOut` in its own month), and both months say "Changed by a link saved on …" (FCT_LINK_MOVED): a return filed before then has other figures. A link that no longer holds (an entry cancelled, or not dated from the payment’s day to the end of the month after it) isn’t used and is named (FCT_LINK_STALE). The VAT return reads no link. Each payment row has its `dueOn`, and the answer the month’s `dueOn` with `dueNote`. `declareByMonth`: what the owner saved on the return’s page, its stretches in `periods` {from, stop: the first month for each payment again}, `inForce` when this month is in one: every payment’s `dueOn` is then the month’s (not yours to save; by default each payment is declared). `otherForm`: a contractor whose securitiesKind is reinsurance is declared on 01/TBH by quarter, so it isn’t in the figures (FCT_OTHER_FORM); one on that CIT line not decided stays in them (FCT_MAYBE_REINSURANCE). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the form stays VND. On foreign-currency books each settlement document supplies its own VND figures and rate, while the ledger comparison stays in the books currency. `vatCut` (periods in 2026 only): the VAT is at the full rate, and whether the temporary cut reaches a withheld contractor isn’t settled; tell the owner. Missing rates refuse together; vndFrom.documents includes source histories and changed rates are named. A quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). `payment` {schemaName, name} (optional) asks for one payment’s return instead ([01a], the rule: the form is declared for each payment), a document in `period`: the same columns for the contractors it pays, `declared` "payment". Its tax is what its own entry holds, when that is exactly its tax; or, when the contractor has no other payment in the month and the month’s withholding entries name only them, the month’s. When neither holds the payment is in `unlinked` with no figures, the entries involved and what to do (FCT_PAYMENT_UNLINKED): never a guessed split. The owner can say which payment an entry that only withholds a contractor’s tax is for (saved on the payment’s page, not by you; one entry, one payment): `taxLinks` lists the links that touch the month, `payment.linkedTax` the payment’s, and each linked withholding row has `linkedTo` and `linkedOn`. The linked tax is that payment’s; an entry posted in the month after its payment counts in the payment’s month (`postedIn` on its row; `taxLinks.linkedIn` here, `linkedOut` in its own month), and both months say "Changed by a link saved on …" (FCT_LINK_MOVED): a return filed before then has other figures. The VAT return reads no link: a moved entry’s VAT stays on 01/GTGT in the month withheld (`vatStaysIn` on its `taxLinks` row, null when it withholds no VAT), and FCT_LINK_MOVED says the two returns show that VAT in different months. A link that no longer holds (an entry cancelled, or not dated from the payment’s day to the end of the month after it) isn’t used and is named (FCT_LINK_STALE). The VAT return reads no link. Each payment row has its `dueOn`, and the answer the month’s `dueOn` with `dueNote`. `declareByMonth`: what the owner saved on the return’s page, its stretches in `periods` {from, stop: the first month for each payment again}, `inForce` when this month is in one: every payment’s `dueOn` is then the month’s (not yours to save; by default each payment is declared). `otherForm`: a contractor whose securitiesKind is reinsurance is declared on 01/TBH by quarter, so it isn’t in the figures (FCT_OTHER_FORM); one on that CIT line not decided stays in them (FCT_MAYBE_REINSURANCE). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the form stays VND. On foreign-currency books each settlement document supplies its own VND figures and rate, while the ledger comparison stays in the books currency. `vatCut` (periods in 2026 only): the VAT is at the full rate, and whether the temporary cut reaches a withheld contractor isn’t settled; tell the owner. Missing rates refuse together; vndFrom.documents includes source histories and changed rates are named. A quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
   input,
   run: (ctx, args: Args) => readFctReturn(ctx, args),
 };
@@ -716,6 +716,24 @@ export async function readFctReturn(
   const linkedOut = held.filter(
     (l) => inMonth(l.withholdingDate) && !inMonth(l.paymentDate)
   );
+  /**
+   * vn11 (the lead, 12-18): the month a moved entry's VAT stays in on
+   * 01/GTGT, which reads no link; null when the entry withholds no VAT.
+   */
+  const vatStaysIn = (l: HeldLink): string | null => {
+    const w = around.get(docKey(l.withholding));
+    const vat = (w?.rows ?? [])
+      .filter((r) => vatAccounts.has(r.account))
+      .reduce((n, r) => n + u(r.credit) - u(r.debit), ZERO);
+    return vat > ZERO ? l.withholdingDate.slice(0, 7) : null;
+  };
+  /** The words for a moved entry's VAT, which stays where it was withheld. */
+  const vatWords = (l: HeldLink) => {
+    const m = vatStaysIn(l);
+    return m
+      ? ` Its VAT stays on 01/GTGT in ${m}, the month it was withheld (the VAT return reads no link), so the two returns show this VAT in different months.`
+      : '';
+  };
   const linkWords = (l: TaxLink & Partial<HeldLink>) => ({
     party: l.party,
     withholding: {
@@ -1458,7 +1476,7 @@ export async function readFctReturn(
               l.payment.name
             }, paid on ${l.paymentDate}, so it counts here, in ${
               args.period
-            }, and not in ${l.withholdingDate.slice(0, 7)}.`
+            }, and not in ${l.withholdingDate.slice(0, 7)}.${vatWords(l)}`
         ),
         ...linkedOut.map(
           (l) =>
@@ -1468,7 +1486,10 @@ export async function readFctReturn(
               l.party
             }'s tax for ${l.payment.name}, paid on ${
               l.paymentDate
-            }, so it counts in ${l.paymentDate.slice(0, 7)}, and not here.`
+            }, so it counts in ${l.paymentDate.slice(
+              0,
+              7
+            )}, and not here.${vatWords(l)}`
         ),
         'A return for this month filed before that day has other figures: ask the accountant whether it needs a supplementary return.',
       ].join(' '),
@@ -1546,8 +1567,14 @@ export async function readFctReturn(
     // vn11: the owner's links that touch this month (fctTaxForPayment).
     taxLinks: {
       here: held.filter((l) => inMonth(l.paymentDate)).map(linkWords),
-      linkedIn: linkedIn.map(linkWords),
-      linkedOut: linkedOut.map(linkWords),
+      linkedIn: linkedIn.map((l) => ({
+        ...linkWords(l),
+        vatStaysIn: vatStaysIn(l),
+      })),
+      linkedOut: linkedOut.map((l) => ({
+        ...linkWords(l),
+        vatStaysIn: vatStaysIn(l),
+      })),
       stale: staleHere.map((x) => ({ ...linkWords(x.link), why: x.why })),
     },
     dueOn: monthDueOn(p.toDate),

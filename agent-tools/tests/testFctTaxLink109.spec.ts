@@ -19,7 +19,10 @@
  *   October has T alone, base 10m;
  * - T → P: September's base 100m, 5m + 5m, tying to the ledger with T;
  *   October has nothing for LATE; both months say "Changed by a link saved
- *   on …"; the VAT return keeps T's VAT in October, the month withheld.
+ *   on …"; the VAT return keeps T's VAT in October, the month withheld, and
+ *   01/NTNN says so in both months (the lead, 12-18).
+ * OTHER, paid 40m on 30 November, CIT 2m alone on 2 December, linked: the
+ *   moved entry has no VAT, so nothing is said of 01/GTGT.
  */
 import test from 'tape';
 import {
@@ -384,6 +387,15 @@ test('T → P across a month: September takes it, October names where it went', 
     moved.message
   );
   t.ok(moved.message.includes('supplementary'), 'filed before: ask');
+  // The lead, 12-18: 01/GTGT keeps T's VAT in October, said on 01/NTNN.
+  t.ok(
+    moved.message.includes(
+      'Its VAT stays on 01/GTGT in 2026-10, the month it was withheld'
+    ),
+    moved.message
+  );
+  t.ok(moved.message.includes('two returns show this VAT in different months'));
+  t.equal(sep.taxLinks.linkedIn[0].vatStaysIn, '2026-10');
   t.equal(sep.totals[14], '10000000.00');
 
   const oct = await month('2026-10');
@@ -403,6 +415,11 @@ test('T → P across a month: September takes it, October names where it went', 
   const out = issue(oct, 'FCT_LINK_MOVED');
   t.ok(out.message.includes('counts in 2026-09, and not here'), out.message);
   t.ok(out.message.includes(`Changed by a link saved on ${today}`));
+  t.ok(
+    out.message.includes('Its VAT stays on 01/GTGT in 2026-10'),
+    'October says the VAT stays here on 01/GTGT'
+  );
+  t.equal(oct.taxLinks.linkedOut[0].vatStaysIn, '2026-10');
   t.equal(row(oct, LATE).ledger.ties, true, 'never a difference for LATE');
   t.deepEqual(
     cols(row(oct, MANY)),
@@ -485,6 +502,31 @@ test('taken away: as before; a cancelled entry makes a link stale, named', async
     [n.T]
   );
   t.notOk(codes(sep).includes('FCT_LINK_MOVED'));
+});
+
+test('a moved entry with no VAT: nothing said about 01/GTGT', async (t) => {
+  const pay = await payOnly(OTHER, '2026-11-30', 40);
+  // CIT only: 2m on 3334, no VAT.
+  const cit = await entry('2026-12-02', [
+    ['331', OTHER, 2, 0],
+    ['3334', null, 0, 2],
+  ]);
+  t.equal((await link(OTHER, cit, pay)).changed, true);
+  const nov = await month('2026-11');
+  t.deepEqual(
+    nov.taxLinks.linkedIn.map((l: Any) => [l.withholding.name, l.vatStaysIn]),
+    [[cit, null]],
+    'linked in, no VAT month'
+  );
+  const moved = issue(nov, 'FCT_LINK_MOVED');
+  t.ok(moved.message.includes(cit), moved.message);
+  t.notOk(moved.message.includes('01/GTGT'), 'no VAT, no word of 01/GTGT');
+  const dec = await month('2026-12');
+  t.deepEqual(
+    dec.taxLinks.linkedOut.map((l: Any) => l.vatStaysIn),
+    [null]
+  );
+  t.notOk(issue(dec, 'FCT_LINK_MOVED').message.includes('01/GTGT'));
 });
 
 closeTestFyo(fyo, __filename);
