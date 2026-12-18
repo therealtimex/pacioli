@@ -17,16 +17,36 @@
  *
  * #95 r139 (Product/UX S3 2): a viewer's sign-in can't read source files
  * (the server refuses `sources` and `source-file` to it): nothing is asked,
- * and the section is one neutral line, not a red refusal.
+ * and the section is one neutral line, not a red refusal. *
+ * Issue 231 part 2 (Product/UX answer PRODUCTUX-231-p2.md), on its drafter's
+ * own draft (`own`):
+ * - "Attach a file" opens the system dialog (several files); type and size
+ *   are checked here; each file goes up in turn under one status line; the
+ *   files not attached are listed in one alert under the button, which
+ *   takes focus (else the status line). Never by a name the draft has:
+ *   the server gives a free one or says "already attached".
+ * - Remove on each file; focus goes to the next file's Remove, the
+ *   previous one's, or Attach.
+ * - A missing file (`missing`) has no View; on its own draft, "Put the file
+ *   back" sends a picked file, taken only when it has the row's hash.
+ * - `changed` when a file was attached, removed or put back (the page reads
+ *   the document again: a waiting request may have gone out of date).
+ * On an approval, a signed file that is missing is called out (warn).
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
+import { saveKey } from '../lib/draftForm';
 import { downloadBytes } from '../lib/download';
 import {
   attachNote,
+  attachedPerson,
   attachedBy,
+  ATTACH_ACCEPT,
   fileChanged,
+  ownFileRefusal,
+  pickCheck,
   sameFiles,
+  toBase64,
   showAs,
   sizeParts,
   sourcePairs,
@@ -37,6 +57,7 @@ import { session, t } from '../lib/session';
 import { num, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
+import Button from './ui/Button.vue';
 import SourceFileCard from './SourceFileCard.vue';
 import SourceViewer from './SourceViewer.vue';
 
@@ -49,9 +70,12 @@ const props = withDefaults(
     onApproval?: boolean;
     /** Drawn as a card of its own (the document and approval pages). */
     boxed?: boolean;
+    /** Issue 231 part 2: its drafter's own draft (attach, remove, put back). */
+    own?: boolean;
   }>(),
-  { signed: null, onApproval: false, boxed: false }
+  { signed: null, onApproval: false, boxed: false, own: false }
 );
+const emit = defineEmits<{ (e: 'changed'): void }>();
 
 const live = ref<SourceFile[] | null>(null);
 const history = ref<SourceHistory[]>([]);
@@ -197,6 +221,181 @@ async function open(f: SourceFile) {
 }
 
 
+// ---- Issue 231 part 2: its drafter attaches, removes, puts back ----
+const editable = computed(
+  () => props.own && !props.onApproval && !viewer.value
+);
+/** The hashes list_sources says are missing (on an approval: the signed ones too). */
+const missingShas = computed(
+  () =>
+    new Set(
+      [...(live.value ?? []), ...(props.signed ?? [])]
+        .filter((f) => f.missing)
+        .map((f) => f.sha256)
+    )
+);
+const isMissing = (f: SourceFile) => missingShas.value.has(f.sha256);
+const signedMissing = computed(
+  () =>
+    props.onApproval &&
+    props.signed !== null &&
+    (props.signed ?? []).some(isMissing)
+);
+const root = ref<HTMLElement | null>(null);
+const picker = ref<HTMLInputElement | null>(null);
+const putBackPicker = ref<HTMLInputElement | null>(null);
+const sending = ref(false);
+const progress = ref('');
+const notAttached = ref<{ name: string; text: string }[]>([]);
+const working = ref('');
+let putBackFor: SourceFile | null = null;
+const keyOf = (i = 0) => `${saveKey(Date.now(), Math.random, 'src')}-${i}`;
+const body = () => ({
+  draftedBy: session.name,
+  schemaName: props.schemaName,
+  name: props.name,
+});
+function refusedText(err: unknown): string {
+  if (err instanceof ApiError && !isTokenRefusal(err)) {
+    const k = ownFileRefusal(err.details);
+    return k
+      ? t(k)
+      : t('sources.failed', { message: `${err.code}: ${err.message}` });
+  }
+  return handleError(err);
+}
+const focusOn = async (test: string) => {
+  await nextTick();
+  root.value?.querySelector<HTMLElement>(`[data-test=${test}]`)?.focus();
+};
+function pick() {
+  // Not disabled while sending (focus stays on it); a second pick waits.
+  if (!sending.value) picker.value?.click();
+}
+async function picked(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const list = [...(input.files ?? [])];
+  input.value = '';
+  if (list.length) await attachAll(list);
+}
+async function attachAll(list: File[]) {
+  sending.value = true;
+  notAttached.value = [];
+  const said: string[] = [];
+  let attached = 0;
+  try {
+    for (const [i, f] of list.entries()) {
+      const check = pickCheck(f);
+      if ('refused' in check) {
+        notAttached.value.push({
+          name: f.name,
+          text: t(`ownFiles.pick.${check.refused}`),
+        });
+        continue;
+      }
+      progress.value = t('ownFiles.sending', {
+        n: i + 1,
+        count: list.length,
+        file: f.name,
+      });
+      try {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const out = await api.attachOwnSource(token(), {
+          ...body(),
+          idempotencyKey: keyOf(i),
+          fileName: f.name,
+          mediaType: check.mediaType,
+          contentBase64: toBase64(bytes),
+        });
+        const r = out.result ?? {};
+        const as = r.file?.fileName ?? f.name;
+        if (r.alreadyAttached)
+          said.push(t('ownFiles.already', { file: f.name, as }));
+        else {
+          attached++;
+          if (r.putBack) said.push(t('ownFiles.putBackAs', { file: as }));
+          else if (r.renamedFrom)
+            said.push(t('ownFiles.renamed', { file: r.renamedFrom, as }));
+        }
+        await load();
+      } catch (err) {
+        notAttached.value.push({ name: f.name, text: refusedText(err) });
+      }
+    }
+  } finally {
+    sending.value = false;
+  }
+  progress.value = [
+    attached ? t('ownFiles.attached', { count: attached }) : '',
+    ...said,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (attached) emit('changed');
+  await focusOn(notAttached.value.length ? 'own-not-attached' : 'own-status');
+}
+async function remove(f: SourceFile) {
+  if (working.value) return;
+  const at = split.value.unchanged.indexOf(f);
+  working.value = f.fileName;
+  fileError.value = null;
+  try {
+    await api.detachOwnSource(token(), {
+      ...body(),
+      idempotencyKey: keyOf(),
+      fileName: f.fileName,
+    });
+    progress.value = t('ownFiles.removed', { file: f.fileName });
+    await load();
+    emit('changed');
+    await nextTick();
+    const removes = [
+      ...(root.value?.querySelectorAll<HTMLElement>(
+        '[data-test=source-remove]'
+      ) ?? []),
+    ];
+    const next = removes[at] ?? removes[at - 1];
+    if (next) next.focus();
+    else await focusOn('own-attach');
+  } catch (err) {
+    fileError.value = { sha: f.sha256, text: refusedText(err), warn: false };
+  } finally {
+    working.value = '';
+  }
+}
+function putBack(f: SourceFile) {
+  if (working.value) return;
+  putBackFor = f;
+  putBackPicker.value?.click();
+}
+async function pickedBack(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  const f = putBackFor;
+  putBackFor = null;
+  if (!file || !f) return;
+  working.value = f.fileName;
+  fileError.value = null;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await api.putBackOwnSource(token(), {
+      ...body(),
+      idempotencyKey: keyOf(),
+      fileName: f.fileName,
+      contentBase64: toBase64(bytes),
+    });
+    progress.value = t('ownFiles.putBackAs', { file: f.fileName });
+    await load();
+    emit('changed');
+    await focusOn('own-status');
+  } catch (err) {
+    fileError.value = { sha: f.sha256, text: refusedText(err), warn: false };
+  } finally {
+    working.value = '';
+  }
+}
+
 const size = (bytes: number) => {
   const p = sizeParts(bytes);
   return `${num(p.value)} ${t(p.unit)}`;
@@ -207,11 +406,20 @@ const who = (f: SourceFile) => {
   const h = attachedBy(f, history.value);
   if (!h) return '';
   // Who and why, in words: not the tool's name (G3 S10d).
+  const person = attachedPerson(h.note);
+  if (person)
+    return h.at
+      ? t('ownFiles.attachedAtBy', { who: person, at: when(h.at) })
+      : t('ownFiles.attachedBy', { who: person });
   const by = attachNote(h.note);
   if (by)
     return h.at
-      ? t('sources.attachedAtBy', { ...by, at: when(h.at) })
-      : t('sources.attachedBy', by);
+      ? t('sources.attachedAtBy', {
+          who: by.who,
+          reason: by.reason,
+          at: when(h.at),
+        })
+      : t('sources.attachedBy', { who: by.who, reason: by.reason });
   return h.at
     ? t('sources.attachedAt', { note: h.note ?? h.tool, at: when(h.at) })
     : t('sources.attached', { note: h.note ?? h.tool });
@@ -232,7 +440,10 @@ const who = (f: SourceFile) => {
     </p>
   </section>
   <section
-    v-else-if="files.length || removed.length || loadError || changedSince"
+    v-else-if="
+      files.length || removed.length || loadError || changedSince || editable
+    "
+    ref="root"
     class="space-y-2"
     :class="boxed ? 'ui-card p-4 sm:p-6' : ''"
     data-test="sources"
@@ -252,6 +463,9 @@ const who = (f: SourceFile) => {
     <Alert v-if="changedSince" tone="warn" data-test="sources-changed">{{
       t('sources.changedSince')
     }}</Alert>
+    <Alert v-if="signedMissing" tone="warn" data-test="sources-missing">{{
+      t('ownFiles.signedMissing')
+    }}</Alert>
 
     <h3 v-if="changedSince && split.unchanged.length" class="font-semibold">
       {{ t('sources.unchanged') }}
@@ -264,7 +478,12 @@ const who = (f: SourceFile) => {
           :who="who(f)"
           :busy="busy === f.sha256"
           :error="errorOf(f)"
+          :own="editable"
+          :missing="isMissing(f)"
+          :working="working === f.fileName"
           @open="open"
+          @remove="remove"
+          @put-back="putBack"
         />
       </li>
     </ul>
@@ -289,6 +508,7 @@ const who = (f: SourceFile) => {
               :who="who(p.approved)"
               :busy="busy === p.approved.sha256"
               :error="errorOf(p.approved)"
+              :missing="isMissing(p.approved)"
               @open="open"
             />
             <p v-else class="text-sm text-text-muted" data-test="pair-none">
@@ -306,6 +526,7 @@ const who = (f: SourceFile) => {
               :who="who(p.current)"
               :busy="busy === p.current.sha256"
               :error="errorOf(p.current)"
+              :missing="isMissing(p.current)"
               :badge="{ text: t('sources.notSigned'), test: 'source-new' }"
               @open="open"
             />
@@ -316,6 +537,58 @@ const who = (f: SourceFile) => {
         </li>
       </ul>
     </template>
+    <div v-if="editable" class="space-y-2" data-test="own-files">
+      <p v-if="!files.length" class="text-text-muted" data-test="own-none">
+        {{ t('ownFiles.none') }}
+      </p>
+      <input
+        ref="picker"
+        type="file"
+        multiple
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+        :accept="ATTACH_ACCEPT"
+        data-test="own-picker"
+        @change="picked"
+      />
+      <input
+        ref="putBackPicker"
+        type="file"
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+        data-test="own-put-back-picker"
+        @change="pickedBack"
+      />
+      <Button
+        variant="outline"
+        :aria-busy="sending"
+        data-test="own-attach"
+        @click="pick"
+        >{{ t('ownFiles.attach') }}</Button
+      >
+      <p class="text-sm text-text-muted" data-test="own-types">
+        {{ t('ownFiles.types') }}
+      </p>
+      <p class="text-sm" role="status" tabindex="-1" data-test="own-status">
+        {{ progress }}
+      </p>
+      <Alert
+        v-if="notAttached.length"
+        tone="error"
+        tabindex="-1"
+        data-test="own-not-attached"
+      >
+        <p>{{ t('ownFiles.notAttached') }}</p>
+        <ul class="mt-1 list-disc pl-5">
+          <li v-for="(r, i) in notAttached" :key="i" class="break-words">
+            <span class="font-semibold">{{ r.name }}:</span>{{ ' '
+            }}{{ r.text }}
+          </li>
+        </ul>
+      </Alert>
+    </div>
     <details v-if="removed.length" class="text-sm">
       <summary class="cursor-pointer link">
         {{ t('sources.removed', { count: removed.length }) }}

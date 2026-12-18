@@ -52,6 +52,27 @@ import type {
 
 export { ApiError, isTokenRefusal } from './apiError';
 
+/** Issue 231 part 2: the calls on your own draft's source files. */
+export interface OwnSourceBody {
+  draftedBy: string;
+  idempotencyKey: string;
+  schemaName: string;
+  name: string;
+}
+export interface OwnSourceResult {
+  changed?: boolean;
+  file?: {
+    fileName: string;
+    mediaType: string;
+    bytes: number;
+    sha256: string;
+  } | null;
+  removed?: string;
+  renamedFrom?: string;
+  alreadyAttached?: boolean;
+  putBack?: boolean;
+}
+
 export interface Health {
   status: string;
   company?: { name: string; country: string; currency: string };
@@ -966,6 +987,59 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           token,
           'POST',
           'api/ui/drafts/journal-entry-links',
+          body
+        )
+      ),
+
+    /**
+     * Issue 231 part 2: a person attaches a file to their own UI draft
+     * (attach_source). The route never replaces by name: `renamedFrom` when
+     * the name was taken, `alreadyAttached` for the same bytes (nothing
+     * stored), `putBack` when those bytes were a missing file's.
+     */
+    attachOwnSource: (
+      token: string,
+      body: OwnSourceBody & {
+        fileName: string;
+        mediaType: string;
+        contentBase64: string;
+      }
+    ) =>
+      changing(
+        call<{ draftedBy: string; result: OwnSourceResult }>(
+          token,
+          'POST',
+          'api/ui/drafts/source-attach',
+          body
+        )
+      ),
+    /** Issue 231 part 2: removes a file from your own UI draft (detach_source). */
+    detachOwnSource: (
+      token: string,
+      body: OwnSourceBody & { fileName: string }
+    ) =>
+      changing(
+        call<{ draftedBy: string; result: OwnSourceResult }>(
+          token,
+          'POST',
+          'api/ui/drafts/source-detach',
+          body
+        )
+      ),
+    /**
+     * Issue 231 part 2 (Product/UX (d)): puts a missing file back on your
+     * own UI draft: only bytes with the hash the draft names for it (else
+     * 400, details.reason NOT_THE_SAME_FILE).
+     */
+    putBackOwnSource: (
+      token: string,
+      body: OwnSourceBody & { fileName: string; contentBase64: string }
+    ) =>
+      changing(
+        call<{ draftedBy: string; result: OwnSourceResult }>(
+          token,
+          'POST',
+          'api/ui/drafts/source-put-back',
           body
         )
       ),
