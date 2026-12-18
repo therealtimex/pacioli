@@ -9,6 +9,8 @@
  *   POST /api/ui/drafts/purchase-invoice  create_draft_purchase_invoice
  *   POST /api/ui/drafts/restriction-release  create_draft_restriction_release
  *   POST /api/ui/drafts/fund-transfer     draft_fund_transfer (#104 P6)
+ *   POST /api/ui/drafts/journal-entry-links  set_journal_links, on a journal
+ *        entry this person drafted here (issue 231, Product/UX S2-3)
  *
  * Body: the tool's own input, plus `draftedBy` (the signed-in name) and
  * `idempotencyKey` (one per Save; a retry replays instead of drafting twice).
@@ -39,6 +41,8 @@ import {
 import { invokeAgentTool } from '../../agent-tools/invoke';
 import { companySetupPending, setupRequiredError } from '../companySetup';
 import { companyFyo } from '../companies';
+import type { Fyo } from 'fyo';
+import { AGENT_TOOL_CALL } from '../../agent-tools/store';
 import { RouteContext, Router, sendJson } from '../http';
 
 export const UI_DRAFT_TOOLS = {
@@ -159,7 +163,74 @@ function draftRoute(kind: UiDraftKind) {
   };
 }
 
+/**
+ * Issue 231 (Product/UX S2-3): who drafted a document, by the first call
+ * that completed on it ("human:<name>" for a draft made here).
+ */
+export async function draftedByOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string | null> {
+  const [call] = (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
+    fields: ['agentId'],
+    filters: { referenceType: schemaName, referenceName: name, status: 'completed' },
+    orderBy: 'created',
+    order: 'asc',
+    limit: 1,
+  })) as { agentId?: string }[];
+  return call?.agentId ? String(call.agentId) : null;
+}
+
+/**
+ * Issue 231: a person changes the linked records of a journal entry they
+ * drafted here (set_journal_links, as the agent would: a draft only; a
+ * change after the request makes it stale). An agent's draft is the
+ * agent's to link: FORBIDDEN (reason NOT_YOUR_DRAFT).
+ */
+async function journalLinksRoute(ctx: RouteContext) {
+  try {
+    const { who } = authorizeApproverWho(ctx.req.headers, 'ui/drafts/journal-entry-links');
+    if (companySetupPending()) throw setupRequiredError();
+    const fyo = companyFyo();
+    if (!fyo)
+      throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
+    const { input, draftedBy } = uiDraftInput(
+      who.kind === 'approver' ? ownDraftedBy(ctx.body, who.fullName) : ctx.body
+    );
+    const name = typeof input.name === 'string' ? input.name : '';
+    if (name) {
+      const by = await draftedByOf(fyo, 'JournalEntry', name);
+      // Verdict v34 S4-1: a draft with no known drafter is nobody's here.
+      if (!(by !== null && by.startsWith('human:') && samePrincipal(by.slice(6), draftedBy)))
+        throw new AgentToolError(
+          'FORBIDDEN',
+          by === null
+            ? `${name}: who drafted it isn't known, so its records are linked by the agent (set_journal_links), not here.`
+            : `${name} was drafted by ${by.startsWith('human:') ? by.slice(6) : by}: only who drafted it links its records here.`,
+          { reason: 'NOT_YOUR_DRAFT', draftedBy: by }
+        );
+    }
+    const out = await invokeAgentTool(fyo, 'set_journal_links', input);
+    sendJson(ctx.res, 200, {
+      success: true,
+      draftedBy,
+      result: out.result,
+      replayed: Boolean(out.idempotency?.replayed),
+    });
+  } catch (err) {
+    const e = toAgentToolError(err);
+    sendJson(ctx.res, httpStatusFor(e.code), {
+      success: false,
+      error: e.message,
+      code: e.code,
+      details: e.details ?? null,
+    });
+  }
+}
+
 export function register(router: Router) {
   for (const kind of Object.keys(UI_DRAFT_TOOLS) as UiDraftKind[])
     router.post(`/api/ui/drafts/${kind}`, draftRoute(kind));
+  router.post('/api/ui/drafts/journal-entry-links', journalLinksRoute);
 }

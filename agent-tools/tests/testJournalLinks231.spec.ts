@@ -25,10 +25,16 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { relatedRecordsOf } from '../relatedRecords';
+import {
+  describeRecord,
+  linkCandidates,
+  relatedRecordsOf,
+} from '../relatedRecords';
 import { serializeJournalEntry } from '../helpers';
 import { postingContent } from 'models/posting/postingContent';
 import { accountName, setupVnTestFyo } from './vnFixture';
+import { createDraftJournalEntry } from '../tools/imports';
+import { parseUnits } from '../decimal';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -594,6 +600,148 @@ test('verdict v31: the model holds 20 and trims; a reconciled linked bank line i
     name: bankLine,
     journalEntry: null,
   });
+});
+
+test("lead, verdict v33 S4: issue 221's correction names its invoice once: a 'corrects' row both ways, and the same invoice isn't linked", async (t) => {
+  const SUPPLIER = 'Nhà cung cấp 231';
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: SUPPLIER,
+      role: 'Supplier',
+      defaultAccount: accountName('331'),
+    })
+    .sync();
+  const purchase = async () => {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.PurchaseInvoice, {
+      party: SUPPLIER,
+      date: DATE,
+    }) as Any;
+    await doc.append('items', { item: ITEM, quantity: 1, rate: fyo.pesa(400) });
+    await doc.sync();
+    await post(ModelNameEnum.PurchaseInvoice, doc.name);
+    return doc.name as string;
+  };
+  const corrected = await purchase();
+  const other = await purchase();
+  // As draft_receipt_discount_correction drafts it (its own spec,
+  // testReceiptDiscountApproval221, makes a real one).
+  const correction = await createDraftJournalEntry(fyo, {
+    date: DATE,
+    referenceNumber: null,
+    referenceDate: null,
+    userRemark: 'Điều chỉnh chiết khấu 231',
+    discountCorrectionOf: corrected,
+    lines: [
+      { account: accountName('64227'), amount: parseUnits('5')! },
+      { account: accountName('1111'), amount: -parseUnits('5')! },
+    ],
+  } as Any);
+
+  const refused = await fails('set_journal_links', {
+    name: correction,
+    links: [{ schemaName: ModelNameEnum.PurchaseInvoice, name: corrected }],
+  });
+  t.deepEqual(
+    linkCode(refused),
+    ['BUSINESS_RULE_VIOLATION', 'JOURNAL_LINK_CORRECTS', 'links[0]'],
+    'the invoice it corrects is refused, with its code'
+  );
+  const set = await run('set_journal_links', {
+    name: correction,
+    links: [{ schemaName: ModelNameEnum.PurchaseInvoice, name: other }],
+  });
+  t.equal(set.changed, true, 'another purchase invoice may be linked');
+
+  const doc = await fyo.doc.getDoc(JE, correction, { skipDocumentCache: true });
+  t.deepEqual(
+    (await relatedRecordsOf(fyo, JE, correction, doc)).map((r) => [
+      r.how,
+      r.name,
+    ]),
+    [
+      ['linked', other],
+      ['corrects', corrected],
+    ],
+    'the entry: its link, then the invoice it corrects'
+  );
+  t.deepEqual(
+    (await relatedRecordsOf(fyo, ModelNameEnum.PurchaseInvoice, corrected)).map(
+      (r) => [r.how, r.name, r.status]
+    ),
+    [['correctedBy', correction, 'draft']],
+    'the invoice: the entry correcting it'
+  );
+  t.deepEqual(
+    (await relatedRecordsOf(fyo, ModelNameEnum.PurchaseInvoice, other)).map(
+      (r) => [r.how, r.name]
+    ),
+    [['linkedHere', correction]],
+    'the other invoice: linked here, not corrected'
+  );
+});
+
+test('verdict v34 S2: the picker finds posted records by amount, as stored: an invoice, a purchase invoice, a payment, a bank line either way round', async (t) => {
+  const names = async (type: string, q: string) =>
+    (await linkCandidates(fyo, type, q)).map((r) => r.name);
+  for (const q of ['1000', '1,000', '1000.00', ' 1 000 '])
+    t.ok((await names(SI, q)).includes(posted), `a sale of 1,000 by "${q}"`);
+  t.notOk(
+    (await names(SI, '1000')).includes(cancelledSale),
+    'not the cancelled one'
+  );
+  t.deepEqual(await names(SI, '999'), [], 'another figure: none');
+  t.ok(
+    (await names(ModelNameEnum.PurchaseInvoice, '400')).length >= 2,
+    'the purchases of 400'
+  );
+  const pay = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party: CUSTOMER,
+    date: DATE,
+    paymentType: 'Receive',
+    paymentMethod: 'Cash',
+    account: accountName('131'),
+    paymentAccount: accountName('1111'),
+    amount: fyo.pesa(250),
+  }) as Any;
+  await pay.sync();
+  t.deepEqual(
+    await names(ModelNameEnum.Payment, '250'),
+    [],
+    'a draft payment: none'
+  );
+  await post(ModelNameEnum.Payment, pay.name);
+  t.deepEqual(
+    await names(ModelNameEnum.Payment, '250'),
+    [pay.name],
+    'posted: found'
+  );
+  for (const q of ['300', '-300'])
+    t.deepEqual(
+      await names('BankStatementLine', q),
+      [bankLine],
+      `the bank line of -300 by "${q}"`
+    );
+});
+
+test('verdict v34 S4-2: the picker gives at most its limit; an entry row gives its remark, first line, cut at 80', async (t) => {
+  t.equal((await linkCandidates(fyo, JE, '', 1)).length, 1, 'limit 1');
+  t.ok((await linkCandidates(fyo, JE, '')).length > 1, 'more without it');
+  const long = 'Trích trước chi phí '.repeat(8).trim();
+  const je = (
+    await run('create_draft_journal_entry', {
+      date: DATE,
+      userRemark: `${long}\nDòng thứ hai`,
+      lines: LINES(),
+    })
+  ).name as string;
+  const row = await describeRecord(fyo, JE, je, 'linked');
+  t.equal(row.remark?.length, 80, '80 characters');
+  t.ok(
+    row.remark?.endsWith('…') && !row.remark.includes('Dòng thứ hai'),
+    row.remark ?? ''
+  );
+  const short = await describeRecord(fyo, JE, await draft(), 'linked');
+  t.equal(short.remark, 'Điều chỉnh 231', 'a short remark as it is');
 });
 
 closeTestFyo(fyo, __filename);

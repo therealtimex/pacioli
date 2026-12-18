@@ -68,6 +68,8 @@ import SourceFiles from '../components/SourceFiles.vue';
 import { signedSources } from '../lib/sources';
 import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
+import RelatedRecords from '../components/RelatedRecords.vue';
+import { batchRelatedRows } from '../lib/related';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import ClosingReason from '../components/ClosingReason.vue';
@@ -446,6 +448,14 @@ async function postOwn() {
 const companyCurrency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? null
 );
+/** Issue 231: a journal entry item's related records, from what was stored. */
+const itemRelated = (item: { schemaName: string; name: string; snapshot?: unknown }) =>
+  batchRelatedRows(
+    settlesOf(batch.value?.summary, item),
+    item.snapshot as Record<string, unknown> | null | undefined,
+    journalParty(item.snapshot as Record<string, unknown> | null | undefined),
+    companyCurrency.value
+  );
 const lines = computed(
   () =>
     new Map(
@@ -1101,9 +1111,23 @@ const typeName = (
                   :currency="companyCurrency"
                   class="mt-2 ml-0 sm:ml-11"
                 />
+                <!-- Issue 231 (Product/UX S3-5): a journal entry's related
+                   records, compact: what its lines settle (the stored
+                   summary) and the links it signed. -->
+                <RelatedRecords
+                  v-if="
+                    item.schemaName === 'JournalEntry' &&
+                    itemRelated(item).length
+                  "
+                  :rows="itemRelated(item)"
+                  :reader="reader"
+                  :boxed="false"
+                  compact
+                  class="mt-1 pl-0 sm:pl-11"
+                />
                 <!-- Each invoice is a link of its own. -->
                 <SettlesList
-                  v-if="settlesOf(batch.summary, item).length"
+                  v-else-if="settlesOf(batch.summary, item).length"
                   :settles="settlesOf(batch.summary, item)"
                   :entry-party="journalParty(item.snapshot)"
                   :party-shown="

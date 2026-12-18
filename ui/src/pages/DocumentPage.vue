@@ -5,7 +5,7 @@
  * credits, what is still owed, the drafts waiting to settle it, and its
  * history.
  */
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
   documentState,
   documentStatusKey,
@@ -13,7 +13,6 @@ import {
 } from '../lib/views';
 import {
   journalParty,
-  journalSettles,
   type CostsNothingRow,
   type PointsBack,
   type PointsSpent,
@@ -24,11 +23,13 @@ import { historyOf, settlementsOf } from '../lib/settlements';
 import { documentTypeName } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
 import { amt, day, when } from '../lib/format';
-import { api, token } from '../lib/useApi';
+import { api, handleError, token } from '../lib/useApi';
 import { requesterText } from '../lib/cashierNames';
 import { useLoad } from '../lib/useLoad';
 import { NUMBER_ONLY, useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
+import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
 import Notice from '../components/ui/Notice.vue';
 import { errorWords, recordState } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -46,7 +47,22 @@ import { canPrint, offersSimplified } from '../lib/print';
 import { orderOf, orderStatusKey } from '../lib/orders';
 import { isStockSchema, stockLinks } from '../lib/stock';
 import { documentTone } from '../lib/statusTone';
-import SettlesList from '../components/SettlesList.vue';
+import RelatedRecords from '../components/RelatedRecords.vue';
+import LinkPicker from '../components/LinkPicker.vue';
+import {
+  chipRefusal,
+  drafterOf,
+  linksBody,
+  ownDraft,
+  readRelated,
+  refusalText,
+  relatedHint,
+  relatedRows,
+  type RelatedRecord,
+} from '../lib/related';
+import { samePrincipal } from '../lib/ownDraft';
+import { saveKey } from '../lib/draftForm';
+import { ApiError } from '../lib/api';
 import PaymentsCredits from '../components/PaymentsCredits.vue';
 import DocumentHistory from '../components/DocumentHistory.vue';
 import StockLinksCard from '../components/StockLinksCard.vue';
@@ -158,10 +174,99 @@ const showPays = computed(
 const history = computed(() =>
   doc.data.value ? historyOf(doc.data.value) : null
 );
-/** A journal entry: the invoices its own lines settle. */
-const settles = computed(() => journalSettles(d.value));
 /** Its own party, shown in its lines above: not repeated on each row. */
 const party = computed(() => journalParty(d.value));
+/**
+ * Issue 231: its related records (Product/UX answer A, B): on a journal
+ * entry in place of "Settlements"; on the records it links, after
+ * "Payments and credits".
+ */
+const related = computed(() => readRelated(d.value?.related));
+const relRows = computed(() =>
+  relatedRows(related.value, {
+    entryParty: party.value,
+    companyCurrency: session.company?.currency ?? null,
+  })
+);
+const drafter = computed(() =>
+  drafterOf(history.value?.find((e) => e.event === 'drafted')?.by ?? null)
+);
+const draftEntry = computed(
+  () => d.value?.schemaName === 'JournalEntry' && state.value === 'draft'
+);
+/** S2-3: its drafter, signed in, links its records here (own drafts only). */
+const mine = computed(
+  () =>
+    draftEntry.value &&
+    !reader.value &&
+    ownDraft(drafter.value, session.name || null, samePrincipal)
+);
+/** D: a draft related to nothing says so, inside the card. */
+const hint = computed(() => {
+  const h = relatedHint({
+    schemaName: d.value?.schemaName ?? '',
+    draft: draftEntry.value,
+    content: d.value,
+    records: related.value,
+    drafter: drafter.value,
+    me: session.name || null,
+    same: samePrincipal,
+  });
+  if (!h) return null;
+  if (h.kind === 'own') return t('linkedRecords.hint.own');
+  if (h.kind === 'agent') return t('linkedRecords.hint.agent', { agent: h.agent });
+  if (h.kind === 'person')
+    return t('linkedRecords.hint.person', { person: h.person });
+  return t('linkedRecords.hint.unknown');
+});
+const chips = ref<RelatedRecord[]>([]);
+watch(
+  related,
+  (r) => {
+    chips.value = r.filter((x) => x.how === 'linked');
+  },
+  { immediate: true }
+);
+const linkKeys = (list: RelatedRecord[]) =>
+  list.map((c) => `${c.schemaName}/${c.name}`).join('|');
+const linksDirty = computed(
+  () =>
+    linkKeys(chips.value) !==
+    linkKeys(related.value.filter((x) => x.how === 'linked'))
+);
+const linkRefusal = ref<{ index: number; text: string } | null>(null);
+const linksSaving = ref(false);
+const linksSaved = ref(false);
+const linksError = ref('');
+async function saveLinks() {
+  if (!d.value) return;
+  linkRefusal.value = null;
+  linksError.value = '';
+  linksSaved.value = false;
+  linksSaving.value = true;
+  try {
+    await api.setDraftLinks(token(), {
+      draftedBy: session.name,
+      idempotencyKey: saveKey(Date.now()),
+      name: d.value.name,
+      links: linksBody(chips.value),
+    });
+    linksSaved.value = true;
+    await doc.load();
+  } catch (err) {
+    const r = err instanceof ApiError ? chipRefusal(err.details) : null;
+    // At its chip; one that names no chip shown (the list changed) is said
+    // under the picker, so it is never lost.
+    if (r && err instanceof ApiError && r.index < chips.value.length)
+      linkRefusal.value = {
+        index: r.index,
+        text: refusalText(t, r.code, err.message),
+      };
+    else linksError.value = handleError(err);
+  } finally {
+    linksSaving.value = false;
+  }
+}
 /** #17: each line as entered in another unit (the document itself: not signed content). */
 const entered = computed(() =>
   Array.isArray(d.value?.items)
@@ -396,17 +501,54 @@ const printing = printState();
           :s="pays"
           :schema-name="d.schemaName"
         />
+        <!-- Issue 231: one card for what a record is related to (in place
+           of a journal entry's "Settlements"); its drafter links here. -->
+        <RelatedRecords
+          v-if="relRows.length || hint || mine"
+          :rows="relRows"
+          :reader="reader"
+          :hint="hint"
+        >
+          <div v-if="mine" class="space-y-3 pt-2" data-test="related-edit">
+            <h3 class="font-semibold">{{ t('linkedRecords.pick.title') }}</h3>
+            <LinkPicker
+              v-model="chips"
+              :refusal="linkRefusal"
+              :disabled="linksSaving"
+              id-prefix="doc-links"
+            />
+            <div class="flex flex-wrap items-center gap-2">
+              <Button
+                :disabled="!linksDirty"
+                :loading="linksSaving"
+                data-test="related-save"
+                @click="saveLinks"
+                >{{
+                  linksSaving
+                    ? t('linkedRecords.pick.saving')
+                    : t('linkedRecords.pick.save')
+                }}</Button
+              >
+              <p
+                v-if="linksSaved"
+                class="text-sm text-text-muted"
+                role="status"
+                data-test="related-saved"
+              >
+                {{ t('linkedRecords.pick.saved') }}
+              </p>
+            </div>
+            <Alert v-if="linksError" tone="error" data-test="related-error">{{
+              linksError
+            }}</Alert>
+          </div>
+        </RelatedRecords>
         <Card
-          v-if="(settledBy !== null && pays === null) || settles.length"
+          v-if="settledBy !== null && pays === null"
           class="p-4 sm:p-6 space-y-2"
           data-test="doc-settlements"
         >
           <h2 class="font-semibold text-lg">{{ t('docPage.settlements') }}</h2>
-          <SettlesList
-            v-if="settles.length"
-            :settles="settles"
-            :entry-party="party"
-          />
           <template v-if="settledBy !== null && pays === null">
             <p v-if="!settledBy.length" class="text-text-muted">
               {{ t('docPage.notSettledByJe') }}

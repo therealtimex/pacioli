@@ -16,10 +16,21 @@ import {
   disabledWarning,
   isLapsed,
   postingNotice,
+  journalParty,
   signedPostingState,
   unusedWords,
   type Approval,
 } from '../lib/view';
+import RelatedRecords from '../components/RelatedRecords.vue';
+import {
+  drafterOf,
+  readRelated,
+  relatedHint,
+  relatedRows,
+  signedLinks,
+  type RelatedRecord,
+} from '../lib/related';
+import { documentState } from '../lib/views';
 import { session, t } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -126,6 +137,61 @@ const threshold = ref<string | null | undefined>(undefined);
 const companyCurrency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? null
 );
+
+/**
+ * Issue 231 (Product/UX S2-1, S3-4): a journal entry's related records,
+ * read from its page now, marked by what this approval signed.
+ */
+const liveRelated = ref<RelatedRecord[]>([]);
+async function loadRelated() {
+  const a = approval.value;
+  if (!a || a.schemaName !== 'JournalEntry') {
+    liveRelated.value = [];
+    return;
+  }
+  try {
+    const out = await api.view<{ document?: { related?: unknown } }>(
+      token(),
+      `document/JournalEntry/${encodeURIComponent(a.name)}`
+    );
+    liveRelated.value = readRelated(out.document?.related);
+  } catch {
+    liveRelated.value = [];
+  }
+}
+watch(() => approval.value?.id ?? null, loadRelated);
+const relRows = computed(() => {
+  const a = approval.value;
+  if (!a || a.schemaName !== 'JournalEntry') return [];
+  return relatedRows(liveRelated.value, {
+    entryParty: journalParty(a.snapshot),
+    companyCurrency: companyCurrency.value,
+    approval: { signed: signedLinks(a.snapshot) },
+  });
+});
+/** S2-3: on the approval the hint states the fact and names who links. */
+const relHint = computed(() => {
+  const a = approval.value;
+  if (!a) return null;
+  const h = relatedHint({
+    schemaName: a.schemaName,
+    draft:
+      a.action !== 'cancel' &&
+      documentState(a.documentStatus ?? 'draft') === 'draft',
+    content: a.snapshot,
+    records: liveRelated.value,
+    drafter: a.draftedBy
+      ? { kind: 'person', name: a.draftedBy }
+      : drafterOf(a.requestedBy),
+    me: null,
+    same: () => false,
+  });
+  if (!h) return null;
+  if (h.kind === 'agent') return t('linkedRecords.hint.agent', { agent: h.agent });
+  if (h.kind === 'person')
+    return t('linkedRecords.hint.person', { person: h.person });
+  return t('linkedRecords.hint.unknown');
+});
 
 async function load() {
   loading.value = true;
@@ -880,6 +946,16 @@ usePageTitle(() =>
                 </template>
               </DocumentContent>
             </template>
+            <!-- Issue 231: what the entry is related to; the rows this
+               approval signs are marked, the others said not to be. -->
+            <RelatedRecords
+              v-if="relRows.length || relHint"
+              :rows="relRows"
+              :reader="reader"
+              :hint="relHint"
+              :boxed="false"
+              approval
+            />
             <!-- #36: the files the draft was made from; part of what is
                approved when the snapshot signed them. -->
             <SourceFiles
