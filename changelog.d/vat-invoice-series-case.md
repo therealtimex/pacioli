@@ -1,3 +1,0 @@
-### Fixed
-
-- **Vietnam, purchase VAT invoices: one e-invoice is no longer drafted twice when its series is written in another letter case or without its template digit** (Refs #240). A purchase list (bảng kê) kept the series as given, while an expense receipt put it in capitals, so `c26taa` from a list and `1C26TAA` from a receipt, from the same seller with the same number, made two bills. Every path now stores the series without spaces, in capitals, and the once-only check compares it that way, with or without the template digit in front (`C26TAA` is `1C26TAA`). An expense claim with the same invoice on two receipts is refused the same way. Invoices already in your books are left as they are and still count.
