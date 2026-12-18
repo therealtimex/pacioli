@@ -37,8 +37,9 @@ test('Field Counts', function (t) {
   // JournalEntryAccount + transactionAmount; Spike 06 WP10:
   // JournalEntryAccount + referenceType, referenceName; #36: JournalEntry
   // + sourceFiles; #21: + tillSession (a till's closing entry); task en1:
-  // + remarkEn (Pacioli's English copy of its remark).
-  t.equal(appSchemaMap.JournalEntry.fields?.length, 14);
+  // + remarkEn (Pacioli's English copy of its remark); issue 221:
+  // + discountCorrectionOf (the purchase invoice a correction is of).
+  t.equal(appSchemaMap.JournalEntry.fields?.length, 15);
   // #37: JournalEntryAccount + fixedAsset; #38: + allocationSchedule;
   // #42: + costCenter, project; #90: + donorRestriction.
   t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 18);
