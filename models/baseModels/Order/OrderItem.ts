@@ -47,10 +47,21 @@ export abstract class OrderItem extends Doc {
     value?: DocValue | Doc[] | DocValueMap[],
     retriggerChildDocApplyChange = false
   ): Promise<boolean> {
-    if (fieldname === 'rate') {
-      this._rateGiven = value !== undefined && value !== null;
+    if (fieldname !== 'rate') {
+      return super.set(fieldname, value, retriggerChildDocApplyChange);
     }
-    return super.set(fieldname, value, retriggerChildDocApplyChange);
+    // Set before: the formulas run inside set. A set that is refused (a
+    // blank rate is required; it throws) leaves the line as it was, given or
+    // not. One that changes nothing (false) still gives the rate: 0.00 set
+    // on a line that reads 0.00 is a price.
+    const before = this._rateGiven;
+    this._rateGiven = value !== undefined && value !== null;
+    try {
+      return await super.set(fieldname, value, retriggerChildDocApplyChange);
+    } catch (err) {
+      this._rateGiven = before;
+      throw err;
+    }
   }
 
   get order() {
