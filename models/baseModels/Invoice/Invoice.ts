@@ -3764,6 +3764,11 @@ export abstract class Invoice extends Transactional {
 
   /** Issue 192: worked out by its share only (returnLimit.ts). Not stored. */
   _withoutCompletion?: boolean;
+  /**
+   * Issue 227: the returns before the limit's copy (it has no name to find
+   * them by), so the goods' share takes what is left of a line's discount.
+   */
+  _returnsBefore?: Invoice[];
 
   /** What each line of this return takes of `original`'s lines. */
   async getReturnTakes(
@@ -3845,6 +3850,124 @@ export abstract class Invoice extends Transactional {
       this.setDiscountAmount = true;
       this.discountPercent = 0;
       this.discountAmount = rest;
+    }
+  }
+
+  /**
+   * Issue 227: a return that takes the last units of an invoice line, before
+   * the invoice's last return, takes what the returns before it left of that
+   * line's own discount, not its percentage again: the rule issues 195 and
+   * 196 gave a discount on the whole document (returnDiscountParts). Each
+   * return rounded the line's percentage on its own, so one that rounded up
+   * could leave a unit less than nothing for the last, and a last return
+   * with no discounted line had nowhere to take it back (0.01 open).
+   *
+   * Like a completion's (applyReturnCompletion), it is an amount off each
+   * unit, recognised as a remainder when read again (restoreReturnTerms).
+   * Before tax only: after tax, a return keeps the terms entered. Where the
+   * returns before took more than the line had (a percentage rounded up on
+   * several small returns), the line keeps its percentage: known limit.
+   */
+  async takeLineDiscountsLeft() {
+    if (
+      !this.isReturn ||
+      !this.returnAgainst ||
+      !this.items?.length ||
+      !this.enableDiscounting ||
+      this.discountAfterTax ||
+      // The limit's copy (returnLimit.ts shareOf) takes it too, as the goods'
+      // share, given the returns before it; not by the rule before 195.
+      (this._withoutCompletion && !this._returnsBefore) ||
+      this._oldDiscountSplit
+    ) {
+      return;
+    }
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    if (
+      !original.submitted ||
+      original.cancelled ||
+      original.discountAfterTax
+    ) {
+      return;
+    }
+    const sold = original.items ?? [];
+    if (!sold.some((item) => lineDiscountOf(item))) return;
+
+    const earlier =
+      this._returnsBefore ?? (await original.getSubmittedReturns(this));
+    const state = newAllocation(invoiceLinesOf(original));
+    const own = sold.map((item) => original.getDiscountAmount(item).abs());
+    for (const ret of earlier) {
+      const { takes: theirs } = allocateReturnLines(state, returnLinesOf(ret));
+      // One returned at other terms than sold: its line is no one's to finish.
+      if ((await ret.returnTermsDifferences(original, theirs)).length) return;
+      theirs.forEach((list, j) => {
+        const item = ret.items![j];
+        const off = ret.getDiscountAmount(item).abs();
+        for (const { line, quantity } of list) {
+          own[line] = own[line].sub(
+            off.mul(quantity).div(Math.abs(item.quantity!))
+          );
+        }
+      });
+    }
+    const remaining = [...state.remaining];
+    const mine = allocateReturnLines(state, returnLinesOf(this), true);
+    if (!this._givenTakes && mine.leftover.some((l) => l > 1e-9)) return;
+    const takes = this._givenTakes ?? mine.takes;
+
+    const zero = this.fyo.pesa(0);
+    for (const [j, item] of this.items.entries()) {
+      const list = takes[j] ?? [];
+      const finishes = list.some(
+        ({ line, quantity }) => quantity >= remaining[line] - 1e-9
+      );
+      if (!finishes || item._replacedDiscount) continue;
+      // Terms the owner gave this return (another percentage, an amount)
+      // are theirs: only a line at the terms it was sold at takes the rest.
+      const terms = lineDiscountOf(item);
+      if (
+        !list.every(({ line }) =>
+          sameDiscount(terms, lineDiscountOf(sold[line]))
+        )
+      ) {
+        continue;
+      }
+      const left = this.roundToMinorUnit(
+        list.reduce(
+          (sum, { line, quantity }) =>
+            sum.add(
+              quantity >= remaining[line] - 1e-9
+                ? own[line]
+                : original
+                    .getDiscountAmount(sold[line])
+                    .abs()
+                    .mul(quantity)
+                    .div(Math.abs(sold[line].quantity!))
+            ),
+          zero
+        )
+      );
+      // The known limit: less than nothing left keeps today's figure.
+      if (left.isNegative() || this.getDiscountAmount(item).abs().eq(left)) {
+        continue;
+      }
+      const each = left.div(Math.abs(item.quantity!));
+      const rate = (item.rate ?? zero).abs();
+      const by = each.gt(rate) ? rate : each;
+      item._replacedDiscount = {
+        by,
+        setItemDiscountAmount: !!item.setItemDiscountAmount,
+        itemDiscountAmount: item.itemDiscountAmount ?? zero,
+        itemDiscountPercent: item.itemDiscountPercent ?? 0,
+      };
+      item.setItemDiscountAmount = true;
+      item.itemDiscountAmount = by;
+      item.itemDiscountPercent = 0;
+      await this.refreshDiscountedTotal(item);
     }
   }
 
@@ -4607,6 +4730,7 @@ export abstract class Invoice extends Transactional {
         if (completion) {
           this.applyReturnCompletion(completion);
         } else {
+          await this.takeLineDiscountsLeft();
           await this.resetReturnDiscount();
         }
 
