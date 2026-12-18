@@ -951,7 +951,15 @@ export async function readFctReturn(
       // On foreign books the payable's historical USD value is not its
       // payment-date VND base. Money paid plus taxes withheld supplies it;
       // currency-only exchange rows are not counted again.
-      if (foreignBooks && settledBy.length && money_ + vat + citC > ZERO) {
+      // #111 piece D (task vn11): not when the entry's rate is the one
+      // given on it (its vndRate): its payable's đồng are exact, and its
+      // tax lines in the books' currency are not.
+      if (
+        foreignBooks &&
+        settledBy.length &&
+        money_ + vat + citC > ZERO &&
+        !converted?.source.given
+      ) {
         const weights = settledBy.reduce((n, x) => n + x.settled, ZERO);
         const economic = money_ + vat + citC;
         let given = ZERO;

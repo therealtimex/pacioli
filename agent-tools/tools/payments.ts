@@ -70,7 +70,12 @@ import {
   remarkPair,
 } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
-import { parseUnits, roundHalfAwayFromZero as roundUnits } from '../decimal';
+import {
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero as roundUnits,
+} from '../decimal';
+import type { Units } from '../decimal';
 import { AGENT_TOOL_CALL, CallHandle } from '../store';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
 import {
@@ -78,6 +83,7 @@ import {
   FctPlan,
   fctAnswer,
   fctLines,
+  fctLinesAtRate,
   fctPlanFor,
   fctRemark,
 } from '../fct/fctVoucher';
@@ -112,6 +118,13 @@ const input = s.object({
     })
   ),
   clearanceDate: s.optional(s.date('Date the bank cleared the payment.')),
+  vndRate: s.optional(
+    s.money({
+      positive: true,
+      description:
+        "#111 piece D: only for a payment from a VND account on books kept in another currency, and then required (or exchangeRate, for an invoice in VND): đồng per one unit of the books' currency, as the bank advice prints it (\"25400\"). Kept on the entry as given and signed with it. Pacioli never picks a rate.",
+    })
+  ),
 });
 
 type Input = InferShape<typeof input.shape>;
@@ -305,12 +318,19 @@ export const createDraftPayment: WriteTool = {
       issues.push({ field: 'cashAccount', message: disabledAccountMessage(args.cashAccount) });
     }
 
+    const company = companyCurrency(fyo);
+    const vndAccount = company !== 'VND' && account?.currency === 'VND';
+    if (args.vndRate && account && !vndAccount)
+      issues.push(vndRateNotHere(company, args.cashAccount, account.currency));
     if (issues.length) {
       throw validationError(issues);
     }
+    // #111 piece D: books in another currency, paid from a VND account at
+    // the rate on the bank advice.
+    if (vndAccount && args.vndRate)
+      return vndAccountSettlement(fyo, args, invoice, account, call);
     // A foreign-currency account takes only journal entries (core refuses the
     // payment at submit): refused here, at draft time, with core's code.
-    const company = companyCurrency(fyo);
     if (account?.currency && account.currency !== company) {
       throw new AgentToolError(
         FX_CODES.FOREIGN_ACCOUNT_NEEDS_JOURNAL,
@@ -318,7 +338,11 @@ export const createDraftPayment: WriteTool = {
           account.currency
         )} account. A payment records no ${String(
           account.currency
-        )} amount, so only a journal entry can post to it: use create_draft_journal_entry with foreignDebit/foreignCredit and the rate on the bank advice (JOURNAL_RECIPES.md §8).`,
+        )} amount, so only a journal entry can post to it: use create_draft_journal_entry with foreignDebit/foreignCredit and the rate on the bank advice (JOURNAL_RECIPES.md §8).${
+          vndAccount
+            ? ` Or give vndRate, the đồng per ${company} on the bank advice: the payment is then drafted as that entry.`
+            : ''
+        }`,
         {
           field: 'cashAccount',
           fxCode: 'FOREIGN_ACCOUNT_NEEDS_JOURNAL',
@@ -450,22 +474,36 @@ async function resumedFct(fyo: Fyo, args: Input, voucher?: Doc) {
   const account = await loadRaw(fyo, 'Account', args.cashAccount);
   if (!invoice || !account) return null;
   const foreign = isForeignCurrencyDoc(fyo, invoice.currency);
+  const inVnd =
+    foreign && vndOnForeignBooks(fyo, String(invoice.currency), account.currency);
+  // #111 piece D: a company-currency invoice paid from a VND account.
+  const fromVndAccount =
+    !foreign &&
+    !!args.vndRate &&
+    companyCurrency(fyo) !== 'VND' &&
+    account.currency === 'VND';
   const plan = await fctPlanFor(fyo, {
     party: invoice.party as string,
     date: args.date,
-    settled:
-      foreign && args.exchangeRate
-        ? settledAtRate(fyo, args.amount, args.exchangeRate)
-        : parseUnits(args.amount)!,
+    settled: fromVndAccount
+      ? vndRateOf(fyo, args.vndRate!).dong(parseUnits(args.amount)!)
+      : foreign && args.exchangeRate && !inVnd
+      ? settledAtRate(fyo, args.amount, args.exchangeRate)
+      : parseUnits(args.amount)!,
     cashAccount: args.cashAccount,
     cashCurrency: (account.currency as string) || null,
+    inVnd: inVnd || fromVndAccount,
   });
-  return fctBlock(
-    plan,
-    foreign ? args.exchangeRate : null,
-    plan?.drafted && voucher && foreign
-      ? fctExchangeOf(fyo, voucher, invoice)
-      : null
+  const given = (inVnd || fromVndAccount) && args.vndRate ? args.vndRate : null;
+  return withVndRate(
+    fctBlock(
+      plan,
+      foreign && !given ? args.exchangeRate : null,
+      plan?.drafted && voucher && foreign && !inVnd
+        ? fctExchangeOf(fyo, voucher, invoice)
+        : null
+    ),
+    given
   );
 }
 
@@ -500,6 +538,169 @@ function fctExchangeOf(
     gain,
     book: parseUnits(moneyToString(book))!,
   };
+}
+
+/* ---- #111 piece D (task vn11): a payment from a VND account on books
+   kept in another currency, at the rate on the bank advice ---- */
+
+/** vndRate as given, and what follows from it. */
+function vndRateOf(fyo: Fyo, given: string) {
+  const units = parseUnits(given)!;
+  const one = parseUnits('1')!;
+  const decimals = companyDecimals(fyo);
+  return {
+    /** The VND lines' rate (books currency per đồng), at full precision. */
+    line: String(1 / Number(given)),
+    /** Đồng in the books' currency. */
+    at: (vnd: Units) => roundUnits((vnd * one) / units, decimals),
+    /** The books' currency in whole đồng. */
+    dong: (books: Units) => roundUnits((books * units) / one, 0),
+  };
+}
+
+/** A foreign amount at a rate string, in the company's decimals. */
+function atRateOf(fyo: Fyo, x: Units, rate: string) {
+  return roundUnits(
+    (x * parseUnits(rate)!) / parseUnits('1')!,
+    companyDecimals(fyo)
+  );
+}
+
+/** vndRate where it has no place: said by name. */
+function vndRateNotHere(
+  company: string,
+  cashAccount: string,
+  currency: unknown
+): FieldIssue {
+  return {
+    field: 'vndRate',
+    message:
+      company === 'VND'
+        ? `is only for books kept in another currency; this company keeps its books in VND`
+        : `is only for a payment from a VND account; "${cashAccount}" is ${
+            currency ? `a ${String(currency)}` : `a ${company}`
+          } account`,
+  };
+}
+
+/**
+ * Both rates given for an invoice in VND: they must be the same rate, to
+ * exchangeRate's 6 decimals.
+ */
+function vndRatesDisagree(
+  vndRate: string,
+  exchangeRate: string,
+  company: string
+): FieldIssue | null {
+  const fromVnd = 1 / Number(vndRate);
+  if (Math.abs(fromVnd - Number(exchangeRate)) <= 0.0000005) return null;
+  const back = Math.round(1 / Number(exchangeRate));
+  return {
+    field: 'vndRate',
+    message: `${vndRate} đồng per ${company} and exchangeRate ${exchangeRate} (${company} per đồng, about ${back} đồng per ${company}) are not the same rate. Give one: vndRate, as the bank advice prints it`,
+  };
+}
+
+/** The `fct` block with the rate as given, when it was. */
+function withVndRate<T>(block: T, vndRate: string | null | undefined) {
+  return block && vndRate && (block as { drafted?: boolean }).drafted
+    ? { ...block, vndRate }
+    : block;
+}
+
+/**
+ * A company-currency invoice paid from a VND account on books kept in
+ * another currency: one journal entry, the cash line in VND at 1 / vndRate
+ * (amount × vndRate, whole đồng), the payable as entered. A foreign
+ * contractor's tax is worked out on those đồng and drafted with it.
+ */
+async function vndAccountSettlement(
+  fyo: Fyo,
+  args: Input,
+  invoice: Record<string, unknown>,
+  account: Record<string, unknown>,
+  call: CallHandle
+) {
+  const company = companyCurrency(fyo);
+  const pay = args.invoiceType === PURCHASE_INVOICE;
+  const vnd = vndRateOf(fyo, args.vndRate!);
+  const books = parseUnits(args.amount)!;
+  const dong = vnd.dong(books);
+  const fct = pay
+    ? await fctPlanFor(fyo, {
+        party: invoice.party as string,
+        date: args.date,
+        settled: dong,
+        cashAccount: args.cashAccount,
+        cashCurrency: 'VND',
+        inVnd: true,
+      })
+    : null;
+  const partyLine: DraftLine = {
+    account: invoice.account as string,
+    amount: pay ? books : -books,
+    party: invoice.party as string,
+    against: { schemaName: args.invoiceType, name: args.invoice },
+  };
+  const cashLine: DraftLine = {
+    account: args.cashAccount,
+    amount: pay ? -books : books,
+    foreign: dong,
+    foreignSide: pay ? 'credit' : 'debit',
+    exchangeRate: vnd.line,
+  };
+  const given = { currency: company, amount: args.amount, rate: args.vndRate! };
+  const name = await createDraftJournalEntry(fyo, {
+    date: args.date,
+    entryType: account.accountType === 'Cash' ? 'Cash Entry' : 'Bank Entry',
+    referenceNumber: args.referenceId ?? null,
+    referenceDate: args.clearanceDate ?? null,
+    ...remarkPair(fyo, (language) =>
+      fct?.drafted
+        ? fctRemark(fct, args.invoice, given, null, language)
+        : language === 'en'
+        ? `${pay ? 'Payment of' : 'Receipt for'} ${args.invoice}: ${company} ${args.amount} from a VND account, ${formatUnits(dong, 0)} đồng at ${args.vndRate!} VND per ${company} (${args.paymentMethod})`
+        : REMARK_WORDS.foreignSettle[language](
+            pay,
+            args.invoice,
+            remarkAmount(language, args.amount, company, true),
+            remarkNumber(language, args.vndRate!),
+            args.paymentMethod
+          )
+    ),
+    vndRate: args.vndRate!,
+    lines: fct?.drafted
+      ? [
+          partyLine,
+          ...fctLinesAtRate(fct, args.cashAccount, vnd.line, vnd.at, books),
+        ]
+      : pay
+      ? [partyLine, cashLine]
+      : [cashLine, partyLine],
+  });
+  await call.attach(JOURNAL_ENTRY, name);
+  const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+  const block = withVndRate(fctBlock(fct, null, null), args.vndRate);
+  return {
+    result: {
+      ...(await foreignDraftResult(fyo, doc, args)),
+      vndRate: args.vndRate,
+      ...(block ? { fct: block } : {}),
+    },
+    reference: { schemaName: JOURNAL_ENTRY, name },
+  };
+}
+
+/**
+ * #111 piece D: books kept in another currency, an invoice in VND and a VND
+ * cash account: the contractor's tax is worked out on the đồng paid.
+ */
+function vndOnForeignBooks(fyo: Fyo, invoiceCurrency: string, cashCurrency: unknown) {
+  return (
+    companyCurrency(fyo) !== 'VND' &&
+    invoiceCurrency === 'VND' &&
+    cashCurrency === 'VND'
+  );
 }
 
 /** A foreign amount at the payment's rate, in the company's decimals. */
@@ -569,10 +770,14 @@ async function foreignSettlement(
   if (invoice.isReturn || invoice.returnAgainst) {
     issues.push({ field: 'invoice', message: 'return invoices are not supported by create_draft_payment' });
   }
-  if (!args.exchangeRate) {
+  if (!args.exchangeRate && !args.vndRate) {
     issues.push({
       field: 'exchangeRate',
-      message: `${args.invoice} is in ${currency}: give exchangeRate, the payment's rate (${company} per ${currency}); amount is in ${currency}. Pacioli never picks a rate`,
+      message: `${args.invoice} is in ${currency}: give exchangeRate, the payment's rate (${company} per ${currency}); amount is in ${currency}. Pacioli never picks a rate${
+        currency === 'VND'
+          ? `. Paid from a VND account, give vndRate instead: the đồng per ${company} on the bank advice`
+          : ''
+      }`,
     });
   }
 
@@ -617,21 +822,36 @@ async function foreignSettlement(
       message: `"${args.cashAccount}" is a ${String(account.currency)} account; ${args.invoice} is in ${currency}. Pay it from a ${company} account or a ${currency} one`,
     });
   }
+  // #111 piece D: an invoice in VND paid from a VND account on books kept
+  // in another currency; the rate may be given as vndRate.
+  const inVnd = !!account && vndOnForeignBooks(fyo, currency, account.currency);
+  if (args.vndRate && account && !inVnd)
+    issues.push(vndRateNotHere(company, args.cashAccount, account.currency));
+  if (inVnd && args.vndRate && args.exchangeRate) {
+    const disagree = vndRatesDisagree(args.vndRate, args.exchangeRate, company);
+    if (disagree) issues.push(disagree);
+  }
   if (issues.length) {
     throw validationError(issues);
   }
+  const vnd = inVnd && args.vndRate ? vndRateOf(fyo, args.vndRate) : null;
+  /** The VND lines' rate: 1 / vndRate when given, else exchangeRate. */
+  const lineRate = vnd ? vnd.line : String(args.exchangeRate);
 
   const foreign = parseUnits(args.amount)!;
-  const atRate = settledAtRate(fyo, args.amount, args.exchangeRate!);
+  const atRate = vnd
+    ? vnd.at(foreign)
+    : settledAtRate(fyo, args.amount, args.exchangeRate!);
   const cashIsForeign = account!.currency === currency;
   // #111 P4: a foreign contractor's tax in VND at the payment's rate.
   const fct = pay
     ? await fctPlanFor(fyo, {
         party: invoice.party as string,
         date: args.date,
-        settled: atRate,
+        settled: inVnd ? foreign : atRate,
         cashAccount: args.cashAccount,
         cashCurrency: (account!.currency as string) || null,
+        inVnd,
       })
     : null;
   // Receive: Dr cash, Cr receivable against the invoice. Pay: the reverse.
@@ -641,7 +861,7 @@ async function foreignSettlement(
         amount: pay ? -atRate : atRate,
         foreign,
         foreignSide: pay ? 'credit' : 'debit',
-        exchangeRate: args.exchangeRate,
+        exchangeRate: lineRate,
       }
     : { account: args.cashAccount, amount: pay ? -atRate : atRate };
   const partyLine: DraftLine = {
@@ -649,13 +869,15 @@ async function foreignSettlement(
     amount: pay ? atRate : -atRate,
     foreign,
     foreignSide: pay ? 'debit' : 'credit',
-    exchangeRate: args.exchangeRate,
+    exchangeRate: lineRate,
     party: invoice.party as string,
     against: { schemaName: args.invoiceType, name: args.invoice },
   };
   // Task lr1: the remark in the company's language; en1: and its English
   // copy.
-  const settledWords = `${currency} ${args.amount} at ${String(args.exchangeRate)} (${args.paymentMethod})`;
+  const settledWords = vnd
+    ? `${currency} ${args.amount} at ${args.vndRate!} VND per ${company} (${args.paymentMethod})`
+    : `${currency} ${args.amount} at ${String(args.exchangeRate)} (${args.paymentMethod})`;
   const name = await createDraftJournalEntry(fyo, {
     date: args.date,
     entryType: account!.accountType === 'Cash' ? 'Cash Entry' : 'Bank Entry',
@@ -666,11 +888,21 @@ async function foreignSettlement(
         ? fctRemark(
             fct,
             args.invoice,
-            {
-              currency,
-              amount: args.amount,
-              rate: String(args.exchangeRate),
-            },
+            // In đồng already: only the rate as given, when given.
+            inVnd
+              ? vnd
+                ? // The đồng are the amount: say what they are in the books.
+                  {
+                    currency: company,
+                    amount: formatUnits(atRate, companyDecimals(fyo)),
+                    rate: args.vndRate!,
+                  }
+                : null
+              : {
+                  currency,
+                  amount: args.amount,
+                  rate: String(args.exchangeRate),
+                },
             null,
             language
           )
@@ -680,19 +912,34 @@ async function foreignSettlement(
             pay,
             args.invoice,
             remarkAmount(language, args.amount, currency, true),
-            remarkNumber(language, String(args.exchangeRate)),
+            remarkNumber(language, String(args.vndRate ?? args.exchangeRate)),
             args.paymentMethod
           )
     ),
+    ...(vnd ? { vndRate: args.vndRate! } : {}),
     lines: fct?.drafted
-      ? [partyLine, ...fctLines(fct, args.cashAccount)]
+      ? [
+          partyLine,
+          ...(inVnd
+            ? fctLinesAtRate(
+                fct,
+                args.cashAccount,
+                lineRate,
+                vnd ? vnd.at : (x) => atRateOf(fyo, x, lineRate),
+                atRate
+              )
+            : fctLines(fct, args.cashAccount)),
+        ]
       : pay
       ? [partyLine, cashLine]
       : [cashLine, partyLine],
   });
   await call.attach(JOURNAL_ENTRY, name);
   let doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
-  const exchange = fct?.drafted ? fctExchangeOf(fyo, doc, invoice) : null;
+  // In đồng, the core's exchange line is in the books' currency: the
+  // voucher shows it; the remark's sentence is for VND books.
+  const exchange =
+    fct?.drafted && !inVnd ? fctExchangeOf(fyo, doc, invoice) : null;
   if (fct?.drafted && exchange) {
     // Product/UX PRODUCTUX-2 S3-1: the remark explains the core's exchange
     // line, known once the draft is saved.
@@ -713,9 +960,16 @@ async function foreignSettlement(
     });
     doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
   }
-  const block = fctBlock(fct, args.exchangeRate, exchange);
+  const block = withVndRate(
+    fctBlock(fct, vnd ? null : args.exchangeRate, exchange),
+    vnd ? args.vndRate : null
+  );
   return {
-    result: { ...(await foreignDraftResult(fyo, doc, args)), ...(block ? { fct: block } : {}) },
+    result: {
+      ...(await foreignDraftResult(fyo, doc, args)),
+      ...(vnd ? { vndRate: args.vndRate } : {}),
+      ...(block ? { fct: block } : {}),
+    },
     reference: { schemaName: JOURNAL_ENTRY, name },
   };
 }
