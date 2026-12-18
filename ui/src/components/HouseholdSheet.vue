@@ -31,10 +31,10 @@
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import { amt, day, num, today } from '../lib/format';
+import { bookAmount } from '../lib/accountingBooks';
 import {
   barWidth,
   householdParts,
-  isFigure,
   localText,
   revenueDay,
   showNearRule,
@@ -57,7 +57,7 @@ const currency = computed(() => props.h.book.currency);
 const money = (v: string | null | undefined) =>
   v === null || v === undefined || v === '' ? '' : amt(v, currency.value);
 const cell = (v: string, amount: boolean) =>
-  amount && isFigure(v) ? money(v) : v;
+  amount ? bookAmount(v, currency.value) : v;
 /**
  * Task vn12 (the verifier, issue 188 v10): a fixed row's words for a reader of en
  * or pl, under the form's own, as Accounting books shows them; none in

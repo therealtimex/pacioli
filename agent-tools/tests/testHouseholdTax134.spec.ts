@@ -485,7 +485,7 @@ test('no sector group yet: no figure, every line named, the totals incomplete', 
   t.ok(
     spread &&
       /Pacioli’s default/.test(spread.words.en) &&
-      /Household page/.test(spread.words.en),
+      /page Household books and tax/.test(spread.words.en),
     "never saved: the spread is said to be Pacioli's default, with the way to choose"
   );
   t.deepEqual(
@@ -1064,12 +1064,35 @@ test('an agent: VAT not confirmed (no figure), PIT on the excess at 5 %; over 3 
     fromDate: '2026-01-01',
     toDate: '2026-03-31',
   });
+  const agents = (book.sections as Any[])[0].rows.find(
+    (x: Any) => x.kind === 'groupVat'
+  ).cells;
   t.ok(
-    /Nghị định 181\/2025.*chưa đưa số thuế GTGT/.test(
-      (book.sections as Any[])[0].rows.find((x: Any) => x.kind === 'groupVat')
-        .cells.amount
-    ),
-    "S2a-HKD's VAT row gives the words, no figure"
+    /^Thuế GTGT\. .*Nghị định 181\/2025.*chưa đưa số thuế GTGT/.test(
+      agents.description
+    ) && agents.amount === 'chưa có số',
+    "S2a-HKD's VAT row: the sentence in the description, which wraps; a short amount (Product/UX vn12-9 S2-2)"
+  );
+  t.ok(
+    (book.sections as Any[])[0].heading.endsWith('(TNCN 5%)'),
+    'its heading names no VAT rate, since the row gives no figure'
+  );
+  const paper = (
+    await agent.read('print_accounting_book', {
+      book: 'VN-S2a-HKD',
+      fromDate: '2026-01-01',
+      toDate: '2026-03-31',
+    })
+  ).model as Any;
+  const last = (s: string) =>
+    (paper.rows as Any[]).find((r) => r.cells.includes(s))?.cells.slice(-1)[0];
+  t.deepEqual(
+    [last('Tổng số thuế GTGT phải nộp'), last('Tổng số thuế TNCN phải nộp')],
+    [
+      '0 (chưa đủ: còn doanh thu chưa có thuế suất)',
+      '110.000.000 (chưa đủ: còn doanh thu chưa có thuế suất)',
+    ],
+    'on paper a total marked incomplete is written like the other amounts'
   );
   await settings(agent.fyo, {
     householdTaxStatus: {

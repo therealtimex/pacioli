@@ -340,7 +340,15 @@ export async function vatBook(
 export async function taxDue(
   ctx: ToolContext,
   def: AccountingBookDefinition,
-  args: BookArgs
+  args: BookArgs,
+  /**
+   * The groups' tax added up (`amount` null where no group has a figure);
+   * null where there is neither a figure nor anything beside it.
+   */
+  workedOut?: Record<
+    'vat' | 'cit',
+    { amount: Money | null; complete: boolean; beside: Money | null } | null
+  >
 ): Promise<{ before: BookSection[]; after: BookSection[]; check: BookCheck }> {
   const { fyo } = ctx;
   const spec = def.taxDue!;
@@ -378,11 +386,16 @@ export async function taxDue(
 
   const blank = (): Record<string, string> =>
     Object.fromEntries(def.columns.map((c) => [c.key, '']));
-  const row = (kind: BookRowKind, label: Label, v: Money): BookRow => {
+  const row = (
+    kind: BookRowKind,
+    label: Label,
+    v: Money,
+    tax?: 'vat' | 'cit'
+  ): BookRow => {
     const c = blank();
     c.description = label.local;
     c.amount = money(v);
-    return { kind, cells: c };
+    return { kind, cells: c, ...(tax ? { tax } : {}) };
   };
   const section = (
     key: string,
@@ -454,7 +467,26 @@ export async function taxDue(
     const closing = opening.add(payable).sub(paid);
     amounts.push({ account: t.account, opening, closing });
     if (t.opening) before.push(row('openingPayable', t.opening, opening));
-    after.push(row('payable', t.payable, payable));
+    const worked = t.workedOut && workedOut?.[t.workedOut.tax];
+    if (worked) {
+      const { label, partLabel, tax } = t.workedOut!;
+      if (worked.amount)
+        after.push(
+          worked.complete
+            ? row('taxWorkedOut', label, worked.amount, tax)
+            : row('taxWorkedOutPart', partLabel, worked.amount, tax)
+        );
+      // 515 even with no figure for any kind (interest only, or nothing
+      // chosen yet): it is taxed too.
+      if (worked.beside)
+        after.push(row('taxNotCounted', spec.financialIncome!, worked.beside));
+      if (worked.amount && !worked.amount.eq(payable)) {
+        const c = blank();
+        c.description = t.workedOut!.notBooked.local;
+        after.push({ kind: 'taxNotBooked', cells: c });
+      }
+    }
+    after.push(row('payable', t.payable, payable, t.workedOut?.tax));
     if (t.paid) after.push(row('paid', t.paid, paid));
     if (t.closing) after.push(row('closingPayable', t.closing, closing));
   }

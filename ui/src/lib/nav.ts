@@ -60,6 +60,8 @@ export interface Link {
   household?: boolean;
   /** issue 139 (task hh5): shown only for an individual landlord. */
   landlord?: boolean;
+  /** issue 116 (task vn12): shown only for a micro-enterprise. */
+  micro?: boolean;
   /** task k113 (issue 113 C7): shown only for a cooperative (hợp tác xã). */
   cooperative?: boolean;
   /**
@@ -189,6 +191,14 @@ const REPORTS: Link[] = [
     about: 'nav.about.statutoryForms',
   },
   { to: '/vat', key: 'nav.vat', part: 'tax', about: 'nav.about.vat' },
+  // issue 116 (task vn12): VAT and CIT on revenue (tax groups 1 to 3).
+  {
+    to: '/revenue-tax',
+    key: 'nav.revenueTax',
+    micro: true,
+    part: 'tax',
+    about: 'nav.about.revenueTax',
+  },
   // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
   {
     to: '/vat-return',
@@ -658,7 +668,13 @@ function ownerGroups(): Group[] {
     ? ['/books', '/pit-return'].map(report)
     : [];
   const taxes = micro
-    ? ['/vat-return', '/cit-quarters', '/cit-return', '/pit-return'].map(report)
+    ? [
+        '/vat-return',
+        '/revenue-tax',
+        '/cit-quarters',
+        '/cit-return',
+        '/pit-return',
+      ].map(report)
     : [];
   const own = REPORTS.filter((l) => l.household || l.landlord);
   const placed = new Set([...books, ...underOwn, ...taxes, ...own, OVERDUE]);
@@ -911,6 +927,7 @@ export function useNav() {
         (!l.association || isAssociation(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
         (!l.landlord || isLandlord(session.companyView)) &&
+        (!l.micro || session.companyView?.organizationType === 'micro') &&
         (!l.cooperative || isCooperative(session.companyView)) &&
         (!l.formsOfType || formsOffered()) &&
         // issue 139: a landlord files no CIT either.
@@ -1026,6 +1043,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'cit-quarters': 'citQuarters.title',
   household: 'household.title',
   'household-methods': 'methods.title',
+  'revenue-tax': 'revenueTax.title',
   landlord: 'landlord.title',
   'member-business': 'mb.title',
   'income-distribution': 'dist.title',
@@ -1185,6 +1203,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   einvoices: '72',
   household: '72',
   'household-methods': '72',
+  'revenue-tax': '72',
   landlord: '72',
   prices: '72',
   pricing: '72',

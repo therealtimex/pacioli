@@ -71,9 +71,9 @@ export function microReturns(
           tax: 'VAT',
           method: vat,
           form: null,
-          tools: [],
+          tools: ['get_micro_revenue_tax'],
           available: false,
-          note: 'VAT as a % of revenue: Pacioli has no return for this method yet, and which form it is under Circular 89/2026 is for an accountant. The revenue books (S1-DNSN, S2a-DNSN) show the revenue by business line.',
+          note: 'VAT as a % of revenue: get_micro_revenue_tax works the tax out by quarter, and the revenue books (S1-DNSN, S2a-DNSN) show it by business line. Pacioli has no return for this method yet, and which form it is under Circular 89/2026 is for an accountant.',
         }
   );
   out.push(
@@ -90,9 +90,9 @@ export function microReturns(
           tax: 'CIT',
           method: cit,
           form: null,
-          tools: [],
+          tools: ['get_micro_revenue_tax'],
           available: false,
-          note: 'CIT as a % of revenue: Pacioli has no return for this method yet, and which form is for an accountant. S1-DNSN and S3a-DNSN show the revenue the tax is worked on.',
+          note: 'CIT as a % of revenue: get_micro_revenue_tax works the tax out by quarter, and S1-DNSN and S3a-DNSN show it by business line. Pacioli has no return for this method yet, and which form is for an accountant.',
         }
   );
   return out;

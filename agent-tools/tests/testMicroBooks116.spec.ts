@@ -662,7 +662,7 @@ test('S1-DNSN (group 1): revenue by business line, each group with its total and
           ['entry', inv.name, 'Bán hàng – KH Mẫu (synthetic)', M(50)],
           ['groupTotal', '', 'Tổng cộng (1)', M(50)],
           ['groupVat', '', 'Thuế GTGT', RATE],
-          ['groupPit', '', 'Thuế TNDN', RATE],
+          ['groupCit', '', 'Thuế TNDN', RATE],
         ],
       ],
       [
@@ -671,7 +671,7 @@ test('S1-DNSN (group 1): revenue by business line, each group with its total and
           ['entry', inv.name, 'Bán hàng – KH Mẫu (synthetic)', M(30)],
           ['groupTotal', '', 'Tổng cộng (2)', M(30)],
           ['groupVat', '', 'Thuế GTGT', RATE],
-          ['groupPit', '', 'Thuế TNDN', RATE],
+          ['groupCit', '', 'Thuế TNDN', RATE],
         ],
       ],
       [
@@ -680,7 +680,7 @@ test('S1-DNSN (group 1): revenue by business line, each group with its total and
           ['entry', cash, 'Bán lẻ không hóa đơn', M(20)],
           ['groupTotal', '', 'Tổng cộng (3)', M(20)],
           ['groupVat', '', 'Thuế GTGT', RATE],
-          ['groupPit', '', 'Thuế TNDN', RATE],
+          ['groupCit', '', 'Thuế TNDN', RATE],
         ],
       ],
       [
@@ -825,7 +825,7 @@ test('S2a-DNSN (group 2) and S3a-DNSN (group 3): (1) + (2) − (3) = (4), tied t
           [
             ['entry', apr, 'Dịch vụ tháng 4', M(60)],
             ['groupTotal', '', 'Tổng cộng (1)', M(60)],
-            ['groupPit', '', 'Thuế TNDN', RATE],
+            ['groupCit', '', 'Thuế TNDN', RATE],
           ],
         ],
         [

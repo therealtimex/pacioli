@@ -4,7 +4,7 @@
  *
  * vue-router keeps the previous address in its history state (`back`). When
  * that address is one of the app's own pages, the link goes back there,
- * named by that page's title (lib/nav ROUTE_TITLES), or, for one record, by
+ * named by that page's title (lib/nav routeTitleKey), or, for one record, by
  * the record ("APR-0098", "Sales invoice SINV-1036"). A sign-in, a form or
  * an address from outside the app gives the page's own fallback (its
  * list), or no link.
@@ -17,7 +17,7 @@ import type { ComputedRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { RouteLocationRaw, Router } from 'vue-router';
 import { documentTypeName } from './docTypes';
-import { ROUTE_TITLES } from './nav';
+import { routeTitleKey } from './nav';
 import { t } from './session';
 
 export type BackLink = { to: RouteLocationRaw; label: string };
@@ -94,7 +94,7 @@ export function openedFrom(router: Router, here: string): BackLink | null {
     );
     return { to: found.fullPath, label: record(params) };
   }
-  const key = ROUTE_TITLES[name];
+  const key = routeTitleKey(name);
   return key ? { to: found.fullPath, label: t(key) } : null;
 }
 

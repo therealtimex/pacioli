@@ -403,22 +403,25 @@ test('1d. the rates (VAT Law 48/2024 Art. 12(2)(b), Decree 320 Art. 12(4)), the 
   );
   const cit = pack.MICRO_CIT_REVENUE_RATES;
   t.deepEqual(
-    cit.rows.map((r) => [r.percent, !!r.unconfirmed]),
+    cit.rows.map((r) => [r.percent, r.article.en.slice(-3)]),
     [
-      ['0.3', false],
-      ['1.2', false],
-      ['1.5', true],
-      ['4', false],
-      ['4', false],
-      ['0.5', false],
+      ['0.3', '(a)'],
+      ['1.2', '(b)'],
+      ['1.5', '(c)'],
+      ['4', '(c)'],
+      ['4', '(d)'],
+      ['0.5', '(đ)'],
     ],
-    'r143 re-read: "Hoạt động khác" 0.5% settled; (c)’s 1.5% unconfirmed (the reproductions differ)'
+    'each rate with its point of Art. 12(4)'
+  );
+  t.ok(
+    cit.rows.every((r) => !r.unconfirmed),
+    'none unconfirmed: services’ 1.5% read in the Official Gazette (task vn12)'
   );
   t.ok(
     cit.checkedAgainst?.reading.en.includes('0,5%') &&
       cit.checkedAgainst.reading.vi.includes('0,5%') &&
-      cit.checkedAgainst.reading.pl.includes('0,5%') &&
-      cit.rows[2].unconfirmed?.vi.includes('5%'),
+      cit.checkedAgainst.reading.pl.includes('0,5%'),
     'the reading quotes the text, in en, vi and pl'
   );
   t.ok(
@@ -445,9 +448,12 @@ test('1d. the rates (VAT Law 48/2024 Art. 12(2)(b), Decree 320 Art. 12(4)), the 
   ];
   for (const src of sources)
     t.ok(
-      ['expertis.vn', 'english.luatvietnam.vn', 'now.ac.vn'].includes(
-        new URL(src.url).host
-      ) && ['reproduction', 'translation'].includes(src.kind),
+      [
+        'expertis.vn',
+        'english.luatvietnam.vn',
+        'congbaocdn.chinhphu.vn',
+      ].includes(new URL(src.url).host) &&
+        ['reproduction', 'translation', 'gazette'].includes(src.kind),
       `${src.text}: an allowed host (${new URL(src.url).host})`
     );
   t.end();
@@ -1022,9 +1028,20 @@ test('4d. agents cannot set it: the agent token, no token, the agent tool; no ag
       Object.keys(AGENT_TOOLS).filter((n) => /micro|tax_group/i.test(n)),
       AGENT_TOOLS.get_micro_status?.kind,
       AGENT_TOOLS.get_micro_untaken_entries?.kind,
+      AGENT_TOOLS.get_micro_revenue_tax?.kind,
     ],
-    [[], ['get_micro_status', 'get_micro_untaken_entries'], 'read', 'read'],
-    'no agent tool sets it: no write tool; get_micro_status (116-5) and get_micro_untaken_entries (task vn12) are reads'
+    [
+      [],
+      [
+        'get_micro_status',
+        'get_micro_untaken_entries',
+        'get_micro_revenue_tax',
+      ],
+      'read',
+      'read',
+      'read',
+    ],
+    'no agent tool sets it: no write tool; get_micro_status (116-5), get_micro_untaken_entries and get_micro_revenue_tax (task vn12) are reads'
   );
   t.equal(
     (await fyo.db.getAllRaw('MicroTaxGroup', { fields: ['name'] })).length,
