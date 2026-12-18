@@ -189,6 +189,7 @@ test('a payment that carries its tax: its own figures; the two add up to the mon
         name: a,
         date: '2026-08-10',
         dueOn: '2026-08-20',
+        linkedTax: [],
       },
     ]
   );
@@ -247,17 +248,27 @@ test('two payments and the tax apart: no figures, the entries and the next step'
     [[MANY, '90000000.00', [first], [tax]]]
   );
   const said = r.issues.find((i: Any) => i.code === 'FCT_PAYMENT_UNLINKED');
-  for (const word of [tax, 'one entry', 'accountant', '2026-10-15', 'reopened'])
+  // vn11 (tax link): a tax-only entry can be linked on the payment's page,
+  // in place of cancelling both (the lead, 2026-12-18, L-6).
+  for (const word of [
+    tax,
+    'accountant',
+    '2026-10-15',
+    "this payment's page",
+    'changes no entry',
+    "can change this month's figures",
+  ])
     t.ok(said.message.includes(word), word);
+  t.notOk(said.message.includes('cancel'), 'nothing to cancel');
   t.deepEqual(
     r.unlinked[0].otherPayments.map((d: Any) => d.name),
     [second],
-    'the other payment without tax: it may be its tax, and it is cancelled too'
+    'the other payment without tax: it may be its tax'
   );
   t.ok(said.message.includes(`No tax is recorded for ${second} either`));
   t.equal(r.unlinked[0].booksClosed, false, 'October is open');
   t.ok(
-    said.message.indexOf('accountant') < said.message.indexOf('cancel'),
+    said.message.indexOf('accountant') < said.message.indexOf('page'),
     'the accountant first (Product/UX 7, S2-1)'
   );
   // One with its tax and one without: the first is known, the second isn't.
