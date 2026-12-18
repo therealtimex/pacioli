@@ -270,6 +270,61 @@ test('pw1 1c: both CIT sheets say it in the reader’s language', async (t) => {
   t.end();
 });
 
+test('issue 109: the sheet asks about a related company, and names the rate', async (t) => {
+  const r = await import('../gallery/sample/citReturn');
+  for (const lang of LANGS) {
+    as(lang);
+    const m = words(lang);
+    const ret = mountSfc(
+      path.join(components, 'CitReturnSheet.vue'),
+      {
+        ret: {
+          ...r.CIT_RETURN_PAYABLE,
+          issues: [
+            ...r.CIT_RETURN_PAYABLE.issues,
+            {
+              code: 'CIT_RATE_RELATED_COMPANY',
+              basis: 'read',
+              message: 'the server’s text',
+            },
+            {
+              code: 'CIT_RATE_COOPERATIVE',
+              basis: 'read',
+              message: 'the server’s text',
+            },
+          ],
+        },
+      },
+      routerLink
+    );
+    try {
+      const text = flat(ret.byTest('cit-return-issues'));
+      t.ok(
+        text.includes(
+          fillIn(m['citReturn.issue.rate.related'], { year: '2026' })
+        ),
+        `${lang}: the related-company question`
+      );
+      t.ok(
+        text.includes(m['citReturn.issue.rate.cooperative']),
+        `${lang}: a cooperative’s own rules`
+      );
+      t.ok(
+        text.includes(m['citReturn.issue.rate.atGeneral']),
+        `${lang}: the rate check, and the tax at 20%`
+      );
+      t.notOk(text.includes('the server’s text'), `${lang}: in its words`);
+      t.notOk(
+        text.includes(m['vatReturn.secondary']),
+        `${lang}: no "secondary source" badge: the decree was read`
+      );
+    } finally {
+      ret.unmount();
+    }
+  }
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* 2. The left-out entries, linked                                     */
 /* ------------------------------------------------------------------ */

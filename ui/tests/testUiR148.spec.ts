@@ -276,11 +276,10 @@ test('ui r148 2: 03/TNDN names the company’s own income statement: B02-DN on t
       const a1 = m['citReturn.from.A1'].replace('{form}', 'B02-DN');
       t.ok(text.includes(a1), `${lang}: A1 from B02-DN line 50`);
       t.ok(
-        /\{form\}/.test(m['citReturn.issue.rateCheck']) &&
-          text.includes(
-            m['citReturn.issue.rateCheck'].split('{form}')[0] + 'B02-DN'
-          ),
-        `${lang}: the rate check quotes B02-DN line 10`
+        text.includes(
+          m['citReturn.issue.rate.nothingBooked'].split('{prior}')[0] + '2025'
+        ) && text.includes(m['citReturn.issue.rate.atGeneral']),
+        `${lang}: nothing booked the year before, so the rate can’t be told`
       );
     } finally {
       page.unmount();

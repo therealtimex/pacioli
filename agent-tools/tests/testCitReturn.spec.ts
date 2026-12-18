@@ -190,7 +190,7 @@ test('get_cit_return 2026: the form’s indicators from the books', async (t) =>
   t.deepEqual(late.entries, [q4Pay], 'Q4 paid in April 2027: named, not in G2');
   t.ok(
     r.issues.some((i: Any) => i.code === 'CIT_RATE_CHECK'),
-    'revenue under 50 billion, no rate stated: CIT_RATE_CHECK'
+    'nothing booked in 2025, no rate stated: CIT_RATE_CHECK'
   );
   t.deepEqual(
     r.provisional.issues.map((i: Any) => [i.code, i.required]),
@@ -234,9 +234,10 @@ test('get_cit_return 2026 at a stated 17%: C8/C8a', async (t) => {
     ['0.00', 20, '400000000.00', 17, '68000000.00', '23000000.00'],
     'C8 × 17% = 68,000,000; I1 = 23,000,000'
   );
-  t.notOk(
-    r.issues.some((i: Any) => i.code === 'CIT_RATE_CHECK'),
-    'a stated rate: no rate check'
+  t.equal(
+    r.issues.find((i: Any) => i.code === 'CIT_RATE_CHECK')?.why,
+    'nothingBooked',
+    'a stated 17% with no 2025 in the books: to check'
   );
   const none = await run('get_cit_return', { year: 2026 });
   t.deepEqual(
