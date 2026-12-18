@@ -19,6 +19,7 @@
  *   unit's last run is its state (assessmentPlan.ts). The same skip again
  *   (same unit, same code) isn't appended twice.
  */
+import { companyTodaySync } from 'models/companyTimeZone';
 import { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
@@ -880,7 +881,7 @@ export const createAssessmentScheduleTool: WriteTool = {
         after: record,
       });
     });
-    const asOf = isoDay(new Date());
+    const asOf = companyTodaySync(fyo);
     return {
       result: {
         schedule: await scheduleView(fyo, record, asOf, false),
@@ -906,7 +907,7 @@ export const listAssessmentSchedulesTool: ReadTool = {
     '#104 P3b: each assessment schedule with its summary, the next period due, the periods due as at asOf, and its runs by period and unit (drafted, with the invoice and its status: draft, posted, cancelled or discarded; or skipped, with the code and the reason), in the order recorded.',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
-    const asOf = input.asOf ?? isoDay(new Date());
+    const asOf = input.asOf ?? companyTodaySync(ctx.fyo);
     const out: AssessmentScheduleView[] = [];
     for (const n of await scheduleNames(ctx.fyo))
       out.push(

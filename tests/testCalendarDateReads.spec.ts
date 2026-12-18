@@ -25,12 +25,12 @@ const IN_MEMORY =
   "a document's date in memory: local midnight of its day, or a moment";
 const STORED_FIRST =
   'the stored form is read by storedCalendarDateToDate just before';
-const NOW = 'now: today on this computer';
+// No product file reads today on this computer (issue 224): the company's
+// day is companyTodaySync's; tests/testCompanyToday224.spec.ts guards it.
 
 /** file: [uses, what the value is]. */
 const READS: Record<string, [number, string]> = {
   'agent-tools/investmentValuation.ts': [1, `${DATE_FIELD} (fiscalYearStart)`],
-  'agent-tools/invoiceSettlements.ts': [1, NOW],
   'agent-tools/micro.ts': [2, `${DATE_FIELD} (effectiveFrom, fiscalYearStart)`],
   'agent-tools/money.ts': [2, `${STORED_FIRST} (dateToISO)`],
   'agent-tools/recurring/recurring.ts': [
@@ -45,8 +45,6 @@ const READS: Record<string, [number, string]> = {
     1,
     `${DATE_FIELD} (fiscalYearStart)`,
   ],
-  'agent-tools/tools/recurring.ts': [1, NOW],
-  'agent-tools/viewHttp.ts': [1, NOW],
   'backend/database/bespoke.ts': [
     2,
     'a moment: the bounds getStockQuantity is given',
@@ -56,24 +54,17 @@ const READS: Record<string, [number, string]> = {
   'models/allocations/allocations.ts': [1, `${DATE_FIELD} (openingDate)`],
   'models/bank/bankStatement.ts': [2, `${STORED_FIRST} (calendarDay)`],
   'models/baseModels/Budget/Budget.ts': [2, `${DATE_FIELD} (from, to)`],
-  'models/baseModels/Invoice/Invoice.ts': [
-    4,
-    `${IN_MEMORY} (date, dueDate); once ${NOW}`,
-  ],
+  'models/baseModels/Invoice/Invoice.ts': [3, `${IN_MEMORY} (date, dueDate)`],
   'models/baseModels/Invoice/dueDate.ts': [1, IN_MEMORY],
   'models/baseModels/JournalEntry/foreignCurrency.ts': [
     5,
     `a journal entry's date, ${DATE_FIELD}; the revaluation's date as given`,
   ],
-  'models/baseModels/Order/orderDocuments.ts': [3, NOW],
   'models/baseModels/RecurringTemplate/RecurringTemplate.ts': [
     3,
     `${DATE_FIELD} (start, end, a run's period)`,
   ],
-  'models/baseModels/SalesInvoice/SalesInvoice.ts': [
-    2,
-    `${IN_MEMORY}; once ${NOW}`,
-  ],
+  'models/baseModels/SalesInvoice/SalesInvoice.ts': [1, IN_MEMORY],
   'models/closing/yearEnd.ts': [9, `a journal entry's date, ${DATE_FIELD}`],
   'models/einvoice/einvoiceBlock.ts': [2, `${STORED_FIRST} (calendarDay)`],
   'models/fiscalYear.ts': [1, `${DATE_FIELD} (fiscal year start, end)`],
@@ -82,19 +73,15 @@ const READS: Record<string, [number, string]> = {
     `${DATE_FIELD} (inServiceDate, openingDate)`,
   ],
   'models/helpers.ts': [
-    5,
-    `${DATE_FIELD} (a loyalty program's fromDate); ${IN_MEMORY}; the last day of a return's points, worked out from parseCalendarDate; twice ${NOW}`,
+    3,
+    `${DATE_FIELD} (a loyalty program's fromDate); ${IN_MEMORY}; the last day of a return's points, worked out from parseCalendarDate`,
   ],
   'models/inventory/invoiceReturnStock.ts': [1, `${IN_MEMORY} (the note)`],
   'models/inventory/stockLinks.ts': [
     2,
     `${IN_MEMORY} (the invoice, the stock document)`,
   ],
-  'models/inventory/traceReads.ts': [
-    4,
-    `${DATE_FIELD} (a batch's dates); twice ${NOW}`,
-  ],
-  'models/inventory/valuation.ts': [2, NOW],
+  'models/inventory/traceReads.ts': [2, `${DATE_FIELD} (a batch's dates)`],
   'models/organizationType.ts': [1, `${DATE_FIELD} (effectiveFrom)`],
   'models/posting/postingContent.ts': [
     2,
@@ -102,8 +89,8 @@ const READS: Record<string, [number, string]> = {
   ],
   'models/regionalModels/in/ShippingBill.ts': [1, `${DATE_FIELD} (billDate)`],
   'models/regionalModels/in/exports.ts': [
-    4,
-    `${DATE_FIELD} (an LUT's dates); ${IN_MEMORY}; once ${NOW}`,
+    3,
+    `${DATE_FIELD} (an LUT's dates); ${IN_MEMORY}`,
   ],
   'reports/AccountReport.ts': [1, `${DATE_FIELD} (fiscal year start, end)`],
   'utils/dates.ts': [1, 'storedCalendarDate, for a moment'],

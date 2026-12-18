@@ -1,3 +1,4 @@
+import { companyTodaySync } from 'models/companyTimeZone';
 import { Fyo, t } from 'fyo';
 import { DateTime } from 'luxon';
 import { isPesa } from 'fyo/utils';
@@ -40,8 +41,9 @@ export class GeneralLedger extends LedgerReport {
 
   setDefaultFilters() {
     if (!this.toDate) {
-      this.toDate = DateTime.now().plus({ days: 1 }).toISODate();
-      this.fromDate = DateTime.now().minus({ years: 1 }).toISODate();
+      const today = DateTime.fromISO(companyTodaySync(this.fyo));
+      this.toDate = today.plus({ days: 1 }).toISODate();
+      this.fromDate = today.minus({ years: 1 }).toISODate();
     }
   }
 

@@ -17,6 +17,7 @@
  *   (`fallback`). The United States, Canada and the like have several and
  *   get no guess (lead r90 answer 1): the owner picks.
  */
+import { parseCalendarDate } from 'utils/dates';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { getCountryCodeFromCountry, getCountryInfo } from 'utils/misc';
@@ -352,6 +353,58 @@ export function wallClockIn(at: Date, timeZone: string): string {
 /** The calendar date an instant falls on in a zone, `YYYY-MM-DD`. */
 export function dateIn(at: Date, timeZone: string): string {
   return wallClockIn(at, timeZone).slice(0, 10);
+}
+
+/**
+ * Issue 224: the company's zone without a read of the file, for code that
+ * can't wait (a model's default date). Same rule as `companyTimeZone`, read
+ * from the settings the company keeps open (loaded when it opens, reloaded
+ * when the zone is set or cleared): the stored zone, else the country's,
+ * else UTC. Never the machine's zone, which is not the company's when the
+ * server runs elsewhere (a UTC host, an owner travelling).
+ */
+export function companyTimeZoneSync(fyo: Fyo): CompanyTimeZone {
+  const system = fyo.singles.SystemSettings;
+  const stored = storedZoneName(system?.timeZone);
+  if (stored) return { timeZone: stored, timeZoneSource: 'set' };
+  const code =
+    (typeof system?.countryCode === 'string' && system.countryCode) ||
+    getCountryCodeFromCountry(
+      String(fyo.singles.AccountingSettings?.country ?? '')
+    );
+  return countryTimeZone(code);
+}
+
+/**
+ * Issue 224: the company's today, `YYYY-MM-DD`, as `companyToday` gives it,
+ * without waiting. For a date the server sets itself (a new document's, one
+ * made from another, a read's default).
+ */
+export function companyTodaySync(fyo: Fyo, now: Date = new Date()): string {
+  return dateIn(now, companyTimeZoneSync(fyo).timeZone);
+}
+
+/**
+ * Issue 224 (lead, item b): today for a company being set up, before it has
+ * a zone stored: the zone given at setup, else the country's (`Vietnam`),
+ * else UTC; the same rule as `companyTimeZone`. Never the machine's: the
+ * year a new company's books start in must not depend on where the server
+ * runs on 31 December.
+ */
+export function setupToday(
+  country: string | null | undefined,
+  timeZone?: string | null,
+  now: Date = new Date()
+): string {
+  const zone =
+    storedZoneName(timeZone) ??
+    countryTimeZone(getCountryCodeFromCountry(country ?? '')).timeZone;
+  return dateIn(now, zone);
+}
+
+/** Issue 224: the company's today as a document's date field holds it. */
+export function companyTodayDate(fyo: Fyo, now: Date = new Date()): Date {
+  return parseCalendarDate(companyTodaySync(fyo, now));
 }
 
 /**

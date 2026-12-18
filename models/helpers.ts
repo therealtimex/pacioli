@@ -1,3 +1,4 @@
+import { companyTodaySync } from 'models/companyTimeZone';
 import {
   AccountRootType,
   AccountRootTypeEnum,
@@ -19,7 +20,6 @@ import {
 import { AppliedCouponCodes } from './baseModels/AppliedCouponCodes/AppliedCouponCodes';
 import { CollectionRulesItems } from './baseModels/CollectionRulesItems/CollectionRulesItems';
 import { CouponCode } from './baseModels/CouponCode/CouponCode';
-import { DateTime } from 'luxon';
 import {
   parseCalendarDate,
   storedCalendarDate,
@@ -649,14 +649,11 @@ export async function getExchangeRate({
 }: {
   fromCurrency: string;
   toCurrency: string;
-  date?: string;
+  /** Issue 224: the day, given by the caller (the company's, not the machine's). */
+  date: string;
 }) {
   if (!fetch) {
     return 1;
-  }
-
-  if (!date) {
-    date = DateTime.local().toISODate();
   }
 
   const cacheKey = `currencyExchangeRate:${date}:${fromCurrency}:${toCurrency}`;
@@ -1039,8 +1036,7 @@ export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
  */
 async function pointEntryDates(doc: Invoice, program: LoyaltyProgram) {
   const day =
-    storedCalendarDate(doc.date as Date | string) ??
-    (toCalendarDate(new Date()) as string);
+    storedCalendarDate(doc.date as Date | string) ?? companyTodaySync(doc.fyo);
   const saleDate =
     doc.isReturn && doc.returnAgainst
       ? ((await doc.fyo.getValue(doc.schemaName, doc.returnAgainst, 'date')) as
@@ -2785,7 +2781,7 @@ export async function isLoyaltyProgramExpiredAndMaxed(
   }
 
   const program = loyaltyProgram[0];
-  const day = asOf ?? (toCalendarDate(new Date()) as string);
+  const day = asOf ?? companyTodaySync(fyo);
   const toDate = storedCalendarDate(program.toDate as Date | string);
   const isExpired = !!toDate && toDate < day;
 
