@@ -376,13 +376,15 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                             <template
                               v-for="(part, k) in notClearedParts(d)"
                               :key="k"
-                              >{{ part
-                              }}<router-link
-                                v-if="d.draft && k === 0"
-                                :to="doc('JournalEntry', d.draft)"
-                                class="text-link underline"
-                                data-test="rnb-correction-link"
-                                >{{ d.draft }}</router-link
+                              >{{ d.draft && k === 0 ? part.trimEnd() : part
+                              }}<template v-if="d.draft && k === 0"
+                                >{{ ' '
+                                }}<router-link
+                                  :to="doc('JournalEntry', d.draft)"
+                                  class="text-link underline"
+                                  data-test="rnb-correction-link"
+                                  >{{ d.draft }}</router-link
+                                ></template
                               ></template
                             >
                           </li>
