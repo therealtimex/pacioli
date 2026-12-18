@@ -171,12 +171,14 @@ export function lotsByRow(
 ): (LotPart[] | undefined)[] {
   const out: (LotPart[] | undefined)[] = rows.map((r) => {
     const lots = parseLots(r.lots);
-    return lots
-      ? takeLots(
-          lots.map((l) => ({ ...l })),
-          Math.abs(Number(r.quantity))
-        )
-      : undefined;
+    if (!lots) return undefined;
+    // Issue 221: a value-only entry (quantity 0) names the units it lowers;
+    // there is no quantity to cap them at.
+    if (Number(r.quantity) === 0) return lots.map((l) => ({ ...l }));
+    return takeLots(
+      lots.map((l) => ({ ...l })),
+      Math.abs(Number(r.quantity))
+    );
   });
   const groups = new Map<string, number[]>();
   rows.forEach((r, i) => {
@@ -681,11 +683,83 @@ class Valuer {
       s.layers = kept;
       this.level(s);
       s.gap.add(quantity);
+    } else if (opts.lots?.length) {
+      // Issue 221: a value-only entry. No units move, so it stays out of the
+      // gap and of settle.
+      this.lower(s, opts.lots, value);
     }
     s.quantity.add(quantity);
     s.value = s.value.add(value);
     if (s.value.isNegative()) s.wasBelow = true;
     return taken;
+  }
+
+  /**
+   * Issue 221 (agreed with tz1): a value-only entry changes the value of
+   * the **last** units of each lot it names (a purchase invoice's discount
+   * on goods of its receipt still in stock), split off as a layer of their
+   * own. The lot's earlier units keep their value: in a replay at the
+   * invoice's date, units that leave later (from the head) are the ones
+   * the invoice's cost-of-sales part already paid for. Under moving average
+   * only the stock's value counts, but the layers are kept the same way, so
+   * `lotLeft` and returns read them as before.
+   *
+   * Units of the lot not there at this point (a shipment dated back before
+   * the invoice but posted after it took them) get their share in
+   * `waiting`: it lowers what is there now, the first lot first (`level`),
+   * so the stock's value and its lots still add up.
+   */
+  lower(s: KeyState, lots: LotPart[], value: Money) {
+    const zero = this.fyo.pesa(0);
+    const parts = lots.filter((l) => l.quantity > 0);
+    const units = parts.reduce((a, l) => a + l.quantity, 0);
+    if (!units) return;
+    let given = zero;
+    parts.forEach((part, pi) => {
+      const partValue =
+        pi === parts.length - 1
+          ? value.sub(given)
+          : this.share(value, part.quantity, units);
+      given = given.add(partValue);
+      let want = part.quantity;
+      const tail: Layer[] = [];
+      for (let i = s.layers.length - 1; i >= 0; i--) {
+        if (isNothing(want, part.quantity)) break;
+        const l = s.layers[i];
+        if (l.source !== part.source || l.quantity <= 0) continue;
+        const take = takeOf(want, l.quantity);
+        if (take === l.quantity) {
+          tail.unshift(l);
+        } else {
+          const v = this.share(l.value, take, l.quantity);
+          const t: Layer = { quantity: take, value: v, source: l.source };
+          if (l.levelled) t.levelled = true;
+          l.quantity -= take;
+          l.value = l.value.sub(v);
+          s.layers.splice(i + 1, 0, t);
+          tail.unshift(t);
+        }
+        want -= take;
+      }
+      const found = isNothing(want, part.quantity)
+        ? part.quantity
+        : part.quantity - want;
+      const here =
+        found === part.quantity
+          ? partValue
+          : this.share(partValue, found, part.quantity);
+      s.waiting = s.waiting.add(partValue.sub(here));
+      let put = zero;
+      tail.forEach((l, j) => {
+        const p =
+          j === tail.length - 1
+            ? here.sub(put)
+            : this.share(here, l.quantity, found);
+        l.value = l.value.add(p);
+        put = put.add(p);
+      });
+    });
+    this.level(s);
   }
 
   /**
@@ -798,6 +872,30 @@ function replayRow(v: Valuer, r: Record<string, unknown>) {
     lots,
   });
   return { item, location, batch, quantity, key, value, lot, lots };
+}
+
+/**
+ * Issue 221: the units of `source`'s lot (`PurchaseReceipt:<name>`) still
+ * in stock after every live entry of `items`, by item, location and batch.
+ */
+export async function receiptLotsLeft(
+  fyo: Fyo,
+  items: string[],
+  source: string
+): Promise<{ item: string; location: string; batch: string; left: number }[]> {
+  const v = new Valuer(fyo);
+  const seen = new Map<
+    string,
+    { item: string; location: string; batch: string }
+  >();
+  for (const r of await rawEntries(fyo, items)) {
+    const { item, location, batch, key } = replayRow(v, r);
+    if (!seen.has(key)) seen.set(key, { item, location, batch });
+  }
+  return [...seen.entries()].map(([key, where]) => ({
+    ...where,
+    left: v.lotLeft(key, source),
+  }));
 }
 
 /** An item's lots at a location (and batch), as the costs have them. */

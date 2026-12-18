@@ -1,0 +1,343 @@
+/**
+ * Issue 221 (lead: A, as a preview with VN-Q12 open; design agreed with tz1,
+ * team/task/vn12/DESIGN-221-stock.md): a Vietnamese purchase invoice made
+ * from a receipt, with a discount before tax, clears 3389 at the receipt's
+ * price and takes the discount off the goods: Cr 1561 for units of the
+ * receipt still in stock (with a value-only stock entry on the lot's last
+ * units), Cr 632 for units already gone. The lead's condition 2: the stock
+ * value ties to the ledger, and the lot's FIFO units, moving average and
+ * later outflows' costs are right after it.
+ *
+ * Each case has an item of its own. All names and figures are made up
+ * (shared rule 9).
+ */
+import { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
+import { stockValueTie } from 'models/inventory/stockReads';
+import { lotsByRow } from 'models/inventory/valuation';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { VN_CHART } from 'tests/vietnam';
+
+let fyo: Fyo;
+const day = (d: string) => new Date(`${d}T00:00:00`);
+const ITEMS = [
+  'Hàng Một',
+  'Hàng Hai',
+  'Hàng Ba Lùi',
+  'Hàng Bốn',
+  'Hàng Năm',
+  'Hàng Sáu',
+  'Hàng Bảy',
+];
+const accountOf = async (number: string) =>
+  (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountNumber: number },
+    })) as { name: string }[]
+  )[0].name;
+
+async function post(
+  schemaName: string,
+  head: DocValueMap,
+  rows: DocValueMap[]
+) {
+  const doc = fyo.doc.getNewDoc(schemaName, head);
+  for (const r of rows) await doc.append('items', r);
+  await doc.sync();
+  await doc.submit();
+  return doc;
+}
+const receipt = (item: string, date: string, quantity = 10, rate = 100000) =>
+  post('PurchaseReceipt', { party: 'NCC Bảy', date: day(date) }, [
+    { item, location: 'Kho Bảy', quantity, rate },
+  ]);
+const ship = (item: string, date: string, quantity: number) =>
+  post('Shipment', { party: 'KH Bảy', date: day(date) }, [
+    { item, location: 'Kho Bảy', quantity, rate: 150000 },
+  ]);
+
+/** The invoice made from `receiptName`, 10 % off its line before tax. */
+async function invoiceOf(
+  receiptName: string,
+  date: string,
+  line: DocValueMap = { itemDiscountPercent: 10 }
+) {
+  const d = await draftInvoiceFromStockTransfer(fyo, {
+    transferType: 'PurchaseReceipt',
+    transfer: receiptName,
+    date,
+  });
+  const i = (await fyo.doc.getDoc('PurchaseInvoice', d.name)) as Invoice;
+  await (i.items as Doc[])[0].setMultiple(line);
+  await i.sync();
+  await i.submit();
+  return i;
+}
+
+/** A document's live ledger rows: account number → debit − credit. */
+async function gl(name: string) {
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit'],
+    filters: { referenceName: name, reverted: false },
+  })) as { account: string; debit: string; credit: string }[];
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    const n = String(await fyo.getValue('Account', r.account, 'accountNumber'));
+    out[n] = (out[n] ?? 0) + Number(r.debit) - Number(r.credit);
+  }
+  return out;
+}
+const costOf = async (shipment: Doc) => (await gl(shipment.name!))['632'];
+
+async function ties(t: test.Test, label: string) {
+  const tie = await stockValueTie(fyo, '2026-12-31');
+  t.ok(
+    tie.ties,
+    `${label}: the stock value (${tie.stockValue.float}) ties to 1561 (${tie.ledger.float})`
+  );
+}
+const setMethod = async (method: 'FIFO' | 'MovingAverage') => {
+  const s = await fyo.doc.getDoc('InventorySettings');
+  await s.setAndSync('valuationMethod', method);
+};
+
+for (const method of ['FIFO', 'MovingAverage'] as const) {
+  const fifo = method === 'FIFO';
+  test(`${method}: setup, a Vietnamese company with stock and discounting`, async () => {
+    fyo = getTestFyo();
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'Vietnam',
+      companyName: 'Công ty TNHH Bảy Bảy',
+      currency: 'VND',
+      chartOfAccounts: VN_CHART,
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    const income = await accountOf('5111');
+    for (const name of ITEMS) {
+      await fyo.doc
+        .getNewDoc('Item', {
+          name,
+          rate: 100000,
+          for: 'Both',
+          trackItem: true,
+          incomeAccount: income,
+        })
+        .sync();
+    }
+    await fyo.doc.getNewDoc('Location', { name: 'Kho Bảy' }).sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'NCC Bảy',
+        role: 'Supplier',
+        defaultAccount: await accountOf('331'),
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'KH Bảy',
+        role: 'Customer',
+        defaultAccount: await accountOf('131'),
+      })
+      .sync();
+    await setMethod(method);
+    await fyo.singles.AccountingSettings!.setAndSync({
+      enableDiscounting: true,
+      discountAccount: await accountOf('711'),
+    });
+  });
+
+  test(`${method}, issue 221: a stock entry of no quantity keeps the units it names (lotsByRow)`, (t) => {
+    const lots = JSON.stringify([
+      { source: 'PurchaseReceipt:PR-1', quantity: 6 },
+    ]);
+    t.deepEqual(
+      lotsByRow([
+        { quantity: 0, lots },
+        { quantity: -2, lots },
+      ]),
+      [
+        [{ source: 'PurchaseReceipt:PR-1', quantity: 6 }],
+        [{ source: 'PurchaseReceipt:PR-1', quantity: 2 }],
+      ],
+      'a value-only entry keeps 6; an outflow of 2 is capped at 2 as before'
+    );
+    t.end();
+  });
+
+  test(`${method}, issue 221, case 1: all 10 still in stock (FIFO)`, async (t) => {
+    const item = ITEMS[0];
+    const r = await receipt(item, '2026-04-01');
+    const i = await invoiceOf(r.name!, '2026-04-10');
+    t.deepEqual(
+      await gl(i.name!),
+      { '3389': 1000000, '331': -900000, '1561': -100000 },
+      'the invoice clears 3389 at the receipt price; the discount comes off 1561'
+    );
+    const entries = (await fyo.db.getAllRaw('StockLedgerEntry', {
+      fields: ['quantity', 'value', 'lots'],
+      filters: { referenceName: i.name! },
+    })) as { quantity: number; value: string; lots: string }[];
+    t.deepEqual(
+      entries.map((e) => [
+        Number(e.quantity),
+        Number(e.value),
+        JSON.parse(e.lots),
+      ]),
+      [[0, -100000, [{ source: `PurchaseReceipt:${r.name!}`, quantity: 10 }]]],
+      "one stock entry: no quantity, −100,000, on the receipt's 10 units"
+    );
+    await ties(t, 'after the invoice');
+    t.equal(
+      await costOf(await ship(item, '2026-04-20', 4)),
+      360000,
+      'the next 4 cost 360,000'
+    );
+    t.equal(
+      await costOf(await ship(item, '2026-04-21', 6)),
+      540000,
+      'the last 6 cost 540,000'
+    );
+    await ties(t, 'all shipped');
+  });
+
+  test(`${method}, issue 221, case 2: 4 shipped before the invoice`, async (t) => {
+    const item = ITEMS[1];
+    const r = await receipt(item, '2026-04-01');
+    t.equal(
+      await costOf(await ship(item, '2026-04-05', 4)),
+      400000,
+      'the 4 cost the receipt price'
+    );
+    const i = await invoiceOf(r.name!, '2026-04-10');
+    t.deepEqual(
+      await gl(i.name!),
+      { '3389': 1000000, '331': -900000, '1561': -60000, '632': -40000 },
+      '6 still here: 60,000 off 1561; 4 gone: 40,000 off 632'
+    );
+    await ties(t, 'after the invoice');
+    t.equal(
+      await costOf(await ship(item, '2026-04-20', 6)),
+      540000,
+      'the 6 left cost 540,000'
+    );
+    await ties(t, 'all shipped');
+  });
+
+  test(`${method}, issue 221, case 3: 4 shipped dated after the invoice but posted before it`, async (t) => {
+    const item = ITEMS[2];
+    const r = await receipt(item, '2026-04-01');
+    const early = await ship(item, '2026-04-15', 4);
+    const i = await invoiceOf(r.name!, '2026-04-10');
+    t.deepEqual(
+      await gl(i.name!),
+      { '3389': 1000000, '331': -900000, '1561': -60000, '632': -40000 },
+      'as case 2: the 4 are gone when it posts'
+    );
+    t.equal(await costOf(early), 400000, 'the posted shipment keeps its cost');
+    await ties(t, 'after the invoice');
+    t.equal(
+      await costOf(await ship(item, '2026-04-20', 6)),
+      540000,
+      'the 6 left cost 540,000 (the 4 took the unlowered head)'
+    );
+    await ties(t, 'all shipped');
+  });
+
+  test(`${method}, issue 221, case 6: a shipment dated before the invoice, posted after it`, async (t) => {
+    const item = ITEMS[3];
+    const r = await receipt(item, '2026-04-01');
+    const i = await invoiceOf(r.name!, '2026-04-10');
+    t.deepEqual(
+      await gl(i.name!),
+      { '3389': 1000000, '331': -900000, '1561': -100000 },
+      'all 10 here when it posts'
+    );
+    t.equal(
+      await costOf(await ship(item, '2026-04-05', 4)),
+      400000,
+      'dated before the lowering: 4 at the receipt price'
+    );
+    await ties(t, 'the lowering waits for what is missing');
+    t.equal(
+      await costOf(await ship(item, '2026-04-20', 6)),
+      500000,
+      'the 6 left carry the whole 100,000: 500,000'
+    );
+    await ties(t, 'all shipped');
+  });
+
+  test(`${method}, issue 221, case 5: two receipts, the discount on the second (FIFO)`, async (t) => {
+    const item = ITEMS[4];
+    await receipt(item, '2026-05-01');
+    const second = await receipt(item, '2026-05-02');
+    await invoiceOf(second.name!, '2026-05-10');
+    await ties(t, 'after the invoice');
+    // FIFO: the first receipt's 10, then the second's (lowered); moving
+    // average: 1,900,000 over 20 each time.
+    const [first, then] = fifo ? [1000000, 900000] : [950000, 950000];
+    t.equal(
+      await costOf(await ship(item, '2026-05-20', 10)),
+      first,
+      `the first 10 cost ${first}`
+    );
+    t.equal(
+      await costOf(await ship(item, '2026-05-21', 10)),
+      then,
+      `the next 10 cost ${then}`
+    );
+    await ties(t, 'all shipped');
+  });
+
+  test(`${method}, issue 221, case 7: the invoice cancelled`, async (t) => {
+    const item = ITEMS[5];
+    const r = await receipt(item, '2026-06-01');
+    const i = await invoiceOf(r.name!, '2026-06-10');
+    await i.cancel();
+    t.deepEqual(await gl(i.name!), {}, 'its ledger rows are reverted');
+    t.equal(
+      await fyo.db.count('StockLedgerEntry', {
+        filters: { referenceName: i.name! },
+      }),
+      0,
+      'its stock entry goes with it'
+    );
+    await ties(t, 'after the cancel');
+    t.equal(
+      await costOf(await ship(item, '2026-06-20', 10)),
+      1000000,
+      'the goods are at the receipt price again'
+    );
+  });
+
+  test(`${method}, issue 221, case 4: receipts at two prices, the discount on the first`, async (t) => {
+    const item = ITEMS[6];
+    const a = await receipt(item, '2026-07-01');
+    await receipt(item, '2026-07-02', 10, 120000);
+    const i = await invoiceOf(a.name!, '2026-07-10');
+    t.deepEqual(
+      await gl(i.name!),
+      { '3389': 1000000, '331': -900000, '1561': -100000 },
+      'all 10 here: 100,000 off 1561'
+    );
+    await ties(t, 'after the invoice');
+    const cost = fifo ? 900000 : 1050000;
+    t.equal(
+      await costOf(await ship(item, '2026-07-20', 10)),
+      cost,
+      `10 shipped cost ${cost} (FIFO: the lowered first lot; moving average: 2,100,000 over 20)`
+    );
+    await ties(t, 'half shipped');
+  });
+
+  test(`${method}: close`, async () => {
+    await fyo.close();
+  });
+}
