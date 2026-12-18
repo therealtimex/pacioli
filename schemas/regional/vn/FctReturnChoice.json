@@ -14,7 +14,8 @@
       "options": [
         { "value": "fctContractors", "label": "Foreign contractors on the VAT return" },
         { "value": "fctPayments", "label": "Payments of foreign contractors' CIT" },
-        { "value": "declareByMonth", "label": "Foreign contractor tax declared by month" }
+        { "value": "declareByMonth", "label": "Foreign contractor tax declared by month" },
+        { "value": "taxForPayment", "label": "Foreign contractor tax entry's payment" }
       ],
       "required": true,
       "readOnly": true

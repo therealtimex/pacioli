@@ -432,6 +432,8 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
     userRemark: (doc.userRemark as string) || null,
     // Task en1: Pacioli's English copy of its remark, only when set.
     ...(doc.remarkEn ? { remarkEn: doc.remarkEn as string } : {}),
+    // #111 piece D: a payment's VND rate as given, only when set.
+    ...(doc.vndRate ? { vndRate: doc.vndRate as string } : {}),
     accounts: ((doc.accounts as Doc[]) ?? []).map((row) => ({
       account: row.account as string,
       debit: moneyToString(row.debit),

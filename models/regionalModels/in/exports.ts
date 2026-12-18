@@ -29,6 +29,7 @@
  * request for approval can refuse before a Human decides (agent-tools,
  * step 5), as the submit does.
  */
+import { companyTodaySync } from 'models/companyTimeZone';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
@@ -285,8 +286,7 @@ export async function assertExportPostable(doc: Doc): Promise<void> {
 
   if (type === 'WOPAY' && !doc.isReturn) {
     const date =
-      toCalendarDate(doc.date as Date | string) ??
-      (toCalendarDate(new Date()) as string);
+      toCalendarDate(doc.date as Date | string) ?? companyTodaySync(fyo);
     if (!(await lutValidOn(fyo, date))) {
       const luts = await exportLutsOf(fyo);
       throw new ExportError(

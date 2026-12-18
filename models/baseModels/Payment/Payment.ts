@@ -1,3 +1,4 @@
+import { companyTodayDate } from 'models/companyTimeZone';
 import { Fyo, t } from 'fyo';
 import { DocValue } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -30,6 +31,7 @@ import { PaymentFor } from '../PaymentFor/PaymentFor';
 import { PaymentType, PaymentTypeEnum } from './types';
 import { PartyRoleEnum } from '../Party/types';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
+import { HeldTaxMove, heldTaxMovesOf, heldTaxParts } from '../Invoice/heldTax';
 import { PaymentMethod } from '../PaymentMethod/PaymentMethod';
 import { writeOffCashSide } from './writeOff';
 import { assertNotForeignInvoice } from '../Invoice/foreignInvoice';
@@ -353,19 +355,40 @@ export class Payment extends Transactional {
       : roundHalfAwayFromZero(amount, decimals);
   }
 
+  /**
+   * Issue 191: what paying `refDoc` in full moves, per (payment account,
+   * tax account): the tax the invoice posted on that account, its rows as
+   * its posting credits them (in the company currency), not the template's
+   * items summed and rounded again. The two differ when a row was adjusted:
+   * a stated VAT and its foreign basis, a completed return's remainder, or
+   * a Vietnam company's one row per rate, each rounded (8% and 10% on one
+   * account). Pacioli (tools #8) had moved the items' sum, rounded once
+   * (upstream: unrounded), so a cent or a dong could stay on the account.
+   *
+   * An account whose items go to more than one place (some to a payment
+   * account and some staying, or to two payment accounts) has its posted
+   * tax split in proportion to its items' amounts, rounded; when all of it
+   * moves, the last part takes the rest, so the parts are what was posted.
+   */
+  async heldTaxMoves(refDoc: Invoice): Promise<HeldTaxMove[]> {
+    return await heldTaxMovesOf(this.fyo, refDoc);
+  }
+
   async getTaxSummary() {
-    const taxes: Record<
+    // Issue 229: one row per invoice, payment account and tax account,
+    // naming its invoice, so the invoice's last settlement can take exactly
+    // what is left (models/baseModels/Invoice/heldTax.ts).
+    const taxes = new Map<
       string,
-      Record<
-        string,
-        {
-          account: string;
-          from_account: string;
-          rate: number;
-          amount: Money;
-        }
-      >
-    > = {};
+      {
+        account: string;
+        from_account: string;
+        rate: number;
+        amount: Money;
+        heldTaxOfType: string;
+        heldTaxOf: string;
+      }
+    >();
 
     for (const childDoc of this.for ?? []) {
       const referenceName = childDoc.referenceName;
@@ -388,115 +411,44 @@ export class Payment extends Transactional {
         continue;
       }
 
-      // Pacioli (tools #8, verifier-2 r4): sum this invoice's tax items per
-      // account, then round to the company currency's minor unit, as the
-      // invoice rounds its own tax rows. Upstream moved the unrounded sum
-      // (3 × 33.33 at 12% moved 11.9988 of the 12.00 posted), leaving a
-      // sub-cent residue on the tax account and sub-cent ledger rows.
-      const perInvoice: Record<
-        string,
-        {
-          payment_account: string;
-          account: string;
-          rate: number;
-          amount: Money;
-        }
-      > = {};
-      for (const {
-        details,
-        taxAmount,
-        exchangeRate,
-      } of await refDoc.getTaxItems()) {
-        const { account, payment_account } = details;
-        if (!payment_account) {
-          continue;
-        }
-
-        const key = `${payment_account}\u0000${account}`;
-        perInvoice[key] ??= {
-          payment_account,
-          account,
-          rate: details.rate,
-          amount: this.fyo.pesa(0),
-        };
-        perInvoice[key].amount = perInvoice[key].amount.add(
-          taxAmount.mul(exchangeRate ?? 1)
-        );
-      }
-
-      // Pacioli (core-task r7, verifier-2 r8 P3): a payment moves the part
-      // of the invoice's tax that it settles, cumulatively, so payments that
-      // settle the invoice add up to its tax exactly:
-      //   round(tax × settled after / total) − round(tax × settled before / total)
-      // "Settled" is the invoice's total less its outstanding amount, read
-      // before this payment posts (the formula is not re-run once the
-      // payment is stored as submitted: see `formulas.taxes`). A credit note
-      // applied to the invoice counts as settled: the note reverses the tax
-      // on that part itself. A write-off is part of the row's amount.
-      const total = (
-        (refDoc.baseGrandTotal as Money) ?? this.fyo.pesa(0)
-      ).abs();
-      const outstandingBefore = (
-        (refDoc.outstandingAmount as Money) ?? this.fyo.pesa(0)
-      ).abs();
-      let settledBefore = total.sub(outstandingBefore);
-      if (settledBefore.isNegative()) {
-        settledBefore = this.fyo.pesa(0);
-      }
-      let settledAfter = settledBefore.add(
-        ((childDoc.amount as Money) ?? this.fyo.pesa(0)).abs()
+      // Issue 191: what the invoice's paid tax moves, per payment account
+      // and tax account: the tax it posted (heldTaxMoves), not its items
+      // summed again. Pacioli (core-task r7, verifier-2 r8 P3): this
+      // payment's part of it, cumulatively over every settlement of the
+      // invoice, payments and journal entries alike (issue 229), so they
+      // add up to its tax exactly. The formula is not re-run once the
+      // payment is stored as submitted: see `formulas.taxes`.
+      const parts = await heldTaxParts(
+        this.fyo,
+        refDoc,
+        await this.heldTaxMoves(refDoc),
+        (childDoc.amount as Money) ?? this.fyo.pesa(0),
+        { schemaName: this.schemaName, name: this.name }
       );
-      if (settledAfter.gt(total)) {
-        settledAfter = total;
-      }
-      const share = (tax: Money): Money => {
-        if (total.isZero()) {
-          return this.fyo.pesa(0);
-        }
-        const upTo = (settled: Money) =>
-          settled.isZero()
-            ? this.fyo.pesa(0)
-            : settled.eq(total)
-            ? tax
-            : this.roundToCompanyMinorUnit(tax.mul(settled).div(total));
-        return upTo(settledAfter).sub(upTo(settledBefore));
-      };
 
-      for (const item of Object.values(perInvoice)) {
-        const { payment_account, account } = item;
-        taxes[payment_account] ??= {};
-        taxes[payment_account][account] ??= {
-          account: payment_account,
-          from_account: account,
-          rate: item.rate,
+      for (const part of parts) {
+        const key = [
+          refDoc.schemaName,
+          refDoc.name,
+          part.payment_account,
+          part.account,
+        ].join('\u0000');
+        const row = taxes.get(key) ?? {
+          account: part.payment_account,
+          from_account: part.account,
+          rate: part.rate,
           amount: this.fyo.pesa(0),
+          heldTaxOfType: refDoc.schemaName,
+          heldTaxOf: refDoc.name!,
         };
-
-        taxes[payment_account][account].amount = taxes[payment_account][
-          account
-        ].amount.add(share(this.roundToCompanyMinorUnit(item.amount)));
+        row.amount = row.amount.add(part.amount);
+        taxes.set(key, row);
       }
     }
 
-    type Summary = typeof taxes[string][string] & { idx: number };
-    const taxArr: Summary[] = [];
-    let idx = 0;
-    for (const payment_account in taxes) {
-      for (const account in taxes[payment_account]) {
-        const tax = taxes[payment_account][account];
-        if (tax.amount.isZero()) {
-          continue;
-        }
-
-        taxArr.push({
-          ...tax,
-          idx,
-        });
-        idx += 1;
-      }
-    }
-
-    return taxArr;
+    return [...taxes.values()]
+      .filter((tax) => !tax.amount.isZero())
+      .map((tax, idx) => ({ ...tax, idx }));
   }
 
   async buildPosting() {
@@ -746,7 +698,7 @@ export class Payment extends Transactional {
 
   static defaults: DefaultMap = {
     numberSeries: (doc) => getNumberSeries(doc.schemaName, doc.fyo),
-    date: () => new Date(),
+    date: (doc) => companyTodayDate(doc.fyo),
   };
 
   async getTotalTax() {

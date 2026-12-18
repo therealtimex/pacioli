@@ -31,7 +31,7 @@ import {
   tillStatusKey,
   type TillSession,
 } from '../lib/till';
-import { session as signedIn, t } from '../lib/session';
+import { session as signedIn, t, tn } from '../lib/session';
 import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { ApiError } from '../lib/api';
 import Badge from '../components/ui/Badge.vue';
@@ -40,7 +40,7 @@ import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import NotRecorded from '../components/till/NotRecorded.vue';
-import { amt, when } from '../lib/format';
+import { amt, num, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import type { TillWait } from '../lib/tillWait';
@@ -340,13 +340,19 @@ async function requestAgain() {
     asking.value = false;
   }
 }
+/** Issue 201: the points row counts points, not money. */
+const tieAmount = (
+  r: NonNullable<TillSession['tie']>['rows'][number],
+  v: string
+) => (r.key === 'loyaltyPoints' ? num(v.replace(/\.0+$/, '')) : amt(v, cur.value));
 const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
   r.key === 'method'
     ? t('till.tie.row.method', { method: r.method ?? '', account: r.account ?? '' })
     : r.key === 'cashAccount' ||
       r.key === 'overShort' ||
       r.key === 'cashOut' ||
-      r.key === 'tax'
+      r.key === 'tax' ||
+      r.key === 'loyalty'
     ? t(`till.tie.row.${r.key}`, { account: r.account ?? '' })
     : t(`till.tie.row.${r.key}`);
 </script>
@@ -415,6 +421,64 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           :error="heldError?.invoice === h.invoice ? heldError.words : ''"
           @discard="(reason) => discardHeld(h.invoice, reason)"
         />
+        <Alert
+          v-for="c in s.data.value.changedReturns ?? []"
+          :key="c.invoice"
+          tone="warn"
+          data-test="till-changed-return"
+          :data-invoice="c.invoice"
+        >
+          <p>
+            {{
+              c.points && !c.handOver && !c.short
+                ? t('till.changed.whatPoints', {
+                    invoice: c.invoice,
+                    sale: c.returnAgainst ?? '',
+                    saved: tn('till.points', c.points.saved, {
+                      n: num(c.points.saved),
+                    }),
+                    now: tn('till.points', c.points.now, {
+                      n: num(c.points.now),
+                    }),
+                    paid: amt(c.paid, s.data.value.currency),
+                  })
+                : t('till.changed.what', {
+                    invoice: c.invoice,
+                    sale: c.returnAgainst ?? '',
+                    paid: amt(c.paid, s.data.value.currency),
+                    now: amt(c.now, s.data.value.currency),
+                  })
+            }}
+          </p>
+          <p
+            v-if="c.points && (c.handOver || c.short)"
+            class="mt-1"
+            data-test="till-changed-points"
+          >
+            {{
+              t('till.changed.pointsToo', {
+                saved: tn('till.points', c.points.saved, {
+                  n: num(c.points.saved),
+                }),
+                now: tn('till.points', c.points.now, { n: num(c.points.now) }),
+              })
+            }}
+          </p>
+          <p class="font-bold mt-1" data-test="till-changed-cash">
+            {{
+              c.points && !c.handOver && !c.short
+                ? t('till.changed.samePoints')
+                : c.handOver
+                ? t('till.changed.handOver', {
+                    paid: amt(c.paid, s.data.value.currency),
+                    more: amt(c.handOver, s.data.value.currency),
+                  })
+                : t('till.changed.short', {
+                    short: amt(c.short ?? '0', s.data.value.currency),
+                  })
+            }}
+          </p>
+        </Alert>
         <!-- Said before a return is discarded too: what asking again records. -->
         <p
           v-if="s.data.value.heldPointsReturns?.length && asksAgain"
@@ -673,21 +737,21 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
                     role="cell"
                     :data-label="t('till.tie.approved')"
                   >
-                    {{ amt(r.approved, cur) }}
+                    {{ tieAmount(r, r.approved) }}
                   </td>
                   <td
                     class="num"
                     role="cell"
                     :data-label="t('till.tie.ledger')"
                   >
-                    {{ amt(r.ledger, cur) }}
+                    {{ tieAmount(r, r.ledger) }}
                   </td>
                   <td
                     class="num"
                     role="cell"
                     :data-label="t('till.tie.difference')"
                   >
-                    {{ amt(r.difference, cur) }}
+                    {{ tieAmount(r, r.difference) }}
                   </td>
                 </tr>
               </tbody>

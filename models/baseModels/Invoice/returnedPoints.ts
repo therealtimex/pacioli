@@ -75,7 +75,7 @@ export async function returnedPointsOf(
   let moneyLeft = units(sale.grandTotal);
   const earlier = await ret.returnsBefore(sale);
   for (const other of earlier) {
-    const value = other.keptLoyaltyValue();
+    const value = other.valueGivenBefore();
     if (!value) return null;
     goodsBefore += units(await other.goodsTotal());
     valueLeft -= units(value);
@@ -120,7 +120,7 @@ export async function pointsStaying(
   if (!(await takesTheLast(sale, [...earlier, ret]))) return null;
   let points = sale.loyaltyPoints ?? 0;
   for (const other of earlier) {
-    value = value.sub(other.keptLoyaltyValue()?.abs() ?? ret.fyo.pesa(0));
+    value = value.sub(other.valueGivenBefore()?.abs() ?? ret.fyo.pesa(0));
     points -= other.loyaltyPoints ?? 0;
   }
   value = value.sub(ret.keptLoyaltyValue()?.abs() ?? own.value);

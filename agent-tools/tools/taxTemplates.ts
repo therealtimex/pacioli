@@ -359,7 +359,7 @@ const rowInput = s.object({
       s.string({
         max: 200,
         description:
-          'Optional: when a payment settles an invoice with this tax, the core moves the tax from `account` to this account, rounded to the currency (e.g. tax withheld). By name or code, the same rules as `account`, and not `account` itself. Omit or null for none. Settle such an invoice by a payment, not a journal entry (the core refuses that: JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX).',
+          'Optional: when a payment settles an invoice with this tax, the core moves the tax from `account` to this account, rounded to the currency (e.g. tax withheld). By name or code, the same rules as `account`, and not `account` itself. Omit or null for none. A journal entry settling such an invoice moves its part too, by generated lines (heldTaxOf); a foreign-currency invoice is settled that way.',
       })
     )
   ),

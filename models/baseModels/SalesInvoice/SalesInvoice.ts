@@ -1,3 +1,4 @@
+import { companyTodaySync } from 'models/companyTimeZone';
 import { Fyo, t } from 'fyo';
 import { Action, ListViewSettings, ValidationMap } from 'fyo/model/types';
 import { foreignBaseAmounts } from '../Invoice/foreignInvoice';
@@ -182,7 +183,7 @@ export class SalesInvoice extends Invoice {
         invoice: (this.name as string) ?? '',
         date:
           toCalendarDate(this.date as Date | string) ??
-          (toCalendarDate(new Date()) as string),
+          companyTodaySync(this.fyo),
         points: value as number,
         // Pacioli (#21): the session's other pending redemptions count.
         pendingSession: (this.tillSession as string | undefined) || undefined,

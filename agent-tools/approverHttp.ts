@@ -159,6 +159,7 @@ import { saveReceived1099 } from './received1099';
 import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
 import { setFctChoices } from './fctChoices';
 import { setFctDeclareByMonth } from './fctDeclareByMonth';
+import { setFctTaxForPayment } from './fctTaxForPayment';
 import { setFctTermsByOwner } from './fctTermsOwner';
 import { setRelatedPartyByOwner } from './relatedPartyOwner';
 import { recordVndRatesByOwner, vndRatesSpec } from './vndRateOwner';
@@ -1087,6 +1088,24 @@ const settingsSpec = s.object({
           ),
         }),
         { max: 20 }
+      ),
+    })
+  ),
+  // #109/#111 (task vn11): which payment a contractor's tax entry is for,
+  // saved by the owner on the payment's return
+  // (agent-tools/fctTaxForPayment.ts). payment null takes the link away.
+  fctTaxForPayment: s.optional(
+    s.object({
+      party: s.string({ min: 1, max: 140, description: 'The contractor.' }),
+      withholding: s.object({
+        schemaName: s.string({ min: 1, max: 40 }),
+        name: s.string({ min: 1, max: 140 }),
+      }),
+      payment: s.nullable(
+        s.object({
+          schemaName: s.string({ min: 1, max: 40 }),
+          name: s.string({ min: 1, max: 140 }),
+        })
       ),
     })
   ),
@@ -2860,6 +2879,7 @@ async function handleDrafting(
     input.citReturnChoices === undefined &&
     input.fctChoices === undefined &&
     input.fctDeclareByMonth === undefined &&
+    input.fctTaxForPayment === undefined &&
     input.foreignContractorTerms === undefined &&
     input.relatedParty === undefined &&
     input.vndRates === undefined &&
@@ -2871,7 +2891,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, foreignContractorTerms, relatedParty, vndRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -3090,6 +3110,11 @@ async function handleDrafting(
       input.fctDeclareByMonth === undefined
         ? null
         : await setFctDeclareByMonth(fyo, input.fctDeclareByMonth, who);
+    // #109/#111 (task vn11): which payment a contractor's tax entry is for.
+    const fctTaxLink =
+      input.fctTaxForPayment === undefined
+        ? null
+        : await setFctTaxForPayment(fyo, input.fctTaxForPayment, who);
     // #111 (task vn11): a foreign contractor's terms.
     const fctTerms =
       input.foreignContractorTerms === undefined
@@ -3284,6 +3309,7 @@ async function handleDrafting(
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(fctByMonth ? { fctDeclareByMonthRequest: fctByMonth } : {}),
+      ...(fctTaxLink ? { fctTaxForPaymentRequest: fctTaxLink } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
       ...(related ? { relatedPartyRequest: related } : {}),
       ...(vndRates ? { vndRatesRequest: vndRates } : {}),
@@ -3331,6 +3357,7 @@ async function handleDrafting(
           citChoices?.changed ||
           fctChoices?.changed ||
           fctByMonth?.changed ||
+          fctTaxLink?.changed ||
           fctTerms?.changed ||
           related?.changed ||
           vndRates?.changed ||

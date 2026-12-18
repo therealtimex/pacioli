@@ -63,9 +63,11 @@ import {
   type CartIssue,
   type CartLine,
   type PricedCart,
+  type ReturnPreview,
   type SaleResult,
   type Till,
   tillLabel,
+  tillToShow,
   type TillItem,
   type TillSale,
   type TillSession,
@@ -78,7 +80,7 @@ import { ApiError } from '../lib/api';
 import { currencyDecimals, toUnits, unitsToString } from '../lib/money';
 import { api, handleError as baseError, token } from '../lib/useApi';
 import { tillWaitOf } from '../lib/tillWait';
-import { focusAfter } from '../lib/focusHeading';
+import { focusAfter, focusAfterIfStill } from '../lib/focusHeading';
 import type { TillWait } from '../lib/tillWait';
 import { usePageTitle } from '../lib/usePageTitle';
 import { errorWords } from '../lib/pageState';
@@ -138,11 +140,10 @@ async function loadTills() {
   const seq = ++latestLoad;
   try {
     const rows = (await api.view<{ tills: Till[] }>(token(), 'tills')).tills;
-    const picked =
-      typeof route.query.till === 'string' && route.query.till
-        ? route.query.till
-        : rows[0]?.name ?? null;
-    const selected = rows.find((x) => x.name === picked);
+    // Issue 228: which till (named first; the unnamed one by its own value).
+    const picked = tillToShow(rows, askedTill());
+    const selected =
+      picked === undefined ? undefined : rows.find((x) => x.name === picked);
     let nextSession: TillSession | null = null;
     let nextWait: TillWait | null = null;
     let nextError = '';
@@ -181,10 +182,12 @@ async function tryAgain() {
   }
 }
 /** null: the company's one till (no POS profile set up). */
-const tillName = computed(() =>
-  typeof route.query.till === 'string' && route.query.till
-    ? route.query.till
-    : tills.value?.[0]?.name ?? null
+/** The route's `?till`: a name, '' for the unnamed till, or none. */
+function askedTill(): string | undefined {
+  return typeof route.query.till === 'string' ? route.query.till : undefined;
+}
+const tillName = computed(
+  () => tillToShow(tills.value ?? [], askedTill()) ?? null
 );
 const till = computed(
   () => tills.value?.find((x) => x.name === tillName.value) ?? null
@@ -833,6 +836,44 @@ const returnError = ref('');
 const returner = send.sender('return', (b: Record<string, unknown>) =>
   api.till.returnSale(token(), sess.value?.name ?? '', b)
 );
+// Issue 201: a sale paid with points is returned on figures shown first.
+const returnFigures = ref<ReturnPreview | null>(null);
+const returnFiguresChanged = ref(false);
+const returnChecking = ref(false);
+const returnCheckError = ref('');
+function dropReturnFigures() {
+  returnFigures.value = null;
+  returnFiguresChanged.value = false;
+  returnCheckError.value = '';
+}
+/**
+ * Product/UX S3-1 (issue 201): the button disables itself while it checks
+ * or records, and focus falls to the page. The figures (or the check's
+ * error) take it then, so Tab goes on from them to "Record the return".
+ * Only while focus is still on that button or on nothing: a cashier who
+ * pressed Enter in a quantity keeps their place there.
+ */
+const RETURN_FIGURES =
+  '[data-test="till-return-check-error"], [data-test="till-return-figures"]';
+function focusReturnFigures() {
+  void focusAfterIfStill(RETURN_FIGURES, '[data-test="till-return-send"]');
+}
+async function checkReturn(body: Record<string, unknown>) {
+  dropReturnFigures();
+  returnChecking.value = true;
+  try {
+    returnFigures.value = (
+      await api.till.returnPreview(token(), sess.value?.name ?? '', body)
+    ).preview;
+  } catch (err) {
+    returnCheckError.value =
+      returnNotFoundText(err, String(body.returnAgainst ?? '')) ??
+      handleError(err);
+  } finally {
+    returnChecking.value = false;
+  }
+  focusReturnFigures();
+}
 async function sendReturn(body: Record<string, unknown>) {
   returnError.value = '';
   sending.value = true;
@@ -844,11 +885,28 @@ async function sendReturn(body: Record<string, unknown>) {
     );
     lastSale.value = out.sale;
     returnForm.value?.reset();
+    dropReturnFigures();
     await loadSession();
   } catch (err) {
-    returnError.value =
-      returnNotFoundText(err, String(body.returnAgainst ?? '')) ??
-      handleError(err);
+    // Issue 201: the figures changed since the cashier saw them: the form
+    // shows the new ones, to confirm again. Nothing was recorded.
+    const now = (err instanceof ApiError &&
+      err.code === 'RETURN_PREVIEW_CHANGED' &&
+      (err.details as { now?: unknown } | null)?.now) as
+      | Omit<ReturnPreview, 'returnAgainst'>
+      | false
+      | undefined;
+    if (now) {
+      returnFigures.value = {
+        returnAgainst: String(body.returnAgainst ?? ''),
+        ...now,
+      };
+      returnFiguresChanged.value = true;
+      focusReturnFigures();
+    } else
+      returnError.value =
+        returnNotFoundText(err, String(body.returnAgainst ?? '')) ??
+        handleError(err);
   } finally {
     sending.value = false;
   }
@@ -1497,7 +1555,13 @@ const payWords = computed(() => {
               :currency="sess.currency"
               :methods="till.methods"
               :sending="sending"
+              :figures="returnFigures"
+              :figures-changed="returnFiguresChanged"
+              :checking="returnChecking"
+              :check-error="returnCheckError"
               @submit="sendReturn"
+              @check="checkReturn"
+              @edit="dropReturnFigures"
             />
             <Alert
               v-if="returnError"

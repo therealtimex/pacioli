@@ -17,6 +17,11 @@
  *   the notice and the way to the VND rates page (S2-1).
  * - Print: FctReturnForm, the form's own table on a landscape page. The
  *   button comes with the figures (S4-3).
+ * - vn11 (Product/UX ask 16): after the owner says which payment a tax
+ *   entry is for, the page reads again. This payment has figures: focus on
+ *   line B, which says so. Still none (another payment chosen, or the link
+ *   taken away): the saved notice at the top of the question, with the way
+ *   to that payment's return, and focus there.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -49,6 +54,8 @@ import {
 } from '../lib/fctReturn';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
+import { LINK_QUESTION_ID, type LinkOutcome } from '../lib/fctTaxLink';
+import type { DocRef } from '../lib/fctReturn';
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -199,6 +206,67 @@ async function read() {
   }
   if (id) await focus(id);
 }
+/* ---- vn11: a tax entry's payment, saved ---- */
+const linkNotice = ref<{ words: string; to?: DocRef; period?: string } | null>(
+  null
+);
+function linkWords(o: LinkOutcome): string {
+  const id = o.actionId ?? '';
+  if (o.kind === 'here')
+    return t('fctReturn.link.savedHere', { entry: o.withholding.name, id });
+  if (o.kind === 'elsewhere')
+    return t('fctReturn.link.savedElsewhere', {
+      entry: o.withholding.name,
+      payment: o.to?.name ?? '',
+      id,
+    });
+  if (o.kind === 'removed')
+    return t('fctReturn.link.savedRemoved', { entry: o.withholding.name, id });
+  return t('fctReturn.link.savedSame', { entry: o.withholding.name });
+}
+async function linkSaved(party: string, outcomes: LinkOutcome[]) {
+  if (!outcomes.length) {
+    // "Read the page again" after a refusal with nothing saved before it.
+    linkNotice.value = null;
+    await view.load({ keep: true });
+    const ret = answer.value?.ret;
+    const none = (ret?.unlinked ?? []).some((c) => c.party === party);
+    return focus(
+      !none && ret?.payment
+        ? `fct-return-${encodeURIComponent(party).replace(/%/g, '_')}-linked`
+        : LINK_QUESTION_ID
+    );
+  }
+  const away = [...outcomes].reverse().find((o) => o.kind === 'elsewhere');
+  linkNotice.value = {
+    words: [
+      // A save sent again after a refusal: the ones already saved are "same".
+      ...(outcomes.some((o) => o.kind !== 'same')
+        ? outcomes.filter((o) => o.kind !== 'same')
+        : outcomes
+      ).map(linkWords),
+      ...(outcomes.some((o) => o.kind === 'removed' || o.kind === 'elsewhere')
+        ? [t('fctReturn.link.stillNone')]
+        : []),
+    ].join(' '),
+    ...(away?.to && away.toDate
+      ? { to: away.to, period: away.toDate.slice(0, 7) }
+      : {}),
+  };
+  await view.load({ keep: true });
+  const ret = answer.value?.ret;
+  const none = (ret?.unlinked ?? []).some((c) => c.party === party);
+  if (!none && ret?.payment) {
+    linkNotice.value = null;
+    await focus(
+      `fct-return-${encodeURIComponent(party).replace(/%/g, '_')}-linked`
+    );
+  } else await focus(`${LINK_QUESTION_ID}-notice`);
+}
+watch(
+  () => [period.value, route.query.payment],
+  () => (linkNotice.value = null)
+);
 onMounted(() => void read());
 watch([period, () => route.query.payment], async ([, now], [, was]) => {
   // The link that opened it is gone: to what it opened.
@@ -297,7 +365,9 @@ watch([period, () => route.query.payment], async ([, now], [, was]) => {
         :owner="isOwnerSignIn()"
         :changed="changed"
         :any-marked="answer.who.contractors.length > 0"
-        :latest="latestMonth(withReturn, today())"
+        :latest="latestMonth(withReturn, today(), answer.ret.period)"
+        :link-notice="linkNotice"
+        @link-saved="linkSaved"
       />
       <FctByMonth
         v-if="answer && !payment"

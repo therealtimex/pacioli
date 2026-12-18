@@ -22,6 +22,7 @@ import {
 } from 'tests/helpers';
 import { draftStockReturnForInvoiceReturn } from '../invoiceReturnStock';
 import { draftStockTransferFromInvoice } from '../stockLinks';
+import { getMakeStockTransferAction } from 'models/helpers';
 import { getItem } from './helpers';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -36,6 +37,11 @@ const PARTY = 'Larkmoor Grocers';
 const CENTRES = ['East Shop', 'West Shop'];
 const TYPES: InvoiceType[] = ['SalesInvoice', 'PurchaseInvoice'];
 const day = (n: number) => new Date(2026, 2, n, 12);
+const createOffered = (type: InvoiceType, doc: Doc) =>
+  getMakeStockTransferAction(
+    fyo,
+    type as ModelNameEnum.SalesInvoice | ModelNameEnum.PurchaseInvoice
+  ).condition!(doc);
 const transferOf = (type: InvoiceType) =>
   type === 'SalesInvoice'
     ? ModelNameEnum.Shipment
@@ -267,6 +273,9 @@ test('a rest an earlier version stored: read as 0, not rewritten', async (t) => 
       'NOTHING_TO_TRANSFER',
       'nothing left to send'
     );
+    // The Create action of models/helpers.ts reads the rest the same way
+    // (verifier's mutant action-raw, verdict-193-v1).
+    t.notOk(createOffered(type, old), 'no Create action for it');
     const note = await fullNote(old);
     t.deepEqual(
       await leftOf(type, note.name!),
@@ -319,6 +328,7 @@ test('0.000001 left is left, and can be sent', async (t) => {
     await transfer(type, item, [{ quantity: 9.899999 }], 3, inv.name);
     const [left] = await leftOf(type, inv.name!);
     t.equal(left.toFixed(9), '0.000001000', `${type}: still left`);
+    t.ok(createOffered(type, await fresh(inv)), 'the Create action is offered');
     t.notEqual(
       await refusal(
         transfer(type, item, [{ quantity: 0.000002 }], 3, inv.name)

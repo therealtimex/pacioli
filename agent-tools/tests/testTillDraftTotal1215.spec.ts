@@ -339,7 +339,7 @@ test('1c: a pre-#158 draft refund, saved and paid at another total (180.00 or 21
     "it names the refund, its saved total, today's and the payout"
   );
   t.ok(
-    /^Refund \S+ was saved at -180\.00 but works out at -199\.00 now, so the 180\.00 paid out no longer matches\. Cancel the draft and record it again, then close the session\. Nothing was posted\. Phiếu hoàn tiền /.test(
+    /^Refund \S+ was saved at -180\.00 but works out at -199\.00 now, so the 180\.00 paid out no longer matches\. Cancel the draft and record it again, then close the session\. Recorded again, it gives back 199\.00: the customer already has the 180\.00, so hand over only 19\.00\. Nothing was posted\. Phiếu hoàn tiền /.test(
       preview?.message ?? ''
     ),
     `the words: ${preview?.message}`

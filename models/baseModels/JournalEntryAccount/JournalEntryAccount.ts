@@ -14,7 +14,12 @@ export class JournalEntryAccount extends Doc {
   getAutoDebitCredit(type: 'debit' | 'credit') {
     // Pacioli (Spike 04 / WP1.3): the entry sets foreign-currency lines and
     // the generated exchange-difference line.
-    if ((this.currency && !this.fxAdjustment) || this.isExchangeDifference) {
+    // Issue 229: and the generated lines moving an invoice's held tax.
+    if (
+      (this.currency && !this.fxAdjustment) ||
+      this.isExchangeDifference ||
+      this.heldTaxOf
+    ) {
       return;
     }
 

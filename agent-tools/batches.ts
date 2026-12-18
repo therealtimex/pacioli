@@ -94,6 +94,7 @@ import {
 } from './selfApproval';
 import {
   PendingForeignRow,
+  hasForeignRows,
   pendingForeignRowsOf,
   withPendingForeignRows,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
@@ -1660,7 +1661,7 @@ export async function describeBatch(
       if (
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
-        !pendingForeignRowsOf(fyo, i.snapshot).length &&
+        !hasForeignRows(pendingForeignRowsOf(fyo, i.snapshot)) &&
         // #21: a stock document's cost depends on the ledger too.
         !STOCK_SCHEMAS.includes(i.schemaName) &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
@@ -2124,7 +2125,13 @@ export async function requestTillSessionBatch(
     if (doc.submitted || doc.cancelled) continue;
     docs.push({ ...doc, rank: await rank(doc.schemaName, doc.name) });
   }
-  docs.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  // Issue 222: by number within a series, so SINV-9999 posts before
+  // SINV-10000 (Invoice.pendingTillReturnsBefore reads the same order).
+  docs.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      a.name.localeCompare(b.name, undefined, { numeric: true })
+  );
 
   const out = await requestBatchApproval(fyo, {
     documents: docs.map(({ schemaName, name }) => ({

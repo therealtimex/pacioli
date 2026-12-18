@@ -128,11 +128,39 @@ test('an order line given at 0.00 stays at 0.00', async (t) => {
       transferQuantity: 2,
       rate: c.fyo.pesa(0),
     });
+    // A blank rate is refused, and the line stays given at 0.00: the
+    // refusal must not turn it back into one that takes the item's rate
+    // (verifier's mutant null-set-is-given, verdict-192-rel26-v3).
+    for (const blank of [
+      () => doc.items[1].set('rate', null),
+      () => doc.items[1].set({ rate: null }),
+    ]) {
+      let refused = '';
+      try {
+        await blank();
+      } catch (err) {
+        refused = (err as Error).message;
+      }
+      t.match(refused, /Rate is required/, 'a blank rate is refused');
+    }
+    // 0.00 set on a line that already reads 0.00 (set changes nothing and
+    // says false) is given too: the item's rate changing before the save
+    // doesn't replace it (verifier, verdict-s4b-v1).
+    await c.item('Sample', 'Kg');
+    const sample = await c.fyo.doc.getDoc('Item', 'Sample');
+    await sample.setAndSync({ rate: c.fyo.pesa(0) } as Any);
+    await doc.append('items', {});
+    const row = doc.items[2];
+    await row.set('item', 'Sample');
+    await row.set('transferQuantity', 2);
+    t.equal(row.rate?.float, 0, 'the line reads 0.00 from its item');
+    t.equal(await row.set('rate', c.fyo.pesa(0)), false, 'set changes nothing');
+    await sample.setAndSync({ rate: c.fyo.pesa(7) } as Any);
     await doc.sync();
     t.deepEqual(
       await total(doc.name),
-      [['10.00', '0.00'], '20.00'],
-      'none given: 10.00; 0.00 given: 0.00'
+      [['10.00', '0.00', '0.00'], '20.00'],
+      'none given: 10.00; 0.00 given, then a blank refused: still 0.00; 0.00 set on 0.00: 0.00'
     );
     const quote = await c.write('create_draft_quote', {
       party: 'Buyer',

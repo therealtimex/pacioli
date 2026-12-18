@@ -6518,6 +6518,24 @@ export default language({
       '{invoice} to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu. Wypłacono za niego {paid}, z tego {over} za dużo.',
     'till.held.whatOver':
       '{invoice} to zwrot do {sale}, w którym oddano więcej, niż zapłacono za ten towar, więc nie da się go zaksięgować. Wypłacono za niego {paid}, z tego {over} za dużo.',
+    'till.held.whatStale':
+      '{invoice} to zwrot do {sale}. Wypłacono za niego {paid}, ale przy obecnych pozostałych zwrotach do {sale} daje {now}, więc nie da się go zaksięgować tak, jak go zatwierdzono.',
+    'till.held.staleThen':
+      'Po odrzuceniu zrób zwrot jeszcze raz na następnej zmianie, z tą samą metodą wypłaty. Nowy zwrot da {now}. Klient ma już {paid}: wypłać tylko {more}. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o {paid}, bo te pieniądze już wyszły z szuflady.',
+    'till.held.staleThenNothing':
+      'Po odrzuceniu zrób zwrot jeszcze raz na następnej zmianie, z tą samą metodą wypłaty. Nowy zwrot da {now}. Nic nie wypłacaj: klient ma już {paid}. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o {now}, bo te pieniądze już wyszły z szuflady.',
+    'till.changed.what':
+      '{invoice}, zwrot do {sale}, wypłacono w kwocie {paid}, ale teraz daje {now}, na przykład dlatego, że odrzucono wcześniejszy zwrot do {sale} z tej zmiany. Nie da się go zaksięgować w tej postaci.',
+    'till.changed.handOver':
+      'Odrzuć go i zrób jeszcze raz przed zamknięciem zmiany. Klient ma już {paid}: wypłać tylko {more}.',
+    'till.changed.whatPoints':
+      '{invoice}, zwrot do {sale}, daje teraz {now}, a nie {saved} z paragonu, na przykład dlatego, że odrzucono wcześniejszy zwrot do {sale} z tej zmiany. Kwota, {paid}, jest ta sama. Nie da się go zaksięgować w tej postaci.',
+    'till.changed.pointsToo':
+      'Zmieniają się też punkty lojalnościowe: teraz {now}, a nie {saved} z paragonu.',
+    'till.changed.samePoints':
+      'Odrzuć go i zrób jeszcze raz przed zamknięciem zmiany, żeby paragon zgadzał się z punktami klienta. Nic nie wypłacaj.',
+    'till.changed.short':
+      'Odrzuć go i zrób jeszcze raz przed zamknięciem zmiany. Nic nie wypłacaj: klient ma już o {short} więcej, niż daje zwrot, więc przy liczeniu gotówki zabraknie tej kwoty.',
     'till.held.overThen':
       'Po odrzuceniu zrób zwrot jeszcze raz, z tą samą metodą wypłaty, aby był w księgach. Nic nie wypłacaj: klient ma już pieniądze. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o kwotę nowego zwrotu.',
     'till.held.outsidePositive':
@@ -6560,6 +6578,16 @@ export default language({
       'Zrobiono go ponownie jako {again}, ale z inną metodą płatności niż ta, którą wypłacono pieniądze. Musi to poprawić właściciel albo księgowy.',
     'till.outsideBooks.cashAgain':
       '{invoice} zrobiono ponownie jako {again}.',
+    'till.outsideBooks.againStale':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}: da {now}. Klient ma już {amount}: wypłać tylko {more}.',
+    'till.outsideBooks.againStaleCash':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce: da {now}. Klient ma już {amount}: wypłać tylko {more}.',
+    'till.outsideBooks.againStaleNothing':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}: da {now}. Nic nie wypłacaj: klient ma już {amount}.',
+    'till.outsideBooks.againStaleNothingCash':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce: da {now}. Nic nie wypłacaj: klient ma już {amount}.',
+    'till.outsideBooks.staleOverCash':
+      'Przy następnym liczeniu gotówki będzie jej za dużo o {over}, bo te pieniądze już wyszły z szuflady.',
     'till.outsideBooks.over':
       'Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.outsideBooks.overCash':
@@ -6696,7 +6724,11 @@ export default language({
     'till.section.discounts': 'Rabaty',
     'till.section.taxes': 'Podatki',
     'till.section.loyalty': 'Wykorzystane punkty',
-    'till.section.loyaltyValue': '{points} pkt · {amount}',
+    'till.section.loyaltyValue': '{points} · {amount}',
+    'till.points.one': '{n} pkt',
+    'till.points.few': '{n} pkt',
+    'till.points.many': '{n} pkt',
+    'till.points.other': '{n} pkt',
     'till.section.byMethod': 'Według metody płatności',
     'till.section.cash': 'Gotówka',
     'till.section.opening': 'Stan na otwarcie',
@@ -6764,6 +6796,40 @@ export default language({
     'till.tie.row.overShort': 'Nadwyżka/niedobór gotówki {account}',
     'till.tie.row.cashOut': 'Gotówka wypłacona na {account}',
     'till.tie.row.tax': 'Podatek {account}',
+    'till.return.pointsSale':
+      'Sprzedaż {invoice} opłacono częściowo lub w całości punktami lojalnościowymi. Pacioli wylicza, ile zwrócić i ile punktów wraca do klienta: sprawdź to, zanim cokolwiek wydasz.',
+    'till.return.check':
+      'Sprawdź, ile zwrócić',
+    'till.return.figures':
+      'Zwróć {amount} ({method}) i oddaj {points}.',
+    'till.return.figuresNothing':
+      'Nie zwracaj pieniędzy, oddaj {points}.',
+    'till.return.figuresCredited':
+      '{amount} z tego zamiast tego zmniejsza dług klienta.',
+    'till.return.figuresChanged':
+      'Kwoty zmieniły się od czasu ich pokazania. Nic nie zapisano: sprawdź nowe i zapisz zwrot ponownie.',
+    'till.return.confirm':
+      'Zapisz zwrot na tych kwotach',
+    'till.refusal.RETURN_POINTS_SALE_TWICE':
+      'Jedna ze zmian ma już niezaksięgowany zwrot tej sprzedaży, opłaconej punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy. Resztę zwróć, gdy ta zmiana zostanie zaksięgowana.',
+    'till.return.pointsInOtherSession':
+      'Sprzedaż {invoice} opłacono punktami lojalnościowymi, a zmiana {session} ma jej zwrot ({earlier}), jeszcze niezaksięgowany. Resztę zwróć tutaj, gdy tamta zmiana zostanie zaksięgowana.',
+    'till.refusal.RETURN_PREVIEW_NEEDED':
+      'Najpierw sprawdź, ile zwrócić. Nic nie zapisano: jeszcze nie wypłacaj pieniędzy.',
+    'till.refusal.RETURN_PREVIEW_CHANGED':
+      'Kwoty zwrotu zmieniły się od czasu ich pokazania. Nic nie zapisano: jeszcze nie wypłacaj pieniędzy, sprawdź nowe kwoty i zapisz zwrot ponownie.',
+    'till.receipt.loyaltyBack':
+      'Zwrócone punkty lojalnościowe ({points})',
+    'till.receipt.loyaltyWorth':
+      'Punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
+    'till.receipt.loyaltyBackWorth':
+      'Zwrócone punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
+    'till.section.loyaltyBack':
+      'Zwrócone punkty',
+    'till.tie.row.loyalty':
+      'Punkty lojalnościowe {account}',
+    'till.tie.row.loyaltyPoints':
+      'Punkty lojalnościowe (w punktach)',
     'till.session.closedBy': 'Policzył i zamknął: {name}, {at}.',
     'till.session.cashAccount': 'Konto gotówki: {account}.',
     'till.session.superseded':
@@ -10640,6 +10706,52 @@ export default language({
     'fctReturn.byMonth.removeFor': 'Usuń miesiące {n}',
     'fctReturn.byMonth.saved': 'Zapisano. Terminy na tej stronie już to uwzględniają. Numer zapisu: {id}.',
     'fctReturn.byMonth.same': 'Nic się nie zmieniło.',
+    'fctReturn.link.title': 'Której płatności dotyczy ten podatek?',
+    'fctReturn.link.entry': '{date}: VAT {vat}, CIT {cit}',
+    'fctReturn.link.help': 'Wskaż, za którą płatność na rzecz wykonawcy każdy zapis podatku zawiera podatek. Deklaracja policzy wtedy ten podatek dla tej płatności.',
+    'fctReturn.link.several': 'Jedna płatność może mieć kilka zapisów podatku, jeśli podatek zapisano w częściach.',
+    'fctReturn.link.openOther': 'Otwórz deklarację dla {name}',
+    'fctReturn.link.openEntry': 'Otwórz {name}',
+    'fctReturn.link.open': 'Otwórz zapis',
+    'fctReturn.link.thisPayment': '(ta płatność)',
+    'fctReturn.link.paid': 'Zapłacono {date}: {paid}',
+    'fctReturn.link.neither': 'Żadna lub nie wiem',
+    'fctReturn.link.neitherNow': 'Żadna: usuń powiązanie',
+    'fctReturn.link.refused': 'Nie zapisano dla {entry}: ten zapis lub jego płatność właśnie się zmieniły. Odśwież stronę, aby zobaczyć, co można teraz powiązać.',
+    'fctReturn.link.readAgain': 'Odśwież stronę',
+    'fctReturn.link.stillOpen': 'Dla {names} nie wskazano jeszcze płatności.',
+    'fctReturn.link.refusedAfter': '{error} Zapisane przed tym: {names}.',
+    'fctReturn.link.saveAll': 'Zapisz wszystko',
+    'fctReturn.link.postsNothing': 'Tylko właściciel może to zapisać. Nic nie księguje i nie zmienia żadnego zapisu, ale może zmienić kwoty tego miesiąca.',
+    'fctReturn.link.staleHere': 'Powiązanie zapisane {date} dla {entry} już nie obowiązuje: {why}. Nie jest używane.',
+    'fctReturn.link.someDay': 'wcześniej',
+    'fctReturn.link.why.withholdingGone': '{entry} anulowano lub nie jest już zaksięgowany w tych miesiącach',
+    'fctReturn.link.why.paymentGone': '{payment} anulowano lub nie jest już zaksięgowana w tych miesiącach',
+    'fctReturn.link.why.notOnlyTax': '{entry} nie zawiera już wyłącznie podatku {party}',
+    'fctReturn.link.why.notPaying': '{payment} nie jest już płatnością na rzecz {party}',
+    'fctReturn.link.why.dates': 'data {entry} nie mieści się już między dniem {payment} a końcem następnego miesiąca',
+    'fctReturn.link.below': 'wskaż poniżej, której płatności dotyczy każdy zapis podatku.',
+    'fctReturn.link.ownerSays': 'właściciel może wskazać na tej stronie, której płatności dotyczy podatek.',
+    'fctReturn.link.cannot.pays': '{name} jest też płatnością na rzecz wykonawcy, więc nie można go powiązać z inną płatnością.',
+    'fctReturn.link.cannot.shared': '{name} zawiera podatek kilku wykonawców, więc powiązanie by go podzieliło.',
+    'fctReturn.link.cannot.before': '{name} ma datę wcześniejszą niż ta płatność, więc nie może zawierać jej podatku.',
+    'fctReturn.link.cannot.elsewise': '{name} nie można powiązać z tą płatnością.',
+    'fctReturn.link.cannotThen': 'Dla niego: gdy już wiesz, poproś agenta o zapisanie każdej płatności z jej własnym podatkiem w jednym zapisie. Najpierw trzeba anulować te zapisy, a właściciel zatwierdza każdy krok.',
+    'fctReturn.link.b': 'Jej podatek jest w {entry}, jak wskazano {date}.',
+    'fctReturn.link.changeFor': 'Zmień zapis z podatkiem dla {name}',
+    'fctReturn.link.moved.in': 'Zmienione przez powiązanie zapisane {date}: {entry}, zaksięgowany {posted}, zawiera podatek za {payment}, zapłaconą {paid}, więc liczy się tutaj, a nie w {other}.',
+    'fctReturn.link.moved.out': 'Zmienione przez powiązanie zapisane {date}: {entry}, zaksięgowany tutaj {posted}, zawiera podatek za {payment}, zapłaconą {paid}, więc liczy się w {other}, a nie tutaj.',
+    'fctReturn.link.vatStays': 'Jego VAT zostaje w deklaracji VAT za {month}, miesiąc pobrania, więc obie deklaracje pokazują ten VAT w różnych miesiącach.',
+    'fctReturn.link.filedBefore': 'Jeśli deklaracja za ten miesiąc została złożona przed tym dniem, zapytaj księgowego, czy potrzebna jest korekta.',
+    'fctReturn.link.lost': 'Powiązanie zapisane {date} między {entry} a {payment} już nie obowiązuje: {why}. Deklaracja go nie używa.',
+    'fctReturn.link.line': 'Podatek w {entry}, jak wskazano',
+    'fctReturn.link.lineMoved': 'Podatek w {entry}, zaksięgowany {date}, jak wskazano',
+    'fctReturn.link.lineLost': 'Powiązanie z {entry} już nie obowiązuje',
+    'fctReturn.link.savedHere': 'Zapisano: podatek w {entry} dotyczy tej płatności. Zapisano jako {id}.',
+    'fctReturn.link.savedElsewhere': 'Zapisano: podatek w {entry} dotyczy {payment}. Zapisano jako {id}.',
+    'fctReturn.link.savedRemoved': 'Zapisano: podatek w {entry} nie jest już powiązany z płatnością. Zapisano jako {id}.',
+    'fctReturn.link.savedSame': 'Nic się nie zmieniło dla {entry}.',
+    'fctReturn.link.stillNone': 'Ta płatność nadal nie ma kwot.',
     'fctReturn.byMonth.r.from': 'Wybierz pierwszy miesiąc.',
     'fctReturn.byMonth.r.order': 'Ostatni miesiąc nie może być przed pierwszym.',
     'fctReturn.byMonth.r.again': 'Można zacząć ponownie dopiero po co najmniej jednym miesiącu deklarowanym od każdej płatności.',

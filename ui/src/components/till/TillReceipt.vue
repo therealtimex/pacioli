@@ -211,9 +211,50 @@ const sessionParts = computed(() => {
       </div>
       <div v-if="r.loyaltyRedeemed" class="flex justify-between">
         <dt>
-          {{ t('till.receipt.loyalty', { points: r.loyaltyRedeemed.points }) }}
+          <!-- Product/UX S4-2 (issue 201): as the paper says it, with what
+               the points are worth with tax where that isn't the amount. -->
+          {{
+            t(
+              r.loyaltyRedeemed.worth
+                ? 'till.receipt.loyaltyWorth'
+                : 'till.receipt.loyalty',
+              {
+                points: num(r.loyaltyRedeemed.points),
+                worth: amt(r.loyaltyRedeemed.worth ?? '0', cur),
+              }
+            )
+          }}
         </dt>
-        <dd>− {{ amt(r.loyaltyRedeemed.amount, cur) }}</dd>
+        <!-- Issue 201 (Product/UX S2): kept whole, as every amount here. -->
+        <dd class="whitespace-nowrap" data-test="till-receipt-loyalty-amount">
+          − {{ amt(r.loyaltyRedeemed.amount, cur) }}
+        </dd>
+      </div>
+      <!-- Issue 201: the points a return gives back. -->
+      <div
+        v-if="r.loyaltyReturned"
+        class="flex justify-between"
+        data-test="till-receipt-points-back"
+      >
+        <dt>
+          {{
+            t(
+              r.loyaltyReturned.worth
+                ? 'till.receipt.loyaltyBackWorth'
+                : 'till.receipt.loyaltyBack',
+              {
+                points: num(r.loyaltyReturned.points),
+                worth: amt(r.loyaltyReturned.worth ?? '0', cur),
+              }
+            )
+          }}
+        </dt>
+        <dd
+          class="whitespace-nowrap"
+          data-test="till-receipt-points-back-amount"
+        >
+          {{ amt(r.loyaltyReturned.amount, cur) }}
+        </dd>
       </div>
       <div class="flex justify-between font-semibold text-base">
         <dt>{{ t('till.receipt.total') }}</dt>

@@ -83,7 +83,9 @@ function heldPointsReturn(err: ApiError): string | null {
       : 'till.held.discard';
   return [
     t(
-      d.positive
+      d.stale
+        ? 'till.held.whatStale'
+        : d.positive
         ? 'till.held.whatPositive'
         : d.overSale
         ? 'till.held.whatOver'
@@ -93,6 +95,9 @@ function heldPointsReturn(err: ApiError): string | null {
         sale: returnAgainst as string,
         paid: amt(paidBack as string),
         over: amt(tooMuch as string),
+        now: amt(
+          String((d.stale as { now?: unknown } | undefined)?.now ?? '0')
+        ),
       }
     ),
     t(step, { invoice: invoice as string, first: String(first ?? '') }),

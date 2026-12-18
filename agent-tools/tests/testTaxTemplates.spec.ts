@@ -717,8 +717,9 @@ test('a payment-account tax: two partial payments leave the tax accounts exact; 
   const taxAmount = Number((tax.amount as Any).float).toFixed(2);
   const grand = Number((inv.grandTotal as Any).float);
 
-  // A journal entry cannot settle it (the core refuses; settle by payment).
-  const je = await fails('create_draft_journal_entry', {
+  // Issue 229: a journal entry settles it too, and moves its part of the
+  // tax by generated lines (refused before: JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX).
+  const je = await run('create_draft_journal_entry', {
     idempotencyKey: k('je'),
     ...who,
     date: '2026-06-11',
@@ -733,12 +734,18 @@ test('a payment-account tax: two partial payments leave the tax accounts exact; 
       },
     ],
   });
+  const drafted = await fyo.doc.getDoc('JournalEntry', je.name);
   t.deepEqual(
-    [je.code, je.details?.coreCode],
-    ['BUSINESS_RULE_VIOLATION', 'JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX'],
-    'a journal entry: refused'
+    ((drafted.accounts as Any[]) ?? [])
+      .filter((l) => l.heldTaxOf)
+      .map((l) => [l.heldTaxOf, l.heldTaxFrom]),
+    [
+      [d.name, tax.account],
+      [d.name, tax.account],
+    ],
+    'a journal entry: drafted, with the two lines moving its part of the tax'
   );
-  t.ok(String(fieldOf(je)).startsWith('lines'), `on lines (${fieldOf(je)})`);
+  await drafted.delete();
 
   // Two partial payments.
   const pays: string[] = [];

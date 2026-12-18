@@ -12,6 +12,7 @@
  * - `till-return-source` (an earlier sale's returnable lines).
  * Amounts are decimal strings at the currency's minor unit.
  */
+import { isSingaporeCompany } from 'regional/sg';
 import { Fyo } from 'fyo';
 import type { RawValueMap } from 'fyo/core/types';
 import type { QueryFilter } from 'utils/db/types';
@@ -36,7 +37,12 @@ import { companyToday } from 'models/companyTimeZone';
 import { getBatch, getBatchItems, tillSectionOfBatch } from '../batches';
 import { discardedPointsReturns, outsideBooksOf } from '../redeemedReturn';
 import { mustAskAgain } from './askAgain';
-import { heldPointsReturns, heldWayOut } from './heldPointsReturn';
+import {
+  changedDrafts,
+  changedReturnCash,
+  heldPointsReturns,
+  heldWayOut,
+} from './heldPointsReturn';
 import { lapseOf } from '../approvalEvents';
 import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
@@ -109,7 +115,17 @@ export async function tillsView(
     orderBy: 'name',
     order: 'asc',
   });
-  const list: (Row | null)[] = profiles.length ? profiles : [null];
+  // Issue 228: the company's one till (no POS profile) stays listed, last,
+  // while it holds a session not yet posted, though a till has been named
+  // since: that session is reached, counted and posted from Sell (which
+  // lands on a named till first: ui tillToShow). Once it posts, only the
+  // named tills are listed (a session opened without a till goes to a named
+  // one: tillToOpen), so it never offers to open again.
+  const list: (Row | null)[] = !profiles.length
+    ? [null]
+    : (await unpostedSessionsOf(fyo, null)).length
+    ? [...profiles, null]
+    : profiles;
   const cashAccount = await tillCashAccount(fyo).catch(() => null);
   const methods = (
     await fyo.db.getAllRaw(ModelNameEnum.PaymentMethod, {
@@ -498,6 +514,28 @@ export async function tillSessionView(fyo: Fyo, name: string) {
           closingEntry: (s.closingEntry as string) || null,
           cashOut: Boolean(section?.cashOut),
         });
+  // Issue 222: a return of the session, paid back at what it was saved at,
+  // that gives back another figure now (an earlier return of the same sale
+  // in the session was discarded): shown before the close refuses it. An
+  // approved session's are held (heldPointsReturns), with their own way out.
+  const changedReturns = ['open', 'closingRequested', 'rejected'].includes(
+    String(status)
+  )
+    ? (await changedDrafts(fyo, name))
+        .filter((r) => r.isReturn)
+        .map((r) => {
+          const cash = changedReturnCash(r);
+          return {
+            invoice: r.invoice,
+            returnAgainst: r.returnAgainst,
+            paid: moneyToString(r.paid),
+            now: moneyToString(cash.now),
+            ...(cash.more ? { handOver: moneyToString(cash.more) } : {}),
+            ...(cash.less ? { short: moneyToString(cash.less) } : {}),
+            ...(r.points ? { points: r.points } : {}),
+          };
+        })
+    : [];
   const outside = await outsideBooksOf(fyo, name);
   const gone =
     section && batch
@@ -512,6 +550,7 @@ export async function tillSessionView(fyo: Fyo, name: string) {
   return {
     session: {
       ...(heldReturns.length ? { heldPointsReturns: heldReturns } : {}),
+      ...(changedReturns.length ? { changedReturns } : {}),
       ...(asksAgain ? { asksAgain } : {}),
       ...(nothingLeft ? { nothingLeft } : {}),
       // Issue 199: who to ask why. Not the reason: a cashier reads this view,
@@ -660,6 +699,43 @@ export async function tillItemsView(
   return { items };
 }
 
+/**
+ * #201 part 2 (verdict v20 S2, lead): an unposted return of a points sale
+ * that another till session holds, if any. A till return is paid back on
+ * figures that count its own session's earlier returns of the sale (issue
+ * 222), not another session's: posted first, that one would move them, so
+ * none is taken here until that session posts. A desk draft stops
+ * nothing: it paid nothing back, and while a till session holds a return
+ * of the sale it can't post (issue 222, validateNoTillReturnWaiting).
+ */
+export async function pointsReturnInOtherSession(
+  fyo: Fyo,
+  session: string,
+  sale: string
+): Promise<{
+  pointsReturnInOtherSession?: { invoice: string; session: string };
+}> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'tillSession'],
+    filters: {
+      returnAgainst: sale,
+      submitted: false,
+      cancelled: false,
+    },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; tillSession?: string | null }[];
+  const other = rows.find((r) => !!r.tillSession && r.tillSession !== session);
+  return other
+    ? {
+        pointsReturnInOtherSession: {
+          invoice: other.name,
+          session: String(other.tillSession),
+        },
+      }
+    : {};
+}
+
 export async function tillReturnSourceView(
   fyo: Fyo,
   query: { session: string; invoice: string }
@@ -687,8 +763,23 @@ export async function tillReturnSourceView(
       customer: inv.party as string,
       sameSession: (inv.tillSession as string) === query.session,
       posted: Boolean(inv.submitted) && !inv.cancelled,
-      // Task lp1 (#180): it can't be returned yet (recordReturn refuses it).
-      ...(inv.redeemLoyaltyPoints ? { redeemedPoints: true } : {}),
+      // Task lp1 (#180, #201 part 2): a sale paid with points. In Singapore
+      // it can't be returned yet (redeemedPoints); elsewhere its return's
+      // figures are asked first (return-preview) and confirmed
+      // (pointsSale), and none while another till session holds an
+      // unposted one (pointsReturnInOtherSession).
+      ...(inv.redeemLoyaltyPoints
+        ? isSingaporeCompany(fyo)
+          ? { redeemedPoints: true }
+          : {
+              pointsSale: true,
+              ...(await pointsReturnInOtherSession(
+                fyo,
+                query.session,
+                query.invoice
+              )),
+            }
+        : {}),
       lines: ((inv.items as Doc[]) ?? []).map((l, i) => {
         const sold = Number(l.quantity);
         return {

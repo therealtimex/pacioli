@@ -164,17 +164,23 @@ export async function fctPlanFor(
     settled: Units;
     cashAccount: string;
     cashCurrency: string | null;
+    /**
+     * #111 piece D (task vn11): books kept in another currency, an invoice
+     * in VND paid from a VND account: `settled` is the đồng paid, and the
+     * voucher's lines are at the payment's rate (fctLinesAtRate).
+     */
+    inVnd?: boolean;
   }
 ): Promise<FctPlan | null> {
   const d = await fctDefaultsFor(fyo, args.party);
   if (!d || !d.foreignContractor) return null;
   const { party } = args;
   const company = companyCurrency(fyo);
-  if (company !== 'VND')
+  if (company !== 'VND' && !args.inVnd)
     return notDrafted(
       party,
       'FCT_NOT_VND_BOOKS',
-      `${HEAD} this company keeps its books in ${company}, and the tax is declared in VND. Ask your accountant how to record the tax with a journal entry.`
+      `${HEAD} this company keeps its books in ${company}, and the tax is declared in VND. Pacioli drafts it with the payment when it's paid from a VND account, at vndRate (the đồng per ${company} on the bank advice); otherwise ask your accountant how to record the tax with a journal entry.`
     );
   const missing: string[] = [];
   if (!d.vatGroup || !FCT_VAT_RATES[d.vatGroup]) missing.push('vatGroup');
@@ -217,7 +223,11 @@ export async function fctPlanFor(
       )} only. Ask your accountant for the tax under the rules on that date before this is approved.`
     );
   }
-  if (args.cashCurrency && args.cashCurrency !== company)
+  if (
+    args.cashCurrency &&
+    args.cashCurrency !== company &&
+    !(args.inVnd && args.cashCurrency === 'VND')
+  )
     return notDrafted(
       party,
       'FCT_FOREIGN_CASH_ACCOUNT',
@@ -285,6 +295,46 @@ export function fctLines(plan: FctDrafted, cashAccount: string): DraftLine[] {
     lines.push({ account: plan.vatAccount, amount: -plan.vat });
   if (plan.cit > ZERO)
     lines.push({ account: plan.citAccount, amount: -plan.cit });
+  return lines;
+}
+
+/**
+ * #111 piece D: the same lines on books kept in another currency, for an
+ * invoice in VND paid from a VND account. The cash line is in VND at the
+ * payment's `rate` (books currency per đồng); the tax lines are in the
+ * books' currency at that rate, the last one taking the rounding, so the
+ * entry balances at the rate (the core checks it) and the đồng stay exact
+ * on the payable and cash lines, which get_fct_return reads.
+ */
+export function fctLinesAtRate(
+  plan: FctDrafted,
+  cashAccount: string,
+  /** The VND lines' rate (books currency per đồng), as the line keeps it. */
+  rate: string,
+  /** Đồng in the books' currency at the payment's rate. */
+  at: (vnd: Units) => Units,
+  /** The payable line's amount in the books' currency. */
+  partyBooks: Units
+): DraftLine[] {
+  const borne = plan.defaults.priceIncludesTax === false ? at(plan.tax) : ZERO;
+  const cash = at(plan.paid);
+  const vat = plan.vat > ZERO ? at(plan.vat) : ZERO;
+  // What's left of the debits: the last tax line's, so the entry balances.
+  const rest = partyBooks + borne - cash - vat;
+  const lines: DraftLine[] = [];
+  if (borne > ZERO)
+    lines.push({ account: plan.defaults.borneTaxAccount!, amount: borne });
+  lines.push({
+    account: cashAccount,
+    amount: -cash,
+    foreign: plan.paid,
+    foreignSide: 'credit',
+    exchangeRate: rate,
+  });
+  if (plan.cit > ZERO) {
+    if (plan.vat > ZERO) lines.push({ account: plan.vatAccount, amount: -vat });
+    lines.push({ account: plan.citAccount, amount: -rest });
+  } else lines.push({ account: plan.vatAccount, amount: -(vat + rest) });
   return lines;
 }
 

@@ -78,6 +78,11 @@ export type DocumentVnd = DocRef & {
    * return shows them apart.
    */
   exchange: Record<string, string>;
+  /**
+   * #111 piece D: a journal entry's rate is the one given on it (its
+   * vndRate), so its amounts in the books' currency are exact in đồng.
+   */
+  given?: true;
 };
 
 export type MissingVnd = DocRef & {
@@ -387,6 +392,7 @@ async function journalByAccount(
   exchange: Record<string, Money>;
   rate: string;
   basis: VndBasis;
+  given: boolean;
 } | null> {
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
     fields: [
@@ -408,10 +414,23 @@ async function journalByAccount(
   );
   let rate = recorded;
   let basis: VndBasis = 'recorded';
+  let given: unknown = null;
   if (!rate) {
     const rates = [...new Set(vndLines.map((l) => Number(l.exchangeRate)))];
     if (rates.length !== 1 || !(rates[0] > 0)) return null;
-    rate = String(fyo.pesa(1).div(rates[0]).float);
+    // #111 piece D (task vn11): a payment from a VND account keeps its rate
+    // as given (đồng per books unit); its VND lines are at 1 / that rate.
+    given = (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['vndRate'],
+        filters: { name: ref.referenceName },
+      })) as Record<string, unknown>[]
+    )[0]?.vndRate;
+    // Else the lines' rate inverted, to the 9 decimals a VND rate has
+    // (VND_RATE_PATTERN): 1 / 0.000039 has more.
+    rate = given
+      ? text(given)
+      : String(Number(fyo.pesa(1).div(rates[0]).float.toFixed(9)));
     basis = 'lineRate';
   }
   const exchangeAcc = exchangeAccounts(fyo);
@@ -433,7 +452,7 @@ async function journalByAccount(
       exchangeAcc.has(account);
     add(apart ? exchange : byAccount, fyo, account, v);
   }
-  return { byAccount, exchange, rate, basis };
+  return { byAccount, exchange, rate, basis, given: Boolean(given) };
 }
 
 /**
@@ -517,6 +536,7 @@ export async function vndFiguresFor(
           source: je.basis === 'recorded' ? latest?.source ?? null : null,
           byAccount: strings(je.byAccount),
           exchange: strings(je.exchange),
+          ...(je.given ? { given: true as const } : {}),
         });
         continue;
       }

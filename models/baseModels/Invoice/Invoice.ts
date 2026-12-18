@@ -1,3 +1,4 @@
+import { companyTodayDate, companyTodaySync } from 'models/companyTimeZone';
 import {
   assertInvoiceNowCancellable,
   keepInvoiceNowSystemFields,
@@ -69,7 +70,11 @@ import {
   isWholeMinorUnits,
   roundHalfAwayFromZero,
 } from 'utils/currency';
-import { storedCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  parseCalendarDate,
+  storedCalendarDate,
+  toCalendarDate,
+} from 'utils/dates';
 import { Defaults } from '../Defaults/Defaults';
 import {
   companyAddressSnapshotFormula,
@@ -790,6 +795,7 @@ export abstract class Invoice extends Transactional {
       !(await this.isStoredAsSubmitted())
     ) {
       await this.validateReturnQuantities();
+      await this.validateNoTillReturnWaiting();
     }
     if (!this.cancelled && !(await this.isStoredAsSubmitted())) {
       this.validateReturnGivesBack();
@@ -1065,8 +1071,8 @@ export abstract class Invoice extends Transactional {
 
   /**
    * Why a return of a sale that redeemed points can't post; null where it
-   * can, and for any other document. Issue 201: at a till and in Singapore
-   * they aren't supported yet; nor where the points' value isn't known; and a
+   * can, and for any other document. Issue 201: in Singapore they aren't
+   * supported yet (at a till they are since its part 2); nor where the points' value isn't known; and a
    * draft made before they were (it holds no value) has upstream's figures,
    * which took the points for money. Asked by the submit, and
    * (task lp1, #179) when an approval is requested or given, so nobody is
@@ -1074,7 +1080,7 @@ export abstract class Invoice extends Transactional {
    */
   redeemedReturnRefusal(): string | null {
     if (!this.isReturn || !this.redeemLoyaltyPoints) return null;
-    if (this.tillSession || isSingaporeCompany(this.fyo))
+    if (isSingaporeCompany(this.fyo))
       return t`Returns of invoices that redeemed loyalty points are not supported yet.`;
     const sale = this.returnAgainst as string;
     if (this.postedLoyaltyValue === UNKNOWN_VALUE)
@@ -1141,7 +1147,7 @@ export abstract class Invoice extends Transactional {
         invoice: (this.name as string) ?? '',
         date:
           toCalendarDate(this.date as Date | string) ??
-          (toCalendarDate(new Date()) as string),
+          companyTodaySync(this.fyo),
         points: this.loyaltyPoints as number,
       });
     } else if (
@@ -1396,6 +1402,7 @@ export abstract class Invoice extends Transactional {
     const exchangeRate = await getExchangeRate({
       fromCurrency: this.currency,
       toCurrency: currency as string,
+      date: companyTodaySync(this.fyo),
     });
 
     return safeParseFloat(exchangeRate.toFixed(2));
@@ -1547,6 +1554,19 @@ export abstract class Invoice extends Transactional {
   /** The stored `postedLoyaltyValue` of a stored, submitted sale, if known. */
   keptLoyaltyValue(): Money | undefined {
     if (!this.keepsStoredAmounts || !this.redeemsPoints) return undefined;
+    return postedLoyaltyValueOf(this.fyo, this.postedLoyaltyValue);
+  }
+
+  /**
+   * Issue 222: the value an earlier return gave back, for a later return's
+   * points share (returnedPoints.ts): as it posted, or, a till return not
+   * posted yet that its session posts before the later one
+   * (pendingTillReturnsBefore), as it was saved.
+   */
+  valueGivenBefore(): Money | undefined {
+    if (this.keepsStoredAmounts) return this.keptLoyaltyValue();
+    if (!this.isReturn || !this.tillSession || !this.redeemsPoints)
+      return undefined;
     return postedLoyaltyValueOf(this.fyo, this.postedLoyaltyValue);
   }
 
@@ -2116,7 +2136,7 @@ export abstract class Invoice extends Transactional {
       filters: { returnAgainst: original.name!, submitted: true },
     })) as { name: string; cancelled: unknown }[];
     const others = rows.filter((r) => r.name !== this.name);
-    if (!others.length) return [];
+    if (!others.length) return await this.pendingTillReturnsBefore(original);
     const entries = (await this.fyo.db.getAllRaw(
       ModelNameEnum.AccountingLedgerEntry,
       {
@@ -2154,6 +2174,8 @@ export abstract class Invoice extends Transactional {
         (await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice
       );
     }
+    // Issue 222: and a till return's session's earlier ones, as they post.
+    returns.push(...(await this.pendingTillReturnsBefore(original)));
     return returns;
   }
 
@@ -3139,8 +3161,16 @@ export abstract class Invoice extends Transactional {
     return state.remaining;
   }
 
-  /** Submitted, uncancelled returns of this invoice, except `except`. */
-  async getSubmittedReturns(except?: string): Promise<Invoice[]> {
+  /**
+   * Submitted, uncancelled returns of this invoice, except `except`.
+   *
+   * Issue 222: given as the return itself, a till return not posted yet, the
+   * earlier returns of this invoice that its session holds come after those:
+   * they post before it (pendingTillReturnsBefore), so it is worked out, paid
+   * back and approved as it will post.
+   */
+  async getSubmittedReturns(except?: string | Invoice): Promise<Invoice[]> {
+    const skip = typeof except === 'string' ? except : except?.name;
     const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name'],
       filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
@@ -3149,7 +3179,7 @@ export abstract class Invoice extends Transactional {
     })) as { name: string }[];
     const returns: Invoice[] = [];
     for (const { name } of rows) {
-      if (name === except) {
+      if (name === skip) {
         continue;
       }
 
@@ -3158,7 +3188,98 @@ export abstract class Invoice extends Transactional {
       );
     }
 
+    if (except && typeof except !== 'string') {
+      returns.push(...(await except.pendingTillReturnsBefore(this)));
+    }
     return returns;
+  }
+
+  /**
+   * Issue 222: a return can't post while a till session holds a return of the
+   * same sale that isn't posted: the till has paid that one back already, at
+   * what it works out to after the posted returns and those of its own
+   * session. Posted first, this one would change that figure, and the session
+   * would no longer post as approved. Returns of its own session post in its
+   * batch's order (pendingTillReturnsBefore). Of another session, only one
+   * recorded before this one stops it, so the earliest always posts. A draft
+   * outside a till never stops a till's return: it paid nothing back.
+   */
+  async validateNoTillReturnWaiting() {
+    if (
+      !this.isReturn ||
+      !this.returnAgainst ||
+      this.schemaName !== ModelNameEnum.SalesInvoice
+    )
+      return;
+    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name', 'tillSession', 'created'],
+      filters: {
+        returnAgainst: this.returnAgainst,
+        submitted: false,
+        cancelled: false,
+      },
+      orderBy: 'created',
+      order: 'asc',
+    })) as { name: string; tillSession?: string | null; created: unknown }[];
+    const mine = this.created
+      ? new Date(this.created as string | Date).getTime()
+      : Infinity;
+    const waiting = rows.find(
+      (r) =>
+        r.name !== this.name &&
+        !!r.tillSession &&
+        r.tillSession !== this.tillSession &&
+        (!this.tillSession || new Date(r.created as string).getTime() < mine)
+    );
+    if (!waiting) return;
+    throw new ValidationError(
+      this.fyo.t`${
+        this.returnAgainst
+      } has a return waiting in till session ${String(waiting.tillSession)}, ${
+        waiting.name
+      }, which the till has already paid back. Post that session first, or discard ${
+        waiting.name
+      } there, then post this return: posted first, this one would change what ${
+        waiting.name
+      } gives back. If it then gives back another figure, that session's page says what to do.`
+    );
+  }
+
+  /**
+   * Issue 222: a till return not posted yet, of `original`: the returns of
+   * `original` that its session holds, not posted either, which its batch
+   * posts before it. The batch posts a session's returns by name
+   * (agent-tools/batches.ts, the till's posting order), so those named
+   * before it; all of them while it has no name yet. Two returns of one sale
+   * in one session were worked out and paid as if the first weren't there,
+   * and then posted after it: the second took what was left, and no longer
+   * posted as approved. Empty for any other document.
+   */
+  async pendingTillReturnsBefore(original: Invoice): Promise<Invoice[]> {
+    if (!this.isReturn || !this.tillSession || this.submitted) return [];
+    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: {
+        returnAgainst: original.name!,
+        tillSession: String(this.tillSession),
+        submitted: false,
+        cancelled: false,
+      },
+    })) as { name: string }[];
+    const names = rows
+      .map((r) => r.name)
+      .filter(
+        (n) =>
+          !this.inserted ||
+          (n !== this.name &&
+            n.localeCompare(this.name!, undefined, { numeric: true }) < 0)
+      )
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const out: Invoice[] = [];
+    for (const name of names) {
+      out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);
+    }
+    return out;
   }
 
   /**
@@ -3177,7 +3298,7 @@ export abstract class Invoice extends Transactional {
       this.returnAgainst
     )) as Invoice;
     const state = newAllocation(invoiceLinesOf(original));
-    for (const ret of await original.getSubmittedReturns(this.name)) {
+    for (const ret of await original.getSubmittedReturns(this)) {
       allocateReturnLines(state, returnLinesOf(ret));
     }
 
@@ -3282,7 +3403,7 @@ export abstract class Invoice extends Transactional {
       return null;
     }
 
-    const earlier = before ?? (await original.getSubmittedReturns(this.name));
+    const earlier = before ?? (await original.getSubmittedReturns(this));
     const state = newAllocation(invoiceLinesOf(original));
     let remainingDiscount = await postedOwnDiscount(original, this);
     // Issue 192: and each line's own, so it stays on its line.
@@ -3571,7 +3692,7 @@ export abstract class Invoice extends Transactional {
 
   /** What rounding can add up to over an invoice's returns, on one figure. */
   async returnRounding(original: Invoice): Promise<Money> {
-    const returns = (await original.getSubmittedReturns(this.name)).length + 1;
+    const returns = (await original.getSubmittedReturns(this)).length + 1;
     const lines = original.items?.length ?? 1;
     return this.minorUnit.mul(lines * returns);
   }
@@ -3643,6 +3764,11 @@ export abstract class Invoice extends Transactional {
 
   /** Issue 192: worked out by its share only (returnLimit.ts). Not stored. */
   _withoutCompletion?: boolean;
+  /**
+   * Issue 227: the returns before the limit's copy (it has no name to find
+   * them by), so the goods' share takes what is left of a line's discount.
+   */
+  _returnsBefore?: Invoice[];
 
   /** What each line of this return takes of `original`'s lines. */
   async getReturnTakes(
@@ -3651,7 +3777,7 @@ export abstract class Invoice extends Transactional {
     before?: Invoice[]
   ): Promise<{ line: number; quantity: number }[][]> {
     const state = newAllocation(invoiceLinesOf(original));
-    const others = before ?? (await original.getSubmittedReturns(this.name));
+    const others = before ?? (await original.getSubmittedReturns(this));
     for (const ret of others) {
       allocateReturnLines(state, returnLinesOf(ret));
     }
@@ -3724,6 +3850,124 @@ export abstract class Invoice extends Transactional {
       this.setDiscountAmount = true;
       this.discountPercent = 0;
       this.discountAmount = rest;
+    }
+  }
+
+  /**
+   * Issue 227: a return that takes the last units of an invoice line, before
+   * the invoice's last return, takes what the returns before it left of that
+   * line's own discount, not its percentage again: the rule issues 195 and
+   * 196 gave a discount on the whole document (returnDiscountParts). Each
+   * return rounded the line's percentage on its own, so one that rounded up
+   * could leave a unit less than nothing for the last, and a last return
+   * with no discounted line had nowhere to take it back (0.01 open).
+   *
+   * Like a completion's (applyReturnCompletion), it is an amount off each
+   * unit, recognised as a remainder when read again (restoreReturnTerms).
+   * Before tax only: after tax, a return keeps the terms entered. Where the
+   * returns before took more than the line had (a percentage rounded up on
+   * several small returns), the line keeps its percentage: known limit.
+   */
+  async takeLineDiscountsLeft() {
+    if (
+      !this.isReturn ||
+      !this.returnAgainst ||
+      !this.items?.length ||
+      !this.enableDiscounting ||
+      this.discountAfterTax ||
+      // The limit's copy (returnLimit.ts shareOf) takes it too, as the goods'
+      // share, given the returns before it; not by the rule before 195.
+      (this._withoutCompletion && !this._returnsBefore) ||
+      this._oldDiscountSplit
+    ) {
+      return;
+    }
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    if (
+      !original.submitted ||
+      original.cancelled ||
+      original.discountAfterTax
+    ) {
+      return;
+    }
+    const sold = original.items ?? [];
+    if (!sold.some((item) => lineDiscountOf(item))) return;
+
+    const earlier =
+      this._returnsBefore ?? (await original.getSubmittedReturns(this));
+    const state = newAllocation(invoiceLinesOf(original));
+    const own = sold.map((item) => original.getDiscountAmount(item).abs());
+    for (const ret of earlier) {
+      const { takes: theirs } = allocateReturnLines(state, returnLinesOf(ret));
+      // One returned at other terms than sold: its line is no one's to finish.
+      if ((await ret.returnTermsDifferences(original, theirs)).length) return;
+      theirs.forEach((list, j) => {
+        const item = ret.items![j];
+        const off = ret.getDiscountAmount(item).abs();
+        for (const { line, quantity } of list) {
+          own[line] = own[line].sub(
+            off.mul(quantity).div(Math.abs(item.quantity!))
+          );
+        }
+      });
+    }
+    const remaining = [...state.remaining];
+    const mine = allocateReturnLines(state, returnLinesOf(this), true);
+    if (!this._givenTakes && mine.leftover.some((l) => l > 1e-9)) return;
+    const takes = this._givenTakes ?? mine.takes;
+
+    const zero = this.fyo.pesa(0);
+    for (const [j, item] of this.items.entries()) {
+      const list = takes[j] ?? [];
+      const finishes = list.some(
+        ({ line, quantity }) => quantity >= remaining[line] - 1e-9
+      );
+      if (!finishes || item._replacedDiscount) continue;
+      // Terms the owner gave this return (another percentage, an amount)
+      // are theirs: only a line at the terms it was sold at takes the rest.
+      const terms = lineDiscountOf(item);
+      if (
+        !list.every(({ line }) =>
+          sameDiscount(terms, lineDiscountOf(sold[line]))
+        )
+      ) {
+        continue;
+      }
+      const left = this.roundToMinorUnit(
+        list.reduce(
+          (sum, { line, quantity }) =>
+            sum.add(
+              quantity >= remaining[line] - 1e-9
+                ? own[line]
+                : original
+                    .getDiscountAmount(sold[line])
+                    .abs()
+                    .mul(quantity)
+                    .div(Math.abs(sold[line].quantity!))
+            ),
+          zero
+        )
+      );
+      // The known limit: less than nothing left keeps today's figure.
+      if (left.isNegative() || this.getDiscountAmount(item).abs().eq(left)) {
+        continue;
+      }
+      const each = left.div(Math.abs(item.quantity!));
+      const rate = (item.rate ?? zero).abs();
+      const by = each.gt(rate) ? rate : each;
+      item._replacedDiscount = {
+        by,
+        setItemDiscountAmount: !!item.setItemDiscountAmount,
+        itemDiscountAmount: item.itemDiscountAmount ?? zero,
+        itemDiscountPercent: item.itemDiscountPercent ?? 0,
+      };
+      item.setItemDiscountAmount = true;
+      item.itemDiscountAmount = by;
+      item.itemDiscountPercent = 0;
+      await this.refreshDiscountedTotal(item);
     }
   }
 
@@ -3989,7 +4233,7 @@ export abstract class Invoice extends Transactional {
     const returnDocData = {
       ...docData,
       name: undefined,
-      date: new Date(),
+      date: companyTodayDate(this.fyo),
       items: returnDocItems,
       returnAgainst: docData.name,
     } as DocValueMap;
@@ -4486,6 +4730,7 @@ export abstract class Invoice extends Transactional {
         if (completion) {
           this.applyReturnCompletion(completion);
         } else {
+          await this.takeLineDiscountsLeft();
           await this.resetReturnDiscount();
         }
 
@@ -4726,7 +4971,7 @@ export abstract class Invoice extends Transactional {
 
       return defaults?.purchaseInvoiceTerms ?? '';
     },
-    date: () => new Date(),
+    date: (doc) => companyTodayDate(doc.fyo),
   };
 
   static filters: FiltersMap = {
@@ -4811,7 +5056,7 @@ export abstract class Invoice extends Transactional {
 
     const data = {
       party: this.party,
-      date: new Date().toISOString(),
+      date: companyTodayDate(this.fyo).toISOString(),
       paymentType,
       amount: paymentAmount,
       [accountField]: this.account,
@@ -4867,9 +5112,16 @@ export abstract class Invoice extends Transactional {
       numberSeries = defaults.purchaseReceiptNumberSeries ?? undefined;
     }
 
+    // Issue 225: the goods move on the invoice's day (a company day, local
+    // midnight as the other made-from documents), as a shipment drafted from
+    // the invoice and the till's own do: costed, and in the period, of the
+    // sale. Upstream (and #224) took today.
+    const day =
+      storedCalendarDate(this.date as Date | string | undefined) ??
+      companyTodaySync(this.fyo);
     const data = {
       party: this.party,
-      date: new Date().toISOString(),
+      date: parseCalendarDate(day).toISOString(),
       terms,
       numberSeries,
       backReference: this.name,

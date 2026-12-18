@@ -1,3 +1,4 @@
+import { companyTodayDate } from 'models/companyTimeZone';
 import {
   validateAllocationLines,
   assertNoPostedAllocations,
@@ -43,6 +44,7 @@ import {
   validateForeignCurrency,
 } from './foreignCurrency';
 import { updateJournalParties, validateJournalParties } from './journalParty';
+import { applyHeldTaxLines } from './heldTaxLines';
 import {
   assertGrantCommitmentCancel,
   assertGrantEntryPostable,
@@ -142,7 +144,10 @@ export class JournalEntry extends Transactional {
           return;
         }
 
-        return await applyForeignCurrency(this);
+        const difference = await applyForeignCurrency(this);
+        // Issue 229: and the lines moving a settled invoice's held tax.
+        await applyHeldTaxLines(this);
+        return difference;
       },
     },
   };
@@ -253,7 +258,7 @@ export class JournalEntry extends Transactional {
 
   static defaults: DefaultMap = {
     numberSeries: (doc) => getNumberSeries(doc.schemaName, doc.fyo),
-    date: () => new Date(),
+    date: (doc) => companyTodayDate(doc.fyo),
   };
 
   static filters: FiltersMap = {

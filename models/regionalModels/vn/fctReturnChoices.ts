@@ -16,6 +16,10 @@
  *   months the company declares by month, [{from, stop}], the whole answer:
  *   the latest row is the one in force, and its `year` is only where it was
  *   filed.
+ * - `taxForPayment` (#109/#111, task vn11): the payment a posted entry that
+ *   only withholds a contractor's tax is for, {party, withholding, payment};
+ *   the latest row for a withholding entry is in force, `payment` null
+ *   takes the link away. get_fct_return reads it; it posts nothing.
  *
  * The other values are a JSON array of names (a party name can hold a comma). An
  * empty array is a choice too: the owner said none (contractor VAT off, or
@@ -137,4 +141,71 @@ export async function savedDeclareByMonth(
     periods: JSON.parse(String(r.value)) as ByMonthPeriod[],
     savedOn: dayOf(r.created, (await companyTimeZone(fyo)).timeZone),
   };
+}
+
+/* ---- the payment a withholding entry's tax is for (vn11) ---- */
+
+export const TAX_FOR_PAYMENT = 'taxForPayment';
+export interface DocRef {
+  schemaName: string;
+  name: string;
+}
+export const docKey = (d: DocRef) => `${d.schemaName}\u0000${d.name}`;
+/** A link in force: the owner said this entry's tax is that payment's. */
+export interface TaxLink {
+  party: string;
+  withholding: DocRef;
+  payment: DocRef;
+  /** The day it was saved, in the company's time zone. */
+  savedOn: string | null;
+  actionId: string | null;
+}
+
+const refOf = (v: unknown): DocRef | null => {
+  const r = v as Record<string, unknown> | null;
+  return r &&
+    typeof r.schemaName === 'string' &&
+    typeof r.name === 'string' &&
+    r.schemaName &&
+    r.name
+    ? { schemaName: r.schemaName, name: r.name }
+    : null;
+};
+
+/** The links in force: the latest row for each withholding entry. */
+export async function savedTaxLinks(fyo: Fyo): Promise<TaxLink[]> {
+  if (!fyo.schemaMap[FCT_RETURN_CHOICE]) return [];
+  const rows = (await fyo.db.getAllRaw(FCT_RETURN_CHOICE, {
+    fields: ['name', 'value', 'actionId', 'created'],
+    filters: { choice: TAX_FOR_PAYMENT },
+  })) as Record<string, unknown>[];
+  if (!rows.length) return [];
+  // Append-only with autoincrement names: a later row replaces an earlier.
+  rows.sort((a, b) => Number(a.name) - Number(b.name));
+  const zone = (await companyTimeZone(fyo)).timeZone;
+  const latest = new Map<string, TaxLink | null>();
+  for (const r of rows) {
+    let v: Record<string, unknown>;
+    try {
+      v = JSON.parse(String(r.value)) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const withholding = refOf(v.withholding);
+    if (!withholding || typeof v.party !== 'string') continue;
+    const payment = refOf(v.payment);
+    latest.set(
+      docKey(withholding),
+      payment
+        ? {
+            party: v.party,
+            withholding,
+            payment,
+            savedOn: dayOf(r.created, zone),
+            actionId: r.actionId ? String(r.actionId) : null,
+          }
+        : null
+    );
+  }
+  return [...latest.values()].filter((x): x is TaxLink => !!x);
 }

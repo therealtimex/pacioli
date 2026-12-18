@@ -110,6 +110,8 @@ export interface ReceiptModel {
   coupon: { code: string } | null;
   /** `worth`: what they are worth with tax, where that isn't `amount`. */
   loyaltyRedeemed: { points: string; amount: string; worth?: string } | null;
+  /** #201 part 2: the points a return gives back. */
+  loyaltyReturned?: { points: string; amount: string; worth?: string } | null;
   isReturn: boolean;
   /** Vietnam: the VAT invoice (e-invoice) is issued separately. */
   vatInvoiceFollows: boolean;
@@ -143,6 +145,9 @@ type Labels = {
   loyalty: string;
   /** The same, where the row's amount isn't what the points are worth. */
   loyaltyWorth: string;
+  /** #201 part 2: the points a return gives back. */
+  loyaltyBack: string;
+  loyaltyBackWorth: string;
   total: string;
   change: string;
   notInvoice: string;
@@ -187,6 +192,9 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     coupon: 'Coupon {code}',
     loyalty: 'Loyalty points ({points})',
     loyaltyWorth: 'Loyalty points ({points}, worth {worth} with tax)',
+    loyaltyBack: 'Loyalty points given back ({points})',
+    loyaltyBackWorth:
+      'Loyalty points given back ({points}, worth {worth} with tax)',
     total: 'Total',
     change: 'Change',
     notInvoice: 'This receipt is not a tax invoice.',
@@ -220,6 +228,9 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     coupon: 'Mã giảm giá {code}',
     loyalty: 'Điểm thưởng ({points})',
     loyaltyWorth: 'Điểm thưởng ({points}, trị giá {worth} gồm thuế)',
+    loyaltyBack: 'Điểm thưởng hoàn lại ({points})',
+    loyaltyBackWorth:
+      'Điểm thưởng hoàn lại ({points}, trị giá {worth} gồm thuế)',
     total: 'Tổng cộng',
     change: 'Tiền thối',
     notInvoice: 'Biên nhận này không phải là hóa đơn.',
@@ -253,6 +264,9 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     coupon: 'Kupon {code}',
     loyalty: 'Punkty lojalnościowe ({points})',
     loyaltyWorth: 'Punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
+    loyaltyBack: 'Zwrócone punkty lojalnościowe ({points})',
+    loyaltyBackWorth:
+      'Zwrócone punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
     total: 'Razem',
     change: 'Reszta',
     notInvoice:
@@ -697,6 +711,14 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
         worth: amount(m.loyaltyRedeemed.worth ?? m.loyaltyRedeemed.amount),
       }),
       amount(negate(m.loyaltyRedeemed.amount))
+    );
+  if (m.loyaltyReturned)
+    l.row(
+      fill(m.loyaltyReturned.worth ? t.loyaltyBackWorth : t.loyaltyBack, {
+        points: formatQuantity(Number(m.loyaltyReturned.points), m.numberStyle),
+        worth: amount(m.loyaltyReturned.worth ?? m.loyaltyReturned.amount),
+      }),
+      amount(m.loyaltyReturned.amount)
     );
   l.gap(2);
   l.row(`${t.total} (${m.currency})`, amount(m.grandTotal), {

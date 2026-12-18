@@ -6128,6 +6128,24 @@ export default language({
       '{invoice} is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet. {paid} was paid back for it, {over} of it too much.',
     'till.held.whatOver':
       '{invoice} is a return of {sale} that gave back more than was paid for the goods, so it can’t post. {paid} was paid back for it, {over} of it too much.',
+    'till.held.whatStale':
+      '{invoice} is a return of {sale}. It was paid back {paid}, but with the sale’s other returns as they are now, it gives back {now}, so it can’t post as it was approved.',
+    'till.held.staleThen':
+      'Once it is discarded, make the return again in the next session, paid back the same way. It will give back {now}. The customer already has {paid}: hand over only {more}. If it was cash, the next count will be over by {paid}, because that money has left the drawer already.',
+    'till.held.staleThenNothing':
+      'Once it is discarded, make the return again in the next session, paid back the same way. It will give back {now}. Hand over nothing: the customer already has {paid}. If it was cash, the next count will be over by {now}, because that money has left the drawer already.',
+    'till.changed.what':
+      '{invoice}, a return of {sale}, was paid back {paid}, but it gives back {now} now, for example because an earlier return of {sale} in this session was discarded. It can’t post as it is.',
+    'till.changed.handOver':
+      'Discard it and record it again before closing the session. The customer already has {paid}: hand over only {more}.',
+    'till.changed.whatPoints':
+      '{invoice}, a return of {sale}, gives back {now} now, not the {saved} on its receipt, for example because an earlier return of {sale} in this session was discarded. Its money, {paid}, is the same. It can’t post as it is.',
+    'till.changed.pointsToo':
+      'Its loyalty points change too: {now} now, not the {saved} on its receipt.',
+    'till.changed.samePoints':
+      'Discard it and record it again before closing the session, so its receipt and the customer’s points agree. Hand over nothing.',
+    'till.changed.short':
+      'Discard it and record it again before closing the session. Hand over nothing: the customer already has {short} more than it gives back, so the count will be short by that.',
     'till.held.overThen':
       'Once it is discarded, make the return again so the books show it, paid back the same way. Hand over nothing: the customer already has the money. If it was cash, the next count will be over by the new return’s amount.',
     'till.held.outsidePositive':
@@ -6170,6 +6188,16 @@ export default language({
       'It was made again as {again}, but recorded with another payment method than the money was paid back by. The owner or the accountant has to correct it.',
     'till.outsideBooks.cashAgain':
       '{invoice} was made again as {again}.',
+    'till.outsideBooks.againStale':
+      'If it hasn’t been made again yet, make the return again once, paid back by {method}: it gives back {now}. The customer already has the {amount}: hand over only {more}.',
+    'till.outsideBooks.againStaleCash':
+      'If it hasn’t been made again yet, make the return again once, paid back in cash: it gives back {now}. The customer already has the {amount}: hand over only {more}.',
+    'till.outsideBooks.againStaleNothing':
+      'If it hasn’t been made again yet, make the return again once, paid back by {method}: it gives back {now}. Hand over nothing: the customer already has the {amount}.',
+    'till.outsideBooks.againStaleNothingCash':
+      'If it hasn’t been made again yet, make the return again once, paid back in cash: it gives back {now}. Hand over nothing: the customer already has the {amount}.',
+    'till.outsideBooks.staleOverCash':
+      'The next count will be over by {over}, because that money has left the drawer already.',
     'till.outsideBooks.over':
       'Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
     'till.outsideBooks.overCash':
@@ -6302,7 +6330,9 @@ export default language({
     'till.section.discounts': 'Discounts',
     'till.section.taxes': 'Taxes',
     'till.section.loyalty': 'Loyalty redeemed',
-    'till.section.loyaltyValue': '{points} points · {amount}',
+    'till.section.loyaltyValue': '{points} · {amount}',
+    'till.points.one': '{n} point',
+    'till.points.other': '{n} points',
     'till.section.byMethod': 'By payment method',
     'till.section.cash': 'Cash',
     'till.section.opening': 'Opening count',
@@ -6368,6 +6398,40 @@ export default language({
     'till.tie.row.overShort': 'Cash over/short {account}',
     'till.tie.row.cashOut': 'Cash taken out to {account}',
     'till.tie.row.tax': 'Tax {account}',
+    'till.return.pointsSale':
+      '{invoice} was paid partly or wholly with loyalty points. Pacioli works out what to pay back and how many points the customer gets back: check them before you hand anything over.',
+    'till.return.check':
+      'Check what to pay back',
+    'till.return.figures':
+      'Pay back {amount} ({method}), and give back {points}.',
+    'till.return.figuresNothing':
+      'Pay back nothing, and give back {points}.',
+    'till.return.figuresCredited':
+      '{amount} of it lowers what the customer owes instead.',
+    'till.return.figuresChanged':
+      'These figures changed since they were shown. Nothing was recorded: check the new ones, and record the return again.',
+    'till.return.confirm':
+      'Record the return on these figures',
+    'till.refusal.RETURN_POINTS_SALE_TWICE':
+      'A till session already has a return of that sale, which was paid with loyalty points, and it isn’t posted yet. Nothing was recorded: pay nothing back. Return the rest once that session is posted.',
+    'till.return.pointsInOtherSession':
+      '{invoice} was paid with loyalty points, and till session {session} has a return of it ({earlier}) that isn’t posted yet. Return the rest here once that session is posted.',
+    'till.refusal.RETURN_PREVIEW_NEEDED':
+      'Check what to pay back first. Nothing was recorded: pay nothing back yet.',
+    'till.refusal.RETURN_PREVIEW_CHANGED':
+      'The return’s figures changed since they were shown. Nothing was recorded: pay nothing back yet, check the new figures, and record the return again.',
+    'till.receipt.loyaltyBack':
+      'Loyalty points given back ({points})',
+    'till.receipt.loyaltyWorth':
+      'Loyalty points ({points}, worth {worth} with tax)',
+    'till.receipt.loyaltyBackWorth':
+      'Loyalty points given back ({points}, worth {worth} with tax)',
+    'till.section.loyaltyBack':
+      'Loyalty given back',
+    'till.tie.row.loyalty':
+      'Loyalty points {account}',
+    'till.tie.row.loyaltyPoints':
+      'Loyalty points (in points)',
     'till.session.closedBy': 'Counted and closed by {name}, {at}.',
     'till.session.cashAccount': 'Cash account: {account}.',
     'till.session.superseded':
@@ -10074,6 +10138,52 @@ export default language({
     'fctReturn.byMonth.removeFor': 'Remove months {n}',
     'fctReturn.byMonth.saved': 'Saved. The due dates on this page follow it. Recorded as {id}.',
     'fctReturn.byMonth.same': 'Nothing changed.',
+    'fctReturn.link.title': 'Which payment is this tax for?',
+    'fctReturn.link.entry': '{date}: VAT {vat}, CIT {cit}',
+    'fctReturn.link.help': 'Say which of the contractor’s payments each tax entry holds the tax for. The return then counts that tax as that payment’s.',
+    'fctReturn.link.several': 'One payment can have several tax entries, if its tax was recorded in parts.',
+    'fctReturn.link.openOther': 'Open {name}’s return',
+    'fctReturn.link.openEntry': 'Open {name}',
+    'fctReturn.link.open': 'Open the entry',
+    'fctReturn.link.thisPayment': '(this payment)',
+    'fctReturn.link.paid': 'Paid {date}: {paid}',
+    'fctReturn.link.neither': 'Neither, or not sure',
+    'fctReturn.link.neitherNow': 'Neither: take the link away',
+    'fctReturn.link.refused': 'Not saved for {entry}: it or its payment changed a moment ago. Read the page again to see what can be linked now.',
+    'fctReturn.link.readAgain': 'Read the page again',
+    'fctReturn.link.stillOpen': 'No payment is named yet for {names}.',
+    'fctReturn.link.refusedAfter': '{error} Saved before this one: {names}.',
+    'fctReturn.link.saveAll': 'Save all',
+    'fctReturn.link.postsNothing': 'Only the owner can save this. It posts nothing and changes no entry, but it can change this month’s figures.',
+    'fctReturn.link.staleHere': 'The link the owner saved on {date} for {entry} no longer holds: {why}. It isn’t used.',
+    'fctReturn.link.someDay': 'an earlier day',
+    'fctReturn.link.why.withholdingGone': '{entry} has been cancelled, or is no longer posted in these months',
+    'fctReturn.link.why.paymentGone': '{payment} has been cancelled, or is no longer posted in these months',
+    'fctReturn.link.why.notOnlyTax': '{entry} no longer only withholds {party}’s tax',
+    'fctReturn.link.why.notPaying': '{payment} no longer pays {party}',
+    'fctReturn.link.why.dates': '{entry} is no longer dated from {payment}’s day to the end of the month after it',
+    'fctReturn.link.below': 'say below which payment each tax entry is for.',
+    'fctReturn.link.ownerSays': 'the owner can say on this page which payment the tax is for.',
+    'fctReturn.link.cannot.pays': '{name} pays the contractor too, so it can’t be linked to another payment.',
+    'fctReturn.link.cannot.shared': '{name} holds several contractors’ tax, so linking it would split it.',
+    'fctReturn.link.cannot.before': '{name} is dated before this payment, so it can’t hold its tax.',
+    'fctReturn.link.cannot.elsewise': '{name} can’t be linked to this payment.',
+    'fctReturn.link.cannotThen': 'For it: once you know, ask your agent to record each payment with its own tax in one entry. That means cancelling these entries first, and the owner approves each step.',
+    'fctReturn.link.b': 'Its tax is in {entry}, as the owner said on {date}.',
+    'fctReturn.link.changeFor': 'Change which entry holds the tax of {name}',
+    'fctReturn.link.moved.in': 'Changed by a link saved on {date}: {entry}, posted on {posted}, holds the tax for {payment}, paid on {paid}, so it counts here and not in {other}.',
+    'fctReturn.link.moved.out': 'Changed by a link saved on {date}: {entry}, posted here on {posted}, holds the tax for {payment}, paid on {paid}, so it counts in {other} and not here.',
+    'fctReturn.link.vatStays': 'Its VAT stays on the VAT return for {month}, the month it was withheld, so the two returns show this VAT in different months.',
+    'fctReturn.link.filedBefore': 'If you filed this month before that day, ask your accountant whether it needs a supplementary return.',
+    'fctReturn.link.lost': 'The link saved on {date} between {entry} and {payment} no longer holds: {why}. The return doesn’t use it.',
+    'fctReturn.link.line': 'Tax in {entry}, as the owner said',
+    'fctReturn.link.lineMoved': 'Tax in {entry}, posted {date}, as the owner said',
+    'fctReturn.link.lineLost': 'The owner’s link to {entry} no longer holds',
+    'fctReturn.link.savedHere': 'Saved: the tax in {entry} is this payment’s. Recorded as {id}.',
+    'fctReturn.link.savedElsewhere': 'Saved: the tax in {entry} is for {payment}. Recorded as {id}.',
+    'fctReturn.link.savedRemoved': 'Saved: the tax in {entry} is no longer linked to a payment. Recorded as {id}.',
+    'fctReturn.link.savedSame': 'Nothing changed for {entry}.',
+    'fctReturn.link.stillNone': 'This payment still has no figures.',
     'fctReturn.byMonth.r.from': 'Choose the first month.',
     'fctReturn.byMonth.r.order': 'The last month can’t be before the first.',
     'fctReturn.byMonth.r.again': 'It can start again only after at least one month declared for each payment.',
