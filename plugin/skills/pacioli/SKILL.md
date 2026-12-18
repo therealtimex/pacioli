@@ -167,6 +167,8 @@ The cash flow statement and the statement of changes in equity show how each acc
 
 **Cash forecast.** For "how does cash look over the next weeks/months", call `get_cash_forecast { asOf, horizon: "13weeks" | "12months", overdue?, runRate? }` (read-only). Give the rows with the documents behind them, and always say its `cannotKnow` and `assumptions`: it holds only what is in the books (open invoices, recurring templates). Overdue items are out of the running balance unless `overdue: "firstPeriod"`: give `closingCashIfOverdueSettledNow` beside the closing. `nonCash` is never cash. Add `runRate: true` only when asked for an estimate of the everyday cash; call it assumed and say what it holds (its `label`: journal entries on income or expense accounts and advances, never capital, loans or transfers). If `tiesToOpenItems` is false, report the `ties` difference.
 
+**Budget against actual.** For "how are we doing against the budget", call `get_budget_variance { budget, fromPeriod?, toPeriod?, ytd? }` (read-only; also `/api/agent-tools/finance/budget-variance`). Say which way each figure went by its `favourable` (income above budget, costs under it), not by the sign of the variance, and give its `percent`; balance sheet rows have none (`favourableNote` says why). For the year so far, pass `ytd: true`: it counts from the budget's first month even when `fromPeriod` is later.
+
 A US sole proprietor's money in and out goes through Owner's Capital and Owner's Draws, never an expense: run `set_up_owner_accounts` first, then book as in JOURNAL_RECIPES.md §10.
 
 ## References

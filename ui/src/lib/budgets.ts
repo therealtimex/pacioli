@@ -6,7 +6,7 @@
  * - `GET /api/view/budgets?name`: the budgets (name, fiscal year, counts);
  *   with `name`, one with its lines and its history (each change: kind,
  *   the budget before and after, who, when, why).
- * - `GET /api/view/budget-variance?budget&fromPeriod&toPeriod&account&cumulative&format`:
+ * - `GET /api/view/budget-variance?budget&fromPeriod&toPeriod&account&cumulative&ytd&format`:
  *   per account and month the budget, the actual and the variance
  *   (actual − budget), groups summed up the tree, each row's range total.
  *
@@ -65,6 +65,18 @@ export interface VariancePeriod {
   cumulativeBudget?: string;
   cumulativeActual?: string;
   cumulativeVariance?: string;
+  /**
+   * Issue 233: variance ÷ the budget's size × 100, one decimal (null for a
+   * budget of 0); favourable by the account's side (null on budget and on
+   * balance sheet accounts); the year to date with `ytd`.
+   */
+  percent?: string | null;
+  favourable?: boolean | null;
+  ytdBudget?: string;
+  ytdActual?: string;
+  ytdVariance?: string;
+  ytdPercent?: string | null;
+  ytdFavourable?: boolean | null;
 }
 
 export interface VarianceRow {
@@ -82,7 +94,13 @@ export interface VarianceRow {
   parentAccount: string | null;
   level: number;
   periods: VariancePeriod[];
-  total: { budget: string; actual: string; variance: string };
+  total: {
+    budget: string;
+    actual: string;
+    variance: string;
+    percent?: string | null;
+    favourable?: boolean | null;
+  };
 }
 
 export interface BudgetVariance {
@@ -91,6 +109,10 @@ export interface BudgetVariance {
   toPeriod: string;
   currency: string;
   note: string;
+  /** Issue 233: the favourable rule, and why balance sheet rows have none. */
+  favourableNote?: string;
+  /** Issue 233, with `ytd`: the month the year to date counts from. */
+  ytdFrom?: string;
   rows: VarianceRow[];
   csv?: string;
 }
@@ -174,39 +196,83 @@ export const isBalanceSheet = (rootType: string) => BALANCE_SHEET.has(rootType);
 export const FIGURES = ['variance', 'actual', 'budget'] as const;
 export type Figure = typeof FIGURES[number];
 
-/** A month's figure, its running figure with `cumulative`. */
+/**
+ * A month's figure, or with `ytd` its year to date (issue 233: in the
+ * running total's place, Product/UX; the same figures when the range
+ * starts with the budget's first month).
+ */
 export function cellOf(
   p: VariancePeriod,
   figure: Figure,
-  cumulative: boolean
+  ytd: boolean
 ): string {
-  if (cumulative) {
+  if (ytd) {
     const k =
       figure === 'budget'
-        ? 'cumulativeBudget'
+        ? 'ytdBudget'
         : figure === 'actual'
-        ? 'cumulativeActual'
-        : 'cumulativeVariance';
+        ? 'ytdActual'
+        : 'ytdVariance';
     return p[k] ?? p[figure];
   }
   return p[figure];
 }
 
 /**
- * The words for a variance as the view gives it (actual − budget): above
- * zero "over budget", below "under budget", zero "on budget". The amount is
- * its size; the sign stays the view's (shown in the figure itself).
+ * Issue 233: a range total's variance in words, by the account's side, as
+ * the view gives it (actual − budget). Income and balance sheet accounts
+ * are above or below budget, expenses over or under it; 0 is on budget.
+ * `mark` is the view's favourable (none on balance sheet accounts or on
+ * budget); `percent` the view's, if there is a budget.
  */
-export function varianceWords(variance: string): {
-  key: 'budgets.over' | 'budgets.under' | 'budgets.on';
-  amount: string;
+export function varianceWords(
+  total: {
+    variance: string;
+    percent?: string | null;
+    favourable?: boolean | null;
+  },
+  rootType: string
+): {
+  key:
+    | 'budgets.above'
+    | 'budgets.below'
+    | 'budgets.over'
+    | 'budgets.under'
+    | 'budgets.on';
+  percent: string | null;
+  mark: 'budgets.favourable' | 'budgets.unfavourable' | null;
 } {
-  const u = toUnits(variance) ?? 0n;
-  if (u === 0n) return { key: 'budgets.on', amount: unitsToString(0n) };
+  const u = toUnits(total.variance) ?? 0n;
+  const expense = rootType === 'Expense';
+  const key =
+    u === 0n
+      ? 'budgets.on'
+      : u > 0n
+      ? expense
+        ? 'budgets.over'
+        : 'budgets.above'
+      : expense
+      ? 'budgets.under'
+      : 'budgets.below';
   return {
-    key: u > 0n ? 'budgets.over' : 'budgets.under',
-    amount: unitsToString(u < 0n ? -u : u),
+    key,
+    percent: u === 0n ? null : total.percent ?? null,
+    mark:
+      total.favourable === true
+        ? 'budgets.favourable'
+        : total.favourable === false
+        ? 'budgets.unfavourable'
+        : null,
   };
+}
+
+/** "+12.5 %" in the session's number format ("+12,5 %"). */
+export function percentText(percent: string, lang: string): string {
+  return `${new Intl.NumberFormat(lang, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    signDisplay: 'exceptZero',
+  }).format(Number(percent))} %`;
 }
 
 /**
@@ -299,7 +365,8 @@ export function budgetCsvName(v: {
   fromPeriod: string;
   toPeriod: string;
   account?: string | null;
-  cumulative?: boolean;
+  /** Issue 233: the year to date (in the running total's place). */
+  ytd?: boolean;
   /** #93: the cost centre or project filtered on, if any. */
   dimension?: string | null;
 }): string {
@@ -315,7 +382,7 @@ export function budgetCsvName(v: {
     v.toPeriod,
     v.account ? safe(v.account) : '',
     v.dimension ? safe(v.dimension) : '',
-    v.cumulative ? 'cumulative' : '',
+    v.ytd ? 'year-to-date' : '',
   ]
     .filter(Boolean)
     .join('-')

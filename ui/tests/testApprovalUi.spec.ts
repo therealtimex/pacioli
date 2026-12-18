@@ -16500,27 +16500,65 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     [12, '2027-01', '2027-02-28', '2028-02-29'],
     'a fiscal year’s months across the new year; a month’s last day'
   );
+  // Issue 233: the words follow the account's side; the percent and the
+  // favourable mark are the view's.
   t.deepEqual(
     [
-      b.varianceWords('70.00'),
-      b.varianceWords('-70.5'),
-      b.varianceWords('0.00'),
+      b.varianceWords(
+        { variance: '70.00', percent: '7.0', favourable: false },
+        'Expense'
+      ),
+      b.varianceWords(
+        { variance: '-70.5', percent: '-7.1', favourable: true },
+        'Expense'
+      ),
+      b.varianceWords(
+        { variance: '70.00', percent: '7.0', favourable: true },
+        'Income'
+      ),
+      b.varianceWords(
+        { variance: '-70.00', percent: '-7.0', favourable: false },
+        'Income'
+      ),
+      b.varianceWords(
+        { variance: '70.00', percent: null, favourable: null },
+        'Asset'
+      ),
+      b.varianceWords(
+        { variance: '0.00', percent: '0.0', favourable: null },
+        'Income'
+      ),
+      b.varianceWords({ variance: '-5.00' }, 'Liability'),
     ],
     [
-      { key: 'budgets.over', amount: '70.00' },
-      { key: 'budgets.under', amount: '70.50' },
-      { key: 'budgets.on', amount: '0.00' },
+      { key: 'budgets.over', percent: '7.0', mark: 'budgets.unfavourable' },
+      { key: 'budgets.under', percent: '-7.1', mark: 'budgets.favourable' },
+      { key: 'budgets.above', percent: '7.0', mark: 'budgets.favourable' },
+      { key: 'budgets.below', percent: '-7.0', mark: 'budgets.unfavourable' },
+      { key: 'budgets.above', percent: null, mark: null },
+      { key: 'budgets.on', percent: null, mark: null },
+      { key: 'budgets.below', percent: null, mark: null },
     ],
-    'the variance as the view gives it (actual − budget): over, under, on budget'
+    'issue 233: expense over / under, income and balance sheet above / below, on budget; income above budget is not “over budget”'
+  );
+  t.deepEqual(
+    [
+      b.percentText('12.5', 'en'),
+      b.percentText('-7.1', 'pl'),
+      b.percentText('0.0', 'vi'),
+      b.percentText('1234.5', 'en'),
+    ],
+    ['+12.5 %', '-7,1 %', '0,0 %', '+1,234.5 %'],
+    'the percent in the session’s number format, signed'
   );
   const p = {
     period: '2026-11',
     budget: '100.00',
     actual: '30.00',
     variance: '-70.00',
-    cumulativeBudget: '150.00',
-    cumulativeActual: '30.00',
-    cumulativeVariance: '-120.00',
+    ytdBudget: '150.00',
+    ytdActual: '30.00',
+    ytdVariance: '-120.00',
   };
   t.deepEqual(
     [
@@ -16530,7 +16568,7 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
       b.cellOf(p, 'variance', true),
     ],
     ['-70.00', '30.00', '150.00', '-120.00'],
-    'a month shows the figure chosen, or its running figure'
+    'a month shows the figure chosen, or its year to date (issue 233)'
   );
   t.deepEqual(
     [
@@ -16601,9 +16639,9 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
       fromPeriod: '2026-01',
       toPeriod: '2026-06',
       account: '642',
-      cumulative: true,
+      ytd: true,
     }),
-    'budget-Kế-hoạch-2026-bản-2-2026-01-2026-06-642-cumulative.csv',
+    'budget-Kế-hoạch-2026-bản-2-2026-01-2026-06-642-year-to-date.csv',
     'the CSV’s file name'
   );
   // 2. The words, in each language.
@@ -16629,10 +16667,18 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
   );
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).map((l) =>
-      translate(l, 'budgets.over', { amount: '70' })
+      [
+        translate(l, 'budgets.over'),
+        translate(l, 'budgets.above'),
+        translate(l, 'budgets.favourable'),
+      ].join(' / ')
     ),
-    ['over budget by 70', 'vượt ngân sách 70', 'ponad budżet o 70'],
-    'over budget in words'
+    [
+      'over budget / above budget / favourable',
+      'vượt ngân sách / cao hơn ngân sách / thuận lợi',
+      'ponad budżet / powyżej budżetu / korzystne',
+    ],
+    'over (an expense), above (income), favourable, in words'
   );
   // 4. On the suite's server.
   const fyo = getFyo();
@@ -16779,10 +16825,15 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
       nov.budget,
       nov.actual,
       nov.variance,
-      b.varianceWords(travel.total.variance),
+      b.varianceWords(travel.total, travel.rootType),
     ],
-    ['120.00', '30.00', '-90.00', { key: 'budgets.under', amount: '90.00' }],
-    'R38 Travel in 2026-11: budget 120, actual 30, variance −90: under budget by 90'
+    [
+      '120.00',
+      '30.00',
+      '-90.00',
+      { key: 'budgets.under', percent: '-75.0', mark: 'budgets.favourable' },
+    ],
+    'R38 Travel in 2026-11: budget 120, actual 30, variance −90: under budget, −75.0 %, favourable (issue 233)'
   );
   t.deepEqual(
     [
@@ -16946,6 +16997,46 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
   );
   const bsNote = bp.byTest('budget-balance-sheet-note').length;
   const travelRow = row38('R38 Travel');
+  // Issue 233 (Product/UX): the mark word in the totals' small line only,
+  // coloured there; no status colour on any month cell; the line wraps.
+  const travelMark = inRow(travelRow, 'budget-variance-mark');
+  const statusClass = (n: import('./sfc').TestNode) =>
+    /text-status-/.test(String(n.props.class ?? ''));
+  const marks233 = {
+    travel: travelMark
+      ? [
+          textOf(travelMark).trim(),
+          String(travelMark.props.class),
+          Boolean(inRow(travelRow, 'budget-variance-percent')),
+          String(inRow(travelRow, 'budget-variance-words')?.props.class ?? '')
+            .split(/\s+/)
+            .includes('whitespace-normal'),
+        ]
+      : null,
+    monthsPlain: bp
+      .byTest('budget-row')
+      .flatMap((r) =>
+        allNodes(r).filter((x) => x.props['data-period'] !== undefined)
+      )
+      .every((c) => !allNodes(c).some(statusClass)),
+    balanceSheetUnmarked: ['Asset', 'Liability', 'Equity']
+      .flatMap((root) => bp.where('data-root', root))
+      .every((body) => !inRow(body, 'budget-variance-mark')),
+  };
+  t.deepEqual(
+    marks233,
+    {
+      travel: [
+        translate('en', 'budgets.favourable'),
+        'text-status-success-fg',
+        true,
+        true,
+      ],
+      monthsPlain: true,
+      balanceSheetUnmarked: true,
+    },
+    'issue 233: R38 Travel (an expense under budget) favourable, in the success colour, with its percent; the line wraps; month cells plain; balance sheet rows unmarked'
+  );
   const order = travelRow
     ? allNodes(travelRow).findIndex(
         (x) => x.props['data-test'] === 'budget-total-variance'
@@ -16962,7 +17053,7 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     String(c.props.class ?? '').includes('cell-none')
   );
   await bp.clickWhere('data-figure', 'actual');
-  await bp.clickWhere('data-cumulative', '1');
+  await bp.clickWhere('data-ytd', '1');
   await bp.push(
     `/budgets?budget=${encodeURIComponent(
       'R38 Plan'
@@ -18349,7 +18440,7 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
     return cell ? textOf(cell).trim() : '';
   };
   const before = childDec();
-  await bPage.clickWhere('data-cumulative', '1');
+  await bPage.clickWhere('data-ytd', '1');
   t.deepEqual(
     [
       rowsShown,
@@ -18357,9 +18448,7 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
         ownText.includes(translate('en', 'budgets.notBudgeted')),
       before,
       childDec(),
-      calls.some(
-        ([n, q]) => n === 'budget-variance' && q.cumulative === 'true'
-      ),
+      calls.some(([n, q]) => n === 'budget-variance' && q.ytd === 'true'),
     ],
     [
       [
@@ -18372,7 +18461,7 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
       '−100.00',
       true,
     ],
-    'the page: the group, its own row (labelled, not budgeted), the child; Running total asks the view (cumulative=true): December −100, not 0'
+    'the page: the group, its own row (labelled, not budgeted), the child; Year to date asks the view (ytd=true): December −100, not 0'
   );
   bPage.unmount();
   t.end();

@@ -711,9 +711,15 @@ const sign = (rootType: string) =>
       [
         '1800000',
         '1000000',
-        { budget: '1800000', actual: '1000000', variance: '-800000' },
+        {
+          budget: '1800000',
+          actual: '1000000',
+          variance: '-800000',
+          percent: '-44.4',
+          favourable: true,
+        },
       ],
-      'cumulative and range totals'
+      'cumulative and range totals (issue 233: an expense under budget, favourable)'
     );
     const bad = await h.refusal(
       'get_budget_variance',
@@ -730,7 +736,7 @@ const sign = (rootType: string) =>
     const lines = csv.csv.trim().split('\n');
     t.equal(
       lines[0],
-      'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance,postedOnGroup'
+      'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance,postedOnGroup,percent,favourable'
     );
     t.equal(
       lines.length - 1,
@@ -976,8 +982,18 @@ const sign = (rootType: string) =>
     );
     t.deepEqual(
       [own.periods[2].actual, own.periods[2].budget, own.total],
-      ['1000000', '0', { budget: '0', actual: '1000000', variance: '1000000' }],
-      'March: 1,000,000 on 711 itself, actual only (budget 0)'
+      [
+        '1000000',
+        '0',
+        {
+          budget: '0',
+          actual: '1000000',
+          variance: '1000000',
+          percent: null,
+          favourable: true,
+        },
+      ],
+      'March: 1,000,000 on 711 itself, actual only (budget 0: no percent)'
     );
     t.deepEqual(
       [g.total.actual, g.total.budget, kid.total.actual],
@@ -1107,10 +1123,14 @@ const sign = (rootType: string) =>
     const lines = csv.csv.trim().split('\n');
     t.equal(
       lines[0],
-      'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance,postedOnGroup'
+      'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance,postedOnGroup,percent,favourable'
     );
     t.equal(
-      lines.filter((l: string) => l.endsWith(',1')).length,
+      // Issue 233's columns follow postedOnGroup: read it by its place.
+      lines.filter(
+        (l: string) =>
+          l.split(',')[lines[0].split(',').indexOf('postedOnGroup')] === '1'
+      ).length,
       24,
       'two own rows × 12 months marked 1'
     );
@@ -1156,7 +1176,7 @@ const sign = (rootType: string) =>
     });
     t.ok(
       csv.payload.csv.startsWith(
-        'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance,cumulativeBudget,cumulativeActual,cumulativeVariance,postedOnGroup\n'
+        'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance,cumulativeBudget,cumulativeActual,cumulativeVariance,postedOnGroup,percent,favourable,cumulativePercent,cumulativeFavourable\n'
       ),
       'CSV with the running columns'
     );

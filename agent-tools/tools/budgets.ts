@@ -639,6 +639,38 @@ export const getBudgetsTool: ReadTool = {
 export const ACTUAL_NOTE =
   "actual: the live ledger's net movement in the month, in the account's own direction (expense and asset: debit − credit; income, liability and equity: credit − debit). For a balance sheet account that is the movement in the period, not its balance. Year-end closing entries are left out for income and expense, as the P&L leaves them out. variance = actual − budget. A group is the sum of its children and of the rows posted on the group itself (an account that became a group after it was posted to), which show as their own row under it, postedOnGroup true and isGroup false, as the P&L and the trial balance count them. disabled: the account is disabled now; its budget and actuals still show.";
 
+export const FAVOURABLE_NOTE =
+  "favourable (issue 233): for an income account, actual above budget is favourable (true) and below it unfavourable (false); for an expense account, actual below budget is favourable and above it unfavourable. null when the variance is 0 (on budget), and always for asset, liability and equity accounts: a movement on a balance sheet account is neither good nor bad by itself. percent = variance ÷ the budget's size × 100, to one decimal (half away from zero), signed as the variance; null when the budget is 0.";
+
+/**
+ * Issue 233: variance ÷ |budget| × 100 to one decimal, half away from
+ * zero, signed as the variance; null for a budget of 0.
+ */
+export function variancePercent(variance: Units, budget: Units): string | null {
+  if (budget === ZERO) return null;
+  const size = budget < ZERO ? -budget : budget;
+  const n = variance * 1000n;
+  let tenths = n / size;
+  const rest = n % size;
+  if ((rest < ZERO ? -rest : rest) * 2n >= size) tenths += n < ZERO ? -1n : 1n;
+  const a = tenths < ZERO ? -tenths : tenths;
+  return `${tenths < ZERO ? '-' : ''}${a / 10n}.${a % 10n}`;
+}
+
+/**
+ * Issue 233: favourable by the account's side (income above budget,
+ * expense below it); null on budget and for balance sheet accounts.
+ */
+export function varianceFavourable(
+  rootType: string,
+  variance: Units
+): boolean | null {
+  if (variance === ZERO) return null;
+  if (rootType === 'Income') return variance > ZERO;
+  if (rootType === 'Expense') return variance < ZERO;
+  return null;
+}
+
 export const varianceInput = s.object({
   budget: s.string({ max: 60, description: 'The budget, by name.' }),
   fromPeriod: s.optional(periodField("Default the budget's first month.")),
@@ -653,6 +685,11 @@ export const varianceInput = s.object({
   ...dimensionFilterInputs,
   cumulative: s.optional(
     s.boolean('Add the running budget, actual and variance from fromPeriod.')
+  ),
+  ytd: s.optional(
+    s.boolean(
+      "Issue 233: add the year to date: from the budget's first month (its fiscal year's start) to each month, also when fromPeriod starts later."
+    )
   ),
   format: s.optional(
     s.enum(['json', 'csv'] as const, 'csv: one row per account and month.')
@@ -708,29 +745,58 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
     );
     budgetMap.set(l.account, byMonth);
   }
-  const actual = await actualsOf(fyo, accounts, months, keep);
-  const rows = varianceRows(accounts, months, budgetMap, actual, within);
+  // Issue 233: with ytd the months from the budget's first, so the year
+  // to date counts those before fromPeriod; only from..to are shown.
+  const span = input.ytd ? all.filter((m) => m <= to) : months;
+  const actual = await actualsOf(fyo, accounts, span, keep);
+  const rows = varianceRows(accounts, span, budgetMap, actual, within);
   const v = (u: Units) => show(u, decimals);
   const out = rows.map((r) => {
+    const side = (b: Units, a: Units) => ({
+      percent: variancePercent(a - b, b),
+      favourable: varianceFavourable(r.rootType, a - b),
+    });
     let cb = ZERO;
     let ca = ZERO;
-    const periods = r.cells.map((c) => {
+    let yb = ZERO;
+    let ya = ZERO;
+    const periods = [];
+    for (const c of r.cells) {
+      yb += c.budget;
+      ya += c.actual;
+      if (c.period < from) continue;
       cb += c.budget;
       ca += c.actual;
-      return {
+      const month = side(c.budget, c.actual);
+      const running = side(cb, ca);
+      const year = side(yb, ya);
+      periods.push({
         period: c.period,
         budget: v(c.budget),
         actual: v(c.actual),
         variance: v(c.actual - c.budget),
+        percent: month.percent,
+        favourable: month.favourable,
         ...(input.cumulative
           ? {
               cumulativeBudget: v(cb),
               cumulativeActual: v(ca),
               cumulativeVariance: v(ca - cb),
+              cumulativePercent: running.percent,
+              cumulativeFavourable: running.favourable,
             }
           : {}),
-      };
-    });
+        ...(input.ytd
+          ? {
+              ytdBudget: v(yb),
+              ytdActual: v(ya),
+              ytdVariance: v(ya - yb),
+              ytdPercent: year.percent,
+              ytdFavourable: year.favourable,
+            }
+          : {}),
+      });
+    }
     return {
       account: r.account,
       accountNumber: r.accountNumber,
@@ -741,7 +807,12 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
       level: r.level,
       postedOnGroup: r.postedOnGroup,
       periods,
-      total: { budget: v(cb), actual: v(ca), variance: v(ca - cb) },
+      total: {
+        budget: v(cb),
+        actual: v(ca),
+        variance: v(ca - cb),
+        ...side(cb, ca),
+      },
     };
   });
   const result = {
@@ -751,6 +822,8 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
     currency: companyCurrency(fyo),
     filters: filterEcho(dimensions),
     note: ACTUAL_NOTE,
+    favourableNote: FAVOURABLE_NOTE,
+    ...(input.ytd ? { ytdFrom: all[0] } : {}),
     rows: out,
   };
   if (input.format !== 'csv') return result;
@@ -769,7 +842,16 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
       ? ['cumulativeBudget', 'cumulativeActual', 'cumulativeVariance']
       : []),
     'postedOnGroup',
+    // Issue 233: at the end, so the earlier columns keep their places.
+    'percent',
+    'favourable',
+    ...(input.cumulative ? ['cumulativePercent', 'cumulativeFavourable'] : []),
+    ...(input.ytd
+      ? ['ytdBudget', 'ytdActual', 'ytdVariance', 'ytdPercent', 'ytdFavourable']
+      : []),
   ];
+  const flag = (x: boolean | null | undefined) =>
+    x === true ? 1 : x === false ? 0 : null;
   const csv = [
     csvLine(header),
     ...out.flatMap((r) =>
@@ -786,13 +868,24 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
           p.actual,
           p.variance,
           ...(input.cumulative
-            ? [
-                (p as Record<string, string>).cumulativeBudget,
-                (p as Record<string, string>).cumulativeActual,
-                (p as Record<string, string>).cumulativeVariance,
-              ]
+            ? [p.cumulativeBudget, p.cumulativeActual, p.cumulativeVariance]
             : []),
           r.postedOnGroup ? 1 : 0,
+          // Issue 233: at the end; favourable 1 / 0, empty for null.
+          p.percent,
+          flag(p.favourable),
+          ...(input.cumulative
+            ? [p.cumulativePercent, flag(p.cumulativeFavourable)]
+            : []),
+          ...(input.ytd
+            ? [
+                p.ytdBudget,
+                p.ytdActual,
+                p.ytdVariance,
+                p.ytdPercent,
+                flag(p.ytdFavourable),
+              ]
+            : []),
         ])
       )
     ),
@@ -804,7 +897,7 @@ export const getBudgetVarianceTool: ReadTool = {
   name: 'get_budget_variance',
   kind: 'read',
   description:
-    "Budget against actuals (#43) for a budget, by name: per account and month, the budget, the actual and the variance = actual − budget, with each account's groups up the tree (the sums of their children; rows posted on a group itself are their own row under it, postedOnGroup true) and each row's total for the range; `cumulative` adds the running totals. The actual is the live ledger's net movement in the month in the account's own direction (for a balance sheet account, the movement, not the balance); year-end closing entries are left out for income and expense, so the actuals match the monthly P&L. `note` says so. A disabled account's rows still show, with disabled true. fromPeriod/toPeriod (YYYY-MM) narrow the months; `account` narrows to a subtree; #93: `costCenter` (with the centres under it) and `project` narrow the budget lines and the ledger rows alike (null: those without one), echoed in `filters`. format csv: one row per account and month. Amounts are exact decimal strings in the company currency.",
+    "Budget against actuals (#43) for a budget, by name: per account and month, the budget, the actual and the variance = actual − budget, with each account's groups up the tree (the sums of their children; rows posted on a group itself are their own row under it, postedOnGroup true) and each row's total for the range; `cumulative` adds the running totals. The actual is the live ledger's net movement in the month in the account's own direction (for a balance sheet account, the movement, not the balance); year-end closing entries are left out for income and expense, so the actuals match the monthly P&L. `note` says so. A disabled account's rows still show, with disabled true. fromPeriod/toPeriod (YYYY-MM) narrow the months; `account` narrows to a subtree; #93: `costCenter` (with the centres under it) and `project` narrow the budget lines and the ledger rows alike (null: those without one), echoed in `filters`. Issue 233: every month, running figure and total also has `percent` (variance ÷ the budget's size × 100, one decimal, signed as the variance; null when the budget is 0) and `favourable` (income above budget or expense below it true, the reverse false; null on budget and always for asset, liability and equity accounts, whose movement is neither good nor bad by itself); `favourableNote` says so. `ytd` adds the year to date per month (ytdBudget, ytdActual, ytdVariance, ytdPercent, ytdFavourable) from the budget's first month, its fiscal year's start (`ytdFrom`), even when fromPeriod starts later; an account with figures only before fromPeriod then has a row. Also at POST /api/agent-tools/finance/budget-variance. format csv: one row per account and month; issue 233's columns come after postedOnGroup (favourable 1, 0 or empty). Amounts are exact decimal strings in the company currency.",
   input: varianceInput,
   async run(ctx, input: VarianceArgs) {
     return budgetVariance(ctx.fyo, input);

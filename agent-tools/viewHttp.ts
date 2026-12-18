@@ -1817,6 +1817,7 @@ const varianceQuery = s.object({
   project: s.optional(s.string({ max: 140 })),
   unassigned: s.optional(s.enum(['costCenter', 'project'] as const)),
   cumulative: s.optional(s.enum(['true', 'false'] as const)),
+  ytd: s.optional(s.enum(['true', 'false'] as const)),
 });
 // #93: the projects (and budgets) comma-separated, in order.
 const projectComparisonQuery = s.object({
@@ -2133,13 +2134,14 @@ const ROUTES: Record<
 
   async 'budget-variance'(fyo, query) {
     // #43: get_budget_variance (format csv: the CSV inside the JSON).
-    const { cumulative, costCenter, project, unassigned, ...q } = parse<
+    const { cumulative, ytd, costCenter, project, unassigned, ...q } = parse<
       InferShape<typeof varianceQuery.shape>
     >(varianceQuery, query);
     const args: VarianceArgs = {
       ...q,
       ...dimensionArgs({ costCenter, project, unassigned }),
       ...(cumulative ? { cumulative: cumulative === 'true' } : {}),
+      ...(ytd ? { ytd: ytd === 'true' } : {}),
     };
     return read(fyo, 'get_budget_variance', args);
   },

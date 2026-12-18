@@ -124,6 +124,12 @@ export function register(router: Router) {
     (ctx) => respond(ctx, 'get_cash_forecast'),
     { agentSurface: true }
   );
+  // Issue 233: budget against actual under the same path.
+  router.post(
+    '/api/agent-tools/finance/budget-variance',
+    (ctx) => respond(ctx, 'get_budget_variance'),
+    { agentSurface: true }
+  );
   router.post(
     '/api/agent-tools/:tool',
     (ctx) => respond(ctx, ctx.params.tool),
