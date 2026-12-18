@@ -6088,6 +6088,12 @@ export default language({
       '{invoice}, a return of {sale}, was paid back {paid}, but it gives back {now} now, for example because an earlier return of {sale} in this session was discarded. It can’t post as it is.',
     'till.changed.handOver':
       'Discard it and record it again before closing the session. The customer already has {paid}: hand over only {more}.',
+    'till.changed.whatPoints':
+      '{invoice}, a return of {sale}, gives back {now} now, not the {saved} on its receipt, for example because an earlier return of {sale} in this session was discarded. Its money, {paid}, is the same. It can’t post as it is.',
+    'till.changed.pointsToo':
+      'Its loyalty points change too: {now} now, not the {saved} on its receipt.',
+    'till.changed.samePoints':
+      'Discard it and record it again before closing the session, so its receipt and the customer’s points agree. Hand over nothing.',
     'till.changed.short':
       'Discard it and record it again before closing the session. Hand over nothing: the customer already has {short} more than it gives back, so the count will be short by that.',
     'till.held.overThen':
@@ -6274,7 +6280,9 @@ export default language({
     'till.section.discounts': 'Discounts',
     'till.section.taxes': 'Taxes',
     'till.section.loyalty': 'Loyalty redeemed',
-    'till.section.loyaltyValue': '{points} points · {amount}',
+    'till.section.loyaltyValue': '{points} · {amount}',
+    'till.points.one': '{n} point',
+    'till.points.other': '{n} points',
     'till.section.byMethod': 'By payment method',
     'till.section.cash': 'Cash',
     'till.section.opening': 'Opening count',
@@ -6340,6 +6348,36 @@ export default language({
     'till.tie.row.overShort': 'Cash over/short {account}',
     'till.tie.row.cashOut': 'Cash taken out to {account}',
     'till.tie.row.tax': 'Tax {account}',
+    'till.return.pointsSale':
+      '{invoice} was paid partly or wholly with loyalty points. Pacioli works out what to pay back and how many points the customer gets back: check them before you hand anything over.',
+    'till.return.check':
+      'Check what to pay back',
+    'till.return.figures':
+      'Pay back {amount} ({method}), and give back {points}.',
+    'till.return.figuresNothing':
+      'Pay back nothing, and give back {points}.',
+    'till.return.figuresCredited':
+      '{amount} of it lowers what the customer owes instead.',
+    'till.return.figuresChanged':
+      'These figures changed since they were shown. Nothing was recorded: check the new ones, and record the return again.',
+    'till.return.confirm':
+      'Record the return on these figures',
+    'till.refusal.RETURN_POINTS_SALE_TWICE':
+      'A till session already has a return of that sale, which was paid with loyalty points, and it isn’t posted yet. Nothing was recorded: pay nothing back. Return the rest once that session is posted.',
+    'till.return.pointsInOtherSession':
+      '{invoice} was paid with loyalty points, and till session {session} has a return of it ({earlier}) that isn’t posted yet. Return the rest here once that session is posted.',
+    'till.refusal.RETURN_PREVIEW_NEEDED':
+      'Check what to pay back first. Nothing was recorded: pay nothing back yet.',
+    'till.refusal.RETURN_PREVIEW_CHANGED':
+      'The return’s figures changed since they were shown. Nothing was recorded: pay nothing back yet, check the new figures, and record the return again.',
+    'till.receipt.loyaltyBack':
+      'Loyalty points given back ({points})',
+    'till.section.loyaltyBack':
+      'Loyalty given back',
+    'till.tie.row.loyalty':
+      'Loyalty points {account}',
+    'till.tie.row.loyaltyPoints':
+      'Loyalty points (in points)',
     'till.session.closedBy': 'Counted and closed by {name}, {at}.',
     'till.session.cashAccount': 'Cash account: {account}.',
     'till.session.superseded':

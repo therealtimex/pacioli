@@ -27,6 +27,7 @@ import {
   openSession,
   previewClose,
   priceSale,
+  previewReturn,
   recordReturn,
   recordSale,
   tillError,
@@ -92,6 +93,8 @@ export async function handleTillRequest(
       ? 'open'
       : what === 'price'
       ? 'price'
+      : what === 'return-preview'
+      ? 'return-preview'
       : what === 'sales' && !invoice
       ? 'sale'
       : what === 'sales' && invoice && action === 'discard'
@@ -114,6 +117,8 @@ export async function handleTillRequest(
     else if (op === 'discard')
       out = await discardSale(fyo, name, invoice, body, actor);
     else if (op === 'return') out = await recordReturn(fyo, name, body, actor);
+    else if (op === 'return-preview')
+      out = await previewReturn(fyo, name, body, actor);
     else if (op === 'close-preview')
       out = await previewClose(
         fyo,

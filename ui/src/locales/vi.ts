@@ -5935,6 +5935,12 @@ export default language({
       '{invoice}, phiếu trả hàng của {sale}, đã hoàn {paid}, nhưng nay hoàn {now}, chẳng hạn vì một phiếu trả hàng trước đó của {sale} trong ca này đã bị hủy bỏ. Phiếu không thể ghi sổ như hiện có.',
     'till.changed.handOver':
       'Hãy hủy bỏ và ghi lại phiếu này trước khi đóng ca. Khách đã nhận {paid}: chỉ đưa thêm {more}.',
+    'till.changed.whatPoints':
+      '{invoice}, phiếu trả hàng của {sale}, nay hoàn {now}, không phải {saved} như trên biên nhận, chẳng hạn vì một phiếu trả hàng trước đó của {sale} trong ca này đã bị hủy bỏ. Số tiền {paid} vẫn như cũ. Phiếu không thể ghi sổ như hiện có.',
+    'till.changed.pointsToo':
+      'Điểm thưởng cũng thay đổi: nay {now}, không phải {saved} như trên biên nhận.',
+    'till.changed.samePoints':
+      'Hãy hủy bỏ và ghi lại phiếu này trước khi đóng ca, để biên nhận khớp với điểm của khách. Đừng đưa thêm tiền.',
     'till.changed.short':
       'Hãy hủy bỏ và ghi lại phiếu này trước khi đóng ca. Đừng đưa thêm tiền: khách đã nhận thừa {short}, nên lần kiểm đếm sẽ thiếu đúng số đó.',
     'till.held.overThen':
@@ -6119,7 +6125,8 @@ export default language({
     'till.section.discounts': 'Chiết khấu',
     'till.section.taxes': 'Thuế',
     'till.section.loyalty': 'Điểm thưởng đã dùng',
-    'till.section.loyaltyValue': '{points} điểm · {amount}',
+    'till.section.loyaltyValue': '{points} · {amount}',
+    'till.points.other': '{n} điểm',
     'till.section.byMethod': 'Theo phương thức thanh toán',
     'till.section.cash': 'Tiền mặt',
     'till.section.opening': 'Số đếm đầu ca',
@@ -6184,6 +6191,36 @@ export default language({
     'till.tie.row.overShort': 'Thừa/thiếu tiền mặt {account}',
     'till.tie.row.cashOut': 'Tiền mặt chuyển ra {account}',
     'till.tie.row.tax': 'Thuế {account}',
+    'till.return.pointsSale':
+      '{invoice} được thanh toán một phần hoặc toàn bộ bằng điểm thưởng. Pacioli tính số tiền trả lại và số điểm hoàn cho khách: hãy kiểm tra trước khi đưa bất cứ thứ gì.',
+    'till.return.check':
+      'Kiểm tra số tiền trả lại',
+    'till.return.figures':
+      'Trả lại {amount} ({method}), và hoàn {points}.',
+    'till.return.figuresNothing':
+      'Không trả tiền, và hoàn {points}.',
+    'till.return.figuresCredited':
+      '{amount} trong số đó được trừ vào số khách còn nợ.',
+    'till.return.figuresChanged':
+      'Số liệu đã thay đổi so với lúc hiển thị. Chưa ghi nhận gì: hãy kiểm tra số mới, rồi ghi nhận hàng trả lại lần nữa.',
+    'till.return.confirm':
+      'Ghi nhận hàng trả lại theo số này',
+    'till.refusal.RETURN_POINTS_SALE_TWICE':
+      'Một ca bán hàng đã có một phiếu trả hàng chưa ghi sổ của giao dịch đó, vốn được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền. Hãy trả phần còn lại khi ca đó đã ghi sổ.',
+    'till.return.pointsInOtherSession':
+      '{invoice} được thanh toán bằng điểm thưởng, và ca {session} có một phiếu trả hàng của hóa đơn đó ({earlier}) chưa ghi sổ. Hãy trả phần còn lại ở đây khi ca đó đã ghi sổ.',
+    'till.refusal.RETURN_PREVIEW_NEEDED':
+      'Hãy kiểm tra số tiền trả lại trước. Chưa ghi nhận gì: đừng hoàn tiền vội.',
+    'till.refusal.RETURN_PREVIEW_CHANGED':
+      'Số liệu của phiếu trả hàng đã thay đổi so với lúc hiển thị. Chưa ghi nhận gì: đừng hoàn tiền vội, hãy kiểm tra số mới, rồi ghi nhận lại.',
+    'till.receipt.loyaltyBack':
+      'Điểm thưởng hoàn lại ({points})',
+    'till.section.loyaltyBack':
+      'Điểm thưởng hoàn lại',
+    'till.tie.row.loyalty':
+      'Điểm thưởng {account}',
+    'till.tie.row.loyaltyPoints':
+      'Điểm thưởng (số điểm)',
     'till.session.closedBy': '{name} đã kiểm đếm và đóng ca, {at}.',
     'till.session.cashAccount': 'Tài khoản tiền mặt: {account}.',
     'till.session.superseded':

@@ -45,7 +45,6 @@ type Any = any;
 
 const TOKEN = 'test-approver-token-till-points-179-0001';
 const SI = 'SalesInvoice';
-const WORDS = /loyalty points are not supported yet/;
 /** Outside the till: drafted before issue 201. */
 const OLD_DRAFT = /drafted before returns could give loyalty points back/;
 let seq = 0;
@@ -661,7 +660,7 @@ for (const c of COUNTRIES) {
     const waiting = await asBefore(() => close(session));
     const approve = await refusal(() => decide(waiting));
     t.ok(
-      WORDS.test(String(approve?.message)) &&
+      OLD_DRAFT.test(String(approve?.message)) &&
         /reject the batch/.test(String(approve?.message)),
       `a waiting batch can't be approved: ${String(approve?.message)}`
     );

@@ -48,6 +48,7 @@ import {
   returnedGoods,
 } from '../redeemedReturn';
 import type { OutsideBooks } from '../redeemedReturn';
+import { pointsBackOf } from '../pointsBack';
 import { tillReceiptModel } from '../print/tillReceiptModel';
 import { printLanguage, type PrintLanguage } from '../print/language';
 import { sgUncodedSold } from '../print/sgReceipt';
@@ -64,7 +65,11 @@ import {
   ReturnChargesError,
   ReturnOverSaleError,
 } from 'models/baseModels/Invoice/returnLimit';
-import { lastCloseView, tillReturnSourceView } from './tillViews';
+import {
+  lastCloseView,
+  pointsReturnInOtherSession,
+  tillReturnSourceView,
+} from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
@@ -133,6 +138,9 @@ export const TILL_CODES: Record<string, [string, number]> = {
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
   RETURN_OVER_SALE: ['RETURN_OVER_SALE', 409],
   RETURN_REDEEMED_POINTS: ['RETURN_REDEEMED_POINTS', 409],
+  RETURN_POINTS_SALE_TWICE: ['RETURN_POINTS_SALE_TWICE', 409],
+  RETURN_PREVIEW_NEEDED: ['RETURN_PREVIEW_NEEDED', 409],
+  RETURN_PREVIEW_CHANGED: ['RETURN_PREVIEW_CHANGED', 409],
   SESSION_HOLDS_POINTS_RETURN: ['SESSION_HOLDS_POINTS_RETURN', 409],
   // Core's posting check (8220d3d2): a document of the session, or the
   // closing entry's cash out, posts to a disabled account.
@@ -1083,6 +1091,7 @@ export async function discardSale(
                         ? { handOver: moneyToString(cash.more) }
                         : {}),
                       ...(cash.less ? { short: moneyToString(cash.less) } : {}),
+                      ...(r.points ? { points: r.points } : {}),
                     };
                   }),
                 }
@@ -1274,6 +1283,402 @@ export function tillReturnReason(fyo: Fyo, given: unknown): string {
   return TILL_RETURN_REASON[printLanguage(typeof country === 'string' ? country : null)];
 }
 
+/**
+ * #201 part 2: a till return as recordReturn records it (the credit note, the
+ * goods back, the refund), saved in the caller's transaction. previewReturn
+ * runs it in one rolled back, so the form's figures are the record's.
+ */
+async function buildTillReturn(
+  fyo: Fyo,
+  s: Row,
+  source: string,
+  lines: ReturnType<typeof saleLines>,
+  body: Record<string, unknown>,
+  actor?: TillActor
+) {
+  // #65 P2 (lead r122b): a cashier returns a till sale only (any
+  // session's); anything else is refused as an unknown name.
+  const unknown =
+    !(await fyo.db.exists(ModelNameEnum.SalesInvoice, source)) ||
+    (actor && !(await cashierReturnSource(fyo, actor.login, source)));
+  if (unknown) {
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `returnAgainst: sales invoice ${source} does not exist`,
+      { field: 'returnAgainst' }
+    );
+  }
+  const orig = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, source);
+  // #201 part 2: read once; every points check of the till's goes by it.
+  const pointsSale = Boolean(orig.redeemLoyaltyPoints);
+  if (!orig.submitted || orig.cancelled) {
+    throw refuse(
+      'RETURN_SOURCE_NOT_POSTED',
+      `${source} is not posted: a sale of this session is discarded instead, and an unposted one is returned once posted.`,
+      { field: 'returnAgainst' }
+    );
+  }
+  // #201 part 2: a return of a sale paid with points is made at the till
+  // too. Singapore still refuses them (the core's rule, asked again below
+  // once the return is worked out), before anything is written.
+  if (pointsSale && isSingaporeCompany(fyo)) {
+    throw refuse(
+      'RETURN_REDEEMED_POINTS',
+      `${source} was paid partly or wholly with loyalty points, and a return of such a sale isn't supported yet. Nothing was recorded: pay nothing back, and ask the owner.`,
+      { field: 'returnAgainst', invoice: source }
+    );
+  }
+  // Verdict v20 S2 (lead): none while another till session holds an
+  // unposted one. This session's own earlier returns of it are counted
+  // (issue 222: Invoice.pendingTillReturnsBefore, valueGivenBefore).
+  const elsewhere = pointsSale
+    ? (await pointsReturnInOtherSession(fyo, String(s.name), source))
+        .pointsReturnInOtherSession
+    : undefined;
+  if (elsewhere)
+    throw refuse(
+      'RETURN_POINTS_SALE_TWICE',
+      `${source} was paid partly or wholly with loyalty points, and till session ${elsewhere.session} has a return of it (${elsewhere.invoice}) that isn't posted yet. Post that session first, then return the rest here. Nothing was recorded: pay nothing back.`,
+      {
+        field: 'returnAgainst',
+        invoice: source,
+        earlier: elsewhere.invoice,
+        session: elsewhere.session,
+      }
+    );
+  // An item asked twice is asked once, summed.
+  const asked = new Map<string, number>();
+  for (const l of lines)
+    asked.set(l.item, (asked.get(l.item) ?? 0) + Math.abs(Number(l.quantity)));
+  // verifier-2 r58: no more than is left to return (posted and draft
+  // returns counted, as till-return-source shows it). #66: per line,
+  // the item's quantity shared over its lines in line order, each up
+  // to what it has left; by item, every line of the item took it all.
+  const { source: left } = await tillReturnSourceView(fyo, {
+    session: String(s.name),
+    invoice: source,
+  });
+  const want = left.lines.map(() => 0);
+  for (const [item, q] of asked) {
+    const mine = left.lines
+      .map((l, i) => ({ l, i }))
+      .filter(({ l }) => l.item === item);
+    const total = mine.reduce((a, { l }) => a + l.returnable, 0);
+    if (!mine.length || q > total + 1e-9) {
+      throw refuse(
+        'RETURN_EXCEEDS_SOLD',
+        `${source}: ${q} × ${item} asked back, ${total} left to return. Nothing was recorded.`,
+        { field: 'lines', item, returnable: total }
+      );
+    }
+    let rest = q;
+    for (const { l, i } of mine) {
+      const take = Math.min(l.returnable, rest);
+      want[i] = take;
+      rest -= take;
+    }
+  }
+  const ret = (await (orig as Invoice).getReturnDoc()) as Doc;
+  await ret.set('date', dateFromISO(await today(fyo)));
+  // The core's return rows are the invoice lines its posted returns
+  // left anything on, in line order (getReturnableByLine without
+  // drafts > 0).
+  const posted = await (orig as Invoice).getReturnableByLine();
+  const lineOf = posted
+    .map((q, i) => (q > 1e-9 ? i : -1))
+    .filter((i) => i >= 0);
+  const rows = ret.items as Doc[];
+  const invRows = (orig.items as Doc[]) ?? [];
+  if (
+    rows.length !== lineOf.length ||
+    rows.some((r, k) => r.item !== invRows[lineOf[k]]?.item)
+  ) {
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${source}: the core's return has ${rows.length} lines for ${lineOf.length} returnable lines. Nothing was recorded.`,
+      { field: 'lines' }
+    );
+  }
+  for (let k = rows.length - 1; k >= 0; k--) {
+    const q = want[lineOf[k]];
+    if (!q) await ret.remove('items', k);
+    else await rows[k].set('quantity', -q);
+  }
+  // #120 L17: the lines returned, with the codes getReturnDoc copied
+  // from the sale; nothing is saved yet: the credit note's save below
+  // is the return's first write.
+  refuseCustomerAccounting(fyo, ret, { returnAgainst: source });
+  await ret.set('tillSession', String(s.name));
+  await ret.set('isPOS', true);
+  // task rsn (lead Q1 = A): a till return states why, as every new
+  // note does: the cashier's own reason, else "Returned at the till"
+  // in the company's print language.
+  await ret.set('returnReason', tillReturnReason(fyo, body.returnReason));
+  await ret.sync().catch((err: unknown) => {
+    // Issue 196: where the sale's discount isn't shared evenly, one item
+    // back alone can come to money the customer owes. Never paid out.
+    if (err instanceof ReturnChargesError)
+      throw refuse(
+        'RETURN_OVER_SALE',
+        `These goods alone can't be returned: the return would come to ${fyo.format(
+          ret.grandTotal,
+          'Currency'
+        )} that the customer owes. Return everything left of ${source} in one return. Nothing was recorded.`,
+        { returnAgainst: source }
+      );
+    if (!(err instanceof ReturnOverSaleError)) throw err;
+    const { gives, most, earlier, after } = err.limit;
+    throw refuse('RETURN_OVER_SALE', `${err.message} Nothing was recorded.`, {
+      returnAgainst: source,
+      gives: moneyToString(gives),
+      most: moneyToString(most),
+      ...(after?.length ? { after: after.map((r) => r.name) } : {}),
+      ...(earlier && !after?.length
+        ? {
+            earlier: earlier.name,
+            gave: moneyToString(earlier.gives),
+            paid: moneyToString(earlier.paid),
+          }
+        : {}),
+    });
+  });
+  // #201 part 2: what the core still refuses of such a return (its points'
+  // value not known), said before anything is paid.
+  const cant = pointsSale ? (ret as Invoice).redeemedReturnRefusal() : null;
+  if (cant)
+    throw refuse(
+      'RETURN_REDEEMED_POINTS',
+      `${cant} Nothing was recorded: pay nothing back.`,
+      { field: 'returnAgainst', invoice: source }
+    );
+  // The goods back: the shipment's return, for the stock lines.
+  let back: Doc | null = null;
+  const shipped = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+    fields: ['name'],
+    // verifier-2 r96: the sale's shipment, not a posted goods return of
+    // it (getReturnDoc copies backReference onto the return).
+    filters: {
+      backReference: source,
+      returnAgainst: null,
+      submitted: true,
+      cancelled: false,
+    },
+  })) as { name: string }[];
+  if (shipped[0]) {
+    const shp = await fyo.doc.getDoc(ModelNameEnum.Shipment, shipped[0].name);
+    back = (await (shp as StockTransfer).getReturnDoc()) as Doc;
+    await back.set('date', dateFromISO(await today(fyo)));
+    const br = back.items as Doc[];
+    // #66: the goods back per shipment line, as the note: each row has
+    // what posted returns left on its line (getReturnDoc), less this
+    // session's draft goods returns of the shipment (taken off by the
+    // core's allocateToLines); the item's quantity is shared over its
+    // rows in line order. Batch or serial rows keep the item's.
+    const plain = (r: Doc) => !r.batch && !r.serialNumber;
+    const room = br.map((r) =>
+      plain(r) ? Math.abs(Number(r.quantity ?? 0)) : 0
+    );
+    const drafts = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+      fields: ['name'],
+      filters: {
+        returnAgainst: shp.name!,
+        submitted: false,
+        cancelled: false,
+      },
+    })) as { name: string }[];
+    const draftLines = drafts.length
+      ? ((await fyo.db.getAllRaw(`${ModelNameEnum.Shipment}Item`, {
+          fields: [
+            'item',
+            'costCenter',
+            'project',
+            'quantity',
+            'batch',
+            'serialNumber',
+          ],
+          filters: { parent: ['in', drafts.map((d) => d.name)] },
+          orderBy: 'idx',
+          order: 'asc',
+        })) as Record<string, unknown>[])
+      : [];
+    const keyed = br.map((r) => ({
+      item: r.item,
+      costCenter: r.costCenter,
+      project: r.project,
+    }));
+    const { taken: inDrafts } = allocateToLines(
+      keyed,
+      room,
+      draftLines
+        .filter((r) => !r.batch && !r.serialNumber)
+        .map((r) => ({
+          line: r,
+          quantity: Math.abs(Number(r.quantity ?? 0)),
+        }))
+    );
+    const free = room.map((r, i) => r - inDrafts[i]);
+    const { taken } = allocateToLines(
+      keyed,
+      free,
+      [...asked].map(([item, quantity]) => ({ line: { item }, quantity }))
+    );
+    for (let i = br.length - 1; i >= 0; i--) {
+      const q = plain(br[i]) ? taken[i] : asked.get(br[i].item as string);
+      if (!q || q <= 1e-9) await back.remove('items', i);
+      else await br[i].set('quantity', -Math.abs(q));
+    }
+    await back.set('tillSession', String(s.name));
+    // #67 (lead core2-task r87): the goods go back against this
+    // return's credit note, as the core's note goods returns do
+    // (draftStockReturnForInvoiceReturn), not the sale getReturnDoc
+    // copies. Discarding the return then finds them (discardTillSale
+    // takes the session's drafts by backReference); a second return
+    // of the same sale keeps its own; and at posting they take back
+    // what the note has left to return, not the sale's left to ship.
+    await back.set('backReference', ret.name);
+    if ((back.items as Doc[]).length) await back.sync();
+    else back = null;
+  }
+  // verifier-2 r58: as the core applies a return when it posts
+  // (_applyReturnToOriginal), a return first lowers what the sale still
+  // owes; only the rest is refunded. What it still owes: its stored
+  // outstanding, less what this session's earlier returns of it apply
+  // first (they post before this one).
+  const value = (ret.grandTotal as Money).abs();
+  const stored = (orig.outstandingAmount as Money | undefined) ?? fyo.pesa(0);
+  let owed = stored.isNegative() ? fyo.pesa(0) : stored;
+  const earlier = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'grandTotal'],
+    filters: {
+      returnAgainst: source,
+      tillSession: String(s.name),
+      submitted: false,
+      cancelled: false,
+    },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Row[];
+  for (const e of earlier) {
+    if (e.name === ret.name) continue;
+    const v = fyo.pesa(e.grandTotal as string).abs();
+    owed = owed.sub(owed.lt(v) ? owed : v);
+  }
+  const refundable = value.sub(owed.lt(value) ? owed : value);
+  const refund = refundable.isZero()
+    ? null
+    : await draftTillPayment(
+        fyo,
+        s,
+        ret,
+        {
+          method: String(body.refundMethod ?? 'Cash'),
+          amount: moneyToString(refundable),
+        },
+        'Pay',
+        0
+      );
+  const credited = value.sub(refundable);
+  const receipt = await receiptFor(fyo, String(ret.name));
+  return {
+    ret,
+    back,
+    refund,
+    credited,
+    receipt,
+    redeemed: pointsSale,
+  };
+}
+
+/** #201 part 2: what a till return comes to, as its form shows it first. */
+async function returnFigures(out: Awaited<ReturnType<typeof buildTillReturn>>) {
+  const ret = out.ret as Invoice;
+  return {
+    total: moneyToString((ret.grandTotal as Money).abs()),
+    refund: out.refund
+      ? {
+          method: String(out.refund.paymentMethod),
+          amount: moneyToString(out.refund.amount as Money),
+        }
+      : null,
+    creditedToAccount: moneyToString(out.credited),
+    // The approval's own figures (pointsBack.ts): the points and what they
+    // were worth on the sale.
+    pointsBack: await (async () => {
+      const back = out.redeemed ? await pointsBackOf(ret.fyo, ret) : null;
+      return back ? { points: back.points, value: back.value } : null;
+    })(),
+  };
+}
+
+/**
+ * #201 part 2 (lead): the figures the cashier confirmed (previewReturn's),
+ * checked against the record; a return of a points sale is never recorded
+ * without them, nor on other figures.
+ */
+async function assertAsPreviewed(
+  fyo: Fyo,
+  source: string,
+  out: Awaited<ReturnType<typeof buildTillReturn>>,
+  expected: unknown
+) {
+  const now = await returnFigures(out);
+  if (expected === undefined || expected === null) {
+    if (!out.redeemed) return;
+    throw refuse(
+      'RETURN_PREVIEW_NEEDED',
+      `${source} was paid partly or wholly with loyalty points: ask for the return's figures first (return-preview), show them, and send them back as \`expected\`. Nothing was recorded.`,
+      { field: 'expected', now }
+    );
+  }
+  const same = (a: unknown, b: unknown) =>
+    JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const e = expected as Partial<typeof now>;
+  if (
+    same(e.refund, now.refund) &&
+    same(e.pointsBack, now.pointsBack) &&
+    same(e.creditedToAccount, now.creditedToAccount)
+  )
+    return;
+  const said = (f: Partial<typeof now>) =>
+    `pay back ${
+      f.refund?.amount
+        ? `${fyo.format(fyo.pesa(f.refund.amount), 'Currency')} (${
+            f.refund.method
+          })`
+        : 'nothing'
+    }${f.pointsBack ? `, give back ${f.pointsBack.points} points` : ''}`;
+  throw refuse(
+    'RETURN_PREVIEW_CHANGED',
+    `The return of ${source} now comes to: ${said(
+      now
+    )}; the form showed: ${said(
+      e
+    )}. Nothing was recorded: show the new figures and record it again.`,
+    { field: 'expected', expected: e, now }
+  );
+}
+
+/**
+ * #201 part 2: what recordReturn would record and pay, worked out by the same
+ * code in a transaction rolled back: no document, payment, points entry,
+ * number or audit line is kept.
+ */
+export async function previewReturn(
+  fyo: Fyo,
+  session: string,
+  body: Record<string, unknown>,
+  actor?: TillActor
+) {
+  return serialized(async () => {
+    const s = await sessionRow(fyo, session);
+    const source = String(body.returnAgainst ?? '');
+    const lines = saleLines(body.lines);
+    const preview = await dryRun(fyo, async () =>
+      returnFigures(await buildTillReturn(fyo, s, source, lines, body, actor))
+    );
+    return { preview: { returnAgainst: source, ...preview } };
+  });
+}
 export async function recordReturn(
   fyo: Fyo,
   session: string,
@@ -1290,269 +1695,9 @@ export async function recordReturn(
       const source = String(body.returnAgainst ?? '');
       const lines = saleLines(body.lines);
       const out = await withDbTransaction(fyo, async () => {
-        // #65 P2 (lead r122b): a cashier returns a till sale only (any
-        // session's); anything else is refused as an unknown name.
-        const unknown =
-          !(await fyo.db.exists(ModelNameEnum.SalesInvoice, source)) ||
-          (actor && !(await cashierReturnSource(fyo, actor.login, source)));
-        if (unknown) {
-          throw new AgentToolError(
-            'NOT_FOUND',
-            `returnAgainst: sales invoice ${source} does not exist`,
-            { field: 'returnAgainst' }
-          );
-        }
-        const orig = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, source);
-        if (!orig.submitted || orig.cancelled) {
-          throw refuse(
-            'RETURN_SOURCE_NOT_POSTED',
-            `${source} is not posted: a sale of this session is discarded instead, and an unposted one is returned once posted.`,
-            { field: 'returnAgainst' }
-          );
-        }
-        // Task lp1 (#180): the core can't post a return of a sale that
-        // redeemed points, and its total is wrong (218.18 for a sale paid
-        // 210.00). The refund is paid from that total here, long before the
-        // submit refuses it, so it is refused before anything is written.
-        if (orig.redeemLoyaltyPoints) {
-          throw refuse(
-            'RETURN_REDEEMED_POINTS',
-            `${source} was paid partly or wholly with loyalty points, and a return of such a sale isn't supported yet. Nothing was recorded: pay nothing back, and ask the owner.`,
-            { field: 'returnAgainst', invoice: source }
-          );
-        }
-        // An item asked twice is asked once, summed.
-        const asked = new Map<string, number>();
-        for (const l of lines)
-          asked.set(
-            l.item,
-            (asked.get(l.item) ?? 0) + Math.abs(Number(l.quantity))
-          );
-        // verifier-2 r58: no more than is left to return (posted and draft
-        // returns counted, as till-return-source shows it). #66: per line,
-        // the item's quantity shared over its lines in line order, each up
-        // to what it has left; by item, every line of the item took it all.
-        const { source: left } = await tillReturnSourceView(fyo, {
-          session,
-          invoice: source,
-        });
-        const want = left.lines.map(() => 0);
-        for (const [item, q] of asked) {
-          const mine = left.lines
-            .map((l, i) => ({ l, i }))
-            .filter(({ l }) => l.item === item);
-          const total = mine.reduce((a, { l }) => a + l.returnable, 0);
-          if (!mine.length || q > total + 1e-9) {
-            throw refuse(
-              'RETURN_EXCEEDS_SOLD',
-              `${source}: ${q} × ${item} asked back, ${total} left to return. Nothing was recorded.`,
-              { field: 'lines', item, returnable: total }
-            );
-          }
-          let rest = q;
-          for (const { l, i } of mine) {
-            const take = Math.min(l.returnable, rest);
-            want[i] = take;
-            rest -= take;
-          }
-        }
-        const ret = (await (orig as Invoice).getReturnDoc()) as Doc;
-        await ret.set('date', dateFromISO(await today(fyo)));
-        // The core's return rows are the invoice lines its posted returns
-        // left anything on, in line order (getReturnableByLine without
-        // drafts > 0).
-        const posted = await (orig as Invoice).getReturnableByLine();
-        const lineOf = posted
-          .map((q, i) => (q > 1e-9 ? i : -1))
-          .filter((i) => i >= 0);
-        const rows = ret.items as Doc[];
-        const invRows = (orig.items as Doc[]) ?? [];
-        if (
-          rows.length !== lineOf.length ||
-          rows.some((r, k) => r.item !== invRows[lineOf[k]]?.item)
-        ) {
-          throw new AgentToolError(
-            'BUSINESS_RULE_VIOLATION',
-            `${source}: the core's return has ${rows.length} lines for ${lineOf.length} returnable lines. Nothing was recorded.`,
-            { field: 'lines' }
-          );
-        }
-        for (let k = rows.length - 1; k >= 0; k--) {
-          const q = want[lineOf[k]];
-          if (!q) await ret.remove('items', k);
-          else await rows[k].set('quantity', -q);
-        }
-        // #120 L17: the lines returned, with the codes getReturnDoc copied
-        // from the sale; nothing is saved yet: the credit note's save below
-        // is the return's first write.
-        refuseCustomerAccounting(fyo, ret, { returnAgainst: source });
-        await ret.set('tillSession', String(s.name));
-        await ret.set('isPOS', true);
-        // task rsn (lead Q1 = A): a till return states why, as every new
-        // note does: the cashier's own reason, else "Returned at the till"
-        // in the company's print language.
-        await ret.set('returnReason', tillReturnReason(fyo, body.returnReason));
-        await ret.sync().catch((err: unknown) => {
-          // Issue 196: where the sale's discount isn't shared evenly, one item
-          // back alone can come to money the customer owes. Never paid out.
-          if (err instanceof ReturnChargesError)
-            throw refuse(
-              'RETURN_OVER_SALE',
-              `These goods alone can't be returned: the return would come to ${fyo.format(
-                ret.grandTotal,
-                'Currency'
-              )} that the customer owes. Return everything left of ${source} in one return. Nothing was recorded.`,
-              { returnAgainst: source }
-            );
-          if (!(err instanceof ReturnOverSaleError)) throw err;
-          const { gives, most, earlier, after } = err.limit;
-          throw refuse('RETURN_OVER_SALE', `${err.message} Nothing was recorded.`, {
-            returnAgainst: source,
-            gives: moneyToString(gives),
-            most: moneyToString(most),
-            ...(after?.length ? { after: after.map((r) => r.name) } : {}),
-            ...(earlier && !after?.length
-              ? {
-                  earlier: earlier.name,
-                  gave: moneyToString(earlier.gives),
-                  paid: moneyToString(earlier.paid),
-                }
-              : {}),
-          });
-        });
-        // The goods back: the shipment's return, for the stock lines.
-        let back: Doc | null = null;
-        const shipped = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
-          fields: ['name'],
-          // verifier-2 r96: the sale's shipment, not a posted goods return of
-          // it (getReturnDoc copies backReference onto the return).
-          filters: {
-            backReference: source,
-            returnAgainst: null,
-            submitted: true,
-            cancelled: false,
-          },
-        })) as { name: string }[];
-        if (shipped[0]) {
-          const shp = await fyo.doc.getDoc(
-            ModelNameEnum.Shipment,
-            shipped[0].name
-          );
-          back = (await (shp as StockTransfer).getReturnDoc()) as Doc;
-          await back.set('date', dateFromISO(await today(fyo)));
-          const br = back.items as Doc[];
-          // #66: the goods back per shipment line, as the note: each row has
-          // what posted returns left on its line (getReturnDoc), less this
-          // session's draft goods returns of the shipment (taken off by the
-          // core's allocateToLines); the item's quantity is shared over its
-          // rows in line order. Batch or serial rows keep the item's.
-          const plain = (r: Doc) => !r.batch && !r.serialNumber;
-          const room = br.map((r) =>
-            plain(r) ? Math.abs(Number(r.quantity ?? 0)) : 0
-          );
-          const drafts = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
-            fields: ['name'],
-            filters: {
-              returnAgainst: shp.name!,
-              submitted: false,
-              cancelled: false,
-            },
-          })) as { name: string }[];
-          const draftLines = drafts.length
-            ? ((await fyo.db.getAllRaw(`${ModelNameEnum.Shipment}Item`, {
-                fields: [
-                  'item',
-                  'costCenter',
-                  'project',
-                  'quantity',
-                  'batch',
-                  'serialNumber',
-                ],
-                filters: { parent: ['in', drafts.map((d) => d.name)] },
-                orderBy: 'idx',
-                order: 'asc',
-              })) as Record<string, unknown>[])
-            : [];
-          const keyed = br.map((r) => ({
-            item: r.item,
-            costCenter: r.costCenter,
-            project: r.project,
-          }));
-          const { taken: inDrafts } = allocateToLines(
-            keyed,
-            room,
-            draftLines
-              .filter((r) => !r.batch && !r.serialNumber)
-              .map((r) => ({
-                line: r,
-                quantity: Math.abs(Number(r.quantity ?? 0)),
-              }))
-          );
-          const free = room.map((r, i) => r - inDrafts[i]);
-          const { taken } = allocateToLines(
-            keyed,
-            free,
-            [...asked].map(([item, quantity]) => ({ line: { item }, quantity }))
-          );
-          for (let i = br.length - 1; i >= 0; i--) {
-            const q = plain(br[i]) ? taken[i] : asked.get(br[i].item as string);
-            if (!q || q <= 1e-9) await back.remove('items', i);
-            else await br[i].set('quantity', -Math.abs(q));
-          }
-          await back.set('tillSession', String(s.name));
-          // #67 (lead core2-task r87): the goods go back against this
-          // return's credit note, as the core's note goods returns do
-          // (draftStockReturnForInvoiceReturn), not the sale getReturnDoc
-          // copies. Discarding the return then finds them (discardTillSale
-          // takes the session's drafts by backReference); a second return
-          // of the same sale keeps its own; and at posting they take back
-          // what the note has left to return, not the sale's left to ship.
-          await back.set('backReference', ret.name);
-          if ((back.items as Doc[]).length) await back.sync();
-          else back = null;
-        }
-        // verifier-2 r58: as the core applies a return when it posts
-        // (_applyReturnToOriginal), a return first lowers what the sale still
-        // owes; only the rest is refunded. What it still owes: its stored
-        // outstanding, less what this session's earlier returns of it apply
-        // first (they post before this one).
-        const value = (ret.grandTotal as Money).abs();
-        const stored =
-          (orig.outstandingAmount as Money | undefined) ?? fyo.pesa(0);
-        let owed = stored.isNegative() ? fyo.pesa(0) : stored;
-        const earlier = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-          fields: ['name', 'grandTotal'],
-          filters: {
-            returnAgainst: source,
-            tillSession: String(s.name),
-            submitted: false,
-            cancelled: false,
-          },
-          orderBy: 'created',
-          order: 'asc',
-        })) as Row[];
-        for (const e of earlier) {
-          if (e.name === ret.name) continue;
-          const v = fyo.pesa(e.grandTotal as string).abs();
-          owed = owed.sub(owed.lt(v) ? owed : v);
-        }
-        const refundable = value.sub(owed.lt(value) ? owed : value);
-        const refund = refundable.isZero()
-          ? null
-          : await draftTillPayment(
-              fyo,
-              s,
-              ret,
-              {
-                method: String(body.refundMethod ?? 'Cash'),
-                amount: moneyToString(refundable),
-              },
-              'Pay',
-              0
-            );
-        const credited = value.sub(refundable);
-        const receipt = await receiptFor(fyo, String(ret.name));
-        return { ret, back, refund, credited, receipt };
+        const built = await buildTillReturn(fyo, s, source, lines, body, actor);
+        await assertAsPreviewed(fyo, source, built, body.expected);
+        return built;
       });
       await call.attach(ModelNameEnum.SalesInvoice, out.ret.name as string);
       return {
@@ -1572,6 +1717,10 @@ export async function recordReturn(
               : [],
             // The part not refunded: it lowers the customer's balance.
             creditedToAccount: moneyToString(out.credited),
+            // #201 part 2: the points given back with it, at the close.
+            ...(out.redeemed
+              ? { pointsBack: (await returnFigures(out)).pointsBack }
+              : {}),
             shipment: out.back?.name ?? null,
             receipt: out.receipt,
           },
@@ -1648,32 +1797,60 @@ async function refuseChangedDrafts(
     const [what, whatVi] = doc.isReturn
       ? ['Refund', 'Phiếu hoàn tiền']
       : ['Sale', 'Hóa đơn bán'];
+    // #201 part 2 (verdict v21 S2): a points return whose points moved, its
+    // money perhaps the same; its receipt says the saved number.
+    const pts = doc.points;
+    const onlyPoints = !!pts && now.eq(saved);
+    const firstEn = onlyPoints
+      ? `${what} ${row.name} was saved giving back ${pts.saved} loyalty points but gives back ${pts.now} now, so its receipt no longer matches the customer's points; its money, ${moneyToString(
+          paid
+        )}, is the same.`
+      : `${what} ${row.name} was saved at ${moneyToString(
+          saved
+        )} but works out at ${moneyToString(now)} now, so the ${moneyToString(
+          paid
+        )} ${doc.isReturn ? 'paid out' : 'paid'} no longer matches.${
+          pts
+            ? ` Its loyalty points too: ${pts.now} now, not the ${pts.saved} on its receipt.`
+            : ''
+        }`;
+    const firstVi = onlyPoints
+      ? `${whatVi} ${row.name} được lưu với ${pts.saved} điểm thưởng hoàn lại nhưng nay hoàn ${pts.now} điểm, nên biên nhận không còn khớp với điểm của khách; số tiền ${moneyToString(
+          paid
+        )} vẫn như cũ.`
+      : `${whatVi} ${row.name} được lưu với số ${moneyToString(
+          saved
+        )} nhưng nay tính ra ${moneyToString(now)}, nên số ${moneyToString(
+          paid
+        )} đã thanh toán không còn khớp.${
+          pts
+            ? ` Điểm thưởng cũng vậy: nay ${pts.now} điểm, không phải ${pts.saved} điểm như trên biên nhận.`
+            : ''
+        }`;
     throw refuse(
       'DRAFT_TOTAL_CHANGED',
-      `${what} ${row.name} was saved at ${moneyToString(
-        saved
-      )} but works out at ${moneyToString(now)} now, so the ${moneyToString(
-        paid
-      )} ${
-        doc.isReturn ? 'paid out' : 'paid'
-      } no longer matches. ${
+      `${firstEn} ${
         counted
           ? 'This session is already counted: reject its batch, discard the draft, close the session again, and record it in the next session.'
           : 'Cancel the draft and record it again, then close the session.'
-      }${cashEn}${
+      }${
+        onlyPoints && !counted
+          ? ' Recorded again, it pays back the same: hand over nothing.'
+          : cashEn
+      }${
         doc.redeemsPoints
           ? ' It was paid with loyalty points, which may be worth another amount now: record it with the points or the payment it takes today. Or, if the value of a point was changed, set it back to what it was, and the session posts as it is.'
           : ''
       } Nothing was posted.` +
-        ` ${whatVi} ${row.name} được lưu với số ${moneyToString(
-          saved
-        )} nhưng nay tính ra ${moneyToString(now)}, nên số ${moneyToString(
-          paid
-        )} đã thanh toán không còn khớp. ${
+        ` ${firstVi} ${
           counted
             ? 'Ca này đã kiểm đếm: hãy từ chối lô của ca, hủy bản nháp, đóng ca lại, rồi ghi lại ở ca sau.'
             : 'Hãy hủy bản nháp và ghi lại, rồi đóng ca.'
-        }${cashVi}${
+        }${
+          onlyPoints && !counted
+            ? ' Khi ghi lại, phiếu hoàn đúng số tiền cũ: đừng đưa thêm tiền.'
+            : cashVi
+        }${
           doc.redeemsPoints
             ? ' Giao dịch này đã dùng điểm thưởng, nay có thể có giá trị khác: hãy ghi lại với số điểm hoặc số tiền cần trả hôm nay. Hoặc, nếu giá trị của điểm đã bị đổi, hãy đặt lại như cũ, và ca sẽ ghi sổ như hiện có.'
             : ''
@@ -1683,6 +1860,7 @@ async function refuseChangedDrafts(
         isReturn: !!doc.isReturn,
         ...(counted ? { counted } : {}),
         ...(doc.redeemsPoints ? { points: String(doc.loyaltyPoints) } : {}),
+        ...(pts ? { pointsBack: pts } : {}),
         saved: moneyToString(saved),
         now: moneyToString(now),
         paid: moneyToString(paid),

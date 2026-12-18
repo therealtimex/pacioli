@@ -6476,6 +6476,12 @@ export default language({
       '{invoice}, zwrot do {sale}, wypłacono w kwocie {paid}, ale teraz daje {now}, na przykład dlatego, że odrzucono wcześniejszy zwrot do {sale} z tej zmiany. Nie da się go zaksięgować w tej postaci.',
     'till.changed.handOver':
       'Odrzuć go i zrób jeszcze raz przed zamknięciem zmiany. Klient ma już {paid}: wypłać tylko {more}.',
+    'till.changed.whatPoints':
+      '{invoice}, zwrot do {sale}, daje teraz {now}, a nie {saved} z paragonu, na przykład dlatego, że odrzucono wcześniejszy zwrot do {sale} z tej zmiany. Kwota, {paid}, jest ta sama. Nie da się go zaksięgować w tej postaci.',
+    'till.changed.pointsToo':
+      'Zmieniają się też punkty lojalnościowe: teraz {now}, a nie {saved} z paragonu.',
+    'till.changed.samePoints':
+      'Odrzuć go i zrób jeszcze raz przed zamknięciem zmiany, żeby paragon zgadzał się z punktami klienta. Nic nie wypłacaj.',
     'till.changed.short':
       'Odrzuć go i zrób jeszcze raz przed zamknięciem zmiany. Nic nie wypłacaj: klient ma już o {short} więcej, niż daje zwrot, więc przy liczeniu gotówki zabraknie tej kwoty.',
     'till.held.overThen':
@@ -6666,7 +6672,11 @@ export default language({
     'till.section.discounts': 'Rabaty',
     'till.section.taxes': 'Podatki',
     'till.section.loyalty': 'Wykorzystane punkty',
-    'till.section.loyaltyValue': '{points} pkt · {amount}',
+    'till.section.loyaltyValue': '{points} · {amount}',
+    'till.points.one': '{n} pkt',
+    'till.points.few': '{n} pkt',
+    'till.points.many': '{n} pkt',
+    'till.points.other': '{n} pkt',
     'till.section.byMethod': 'Według metody płatności',
     'till.section.cash': 'Gotówka',
     'till.section.opening': 'Stan na otwarcie',
@@ -6734,6 +6744,36 @@ export default language({
     'till.tie.row.overShort': 'Nadwyżka/niedobór gotówki {account}',
     'till.tie.row.cashOut': 'Gotówka wypłacona na {account}',
     'till.tie.row.tax': 'Podatek {account}',
+    'till.return.pointsSale':
+      'Sprzedaż {invoice} opłacono częściowo lub w całości punktami lojalnościowymi. Pacioli wylicza, ile zwrócić i ile punktów wraca do klienta: sprawdź to, zanim cokolwiek wydasz.',
+    'till.return.check':
+      'Sprawdź, ile zwrócić',
+    'till.return.figures':
+      'Zwróć {amount} ({method}) i oddaj {points}.',
+    'till.return.figuresNothing':
+      'Nie zwracaj pieniędzy, oddaj {points}.',
+    'till.return.figuresCredited':
+      '{amount} z tego zamiast tego zmniejsza dług klienta.',
+    'till.return.figuresChanged':
+      'Kwoty zmieniły się od czasu ich pokazania. Nic nie zapisano: sprawdź nowe i zapisz zwrot ponownie.',
+    'till.return.confirm':
+      'Zapisz zwrot na tych kwotach',
+    'till.refusal.RETURN_POINTS_SALE_TWICE':
+      'Jedna ze zmian ma już niezaksięgowany zwrot tej sprzedaży, opłaconej punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy. Resztę zwróć, gdy ta zmiana zostanie zaksięgowana.',
+    'till.return.pointsInOtherSession':
+      'Sprzedaż {invoice} opłacono punktami lojalnościowymi, a zmiana {session} ma jej zwrot ({earlier}), jeszcze niezaksięgowany. Resztę zwróć tutaj, gdy tamta zmiana zostanie zaksięgowana.',
+    'till.refusal.RETURN_PREVIEW_NEEDED':
+      'Najpierw sprawdź, ile zwrócić. Nic nie zapisano: jeszcze nie wypłacaj pieniędzy.',
+    'till.refusal.RETURN_PREVIEW_CHANGED':
+      'Kwoty zwrotu zmieniły się od czasu ich pokazania. Nic nie zapisano: jeszcze nie wypłacaj pieniędzy, sprawdź nowe kwoty i zapisz zwrot ponownie.',
+    'till.receipt.loyaltyBack':
+      'Zwrócone punkty lojalnościowe ({points})',
+    'till.section.loyaltyBack':
+      'Zwrócone punkty',
+    'till.tie.row.loyalty':
+      'Punkty lojalnościowe {account}',
+    'till.tie.row.loyaltyPoints':
+      'Punkty lojalnościowe (w punktach)',
     'till.session.closedBy': 'Policzył i zamknął: {name}, {at}.',
     'till.session.cashAccount': 'Konto gotówki: {account}.',
     'till.session.superseded':

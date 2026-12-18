@@ -179,6 +179,10 @@ export interface TillSection {
   /** The invoices' tax rows per tax account, signed (master 87daa889). */
   taxesByAccount?: { account: string; amount: string }[];
   loyaltyRedeemed: { points: number | string; amount: string };
+  /** Issue 201: the points the session's returns gave back (only if any). */
+  loyaltyReturned?: { points: number | string; amount: string };
+  /** Issue 201: the loyalty expense accounts the points posted to. */
+  loyaltyAccounts?: string[];
   byMethod: {
     method: string;
     type: MethodType;
@@ -234,6 +238,8 @@ export const TIE_ROW_KEYS = [
   'overShort',
   'cashOut',
   'tax',
+  'loyalty',
+  'loyaltyPoints',
 ] as const;
 export interface TillTie {
   session?: string;
@@ -379,6 +385,8 @@ export interface TillSession {
     now: string;
     handOver?: string;
     short?: string;
+    /** Issue 201 (verdict v21 S2): its loyalty points moved: saved (on its receipt) and now. */
+    points?: { saved: number; now: number };
   }[];
   /** Issue 182: who closed it; someone else asking again is its second maker (absent: they aren't). */
   asksAgain?: string;
@@ -531,6 +539,8 @@ export interface Receipt {
   change: string;
   coupon?: { code: string } | null;
   loyaltyRedeemed: { points: string; amount: string } | null;
+  /** Issue 201: the points a return gives back, at their posted value. */
+  loyaltyReturned?: { points: string; amount: string; worth?: string } | null;
   isReturn: boolean;
   /** Vietnam: the VAT invoice (e-invoice) is issued separately. */
   vatInvoiceFollows: boolean;
@@ -581,6 +591,21 @@ export interface SaleResult {
   returnAgainst?: string;
   /** A return: the part not refunded, which lowers the customer's balance. */
   creditedToAccount?: string;
+  /** Issue 201: a return of a sale paid with points: the points back. */
+  pointsBack?: { points: number; value: string } | null;
+}
+
+/**
+ * Issue 201: what a return of a sale paid with points comes to, asked before
+ * the goods are taken (POST …/return-preview). It is sent back with the
+ * return as `expected`; the server records it only on these figures.
+ */
+export interface ReturnPreview {
+  returnAgainst: string;
+  total: string;
+  refund: { method: string; amount: string } | null;
+  creditedToAccount: string;
+  pointsBack: { points: number; value: string } | null;
 }
 
 export interface ReturnSource {
@@ -590,8 +615,14 @@ export interface ReturnSource {
   sameSession: boolean;
   /** Not posted yet (another session's sale awaiting approval). */
   posted: boolean;
-  /** Paid with loyalty points: it can't be returned yet (issue 180). */
+  /** Paid with loyalty points: it can't be returned yet (issue 180; since
+   * issue 201 only in Singapore). */
   redeemedPoints?: boolean;
+  /** Issue 201: paid with points; its return's figures are checked first. */
+  pointsSale?: boolean;
+  /** Issue 201 (verdict v20 S2): another till session's unposted return of
+   * it; none here until that session posts. */
+  pointsReturnInOtherSession?: { invoice: string; session: string };
   lines: {
     item: string;
     itemName: string;
@@ -1366,6 +1397,9 @@ export const TILL_REFUSAL_CODES = [
   'PRICE_CHANGED',
   'RETURN_EXCEEDS_SOLD',
   'RETURN_OVER_SALE',
+  'RETURN_POINTS_SALE_TWICE',
+  'RETURN_PREVIEW_CHANGED',
+  'RETURN_PREVIEW_NEEDED',
   'RETURN_REDEEMED_POINTS',
   'RETURN_SOURCE_NOT_POSTED',
   'SALE_POSTED',

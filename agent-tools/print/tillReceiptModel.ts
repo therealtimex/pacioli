@@ -153,6 +153,18 @@ export async function tillReceiptModel(
     };
   }
 
+  // #201 part 2: the points a return gives back, as the sale's row shows
+  // what it redeemed: at the value they posted, and what they were worth.
+  let loyaltyReturned: ReceiptModel['loyaltyReturned'] = null;
+  if (isReturn && doc.redeemLoyaltyPoints && points > 0 && doc.loyaltyProgram) {
+    const { amount, worth } = await printedPoints(sale);
+    loyaltyReturned = {
+      points: String(points),
+      amount: norm(amount),
+      ...(worth ? { worth: norm(worth) } : {}),
+    };
+  }
+
   const codes = ((doc.coupons as Doc[] | undefined) ?? [])
     .map((r) => (r.coupons as string) || '')
     .filter(Boolean);
@@ -380,6 +392,7 @@ export async function tillReceiptModel(
     change: tendered !== null ? show(tendered - cash) : '0',
     coupon: codes.length ? { code: codes.join(', ') } : null,
     loyaltyRedeemed,
+    ...(loyaltyReturned ? { loyaltyReturned } : {}),
     isReturn,
     vatInvoiceFollows: (country ?? '').toLowerCase() === 'vietnam',
     numberStyle: pm.numberStyle,
