@@ -66,6 +66,7 @@ import {
   docRow,
   onlyAgainst,
   taxDocs,
+  TaxDoc,
   taxMoney as money,
 } from './taxLedger';
 import { VAT_RETURN_PREVIEW_NOTE, vatPeriod } from './taxPeriod';
@@ -259,6 +260,40 @@ export function collectRuns(
 }
 
 /**
+ * #235 (factored out of pitLedgerTie, unchanged): a payroll credit to a
+ * liability (3335 withheld; the tax calendar's insurance on 338x too): the
+ * account credited in an entry that posts to 3341 (the payroll entry, where
+ * 3341 nets to the net pay, or a separate Dr 3341 / Cr 3335). Its month is
+ * the payroll period of the payroll call that drafted the entry, else the
+ * posting month. Null when the document isn't one.
+ */
+export async function payrollCreditOf(
+  fyo: Fyo,
+  doc: TaxDoc,
+  payableName: string | undefined
+): Promise<PayrollCredit | null> {
+  const on3341 = !!payableName && (doc.other.get(payableName) ?? ZERO) !== ZERO;
+  if (!(doc.owed > ZERO && on3341)) return null;
+  const posted = doc.date.slice(0, 7);
+  const period =
+    doc.schemaName === 'JournalEntry'
+      ? await payrollPeriodOf(fyo, doc.name)
+      : null;
+  return {
+    month: period ?? posted,
+    monthFrom: period ? 'payrollPeriod' : 'postingDate',
+    posted,
+  };
+}
+
+export interface PayrollCredit {
+  month: string;
+  monthFrom: 'payrollPeriod' | 'postingDate';
+  /** The posting month. */
+  posted: string;
+}
+
+/**
  * #109q (shared with get_pit_finalisation): the payroll periods' tax tied to
  * the withholdings credited to 3335 (see the file's head), over `months`.
  */
@@ -312,20 +347,12 @@ export async function pitLedgerTie(
   const payments: Record<string, unknown>[] = [];
   const differences: Record<string, unknown>[] = [];
   for (const doc of docs) {
-    // A withholding: 3335 credited in an entry that posts to 3341 (the
-    // payroll entry, where 3341 nets to the net pay, or a separate
-    // Dr 3341 / Cr 3335).
-    const on3341 = !!payable && (doc.other.get(payable.name) ?? ZERO) !== ZERO;
-    if (doc.owed > ZERO && on3341) {
-      const posted = doc.date.slice(0, 7);
-      const period =
-        doc.schemaName === 'JournalEntry'
-          ? await payrollPeriodOf(fyo, doc.name)
-          : null;
-      const m = period ?? posted;
+    const w = await payrollCreditOf(fyo, doc, payable?.name);
+    if (w) {
+      const { month: m, posted } = w;
       const row = docRow(doc, {
         month: m,
-        monthFrom: period ? 'payrollPeriod' : 'postingDate',
+        monthFrom: w.monthFrom,
         postedIn: posted,
       });
       if (opts.months.has(m)) {

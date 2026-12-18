@@ -189,7 +189,7 @@ interface LedgerRow {
   date: unknown;
 }
 
-async function balanceBefore(
+export async function balanceBefore(
   fyo: Fyo,
   account: string,
   fromDate: string
@@ -206,7 +206,7 @@ async function balanceBefore(
 }
 
 /** The period's 33311 / 1331 movements, invoices apart from other entries. */
-async function ledgerTie(
+export async function ledgerTie(
   fyo: Fyo,
   out: string,
   inp: string,

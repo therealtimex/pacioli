@@ -140,6 +140,12 @@ export function register(router: Router) {
     (ctx) => respond(ctx, 'get_chase_list'),
     { agentSurface: true }
   );
+  // Issue 235: the tax calendar under the same path.
+  router.post(
+    '/api/agent-tools/finance/tax-calendar',
+    (ctx) => respond(ctx, 'get_tax_calendar'),
+    { agentSurface: true }
+  );
   // Issue 233: budget against actual under the same path.
   router.post(
     '/api/agent-tools/finance/budget-variance',

@@ -3,7 +3,7 @@
  * forecast. The engine is agent-tools/finance/; these are the tools. Also
  * at POST /api/agent-tools/finance/kpis and /finance/cash-forecast; issue
  * 236's get_payment_behaviour and get_chase_list at /finance/payment-behaviour
- * and /finance/chase-list.
+ * and /finance/chase-list; issue 235's tax calendar at /finance/tax-calendar.
  */
 import {
   behaviourOut,
@@ -20,6 +20,7 @@ import {
   LIMIT_MIN,
 } from '../finance/chase';
 import { cashForecast } from '../finance/forecast';
+import { taxCalendar } from '../finance/taxCalendar';
 import { DEFAULT_MONTHS, financeKpis, MAX_MONTHS } from '../finance/kpis';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -125,5 +126,91 @@ export const getChaseListTool: ReadTool = {
   input: chaseInput,
   async run(ctx, args: InferShape<typeof chaseInput.shape>) {
     return chaseOut(ctx.fyo, await chaseList(ctx.fyo, args));
+  },
+};
+
+const taxCalendarInput = s.object({
+  asOf: s.date(
+    'The day to read at: everything as at its end (payments dated on or before it).'
+  ),
+  horizon: s.enum(
+    ['13weeks', '12months'] as const,
+    'As get_cash_forecast: 13 weeks (Monday to Sunday, the first holding asOf) or 12 calendar months. Obligations dated in it are marked inHorizon.'
+  ),
+  vatFrequency: s.optional(
+    s.enum(
+      ['monthly', 'quarterly'] as const,
+      'Vietnam: how the company files VAT, for this answer only (the owner saves it on the VAT return page). Without it VAT is unknown.'
+    )
+  ),
+  annualEstimate: s.optional(
+    s.string({
+      max: 30,
+      description:
+        "Vietnam: the year's CIT as estimated (đồng), for the CIT year in choices.citYear: the 80% line's target while the year runs, and the final remainder when get_cit_return can't give one.",
+    })
+  ),
+  annualFinalised: s.optional(
+    s.string({
+      max: 30,
+      description:
+        "Vietnam: the year's CIT as finalised (đồng), for choices.citYear; wins over get_cit_return's E1 and annualEstimate for the 80% line.",
+    })
+  ),
+  insuranceAccounts: s.optional(
+    s.object({
+      bhxh: s.optional(
+        s.string({ max: 20, description: 'BHXH account code; default 3383.' })
+      ),
+      bhyt: s.optional(
+        s.string({ max: 20, description: 'BHYT account code; default 3384.' })
+      ),
+      bhtn: s.optional(
+        s.string({
+          max: 20,
+          description:
+            'BHTN account code; default 3386 on Circular 99, 3385 otherwise.',
+        })
+      ),
+    })
+  ),
+  stated: s.optional(
+    s.array(
+      s.object({
+        label: s.string({ min: 1, max: 140, description: 'What it is.' }),
+        amount: s.string({
+          max: 30,
+          description: 'The amount owed, company currency.',
+        }),
+        dueDate: s.optional(s.date('The day it is due; none: undated.')),
+        layer: s.int({
+          min: 1,
+          max: 3,
+          description: '1 collected on trade, 2 payroll, 3 tax on profit.',
+        }),
+        account: s.optional(
+          s.string({
+            max: 140,
+            description:
+              'Its liability account (code or name). Refused when the calendar already reads it (STATED_ACCOUNT_COVERED).',
+          })
+        ),
+      }),
+      {
+        max: 50,
+        description:
+          'Obligations the books do not hold, for this answer only (never saved).',
+      }
+    )
+  ),
+});
+
+export const getTaxCalendarTool: ReadTool = {
+  name: 'get_tax_calendar',
+  kind: 'read',
+  description: `Issue 235 (preview): the company's tax and contribution payments as at asOf, read-only (nothing is posted, drafted, saved, filed or paid). Each obligation: \`kind\`, \`period\`, \`accounts\`, \`amount\` (company currency) with \`basis\` (owed: the period has ended; accruing: still running, "so far"; estimated; stated) and \`method\` (returnTool, ledgerMovement or stated), \`source\`, \`date\` {used: the last day it can be paid without a charge, basis rule/stated/none, source, lawDay, onWeekend, note, reason}, \`paid\` and \`payments\` (oldest amount first; VAT may show an \`offset\` of 1331 set off in the same entry), \`corrections\`, \`unpaid\`, \`status\` (paid, partlyPaid, unpaid, overdue with overdueSince) and \`inHorizon\`. \`credits\` (a VAT carried forward), \`unknown\` (with \`reason\` and the \`fact\` that would size or date it: ask the owner for it, never guess), \`ties\` per queue (the accounts' balance against Σ unpaid, \`difference\`), \`lateCharges\` (rates and sources; amounts are never computed), \`choices\` (where each fact came from), \`issues\`, \`assumptions\` and \`cannotKnow\`: say them. Each queue lists the periods ending in the 12 months before asOf's month and the running one (\`listedFrom\`); older balances are an "owed before" item. Vietnam: VAT (get_vat_return [40]; running period from the ledger; needs vatFrequency until the owner saves it), FCT withheld (due as get_fct_return dates it; a 33311 payment counts as the contractor's VAT when its entry is on the contractor's payable or links the voucher that withheld it, else the company's own: FCT_VAT_PAYMENT_UNNAMED), CIT provisional (get_cit_quarters as at asOf), the CIT final remainder (get_cit_return's I1 with the provisional tax paid by asOf, less the unpaid quarters) and \`citEightyPercent\` (target 80% of annualFinalised, else E1 after the year, else annualEstimate; \`toReach\` is advice), PIT withheld (3335 by quarter, as get_pit_return's tie), insurance (BHXH, BHYT, BHTN by payroll month, due the last day of the next month; a weekend move is not confirmed) and the trade-union fee (3382, undated). A sub-tool's refusal is an unknown item naming its code, never a refusal of the answer. Another country: its liability tax accounts' balances, undated. Refused: NO_FISCAL_YEAR; an asOf that isn't a date; a stated obligation on an account the calendar reads (STATED_ACCOUNT_COVERED).`,
+  input: taxCalendarInput,
+  async run(ctx, args: InferShape<typeof taxCalendarInput.shape>) {
+    return taxCalendar(ctx, args as never);
   },
 };
