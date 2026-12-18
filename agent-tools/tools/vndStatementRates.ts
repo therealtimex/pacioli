@@ -6,11 +6,12 @@
  * The owner saves them (POST /api/approvals/settings vndStatementRates); an
  * agent never does (lead, C1 (a)): it tells the owner what's missing.
  */
+import { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import { booksCurrency, booksInVnd } from 'models/regionalModels/vn/vndFigures';
 import { VND_STATEMENT_RATE } from 'models/regionalModels/vn/vndStatementRates';
 import { AgentToolError, fieldError } from '../errors';
-import { fiscalYearOf } from '../forms/fiscalYear';
+import { fiscalYearOf, previousFiscalYear } from '../forms/fiscalYear';
 import { savedYearInput } from '../forms/savedRates';
 import { TRANSLATABLE_FORMS, TranslationInput } from '../forms/translate';
 import { InferShape, s } from '../spec';
@@ -60,11 +61,48 @@ function fill(
   else (t as Record<string, unknown>)[m.input] = '1';
 }
 
+/** At most this many ended years are listed, newest first. */
+const YEARS_LISTED = 20;
+
+/**
+ * #111 C2 (Product/UX 18 S2-1): the fiscal years that have ended, from the
+ * one holding the books' first entry, newest first; and, while none has,
+ * the day the first one ends (that of today's year when nothing is posted).
+ */
+async function endedYears(
+  fyo: Fyo,
+  today: string
+): Promise<{
+  ended: { fromDate: string; toDate: string }[];
+  firstEnds: string | null;
+}> {
+  const first = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['date'],
+    filters: { reverted: false },
+    orderBy: 'date',
+    order: 'asc',
+    limit: 1,
+  })) as { date: string | Date }[];
+  const began = first[0] ? isoDay(first[0].date) : today;
+  const ended: { fromDate: string; toDate: string }[] = [];
+  let fy = await fiscalYearOf(fyo, today);
+  while (ended.length < YEARS_LISTED) {
+    fy = await previousFiscalYear(fyo, fy);
+    if (fy.end < began) break;
+    ended.push({ fromDate: fy.start, toDate: fy.end });
+  }
+  const firstEnds = ended.length ? null : (await fiscalYearOf(fyo, began)).end;
+  return { ended, firstEnds };
+}
+
+const isoDay = (v: string | Date) =>
+  typeof v === 'string' ? v.slice(0, 10) : v.toISOString().slice(0, 10);
+
 export const getVndStatementRates: ReadTool = {
   name: 'get_vnd_statement_rates',
   kind: 'read',
   description:
-    "Vietnam, Circular 99 (#111 C, preview): a fiscal year's statements in VND for a company keeping its books in another currency. Read once for the year's three statements (B01-DN at the year's end, B02-DN and B03-DN over the year): `needs`, everything they need (each with `input` as get_statutory_form's translation names it, `words`, a movement's `date` or an equity account's `account`, and the `forms` needing it); `missing`, the needs the owner hasn't saved; `saved`, the rates in use (`used`: each with savedOn, and fromYearBefore when this year's opening or comparative rate is the year before's), the day of the latest save (`savedOn`), when replaced rates were saved (`replacedOn`) and the `earlier` values. A movement needs a rate saved for its own day. Equity at the start saved against other books than now is missing again. The owner saves them (POST /api/approvals/settings vndStatementRates); an agent never does: tell the owner what's missing. With nothing missing, get_statutory_form or print_statutory_form with translation {saved: true} gives each statement in VND. `complete`: nothing missing and no form refused (a form's `refused` says why). `ended`: whether the year has ended. Refused on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION).",
+    "Vietnam, Circular 99 (#111 C, preview): a fiscal year's statements in VND for a company keeping its books in another currency. Read once for the year's three statements (B01-DN at the year's end, B02-DN and B03-DN over the year): `needs`, everything they need (each with `input` as get_statutory_form's translation names it, `words`, a movement's `date` or an equity account's `account`, and the `forms` needing it); `missing`, the needs the owner hasn't saved; `saved`, the rates in use (`used`: each with savedOn, and fromYearBefore when this year's opening or comparative rate is the year before's), the day of the latest save (`savedOn`), when replaced rates were saved (`replacedOn`) and the `earlier` values. A movement needs a rate saved for its own day. Equity at the start saved against other books than now is missing again. The owner saves them (POST /api/approvals/settings vndStatementRates); an agent never does: tell the owner what's missing. With nothing missing, get_statutory_form or print_statutory_form with translation {saved: true} gives each statement in VND. `complete`: nothing missing and no form refused (a form's `refused` says why). `ended`: whether the year has ended; `years`: the fiscal years that have ended, newest first, from the one holding the books' first entry (at most 20); `firstEnds`: while none has, the day the first one ends. Refused on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION).",
   input,
   async run(ctx, args: Args) {
     const { fyo } = ctx;
@@ -140,9 +178,12 @@ export const getVndStatementRates: ReadTool = {
     const left = [...missing.values()];
     // Verifier v35 S4: a form refused for another reason isn't complete.
     const refused = forms.some((f) => f.refused);
+    const years = await endedYears(fyo, today);
     return {
       fiscalYear: { fromDate: fy.start, toDate: fy.end },
       ended: fy.end < today,
+      years: years.ended,
+      firstEnds: years.firstEnds,
       booksCurrency: booksCurrency(fyo),
       needs: [...needs.values()],
       missing: left,

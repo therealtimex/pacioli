@@ -12,6 +12,7 @@
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
+import { companyToday } from 'models/companyTimeZone';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
@@ -110,6 +111,7 @@ const needs = (r: Any) =>
 const line = (out: Any, code: string) =>
   out.lines.find((l: Any) => l.code === code);
 const Y26 = '2026-01-01';
+const Y26_SPAN = { fromDate: '2026-01-01', toDate: '2026-12-31' };
 
 test('setup: a TT99 company in Vietnam keeping its books in USD', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -143,6 +145,14 @@ test('setup: a TT99 company in Vietnam keeping its books in USD', async (t) => {
 test('nothing saved: the year’s needs for the three forms, all missing', async (t) => {
   const r = await read('get_vnd_statement_rates', { fiscalYear: Y26 });
   t.deepEqual(r.fiscalYear, { fromDate: '2026-01-01', toDate: '2026-12-31' });
+  // C2 (S2-1): the years that have ended since the books' first entry
+  // (2026-01-05): none until 2026 ends, and the day it does.
+  if ((await companyToday(fyo)) <= '2026-12-31') {
+    t.deepEqual([r.years, r.firstEnds], [[], '2026-12-31'], 'none ended yet');
+  } else {
+    t.deepEqual(r.years.at(-1), Y26_SPAN, 'the first is 2026');
+    t.equal(r.firstEnds, null);
+  }
   t.deepEqual(needs(r), [
     ['averageRate', null],
     ['closingRate', null],
@@ -606,6 +616,33 @@ test('C2: the forms page reads the same through GET /api/view/vnd-statement-rate
   t.equal(bad.status, 400, 'a date the page did not write: 400');
   const agent = await view(AGENT_TOKEN, { fiscalYear: Y26 });
   t.equal(agent.status, 403, 'the agent reads the tool, not the page');
+  t.end();
+});
+
+test('C2 (S2-1): the ended years go back to the one holding the books’ first entry, newest first', async (t) => {
+  await post([
+    await je('2023-05-02', 'CU-2023', [
+      { account: '1111', debit: '10' },
+      { account: '5111', credit: '10' },
+    ]),
+  ]);
+  const r = await read('get_vnd_statement_rates', { fiscalYear: Y26 });
+  const starts = r.years.map((y: Any) => y.fromDate);
+  t.deepEqual(
+    starts.slice(-3),
+    ['2025-01-01', '2024-01-01', '2023-01-01'],
+    'down to 2023'
+  );
+  t.ok(
+    starts.every((x: string, i: number) => i === 0 || x < starts[i - 1]),
+    'newest first'
+  );
+  t.equal(r.firstEnds, null, 'a year has ended');
+  const today = await companyToday(fyo);
+  t.ok(
+    r.years.every((y: Any) => y.toDate < today),
+    'every one ended before today'
+  );
   t.end();
 });
 
