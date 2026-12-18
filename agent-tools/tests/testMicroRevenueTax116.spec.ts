@@ -642,6 +642,9 @@ async function january2027(fyo: Fyo, t: test.Test) {
   await item(fyo, 'Quần áo', 'Thời trang');
   await item(fyo, 'Sửa đồ', 'Dịch vụ may');
   await kinds(fyo, 2027, { 'Thời trang': 'goods', 'Dịch vụ may': 'services' });
+  // Posted first: the books start with the first year that has an entry.
+  await sale(fyo, '2027-01-05', [['Quần áo', 30_000_000]]);
+  await sale(fyo, '2027-01-06', [['Sửa đồ', 8_000_000]]);
   const group = await settings(fyo, {
     microTaxGroup: {
       vat: 'revenuePercent',
@@ -650,8 +653,6 @@ async function january2027(fyo: Fyo, t: test.Test) {
     },
   });
   t.equal(group.status, 200, 'both taxes on revenue from 2027');
-  await sale(fyo, '2027-01-05', [['Quần áo', 30_000_000]]);
-  await sale(fyo, '2027-01-06', [['Sửa đồ', 8_000_000]]);
 }
 
 const totals = (r: Awaited<ReturnType<typeof microRevenueTax>>) => [
@@ -697,6 +698,17 @@ test('a December sale returned in January: the page offers the sale’s year whe
     [2027],
     'a quarter of a year before today’s has its own year’s kinds'
   );
+  // Before Circular 58 no year has kinds: a 2025 sale's return takes 2026's.
+  const old = await sale(C, '2025-12-20', [['Quần áo', 4_000_000]]);
+  await sale(C, '2026-01-10', [['Quần áo', 4_000_000]], old);
+  const vouchers = await revenueVouchers(C, '2026-01-10', '2026-01-10');
+  t.deepEqual(
+    [...(await microShares(C, vouchers)).values()]
+      .flat()
+      .map((x) => [x.line, x.kind, x.year]),
+    [['Thời trang', 'goods', 2026]],
+    'a 2025 sale returned in 2026 goes by 2026’s kinds'
+  );
   t.end();
 });
 
@@ -737,6 +749,17 @@ test('a sale of a TT133 year returned in the first micro year goes by the return
 
 test('515 stands in S1 and S3a also when no kind has a CIT figure', async (t) => {
   const E = await company();
+  const entry = E.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: '2027-02-10',
+    userRemark: 'Lãi tiền gửi (synthetic)',
+    accounts: [
+      { account: await leaf(E, '1111'), debit: E.pesa(7_000) },
+      { account: await leaf(E, '515'), credit: E.pesa(7_000) },
+    ],
+  });
+  await entry.sync();
+  await entry.submit();
   t.equal(
     (
       await settings(E, {
@@ -749,22 +772,38 @@ test('515 stands in S1 and S3a also when no kind has a CIT figure', async (t) =>
     ).status,
     200
   );
-  const entry = E.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+  t.equal(
+    (
+      await settings(E, {
+        microTaxGroup: {
+          vat: 'deduction',
+          cit: 'revenuePercent',
+          effectiveFrom: '2027-04-01',
+        },
+      })
+    ).status,
+    200,
+    'group 3 from Q2'
+  );
+  const april = E.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
-    date: '2027-02-10',
-    userRemark: 'Lãi tiền gửi (synthetic)',
+    date: '2027-05-10',
+    userRemark: 'Lãi tiền gửi quý 2 (synthetic)',
     accounts: [
-      { account: await leaf(E, '1111'), debit: E.pesa(7_000) },
-      { account: await leaf(E, '515'), credit: E.pesa(7_000) },
+      { account: await leaf(E, '1111'), debit: E.pesa(9_000) },
+      { account: await leaf(E, '515'), credit: E.pesa(9_000) },
     ],
   });
-  await entry.sync();
-  await entry.submit();
-  for (const id of ['VN-S1-DNSN', 'VN-S3a-DNSN']) {
+  await april.sync();
+  await april.submit();
+  for (const [id, fromDate, toDate, interest] of [
+    ['VN-S1-DNSN', '2027-01-01', '2027-03-31', '7000.00'],
+    ['VN-S3a-DNSN', '2027-04-01', '2027-06-30', '9000.00'],
+  ]) {
     const b = (await invokeAgentTool(E, 'get_accounting_book', {
       book: id,
-      fromDate: '2027-01-01',
-      toDate: '2027-03-31',
+      fromDate,
+      toDate,
     })) as Any;
     const rows = ((b.result ?? b.data ?? b).sections as Any[]).flatMap(
       (s: Any) => s.rows.map((r: Any) => [r.kind, r.cells.amount])
@@ -773,7 +812,7 @@ test('515 stands in S1 and S3a also when no kind has a CIT figure', async (t) =>
       rows.filter(
         (r: Any) => r[0] === 'taxNotCounted' || r[0] === 'taxWorkedOut'
       ),
-      [['taxNotCounted', '7000.00']],
+      [['taxNotCounted', interest]],
       `${id}: interest only, no figure, 515 beside`
     );
   }
