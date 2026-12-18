@@ -6215,6 +6215,10 @@ export default language({
       'Số liệu của phiếu trả hàng đã thay đổi so với lúc hiển thị. Chưa ghi nhận gì: đừng hoàn tiền vội, hãy kiểm tra số mới, rồi ghi nhận lại.',
     'till.receipt.loyaltyBack':
       'Điểm thưởng hoàn lại ({points})',
+    'till.receipt.loyaltyWorth':
+      'Điểm thưởng ({points}, trị giá {worth} gồm thuế)',
+    'till.receipt.loyaltyBackWorth':
+      'Điểm thưởng hoàn lại ({points}, trị giá {worth} gồm thuế)',
     'till.section.loyaltyBack':
       'Điểm thưởng hoàn lại',
     'till.tie.row.loyalty':

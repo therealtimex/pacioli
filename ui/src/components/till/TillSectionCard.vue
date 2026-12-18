@@ -237,12 +237,24 @@ const cashTaken = computed(() =>
         <dt class="break-words">{{ tx.account }}</dt>
         <dd class="tnum">{{ amt(tx.amount, cur) }}</dd>
       </div>
-      <div class="flex justify-between gap-4">
+    </dl>
+    <!-- Issue 201 (Product/UX S3-2): the loyalty rows together, in the first
+         column, whatever the number of tax rows above; both in points. -->
+    <dl
+      class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm"
+      data-test="till-section-loyalty"
+    >
+      <div
+        class="flex justify-between gap-4 sm:col-start-1"
+        data-test="till-section-points-redeemed"
+      >
         <dt class="text-text-muted">{{ t('till.section.loyalty') }}</dt>
         <dd class="tnum">
           {{
             t('till.section.loyaltyValue', {
-              points: s.loyaltyRedeemed.points,
+              points: tn('till.points', Number(s.loyaltyRedeemed.points), {
+                n: num(s.loyaltyRedeemed.points),
+              }),
               amount: amt(s.loyaltyRedeemed.amount, cur),
             })
           }}
@@ -251,7 +263,7 @@ const cashTaken = computed(() =>
       <!-- Issue 201: what the session's returns gave back. -->
       <div
         v-if="s.loyaltyReturned"
-        class="flex justify-between gap-4"
+        class="flex justify-between gap-4 sm:col-start-1"
         data-test="till-section-points-back"
       >
         <dt class="text-text-muted">{{ t('till.section.loyaltyBack') }}</dt>

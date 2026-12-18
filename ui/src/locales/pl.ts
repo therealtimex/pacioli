@@ -6768,6 +6768,10 @@ export default language({
       'Kwoty zwrotu zmieniły się od czasu ich pokazania. Nic nie zapisano: jeszcze nie wypłacaj pieniędzy, sprawdź nowe kwoty i zapisz zwrot ponownie.',
     'till.receipt.loyaltyBack':
       'Zwrócone punkty lojalnościowe ({points})',
+    'till.receipt.loyaltyWorth':
+      'Punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
+    'till.receipt.loyaltyBackWorth':
+      'Zwrócone punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
     'till.section.loyaltyBack':
       'Zwrócone punkty',
     'till.tie.row.loyalty':

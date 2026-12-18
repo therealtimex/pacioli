@@ -16,6 +16,7 @@
  * while another till session holds an unposted return of the sale.
  */
 import { computed, ref, watch } from 'vue';
+import { RouterLink } from 'vue-router';
 import type { ReturnPreview, ReturnSource, TillMethod } from '../../lib/till';
 import {
   isZero,
@@ -139,6 +140,25 @@ function submit() {
     ...(props.figures ? { expected: props.figures } : {}),
   });
 }
+/**
+ * Product/UX S3-3 (issue 201): the other till's session in the notice's
+ * words, apart, so an approver (who can open and post it) gets a link to
+ * its page; a cashier reads the same words, without one.
+ */
+const otherSessionParts = computed(() => {
+  const o = source.value?.pointsReturnInOtherSession;
+  if (!o || !source.value) return [];
+  const mark = '\u0001';
+  return t('till.return.pointsInOtherSession', {
+    invoice: source.value.invoice,
+    earlier: o.invoice,
+    session: mark,
+  })
+    .split(mark)
+    .flatMap((text, i) =>
+      i ? [{ text: o.session, session: true }, { text }] : [{ text }]
+    );
+});
 /** What the cashier hands over and gives back, in words. */
 const figuresText = computed(() => {
   const f = props.figures;
@@ -206,13 +226,15 @@ defineExpose({
         v-else-if="source.pointsReturnInOtherSession"
         tone="info"
         data-test="till-return-points-in-other-session"
-        >{{
-          t('till.return.pointsInOtherSession', {
-            invoice: source.invoice,
-            earlier: source.pointsReturnInOtherSession.invoice,
-            session: source.pointsReturnInOtherSession.session,
-          })
-        }}</Alert
+        ><template v-for="(p, i) in otherSessionParts" :key="i"
+          ><RouterLink
+            v-if="p.session && signedIn.role === 'approver'"
+            :to="{ name: 'till-session', params: { name: p.text } }"
+            class="link whitespace-nowrap"
+            data-test="till-return-other-session-link"
+            >{{ p.text }}</RouterLink
+          ><template v-else>{{ p.text }}</template></template
+        ></Alert
       >
       <Alert
         v-else-if="source.redeemedPoints"
@@ -339,7 +361,9 @@ defineExpose({
           >
         </div>
         <div class="flex flex-wrap items-end gap-2">
-          <div class="space-y-1">
+          <!-- Product/UX S4-1 (issue 201): nothing is paid back (a sale paid
+               wholly in points): no way to pay it back to choose. -->
+          <div v-if="!figures || figures.refund" class="space-y-1">
             <Label for="till-return-method">{{
               t('till.return.refundBy')
             }}</Label>

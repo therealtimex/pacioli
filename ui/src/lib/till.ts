@@ -538,7 +538,8 @@ export interface Receipt {
   payments: { method: string; amount: string }[];
   change: string;
   coupon?: { code: string } | null;
-  loyaltyRedeemed: { points: string; amount: string } | null;
+  /** `worth`: what the points are worth with tax, where that isn't `amount`. */
+  loyaltyRedeemed: { points: string; amount: string; worth?: string } | null;
   /** Issue 201: the points a return gives back, at their posted value. */
   loyaltyReturned?: { points: string; amount: string; worth?: string } | null;
   isReturn: boolean;

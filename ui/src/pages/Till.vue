@@ -80,7 +80,7 @@ import { ApiError } from '../lib/api';
 import { currencyDecimals, toUnits, unitsToString } from '../lib/money';
 import { api, handleError as baseError, token } from '../lib/useApi';
 import { tillWaitOf } from '../lib/tillWait';
-import { focusAfter } from '../lib/focusHeading';
+import { focusAfter, focusAfterIfStill } from '../lib/focusHeading';
 import type { TillWait } from '../lib/tillWait';
 import { usePageTitle } from '../lib/usePageTitle';
 import { errorWords } from '../lib/pageState';
@@ -846,6 +846,18 @@ function dropReturnFigures() {
   returnFiguresChanged.value = false;
   returnCheckError.value = '';
 }
+/**
+ * Product/UX S3-1 (issue 201): the button disables itself while it checks
+ * or records, and focus falls to the page. The figures (or the check's
+ * error) take it then, so Tab goes on from them to "Record the return".
+ * Only while focus is still on that button or on nothing: a cashier who
+ * pressed Enter in a quantity keeps their place there.
+ */
+const RETURN_FIGURES =
+  '[data-test="till-return-check-error"], [data-test="till-return-figures"]';
+function focusReturnFigures() {
+  void focusAfterIfStill(RETURN_FIGURES, '[data-test="till-return-send"]');
+}
 async function checkReturn(body: Record<string, unknown>) {
   dropReturnFigures();
   returnChecking.value = true;
@@ -860,6 +872,7 @@ async function checkReturn(body: Record<string, unknown>) {
   } finally {
     returnChecking.value = false;
   }
+  focusReturnFigures();
 }
 async function sendReturn(body: Record<string, unknown>) {
   returnError.value = '';
@@ -889,6 +902,7 @@ async function sendReturn(body: Record<string, unknown>) {
         ...now,
       };
       returnFiguresChanged.value = true;
+      focusReturnFigures();
     } else
       returnError.value =
         returnNotFoundText(err, String(body.returnAgainst ?? '')) ??
