@@ -361,6 +361,7 @@ const VIEW_WORDS: Record<string, string> = {
   'related-party-year': 'relYear.title',
   'vnd-rates': 'nav.vndRates',
   'pit-return': 'nav.pitReturn',
+  'pit-finalisation': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
   'cit-return': 'nav.citReturn',
   // issue 130 (task set2): the page's saved choices, read with it.
