@@ -345,6 +345,11 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     await agree(t, 'correction cancelled');
 
     const second = await draft(i.name!, '2026-11-20');
+    t.equal(
+      second.split.inStock,
+      '60000.00',
+      'drafted again at 11-20: the one shipped on 11-22 still counts as in stock'
+    );
     await (await entry(second.journalEntry.name)).submit();
     await agree(t, 'corrected again');
     t.equal(
