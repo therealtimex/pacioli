@@ -11,7 +11,20 @@ import { ModelNameEnum } from 'models/types';
 import { documentContentOf } from './approvals';
 import { moneyToString } from './money';
 import { pointsBackOf } from './pointsBack';
-import type { PointsBack } from './viewTypes';
+import { withPointsSpent } from './pointsSpent';
+import type { PointsBack, PointsSpent } from './viewTypes';
+
+/** What an approval does to loyalty points: `pointsBack`, `pointsSpent`. */
+export async function withLoyaltyPoints(
+  fyo: Fyo,
+  approval: Parameters<typeof withPointsBack>[1] &
+    Parameters<typeof withPointsSpent>[1]
+): Promise<{ pointsBack?: PointsBack; pointsSpent?: PointsSpent }> {
+  return {
+    ...(await withPointsBack(fyo, approval)),
+    ...(await withPointsSpent(fyo, approval)),
+  };
+}
 
 /** `{ pointsBack }` for an approval's answer; nothing on any other. */
 export async function withPointsBack(

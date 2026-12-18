@@ -19,7 +19,7 @@ import {
   listApprovalRecords,
   requestApproval as requestApprovalRecord,
 } from '../approvals';
-import { withPointsBack } from '../approvalPointsBack';
+import { withLoyaltyPoints } from '../approvalPointsBack';
 import { withCostsNothing } from '../costsNothing';
 import { withTaxRates } from '../approvalTaxRates';
 import { AgentToolError, fieldError } from '../errors';
@@ -100,8 +100,8 @@ export const requestApproval: WriteTool = {
     const approval = {
       ...(await describeApproval(fyo, out.record)),
       ...(await withTaxRates(fyo, out.record)),
-      // Issue 201: the loyalty points a return gives back, likewise.
-      ...(await withPointsBack(fyo, out.record)),
+      // Issues 201, 197: what it does to loyalty points, likewise.
+      ...(await withLoyaltyPoints(fyo, out.record)),
       ...(await withCostsNothing(fyo, out.record)),
     };
     return {
@@ -145,8 +145,8 @@ export const getApprovalTool: ReadTool = {
     return {
       ...(await describeApproval(ctx.fyo, record)),
       ...(await withTaxRates(ctx.fyo, record)),
-      // Issue 201: the loyalty points a return gives back, likewise.
-      ...(await withPointsBack(ctx.fyo, record)),
+      // Issues 201, 197: what it does to loyalty points, likewise.
+      ...(await withLoyaltyPoints(ctx.fyo, record)),
       ...(await withCostsNothing(ctx.fyo, record)),
     };
   },

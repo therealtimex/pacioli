@@ -672,7 +672,7 @@ export default language({
     'line.loyaltyPoints': 'điểm thưởng đã đổi: {count}',
     'line.loyaltyPointsBack': 'điểm thưởng hoàn lại: {count}',
     'pointsBack.title': 'Điểm thưởng',
-    'pointsBack.count.other': '{count} điểm',
+    'pointsBack.count.other': '{shown} điểm',
     'pointsBack.gives':
       'Hoàn lại {money}. Phần còn lại, {value}, đã được trả bằng điểm, nên hoàn lại {points}.',
     'pointsBack.givesOnly':
@@ -695,6 +695,21 @@ export default language({
       '{program} đã kết thúc, nên khách hàng không dùng được các điểm này. Hãy gia hạn chương trình hoặc chuyển khách hàng sang chương trình khác.',
     'pointsBack.use.usedUp':
       '{program} đã hết số lần sử dụng, nên khách hàng không dùng được các điểm này. Hãy tăng giới hạn hoặc chuyển khách hàng sang chương trình khác.',
+    'pointsSpent.title': 'Điểm thưởng đã dùng',
+    'pointsSpent.cancel':
+      'Khách hàng đã dùng điểm được tặng từ {sale}. Khi hủy hóa đơn này, không còn hóa đơn nào tặng số điểm sau:',
+    'pointsSpent.cancelDone':
+      'Khách hàng đã dùng điểm được tặng từ {sale} trước khi hóa đơn này bị hủy. Nay không còn hóa đơn nào tặng số điểm sau:',
+    'pointsSpent.return':
+      'Khách hàng đã dùng điểm được tặng từ {sale}. Khi hàng này được trả lại, không còn hóa đơn nào tặng số điểm sau:',
+    'pointsSpent.returnDone':
+      'Khách hàng đã dùng điểm được tặng từ {sale} trước khi hàng này được trả lại. Nay không còn hóa đơn nào tặng số điểm sau:',
+    'pointsSpent.used': '{points} đã dùng cho {sale}.',
+    'pointsSpent.usedWorth': '{points} đã dùng cho {sale}, trị giá {value}.',
+    'pointsSpent.inBatch':
+      'Lô được xét theo thứ tự ghi sổ, từ trên xuống: sau số điểm mà các chứng từ phía trên chứng từ này tặng, dùng hoặc lấy lại.',
+    'pointsSpent.stays':
+      'Các hóa đơn đó không thay đổi, và số điểm này không bị trừ vào điểm khách hàng được tặng sau này.',
     'pointsBack.cancel':
       'Việc hủy sẽ lấy lại {points} mà lần trả hàng này đã hoàn cho khách hàng.',
     'partial.writeoff':
@@ -5453,7 +5468,9 @@ export default language({
     'loyalty.date': 'Ngày',
     'loyalty.points': 'Điểm',
     'loyalty.tierName': 'Hạng',
-    'loyalty.expires': 'Hết hạn',
+    'loyalty.lastDay': 'Ngày cuối dùng được',
+    'loyalty.uncovered':
+      '{points} khách hàng này đã dùng không còn được hóa đơn nào tặng: một hóa đơn đã bị hủy hoặc trả lại sau khi điểm của nó được dùng. Số điểm này đã dùng cho {sales} và không bị trừ vào điểm khách hàng được tặng sau này.',
     'loyalty.invoiceTotal': 'Tổng hóa đơn',
     'loyalty.redeemedValue': 'Giá trị điểm đã đổi',
     'loyalty.state.active': 'Có thể đổi',
@@ -5461,6 +5478,7 @@ export default language({
     'loyalty.state.redeemed': 'Đã đổi',
     'loyalty.state.later': 'Sau ngày này',
     'loyalty.state.takenBack': 'Đã lấy lại',
+    'loyalty.state.notRedeemable': 'Không đổi được',
     'loyalty.returnOf': 'Trả hàng của {sale}',
     'loyalty.pointsLink': 'Điểm thân thiết',
     'loyalty.entryCount.other': '{count} bút toán',
