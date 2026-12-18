@@ -36,7 +36,12 @@ import { companyToday } from 'models/companyTimeZone';
 import { getBatch, getBatchItems, tillSectionOfBatch } from '../batches';
 import { discardedPointsReturns, outsideBooksOf } from '../redeemedReturn';
 import { mustAskAgain } from './askAgain';
-import { heldPointsReturns, heldWayOut } from './heldPointsReturn';
+import {
+  changedDrafts,
+  changedReturnCash,
+  heldPointsReturns,
+  heldWayOut,
+} from './heldPointsReturn';
 import { lapseOf } from '../approvalEvents';
 import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
@@ -498,6 +503,27 @@ export async function tillSessionView(fyo: Fyo, name: string) {
           closingEntry: (s.closingEntry as string) || null,
           cashOut: Boolean(section?.cashOut),
         });
+  // Issue 222: a return of the session, paid back at what it was saved at,
+  // that gives back another figure now (an earlier return of the same sale
+  // in the session was discarded): shown before the close refuses it. An
+  // approved session's are held (heldPointsReturns), with their own way out.
+  const changedReturns = ['open', 'closingRequested', 'rejected'].includes(
+    String(status)
+  )
+    ? (await changedDrafts(fyo, name))
+        .filter((r) => r.isReturn)
+        .map((r) => {
+          const cash = changedReturnCash(r);
+          return {
+            invoice: r.invoice,
+            returnAgainst: r.returnAgainst,
+            paid: moneyToString(r.paid),
+            now: moneyToString(cash.now),
+            ...(cash.more ? { handOver: moneyToString(cash.more) } : {}),
+            ...(cash.less ? { short: moneyToString(cash.less) } : {}),
+          };
+        })
+    : [];
   const outside = await outsideBooksOf(fyo, name);
   const gone =
     section && batch
@@ -512,6 +538,7 @@ export async function tillSessionView(fyo: Fyo, name: string) {
   return {
     session: {
       ...(heldReturns.length ? { heldPointsReturns: heldReturns } : {}),
+      ...(changedReturns.length ? { changedReturns } : {}),
       ...(asksAgain ? { asksAgain } : {}),
       ...(nothingLeft ? { nothingLeft } : {}),
       // Issue 199: who to ask why. Not the reason: a cashier reads this view,

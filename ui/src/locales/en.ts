@@ -6078,6 +6078,18 @@ export default language({
       '{invoice} is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet. {paid} was paid back for it, {over} of it too much.',
     'till.held.whatOver':
       '{invoice} is a return of {sale} that gave back more than was paid for the goods, so it can’t post. {paid} was paid back for it, {over} of it too much.',
+    'till.held.whatStale':
+      '{invoice} is a return of {sale}. It was paid back {paid}, but with the sale’s other returns as they are now, it gives back {now}, so it can’t post as it was approved.',
+    'till.held.staleThen':
+      'Once it is discarded, make the return again in the next session, paid back the same way. It will give back {now}. The customer already has {paid}: hand over only {more}. If it was cash, the next count will be over by {paid}, because that money has left the drawer already.',
+    'till.held.staleThenNothing':
+      'Once it is discarded, make the return again in the next session, paid back the same way. It will give back {now}. Hand over nothing: the customer already has {paid}. If it was cash, the next count will be over by {now}, because that money has left the drawer already.',
+    'till.changed.what':
+      '{invoice}, a return of {sale}, was paid back {paid}, but it gives back {now} now, for example because an earlier return of {sale} in this session was discarded. It can’t post as it is.',
+    'till.changed.handOver':
+      'Discard it and record it again before closing the session. The customer already has {paid}: hand over only {more}.',
+    'till.changed.short':
+      'Discard it and record it again before closing the session. Hand over nothing: the customer already has {short} more than it gives back, so the count will be short by that.',
     'till.held.overThen':
       'Once it is discarded, make the return again so the books show it, paid back the same way. Hand over nothing: the customer already has the money. If it was cash, the next count will be over by the new return’s amount.',
     'till.held.outsidePositive':
@@ -6120,6 +6132,16 @@ export default language({
       'It was made again as {again}, but recorded with another payment method than the money was paid back by. The owner or the accountant has to correct it.',
     'till.outsideBooks.cashAgain':
       '{invoice} was made again as {again}.',
+    'till.outsideBooks.againStale':
+      'If it hasn’t been made again yet, make the return again once, paid back by {method}: it gives back {now}. The customer already has the {amount}: hand over only {more}.',
+    'till.outsideBooks.againStaleCash':
+      'If it hasn’t been made again yet, make the return again once, paid back in cash: it gives back {now}. The customer already has the {amount}: hand over only {more}.',
+    'till.outsideBooks.againStaleNothing':
+      'If it hasn’t been made again yet, make the return again once, paid back by {method}: it gives back {now}. Hand over nothing: the customer already has the {amount}.',
+    'till.outsideBooks.againStaleNothingCash':
+      'If it hasn’t been made again yet, make the return again once, paid back in cash: it gives back {now}. Hand over nothing: the customer already has the {amount}.',
+    'till.outsideBooks.staleOverCash':
+      'The next count will be over by {over}, because that money has left the drawer already.',
     'till.outsideBooks.over':
       'Record the other {over} when the bank line comes in, or with a journal entry the owner approves.',
     'till.outsideBooks.overCash':

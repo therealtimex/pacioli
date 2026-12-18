@@ -99,6 +99,13 @@ export type PointsReturn = {
    * are wrong. It can have paid back too little (tooMuch is then 0).
    */
   positive?: true;
+  /**
+   * Issue 222, with overSale: paid back as a part return while an earlier
+   * return of the same sale in the session wasn't posted yet. Posted after
+   * it, it gives back `now`, so it can't post as approved. Made again, it
+   * gives back `now`: the customer already has paidBack.
+   */
+  stale?: { now: string };
   /** What of it was paid from the drawer: the count is short by it. */
   inCash?: string;
   /** What of it wasn't, by payment method. */
@@ -126,6 +133,8 @@ export type OutsideBooks = {
   tooMuch?: string;
   /** Issue 213: the new return can give back more than this one did. */
   positive?: true;
+  /** Issue 222: what the new return gives back: the customer already has `amount`. */
+  givesNow?: string;
   /** Issue 192: from the drawer. Only of a return that gave back too much. */
   cash?: true;
   /**
@@ -159,6 +168,7 @@ export function outsideBooks(r: PointsReturn): OutsideBooks[] {
     returnAgainst: r.returnAgainst,
     ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
     ...(r.positive ? { positive: r.positive } : {}),
+    ...(r.stale ? { givesNow: r.stale.now } : {}),
     ...(r.madeAgain ? { madeAgain: r.madeAgain } : {}),
     ...(r.otherWay ? { otherWay: r.otherWay } : {}),
   };
@@ -195,6 +205,7 @@ export function outsideBooksWords(rows: OutsideBooks[]): string {
         return `${paid}. It was made again as ${o.madeAgain}.`;
       if (o.madeAgain)
         return `${paid}. It was made again as ${o.madeAgain}. If the books don't have the other ${o.tooMuch} yet, record it ${record}`;
+      if (o.givesNow) return `${paid}. ${madeAgainWords(o, by, record)}`;
       return `${paid}. If it hasn't been made again yet, make the return again once, paid back ${by}. ${
         o.positive
           ? `The customer already has the ${o.amount}: hand over only what the new return gives back beyond that.`
@@ -210,6 +221,36 @@ export function outsideBooksWords(rows: OutsideBooks[]): string {
       }`.trimEnd();
     })
     .join('');
+}
+
+/**
+ * Issue 222: a return paid back before an earlier one of the same sale
+ * posted, discarded: made again, it gives back `givesNow`, and the customer
+ * already has `amount`. What changes hands, and what the next count shows.
+ */
+function madeAgainWords(o: OutsideBooks, by: string, record: string): string {
+  const decimals = (o.amount.split('.')[1] ?? '').length;
+  const fmt = (n: number) => n.toFixed(decimals);
+  const had = Number(o.amount);
+  const now = Number(o.givesNow);
+  const hand =
+    now > had
+      ? `The customer already has the ${o.amount}: hand over only ${fmt(
+          now - had
+        )}.`
+      : `Hand over nothing: the customer already has the ${o.amount}${
+          now < had ? `, ${fmt(had - now)} more than it gives back` : ''
+        }.`;
+  const then = o.cash
+    ? ` The next count will be over by ${fmt(
+        Math.min(had, now)
+      )}, because that money has left the drawer already.`
+    : now < had
+    ? ` Record the other ${fmt(had - now)} ${record}`
+    : '';
+  return `If it hasn't been made again yet, make the return again once, paid back ${by}: it gives back ${String(
+    o.givesNow
+  )}. ${hand}${then}`;
 }
 
 /**

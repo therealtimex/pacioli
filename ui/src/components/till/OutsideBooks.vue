@@ -12,7 +12,7 @@
  */
 import { computed, h, type FunctionalComponent } from 'vue';
 import { RouterLink } from 'vue-router';
-import { methodLabel, type OutsideBooks } from '../../lib/till';
+import { madeAgainCash, methodLabel, type OutsideBooks } from '../../lib/till';
 import { session, t } from '../../lib/session';
 import { amt } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
@@ -71,6 +71,22 @@ MadeAgain.props = ['r'];
           <span v-if="r.madeAgain" :class="r.otherWay ? 'font-bold' : ''"
             ><MadeAgain :r="r"
           /></span>
+          <span v-else-if="r.givesNow" class="font-bold">{{
+            t(
+              `till.outsideBooks.againStale${
+                madeAgainCash(r.amount, r.givesNow).more ? '' : 'Nothing'
+              }${r.cash ? 'Cash' : ''}`,
+              {
+                method: methodLabel(r.method),
+                amount: amt(r.amount, currency),
+                now: amt(r.givesNow, currency),
+                more: amt(
+                  madeAgainCash(r.amount, r.givesNow).more ?? '0',
+                  currency
+                ),
+              }
+            )
+          }}</span>
           <span v-else-if="r.tooMuch" class="font-bold">{{
             t(
               `till.outsideBooks.again${r.positive ? 'Positive' : ''}${
@@ -83,8 +99,15 @@ MadeAgain.props = ['r'];
             )
           }}</span>
           {{ ' ' }}
+          <span v-if="!r.madeAgain && r.givesNow && r.cash">{{
+            t('till.outsideBooks.staleOverCash', {
+              over: amt(madeAgainCash(r.amount, r.givesNow).over, currency),
+            })
+          }}</span>
           <span
-            v-if="!r.madeAgain && (r.cash ? !r.positive : Number(r.tooMuch))"
+            v-else-if="
+              !r.madeAgain && (r.cash ? !r.positive : Number(r.tooMuch))
+            "
           >
             {{
               t(`till.outsideBooks.over${r.cash ? 'Cash' : ''}`, {
