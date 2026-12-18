@@ -920,7 +920,7 @@ for (const c of COUNTRIES) {
       };
     const seen: string[] = [];
     doc.getElementById = (id: string) =>
-      id === 'till-return-error'
+      id === 'till-return-error' || id === 'till-return-lookup-error'
         ? {
             focus: () => seen.push(`focus ${id}`),
             scrollIntoView: () => seen.push(`scroll ${id}`),
@@ -948,6 +948,16 @@ for (const c of COUNTRIES) {
           },
         });
       };
+      // Every return refusal (sweep 12-18): the lookup's too.
+      await type('till-return-invoice', 'SINV-NO-SUCH-SALE');
+      send('till-return-invoice');
+      await waitFor(() => at.byTest('till-return-lookup-error').length > 0);
+      await settle(3);
+      t.deepEqual(
+        seen.filter((s) => s.includes('till-return-lookup-error')),
+        ['scroll till-return-lookup-error', 'focus till-return-lookup-error'],
+        "a sale that can't be found: the refusal scrolled to and focused"
+      );
       await type('till-return-invoice', sales[1]);
       send('till-return-invoice');
       await waitFor(() => at.byTest('till-return-qty').length > 0);
