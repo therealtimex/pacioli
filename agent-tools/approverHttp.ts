@@ -244,7 +244,8 @@ import { partiesOf } from './approvalOverview';
 import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
-import { withPointsBack } from './approvalPointsBack';
+import { withLoyaltyPoints, withPointsBack } from './approvalPointsBack';
+import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
 import { withTaxRates } from './approvalTaxRates';
 import { bearerOf } from './http';
@@ -275,6 +276,7 @@ import type {
   BatchesListAnswer,
   InboxAnswer,
   InboxRow,
+  PointsSpent,
 } from './viewTypes';
 import { InferShape, s } from './spec';
 import {
@@ -2580,8 +2582,8 @@ export async function handleApprovalsRequest(
             approval: await serialized(async () => ({
               ...(await describeApproval(fyo, out.record)),
               ...(await withTaxRates(fyo, out.record)),
-              // Issue 201: the loyalty points a return gives back, likewise.
-              ...(await withPointsBack(fyo, out.record)),
+              // Issues 201, 197: what it does to loyalty points, likewise.
+              ...(await withLoyaltyPoints(fyo, out.record)),
               ...(await withCostsNothing(fyo, out.record)),
             })),
           }),
@@ -2610,8 +2612,8 @@ export async function handleApprovalsRequest(
               claimReceipts: await claimReceiptsOf(fyo, record.schemaName, record.name),
               // Task pr1: each rate in its tax rows; outside what is signed.
               ...(await withTaxRates(fyo, record)),
-              // Issue 201: the loyalty points a return gives back, likewise.
-              ...(await withPointsBack(fyo, record)),
+              // Issues 201, 197: what it does to loyalty points, likewise.
+              ...(await withLoyaltyPoints(fyo, record)),
               ...(await withCostsNothing(fyo, record)),
             })),
           }),
@@ -3497,6 +3499,11 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   for (const item of items)
     (item as Record<string, unknown>).claimReceipts = await claimReceiptsOf(fyo, item.schemaName, item.name);
   // Task pr1: each rate in a shown item's tax rows (not signed either).
+  // Issue 197: the batch is judged in the order it posts, all its items.
+  const { id, status } = described as { id?: string; status?: string };
+  const spent = id
+    ? await batchPointsSpentByName(fyo, await getBatchItems(fyo, id), status)
+    : new Map<string, PointsSpent>();
   for (const item of items as {
     schemaName: string;
     name: string;
@@ -3506,7 +3513,8 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
       Object.assign(
         item,
         await withTaxRates(fyo, { ...item, action: 'submit' }),
-        await withPointsBack(fyo, item)
+        await withPointsBack(fyo, item),
+        spent.has(item.name) ? { pointsSpent: spent.get(item.name) } : {}
       );
   return described;
 }

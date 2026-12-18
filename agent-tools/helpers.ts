@@ -7,6 +7,7 @@ import {
   parseAddressSnapshot,
 } from 'models/baseModels/Invoice/addressSnapshot';
 import { pointsBackOf } from './pointsBack';
+import { pointsSpentOf } from './pointsSpent';
 import { formatAddress } from './addressFormat';
 import {
   foreignInvoicePosition,
@@ -218,6 +219,12 @@ export async function loyaltyRedemption(fyo: Fyo, doc: Doc) {
   };
 }
 
+/** Issue 197: the points later sales used that this one takes away. */
+async function loyaltySpent(fyo: Fyo, doc: Doc) {
+  const spent = await pointsSpentOf(fyo, doc);
+  return spent ? { loyaltyPointsSpent: spent } : {};
+}
+
 /** What an invoice's points took off it, or (issue 201) off a return; null without any. */
 export async function loyaltyValueOf(
   fyo: Fyo,
@@ -336,6 +343,7 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...docCoupons(doc),
     // #16: the loyalty points this invoice redeems, their value and account.
     ...(await loyaltyRedemption(fyo, doc)),
+    ...(await loyaltySpent(fyo, doc)),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,

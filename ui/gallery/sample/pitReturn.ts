@@ -53,8 +53,10 @@ export const PIT_RETURN_Q3: PitReturn = {
     ),
     amount('30', R, '84000000.00', { basis: 'secondary' }),
     amount('31', N, '45000000.00', { basis: 'secondary' }),
-    amount('32', 'Thu nhập tính thuế', '41160000.00', { formula: '[33]+[34]' }),
-    amount('33', R, '-3840000.00'),
+    // The people's assessable income summed, as the server does (Product/UX
+    // 15 S4-3): NV001 12,300,000 + NV002 0 resident, EXP-01 45,000,000.
+    amount('32', 'Thu nhập tính thuế', '57300000.00', { formula: '[33]+[34]' }),
+    amount('33', R, '12300000.00'),
     amount('34', N, '45000000.00'),
     amount(
       '35',
