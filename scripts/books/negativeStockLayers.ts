@@ -15,10 +15,8 @@ import {
   DEFAULT_DISPLAY_PRECISION,
   DEFAULT_INTERNAL_PRECISION,
 } from 'fyo/utils/consts';
-import {
-  inValuationOrder,
-  negativeStockLayers,
-} from 'models/inventory/valuation';
+import { inStockOrder, STOCK_DATES_BY_DAY } from 'models/inventory/stockOrder';
+import { negativeStockLayers } from 'models/inventory/valuation';
 import { getMoneyMaker } from 'pesa';
 
 export type NegativeLayerRow = {
@@ -84,6 +82,12 @@ export function negativeStockLayersIn(dbPath: string): NegativeLayerRow[] {
         `select ${fields} from "StockLedgerEntry" order by "date", "created", "name"`
       )
       .all() as Record<string, unknown>[];
+    // When the file began to store stock dates as days (issue 184).
+    const run = has('PatchRun')
+      ? (db
+          .prepare(`select created from PatchRun where name = ?`)
+          .get(STOCK_DATES_BY_DAY) as { created?: string } | undefined)
+      : undefined;
     // The replay needs only money values and two settings, as fyo has them.
     const currency = single('SystemSettings', 'currency') || 'USD';
     const fyo = {
@@ -99,7 +103,10 @@ export function negativeStockLayersIn(dbPath: string): NegativeLayerRow[] {
         },
       },
     } as unknown as Fyo;
-    return negativeStockLayers(fyo, inValuationOrder(rows)).map((l) => ({
+    return negativeStockLayers(
+      fyo,
+      inStockOrder(rows, run?.created ?? null)
+    ).map((l) => ({
       item: l.item,
       location: l.location,
       batch: l.batch,

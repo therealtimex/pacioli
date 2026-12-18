@@ -7,7 +7,9 @@ import {
   calendarDateToLedgerDate,
   isCalendarDateField,
   isCalendarDateString,
+  isDayOnlyField,
   isLocalMidnight,
+  storedCalendarDate,
   storedCalendarDateToDate,
   toCalendarDate,
 } from 'utils/dates';
@@ -391,6 +393,20 @@ function toRawDate(value: DocValue, field: Field): string | null {
 function toRawDateTime(value: DocValue, field: Field): string | null {
   if (value === null) {
     return null;
+  }
+
+  // Pacioli (issue 184): a stock document's date is its day, read as the
+  // valuation and the approval read it; the time of day isn't kept.
+  if (
+    isDayOnlyField(field) &&
+    (typeof value === 'string' ||
+      value instanceof Date ||
+      value instanceof DateTime)
+  ) {
+    const day = storedCalendarDate(value);
+    if (day) {
+      return calendarDateToLedgerDate(day);
+    }
   }
 
   if (typeof value === 'string') {

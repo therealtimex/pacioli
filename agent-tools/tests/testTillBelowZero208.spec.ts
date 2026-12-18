@@ -274,6 +274,142 @@ for (const method of ['FIFO', 'MovingAverage']) {
     t.end();
   });
 
+  // 208 S4-1 (verifier): goods never below 0 in the posted ledger, and a
+  // session's first sale dated before a later posted outflow of them. By
+  // moving average its cost takes the later outflow's goods, so the next sale
+  // costs 0 with a note, and the note must stay once the batch is approved.
+  if (method === 'MovingAverage')
+    test(`${method}: a sale dated before a posted outflow keeps its note once approved`, async (t) => {
+      await fyo.doc
+        .getNewDoc('Item', {
+          name: 'Muoi',
+          rate: fyo.pesa(30000),
+          for: 'Both',
+          trackItem: true,
+          incomeAccount: accountName('5111'),
+        })
+        .sync();
+      const muoi = async (
+        schemaName: string,
+        ago: number,
+        quantity: number,
+        rate: number
+      ) => {
+        const doc = fyo.doc.getNewDoc(schemaName, {
+          party: 'Khach',
+          date: daysAgo(ago),
+        }) as Any;
+        await doc.append('items', {
+          item: 'Muoi',
+          location: 'Quay',
+          quantity,
+          rate: fyo.pesa(rate),
+        });
+        await doc.sync();
+        await post(doc);
+      };
+      await muoi('PurchaseReceipt', 6, 10, 10000);
+      await muoi('PurchaseReceipt', 2, 10, 1000);
+      await muoi('Shipment', 2, 15, 30000);
+      const opened = await till([], {
+        idempotencyKey: key(),
+        openedBy: 'Mai',
+        openingCount: [{ denomination: '500000', count: 1 }],
+      });
+      const id = opened.payload.session.name as string;
+      const sales: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        const sale = await till([id, 'sales'], {
+          idempotencyKey: key(),
+          customer: 'Khach',
+          draftedBy: 'Mai',
+          lines: [{ item: 'Muoi', quantity: i ? 1 : 3 }],
+          payments: [{ method: 'Cash', amount: i ? '30000' : '90000' }],
+          expectedGrandTotal: i ? '30000' : '90000',
+        });
+        t.equal(sale.status, 200, `sale ${i + 1}`);
+        sales.push(sale.payload.invoice?.name ?? sale.payload.sale?.name);
+      }
+      // A session open over several days: the first sale is 4 days old.
+      const [first] = (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['name'],
+        filters: { tillSession: id },
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string }[];
+      await fyo.db.update('SalesInvoice', {
+        name: first.name,
+        date: daysAgo(4),
+      } as Any);
+      const [shipped] = (await fyo.db.getAllRaw('Shipment', {
+        fields: ['name'],
+        filters: { backReference: first.name },
+      })) as { name: string }[];
+      await fyo.db.update('Shipment', {
+        name: shipped.name,
+        date: daysAgo(4),
+      } as Any);
+      const closed = await till([id, 'close'], {
+        idempotencyKey: key(),
+        closedBy: 'Mai',
+        closingCount: [
+          { denomination: '500000', count: 1 },
+          { denomination: '10000', count: 12 },
+        ],
+      });
+      t.equal(
+        closed.status,
+        200,
+        `it closes ${JSON.stringify(
+          closed.payload.issues ?? closed.payload.error ?? ''
+        )}`
+      );
+      const batch = closed.payload.batch?.id as string;
+      const said = async () =>
+        (
+          (
+            (await handleApprovalsRequest(
+              {
+                method: 'GET',
+                id: batch,
+                query: { items: '1', snapshots: '1' },
+                body: undefined,
+                headers,
+              },
+              { getFyo: () => fyo }
+            )) as Any
+          ).payload.batch.items as Any[]
+        )
+          .filter((d) => d.schemaName === 'Shipment')
+          .map(
+            (d) =>
+              (d.costsNothing ?? []).map(
+                (r: Any) => `${r.reason} ${r.worth}`
+              )[0] ?? null
+          );
+      const note = [null, 'BELOW_ZERO -2500.00'];
+      t.deepEqual(
+        await said(),
+        note,
+        'waiting: the second sale costs 0, with the note'
+      );
+      await approvals(batch, 'decide', {
+        decision: 'approve',
+        approverId: 'Mai',
+        approverKind: 'human',
+        reason: 'counted',
+      });
+      t.deepEqual(await said(), note, 'approved, not posted yet: the same');
+      const done = await approvals(batch, 'post', { postedBy: 'Mai' });
+      t.equal(done.status, 200, 'it posts');
+      t.deepEqual(
+        await said(),
+        [null, 'BELOW_ZERO null'],
+        'posted: said, without the value'
+      );
+      t.end();
+    });
+
   test(`${method}: close`, async (t) => {
     await fyo.close();
     t.end();
