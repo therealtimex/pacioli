@@ -3248,26 +3248,47 @@ export abstract class Invoice extends Transactional {
 
   /**
    * Issue 222: a till return not posted yet, of `original`: the returns of
-   * `original` that its session holds, not posted either, which its batch
-   * posts before it. The batch posts a session's returns by name
-   * (agent-tools/batches.ts, the till's posting order), so those named
-   * before it; all of them while it has no name yet. Two returns of one sale
-   * in one session were worked out and paid as if the first weren't there,
-   * and then posted after it: the second took what was left, and no longer
-   * posted as approved. Empty for any other document.
+   * `original`, not posted either, that post before it.
+   * - Of another till session, those recorded before it (by `created`): it
+   *   can't post while one waits (validateNoTillReturnWaiting), so they post
+   *   first. Paid back without them, a return at a second till was always
+   *   refused at its close as changed (S3-3).
+   * - Of its own session, those its batch posts before it. The batch posts a
+   *   session's returns by name (agent-tools/batches.ts, the till's posting
+   *   order), so those named before it; all of them while it has no name
+   *   yet. Two returns of one sale in one session were worked out and paid
+   *   as if the first weren't there, and then posted after it: the second
+   *   took what was left, and no longer posted as approved.
+   * Another session's first, as they post. A draft outside a till is never
+   * counted: it paid nothing back, and posts only once the till's have.
+   * Empty for any other document.
    */
   async pendingTillReturnsBefore(original: Invoice): Promise<Invoice[]> {
     if (!this.isReturn || !this.tillSession || this.submitted) return [];
     const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
-      fields: ['name'],
+      fields: ['name', 'tillSession', 'created'],
       filters: {
         returnAgainst: original.name!,
-        tillSession: String(this.tillSession),
         submitted: false,
         cancelled: false,
       },
-    })) as { name: string }[];
-    const names = rows
+      orderBy: 'created',
+      order: 'asc',
+    })) as { name: string; tillSession?: string | null; created: unknown }[];
+    const session = String(this.tillSession);
+    const mine = this.created
+      ? new Date(this.created as string | Date).getTime()
+      : Infinity;
+    const others = rows
+      .filter(
+        (r) =>
+          !!r.tillSession &&
+          r.tillSession !== session &&
+          new Date(r.created as string).getTime() < mine
+      )
+      .map((r) => r.name);
+    const own = rows
+      .filter((r) => r.tillSession === session)
       .map((r) => r.name)
       .filter(
         (n) =>
@@ -3277,7 +3298,7 @@ export abstract class Invoice extends Transactional {
       )
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     const out: Invoice[] = [];
-    for (const name of names) {
+    for (const name of [...others, ...own]) {
       out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);
     }
     return out;
