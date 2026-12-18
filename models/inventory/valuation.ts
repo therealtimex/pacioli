@@ -55,6 +55,7 @@ import {
   stockDatesUpdatedAt,
   stockEntriesInOrder,
 } from './stockOrder';
+import { receiptDiscountPerUnit } from './receiptDiscount';
 import { assertWorthKept, StoredEntry, WorthChange } from './stockWorth';
 import { ValuationMethod } from './types';
 
@@ -177,12 +178,14 @@ export function lotsByRow(
 ): (LotPart[] | undefined)[] {
   const out: (LotPart[] | undefined)[] = rows.map((r) => {
     const lots = parseLots(r.lots);
-    return lots
-      ? takeLots(
-          lots.map((l) => ({ ...l })),
-          Math.abs(Number(r.quantity))
-        )
-      : undefined;
+    if (!lots) return undefined;
+    // Issue 221: a value-only entry (quantity 0) names the units it lowers;
+    // there is no quantity to cap them at.
+    if (Number(r.quantity) === 0) return lots.map((l) => ({ ...l }));
+    return takeLots(
+      lots.map((l) => ({ ...l })),
+      Math.abs(Number(r.quantity))
+    );
   });
   const groups = new Map<string, number[]>();
   rows.forEach((r, i) => {
@@ -497,6 +500,25 @@ class Valuer {
     });
   }
 
+  /**
+   * Issue 221: what `quantity` units taken from the head of `lot`'s layers
+   * are worth (as `apply` takes them for a linked purchase return), rounded.
+   */
+  lotHeadValue(key: string, lot: string, quantity: number): Money {
+    let left = quantity;
+    let total = this.fyo.pesa(0);
+    for (const l of this.state(key).layers) {
+      if (isNothing(left, quantity)) break;
+      if (l.source !== lot || l.quantity <= 0) continue;
+      const take = takeOf(left, l.quantity);
+      total = total.add(
+        take === l.quantity ? l.value : this.share(l.value, take, l.quantity)
+      );
+      left -= take;
+    }
+    return this.round(total);
+  }
+
   /** A copy of `key`'s state (its layers copied too). */
   copyOf(key: string): KeyState {
     const s = this.state(key);
@@ -664,11 +686,83 @@ class Valuer {
       s.layers = kept;
       this.level(s);
       s.gap.add(quantity);
+    } else if (opts.lots?.length) {
+      // Issue 221: a value-only entry. No units move, so it stays out of the
+      // gap and of settle.
+      this.lower(s, opts.lots, value);
     }
     s.quantity.add(quantity);
     s.value = s.value.add(value);
     if (s.value.isNegative()) s.wasBelow = true;
     return taken;
+  }
+
+  /**
+   * Issue 221 (agreed with tz1): a value-only entry changes the value of
+   * the **last** units of each lot it names (a purchase invoice's discount
+   * on goods of its receipt still in stock), split off as a layer of their
+   * own. The lot's earlier units keep their value: in a replay at the
+   * invoice's date, units that leave later (from the head) are the ones
+   * the invoice's cost-of-sales part already paid for. Under moving average
+   * only the stock's value counts, but the layers are kept the same way, so
+   * `lotLeft` and returns read them as before.
+   *
+   * Units of the lot not there at this point (a shipment dated back before
+   * the invoice but posted after it took them) get their share in
+   * `waiting`: it lowers what is there now, the first lot first (`level`),
+   * so the stock's value and its lots still add up.
+   */
+  lower(s: KeyState, lots: LotPart[], value: Money) {
+    const zero = this.fyo.pesa(0);
+    const parts = lots.filter((l) => l.quantity > 0);
+    const units = parts.reduce((a, l) => a + l.quantity, 0);
+    if (!units) return;
+    let given = zero;
+    parts.forEach((part, pi) => {
+      const partValue =
+        pi === parts.length - 1
+          ? value.sub(given)
+          : this.share(value, part.quantity, units);
+      given = given.add(partValue);
+      let want = part.quantity;
+      const tail: Layer[] = [];
+      for (let i = s.layers.length - 1; i >= 0; i--) {
+        if (isNothing(want, part.quantity)) break;
+        const l = s.layers[i];
+        if (l.source !== part.source || l.quantity <= 0) continue;
+        const take = takeOf(want, l.quantity);
+        if (take === l.quantity) {
+          tail.unshift(l);
+        } else {
+          const v = this.share(l.value, take, l.quantity);
+          const t: Layer = { quantity: take, value: v, source: l.source };
+          if (l.levelled) t.levelled = true;
+          l.quantity -= take;
+          l.value = l.value.sub(v);
+          s.layers.splice(i + 1, 0, t);
+          tail.unshift(t);
+        }
+        want -= take;
+      }
+      const found = isNothing(want, part.quantity)
+        ? part.quantity
+        : part.quantity - want;
+      const here =
+        found === part.quantity
+          ? partValue
+          : this.share(partValue, found, part.quantity);
+      s.waiting = s.waiting.add(partValue.sub(here));
+      let put = zero;
+      tail.forEach((l, j) => {
+        const p =
+          j === tail.length - 1
+            ? here.sub(put)
+            : this.share(here, l.quantity, found);
+        l.value = l.value.add(p);
+        put = put.add(p);
+      });
+    });
+    this.level(s);
   }
 
   /**
@@ -781,6 +875,33 @@ function replayRow(v: Valuer, r: Record<string, unknown>) {
     lots,
   });
   return { item, location, batch, quantity, key, value, lot, lots };
+}
+
+/**
+ * Issue 221: the units of `source`'s lot (`PurchaseReceipt:<name>`) still
+ * in stock after every live entry of `items`, by item, location and batch.
+ */
+export async function receiptLotsLeft(
+  fyo: Fyo,
+  items: string[],
+  source: string,
+  /** Issue 221: at the end of this day (YYYY-MM-DD); default every row. */
+  toDate = '9999-12-31'
+): Promise<{ item: string; location: string; batch: string; left: number }[]> {
+  const v = new Valuer(fyo);
+  const seen = new Map<
+    string,
+    { item: string; location: string; batch: string }
+  >();
+  for (const r of await rawEntries(fyo, items)) {
+    if (r.calendarDate > toDate) break;
+    const { item, location, batch, key } = replayRow(v, r);
+    if (!seen.has(key)) seen.set(key, { item, location, batch });
+  }
+  return [...seen.entries()].map(([key, where]) => ({
+    ...where,
+    left: v.lotLeft(key, source),
+  }));
 }
 
 /** An item's lots at a location (and batch), as the costs have them. */
@@ -1088,7 +1209,23 @@ export async function documentLineValues(
   // Lead r12 item 2: a customer return's units go back into the lots its
   // shipment took (what earlier returns haven't put back yet).
   const shipmentLots = await returnedShipmentLots(doc);
+  // Issue 221: what purchase invoices took off those lots per unit after the
+  // shipment posted (their discount on goods still in stock).
+  const loweredSince = await lotLoweredSince(doc);
+  // Issue 221: lots a value-only entry lowered.
+  const loweredLots = new Set(
+    others
+      .filter((e) => e.quantity === 0)
+      .flatMap((e) => (e.lots ?? []).map((l) => l.source))
+  );
   const receiptRates = rates;
+  // Issue 221: per receipt, its invoices' discount per unit (moving average).
+  const perUnit = new Map<string, Map<string, Money>>();
+  const discountPerUnit = async (receipt: string) => {
+    if (!perUnit.has(receipt))
+      perUnit.set(receipt, await receiptDiscountPerUnit(fyo, receipt, date));
+    return perUnit.get(receipt)!;
+  };
   // Per receipt item (and batch): units returned against the receipt
   // already, and by this document's earlier lines (moving average).
   const returning = await earlierReturnsOf(doc);
@@ -1113,8 +1250,19 @@ export async function documentLineValues(
         // shipment's since lead r12), so a replay takes them again.
         if (taken.length) value.lots = taken;
       } else if (qty > 0) {
-        const inValue = inwardValue(line, qty);
         const back = takeLots(shipmentLots.get(key), qty);
+        // Issue 221 (agreed with tz1): units back into a lot a purchase
+        // invoice lowered after the shipment come back lowered too; the
+        // invoice's cost-of-sales part already took their share. Rounded
+        // once per line.
+        const less = back.reduce(
+          (a, l) =>
+            a.add(
+              (loweredSince.get(l.source) ?? zero).mul(quantityText(l.quantity))
+            ),
+          zero
+        );
+        const inValue = inwardValue(line, qty).sub(v.round(less));
         v.apply(key, qty, inValue, { source: ownSource, lots: back });
         value.in = inValue;
         if (back.length) value.lots = back;
@@ -1135,6 +1283,15 @@ export async function documentLineValues(
         // receipt's lot; refused when the lot has fewer units left.
         const lot = sourceOf(ModelNameEnum.PurchaseReceipt, rate.receipt);
         const rateKey = `${line.item}\u0000${line.batch ?? ''}`;
+        // Issue 221 (verdict v26 S1): under moving average, at the
+        // receipt's rate less the discount its invoices took off the goods,
+        // the price the debit note clears; never what a lot's layers hold.
+        const netRate =
+          v.method === ValuationMethod.MovingAverage
+            ? rate.rate.sub(
+                (await discountPerUnit(rate.receipt)).get(rateKey) ?? zero
+              )
+            : null;
         if (v.method === ValuationMethod.MovingAverage) {
           // Lead r11 decision 2 (ERPNext's check): up to the receipt's
           // quantity less its earlier returns; what's in stock at the
@@ -1152,7 +1309,7 @@ export async function documentLineValues(
           // verifier-2 r35 item 1: at the receipt's rate it must not take
           // more value than the location holds, or the stock goes negative
           // (a credit at zero quantity) and the next issue breaks the tie.
-          const returned = v.round(rate.rate.mul(quantityText(-qty)));
+          const returned = v.round(netRate!.mul(quantityText(-qty)));
           const onHand = v.state(key).value;
           if (returned.gt(onHand)) {
             const fmt = (m: Money) => fyo.format(m, 'Currency');
@@ -1192,7 +1349,14 @@ export async function documentLineValues(
           }
         }
         returning.set(rateKey, (returning.get(rateKey) ?? 0) - qty);
-        const cost = v.round(rate.rate.mul(quantityText(-qty)));
+        // Issue 221: a lot a purchase invoice lowered (its discount on
+        // goods still in stock) goes back at what the units taken from it
+        // are worth, so 3389 takes back what the invoice cleared.
+        const cost = netRate
+          ? v.round(netRate.mul(quantityText(-qty)))
+          : loweredLots.has(lot)
+          ? v.lotHeadValue(key, lot, -qty)
+          : v.round(rate.rate.mul(quantityText(-qty)));
         v.apply(key, qty, cost.neg(), { lot, costing: true });
         value.out = cost;
         value.lot = rate.receipt;
@@ -1601,6 +1765,58 @@ async function returnedShipmentLots(doc: Doc): Promise<Map<string, LotPart[]>> {
     for (const l of returnedLots[i] ?? []) {
       const t = list?.find((x) => x.source === l.source);
       if (t) t.quantity = Math.max(0, t.quantity - l.quantity);
+    }
+  }
+  return out;
+}
+
+/**
+ * Issue 221 (agreed with tz1): for a customer return, the per-unit lowering
+ * (|value| ÷ units) of each lot by the value-only entries after the returned
+ * shipment in the stock order (issue 184's, the one every reader takes), by
+ * lot. A shipment after such an entry took its units at their lowered cost
+ * already (its stored values), and one from before #63 recorded no lots:
+ * nothing for either.
+ */
+async function lotLoweredSince(doc: Doc): Promise<Map<string, Money>> {
+  const out = new Map<string, Money>();
+  if (
+    doc.schemaName !== ModelNameEnum.Shipment ||
+    !doc.isReturn ||
+    !doc.returnAgainst
+  ) {
+    return out;
+  }
+  const fyo = doc.fyo;
+  const shipped = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item'],
+    filters: {
+      referenceType: ModelNameEnum.Shipment,
+      referenceName: String(doc.returnAgainst),
+    },
+  })) as { item: string }[];
+  if (!shipped.length) return out;
+  const items = [...new Set(shipped.map((r) => r.item))];
+  const rows = await stockEntriesInOrder(
+    fyo,
+    ['quantity', 'value', 'lots', 'referenceType', 'referenceName'],
+    { item: ['in', items] }
+  );
+  let after = -1;
+  for (const [i, r] of rows.entries())
+    if (
+      r.referenceType === ModelNameEnum.Shipment &&
+      r.referenceName === String(doc.returnAgainst)
+    )
+      after = i;
+  for (const r of rows.slice(after + 1)) {
+    if (Number(r.quantity) !== 0) continue;
+    const lots = parseLots(r.lots) ?? [];
+    const units = lots.reduce((a, l) => a + l.quantity, 0);
+    if (!units) continue;
+    const perUnit = readMoney(fyo, r, 'value').abs().div(quantityText(units));
+    for (const l of lots) {
+      out.set(l.source, (out.get(l.source) ?? fyo.pesa(0)).add(perUnit));
     }
   }
   return out;

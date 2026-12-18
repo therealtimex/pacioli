@@ -253,6 +253,14 @@ export default language({
     'rnb.priceDifferences': 'Zafakturowano po innej cenie:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
+    'rnb.discountsNotCleared':
+      "Rabat nadal tutaj, z faktur zaksięgowanych, zanim Pacioli zaczął odejmować go od kosztu towaru (wersja wstępna: VN-Q12 jest otwarte):",
+    'rnb.discountNotCleared':
+      "{invoice}: {discount}. Poproś agenta o przygotowanie korekty; zostanie zaksięgowana po zatwierdzeniu.",
+    'rnb.discountNotClearedDraft':
+      "{invoice}: {discount}. Jej korekta {draft} jest wersją roboczą i czeka na zatwierdzenie.",
+    'rnb.discountNotClearedStale':
+      "{invoice}: {discount}. Jej korekty {draft} nie można zaksięgować: towar zmienił się od jej przygotowania. Poproś agenta o odrzucenie wersji roboczej i przygotowanie jej ponownie.",
     'rnb.unattributed': 'Bez przyjęcia',
     'rnb.unattributedNone': 'Każdy zapis na koncie wynika z przyjęcia.',
     'rnb.receiptCount.one': '{count} przyjęcie',
@@ -6165,6 +6173,32 @@ export default language({
     'stock.col.value': 'Wartość',
     'stock.col.date': 'Data',
     'stock.col.valueChange': 'Zmiana wartości',
+    'stock.entry.discountInStock':
+      'Rabat z faktury zakupu na towar nadal w magazynie',
+    'receiptDiscount.stock':
+      "Rabat z tej faktury dotyczy towaru przyjętego dokumentem {receipt}. Faktura rozlicza go po cenie z przyjęcia i odejmuje rabat od jego kosztu: {inStock} od towaru nadal w magazynie.",
+    'receiptDiscount.sold':
+      "Rabat z tej faktury dotyczy towaru przyjętego dokumentem {receipt}. Faktura rozlicza go po cenie z przyjęcia i odejmuje rabat od jego kosztu: {sold} od kosztu towaru już sprzedanego.",
+    'receiptDiscount.both':
+      "Rabat z tej faktury dotyczy towaru przyjętego dokumentem {receipt}. Faktura rozlicza go po cenie z przyjęcia i odejmuje rabat od jego kosztu: {inStock} od towaru nadal w magazynie i {sold} od kosztu towaru już sprzedanego.",
+    'receiptDiscount.stockPosted':
+      "Rabat z tej faktury dotyczył towaru przyjętego dokumentem {receipt}. Faktura rozliczyła go po cenie z przyjęcia i odjęła rabat od jego kosztu: {inStock} od towaru nadal w magazynie.",
+    'receiptDiscount.soldPosted':
+      "Rabat z tej faktury dotyczył towaru przyjętego dokumentem {receipt}. Faktura rozliczyła go po cenie z przyjęcia i odjęła rabat od jego kosztu: {sold} od kosztu towaru już sprzedanego.",
+    'receiptDiscount.bothPosted':
+      "Rabat z tej faktury dotyczył towaru przyjętego dokumentem {receipt}. Faktura rozliczyła go po cenie z przyjęcia i odjęła rabat od jego kosztu: {inStock} od towaru nadal w magazynie i {sold} od kosztu towaru już sprzedanego.",
+    'receiptDiscount.row':
+      "{item} w {location}: w magazynie {left} z {units}",
+    'receiptDiscount.why':
+      "Według wietnamskich zasad rachunkowości rabat przy zakupie zmniejsza koszt towaru.",
+    'receiptDiscount.corrects':
+      "Ten zapis koryguje {invoice}. Ta faktura została zaksięgowana, zanim Pacioli zaczął odejmować rabat przed podatkiem od kosztu towaru, więc jej rabat na towar przyjęty dokumentem {receipt} pozostał na koncie towarów przyjętych, a niezafakturowanych. Ten zapis go rozlicza i odejmuje od towaru nadal w magazynie oraz od kosztu towaru już sprzedanego:",
+    'receiptDiscount.correctsPosted':
+      "Ten zapis skorygował {invoice}. Ta faktura została zaksięgowana, zanim Pacioli zaczął odejmować rabat przed podatkiem od kosztu towaru, więc jej rabat na towar przyjęty dokumentem {receipt} pozostał na koncie towarów przyjętych, a niezafakturowanych. Ten zapis go rozliczył i odjął od towaru nadal w magazynie oraz od kosztu towaru już sprzedanego:",
+    'receiptDiscount.correctionRow':
+      "{item} w {location}: {inStock} mniej na {left} z {units} szt. nadal w magazynie, {sold} mniej w koszcie towaru sprzedanego",
+    'receiptDiscount.preview':
+      "Wersja wstępna: zastosowanie zasad wietnamskich w tej sprawie jest jeszcze potwierdzane (VN-Q12).",
     'stock.col.balanceQuantity': 'Ilość po',
     'stock.col.balanceValue': 'Wartość po',
     'stock.col.document': 'Dokument',

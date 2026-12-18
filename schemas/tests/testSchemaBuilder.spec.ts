@@ -37,9 +37,11 @@ test('Field Counts', function (t) {
   // JournalEntryAccount + transactionAmount; Spike 06 WP10:
   // JournalEntryAccount + referenceType, referenceName; #36: JournalEntry
   // + sourceFiles; #21: + tillSession (a till's closing entry); task en1:
-  // + remarkEn (Pacioli's English copy of its remark); #111 piece D (task
-  // vn11): + vndRate (a payment's rate from a VND account, as given).
-  t.equal(appSchemaMap.JournalEntry.fields?.length, 15);
+  // + remarkEn (Pacioli's English copy of its remark); issue 221:
+  // + discountCorrectionOf (the purchase invoice a correction is of); #111
+  // piece D (task vn11): + vndRate (a payment's rate from a VND account, as
+  // given).
+  t.equal(appSchemaMap.JournalEntry.fields?.length, 16);
   // #37: JournalEntryAccount + fixedAsset; #38: + allocationSchedule;
   // #42: + costCenter, project; #90: + donorRestriction; issue 229:
   // + heldTaxOfType, heldTaxOf, heldTaxFrom (generated held-tax lines).

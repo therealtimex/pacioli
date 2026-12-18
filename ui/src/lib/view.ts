@@ -114,6 +114,24 @@ export function settlesOf(
  * Issue 201: what a return of a sale partly paid with loyalty points gives
  * back, and what the customer can do with it now (agent-tools/viewTypes.ts).
  */
+/**
+ * Issue 221: why a Vietnamese purchase invoice posts to stock and to the cost
+ * of goods sold (agent-tools/viewTypes.ts).
+ */
+export interface ReceiptDiscount {
+  receipt: string;
+  posted: boolean;
+  corrects?: string;
+  rows: {
+    item: string;
+    location: string;
+    units: number;
+    left: number;
+    discount: string;
+    inStock: string;
+    sold: string;
+  }[];
+}
 export interface CostsNothingRow {
   item: string;
   location: string;
@@ -188,6 +206,7 @@ export interface BatchItem {
   pointsSpent?: PointsSpent;
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
+  receiptDiscount?: ReceiptDiscount;
   /**
    * #70 B (agent r128): date, party, total and currency from the signed
    * snapshot (the server's documentFacts); absent from an older server.
@@ -530,6 +549,7 @@ export interface Approval {
   pointsSpent?: PointsSpent;
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
+  receiptDiscount?: ReceiptDiscount;
   /** #70 (agent r128): kind, total, parties, dates, from what is signed. */
   overview?: Overview;
   /** #70 B: a cancel's document as signed. */

@@ -62,6 +62,17 @@ export type Country = {
    * ledger's quantity × rate; the same for every case (the base's).
    */
   posted: Record<Kind, { gl: Record<string, number>; sle: string[] }>;
+  /**
+   * Issue 221: a case's own posted rows where they differ from `posted`
+   * (a Vietnamese receipt made from an invoice with a discount before tax
+   * comes in at the line's net cost).
+   */
+  postedByCase?: Partial<
+    Record<
+      Kind,
+      Partial<Record<CaseKey, { gl: Record<string, number>; sle: string[] }>>
+    >
+  >;
 };
 
 type Case = {
@@ -290,15 +301,16 @@ export function runCases(c: Country) {
 
           await doc.submit();
           t.equal(await storedGrand(c.fyo, doc), want, 'posting keeps it');
+          const posted = c.postedByCase?.[kind]?.[kase.key] ?? c.posted[kind];
           t.deepEqual(
             await ledger(c.fyo, doc.name!),
-            c.posted[kind].gl,
-            `posted ledger as on the base: ${JSON.stringify(c.posted[kind].gl)}`
+            posted.gl,
+            `posted ledger: ${JSON.stringify(posted.gl)}`
           );
           t.deepEqual(
             await stockLedger(c.fyo, doc.name!),
-            c.posted[kind].sle,
-            'posted stock ledger as on the base'
+            posted.sle,
+            'posted stock ledger'
           );
         });
       }

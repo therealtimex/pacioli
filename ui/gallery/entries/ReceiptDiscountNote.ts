@@ -1,0 +1,70 @@
+import { h } from 'vue';
+import ReceiptDiscountNote from '../../src/components/ReceiptDiscountNote.vue';
+import { LONG_WORD } from '../demo';
+import { defineEntry } from '../types';
+
+const row = {
+  item: 'Green tea',
+  location: 'Shop',
+  units: 10,
+  left: 6,
+  discount: '100000.00',
+  inStock: '60000.00',
+  sold: '40000.00',
+};
+const note = (extra: Record<string, unknown> = {}, rows = [row]) =>
+  h(ReceiptDiscountNote, {
+    discount: { receipt: 'PREC-1001', posted: false, rows, ...extra },
+    currency: 'VND',
+  });
+
+export default defineEntry({
+  id: 'receipt-discount-note',
+  title: 'Purchase discount taken off the goods',
+  group: 'Document',
+  source: 'ReceiptDiscountNote.vue',
+  about:
+    'Vietnam (issue 221): beside a purchase invoice made from a receipt, why its discount before tax posts to stock and to the cost of goods sold, split between units still in stock and those gone; beside the journal entry that corrects an invoice posted before that, what it corrects and the stock change of each place. On its approval. Once posted, in the past tense. A preview while VN-Q12 is open.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'Some in stock, some gone',
+      render: () => note(),
+    },
+    {
+      id: 'several',
+      kind: 'other',
+      label: 'Two places',
+      render: () =>
+        note({}, [row, { ...row, location: 'Store room', left: 2, units: 5 }]),
+    },
+    {
+      id: 'correction',
+      kind: 'other',
+      label: 'Correction of an older invoice',
+      render: () => note({ corrects: 'PINV-1001' }),
+    },
+    {
+      id: 'posted',
+      kind: 'other',
+      label: 'Posted',
+      render: () => note({ posted: true }),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'Long names (wraps at 390)',
+      render: () =>
+        note({ corrects: LONG_WORD }, [
+          { ...row, item: LONG_WORD, location: LONG_WORD },
+        ]),
+    },
+  ],
+  notApplicable: {
+    focus: 'Lines of text: nothing in it takes focus.',
+    disabled: 'Nothing to act on.',
+    loading: 'Shown with the page’s data, never on its own.',
+    error: 'It reads what the page already has; the page shows its errors.',
+  },
+});

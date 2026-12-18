@@ -97,6 +97,11 @@ export async function createDraftJournalEntry(
      */
     householdOwnerMoney?: OwnerMoneyKind;
     /**
+     * Issue 221: the purchase invoice whose discount the entry corrects.
+     * Only draft_receipt_discount_correction passes it.
+     */
+    discountCorrectionOf?: string;
+    /**
      * #111 piece D (task vn11): a payment from a VND account on books kept
      * in another currency: the rate as given, đồng per one unit of the
      * books' currency. Only create_draft_payment passes it.
@@ -132,6 +137,9 @@ export async function createDraftJournalEntry(
     ...(args.vndRate ? { vndRate: args.vndRate } : {}),
     ...(args.householdOwnerMoney
       ? { householdOwnerMoney: args.householdOwnerMoney }
+      : {}),
+    ...(args.discountCorrectionOf
+      ? { discountCorrectionOf: args.discountCorrectionOf }
       : {}),
     accounts: args.lines.map((l) => {
       const debitSide =

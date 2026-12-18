@@ -20,6 +20,7 @@ import { Money } from 'pesa';
 import { TargetField } from 'schemas/types';
 import { SerialNumber } from './SerialNumber';
 import { StockTransferItem, invoiceLineOf } from './StockTransferItem';
+import { receiptLineDiscounts } from './receiptDiscount';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { leftToTransfer } from './quantities';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
@@ -107,10 +108,44 @@ export abstract class StockTransfer extends Transfer {
       if (invoice._postedDiscounting === undefined && invoice.submitted) {
         invoice._postedDiscounting = await invoice.postedWithDiscounting();
       }
-      return await this.discountAsPosted(invoice);
+      const shown = await this.discountAsPosted(invoice);
+      // Issue 221: a receipt's rows that came in at the line's net cost hold
+      // its discount before tax already: not taken off twice.
+      const netted = await this.nettedDiscount(invoice);
+      if (netted.isZero()) return shown;
+      return shown.isNegative() ? shown.add(netted) : shown.sub(netted);
     } finally {
       invoice._postedDiscounting = saved;
     }
+  }
+
+  /**
+   * Issue 221: what this receipt's rows at a Vietnamese line's net cost per
+   * unit (Invoice.getStockTransfer) already took off: each such line's
+   * discount before tax × the quantity carried ÷ the line's. A row at the
+   * rate before the discount (a draft made before) takes none. Unsigned.
+   */
+  async nettedDiscount(invoice: Invoice): Promise<Money> {
+    const zero = this.fyo.pesa(0);
+    if (this.schemaName !== ModelNameEnum.PurchaseReceipt) return zero;
+    const lines = new Map(
+      (await receiptLineDiscounts(invoice)).map((x) => [x.row, x])
+    );
+    if (!lines.size) return zero;
+    const rate = invoice.exchangeRate || 1;
+    let out = zero;
+    for (const row of this.items ?? []) {
+      const line = invoiceLineOf(invoice, row);
+      const netted = line?.name ? lines.get(line.name) : undefined;
+      const lineQuantity = Math.abs(line?.quantity ?? 0);
+      if (!line || !netted || !lineQuantity) continue;
+      const full = (line.rate ?? zero).mul(rate);
+      if (!(row.rate ?? zero).lt(full)) continue;
+      out = out.add(
+        netted.discount.abs().mul(Math.abs(row.quantity ?? 0) / lineQuantity)
+      );
+    }
+    return invoice.roundToMinorUnit(out);
   }
 
   async discountAsPosted(invoice: Invoice): Promise<Money> {

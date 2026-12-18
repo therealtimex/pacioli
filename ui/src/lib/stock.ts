@@ -21,6 +21,8 @@ export interface StockLedgerEntry {
   balanceValue: string;
   referenceType: string;
   referenceName: string;
+  /** Issue 221: a purchase invoice's discount on goods still in stock. */
+  what?: 'discountInStock';
 }
 
 export interface StockLedgerView {
@@ -345,6 +347,17 @@ export interface RnbReceipt {
   billed: string;
   open: string;
   priceDifferences: RnbPriceDifference[];
+  /**
+   * Issue 221 (Vietnam): invoices posted before their discount before tax
+   * was taken off the goods' cost, whose discount is still on the account.
+   */
+  discountsNotCleared?: {
+    invoice: string;
+    discount: string;
+    draft: string | null;
+    /** The draft can't post as it stands: draft it again. */
+    stale?: boolean;
+  }[];
 }
 export interface ReceivedNotBilledView {
   asOf: string;

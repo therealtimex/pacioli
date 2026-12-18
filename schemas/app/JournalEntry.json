@@ -166,6 +166,15 @@
       "description": "Set by revalueForeignCurrencyAccounts: the date, rates and accounts the draft was built from (JSON). At submit the revaluation is recomputed from it; a draft that no longer matches is refused (REVALUATION_STALE)."
     },
     {
+      "fieldname": "discountCorrectionOf",
+      "label": "Corrects Discount Of",
+      "fieldtype": "Link",
+      "target": "PurchaseInvoice",
+      "readOnly": true,
+      "section": "References",
+      "description": "Issue 221 (Vietnam): set by draft_receipt_discount_correction. The purchase invoice, posted before its discount before tax was taken off stock and the cost of goods sold, whose discount this entry clears from goods received not yet invoiced. At submit the split is worked out again; one that no longer matches is refused (RECEIPT_DISCOUNT_STALE)."
+    },
+    {
       "fieldname": "tillSession",
       "label": "Till Session",
       "fieldtype": "Link",

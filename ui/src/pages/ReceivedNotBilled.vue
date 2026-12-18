@@ -23,6 +23,7 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   rnbSums,
   type ReceivedNotBilledView,
+  type RnbReceipt,
 } from '../lib/stock';
 import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
@@ -100,6 +101,21 @@ const doc = (schemaName: string, name: string) => ({
   name: 'document',
   params: { schemaName, name },
 });
+/**
+ * Issue 221: an old invoice's discount still here, in words, split where
+ * its drafted correction goes so that the name is a link (Product/UX S3-1).
+ */
+const notClearedParts = (
+  d: NonNullable<RnbReceipt['discountsNotCleared']>[number]
+) =>
+  t(
+    !d.draft
+      ? 'rnb.discountNotCleared'
+      : d.stale
+      ? 'rnb.discountNotClearedStale'
+      : 'rnb.discountNotClearedDraft',
+    { invoice: d.invoice, discount: amt(d.discount), draft: '\u0000' }
+  ).split('\u0000');
 /**
  * Task ga7: a date that isn't a whole date is said by its DateField (the
  * form it wants, Product/UX w1212 S2-1: one message), as soon as it is
@@ -336,6 +352,41 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                                 difference: amt(p.difference),
                               })
                             }}
+                          </li>
+                        </ul>
+                      </td>
+                    </tr>
+                    <tr
+                      v-if="r.discountsNotCleared?.length"
+                      role="row"
+                      class="bg-surface-subtle"
+                      data-test="rnb-discounts-not-cleared"
+                    >
+                      <td role="cell" colspan="7" class="text-sm">
+                        <p class="font-medium">
+                          {{ t('rnb.discountsNotCleared') }}
+                        </p>
+                        <ul class="space-y-1">
+                          <li
+                            v-for="d in r.discountsNotCleared"
+                            :key="d.invoice"
+                            class="break-words"
+                            data-test="rnb-discount-not-cleared"
+                          >
+                            <template
+                              v-for="(part, k) in notClearedParts(d)"
+                              :key="k"
+                              >{{ d.draft && k === 0 ? part.trimEnd() : part
+                              }}<template v-if="d.draft && k === 0"
+                                >{{ ' '
+                                }}<router-link
+                                  :to="doc('JournalEntry', d.draft)"
+                                  class="text-link underline"
+                                  data-test="rnb-correction-link"
+                                  >{{ d.draft }}</router-link
+                                ></template
+                              ></template
+                            >
                           </li>
                         </ul>
                       </td>

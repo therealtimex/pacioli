@@ -8,11 +8,28 @@ import { getInvoiceActions, getTransactionStatusColumn } from '../../helpers';
 import { Invoice } from '../Invoice/Invoice';
 import { PurchaseInvoiceItem } from '../PurchaseInvoiceItem/PurchaseInvoiceItem';
 import { createBatch } from 'models/inventory/helpers';
+import {
+  ReceiptDiscountPart,
+  receiptDiscountParts,
+  removeDiscountStock,
+  writeDiscountStock,
+} from 'models/inventory/receiptDiscount';
+import {
+  assertNoCorrectionStands,
+  assertNoDiscountedReturnStands,
+} from 'models/inventory/receiptDiscountCorrection';
 
 export class PurchaseInvoice extends Invoice {
   items?: PurchaseInvoiceItem[];
+  /**
+   * Issue 221: the split of this submit, worked out while it is a draft
+   * (beforeSubmit) and posted with it; `submitted` is already stored when
+   * afterSubmit posts.
+   */
+  _receiptParts?: ReceiptDiscountPart[];
 
   async beforeSubmit(): Promise<void> {
+    this._receiptParts = await receiptDiscountParts(this);
     await super.beforeSubmit();
 
     if (this.isReturn) {
@@ -45,6 +62,35 @@ export class PurchaseInvoice extends Invoice {
     }
   }
 
+  /**
+   * Issue 221: the part of the discount on goods of the receipt still in
+   * stock lowers them: a stock ledger entry of no quantity and that value,
+   * on the receipt's lot's last units (models/inventory/valuation.ts,
+   * Valuer.lower). Made with the posting, in one transaction.
+   */
+  async afterSubmit(): Promise<void> {
+    await super.afterSubmit();
+    const parts = this._receiptParts ?? [];
+    this._receiptParts = undefined;
+    await writeDiscountStock(this, parts);
+  }
+
+  /**
+   * Issue 221: not while a correction of its discount stands, nor a receipt
+   * return that went back at the price less its discount.
+   */
+  async beforeCancel(): Promise<void> {
+    await assertNoCorrectionStands(this);
+    await assertNoDiscountedReturnStands(this);
+    await super.beforeCancel();
+  }
+
+  /** Issue 221: its stock entries go with it (after the reversal read them). */
+  async afterCancel(): Promise<void> {
+    await super.afterCancel();
+    await removeDiscountStock(this);
+  }
+
   async buildPosting() {
     const exchangeRate = this.exchangeRate ?? 1;
     const posting: LedgerPosting = new LedgerPosting(this, this.fyo);
@@ -67,6 +113,19 @@ export class PurchaseInvoice extends Invoice {
     const fx = this.isMultiCurrency ? foreignBaseAmounts(this) : null;
     const atRate = (amount: Money, base: Money | undefined) =>
       fx && base ? base : amount.mul(exchangeRate);
+    // Issue 221: a line's discount on goods of the receipt it was made from
+    // clears 3389 whole (the receipt's price) and comes off the goods: Cr
+    // 1561 for those still in stock, Cr 632 for those already gone.
+    const parts = this.isReturn
+      ? []
+      : this._receiptParts ?? (await receiptDiscountParts(this));
+    const lowered = new Map<number, Money>();
+    for (const p of parts) {
+      lowered.set(
+        p.index,
+        (lowered.get(p.index) ?? this.fyo.pesa(0)).add(p.discount)
+      );
+    }
     for (const [i, item] of this.items!.entries()) {
       const amount = posted.lines[i];
       // #42 P2: the line's cost centre and project (an expense row only).
@@ -81,19 +140,44 @@ export class PurchaseInvoice extends Invoice {
         );
         continue;
       }
+      const discount = lowered.get(i);
       await posting.debit(
         item.account!,
-        atRate(amount, fx?.lines[i]),
+        discount
+          ? atRate(amount, fx?.lines[i]).add(discount)
+          : atRate(amount, fx?.lines[i]),
         undefined,
         undefined,
         dims
       );
     }
+    if (parts.length) {
+      const settings = this.fyo.singles.InventorySettings;
+      const stockInHand = settings?.stockInHand as string;
+      const costOfGoodsSold = settings?.costOfGoodsSold as string;
+      for (const p of parts) {
+        const line = this.items![p.index];
+        const dims = { costCenter: line.costCenter, project: line.project };
+        if (!p.inStock.isZero()) await posting.credit(stockInHand, p.inStock);
+        if (!p.sold.isZero()) {
+          await posting.credit(
+            costOfGoodsSold,
+            p.sold,
+            undefined,
+            undefined,
+            dims
+          );
+        }
+      }
+    }
 
     if (this.taxes) {
       for (const [j, tax] of this.taxes.entries()) {
         if (this.isReturn) {
-          await posting.credit(tax.account!, m(atRate(tax.amount!, fx?.taxes[j])));
+          await posting.credit(
+            tax.account!,
+            m(atRate(tax.amount!, fx?.taxes[j]))
+          );
           continue;
         }
         await posting.debit(tax.account!, atRate(tax.amount!, fx?.taxes[j]));
@@ -114,9 +198,15 @@ export class PurchaseInvoice extends Invoice {
     // It was dropped, and the round-off row took it.
     if (discountAccount && !discountAmount.isZero()) {
       if (this.isReturn) {
-        await posting.debit(discountAccount, atRate(discountAmount, fx ? m(fx.discount) : undefined));
+        await posting.debit(
+          discountAccount,
+          atRate(discountAmount, fx ? m(fx.discount) : undefined)
+        );
       } else {
-        await posting.credit(discountAccount, atRate(discountAmount, fx ? m(fx.discount) : undefined));
+        await posting.credit(
+          discountAccount,
+          atRate(discountAmount, fx ? m(fx.discount) : undefined)
+        );
       }
     }
 

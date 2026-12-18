@@ -73,7 +73,7 @@ export const getReceivedNotBilledTool: ReadTool = {
   name: 'get_received_not_billed',
   kind: 'read',
   description:
-    "Goods received not yet invoiced as at asOf (Inventory Settings' stockReceivedButNotBilled; Vietnam 3389), by receipt: each receipt's date, party, linked invoices, received, billed and `open` (received − billed), and `priceDifferences` (items its invoice billed at another rate: receiptRate, invoiceRate, quantity, difference). `unattributed` lists entries on the account no receipt explains (an invoice with no receipt, a journal entry). `balance` is the account's balance (credit − debit), and `ties` is true when the open amounts and the unattributed add up to it. Read-only.",
+    "Goods received not yet invoiced as at asOf (Inventory Settings' stockReceivedButNotBilled; Vietnam 3389), by receipt: each receipt's date, party, linked invoices, received, billed and `open` (received − billed), and `priceDifferences` (items its invoice billed at another rate: receiptRate, invoiceRate, quantity, difference), and `discountsNotCleared` (Vietnam, issue 221: linked invoices posted before Pacioli took a discount before tax off the goods' cost, whose discount is still on the account; `draft` names a correction not posted yet, and `stale` is true when it can't post as it stands (the goods moved since it was drafted: discard it and draft it again); draft_receipt_discount_correction clears one, a preview with VN-Q12 open; a posted correction counts as billed for its receipt). `unattributed` lists entries on the account no receipt explains (an invoice with no receipt, a journal entry). `balance` is the account's balance (credit − debit), and `ties` is true when the open amounts and the unattributed add up to it. Read-only.",
   input: rnbInput,
   async run(ctx, input: InferShape<typeof rnbInput.shape>) {
     const r = await receivedNotBilled(ctx.fyo, input.asOf);
@@ -96,6 +96,12 @@ export const getReceivedNotBilledTool: ReadTool = {
           invoiceRate: m(p.invoiceRate),
           quantity: p.quantity,
           difference: m(p.difference),
+        })),
+        discountsNotCleared: x.discountsNotCleared.map((d) => ({
+          invoice: d.invoice,
+          discount: m(d.discount),
+          draft: d.draft,
+          stale: d.stale,
         })),
       })),
       unattributed: r.unattributed.map((u) => ({

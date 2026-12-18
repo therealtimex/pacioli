@@ -205,6 +205,16 @@ const ledgerView = (n: number, q: Record<string, unknown>) => ({
     balanceValue: money(10 * (i + 1)),
     referenceType: 'PurchaseReceipt',
     referenceName: `PR-SYN-${String(i + 1).padStart(4, '0')}`,
+    // Issue 221: one purchase invoice's discount on goods still in stock.
+    ...(i === 101
+      ? {
+          quantity: 0,
+          valueChange: '-1.00',
+          referenceType: 'PurchaseInvoice',
+          referenceName: 'PI-SYN-0001',
+          what: 'discountInStock',
+        }
+      : {}),
   })),
 });
 const tieView = (ties: boolean) => ({
@@ -257,6 +267,20 @@ const receipt = (i: number) => ({
   billed: '0.00',
   open: '10.00',
   priceDifferences: [],
+  // Issue 221: the first three have an old invoice's discount still here;
+  // the second's correction is drafted, the third's can't post as it stands.
+  ...(i < 3
+    ? {
+        discountsNotCleared: [
+          {
+            invoice: `PINV-SYN-${i + 1}`,
+            discount: '1.00',
+            draft: i ? `JV-SYN-${i}` : null,
+            stale: i === 2,
+          },
+        ],
+      }
+    : {}),
 });
 /** Received not billed: `n` receipts of 10.00 open; balance as given. */
 const rnbView = (n: number, balance: string, ties: boolean) => ({
@@ -411,6 +435,11 @@ test('task ga7: Stock ledger: 50 lines a page, the range as the Pager’s count,
       [20, true, true, true, true],
       'page 3 of 120: lines 101–120; the range sentence in the count'
     );
+    t.deepEqual(
+      m.byTest('stock-entry-what').map((w) => flat(w).trim()),
+      ["The purchase invoice's discount on goods still in stock"],
+      "issue 221: a purchase invoice's row of no quantity says what it is"
+    );
     await submit(m.one('stock-form'));
     await waitFor(() => m.route().query.page === undefined);
     t.equal(m.route().query.fromDate, '2026-06-01', 'Apply keeps the filters');
@@ -544,6 +573,27 @@ test('task ga7: Received not billed: the page’s sums disagreeing is the one st
       ],
       [1, 'stop', true, 25, true],
       'one stop, first; 25 of 30 receipts; "30 receipts"'
+    );
+    const left = m.byTest('rnb-discount-not-cleared').map(flat);
+    t.deepEqual(
+      [
+        m.byTest('rnb-discounts-not-cleared').length,
+        left.length,
+        left[0].includes('PINV-SYN-1') &&
+          left[0].includes('draft its correction'),
+        left[1].includes('JV-SYN-1') &&
+          left[1].includes('waiting for approval'),
+        left[2].includes('JV-SYN-2') &&
+          left[2].includes("can't post") &&
+          left[2].includes('draft it again') &&
+          !left[2].includes('waiting for approval'),
+        // Product/UX S3-1: each drafted correction is a link.
+        m.byTest('rnb-correction-link').map(flat),
+      ],
+      [3, 3, true, true, true, ['JV-SYN-1', 'JV-SYN-2']],
+      `issue 221: an old invoice's discount still on the account, and its draft: ${left.join(
+        ' | '
+      )}`
     );
   } finally {
     m.unmount();
