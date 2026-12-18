@@ -7,7 +7,8 @@
  */
 import { computed } from 'vue';
 import { amt, day } from '../lib/format';
-import { t, tn } from '../lib/session';
+import { pointsWords } from '../lib/points';
+import { t } from '../lib/session';
 import type { PointsBack } from '../lib/view';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
@@ -28,7 +29,7 @@ const props = defineProps<{
   posted?: boolean;
 }>();
 const money = computed(() => String(props.total ?? '0').replace(/^-/, ''));
-const points = computed(() => tn('pointsBack.count', props.back.points));
+const points = computed(() => pointsWords(props.back.points));
 const gives = computed(() => {
   const { points: n, sale, value } = props.back;
   const key = n
@@ -49,7 +50,7 @@ const stays = computed(() => {
     ? t('pointsBack.stays', {
         sale,
         value: amt(left.value, props.currency),
-        points: tn('pointsBack.count', left.points),
+        points: pointsWords(left.points),
       })
     : null;
 });

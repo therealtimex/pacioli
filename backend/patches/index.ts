@@ -10,6 +10,7 @@ import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import fixItemHSNField from './fixItemHSNField';
 import createPaymentMethods from './createPaymentMethods';
 import repairReturnPostings from './repairReturnPostings';
+import stockDatesByDay from './stockDatesByDay';
 
 export default [
   {
@@ -63,5 +64,12 @@ export default [
     name: 'repairReturnPostings',
     version: '0.37.0',
     patch: repairReturnPostings,
+  },
+  {
+    // Pacioli (issue 184): the time this file began to store stock dates as
+    // days. The name is read in models/inventory/stockOrder.ts.
+    name: 'stockDatesByDay184',
+    version: '0.37.0',
+    patch: stockDatesByDay,
   },
 ] as Patch[];

@@ -49,6 +49,11 @@ import {
   takeOf,
   Total,
 } from './quantities';
+import {
+  inStockOrder,
+  stockDatesUpdatedAt,
+  stockEntriesInOrder,
+} from './stockOrder';
 import { assertWorthKept, StoredEntry, WorthChange } from './stockWorth';
 import { ValuationMethod } from './types';
 
@@ -323,12 +328,15 @@ export async function pendingStockEntriesOf(
   return out;
 }
 
-/** The live stock ledger entries, in valuation order. */
-async function rawEntries(fyo: Fyo) {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: [
-      'name',
-      'date',
+/**
+ * The live stock ledger entries, in valuation order: all of them, or
+ * (issue 218) those of `items` only. Costs are kept by item, location and
+ * batch, so another item's entries change nothing of theirs.
+ */
+async function rawEntries(fyo: Fyo, items?: string[]) {
+  const rows: Record<string, unknown>[] = await stockEntriesInOrder(
+    fyo,
+    [
       'item',
       'location',
       'batch',
@@ -340,16 +348,17 @@ async function rawEntries(fyo: Fyo) {
       'referenceName',
       'lot',
       'lots',
-      'created',
     ],
-    orderBy: ['date', 'created', 'name'],
-    order: 'asc',
-  })) as Record<string, unknown>[];
+    // No goods: no entries (an empty "in" is left to no database).
+    items ? { item: ['in', items.length ? items : ['']] } : {}
+  );
   // A batch's earlier drafts (withPendingStockEntries), after the posted
   // entries of their date.
   for (const [n, e] of (pendingStock.get(fyo) ?? []).entries()) {
+    if (items && !items.includes(e.item)) continue;
     rows.push({
       name: `pending:${e.referenceType}:${e.referenceName}:${n}`,
+      pending: true,
       date: e.date,
       item: e.item,
       location: e.location,
@@ -368,24 +377,7 @@ async function rawEntries(fyo: Fyo) {
   rows.forEach((r, i) => {
     r.lots = own[i] ? JSON.stringify(own[i]) : null;
   });
-  return inValuationOrder(rows);
-}
-
-/**
- * Stock ledger rows in valuation order: by calendar date, then as given
- * (posting order: date, created, name).
- */
-export function inValuationOrder(rows: Record<string, unknown>[]) {
-  const day = (d: unknown) => storedCalendarDate(d as string) ?? '';
-  return rows
-    .map((r, i) => ({ r, i, d: day(r.date) }))
-    .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i))
-    .map(
-      ({ r, d }) =>
-        ({ ...r, calendarDate: d } as Record<string, unknown> & {
-          calendarDate: string;
-        })
-    );
+  return inStockOrder(rows, await stockDatesUpdatedAt(fyo));
 }
 
 class Valuer {
@@ -732,20 +724,51 @@ class Valuer {
   }
 }
 
+/**
+ * Issue 218: a stock ledger entry whose stored figure can't be read. Every
+ * read of the whole stock (the stock balance, the tie to the ledger, the
+ * reports) and every document with these goods stops on it and names it;
+ * other goods' documents don't read it. A plain Error, as pesa's was before:
+ * not a rule of the books (a ValidationError reads as valuation refusing a
+ * draft, and some callers take that as "nothing to say").
+ */
+function unreadableEntry(r: Record<string, unknown>, field: string) {
+  const where = `${String(r.item)} in ${String(r.location)}`;
+  return new Error(
+    `Stock entry ${String(r.name)} (${where}, from ${String(
+      r.referenceType
+    )} ${String(
+      r.referenceName
+    )}) has a ${field} that can't be read: ${JSON.stringify(
+      r[field]
+    )}. Stock costs of ${String(
+      r.item
+    )} can't be worked out until it is repaired, and nothing was changed. The company file needs repairing there: ask whoever supports your Pacioli.`
+  );
+}
+
+/** `r[field]` as money, or the entry named (issue 218). */
+function readMoney(fyo: Fyo, r: Record<string, unknown>, field: string): Money {
+  try {
+    return fyo.pesa(String(r[field] ?? 0));
+  } catch {
+    throw unreadableEntry(r, field);
+  }
+}
+
 /** Applies one stock ledger row (as rawEntries gives it) to `v`. */
 function replayRow(v: Valuer, r: Record<string, unknown>) {
   const item = String(r.item);
   const location = String(r.location);
   const batch = (r.batch as string) || '';
   const quantity = Number(r.quantity);
+  if (!Number.isFinite(quantity)) throw unreadableEntry(r, 'quantity');
   const key = keyOf(item, location, batch);
   let value: Money;
   if (r.value !== null && r.value !== undefined && r.value !== '') {
-    value = v.fyo.pesa(String(r.value));
+    value = readMoney(v.fyo, r, 'value');
   } else if (quantity > 0) {
-    value = v.round(
-      v.fyo.pesa(String(r.rate ?? 0)).mul(quantityText(quantity))
-    );
+    value = v.round(readMoney(v.fyo, r, 'rate').mul(quantityText(quantity)));
   } else {
     value = v.cost(key, -quantity).neg();
   }
@@ -795,7 +818,7 @@ export interface NegativeStockLayer {
 }
 
 /**
- * #63 (lead r47): replays a company's stock ledger rows (`inValuationOrder`)
+ * #63 (lead r47): replays a company's stock ledger rows (`inStockOrder`)
  * by the rule above and lists each item, location and batch with goods whose
  * stock is worth less than nothing. They go out at a cost of 0, and what is
  * below 0 waits for the next goods (issue 208). For
@@ -835,9 +858,9 @@ async function storedEntries(
   fyo: Fyo,
   items: string[]
 ): Promise<StoredEntry[]> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: [
-      'date',
+  const rows = await stockEntriesInOrder(
+    fyo,
+    [
       'item',
       'location',
       'batch',
@@ -846,21 +869,19 @@ async function storedEntries(
       'referenceType',
       'referenceName',
     ],
-    filters: { item: ['in', items] },
-    orderBy: ['date', 'created', 'name'],
-    order: 'asc',
-  })) as Record<string, unknown>[];
+    { item: ['in', items] }
+  );
   const stored = (v: unknown) => v !== null && v !== undefined && v !== '';
   if (!rows.every((r) => stored(r.value))) {
     return (await valuedEntries(fyo)).filter((e) => items.includes(e.item));
   }
-  return inValuationOrder(rows).map((r) => ({
+  return rows.map((r) => ({
     date: r.calendarDate,
     item: String(r.item),
     location: String(r.location),
     batch: (r.batch as string) || '',
     quantity: Number(r.quantity),
-    value: fyo.pesa(String(r.value)),
+    value: readMoney(fyo, r, 'value'),
     referenceType: String(r.referenceType),
     referenceName: String(r.referenceName),
   }));
@@ -872,11 +893,13 @@ async function storedEntries(
  */
 export async function valuedEntries(
   fyo: Fyo,
-  toDate = '9999-12-31'
+  toDate = '9999-12-31',
+  /** Issue 218: those of these items only. */
+  items?: string[]
 ): Promise<ValuedEntry[]> {
   const v = new Valuer(fyo);
   const out: ValuedEntry[] = [];
-  for (const r of await rawEntries(fyo)) {
+  for (const r of await rawEntries(fyo, items)) {
     if (r.calendarDate > toDate) break;
     const { item, location, batch, quantity, key, value, lot, lots } =
       replayRow(v, r);
@@ -960,7 +983,11 @@ export async function documentLineValues(
     (toCalendarDate(new Date()) as string);
   const later: ValuedEntry[] = [];
   const others: ValuedEntry[] = [];
-  for (const e of await valuedEntries(fyo)) {
+  // Issue 218: only the entries of the document's own goods. Costs are kept
+  // by item, location and batch, so other goods change nothing here, and
+  // reading the whole stock ledger for each document made batches slow.
+  const items = [...new Set(lines.map((l) => l.item).filter(Boolean))];
+  for (const e of await valuedEntries(fyo, '9999-12-31', items)) {
     if (e.referenceType === doc.schemaName && e.referenceName === doc.name) {
       continue;
     }
@@ -1661,20 +1688,23 @@ export async function stockQuantityAround(
     date: string;
   }
 ): Promise<{ before: number; after: number | null; later: LaterEntry[] }> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: [
-      'date',
-      'quantity',
-      'batch',
-      'serialNumber',
-      'referenceType',
-      'referenceName',
-    ],
-    filters: { item: input.item, location: input.location },
-    orderBy: ['date', 'created', 'name'],
-    order: 'asc',
-  })) as {
-    date: string;
+  const posted = await stockEntriesInOrder(
+    fyo,
+    ['quantity', 'batch', 'serialNumber', 'referenceType', 'referenceName'],
+    { item: input.item, location: input.location }
+  );
+  // Issue 215: and a batch's earlier drafts (withPendingStockEntries), last
+  // on their date, as rawEntries counts them (issue 184: the same order).
+  const pending = (pendingStock.get(fyo) ?? [])
+    .filter((e) => e.item === input.item && e.location === input.location)
+    .map((e) => ({ ...e, pending: true }));
+  const rows = (pending.length
+    ? inStockOrder<Record<string, unknown>>(
+        [...posted, ...pending],
+        await stockDatesUpdatedAt(fyo)
+      )
+    : posted) as unknown as {
+    calendarDate: string;
     quantity: number;
     batch?: string | null;
     serialNumber?: string | null;
@@ -1683,36 +1713,27 @@ export async function stockQuantityAround(
   }[];
   const before = new Total();
   let after: Total | null = null;
-  const later: (LaterEntry & { i: number })[] = [];
-  rows.forEach((r, i) => {
-    if (input.batch && (r.batch || '') !== input.batch) return;
-    if (input.serialNumber && r.serialNumber !== input.serialNumber) return;
-    const d = storedCalendarDate(r.date) ?? '';
+  const later: LaterEntry[] = [];
+  for (const r of rows) {
+    if (input.batch && (r.batch || '') !== input.batch) continue;
+    if (input.serialNumber && r.serialNumber !== input.serialNumber) continue;
+    const d = r.calendarDate;
     if (d <= input.date) {
       before.add(Number(r.quantity));
     } else {
       after = (after ?? new Total()).add(Number(r.quantity));
       later.push({
-        i,
         date: d,
         quantity: Number(r.quantity),
         referenceType: r.referenceType,
         referenceName: r.referenceName,
       });
     }
-  });
-  later.sort((a, b) =>
-    a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i
-  );
+  }
   return {
     before: before.value,
-    after: (after as Total | null)?.value ?? null,
-    later: later.map((e) => ({
-      date: e.date,
-      quantity: e.quantity,
-      referenceType: e.referenceType,
-      referenceName: e.referenceName,
-    })),
+    after: after?.value ?? null,
+    later,
   };
 }
 

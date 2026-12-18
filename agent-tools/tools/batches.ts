@@ -37,6 +37,7 @@ import { credentialRevokedAt } from '../personCredential';
 import { recordSubmitRefusal } from '../lapse';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
+import { batchPointsSpent } from '../pointsSpent';
 import { approvalRefFor } from '../postingGate';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
@@ -64,7 +65,7 @@ const requestInput = s.object({
 export const requestBatchApprovalTool: WriteTool = {
   name: 'request_batch_approval',
   kind: 'write',
-  description: `Ask an approver to approve posting many drafts at once (for example every journal entry of an import), each exactly as it is now. Creates a pending batch (APB-…) that records each draft's content hash; the approver sees a summary (document counts, debit and credit per account, date range) and the batch hash, and approves or rejects the whole batch. A batch with exactly the same drafts and content that is still open is returned instead (alreadyRequested: true). Every document must be a draft. A stock draft that valuation would refuse at posting, counting the batch's earlier drafts as posted (#63), refuses the batch (BUSINESS_RULE_VIOLATION, its documents[i].name in \`issues\`). Up to ${MAX_BATCH_DOCUMENTS} documents. Agents cannot approve; poll get_batch_approval, then call submit_batch.`,
+  description: `Ask an approver to approve posting many drafts at once (for example every journal entry of an import), each exactly as it is now. Creates a pending batch (APB-…) that records each draft's content hash; the approver sees a summary (document counts, debit and credit per account, date range) and the batch hash, and approves or rejects the whole batch. A batch with exactly the same drafts and content that is still open is returned instead (alreadyRequested: true). Every document must be a draft. A stock draft that valuation would refuse at posting, counting the batch's earlier drafts as posted (#63), refuses the batch (BUSINESS_RULE_VIOLATION, its documents[i].name in \`issues\`). Up to ${MAX_BATCH_DOCUMENTS} documents. Agents cannot approve; poll get_batch_approval, then call submit_batch. \`pointsSpent\` (issue 197; read live, not signed; a warning, never a refusal): each credit note of a sale whose earned points later sales used, judged in the order submit_batch posts, after the points the drafts before it earn, use or take back.`,
   input: requestInput,
   async run(ctx, input: InferShape<typeof requestInput.shape>, call) {
     const { fyo } = ctx;
@@ -83,7 +84,15 @@ export const requestBatchApprovalTool: WriteTool = {
     if (!out.created) await call.attach(AGENT_APPROVAL_BATCH, out.batch.id);
     return {
       result: {
-        batch: await describeBatch(fyo, out.batch),
+        batch: {
+          ...(await describeBatch(fyo, out.batch)),
+          // Issue 197: not signed.
+          ...(await batchPointsSpent(
+            fyo,
+            await getBatchItems(fyo, out.batch.id),
+            out.batch.status
+          )),
+        },
         alreadyRequested: !out.created,
       },
       reference: { schemaName: AGENT_APPROVAL_BATCH, name: out.batch.id },
@@ -109,7 +118,7 @@ export const getBatchApprovalTool: ReadTool = {
   name: 'get_batch_approval',
   kind: 'read',
   description:
-    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed, and unverifiable: approved with an approver key replaced since, so it posts nothing until a new batch is requested and approved), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision (with `signatureCheck`: valid, invalid, earlierKey or noKey), how many documents are posted, `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch).',
+    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed, and unverifiable: approved with an approver key replaced since, so it posts nothing until a new batch is requested and approved), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision (with `signatureCheck`: valid, invalid, earlierKey or noKey), how many documents are posted, `cantPost` (with `checkCurrent`: the documents posting would refuse now, and why: goods gone, or left worth less than nothing), `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch). `pointsSpent` (issue 197; read live, not signed; a warning, never a refusal): each credit note of a sale whose earned points later sales used, judged in the order submit_batch posts, after the points the drafts before it earn, use or take back.',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const batch = await getBatch(ctx.fyo, input.id);
@@ -119,10 +128,17 @@ export const getBatchApprovalTool: ReadTool = {
         `Approval batch "${input.id}" does not exist`,
         'NOT_FOUND'
       );
-    return describeBatch(ctx.fyo, batch, {
-      items: input.includeItems,
-      checkCurrent: input.checkCurrent,
-    });
+    return {
+      ...(await describeBatch(ctx.fyo, batch, {
+        items: input.includeItems,
+        checkCurrent: input.checkCurrent,
+      })),
+      ...(await batchPointsSpent(
+        ctx.fyo,
+        await getBatchItems(ctx.fyo, batch.id),
+        batch.status
+      )),
+    };
   },
 };
 

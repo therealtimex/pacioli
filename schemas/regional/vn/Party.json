@@ -63,6 +63,13 @@
       "description": "A related party under Decree 255/2026/NĐ-CP Art. 5(2) (Official Gazette No. 410 of 18 July 2026), with the letter of the relationship (a preview: the wording is for an accountant to confirm). Empty: not related. Its transactions are listed for Appendix I of the CIT finalization (#111)."
     },
     {
+      "fieldname": "relatedAlso",
+      "label": "Other relationships",
+      "fieldtype": "Data",
+      "section": "Related party",
+      "description": "The other points of Art. 5(2) that also apply, as letters separated by commas (dd for đ), for Appendix I (#111). Empty: only the one above. The dates below cover all of them."
+    },
+    {
       "fieldname": "relatedSince",
       "label": "Related since",
       "fieldtype": "Date",

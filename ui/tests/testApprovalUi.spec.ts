@@ -6594,6 +6594,7 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
       program: 'Sample Club',
       tier: 'Gold',
       expiryDate: '2026-02-09',
+      lastDay: '2026-02-08',
       invoiceTotal: '1200.00',
     },
     {
@@ -6603,6 +6604,7 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
       program: 'Sample Club',
       tier: 'Member',
       expiryDate: '2026-12-01',
+      lastDay: '2026-11-30',
       invoiceTotal: '500.00',
     },
     {
@@ -6612,6 +6614,7 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
       program: 'Sample Club',
       tier: null,
       expiryDate: '2026-12-20',
+      lastDay: '2026-12-19',
       invoiceTotal: '298.00',
     },
   ];
@@ -6636,6 +6639,7 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
     points: 2700,
     asOf: '2026-11-29',
     redeemable: 300,
+    uncovered: [],
     entries,
   };
   t.deepEqual(
@@ -6711,6 +6715,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
       program: 'Sample Club',
       tier: 'Gold',
       expiryDate: '2026-02-09',
+      lastDay: '2026-02-08',
       invoiceTotal: '1200.00',
     },
     {
@@ -6720,6 +6725,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
       program: 'Sample Club',
       tier: 'Member',
       expiryDate: '2026-12-01',
+      lastDay: '2026-11-30',
       invoiceTotal: '500.00',
     },
     {
@@ -6729,6 +6735,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
       program: 'Sample Club',
       tier: null,
       expiryDate: '2026-12-20',
+      lastDay: '2026-12-19',
       invoiceTotal: '298.00',
     },
   ];
@@ -6738,6 +6745,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
     points: 2700,
     asOf,
     redeemable,
+    uncovered: [],
     entries,
   });
   t.deepEqual(
@@ -6767,6 +6775,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
     points: 700,
     asOf: '2026-11-29',
     redeemable: 300,
+    uncovered: [],
     entries: [
       {
         invoice: 'A',
@@ -6775,6 +6784,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
         program: 'V2 Club',
         tier: 'Base',
         expiryDate: '2026-11-19',
+        lastDay: '2026-11-18',
         invoiceTotal: '400.00',
       },
       {
@@ -6784,6 +6794,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
         program: 'V2 Club',
         tier: 'Base',
         expiryDate: '2026-12-10',
+        lastDay: '2026-12-09',
         invoiceTotal: '400.00',
       },
       {
@@ -6793,6 +6804,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
         program: 'V2 Club',
         tier: 'Base',
         expiryDate: '2026-12-25',
+        lastDay: '2026-12-24',
         invoiceTotal: '400.00',
       },
       {
@@ -6802,6 +6814,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
         program: 'V2 Club',
         tier: null,
         expiryDate: null,
+        lastDay: null,
         invoiceTotal: '100.00',
       },
       {
@@ -6811,6 +6824,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
         program: 'V2 Club',
         tier: null,
         expiryDate: null,
+        lastDay: null,
         invoiceTotal: '100.00',
       },
     ],

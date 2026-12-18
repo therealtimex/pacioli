@@ -12,6 +12,7 @@ import {
   approvalImbalance,
   approvalOutOfDate,
   contentOf,
+  cantPostWarning,
   disabledWarning,
   isLapsed,
   postingNotice,
@@ -60,6 +61,7 @@ import {
   signedNotSaid,
   stopReasons,
 } from '../lib/approvalStop';
+import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import OrderConfirmCard from '../components/OrderConfirmCard.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
@@ -70,6 +72,7 @@ import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
+import PointsSpentCard from '../components/PointsSpentCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
@@ -222,6 +225,7 @@ const stopShown = computed(() => {
     changed: (s === 'differs' && Boolean(a.postsDifferently)) || s === 'pricing',
     closeStale:
       s === 'closing' || (s === 'distribution' && Boolean(a.distributionStale)),
+    cantPost: Boolean(cantPostWarning(a, a.cantPost, 'Single')),
     postsToDisabled: Boolean(
       disabledWarning(a, a.postsToDisabled, false)
     ),
@@ -231,7 +235,9 @@ const stopShown = computed(() => {
 const blockersOnly = computed(() =>
   blockersLeft(
     blockers.value,
-    stopShown.value,
+    // Issue 215: the server says cantPost of a changed draft only when its
+    // cost alone moved: then "can't post" says it (Product/UX).
+    { ...stopShown.value, changed: stopShown.value.changed || stopShown.value.cantPost },
     signedNotSaid(signedState.value)
   )
 );
@@ -552,6 +558,12 @@ usePageTitle(() =>
               v-else-if="r === 'changed' || r === 'closeStale'"
               :approval="approval"
             />
+            <!-- Issue 215: why it can't post now; Reject and Post stay. -->
+            <CantPostNow
+              v-else-if="r === 'cantPost'"
+              :record="approval"
+              :items="approval.cantPost"
+            />
             <!-- r52 (agent-dev r59, master 4ca54636): the single approval's
                postsToDisabled, as on a batch (r45): by its effective state;
                Post stays. -->
@@ -787,6 +799,13 @@ usePageTitle(() =>
               :currency="companyCurrency"
               :cancels="approval.action === 'cancel'"
               :settled="Boolean(approval.decision || approval.posted)"
+            />
+            <!-- Issue 197: points it earned that later sales used. -->
+            <PointsSpentCard
+              v-if="approval.pointsSpent"
+              :spent="approval.pointsSpent"
+              :currency="companyCurrency"
+              :cancels="approval.action === 'cancel'"
             />
             <!-- Issue 208: goods out at a cost of 0, and why. -->
             <CostsNothingNote

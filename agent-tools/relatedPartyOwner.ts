@@ -3,10 +3,11 @@
  * (models/regionalModels/vn/relatedParties.ts) on the Related parties page.
  *
  * `POST /api/approvals/settings` with `relatedParty {party, relationship?,
- * since?, until?}`, the settings' owner gate (a named approver gets
+ * also?, since?, until?}`, the settings' owner gate (a named approver gets
  * OWNER_ONLY, a viewer VIEWER_NOT_ALLOWED, the agent key FORBIDDEN). Only
  * the keys given change, null clears one; clearing the relationship clears
- * both dates (the core refuses a date without one). No agent tool writes it.
+ * the other relationships and both dates (the core refuses either without
+ * one). No agent tool writes it.
  *
  * A parent or owner is often no customer or supplier yet: with `addParty`,
  * the save adds the party too (role Both, as create_party makes one), by the
@@ -23,7 +24,10 @@ import { companyTimeZone, companyToday, dateIn } from 'models/companyTimeZone';
 import { withDbTransaction } from 'models/dbTransaction';
 import { fiscalYearOf } from 'models/fiscalYear';
 import {
+  letterOf,
   RELATED_PARTY_CHOICES,
+  relatedAlsoOf,
+  relatedAlsoText,
   RelatedPartyLetter,
   relatedInPeriod,
 } from 'models/regionalModels/vn/relatedParties';
@@ -42,12 +46,15 @@ type Row = Record<string, unknown>;
 
 export interface RelatedPartyTerms {
   relationship: RelatedPartyLetter | null;
+  /** The other points that also apply, in the Decree's order. */
+  also: RelatedPartyLetter[];
   since: string | null;
   until: string | null;
 }
 
 export interface RelatedPartyChange {
   relationship?: string | null;
+  also?: string[] | null;
   since?: string | null;
   until?: string | null;
 }
@@ -60,6 +67,7 @@ const day = (v: unknown) =>
 
 const termsOf = (r: Row): RelatedPartyTerms => ({
   relationship: (r.relatedParty as RelatedPartyLetter) || null,
+  also: relatedAlsoOf(r.relatedAlso),
   since: day(r.relatedSince),
   until: day(r.relatedUntil),
 });
@@ -91,7 +99,7 @@ export async function setRelatedPartyByOwner(
       'BUSINESS_RULE_VIOLATION'
     );
   const party = String(input.party ?? '').trim();
-  const { relationship, since, until } = input;
+  const { relationship, also, since, until } = input;
   const known = !!party && (await fyo.db.exists(ModelNameEnum.Party, party));
   const added = !!party && !known && input.addParty === true;
   if (added) {
@@ -115,10 +123,23 @@ export async function setRelatedPartyByOwner(
       }. Nothing was saved.`,
       'NOT_FOUND'
     );
-  if (relationship === undefined && since === undefined && until === undefined)
+  if (
+    relationship === undefined &&
+    also === undefined &&
+    since === undefined &&
+    until === undefined
+  )
     throw fieldError(
       `${PREFIX}relationship`,
-      'Give at least one of relationship, since, until.'
+      'Give at least one of relationship, also, since, until.'
+    );
+  const twice = (also ?? []).find((x, i, all) => all.indexOf(x) !== i);
+  if (twice)
+    throw fieldError(
+      `${PREFIX}also`,
+      `(${letterOf(
+        twice as RelatedPartyLetter
+      )}) is given twice. Give it once. Nothing was saved.`
     );
   const doc = added
     ? fyo.doc.getNewDoc(ModelNameEnum.Party, {}, false)
@@ -132,18 +153,25 @@ export async function setRelatedPartyByOwner(
   const read = () =>
     termsOf({
       relatedParty: doc.get('relatedParty'),
+      relatedAlso: doc.get('relatedAlso'),
       relatedSince: doc.get('relatedSince'),
       relatedUntil: doc.get('relatedUntil'),
     });
   const before = read();
-  // Unmarked: its dates go with it, unless this same save gives one (the
-  // core then refuses it).
+  // Unmarked: its dates and other relationships go with it, unless this same
+  // save gives one (the core then refuses it).
   const cleared = relationship === null;
   const after: RelatedPartyTerms = {
     relationship:
       relationship === undefined
         ? before.relationship
         : (relationship as RelatedPartyLetter | null),
+    also:
+      also === undefined
+        ? cleared
+          ? []
+          : before.also
+        : relatedAlsoOf((also ?? []).join(',')),
     since: since === undefined ? (cleared ? null : before.since) : since,
     until: until === undefined ? (cleared ? null : before.until) : until,
   };
@@ -159,6 +187,7 @@ export async function setRelatedPartyByOwner(
     };
   return await withDbTransaction(fyo, async () => {
     await doc.set('relatedParty', after.relationship);
+    await doc.set('relatedAlso', relatedAlsoText(after.also));
     await doc.set('relatedSince', after.since);
     await doc.set('relatedUntil', after.until);
     try {
@@ -170,6 +199,8 @@ export async function setRelatedPartyByOwner(
         ? 'until'
         : /^Related since/.test(err.message)
         ? 'since'
+        : /^Other relationships/.test(err.message)
+        ? 'also'
         : 'relationship';
       throw fieldError(`${PREFIX}${field}`, err.message);
     }
@@ -242,7 +273,13 @@ export async function relatedPartiesView(
     );
   const marked = (
     (await fyo.db.getAllRaw(ModelNameEnum.Party, {
-      fields: ['name', 'relatedParty', 'relatedSince', 'relatedUntil'],
+      fields: [
+        'name',
+        'relatedParty',
+        'relatedAlso',
+        'relatedSince',
+        'relatedUntil',
+      ],
       filters: { relatedParty: ['not in', ['']] },
     })) as Row[]
   )

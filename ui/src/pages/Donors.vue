@@ -24,6 +24,7 @@ import {
   checkRows,
   donorYear,
   isUs,
+  letterToCorrect,
   needsLetter,
   overGift,
   validValue,
@@ -120,8 +121,14 @@ const missing = computed(() => checkRows(check.value));
 const letterMissing = computed(() =>
   missing.value.length ? data.data.value?.donors.letterMissing ?? [] : []
 );
-const checkText = (m: { what: string; valueInReturn: string }) =>
-  m.what === 'ack'
+const checkText = (m: {
+  what: string;
+  valueInReturn: string;
+  letterAmount?: string;
+}) =>
+  m.what === 'correct'
+    ? t('donors.check.toCorrect', { amount: amt(m.letterAmount ?? '0') })
+    : m.what === 'ack'
     ? t('donors.check.needsAck')
     : t(
         m.what === 'ack-disclosure'
@@ -302,7 +309,9 @@ async function saveValue(c: DonorContribution, row: string) {
           t('donors.none', { year })
         }}</span></template
       >
-      <template v-if="data.data.value">
+      <!-- Product/UX (issue 219): StateBlock wraps its contents in a block of
+           its own, so the page's space-y-4 doesn't reach them. -->
+      <div v-if="data.data.value" class="space-y-4">
         <!-- The check (IRS Publication 1771). -->
         <Card class="p-4 space-y-2" data-test="donors-check">
           <h2 class="font-semibold">{{ t('donors.check.title') }}</h2>
@@ -337,9 +346,9 @@ async function saveValue(c: DonorContribution, row: string) {
           </p>
         </Card>
         <!-- 91b (Product/UX S4 2): said once, under the check. -->
-        <Notice level="note" data-test="donors-letter-help">{{
-          t('donors.letterHelp')
-        }}</Notice>
+        <Notice level="note" data-test="donors-letter-help"
+          >{{ t('donors.letterHelp') }} {{ t('donors.receivedOnly') }}</Notice
+        >
         <!-- 91b (Product/UX S3 8): what the letter needs and the company lacks. -->
         <Notice
           v-if="letterMissing.length"
@@ -377,7 +386,13 @@ async function saveValue(c: DonorContribution, row: string) {
                 v-if="needsLetter(check, d.party)"
                 variant="warning"
                 data-test="donor-status"
-                >{{ t('donors.status.due') }}</Badge
+                >{{
+                  t(
+                    letterToCorrect(check, d.party)
+                      ? 'donors.status.correct'
+                      : 'donors.status.due'
+                  )
+                }}</Badge
               >
               <Badge
                 v-else-if="d.lastAcknowledgment"
@@ -407,6 +422,22 @@ async function saveValue(c: DonorContribution, row: string) {
               >
             </div>
           </div>
+          <!-- Issue 219: named before the letter is made; once a letter
+               covers the gift, no more (Product/UX S3). -->
+          <Notice
+            v-for="c in d.contributions.filter(
+              (x) => Number(x.writtenOff) > 0 && !x.acknowledged
+            )"
+            :key="`off-${c.name}`"
+            level="attention"
+            data-test="donor-written-off"
+            >{{
+              t('donors.writtenOff', {
+                document: c.name,
+                amount: amt(c.writtenOff!),
+              })
+            }}</Notice
+          >
           <!-- 91b (Product/UX S4 7): an in-kind-only donor has no cash totals.
              v3 (Product/UX, v0.4.6 check): the headline is the letter's. -->
           <div
@@ -479,6 +510,14 @@ async function saveValue(c: DonorContribution, row: string) {
               </li>
             </ul>
           </div>
+          <!-- Issue 219: a letter sent keeps its figures; how to correct it. -->
+          <p
+            v-if="d.contributions.some((c) => c.madeFor)"
+            class="text-sm"
+            data-test="donor-changed-how"
+          >
+            {{ t('donors.changedHow') }}
+          </p>
           <div v-if="d.contributions.length" class="overflow-x-auto">
             <table class="tbl tbl-cards" role="table">
               <thead role="rowgroup">
@@ -807,7 +846,7 @@ async function saveValue(c: DonorContribution, row: string) {
           </ul>
           <p>{{ t('donors.unattributedHow') }}</p>
         </div>
-      </template>
+      </div>
     </StateBlock>
   </main>
 </template>

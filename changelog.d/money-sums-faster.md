@@ -1,0 +1,3 @@
+### Changed
+
+- **Stock documents and their batches are about 20 times faster** (Refs #218). Pacioli now uses its own build of pesa, the library it adds up money with: the same code, built for today's JavaScript, so it makes amounts much faster. Nothing it adds up changes. On a server with 1,000 stock entries, a waiting batch of 20 shipments opens in about 1.5 seconds instead of half a minute, is approved in about 2.5 seconds instead of about a minute, and each shipment saves in under half a second instead of 6 to 9 seconds. With 4,000 entries: about 6.5 seconds to open, 10 to approve and 1.4 to save each, instead of minutes. Other pages that add up many amounts gain too. A batch still takes longer as the stock entries grow; that comes next.

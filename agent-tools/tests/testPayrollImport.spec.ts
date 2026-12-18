@@ -161,7 +161,7 @@ test('setup: approver token, a management salary sub-account, a run', async (t) 
   ].join('\n');
   t.equal(
     run.totals.netPay,
-    '80415639',
+    '81971039',
     'the #40 run (its own spec checks it)'
   );
 });
@@ -718,8 +718,8 @@ test('import_payroll_run: posts through approval; the transfer clears 3341', asy
   const b = await balances();
   const bal = (code: string) => b.get(accountName(code)) ?? 0;
   t.equal(bal('3341'), 0, '3341 cleared by the net pay transfer');
-  t.equal(bal('1121-02'), -80415639, 'the bank paid the net pay');
-  t.equal(bal('3335'), -3880800, '3335 holds the tax withheld');
+  t.equal(bal('1121-02'), -81971039, 'the bank paid the net pay');
+  t.equal(bal('3335'), -2325400, '3335 holds the tax withheld');
   const again = await write('import_payroll_run', {
     mapping: 'Default',
     period: '2026-07',

@@ -1,7 +1,8 @@
 import { Fyo } from 'fyo';
 import { StockQueue } from 'models/inventory/stockQueue';
+import { stockEntriesInOrder } from 'models/inventory/stockOrder';
 import { ValuationMethod } from 'models/inventory/types';
-import { ModelNameEnum } from 'models/types';
+import { parseCalendarDate, storedCalendarDate } from 'utils/dates';
 import { safeParseFloat, safeParseInt } from 'utils/index';
 import type {
   ComputedStockLedgerEntry,
@@ -21,8 +22,6 @@ export async function getRawStockLedgerEntries(
   filters: QueryFilter = {}
 ) {
   const fieldnames = [
-    'name',
-    'date',
     'item',
     'batch',
     'serialNumber',
@@ -33,19 +32,18 @@ export async function getRawStockLedgerEntries(
     'referenceType',
   ];
 
-  return (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: fieldnames,
-    filters,
-    orderBy: ['date', 'created', 'name'],
-    order: 'asc',
-  })) as RawStockLedgerEntry[];
+  return (await stockEntriesInOrder(
+    fyo,
+    fieldnames,
+    filters
+  )) as unknown as RawStockLedgerEntry[];
 }
 
 export async function getShipmentCOGSAmountFromSLEs(
   stockTransfer: StockTransfer
 ) {
   const fyo = stockTransfer.fyo;
-  const date = stockTransfer.date ?? new Date();
+  const day = storedCalendarDate(stockTransfer.date ?? new Date()) ?? '';
   const items = (stockTransfer.items ?? []).filter((i) => i.item);
   const itemNames = Array.from(new Set(items.map((i) => i.item))) as string[];
 
@@ -54,10 +52,10 @@ export async function getShipmentCOGSAmountFromSLEs(
   type Location = string;
   type Queues = Record<Item, Record<Location, Record<Batch, StockQueue>>>;
 
-  const rawSles = await getRawStockLedgerEntries(fyo, {
-    item: ['in', itemNames],
-    date: ['<=', date.toISOString()],
-  });
+  // To the end of its day, whatever form a row's date has (issue 184).
+  const rawSles = (
+    await getRawStockLedgerEntries(fyo, { item: ['in', itemNames] })
+  ).filter((r) => (storedCalendarDate(r.date) ?? '') <= day);
 
   const q: Queues = {};
   for (const sle of rawSles) {
@@ -120,7 +118,9 @@ export function getStockLedgerEntries(
 
   for (const sle of rawSLEs) {
     const name = safeParseInt(sle.name);
-    const date = new Date(sle.date);
+    // Local midnight of its day, as a document's date is in memory.
+    const day = storedCalendarDate(sle.date);
+    const date = day ? parseCalendarDate(day) : new Date(sle.date);
     const rate = safeParseFloat(sle.rate);
     const { item, location, quantity, referenceName, referenceType } = sle;
     const batch = sle.batch ?? '';
@@ -185,6 +185,12 @@ export function getStockLedgerEntries(
   return computedSLEs;
 }
 
+/** A report filter's day, as the local midnight the rows' dates have. */
+export function dayStart(value?: string | null): number | null {
+  const day = storedCalendarDate(value);
+  return day ? parseCalendarDate(day).valueOf() : null;
+}
+
 export function getStockBalanceEntries(
   computedSLEs: ComputedStockLedgerEntry[],
   filters: {
@@ -202,8 +208,9 @@ export function getStockBalanceEntries(
     Record<Location, Record<Batch, Record<string, StockBalanceEntry>>>
   > = {};
 
-  const fromDate = filters.fromDate ? Date.parse(filters.fromDate) : null;
-  const toDate = filters.toDate ? Date.parse(filters.toDate) : null;
+  // Days, both included: `date` is local midnight of the entry's day.
+  const fromDate = dayStart(filters.fromDate);
+  const toDate = dayStart(filters.toDate);
 
   for (const sle of computedSLEs) {
     if (filters.item && sle.item !== filters.item) {

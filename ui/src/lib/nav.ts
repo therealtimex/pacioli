@@ -1053,6 +1053,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'contractor-tax': 'fctTerms.title',
   'contractor-return': 'fctReturn.title',
   'related-parties': 'related.title',
+  'related-year': 'relYear.title',
   'vnd-rates': 'rates.title',
   einvoices: 'einv.title',
   einvoice: 'einv.title',
@@ -1146,6 +1147,10 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'schedule-c': '72',
   'form-1120': '72',
   'form-1120-s': '72',
+  // Task vn11 (Product/UX 15 S3-1): the PIT page holds the year's annex
+  // 05-1, eight columns; at 48 rem it scrolled at every desktop width.
+  // One width for both returns, so the page never jumps.
+  'pit-return': '72',
   'form-1065': '72',
   'gst-register': 'full',
   'statutory-forms': 'full',
@@ -1178,6 +1183,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'form-1099': '72',
   'contractor-tax': '72',
   'related-parties': '72',
+  'related-year': '72',
   'vnd-rates': '72',
   donors: '72',
   restrictions: '72',
@@ -1234,7 +1240,6 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'member-business': '48',
   'vat-return': '48',
   'contractor-return': '48',
-  'pit-return': '48',
   'cit-quarters': '48',
   'cit-return': '48',
   signin: '48',

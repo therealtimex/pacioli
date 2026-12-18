@@ -24,8 +24,12 @@ import {
   draftInvoiceFromStockTransfer,
   draftStockTransferFromInvoice,
 } from 'models/inventory/stockLinks';
-import { draftStockReturnForInvoiceReturn } from 'models/inventory/invoiceReturnStock';
+import {
+  draftStockReturnForInvoiceReturn,
+  latestFirst,
+} from 'models/inventory/invoiceReturnStock';
 import { leftToTransfer } from 'models/inventory/quantities';
+import { stockDatesUpdatedAt } from 'models/inventory/stockOrder';
 import { AgentToolError, AgentToolErrorCode } from '../errors';
 import {
   PURCHASE_INVOICE,
@@ -339,13 +343,13 @@ export const draftStockReturnForNote: WriteTool = {
           created: iso(src?.created),
         });
       }
-      const key = (r: { returnAgainst: string }) =>
-        sources.get(r.returnAgainst)!;
+      const order = latestFirst(
+        [...sources].map(([name, s]) => ({ name, ...s })),
+        await stockDatesUpdatedAt(fyo)
+      ).map((s) => s.name);
       made.sort(
         (a, b) =>
-          key(b).date.localeCompare(key(a).date) ||
-          key(b).created.localeCompare(key(a).created) ||
-          b.returnAgainst.localeCompare(a.returnAgainst)
+          order.indexOf(a.returnAgainst) - order.indexOf(b.returnAgainst)
       );
       return {
         result: {

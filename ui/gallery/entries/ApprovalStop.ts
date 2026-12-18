@@ -90,7 +90,7 @@ export default defineEntry({
   group: 'Document',
   source: 'ApprovalStop.vue',
   about:
-    'An approval’s or a batch’s page has one stop, directly under its header: every reason the request can’t go ahead, most serious first (the record changed outside Pacioli, the totals, a document that doesn’t balance, lapsed, replaced, the VAT template’s side, changed since the request, a close or distribution out of date, a disabled account, then any other reason Approve isn’t offered). One reason is shown on its own; two or more under “This request can’t go ahead, for these reasons:”. Each reason keeps its own words. Approve is offered or withheld as before; the server decides.',
+    'An approval’s or a batch’s page has one stop, directly under its header: every reason the request can’t go ahead, most serious first (the record changed outside Pacioli, the totals, a document that doesn’t balance, lapsed, replaced, the VAT template’s side, changed since the request, a close or distribution out of date, goods no longer there to post, a disabled account, then any other reason Approve isn’t offered). One reason is shown on its own; two or more under “This request can’t go ahead, for these reasons:”. Each reason keeps its own words. Approve is offered or withheld as before; the server decides.',
   states: [
     {
       id: 'default',

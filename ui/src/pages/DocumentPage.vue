@@ -16,6 +16,7 @@ import {
   journalSettles,
   type CostsNothingRow,
   type PointsBack,
+  type PointsSpent,
 } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
 import { session, t } from '../lib/session';
@@ -53,6 +54,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 import EInvoiceCard from '../components/EInvoiceCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
+import PointsSpentCard from '../components/PointsSpentCard.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
 
@@ -79,6 +81,11 @@ const pointsBack = computed(() => {
     ? (d.loyaltyReturned as PointsBack | undefined)
     : undefined;
 });
+/** Issue 197: points it earned, or its sale did, that later sales used. */
+const pointsSpent = computed(
+  () =>
+    doc.data.value?.document.loyaltyPointsSpent as PointsSpent | undefined
+);
 /** Issue 208: goods a stock document takes out at a cost of 0, and why. */
 const costsNothing = computed(
   () =>
@@ -355,6 +362,13 @@ const printing = printState();
           :total="d.grandTotal"
           :currency="session.company?.currency ?? null"
           :posted="Boolean(d.submitted)"
+          page
+        />
+        <PointsSpentCard
+          v-if="pointsSpent"
+          :spent="pointsSpent"
+          :currency="session.company?.currency ?? null"
+          :cancels="Boolean(d.cancelled)"
           page
         />
 

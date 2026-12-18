@@ -142,6 +142,16 @@ export interface PointsBack {
 }
 
 /**
+ * Issue 197: points a sale earned that later sales used and no sale gives any
+ * more, once it is cancelled or its goods are back (agent-tools/viewTypes.ts).
+ */
+export interface PointsSpent {
+  sale: string;
+  done: boolean;
+  usedOn: { sale: string; points: number; value: string | null }[];
+}
+
+/**
  * Task pr1 (issue 175): each rate inside one signed tax row, from the
  * server (agent-tools/approvalTaxRates.ts); not signed. `rates` null: the
  * row's lines are at different rates and the document changed since, so the
@@ -174,6 +184,8 @@ export interface BatchItem {
   taxRates?: SignedTaxRate[];
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
+  /** Issue 197: earned points later sales used, read live. */
+  pointsSpent?: PointsSpent;
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
   /**
@@ -234,6 +246,15 @@ export interface SubmitRefusal {
  * posting are as approved), but Post would stop at it. A batch's detail
  * gives it (pending or approved); a single approval's will too.
  */
+/** Issue 215: a draft under review that posting would refuse now. */
+export interface CantPost {
+  schemaName: string;
+  name: string;
+  /** The server's words (English). */
+  message: string;
+  /** A return: what it returns against (its content's), to name it so. */
+  returnAgainst?: string;
+}
 export interface PostsToDisabled {
   schemaName: string;
   name: string;
@@ -310,6 +331,8 @@ export interface Batch {
   submitRefusals?: SubmitRefusal[];
   /** r45: unposted items that post to an account disabled since. */
   postsToDisabled?: PostsToDisabled[];
+  /** Issue 215: what posting would refuse now, and why; read each time. */
+  cantPost?: CantPost[];
   /** Task vn12: its opening entries, as a single approval's openingBeside. */
   openingsBeside?: ({ name: string } & OpeningBeside)[];
   /**
@@ -414,6 +437,8 @@ export interface Approval {
    * round gives it on a single approval's detail).
    */
   postsToDisabled?: PostsToDisabled[];
+  /** Issue 215: what posting would refuse now, and why; read each time. */
+  cantPost?: CantPost[];
   /**
    * #86 (lead r165): posting would refuse it though its rows are the same
    * (a pricing rule, coupon or loyalty program changed, switched off or
@@ -501,6 +526,8 @@ export interface Approval {
   taxRates?: SignedTaxRate[];
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
+  /** Issue 197: earned points later sales used, read live. */
+  pointsSpent?: PointsSpent;
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
   /** #70 (agent r128): kind, total, parties, dates, from what is signed. */
@@ -872,6 +899,65 @@ export function disabledWarning(
   return null;
 }
 
+/**
+ * Issue 215: what a draft posting would refuse now says, by the same states
+ * as disabledWarning: pending (Approve is refused; reject it, or it can be
+ * approved once it can post again) or approved (Post stops at it). A till
+ * session's documents can't be discarded one by one, so it has its own words.
+ */
+export function cantPostWarning(
+  r: { status: string; effectiveStatus?: string; lapsed?: Lapse | null },
+  items: CantPost[] | undefined,
+  kind: 'Single' | 'Batch' | 'Till'
+): { title: string; key: string; items: CantPost[] } | null {
+  if (!items?.length || isLapsed(r)) return null;
+  const effective = r.effectiveStatus ?? r.status;
+  if (r.status === 'pending' && CAN_DECIDE.has(effective))
+    return {
+      title: 'cantPost.titlePending',
+      key: `cantPost.pending${kind}`,
+      items,
+    };
+  // Stale too: goods that are gone move the cost, so it also reads as changed.
+  if (
+    r.status === 'approved' &&
+    (CAN_POST.has(effective) || effective === 'stale')
+  )
+    return { title: 'cantPost.title', key: `cantPost.approved${kind}`, items };
+  return null;
+}
+
+/**
+ * Issue 215 (Product/UX): whether every document the page calls changed
+ * also can't post now. Its cost moved with the goods, so asking again ends
+ * at the same stop: only "can't post" is said then.
+ */
+export function changedOnlyAsCantPost(
+  changed: { schemaName: string; name: string }[],
+  cantPost: CantPost[] | undefined
+): boolean {
+  const said = new Set(
+    (cantPost ?? []).map((c) => `${c.schemaName}/${c.name}`)
+  );
+  return (
+    changed.length > 0 &&
+    changed.every((c) => said.has(`${c.schemaName}/${c.name}`))
+  );
+}
+
+/** Issue 215: the unposted documents before the first that can't post. */
+export function postsBefore(b: Pick<Batch, 'items' | 'cantPost'>): number {
+  const first = b.cantPost?.[0];
+  if (!first) return 0;
+  const left = (b.items ?? []).filter((i) => !i.posted);
+  return Math.max(
+    0,
+    left.findIndex(
+      (i) => i.schemaName === first.schemaName && i.name === first.name
+    )
+  );
+}
+
 /** i18n keys of the reasons Approve is not offered (Reject stays possible). */
 /** core r125 (issue 118): why a year-end close would be refused as stale. */
 export interface ClosingStale {
@@ -957,6 +1043,9 @@ export function batchApproveBlockers(batch: Batch): string[] {
   if (changedItems(batch).length) out.push('block.notCurrent');
   if (staleCloses(batch).length) out.push('block.closingStale');
   // r45: approving is refused (ACCOUNT_DISABLED) while it posts to one.
+  // Issue 215: approving is refused while posting would refuse one of them.
+  if (batch.status === 'pending' && batch.cantPost?.length)
+    out.push('block.cantPost');
   if (batch.status === 'pending' && batch.postsToDisabled?.length)
     out.push('block.postsToDisabled');
   if (unbalancedDocuments(batch).size) out.push('block.unbalancedDocs');
@@ -980,6 +1069,8 @@ export function approvalApproveBlockers(a: Approval): string[] {
     out.push('block.distributionStale');
   // core2 r183: approving is refused while a line is on the other side.
   if (a.status === 'pending' && a.vatWrongSide) out.push('block.vatWrongSide');
+  // Issue 215: approving is refused while posting would refuse it.
+  if (a.status === 'pending' && a.cantPost?.length) out.push('block.cantPost');
   if (a.status === 'pending' && a.postsToDisabled?.length)
     out.push('block.postsToDisabled');
   if (approvalImbalance(a)) out.push('block.unbalancedDoc');
@@ -1545,9 +1636,7 @@ export function documentView(
         c.loyaltyPoints
       )
         Object.assign(lines[lines.length - 1], {
-          note: c.isReturn
-            ? 'line.loyaltyPointsBack'
-            : 'line.loyaltyPoints',
+          note: c.isReturn ? 'line.loyaltyPointsBack' : 'line.loyaltyPoints',
           noteParams: { count: String(c.loyaltyPoints) },
         });
     }

@@ -361,15 +361,11 @@ test('03/TNDN on tt99: A1 and the net revenue are its own B02-DN’s lines 50 an
     (b02.lines as Any[]).find((l) => l.code === code)?.amounts?.current;
   t.equal(Number(line('50')), Number(a1.value), 'the same as B02-DN line 50');
   t.equal(Number(line('10')), 1900000000, 'B02-DN line 10: 2,000m − 521 100m');
-  t.ok(
-    (r.issues as Any[]).some(
-      (i) =>
-        i.code === 'CIT_RATE_CHECK' &&
-        /\(B02-DN line 10\) is 1[.,]?900[.,]?000[.,]?000(\.00)? đồng/.test(
-          i.message
-        )
-    ),
-    'CIT_RATE_CHECK quotes B02-DN line 10'
+  const rate = (r.issues as Any[]).find((i) => i.code === 'CIT_RATE_CHECK');
+  t.deepEqual(
+    [rate?.why, rate?.priorYear, r.rateCheck.priorYearTotal],
+    ['nothingBooked', 2025, '0'],
+    'the rate goes by 2025, which the books don’t hold, not by 2026’s line 10'
   );
   t.ok(/: B02-DN, 3334/.test(r.note), 'the note names the form');
 });

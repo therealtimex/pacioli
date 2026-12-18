@@ -42,7 +42,11 @@ import { pointsBackOf } from '../pointsBack';
 import { getPdfEngine } from '../print/pdfEngine';
 import { printModel } from '../print/printModel';
 import { approvalsPostingGate } from '../postingGate';
-import { closedAtEnd, closingTest as test } from './returnsWithin';
+import {
+  closedAtEnd,
+  closingTest as test,
+  sharedAsBefore,
+} from './returnsWithin';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -504,7 +508,8 @@ async function openAgrees(b: Books, names: string[]) {
 /**
  * Sales paid almost wholly in points, a percentage off the whole after tax,
  * and uneven discounts by line. By hand, a line's goods are its price with
- * tax, less its own percentage and the sale's, both of that price.
+ * tax, less its own percentage, less its part of what the sale's percentage
+ * comes to, by what the lines come to after their own (issue 196).
  */
 const UNEVEN: [
   what: string,
@@ -516,7 +521,9 @@ const UNEVEN: [
   returns: [number[], number, number, number][]
 ][] = [
   [
-    // Goods 325.59, 486.16 and 879.25 of 1,691.00, paid 1,685.00 in points.
+    // With tax 501.20, 511.37 and 906.44; 3% of them all is 57.57, shared over
+    // 501.20, 340.93 and 906.44.
+    // Goods 329.70, 484.70 and 876.60 of 1,691.00, paid 1,685.00 in points.
     '337 points of 5.00 and 6.00 of money',
     337,
     5,
@@ -533,13 +540,13 @@ const UNEVEN: [
     ],
     6,
     [
-      [[0, 4, 0], 1.16, 65, 324.43],
-      [[2, 0, 0], 1.72, 97, 484.44],
-      [[0, 0, 4], 3.12, 175, 876.13],
+      [[0, 4, 0], 1.17, 66, 328.53],
+      [[2, 0, 0], 1.72, 96, 482.98],
+      [[0, 0, 4], 3.11, 175, 873.49],
     ],
   ],
   [
-    // Goods 68.42, 364.67 and 6.91 of 440.00, paid 439.00 in points.
+    // Goods 68.76, 364.25 and 6.99 of 440.00, paid 439.00 in points.
     '439 points of 1.00 and 1.00 of money',
     439,
     1,
@@ -557,9 +564,9 @@ const UNEVEN: [
     ],
     1,
     [
-      [[5, 0, 0.5, 5], 0.16, 68, 68.26],
-      [[0, 5, 0, 0], 0.82, 364, 363.85],
-      [[0, 0, 0, 1], 0.02, 7, 6.89],
+      [[5, 0, 0.5, 5], 0.16, 69, 68.6],
+      [[0, 5, 0, 0], 0.82, 363, 363.43],
+      [[0, 0, 0, 1], 0.02, 7, 6.97],
     ],
   ],
 ];
@@ -827,8 +834,9 @@ test('issue 210: a credit note without points never charges the customer', async
     [b.line(1, { itemDiscountPercent: 60 }), b.line(1, { item: 'B' })],
     { redeemLoyaltyPoints: false, discountAfterTax: true, discountPercent: 50 }
   );
-  t.equal(sale.grandTotal.float, 40, 'A for -10.00, B for 50.00');
-  const words = await why(() => b.draft(sale, [1, 0]));
+  t.equal(sale.grandTotal.float, 40, 'A for 11.43, B for 28.57');
+  // Shared by prices, as before issue 196: A for -10.00, B for 50.00.
+  const words = await why(() => sharedAsBefore(() => b.draft(sale, [1, 0])));
   t.ok(
     /would charge .* 10\.00 instead/.test(words) && words.includes(sale.name),
     `A alone is refused: ${words}`
@@ -850,7 +858,7 @@ test('issue 210: a credit note without points never charges the customer', async
   } as Any) as Any;
   await bill.sync();
   await bill.submit();
-  const owed = await why(() => b.draft(bill, [1, 0]));
+  const owed = await why(() => sharedAsBefore(() => b.draft(bill, [1, 0])));
   t.ok(
     /would add .* 10\.00 to what you owe Supplier instead of taking it off/.test(
       owed
@@ -899,8 +907,10 @@ test('issue 210: a credit note without points never charges the customer', async
   Invoice.prototype.validateReturnGivesBack = () => undefined;
   let old: Any;
   try {
-    old = await b.draft(sale, [1, 0]);
-    await old.submit();
+    await sharedAsBefore(async () => {
+      old = await b.draft(sale, [1, 0]);
+      await old.submit();
+    });
   } finally {
     Invoice.prototype.validateReturnGivesBack = validateReturnGivesBack;
   }

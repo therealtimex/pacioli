@@ -87,6 +87,18 @@ export interface PointsBack {
   } | null;
 }
 
+/**
+ * Issue 197: points `sale` earned that later sales used and no sale gives any
+ * more, once it is cancelled or its goods are back (pointsSpent.ts).
+ */
+export interface PointsSpent {
+  sale: string;
+  /** It has happened; else it would. */
+  done: boolean;
+  /** `value`: what those points took off that sale; null when not known. */
+  usedOn: { sale: string; points: number; value: string | null }[];
+}
+
 /** Task pr1: the rates of one signed tax row (approvalTaxRates.ts). */
 export interface ApprovalTaxRate {
   account: string;
@@ -440,6 +452,8 @@ export interface ApprovalView {
     now: string;
   } | null;
   postsToDisabled?: PostsToDisabledView[];
+  /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
+  cantPost?: CantPostView[];
   /**
    * #86 (lead r165): why posting would refuse it though its content and
    * rows are unchanged (a pricing rule, coupon or loyalty program changed,
@@ -551,6 +565,8 @@ export interface ApprovalView {
    * on any other document.
    */
   pointsBack?: PointsBack;
+  /** Issue 197: earned points later sales used (pointsSpent.ts). Display only. */
+  pointsSpent?: PointsSpent;
   /**
    * Issue 208: goods a stock document takes out at a cost of 0, as the stock
    * there is worth less than nothing (costsNothing.ts). Display only.
@@ -755,11 +771,23 @@ export interface BatchItemView extends DocumentFacts {
    * on any other document.
    */
   pointsBack?: PointsBack;
+  /** Issue 197: earned points later sales used (pointsSpent.ts). Display only. */
+  pointsSpent?: PointsSpent;
   /**
    * Issue 208: goods a stock document takes out at a cost of 0, as the stock
    * there is worth less than nothing (costsNothing.ts). Display only.
    */
   costsNothing?: CostsNothingRow[];
+}
+
+/** Issue 215: a draft under review that posting would refuse now. */
+export interface CantPostView {
+  schemaName: string;
+  name: string;
+  /** The core's words. */
+  message: string;
+  /** A return: what it returns against (its content's), to name it so. */
+  returnAgainst?: string;
 }
 
 /** Issue 208: one item and place of `costsNothing`. */
@@ -847,6 +875,8 @@ export interface BatchView {
     closingStale?: ClosingStaleView;
   }[];
   postsToDisabled?: PostsToDisabledView[];
+  /** Issue 215: the unposted ones posting would refuse now, and why. */
+  cantPost?: CantPostView[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];
   staleBecause?: string;

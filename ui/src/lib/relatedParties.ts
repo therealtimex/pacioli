@@ -9,9 +9,16 @@ import { ApiError } from './api';
 export interface RelatedTerms {
   /** The point of Decree 255/2026 Art. 5(2); 'de' is an older record's. */
   relationship: string | null;
+  /** The other points that also apply (issue 111 A); none when absent. */
+  also?: string[];
   since: string | null;
   until: string | null;
 }
+/** Every relationship of a party, the stored main one first. */
+export const lettersOf = (r: RelatedTerms): string[] => [
+  ...(r.relationship ? [r.relationship] : []),
+  ...(r.also ?? []),
+];
 export interface RelatedPartyRow extends RelatedTerms {
   party: string;
   lastChange: {
@@ -40,6 +47,8 @@ export const RELATION_GROUPS = [
   ['people', ['dd', 'e', 'g', 'i', 'k']],
   ['branches', ['h', 'm']],
 ] as const;
+/** The 12 in the decree's order, as the server lists them. */
+const RELATION_ORDER = 'a b c d dd e g h i k l m'.split(' ');
 /** An older record's "(đ) or (e)": shown, never offered. */
 export const UNCHOSEN = 'de';
 
@@ -51,7 +60,8 @@ export const NOT_RELATED: RelatedTerms = {
 
 export interface RelatedPicks {
   party: string;
-  relationship: string;
+  /** Every one that applies, ticked alike (Product/UX ask 12). */
+  letters: string[];
   since: string;
   until: string;
   why: string;
@@ -59,8 +69,7 @@ export interface RelatedPicks {
 /** The form as it opens; an older "(đ) or (e)" has nothing chosen (S4-5). */
 export const picksOf = (party: string, now: RelatedTerms): RelatedPicks => ({
   party,
-  relationship:
-    now.relationship && now.relationship !== UNCHOSEN ? now.relationship : '',
+  letters: lettersOf(now).filter((l) => l !== UNCHOSEN),
   since: now.since ?? '',
   until: now.until ?? '',
   why: '',
@@ -69,7 +78,7 @@ export const picksOf = (party: string, now: RelatedTerms): RelatedPicks => ({
 /** What's wrong before sending, as [field, i18n key], or null. */
 export function picksProblem(p: RelatedPicks): [string, string] | null {
   if (!p.party.trim()) return ['party', 'related.r.party'];
-  if (!p.relationship) return ['relationship', 'related.r.relationship'];
+  if (!p.letters.length) return ['relationship', 'related.r.relationship'];
   if (p.since && p.until && p.until < p.since)
     return ['until', 'related.r.until'];
   return null;
@@ -78,6 +87,7 @@ export function picksProblem(p: RelatedPicks): [string, string] | null {
 export interface RelatedBody {
   party: string;
   relationship?: string | null;
+  also?: string[] | null;
   since?: string | null;
   until?: string | null;
   addParty?: boolean;
@@ -89,8 +99,17 @@ export function relatedBody(
   addParty = false
 ): RelatedBody | null {
   const out: RelatedBody = { party: p.party.trim() };
-  if (p.relationship && p.relationship !== was.relationship)
-    out.relationship = p.relationship;
+  // One is stored as the main one. That is the server's matter: it stays
+  // the same while it is ticked, else it is the first ticked.
+  const ticked = RELATION_ORDER.filter((l) => p.letters.includes(l));
+  const main =
+    was.relationship && p.letters.includes(was.relationship)
+      ? was.relationship
+      : ticked[0];
+  if (main && main !== was.relationship) out.relationship = main;
+  const also = ticked.filter((l) => l !== main);
+  if (ticked.length && also.join() !== (was.also ?? []).join())
+    out.also = also;
   if ((p.since || null) !== was.since) out.since = p.since || null;
   if ((p.until || null) !== was.until) out.until = p.until || null;
   if (Object.keys(out).length === 1) return null;
@@ -153,7 +172,8 @@ export function relatedRefusal(err: unknown): [string, string, string] | null {
         ]
       : [field, 'related.r.noParty', ''];
   if (field === 'until') return [field, 'related.r.until', ''];
-  if (field === 'relationship') return [field, 'related.r.relationship', ''];
+  if (field === 'relationship' || field === 'also')
+    return ['relationship', 'related.r.relationship', ''];
   return null;
 }
 

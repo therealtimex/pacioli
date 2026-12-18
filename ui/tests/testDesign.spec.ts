@@ -160,7 +160,12 @@ test('design (issue 202): no page sets the paper for the whole app; a page that 
   // A named page nobody asks for does nothing.
   const all = used.map((x) => x.text).join('\n');
   const names = [...all.matchAll(/^@page ([\w-]+)/gm)].map((m) => m[1]);
-  t.deepEqual(names.sort(), ['fct-form', 'pc-landscape']);
+  t.deepEqual(names.sort(), [
+    'fct-form',
+    'pc-landscape',
+    'pit-annex',
+    'pit-year',
+  ]);
   for (const n of names)
     t.ok(new RegExp(`^\\s+page: ${n};`, 'm').test(all), `${n} is used`);
   t.end();

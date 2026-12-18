@@ -266,6 +266,7 @@ import { getPitFinalisationTool } from './tools/pitFinalisation';
 import { getFctReturnTool } from './tools/fctReturn';
 import { getCitQuartersTool } from './tools/citQuarters';
 import { getCitReturnTool } from './tools/citReturn';
+import { getRelatedPartyTransactionsTool } from './tools/relatedYear';
 import { getEInvoiceStatusTool, previewEInvoiceTool } from './tools/einvoice';
 import {
   changeAccountTypeTool,
@@ -696,6 +697,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getFctReturnTool,
     getCitQuartersTool,
     getCitReturnTool,
+    getRelatedPartyTransactionsTool,
     // #114 round 3: e-invoices, read-only.
     getEInvoiceStatusTool,
     previewEInvoiceTool,

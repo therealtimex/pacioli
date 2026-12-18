@@ -916,7 +916,7 @@ test('ui r143 2a: the PIT return’s quarter, and the pasted runs read for the v
   const bad = p.parseRuns(
     [
       'month,code,grossPay,dependants',
-      '2026-10,NV001,1000,0',
+      '2027-08,NV001,1000,0',
       '2026-07,079123456789,1000,0',
       '2026-07,NV002,lots,0',
       '2026-07,NV003,1000,0',
@@ -934,7 +934,24 @@ test('ui r143 2a: the PIT return’s quarter, and the pasted runs read for the v
       [4, 'pitReturn.problem.amount'],
       [6, 'pitReturn.problem.twice'],
     ],
-    'each problem at its line: the region, a month of another quarter, a personal ID, an amount, a code twice'
+    'each problem at its line: the region, a month of another year, a personal ID, an amount, a code twice'
+  );
+  // Task vn11 (Product/UX 14 S2-1): the year's other months are left out.
+  const year = p.parseRuns(
+    [
+      'month,code,grossPay,dependants',
+      '2026-01,NV001,1000,0',
+      '2026-07,NV001,1000,0',
+      '2026-10,NV001,1000,0',
+      '2026-11,NV001,1000,0',
+    ].join('\n'),
+    '2026-Q3',
+    'I'
+  );
+  t.deepEqual(
+    [year.problems, year.used, year.left],
+    [[], ['2026-07'], ['2026-01', '2026-10', '2026-11']],
+    'a whole year pasted serves a quarter: its months used, the rest named'
   );
   t.deepEqual(bad.runs, [], 'and nothing to send');
   t.deepEqual(
@@ -1260,8 +1277,9 @@ test('ui r143 2g: Reports → Vietnam: both pages, for a Vietnamese company; tit
       n.PAGE_WIDTHS['pit-return'],
       n.PAGE_WIDTHS['cit-quarters'],
     ],
-    // Task ga4 (lead's OK Q3): 48 rem, the width they had with a return.
-    ['pitReturn.title', 'citQuarters.title', '48', '48']
+    // Task ga4 (lead's OK Q3): 48 rem, the width they had with a return;
+    // task vn11 (Product/UX 15 S3-1): the PIT page 72, for the year's annex.
+    ['pitReturn.title', 'citQuarters.title', '72', '48']
   );
   const c = await import('../src/lib/credentials');
   t.ok(

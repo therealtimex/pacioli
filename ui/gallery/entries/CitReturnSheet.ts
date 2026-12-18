@@ -7,6 +7,7 @@ import { defineEntry } from '../types';
 import {
   CIT_RETURN_LOSS,
   CIT_RETURN_PAYABLE,
+  CIT_RETURN_RATE_NOTES,
   CIT_RETURN_STATED,
   INTEREST_CAP_BASE_ZERO,
   INTEREST_CAP_FX,
@@ -68,6 +69,12 @@ export default defineEntry({
       kind: 'other',
       label: 'A stated 15%, an account already counted, short of the 80%',
       render: () => sheet(CIT_RETURN_STATED),
+    },
+    {
+      id: 'rate-notes',
+      kind: 'other',
+      label: 'A cooperative’s 15%, with a related party: what to check',
+      render: () => sheet(CIT_RETURN_RATE_NOTES),
     },
     {
       id: 'long',
