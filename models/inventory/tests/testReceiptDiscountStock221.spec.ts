@@ -11,6 +11,7 @@
  * Each case has an item of its own. All names and figures are made up
  * (shared rule 9).
  */
+import { withReceiptDiscount } from 'agent-tools/approvalReceiptDiscount';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
@@ -38,6 +39,7 @@ const ITEMS = [
   'Hàng Tám',
   'Hàng Chín',
   'Hàng Mười',
+  'Hàng Mười Một',
 ];
 const accountOf = async (number: string) =>
   (
@@ -464,6 +466,84 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       await costOf(await ship(item, '2026-10-20', 4)),
       360000,
       'the 4 left cost 360,000'
+    );
+  });
+
+  test(`${method}, issue 221: what the approval signs and reads`, async (t) => {
+    const item = ITEMS[10];
+    const r = await receipt(item, '2026-11-01');
+    await ship(item, '2026-11-05', 4);
+    const d = await draftInvoiceFromStockTransfer(fyo, {
+      transferType: 'PurchaseReceipt',
+      transfer: r.name!,
+      date: '2026-11-10',
+    });
+    const i = (await fyo.doc.getDoc('PurchaseInvoice', d.name)) as Invoice;
+    await (i.items as Doc[])[0].set('itemDiscountPercent', 10);
+    await i.sync();
+    const preview: Record<string, number> = {};
+    for (const e of (await i.getPosting())!.entries) {
+      const n = String(
+        await fyo.getValue('Account', e.account!, 'accountNumber')
+      );
+      preview[n] = (preview[n] ?? 0) + e.debit!.float - e.credit!.float;
+    }
+    t.deepEqual(
+      preview,
+      { '3389': 1000000, '331': -900000, '1561': -60000, '632': -40000 },
+      'the draft posting (what the approval signs) holds the 1561 and 632 parts'
+    );
+    const read = async () =>
+      (
+        await withReceiptDiscount(fyo, {
+          schemaName: 'PurchaseInvoice',
+          name: i.name!,
+        })
+      ).receiptDiscount;
+    t.deepEqual(
+      await read(),
+      {
+        receipt: r.name,
+        posted: false,
+        rows: [
+          {
+            item,
+            location: 'Kho Bảy',
+            units: 10,
+            left: 6,
+            discount: '100000.00',
+            inStock: '60000.00',
+            sold: '40000.00',
+          },
+        ],
+      },
+      'beside it, how they were split'
+    );
+    await i.submit();
+    const after = await read();
+    t.deepEqual(
+      [
+        after?.posted,
+        after?.rows[0].left,
+        after?.rows[0].inStock,
+        after?.rows[0].sold,
+      ],
+      [true, 6, '60000.00', '40000.00'],
+      'posted: the split it posted'
+    );
+    await ship(item, '2026-11-20', 6);
+    t.deepEqual(
+      (await read())?.rows[0].inStock,
+      '60000.00',
+      'and it stays so after the goods leave'
+    );
+    t.deepEqual(
+      await withReceiptDiscount(fyo, {
+        schemaName: 'PurchaseReceipt',
+        name: r.name!,
+      }),
+      {},
+      'nothing beside another document'
     );
   });
 

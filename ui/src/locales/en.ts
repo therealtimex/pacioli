@@ -5686,6 +5686,22 @@ export default language({
     'stock.col.valueChange': 'Value in or out',
     'stock.entry.discountInStock':
       "The purchase invoice's discount on goods still in stock",
+    'receiptDiscount.stock':
+      "This invoice's discount is on goods received with {receipt}. It clears them at the receipt's price and takes the discount off what they cost: {inStock} off the goods still in stock.",
+    'receiptDiscount.sold':
+      "This invoice's discount is on goods received with {receipt}. It clears them at the receipt's price and takes the discount off what they cost: {sold} off the cost of the goods already sold.",
+    'receiptDiscount.both':
+      "This invoice's discount is on goods received with {receipt}. It clears them at the receipt's price and takes the discount off what they cost: {inStock} off the goods still in stock and {sold} off the cost of those already sold.",
+    'receiptDiscount.stockPosted':
+      "This invoice's discount was on goods received with {receipt}. It cleared them at the receipt's price and took the discount off what they cost: {inStock} off the goods still in stock.",
+    'receiptDiscount.soldPosted':
+      "This invoice's discount was on goods received with {receipt}. It cleared them at the receipt's price and took the discount off what they cost: {sold} off the cost of the goods already sold.",
+    'receiptDiscount.bothPosted':
+      "This invoice's discount was on goods received with {receipt}. It cleared them at the receipt's price and took the discount off what they cost: {inStock} off the goods still in stock and {sold} off the cost of those already sold.",
+    'receiptDiscount.row':
+      "{item} at {location}: {left} of {units} still in stock",
+    'receiptDiscount.why':
+      "Vietnamese accounting takes a discount on goods bought off what the goods cost.",
     'stock.col.balanceQuantity': 'Quantity after',
     'stock.col.balanceValue': 'Value after',
     'stock.col.document': 'Document',

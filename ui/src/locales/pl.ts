@@ -6039,6 +6039,22 @@ export default language({
     'stock.col.valueChange': 'Zmiana wartości',
     'stock.entry.discountInStock':
       'Rabat z faktury zakupu na towar nadal w magazynie',
+    'receiptDiscount.stock':
+      "Rabat z tej faktury dotyczy towaru przyjętego dokumentem {receipt}. Faktura rozlicza go po cenie z przyjęcia i odejmuje rabat od jego kosztu: {inStock} od towaru nadal w magazynie.",
+    'receiptDiscount.sold':
+      "Rabat z tej faktury dotyczy towaru przyjętego dokumentem {receipt}. Faktura rozlicza go po cenie z przyjęcia i odejmuje rabat od jego kosztu: {sold} od kosztu towaru już sprzedanego.",
+    'receiptDiscount.both':
+      "Rabat z tej faktury dotyczy towaru przyjętego dokumentem {receipt}. Faktura rozlicza go po cenie z przyjęcia i odejmuje rabat od jego kosztu: {inStock} od towaru nadal w magazynie i {sold} od kosztu towaru już sprzedanego.",
+    'receiptDiscount.stockPosted':
+      "Rabat z tej faktury dotyczył towaru przyjętego dokumentem {receipt}. Faktura rozliczyła go po cenie z przyjęcia i odjęła rabat od jego kosztu: {inStock} od towaru nadal w magazynie.",
+    'receiptDiscount.soldPosted':
+      "Rabat z tej faktury dotyczył towaru przyjętego dokumentem {receipt}. Faktura rozliczyła go po cenie z przyjęcia i odjęła rabat od jego kosztu: {sold} od kosztu towaru już sprzedanego.",
+    'receiptDiscount.bothPosted':
+      "Rabat z tej faktury dotyczył towaru przyjętego dokumentem {receipt}. Faktura rozliczyła go po cenie z przyjęcia i odjęła rabat od jego kosztu: {inStock} od towaru nadal w magazynie i {sold} od kosztu towaru już sprzedanego.",
+    'receiptDiscount.row':
+      "{item} w {location}: w magazynie {left} z {units}",
+    'receiptDiscount.why':
+      "Według wietnamskich zasad rachunkowości rabat przy zakupie zmniejsza koszt towaru.",
     'stock.col.balanceQuantity': 'Ilość po',
     'stock.col.balanceValue': 'Wartość po',
     'stock.col.document': 'Dokument',

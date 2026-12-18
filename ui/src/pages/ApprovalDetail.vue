@@ -71,6 +71,7 @@ import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
+import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
@@ -804,6 +805,12 @@ usePageTitle(() =>
               v-if="approval.costsNothing"
               :rows="approval.costsNothing"
               :content="contentOf(approval.snapshot)"
+              :currency="companyCurrency"
+            />
+            <!-- Issue 221: why a purchase invoice posts to stock and 632. -->
+            <ReceiptDiscountNote
+              v-if="approval.receiptDiscount"
+              :discount="approval.receiptDiscount"
               :currency="companyCurrency"
             />
             <!-- Task vn12 (issue 116): another opening entry exists, or its

@@ -5548,6 +5548,22 @@ export default language({
     'stock.col.valueChange': 'Giá trị nhập/xuất',
     'stock.entry.discountInStock':
       'Chiết khấu của hóa đơn mua hàng trên hàng còn tồn kho',
+    'receiptDiscount.stock':
+      "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn tất toán số hàng đó theo giá của phiếu nhập và trừ chiết khấu vào giá trị hàng: {inStock} vào hàng còn tồn kho.",
+    'receiptDiscount.sold':
+      "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn tất toán số hàng đó theo giá của phiếu nhập và trừ chiết khấu vào giá trị hàng: {sold} vào giá vốn của hàng đã bán.",
+    'receiptDiscount.both':
+      "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn tất toán số hàng đó theo giá của phiếu nhập và trừ chiết khấu vào giá trị hàng: {inStock} vào hàng còn tồn kho và {sold} vào giá vốn của hàng đã bán.",
+    'receiptDiscount.stockPosted':
+      "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn đã tất toán số hàng đó theo giá của phiếu nhập và đã trừ chiết khấu vào giá trị hàng: {inStock} vào hàng còn tồn kho.",
+    'receiptDiscount.soldPosted':
+      "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn đã tất toán số hàng đó theo giá của phiếu nhập và đã trừ chiết khấu vào giá trị hàng: {sold} vào giá vốn của hàng đã bán.",
+    'receiptDiscount.bothPosted':
+      "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn đã tất toán số hàng đó theo giá của phiếu nhập và đã trừ chiết khấu vào giá trị hàng: {inStock} vào hàng còn tồn kho và {sold} vào giá vốn của hàng đã bán.",
+    'receiptDiscount.row':
+      "{item} tại {location}: còn tồn {left} trên {units}",
+    'receiptDiscount.why':
+      "Theo chế độ kế toán Việt Nam, chiết khấu khi mua hàng được trừ vào giá gốc của hàng.",
     'stock.col.balanceQuantity': 'Số lượng sau',
     'stock.col.balanceValue': 'Giá trị sau',
     'stock.col.document': 'Chứng từ',

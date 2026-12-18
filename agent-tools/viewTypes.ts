@@ -64,6 +64,29 @@ export type BatchStatus = 'pending' | 'approved' | 'rejected';
  */
 export type PointsUse = 'ok' | 'expired' | 'none' | 'off' | 'ended' | 'usedUp';
 
+/**
+ * Issue 221: a Vietnamese purchase invoice's discount before tax on goods of
+ * the receipt it was made from: it clears 3389 at the receipt's price and
+ * takes the discount off those goods, off stock for units still in stock
+ * and off the cost of goods sold for units already gone.
+ */
+export interface ReceiptDiscount {
+  receipt: string;
+  /** The invoice is posted: said in the past. */
+  posted: boolean;
+  rows: {
+    item: string;
+    location: string;
+    /** Units of the receipt the line bills there. */
+    units: number;
+    /** Of those, still in stock. */
+    left: number;
+    discount: string;
+    inStock: string;
+    sold: string;
+  }[];
+}
+
 export interface PointsBack {
   /** The sale it returns. */
   sale: string;
@@ -559,6 +582,12 @@ export interface ApprovalView {
    */
   costsNothing?: CostsNothingRow[];
   /**
+   * Issue 221: why the purchase invoice posts to stock and the cost of goods
+   * sold (approvalReceiptDiscount.ts). Display only beside the signed
+   * posting, which holds those rows.
+   */
+  receiptDiscount?: ReceiptDiscount;
+  /**
    * #120 SG9a part 2: a Singapore sale under review (an open submit) whose
    * SRCA-S lines come to S$10,000 or less excluding GST, in SGD
    * (tools/sgGstF5.ts customerAccountingNotOverThreshold), for the page's
@@ -762,6 +791,12 @@ export interface BatchItemView extends DocumentFacts {
    * there is worth less than nothing (costsNothing.ts). Display only.
    */
   costsNothing?: CostsNothingRow[];
+  /**
+   * Issue 221: why the purchase invoice posts to stock and the cost of goods
+   * sold (approvalReceiptDiscount.ts). Display only beside the signed
+   * posting, which holds those rows.
+   */
+  receiptDiscount?: ReceiptDiscount;
 }
 
 /** Issue 215: a draft under review that posting would refuse now. */

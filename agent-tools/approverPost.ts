@@ -21,6 +21,7 @@ import {
 } from './approvals';
 import { withPointsBack } from './approvalPointsBack';
 import { withCostsNothing } from './costsNothing';
+import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxRates } from './approvalTaxRates';
 import {
   BatchDocumentRef,
@@ -111,6 +112,8 @@ export async function requestFromUi(
       // Issue 201: the loyalty points a return gives back, likewise.
       ...(await withPointsBack(fyo, out.record)),
       ...(await withCostsNothing(fyo, out.record)),
+      // Issue 221: why a purchase invoice posts to stock and 632.
+      ...(await withReceiptDiscount(fyo, out.record)),
     },
   };
 }
