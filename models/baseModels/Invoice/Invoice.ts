@@ -70,7 +70,11 @@ import {
   isWholeMinorUnits,
   roundHalfAwayFromZero,
 } from 'utils/currency';
-import { storedCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  parseCalendarDate,
+  storedCalendarDate,
+  toCalendarDate,
+} from 'utils/dates';
 import { Defaults } from '../Defaults/Defaults';
 import {
   companyAddressSnapshotFormula,
@@ -1067,8 +1071,8 @@ export abstract class Invoice extends Transactional {
 
   /**
    * Why a return of a sale that redeemed points can't post; null where it
-   * can, and for any other document. Issue 201: at a till and in Singapore
-   * they aren't supported yet; nor where the points' value isn't known; and a
+   * can, and for any other document. Issue 201: in Singapore they aren't
+   * supported yet (at a till they are since its part 2); nor where the points' value isn't known; and a
    * draft made before they were (it holds no value) has upstream's figures,
    * which took the points for money. Asked by the submit, and
    * (task lp1, #179) when an approval is requested or given, so nobody is
@@ -1076,7 +1080,7 @@ export abstract class Invoice extends Transactional {
    */
   redeemedReturnRefusal(): string | null {
     if (!this.isReturn || !this.redeemLoyaltyPoints) return null;
-    if (this.tillSession || isSingaporeCompany(this.fyo))
+    if (isSingaporeCompany(this.fyo))
       return t`Returns of invoices that redeemed loyalty points are not supported yet.`;
     const sale = this.returnAgainst as string;
     if (this.postedLoyaltyValue === UNKNOWN_VALUE)
@@ -5108,9 +5112,16 @@ export abstract class Invoice extends Transactional {
       numberSeries = defaults.purchaseReceiptNumberSeries ?? undefined;
     }
 
+    // Issue 225: the goods move on the invoice's day (a company day, local
+    // midnight as the other made-from documents), as a shipment drafted from
+    // the invoice and the till's own do: costed, and in the period, of the
+    // sale. Upstream (and #224) took today.
+    const day =
+      storedCalendarDate(this.date as Date | string | undefined) ??
+      companyTodaySync(this.fyo);
     const data = {
       party: this.party,
-      date: companyTodayDate(this.fyo).toISOString(),
+      date: parseCalendarDate(day).toISOString(),
       terms,
       numberSeries,
       backReference: this.name,

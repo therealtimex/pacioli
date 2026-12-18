@@ -45,6 +45,7 @@ import type {
   ClosePreview,
   CloseResult,
   PricedCart,
+  ReturnPreview,
   SaleResult,
   TillSale,
 } from './till';
@@ -380,6 +381,17 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       }>(
         token,
         at(session, `/sales/${encodeURIComponent(invoice)}/discard`),
+        body
+      ),
+    /** Issue 201: a return's figures, nothing recorded. */
+    returnPreview: (
+      token: string,
+      session: string,
+      body: Record<string, unknown>
+    ) =>
+      tillPost<{ preview: ReturnPreview }>(
+        token,
+        at(session, '/return-preview'),
         body
       ),
     returnSale: (

@@ -694,8 +694,10 @@ async function paymentFor(
         'cashAccount',
         'overShort',
         'cashOut',
+        'loyalty',
+        'loyaltyPoints',
       ],
-      'rows: sales, returns, each method, the cash account, over/short, cash out'
+      'rows: sales, returns, each method, the cash account, over/short, cash out; and the points redeemed, in money and in points (issue 201)'
     );
     // A till header edited outside Pacioli no longer verifies.
     await fyo.db.update('AgentApprovalBatch', {
