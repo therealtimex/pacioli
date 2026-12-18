@@ -156,8 +156,18 @@ const NOTICE_WORDS: Record<UnplacedReason, { local: string; en: string }> = {
   },
   soldApart: {
     local:
-      'khoản đầu tư hoặc BĐSĐT được ghi giảm trong bút toán chưa có đủ tiền; phần thu riêng đang ở hoạt động kinh doanh, thuộc mã số 22 (BĐSĐT), 26 (B03-DN) hoặc 24 (B03-DNN)',
-    en: 'a stake or investment property taken off the books in an entry without all the cash; what is received for it is in operating and belongs on 22 (property), 26 (B03-DN) or 24 (B03-DNN)',
+      'khoản đầu tư hoặc BĐSĐT được ghi giảm trong bút toán chưa có đủ tiền (giá vốn ghi riêng, hoặc bán chịu cho nhiều người mua trong một bút toán); phần thu riêng đang ở hoạt động kinh doanh, thuộc mã số 22 (BĐSĐT), 26 (B03-DN) hoặc 24 (B03-DNN)',
+    en: 'a stake or investment property taken off the books in an entry without all the cash (its cost written off on its own, or sold on credit to several buyers in one entry); what is received for it is in operating and belongs on 22 (property), 26 (B03-DN) or 24 (B03-DNN)',
+  },
+  saleReceivedApart: {
+    local:
+      'phần người mua còn nợ cho khoản đầu tư hoặc BĐSĐT bán chịu được thanh toán không bằng tiền trong bút toán này (đã nhận trước khi bán, hoặc bù trừ với tài khoản khác), không ở mã số đầu tư nào; nếu đã nhận bằng tiền thì thuộc mã số 22 (BĐSĐT), 26 (B03-DN) hoặc 24 (B03-DNN) trong kỳ nhận',
+    en: 'part of what a buyer owed for a stake or investment property sold on credit settled without cash here (received before the sale, or set off against another account), on no investing line; if it came as cash, it belongs on 22 (property), 26 (B03-DN) or 24 (B03-DNN) in the period received',
+  },
+  saleReceivedUnclear: {
+    local:
+      'tiền thu của người mua còn nợ cả khoản đầu tư hoặc BĐSĐT bán chịu và khoản khác, không gắn với bút toán bán, ở hoạt động kinh doanh; nếu là tiền bán thì thuộc mã số 22 (BĐSĐT), 26 (B03-DN) hoặc 24 (B03-DNN), tối đa bằng số còn nợ cho khoản bán',
+    en: 'cash from a buyer who owes for a stake or investment property sold on credit and for other things, not linked to the sale, in operating; if it was for the sale, it belongs on 22 (property), 26 (B03-DN) or 24 (B03-DNN), up to what is still owed for the sale',
   },
   bondRepo: {
     local:
@@ -193,6 +203,14 @@ export function cashNoticeWords(
         ? `${e.referenceName}, hóa đơn / bill ${e.bill.referenceName}${
             e.amount && !translated ? ` (${amount(e.amount)})` : ''
           }`
+        : e.amount && !translated
+        ? // Issue 211: what is still owed for a sale on credit, or what of
+          // it was settled without cash.
+          `${e.referenceName} (${
+            reason === 'saleReceivedApart'
+              ? 'có thể cho khoản bán / may be for the sale'
+              : 'còn nợ cho khoản bán / still owed for the sale'
+          }: ${amount(e.amount)})`
         : e.referenceName
     );
     return [

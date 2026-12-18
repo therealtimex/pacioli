@@ -1255,7 +1255,7 @@ watch(
                       :text="`${columnLabel(w.column)}: ${warningText(w)}`"
                     />{{ ' ' }}
                     <ul
-                      v-if="w.entries.some((e) => e.bill)"
+                      v-if="w.entries.some((e) => e.bill || e.amount)"
                       class="mt-1.5 space-y-1.5"
                       data-test="form-warning-moves"
                     >
@@ -1267,7 +1267,14 @@ watch(
                           >{{ e.referenceName }}</router-link
                         >{{ ' ' }}({{ day(e.date) }}):
                         {{
-                          t('forms.cashLines.moved', { amount: amt(e.amount) })
+                          t(
+                            e.bill
+                              ? 'forms.cashLines.moved'
+                              : w.code === 'CASH_LINES_saleReceivedApart'
+                              ? 'forms.cashLines.settledApart'
+                              : 'forms.cashLines.owedForSale',
+                            { amount: amt(e.amount) }
+                          )
                         }}{{ ' '
                         }}<router-link
                           v-if="e.bill"

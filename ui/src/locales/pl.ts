@@ -7564,6 +7564,12 @@ export default language({
       'Zapłacono sprzedawcy udziału w innej spółce lub otrzymano od niego zwrot, a księgi nie mówią dokładnie, za co. Kwota jest w pozycji 25 (B03-DN) lub 23 (B03-DNN), do wysokości udziału. Powiąż płatność z fakturą albo sprawdź kwotę.',
     'forms.cashLines.soldApart':
       'Udział w innej spółce lub nieruchomość inwestycyjną wyksięgowano zapisem, który nie obejmuje całej zapłaty. To, co otrzymasz za nie osobno, jest w działalności operacyjnej. Należy do pozycji 22 (nieruchomość) albo 26 (B03-DN) lub 24 (B03-DNN) (udział), w okresie otrzymania. Popraw formularz przed złożeniem.',
+    'forms.cashLines.saleReceivedApart':
+      'Część tego, co nabywca był Ci winien za udział w innej spółce lub nieruchomość inwestycyjną sprzedane z odroczoną płatnością, rozliczono w tym zapisie bez gotówki: otrzymano ją przed sprzedażą (zaliczka) albo skompensowano z innym kontem (kaucja lub to, co jesteś winien nabywcy). Nie ma jej w żadnej pozycji inwestycyjnej. Do kwoty obok może dotyczyć sprzedaży. Jeśli wpłynęła jako gotówka, należy do pozycji 22 (nieruchomość) albo 26 (B03-DN) lub 24 (B03-DNN) (udział), w okresie otrzymania. Popraw formularz przed złożeniem.',
+    'forms.cashLines.settledApart': 'do {amount} może dotyczyć sprzedaży',
+    'forms.cashLines.saleReceivedUnclear':
+      'Nabywca, który jest Ci winien za udział w innej spółce lub nieruchomość inwestycyjną sprzedane z odroczoną płatnością, a także za inne rzeczy, zapłacił, a wpłata nie jest powiązana ze sprzedażą. Jest w działalności operacyjnej. Jeśli była za sprzedaż, należy do pozycji 22 (nieruchomość) albo 26 (B03-DN) lub 24 (B03-DNN) (udział), do kwoty, która pozostaje do zapłaty za sprzedaż (obok). Powiąż wpłatę z zapisem sprzedaży albo popraw formularz przed złożeniem.',
+    'forms.cashLines.owedForSale': '{amount} pozostaje do zapłaty za sprzedaż',
     'forms.cashLines.fullForm':
       'Numery pozycji pochodzą z {form}, pełnego formularza.',
     'forms.interest.counted':

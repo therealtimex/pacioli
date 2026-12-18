@@ -1101,6 +1101,36 @@ const b03 = {
         },
       ],
     },
+    {
+      // Issue 211: a receipt named with what is still owed for the sale.
+      column: 'comparative',
+      statement: 'cashFlow',
+      code: 'CASH_LINES_saleReceivedUnclear',
+      message: 'server words',
+      entries: [
+        {
+          referenceType: 'JournalEntry',
+          referenceName: 'JV-SALE',
+          date: '2025-09-10',
+          amount: '6000000',
+        },
+      ],
+    },
+    {
+      // Issue 211 (verifier v2): what of a sale was settled without cash.
+      column: 'comparative',
+      statement: 'cashFlow',
+      code: 'CASH_LINES_saleReceivedApart',
+      message: 'server words',
+      entries: [
+        {
+          referenceType: 'JournalEntry',
+          referenceName: 'JV-SETOFF',
+          date: '2025-10-20',
+          amount: '2000000',
+        },
+      ],
+    },
   ],
 };
 
@@ -1613,7 +1643,7 @@ for (const lang of ['en', 'vi', 'pl'] as const)
       const items = allNodes(page.root)
         .filter((n: Any) => n.props?.['data-test'] === 'form-warning')
         .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim());
-      t.equal(items.length, REASONS.length + 2, 'one item a reason and column');
+      t.equal(items.length, REASONS.length + 4, 'one item a reason and column');
       const moved = items[REASONS.length];
       t.ok(
         /Năm trước/.test(moved) &&
@@ -1642,8 +1672,28 @@ for (const lang of ['en', 'vi', 'pl'] as const)
         lists.map(
           (l: Any) => allNodes(l).filter((n: Any) => n.tag === 'li').length
         ),
-        [2],
-        'each advance is its own list item; other entries stay in a row'
+        [2, 1, 1],
+        'each advance is its own list item, the receipt and the set-off; other entries stay in a row'
+      );
+      const owed = items[REASONS.length + 2];
+      const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const [before, after] =
+        m['forms.cashLines.owedForSale'].split('{amount}');
+      t.ok(
+        /Năm trước/.test(owed) &&
+          new RegExp(
+            `JV-SALE \\([^)]*2025[^)]*\\): ${esc(before)}6.000.000${esc(after)}`
+          ).test(owed),
+        `issue 211: the receipt with what is still owed for the sale: ${owed}`
+      );
+      const apart = items[REASONS.length + 3];
+      const [pre, post] = m['forms.cashLines.settledApart'].split('{amount}');
+      t.ok(
+        /Năm trước/.test(apart) &&
+          new RegExp(
+            `JV-SETOFF \\([^)]*2025[^)]*\\): ${esc(pre)}2.000.000${esc(post)}`
+          ).test(apart),
+        `issue 211: the set-off with what may be for the sale: ${apart}`
       );
       t.ok(
         /Năm trước/.test(items[REASONS.length + 1]) &&

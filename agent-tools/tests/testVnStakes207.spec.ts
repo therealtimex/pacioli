@@ -16,8 +16,9 @@
  * - Apr: a stake that cost 9 sold for 11: 26 +11, 05 −2, so 20 is 0;
  * - May: one that cost 5 sold for 4: 26 +4, 05 +1, so 20 is 0;
  * - Jun: one of 7 paid straight by a bank loan: on no line, and named;
- * - Jul: one that cost 3 sold for 4 on credit: no line, and named;
- * - Jul 20: one that cost 4 sold for 4, 1 of it in cash: 26 +1, and named;
+ * - Jul: one that cost 3 sold for 4 on credit: 05 −1 (issue 211: the cash
+ *   comes later, see testVnStakes211);
+ * - Jul 20: one that cost 4 sold for 4, 1 of it in cash: 26 +1;
  * - Aug: by purchase invoice, 10 with goods of 5, and 16 from another, the
  *   16 paid: 25 −16;
  * - Sep: the 15 paid: 25 −10, the goods' 5 in 20;
@@ -168,7 +169,7 @@ for (const type of ['tt133', 'tt99'] as const)
       [stake, 7],
       ['3411', -7],
     ]);
-    const onCredit = await je('2026-07-10', [
+    await je('2026-07-10', [
       ['131', 4, { party: 'Khách Mẫu' }],
       [stake, -3],
       ['515', -1],
@@ -240,7 +241,7 @@ for (const type of ['tt133', 'tt99'] as const)
       party,
       against: { schemaName: 'PurchaseInvoice', name },
     });
-    const partly = await je('2026-07-20', [
+    await je('2026-07-20', [
       ['1111', 1],
       ['131', 3, { party: 'Khách Mẫu' }],
       [stake, -4],
@@ -298,11 +299,8 @@ for (const type of ['tt133', 'tt99'] as const)
       ['06', of({}, ['stakeFromLoan', lent]), 'straight from a loan: named'],
       [
         '07',
-        {
-          lines: { [sell]: 1 },
-          named: [['CASH_LINES_soldApart', [onCredit, partly]]],
-        },
-        'sold on credit, in full and in part: named',
+        of({ [gains]: -1, [sell]: 1 }),
+        'sold on credit, in full and in part: the gain on 05, the cash on 26',
       ],
       ['08', of({ [buy]: -16 }), 'billed, and one bill paid'],
       ['09', of({ '20': -5, [buy]: -10 }), 'a bill with goods on it, paid'],

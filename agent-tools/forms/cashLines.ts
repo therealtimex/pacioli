@@ -34,6 +34,14 @@
  * - any other investing or financing amount: off its line, and off the line
  *   of what it stood against (income or expense: the adjustments).
  *
+ * A stake or a property sold on credit (to 131 or 138, issue 211): the gain
+ * is on 05 as in a cash sale, and what the buyer owes for it is no
+ * operating debt. What the buyer pays later moves to the item's line, in the
+ * period it is received, up to what is owed for the sale: a receipt linked
+ * to the sale's entry, or one from a buyer who owes for nothing else. Any
+ * other receipt from that buyer stays in operating, named (never moved on a
+ * guess). Of a sale with VAT, the price's share of what is paid.
+ *
  * Then: what was paid for an asset bought on 331 moves from payables to 21
  * (assetPayments.ts, with the text on advances); a payment of profit declared on 3388
  * (TT133) moves to the profit paid line, by party, up to what was declared;
@@ -62,6 +70,7 @@ import {
   openingEntriesOf,
   StatementRow,
 } from 'reports/statements/ledger';
+import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import type { CashFlowBody } from '../tools/cashFlowEquity';
 import { assetPayments } from './assetPayments';
@@ -90,6 +99,7 @@ export type CashLineRule =
   | 'deferredTax'
   | 'assetTakesCashFirst'
   | 'soldForMore'
+  | 'saleReceived'
   | 'bondCost'
   | 'interestPaid';
 
@@ -105,6 +115,8 @@ export type UnplacedReason =
   | 'stakeFromLoan'
   | 'stakePaid'
   | 'soldApart'
+  | 'saleReceivedUnclear'
+  | 'saleReceivedApart'
   | 'interestUnclear'
   | AssetPaymentReason;
 
@@ -133,7 +145,11 @@ export const UNPLACED_WORDS: Record<UnplacedReason, string> = {
   interestUnclear:
     'Loan interest may have been paid here, and the books do not say: the account paid from (such as 335) also holds other debts, or the interest was paid in advance (242) and is only known as interest now. The cash is on the line of that account, not on the line for interest paid. A separate account for interest only, numbered under 335 or 242 (such as 3351), would make it certain.',
   soldApart:
-    'A stake in another company or an investment property left the books in an entry that does not have all the cash: its cost was written off on its own, or it was sold on credit. What is received for it is in operating. It belongs on 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period it is received: correct the form before you file it.',
+    'A stake in another company or an investment property left the books in an entry that does not have all the cash: its cost was written off on its own, or it was sold on credit to more than one buyer in one entry. What is received for it is in operating. It belongs on 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period it is received: correct the form before you file it.',
+  saleReceivedApart:
+    'Part of what a buyer owed for a stake in another company or an investment property sold on credit was settled without cash in this entry: it was received before the sale (an advance), or set off against another account (a deposit, or what is owed to the buyer). It is on no investing line. Up to the amount beside it may be for the sale. If it came as cash, it belongs on 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period it was received: correct the form before you file it.',
+  saleReceivedUnclear:
+    'Cash came in from a buyer who owes for a stake in another company or an investment property sold on credit, and for other things too, and the receipt is not linked to the sale. It is in operating. If it was for the sale, it belongs on 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, up to what is still owed for the sale (the amount beside it). Link the receipt to the journal entry of the sale, or correct the form before you file it.',
   incomeTax:
     'An investing or financing amount stood against income tax, with no cash: it is still on its line.',
   foreignInvoice:
@@ -203,6 +219,8 @@ interface Node {
   rest: Money;
   /** Of |cd|, that cash paid or received, or that is shown as if it did. */
   shown: Money;
+  /** Of `shown`, the entry's cash (step 1); the rest is shown without it. */
+  cash: Money;
   item: boolean;
   asset: boolean;
 }
@@ -235,6 +253,11 @@ const CUSTOMER_DEBT = ['131', '136', '138'];
 const TRADING_SECURITIES = ['121'];
 const PROFIT_PAYABLE = ['3388'];
 const CUSTOMERS = ['131', '138'];
+/**
+ * Issue 211 (verifier v3): taxes payable. A debit to them (a credit note's
+ * VAT) settles nothing the buyer paid or is owed, so it is no set-off.
+ */
+const TAXES = '333';
 const ACCRUED = ['335'];
 const PREPAID = ['242'];
 const SUPPLIERS = ['331'];
@@ -339,6 +362,24 @@ export async function cashLines(
         );
     }
   const settlements = await purchaseSettlements(fyo, entries);
+  const linksOf = await journalLinks(fyo, ModelNameEnum.JournalEntry);
+  /** Journal entries linked to a sales invoice (issue 231's links). */
+  const toInvoices = await journalLinks(fyo, ModelNameEnum.SalesInvoice);
+  /** What receipts paid of sales invoices: a payment's rows, a line's. */
+  const invoiceParts = await salesSettlements(fyo, entries);
+  /**
+   * Issue 211 (verifier v1, S2): per customer account and buyer, once a
+   * receipt was named, "owes for nothing else" can't be read from the
+   * balance any more: it can't say which debt that receipt paid. Until the
+   * buyer owes nothing on the account (saleReceipts).
+   */
+  const unsure = new Set<string>();
+  /**
+   * Issue 211: per customer account and buyer, the stakes and properties
+   * sold on credit, oldest first: what is still owed for the sale (to its
+   * items' lines) and in all (with the VAT, which stays in operating).
+   */
+  const saleLots = new Map<string, SaleLot[]>();
   const invoices = await purchaseInvoices(fyo);
 
   const moves: CashLineMove[] = [];
@@ -426,6 +467,7 @@ export async function cashLines(
       const take = min(n.rest, left);
       n.rest = n.rest.sub(take);
       n.shown = n.shown.add(take);
+      n.cash = n.cash.add(take);
       left = left.sub(take);
       if (n.asset && !take.isZero() && side.some((x) => !x.item))
         if (sources.some((x) => !x.rest.isZero()))
@@ -463,6 +505,39 @@ export async function cashLines(
           delta(d.account, v);
           onSale(g.account, v.neg());
         }
+    }
+
+    // Issue 211: a property sold on credit has its depreciation written off
+    // against the gain too, before the buyer's debt is read: as in a cash
+    // sale, 05 has the whole gain over the cost, and the debt the price.
+    if (
+      uses.some((n) => starts(n.code, CUSTOMERS)) &&
+      sources.some(
+        (n) =>
+          isSold(n) &&
+          n.shown.isZero() &&
+          n.code.startsWith(INVESTMENT_PROPERTY)
+      )
+    ) {
+      {
+        const gains = sources.filter(
+          (n) =>
+            isProfitOrLoss(n.account) &&
+            !starts(n.code, interest.income) &&
+            starts(n.code, GAINS.property)
+        );
+        for (const d of uses.filter((n) =>
+          n.code.startsWith(PROPERTY_DEPRECIATION)
+        ))
+          for (const g of gains) {
+            const v = min(d.rest, g.rest);
+            d.rest = d.rest.sub(v);
+            g.rest = g.rest.sub(v);
+            if (!inSpan || v.isZero()) continue;
+            delta(d.account, v);
+            onSale(g.account, v.neg());
+          }
+      }
     }
 
     // 2. What moved no cash, pair by pair.
@@ -557,15 +632,17 @@ export async function cashLines(
     /** Assets this entry put on 331, per supplier. */
     const bought331 = new Map<string, Map<string, Money>>();
     let apartFromCash = false;
+    /** Issue 211: what each item was sold for on credit, per buyer's account. */
+    const onCredit: { item: Node; buyer: Node; v: Money }[] = [];
+    /** Sold against a loss or an expense, with no cash. */
+    const writtenOff = new Set<Node>();
     const take = (item: Node, other: Node, v: Money) => {
       const back = other.cd.isPositive() ? v.neg() : v;
       const sold = isSold(item) && isProfitOrLoss(other.account);
       if (inSpan) (sold ? onSale : delta)(other.account, back);
-      if (
-        isSold(item) &&
-        (starts(other.code, CUSTOMERS) || (sold && item.shown.isZero()))
-      )
-        apartFromCash = true;
+      if (isSold(item) && starts(other.code, CUSTOMERS))
+        onCredit.push({ item, buyer: other, v });
+      else if (sold && item.shown.isZero()) writtenOff.add(item);
       if (isBought(item.account) && starts(other.code, SUPPLIERS)) {
         const own = bought331.get(other.party) ?? new Map<string, Money>();
         own.set(item.account, (own.get(item.account) ?? zero()).add(v));
@@ -581,6 +658,10 @@ export async function cashLines(
     };
     pair(items(uses), payablesFirst(sources), take);
     pair(items(sources), payablesFirst(uses), take);
+    for (const item of writtenOff)
+      if (!onCredit.some((c) => c.item === item)) apartFromCash = true;
+    if (onCredit.length && !soldOnCredit(own, nodes, onCredit, inSpan))
+      apartFromCash = true;
     if (apartFromCash) leave('soldApart');
     // Against income tax, which the form reads from the trial balance: as
     // the statement has it.
@@ -601,6 +682,9 @@ export async function cashLines(
         leave(reason);
 
     if (ticked.size) interestOf(nodes, referenceName, inSpan, leave, move);
+
+    // Issue 211: what a buyer paid for a stake or property sold on credit.
+    saleCredits(own, nodes, inSpan, move);
 
     // 3. What it did on 331, for the assets' payments (below).
     for (const party of new Set(own.filter(onSuppliers).map((r) => r.party)))
@@ -670,12 +754,16 @@ export async function cashLines(
   for (const p of payments) {
     if (!within(p.at.date)) continue;
     const f = flowOf(p.account);
+    // Issue 211: bonds billed by a supplier are the cost of issuing them,
+    // which comes off what they brought in (33), as when paid in cash.
+    const bondCost = codeOf(p.account)?.startsWith(BONDS_ISSUED);
     // A refund or a correction too: off what was paid, not a sale.
-    f.out = f.out.sub(p.amount);
+    if (bondCost) f.in = f.in.sub(p.amount);
+    else f.out = f.out.sub(p.amount);
     delta(p.payable, p.amount);
     moves.push({
       ...p.at,
-      rule: p.rule,
+      rule: bondCost ? 'bondCost' : p.rule,
       account: p.account,
       amount: p.amount.neg().round(decimals),
     });
@@ -824,9 +912,18 @@ export async function cashLines(
       starts(codeOf(account) ?? '', STAKES)
     );
   }
-  /** Bought on credit, its line has the cash when the supplier is paid. */
+  /**
+   * Bought on credit, its line has the cash when the supplier is paid. Bonds
+   * issued (343) billed by a supplier are the cost of issuing them (issue
+   * 211): a repayment never goes through a supplier.
+   */
   function isBought(account: string): boolean {
-    return isAsset(account) || isStake(account);
+    return (
+      isAsset(account) ||
+      isStake(account) ||
+      (sectionOf(account) === 'financing' &&
+        !!codeOf(account)?.startsWith(BONDS_ISSUED))
+    );
   }
   /** Sold, all the cash is its line's, the gain too. A fixed asset's sale is
    * posted from the register. */
@@ -837,6 +934,277 @@ export async function cashLines(
       (isStake(n.account) || n.code.startsWith(INVESTMENT_PROPERTY))
     );
   }
+  /**
+   * Issue 211: a sale on credit, as lots of what each buyer owes for it. The
+   * gain is on 05 and leaves operating with the debt it raised. False when
+   * a customer account has no one buyer in the entry: then named.
+   */
+  function soldOnCredit(
+    own: Row[],
+    nodes: Node[],
+    sold: { item: Node; buyer: Node; v: Money }[],
+    inSpan: boolean
+  ): boolean {
+    const { referenceType, referenceName } = own[0];
+    const buyers = new Map<Node, string>();
+    for (const b of new Set(sold.map((c) => c.buyer))) {
+      const parties = new Set(
+        own
+          .filter((r) => r.account === b.account && r.debit.gt(r.credit))
+          .map((r) => r.party ?? '')
+      );
+      if (parties.size !== 1 || parties.has('')) return false;
+      buyers.set(b, [...parties][0]);
+    }
+    // The gain, to the first item's line, as in a cash sale.
+    const first = sold[0].item;
+    const gains = nodes.filter(
+      (n) =>
+        n.cd.isPositive() &&
+        isProfitOrLoss(n.account) &&
+        !starts(n.code, interest.income) &&
+        starts(
+          n.code,
+          first.code.startsWith(INVESTMENT_PROPERTY)
+            ? GAINS.property
+            : GAINS.stake
+        )
+    );
+    const parts = new Map<Node, { item: string; left: Money }[]>();
+    const add = (b: Node, item: string, v: Money) => {
+      const l = parts.get(b) ?? [];
+      const was = l.find((x) => x.item === item);
+      if (was) was.left = was.left.add(v);
+      else l.push({ item, left: v });
+      parts.set(b, l);
+    };
+    for (const c of sold) add(c.buyer, c.item.account, c.v);
+    for (const g of gains)
+      for (const b of buyers.keys()) {
+        const v = min(g.rest, b.rest);
+        if (v.isZero()) continue;
+        g.rest = g.rest.sub(v);
+        b.rest = b.rest.sub(v);
+        add(b, first.account, v);
+        if (!inSpan) continue;
+        onSale(g.account, v.neg());
+        delta(b.account, v);
+      }
+    for (const [b, party] of buyers) {
+      const items = parts.get(b) ?? [];
+      const debt = own
+        .filter((r) => r.account === b.account && (r.party ?? '') === party)
+        .reduce((a, r) => a.add(r.debit).sub(r.credit), zero());
+      const key = `${b.account}|${party}`;
+      const lot: SaleLot = {
+        entry: { referenceType, referenceName },
+        items,
+        sale: items.reduce((a, x) => a.add(x.left), zero()),
+        debt,
+      };
+      saleLots.set(key, [...(saleLots.get(key) ?? []), lot]);
+      // What the buyer had paid on the account before (verifier v2): received
+      // before the sale, not here; named, with the amount.
+      const before = balanceBefore(b.account, party, own[0]);
+      if (before.isNegative()) {
+        const forSale = payLots([lot], min(before.neg(), debt));
+        if (inSpan && forSale.isPositive())
+          unplaced.push({
+            ...{ referenceType, referenceName, date: own[0].date },
+            reason: 'saleReceivedApart',
+            amount: forSale.round(decimals),
+          });
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Issue 211: what an entry credits a buyer of a stake or property on
+   * credit, with cash or without. Linked to the sale, or from a buyer who
+   * owes for nothing else, it pays the sale: its cash to the item's line;
+   * what it sets off against what the company owes (a deposit, 3388; what
+   * is owed to the buyer, 331) named, with the amount (verifier v2), as no
+   * cash came for it here. Else it is named, and the balance can't say what
+   * later ones pay (`unsure`). What a credit note takes off (revenue,
+   * returns, its VAT) or a write-off against a provision is no payment
+   * (verifier v3). A buyer who owes nothing on the account after it has
+   * paid the sales too.
+   */
+  function saleCredits(
+    own: Row[],
+    nodes: Node[],
+    inSpan: boolean,
+    move: (rule: CashLineRule, account: string, amount: Money) => void
+  ) {
+    const { date, referenceType, referenceName } = own[0];
+    const name = (reason: UnplacedReason, amount: Money) => {
+      if (inSpan && amount.isPositive())
+        unplaced.push({
+          ...{ referenceType, referenceName, date },
+          reason,
+          amount: amount.round(decimals),
+        });
+    };
+    const linked =
+      referenceType === ModelNameEnum.JournalEntry
+        ? linksOf.get(referenceName) ?? new Set<string>()
+        : new Set<string>();
+    // What the entry debits, without cash, on what the company owes (3xx: a
+    // deposit, 3388; the buyer as supplier, 331; a loan from them), that a
+    // credit to the buyer can be set off against. Not taxes (a credit
+    // note's VAT, 33311) nor a provision (2293) written off (verifier v3).
+    let room = nodes
+      .filter(
+        (n) =>
+          n.cd.isNegative() &&
+          n.code.startsWith('3') &&
+          !n.code.startsWith(TAXES)
+      )
+      .reduce((a, n) => a.add(n.cd.abs().sub(n.cash)), zero());
+    for (const n of nodes) {
+      if (!starts(n.code, CUSTOMERS) || !n.cd.isPositive()) continue;
+      let cash = n.cash;
+      const parties = new Set(
+        own.filter((r) => r.account === n.account).map((r) => r.party ?? '')
+      );
+      for (const party of parties) {
+        const key = `${n.account}|${party}`;
+        const lots = (saleLots.get(key) ?? []).filter((l) =>
+          l.debt.isPositive()
+        );
+        if (!lots.length) continue;
+        const paid = own
+          .filter((r) => r.account === n.account && (r.party ?? '') === party)
+          .reduce((a, r) => a.add(r.credit).sub(r.debit), zero());
+        // What is linked to a sales invoice paid that invoice, never the
+        // sale (verifier v1, S3).
+        const forInvoices = (
+          invoiceParts.get(`${referenceType}|${referenceName}`) ?? []
+        )
+          .filter(
+            (x) =>
+              (x.account === null || x.account === n.account) &&
+              (x.party === null || x.party === party)
+          )
+          .reduce((a, x) => a.add(x.amount), zero());
+        let free = paid.sub(forInvoices);
+        if (!free.isPositive()) continue;
+        const received = min(free, cash);
+        cash = cash.sub(received);
+        free = free.sub(received);
+        const setOff = min(free, room);
+        room = room.sub(setOff);
+        if (received.isZero() && setOff.isZero()) continue;
+        const toLink = lots.filter(
+          (l) =>
+            l.entry.referenceType === ModelNameEnum.JournalEntry &&
+            linked.has(l.entry.referenceName)
+        );
+        // Linked to invoices and not to the sale: for those invoices.
+        if (
+          !toLink.length &&
+          referenceType === ModelNameEnum.JournalEntry &&
+          toInvoices.has(referenceName)
+        )
+          continue;
+        const owed = lots.reduce((a, l) => a.add(l.debt), zero());
+        const only =
+          !unsure.has(key) && !balanceBefore(n.account, party, own[0]).gt(owed);
+        const use = toLink.length ? toLink : only ? lots : [];
+        if (!use.length) {
+          unsure.add(key);
+          const forSale = lots.reduce((a, l) => a.add(l.sale), zero());
+          if (!received.isZero()) name('saleReceivedUnclear', forSale);
+          if (!setOff.isZero()) name('saleReceivedApart', min(setOff, forSale));
+          continue;
+        }
+        // The cash first, to the item's line; then what is set off, named.
+        payLots(use, received, (item, v) => {
+          if (!inSpan) return;
+          delta(n.account, v.neg());
+          const f = flowOf(item);
+          f.in = f.in.add(v);
+          move('saleReceived', item, v);
+        });
+        name('saleReceivedApart', payLots(use, setOff));
+      }
+    }
+    // Owing nothing on the account any more, the buyer has paid the sales
+    // too, whatever paid them: nothing more is moved or named for them
+    // (verifier v2, W: a credit note too).
+    for (const n of nodes) {
+      if (!starts(n.code, CUSTOMERS)) continue;
+      for (const party of new Set(
+        own.filter((r) => r.account === n.account).map((r) => r.party ?? '')
+      )) {
+        const key = `${n.account}|${party}`;
+        if (!saleLots.has(key)) continue;
+        const after = own
+          .filter((r) => r.account === n.account && (r.party ?? '') === party)
+          .reduce(
+            (a, r) => a.add(r.debit).sub(r.credit),
+            balanceBefore(n.account, party, own[0])
+          );
+        if (after.isPositive()) continue;
+        for (const l of saleLots.get(key) ?? []) {
+          l.debt = zero();
+          l.sale = zero();
+          for (const x of l.items) x.left = zero();
+        }
+        unsure.delete(key);
+      }
+    }
+  }
+
+  /**
+   * Issue 211: `v` paid off sale lots, oldest first: of each, the price's
+   * share (the VAT's is no sale), per item to `each` when given. The
+   * sale's part of what was paid.
+   */
+  function payLots(
+    lots: SaleLot[],
+    v: Money,
+    each?: (item: string, v: Money) => void
+  ): Money {
+    let rec = v;
+    let forSale = zero();
+    for (const l of lots) {
+      const take = min(rec, l.debt);
+      if (take.isZero()) continue;
+      let toLine = take.eq(l.debt)
+        ? l.sale
+        : roundHalfAwayFromZero(take.mul(l.sale).div(l.debt), decimals);
+      rec = rec.sub(take);
+      l.debt = l.debt.sub(take);
+      l.sale = l.sale.sub(toLine);
+      forSale = forSale.add(toLine);
+      for (const x of l.items) {
+        const part = min(x.left, toLine);
+        if (part.isZero()) continue;
+        x.left = x.left.sub(part);
+        toLine = toLine.sub(part);
+        each?.(x.item, part);
+      }
+    }
+    return forSale;
+  }
+
+  /** What a party owed on an account before an entry, by date and posting. */
+  function balanceBefore(account: string, party: string, entry: Row): Money {
+    let owed = zero();
+    for (const r of rows) {
+      if (
+        r.referenceType === entry.referenceType &&
+        r.referenceName === entry.referenceName
+      )
+        break;
+      if (r.account === account && (r.party ?? '') === party)
+        owed = owed.add(r.debit).sub(r.credit);
+    }
+    return owed;
+  }
+
   /** What an account owed before an entry, by date and posting. */
   function owedBefore(account: string, entry: Row): Money {
     let owed = zero();
@@ -986,6 +1354,7 @@ export async function cashLines(
           cd: zero(),
           rest: zero(),
           shown: zero(),
+          cash: zero(),
           item,
           asset: item && isAsset(r.account),
         };
@@ -1138,6 +1507,76 @@ async function purchaseSettlements(
       amount: fyo
         .pesa(String(l.debit ?? 0))
         .sub(fyo.pesa(String(l.credit ?? 0))),
+    });
+  return out;
+}
+
+/** Issue 211: a stake or property sold on credit to one buyer. */
+interface SaleLot {
+  entry: Pick<EntryRef, 'referenceType' | 'referenceName'>;
+  /** Still owed for it, per item's account, in row order. */
+  items: { item: string; left: Money }[];
+  /** Still owed for the items, and in all (with VAT). */
+  sale: Money;
+  debt: Money;
+}
+
+/**
+ * Issue 211: the records of one type each journal entry is linked to (issue
+ * 231's links), by entry.
+ */
+async function journalLinks(
+  fyo: Fyo,
+  linkedType: string
+): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>();
+  for (const l of (await fyo.db.getAllRaw('JournalEntryLink', {
+    fields: ['parent', 'linkedName'],
+    filters: { linkedType },
+  })) as { parent: string; linkedName: string }[]) {
+    const s = out.get(l.parent) ?? new Set<string>();
+    s.add(l.linkedName);
+    out.set(l.parent, s);
+  }
+  return out;
+}
+
+/**
+ * Issue 211 (verifier v1, S3): what each receipt paid of sales invoices: a
+ * payment's rows for them, and a journal entry's lines against them (by
+ * account and party, credit − debit).
+ */
+async function salesSettlements(
+  fyo: Fyo,
+  entries: Map<string, Row[]>
+): Promise<
+  Map<string, { account: string | null; party: string | null; amount: Money }[]>
+> {
+  type Part = { account: string | null; party: string | null; amount: Money };
+  const out = new Map<string, Part[]>();
+  const add = (key: string, s: Part) => {
+    if (entries.has(key) && !s.amount.isZero())
+      out.set(key, [...(out.get(key) ?? []), s]);
+  };
+  for (const p of (await fyo.db.getAllRaw('PaymentFor', {
+    fields: ['parent', 'amount'],
+    filters: { referenceType: ModelNameEnum.SalesInvoice },
+  })) as Record<string, unknown>[])
+    add(`${ModelNameEnum.Payment}|${String(p.parent)}`, {
+      account: null,
+      party: null,
+      amount: fyo.pesa(String(p.amount ?? 0)),
+    });
+  for (const l of (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'account', 'party', 'debit', 'credit'],
+    filters: { referenceType: ModelNameEnum.SalesInvoice },
+  })) as Record<string, unknown>[])
+    add(`${ModelNameEnum.JournalEntry}|${String(l.parent)}`, {
+      account: String(l.account),
+      party: (l.party as string | null) ?? null,
+      amount: fyo
+        .pesa(String(l.credit ?? 0))
+        .sub(fyo.pesa(String(l.debit ?? 0))),
     });
   return out;
 }

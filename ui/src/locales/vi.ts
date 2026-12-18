@@ -6983,6 +6983,12 @@ export default language({
       'Có tiền trả cho, hoặc nhận lại từ, bên bán khoản đầu tư vào đơn vị khác, và sổ không nói rõ trả cho gì. Khoản này ở mã số 25 (B03-DN) hoặc 23 (B03-DNN), tối đa bằng giá trị khoản đầu tư. Hãy gắn khoản thanh toán với hóa đơn, hoặc kiểm tra số tiền.',
     'forms.cashLines.soldApart':
       'Một khoản đầu tư vào đơn vị khác hoặc BĐSĐT được ghi giảm trong một bút toán chưa có đủ tiền. Phần tiền thu riêng đang ở hoạt động kinh doanh. Tiền này thuộc mã số 22 nếu là BĐSĐT, và mã số 26 (B03-DN) hoặc 24 (B03-DNN) nếu là khoản đầu tư, trong kỳ thu được tiền. Hãy sửa biểu mẫu trước khi nộp.',
+    'forms.cashLines.saleReceivedApart':
+      'Một phần người mua còn nợ cho khoản đầu tư vào đơn vị khác hoặc BĐSĐT bán chịu được thanh toán không bằng tiền trong bút toán này: đã nhận trước khi bán (ứng trước), hoặc bù trừ với tài khoản khác (tiền đặt cọc, hoặc khoản phải trả người mua). Khoản này không ở mã số đầu tư nào. Tối đa số tiền ghi bên cạnh có thể là tiền bán. Nếu đã nhận bằng tiền thì thuộc mã số 22 nếu là BĐSĐT, và mã số 26 (B03-DN) hoặc 24 (B03-DNN) nếu là khoản đầu tư, trong kỳ nhận tiền. Hãy sửa biểu mẫu trước khi nộp.',
+    'forms.cashLines.settledApart': 'tối đa {amount} có thể là tiền bán',
+    'forms.cashLines.saleReceivedUnclear':
+      'Người mua còn nợ cả khoản đầu tư vào đơn vị khác hoặc BĐSĐT bán chịu và các khoản khác đã trả tiền, và khoản thu không gắn với bút toán bán. Khoản này đang ở hoạt động kinh doanh. Nếu là tiền bán thì thuộc mã số 22 nếu là BĐSĐT, và mã số 26 (B03-DN) hoặc 24 (B03-DNN) nếu là khoản đầu tư, tối đa bằng số còn nợ cho khoản bán (ghi bên cạnh). Hãy gắn khoản thu với bút toán bán, hoặc sửa biểu mẫu trước khi nộp.',
+    'forms.cashLines.owedForSale': 'còn nợ {amount} cho khoản bán',
     'forms.cashLines.fullForm':
       'Các mã số là của {form}, mẫu đầy đủ.',
     'forms.interest.counted':

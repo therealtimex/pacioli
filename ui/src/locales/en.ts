@@ -7152,6 +7152,12 @@ export default language({
       "Cash was paid to, or came back from, the seller of a stake in another company, and your books don't say exactly what it was for. It is on line 25 (B03-DN) or 23 (B03-DNN), as far as the stake goes. Link the payment to its invoice, or check the amount.",
     'forms.cashLines.soldApart':
       "A stake in another company or an investment property left your books in an entry that doesn't have all the cash. What you receive for it separately is in operating. It belongs on line 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period you receive it. Correct the form before you file it.",
+    'forms.cashLines.saleReceivedApart':
+      "Part of what a buyer owed you for a stake in another company or an investment property sold on credit was settled without cash in this entry: you received it before the sale (an advance), or it was set off against another account (a deposit, or what you owe the buyer). It is on no investing line. Up to the amount beside it may be for the sale. If it came as cash, it belongs on line 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, in the period you received it. Correct the form before you file it.",
+    'forms.cashLines.settledApart': 'up to {amount} may be for the sale',
+    'forms.cashLines.saleReceivedUnclear':
+      "A buyer who owes you for a stake in another company or an investment property sold on credit, and for other things too, paid you, and the receipt isn't linked to the sale. It is in operating. If it was for the sale, it belongs on line 22 for property, and on 26 (B03-DN) or 24 (B03-DNN) for a stake, up to what is still owed for the sale (beside it). Link the receipt to the sale's journal entry, or correct the form before you file it.",
+    'forms.cashLines.owedForSale': '{amount} still owed for the sale',
     'forms.cashLines.fullForm':
       'The line numbers are those of {form}, the full form.',
     'forms.interest.counted':

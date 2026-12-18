@@ -768,7 +768,10 @@ export async function evaluateForm(
           .filter((u) => u.reason === reason)
           .map(({ referenceType, referenceName, date, bill, amount }) => ({
             ...{ referenceType, referenceName, date },
-            ...(bill ? { bill, amount } : {}),
+            ...(bill ? { bill } : {}),
+            // With its bill, what the bill moved; else (issue 211) what is
+            // still owed for a sale on credit.
+            ...(amount ? { amount } : {}),
           })),
       });
     }
