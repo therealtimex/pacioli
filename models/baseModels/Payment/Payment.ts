@@ -1,3 +1,4 @@
+import { companyTodayDate } from 'models/companyTimeZone';
 import { Fyo, t } from 'fyo';
 import { DocValue } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -746,7 +747,7 @@ export class Payment extends Transactional {
 
   static defaults: DefaultMap = {
     numberSeries: (doc) => getNumberSeries(doc.schemaName, doc.fyo),
-    date: () => new Date(),
+    date: (doc) => companyTodayDate(doc.fyo),
   };
 
   async getTotalTax() {

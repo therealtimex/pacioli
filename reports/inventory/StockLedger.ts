@@ -1,3 +1,4 @@
+import { companyTodaySync } from 'models/companyTimeZone';
 import { Fyo, t } from 'fyo';
 import { RawValueMap } from 'fyo/core/types';
 import { Action } from 'fyo/model/types';
@@ -57,8 +58,9 @@ export class StockLedger extends Report {
 
   setDefaultFilters() {
     if (!this.toDate) {
-      this.toDate = DateTime.now().plus({ days: 1 }).toISODate();
-      this.fromDate = DateTime.now().minus({ years: 1 }).toISODate();
+      const today = DateTime.fromISO(companyTodaySync(this.fyo));
+      this.toDate = today.plus({ days: 1 }).toISODate();
+      this.fromDate = today.minus({ years: 1 }).toISODate();
     }
   }
 

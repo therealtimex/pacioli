@@ -1,3 +1,4 @@
+import { companyTodayDate, companyTodaySync } from 'models/companyTimeZone';
 import {
   assertInvoiceNowCancellable,
   keepInvoiceNowSystemFields,
@@ -1142,7 +1143,7 @@ export abstract class Invoice extends Transactional {
         invoice: (this.name as string) ?? '',
         date:
           toCalendarDate(this.date as Date | string) ??
-          (toCalendarDate(new Date()) as string),
+          companyTodaySync(this.fyo),
         points: this.loyaltyPoints as number,
       });
     } else if (
@@ -1397,6 +1398,7 @@ export abstract class Invoice extends Transactional {
     const exchangeRate = await getExchangeRate({
       fromCurrency: this.currency,
       toCurrency: currency as string,
+      date: companyTodaySync(this.fyo),
     });
 
     return safeParseFloat(exchangeRate.toFixed(2));
@@ -4227,7 +4229,7 @@ export abstract class Invoice extends Transactional {
     const returnDocData = {
       ...docData,
       name: undefined,
-      date: new Date(),
+      date: companyTodayDate(this.fyo),
       items: returnDocItems,
       returnAgainst: docData.name,
     } as DocValueMap;
@@ -4965,7 +4967,7 @@ export abstract class Invoice extends Transactional {
 
       return defaults?.purchaseInvoiceTerms ?? '';
     },
-    date: () => new Date(),
+    date: (doc) => companyTodayDate(doc.fyo),
   };
 
   static filters: FiltersMap = {
@@ -5050,7 +5052,7 @@ export abstract class Invoice extends Transactional {
 
     const data = {
       party: this.party,
-      date: new Date().toISOString(),
+      date: companyTodayDate(this.fyo).toISOString(),
       paymentType,
       amount: paymentAmount,
       [accountField]: this.account,
@@ -5108,7 +5110,7 @@ export abstract class Invoice extends Transactional {
 
     const data = {
       party: this.party,
-      date: new Date().toISOString(),
+      date: companyTodayDate(this.fyo).toISOString(),
       terms,
       numberSeries,
       backReference: this.name,
