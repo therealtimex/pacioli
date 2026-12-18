@@ -1,3 +1,4 @@
+import { setupToday } from 'models/companyTimeZone';
 import { t } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { FormulaMap, ListsMap, ValidationMap } from 'fyo/model/types';
@@ -99,6 +100,19 @@ export function getCOAList(): COAEntry[] {
 export class SetupWizard extends Doc {
   fiscalYearEnd?: Date;
   fiscalYearStart?: Date;
+  /**
+   * Issue 224: the zone given at setup, if any (not a field: setup stores
+   * it in SystemSettings). With the country it decides "today" for the
+   * default fiscal year; never the machine's day.
+   */
+  declare setupTimeZone?: string | null;
+
+  /** Issue 224: today where the new company is, as getFiscalYear takes it. */
+  setupDay(): DateTime {
+    return DateTime.fromISO(
+      setupToday(this.country as string | undefined, this.setupTimeZone)
+    );
+  }
 
   formulas: FormulaMap = {
     fiscalYearStart: {
@@ -129,7 +143,7 @@ export class SetupWizard extends Doc {
         const countryInfo = getCountryInfo();
         const fyStart =
           countryInfo[this.country as string]?.fiscal_year_start ?? '';
-        return getFiscalYear(fyStart, true);
+        return getFiscalYear(fyStart, true, this.setupDay());
       },
       dependsOn: ['country', 'fiscalYearEnd'],
     },
@@ -153,7 +167,11 @@ export class SetupWizard extends Doc {
         // Africa, 03-01 … 02-28) cannot fall in the wrong year or miss 02-29.
         const countryInfo = getCountryInfo();
         const info = countryInfo[this.country as string];
-        const start = getFiscalYear(info?.fiscal_year_start ?? '', true);
+        const start = getFiscalYear(
+          info?.fiscal_year_start ?? '',
+          true,
+          this.setupDay()
+        );
         if (start) {
           return DateTime.fromJSDate(start)
             .plus({ years: 1 })
@@ -161,7 +179,11 @@ export class SetupWizard extends Doc {
             .toJSDate();
         }
 
-        return getFiscalYear(info?.fiscal_year_end ?? '', false);
+        return getFiscalYear(
+          info?.fiscal_year_end ?? '',
+          false,
+          this.setupDay()
+        );
       },
       dependsOn: ['country', 'fiscalYearStart'],
     },

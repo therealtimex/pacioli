@@ -7,6 +7,7 @@
  * an AuditRecord, no approval. Named "property unit" because `create_unit`
  * and `list_units` are units of measure (#17).
  */
+import { companyTodaySync } from 'models/companyTimeZone';
 import { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -129,7 +130,8 @@ async function unitView(
   };
 }
 
-const today = () => isoDay(new Date());
+/** Issue 224: today in the company's zone, not the server's. */
+const today = (fyo: Fyo) => companyTodaySync(fyo);
 
 /** 4250 → "4,250.00" (Product/UX words-p3a A4: figures the owner checks). */
 const grouped = (m: Money) => {
@@ -243,7 +245,7 @@ export const createPropertyUnitTool: WriteTool = {
     )
       return {
         result: {
-          unit: await unitView(fyo, call.reference.name, today()),
+          unit: await unitView(fyo, call.reference.name, today(fyo)),
           changed: true,
           auditRecord: await resumedRecord(fyo, call.key, call.reference.name),
         },
@@ -294,12 +296,12 @@ export const createPropertyUnitTool: WriteTool = {
           })
           .sync();
       },
-      after: () => unitView(fyo, name, today()),
+      after: () => unitView(fyo, name, today(fyo)),
       attach: () => call.attach(UNIT, name),
     });
     return {
       result: {
-        unit: await unitView(fyo, name, today()),
+        unit: await unitView(fyo, name, today(fyo)),
         changed: true,
         auditRecord,
       },
@@ -543,7 +545,7 @@ export const listPropertyUnitsTool: ReadTool = {
   ): Promise<PropertyUnitsAnswer> {
     const { fyo } = ctx;
     await assertAssociation(fyo);
-    const date = input.date ?? today();
+    const date = input.date ?? today(fyo);
     const names = (
       (await fyo.db.getAllRaw(UNIT, { fields: ['name'] })) as { name: string }[]
     )
@@ -685,7 +687,7 @@ export const getUnitLedgerTool: ReadTool = {
       outstanding: moneyToString(outstanding),
       tie,
       ...(input.fromDate || input.toDate || input.format
-        ? await unitStatementAnswer(fyo, unit, input, today())
+        ? await unitStatementAnswer(fyo, unit, input, today(fyo))
         : {}),
     };
   },

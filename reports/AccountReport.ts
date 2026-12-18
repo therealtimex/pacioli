@@ -1,3 +1,4 @@
+import { companyTodaySync } from 'models/companyTimeZone';
 import { Fyo, t } from 'fyo';
 import { cloneDeep } from 'lodash';
 import { DateTime } from 'luxon';
@@ -52,16 +53,18 @@ export abstract class AccountReport extends LedgerReport {
 
   async setDefaultFilters(): Promise<void> {
     if (this.basedOn === 'Until Date' && !this.toDate) {
-      this.toDate = DateTime.now().plus({ days: 1 }).toISODate();
+      this.toDate = DateTime.fromISO(companyTodaySync(this.fyo))
+        .plus({ days: 1 })
+        .toISODate();
     }
 
     if (this.basedOn === 'Fiscal Year' && !this.toYear) {
-      this.fromYear = DateTime.now().year;
+      this.fromYear = DateTime.fromISO(companyTodaySync(this.fyo)).year;
       this.toYear = this.fromYear + 1;
     }
 
     if (this.basedOn === 'Date Range') {
-      this.toDate ??= DateTime.now().toISODate();
+      this.toDate ??= companyTodaySync(this.fyo);
       this.fromDate ??= DateTime.fromISO(this.toDate)
         .minus({ months: monthsMap[this.periodicity] * (this.count || 1) })
         .plus({ days: 1 })

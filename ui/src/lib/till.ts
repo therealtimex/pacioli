@@ -179,6 +179,10 @@ export interface TillSection {
   /** The invoices' tax rows per tax account, signed (master 87daa889). */
   taxesByAccount?: { account: string; amount: string }[];
   loyaltyRedeemed: { points: number | string; amount: string };
+  /** Issue 201: the points the session's returns gave back (only if any). */
+  loyaltyReturned?: { points: number | string; amount: string };
+  /** Issue 201: the loyalty expense accounts the points posted to. */
+  loyaltyAccounts?: string[];
   byMethod: {
     method: string;
     type: MethodType;
@@ -234,6 +238,8 @@ export const TIE_ROW_KEYS = [
   'overShort',
   'cashOut',
   'tax',
+  'loyalty',
+  'loyaltyPoints',
 ] as const;
 export interface TillTie {
   session?: string;
@@ -262,6 +268,11 @@ export interface PointsReturn {
   overSale?: true;
   /** Issue 213: saved with a positive quantity; with overSale. */
   positive?: true;
+  /**
+   * Issue 222, with overSale: paid back before an earlier return of the same
+   * sale in the session posted; posted after it, it gives back `now`.
+   */
+  stale?: { now: string };
   /** What of it was paid from the drawer: the count is short by it. */
   inCash?: string;
   /** What of it wasn't, by payment method. */
@@ -284,6 +295,8 @@ export interface OutsideBooks {
   tooMuch?: string;
   /** Issue 213: the new return can give back more than this one did. */
   positive?: true;
+  /** Issue 222: what the new return gives back; the customer has `amount`. */
+  givesNow?: string;
   /** From the drawer: only of a return that gave back too much. */
   cash?: true;
   /** The return that was made again: only the rest is left to record. */
@@ -299,6 +312,7 @@ export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
       returnAgainst: r.returnAgainst,
       ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
       ...(r.positive ? { positive: r.positive } : {}),
+      ...(r.stale ? { givesNow: r.stale.now } : {}),
       ...(r.madeAgain ? { madeAgain: r.madeAgain } : {}),
       ...(r.otherWay ? { otherWay: r.otherWay } : {}),
     };
@@ -310,6 +324,23 @@ export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
       ...(r.outsideDrawer ?? []).map((o) => ({ ...of, ...o })),
     ];
   });
+/**
+ * Issue 222: a return made again gives back `now`, and the customer already
+ * has `had`: what to hand over (more), what they have beyond it (less), and
+ * what the next count is over by if it was cash. As the server's
+ * (agent-tools/redeemedReturn.ts madeAgainWords).
+ */
+export function madeAgainCash(had: string, now: string) {
+  const decimals = (had.split('.')[1] ?? '').length;
+  const a = Number(had);
+  const b = Number(now);
+  return {
+    more: b > a ? (b - a).toFixed(decimals) : null,
+    less: b < a ? (a - b).toFixed(decimals) : null,
+    over: Math.min(a, b).toFixed(decimals),
+  };
+}
+
 /** One the session holds: it can't post. */
 export interface HeldPointsReturn extends PointsReturn {
   canDiscard: boolean;
@@ -342,6 +373,21 @@ export interface TillSession {
   name: string;
   /** Returns it holds that can't post (absent: none). */
   heldPointsReturns?: HeldPointsReturn[];
+  /**
+   * Issue 222: returns paid back at one figure that give back another now
+   * (an earlier return of the same sale in the session was discarded):
+   * discarded and recorded again before the close. Absent: none.
+   */
+  changedReturns?: {
+    invoice: string;
+    returnAgainst: string | null;
+    paid: string;
+    now: string;
+    handOver?: string;
+    short?: string;
+    /** Issue 201 (verdict v21 S2): its loyalty points moved: saved (on its receipt) and now. */
+    points?: { saved: number; now: number };
+  }[];
   /** Issue 182: who closed it; someone else asking again is its second maker (absent: they aren't). */
   asksAgain?: string;
   /** Issue 199: who rejected its request; never their reason. */
@@ -492,7 +538,10 @@ export interface Receipt {
   payments: { method: string; amount: string }[];
   change: string;
   coupon?: { code: string } | null;
-  loyaltyRedeemed: { points: string; amount: string } | null;
+  /** `worth`: what the points are worth with tax, where that isn't `amount`. */
+  loyaltyRedeemed: { points: string; amount: string; worth?: string } | null;
+  /** Issue 201: the points a return gives back, at their posted value. */
+  loyaltyReturned?: { points: string; amount: string; worth?: string } | null;
   isReturn: boolean;
   /** Vietnam: the VAT invoice (e-invoice) is issued separately. */
   vatInvoiceFollows: boolean;
@@ -543,6 +592,21 @@ export interface SaleResult {
   returnAgainst?: string;
   /** A return: the part not refunded, which lowers the customer's balance. */
   creditedToAccount?: string;
+  /** Issue 201: a return of a sale paid with points: the points back. */
+  pointsBack?: { points: number; value: string } | null;
+}
+
+/**
+ * Issue 201: what a return of a sale paid with points comes to, asked before
+ * the goods are taken (POST …/return-preview). It is sent back with the
+ * return as `expected`; the server records it only on these figures.
+ */
+export interface ReturnPreview {
+  returnAgainst: string;
+  total: string;
+  refund: { method: string; amount: string } | null;
+  creditedToAccount: string;
+  pointsBack: { points: number; value: string } | null;
 }
 
 export interface ReturnSource {
@@ -552,8 +616,14 @@ export interface ReturnSource {
   sameSession: boolean;
   /** Not posted yet (another session's sale awaiting approval). */
   posted: boolean;
-  /** Paid with loyalty points: it can't be returned yet (issue 180). */
+  /** Paid with loyalty points: it can't be returned yet (issue 180; since
+   * issue 201 only in Singapore). */
   redeemedPoints?: boolean;
+  /** Issue 201: paid with points; its return's figures are checked first. */
+  pointsSale?: boolean;
+  /** Issue 201 (verdict v20 S2): another till session's unposted return of
+   * it; none here until that session posts. */
+  pointsReturnInOtherSession?: { invoice: string; session: string };
   lines: {
     item: string;
     itemName: string;
@@ -675,6 +745,29 @@ export const MAIN_TILL = 'Main till';
  * the tool names "Main till", in the viewer's words (r44: the shop set up
  * through tools showed "Main till" in vi and pl).
  */
+/**
+ * Issue 228 (lead, verdict v26 S3): the till Sell shows. `asked` is the
+ * route's `?till`: a till's name, `''` for the company's one till (no
+ * name: its option's own value), or undefined (none asked).
+ * - Asked: that till. `''` while the unnamed till isn't listed (it was
+ *   the first till's value before issue 228) lands as below.
+ * - None asked: the first named till with an open session; else the
+ *   unnamed till if its session is open; else the first till, as before
+ *   (the unnamed till is listed last: tillsView).
+ * Returns the till's name (null: the unnamed till), undefined: no till.
+ */
+export function tillToShow(
+  tills: readonly { name: string | null; openSession: string | null }[],
+  asked: string | undefined
+): string | null | undefined {
+  if (asked !== undefined && asked !== '') return asked;
+  if (asked === '' && tills.some((x) => x.name === null)) return null;
+  const named = tills.find((x) => x.name !== null && x.openSession);
+  if (named) return named.name;
+  if (tills.some((x) => x.name === null && x.openSession)) return null;
+  return tills.length ? tills[0].name : undefined;
+}
+
 export function tillLabel(name: string | null | undefined): string {
   return !name || name === MAIN_TILL ? t('till.mainTill') : name;
 }
@@ -1328,6 +1421,9 @@ export const TILL_REFUSAL_CODES = [
   'PRICE_CHANGED',
   'RETURN_EXCEEDS_SOLD',
   'RETURN_OVER_SALE',
+  'RETURN_POINTS_SALE_TWICE',
+  'RETURN_PREVIEW_CHANGED',
+  'RETURN_PREVIEW_NEEDED',
   'RETURN_REDEEMED_POINTS',
   'RETURN_SOURCE_NOT_POSTED',
   'SALE_POSTED',

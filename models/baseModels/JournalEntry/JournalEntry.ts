@@ -1,3 +1,4 @@
+import { companyTodayDate } from 'models/companyTimeZone';
 import {
   validateAllocationLines,
   assertNoPostedAllocations,
@@ -270,7 +271,7 @@ export class JournalEntry extends Transactional {
 
   static defaults: DefaultMap = {
     numberSeries: (doc) => getNumberSeries(doc.schemaName, doc.fyo),
-    date: () => new Date(),
+    date: (doc) => companyTodayDate(doc.fyo),
   };
 
   static filters: FiltersMap = {

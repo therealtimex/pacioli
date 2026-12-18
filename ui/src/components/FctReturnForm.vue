@@ -26,7 +26,19 @@ import {
   type FctReturn,
 } from '../lib/fctReturn';
 
+import { movedWords } from '../lib/fctTaxLink';
+
 const props = defineProps<{ ret: FctReturn; companyName: string }>();
+/** vn11: entries a link moved into or out of this month, under the form. */
+const moved = computed(() => [
+  ...(props.ret.taxLinks?.linkedIn ?? []).map((l) =>
+    movedWords(l, 'in', { t, day, month: monthName })
+  ),
+  ...(props.ret.taxLinks?.linkedOut ?? []).map((l) =>
+    movedWords(l, 'out', { t, day, month: monthName })
+  ),
+]);
+const monthName = (m: string) => runWords({ from: m, to: m }, session.lang, t);
 
 const rows = computed(() => inReturn(props.ret));
 const out = computed(() => leftOut(props.ret));
@@ -248,6 +260,10 @@ const own = (key: string) => (foreign.value ? t(key) : '');
         </tr>
       </tbody>
     </table>
+    <!-- vn11 (PUX 16): under the form, never inside its boxes. -->
+    <ul v-if="moved.length" class="fct-form-notice" data-test="fct-form-moved">
+      <li v-for="w in moved" :key="w">{{ w }}</li>
+    </ul>
     <p>{{ t('fctReturn.accountant') }}</p>
     <ul class="fct-form-list">
       <li v-for="k in ACCOUNTANT" :key="k">

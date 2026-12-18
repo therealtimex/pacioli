@@ -1,3 +1,4 @@
+import { companyTodayDate } from 'models/companyTimeZone';
 import { Fyo, t } from 'fyo';
 import { validateLineUnits } from './unitConversions';
 import {
@@ -321,7 +322,7 @@ export class StockMovement extends Transfer {
   };
 
   static defaults: DefaultMap = {
-    date: () => new Date(),
+    date: (doc) => companyTodayDate(doc.fyo),
   };
 
   static getListViewSettings(fyo: Fyo): ListViewSettings {

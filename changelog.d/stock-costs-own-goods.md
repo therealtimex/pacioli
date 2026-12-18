@@ -1,3 +1,0 @@
-### Changed
-
-- **A stock document is costed from its own goods' entries only, so batches no longer slow down as other goods' stock grows** (Refs #218). Costs are kept by item, location and batch, so other goods' entries never changed them; Pacioli still read the whole stock ledger for each document. On a server with 1,000 stock entries over 40 goods, a waiting batch of 20 shipments now opens in about 0.1 seconds and is approved in 0.2; with 4,000 entries, 0.3 and 0.5 seconds. Every cost, signed line and refusal is the same as before. A stock entry whose figure can't be read (a company file damaged outside Pacioli) now stops only its own goods, and is named in the refusal and wherever the whole stock is read: the stock value tie, the stock balance and the stock ledger.

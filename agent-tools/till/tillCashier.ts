@@ -37,10 +37,16 @@ export type TillOp =
   | 'price'
   | 'sale'
   | 'return'
+  | 'return-preview'
   | 'discard'
   | 'close-preview'
   | 'close';
-const CASHIER_ONLY: readonly TillOp[] = ['price', 'sale', 'return'];
+const CASHIER_ONLY: readonly TillOp[] = [
+  'price',
+  'sale',
+  'return',
+  'return-preview',
+];
 
 /** The cashier sign-in that opened `session` (null: owner-run; undefined: no such session). */
 export async function sessionLogin(

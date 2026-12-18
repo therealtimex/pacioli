@@ -5959,6 +5959,24 @@ export default language({
       '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.held.whatOver':
       '{invoice} là phiếu trả hàng của {sale} đã hoàn nhiều hơn số tiền khách trả cho hàng đó, nên không thể ghi sổ. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
+    'till.held.whatStale':
+      '{invoice} là phiếu trả hàng của {sale}. Phiếu đã hoàn {paid}, nhưng với các phiếu trả hàng khác của {sale} như hiện nay, phiếu này hoàn {now}, nên không thể ghi sổ như đã được phê duyệt.',
+    'till.held.staleThen':
+      'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng ở ca sau, với cùng cách hoàn tiền. Phiếu mới sẽ hoàn {now}. Khách đã nhận {paid}: chỉ đưa thêm {more}. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa {paid}, vì số tiền đó đã ra khỏi ngăn kéo.',
+    'till.held.staleThenNothing':
+      'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng ở ca sau, với cùng cách hoàn tiền. Phiếu mới sẽ hoàn {now}. Đừng đưa thêm tiền: khách đã nhận {paid}. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa {now}, vì số tiền đó đã ra khỏi ngăn kéo.',
+    'till.changed.what':
+      '{invoice}, phiếu trả hàng của {sale}, đã hoàn {paid}, nhưng nay hoàn {now}, chẳng hạn vì một phiếu trả hàng trước đó của {sale} trong ca này đã bị hủy bỏ. Phiếu không thể ghi sổ như hiện có.',
+    'till.changed.handOver':
+      'Hãy hủy bỏ và ghi lại phiếu này trước khi đóng ca. Khách đã nhận {paid}: chỉ đưa thêm {more}.',
+    'till.changed.whatPoints':
+      '{invoice}, phiếu trả hàng của {sale}, nay hoàn {now}, không phải {saved} như trên biên nhận, chẳng hạn vì một phiếu trả hàng trước đó của {sale} trong ca này đã bị hủy bỏ. Số tiền {paid} vẫn như cũ. Phiếu không thể ghi sổ như hiện có.',
+    'till.changed.pointsToo':
+      'Điểm thưởng cũng thay đổi: nay {now}, không phải {saved} như trên biên nhận.',
+    'till.changed.samePoints':
+      'Hãy hủy bỏ và ghi lại phiếu này trước khi đóng ca, để biên nhận khớp với điểm của khách. Đừng đưa thêm tiền.',
+    'till.changed.short':
+      'Hãy hủy bỏ và ghi lại phiếu này trước khi đóng ca. Đừng đưa thêm tiền: khách đã nhận thừa {short}, nên lần kiểm đếm sẽ thiếu đúng số đó.',
     'till.held.overThen':
       'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng với cùng cách hoàn tiền để sổ sách ghi nhận. Đừng đưa thêm tiền: khách đã nhận rồi. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa đúng số tiền của phiếu mới.',
     'till.held.outsidePositive':
@@ -6001,6 +6019,16 @@ export default language({
       'Phiếu này đã được lập lại là {again}, nhưng ghi nhận phương thức hoàn tiền khác với cách tiền đã được hoàn. Chủ doanh nghiệp hoặc kế toán phải sửa lại.',
     'till.outsideBooks.cashAgain':
       '{invoice} đã được lập lại là {again}.',
+    'till.outsideBooks.againStale':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}: phiếu mới hoàn {now}. Khách đã nhận {amount}: chỉ đưa thêm {more}.',
+    'till.outsideBooks.againStaleCash':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt: phiếu mới hoàn {now}. Khách đã nhận {amount}: chỉ đưa thêm {more}.',
+    'till.outsideBooks.againStaleNothing':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}: phiếu mới hoàn {now}. Đừng đưa thêm tiền: khách đã nhận {amount}.',
+    'till.outsideBooks.againStaleNothingCash':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt: phiếu mới hoàn {now}. Đừng đưa thêm tiền: khách đã nhận {amount}.',
+    'till.outsideBooks.staleOverCash':
+      'Lần kiểm đếm tới sẽ thừa {over}, vì số tiền đó đã ra khỏi ngăn kéo.',
     'till.outsideBooks.over':
       'Ghi sổ {over} còn lại khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.outsideBooks.overCash':
@@ -6131,7 +6159,8 @@ export default language({
     'till.section.discounts': 'Chiết khấu',
     'till.section.taxes': 'Thuế',
     'till.section.loyalty': 'Điểm thưởng đã dùng',
-    'till.section.loyaltyValue': '{points} điểm · {amount}',
+    'till.section.loyaltyValue': '{points} · {amount}',
+    'till.points.other': '{n} điểm',
     'till.section.byMethod': 'Theo phương thức thanh toán',
     'till.section.cash': 'Tiền mặt',
     'till.section.opening': 'Số đếm đầu ca',
@@ -6196,6 +6225,40 @@ export default language({
     'till.tie.row.overShort': 'Thừa/thiếu tiền mặt {account}',
     'till.tie.row.cashOut': 'Tiền mặt chuyển ra {account}',
     'till.tie.row.tax': 'Thuế {account}',
+    'till.return.pointsSale':
+      '{invoice} được thanh toán một phần hoặc toàn bộ bằng điểm thưởng. Pacioli tính số tiền trả lại và số điểm hoàn cho khách: hãy kiểm tra trước khi đưa bất cứ thứ gì.',
+    'till.return.check':
+      'Kiểm tra số tiền trả lại',
+    'till.return.figures':
+      'Trả lại {amount} ({method}), và hoàn {points}.',
+    'till.return.figuresNothing':
+      'Không trả tiền, và hoàn {points}.',
+    'till.return.figuresCredited':
+      '{amount} trong số đó được trừ vào số khách còn nợ.',
+    'till.return.figuresChanged':
+      'Số liệu đã thay đổi so với lúc hiển thị. Chưa ghi nhận gì: hãy kiểm tra số mới, rồi ghi nhận hàng trả lại lần nữa.',
+    'till.return.confirm':
+      'Ghi nhận hàng trả lại theo số này',
+    'till.refusal.RETURN_POINTS_SALE_TWICE':
+      'Một ca bán hàng đã có một phiếu trả hàng chưa ghi sổ của giao dịch đó, vốn được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền. Hãy trả phần còn lại khi ca đó đã ghi sổ.',
+    'till.return.pointsInOtherSession':
+      '{invoice} được thanh toán bằng điểm thưởng, và ca {session} có một phiếu trả hàng của hóa đơn đó ({earlier}) chưa ghi sổ. Hãy trả phần còn lại ở đây khi ca đó đã ghi sổ.',
+    'till.refusal.RETURN_PREVIEW_NEEDED':
+      'Hãy kiểm tra số tiền trả lại trước. Chưa ghi nhận gì: đừng hoàn tiền vội.',
+    'till.refusal.RETURN_PREVIEW_CHANGED':
+      'Số liệu của phiếu trả hàng đã thay đổi so với lúc hiển thị. Chưa ghi nhận gì: đừng hoàn tiền vội, hãy kiểm tra số mới, rồi ghi nhận lại.',
+    'till.receipt.loyaltyBack':
+      'Điểm thưởng hoàn lại ({points})',
+    'till.receipt.loyaltyWorth':
+      'Điểm thưởng ({points}, trị giá {worth} gồm thuế)',
+    'till.receipt.loyaltyBackWorth':
+      'Điểm thưởng hoàn lại ({points}, trị giá {worth} gồm thuế)',
+    'till.section.loyaltyBack':
+      'Điểm thưởng hoàn lại',
+    'till.tie.row.loyalty':
+      'Điểm thưởng {account}',
+    'till.tie.row.loyaltyPoints':
+      'Điểm thưởng (số điểm)',
     'till.session.closedBy': '{name} đã kiểm đếm và đóng ca, {at}.',
     'till.session.cashAccount': 'Tài khoản tiền mặt: {account}.',
     'till.session.superseded':
@@ -9806,6 +9869,52 @@ export default language({
     'fctReturn.byMonth.removeFor': 'Bỏ giai đoạn {n}',
     'fctReturn.byMonth.saved': 'Đã lưu. Các hạn nộp trên trang này đã đổi theo. Mã ghi nhận: {id}.',
     'fctReturn.byMonth.same': 'Không có gì thay đổi.',
+    'fctReturn.link.title': 'Khoản thuế này là của lần thanh toán nào?',
+    'fctReturn.link.entry': '{date}: GTGT {vat}, TNDN {cit}',
+    'fctReturn.link.help': 'Hãy cho biết mỗi bút toán thuế giữ thuế của lần thanh toán nào cho nhà thầu. Khi đó tờ khai tính thuế đó cho lần thanh toán ấy.',
+    'fctReturn.link.several': 'Một lần thanh toán có thể có nhiều bút toán thuế, nếu thuế được ghi thành nhiều phần.',
+    'fctReturn.link.openOther': 'Mở tờ khai của {name}',
+    'fctReturn.link.openEntry': 'Mở {name}',
+    'fctReturn.link.open': 'Mở bút toán',
+    'fctReturn.link.thisPayment': '(lần thanh toán này)',
+    'fctReturn.link.paid': 'Thanh toán ngày {date}: {paid}',
+    'fctReturn.link.neither': 'Không phải lần nào, hoặc chưa chắc',
+    'fctReturn.link.neitherNow': 'Không phải lần nào: bỏ liên kết',
+    'fctReturn.link.refused': 'Chưa lưu cho {entry}: bút toán này hoặc lần thanh toán của nó vừa thay đổi. Hãy tải lại trang để xem những gì có thể liên kết lúc này.',
+    'fctReturn.link.readAgain': 'Tải lại trang',
+    'fctReturn.link.stillOpen': 'Chưa có lần thanh toán nào được chỉ ra cho {names}.',
+    'fctReturn.link.refusedAfter': '{error} Đã lưu trước bút toán này: {names}.',
+    'fctReturn.link.saveAll': 'Lưu tất cả',
+    'fctReturn.link.postsNothing': 'Chỉ chủ sở hữu lưu được việc này. Việc này không ghi sổ và không sửa bút toán nào, nhưng có thể làm thay đổi số liệu của tháng.',
+    'fctReturn.link.staleHere': 'Liên kết đã lưu ngày {date} cho {entry} không còn đúng: {why}. Liên kết này không được dùng.',
+    'fctReturn.link.someDay': 'một ngày trước đó',
+    'fctReturn.link.why.withholdingGone': '{entry} đã bị hủy, hoặc không còn được ghi sổ trong các tháng này',
+    'fctReturn.link.why.paymentGone': '{payment} đã bị hủy, hoặc không còn được ghi sổ trong các tháng này',
+    'fctReturn.link.why.notOnlyTax': '{entry} không còn chỉ khấu trừ thuế của {party}',
+    'fctReturn.link.why.notPaying': '{payment} không còn thanh toán cho {party}',
+    'fctReturn.link.why.dates': 'ngày của {entry} không còn nằm trong khoảng từ ngày của {payment} đến cuối tháng sau đó',
+    'fctReturn.link.below': 'hãy cho biết ở bên dưới mỗi bút toán thuế là của lần thanh toán nào.',
+    'fctReturn.link.ownerSays': 'chủ sở hữu có thể cho biết trên trang này khoản thuế là của lần thanh toán nào.',
+    'fctReturn.link.cannot.pays': '{name} cũng thanh toán cho nhà thầu, nên không liên kết được với lần thanh toán khác.',
+    'fctReturn.link.cannot.shared': '{name} giữ thuế của nhiều nhà thầu, nên liên kết nó sẽ chia tách khoản thuế.',
+    'fctReturn.link.cannot.before': '{name} có ngày trước lần thanh toán này, nên không thể giữ thuế của nó.',
+    'fctReturn.link.cannot.elsewise': '{name} không liên kết được với lần thanh toán này.',
+    'fctReturn.link.cannotThen': 'Với bút toán đó: khi đã biết, hãy bảo agent ghi mỗi lần thanh toán cùng thuế của chính nó vào một bút toán. Việc này cần hủy các bút toán này trước, và chủ sở hữu duyệt từng bước.',
+    'fctReturn.link.b': 'Thuế của lần thanh toán này nằm trong {entry}, như chủ sở hữu đã cho biết ngày {date}.',
+    'fctReturn.link.changeFor': 'Đổi bút toán giữ thuế của {name}',
+    'fctReturn.link.moved.in': 'Đã thay đổi do liên kết lưu ngày {date}: {entry}, ghi sổ ngày {posted}, giữ thuế của {payment}, thanh toán ngày {paid}, nên được tính ở đây chứ không ở {other}.',
+    'fctReturn.link.moved.out': 'Đã thay đổi do liên kết lưu ngày {date}: {entry}, ghi sổ ở tháng này ngày {posted}, giữ thuế của {payment}, thanh toán ngày {paid}, nên được tính ở {other} chứ không ở đây.',
+    'fctReturn.link.vatStays': 'Thuế GTGT của nó vẫn nằm trên tờ khai thuế GTGT của {month}, tháng khấu trừ, nên hai tờ khai thể hiện khoản thuế GTGT này ở hai tháng khác nhau.',
+    'fctReturn.link.filedBefore': 'Nếu đã nộp tờ khai tháng này trước ngày đó, hãy hỏi kế toán có cần khai bổ sung không.',
+    'fctReturn.link.lost': 'Liên kết lưu ngày {date} giữa {entry} và {payment} không còn đúng: {why}. Tờ khai không dùng liên kết này.',
+    'fctReturn.link.line': 'Thuế trong {entry}, như chủ sở hữu đã cho biết',
+    'fctReturn.link.lineMoved': 'Thuế trong {entry}, ghi sổ ngày {date}, như chủ sở hữu đã cho biết',
+    'fctReturn.link.lineLost': 'Liên kết với {entry} không còn đúng',
+    'fctReturn.link.savedHere': 'Đã lưu: thuế trong {entry} là của lần thanh toán này. Mã ghi nhận: {id}.',
+    'fctReturn.link.savedElsewhere': 'Đã lưu: thuế trong {entry} là của {payment}. Mã ghi nhận: {id}.',
+    'fctReturn.link.savedRemoved': 'Đã lưu: thuế trong {entry} không còn liên kết với lần thanh toán nào. Mã ghi nhận: {id}.',
+    'fctReturn.link.savedSame': 'Không có gì thay đổi với {entry}.',
+    'fctReturn.link.stillNone': 'Lần thanh toán này vẫn chưa có số liệu.',
     'fctReturn.byMonth.r.from': 'Hãy chọn tháng đầu.',
     'fctReturn.byMonth.r.order': 'Tháng cuối không được trước tháng đầu.',
     'fctReturn.byMonth.r.again': 'Chỉ có thể khai theo tháng trở lại sau ít nhất một tháng khai theo từng lần thanh toán.',

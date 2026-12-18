@@ -38,6 +38,65 @@ export interface FctPayment extends FctRow {
 export interface FctWithholding extends FctRow {
   vat: string;
   cit: string;
+  /** vn11: the payment the owner said this tax is for, and when. */
+  linkedTo?: DocRef;
+  linkedOn?: string | null;
+  /** Linked, and posted in another month: that month, YYYY-MM. */
+  postedIn?: string;
+}
+export interface DocRef {
+  schemaName: string;
+  name: string;
+}
+/**
+ * vn11 (issue 109): the owner said which payment a tax entry is for
+ * (agent-tools/fctTaxForPayment.ts); it posts nothing.
+ */
+export interface FctLink {
+  party: string;
+  withholding: DocRef & { date?: string };
+  payment: DocRef & { date?: string };
+  savedOn: string | null;
+  actionId: string | null;
+  /** Moved to its payment's month: where 01/GTGT keeps its VAT, or null. */
+  vatStaysIn?: string | null;
+}
+/** A saved link that no longer holds, and why. */
+export interface FctStaleLink extends FctLink {
+  why: string;
+  reason:
+    | 'withholdingGone'
+    | 'paymentGone'
+    | 'notOnlyTax'
+    | 'notPaying'
+    | 'dates';
+}
+export interface FctTaxLinks {
+  /** Links whose payment is in this month. */
+  here: FctLink[];
+  /** Entries of the next month counted here. */
+  linkedIn: FctLink[];
+  /** Entries of this month counted in their payment's month. */
+  linkedOut: FctLink[];
+  stale: FctStaleLink[];
+}
+/** One payment a tax entry can be linked to. */
+export interface FctLinkChoice extends DocRef {
+  date: string;
+  paid: string;
+}
+/** A tax entry the owner can say is a payment's, with its choices. */
+export interface FctLinkEntry {
+  withholding: DocRef & { date: string };
+  vat: string;
+  cit: string;
+  linkedTo: DocRef | null;
+  /** What saving accepts: this payment first, then the newest. */
+  choices: FctLinkChoice[];
+}
+export interface FctLinkQuestion {
+  party: string;
+  entries: FctLinkEntry[];
 }
 export interface FctReturnContractor {
   party: string;
@@ -127,7 +186,18 @@ export interface FctReturn {
   dueOn: string;
   declareByMonth: ByMonth;
   /** One payment's return; absent: the month's. */
-  payment?: { schemaName: string; name: string; date: string; dueOn: string };
+  payment?: {
+    schemaName: string;
+    name: string;
+    date: string;
+    dueOn: string;
+    /** vn11: the entries the owner said hold its tax. */
+    linkedTax?: FctLink[];
+    /** vn11: which payment each tax entry is for, to ask. */
+    linkQuestion?: FctLinkQuestion[];
+  };
+  /** vn11: the owner's links that touch this month. */
+  taxLinks?: FctTaxLinks;
   unlinked?: FctUnlinked[];
   currency: string;
   contractors: FctReturnContractor[];
@@ -188,13 +258,18 @@ export const monthsWithReturn = (v: ForeignContractors): Set<string> =>
       .flatMap((c) => c.returnMonths)
       .filter((m) => m >= FCT_FIRST_MONTH)
   );
-/** For an empty month: the latest of `months` up to today's, or null. */
+/**
+ * For an empty month: the latest of `months` up to today's, or null; never
+ * `shown`, the month on screen (a month whose only entry a link moved to its
+ * payment's month still has it in `returnMonths`: Product/UX ask 17 S3-3).
+ */
 export const latestMonth = (
   months: Set<string>,
-  today: string
+  today: string,
+  shown?: string
 ): string | null =>
   [...months]
-    .filter((m) => m <= today.slice(0, 7))
+    .filter((m) => m <= today.slice(0, 7) && m !== shown)
     .sort()
     .pop() ?? null;
 

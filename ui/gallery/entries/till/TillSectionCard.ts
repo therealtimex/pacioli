@@ -57,6 +57,22 @@ export default defineEntry({
         }),
     },
     {
+      id: 'points-back',
+      kind: 'other',
+      label:
+        'Points used and given back (issue 201): a sale paid partly with points, and a return of one',
+      render: () =>
+        h(TillSectionCard, {
+          section: {
+            ...SECTION,
+            loyaltyRedeemed: { points: 10, amount: '9.09' },
+            loyaltyReturned: { points: 5, amount: '4.55' },
+          },
+          source: 'stored',
+          denominations: USD_NOTES,
+        }),
+    },
+    {
       id: 'points-return',
       kind: 'other',
       label: 'Short because a return of a sale paid with points was paid back',

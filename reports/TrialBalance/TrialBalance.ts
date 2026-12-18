@@ -1,3 +1,4 @@
+import { companyTodaySync } from 'models/companyTimeZone';
 import { t } from 'fyo';
 import { ValueError } from 'fyo/utils/errors';
 import { DateTime } from 'luxon';
@@ -195,7 +196,7 @@ export class TrialBalance extends AccountReport {
 
   async setDefaultFilters(): Promise<void> {
     if (!this.toDate || !this.fromDate) {
-      const { year } = DateTime.now();
+      const { year } = DateTime.fromISO(companyTodaySync(this.fyo));
       const endpoints = await getFiscalEndpoints(year + 1, year, this.fyo);
 
       this.fromDate = endpoints.fromDate;

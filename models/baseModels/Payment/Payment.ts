@@ -1,3 +1,4 @@
+import { companyTodayDate } from 'models/companyTimeZone';
 import { Fyo, t } from 'fyo';
 import { DocValue } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -32,7 +33,10 @@ import { PartyRoleEnum } from '../Party/types';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
 import { PaymentMethod } from '../PaymentMethod/PaymentMethod';
 import { writeOffCashSide } from './writeOff';
-import { assertNotForeignInvoice } from '../Invoice/foreignInvoice';
+import {
+  assertNotForeignInvoice,
+  foreignBaseAmounts,
+} from '../Invoice/foreignInvoice';
 import {
   assertReferencesWithinOutstanding,
   isStoredAsSubmitted,
@@ -353,6 +357,97 @@ export class Payment extends Transactional {
       : roundHalfAwayFromZero(amount, decimals);
   }
 
+  /**
+   * Issue 191: what paying `refDoc` in full moves, per (payment account,
+   * tax account): the tax the invoice posted on that account, its rows as
+   * its posting credits them (in the company currency), not the template's
+   * items summed and rounded again. The two differ when a row was adjusted:
+   * a stated VAT and its foreign basis, a completed return's remainder, or
+   * a Vietnam company's one row per rate, each rounded (8% and 10% on one
+   * account). Pacioli (tools #8) had moved the items' sum, rounded once
+   * (upstream: unrounded), so a cent or a dong could stay on the account.
+   *
+   * An account whose items go to more than one place (some to a payment
+   * account and some staying, or to two payment accounts) has its posted
+   * tax split in proportion to its items' amounts, rounded; when all of it
+   * moves, the last part takes the rest, so the parts are what was posted.
+   */
+  async heldTaxMoves(refDoc: Invoice): Promise<
+    {
+      payment_account: string;
+      account: string;
+      rate: number;
+      amount: Money;
+    }[]
+  > {
+    const zero = this.fyo.pesa(0);
+    const items = new Map<
+      string,
+      Map<string, { rate: number; amount: Money }>
+    >();
+    for (const {
+      details,
+      taxAmount,
+      exchangeRate,
+    } of await refDoc.getTaxItems()) {
+      const byTarget =
+        items.get(details.account) ??
+        new Map<string, { rate: number; amount: Money }>();
+      items.set(details.account, byTarget);
+      const target = details.payment_account || '';
+      const entry = byTarget.get(target) ?? {
+        rate: details.rate,
+        amount: zero,
+      };
+      entry.amount = entry.amount.add(taxAmount.mul(exchangeRate ?? 1));
+      byTarget.set(target, entry);
+    }
+
+    const fx = refDoc.isMultiCurrency ? foreignBaseAmounts(refDoc) : null;
+    const posted = new Map<string, Money>();
+    for (const [j, row] of (refDoc.taxes ?? []).entries()) {
+      const amount = fx ? fx.taxes[j] : (row.amount as Money | undefined);
+      if (!row.account || !amount) {
+        continue;
+      }
+      posted.set(row.account, (posted.get(row.account) ?? zero).add(amount));
+    }
+
+    const moves: {
+      payment_account: string;
+      account: string;
+      rate: number;
+      amount: Money;
+    }[] = [];
+    for (const [account, byTarget] of items) {
+      const targets = [...byTarget.keys()].filter(Boolean);
+      if (!targets.length) {
+        continue;
+      }
+
+      const held = posted.get(account) ?? zero;
+      const whole = [...byTarget.values()].reduce(
+        (sum, e) => sum.add(e.amount),
+        zero
+      );
+      const allMove = !byTarget.has('');
+      let left = held;
+      for (const [i, payment_account] of targets.entries()) {
+        const { rate, amount: part } = byTarget.get(payment_account)!;
+        const amount =
+          allMove && i === targets.length - 1
+            ? left
+            : whole.isZero()
+            ? zero
+            : this.roundToCompanyMinorUnit(held.mul(part).div(whole));
+        left = left.sub(amount);
+        moves.push({ payment_account, account, rate, amount });
+      }
+    }
+
+    return moves;
+  }
+
   async getTaxSummary() {
     const taxes: Record<
       string,
@@ -388,41 +483,10 @@ export class Payment extends Transactional {
         continue;
       }
 
-      // Pacioli (tools #8, verifier-2 r4): sum this invoice's tax items per
-      // account, then round to the company currency's minor unit, as the
-      // invoice rounds its own tax rows. Upstream moved the unrounded sum
-      // (3 × 33.33 at 12% moved 11.9988 of the 12.00 posted), leaving a
-      // sub-cent residue on the tax account and sub-cent ledger rows.
-      const perInvoice: Record<
-        string,
-        {
-          payment_account: string;
-          account: string;
-          rate: number;
-          amount: Money;
-        }
-      > = {};
-      for (const {
-        details,
-        taxAmount,
-        exchangeRate,
-      } of await refDoc.getTaxItems()) {
-        const { account, payment_account } = details;
-        if (!payment_account) {
-          continue;
-        }
-
-        const key = `${payment_account}\u0000${account}`;
-        perInvoice[key] ??= {
-          payment_account,
-          account,
-          rate: details.rate,
-          amount: this.fyo.pesa(0),
-        };
-        perInvoice[key].amount = perInvoice[key].amount.add(
-          taxAmount.mul(exchangeRate ?? 1)
-        );
-      }
+      // Issue 191: what the invoice's paid tax moves, per payment account
+      // and tax account: the tax it posted (heldTaxMoves), not its items
+      // summed again.
+      const perInvoice = await this.heldTaxMoves(refDoc);
 
       // Pacioli (core-task r7, verifier-2 r8 P3): a payment moves the part
       // of the invoice's tax that it settles, cumulatively, so payments that
@@ -462,7 +526,7 @@ export class Payment extends Transactional {
         return upTo(settledAfter).sub(upTo(settledBefore));
       };
 
-      for (const item of Object.values(perInvoice)) {
+      for (const item of perInvoice) {
         const { payment_account, account } = item;
         taxes[payment_account] ??= {};
         taxes[payment_account][account] ??= {
@@ -474,7 +538,7 @@ export class Payment extends Transactional {
 
         taxes[payment_account][account].amount = taxes[payment_account][
           account
-        ].amount.add(share(this.roundToCompanyMinorUnit(item.amount)));
+        ].amount.add(share(item.amount));
       }
     }
 
@@ -746,7 +810,7 @@ export class Payment extends Transactional {
 
   static defaults: DefaultMap = {
     numberSeries: (doc) => getNumberSeries(doc.schemaName, doc.fyo),
-    date: () => new Date(),
+    date: (doc) => companyTodayDate(doc.fyo),
   };
 
   async getTotalTax() {

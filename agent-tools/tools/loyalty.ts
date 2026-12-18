@@ -16,6 +16,7 @@
  * a draft waits for the core change that puts the redemption in the
  * approval snapshot (team/agent-dev/agent-task-s08-r5-core-dependency.md).
  */
+import { companyTodaySync } from 'models/companyTimeZone';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { postedLoyaltyValueOf } from 'models/baseModels/Invoice/Invoice';
@@ -38,7 +39,7 @@ import { ReadTool, WriteTool } from '../types';
 
 export const LOYALTY_PROGRAM = 'LoyaltyProgram';
 
-function serializeProgram(doc: Doc, asOf = dateToISO(new Date()) as string) {
+function serializeProgram(doc: Doc, asOf = companyTodaySync(doc.fyo)) {
   const maximumUse = Number(doc.maximumUse ?? 0);
   return {
     name: doc.name as string,
@@ -387,7 +388,7 @@ export const getCustomerLoyaltyTool: ReadTool = {
   async run(ctx, input: { party: string; asOf?: string }) {
     const { fyo } = ctx;
     const party = await loadDoc(fyo, 'Party', input.party, 'party');
-    const asOf = input.asOf ?? (dateToISO(new Date()) as string);
+    const asOf = input.asOf ?? companyTodaySync(fyo);
     const entries = (await fyo.db.getAllRaw('LoyaltyPointEntry', {
       fields: [
         'invoice',

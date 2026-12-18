@@ -41,12 +41,12 @@
  * way, so it reads as the row it becomes once posted (lead r146). A draft
  * payment can't name a foreign invoice (`assertNotForeignInvoice`).
  */
+import { companyTodaySync } from 'models/companyTimeZone';
 import { Fyo } from 'fyo';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
 } from 'models/baseModels/Invoice/foreignInvoice';
-import { toCalendarDate } from 'utils/dates';
 import { Units, ZERO, abs, formatUnits, parseUnits } from './decimal';
 import { dateToISO, moneyToString } from './money';
 import { describeApproval, getApproval } from './approvals';
@@ -399,7 +399,7 @@ export async function invoiceSettlements(
   let daysOverdue: number | null = null;
   if (posted && !isReturn && owed !== null && owed > ZERO) {
     const due = dateToISO(inv.dueDate) ?? dateToISO(inv.date);
-    const asOf = options.asOf ?? toCalendarDate(new Date());
+    const asOf = options.asOf ?? companyTodaySync(fyo);
     if (due && asOf) {
       const days = daysBetween(due, asOf);
       daysOverdue = days > 0 ? days : null;
