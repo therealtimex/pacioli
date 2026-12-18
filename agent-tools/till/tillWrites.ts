@@ -52,6 +52,9 @@ import { tillReceiptModel } from '../print/tillReceiptModel';
 import { printLanguage, type PrintLanguage } from '../print/language';
 import { sgUncodedSold } from '../print/sgReceipt';
 import {
+  changedDrafts,
+  changedReturnCash,
+  changedReturnWords,
   heldPointsReturns,
   heldWayOut,
   lapsingBatch,
@@ -998,6 +1001,15 @@ export async function discardSale(
     { ...body, session, invoice },
     async (call) => {
       let paidOutside: OutsideBooks[] = [];
+      // Issue 222: a return's sale, to name the later returns of it that
+      // counted this one and now give back another figure.
+      const ofSale = (await fyo.db.exists(ModelNameEnum.SalesInvoice, invoice))
+        ? ((await fyo.getValue(
+            ModelNameEnum.SalesInvoice,
+            invoice,
+            'returnAgainst'
+          )) as string | null) || null
+        : null;
       const out = await withDbTransaction(fyo, async () => {
         const lapsed = await lapseForRedeemedReturn(
           fyo,
@@ -1033,6 +1045,12 @@ export async function discardSale(
             : {}),
         });
       });
+      const later = ofSale
+        ? (await changedDrafts(fyo, session)).filter(
+            (r) => r.isReturn && r.returnAgainst === ofSale
+          )
+        : [];
+      const laterWords = later.map((r) => changedReturnWords(r)).join(' ');
       return {
         result: {
           sale: {
@@ -1044,9 +1062,29 @@ export async function discardSale(
             },
             documents: out.discarded ?? [],
             ...(paidOutside.length
+              ? { outsideBooks: paidOutside }
+              : {}),
+            ...(paidOutside.length || later.length
               ? {
-                  outsideBooks: paidOutside,
-                  message: outsideBooksWords(paidOutside).trim(),
+                  message: `${outsideBooksWords(
+                    paidOutside
+                  )} ${laterWords}`.trim(),
+                }
+              : {}),
+            ...(later.length
+              ? {
+                  laterReturns: later.map((r) => {
+                    const cash = changedReturnCash(r);
+                    return {
+                      invoice: r.invoice,
+                      paid: moneyToString(r.paid),
+                      now: moneyToString(cash.now),
+                      ...(cash.more
+                        ? { handOver: moneyToString(cash.more) }
+                        : {}),
+                      ...(cash.less ? { short: moneyToString(cash.less) } : {}),
+                    };
+                  }),
                 }
               : {}),
           },
@@ -1098,7 +1136,9 @@ async function refuseHeldPointsReturn(
     throw refuse(
       'SESSION_HOLDS_POINTS_RETURN',
       `${name} is a return of ${r.returnAgainst}${
-        r.positive
+        r.stale
+          ? ` that was paid back before an earlier return of ${r.returnAgainst} in this session posted. Posted after it, it gives back ${r.stale.now}, so it can't post as it was approved.`
+          : r.positive
           ? ` that was saved with a positive quantity, so its discount and tax go the wrong way and it can't post.`
           : r.overSale
           ? ` that gave back more than was paid for the goods, so it can't post.`
@@ -1193,7 +1233,9 @@ async function lapseForRedeemedReturn(
       `Till session ${session} is approved, and its batch ${String(
         s.batch
       )} hasn't been refused at ${invoice} yet. Post the batch: it stops at ${invoice}, a return ${
-        own.positive
+        own.stale
+          ? `paid back before an earlier return of ${own.returnAgainst} posted, so it gives back ${own.stale.now} now`
+          : own.positive
           ? 'that was saved with a positive quantity'
           : own.overSale
           ? 'that gave back more than was paid'
@@ -1572,26 +1614,37 @@ async function refuseChangedDrafts(
   session: string,
   counted: boolean
 ) {
-  const drafts = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-    fields: ['name', 'grandTotal'],
-    filters: { tillSession: session, submitted: false, cancelled: false },
-    orderBy: 'name',
-    order: 'asc',
-  })) as { name: string; grandTotal: unknown }[];
-  for (const row of drafts) {
-    const saved = fyo.pesa((row.grandTotal as string) ?? 0);
-    const paid = await paidFor(fyo, session, row.name);
-    if (!paid.eq(saved.abs())) {
-      continue;
-    }
-    const doc = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, row.name, {
-      skipDocumentCache: true,
-    })) as Invoice;
-    await doc.runFormulas();
-    const now = doc.grandTotal ?? fyo.pesa(0);
-    if (now.eq(saved)) {
-      continue;
-    }
+  for (const doc of await changedDrafts(fyo, session)) {
+    const row = { name: doc.invoice };
+    const { saved, now, paid } = doc;
+    // Issue 222: recorded again in this session, what changes hands.
+    const cash = doc.isReturn && !counted ? changedReturnCash(doc) : null;
+    const cashEn = !cash
+      ? ''
+      : cash.more
+      ? ` Recorded again, it gives back ${moneyToString(
+          cash.now
+        )}: the customer already has the ${moneyToString(
+          paid
+        )}, so hand over only ${moneyToString(cash.more)}.`
+      : ` Recorded again, it gives back ${moneyToString(
+          cash.now
+        )}: hand over nothing. The customer already has ${moneyToString(
+          cash.less ?? paid
+        )} more, so the count will be short by that.`;
+    const cashVi = !cash
+      ? ''
+      : cash.more
+      ? ` Khi ghi lại, phiếu hoàn ${moneyToString(
+          cash.now
+        )}: khách đã nhận ${moneyToString(
+          paid
+        )}, nên chỉ đưa thêm ${moneyToString(cash.more)}.`
+      : ` Khi ghi lại, phiếu hoàn ${moneyToString(
+          cash.now
+        )}: đừng đưa thêm tiền. Khách đã nhận thừa ${moneyToString(
+          cash.less ?? paid
+        )}, nên lần kiểm đếm sẽ thiếu đúng số đó.`;
     const [what, whatVi] = doc.isReturn
       ? ['Refund', 'Phiếu hoàn tiền']
       : ['Sale', 'Hóa đơn bán'];
@@ -1607,7 +1660,7 @@ async function refuseChangedDrafts(
         counted
           ? 'This session is already counted: reject its batch, discard the draft, close the session again, and record it in the next session.'
           : 'Cancel the draft and record it again, then close the session.'
-      }${
+      }${cashEn}${
         doc.redeemsPoints
           ? ' It was paid with loyalty points, which may be worth another amount now: record it with the points or the payment it takes today. Or, if the value of a point was changed, set it back to what it was, and the session posts as it is.'
           : ''
@@ -1620,7 +1673,7 @@ async function refuseChangedDrafts(
           counted
             ? 'Ca này đã kiểm đếm: hãy từ chối lô của ca, hủy bản nháp, đóng ca lại, rồi ghi lại ở ca sau.'
             : 'Hãy hủy bản nháp và ghi lại, rồi đóng ca.'
-        }${
+        }${cashVi}${
           doc.redeemsPoints
             ? ' Giao dịch này đã dùng điểm thưởng, nay có thể có giá trị khác: hãy ghi lại với số điểm hoặc số tiền cần trả hôm nay. Hoặc, nếu giá trị của điểm đã bị đổi, hãy đặt lại như cũ, và ca sẽ ghi sổ như hiện có.'
             : ''
@@ -1633,6 +1686,8 @@ async function refuseChangedDrafts(
         saved: moneyToString(saved),
         now: moneyToString(now),
         paid: moneyToString(paid),
+        ...(cash?.more ? { handOver: moneyToString(cash.more) } : {}),
+        ...(cash?.less ? { short: moneyToString(cash.less) } : {}),
       }
     );
   }

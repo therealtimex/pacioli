@@ -1,11 +1,15 @@
 /**
  * Task lp1 (Refs #179, #180): a till session's unposted returns of sales that
  * redeemed points, recorded before the till refused them; and (issue 192)
- * those that gave back more than was paid. None can post, so
+ * those that gave back more than was paid; and (issue 222) those paid back
+ * before an earlier return of the same sale in the session posted. None can
+ * post, so
  * the close, the discard and the session's page all ask here which there are,
  * what was paid back, and whether one can be discarded now.
  */
 import type { Fyo } from 'fyo';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { Money } from 'pesa';
 import {
   draftShipmentsOf,
   expectedPerMethod,
@@ -17,7 +21,7 @@ import { batchSignatureCheck, describeBatch, getBatch } from '../batches';
 import { discardCovers } from '../lapse';
 import type { DiscardCovers } from '../lapse';
 import { moneyToString } from '../money';
-import { overReturnOf } from '../overReturn';
+import { overReturnOf, staleReturnOf } from '../overReturn';
 import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
 
@@ -67,6 +71,9 @@ export async function heldPointsReturns(
   const out: PointsReturn[] = [];
   // The first is the drawer's.
   let methods: { method: string }[] | null = null;
+  const status = String(
+    (await fyo.getValue(ModelNameEnum.TillSession, session, 'status')) ?? ''
+  );
   for (const { name, returnAgainst } of rows) {
     if (!returnAgainst) continue;
     const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name, {
@@ -74,7 +81,9 @@ export async function heldPointsReturns(
     });
     const paid = await paidFor(fyo, session, name);
     const r =
-      (await pointsReturnOf(fyo, doc, paid)) ?? (await overReturnOf(doc, paid));
+      (await pointsReturnOf(fyo, doc, paid)) ??
+      (await staleReturnOf(doc, paid, status)) ??
+      (await overReturnOf(doc, paid));
     if (!r) continue;
     methods ??= await expectedPerMethod(fyo, session);
     const outsideDrawer = [];
@@ -231,4 +240,88 @@ export async function heldDocuments(
     ))
       out.add(s);
   return out;
+}
+
+/**
+ * A draft of the session, paid at the total it was saved at, that works out
+ * at another total now (task w1215 item 1c: refused at the close as
+ * DRAFT_TOTAL_CHANGED). Issue 222: a return that counted an earlier return
+ * of the same sale in the session becomes one when that is discarded.
+ */
+export type ChangedDraft = {
+  invoice: string;
+  isReturn: boolean;
+  returnAgainst: string | null;
+  saved: Money;
+  now: Money;
+  paid: Money;
+  redeemsPoints: boolean;
+  loyaltyPoints: unknown;
+};
+
+/** The session's such drafts, by name. */
+export async function changedDrafts(
+  fyo: Fyo,
+  session: string
+): Promise<ChangedDraft[]> {
+  const drafts = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'grandTotal'],
+    filters: { tillSession: session, submitted: false, cancelled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; grandTotal: unknown }[];
+  const out: ChangedDraft[] = [];
+  for (const row of drafts) {
+    const saved = fyo.pesa((row.grandTotal as string) ?? 0);
+    const paid = await paidFor(fyo, session, row.name);
+    if (!paid.eq(saved.abs())) continue;
+    const doc = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, row.name, {
+      skipDocumentCache: true,
+    })) as Invoice;
+    await doc.runFormulas();
+    const now = doc.grandTotal ?? fyo.pesa(0);
+    if (now.eq(saved)) continue;
+    out.push({
+      invoice: row.name,
+      isReturn: !!doc.isReturn,
+      returnAgainst: (doc.returnAgainst as string) || null,
+      saved,
+      now,
+      paid,
+      redeemsPoints: !!doc.redeemsPoints,
+      loyaltyPoints: doc.loyaltyPoints,
+    });
+  }
+  return out;
+}
+
+/**
+ * Issue 222: a changed return of an open session, recorded again in the same
+ * session: what changes hands. The customer already has what was paid back.
+ */
+export function changedReturnCash(r: ChangedDraft) {
+  const now = r.now.abs();
+  return {
+    now,
+    more: now.gt(r.paid) ? now.sub(r.paid) : null,
+    less: now.lt(r.paid) ? r.paid.sub(now) : null,
+  };
+}
+
+/** The same, in words for an agent. */
+export function changedReturnWords(r: ChangedDraft): string {
+  const { now, more, less } = changedReturnCash(r);
+  return `${r.invoice}, a return of ${String(
+    r.returnAgainst
+  )}, was paid back ${moneyToString(r.paid)} but gives back ${moneyToString(
+    now
+  )} now. Discard it and record it again in this session before it closes: ${
+    more
+      ? `the customer already has the ${moneyToString(
+          r.paid
+        )}, so hand over only ${moneyToString(more)}.`
+      : `hand over nothing: the customer already has ${moneyToString(
+          less ?? r.paid.sub(now)
+        )} more than it gives back, so the count will be short by that.`
+  }`;
 }

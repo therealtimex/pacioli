@@ -415,6 +415,36 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           :error="heldError?.invoice === h.invoice ? heldError.words : ''"
           @discard="(reason) => discardHeld(h.invoice, reason)"
         />
+        <Alert
+          v-for="c in s.data.value.changedReturns ?? []"
+          :key="c.invoice"
+          tone="warn"
+          data-test="till-changed-return"
+          :data-invoice="c.invoice"
+        >
+          <p>
+            {{
+              t('till.changed.what', {
+                invoice: c.invoice,
+                sale: c.returnAgainst ?? '',
+                paid: amt(c.paid, s.data.value.currency),
+                now: amt(c.now, s.data.value.currency),
+              })
+            }}
+          </p>
+          <p class="font-bold mt-1" data-test="till-changed-cash">
+            {{
+              c.handOver
+                ? t('till.changed.handOver', {
+                    paid: amt(c.paid, s.data.value.currency),
+                    more: amt(c.handOver, s.data.value.currency),
+                  })
+                : t('till.changed.short', {
+                    short: amt(c.short ?? '0', s.data.value.currency),
+                  })
+            }}
+          </p>
+        </Alert>
         <!-- Said before a return is discarded too: what asking again records. -->
         <p
           v-if="s.data.value.heldPointsReturns?.length && asksAgain"

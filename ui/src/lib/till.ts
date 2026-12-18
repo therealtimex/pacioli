@@ -262,6 +262,11 @@ export interface PointsReturn {
   overSale?: true;
   /** Issue 213: saved with a positive quantity; with overSale. */
   positive?: true;
+  /**
+   * Issue 222, with overSale: paid back before an earlier return of the same
+   * sale in the session posted; posted after it, it gives back `now`.
+   */
+  stale?: { now: string };
   /** What of it was paid from the drawer: the count is short by it. */
   inCash?: string;
   /** What of it wasn't, by payment method. */
@@ -284,6 +289,8 @@ export interface OutsideBooks {
   tooMuch?: string;
   /** Issue 213: the new return can give back more than this one did. */
   positive?: true;
+  /** Issue 222: what the new return gives back; the customer has `amount`. */
+  givesNow?: string;
   /** From the drawer: only of a return that gave back too much. */
   cash?: true;
   /** The return that was made again: only the rest is left to record. */
@@ -299,6 +306,7 @@ export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
       returnAgainst: r.returnAgainst,
       ...(r.overSale ? { tooMuch: r.tooMuch } : {}),
       ...(r.positive ? { positive: r.positive } : {}),
+      ...(r.stale ? { givesNow: r.stale.now } : {}),
       ...(r.madeAgain ? { madeAgain: r.madeAgain } : {}),
       ...(r.otherWay ? { otherWay: r.otherWay } : {}),
     };
@@ -310,6 +318,23 @@ export const outsideBooks = (rows: PointsReturn[]): OutsideBooks[] =>
       ...(r.outsideDrawer ?? []).map((o) => ({ ...of, ...o })),
     ];
   });
+/**
+ * Issue 222: a return made again gives back `now`, and the customer already
+ * has `had`: what to hand over (more), what they have beyond it (less), and
+ * what the next count is over by if it was cash. As the server's
+ * (agent-tools/redeemedReturn.ts madeAgainWords).
+ */
+export function madeAgainCash(had: string, now: string) {
+  const decimals = (had.split('.')[1] ?? '').length;
+  const a = Number(had);
+  const b = Number(now);
+  return {
+    more: b > a ? (b - a).toFixed(decimals) : null,
+    less: b < a ? (a - b).toFixed(decimals) : null,
+    over: Math.min(a, b).toFixed(decimals),
+  };
+}
+
 /** One the session holds: it can't post. */
 export interface HeldPointsReturn extends PointsReturn {
   canDiscard: boolean;
@@ -342,6 +367,19 @@ export interface TillSession {
   name: string;
   /** Returns it holds that can't post (absent: none). */
   heldPointsReturns?: HeldPointsReturn[];
+  /**
+   * Issue 222: returns paid back at one figure that give back another now
+   * (an earlier return of the same sale in the session was discarded):
+   * discarded and recorded again before the close. Absent: none.
+   */
+  changedReturns?: {
+    invoice: string;
+    returnAgainst: string | null;
+    paid: string;
+    now: string;
+    handOver?: string;
+    short?: string;
+  }[];
   /** Issue 182: who closed it; someone else asking again is its second maker (absent: they aren't). */
   asksAgain?: string;
   /** Issue 199: who rejected its request; never their reason. */

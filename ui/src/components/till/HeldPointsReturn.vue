@@ -8,7 +8,11 @@
  * owner, as discarding it can end the owner's approval.
  */
 import { computed, ref } from 'vue';
-import { methodLabel, type HeldPointsReturn } from '../../lib/till';
+import {
+  madeAgainCash,
+  methodLabel,
+  type HeldPointsReturn,
+} from '../../lib/till';
 import { t } from '../../lib/session';
 import { amt } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
@@ -44,6 +48,15 @@ const step = computed(() => {
   return props.status === 'open' ? 'till.held.discard' : 'till.held.discardAsk';
 });
 const offers = computed(() => props.held.canDiscard && !props.cashier);
+/** Issue 222: made again, what it gives back and what changes hands. */
+const stale = computed(() =>
+  props.held.stale
+    ? {
+        now: props.held.stale.now,
+        ...madeAgainCash(props.held.paidBack, props.held.stale.now),
+      }
+    : null
+);
 /** Rejecting or posting is done on the batch's page. */
 const toBatch = computed(() =>
   !props.cashier && ['reject', 'post'].includes(props.held.step)
@@ -70,7 +83,9 @@ function send() {
     <p>
       {{
         t(
-          held.positive
+          held.stale
+            ? 'till.held.whatStale'
+            : held.positive
             ? 'till.held.whatPositive'
             : held.overSale
             ? 'till.held.whatOver'
@@ -80,6 +95,7 @@ function send() {
             sale: held.returnAgainst,
             paid: amt(held.paidBack, currency),
             over: amt(held.tooMuch, currency),
+            now: amt(held.stale?.now ?? '0', currency),
           }
         )
       }}
@@ -93,7 +109,16 @@ function send() {
       data-test="till-held-then"
     >
       {{
-        held.positive
+        stale
+          ? t(
+              stale.more ? 'till.held.staleThen' : 'till.held.staleThenNothing',
+              {
+                now: amt(stale.now, currency),
+                paid: amt(held.paidBack, currency),
+                more: amt(stale.more ?? '0', currency),
+              }
+            )
+          : held.positive
           ? t('till.held.positiveThen', { paid: amt(held.paidBack, currency) })
           : t('till.held.overThen')
       }}

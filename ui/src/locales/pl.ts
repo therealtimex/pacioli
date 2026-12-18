@@ -6390,6 +6390,18 @@ export default language({
       '{invoice} to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu. Wypłacono za niego {paid}, z tego {over} za dużo.',
     'till.held.whatOver':
       '{invoice} to zwrot do {sale}, w którym oddano więcej, niż zapłacono za ten towar, więc nie da się go zaksięgować. Wypłacono za niego {paid}, z tego {over} za dużo.',
+    'till.held.whatStale':
+      '{invoice} to zwrot do {sale}. Wypłacono za niego {paid}, zanim zaksięgowano wcześniejszy zwrot do {sale} z tej zmiany. Zaksięgowany po nim daje {now}, więc nie da się go zaksięgować tak, jak go zatwierdzono.',
+    'till.held.staleThen':
+      'Po odrzuceniu zrób zwrot jeszcze raz na następnej zmianie, z tą samą metodą wypłaty. Nowy zwrot da {now}. Klient ma już {paid}: wypłać tylko {more}. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o {paid}, bo te pieniądze już wyszły z szuflady.',
+    'till.held.staleThenNothing':
+      'Po odrzuceniu zrób zwrot jeszcze raz na następnej zmianie, z tą samą metodą wypłaty. Nowy zwrot da {now}. Nic nie wypłacaj: klient ma już {paid}. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o {now}, bo te pieniądze już wyszły z szuflady.',
+    'till.changed.what':
+      '{invoice}, zwrot do {sale}, wypłacono w kwocie {paid}, ale teraz daje {now}, na przykład dlatego, że odrzucono wcześniejszy zwrot do {sale} z tej zmiany. Nie da się go zaksięgować w tej postaci.',
+    'till.changed.handOver':
+      'Odrzuć go i zrób jeszcze raz przed zamknięciem zmiany. Klient ma już {paid}: wypłać tylko {more}.',
+    'till.changed.short':
+      'Odrzuć go i zrób jeszcze raz przed zamknięciem zmiany. Nic nie wypłacaj: klient ma już o {short} więcej, niż daje zwrot, więc przy liczeniu gotówki zabraknie tej kwoty.',
     'till.held.overThen':
       'Po odrzuceniu zrób zwrot jeszcze raz, z tą samą metodą wypłaty, aby był w księgach. Nic nie wypłacaj: klient ma już pieniądze. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o kwotę nowego zwrotu.',
     'till.held.outsidePositive':
@@ -6432,6 +6444,16 @@ export default language({
       'Zrobiono go ponownie jako {again}, ale z inną metodą płatności niż ta, którą wypłacono pieniądze. Musi to poprawić właściciel albo księgowy.',
     'till.outsideBooks.cashAgain':
       '{invoice} zrobiono ponownie jako {again}.',
+    'till.outsideBooks.againStale':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}: da {now}. Klient ma już {amount}: wypłać tylko {more}.',
+    'till.outsideBooks.againStaleCash':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce: da {now}. Klient ma już {amount}: wypłać tylko {more}.',
+    'till.outsideBooks.againStaleNothing':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą metodą {method}: da {now}. Nic nie wypłacaj: klient ma już {amount}.',
+    'till.outsideBooks.againStaleNothingCash':
+      'Jeśli zwrotu jeszcze nie zrobiono ponownie, zrób go jeszcze raz, tylko jeden raz, z wypłatą w gotówce: da {now}. Nic nie wypłacaj: klient ma już {amount}.',
+    'till.outsideBooks.staleOverCash':
+      'Przy następnym liczeniu gotówki będzie jej za dużo o {over}, bo te pieniądze już wyszły z szuflady.',
     'till.outsideBooks.over':
       'Pozostałe {over} zaksięguj, gdy pojawi się pozycja na wyciągu bankowym, albo zapisem, który zatwierdzi właściciel.',
     'till.outsideBooks.overCash':

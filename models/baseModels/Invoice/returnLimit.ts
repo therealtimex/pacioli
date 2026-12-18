@@ -66,7 +66,7 @@ export async function returnOverLimit(
   const original = await saleOf(ret);
   if (!original) return null;
   if (await takesTooMany(ret, original)) return null;
-  const earlier = await original.getSubmittedReturns(ret.name);
+  const earlier = await original.getSubmittedReturns(ret);
   const gives = magnitude(ret);
   const completes = !!(await ret.getReturnCompletion());
   const { paid, rounding } = await paidForGoods(
@@ -114,7 +114,7 @@ export async function overpaidBy(
 ): Promise<{ gives: Money; paid: Money } | null> {
   const original = await saleOf(ret);
   if (!original) return null;
-  const others = (await original.getSubmittedReturns(ret.name)).length;
+  const others = (await original.getSubmittedReturns(ret)).length;
   const { paid, rounding } = await paidForGoods(ret, original, others);
   const gives = magnitude(ret);
   return gives.gt(paid.add(rounding)) ? { gives, paid } : null;
@@ -180,7 +180,7 @@ async function paidForGoods(ret: Invoice, original: Invoice, before: number) {
   const takes = await ret.getReturnTakes(original);
   const share = await shareOf(ret, original, takes);
   let paid = share.total;
-  const others = await original.getSubmittedReturns(ret.name);
+  const others = await original.getSubmittedReturns(ret);
   const taken = await takesInOrder(original, others);
   if (others.length && takesAllLeft(original, [...taken, takes])) {
     let rest = magnitude(original);

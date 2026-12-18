@@ -5859,6 +5859,18 @@ export default language({
       '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.held.whatOver':
       '{invoice} là phiếu trả hàng của {sale} đã hoàn nhiều hơn số tiền khách trả cho hàng đó, nên không thể ghi sổ. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
+    'till.held.whatStale':
+      '{invoice} là phiếu trả hàng của {sale}. Phiếu đã hoàn {paid} trước khi một phiếu trả hàng trước đó của {sale} trong ca này được ghi sổ. Ghi sổ sau phiếu đó, phiếu này hoàn {now}, nên không thể ghi sổ như đã được phê duyệt.',
+    'till.held.staleThen':
+      'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng ở ca sau, với cùng cách hoàn tiền. Phiếu mới sẽ hoàn {now}. Khách đã nhận {paid}: chỉ đưa thêm {more}. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa {paid}, vì số tiền đó đã ra khỏi ngăn kéo.',
+    'till.held.staleThenNothing':
+      'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng ở ca sau, với cùng cách hoàn tiền. Phiếu mới sẽ hoàn {now}. Đừng đưa thêm tiền: khách đã nhận {paid}. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa {now}, vì số tiền đó đã ra khỏi ngăn kéo.',
+    'till.changed.what':
+      '{invoice}, phiếu trả hàng của {sale}, đã hoàn {paid}, nhưng nay hoàn {now}, chẳng hạn vì một phiếu trả hàng trước đó của {sale} trong ca này đã bị hủy bỏ. Phiếu không thể ghi sổ như hiện có.',
+    'till.changed.handOver':
+      'Hãy hủy bỏ và ghi lại phiếu này trước khi đóng ca. Khách đã nhận {paid}: chỉ đưa thêm {more}.',
+    'till.changed.short':
+      'Hãy hủy bỏ và ghi lại phiếu này trước khi đóng ca. Đừng đưa thêm tiền: khách đã nhận thừa {short}, nên lần kiểm đếm sẽ thiếu đúng số đó.',
     'till.held.overThen':
       'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng với cùng cách hoàn tiền để sổ sách ghi nhận. Đừng đưa thêm tiền: khách đã nhận rồi. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa đúng số tiền của phiếu mới.',
     'till.held.outsidePositive':
@@ -5901,6 +5913,16 @@ export default language({
       'Phiếu này đã được lập lại là {again}, nhưng ghi nhận phương thức hoàn tiền khác với cách tiền đã được hoàn. Chủ doanh nghiệp hoặc kế toán phải sửa lại.',
     'till.outsideBooks.cashAgain':
       '{invoice} đã được lập lại là {again}.',
+    'till.outsideBooks.againStale':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}: phiếu mới hoàn {now}. Khách đã nhận {amount}: chỉ đưa thêm {more}.',
+    'till.outsideBooks.againStaleCash':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt: phiếu mới hoàn {now}. Khách đã nhận {amount}: chỉ đưa thêm {more}.',
+    'till.outsideBooks.againStaleNothing':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn qua {method}: phiếu mới hoàn {now}. Đừng đưa thêm tiền: khách đã nhận {amount}.',
+    'till.outsideBooks.againStaleNothingCash':
+      'Nếu chưa lập lại, hãy lập lại phiếu trả hàng một lần, hoàn bằng tiền mặt: phiếu mới hoàn {now}. Đừng đưa thêm tiền: khách đã nhận {amount}.',
+    'till.outsideBooks.staleOverCash':
+      'Lần kiểm đếm tới sẽ thừa {over}, vì số tiền đó đã ra khỏi ngăn kéo.',
     'till.outsideBooks.over':
       'Ghi sổ {over} còn lại khi có dòng sao kê ngân hàng, hoặc bằng một bút toán do chủ doanh nghiệp phê duyệt.',
     'till.outsideBooks.overCash':
