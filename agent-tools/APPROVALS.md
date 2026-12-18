@@ -528,6 +528,23 @@ An optional Human sign-off before a purchase order is confirmed. Orders post not
 
 **Not in batches:** one approval per order (`request_batch_approval` takes postable drafts only).
 
+## Budget approvals (issue 233)
+
+A person makes a draft budget official. The second approval that isn't for a posting, after the purchase order's sign-off (lead LEAD-OK-233, L-1 to L-4; design: team/task/tz1/233/DESIGN-233b.md).
+
+**What is signed.** The action `confirm`, reference type `Budget`. Its content is `{ action: 'confirm', document: <the budget> }` (`budgetContent`, `agent-tools/budgets/budgetApproval.ts`): the name, `fromDate`, `toDate`, description, `revises` and each line (account, cost centre, project, month, amount at the company currency's minor unit), in a fixed order. Never the status. A draft changed after the request reads stale (`APPROVAL_STALE` at the approve), as a document does.
+
+**Requests.** `request_approval { schemaName: 'Budget', name }` (action `confirm`, the default for a budget; `submit` or `cancel` is `CONFLICT`). Only a draft with lines (an official, superseded or set-before budget is `CONFLICT`). Not when its base was superseded since (`CONFLICT`, `BUDGET_BASE_SUPERSEDED`). The approval's view carries `budget`: per account (cost centre, project) the year's amount in the budget it revises and in the draft, the difference, `moved` (the same year in other months) and the months that change; how many accounts change (`accountsChanging`) and are unchanged, counted in accounts (one over several cost centres or projects is one); `revises`: the base as it stands now, with `officialSince` and `approvedBy` kept once superseded, and `supersededBy`, `supersededAt`; the income and expense totals and the net; `officialBeside` (the year's budgets in force, for a draft that revises nothing); `baseSuperseded`. Not in batches.
+
+**The decision.**
+- **A person only:** a Delegate's approve is refused (`BUSINESS_RULE_VIOLATION`, `BUDGET_NEEDS_PERSON`); its reject is allowed. A named approver's sign-in decides as a person, as always.
+- **Approving makes the budget official, in the same transaction:** `status: official`, `officialSince` (the decision's time), `approvedBy`, `approval`; the budget it revises becomes `superseded` (`supersededBy`, `supersededAt`). The approval is used then (`consumedAt`, `consumedBy` = the decider), so it reads `posted`; the approver action log has `make_budget_official`. Nothing is left for an agent to call.
+- **Refused:** a draft changed since the request (`APPROVAL_STALE`); a base superseded by another revision since (`CONFLICT`, `BUDGET_BASE_SUPERSEDED`, naming it); a budget no longer a draft (`CONFLICT`); a revision whose dates are not its base's year (`VALIDATION_ERROR`, `BUDGET_REVISION_YEAR`, also at the request).
+
+**Lapsed.** `discard_budget_draft` deletes a draft and lapses its pending or approved-not-used approvals (approval event `lapsed`, code `BUDGET_DISCARDED`).
+
+**Budgets set before this round** have no status (`setBefore`): in force, never changed, never superseded except by an approved revision of them.
+
 ## Credentials
 
 | Surface | Path | Credential |

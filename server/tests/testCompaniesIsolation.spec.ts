@@ -368,7 +368,8 @@ const UNREACHED_TOOLS = [
   'suggest_matches (line)',
   'get_bank_reconciliation (statement)',
   'calculate_vn_payroll (employees)',
-  'get_budget_variance (budget)',
+  // Issue 233 round 2: get_budget_variance's budget is optional now (the
+  // one in force), so it is swept.
   // #93: the sweep's companies have no projects.
   'get_project_comparison (projects)',
 ];

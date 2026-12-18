@@ -28,23 +28,23 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 
 /** #53: what an approval can be for: a postable document, or an order (confirm). */
-const APPROVABLE_SCHEMAS = [...POSTABLE_SCHEMAS, ModelNameEnum.SalesOrder, ModelNameEnum.PurchaseOrder] as const;
+const APPROVABLE_SCHEMAS = [...POSTABLE_SCHEMAS, ModelNameEnum.SalesOrder, ModelNameEnum.PurchaseOrder, 'Budget'] as const;
 const ORDER_SCHEMAS: readonly string[] = [ModelNameEnum.SalesOrder, ModelNameEnum.PurchaseOrder];
 
 const requestInput = s.object({
   ...writeFields,
   schemaName: s.enum(
     APPROVABLE_SCHEMAS,
-    'Type of the draft to be posted; "PurchaseOrder" for a confirm (#53). A SalesOrder is never approved (CONFLICT).'
+    'Type of the draft to be posted; "PurchaseOrder" for a confirm (#53); "Budget" for a draft budget to be made official (issue 233). A SalesOrder is never approved (CONFLICT).'
   ),
   name: s.string({
     max: 200,
-    description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001", or "PO-1001" for a confirm.',
+    description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001", "PO-1001" for a confirm, or a budget\'s name.',
   }),
   action: s.optional(
     s.enum(
       APPROVAL_ACTIONS,
-      '"submit" (default): post a draft. "cancel": reverse a posted document. "confirm" (#53): a draft purchase order above the sign-off threshold, before confirm_order.'
+      '"submit" (default): post a draft. "cancel": reverse a posted document. "confirm" (#53): a draft purchase order above the sign-off threshold, before confirm_order; a draft budget to be made official (issue 233; the default for a Budget).'
     )
   ),
   // #70 (lead r128): the document that replaces a cancelled one.
@@ -63,11 +63,19 @@ export const requestApproval: WriteTool = {
   name: 'request_approval',
   kind: 'write',
   description:
-    'Ask an approver to approve posting a draft exactly as it is now (action "submit", the default), or cancelling a posted document (action "cancel"). Creates a pending approval bound to the hash of the content and the action (its `reason` is shown to the approver). A submit approval also stores what the draft posts (`posting`: debit and credit per account and party), signed with the decision; if something outside the draft (master data such as the write-off account) changes what it posts, the approval is stale and you request again. If an open approval for the same content that still posts the same exists it is returned instead (alreadyRequested: true). A stock draft that valuation would refuse at posting (#63: an outflow dated before later outflows that already took its stock, under FIFO) is refused here, BUSINESS_RULE_VIOLATION in the core\'s words with the date it can take, and nothing is requested; its draft says so in `warnings` (NOT_POSTABLE). Agents cannot approve; poll get_approval until it is approved, then call submit_document (or cancel_document). #53: action "confirm" with schemaName "PurchaseOrder" asks a Human to sign off a draft purchase order above the threshold (get_order signOff.required); the approval signs the order\'s content and its companyTotal, and the result gives `order` (what is signed) and `signOff` (required, threshold, companyTotal); then confirm_order uses it. Refused: a purchase order that needs no sign-off (its total not above the threshold, or none set: CONFLICT, details.reason SIGN_OFF_NOT_NEEDED, naming the total and the threshold; confirm it with confirm_order); a sales order, an order that isn\'t a draft, or any other action on an order (CONFLICT); a foreign purchase order with no rate while a threshold is set (VALIDATION_ERROR on exchangeRate, RATE_REQUIRED; a rate of 1 counts as none). An order changed after approval (update_draft_order) makes it stale. #70: a cancel may name its `replacement` { schemaName, name }, the document that stands instead (same type, same party, not cancelled; else VALIDATION_ERROR on replacement). The approver sees it as yours, apart from what is approved: it is not signed. Asking again for a pending cancel with another replacement changes it.',
+    'Ask an approver to approve posting a draft exactly as it is now (action "submit", the default), or cancelling a posted document (action "cancel"). Creates a pending approval bound to the hash of the content and the action (its `reason` is shown to the approver). A submit approval also stores what the draft posts (`posting`: debit and credit per account and party), signed with the decision; if something outside the draft (master data such as the write-off account) changes what it posts, the approval is stale and you request again. If an open approval for the same content that still posts the same exists it is returned instead (alreadyRequested: true). A stock draft that valuation would refuse at posting (#63: an outflow dated before later outflows that already took its stock, under FIFO) is refused here, BUSINESS_RULE_VIOLATION in the core\'s words with the date it can take, and nothing is requested; its draft says so in `warnings` (NOT_POSTABLE). Agents cannot approve; poll get_approval until it is approved, then call submit_document (or cancel_document). #53: action "confirm" with schemaName "PurchaseOrder" asks a Human to sign off a draft purchase order above the threshold (get_order signOff.required); the approval signs the order\'s content and its companyTotal, and the result gives `order` (what is signed) and `signOff` (required, threshold, companyTotal); then confirm_order uses it. Refused: a purchase order that needs no sign-off (its total not above the threshold, or none set: CONFLICT, details.reason SIGN_OFF_NOT_NEEDED, naming the total and the threshold; confirm it with confirm_order); a sales order, an order that isn\'t a draft, or any other action on an order (CONFLICT); a foreign purchase order with no rate while a threshold is set (VALIDATION_ERROR on exchangeRate, RATE_REQUIRED; a rate of 1 counts as none). An order changed after approval (update_draft_order) makes it stale. Issue 233: schemaName \"Budget\" (action \"confirm\", the default for it) asks a person to make a draft budget official: the approval signs the budget\'s dates, description, `revises` and lines, and the result gives `budget` (what changes against the budget it revises, per account with its changed months; the income and expense totals; `officialBeside`: the year\'s budgets already in force when it revises nothing, as it would be official beside them). Approving it makes it official at once (and the budget it revises superseded); nothing else is called. Only a person approves it: a Delegate may only reject. Refused: a budget that isn\'t a draft (CONFLICT), one with no lines, and one whose base was superseded since (CONFLICT, BUDGET_BASE_SUPERSEDED). A draft changed after the request (set_budget) makes it stale; discard_budget_draft lapses it. #70: a cancel may name its `replacement` { schemaName, name }, the document that stands instead (same type, same party, not cancelled; else VALIDATION_ERROR on replacement). The approver sees it as yours, apart from what is approved: it is not signed. Asking again for a pending cancel with another replacement changes it.',
   input: requestInput,
   async run(ctx, input: InferShape<typeof requestInput.shape>, call) {
     const { fyo } = ctx;
-    const action = input.action ?? 'submit';
+    // Issue 233: a budget is only ever made official (confirm).
+    const action = input.action ?? (input.schemaName === 'Budget' ? 'confirm' : 'submit');
+    if (input.schemaName === 'Budget' && action !== 'confirm') {
+      throw new AgentToolError(
+        'CONFLICT',
+        `action: Budget ${input.name} posts nothing, so it is never approved for ${action}; a draft budget is made official with action "confirm". Nothing was requested.`,
+        { field: 'action', action }
+      );
+    }
     // #53: an order is never posted or cancelled; only a purchase order's
     // confirm is approved (the core refuses a sales order's, CONFLICT).
     if (ORDER_SCHEMAS.includes(input.schemaName) && action !== 'confirm') {
@@ -82,7 +90,7 @@ export const requestApproval: WriteTool = {
       out = await requestApprovalRecord(fyo, {
         schemaName: input.schemaName as Parameters<typeof requestApprovalRecord>[1]['schemaName'],
         name: input.name,
-        action: input.action,
+        action,
         agentId: input.agentId,
         reason: input.reason,
         key: call.key,
@@ -110,7 +118,10 @@ export const requestApproval: WriteTool = {
         alreadyRequested: !out.created,
         superseded: out.superseded,
         // #53: what the Human signs off, and whether it is needed now.
-        ...(out.record.action === 'confirm'
+        // Issue 233: what the person approves for a budget.
+        ...(out.record.schemaName === 'Budget'
+          ? { budget: (approval as { budget?: unknown }).budget ?? null }
+          : out.record.action === 'confirm'
           ? {
               order: (approval as { order?: unknown }).order ?? null,
               signOff: await signOffOf(
@@ -153,7 +164,7 @@ export const getApprovalTool: ReadTool = {
 };
 
 const listInput = s.object({
-  schemaName: s.optional(s.enum([...POSTABLE_SCHEMAS, ModelNameEnum.PurchaseOrder] as const)),
+  schemaName: s.optional(s.enum([...POSTABLE_SCHEMAS, ModelNameEnum.PurchaseOrder, 'Budget'] as const)),
   name: s.optional(s.string({ max: 200, description: 'Document name.' })),
   status: s.optional(s.enum(['pending', 'approved', 'rejected', 'superseded'] as const)),
   action: s.optional(s.enum(APPROVAL_ACTIONS)),

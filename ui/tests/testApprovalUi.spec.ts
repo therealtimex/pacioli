@@ -10410,8 +10410,8 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
   );
   t.deepEqual(
     [...NAMED_TYPES],
-    [...postable, quote, ...orders],
-    'every one of them, the quote and the orders have a name'
+    [...postable, quote, ...orders, 'Budget'],
+    'every one of them, the quote and the orders have a name; and a budget (issue 233 round 2: its approvals)'
   );
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).flatMap((lang) =>
@@ -16548,8 +16548,8 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
       b.percentText('0.0', 'vi'),
       b.percentText('1234.5', 'en'),
     ],
-    ['+12.5 %', '-7,1 %', '0,0 %', '+1,234.5 %'],
-    'the percent in the session’s number format, signed'
+    ['+12.5\u00a0%', '\u22127,1\u00a0%', '0,0\u00a0%', '+1,234.5\u00a0%'],
+    'the percent in the session’s number format, signed; minus as the amounts’ (U+2212); a no-break space before %'
   );
   const p = {
     period: '2026-11',
@@ -16998,7 +16998,7 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
   const bsNote = bp.byTest('budget-balance-sheet-note').length;
   const travelRow = row38('R38 Travel');
   // Issue 233 (Product/UX): the mark word in the totals' small line only,
-  // coloured there; no status colour on any month cell; the line wraps.
+  // coloured there; no status colour on any month cell; two whole lines.
   const travelMark = inRow(travelRow, 'budget-variance-mark');
   const statusClass = (n: import('./sfc').TestNode) =>
     /text-status-/.test(String(n.props.class ?? ''));
@@ -17008,9 +17008,22 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
           textOf(travelMark).trim(),
           String(travelMark.props.class),
           Boolean(inRow(travelRow, 'budget-variance-percent')),
-          String(inRow(travelRow, 'budget-variance-words')?.props.class ?? '')
-            .split(/\s+/)
-            .includes('whitespace-normal'),
+          // 233a as-built S3: two small lines at most, each kept whole.
+          (() => {
+            const words = inRow(travelRow, 'budget-variance-words');
+            const lines = (words?.children ?? []).filter(
+              (k) =>
+                k.kind === 'element' &&
+                /(^|\s)block(\s|$)/.test(String(k.props.class ?? ''))
+            );
+            return (
+              lines.length === 2 &&
+              lines.every((l) =>
+                /(^|\s)whitespace-nowrap(\s|$)/.test(String(l.props.class))
+              ) &&
+              lines[1].props['data-test'] === 'budget-variance-second'
+            );
+          })(),
         ]
       : null,
     monthsPlain: bp
@@ -17035,7 +17048,7 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
       monthsPlain: true,
       balanceSheetUnmarked: true,
     },
-    'issue 233: R38 Travel (an expense under budget) favourable, in the success colour, with its percent; the line wraps; month cells plain; balance sheet rows unmarked'
+    'issue 233: R38 Travel (an expense under budget) favourable, in the success colour, with its percent; two whole small lines (233a as-built S3); month cells plain; balance sheet rows unmarked'
   );
   const order = travelRow
     ? allNodes(travelRow).findIndex(
@@ -17082,6 +17095,595 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     'the page: the balance sheet note; R38 Closed Line marked disabled; R38 Travel “under budget by …”; the range totals before the months; a year as totals only on a phone, one month not; only views read, also after its tabs and months were used'
   );
   bp.unmount();
+  t.end();
+});
+
+test('issue 233 round 2: official and draft budgets: the cards, the version line, the inbox row, the budget approval card, Approve for a person only', async (t) => {
+  const b = await import('../src/lib/budgets');
+  const v = await import('../src/lib/view');
+  const ib = await import('../src/lib/inbox');
+  const { session } = await import('../src/lib/session');
+  const s = (
+    name: string,
+    more: Record<string, unknown> = {},
+    fromDate = '2026-01-01'
+  ) => ({
+    name,
+    fromDate,
+    toDate: `${fromDate.slice(0, 4)}-12-31`,
+    description: null,
+    lineCount: 12,
+    accountCount: 1,
+    ...more,
+  });
+  const listed = [
+    s('Old Plan 2026', {
+      status: 'superseded',
+      supersededBy: 'Plan 2026 r2',
+      supersededAt: '2026-03-01T10:00:00.000Z',
+    }),
+    s('Plan 2026 r2', {
+      status: 'official',
+      revises: 'Old Plan 2026',
+      officialSince: '2026-03-01T10:00:00.000Z',
+      approvedBy: 'Owner (synthetic)',
+    }),
+    s('Plan 2026 r3', {
+      status: 'draft',
+      revises: 'Plan 2026 r2',
+      request: {
+        id: 'APR-0009',
+        status: 'rejected',
+        requestedAt: null,
+        decidedAt: null,
+        approverId: 'Owner (synthetic)',
+        decisionReason: 'too low',
+        lapsed: false,
+      },
+    }),
+    // Revises a version superseded since: on the card of what replaced it.
+    s('Plan 2026 r2b', { status: 'draft', revises: 'Old Plan 2026' }),
+    s('Events 2026', { status: 'draft' }),
+    s('Legacy 2025', {}, '2025-01-01'),
+  ];
+  const rejected = {
+    id: 'APR-0009',
+    status: 'rejected',
+    requestedAt: null,
+    decidedAt: null,
+    approverId: 'Owner (synthetic)',
+    decisionReason: 'too low',
+    lapsed: false,
+  };
+  const cards = b.budgetCards(listed as never);
+  t.deepEqual(
+    cards.map((y) => [
+      y.fromDate,
+      y.cards.map((c) => [
+        c.budget.name,
+        c.revisions.map((r) => r.name),
+        c.earlier.map((e) => e.name),
+      ]),
+    ]),
+    [
+      [
+        '2026-01-01',
+        [
+          [
+            'Plan 2026 r2',
+            ['Plan 2026 r2b', 'Plan 2026 r3'],
+            ['Old Plan 2026'],
+          ],
+          ['Events 2026', [], []],
+        ],
+      ],
+      ['2025-01-01', [['Legacy 2025', [], []]]],
+    ],
+    'a card per budget in force and per draft of its own (in force first); revisions and replaced versions are lines in the card'
+  );
+  t.deepEqual(
+    [b.chosenBudget(listed as never, ''), b.budgetInForce({})],
+    ['Plan 2026 r2', true],
+    'the page opens on the latest year’s budget in force; no status reads as set before (in force)'
+  );
+  t.deepEqual(
+    [
+      b.budgetRequestWords(listed[2] as never),
+      b.budgetRequestWords(listed[4] as never),
+      b.budgetRequestWords(listed[1] as never),
+      b.budgetRequestWords({
+        status: 'draft',
+        request: { ...rejected, status: 'pending' },
+      } as never),
+      b.budgetRequestWords({
+        status: 'draft',
+        request: { ...rejected, lapsed: true },
+      } as never),
+    ],
+    [
+      { key: 'budgets.requestRejected', reason: 'too low', id: 'APR-0009' },
+      { key: 'budgets.requestNone' },
+      null,
+      { key: 'budgets.requestPending', id: 'APR-0009' },
+      { key: 'budgets.requestLapsed', id: 'APR-0009' },
+    ],
+    'a draft’s request: rejected with the reason, not asked, waiting, lapsed; nothing for an official one'
+  );
+  const d = (x: string | null | undefined) => (x ? x.slice(0, 10) : '');
+  t.deepEqual(
+    [
+      b.budgetVersionLine(listed[1] as never, d),
+      b.budgetVersionLine(listed[0] as never, d),
+      b.budgetVersionLine(listed[2] as never, d),
+      b.budgetVersionLine(listed[4] as never, d),
+      b.budgetVersionLine(listed[5] as never, d),
+    ].map((x) => [x.key, x.params]),
+    [
+      [
+        'budgets.shownOfficial',
+        { name: 'Plan 2026 r2', date: '2026-03-01', by: 'Owner (synthetic)' },
+      ],
+      [
+        'budgets.shownSuperseded',
+        { name: 'Old Plan 2026', by: 'Plan 2026 r2', date: '2026-03-01' },
+      ],
+      [
+        'budgets.shownDraftRevises',
+        { name: 'Plan 2026 r3', base: 'Plan 2026 r2' },
+      ],
+      ['budgets.shownDraft', { name: 'Events 2026' }],
+      ['budgets.shownSetBefore', { name: 'Legacy 2025' }],
+    ],
+    'the version shown, in one line: official (since, by), superseded (by, when), a draft (revising what), set before'
+  );
+
+  // The words, every language.
+  const keys = [
+    'docType.Budget',
+    'status.madeOfficial',
+    'block.budgetBaseGone',
+    'budgets.draft',
+    'budgets.setBefore',
+    'budgets.officialSince',
+    'budgets.requestRejected',
+    'budgets.shownOfficial',
+    'budgetApproval.badge',
+    'budgetApproval.consequenceRevision',
+    'budgetApproval.personOnly',
+    'budgetApproval.confirmRevision',
+    'doc.confirmBudget',
+  ];
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.ok(
+      keys.every((k) => translate(lang, k) !== k),
+      `${lang}: the round 2 words`
+    );
+
+  // The approval: what changes, the blocker, the inbox row.
+  const facts = {
+    name: 'Plan 2026 r3',
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+    description: null,
+    revises: {
+      name: 'Plan 2026 r2',
+      status: 'official',
+      officialSince: '2026-03-01T10:00:00.000Z',
+      approvedBy: 'Owner (synthetic)',
+    },
+    status: 'draft',
+    changes: [
+      {
+        account: 'Sales',
+        costCenter: null,
+        project: null,
+        rootType: 'Income',
+        before: '12000.00',
+        after: '11000.00',
+        difference: '-1000.00',
+        moved: false,
+        months: [
+          {
+            period: '2026-01',
+            before: '1000.00',
+            after: '916.66',
+            difference: '-83.34',
+          },
+        ],
+      },
+      {
+        account: 'Rent',
+        costCenter: 'Shop',
+        project: null,
+        rootType: 'Expense',
+        before: '3600.00',
+        after: '3600.00',
+        difference: '0.00',
+        moved: true,
+        months: [
+          {
+            period: '2026-01',
+            before: '300.00',
+            after: '600.00',
+            difference: '300.00',
+          },
+          {
+            period: '2026-12',
+            before: '300.00',
+            after: null,
+            difference: '-300.00',
+          },
+        ],
+      },
+    ],
+    unchanged: 1,
+    accountsChanging: 2,
+    totals: {
+      income: { before: '12000.00', after: '11000.00', difference: '-1000.00' },
+      expense: { before: '4800.00', after: '4800.00', difference: '0.00' },
+      net: { before: '7200.00', after: '6200.00', difference: '-1000.00' },
+    },
+    officialBeside: [],
+    baseSuperseded: null,
+  };
+  const approval = {
+    id: 'APR-0010',
+    schemaName: 'Budget',
+    name: 'Plan 2026 r3',
+    action: 'confirm',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    snapshotValid: true,
+    budget: facts,
+  };
+  t.deepEqual(
+    [
+      v.approvalApproveBlockers(approval as never),
+      v.approvalApproveBlockers({
+        ...approval,
+        budget: {
+          ...facts,
+          baseSuperseded: { base: 'Plan 2026 r2', by: 'Plan 2026 r4' },
+        },
+      } as never),
+    ],
+    [[], ['block.budgetBaseGone']],
+    'a revision whose base was replaced since: Approve withheld (block.budgetBaseGone)'
+  );
+  const row = {
+    kind: 'single',
+    what: [{ schemaName: 'Budget', name: 'Plan 2026 r3', content: {} }],
+    overview: { byType: [], total: null },
+    budgetAccounts: { count: 2, revision: true },
+  };
+  const tr = (k: string, p?: Record<string, unknown>) =>
+    translate('en', k, p as never);
+  const tnn = (k: string, n: number) =>
+    translate('en', `${k}.${n === 1 ? 'one' : 'other'}`, { count: n } as never);
+  t.deepEqual(
+    [
+      ib.inboxWhat(tr as never, tnn as never, row as never, () => 'x'),
+      ib.inboxWhat(
+        tr as never,
+        tnn as never,
+        { ...row, budgetAccounts: { count: 1, revision: false } } as never,
+        () => 'x'
+      ),
+    ],
+    [
+      'Budget Plan 2026 r3 · 2 accounts change',
+      'Budget Plan 2026 r3 · 1 account',
+    ],
+    'the inbox row: the budget and its size (Product/UX: no amount)'
+  );
+
+  // The card, mounted.
+  const card = async (a: Record<string, unknown>) => {
+    const m = await mountPage(
+      path.join(root, 'ui/src/components/BudgetConfirmCard.vue'),
+      { props: { approval: a } }
+    );
+    const flat = (k: string) =>
+      m.byTest(k).map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+    const out = {
+      revises: flat('budget-confirm-revises'),
+      consequence: flat('budget-consequence'),
+      rows: m.byTest('budget-change-row').map((n) => n.props['data-account']),
+      difference: flat('budget-change-difference'),
+      moved: m.byTest('budget-change-moved').length,
+      months: m
+        .byTest('budget-change-month')
+        .map((n) => n.props['data-period']),
+      unchanged: flat('budget-unchanged'),
+      totals: flat('budget-totals'),
+      see: m.byTest('budget-see-actuals').length,
+      baseGone: flat('budget-base-gone'),
+      beside: flat('budget-beside'),
+    };
+    m.unmount();
+    return out;
+  };
+  const shown = await card(approval);
+  t.deepEqual(
+    [
+      shown.rows,
+      shown.difference,
+      shown.moved,
+      shown.months,
+      shown.unchanged,
+      shown.see,
+      shown.baseGone,
+      shown.beside,
+    ],
+    [
+      ['Sales', 'Rent'],
+      ['−1,000.00', '0.00'],
+      1,
+      ['2026-01', '2026-01', '2026-12'],
+      ['1 account unchanged'],
+      1,
+      [],
+      [],
+    ],
+    'the card: each changed account, its difference (a true minus), months moved, its changed months behind a disclosure, the unchanged count, the link to its figures'
+  );
+  t.ok(
+    shown.consequence[0]?.includes('Plan 2026 r2 is kept, as superseded') &&
+      shown.revises[0]?.startsWith('Revises Plan 2026 r2: official since') &&
+      shown.totals[0]?.startsWith('Income 11,000.00 (−1,000.00)'),
+    'the consequence as plain text; what it revises; the totals with their differences'
+  );
+  const gone = await card({
+    ...approval,
+    budget: {
+      ...facts,
+      revises: null,
+      officialBeside: ['Plan 2026 r2'],
+      baseSuperseded: null,
+    },
+  });
+  t.ok(
+    gone.beside[0]?.includes('already has 1 official budget: Plan 2026 r2') &&
+      gone.consequence[0]?.includes('becomes an official budget for 2026'),
+    'a budget of its own: the year’s budget in force named beside it'
+  );
+  const based = await card({
+    ...approval,
+    budget: {
+      ...facts,
+      baseSuperseded: { base: 'Plan 2026 r2', by: 'Plan 2026 r4' },
+    },
+  });
+  t.ok(
+    based.baseGone[0]?.includes('Plan 2026 r4 was made official in its place'),
+    'its base replaced since: said, naming what replaced it'
+  );
+
+  // Approve for a person only.
+  const panel = async (kind: 'human' | 'delegate') => {
+    session.decider.kind = kind;
+    const m = await mountPage(
+      path.join(root, 'ui/src/components/DecidePanel.vue'),
+      {
+        props: {
+          id: 'APR-0010',
+          status: 'pending',
+          blockers: [],
+          personOnly: true,
+          approveSentence: 'Make Plan 2026 r3 the official budget for 2026.',
+          confirm: {
+            kind: 'single',
+            schemaName: 'Budget',
+            name: 'Plan 2026 r3',
+          },
+        },
+        mocks: {
+          'lib/useApi': {
+            api,
+            token: () => APPROVER_TOKEN,
+            handleError: String,
+          },
+        },
+      }
+    );
+    const out = [
+      m.byTest('approve').length,
+      m.byTest('reject').length,
+      m.byTest('approve-person-only').length,
+      m.byTest('quick-reason').length > 0,
+    ];
+    m.unmount();
+    return out;
+  };
+  const human = await panel('human');
+  const delegate = await panel('delegate');
+  session.decider.kind = 'human';
+  t.deepEqual(
+    [human, delegate],
+    [
+      [1, 1, 0, true],
+      [0, 1, 1, false],
+    ],
+    'a person: Approve; a Delegate: no Approve (nor its one-tap reasons), one line why; Reject stays'
+  );
+
+  // Verifier 233b S4-1 (C3): the confirm dialog says the one sentence.
+  {
+    const nameBefore = session.name;
+    session.name = 'Owner (synthetic)';
+    const m = await mountPage(
+      path.join(root, 'ui/src/components/DecidePanel.vue'),
+      {
+        props: {
+          id: 'APR-0010',
+          status: 'pending',
+          blockers: [],
+          personOnly: true,
+          approveSentence: 'Make Plan 2026 r3 the official budget for 2026.',
+          confirm: {
+            kind: 'single',
+            schemaName: 'Budget',
+            name: 'Plan 2026 r3',
+          },
+        },
+        mocks: {
+          'lib/useApi': {
+            api,
+            token: () => APPROVER_TOKEN,
+            handleError: String,
+          },
+        },
+      }
+    );
+    await m.click('quick-reason');
+    await m.click('approve');
+    // The dialog is teleported to the body.
+    const said = textOf(testBody).includes(
+      'Make Plan 2026 r3 the official budget for 2026.'
+    );
+    m.unmount();
+    session.name = nameBefore;
+    t.ok(said, 'Approve, then the confirm: the budget’s own sentence');
+  }
+
+  // Verifier 233b S4-1 (C2): the inbox row's size, from the approval.
+  const rowOf = (budget: Record<string, unknown> | undefined) =>
+    ib.inboxRow({
+      ...approval,
+      kind: 'single',
+      overview: {
+        kind: 'budget',
+        byType: [],
+        total: null,
+        postedCount: 0,
+      },
+      budget,
+    } as never).budgetAccounts;
+  t.deepEqual(
+    [
+      rowOf(facts),
+      rowOf({ ...facts, revises: null, accountsChanging: 12 }),
+      rowOf(undefined),
+    ],
+    [{ count: 2, revision: true }, { count: 12, revision: false }, null],
+    'the inbox row: a revision’s accounts that change, a new budget’s accounts, nothing for other requests'
+  );
+
+  // Verifier 233b S3-2: the Revises line says what the base was.
+  const dd = (x: string | null | undefined) => (x ? x.slice(0, 10) : '');
+  const base = {
+    name: 'Plan 2026 r2',
+    status: 'official',
+    officialSince: '2026-03-01T10:00:00.000Z',
+    approvedBy: 'Owner (synthetic)',
+    supersededBy: null,
+    supersededAt: null,
+  };
+  const gone2 = {
+    ...base,
+    status: 'superseded',
+    supersededBy: 'Plan 2026 r3',
+    supersededAt: '2026-09-01T10:00:00.000Z',
+  };
+  t.deepEqual(
+    [
+      b.budgetRevisesLine(base, dd),
+      b.budgetRevisesLine(gone2, dd),
+      b.budgetRevisesLine({ ...gone2, officialSince: null }, dd),
+      b.budgetRevisesLine(
+        { ...base, status: 'setBefore', officialSince: null },
+        dd
+      ),
+    ].map((x) => [x.key, x.params]),
+    [
+      [
+        'budgetApproval.revises',
+        { name: 'Plan 2026 r2', date: '2026-03-01', by: 'Owner (synthetic)' },
+      ],
+      [
+        'budgetApproval.revisesWas',
+        {
+          name: 'Plan 2026 r2',
+          date: '2026-03-01',
+          until: '2026-09-01',
+          by: 'Owner (synthetic)',
+        },
+      ],
+      [
+        'budgetApproval.revisesSetBeforeReplaced',
+        { name: 'Plan 2026 r2', until: '2026-09-01' },
+      ],
+      ['budgetApproval.revisesSetBefore', { name: 'Plan 2026 r2' }],
+    ],
+    'Revises: official (since, by); superseded since (official from … until …, by); set before, replaced; set before'
+  );
+  const approvedCard = await card({
+    ...approval,
+    status: 'approved',
+    budget: { ...facts, status: 'official', revises: gone2 },
+  });
+  const replacedCard = await card({
+    ...approval,
+    budget: {
+      ...facts,
+      revises: { ...gone2, officialSince: null, approvedBy: null },
+    },
+  });
+  t.deepEqual(
+    [approvedCard.revises[0]?.split(',')[0], replacedCard.revises[0]],
+    [
+      'Revises Plan 2026 r2: official from 2026-03-01 until 2026-09-01',
+      'Revises Plan 2026 r2: set before budget approvals, replaced on 2026-09-01',
+    ],
+    'the card, approved (its base superseded by it): never “set before”; a set-before base replaced: said so'
+  );
+
+  // Verifier 233b S4-3: the fiscal year in a sentence; “beside” in plural.
+  t.deepEqual(
+    [
+      b.budgetYearLabel('2026-01-01', '2026-12-31'),
+      b.budgetYearLabel('2026-04-01', '2027-03-31'),
+      b.budgetYearLabel('2026-04-01', null),
+    ],
+    ['2026', '2026\u201327', '2026'],
+    'a calendar year by its number; April to March as 2026–27'
+  );
+  const two = await card({
+    ...approval,
+    budget: {
+      ...facts,
+      fromDate: '2026-04-01',
+      toDate: '2027-03-31',
+      revises: null,
+      officialBeside: ['Plan 2026 r2', 'Events 2026'],
+    },
+  });
+  t.ok(
+    two.beside[0]?.startsWith(
+      '2026\u201327 already has 2 official budgets: Plan 2026 r2, Events 2026. This one would be official beside them'
+    ) && two.consequence[0]?.includes('official budget for 2026\u201327'),
+    'two budgets beside it: said in the plural; an April–March year as 2026–27'
+  );
+
+  // Verifier 233b S4-1 (C8): replaced versions, the latest first.
+  const chain = b.budgetCards([
+    s('V1', {
+      status: 'superseded',
+      supersededBy: 'V2',
+      supersededAt: '2026-02-01T00:00:00.000Z',
+    }),
+    s('V2', {
+      status: 'superseded',
+      supersededBy: 'V3',
+      supersededAt: '2026-05-01T00:00:00.000Z',
+    }),
+    s('V3', { status: 'official', revises: 'V2' }),
+  ] as never);
+  t.deepEqual(
+    chain[0].cards.map((c) => [c.budget.name, c.earlier.map((e) => e.name)]),
+    [['V3', ['V2', 'V1']]],
+    'the versions it replaced, on its card, the latest first'
+  );
   t.end();
 });
 
@@ -18462,6 +19064,24 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
       true,
     ],
     'the page: the group, its own row (labelled, not budgeted), the child; Year to date asks the view (ytd=true): December −100, not 0'
+  );
+  // 233a S4-1 (verifier's X10): an address from before issue 233 with
+  // cumulative=1 opens Year to date (from the plain address, each month).
+  const plainAddress = `/budgets?budget=${encodeURIComponent(
+    'R51 Plan'
+  )}&account=${encodeURIComponent('R51 Old Group')}`;
+  await bPage.push(plainAddress);
+  const plainDec = childDec();
+  calls.splice(0);
+  await bPage.push(`${plainAddress}&cumulative=1`);
+  t.deepEqual(
+    [
+      plainDec,
+      calls.some(([n, q]) => n === 'budget-variance' && q.ytd === 'true'),
+      childDec(),
+    ],
+    ['0.00', true, '−100.00'],
+    'an old cumulative=1 address opens Year to date'
   );
   bPage.unmount();
   t.end();

@@ -1,0 +1,3 @@
+### Changed
+
+- **A budget is official only when a person approves it** (Refs #233). For agents: `set_budget` now only drafts. To change a budget in force, draft a revision of it (`set_budget` with `revises`) and ask for approval (`request_approval` with schemaName `Budget`); approving it in the approvals inbox makes it official at once and keeps the old one as superseded. A Delegate can't approve a budget, only reject it. Budgets made before this change stay in force, marked "set before budget approvals", and can't be changed any more: revise them instead. `discard_budget_draft` deletes a draft. `get_budget_variance` can now leave out the budget name to read the one in force, and every answer names the version it read.

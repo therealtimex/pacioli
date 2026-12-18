@@ -152,6 +152,11 @@ export interface InboxListRow extends ListRow {
   posted: number;
   /** The word its badge shows (lib/statusShown.ts). */
   shown: string;
+  /**
+   * Issue 233 round 2 (Product/UX answer 4): a budget's size, never an
+   * amount: how many accounts a revision changes, or a new budget has.
+   */
+  budgetAccounts: { count: number; revision: boolean } | null;
 }
 
 export function inboxRow(r: InboxRow): InboxListRow {
@@ -165,6 +170,13 @@ export function inboxRow(r: InboxRow): InboxListRow {
     supersededBy: (r.kind === 'batch' && r.supersededBy) || null,
     posted: r.kind === 'batch' ? r.posted : r.overview.postedCount,
     shown: shownStatus(base),
+    budgetAccounts:
+      r.kind === 'single' && r.budget
+        ? {
+            count: r.budget.accountsChanging,
+            revision: Boolean(r.budget.revises),
+          }
+        : null,
   };
 }
 
@@ -258,8 +270,16 @@ export function inboxWhat(
 ): string {
   if (r.kind === 'single') {
     const w = r.what[0];
+    const size = r.budgetAccounts
+      ? ` · ${tn(
+          r.budgetAccounts.revision
+            ? 'budgets.accountsChange'
+            : 'budgets.accounts',
+          r.budgetAccounts.count
+        )}`
+      : '';
     return w?.name
-      ? `${documentTypeName(t, w.schemaName, w.content)} ${w.name}`
+      ? `${documentTypeName(t, w.schemaName, w.content)} ${w.name}${size}`
       : '';
   }
   const types = r.overview.byType;

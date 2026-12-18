@@ -258,6 +258,16 @@ import { restrictionReleaseFacts } from './restrictionRelease';
 import { fundTransferFacts } from 'models/fund/reserve';
 import type { FundTransfer } from 'models/fund/reserve';
 import type { RestrictionReleaseFacts } from './restrictionRelease';
+import {
+  assertBudgetApprovable,
+  assertBudgetRequestable,
+  budgetApprovalFacts,
+  budgetContent,
+  budgetDocumentStatus,
+  budgetMismatch,
+  makeOfficial,
+} from './budgets/budgetApproval';
+import { BUDGET } from './budgets/budgets';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
@@ -444,6 +454,8 @@ export function documentHash(doc: Doc): string {
  *   signature (which covers contentHash) binds the action too.
  */
 export function approvalContent(doc: Doc, action: ApprovalAction): Record<string, unknown> {
+  // Issue 233 round 2: a budget's confirm signs its content (budgetContent).
+  if (doc.schemaName === BUDGET) return approvalContentOf(budgetContent(doc), 'confirm');
   // #53: a purchase order's confirm signs its order content (it posts nothing).
   return approvalContentOf(action === 'confirm' ? orderContent(doc) : postingContent(doc), action);
 }
@@ -610,6 +622,9 @@ export function approvalHash(doc: Doc, action: ApprovalAction): string {
 
 /** Why `action` does not apply to `doc` in its current state; null if it does. */
 function actionMismatch(doc: Doc, action: ApprovalAction): string | null {
+  // Issue 233 round 2: only a draft budget is made official, by confirm.
+  if (doc.schemaName === BUDGET)
+    return action === 'confirm' ? budgetMismatch(doc) : 'a budget (made official with action "confirm")';
   // #53: only a draft purchase order is confirmed with an approval.
   if (action === 'confirm') {
     if (doc.schemaName !== ModelNameEnum.PurchaseOrder) return `a ${doc.schemaName}, not a purchase order`;
@@ -1123,6 +1138,7 @@ async function createdAt(fyo: Fyo, schemaName: string, name: string): Promise<nu
 
 /** A document's status for approvals: Draft, Submitted or Cancelled; an order's own (#53). */
 function documentStatusOf(doc: Doc): string {
+  if (doc.schemaName === BUDGET) return budgetDocumentStatus(doc);
   if (doc.schemaName === ModelNameEnum.PurchaseOrder || doc.schemaName === ModelNameEnum.SalesOrder) {
     const status = String(doc.status ?? 'draft');
     return status.charAt(0).toUpperCase() + status.slice(1);
@@ -1597,7 +1613,11 @@ export async function describeApproval(
     ...(a.distributionChecks ? { distributionChecks: a.distributionChecks } : {}),
     // #53 (lead r109): a confirm approval's order, as signed, with its
     // status now; only on a confirm, so the other approvals read as before.
-    ...(a.action === 'confirm' ? { order: await confirmedOrderOf(fyo, a, documentStatus) } : {}),
+    ...(a.action === 'confirm' && a.schemaName === BUDGET
+      ? { budget: await budgetApprovalFacts(fyo, a) }
+      : a.action === 'confirm'
+      ? { order: await confirmedOrderOf(fyo, a, documentStatus) }
+      : {}),
     // #70 B (lead r128, S2-5): a cancel's document as signed, and the
     // replacement the agent names (read live; unsigned, apart from what is
     // approved).
@@ -1887,7 +1907,7 @@ export async function requestApproval(
   fyo: Fyo,
   args: {
     /** A postable document; for `confirm` (#53), a PurchaseOrder. */
-    schemaName: PostableSchema | 'PurchaseOrder';
+    schemaName: PostableSchema | 'PurchaseOrder' | 'Budget';
     name: string;
     action?: ApprovalAction;
     agentId: string;
@@ -1929,6 +1949,8 @@ export async function requestApproval(
       `name: ${args.schemaName} ${args.name} is ${mismatch}; ${
         action === 'submit'
           ? 'only drafts can be approved for posting'
+          : action === 'confirm' && args.schemaName === BUDGET
+          ? 'only a draft budget is made official with an approval (set_budget drafts; a revision names the budget it revises)'
           : action === 'confirm'
           ? 'only a draft purchase order is confirmed with an approval'
           : 'only posted documents can be approved for cancellation'
@@ -1937,7 +1959,9 @@ export async function requestApproval(
     );
   }
   // #53: what a confirm of this purchase order needs, before anyone decides.
-  if (action === 'confirm') await assertConfirmRequestable(doc);
+  // Issue 233 round 2: a budget's own (lines; its base still in force).
+  if (action === 'confirm')
+    await (doc.schemaName === BUDGET ? assertBudgetRequestable(fyo, doc) : assertConfirmRequestable(doc));
   const replacement = args.replacement ?? null;
   if (replacement) await assertReplacement(fyo, doc, action, replacement);
 
@@ -2426,6 +2450,10 @@ export async function decideApproval(
       { field: 'id', action: approval.action }
     );
   }
+  // Issue 233 round 2: a budget is approved by a person, and only while the
+  // budget it revises is still in force.
+  if (input.decision === 'approve' && approval.schemaName === BUDGET)
+    await assertBudgetApprovable(fyo, id, doc, input.approverKind);
 
   // Task lp1 (#179): nor a return of a sale that redeemed points, asked for
   // before its request was refused.
@@ -2547,6 +2575,33 @@ export async function decideApproval(
       approverCredential: storedCredential,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
+    // Issue 233 round 2: approving a budget makes it official now (the one
+    // it revises superseded), and the approval is used by it.
+    if (approval.schemaName === BUDGET && target === 'approved') {
+      const { superseded } = await makeOfficial(fyo, {
+        name: approval.name,
+        approval: id,
+        approvedBy: input.approverId,
+        at: decidedAt,
+      });
+      await update(fyo, id, {
+        consumedAt: decidedAt,
+        consumedBy: `${input.approverKind}:${input.approverId}`,
+        consumedByKey: `decide:${id}`,
+      });
+      await recordApproverAction(fyo, {
+        action: 'make_budget_official',
+        approverId: input.approverId,
+        approverKind: input.approverKind,
+        reason: input.reason,
+        detail: {
+          approval: id,
+          budget: approval.name,
+          superseded,
+          ...(storedCredential ? { approverCredential: storedCredential } : {}),
+        },
+      });
+    }
     if (approval.action === 'cancel')
       await recordApproverAction(fyo, {
         action: 'decide_cancel',

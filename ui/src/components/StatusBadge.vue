@@ -23,6 +23,11 @@ const props = defineProps<{
   askedAgainAs?: string | null;
   /** ui r167: stale only through a year-end close out of date. */
   outOfDate?: boolean;
+  /**
+   * Issue 233 round 2: a budget's approval; used, it made the budget
+   * official, so "Made official" rather than "Posted".
+   */
+  budget?: boolean;
 }>();
 
 /**
@@ -62,6 +67,6 @@ const variant = computed(() => {
 
 <template>
   <Badge :variant="variant" class="whitespace-nowrap" :data-status="shown">{{
-    t(`status.${shown}`)
+    t(budget && shown === 'posted' ? 'status.madeOfficial' : `status.${shown}`)
   }}</Badge>
 </template>

@@ -183,6 +183,7 @@
         { "value": "CsvMappingChanged", "label": "CSV Mapping Changed" },
         { "value": "BudgetAdded", "label": "Budget Added" },
         { "value": "BudgetChanged", "label": "Budget Changed" },
+        { "value": "BudgetDiscarded", "label": "Budget Discarded" },
         { "value": "PartyGstChanged", "label": "Party GST Changed" },
         {
           "value": "RecurringTemplateChanged",

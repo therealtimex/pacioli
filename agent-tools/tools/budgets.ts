@@ -53,6 +53,14 @@ import {
 } from './statements';
 import { companyDecimals } from './imports';
 import { csvLine } from './vnReports';
+import { listApprovalRecords } from '../approvals';
+import { lapseOf, recordApprovalEvent } from '../approvalEvents';
+import {
+  BudgetStanding,
+  inForce,
+  standingOf,
+  standings,
+} from '../budgets/budgetApproval';
 
 type Who = { agentId: string; reason: string };
 
@@ -244,6 +252,14 @@ const setInput = s.object({
         "An existing budget's name, to change it: its dates, description and lines are replaced by these. Refused if it doesn't exist (NOT_FOUND).",
     })
   ),
+  revises: s.optional(
+    s.string({
+      min: 1,
+      max: 60,
+      description:
+        'Issue 233: the budget in force (official, or set before budget approvals) this draft revises, for the same fiscal year. Approving the draft makes it official and that one superseded. Leave it out for a budget of its own.',
+    })
+  ),
   fromDate: s.date("The fiscal year's first day."),
   toDate: s.date(
     "The fiscal year's last day: a budget covers one fiscal year."
@@ -291,7 +307,7 @@ export const setBudgetTool: WriteTool = {
   name: 'set_budget',
   kind: 'write',
   description:
-    "Create or change a budget (#43): one fiscal year (fromDate..toDate) in months, by name; several per year are allowed (\"Original 2027\", \"Revised 2027\"). Give `name` to create one (a name that exists is refused, CONFLICT) or `budget` to change an existing one (NOT_FOUND if there is none): its dates, description and lines are replaced. Names are trimmed and composed (NFC), stored as typed, and compared ignoring letter case and extra spaces: a name differing from an existing one only so is refused (CONFLICT, naming it), and `budget` finds a budget whatever the case. `lines`: an amount per leaf account and month (YYYY-MM); `annual`: a year's amount per account, spread evenly over the months (the remainder on the last); at least one line in all. #93: a line may name a `costCenter` (a leaf) and a `project` (e.g. an event), on an income or expense account only; get_project_comparison counts a project's lines whatever the budget or month. Amounts are in the company currency at its minor unit, in the account's own direction (an expense's spending, an income's earnings, a balance sheet account's net movement). A recorded configuration change (AuditRecord BudgetAdded / BudgetChanged, with the lines before and after), no approval: it posts nothing. The same budget again is changed false. Refused, each naming its line: a group account (budget its leaves; the report sums them), a disabled account or one in another currency, a month outside the year, an account, month, cost centre and project twice, an unknown or group cost centre, an unknown project, a centre or project on a balance sheet account, an amount finer than the minor unit; and dates that are not one fiscal year.",
+    "Draft a budget, or change a draft (#43; issue 233: set_budget only drafts). One fiscal year (fromDate..toDate) in months, by name. Give `name` to create a draft (a name that exists is refused, CONFLICT) or `budget` to change a draft (NOT_FOUND if there is none): its dates, description and lines are replaced. A draft becomes official only when a person approves it: request_approval { schemaName: \"Budget\", name, action: \"confirm\" }; a change after the request makes the request stale. An official, superseded or set-before budget (`status` official, superseded, setBefore: stored before budget approvals) is never changed: CONFLICT (BUDGET_NOT_DRAFT); draft a revision instead, `name` with `revises` (the budget in force it replaces, same fiscal year; approving the revision supersedes it). A draft without `revises` is a budget of its own: it may be official beside others for the year (a company plan and an events budget). discard_budget_draft deletes a draft. Names are trimmed and composed (NFC), stored as typed, and compared ignoring letter case and extra spaces: a name differing from an existing one only so is refused (CONFLICT, naming it), and `budget` finds a budget whatever the case. `lines`: an amount per leaf account and month (YYYY-MM); `annual`: a year's amount per account, spread evenly over the months (the remainder on the last); at least one line in all. #93: a line may name a `costCenter` (a leaf) and a `project` (e.g. an event), on an income or expense account only; get_project_comparison counts a project's lines whatever the budget or month. Amounts are in the company currency at its minor unit, in the account's own direction (an expense's spending, an income's earnings, a balance sheet account's net movement). A recorded configuration change (AuditRecord BudgetAdded / BudgetChanged, with the lines before and after). The result gives `status` (draft) and `revises`. The same budget again is changed false. Refused, each naming its line: a group account (budget its leaves; the report sums them), a disabled account or one in another currency, a month outside the year, an account, month, cost centre and project twice, an unknown or group cost centre, an unknown project, a centre or project on a balance sheet account, an amount finer than the minor unit; and dates that are not one fiscal year.",
   input: setInput,
   async run(ctx, input: SetArgs, call) {
     const { fyo } = ctx;
@@ -345,6 +361,59 @@ export const setBudgetTool: WriteTool = {
         `budget "${name}" does not exist; create it with \`name\``,
         'NOT_FOUND'
       );
+    // Issue 233 round 2 (L-3, L-4): set_budget changes drafts only.
+    const standing = creating ? null : await standingOf(fyo, name);
+    if (standing && standing.status !== 'draft')
+      throw notDraftError(standing, 'budget');
+    // The budget it revises: in force, the same fiscal year.
+    let revises = standing?.revises ?? null;
+    if (input.revises !== undefined) {
+      const found = await findBudgetName(fyo, input.revises);
+      const base = found ? await standingOf(fyo, found) : null;
+      if (!base)
+        throw fieldError(
+          'revises',
+          `budget "${input.revises}" does not exist (get_budgets)`,
+          'NOT_FOUND'
+        );
+      if (base.name === name)
+        throw fieldError('revises', 'a budget cannot revise itself');
+      if (!inForce(base))
+        throw new AgentToolError(
+          'CONFLICT',
+          `revises: budget "${base.name}" is ${
+            base.status === 'draft'
+              ? 'a draft'
+              : `superseded${
+                  base.supersededBy ? ` by "${base.supersededBy}"` : ''
+                }`
+          }; a revision revises the budget in force (official, or set before budget approvals).`,
+          {
+            field: 'revises',
+            reason: 'BUDGET_BASE_NOT_IN_FORCE',
+            status: base.status,
+          }
+        );
+      if (base.fromDate !== input.fromDate || base.toDate !== input.toDate)
+        throw fieldError(
+          'fromDate',
+          `a revision covers the year of the budget it revises: "${base.name}" is ${base.fromDate} – ${base.toDate}`
+        );
+      revises = base.name;
+    } else if (revises) {
+      // Verifier 233b S3-1: a draft keeps what it revises; moved to another
+      // year it would supersede that year's budget. Refused as a passed
+      // `revises` of another year is.
+      const kept = await standingOf(fyo, revises);
+      if (
+        kept &&
+        (kept.fromDate !== input.fromDate || kept.toDate !== input.toDate)
+      )
+        throw fieldError(
+          'fromDate',
+          `a revision covers the year of the budget it revises: this draft revises "${kept.name}", ${kept.fromDate} – ${kept.toDate}. Keep its dates, or discard it (discard_budget_draft) and draft a budget of its own.`
+        );
+    }
 
     // core2 r165 (P3; Product/UX words-core2-r165 W4): one fiscal year by
     // the year model, so a first year of another length is one; refused
@@ -523,9 +592,19 @@ export const setBudgetTool: WriteTool = {
       description: input.description ?? null,
       lines,
     };
-    if (before && JSON.stringify(before) === JSON.stringify(after))
+    if (
+      before &&
+      JSON.stringify(before) === JSON.stringify(after) &&
+      revises === (standing?.revises ?? null)
+    )
       return {
-        result: { budget: before, changed: false, auditRecord: null },
+        result: {
+          budget: before,
+          changed: false,
+          auditRecord: null,
+          status: 'draft',
+          revises,
+        },
         reference: { schemaName: BUDGET, name },
       };
 
@@ -533,6 +612,8 @@ export const setBudgetTool: WriteTool = {
       fromDate: dateFromISO(input.fromDate),
       toDate: dateFromISO(input.toDate),
       description: input.description ?? null,
+      status: 'draft',
+      revises,
     };
     const rows = lines.map((l) => ({ ...l, amount: fyo.pesa(l.amount) }));
     const auditRecord = await withDbTransaction(fyo, async () => {
@@ -569,7 +650,127 @@ export const setBudgetTool: WriteTool = {
         budget: await getBudget(fyo, name),
         changed: true,
         auditRecord,
+        status: 'draft',
+        revises,
       },
+      reference: { schemaName: BUDGET, name },
+    };
+  },
+};
+
+/** Issue 233 round 2: a budget that isn't a draft is never changed. */
+function notDraftError(b: BudgetStanding, field: string): AgentToolError {
+  const words =
+    b.status === 'official'
+      ? `is official${b.officialSince ? ` (since ${b.officialSince})` : ''}`
+      : b.status === 'superseded'
+      ? `was superseded${b.supersededBy ? ` by "${b.supersededBy}"` : ''}`
+      : 'was set before budget approvals';
+  return new AgentToolError(
+    'CONFLICT',
+    `${field}: budget "${
+      b.name
+    }" ${words}; only a draft is changed or discarded.${
+      b.status === 'superseded'
+        ? ''
+        : ` Draft a revision: set_budget { name, revises: "${b.name}", ... }, then request_approval.`
+    }`,
+    { field, reason: 'BUDGET_NOT_DRAFT', status: b.status }
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* discard_budget_draft (issue 233 round 2, Product/UX S3-4)           */
+/* ------------------------------------------------------------------ */
+
+const discardInput = s.object({
+  ...writeFields,
+  budget: s.string({
+    min: 1,
+    max: 60,
+    description: 'The draft budget to discard, by name.',
+  }),
+});
+
+export const discardBudgetDraftTool: WriteTool = {
+  name: 'discard_budget_draft',
+  kind: 'write',
+  description:
+    'Issue 233: delete a draft budget (a rejected or stale revision, or one no longer wanted). Only a draft: an official, superseded or set-before budget is CONFLICT (BUDGET_NOT_DRAFT). Its open approvals (pending, or approved and not used) lapse (approval event lapsed, code BUDGET_DISCARDED); rejected ones stay as decided. Recorded as AuditRecord BudgetDiscarded with its lines before. NOT_FOUND when there is none.',
+  input: discardInput,
+  async run(ctx, input: InferShape<typeof discardInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    const typed = budgetName(input.budget);
+    // A call resumed after the discard was committed: that answer.
+    if (
+      call.reference?.schemaName === BUDGET &&
+      (await fyo.db.exists(
+        ModelNameEnum.AuditRecord,
+        configAuditName(call.key, call.reference.name)
+      ))
+    )
+      return {
+        result: {
+          discarded: call.reference.name,
+          auditRecord: configAuditName(call.key, call.reference.name),
+          lapsed: [],
+        },
+        reference: call.reference,
+      };
+    const name = await findBudgetName(fyo, typed);
+    const standing = name ? await standingOf(fyo, name) : null;
+    if (!name || !standing)
+      throw fieldError(
+        'budget',
+        `budget "${typed}" does not exist (get_budgets)`,
+        'NOT_FOUND'
+      );
+    if (standing.status !== 'draft') throw notDraftError(standing, 'budget');
+    const before = await getBudget(fyo, name);
+    const lapsed: string[] = [];
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      for (const a of await listApprovalRecords(fyo, {
+        schemaName: BUDGET,
+        name,
+      })) {
+        if (
+          a.consumedAt ||
+          !(a.status === 'pending' || a.status === 'approved')
+        )
+          continue;
+        if (await lapseOf(fyo, a.id)) continue;
+        await recordApprovalEvent(fyo, {
+          approval: a.id,
+          kind: 'lapsed',
+          schemaName: BUDGET,
+          name,
+          code: 'BUDGET_DISCARDED',
+          message: `Budget ${name} was discarded; its approval lapsed.`,
+          agentId: input.agentId,
+          callKey: call.key,
+        });
+        lapsed.push(a.id);
+      }
+      const doc = await fyo.doc.getDoc(BUDGET, name, {
+        skipDocumentCache: true,
+      });
+      await doc.delete();
+      const record = await recordConfigAudit(fyo, {
+        tool: 'discard_budget_draft',
+        kind: 'BudgetDiscarded',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: BUDGET,
+        targetName: name,
+        before,
+        after: null,
+      });
+      await call.attach(BUDGET, name);
+      return record;
+    });
+    return {
+      result: { discarded: name, auditRecord, lapsed },
       reference: { schemaName: BUDGET, name },
     };
   },
@@ -596,7 +797,13 @@ export async function listBudgets(fyo: Fyo, name?: string) {
         'NOT_FOUND'
       );
     return {
-      budgets: [{ ...one, history: await budgetHistory(fyo, one.name) }],
+      budgets: [
+        {
+          ...one,
+          ...(await standingFields(fyo, one.name)),
+          history: await budgetHistory(fyo, one.name),
+        },
+      ],
     };
   }
   const names = (
@@ -616,16 +823,53 @@ export async function listBudgets(fyo: Fyo, name?: string) {
       description: b.description,
       lineCount: b.lines.length,
       accountCount: new Set(b.lines.map((l) => l.account)).size,
+      ...(await standingFields(fyo, n)),
     });
   }
   return { budgets };
+}
+
+/**
+ * Issue 233 round 2: how a budget stands, and its newest approval request
+ * (id, status, the decision's reason): a rejected revision shows on its
+ * budget's card until it is changed, asked again or discarded.
+ */
+export async function standingFields(fyo: Fyo, name: string) {
+  const st = (await standingOf(fyo, name))!;
+  const requests = await listApprovalRecords(fyo, { schemaName: BUDGET, name });
+  const newest =
+    [...requests].sort(
+      (a, b) =>
+        (b.requestedAt ?? '').localeCompare(a.requestedAt ?? '') ||
+        b.id.localeCompare(a.id)
+    )[0] ?? null;
+  return {
+    status: st.status,
+    revises: st.revises,
+    approval: st.approval,
+    officialSince: st.officialSince,
+    approvedBy: st.approvedBy,
+    supersededBy: st.supersededBy,
+    supersededAt: st.supersededAt,
+    request: newest
+      ? {
+          id: newest.id,
+          status: newest.status,
+          requestedAt: newest.requestedAt,
+          decidedAt: newest.decidedAt,
+          approverId: newest.approverId,
+          decisionReason: newest.decisionReason,
+          lapsed: Boolean(await lapseOf(fyo, newest.id)),
+        }
+      : null,
+  };
 }
 
 export const getBudgetsTool: ReadTool = {
   name: 'get_budgets',
   kind: 'read',
   description:
-    'The budgets (#43): name, fromDate, toDate, description, and how many lines and accounts each has. With `name`, that budget with its lines and its history (who changed it, when and why, with the lines before and after).',
+    'The budgets (#43): name, fromDate, toDate, description, and how many lines and accounts each has. With `name`, that budget with its lines and its history (who changed it, when and why, with the lines before and after). Issue 233: each with `status` (draft, official, superseded, or setBefore: stored before budget approvals, in force and never changed), `revises`, `approval`, `officialSince`, `approvedBy` (the person who approved it), `supersededBy`, `supersededAt`, and `request`, its newest approval request (id, status, decidedAt, approverId, decisionReason, lapsed) or null.',
   input: budgetsInput,
   async run(ctx, input: InferShape<typeof budgetsInput.shape>) {
     return listBudgets(ctx.fyo, input.name);
@@ -672,7 +916,13 @@ export function varianceFavourable(
 }
 
 export const varianceInput = s.object({
-  budget: s.string({ max: 60, description: 'The budget, by name.' }),
+  budget: s.optional(
+    s.string({
+      max: 60,
+      description:
+        'The budget, by name. Issue 233: leave it out for the budget in force covering fromPeriod (which is then needed).',
+    })
+  ),
   fromPeriod: s.optional(periodField("Default the budget's first month.")),
   toPeriod: s.optional(periodField("Default the budget's last month.")),
   account: s.optional(
@@ -697,15 +947,57 @@ export const varianceInput = s.object({
 });
 export type VarianceArgs = InferShape<typeof varianceInput.shape>;
 
+/**
+ * Issue 233 round 2: the budget in force covering `period` (official, or
+ * set before budget approvals). None: NOT_FOUND; several (a budget has no
+ * scope of its own, so a year may have more than one): CONFLICT naming each.
+ */
+async function budgetInForceFor(fyo: Fyo, period: string): Promise<string> {
+  const covering = [...(await standings(fyo)).values()].filter(
+    (b) =>
+      inForce(b) &&
+      b.fromDate.slice(0, 7) <= period &&
+      b.toDate.slice(0, 7) >= period
+  );
+  if (!covering.length)
+    throw fieldError(
+      'budget',
+      `no budget in force (official, or set before budget approvals) covers ${period}; name one (get_budgets)`,
+      'NOT_FOUND'
+    );
+  if (covering.length > 1)
+    throw new AgentToolError(
+      'CONFLICT',
+      `budget: ${covering.length} budgets in force cover ${period} (${covering
+        .map((b) => `"${b.name}"`)
+        .join(', ')}); name the one to read`,
+      {
+        field: 'budget',
+        reason: 'SEVERAL_BUDGETS_IN_FORCE',
+        budgets: covering.map((b) => ({ name: b.name, status: b.status })),
+      }
+    );
+  return covering[0].name;
+}
+
 export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
-  const found = await findBudgetName(fyo, input.budget);
+  if (input.budget === undefined && input.fromPeriod === undefined)
+    throw fieldError(
+      'budget',
+      'name the budget, or give fromPeriod to read the budget in force covering it'
+    );
+  const found =
+    input.budget === undefined
+      ? await budgetInForceFor(fyo, input.fromPeriod!)
+      : await findBudgetName(fyo, input.budget);
   const budget = found ? await getBudget(fyo, found) : null;
   if (!budget)
     throw fieldError(
       'budget',
-      `budget "${input.budget}" does not exist (set_budget)`,
+      `budget "${input.budget ?? ''}" does not exist (set_budget)`,
       'NOT_FOUND'
     );
+  const st = await standingFields(fyo, budget.name);
   const all = monthsOf(budget.fromDate, budget.toDate);
   const from = input.fromPeriod ?? all[0];
   const to = input.toPeriod ?? all[all.length - 1];
@@ -817,6 +1109,16 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
   });
   const result = {
     budget: budget.name,
+    // Issue 233 round 2: which version this is.
+    version: {
+      name: budget.name,
+      status: st.status,
+      revises: st.revises,
+      officialSince: st.officialSince,
+      approvedBy: st.approvedBy,
+      supersededBy: st.supersededBy,
+      request: st.request,
+    },
     fromPeriod: from,
     toPeriod: to,
     currency: companyCurrency(fyo),
@@ -897,7 +1199,7 @@ export const getBudgetVarianceTool: ReadTool = {
   name: 'get_budget_variance',
   kind: 'read',
   description:
-    "Budget against actuals (#43) for a budget, by name: per account and month, the budget, the actual and the variance = actual − budget, with each account's groups up the tree (the sums of their children; rows posted on a group itself are their own row under it, postedOnGroup true) and each row's total for the range; `cumulative` adds the running totals. The actual is the live ledger's net movement in the month in the account's own direction (for a balance sheet account, the movement, not the balance); year-end closing entries are left out for income and expense, so the actuals match the monthly P&L. `note` says so. A disabled account's rows still show, with disabled true. fromPeriod/toPeriod (YYYY-MM) narrow the months; `account` narrows to a subtree; #93: `costCenter` (with the centres under it) and `project` narrow the budget lines and the ledger rows alike (null: those without one), echoed in `filters`. Issue 233: every month, running figure and total also has `percent` (variance ÷ the budget's size × 100, one decimal, signed as the variance; null when the budget is 0) and `favourable` (income above budget or expense below it true, the reverse false; null on budget and always for asset, liability and equity accounts, whose movement is neither good nor bad by itself); `favourableNote` says so. `ytd` adds the year to date per month (ytdBudget, ytdActual, ytdVariance, ytdPercent, ytdFavourable) from the budget's first month, its fiscal year's start (`ytdFrom`), even when fromPeriod starts later; an account with figures only before fromPeriod then has a row. Also at POST /api/agent-tools/finance/budget-variance. format csv: one row per account and month; issue 233's columns come after postedOnGroup (favourable 1, 0 or empty). Amounts are exact decimal strings in the company currency.",
+    "Budget against actuals (#43) for a budget, by name (issue 233: or, without one, the budget in force covering fromPeriod: official or set before budget approvals; several cover it: CONFLICT, SEVERAL_BUDGETS_IN_FORCE, details.budgets; `version` names the one read: status draft, official, superseded or setBefore, revises, officialSince, approvedBy, supersededBy, its newest approval request): per account and month, the budget, the actual and the variance = actual − budget, with each account's groups up the tree (the sums of their children; rows posted on a group itself are their own row under it, postedOnGroup true) and each row's total for the range; `cumulative` adds the running totals. The actual is the live ledger's net movement in the month in the account's own direction (for a balance sheet account, the movement, not the balance); year-end closing entries are left out for income and expense, so the actuals match the monthly P&L. `note` says so. A disabled account's rows still show, with disabled true. fromPeriod/toPeriod (YYYY-MM) narrow the months; `account` narrows to a subtree; #93: `costCenter` (with the centres under it) and `project` narrow the budget lines and the ledger rows alike (null: those without one), echoed in `filters`. Issue 233: every month, running figure and total also has `percent` (variance ÷ the budget's size × 100, one decimal, signed as the variance; null when the budget is 0) and `favourable` (income above budget or expense below it true, the reverse false; null on budget and always for asset, liability and equity accounts, whose movement is neither good nor bad by itself); `favourableNote` says so. `ytd` adds the year to date per month (ytdBudget, ytdActual, ytdVariance, ytdPercent, ytdFavourable) from the budget's first month, its fiscal year's start (`ytdFrom`), even when fromPeriod starts later; an account with figures only before fromPeriod then has a row. Also at POST /api/agent-tools/finance/budget-variance. format csv: one row per account and month; issue 233's columns come after postedOnGroup (favourable 1, 0 or empty). Amounts are exact decimal strings in the company currency.",
   input: varianceInput,
   async run(ctx, input: VarianceArgs) {
     return budgetVariance(ctx.fyo, input);
@@ -1143,6 +1445,7 @@ export const getProjectComparisonTool: ReadTool = {
 };
 
 export const BUDGET_TOOLS = [
+  discardBudgetDraftTool,
   setBudgetTool,
   getBudgetsTool,
   getBudgetVarianceTool,

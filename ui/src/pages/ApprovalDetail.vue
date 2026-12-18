@@ -31,7 +31,7 @@ import {
   type RelatedRecord,
 } from '../lib/related';
 import { documentState } from '../lib/views';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
 import { when } from '../lib/format';
@@ -75,6 +75,7 @@ import {
 import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import OrderConfirmCard from '../components/OrderConfirmCard.vue';
+import BudgetConfirmCard from '../components/BudgetConfirmCard.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
@@ -95,6 +96,7 @@ import CancelCompare from '../components/CancelCompare.vue';
 import { checkBuild } from '../lib/build';
 import { cancelState, money, quickApproveFor } from '../lib/review';
 import { amt, day } from '../lib/format';
+import { budgetYearLabel } from '../lib/budgets';
 
 const props = defineProps<{ id: string }>();
 
@@ -272,6 +274,27 @@ const mismatch = computed(() => {
 });
 const imbalance = computed(() => (approval.value ? approvalImbalance(approval.value) : null));
 const blockers = computed(() => (approval.value ? approvalApproveBlockers(approval.value) : []));
+/**
+ * Issue 233 round 2 (Product/UX S3-3): a budget's approve confirmation, one
+ * sentence: what becomes official for which year, what is kept as
+ * superseded, how many accounts change.
+ */
+const budgetApproveSentence = computed(() => {
+  const b = approval.value?.budget;
+  if (!b) return null;
+  const year = budgetYearLabel(b.fromDate, b.toDate);
+  const changes = b.revises
+    ? tn('budgets.accountsChange', b.accountsChanging)
+    : tn('budgets.accounts', b.accountsChanging);
+  return b.revises
+    ? t('budgetApproval.confirmRevision', {
+        name: b.name,
+        year,
+        base: b.revises.name,
+        changes,
+      })
+    : t('budgetApproval.confirmNew', { name: b.name, year, changes });
+});
 /**
  * Task os1 (ga1 FU 1): the page's one stop: every reason it can't go ahead,
  * from the same conditions its separate boxes had, in lib/approvalStop's
@@ -555,6 +578,7 @@ usePageTitle(() =>
           :effective-status="badgeEffective"
           :asked-again-as="newerRequest"
           :out-of-date="approvalOutOfDate(approval)"
+          :budget="approval.schemaName === 'Budget'"
         />{{ ' '
         }}<Badge
           v-if="approval.action === 'cancel'"
@@ -562,6 +586,14 @@ usePageTitle(() =>
           data-test="action-cancel"
         >
           {{ t('action.cancelRequest') }}
+        </Badge>
+        <!-- Issue 233 round 2: a budget's approval makes it official. -->
+        <Badge
+          v-else-if="approval.schemaName === 'Budget'"
+          variant="info"
+          data-test="action-budget"
+        >
+          {{ t('budgetApproval.badge') }}
         </Badge>
         <Badge
           v-else-if="approval.action === 'confirm'"
@@ -743,7 +775,11 @@ usePageTitle(() =>
               data-test="approving-posts"
             >
               {{
-                approval.action === 'confirm' ? t('doc.confirm') : t('doc.post')
+                approval.schemaName === 'Budget'
+                  ? t('doc.confirmBudget')
+                  : approval.action === 'confirm'
+                  ? t('doc.confirm')
+                  : t('doc.post')
               }}
             </p>
             <p class="text-text-muted" data-test="requested">
@@ -921,8 +957,13 @@ usePageTitle(() =>
             <template v-if="linesOpen">
               <!-- #53: an order's confirmation: the order as signed, its total
                  against the threshold; it posts nothing. -->
+              <!-- Issue 233 round 2: a budget's card (what changes). -->
+              <BudgetConfirmCard
+                v-if="approval.schemaName === 'Budget' && approval.budget"
+                :approval="approval"
+              />
               <OrderConfirmCard
-                v-if="approval.action === 'confirm'"
+                v-else-if="approval.action === 'confirm'"
                 :approval="approval"
                 :threshold="threshold"
                 :company-currency="companyCurrency"
@@ -1087,6 +1128,8 @@ usePageTitle(() =>
               :stop-above="stops.length > 0"
               :drafted-by="approval.draftedBy"
               :cancel="approval.action === 'cancel'"
+              :person-only="approval.schemaName === 'Budget'"
+              :approve-sentence="budgetApproveSentence"
               :quick-reasons="quickReasons"
               :confirm="{
                 kind: 'single',

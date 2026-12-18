@@ -789,6 +789,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                     :effective-status="r.effectiveStatus"
                     :asked-again-as="r.askedAgainAs"
                     :out-of-date="r.outOfDate"
+                    :budget="r.overview.kind === 'budget'"
                   />
                   <span
                     v-if="decidedBy(r)"

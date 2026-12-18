@@ -41,8 +41,10 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   budgetChangeSummary,
   budgetCsvName,
+  budgetCards,
+  budgetInForce,
   budgetMonths,
-  budgetsByYear,
+  budgetVersionLine,
   cellOf,
   chosenBudget,
   FIGURES,
@@ -71,7 +73,13 @@ import {
 } from '../lib/projectComparison';
 import { ApiError } from '../lib/api';
 import { session, t, tn } from '../lib/session';
-import { amt, dateRange, periodText, when } from '../lib/format';
+import {
+  amt,
+  dateRange,
+  periodText,
+  when,
+  zonedDay,
+} from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -89,6 +97,7 @@ import { reportState, reportsBack } from '../lib/reportPage';
 import Tabs from '../components/ui/Tabs.vue';
 import CsvButton from '../components/CsvButton.vue';
 import DimensionFilter from '../components/DimensionFilter.vue';
+import BudgetRequestLine from '../components/BudgetRequestLine.vue';
 
 usePageTitle(() => t('budgets.title'));
 const route = useRoute();
@@ -103,9 +112,25 @@ const list = useLoad(
     (await api.view<{ budgets: BudgetSummary[] }>(token(), 'budgets', {}))
       .budgets
 );
-const years = computed(() => budgetsByYear(list.data.value ?? []));
+// Issue 233 round 2: a card per budget in force or draft of its own; a
+// revision and a replaced version are lines in a card.
+const years = computed(() => budgetCards(list.data.value ?? []));
 const chosen = computed(() =>
   list.data.value ? chosenBudget(list.data.value, q('budget')) : null
+);
+/** A budget's figures on this page (the address's other choices reset). */
+const budgetTo = (name: string) => ({
+  query: {
+    ...route.query,
+    budget: name,
+    fromPeriod: undefined,
+    toPeriod: undefined,
+    account: undefined,
+  },
+});
+/** Issue 233 round 2: the version shown, in one line above the table. */
+const versionLine = computed(() =>
+  summary.value ? budgetVersionLine(summary.value, zonedDay) : null
 );
 /** The chosen budget's summary (the address may differ in letter case). */
 const summary = computed(() => {
@@ -363,42 +388,117 @@ watch([chosen, fromPeriod, toPeriod, account, ytd, dimsKey], () => {
             {{ t('budgets.year', { range: dateRange(y.fromDate, y.toDate) }) }}
           </h2>
           <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <li v-for="b in y.budgets" :key="b.name">
+            <li v-for="c in y.cards" :key="c.budget.name">
               <Card
-                class="p-3 h-full"
+                class="p-3 h-full space-y-1"
                 :class="
-                  summary && summary.name === b.name
+                  summary && summary.name === c.budget.name
                     ? 'ring-2 ring-primary'
                     : ''
                 "
-                :data-budget="b.name"
+                :data-budget="c.budget.name"
+                :data-status="c.budget.status ?? 'setBefore'"
                 data-test="budget-item"
               >
-                <router-link
-                  class="link font-semibold break-words"
-                  :to="{
-                    query: {
-                      ...route.query,
-                      budget: b.name,
-                      fromPeriod: undefined,
-                      toPeriod: undefined,
-                      account: undefined,
-                    },
-                  }"
-                  :aria-current="
-                    summary && summary.name === b.name ? 'true' : undefined
-                  "
-                  >{{ b.name }}</router-link
-                >
+                <p class="flex flex-wrap items-center gap-2">
+                  <router-link
+                    class="link font-semibold break-words"
+                    :to="budgetTo(c.budget.name)"
+                    :aria-current="
+                      summary && summary.name === c.budget.name
+                        ? 'true'
+                        : undefined
+                    "
+                    >{{ c.budget.name }}</router-link
+                  >
+                  <!-- Product/UX round 2: a badge for Draft only. -->
+                  <Badge
+                    v-if="c.budget.status === 'draft'"
+                    variant="warning"
+                    data-test="budget-draft"
+                    >{{ t('budgets.draft') }}</Badge
+                  >
+                </p>
                 <p
-                  v-if="b.description"
+                  v-if="c.budget.description"
                   class="text-sm text-text-muted break-words"
                 >
-                  {{ b.description }}
+                  {{ c.budget.description }}
                 </p>
                 <p class="text-sm text-text-muted">
-                  {{ tn('budgets.accounts', b.accountCount) }} ·
-                  {{ tn('budgets.lines', b.lineCount) }}
+                  {{ tn('budgets.accounts', c.budget.accountCount) }} ·
+                  {{ tn('budgets.lines', c.budget.lineCount) }}
+                </p>
+                <p
+                  v-if="c.budget.status === 'official'"
+                  class="text-sm text-text-muted"
+                  data-test="budget-official"
+                >
+                  {{
+                    t('budgets.officialSince', {
+                      date: zonedDay(c.budget.officialSince),
+                      name: c.budget.approvedBy ?? '',
+                    })
+                  }}
+                </p>
+                <p
+                  v-else-if="budgetInForce(c.budget)"
+                  class="text-sm text-text-muted"
+                  data-test="budget-set-before"
+                >
+                  {{ t('budgets.setBefore') }}
+                </p>
+                <BudgetRequestLine
+                  v-if="c.budget.status === 'draft'"
+                  :budget="c.budget"
+                />
+                <!-- A revision: a line in its budget's card, with its
+                     request and a link to its figures. -->
+                <div
+                  v-for="r in c.revisions"
+                  :key="r.name"
+                  class="border-t border-border pt-1 text-sm"
+                  :class="
+                    summary?.name === r.name
+                      ? 'border-l-2 border-l-accent pl-2'
+                      : ''
+                  "
+                  :aria-current="summary?.name === r.name ? 'true' : undefined"
+                  :data-revision="r.name"
+                  data-test="budget-revision"
+                >
+                  <p class="flex flex-wrap gap-x-1">
+                    <span>{{ t('budgets.revisionLabel') }}:</span>
+                    <span class="font-semibold break-words">{{ r.name }}</span>
+                    <span aria-hidden="true">·</span>
+                    <router-link
+                      class="link"
+                      :to="budgetTo(r.name)"
+                      data-test="budget-revision-see"
+                      >{{ t('budgets.seeFigures') }}</router-link
+                    >
+                  </p>
+                  <p
+                    v-if="r.revises && r.revises !== c.budget.name"
+                    class="text-text-muted"
+                    data-test="budget-revision-base-gone"
+                  >
+                    {{ t('budgets.baseGone', { name: r.revises }) }}
+                  </p>
+                  <BudgetRequestLine :budget="r" />
+                </div>
+                <p
+                  v-for="e in c.earlier"
+                  :key="e.name"
+                  class="text-sm text-text-muted"
+                  data-test="budget-earlier"
+                >
+                  <router-link class="link" :to="budgetTo(e.name)">{{
+                    t('budgets.replaced', {
+                      name: e.name,
+                      date: zonedDay(e.supersededAt),
+                    })
+                  }}</router-link>
                 </p>
               </Card>
             </li>
@@ -554,6 +654,15 @@ watch([chosen, fromPeriod, toPeriod, account, ytd, dimsKey], () => {
               t('budgets.noRows')
             }}</span></template
           >
+          <!-- Issue 233 round 2 (Product/UX): the version shown, one line. -->
+          <p
+            v-if="versionLine"
+            class="text-sm font-medium mb-2"
+            :data-version="summary?.status ?? 'setBefore'"
+            data-test="budget-version"
+          >
+            {{ t(versionLine.key, versionLine.params) }}
+          </p>
           <!-- Product/UX ga3 S3-2: on a phone, the months the cards' totals
              cover, once, above them. -->
           <Notice
@@ -719,38 +828,47 @@ watch([chosen, fromPeriod, toPeriod, account, ytd, dimsKey], () => {
                   >
                     {{ amt(r.total.variance) }}
                     <span
-                      class="
-                        block
-                        whitespace-normal
-                        text-xs
-                        font-normal
-                        text-text-muted
-                      "
+                      class="block text-xs font-normal text-text-muted"
                       data-test="budget-variance-words"
                     >
                       <template v-if="r.postedOnGroup">{{
                         t('budgets.notBudgeted')
                       }}</template>
                       <template v-else>
-                        <span>{{
+                        <!-- Product/UX 233a as-built S3: at most two small
+                           lines, each whole: the side words, then the
+                           percent and the mark. -->
+                        <span class="block whitespace-nowrap">{{
                           t(varianceWords(r.total, r.rootType).key)
                         }}</span>
-                        <template
-                          v-if="varianceWords(r.total, r.rootType).percent"
+                        <span
+                          v-if="
+                            varianceWords(r.total, r.rootType).percent ||
+                            varianceWords(r.total, r.rootType).mark
+                          "
+                          class="block whitespace-nowrap"
+                          data-test="budget-variance-second"
                         >
-                          ·
-                          <span data-test="budget-variance-percent">{{
-                            percentText(
-                              varianceWords(r.total, r.rootType).percent!,
-                              session.lang
-                            )
-                          }}</span>
-                        </template>
-                        <template
-                          v-if="varianceWords(r.total, r.rootType).mark"
-                        >
-                          ·
                           <span
+                            v-if="varianceWords(r.total, r.rootType).percent"
+                            data-test="budget-variance-percent"
+                            >{{
+                              percentText(
+                                varianceWords(r.total, r.rootType).percent!,
+                                session.lang
+                              )
+                            }}</span
+                          >
+                          <template
+                            v-if="
+                              varianceWords(r.total, r.rootType).percent &&
+                              varianceWords(r.total, r.rootType).mark
+                            "
+                          >
+                            ·
+                          </template>
+                          <span
+                            v-if="varianceWords(r.total, r.rootType).mark"
                             :class="
                               r.total.favourable
                                 ? 'text-status-success-fg'
@@ -762,7 +880,7 @@ watch([chosen, fromPeriod, toPeriod, account, ytd, dimsKey], () => {
                               t(varianceWords(r.total, r.rootType).mark!)
                             }}</span
                           >
-                        </template>
+                        </span>
                       </template>
                     </span>
                   </td>

@@ -30,6 +30,62 @@
       "fieldtype": "Text"
     },
     {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "draft",
+          "label": "Draft"
+        },
+        {
+          "value": "official",
+          "label": "Official"
+        },
+        {
+          "value": "superseded",
+          "label": "Superseded"
+        }
+      ],
+      "readOnly": true
+    },
+    {
+      "fieldname": "revises",
+      "label": "Revises",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approval",
+      "label": "Approval",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "officialSince",
+      "label": "Official Since",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approvedBy",
+      "label": "Approved By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "supersededBy",
+      "label": "Superseded By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "supersededAt",
+      "label": "Superseded At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
       "fieldname": "lines",
       "label": "Lines",
       "fieldtype": "Table",

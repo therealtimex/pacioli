@@ -76,6 +76,7 @@ export function partiesOf(content: Record<string, unknown>): string[] {
 
 function singleKind(schemaName: string, action: string): OverviewKind {
   if (action === 'cancel') return 'cancel';
+  if (schemaName === 'Budget') return 'budget';
   if (action === 'confirm') return 'orderConfirm';
   if (schemaName === 'SalesInvoice') return 'invoice';
   if (schemaName === 'PurchaseInvoice') return 'bill';

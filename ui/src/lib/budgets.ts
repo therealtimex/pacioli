@@ -14,7 +14,36 @@
  */
 import { toUnits, unitsToString } from './money';
 
-export interface BudgetSummary {
+/**
+ * Issue 233 round 2: how a budget stands. `setBefore`: stored before budget
+ * approvals, in force and never changed. Older servers send none (read as
+ * setBefore).
+ */
+export type BudgetStatus = 'draft' | 'official' | 'superseded' | 'setBefore';
+
+/** A budget's newest approval request (get_budgets `request`). */
+export interface BudgetRequest {
+  id: string;
+  status: string;
+  requestedAt: string | null;
+  decidedAt: string | null;
+  approverId: string | null;
+  decisionReason: string | null;
+  lapsed: boolean;
+}
+
+export interface BudgetStandingFields {
+  status?: BudgetStatus;
+  revises?: string | null;
+  approval?: string | null;
+  officialSince?: string | null;
+  approvedBy?: string | null;
+  supersededBy?: string | null;
+  supersededAt?: string | null;
+  request?: BudgetRequest | null;
+}
+
+export interface BudgetSummary extends BudgetStandingFields {
   name: string;
   fromDate: string;
   toDate: string;
@@ -53,7 +82,7 @@ export interface BudgetChange {
   reason: string | null;
 }
 
-export interface BudgetDetail extends BudgetContent {
+export interface BudgetDetail extends BudgetContent, BudgetStandingFields {
   history: BudgetChange[];
 }
 
@@ -157,7 +186,204 @@ export function chosenBudget(
   asked: string
 ): string | null {
   if (asked) return asked;
-  return budgetsByYear(budgets)[0]?.budgets[0]?.name ?? null;
+  // Issue 233 round 2: the latest year's first card (a budget in force
+  // before a draft of its own).
+  return budgetCards(budgets)[0]?.cards[0]?.budget.name ?? null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Issue 233 round 2: official and draft budgets on the cards          */
+/* ------------------------------------------------------------------ */
+
+const statusOf = (b: BudgetStandingFields): BudgetStatus =>
+  b.status ?? 'setBefore';
+
+/** In force: official, or set before budget approvals. */
+export const budgetInForce = (b: BudgetStandingFields) =>
+  statusOf(b) === 'official' || statusOf(b) === 'setBefore';
+
+export interface BudgetCard {
+  budget: BudgetSummary;
+  /** Drafts revising it (or a version it replaced); newest name last. */
+  revisions: BudgetSummary[];
+  /** The versions it replaced, newest first. */
+  earlier: BudgetSummary[];
+}
+
+/**
+ * Product/UX PRODUCTUX-233 (round 2): one card per budget in force, and per
+ * draft of its own (no `revises`); a revision is a line in the card of the
+ * budget it revises, and a superseded version a line in the card of what
+ * replaced it. A revision whose base was superseded since goes to the card
+ * of what replaced it (the line says its base is no longer official). In
+ * fiscal years as budgetsByYear, budgets in force first, then by name.
+ */
+export function budgetCards(
+  budgets: BudgetSummary[]
+): { fromDate: string; toDate: string; cards: BudgetCard[] }[] {
+  const byName = new Map(budgets.map((b) => [b.name, b]));
+  // The card a budget's line belongs on: follow supersededBy to the
+  // version in force (or a draft of its own); null when none is found.
+  const holder = (name: string | null | undefined): string | null => {
+    const seen = new Set<string>();
+    let n = name ?? null;
+    while (n && !seen.has(n)) {
+      seen.add(n);
+      const b = byName.get(n);
+      if (!b) return null;
+      if (statusOf(b) !== 'superseded') return n;
+      n = b.supersededBy ?? null;
+    }
+    return null;
+  };
+  const own = (b: BudgetSummary) =>
+    budgetInForce(b) || (statusOf(b) === 'draft' && !b.revises);
+  const cards = new Map<string, BudgetCard>();
+  for (const b of budgets)
+    if (own(b)) cards.set(b.name, { budget: b, revisions: [], earlier: [] });
+  for (const b of budgets) {
+    if (own(b)) continue;
+    const at = holder(
+      statusOf(b) === 'superseded' ? b.supersededBy : b.revises
+    );
+    const card = at ? cards.get(at) : undefined;
+    if (!card) {
+      // Nothing to hang it on: a card of its own.
+      cards.set(b.name, { budget: b, revisions: [], earlier: [] });
+    } else if (statusOf(b) === 'superseded') card.earlier.push(b);
+    else card.revisions.push(b);
+  }
+  for (const c of cards.values()) {
+    c.revisions.sort((x, y) => x.name.localeCompare(y.name));
+    c.earlier.sort((x, y) =>
+      (y.supersededAt ?? '').localeCompare(x.supersededAt ?? '')
+    );
+  }
+  return budgetsByYear([...cards.values()].map((c) => c.budget)).map((y) => ({
+    fromDate: y.fromDate,
+    toDate: y.toDate,
+    cards: y.budgets
+      .map((b) => cards.get(b.name)!)
+      .sort(
+        (x, y) =>
+          Number(budgetInForce(y.budget)) - Number(budgetInForce(x.budget)) ||
+          x.budget.name.localeCompare(y.budget.name)
+      ),
+  }));
+}
+
+/**
+ * A draft's request, in words: waiting, rejected (with the reason), lapsed,
+ * or not asked; null once approved (the budget is official then).
+ */
+export function budgetRequestWords(
+  b: BudgetStandingFields
+): { key: string; reason?: string; id?: string } | null {
+  if (statusOf(b) !== 'draft') return null;
+  const r = b.request;
+  if (!r || r.status === 'superseded') return { key: 'budgets.requestNone' };
+  if (r.lapsed) return { key: 'budgets.requestLapsed', id: r.id };
+  if (r.status === 'pending')
+    return { key: 'budgets.requestPending', id: r.id };
+  if (r.status === 'rejected')
+    return {
+      key: 'budgets.requestRejected',
+      reason: r.decisionReason ?? '',
+      id: r.id,
+    };
+  return { key: 'budgets.requestNone' };
+}
+
+/**
+ * The one line above the table naming the version shown (Product/UX
+ * round 2): official since, by whom; set before; a draft (revising what);
+ * superseded by what, when. `date` is the caller's (the session's format).
+ */
+/**
+ * A budget approval's "Revises …" line (verifier 233b S3-2): what its base
+ * was, not only what it is now. Superseded (by this revision's approve, or
+ * another's since), an official base still says when it was official and
+ * who approved it; a set-before one says it was set before and when it was
+ * replaced.
+ */
+/**
+ * A budget's fiscal year in a sentence (verifier 233b S4-3): "2026" when it
+ * is a calendar year, "2026–27" when it runs April 2026 to March 2027.
+ */
+export function budgetYearLabel(
+  fromDate: string | null | undefined,
+  toDate: string | null | undefined
+): string {
+  const a = (fromDate ?? '').slice(0, 4);
+  const z = (toDate ?? '').slice(0, 4);
+  return !z || z === a ? a : `${a}\u2013${z.slice(2)}`;
+}
+
+export function budgetRevisesLine(
+  r: {
+    name: string;
+    status: string | null;
+    officialSince: string | null;
+    approvedBy: string | null;
+    supersededAt?: string | null;
+  },
+  date: (iso: string | null | undefined) => string
+): { key: string; params: Record<string, string> } {
+  const name = r.name;
+  if (r.status === 'superseded')
+    return r.officialSince
+      ? {
+          key: 'budgetApproval.revisesWas',
+          params: {
+            name,
+            date: date(r.officialSince),
+            until: date(r.supersededAt),
+            by: r.approvedBy ?? '',
+          },
+        }
+      : {
+          key: 'budgetApproval.revisesSetBeforeReplaced',
+          params: { name, until: date(r.supersededAt) },
+        };
+  if (r.officialSince)
+    return {
+      key: 'budgetApproval.revises',
+      params: { name, date: date(r.officialSince), by: r.approvedBy ?? '' },
+    };
+  return { key: 'budgetApproval.revisesSetBefore', params: { name } };
+}
+
+export function budgetVersionLine(
+  b: BudgetStandingFields & { name: string },
+  date: (iso: string | null | undefined) => string
+): { key: string; params: Record<string, string> } {
+  const s = statusOf(b);
+  if (s === 'official')
+    return {
+      key: 'budgets.shownOfficial',
+      params: {
+        name: b.name,
+        date: date(b.officialSince),
+        by: b.approvedBy ?? '',
+      },
+    };
+  if (s === 'superseded')
+    return {
+      key: 'budgets.shownSuperseded',
+      params: {
+        name: b.name,
+        by: b.supersededBy ?? '',
+        date: date(b.supersededAt),
+      },
+    };
+  if (s === 'draft')
+    return b.revises
+      ? {
+          key: 'budgets.shownDraftRevises',
+          params: { name: b.name, base: b.revises },
+        }
+      : { key: 'budgets.shownDraft', params: { name: b.name } };
+  return { key: 'budgets.shownSetBefore', params: { name: b.name } };
 }
 
 /** The months of a budget, YYYY-MM, from the calendar fields (never a Date). */
@@ -266,13 +492,19 @@ export function varianceWords(
   };
 }
 
-/** "+12.5 %" in the session's number format ("+12,5 %"). */
+/**
+ * "+12.5 %" in the session's number format ("+12,5 %"); a minus as the
+ * amounts show it (U+2212), not the hyphen Intl gives; a no-break space
+ * before "%", so the two never split (Product/UX 233a as-built S3).
+ */
 export function percentText(percent: string, lang: string): string {
   return `${new Intl.NumberFormat(lang, {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
     signDisplay: 'exceptZero',
-  }).format(Number(percent))} %`;
+  })
+    .format(Number(percent))
+    .replace(/^[-\u2212]/, '\u2212')}\u00a0%`;
 }
 
 /**

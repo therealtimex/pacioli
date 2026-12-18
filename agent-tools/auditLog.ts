@@ -30,6 +30,8 @@ export type ConfigAuditKind =
   | 'CsvMappingChanged'
   | 'BudgetAdded'
   | 'BudgetChanged'
+  // Issue 233 round 2: a draft budget discarded.
+  | 'BudgetDiscarded'
   | 'PartyGstChanged'
   | 'Party1099Changed'
   // #111 P4: a Vietnamese party's foreign contractor tax defaults.

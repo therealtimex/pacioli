@@ -241,6 +241,7 @@ import {
   updateRecurringTemplateTool,
 } from './tools/recurring';
 import {
+  discardBudgetDraftTool,
   getBudgetsTool,
   getBudgetVarianceTool,
   getProjectComparisonTool,
@@ -796,6 +797,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listRecurringTemplatesTool,
     getRecurringTemplateTool,
     setBudgetTool,
+    // Issue 233 round 2: a draft budget discarded.
+    discardBudgetDraftTool,
     getBudgetsTool,
     getBudgetVarianceTool,
     getProjectComparisonTool,

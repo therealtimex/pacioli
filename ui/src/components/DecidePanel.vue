@@ -79,6 +79,18 @@ const props = defineProps<{
    * only: whether Approve is offered (`blockers`) is as before.
    */
   stopAbove?: boolean;
+  /**
+   * Issue 233 round 2 (lead L-2; Product/UX S3-3): approved by a person
+   * only (a budget). When deciding as a Delegate, Approve is not offered
+   * and one line says why; Reject stays. The server refuses it anyway.
+   */
+  personOnly?: boolean;
+  /**
+   * Issue 233 round 2 (Product/UX S3-3): the approve confirmation's own
+   * sentence (a budget: what becomes official, what is kept, how many
+   * accounts change), in place of the type and name.
+   */
+  approveSentence?: string | null;
 }>();
 
 const emit = defineEmits<{ (e: 'decided', replayed: boolean): void }>();
@@ -146,15 +158,24 @@ const fieldRefs: Partial<Record<Field, Focusable>> = {};
 const canApprove = computed(() => props.blockers.length === 0);
 /** The one-tap reasons offered: Approve's (none when it isn't offered). */
 const quickApprove = computed(() =>
-  canApprove.value ? props.quickReasons ?? QUICK_APPROVE : []
+  canApprove.value && !(props.personOnly && decider.kind === 'delegate')
+    ? props.quickReasons ?? QUICK_APPROVE
+    : []
 );
 /**
  * The draft changed after the request (stale; a batch's item not current):
  * approving would be refused, so Approve is not offered at all. Reject
  * stays, under the line that says why.
  */
-const staleHidesApprove = computed(() =>
-  props.blockers.some((b) => b === 'block.stale' || b === 'block.notCurrent')
+const staleHidesApprove = computed(
+  () =>
+    props.blockers.some(
+      (b) => b === 'block.stale' || b === 'block.notCurrent'
+    ) || personOnlyHidesApprove.value
+);
+/** Issue 233 round 2: a Delegate never approves what a person must. */
+const personOnlyHidesApprove = computed(
+  () => Boolean(props.personOnly) && decider.kind === 'delegate'
 );
 
 /**
@@ -569,6 +590,12 @@ async function send() {
 
       <!-- Left enabled while the confirmation is open: the page behind is
            inert then, and focus returns here when it closes. -->
+      <Notice
+        v-if="personOnlyHidesApprove"
+        level="note"
+        data-test="approve-person-only"
+        >{{ t('budgetApproval.personOnly') }}</Notice
+      >
       <div class="flex flex-wrap gap-2">
         <Button
           v-if="!staleHidesApprove"
@@ -623,6 +650,9 @@ async function send() {
                 credit: amt(confirm.credit),
               })
             }}
+          </p>
+          <p v-else-if="approveSentence && choice === 'approve'">
+            {{ approveSentence }}
           </p>
           <p v-else>
             {{

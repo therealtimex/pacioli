@@ -32,6 +32,8 @@ export const NAMED_TYPES = [
   // #47: orders (agent-tools/tools/orders.ts), which never post.
   'SalesOrder',
   'PurchaseOrder',
+  // Issue 233 round 2: a budget, made official by a person's approval.
+  'Budget',
 ] as const;
 
 const PAYMENT_DIRECTIONS = ['Receive', 'Pay'] as const;

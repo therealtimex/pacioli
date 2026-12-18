@@ -17,7 +17,10 @@ import type { StockLine } from './stock';
 import type { CloseApproval, OtherEntry, VnCloseFacts } from './vnClose';
 import type { DistributionCheck } from './distributionChecks';
 import type { VatWrongSideMark } from './vatSide';
-import type { DistributionStale } from '../../../agent-tools/viewTypes';
+import type {
+  BudgetApprovalFacts,
+  DistributionStale,
+} from '../../../agent-tools/viewTypes';
 import type {
   DocumentFacts,
   Overview,
@@ -517,6 +520,11 @@ export interface Approval {
    * approval made before (v2/v3).
    */
   posting?: PostingLine[] | null;
+  /**
+   * Issue 233 round 2: a budget's approval: what changes against the
+   * budget it revises, the year's totals, how its base and the year stand.
+   */
+  budget?: BudgetApprovalFacts;
   /**
    * #53, a confirm approval: the order as signed (describeApproval's
    * confirmedOrderOf), and its status now (null: discarded).
@@ -1103,6 +1111,10 @@ export function approvalApproveBlockers(a: Approval): string[] {
   if (a.status === 'pending' && a.postsToDisabled?.length)
     out.push('block.postsToDisabled');
   if (approvalImbalance(a)) out.push('block.unbalancedDoc');
+  // Issue 233 round 2: a budget revision whose base another revision
+  // replaced since (the server refuses it: BUDGET_BASE_SUPERSEDED).
+  if (a.status === 'pending' && a.budget?.baseSuperseded)
+    out.push('block.budgetBaseGone');
   return out;
 }
 

@@ -252,6 +252,7 @@ export type OverviewKind =
   | 'stock'
   | 'cancel'
   | 'orderConfirm'
+  | 'budget'
   | 'tillSession'
   | 'batch'
   | 'document';
@@ -566,6 +567,11 @@ export interface ApprovalView {
       number: string | null;
     } | null;
   };
+  /**
+   * Issue 233 round 2: a budget's approval: what changes against the budget
+   * it revises, the year's totals, how its base and the year stand now.
+   */
+  budget?: BudgetApprovalFacts;
   /** #53: a confirm approval's order, as signed, with its status now. */
   order?: {
     schemaName: string;
@@ -2565,4 +2571,77 @@ export interface SettingsView {
     namedApprovers: number;
     lockDate: string | null;
   };
+}
+
+/* Issue 233 round 2: a budget's approval (agent-tools/budgets/budgetApproval.ts). */
+
+/** How a budget stands; `setBefore`: stored before budget approvals. */
+export type BudgetStatus = 'draft' | 'official' | 'superseded' | 'setBefore';
+
+export interface BudgetChangeMonth {
+  period: string;
+  before: string | null;
+  after: string | null;
+  difference: string;
+}
+
+export interface BudgetChange {
+  account: string;
+  costCenter: string | null;
+  project: string | null;
+  rootType: string | null;
+  /** The year's amount in the budget it revises; null when new there. */
+  before: string | null;
+  /** The year's amount in this draft; null when dropped from it. */
+  after: string | null;
+  difference: string;
+  /** The same year's amount in other months. */
+  moved: boolean;
+  /** Only the months that change. */
+  months: BudgetChangeMonth[];
+}
+
+export interface BudgetApprovalFacts {
+  name: string;
+  fromDate: string | null;
+  toDate: string | null;
+  description: string | null;
+  /**
+   * The budget it revises, as it stands now; null for a new budget. Once
+   * superseded (by this revision's approve, or another's), officialSince
+   * and approvedBy still say what it was (verifier 233b S3-2).
+   */
+  revises: {
+    name: string;
+    status: BudgetStatus | null;
+    officialSince: string | null;
+    approvedBy: string | null;
+    supersededBy: string | null;
+    supersededAt: string | null;
+  } | null;
+  /** The budget's status now (null: it was discarded). */
+  status: BudgetStatus | null;
+  /** Per account (cost centre, project): the year, what changes. */
+  changes: BudgetChange[];
+  /**
+   * Accounts the same in both (a revision only). Counted in accounts, as the
+   * Budgets card counts them: one over several centres or projects is one.
+   */
+  unchanged: number;
+  /** How many accounts change (a revision), or the draft's accounts. */
+  accountsChanging: number;
+  /** Income and expenses only; net is the profit. */
+  totals: {
+    income: { before: string | null; after: string; difference: string | null };
+    expense: {
+      before: string | null;
+      after: string;
+      difference: string | null;
+    };
+    net: { before: string | null; after: string; difference: string | null };
+  };
+  /** A draft that revises nothing: the year's budgets already in force. */
+  officialBeside: string[];
+  /** Its base was superseded since (the decide refuses an approve). */
+  baseSuperseded: { base: string; by: string | null } | null;
 }
