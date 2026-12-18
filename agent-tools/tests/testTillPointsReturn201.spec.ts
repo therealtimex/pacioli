@@ -1054,6 +1054,19 @@ for (const c of COUNTRIES) {
       ['DRAFT_TOTAL_CHANGED', later.points],
       `the close refuses it, with its points: ${String(refused?.message)}`
     );
+    // v21 follow-up: only its points moved (US): no word of a point's value
+    // having changed, in either language; its money moved too (VN): kept.
+    const moneyMoved = refused?.details?.saved !== refused?.details?.now;
+    t.deepEqual(
+      [
+        /value of a point was changed/.test(String(refused?.message)),
+        /giá trị của điểm đã bị đổi/.test(String(refused?.message)),
+      ],
+      [moneyMoved, moneyMoved],
+      moneyMoved
+        ? 'its money moved too: the point-value sentence stays'
+        : 'only its points moved: no point-value sentence'
+    );
     // Recorded again, on today's figures: the receipt and the books agree.
     await discardSale(fyo, session, r2.invoice, {
       idempotencyKey: key('discard'),

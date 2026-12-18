@@ -1838,7 +1838,9 @@ async function refuseChangedDrafts(
           ? ' Recorded again, it pays back the same: hand over nothing.'
           : cashEn
       }${
-        doc.redeemsPoints
+        // v21 follow-up: only its points moved (an earlier return of the
+        // sale was discarded), its money the same: no point's value to set.
+        doc.redeemsPoints && !onlyPoints
           ? ' It was paid with loyalty points, which may be worth another amount now: record it with the points or the payment it takes today. Or, if the value of a point was changed, set it back to what it was, and the session posts as it is.'
           : ''
       } Nothing was posted.` +
@@ -1851,7 +1853,7 @@ async function refuseChangedDrafts(
             ? ' Khi ghi lại, phiếu hoàn đúng số tiền cũ: đừng đưa thêm tiền.'
             : cashVi
         }${
-          doc.redeemsPoints
+          doc.redeemsPoints && !onlyPoints
             ? ' Giao dịch này đã dùng điểm thưởng, nay có thể có giá trị khác: hãy ghi lại với số điểm hoặc số tiền cần trả hôm nay. Hoặc, nếu giá trị của điểm đã bị đổi, hãy đặt lại như cũ, và ca sẽ ghi sổ như hiện có.'
             : ''
         } Chưa có gì được ghi sổ.`,

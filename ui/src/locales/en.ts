@@ -6372,6 +6372,10 @@ export default language({
       'The return’s figures changed since they were shown. Nothing was recorded: pay nothing back yet, check the new figures, and record the return again.',
     'till.receipt.loyaltyBack':
       'Loyalty points given back ({points})',
+    'till.receipt.loyaltyWorth':
+      'Loyalty points ({points}, worth {worth} with tax)',
+    'till.receipt.loyaltyBackWorth':
+      'Loyalty points given back ({points}, worth {worth} with tax)',
     'till.section.loyaltyBack':
       'Loyalty given back',
     'till.tie.row.loyalty':
