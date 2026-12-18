@@ -1,3 +1,0 @@
-### Fixed
-
-- **Dates the server fills in are the company's day, not the server's** (Refs #224). When Pacioli ran on a computer in another time zone than the company's (a server kept in UTC, or an owner's laptop on a trip), a date it filled in itself could be the day before or after for part of every day: a new invoice, payment, journal entry or stock document with no date given, a payment, credit note, shipment or invoice made from another document, a cancel's reversing entries, a recurring entry falling due, the default "as at" day of statements and reports, and the year a new company's books start in. All of these now use the company's time zone (the one set, else the country's). Documents already posted keep their dates. Dates you or the agent give are unchanged.
