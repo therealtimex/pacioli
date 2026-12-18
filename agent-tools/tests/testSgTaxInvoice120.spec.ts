@@ -839,7 +839,8 @@ test('S4-5 (sweep-3a): the totals rule, on an old-way invoice posted before roun
     [totals(original), totals(note)],
     [
       ['200.008', ['18.00072'], '208.00872'],
-      ['-200.01', ['-16.20'], '-186.21'],
+      // Issue 195: at 10% off its line, the note takes 9.00 of the 10.00 off the whole, not all of it.
+      ['-200.01', ['-16.20'], '-187.21'],
     ],
     'other totals than its invoice’s: the net by its rounding, the GST and the grand total by the discount too'
   );
