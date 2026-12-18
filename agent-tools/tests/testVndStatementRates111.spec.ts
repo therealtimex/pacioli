@@ -158,6 +158,15 @@ test('nothing saved: the year’s needs for the three forms, all missing', async
     ['closingRate', null],
     ['spotRates', '2026-01-05'],
   ]);
+  t.equal(
+    r.missing.find((m: Any) => m.input === 'spotRates').usd,
+    '10000.00',
+    "C2: the day's movement in the books, for the page's read-back"
+  );
+  t.notOk(
+    'usd' in r.missing.find((m: Any) => m.input === 'averageRate'),
+    'a year rate has no one figure'
+  );
   t.deepEqual(
     r.missing.find((m: Any) => m.input === 'averageRate').forms,
     ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'],
@@ -467,6 +476,7 @@ test('verifier v35 S4: an equity entry on the year’s first day is a movement o
     /they now say 12,500 USD/.test(m?.words ?? ''),
     'its start leaves the first day out'
   );
+  t.equal(m?.usd, '12500.00', "C2: the books' figure at the start");
   t.end();
 });
 

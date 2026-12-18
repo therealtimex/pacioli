@@ -128,6 +128,12 @@ interface Missing {
   date?: string;
   /** #111 C: an equity account, by number (equityAtStart). */
   account?: string;
+  /**
+   * #111 C2: the books' figure the rate applies to, credit positive: an
+   * equity account's balance at the start, or a day's movements on it (the
+   * page's read-back).
+   */
+  usd?: string;
 }
 
 /** The refusal's `missing`, each with its day or account when it has one. */
@@ -137,6 +143,7 @@ const missingDetail = (missing: Missing[]) =>
     words: m.words,
     ...(m.date ? { date: m.date } : {}),
     ...(m.account ? { account: m.account } : {}),
+    ...(m.usd !== undefined ? { usd: m.usd } : {}),
   }));
 
 const net = (fyo: Fyo, r: TbRow, which: 'opening' | 'closing') =>
@@ -340,7 +347,15 @@ export async function makeTranslator(
             : `a rate on or before ${date} for the movement on ${
                 code || r.account
               }`;
-          missingDates.set(words, { input: 'spotRates', words, date });
+          const had = missingDates.get(words)?.usd;
+          missingDates.set(words, {
+            input: 'spotRates',
+            words,
+            date,
+            usd: p(had ?? 0)
+              .add(amount.neg())
+              .round(2),
+          });
         }
       }
       moves.push({
@@ -362,6 +377,7 @@ export async function makeTranslator(
           input: 'equityAtStart',
           words: `${code}'s VND at ${yearStart}`,
           account: code,
+          usd: usd.neg().round(2),
         });
       // #111 C (S3-5): saved against other books at the start.
       else if (given.books !== undefined && !p(given.books).eq(usd.neg()))
@@ -373,6 +389,7 @@ export async function makeTranslator(
             usd.neg().round(2)
           )} ${from}`,
           account: code,
+          usd: usd.neg().round(2),
         });
     }
   }
