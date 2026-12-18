@@ -259,6 +259,8 @@ export default language({
       "{invoice}: {discount}. Poproś agenta o przygotowanie korekty; zostanie zaksięgowana po zatwierdzeniu.",
     'rnb.discountNotClearedDraft':
       "{invoice}: {discount}. Jej korekta {draft} jest wersją roboczą i czeka na zatwierdzenie.",
+    'rnb.discountNotClearedStale':
+      "{invoice}: {discount}. Jej korekty {draft} nie można zaksięgować: towar zmienił się od jej przygotowania. Poproś agenta o odrzucenie wersji roboczej i przygotowanie jej ponownie.",
     'rnb.unattributed': 'Bez przyjęcia',
     'rnb.unattributedNone': 'Każdy zapis na koncie wynika z przyjęcia.',
     'rnb.receiptCount.one': '{count} przyjęcie',

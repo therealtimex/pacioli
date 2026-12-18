@@ -239,6 +239,8 @@ export default language({
       "{invoice}: {discount}. Hãy nhờ agent của bạn lập bút toán điều chỉnh; bút toán được ghi sổ sau khi được duyệt.",
     'rnb.discountNotClearedDraft':
       "{invoice}: {discount}. Bút toán điều chỉnh {draft} đang là bản nháp, chờ duyệt.",
+    'rnb.discountNotClearedStale':
+      "{invoice}: {discount}. Bút toán điều chỉnh {draft} không ghi sổ được: hàng đã thay đổi từ khi lập. Hãy nhờ agent của bạn hủy bản nháp và lập lại.",
     'rnb.unattributed': 'Không thuộc phiếu nhập nào',
     'rnb.unattributedNone':
       'Mọi bút toán trên tài khoản đều thuộc một phiếu nhập.',

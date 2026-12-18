@@ -267,14 +267,16 @@ const receipt = (i: number) => ({
   billed: '0.00',
   open: '10.00',
   priceDifferences: [],
-  // Issue 221: the first two have an old invoice's discount still here.
-  ...(i < 2
+  // Issue 221: the first three have an old invoice's discount still here;
+  // the second's correction is drafted, the third's can't post as it stands.
+  ...(i < 3
     ? {
         discountsNotCleared: [
           {
             invoice: `PINV-SYN-${i + 1}`,
             discount: '1.00',
-            draft: i ? 'JV-SYN-1' : null,
+            draft: i ? `JV-SYN-${i}` : null,
+            stale: i === 2,
           },
         ],
       }
@@ -581,8 +583,14 @@ test('task ga7: Received not billed: the page’s sums disagreeing is the one st
           left[0].includes('draft its correction'),
         left[1].includes('JV-SYN-1') &&
           left[1].includes('waiting for approval'),
+        left[2].includes('JV-SYN-2') &&
+          left[2].includes("can't post") &&
+          left[2].includes('draft it again') &&
+          !left[2].includes('waiting for approval'),
+        // Product/UX S3-1: each drafted correction is a link.
+        m.byTest('rnb-correction-link').map(flat),
       ],
-      [2, 2, true, true],
+      [3, 3, true, true, true, ['JV-SYN-1', 'JV-SYN-2']],
       `issue 221: an old invoice's discount still on the account, and its draft: ${left.join(
         ' | '
       )}`

@@ -124,6 +124,7 @@ type Rnb = {
       invoice: string;
       discount: string;
       draft: string | null;
+      stale: boolean;
     }[];
   }[];
   ties: boolean;
@@ -237,7 +238,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     );
     t.deepEqual(
       (await ofReceipt(r.name!))?.discountsNotCleared,
-      [{ invoice: i.name, discount: '100000.00', draft: null }],
+      [{ invoice: i.name, discount: '100000.00', draft: null, stale: false }],
       'the report: its discount is still on 3389'
     );
     await agree(t, 'before');
@@ -277,10 +278,13 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       { receipt: r.name, posted: false, corrects: i.name, rows: [row] },
       'its approval: what it corrects, and the stock change beside its rows'
     );
-    t.equal(
-      (await ofReceipt(r.name!))?.discountsNotCleared[0].draft,
-      name,
-      'the report names the draft'
+    t.deepEqual(
+      [
+        (await ofReceipt(r.name!))?.discountsNotCleared[0].draft,
+        (await ofReceipt(r.name!))?.discountsNotCleared[0].stale,
+      ],
+      [name, false],
+      'the report names the draft, which can post'
     );
     const again = await refused(() => draft(i.name!, '2026-11-21'));
     t.ok(
@@ -380,6 +384,22 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     const made = await draft(i.name!, '2026-11-20');
     t.equal(made.split.inStock, '100000.00', 'drafted with all 10 in stock');
     await ship(item, '2026-11-15', 3);
+    t.deepEqual(
+      (await ofReceipt(r.name!))?.discountsNotCleared.map((d) => [
+        d.draft,
+        d.stale,
+      ]),
+      [[made.journalEntry.name, true]],
+      "Product/UX S2-2: the report says the draft can't post as it stands"
+    );
+    t.deepEqual(
+      await withReceiptDiscount(fyo, {
+        schemaName: 'JournalEntry',
+        name: made.journalEntry.name,
+      }),
+      {},
+      'nor does its approval show a split other than its rows'
+    );
     const je = await entry(made.journalEntry.name);
     const stale = await refused(() => je.submit());
     t.ok(

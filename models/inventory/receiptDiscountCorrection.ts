@@ -382,11 +382,15 @@ export async function assertOneCorrection(doc: Doc): Promise<void> {
 /**
  * JournalEntry.beforeSubmit (before the posting gate): the split is worked
  * out again at the entry's day; rows that no longer match are refused, and
- * the entry stays a draft.
+ * the entry stays a draft. Also asked by issue 215's page read and decision
+ * gate (agent-tools outflowRefusal), so a stale draft can't be approved.
+ * Returns the plan it matched (null for an entry that corrects nothing).
  */
-export async function assertCorrectionCurrent(doc: Doc): Promise<void> {
+export async function assertCorrectionCurrent(
+  doc: Doc
+): Promise<CorrectionPlan | null> {
   const invoice = doc.get(CORRECTION_LINK) as string | undefined;
-  if (!invoice) return;
+  if (!invoice) return null;
   const plan = await correctionPlan(
     doc.fyo,
     invoice,
@@ -426,6 +430,7 @@ export async function assertCorrectionCurrent(doc: Doc): Promise<void> {
       }
     );
   plans.set(doc, plan);
+  return plan;
 }
 
 /** JournalEntry.afterSubmit: the value-only stock entries of its split. */
@@ -466,6 +471,11 @@ export interface DiscountNotCleared {
   discount: Money;
   /** A correction drafted, not posted yet. */
   draft: string | null;
+  /**
+   * The draft can't post as it stands: the goods moved since it was
+   * drafted (Product/UX S2-2). The agent discards it and drafts it again.
+   */
+  stale: boolean;
 }
 
 /**
@@ -499,9 +509,21 @@ export async function discountNotCleared(
   const live = rows.filter((r) => !r.cancelled);
   if (live.some((r) => r.submitted && day(r.date) <= asOf)) return null;
   const draft = live.find((r) => !r.submitted);
+  let stale = false;
+  if (draft) {
+    try {
+      await assertCorrectionCurrent(
+        await fyo.doc.getDoc(ModelNameEnum.JournalEntry, String(draft.name))
+      );
+    } catch (e) {
+      if (!(e instanceof ValidationError)) throw e;
+      stale = true;
+    }
+  }
   return {
     invoice: invoiceName,
     discount,
     draft: draft ? String(draft.name) : null,
+    stale,
   };
 }

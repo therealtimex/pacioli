@@ -29,6 +29,7 @@ import {
   assertCancelKeepsWorth,
   assertOutflowsPostable,
 } from 'models/inventory/valuation';
+import { assertCorrectionCurrent } from 'models/inventory/receiptDiscountCorrection';
 import { AgentToolError } from './errors';
 
 /**
@@ -40,6 +41,9 @@ export async function outflowRefusal(doc: Doc): Promise<string | null> {
   if (doc.submitted || doc.cancelled) return null;
   try {
     await assertOutflowsPostable(doc);
+    // Issue 221 (Product/UX S2-2): a correction of a purchase invoice's
+    // discount whose goods moved since it was drafted.
+    await assertCorrectionCurrent(doc);
     return null;
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;

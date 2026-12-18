@@ -15,10 +15,9 @@ import {
 } from 'models/inventory/receiptDiscount';
 import {
   CORRECTION_LINK,
-  correctionPlan,
+  assertCorrectionCurrent,
   debitNotesLess,
 } from 'models/inventory/receiptDiscountCorrection';
-import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { moneyToString } from './money';
 import type { ReceiptDiscount } from './viewTypes';
@@ -72,11 +71,12 @@ async function withCorrection(
       less: await debitNotesLess(fyo, invoice),
     });
   } else {
-    const date =
-      calendarDateString(entry.get('date')) ??
-      String(entry.get('date')).slice(0, 10);
+    // Product/UX S2-2: never a split other than the rows it would post; a
+    // draft that no longer matches has none (the can't-post stop says why).
     try {
-      parts = (await correctionPlan(fyo, invoice, date, name)).parts;
+      const plan = await assertCorrectionCurrent(entry);
+      if (!plan) return {};
+      parts = plan.parts;
     } catch {
       return {};
     }

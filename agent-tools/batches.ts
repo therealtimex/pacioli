@@ -127,6 +127,7 @@ import {
   tillPaymentProblems,
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
+import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
@@ -1757,6 +1758,10 @@ export async function describeBatch(
 
   // #95 r94: who decided, by the name on their sign-in, and its revoke.
   const decider = await credentialRecordOf(fyo, batch.approverCredential);
+  const discounts =
+    options.items && options.costsNothing
+      ? await receiptDiscountsIn(fyo, items)
+      : new Map<string, Awaited<ReturnType<typeof withReceiptDiscount>>>();
   return {
     id: batch.id,
     kind: 'batch',
@@ -1871,6 +1876,9 @@ export async function describeBatch(
                   ? await withCostsNothing(fyo, i)
                   : {}
                 : {}),
+              // Issue 221 (Product/UX S2-1): a purchase discount's split,
+              // costed after the batch's earlier drafts as its rows are.
+              ...(discounts.get(i.id) ?? {}),
             }))
           ),
         }
@@ -2608,6 +2616,53 @@ async function itemState(
   if (refusal) return CANT_POST;
   projection.nothing?.set(item.id, costsNothingIn(entries));
   return 'current';
+}
+
+/**
+ * Issue 221 (Product/UX S2-1): beside each purchase invoice or correction of
+ * one in a batch, why it posts to stock and to the cost of goods sold, worked
+ * out with the batch's earlier stock drafts not posted yet as if posted, as
+ * its signed rows are (itemState's projection). Read only when the batch
+ * holds such a document.
+ */
+async function receiptDiscountsIn(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<Map<string, Awaited<ReturnType<typeof withReceiptDiscount>>>> {
+  const out = new Map<
+    string,
+    Awaited<ReturnType<typeof withReceiptDiscount>>
+  >();
+  const asks = (i: BatchItem) =>
+    i.schemaName === ModelNameEnum.PurchaseInvoice ||
+    i.schemaName === ModelNameEnum.JournalEntry;
+  if (!items.some(asks)) return out;
+  const pending: PendingStockEntry[] = [];
+  for (const i of [...items].sort((a, b) => a.position - b.position)) {
+    if (asks(i)) {
+      const extra = await withPendingStockEntries(fyo, [...pending], () =>
+        withReceiptDiscount(fyo, i)
+      );
+      if (extra.receiptDiscount) out.set(i.id, extra);
+      continue;
+    }
+    if (
+      i.consumedAt ||
+      !STOCK_SCHEMAS.includes(i.schemaName) ||
+      !(await fyo.db.exists(i.schemaName, i.name))
+    )
+      continue;
+    const doc = await withPendingStockEntries(fyo, [...pending], () =>
+      loadProjected(fyo, i.schemaName, i.name)
+    );
+    if (doc.submitted || doc.cancelled) continue;
+    pending.push(
+      ...(await withPendingStockEntries(fyo, [...pending], () =>
+        pendingStockEntriesOf(doc)
+      ))
+    );
+  }
+  return out;
 }
 
 /**

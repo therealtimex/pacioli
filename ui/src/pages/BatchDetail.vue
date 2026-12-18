@@ -88,6 +88,7 @@ import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import { quickApproveFor } from '../lib/review';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
+import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 
@@ -1090,6 +1091,13 @@ const typeName = (
                   v-if="item.costsNothing && item.snapshot"
                   :rows="item.costsNothing"
                   :content="contentOf(item.snapshot)"
+                  :currency="companyCurrency"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 221: why a purchase invoice posts to stock and 632. -->
+                <ReceiptDiscountNote
+                  v-if="item.receiptDiscount"
+                  :discount="item.receiptDiscount"
                   :currency="companyCurrency"
                   class="mt-2 ml-0 sm:ml-11"
                 />

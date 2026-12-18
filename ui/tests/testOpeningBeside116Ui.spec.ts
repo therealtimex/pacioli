@@ -377,6 +377,85 @@ test('issue 116: a batch names each of its opening entries with the same notice'
   t.end();
 });
 
+test('issue 221 (Product/UX S2-1): a batch shows a purchase invoice its note', async (t) => {
+  const item = {
+    id: 'APB-0202:1',
+    position: 1,
+    schemaName: 'PurchaseInvoice',
+    name: 'PINV-SYN-221',
+    contentHash: 'c'.repeat(64),
+    posted: null,
+    receiptDiscount: {
+      receipt: 'PREC-SYN-221',
+      posted: false,
+      rows: [
+        {
+          item: 'Hàng Thử',
+          location: 'Kho Thử',
+          units: 10,
+          left: 6,
+          discount: '100000.00',
+          inStock: '60000.00',
+          sold: '40000.00',
+        },
+      ],
+    },
+  };
+  const page = await mount(
+    {
+      id: 'APB-0202',
+      kind: 'batch',
+      action: 'submit',
+      status: 'pending',
+      effectiveStatus: 'pending',
+      batchHash: 'b'.repeat(64),
+      integrity: { ok: true },
+      documents: 1,
+      posted: 0,
+      summary: {
+        bySchema: { PurchaseInvoice: 1 },
+        dateRange: { from: '2026-11-10', to: '2026-11-10' },
+        accounts: [],
+        totals: { debit: '0.00', credit: '0.00' },
+        balanced: true,
+        unbalanced: [],
+        partial: [],
+      },
+      requestedBy: 'sample-agent',
+      requestReason: 'Supplier invoices (sample)',
+      requestedAt: '2026-11-10T02:00:00.000Z',
+      draftedBy: null,
+      selfApproved: false,
+      decision: null,
+      lapsed: null,
+      submitRefusals: [],
+      notCurrent: [],
+      items: [item],
+    },
+    'en',
+    'approver',
+    'BatchDetail'
+  );
+  try {
+    t.equal(
+      page.byTest('receipt-discount').length,
+      1,
+      'one note, under its item'
+    );
+    t.ok(
+      plain(page.text('receipt-discount')).includes('PREC-SYN-221'),
+      'naming the receipt'
+    );
+    t.ok(
+      page.one('receipt-discount-preview'),
+      'with the preview line (VN-Q12 open)'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
 test('stock in another opening entry: said, with no step for this one', async (t) => {
   const step = async (here: boolean) => {
     const page = await mount(

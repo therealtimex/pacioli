@@ -239,6 +239,8 @@ export default language({
       "{invoice}: {discount}. Ask your agent to draft its correction; it posts after approval.",
     'rnb.discountNotClearedDraft':
       "{invoice}: {discount}. Its correction {draft} is a draft, waiting for approval.",
+    'rnb.discountNotClearedStale':
+      "{invoice}: {discount}. Its correction {draft} can't post: the goods moved since it was drafted. Ask your agent to discard it and draft it again.",
     'rnb.unattributed': 'Not explained by a receipt',
     'rnb.unattributedNone':
       'Every entry on the account is explained by a receipt.',

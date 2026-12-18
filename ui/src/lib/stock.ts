@@ -355,6 +355,8 @@ export interface RnbReceipt {
     invoice: string;
     discount: string;
     draft: string | null;
+    /** The draft can't post as it stands: draft it again. */
+    stale?: boolean;
   }[];
 }
 export interface ReceivedNotBilledView {
