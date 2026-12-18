@@ -441,3 +441,36 @@ export function askedAgainWords(
       : '';
   return why ? `${asked} ${why}` : asked;
 }
+
+/**
+ * Issue 231 part 2 (Product/UX S2-1): where a draft's own requests stand,
+ * for its drafter's page: `waiting` while one can still post it (pending,
+ * or approved and not yet posted, single or in a batch), so changing files
+ * or links sends it back; `stale` when the last ones went out of date
+ * (the page asks again); `none` when there is none.
+ */
+export function requestState(
+  approvals: {
+    action?: string;
+    status: string;
+    effectiveStatus?: string;
+    posted?: unknown;
+  }[],
+  batches: { status: string; effectiveStatus?: string }[] = []
+): 'none' | 'waiting' | 'stale' {
+  const live = (status: string, effective?: string) =>
+    (status === 'pending' || status === 'approved') &&
+    (effective ?? status) === status;
+  const submits = approvals.filter((a) => (a.action ?? 'submit') === 'submit');
+  if (
+    submits.some((a) => !a.posted && live(a.status, a.effectiveStatus)) ||
+    batches.some((b) => live(b.status, b.effectiveStatus))
+  )
+    return 'waiting';
+  if (
+    submits.some((a) => a.effectiveStatus === 'stale') ||
+    batches.some((b) => b.effectiveStatus === 'stale')
+  )
+    return 'stale';
+  return 'none';
+}

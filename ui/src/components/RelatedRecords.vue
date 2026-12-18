@@ -66,6 +66,8 @@ const money = (r: RelatedRow) =>
     : t('linkedRecords.total', {
         amount: amt(r.amount.value, r.amount.currency),
       });
+/** Product/UX S4-1 (screens round): no "Party or remark" column when no row has one. */
+const anyDetail = computed(() => props.rows.some((r) => Boolean(r.detail)));
 const meta = (r: RelatedRow) =>
   [r.date ? day(r.date) : '', r.detail ?? '', money(r)]
     .filter(Boolean)
@@ -103,7 +105,9 @@ const meta = (r: RelatedRow) =>
           <th scope="col">{{ t('linkedRecords.col.how') }}</th>
           <th scope="col">{{ t('linkedRecords.col.record') }}</th>
           <th v-if="!compact" scope="col">{{ t('linkedRecords.col.date') }}</th>
-          <th scope="col">{{ t('linkedRecords.col.detail') }}</th>
+          <th v-if="anyDetail" scope="col">
+            {{ t('linkedRecords.col.detail') }}
+          </th>
           <th scope="col" class="num">{{ t('linkedRecords.col.amount') }}</th>
           <th v-if="approval" scope="col">
             <span class="sr-only">{{ t('linkedRecords.col.signed') }}</span>
@@ -167,7 +171,7 @@ const meta = (r: RelatedRow) =>
           <td v-if="!compact" class="related-wide whitespace-nowrap">
             {{ r.date ? day(r.date) : '' }}
           </td>
-          <td class="related-wide wrap-anywhere">
+          <td v-if="anyDetail" class="related-wide wrap-anywhere">
             {{ r.detail ?? '' }}
           </td>
           <td
@@ -186,7 +190,7 @@ const meta = (r: RelatedRow) =>
           </td>
           <td
             v-if="approval"
-            class="text-xs whitespace-nowrap"
+            class="related-signed text-xs whitespace-nowrap"
             data-test="related-signed"
           >
             <span v-if="r.signed" class="text-status-success-fg">{{
@@ -243,6 +247,12 @@ const meta = (r: RelatedRow) =>
   .related-meta {
     display: block;
     color: var(--color-text-muted);
+  }
+  /* Product/UX S4-2 (screens round): its own line, flush with the lines
+     above it (inline, it followed the cell's spacing). */
+  .related-tbl td.related-signed {
+    display: block;
+    padding: 0;
   }
 }
 </style>

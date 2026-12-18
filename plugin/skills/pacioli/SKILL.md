@@ -163,6 +163,8 @@ The Human's read-only views (`/api/view/*`) need the approver token, so they are
 
 The cash flow statement and the statement of changes in equity show how each account is classified (`basis`). When `basis.unclassified` lists an account with a movement, or a draws account shows as other equity, classify it with `set_statement_classification` (a recorded configuration change, no approval) and say why in `reason`. Draws and dividends are never guessed: mark the account `{ statement: "equity", component, movement: "distributions" }`.
 
+**Key figures (FP&A).** For burn, runway, operating margin, working capital, DSO and DPO, call `get_finance_kpis { asOf, months? }` (read-only). Quote each figure with its formula and parts as the answer gives them. Net burn leaves out financing inflows (loans, owners' money), so a raise never lengthens the runway: say so when you give the runway. Only cash that left the bank is paid out: equipment bought partly on a loan is listed in `nonCash`, not as cash spent. `runway.status` "notBurning" means the cash isn't running down; never turn it into a number. A refusal (`NO_FISCAL_YEAR`, `TOO_FEW_MONTHS`, `AFTER_LAST_ENTRY`) or a null figure with its `reason` (`NO_REVENUE`, `NO_SALES`, `NO_PURCHASES`, `NO_CURRENT_GROUPS`) is the answer: report it, don't estimate around it.
+
 A US sole proprietor's money in and out goes through Owner's Capital and Owner's Draws, never an expense: run `set_up_owner_accounts` first, then book as in JOURNAL_RECIPES.md §10.
 
 ## References

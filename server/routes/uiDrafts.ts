@@ -43,6 +43,13 @@ import { companySetupPending, setupRequiredError } from '../companySetup';
 import { companyFyo } from '../companies';
 import type { Fyo } from 'fyo';
 import { AGENT_TOOL_CALL } from '../../agent-tools/store';
+import {
+  isStored,
+  MAX_SOURCE_BYTES,
+  sha256Of,
+  SOURCE_DOCUMENTS,
+  sourceFilesFor,
+} from '../../agent-tools/sources/store';
 import { RouteContext, Router, sendJson } from '../http';
 
 export const UI_DRAFT_TOOLS = {
@@ -183,54 +190,198 @@ export async function draftedByOf(
 }
 
 /**
- * Issue 231: a person changes the linked records of a journal entry they
- * drafted here (set_journal_links, as the agent would: a draft only; a
- * change after the request makes it stale). An agent's draft is the
- * agent's to link: FORBIDDEN (reason NOT_YOUR_DRAFT).
+ * Issue 231: only who drafted a document here changes it here. A draft an
+ * agent made, or one whose drafter isn't known (verdict v34 S4-1), is
+ * FORBIDDEN (reason NOT_YOUR_DRAFT): the agent's tools change it.
  */
-async function journalLinksRoute(ctx: RouteContext) {
-  try {
-    const { who } = authorizeApproverWho(ctx.req.headers, 'ui/drafts/journal-entry-links');
-    if (companySetupPending()) throw setupRequiredError();
-    const fyo = companyFyo();
-    if (!fyo)
-      throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
-    const { input, draftedBy } = uiDraftInput(
-      who.kind === 'approver' ? ownDraftedBy(ctx.body, who.fullName) : ctx.body
+export async function requireOwnDraft(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  draftedBy: string,
+  does: { agent: string; own: string }
+): Promise<void> {
+  const by = await draftedByOf(fyo, schemaName, name);
+  if (!(by !== null && by.startsWith('human:') && samePrincipal(by.slice(6), draftedBy)))
+    throw new AgentToolError(
+      'FORBIDDEN',
+      by === null
+        ? `${name}: who drafted it isn't known, so ${does.agent}, not here.`
+        : `${name} was drafted by ${by.startsWith('human:') ? by.slice(6) : by}: only who drafted it ${does.own} here.`,
+      { reason: 'NOT_YOUR_DRAFT', draftedBy: by }
     );
-    const name = typeof input.name === 'string' ? input.name : '';
-    if (name) {
-      const by = await draftedByOf(fyo, 'JournalEntry', name);
-      // Verdict v34 S4-1: a draft with no known drafter is nobody's here.
-      if (!(by !== null && by.startsWith('human:') && samePrincipal(by.slice(6), draftedBy)))
-        throw new AgentToolError(
-          'FORBIDDEN',
-          by === null
-            ? `${name}: who drafted it isn't known, so its records are linked by the agent (set_journal_links), not here.`
-            : `${name} was drafted by ${by.startsWith('human:') ? by.slice(6) : by}: only who drafted it links its records here.`,
-          { reason: 'NOT_YOUR_DRAFT', draftedBy: by }
-        );
+}
+
+/**
+ * Issue 231: a person changes what a draft they made here relates to or
+ * carries, through the agent's own tool (a draft only; a change after the
+ * request makes it stale):
+ * - the linked records of a journal entry (set_journal_links);
+ * - its source files, on an invoice, payment or entry (attach_source,
+ *   detach_source; part 2).
+ */
+function ownDraftRoute(
+  route: string,
+  tool: 'set_journal_links' | 'attach_source' | 'detach_source',
+  does: { agent: string; own: string },
+  prepare?: Prepare
+) {
+  return async (ctx: RouteContext) => {
+    try {
+      const { who } = authorizeApproverWho(ctx.req.headers, `ui/drafts/${route}`);
+      if (companySetupPending()) throw setupRequiredError();
+      const fyo = companyFyo();
+      if (!fyo)
+        throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
+      const { input, draftedBy } = uiDraftInput(
+        who.kind === 'approver' ? ownDraftedBy(ctx.body, who.fullName) : ctx.body
+      );
+      let schemaName = 'JournalEntry';
+      if (tool !== 'set_journal_links') {
+        // Files: any document that records them (the links: an entry).
+        schemaName = typeof input.schemaName === 'string' ? input.schemaName : '';
+        if (!(SOURCE_DOCUMENTS as readonly string[]).includes(schemaName))
+          throw validationError([
+            { field: 'schemaName', message: `one of ${SOURCE_DOCUMENTS.join(', ')}` },
+          ]);
+      }
+      const name = typeof input.name === 'string' ? input.name : '';
+      if (name) await requireOwnDraft(fyo, schemaName, name, draftedBy, does);
+      const plan = prepare && name ? await prepare(fyo, schemaName, name, input) : {};
+      if (plan.answer) {
+        sendJson(ctx.res, 200, { success: true, draftedBy, result: plan.answer, replayed: false });
+        return;
+      }
+      const out = await invokeAgentTool(fyo, tool, input);
+      sendJson(ctx.res, 200, {
+        success: true,
+        draftedBy,
+        result: { ...(out.result as Record<string, unknown>), ...(plan.extra ?? {}) },
+        replayed: Boolean(out.idempotency?.replayed),
+      });
+    } catch (err) {
+      const e = toAgentToolError(err);
+      sendJson(ctx.res, httpStatusFor(e.code), {
+        success: false,
+        error: e.message,
+        code: e.code,
+        details: e.details ?? null,
+      });
     }
-    const out = await invokeAgentTool(fyo, 'set_journal_links', input);
-    sendJson(ctx.res, 200, {
-      success: true,
-      draftedBy,
-      result: out.result,
-      replayed: Boolean(out.idempotency?.replayed),
-    });
-  } catch (err) {
-    const e = toAgentToolError(err);
-    sendJson(ctx.res, httpStatusFor(e.code), {
-      success: false,
-      error: e.message,
-      code: e.code,
-      details: e.details ?? null,
-    });
+  };
+}
+
+type Prepare = (
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  input: Record<string, unknown>
+) => Promise<{ answer?: Record<string, unknown>; extra?: Record<string, unknown> }>;
+
+/** "scan.pdf" → "scan (2).pdf": the first name the draft doesn't have. */
+export function freeName(fileName: string, taken: Set<string>): string {
+  if (!taken.has(fileName)) return fileName;
+  const dot = fileName.lastIndexOf('.');
+  const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const ext = dot > 0 ? fileName.slice(dot) : '';
+  for (let n = 2; ; n++) {
+    const candidate = `${stem} (${n})${ext}`;
+    if (!taken.has(candidate)) return candidate;
   }
 }
+
+const bytesOf = (input: Record<string, unknown>) =>
+  typeof input.contentBase64 === 'string' ? Buffer.from(input.contentBase64, 'base64') : null;
+
+/**
+ * Issue 231 part 2 (Product/UX S2-3): a person never replaces a file by
+ * its name (phones and scanners repeat names). The same bytes again are
+ * "already attached" and nothing is stored, unless that file is missing,
+ * when they put it back under its own name and type. A name the draft has,
+ * with other bytes, is attached under the first free one ("scan (2).pdf").
+ */
+const attachOwn: Prepare = async (fyo, schemaName, name, input) => {
+  const bytes = bytesOf(input);
+  if (!bytes || !bytes.length) return {};
+  const files = await sourceFilesFor(fyo, schemaName, name);
+  const same = files.find((f) => f.sha256 === sha256Of(bytes));
+  if (same && isStored(fyo, same.sha256))
+    return { answer: { alreadyAttached: true, file: same, changed: false } };
+  if (same) {
+    input.fileName = same.fileName;
+    input.mediaType = same.mediaType;
+    return { extra: { putBack: true } };
+  }
+  // verifier v36: attach_source trims the name (checkFileName) and replaces
+  // by it, so the free name is found for the trimmed one; renamedFrom says
+  // the name as sent. A name the tool refuses is left to the tool.
+  const asked = typeof input.fileName === 'string' ? input.fileName : '';
+  const trimmed = asked.trim();
+  const free = freeName(trimmed, new Set(files.map((f) => f.fileName)));
+  if (free === trimmed) return {};
+  input.fileName = free;
+  return { extra: { renamedFrom: asked } };
+};
+
+/**
+ * Issue 231 part 2 (Product/UX (d)): "Put the file back" on a missing file:
+ * the bytes are taken only when they have the hash the draft names for that
+ * file, under its own name and type, so nothing signed changes.
+ */
+const putBackOwn: Prepare = async (fyo, schemaName, name, input) => {
+  const asked = typeof input.fileName === 'string' ? input.fileName : '';
+  const link = (await sourceFilesFor(fyo, schemaName, name)).find((f) => f.fileName === asked.trim());
+  if (!link)
+    throw new AgentToolError('NOT_FOUND', `fileName: "${asked}" is not attached to ${schemaName} "${name}"`, {
+      field: 'fileName',
+      issues: [{ field: 'fileName', message: 'not attached to this draft' }],
+    });
+  const bytes = bytesOf(input);
+  if (!bytes || sha256Of(bytes) !== link.sha256)
+    throw new AgentToolError('VALIDATION_ERROR', `contentBase64: not the same file as "${asked}" (its SHA-256 differs)`, {
+      field: 'contentBase64',
+      issues: [{ field: 'contentBase64', message: 'not the same file: its SHA-256 differs' }],
+      reason: 'NOT_THE_SAME_FILE',
+      sha256: link.sha256,
+    });
+  input.mediaType = link.mediaType;
+  return { extra: { putBack: true } };
+};
+
+/** A 10 MB file in base64 (4/3) plus the rest of the call, as the agent's route. */
+const ATTACH_MAX_BODY = Math.ceil((MAX_SOURCE_BYTES * 4) / 3) + 64 * 1024;
 
 export function register(router: Router) {
   for (const kind of Object.keys(UI_DRAFT_TOOLS) as UiDraftKind[])
     router.post(`/api/ui/drafts/${kind}`, draftRoute(kind));
-  router.post('/api/ui/drafts/journal-entry-links', journalLinksRoute);
+  router.post(
+    '/api/ui/drafts/journal-entry-links',
+    ownDraftRoute('journal-entry-links', 'set_journal_links', {
+      agent: 'its records are linked by the agent (set_journal_links)',
+      own: 'links its records',
+    })
+  );
+  router.post(
+    '/api/ui/drafts/source-attach',
+    ownDraftRoute('source-attach', 'attach_source', {
+      agent: 'its files are attached by the agent (attach_source)',
+      own: 'attaches its files',
+    }, attachOwn),
+    { maxBodyBytes: ATTACH_MAX_BODY }
+  );
+  router.post(
+    '/api/ui/drafts/source-put-back',
+    ownDraftRoute('source-put-back', 'attach_source', {
+      agent: 'its files are attached by the agent (attach_source)',
+      own: 'puts its files back',
+    }, putBackOwn),
+    { maxBodyBytes: ATTACH_MAX_BODY }
+  );
+  router.post(
+    '/api/ui/drafts/source-detach',
+    ownDraftRoute('source-detach', 'detach_source', {
+      agent: 'its files are removed by the agent (detach_source)',
+      own: 'removes its files',
+    })
+  );
 }

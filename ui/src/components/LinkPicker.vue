@@ -115,6 +115,9 @@ function add(r: RelatedRecord) {
     return;
   }
   emit('update:modelValue', [...props.modelValue, { ...r, how: 'linked' }]);
+  // Product/UX S3-1 (screens round): its button turns off once added;
+  // focus goes to the search field, never to the page's start.
+  searchField.value?.focus();
 }
 async function remove(i: number) {
   full.value = false;
@@ -193,8 +196,10 @@ watch(
     >
       {{ t('linkedRecords.pick.max') }}
     </p>
-    <div class="grid gap-2 sm:grid-cols-[auto_1fr]">
-      <div class="space-y-1">
+    <!-- Product/UX S4 (screens round): side by side from 640 px; the
+         arbitrary grid class built nothing (Tailwind 2, no JIT). -->
+    <div class="flex flex-col gap-2 sm:flex-row">
+      <div class="space-y-1 shrink-0">
         <Label :for="`${idPrefix}-type`">{{
           t('linkedRecords.pick.type')
         }}</Label>
@@ -209,7 +214,7 @@ watch(
           </option>
         </Select>
       </div>
-      <div class="space-y-1">
+      <div class="space-y-1 flex-1 min-w-0">
         <Label :for="`${idPrefix}-search`">{{
           t('linkedRecords.pick.search')
         }}</Label>

@@ -47,6 +47,10 @@ import Label from '../components/ui/Label.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import LinkPicker from '../components/LinkPicker.vue';
+import FilePicks from '../components/FilePicks.vue';
+import SourceFiles from '../components/SourceFiles.vue';
+import { ownFileRefusal, toBase64 } from '../lib/sources';
+import type { FileChip } from '../lib/sources';
 import {
   chipRefusal,
   linksBody,
@@ -72,6 +76,70 @@ const saved = ref<{ name: string } | null>(null);
 /** Issue 231 (Product/UX S2-3, D): the records it links, chosen before Save. */
 const links = ref<RelatedRecord[]>([]);
 const linkRefusal = ref<{ index: number; text: string } | null>(null);
+/**
+ * Issue 231 part 2 (Product/UX (c), S2-2): the files chosen before Save,
+ * sent once the draft exists, one by one. The approval buttons wait until
+ * each has its result (attached or refused); then the saved draft's Source
+ * files card is live, to replace a refused one before asking.
+ */
+const files = ref<FileChip<File>[]>([]);
+const filesSettled = ref(true);
+/**
+ * Product/UX S2 (as built): once a request exists from this page, its card
+ * is read-only (a change would make the request stale while this page says
+ * it waits); files change on the draft's page, which says so and asks again.
+ */
+const requested = ref(false);
+const filesStatus = ref('');
+const filesRefused = ref<{ name: string; text: string }[]>([]);
+async function sendFiles(name: string) {
+  const list = files.value;
+  if (!list.length) return;
+  filesSettled.value = false;
+  filesRefused.value = [];
+  let attached = 0;
+  try {
+    for (const [i, c] of list.entries()) {
+      filesStatus.value = t('ownFiles.sending', {
+        n: i + 1,
+        count: list.length,
+        file: c.fileName,
+      });
+      try {
+        await api.attachOwnSource(token(), {
+          draftedBy: session.name,
+          idempotencyKey: `${saveKey(Date.now(), Math.random, 'src')}-${i}`,
+          schemaName: 'JournalEntry',
+          name,
+          fileName: c.fileName,
+          mediaType: c.mediaType,
+          contentBase64: toBase64(new Uint8Array(await c.file.arrayBuffer())),
+        });
+        attached++;
+      } catch (err) {
+        const key =
+          err instanceof ApiError ? ownFileRefusal(err.details) : null;
+        filesRefused.value.push({
+          name: c.fileName,
+          text: key ? t(key) : handleError(err),
+        });
+      }
+    }
+  } finally {
+    filesStatus.value = attached
+      ? t('ownFiles.attached', { count: attached })
+      : '';
+    filesSettled.value = true;
+  }
+  await nextTick();
+  document
+    .querySelector<HTMLElement>(
+      filesRefused.value.length
+        ? '[data-test=je-files-refused]'
+        : '[data-test=je-files-status]'
+    )
+    ?.focus();
+}
 
 const currency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? null
@@ -177,6 +245,7 @@ async function save() {
     });
     const d = out.draft as { name?: string; journalEntry?: { name?: string } };
     saved.value = { name: String(d.journalEntry?.name ?? d.name ?? '') };
+    await sendFiles(saved.value.name);
   } catch (err) {
     // Issue 231 (S3-2): a link the core refuses is said at its chip, which
     // takes focus; everything chosen stays.
@@ -233,6 +302,11 @@ function startAnother() {
   form.value = newJournalForm(today);
   links.value = [];
   linkRefusal.value = null;
+  files.value = [];
+  requested.value = false;
+  filesStatus.value = '';
+  filesRefused.value = [];
+  filesSettled.value = true;
   issues.value = [];
   saved.value = null;
   posted.value = false;
@@ -483,6 +557,18 @@ const { back } = useBackLink(() => ({
             id-prefix="je-links"
           />
         </section>
+
+        <!-- Issue 231 part 2 (Product/UX (c)): its files, chosen before
+           Save and sent after it; Save stays the last thing on the form. -->
+        <section
+          v-if="!saved"
+          class="space-y-2"
+          :aria-label="t('sources.title')"
+          data-test="je-files"
+        >
+          <h2 class="font-semibold text-lg">{{ t('sources.title') }}</h2>
+          <FilePicks v-model="files" :disabled="saving" />
+        </section>
       </fieldset>
 
       <div v-if="!saved" class="flex flex-wrap gap-2">
@@ -493,11 +579,59 @@ const { back } = useBackLink(() => ({
     </Card>
 
     <template v-if="saved">
+      <p
+        v-if="filesStatus"
+        class="text-sm"
+        role="status"
+        tabindex="-1"
+        data-test="je-files-status"
+      >
+        {{ filesStatus }}
+      </p>
+      <Alert
+        v-if="filesRefused.length"
+        tone="error"
+        tabindex="-1"
+        data-test="je-files-refused"
+      >
+        <p>{{ t('ownFiles.notAttached') }}</p>
+        <ul class="mt-1 list-disc pl-5">
+          <li v-for="(r, i) in filesRefused" :key="i" class="break-words">
+            <span class="font-semibold">{{ r.name }}:</span>{{ ' '
+            }}{{ r.text }}
+          </li>
+        </ul>
+      </Alert>
+      <SourceFiles
+        v-if="filesSettled && !posted"
+        schema-name="JournalEntry"
+        :name="saved.name"
+        :own="!requested"
+        boxed
+        @changed="filesStatus = ''"
+      />
+      <p
+        v-if="requested && !posted"
+        class="text-sm text-text-muted"
+        data-test="je-files-on-draft"
+      >
+        {{ t('ownFiles.onDraftPage') }}{{ ' '
+        }}<router-link
+          :to="{
+            name: 'document',
+            params: { schemaName: 'JournalEntry', name: saved.name },
+          }"
+          class="link"
+          >{{ t('ownFiles.openDraft') }}</router-link
+        >
+      </p>
       <OwnDraftActions
+        v-if="filesSettled"
         schema-name="JournalEntry"
         :name="saved.name"
         :summary="form.userRemark"
         @posted="posted = true"
+        @asked="requested = true"
       />
       <Button variant="outline" data-test="je-another" @click="startAnother">
         {{ t('new.journalEntry') }}

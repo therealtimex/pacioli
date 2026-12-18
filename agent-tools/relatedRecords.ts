@@ -304,6 +304,28 @@ export async function relatedRecordsOf(
 }
 
 /** The numeric field a type's records are searched by, and their party's. */
+/**
+ * Issue 231 part 2 (lead): the figure a person types, as a plain number, or
+ * null when it isn't one. Grouping is read either way: "1,000,000.50", and
+ * as Vietnamese writes it, "1.000.000,50". A dot followed by groups of
+ * exactly three digits groups ("1.000" is 1000); any other dot is a decimal
+ * point ("1.5"). A lone comma before other than three digits is a decimal
+ * comma ("12,5"). Spaces group too ("1 000 000").
+ */
+export function amountOf(text: string): string | null {
+  const t = text.replace(/\s/g, '');
+  const sign = t.startsWith('-') ? '-' : '';
+  const body = sign ? t.slice(1) : t;
+  let plain: string | null = null;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(body))
+    plain = body.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(body))
+    plain = body.replace(/,/g, '');
+  else if (/^\d+(\.\d+)?$/.test(body)) plain = body;
+  else if (/^\d+,\d+$/.test(body)) plain = body.replace(',', '.');
+  return plain === null ? null : sign + plain;
+}
+
 const SEARCH_FIELDS: Record<string, { amount: string | null; party: string }> =
   {
     [ModelNameEnum.SalesInvoice]: { amount: 'grandTotal', party: 'party' },
@@ -337,9 +359,9 @@ export async function linkCandidates(
     tries.push({ name: like }, { [fields.party]: like });
     // Verdict v34 S2: a Currency is stored as text, the way fyo writes it
     // (pesa's `store`), so the figure given is written the same way; a
-    // bank line's either way round. "1,000" and "1 000" are 1000.
-    const figure = text.replace(/[\s,]/g, '');
-    if (fields.amount && /^-?\d+(\.\d+)?$/.test(figure)) {
+    // bank line's either way round.
+    const figure = amountOf(text);
+    if (fields.amount && figure !== null) {
       const stored = (v: string) => fyo.pesa(v).store;
       const abs = figure.replace(/^-/, '');
       tries.push({

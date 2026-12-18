@@ -41,7 +41,15 @@ const props = defineProps<{
   /** What it is, for the request's reason (the remark or the party). */
   summary: string;
 }>();
-const emit = defineEmits<{ (e: 'posted', approval: Approval): void }>();
+const emit = defineEmits<{
+  (e: 'posted', approval: Approval): void;
+  /**
+   * Issue 231 part 2 (Product/UX S2, S3-1 as built): a request now exists
+   * (asked, or Approve and post cancelled: the request stays), so the page
+   * can stop changes or read the draft again.
+   */
+  (e: 'asked', approval: Approval): void;
+}>();
 
 const secondRequired = ref<boolean | null>(null);
 const approval = ref<Approval | null>(null);
@@ -102,6 +110,7 @@ async function askOnly() {
   busy.value = 'ask';
   try {
     asked.value = await request();
+    emit('asked', asked.value);
   } catch (err) {
     error.value = explain(err, 'own.requestFailed');
   } finally {
@@ -150,7 +159,10 @@ async function confirm() {
 function cancel() {
   confirming.value = false;
   // The request stays, pending (or approved): its page lists it.
-  if (approval.value) asked.value = approval.value;
+  if (approval.value) {
+    asked.value = approval.value;
+    emit('asked', approval.value);
+  }
 }
 </script>
 

@@ -112,6 +112,13 @@ export function register(router: Router) {
     (ctx) => respond(ctx, 'create_draft_expense_claim'),
     { maxBodyBytes: ATTACH_SOURCE_MAX_BODY, agentSurface: true }
   );
+  // Issue 232: the FP&A tools under the issue's /finance/ path too; the
+  // same tools, the same keys.
+  router.post(
+    '/api/agent-tools/finance/kpis',
+    (ctx) => respond(ctx, 'get_finance_kpis'),
+    { agentSurface: true }
+  );
   router.post(
     '/api/agent-tools/:tool',
     (ctx) => respond(ctx, ctx.params.tool),
