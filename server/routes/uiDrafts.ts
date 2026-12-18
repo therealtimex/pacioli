@@ -49,9 +49,13 @@ import {
   sha256Of,
   SOURCE_DOCUMENTS,
   sourceFilesFor,
+  sourcesDir,
   storeBytes,
 } from '../../agent-tools/sources/store';
 import { randomUUID } from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { RouteContext, Router, sendJson } from '../http';
 
@@ -402,6 +406,12 @@ export function register(router: Router) {
  * file. Each put-back is an AuditRecord (SourcePutBack) on the record, by
  * who did it. A draft's files are put back by who drafted it (source-put-back
  * under /api/ui/drafts), or by the agent (attach_source).
+ *
+ * The record and the bytes go together (lead, sweep item 3 of issue 231): the
+ * AuditRecord is written first, in a transaction, and the bytes stored last
+ * inside it, so a store that fails rolls the record back. If the commit
+ * fails after the bytes are stored, they are taken out again: a file is
+ * never back without its record.
  */
 async function putBackPosted(ctx: RouteContext) {
   try {
@@ -457,21 +467,30 @@ async function putBackPosted(ctx: RouteContext) {
       });
       return;
     }
-    storeBytes(fyo, bytes);
     const auditRecord = `put-back:${randomUUID()}#${name}`;
-    await fyo.doc
-      .getNewDoc(ModelNameEnum.AuditRecord, {
-        name: auditRecord,
-        run: 'ui',
-        source: 'put_back_source',
-        kind: 'SourcePutBack',
-        targetType: schemaName,
-        targetName: name,
-        before: JSON.stringify(link),
-        after: JSON.stringify(link),
-        note: `put_back_source by human:${by}: Put back on the posted record from a copy with the same SHA-256`,
-      })
-      .sync();
+    let stored = false;
+    try {
+      await withDbTransaction(fyo, async () => {
+        await fyo.doc
+          .getNewDoc(ModelNameEnum.AuditRecord, {
+            name: auditRecord,
+            run: 'ui',
+            source: 'put_back_source',
+            kind: 'SourcePutBack',
+            targetType: schemaName,
+            targetName: name,
+            before: JSON.stringify(link),
+            after: JSON.stringify(link),
+            note: `put_back_source by human:${by}: Put back on the posted record from a copy with the same SHA-256`,
+          })
+          .sync();
+        storeBytes(fyo, bytes);
+        stored = true;
+      });
+    } catch (err) {
+      if (stored) unstorePutBack(fyo, link.sha256, `${schemaName} ${name}`);
+      throw err;
+    }
     sendJson(ctx.res, 200, {
       success: true,
       putBackBy: by,
@@ -485,6 +504,22 @@ async function putBackPosted(ctx: RouteContext) {
       code: e.code,
       details: e.details ?? null,
     });
+  }
+}
+
+/**
+ * Takes out the bytes a put-back stored when its record didn't commit. Only
+ * for that: nothing was there under this hash that matched it (the route
+ * checked), so the file is missing again, as before the put-back.
+ */
+function unstorePutBack(fyo: Fyo, sha: string, record: string) {
+  try {
+    fs.rmSync(path.join(sourcesDir(fyo), sha), { force: true });
+  } catch (error) {
+    console.error(
+      `[sources] ${record}: the put-back of ${sha} wasn't recorded, and its bytes couldn't be taken out:`,
+      error
+    );
   }
 }
 

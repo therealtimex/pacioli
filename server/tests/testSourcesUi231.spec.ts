@@ -848,6 +848,64 @@ test('issue 231 part 3: Put the file back on a posted record: the same hash only
   t.notOk(fs.existsSync(stored), 'nothing stored by any of those');
   t.equal((await audits()).length, 0, 'nothing recorded by any of those');
 
+  // Sweep item 3 (lead): the record and the bytes go together.
+  const db = fyo.db as Any;
+  fs.mkdirSync(stored);
+  const storeFails = await put(approver, {});
+  fs.rmdirSync(stored);
+  t.deepEqual(
+    [
+      storeFails.body.success,
+      storeFails.status >= 500,
+      (await audits()).length,
+    ],
+    [false, true, 0],
+    `the bytes can't be stored: refused, and its record rolled back (${storeFails.status} ${storeFails.body.code})`
+  );
+  t.notOk(fs.existsSync(stored), 'nothing stored');
+
+  const insert = db.insert;
+  db.insert = async (schemaName: string, ...rest: unknown[]) => {
+    if (schemaName === 'AuditRecord') throw new Error('disk full (test)');
+    return insert.call(fyo.db, schemaName, ...rest);
+  };
+  const recordFails = await put(approver, {});
+  delete db.insert;
+  t.deepEqual(
+    [
+      recordFails.body.success,
+      recordFails.status >= 500,
+      (await audits()).length,
+    ],
+    [false, true, 0],
+    `the record can't be written: refused (${recordFails.status} ${recordFails.body.code})`
+  );
+  t.notOk(fs.existsSync(stored), 'and the bytes are not stored');
+
+  const release = db.releaseSavepoint;
+  let released = 0;
+  db.releaseSavepoint = async (savepoint: string) => {
+    released++;
+    throw new Error(`commit failed (test): ${savepoint}`);
+  };
+  const commitFails = await put(approver, {});
+  delete db.releaseSavepoint;
+  t.equal(db.releaseSavepoint, release, 'the commit is restored');
+  t.deepEqual(
+    [commitFails.body.success, released, (await audits()).length],
+    [false, 1, 0],
+    `the commit fails after the bytes were stored: refused, nothing recorded (${commitFails.status} ${commitFails.body.code})`
+  );
+  t.notOk(
+    fs.existsSync(stored),
+    'and the stored bytes are taken out again: never back without its record'
+  );
+  t.equal(
+    ((await listed()).sources as Any[])[0]?.missing,
+    true,
+    'still missing, so it can be put back again'
+  );
+
   const back = await put(approver, { fileName: ' hoa-don.pdf ' });
   t.deepEqual(
     [
