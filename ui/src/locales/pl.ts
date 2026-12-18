@@ -10626,7 +10626,7 @@ export default language({
     'fctReturn.link.cannot.shared': '{name} zawiera podatek kilku wykonawców, więc powiązanie by go podzieliło.',
     'fctReturn.link.cannot.before': '{name} ma datę wcześniejszą niż ta płatność, więc nie może zawierać jej podatku.',
     'fctReturn.link.cannot.elsewise': '{name} nie można powiązać z tą płatnością.',
-    'fctReturn.link.cannotThen': 'Dla niego: gdy już wiesz, poproś agenta o zapisanie każdej płatności z jej podatkiem w jednym zapisie; właściciel zatwierdza każdy krok.',
+    'fctReturn.link.cannotThen': 'Dla niego: gdy już wiesz, poproś agenta o zapisanie każdej płatności z jej własnym podatkiem w jednym zapisie. Najpierw trzeba anulować te zapisy, a właściciel zatwierdza każdy krok.',
     'fctReturn.link.b': 'Jej podatek jest w {entry}, jak wskazano {date}.',
     'fctReturn.link.changeFor': 'Zmień zapis z podatkiem dla {name}',
     'fctReturn.link.moved.in': 'Zmienione przez powiązanie zapisane {date}: {entry}, zaksięgowany {posted}, zawiera podatek za {payment}, zapłaconą {paid}, więc liczy się tutaj, a nie w {other}.',

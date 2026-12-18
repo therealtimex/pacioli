@@ -1319,7 +1319,7 @@ test('vn11 link 5: the month says where a linked payment’s tax is, the move in
       .includes(
         w('fctReturn.link.lineMoved', { entry: 'JV-1006', date: '2 Oct 2026' })
       ) ||
-      /Tax in JV-1006, posted .*, as you said/.test(
+      /Tax in JV-1006, posted .*, as the owner said/.test(
         p.text('fct-return-payment-linked')
       ),
     p.text('fct-return-payment-linked')
@@ -1409,6 +1409,39 @@ test('vn11 link 6: the pure parts', (t) => {
     [['JV-1018', 'shared']]
   );
   t.end();
+});
+
+test('vn11 link 8 (verdict v28): the step for an entry that can’t be linked keeps the cancelling; nobody is told “you” for the owner’s link', (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const x = words(lang);
+    t.ok(
+      x['fctReturn.link.cannotThen'].endsWith(
+        x['fctReturn.noFigures.see.apart']
+      ),
+      `${lang}: today’s step whole, cancelling first`
+    );
+  }
+  const keys = ['b', 'line', 'lineMoved', 'staleHere', 'lineLost'].map(
+    (k) => `fctReturn.link.${k}`
+  );
+  t.deepEqual(
+    keys.filter((k) => /\byou(r)?\b/i.test(words('en')[k])),
+    [],
+    'en: the owner, not “you”'
+  );
+  t.deepEqual(
+    keys.filter((k) => /\bbạn\b/.test(words('vi')[k])),
+    [],
+    'vi: chủ sở hữu, not “bạn”'
+  );
+  t.end();
+});
+
+test('vn11 link 9 (verdict v28 S4): an approver reads line B but gets no Change', async (t) => {
+  const p = await page(ONE_LINKED, 'approver', 'en', ONE_QUERY);
+  t.ok(p.text('fct-return-linked').includes('as the owner said'));
+  t.equal(p.one('fct-return-linked-change'), null, 'no Change');
+  p.unmount();
 });
 
 test('vn11 link 7: every link word in vi and pl, with the same placeholders', (t) => {

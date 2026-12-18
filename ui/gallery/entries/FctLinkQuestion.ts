@@ -22,7 +22,9 @@ const saved = (name: string, after: string | null) => ({
     after: after ? { schemaName: 'JournalEntry', name: after } : null,
     changed: true,
     actionId: 'APA-0431',
-    words: `Saved: the tax in ${name} is for ${after}.`,
+    words: after
+      ? `Saved: the tax in ${name} is for ${after}.`
+      : `Saved: the tax in ${name} is for no payment.`,
   },
 });
 /** The first entry saves; the second is refused: the owner sees which. */
