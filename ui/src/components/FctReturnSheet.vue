@@ -137,9 +137,17 @@ const asking = (party: string) =>
   props.owner && !byMonth.value ? questionFor(props.ret, party) : [];
 /** Line B's Change, open for this contractor. */
 const changing = ref<string | null>(null);
+/**
+ * What Change offers: the entries linked here, and those linked to no
+ * payment yet, each on its saved choice (Product/UX ask 17 S2-1). An entry
+ * left at "Neither, or not sure" is answered here later; once this payment
+ * has figures, the question above is gone. Entries linked to another
+ * payment are that payment's to change.
+ */
 const changeEntries = (party: string) =>
   questionFor(props.ret, party).filter(
-    (e) => one.value && e.linkedTo && payKey(e.linkedTo) === payKey(one.value)
+    (e) =>
+      one.value && (!e.linkedTo || payKey(e.linkedTo) === payKey(one.value))
   );
 const bId = (party: string) => `${idOf(party)}-linked`;
 const changeId = (party: string) => `${idOf(party)}-link-change`;

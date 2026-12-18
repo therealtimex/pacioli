@@ -1207,7 +1207,10 @@ test('vn11 link 2: saved to this payment: the figures come, focus on line B; Cha
   await p.click('fct-return-linked-change');
   t.ok(p.one('fct-link-question'), 'Change opens the same fieldset in place');
   t.ok(p.one('fct-link-entry-JV-1019'));
-  t.equal(p.one('fct-link-entry-JV-1020'), null, 'only the entry linked here');
+  t.ok(
+    p.one('fct-link-entry-JV-1020'),
+    'and the entry left at Neither (Product/UX ask 17 S2-1)'
+  );
   t.deepEqual(checked(p, 'JV-1019'), ['JournalEntry/JV-1012'], 'as saved');
   t.ok(
     p.text('fct-link-entry-JV-1019').includes(w('fctReturn.link.neitherNow')),
@@ -1435,6 +1438,70 @@ test('vn11 link 8 (verdict v28): the step for an entry that can’t be linked ke
     'vi: chủ sở hữu, not “bạn”'
   );
   t.end();
+});
+
+test('vn11 link 10 (Product/UX ask 17 S2-1): an entry left at Neither is linked later through Change; one linked elsewhere isn’t offered', async (t) => {
+  let p = await page(ONE_LINKED, 'owner', 'en', ONE_QUERY);
+  await p.click('fct-return-linked-change');
+  t.deepEqual(checked(p, 'JV-1019'), ['JournalEntry/JV-1012'], 'linked here');
+  t.deepEqual(checked(p, 'JV-1020'), [''], 'not sure: Neither');
+  t.ok(
+    p.text('fct-link-entry-JV-1019').includes(w('fctReturn.link.neitherNow')),
+    'Neither takes the link away where there is one'
+  );
+  t.ok(
+    p.text('fct-link-entry-JV-1020').includes(w('fctReturn.link.neither')) &&
+      !p
+        .text('fct-link-entry-JV-1020')
+        .includes(w('fctReturn.link.neitherNow')),
+    'and is “not sure” where there is none'
+  );
+  await choose(p, 'JV-1020', 'JV-1012');
+  posts = [];
+  saveAnswer = () => linkAnswer('JV-1012', 'APA-0433');
+  sent = [];
+  await saveLinks(p);
+  t.deepEqual(
+    posts.map((b) => b.fctTaxForPayment),
+    [
+      {
+        party: HARBOR,
+        withholding: { schemaName: 'JournalEntry', name: 'JV-1020' },
+        payment: { schemaName: 'JournalEntry', name: 'JV-1012' },
+      },
+    ],
+    'only the second entry is sent'
+  );
+  t.equal(sent.length, 1, 'read again');
+  p.unmount();
+
+  const elsewhere: FctReturn = {
+    ...ONE_LINKED,
+    payment: {
+      ...ONE_LINKED.payment!,
+      linkQuestion: [
+        {
+          party: HARBOR,
+          entries: [
+            LINKED_ENTRIES[0],
+            {
+              ...LINK_ENTRIES[1],
+              linkedTo: { schemaName: 'JournalEntry', name: 'JV-1017' },
+            },
+          ],
+        },
+      ],
+    },
+  };
+  p = await page(elsewhere, 'owner', 'en', ONE_QUERY);
+  await p.click('fct-return-linked-change');
+  t.ok(p.one('fct-link-entry-JV-1019'));
+  t.equal(
+    p.one('fct-link-entry-JV-1020'),
+    null,
+    'linked to JV-1017: that payment’s to change'
+  );
+  p.unmount();
 });
 
 test('vn11 link 9 (verdict v28 S4): an approver reads line B but gets no Change', async (t) => {
