@@ -1129,6 +1129,10 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'schedule-c': '72',
   'form-1120': '72',
   'form-1120-s': '72',
+  // Task vn11 (Product/UX 15 S3-1): the PIT page holds the year's annex
+  // 05-1, eight columns; at 48 rem it scrolled at every desktop width.
+  // One width for both returns, so the page never jumps.
+  'pit-return': '72',
   'form-1065': '72',
   'gst-register': 'full',
   'statutory-forms': 'full',
@@ -1217,7 +1221,6 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'member-business': '48',
   'vat-return': '48',
   'contractor-return': '48',
-  'pit-return': '48',
   'cit-quarters': '48',
   'cit-return': '48',
   signin: '48',

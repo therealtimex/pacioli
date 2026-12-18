@@ -41,6 +41,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { inStockOrder, stockDatesUpdatedAt } from './stockOrder';
 import {
   DraftedLink,
   INVOICE_TO_TRANSFER,
@@ -598,13 +599,23 @@ async function sourcesOf(
       }
     }
   }
-  // Latest first: by date, then as entered.
-  return sources.sort(
+  return latestFirst(sources, await stockDatesUpdatedAt(fyo));
+}
+
+/**
+ * Shipments or receipts, the latest first: the stock ledger's order
+ * (stockOrder.ts), turned round.
+ */
+export function latestFirst<
+  T extends { name: string; date: string; created: string }
+>(documents: T[], updatedAt: string | null): T[] {
+  const given = [...documents].sort(
     (a, b) =>
-      b.date.localeCompare(a.date) ||
-      b.created.localeCompare(a.created) ||
-      b.name.localeCompare(a.name)
+      a.date.localeCompare(b.date) ||
+      a.created.localeCompare(b.created) ||
+      a.name.localeCompare(b.name)
   );
+  return inStockOrder(given, updatedAt).reverse();
 }
 
 /**

@@ -146,6 +146,18 @@ const CALENDAR_DATE_SCHEMAS = new Set([
   'Payment',
 ]);
 
+/**
+ * Stock documents and their ledger entries (issue 184): `date` is the day
+ * and nothing more, whatever time the value holds. A row saved before holds
+ * a moment, and is still read as one.
+ */
+const DAY_ONLY_SCHEMAS = new Set([
+  'Shipment',
+  'PurchaseReceipt',
+  'StockMovement',
+  'StockLedgerEntry',
+]);
+
 export function isCalendarDateField(field: {
   fieldname: string;
   fieldtype: string;
@@ -155,7 +167,19 @@ export function isCalendarDateField(field: {
     field.fieldname === 'date' &&
     field.fieldtype === 'Datetime' &&
     !!field.schemaName &&
-    CALENDAR_DATE_SCHEMAS.has(field.schemaName)
+    (CALENDAR_DATE_SCHEMAS.has(field.schemaName) ||
+      DAY_ONLY_SCHEMAS.has(field.schemaName))
+  );
+}
+
+/** Whether such a field is stored without any time of day (issue 184). */
+export function isDayOnlyField(field: {
+  fieldname: string;
+  fieldtype: string;
+  schemaName?: string;
+}): boolean {
+  return (
+    isCalendarDateField(field) && DAY_ONLY_SCHEMAS.has(field.schemaName ?? '')
   );
 }
 

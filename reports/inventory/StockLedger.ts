@@ -10,7 +10,11 @@ import { Report } from 'reports/Report';
 import { ColumnField, ReportCell, ReportData, ReportRow } from 'reports/types';
 import { Field, RawValue } from 'schemas/types';
 import { isNumeric } from 'utils/index';
-import { getRawStockLedgerEntries, getStockLedgerEntries } from './helpers';
+import {
+  dayStart,
+  getRawStockLedgerEntries,
+  getStockLedgerEntries,
+} from './helpers';
 import { ComputedStockLedgerEntry, ReferenceType } from './types';
 
 export class StockLedger extends Report {
@@ -101,8 +105,8 @@ export class StockLedger extends Report {
       return [];
     }
 
-    const fromDate = this.fromDate ? Date.parse(this.fromDate) : null;
-    const toDate = this.toDate ? Date.parse(this.toDate) : null;
+    const fromDate = dayStart(this.fromDate);
+    const toDate = dayStart(this.toDate);
 
     if (!this.ascending) {
       rawData.reverse();

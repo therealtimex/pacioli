@@ -142,6 +142,16 @@ export interface PointsBack {
 }
 
 /**
+ * Issue 197: points a sale earned that later sales used and no sale gives any
+ * more, once it is cancelled or its goods are back (agent-tools/viewTypes.ts).
+ */
+export interface PointsSpent {
+  sale: string;
+  done: boolean;
+  usedOn: { sale: string; points: number; value: string | null }[];
+}
+
+/**
  * Task pr1 (issue 175): each rate inside one signed tax row, from the
  * server (agent-tools/approvalTaxRates.ts); not signed. `rates` null: the
  * row's lines are at different rates and the document changed since, so the
@@ -174,6 +184,8 @@ export interface BatchItem {
   taxRates?: SignedTaxRate[];
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
+  /** Issue 197: earned points later sales used, read live. */
+  pointsSpent?: PointsSpent;
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
   /**
@@ -514,6 +526,8 @@ export interface Approval {
   taxRates?: SignedTaxRate[];
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
+  /** Issue 197: earned points later sales used, read live. */
+  pointsSpent?: PointsSpent;
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
   /** #70 (agent r128): kind, total, parties, dates, from what is signed. */

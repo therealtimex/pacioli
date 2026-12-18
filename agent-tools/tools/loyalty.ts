@@ -23,13 +23,16 @@ import {
   isLoyaltyProgramExpiredAndMaxed,
   loyaltyAmountOf,
   loyaltyProgramEarningStatus,
-  redeemableLoyaltyPoints,
+  loyaltyShortfallsOf,
+  lotKey,
+  redeemableLoyaltyLots,
 } from 'models/helpers';
 import type { Money } from 'pesa';
 import { FieldIssue, validationError } from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import { disabledAccountMessage } from '../imports/accounts';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
+import { spentPointsValue } from '../pointsSpent';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 
@@ -55,6 +58,20 @@ function serializeProgram(doc: Doc, asOf = dateToISO(new Date()) as string) {
     asOf,
     earning: loyaltyProgramEarningStatus(doc, asOf),
   };
+}
+
+/**
+ * Issue 197: the last day a lot's points can be used: the day before its
+ * expiry date. Null when they don't expire: its expiry is then no later than
+ * the day they were earned (models/helpers.ts loyaltyLotsOf).
+ */
+function lastDayOf(postingDate: unknown, expiryDate: unknown): string | null {
+  const posted = dateToISO(postingDate as Date | string);
+  const expiry = dateToISO(expiryDate as Date | string);
+  if (!posted || !expiry || expiry <= posted) return null;
+  const day = dateFromISO(expiry);
+  day.setDate(day.getDate() - 1);
+  return dateToISO(day);
 }
 
 const tierSpec = s.object({
@@ -358,7 +375,7 @@ export const getCustomerLoyaltyTool: ReadTool = {
   name: 'get_customer_loyalty',
   kind: 'read',
   description:
-    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiry, invoiceTotal: the invoice's grand total; for a redemption, redeemedValue: what the points took off the invoice when it posted, whatever the program's point value is now; null for points earned). An entry with `returnOf` is a return of a sale partly paid with points, against that sale: it gave the points back (positive, on the return's date; redeemedValue is negative), and a later negative one took them back when the return was cancelled.",
+    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiryDate, lastDay: the last day they can be used, the day before expiryDate, null when they don't expire; invoiceTotal: the invoice's grand total; for a redemption, redeemedValue: what the points took off the invoice when it posted, whatever the program's point value is now; null for points earned). An entry with `returnOf` is a return of a sale partly paid with points, against that sale: it gave the points back (positive, on the return's date; redeemedValue is negative), and a later negative one took them back when the return was cancelled. An entry with `takenBack` is points a sale had earned, taken back when it was cancelled or its goods were returned (negative, redeemedValue null), or the earning itself once all of it was taken back. `redeemable` on positive entries: true when some of these points can still be used as at asOf; false when they were used, taken back, have expired or are held for a later sale. `uncovered` lists the sales that used points no posted sale gives any more ({ invoice, date, points, value: what those points took off it }): a sale that earned them was cancelled or returned after they were used; empty when there are none.",
   input: s.object({
     party: s.string({ max: 200, description: 'The customer.' }),
     asOf: s.optional(
@@ -420,6 +437,9 @@ export const getCustomerLoyaltyTool: ReadTool = {
     const postedValues = new Map<string, Money>();
     // Issue 201: a return of such a sale gives points back.
     const returnOf = new Map<string, string>();
+    const redeems = new Set<string>();
+    // Issue 197: a credit note takes points back from the sale it is of.
+    const earnedBy = new Map<string, string>();
     for (let i = 0; i < redeemedOn.length; i += 500) {
       for (const row of (await fyo.db.getAllRaw('SalesInvoice', {
         fields: [
@@ -430,14 +450,27 @@ export const getCustomerLoyaltyTool: ReadTool = {
         ],
         filters: { name: ['in', redeemedOn.slice(i, i + 500)] },
       })) as Record<string, unknown>[]) {
+        if (row.redeemLoyaltyPoints) redeems.add(row.name as string);
         const value = row.redeemLoyaltyPoints
           ? postedLoyaltyValueOf(fyo, row.postedLoyaltyValue)
           : undefined;
         if (value) postedValues.set(row.name as string, value);
+        if (!row.redeemLoyaltyPoints && row.returnAgainst)
+          earnedBy.set(row.name as string, row.returnAgainst as string);
         if (row.redeemLoyaltyPoints && row.returnAgainst)
           returnOf.set(row.name as string, row.returnAgainst as string);
       }
     }
+    // Issue 197: which points are still there, as redemption counts them.
+    const can = await redeemableLoyaltyLots(fyo, input.party, asOf);
+    const earner = (e: Record<string, unknown>) =>
+      earnedBy.get(e.invoice as string) ?? (e.invoice as string);
+    const kept = new Map<string, number>();
+    for (const e of entries)
+      kept.set(
+        earner(e),
+        (kept.get(earner(e)) ?? 0) + Number(e.loyaltyPoints ?? 0)
+      );
     return {
       party: input.party,
       program: programName,
@@ -466,22 +499,50 @@ export const getCustomerLoyaltyTool: ReadTool = {
             message:
               'This customer is not enrolled in a loyalty program; invoices earn no points.',
           },
-      redeemable: party.loyaltyProgram
-        ? await redeemableLoyaltyPoints(fyo, input.party, asOf)
-        : 0,
+      redeemable: party.loyaltyProgram ? can.points : 0,
+      // Issue 197: redemptions no posted sale's points cover any more.
+      uncovered: await Promise.all(
+        (
+          await loyaltyShortfallsOf(fyo, input.party)
+        ).map(async ({ invoice, date, short }) => ({
+          invoice,
+          date,
+          points: short,
+          value: await spentPointsValue(fyo, invoice, short),
+        }))
+      ),
       entries: await Promise.all(
         entries.map(async (e) => {
           const entryPoints = Number(e.loyaltyPoints ?? 0);
           const sale = returnOf.get(e.invoice as string);
           const given = postedValues.get(e.invoice as string)?.abs();
+          // Issue 197: points it earned, taken back by its cancel, or by a
+          // credit note: nobody redeemed them.
+          const isLot = !redeems.has(e.invoice as string);
+          const gone = (kept.get(earner(e)) ?? 0) <= 0;
+          const takenBack =
+            (isLot && entryPoints < 0) ||
+            ((isLot || !!sale) && entryPoints > 0 && gone);
+          const posted = day(e.postingDate);
+          const expiry = day(e.expiryDate);
+          const redeemable =
+            !!party.loyaltyProgram &&
+            !takenBack &&
+            (isLot || !!sale) &&
+            can.lots.has(
+              lotKey({ posted, expiry: expiry > posted ? expiry : null })
+            );
           return {
             invoice: e.invoice as string,
             ...(sale ? { returnOf: sale } : {}),
+            ...(takenBack ? { takenBack } : {}),
+            ...(entryPoints > 0 ? { redeemable } : {}),
             date: dateToISO(e.postingDate),
             points: entryPoints,
             program: e.loyaltyProgram as string,
             tier: (e.loyaltyProgramTier as string) || null,
             expiryDate: dateToISO(e.expiryDate),
+            lastDay: lastDayOf(e.postingDate, e.expiryDate),
             invoiceTotal: moneyToString(fyo.pesa(e.purchaseAmount as string)),
             // agent r214 (core2 r168 sweep): what a redemption took off the
             // invoice, as it posted; null for points earned.
@@ -489,7 +550,7 @@ export const getCustomerLoyaltyTool: ReadTool = {
               ? given
                 ? moneyToString(entryPoints < 0 ? given : given.neg())
                 : null
-              : entryPoints < 0
+              : entryPoints < 0 && !takenBack
               ? moneyToString(
                   postedValues.get(e.invoice as string) ??
                     loyaltyAmountOf(

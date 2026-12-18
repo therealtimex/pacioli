@@ -20,6 +20,7 @@ import {
   getTestSetupWizardOptions,
 } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
+import { handleApprovalsRequest } from '../approverHttp';
 import { postUiBatch } from '../approverPost';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
@@ -387,6 +388,64 @@ for (const c of COUNTRIES) {
     cash -= 220;
     await finish(t, session, 'and so does its return’s');
     t.equal(await points(), was, 'which takes them back');
+  });
+
+  test(`${c.country}: a till session's batch judges its sale and return in posting order (issue 197)`, async (t) => {
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Saver',
+        role: 'Customer',
+        loyaltyProgram: 'Club',
+        defaultAccount: (await leaf({ accountType: 'Receivable' }))[0],
+      })
+      .sync();
+    const sale = async (session: string, points: number, due: number) => {
+      const { sale } = (await recordSale(fyo, session, {
+        idempotencyKey: key('sale'),
+        draftedBy: 'Dee',
+        customer: 'Saver',
+        lines: [{ item: 'Plain Cup', quantity: 2 }],
+        ...(points ? { redeemLoyaltyPoints: points * c.k } : {}),
+        payments: [{ method: 'Cash', amount: String(due * c.k) }],
+      })) as Any;
+      cash += due;
+      return sale.invoice as string;
+    };
+    const first = await open();
+    const earned = await sale(first, 0, 200);
+    await finish(t, first, 'it earns 200 points: its session posts');
+    const session = await open();
+    const uses = await sale(session, 90, 110);
+    const { sale: back } = (await recordReturn(fyo, session, {
+      idempotencyKey: key('return'),
+      draftedBy: 'Dee',
+      returnAgainst: earned,
+      lines: [{ item: 'Plain Cup', quantity: 2 }],
+      refundMethod: 'Cash',
+    })) as Any;
+    cash -= 200;
+    const batch = await close(session);
+    const page = (await handleApprovalsRequest(
+      {
+        method: 'GET',
+        id: batch,
+        query: { items: '1', snapshots: '1' },
+        headers: { authorization: `Bearer ${TOKEN}` },
+      } as Any,
+      { getFyo: () => fyo }
+    )) as Any;
+    t.deepEqual(
+      (page.payload.batch.items as Any[])
+        .filter((i) => i.pointsSpent)
+        .map((i) => [
+          i.name,
+          i.pointsSpent.usedOn.map((u: Any) => [u.sale, u.points]),
+        ]),
+      [[back.invoice, [[uses, 90 * c.k]]]],
+      'the return is named for the 90 its session’s sale used before it'
+    );
+    await decide(batch);
+    await posts(t, batch, 'warned, never refused: it posts');
   });
 
   closeTestFyo(fyo, `${__filename}-${c.country}`);

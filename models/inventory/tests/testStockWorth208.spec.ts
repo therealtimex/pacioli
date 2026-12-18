@@ -673,9 +673,61 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       [],
       'a cost that only rounds to 0 is no such case'
     );
+    // The first lot all gone to what was below 0, and the stock worth more.
+    await worthOf(-150);
+    await posted(MaterialReceipt, 4, 'Amaranth', 100, 1);
+    t.deepEqual(
+      (
+        await costsNothingOf(await move(MaterialIssue, 10, 'Amaranth', 0.005))
+      ).map((r) => r.reason),
+      method === ValuationMethod.FIFO ? ['MADE_UP'] : [],
+      'by moving average, not while the stock is worth more than 0'
+    );
     await worthOf(entry.value);
     for (const n of names)
       await fyo.db.delete(ModelNameEnum.StockLedgerEntry, n);
+    t.end();
+  });
+
+  // 208 S4-3 (verifier's mutant): two lines of one item at one place are
+  // said once, with both quantities.
+  test(`${method}: two lines of one item are one row of the note`, async (t) => {
+    await item('Fonio');
+    await posted(MaterialReceipt, 1, 'Fonio', 5, 10);
+    const out = await posted(MaterialIssue, 2, 'Fonio', 5);
+    const [entry] = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+      fields: ['name', 'value'],
+      filters: { referenceType: 'StockMovement', referenceName: out.name },
+    })) as { name: string; value: string }[];
+    // As an older version left it: no goods, and -50.
+    await fyo.db.update(ModelNameEnum.StockLedgerEntry, {
+      name: entry.name,
+      value: fyo.pesa(-100).store,
+    });
+    await posted(MaterialReceipt, 3, 'Fonio', 2, 10);
+    const two = await getStockMovement(
+      MaterialIssue,
+      day(4),
+      [
+        { item: 'Fonio', from: BAY, quantity: 1, rate: 10 },
+        { item: 'Fonio', from: BAY, quantity: 1, rate: 10 },
+      ] as Any,
+      fyo
+    );
+    await two.sync();
+    const rows = await costsNothingOf(two as Any);
+    t.deepEqual(
+      rows.map((r) => [
+        r.item,
+        r.location,
+        r.quantity,
+        r.reason,
+        r.worth?.float,
+      ]),
+      [['Fonio', BAY, 2, 'BELOW_ZERO', -30]],
+      'one row, of 2, with what the stock is worth'
+    );
+    await fyo.db.update(ModelNameEnum.StockLedgerEntry, entry);
     t.end();
   });
 

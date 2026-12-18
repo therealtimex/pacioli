@@ -80,6 +80,7 @@ import type { DistributionStaleView, SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
 import { ModelNameEnum } from 'models/types';
+import { storedCalendarDate } from 'utils/dates';
 import type { BatchView } from './viewTypes';
 import {
   assertDeciderName,
@@ -2627,18 +2628,46 @@ async function unpostedCostsNothing(
   );
   if (!stock.length) return nothing;
   const below = await itemsOnceBelowZero(fyo);
-  const asked = stock.some((i) => {
-    const c = documentContentOf(i.snapshot ?? {}) ?? {};
+  const contents = stock.map((i) => documentContentOf(i.snapshot ?? {}) ?? {});
+  const itemsOf = (c: Record<string, unknown>) =>
+    ((c.items ?? []) as { item?: string }[]).map((l) => String(l.item));
+  // 208 S4-1 (verifier): a draft dated before a posted outflow of its goods
+  // is costed before that outflow, which can take its goods below 0 though
+  // the posted ledger never was.
+  const lastOut = await lastOutflowDays(fyo, [
+    ...new Set(contents.flatMap(itemsOf)),
+  ]);
+  const asked = stock.some((i, k) => {
+    const c = contents[k];
+    const day = storedCalendarDate(c.date as string) ?? '';
     return (
       (i.schemaName === ModelNameEnum.PurchaseReceipt && c.returnAgainst) ||
-      ((c.items ?? []) as { item?: string }[]).some((l) =>
-        below.has(String(l.item))
+      itemsOf(c).some(
+        (item) => below.has(item) || day < (lastOut.get(item) ?? '')
       )
     );
   });
   if (!asked) return nothing;
   await costUnposted(fyo, stock, { nothing, refused: new Map() });
   return nothing;
+}
+
+/** Issue 208: the day of the last posted outflow of each of `items`. */
+async function lastOutflowDays(
+  fyo: Fyo,
+  items: string[]
+): Promise<Map<string, string>> {
+  const last = new Map<string, string>();
+  if (!items.length) return last;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'date'],
+    filters: { item: ['in', items], quantity: ['<', 0] },
+  })) as { item: string; date: string }[];
+  for (const r of rows) {
+    const day = storedCalendarDate(r.date) ?? '';
+    if (day > (last.get(r.item) ?? '')) last.set(r.item, day);
+  }
+  return last;
 }
 
 /**
