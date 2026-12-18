@@ -39,6 +39,7 @@ const ITEMS = [
   'Hàng Sửa Bảy',
   'Hàng Sửa Tám',
   'Hàng Sửa Chín',
+  'Hàng Sửa Mười',
 ];
 const accountOf = async (number: string) =>
   (
@@ -621,6 +622,104 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       'PERIOD_LOCKED',
       'a date in a closed period'
     );
+    t.end();
+  });
+
+  test(`${method}, issue 221: the invoice can't be cancelled while a receipt return that took its discount stands`, async (t) => {
+    const item = ITEMS[9];
+    const held = async () => {
+      const rows = (await fyo.db.getAllRaw('StockLedgerEntry', {
+        fields: ['quantity', 'value'],
+        filters: { item },
+      })) as Record<string, string>[];
+      return [
+        rows.reduce((a, r) => a + Number(r.quantity), 0),
+        rows.reduce((a, r) => a + Number(r.value), 0),
+      ];
+    };
+    const r = await receipt(item, '2026-12-01');
+    const i = await invoiceOf(r.name!, '2026-12-02', false);
+    const back = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Sửa',
+      date: day('2026-12-02'),
+      returnAgainst: r.name,
+      items: [{ item, location: 'Kho Sửa', quantity: -2, rate: 100000 }],
+    });
+    await back.sync();
+    await back.submit();
+    t.deepEqual(
+      await gl(back.name!),
+      { '3389': 180000, '1561': -180000 },
+      'the return on the invoice’s day goes back at the net price'
+    );
+    const no = await refused(() => i.cancel());
+    t.equal(
+      no?.code,
+      'RETURN_STANDS',
+      `refused while the return stands: ${no?.message}`
+    );
+    t.ok(no?.message.includes(back.name!), 'it names the return');
+    t.deepEqual(
+      [i.cancelled, await held()],
+      [false, [8, 720000]],
+      'nothing moved: 8 held at 720,000'
+    );
+    await agree(t, 'refused');
+    await back.cancel();
+    await i.cancel();
+    t.deepEqual(
+      [(await ofReceipt(r.name!))?.open, await held()],
+      ['1000000.00', [10, 1000000]],
+      'return first, then the invoice: the receipt as it came, 1,000,000 on 3389 and in stock'
+    );
+    await agree(t, 'both cancelled');
+    const after = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Sửa',
+      date: day('2026-12-02'),
+      returnAgainst: r.name,
+      items: [{ item, location: 'Kho Sửa', quantity: -2, rate: 100000 }],
+    });
+    await after.sync();
+    await after.submit();
+    t.deepEqual(
+      await gl(after.name!),
+      { '3389': 200000, '1561': -200000 },
+      'a return after the invoice is cancelled goes back at the full price'
+    );
+    await agree(t, 'returned after the cancel');
+
+    const before = await receipt(item, '2026-12-03');
+    const early = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Sửa',
+      date: day('2026-12-04'),
+      returnAgainst: before.name,
+      items: [{ item, location: 'Kho Sửa', quantity: -2, rate: 100000 }],
+    });
+    await early.sync();
+    await early.submit();
+    const later = await invoiceOf(before.name!, '2026-12-05', false);
+    t.equal(
+      await refused(() => later.cancel()),
+      null,
+      'a return dated before the invoice went back at the full price: the cancel goes ahead'
+    );
+    await agree(t, 'a return before the invoice');
+    const plain = await receipt(item, '2026-12-06');
+    const unsplit = await invoiceOf(plain.name!, '2026-12-07');
+    const plainBack = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Sửa',
+      date: day('2026-12-08'),
+      returnAgainst: plain.name,
+      items: [{ item, location: 'Kho Sửa', quantity: -2, rate: 100000 }],
+    });
+    await plainBack.sync();
+    await plainBack.submit();
+    t.deepEqual(
+      [await gl(plainBack.name!), await refused(() => unsplit.cancel())],
+      [{ '3389': 200000, '1561': -200000 }, null],
+      'an invoice posted before issue 221 (no split): its return went back at the full price, the cancel goes ahead'
+    );
+    await agree(t, 'an old invoice cancelled');
     t.end();
   });
 

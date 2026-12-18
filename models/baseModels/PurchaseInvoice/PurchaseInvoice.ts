@@ -14,7 +14,10 @@ import {
   removeDiscountStock,
   writeDiscountStock,
 } from 'models/inventory/receiptDiscount';
-import { assertNoCorrectionStands } from 'models/inventory/receiptDiscountCorrection';
+import {
+  assertNoCorrectionStands,
+  assertNoDiscountedReturnStands,
+} from 'models/inventory/receiptDiscountCorrection';
 
 export class PurchaseInvoice extends Invoice {
   items?: PurchaseInvoiceItem[];
@@ -72,9 +75,13 @@ export class PurchaseInvoice extends Invoice {
     await writeDiscountStock(this, parts);
   }
 
-  /** Issue 221: not while a correction of its discount stands. */
+  /**
+   * Issue 221: not while a correction of its discount stands, nor a receipt
+   * return that went back at the price less its discount.
+   */
   async beforeCancel(): Promise<void> {
     await assertNoCorrectionStands(this);
+    await assertNoDiscountedReturnStands(this);
     await super.beforeCancel();
   }
 

@@ -49,7 +49,9 @@ export type CorrectionRefusal =
   | 'NOTHING_LEFT'
   | 'BEFORE_INVOICE'
   | 'BEFORE_STOCK_MOVES'
-  | 'RECEIPT_DISCOUNT_STALE';
+  | 'RECEIPT_DISCOUNT_STALE'
+  /** Cancelling the invoice: a receipt return that took its discount stands. */
+  | 'RETURN_STANDS';
 
 export class ReceiptDiscountCorrectionError extends ValidationError {
   code: CorrectionRefusal;
@@ -462,6 +464,55 @@ export async function assertNoCorrectionStands(invoice: Doc): Promise<void> {
       live.some((o) => o.submitted) ? 'Cancel' : 'Discard'
     } that entry first, then cancel the invoice.`,
     { corrections: live.map((o) => o.name) }
+  );
+}
+
+/**
+ * PurchaseInvoice.beforeCancel (verdict v27 S3-1): an invoice that took its
+ * discount before tax off the goods (a split on 1561 or 632) can't be
+ * cancelled while a return of its receipt dated on or after it stands:
+ * that return went back at the price less the discount, and with the
+ * invoice gone 3389 and the stock would stay that much off. A return dated
+ * before the invoice went back at the full price and does not stop it.
+ */
+export async function assertNoDiscountedReturnStands(
+  invoice: Doc
+): Promise<void> {
+  const fyo = invoice.fyo;
+  const receipt = invoice.get('backReference') as string | undefined;
+  if (!receipt || invoice.get('isReturn') || !receivedNotBilledAccount(fyo))
+    return;
+  const settings = fyo.singles.InventorySettings;
+  const splitAccounts = [
+    settings?.stockInHand as string,
+    settings?.costOfGoodsSold as string,
+  ].filter(Boolean);
+  if (!splitAccounts.length) return;
+  const split = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['name'],
+    filters: {
+      referenceType: ModelNameEnum.PurchaseInvoice,
+      referenceName: String(invoice.name),
+      account: ['in', splitAccounts],
+      reverted: false,
+    },
+  })) as unknown[];
+  if (!split.length) return;
+  const from = day(invoice.get('date'));
+  const returns = (
+    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+      fields: ['name', 'date'],
+      filters: { returnAgainst: receipt, submitted: true, cancelled: false },
+    })) as { name: string; date: Date | string }[]
+  ).filter((r) => day(r.date) >= from);
+  if (!returns.length) return;
+  const names = returns.map((r) => r.name);
+  refuse(
+    'RETURN_STANDS',
+    `${String(invoice.name)} can't be cancelled while ${names.join(
+      ', '
+    )} stands: that return of ${receipt} went back at the price less this invoice's discount. Cancel the return first (and its debit note, if any), then cancel the invoice.`,
+    { returns: names }
   );
 }
 
