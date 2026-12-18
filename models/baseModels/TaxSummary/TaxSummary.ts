@@ -18,6 +18,9 @@ export class TaxSummary extends Doc {
   foreignNet?: number;
   foreignCurrency?: string;
   foreignExchangeRate?: number;
+  // Issue 229: on a payment, the invoice whose held tax the row moves.
+  heldTaxOfType?: string;
+  heldTaxOf?: string;
   parentdoc?: Invoice;
 
   get exchangeRate() {

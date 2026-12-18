@@ -20,7 +20,12 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import test from 'tape';
-import { closeTestFyo, getTestFyo, setupTestFyo, withReturnReason } from 'tests/helpers';
+import {
+  closeTestFyo,
+  getTestFyo,
+  setupTestFyo,
+  withReturnReason,
+} from 'tests/helpers';
 
 const fyo = getTestFyo();
 setupTestFyo(fyo, __filename);
@@ -163,10 +168,22 @@ test('two invoices in one payment: each transfer rounded, as each invoice posted
     { name: a.name!, amount: a.outstandingAmount },
     { name: b.name!, amount: b.outstandingAmount },
   ]);
-  const taxes = (payment.taxes ?? []) as { amount: unknown }[];
+  // Issue 229: one row per invoice, naming it; the account's sum is the same.
+  const taxes = (payment.taxes ?? []) as {
+    amount: unknown;
+    heldTaxOf?: string;
+  }[];
   t.deepEqual(
-    taxes.map((r) => m(r.amount).round(4)),
-    ['12.0100'],
+    taxes.map((r) => [r.heldTaxOf, m(r.amount).round(4)]),
+    [
+      [a.name, '12.0000'],
+      [b.name, '0.0100'],
+    ],
+    'a row per invoice, each its own posted tax'
+  );
+  t.equal(
+    taxes.reduce((sum, r) => sum.add(m(r.amount)), fyo.pesa(0)).round(4),
+    '12.0100',
     'the payment moves 12.01 (rounding the sum, 12.0048, would leave 0.01 behind)'
   );
   t.equal(
@@ -197,7 +214,7 @@ async function purchase(rate: number, quantity: number) {
 }
 
 async function returnOf(doc: Invoice) {
-  const ret = (withReturnReason(await doc.getReturnDoc())) as Invoice;
+  const ret = withReturnReason(await doc.getReturnDoc()) as Invoice;
   await ret.runFormulas();
   await ret.sync();
   await ret.submit();
@@ -509,8 +526,9 @@ test('a foreign invoice: a payment is refused, so no transfer is made in the wro
   );
 });
 
-test('a journal entry cannot settle an invoice whose tax has a payment account', async (t) => {
+test('issue 229: a journal entry settles an invoice whose tax has a payment account, and moves it', async (t) => {
   const held = m(await balance(HELD));
+  const due = m(await balance(DUE));
   const sinv = await invoice(33.33, 3);
   const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
@@ -527,27 +545,14 @@ test('a journal entry cannot settle an invoice whose tax has a payment account',
       },
     ],
   } as Any);
-  let code = '';
-  let message = '';
-  try {
-    await je.sync();
-  } catch (e) {
-    code = String((e as { code?: string }).code);
-    message = String((e as Error).message);
-  }
-  t.equal(
-    code,
-    'JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX',
-    'refused with its code'
-  );
-  t.ok(message.includes(HELD), 'naming the tax account');
+  await je.sync();
+  await je.submit();
   t.equal(
     await moved(HELD, held),
-    '-12.00',
-    'the tax stays where the invoice put it until a payment settles it'
+    '0.00',
+    'the entry moves the tax off the holding account (it was refused, JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX)'
   );
-  await receive(sinv.name!, '111.99');
-  t.equal(await moved(HELD, held), '0.00', 'the payment then moves it');
+  t.equal(await moved(DUE, due), '-12.00', 'onto the payment account');
 });
 
 closeTestFyo(fyo, __filename);
