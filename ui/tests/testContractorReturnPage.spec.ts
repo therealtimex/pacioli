@@ -1361,7 +1361,11 @@ test('vn11 link 5: the month says where a linked payment’s tax is, the move in
       })
     )
   );
-  t.ok(p.text('fct-return-payment-lost'), 'said beside the payment’s link');
+  t.equal(
+    p.one('fct-return-payment-lost'),
+    null,
+    'JV-1019 cancelled: that payment has no figures, so no line to say it beside'
+  );
   t.match(
     hrefs(p, 'fct-return-lost-links').join(' '),
     /payment=JournalEntry\/JV-1012/
@@ -1539,6 +1543,153 @@ test('vn11 link 7: every link word in vi and pl, with the same placeholders', (t
     'no key ends in a plural category'
   );
   t.end();
+});
+
+/* ---- vn11 follow-ups (Product/UX ask 17 S3, S4) ---- */
+test('vn11 follow 1 (S3-1): a refusal offers the page’s own reading again; the saved stays said', async (t) => {
+  let p = await page(ONE_ASK, 'owner', 'en', ONE_QUERY);
+  await choose(p, 'JV-1019', 'JV-1012');
+  await choose(p, 'JV-1020', 'JV-1017');
+  posts = [];
+  saveAnswer = () =>
+    posts.length === 1
+      ? linkAnswer('JV-1012')
+      : new ApiError(422, 'VALIDATION_ERROR', 'x', {
+          field: 'fctTaxForPayment.withholding',
+        });
+  await saveLinks(p);
+  t.ok(p.one('fct-link-read-again'), 'beside the refusal');
+  let f = focusLog();
+  sent = [];
+  ret = () => ONE_LINKED;
+  await p.click('fct-link-read-again');
+  await settle(12);
+  t.equal(sent.length, 1, 'the page reads again');
+  t.equal(posts.length, 2, 'nothing sent again');
+  const b = `fct-return-${encodeURIComponent(HARBOR).replace(
+    /%/g,
+    '_'
+  )}-linked`;
+  t.deepEqual(f.ids.slice(-1), [b], 'focus where a save puts it');
+  f.done();
+  p.unmount();
+
+  // Refused first, nothing saved: read again, focus on the question.
+  ret = () => ONE_ASK;
+  p = await page(ONE_ASK, 'owner', 'en', ONE_QUERY);
+  await choose(p, 'JV-1019', 'JV-1012');
+  posts = [];
+  saveAnswer = () =>
+    new ApiError(422, 'VALIDATION_ERROR', 'x', {
+      field: 'fctTaxForPayment.withholding',
+    });
+  await saveLinks(p);
+  f = focusLog();
+  sent = [];
+  await p.click('fct-link-read-again');
+  await settle(12);
+  t.equal(sent.length, 1);
+  t.deepEqual(f.ids.slice(-1), [LINK_QUESTION_ID]);
+  t.equal(p.one('fct-link-notice'), null, 'nothing saved: no notice');
+  f.done();
+  p.unmount();
+});
+
+test('vn11 follow 1b (S3-1): saved elsewhere, then refused: reading again keeps what was saved said', async (t) => {
+  ret = () => ONE_ASK;
+  const p = await page(ONE_ASK, 'owner', 'en', ONE_QUERY);
+  await choose(p, 'JV-1019', 'JV-1017');
+  await choose(p, 'JV-1020', 'JV-1012');
+  posts = [];
+  saveAnswer = () =>
+    posts.length === 1
+      ? linkAnswer('JV-1017', 'APA-0434')
+      : new ApiError(422, 'VALIDATION_ERROR', 'x', {
+          field: 'fctTaxForPayment.withholding',
+        });
+  await saveLinks(p);
+  const f = focusLog();
+  sent = [];
+  await p.click('fct-link-read-again');
+  await settle(12);
+  t.equal(sent.length, 1, 'read again');
+  t.ok(
+    p.text('fct-link-notice').includes(
+      w('fctReturn.link.savedElsewhere', {
+        entry: 'JV-1019',
+        payment: 'JV-1017',
+        id: 'APA-0434',
+      })
+    ),
+    p.text('fct-link-notice')
+  );
+  t.deepEqual(f.ids.slice(-1), [`${LINK_QUESTION_ID}-notice`]);
+  f.done();
+  p.unmount();
+});
+
+test('vn11 follow 2 (S3-2, S4-3): line B names what’s still open, and links the entry', async (t) => {
+  let p = await page(ONE_LINKED, 'approver', 'en', ONE_QUERY);
+  t.ok(
+    p
+      .text('fct-return-linked-open')
+      .includes(w('fctReturn.link.stillOpen', { names: 'JV-1020' })),
+    p.text('fct-return-linked-open')
+  );
+  t.match(
+    hrefs(p, 'fct-return-linked').join(' '),
+    /JV-1019/,
+    'the entry is a link'
+  );
+  t.equal(
+    p.text('fct-return-linked').replace(/\s+/g, ' ').trim().split('.')[0],
+    w('fctReturn.link.b', {
+      entry: 'JV-1019',
+      date: '2026-12-18',
+    }).split('.')[0],
+    'the words read as one sentence'
+  );
+  p.unmount();
+  const none: FctReturn = {
+    ...ONE_LINKED,
+    payment: {
+      ...ONE_LINKED.payment!,
+      linkQuestion: [{ party: HARBOR, entries: [LINKED_ENTRIES[0]] }],
+    },
+  };
+  p = await page(none, 'owner', 'en', ONE_QUERY);
+  t.equal(p.one('fct-return-linked-open'), null, 'nothing open: no line');
+  p.unmount();
+
+  p = await page(MOVED_IN, 'owner', 'en', '?period=2026-09');
+  t.match(
+    hrefs(p, 'fct-return-payment-linked').join(' '),
+    /JV-1006/,
+    'the payment line links it too'
+  );
+  p.unmount();
+});
+
+test('vn11 follow 3 (S3-3, S4-1): never the month on screen; numbers whole in the box', async (t) => {
+  const months = new Set(['2026-09', '2026-10']);
+  t.equal(latestMonth(months, '2026-12-18'), '2026-10');
+  t.equal(
+    latestMonth(months, '2026-12-18', '2026-10'),
+    '2026-09',
+    'October on screen: September'
+  );
+  t.equal(latestMonth(new Set(['2026-10']), '2026-12-18', '2026-10'), null);
+  const p = await page(ONE_ASK, 'owner', 'en', ONE_QUERY);
+  t.ok(
+    allNodes(p.one('fct-no-figures')!).some(
+      (n: TestNode) =>
+        n.tag === 'span' &&
+        String(n.props.class ?? '').includes('whitespace-nowrap') &&
+        allNodes(n).some((x: TestNode) => x.text === 'JV-1017')
+    ),
+    'JV-1017 kept whole'
+  );
+  p.unmount();
 });
 
 test('vn11 return: teardown', (t) => {

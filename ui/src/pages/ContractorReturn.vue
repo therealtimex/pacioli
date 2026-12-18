@@ -225,6 +225,18 @@ function linkWords(o: LinkOutcome): string {
   return t('fctReturn.link.savedSame', { entry: o.withholding.name });
 }
 async function linkSaved(party: string, outcomes: LinkOutcome[]) {
+  if (!outcomes.length) {
+    // "Read the page again" after a refusal with nothing saved before it.
+    linkNotice.value = null;
+    await view.load({ keep: true });
+    const ret = answer.value?.ret;
+    const none = (ret?.unlinked ?? []).some((c) => c.party === party);
+    return focus(
+      !none && ret?.payment
+        ? `fct-return-${encodeURIComponent(party).replace(/%/g, '_')}-linked`
+        : LINK_QUESTION_ID
+    );
+  }
   const away = [...outcomes].reverse().find((o) => o.kind === 'elsewhere');
   linkNotice.value = {
     words: [
@@ -353,7 +365,7 @@ watch([period, () => route.query.payment], async ([, now], [, was]) => {
         :owner="isOwnerSignIn()"
         :changed="changed"
         :any-marked="answer.who.contractors.length > 0"
-        :latest="latestMonth(withReturn, today())"
+        :latest="latestMonth(withReturn, today(), answer.ret.period)"
         :link-notice="linkNotice"
         @link-saved="linkSaved"
       />

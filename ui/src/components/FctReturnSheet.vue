@@ -51,7 +51,9 @@ import {
   type FctReturnContractor,
 } from '../lib/fctReturn';
 import {
+  entryParts,
   linkedHere,
+  stillOpen,
   movedFor,
   movedWords,
   onlyMovedOut,
@@ -165,10 +167,21 @@ function linkSaved(party: string, outcomes: LinkOutcome[]) {
   changing.value = null;
   emit('linkSaved', party, outcomes);
 }
-const bWords = (l: FctLink) =>
-  t('fctReturn.link.b', {
-    entry: l.withholding.name,
-    date: l.savedOn ? day(l.savedOn) : t('fctReturn.link.someDay'),
+const bParts = (l: FctLink) =>
+  entryParts(
+    (entry) =>
+      t('fctReturn.link.b', {
+        entry,
+        date: l.savedOn ? day(l.savedOn) : t('fctReturn.link.someDay'),
+      }),
+    l.withholding.name
+  );
+/** Line B: the contractor's entries still linked to no payment (S3-2). */
+const openWords = (party: string) =>
+  t('fctReturn.link.stillOpen', {
+    names: stillOpen(props.ret, party)
+      .map((e) => e.withholding.name)
+      .join(', '),
   });
 /** A moved entry, in that contractor's block (C, D). */
 const movedLine = (l: FctLink, way: 'in' | 'out') =>
@@ -730,7 +743,21 @@ const anythingToLookAt = computed(
         data-test="fct-return-linked"
       >
         <p v-for="l in linkedHere(ret, c.party)" :key="l.withholding.name">
-          <WholeText :text="bWords(l)" />
+          <WholeText :text="bParts(l).before" />{{ ' '
+          }}<router-link
+            :to="documentAt(l.withholding.schemaName, l.withholding.name)"
+            class="link"
+            data-test="fct-return-linked-entry"
+            ><WholeText :text="bParts(l).link" /></router-link
+          ><template v-if="bParts(l).after"
+            >{{ ' ' }}<WholeText :text="bParts(l).after"
+          /></template>
+        </p>
+        <p
+          v-if="stillOpen(ret, c.party).length"
+          data-test="fct-return-linked-open"
+        >
+          <WholeText :text="openWords(c.party)" />
         </p>
         <Button
           v-if="owner && changing !== c.party && changeEntries(c.party).length"

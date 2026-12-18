@@ -190,7 +190,25 @@ test('issue 201: paid wholly in points: pay back nothing, give back the points',
     translate('en', 'till.return.figuresNothing', { points: '100 points' }),
     'in words'
   );
+  // Product/UX S4-1: nothing to pay back, so no way to pay it back to pick;
+  // the return is still recorded on these figures.
+  await s.typeQty('1');
+  t.deepEqual(
+    [
+      s.page.byTest('till-return-method').length,
+      s.page.byTest('till-return-send').length,
+    ],
+    [0, 1],
+    'no "Refund by" to change; the button to record it'
+  );
   s.page.unmount?.();
+  const paid = await screen({}, { figures: FIGURES });
+  t.equal(
+    paid.page.byTest('till-return-method').length,
+    1,
+    'money paid back: "Refund by" stays'
+  );
+  paid.page.unmount?.();
 });
 
 test("issue 201: the points in words: one point, and grouped the language's way", async (t) => {
@@ -248,6 +266,47 @@ test('issue 201: another till session has a return of it: none here until that s
     'no quantity to fill, nothing to send'
   );
   s.page.unmount?.();
+});
+
+test('issue 201 (Product/UX S3-3): the other till session is a link for an approver, words only for a cashier', async (t) => {
+  const before = { ...session };
+  const words =
+    'SINV-1002 was paid with loyalty points, and till session TILL-0007 has a return of it (SINV-1011) that isn’t posted yet. Return the rest here once that session is posted.';
+  try {
+    const shown: Record<string, [string, unknown]> = {};
+    for (const role of ['cashier', 'approver'] as const) {
+      Object.assign(session, { role, lang: 'en' });
+      const s = await screen({
+        pointsReturnInOtherSession: {
+          invoice: 'SINV-1011',
+          session: 'TILL-0007',
+        },
+      });
+      const link = s.page.byTest('till-return-other-session-link')[0];
+      shown[role] = [
+        textOf(s.page.byTest('till-return-points-in-other-session')[0])
+          .replace(/\s+/g, ' ')
+          .trim(),
+        link
+          ? [
+              textOf(link).trim(),
+              String(link.props.href ?? '').replace(/^#/, ''),
+            ]
+          : null,
+      ];
+      s.page.unmount?.();
+    }
+    t.deepEqual(
+      shown,
+      {
+        cashier: [words, null],
+        approver: [words, ['TILL-0007', '/till/sessions/TILL-0007']],
+      },
+      'the same words; the session a link to its page for an approver only'
+    );
+  } finally {
+    Object.assign(session, before);
+  }
 });
 
 test('issue 201 (Product/UX S2): a loyalty row keeps its amount whole (pl, 200 points)', async (t) => {
@@ -351,13 +410,71 @@ test('issue 201: the receipt and the session summary say the points given back',
         receipt
       )?.[0];
       const text = (row ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      // Product/UX S4-2: worth 5.00 with tax, given back at 4.55: the row
+      // says both, as the paper does.
       t.ok(
         text.includes(
-          translate(lang, 'till.receipt.loyaltyBack', { points: '5' })
+          translate(lang, 'till.receipt.loyaltyBackWorth', {
+            points: '5',
+            worth: amt('5.00', 'USD'),
+          })
         ) && /4[.,]55/.test(text),
         `${lang}: the receipt's row: ${text.trim()}`
       );
     }
+    // The sale's row the same way; without a worth of their own, the points
+    // only.
+    session.lang = 'en';
+    const saleRow = async (redeemed: Record<string, string>) => {
+      const html = await renderSfc(
+        path.join(root, 'ui/src/components/till/TillReceipt.vue'),
+        {
+          receipt: {
+            pdf: '/api/view/till-receipt/SINV-1004',
+            number: 'SINV-1004',
+            session: 'TILL-0002',
+            till: null,
+            at: '2026-12-18T03:15:00Z',
+            customer: 'Sample member',
+            currency: 'USD',
+            lines: [],
+            netTotal: '100.00',
+            discountTotal: '0.00',
+            taxTotal: '9.55',
+            grandTotal: '105.00',
+            payments: [{ method: 'Cash', amount: '105.00' }],
+            change: '0',
+            coupon: null,
+            loyaltyRedeemed: redeemed,
+            loyaltyReturned: null,
+            isReturn: false,
+            vatInvoiceFollows: false,
+          },
+        }
+      );
+      return (
+        /<dt[^>]*>(?:(?!<\/dt>)[\s\S])*Loyalty points(?:(?!<\/dt>)[\s\S])*<\/dt>/.exec(
+          html
+        )?.[0] ?? ''
+      )
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
+    t.deepEqual(
+      [
+        await saleRow({ points: '10', amount: '9.10', worth: '10.00' }),
+        await saleRow({ points: '10', amount: '10.00' }),
+      ],
+      [
+        translate('en', 'till.receipt.loyaltyWorth', {
+          points: '10',
+          worth: amt('10.00', 'USD'),
+        }),
+        translate('en', 'till.receipt.loyalty', { points: '10' }),
+      ],
+      "the sale's row: with its worth with tax where it differs; else the points"
+    );
   } finally {
     session.lang = before;
   }
@@ -406,6 +523,27 @@ test('issue 201: the receipt and the session summary say the points given back',
     text.includes(translate('en', 'till.section.loyaltyBack')) &&
       /5 points · \$?4\.55/.test(text),
     `the summary's row: ${text.trim()}`
+  );
+  // Product/UX S3-2: the two loyalty rows in one list, both in the first
+  // column (at 1280 the grid no longer splits them around the tax rows),
+  // and "Loyalty redeemed" in points too.
+  const loyalty =
+    /<dl[^>]*data-test="till-section-loyalty"[\s\S]*?<\/dl>/.exec(card)?.[0] ??
+    '';
+  const rowTag = (test: string) =>
+    new RegExp(`<div[^>]*data-test="${test}"[^>]*>`).exec(loyalty)?.[0] ?? '';
+  const redeemed = (
+    /data-test="till-section-points-redeemed"[\s\S]*?<\/div>/.exec(
+      loyalty
+    )?.[0] ?? ''
+  )
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ');
+  t.ok(
+    ['till-section-points-redeemed', 'till-section-points-back'].every((x) =>
+      /\bsm:col-start-1\b/.test(rowTag(x))
+    ) && /0 points · \$?0\.00/.test(redeemed),
+    `together in the first column; redeemed in points: ${redeemed.trim()}`
   );
 });
 

@@ -176,3 +176,27 @@ export function movedWords(
 
 /** The month a document's date is in, YYYY-MM, or null. */
 export const monthOf = (date?: string) => (date ? date.slice(0, 7) : null);
+
+/**
+ * A sentence naming a tax entry, split around it so the page can link the
+ * name (Product/UX ask 17 S4-3). Punctuation right after the name goes with
+ * the link, so each side has a real space (testDesign: nothing glued).
+ */
+export function entryParts(
+  words: (entry: string) => string,
+  entry: string
+): { before: string; link: string; after: string } {
+  const MARK = '\u0001';
+  const parts = words(MARK).split(MARK);
+  if (parts.length !== 2) return { before: words(entry), link: '', after: '' };
+  const glued = /^[^\s]*/.exec(parts[1])?.[0] ?? '';
+  return {
+    before: parts[0].trimEnd(),
+    link: entry + glued,
+    after: parts[1].slice(glued.length).trimStart(),
+  };
+}
+
+/** The contractor's entries this payment's page offers that no payment has. */
+export const stillOpen = (r: FctReturn, party: string): FctLinkEntry[] =>
+  questionFor(r, party).filter((e) => !e.linkedTo);

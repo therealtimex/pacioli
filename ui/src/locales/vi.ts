@@ -6215,6 +6215,10 @@ export default language({
       'Số liệu của phiếu trả hàng đã thay đổi so với lúc hiển thị. Chưa ghi nhận gì: đừng hoàn tiền vội, hãy kiểm tra số mới, rồi ghi nhận lại.',
     'till.receipt.loyaltyBack':
       'Điểm thưởng hoàn lại ({points})',
+    'till.receipt.loyaltyWorth':
+      'Điểm thưởng ({points}, trị giá {worth} gồm thuế)',
+    'till.receipt.loyaltyBackWorth':
+      'Điểm thưởng hoàn lại ({points}, trị giá {worth} gồm thuế)',
     'till.section.loyaltyBack':
       'Điểm thưởng hoàn lại',
     'till.tie.row.loyalty':
@@ -9843,6 +9847,8 @@ export default language({
     'fctReturn.link.neither': 'Không phải lần nào, hoặc chưa chắc',
     'fctReturn.link.neitherNow': 'Không phải lần nào: bỏ liên kết',
     'fctReturn.link.refused': 'Chưa lưu cho {entry}: bút toán này hoặc lần thanh toán của nó vừa thay đổi. Hãy tải lại trang để xem những gì có thể liên kết lúc này.',
+    'fctReturn.link.readAgain': 'Tải lại trang',
+    'fctReturn.link.stillOpen': 'Chưa có lần thanh toán nào được chỉ ra cho {names}.',
     'fctReturn.link.refusedAfter': '{error} Đã lưu trước bút toán này: {names}.',
     'fctReturn.link.saveAll': 'Lưu tất cả',
     'fctReturn.link.postsNothing': 'Chỉ chủ sở hữu lưu được việc này. Việc này không ghi sổ và không sửa bút toán nào, nhưng có thể làm thay đổi số liệu của tháng.',

@@ -6768,6 +6768,10 @@ export default language({
       'Kwoty zwrotu zmieniły się od czasu ich pokazania. Nic nie zapisano: jeszcze nie wypłacaj pieniędzy, sprawdź nowe kwoty i zapisz zwrot ponownie.',
     'till.receipt.loyaltyBack':
       'Zwrócone punkty lojalnościowe ({points})',
+    'till.receipt.loyaltyWorth':
+      'Punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
+    'till.receipt.loyaltyBackWorth':
+      'Zwrócone punkty lojalnościowe ({points}, warte {worth} z podatkiem)',
     'till.section.loyaltyBack':
       'Zwrócone punkty',
     'till.tie.row.loyalty':
@@ -10650,6 +10654,8 @@ export default language({
     'fctReturn.link.neither': 'Żadna lub nie wiem',
     'fctReturn.link.neitherNow': 'Żadna: usuń powiązanie',
     'fctReturn.link.refused': 'Nie zapisano dla {entry}: ten zapis lub jego płatność właśnie się zmieniły. Odśwież stronę, aby zobaczyć, co można teraz powiązać.',
+    'fctReturn.link.readAgain': 'Odśwież stronę',
+    'fctReturn.link.stillOpen': 'Dla {names} nie wskazano jeszcze płatności.',
     'fctReturn.link.refusedAfter': '{error} Zapisane przed tym: {names}.',
     'fctReturn.link.saveAll': 'Zapisz wszystko',
     'fctReturn.link.postsNothing': 'Tylko właściciel może to zapisać. Nic nie księguje i nie zmienia żadnego zapisu, ale może zmienić kwoty tego miesiąca.',

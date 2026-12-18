@@ -466,8 +466,23 @@ export const MOVED_OUT: FctReturn = {
   },
 };
 /** A month with a link that no longer holds (the entry was cancelled). */
+/**
+ * JV-1019 was cancelled after its link was saved (Product/UX ask 17 S4-2:
+ * as the page would have it): August has no tax for Harbor's payment, so no
+ * figures, and JV-1019 is no longer among its tax entries.
+ */
 export const LOST: FctReturn = {
   ...MONTH,
+  contractors: [],
+  totals: { '9': '0.00', '12': '0.00', '13': '0.00', '14': '0.00' },
+  unlinked: [
+    {
+      ...apart,
+      reason: 'TAX_NOT_RECORDED',
+      withholdings: [],
+      otherPayments: [],
+    },
+  ],
   taxLinks: {
     here: [],
     linkedIn: [],

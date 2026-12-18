@@ -538,7 +538,8 @@ export interface Receipt {
   payments: { method: string; amount: string }[];
   change: string;
   coupon?: { code: string } | null;
-  loyaltyRedeemed: { points: string; amount: string } | null;
+  /** `worth`: what the points are worth with tax, where that isn't `amount`. */
+  loyaltyRedeemed: { points: string; amount: string; worth?: string } | null;
   /** Issue 201: the points a return gives back, at their posted value. */
   loyaltyReturned?: { points: string; amount: string; worth?: string } | null;
   isReturn: boolean;
@@ -744,6 +745,29 @@ export const MAIN_TILL = 'Main till';
  * the tool names "Main till", in the viewer's words (r44: the shop set up
  * through tools showed "Main till" in vi and pl).
  */
+/**
+ * Issue 228 (lead, verdict v26 S3): the till Sell shows. `asked` is the
+ * route's `?till`: a till's name, `''` for the company's one till (no
+ * name: its option's own value), or undefined (none asked).
+ * - Asked: that till. `''` while the unnamed till isn't listed (it was
+ *   the first till's value before issue 228) lands as below.
+ * - None asked: the first named till with an open session; else the
+ *   unnamed till if its session is open; else the first till, as before
+ *   (the unnamed till is listed last: tillsView).
+ * Returns the till's name (null: the unnamed till), undefined: no till.
+ */
+export function tillToShow(
+  tills: readonly { name: string | null; openSession: string | null }[],
+  asked: string | undefined
+): string | null | undefined {
+  if (asked !== undefined && asked !== '') return asked;
+  if (asked === '' && tills.some((x) => x.name === null)) return null;
+  const named = tills.find((x) => x.name !== null && x.openSession);
+  if (named) return named.name;
+  if (tills.some((x) => x.name === null && x.openSession)) return null;
+  return tills.length ? tills[0].name : undefined;
+}
+
 export function tillLabel(name: string | null | undefined): string {
   return !name || name === MAIN_TILL ? t('till.mainTill') : name;
 }

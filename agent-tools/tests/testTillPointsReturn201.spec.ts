@@ -21,7 +21,7 @@ import {
   getTestFyo,
   getTestSetupWizardOptions,
 } from 'tests/helpers';
-import { parseCalendarDate } from 'utils/dates';
+import { parseCalendarDate, storedCalendarDate } from 'utils/dates';
 import { handleApprovalsRequest } from '../approverHttp';
 import { postUiBatch } from '../approverPost';
 import { decideBatch, getBatch, tillSectionOfBatch } from '../batches';
@@ -929,6 +929,52 @@ for (const c of COUNTRIES) {
     );
   });
 
+  test(`${c.country}: a till sale is returned at the till: the desk tool says so, its points too, and writes nothing (lead, v0.4.31 release check)`, async (t) => {
+    const first = await open();
+    const pointsSale = await ring(first, SALES['partly in points']);
+    const plainSale = await ring(first, {
+      item: 'Taxed Cup',
+      points: 0,
+      due: 220,
+    });
+    await finish(t, first, 'the sales post');
+    for (const [sale, points] of [
+      [pointsSale, true],
+      [plainSale, false],
+    ] as const) {
+      const before = await written();
+      let refused = '';
+      let code = '';
+      try {
+        await tool('create_draft_credit_note', {
+          returnReason: 'Customer changed their mind',
+          invoiceType: SI,
+          invoice: sale,
+          date: storedCalendarDate(
+            (
+              await raw(SI, { fields: ['date'], filters: { name: sale } })
+            )[0].date
+          ),
+          lines: [{ item: 'Taxed Cup', quantity: 1 }],
+        });
+      } catch (e) {
+        refused = String((e as Any)?.message ?? e);
+        code = String((e as Any)?.code ?? '');
+      }
+      t.ok(
+        code === 'BUSINESS_RULE_VIOLATION' &&
+          new RegExp(
+            `${sale} was sold at a till \\(session ${first}\\); return it at the till, in an open session`
+          ).test(refused) &&
+          /where its loyalty points go back with the money/.test(refused) ===
+            points &&
+          !/not supported/.test(refused),
+        `${points ? 'paid partly with points' : 'no points'}: ${refused}`
+      );
+      t.equal(await written(), before, 'nothing written');
+    }
+  });
+
   test(`${c.country}: two returns in one session, the first discarded: the second's points moved, and that is said (verdict v21 S2)`, async (t) => {
     if (!(await fyo.db.exists('Item', 'Odd Cake'))) {
       const [{ incomeAccount }] = await raw('Item', {
@@ -1007,6 +1053,19 @@ for (const c of COUNTRIES) {
       [refused?.code, refused?.details?.pointsBack],
       ['DRAFT_TOTAL_CHANGED', later.points],
       `the close refuses it, with its points: ${String(refused?.message)}`
+    );
+    // v21 follow-up: only its points moved (US): no word of a point's value
+    // having changed, in either language; its money moved too (VN): kept.
+    const moneyMoved = refused?.details?.saved !== refused?.details?.now;
+    t.deepEqual(
+      [
+        /value of a point was changed/.test(String(refused?.message)),
+        /giá trị của điểm đã bị đổi/.test(String(refused?.message)),
+      ],
+      [moneyMoved, moneyMoved],
+      moneyMoved
+        ? 'its money moved too: the point-value sentence stays'
+        : 'only its points moved: no point-value sentence'
     );
     // Recorded again, on today's figures: the receipt and the books agree.
     await discardSale(fyo, session, r2.invoice, {

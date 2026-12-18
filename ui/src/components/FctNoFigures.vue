@@ -116,7 +116,7 @@ async function toQuestion() {
                 params: { schemaName: d.schemaName, name: d.name },
               }"
               class="link wrap-anywhere"
-              >{{ d.name }}</router-link
+              ><WholeText :text="d.name" /></router-link
             >{{ ' '
             }}<span class="whitespace-nowrap"
               >({{ day(d.date) }})</span
