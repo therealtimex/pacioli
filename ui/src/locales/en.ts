@@ -10084,6 +10084,8 @@ export default language({
     'fctReturn.link.neither': 'Neither, or not sure',
     'fctReturn.link.neitherNow': 'Neither: take the link away',
     'fctReturn.link.refused': 'Not saved for {entry}: it or its payment changed a moment ago. Read the page again to see what can be linked now.',
+    'fctReturn.link.readAgain': 'Read the page again',
+    'fctReturn.link.stillOpen': 'No payment is named yet for {names}.',
     'fctReturn.link.refusedAfter': '{error} Saved before this one: {names}.',
     'fctReturn.link.saveAll': 'Save all',
     'fctReturn.link.postsNothing': 'Only the owner can save this. It posts nothing and changes no entry, but it can change this month’s figures.',

@@ -107,14 +107,26 @@ export default defineEntry({
       id: 'saved-elsewhere',
       kind: 'other',
       label: 'Saved for another payment: the notice, with the way there',
-      render: show(LINK_ENTRIES, [], undefined, {
-        notice: {
-          words:
-            'Saved: the tax in JV-1019 is for JV-1017. Recorded as APA-0431. This payment still has no figures.',
-          to: { schemaName: 'JournalEntry', name: 'JV-1017' },
-          period: '2026-08',
-        },
-      }),
+      // As the page reads it after: JV-1019 is on JV-1017 now.
+      render: show(
+        [
+          {
+            ...LINK_ENTRIES[0],
+            linkedTo: { schemaName: 'JournalEntry', name: 'JV-1017' },
+          },
+          LINK_ENTRIES[1],
+        ],
+        [],
+        undefined,
+        {
+          notice: {
+            words:
+              'Saved: the tax in JV-1019 is for JV-1017. Recorded as APA-0431. This payment still has no figures.',
+            to: { schemaName: 'JournalEntry', name: 'JV-1017' },
+            period: '2026-08',
+          },
+        }
+      ),
     },
     {
       id: 'vi',

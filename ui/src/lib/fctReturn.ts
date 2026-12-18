@@ -258,13 +258,18 @@ export const monthsWithReturn = (v: ForeignContractors): Set<string> =>
       .flatMap((c) => c.returnMonths)
       .filter((m) => m >= FCT_FIRST_MONTH)
   );
-/** For an empty month: the latest of `months` up to today's, or null. */
+/**
+ * For an empty month: the latest of `months` up to today's, or null; never
+ * `shown`, the month on screen (a month whose only entry a link moved to its
+ * payment's month still has it in `returnMonths`: Product/UX ask 17 S3-3).
+ */
 export const latestMonth = (
   months: Set<string>,
-  today: string
+  today: string,
+  shown?: string
 ): string | null =>
   [...months]
-    .filter((m) => m <= today.slice(0, 7))
+    .filter((m) => m <= today.slice(0, 7) && m !== shown)
     .sort()
     .pop() ?? null;
 

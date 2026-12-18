@@ -68,7 +68,12 @@ const chosen = reactive<Record<string, string>>(
 const sending = ref(false);
 const same = ref(false);
 /** A refusal: at its entry, with what was saved before it. */
-const refused = ref<{ key: string; words: string } | null>(null);
+/** A refusal, at its entry; `done`: what was saved before it. */
+const refused = ref<{
+  key: string;
+  words: string;
+  done: LinkOutcome[];
+} | null>(null);
 const many = computed(() => props.entries.length > 1);
 
 const money = (v: string) => `${amt(v, props.currency)} ${props.currency}`;
@@ -141,6 +146,7 @@ async function save() {
         const saved = done.filter((d) => d.kind !== 'same');
         refused.value = {
           key: payKey(entry.withholding),
+          done: saved,
           words: saved.length
             ? t('fctReturn.link.refusedAfter', {
                 error: refusalWords(err, entry.withholding.name),
@@ -321,6 +327,17 @@ defineExpose({
           :field="`fct-link-${e.withholding.name}`"
           data-test="fct-link-refused"
           >{{ refused.words }}</FieldError
+        >
+        <!-- Product/UX ask 17 S3-1: the page's own reading, not the browser's. -->
+        <Button
+          v-if="refused?.key === payKey(e.withholding)"
+          type="button"
+          variant="outline"
+          size="sm"
+          class="mt-2"
+          data-test="fct-link-read-again"
+          @click="emit('saved', refused.done)"
+          >{{ t('fctReturn.link.readAgain') }}</Button
         >
       </fieldset>
       <Alert
