@@ -11,6 +11,7 @@
  *
  * All names and figures are made up (shared rule 9).
  */
+import { invokeAgentTool } from 'agent-tools/invoke';
 import type { DocValueMap } from 'fyo/core/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import { setPeriodLock } from 'models/closing/periodLock';
@@ -26,6 +27,7 @@ import path from 'path';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
+import setupInstance from 'setup/setupInstance';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { shiftedDate } = require('./clock.cjs') as {
@@ -331,6 +333,42 @@ test('a cancel at 00:30 in a closed period is still refused; after it, on the da
   }
 });
 
+test("an association's read defaults: the company's day (HOA units and schedules)", async (t) => {
+  const hoa = getTestFyo();
+  try {
+    const options = await resolveSetupWizardOptions(hoa, {
+      country: 'United States',
+      companyName: 'Larchmont Owners Association (synthetic)',
+      bankName: 'Operating checking',
+      organizationType: 'hoa',
+      fiscalYearStart: '2026-01-01',
+      timeZone: 'America/Los_Angeles',
+    } as Any);
+    await setupInstance(':memory:', options, hoa);
+    for (const [iso, want] of [
+      ['2026-12-14T23:30:00-08:00', '2026-12-14'],
+      ['2026-12-15T00:30:00-08:00', '2026-12-15'],
+    ])
+      for (const server of SERVERS) {
+        const got = await at(iso, server, async () => [
+          (
+            (
+              await invokeAgentTool(hoa, 'list_property_units', {})
+            ).result as Any
+          ).date,
+          (
+            (
+              await invokeAgentTool(hoa, 'list_assessment_schedules', {})
+            ).result as Any
+          ).asOf,
+        ]);
+        t.deepEqual(got, [want, want], `${server} at ${iso}: ${want}`);
+      }
+  } finally {
+    await hoa.close();
+  }
+});
+
 test("the year a new company starts in: its own New Year, not the server's", async (t) => {
   // [country, zone given, the instant, the year its books start in]
   const cases: [string, string | null, string, string][] = [
@@ -380,6 +418,10 @@ const MACHINE_DAY = [
   /DateTime\.(now|local)\(\)/,
   /\bdate:\s*(\(\w*\)\s*=>\s*)?new Date\(\)/,
   /new Date\(\)\.(toISOString\(\)\.(slice|substring|split)|getFullYear|getMonth|getDate)\b/,
+  // Any function given the machine's instant, unless it takes an instant
+  // on purpose (below): isoDay(new Date()) read the HOA tools' default day
+  // (verifier, verdict-224-v1).
+  /\b(?!(?:companyToday|companyTodaySync|companyTodayDate|setupToday|dateIn|wallClockIn)\()\w+\(\s*new Date\(\s*\)\s*[,)]/,
 ];
 const ALLOWED: Record<string, string> = {
   'utils/misc.ts':
