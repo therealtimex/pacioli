@@ -129,6 +129,17 @@ export function register(router: Router) {
     (ctx) => respond(ctx, 'get_cash_forecast'),
     { agentSurface: true }
   );
+  // Issue 236: how customers pay, and whom to chase, under the same path.
+  router.post(
+    '/api/agent-tools/finance/payment-behaviour',
+    (ctx) => respond(ctx, 'get_payment_behaviour'),
+    { agentSurface: true }
+  );
+  router.post(
+    '/api/agent-tools/finance/chase-list',
+    (ctx) => respond(ctx, 'get_chase_list'),
+    { agentSurface: true }
+  );
   // Issue 233: budget against actual under the same path.
   router.post(
     '/api/agent-tools/finance/budget-variance',

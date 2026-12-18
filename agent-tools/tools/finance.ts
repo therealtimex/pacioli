@@ -1,8 +1,24 @@
 /**
  * Issue 232 (FP&A phase 1): read-only key figures and a rolling cash
  * forecast. The engine is agent-tools/finance/; these are the tools. Also
- * at POST /api/agent-tools/finance/kpis and /finance/cash-forecast.
+ * at POST /api/agent-tools/finance/kpis and /finance/cash-forecast; issue
+ * 236's get_payment_behaviour and get_chase_list at /finance/payment-behaviour
+ * and /finance/chase-list.
  */
+import {
+  behaviourOut,
+  LOOKBACK_MAX,
+  LOOKBACK_MIN,
+  paymentBehaviour,
+} from '../finance/behaviour';
+import {
+  chaseList,
+  chaseOut,
+  HORIZON_MAX,
+  HORIZON_MIN,
+  LIMIT_MAX,
+  LIMIT_MIN,
+} from '../finance/chase';
 import { cashForecast } from '../finance/forecast';
 import { DEFAULT_MONTHS, financeKpis, MAX_MONTHS } from '../finance/kpis';
 import { InferShape, s } from '../spec';
@@ -59,5 +75,55 @@ export const getCashForecastTool: ReadTool = {
   input: forecastInput,
   async run(ctx, args: InferShape<typeof forecastInput.shape>) {
     return cashForecast(ctx, args);
+  },
+};
+
+/* Issue 236 round 1: how customers pay, and whom to chase this week. */
+
+const behaviourInput = s.object({
+  asOf: s.date(
+    'The day to read at: settlements dated on or before it, outstanding as at its end.'
+  ),
+  party: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'One customer: its figures, and each of its settlement events (date, settling document, due date, days and weight) to check by hand.',
+    })
+  ),
+  lookbackDays: s.optional(
+    s.int({
+      min: LOOKBACK_MIN,
+      max: LOOKBACK_MAX,
+    })
+  ),
+});
+
+export const getPaymentBehaviourTool: ReadTool = {
+  name: 'get_payment_behaviour',
+  kind: 'read',
+  description:
+    'Issue 236: how each customer actually pays, from the settlements Pacioli holds. Read-only: nothing is written; the same books and asOf give the same answer. A settlement event is a posted document taking something off a posted sales invoice (returns and till sales are never subjects): each Receive payment row naming it, weighted by its amount × (the payment amount − its write-off) ÷ the payment amount; each journal entry crediting it (lines netted per invoice), weighted up to the cash the entry moved on the cash accounts, pro rata when it moved less (an allocation of an advance, an offset or a write-off by journal moves none: `settledWithoutCash`, invoices and amount). Credit notes, loyalty points, revaluations and Pay payments are no cash. Its date is the later of the document\'s date and the invoice\'s; `days` = that date − the due date (the invoice date when it has none). Per customer (`customers`) and for the company (`company`), over the lookback window (asOf − lookbackDays, asOf], 365 days unless given: `paidLateDays` = Σ weight × days ÷ Σ weight, to one decimal half away from zero, with `exact`; `n` = invoices with a cash event; `weight`; `onTimeShare` (the weight paid on or before due, percent); `latestEvent`; `delayUsed` {days, basis, n}: the whole number nearest the unrounded figure, the customer\'s when its n is 3 or more, else the company\'s when its n is 3 or more, else 0 with basis none. `open`: each open invoice as at asOf with its outstanding (company currency; `foreign` too for a foreign invoice), days overdue and `expected` = due date + the delay used, never before asOf, or null with `laterThanUsual` when it is already more days overdue than the delay (or than 0): no date is invented. `stretch`: the last 90 days against the rest of the window, "warn" when the recent n is 2 or more, the prior n 3 or more and the recent figure 15 days or more later, else "noWarning" or "notEnoughHistory". With `party`, `events` lists that customer\'s events (date, invoice, document, due date, days, amount, weight, and `noCash` with its reason when it weighs nothing), so each figure can be checked by hand. `formula`, `defaults` (the named constants) and `basis` are on every answer. Refused: an unknown party NOT_FOUND; a supplier, and lookbackDays outside 30–1095, VALIDATION_ERROR.',
+  input: behaviourInput,
+  async run(ctx, args: InferShape<typeof behaviourInput.shape>) {
+    const b = await paymentBehaviour(ctx.fyo, args);
+    return behaviourOut(ctx.fyo, b, args.party);
+  },
+};
+
+const chaseInput = s.object({
+  asOf: s.date('The day to read at: open invoices as at its end.'),
+  limit: s.optional(s.int({ min: LIMIT_MIN, max: LIMIT_MAX })),
+  horizonDays: s.optional(s.int({ min: HORIZON_MIN, max: HORIZON_MAX })),
+});
+
+export const getChaseListTool: ReadTool = {
+  name: 'get_chase_list',
+  kind: 'read',
+  description:
+    "Issue 236: the invoices most worth a call this week, each with its reason as data, in a fixed order you can check by hand (no score). Read-only: it lists only; sending a reminder is outside Pacioli. Built on get_payment_behaviour's figures as at asOf. Groups, in this order: A, later than usual (more days overdue than the customer's delay used, or than 0); B, overdue within the customer's usual delay; C, due in asOf..asOf + horizonDays − 1 (7 days unless given) from a customer whose delay used is 7 days or more. Within a group: outstanding, largest first; then days overdue, most first; then the invoice name. Set apart first, under `apart`: `beingRecorded`, an invoice a draft payment, journal entry or credit note names (the drafts as they stand now, not as at asOf, with `by`); then `useCreditFirst`, per customer in chase order, an invoice its credit on account (get_party_statement's onAccount) covers, company-currency invoices only; one only partly covered stays in the list with `creditLeft`. `list` holds the first `limit` (3 unless given, 1–20), `more` how many were cut off, `groups` the count and outstanding of each group. Each item: party, invoice, date, due date, days overdue, outstanding (company currency, `foreign` too), `delay` {days, basis, n}, `group`, `expected` or `laterThanUsual`. `stretch.warnings`: customers paying 15 days or more later in the last 90 days than before, with their open and overdue totals; `stretch.notEnoughHistory` the customers without the sample. Write the owner's sentence from these fields, e.g. A: \"usually pays on time; this one is 22 days late\". `formula` and `defaults` are on every answer.",
+  input: chaseInput,
+  async run(ctx, args: InferShape<typeof chaseInput.shape>) {
+    return chaseOut(ctx.fyo, await chaseList(ctx.fyo, args));
   },
 };

@@ -178,7 +178,7 @@ function under(
 const money = (m: Money) => moneyToString(m);
 
 /** `a ÷ b` rounded half away from zero to `places`, and to 6 places. */
-function ratio(a: Money, b: Money, places: number) {
+export function ratio(a: Money, b: Money, places: number) {
   const q = a.div(b);
   return {
     rounded: roundHalfAwayFromZero(q, places).round(places),
