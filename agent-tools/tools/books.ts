@@ -42,7 +42,11 @@ import {
   FormPrintModel,
   renderForm,
 } from '../print/formPdf';
-import { amountStyle, formatAmount } from '../print/numberFormat';
+import {
+  amountStyle,
+  formatAmount,
+  formatQuantity,
+} from '../print/numberFormat';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { microBooksOn } from '../micro';
@@ -426,17 +430,25 @@ export async function accountingBookPrintModel(
         bold: true,
         indent: 0,
       });
+    // Issue 204: a foreign-currency section's own amounts in its currency.
+    const foreignStyle = s.currency ? amountStyle(locale, s.currency) : style;
     for (const r of s.rows)
       rows.push({
         cells: out.columns.map((c) => {
           const v = r.cells[c.key] ?? '';
+          const number = /^-?\d+(\.\d+)?$/.test(v);
+          // Issue 204: the rate, as a number in the company's way.
+          if (c.key === 'exchangeRate' && number)
+            return formatQuantity(Number(v), style);
           // #112: words in an amount cell (rates not confirmed) stay words.
           // A total marked incomplete keeps them after its number, as the
           // page shows it (ui lib/accountingBooks bookAmount).
-          const m = c.amount
-            ? /^(-?\d+(?:\.\d+)?)( \(.+\))?$/.exec(v)
-            : null;
-          return m ? `${formatAmount(m[1], style)}${m[2] ?? ''}` : v;
+          const m = c.amount ? /^(-?\d+(?:\.\d+)?)( \(.+\))?$/.exec(v) : null;
+          return m
+            ? `${formatAmount(m[1], c.foreign ? foreignStyle : style)}${
+                m[2] ?? ''
+              }`
+            : v;
         }),
         bold: r.kind !== 'entry',
         indent: 0,

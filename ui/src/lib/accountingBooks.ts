@@ -21,7 +21,9 @@ export type BookReads =
       exclude?: string[];
       sectionBy: 'level1' | 'account' | 'party';
     }
-  | { kind: 'fixedAssets' };
+  | { kind: 'fixedAssets' }
+  // Issue 204: the debts in a foreign currency.
+  | { kind: 'foreignDebts'; accounts: string[] };
 
 export interface BookColumn {
   key: string;
@@ -30,6 +32,8 @@ export interface BookColumn {
   group: BookLabel | null;
   /** On a book (not the list): the column holds money. */
   amount?: boolean;
+  /** Issue 204: money in the section's currency, not the company's. */
+  foreign?: boolean;
 }
 
 export interface BookSource {
@@ -106,6 +110,15 @@ export interface BookRow {
   reference?: { referenceType: string; referenceName: string };
   /** Task vn10: the note's foreign amounts, an entry's with its sign. */
   foreign?: { currency: string; amount: string }[];
+  /** Issue 204: where the row's foreign amount comes from. */
+  foreignFrom?:
+    | 'row'
+    | 'invoice'
+    | 'moneyLine'
+    | 'setOff'
+    | 'revaluation'
+    | 'none';
+  foreignMissing?: string;
 }
 
 export interface BookSection {
@@ -113,6 +126,8 @@ export interface BookSection {
   account: { name: string; code: string | null } | null;
   party: string | null;
   heading: string;
+  /** Issue 204: the section's currency, for its foreign columns. */
+  currency?: string;
   rows: BookRow[];
   /**
    * ui r149: documents a section reads beyond its rows (the server's
@@ -130,6 +145,11 @@ export interface BookCheck {
   label: BookLabel;
   ties: boolean;
   differences: string[];
+  /**
+   * Issue 204: the check names rows to look at; the book still ties to the
+   * ledger (a warning, not the error).
+   */
+  notice?: boolean;
 }
 
 /** `get_accounting_book` (json). */
@@ -505,6 +525,37 @@ export function headerGroups(
   return out;
 }
 
+/** A column on screen; a foreign amount carries its đồng (`pair`). */
+export interface ScreenColumn extends BookColumn {
+  pair?: BookColumn;
+}
+
+/** Issue 204: each foreign amount's column in đồng. */
+const DONG_OF: Record<string, string> = {
+  foreignDebit: 'debit',
+  foreignCredit: 'credit',
+  foreignBalanceDebit: 'balanceDebit',
+  foreignBalanceCredit: 'balanceCredit',
+};
+
+/**
+ * Issue 204 (Product/UX S2-1): on screen, a foreign amount and its đồng in
+ * one cell, the đồng on a second line, so the book is a table beside the
+ * sidebar at 1280. The PDF and CSV keep the form's columns.
+ */
+export function screenColumns(columns: readonly BookColumn[]): ScreenColumn[] {
+  const byKey = new Map(columns.map((c) => [c.key, c] as const));
+  const pairOf = new Map<string, BookColumn>();
+  for (const c of columns) {
+    const dong = DONG_OF[c.key] ? byKey.get(DONG_OF[c.key]) : undefined;
+    if (c.foreign && dong) pairOf.set(c.key, dong);
+  }
+  const taken = new Set([...pairOf.values()].map((c) => c.key));
+  return columns
+    .filter((c) => !taken.has(c.key))
+    .map((c) => (pairOf.has(c.key) ? { ...c, pair: pairOf.get(c.key) } : c));
+}
+
 /** Whether the book's header has a group row at all. */
 export const hasGroups = (columns: readonly BookColumn[]) =>
   columns.some((c) => c.group);
@@ -546,6 +597,10 @@ const WORD_KEYS: Record<string, string> = {
   'A year': 'books.col.annualDepreciation',
   'Depreciation to the decrease': 'books.col.depreciationToDecrease',
   Reason: 'books.col.decreaseReason',
+  // Issue 204.
+  'Exchange rate': 'books.col.exchangeRate',
+  'Foreign currency': 'books.col.foreignCurrency',
+  'In đồng': 'books.col.inDong',
   // Groups over columns.
   Voucher: 'books.group.voucher',
   'Voucher number': 'books.group.voucherNumber',
@@ -555,6 +610,10 @@ const WORD_KEYS: Record<string, string> = {
   Depreciation: 'books.group.depreciation',
   'Increase: voucher': 'books.group.increase',
   'Decrease: voucher': 'books.group.decrease',
+  'Movements, debit': 'books.group.movementsDebit',
+  'Movements, credit': 'books.group.movementsCredit',
+  'Balance, debit': 'books.group.balanceDebit',
+  'Balance, credit': 'books.group.balanceCredit',
 };
 export const wordKey = (en: string): string | null => WORD_KEYS[en] ?? null;
 
@@ -571,6 +630,9 @@ const DN_AS_DNN: Record<string, string> = {
   'VN-S08-DN': 'VN-S05-DNN',
   'VN-S21-DN': 'VN-S09-DNN',
   'VN-S31-DN': 'VN-S12-DNN',
+  // Issue 204.
+  'VN-S32-DN': 'VN-S13-DNN',
+  'VN-S33-DN': 'VN-S14-DNN',
 };
 /** The keys of the books the page has its own line for (what it is). */
 export const aboutKey = (id: string) => `books.about.${DN_AS_DNN[id] ?? id}`;

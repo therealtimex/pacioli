@@ -117,7 +117,46 @@ export type BookColumn =
   // #116 (116-4), S4b-DNSN: the depreciation of the period, and the
   // accumulated depreciation to the period's end or to the decrease.
   | 'periodDepreciation'
-  | 'accumulatedDepreciation';
+  | 'accumulatedDepreciation'
+  // Issue 204: the books of debts in a foreign currency (S13-DNN, S14-DNN;
+  // Circular 99's S32-DN, S33-DN): the rate, and each movement and balance
+  // in the section's currency beside its đồng (debit, credit, balanceDebit,
+  // balanceCredit).
+  | 'exchangeRate'
+  | 'foreignDebit'
+  | 'foreignCredit'
+  | 'foreignBalanceDebit'
+  | 'foreignBalanceCredit';
+
+/**
+ * Issue 204: the columns in the section's foreign currency (BookSection
+ * `currency`), not the company's.
+ */
+export const BOOK_FOREIGN_COLUMNS: readonly BookColumn[] = [
+  'foreignDebit',
+  'foreignCredit',
+  'foreignBalanceDebit',
+  'foreignBalanceCredit',
+];
+
+/** Issue 204: the columns a book of foreign-currency debts fills. */
+export const FOREIGN_DEBT_BOOK_COLUMNS: readonly BookColumn[] = [
+  'postingDate',
+  'voucherNo',
+  'voucherDate',
+  'description',
+  'contraAccount',
+  'exchangeRate',
+  'discountTerm',
+  'foreignDebit',
+  'debit',
+  'foreignCredit',
+  'credit',
+  'foreignBalanceDebit',
+  'balanceDebit',
+  'foreignBalanceCredit',
+  'balanceCredit',
+];
 
 /** The columns that hold money (right-aligned; formatted in the PDF). */
 export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
@@ -147,6 +186,11 @@ export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
   'creditBalance',
   'periodDepreciation',
   'accumulatedDepreciation',
+  // Issue 204: in the section's currency (BOOK_FOREIGN_COLUMNS).
+  'foreignDebit',
+  'foreignCredit',
+  'foreignBalanceDebit',
+  'foreignBalanceCredit',
 ];
 
 /** The columns only a ledger book fills (rows of accounts). */
@@ -269,6 +313,10 @@ export interface BookColumnSpec {
  *   entry between input and output alone (the deduction) is neither;
  * - `fixedAssets`: the fixed asset register, one section per asset account
  *   (S09-DNN);
+ * - `foreignDebts` (issue 204, S13-DNN, S14-DNN): the debts in a foreign
+ *   currency on the accounts named, one section per account, party and
+ *   currency, each row in the currency and in đồng with its rate
+ *   (agent-tools/books/foreignDebts.ts says where each figure comes from);
  * - `costs` (#116, S2b-DNSN; #112's S2c-HKD): revenue and income (the
  *   `revenue` accounts' credits − debits, a line per document), then the
  *   costs (the `expense` accounts' debits − credits) in the book's kinds
@@ -306,6 +354,11 @@ export type BookReads =
       returns?: string[];
     }
   | { kind: 'fixedAssets' }
+  | {
+      kind: 'foreignDebts';
+      /** Codes, each taking its sub-accounts. */
+      accounts: string[];
+    }
   | {
       kind: 'costs';
       revenue: string[];
@@ -454,6 +507,8 @@ export interface AccountingBookDefinition {
     businessLine?: Label;
     item?: Label;
     store?: Label;
+    /** Issue 204: "Loại ngoại tệ", a section's currency. */
+    currency?: Label;
   };
   /**
    * A revenue book by business line (S2a-HKD): each group's fixed rows

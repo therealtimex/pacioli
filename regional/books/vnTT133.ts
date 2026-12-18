@@ -361,7 +361,7 @@ export const VN_S12_DNN: AccountingBookDefinition = {
   basis: BASIS,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} For 131 and 331: one section per account and party ("Đối tượng"; rows without a party in a section of their own), each with its opening balance, the rows split by contra account (E), and the balance after each row on its side (4 Nợ, 5 Có). Column 1 (the early-payment discount term) is blank: Pacioli keeps none. In đồng; S13-DNN (in a foreign currency) is not built.`,
+  statusNote: `${SECONDARY} For 131 and 331: one section per account and party ("Đối tượng"; rows without a party in a section of their own), each with its opening balance, the rows split by contra account (E), and the balance after each row on its side (4 Nợ, 5 Có). Column 1 (the early-payment discount term) is blank: Pacioli keeps none. In đồng; the debts in a foreign currency are in S13-DNN.`,
   reads: { kind: 'accounts', accounts: ['131', '331'], sectionBy: 'party' },
   columns: [
     postingDate,
@@ -385,5 +385,119 @@ export const VN_S12_DNN: AccountingBookDefinition = {
     account: L('Tài khoản', 'Account'),
     party: L('Đối tượng', 'Party'),
   },
+  appliesTo: APPLIES,
+};
+
+/**
+ * Issue 204: the books of debts in a foreign currency. The rate is the one
+ * each row was posted at (the form: đồng = rate × foreign amount); the
+ * bank's rate on the day may differ (Q-204-1 for the accountant).
+ */
+const FOREIGN_NOTE =
+  "One section per account, party and currency (\"Loại ngoại tệ\"). Column 1 is the rate each row was posted at (đồng = rate × foreign amount): for a payment, the debt's book rate, which may differ from the bank's rate that day (a question for the accountant, Q-204-1). Where a row's foreign amount comes from: the ledger row's own; an invoice or credit note in the currency (its total, at its rate); for an entry that names no invoice, such as an advance, the voucher's one cash or bank line in that currency, when it carries the same đồng or differs from it only by the exchange difference Pacioli worked out (the row says so); for a set-off of an advance against invoices in the currency, those invoice lines' foreign amounts (the row says so). A year-end revaluation is in đồng only. Any other row has no foreign amount: it says \"không ghi nhận nguyên tệ\" and the check names it; never a share worked out. An account kept in the currency (a USD sub-account set up before its first entry) keeps the foreign amount on the ledger itself. The early-payment discount term is blank: Pacioli keeps none.";
+
+/**
+ * The columns of S13-DNN (with the discount term, column 2) and S14-DNN
+ * (without): the rate, then each movement and balance in the currency
+ * ("Ngoại tệ") and in đồng ("Quy ra VNĐ"), numbered in the form's order.
+ */
+const foreignColumns = (withTerm: boolean): BookColumnSpec[] => {
+  let n = 0;
+  const next = () => String(++n);
+  const FOREIGN = 'Ngoại tệ';
+  const DONG = 'Quy ra VNĐ';
+  const side = (local: string, en: string, group: Label) => ({
+    group: L(`${group.local} ${local}`, `${group.en}, ${en}`),
+  });
+  const pair = (
+    foreignKey: BookColumnSpec['key'],
+    dongKey: BookColumnSpec['key'],
+    local: string,
+    en: string,
+    group: Label
+  ): BookColumnSpec[] => [
+    col(
+      foreignKey,
+      next(),
+      FOREIGN,
+      'Foreign currency',
+      side(local, en, group).group
+    ),
+    col(dongKey, next(), DONG, 'In đồng', side(local, en, group).group),
+  ];
+  return [
+    postingDate,
+    voucherNo(),
+    voucherDate(),
+    description(),
+    col('contraAccount', 'E', 'TK đối ứng', 'Contra account'),
+    col('exchangeRate', next(), 'Tỷ giá hối đoái', 'Exchange rate'),
+    ...(withTerm
+      ? [
+          col(
+            'discountTerm',
+            next(),
+            'Thời hạn được chiết khấu',
+            'Discount term'
+          ),
+        ]
+      : []),
+    ...pair('foreignDebit', 'debit', 'Nợ', 'debit', MOVEMENT),
+    ...pair('foreignCredit', 'credit', 'Có', 'credit', MOVEMENT),
+    ...pair('foreignBalanceDebit', 'balanceDebit', 'Nợ', 'debit', BALANCE),
+    ...pair('foreignBalanceCredit', 'balanceCredit', 'Có', 'credit', BALANCE),
+  ];
+};
+
+const FOREIGN_ROWS: AccountingBookDefinition['rows'] = {
+  opening: L('- Số dư đầu kỳ', '- Opening balance'),
+  movements: L('- Số phát sinh', "- The period's entries"),
+  total: L('- Cộng số phát sinh', "- The period's total"),
+  closing: L('- Số dư cuối kỳ', '- Closing balance'),
+};
+const FOREIGN_HEADINGS: AccountingBookDefinition['headings'] = {
+  account: L('Tài khoản', 'Account'),
+  party: L('Đối tượng', 'Party'),
+  currency: L('Loại ngoại tệ', 'Currency'),
+};
+
+/** S13-DNN, Sổ chi tiết thanh toán với người mua (người bán) bằng ngoại tệ. */
+export const VN_S13_DNN: AccountingBookDefinition = {
+  id: 'VN-S13-DNN',
+  country: 'Vietnam',
+  name: L(
+    'Sổ chi tiết thanh toán với người mua (người bán) bằng ngoại tệ',
+    'Receivables and payables by party, in a foreign currency'
+  ),
+  basis: BASIS,
+  source: SOURCE,
+  status: 'preview',
+  statusNote: `${SECONDARY} For 131 and 331. ${FOREIGN_NOTE}`,
+  reads: { kind: 'foreignDebts', accounts: ['131', '331'] },
+  columns: foreignColumns(true),
+  rows: FOREIGN_ROWS,
+  headings: FOREIGN_HEADINGS,
+  appliesTo: APPLIES,
+};
+
+/** S14-DNN, Sổ theo dõi thanh toán bằng ngoại tệ. */
+export const VN_S14_DNN: AccountingBookDefinition = {
+  id: 'VN-S14-DNN',
+  country: 'Vietnam',
+  name: L(
+    'Sổ theo dõi thanh toán bằng ngoại tệ',
+    'Other debts in a foreign currency'
+  ),
+  basis: BASIS,
+  source: SOURCE,
+  status: 'preview',
+  statusNote: `${SECONDARY} For 136, 138, 141, 334, 336 and 338 (not 131 and 331: S13-DNN). ${FOREIGN_NOTE}`,
+  reads: {
+    kind: 'foreignDebts',
+    accounts: ['136', '138', '141', '334', '336', '338'],
+  },
+  columns: foreignColumns(false),
+  rows: FOREIGN_ROWS,
+  headings: FOREIGN_HEADINGS,
   appliesTo: APPLIES,
 };

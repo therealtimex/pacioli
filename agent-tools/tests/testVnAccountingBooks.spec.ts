@@ -243,6 +243,9 @@ test('listed: seven TT133 books, previews, secondary, applying here', async (t) 
       ['VN-S08-DN', false],
       ['VN-S21-DN', false],
       ['VN-S31-DN', false],
+      // Issue 204 (task vn10).
+      ['VN-S32-DN', false],
+      ['VN-S33-DN', false],
     ],
     "Circular 99's books are listed, and don't apply to a TT133 company"
   );
@@ -280,6 +283,9 @@ test('listed: seven TT133 books, previews, secondary, applying here', async (t) 
       'VN-S05-DNN',
       'VN-S09-DNN',
       'VN-S12-DNN',
+      // Issue 204 (task vn10).
+      'VN-S13-DNN',
+      'VN-S14-DNN',
     ],
     'in the order of Phụ lục 4'
   );

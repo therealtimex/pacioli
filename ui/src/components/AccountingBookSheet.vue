@@ -29,6 +29,8 @@ import {
   checkKey,
   hasGroups,
   headerGroups,
+  screenColumns,
+  type ScreenColumn,
   localWords,
   microBookNotes,
   wordKey,
@@ -37,19 +39,33 @@ import {
   type BookColumn,
   type BookLabel,
   type BookRow,
+  type BookSection,
 } from '../lib/accountingBooks';
 import Alert from './ui/Alert.vue';
 import Card from './ui/Card.vue';
 
 const props = defineProps<{ book: AccountingBook }>();
 
-const columns = computed(() => props.book.columns);
+/** Issue 204 (Product/UX S2-1): a foreign amount and its đồng in one cell. */
+const columns = computed<ScreenColumn[]>(() =>
+  screenColumns(props.book.columns)
+);
 const grouped = computed(() => hasGroups(columns.value));
 const groups = computed(() => headerGroups(columns.value));
 const byKey = computed(
   () => new Map(columns.value.map((c) => [c.key, c] as const))
 );
-const failing = computed(() => props.book.checks.filter((c) => !c.ties));
+const failing = computed(() =>
+  props.book.checks.filter((c) => !c.ties && !c.notice)
+);
+/**
+ * Issue 204: checks that name rows to look at (no foreign amount; đồng left
+ * at 0 in the currency): the book still ties to the ledger, so a warning,
+ * not the error.
+ */
+const notices = computed(() =>
+  props.book.checks.filter((c) => !c.ties && c.notice)
+);
 
 /**
  * The words under the Vietnamese, in the reader's language: none in
@@ -62,17 +78,24 @@ function readerWords(label: BookLabel): string {
   const w = key ? t(key) : '';
   return w && w !== key ? w : label.en;
 }
-const columnOf = (key: string) => byKey.value.get(key) as BookColumn;
+const columnOf = (key: string) => byKey.value.get(key) as ScreenColumn;
+/** A cell with nothing in it, its đồng line included. */
+const empty = (c: ScreenColumn, r: BookRow) =>
+  !r.cells[c.key] && !(c.pair && r.cells[c.pair.key]);
 /** Task vn10: some row of the book has a foreign amount in its note. */
 const hasForeign = computed(() =>
   props.book.sections.some((s) => s.rows.some((r) => r.foreign?.length))
 );
 /** A card's name for a cell: "Số phát sinh Nợ (Movements Debit)". */
-function cellLabel(c: BookColumn) {
-  const local = [c.group ? localWords(c.group) : '', localWords(c.label)]
+function cellLabel(c: ScreenColumn) {
+  const both = (words: (l: BookLabel) => string) =>
+    c.pair && words(c.label) && words(c.pair.label)
+      ? `${words(c.label)} / ${words(c.pair.label)}`
+      : words(c.label);
+  const local = [c.group ? localWords(c.group) : '', both(localWords)]
     .filter(Boolean)
     .join(' ');
-  const reader = [c.group ? readerWords(c.group) : '', readerWords(c.label)]
+  const reader = [c.group ? readerWords(c.group) : '', both(readerWords)]
     .filter(Boolean)
     .join(' ');
   return reader ? `${local} (${reader})` : local;
@@ -118,11 +141,26 @@ onBeforeUnmount(() => observer?.disconnect());
 // A new book or language: measured once its rows are drawn, before a paint.
 watch(() => [props.book, session.lang], measure, { flush: 'post' });
 
-/** A cell: an amount grouped in the reader's way, else as the server says. */
-function cell(c: BookColumn & { amount?: boolean }, v: string | undefined) {
+/**
+ * A cell: an amount grouped in the reader's way, else as the server says.
+ * Issue 204: a foreign column in its section's currency; the rate as a
+ * number in the reader's way.
+ */
+function cell(
+  c: BookColumn & { amount?: boolean },
+  v: string | undefined,
+  s?: BookSection
+) {
   if (!v) return '';
+  if (c.key === 'exchangeRate' && /^\d+(\.\d+)?$/.test(v))
+    return new Intl.NumberFormat(session.lang, {
+      maximumFractionDigits: 6,
+    }).format(Number(v));
   if (!c.amount) return v;
-  return bookAmount(v, props.book.currency);
+  return bookAmount(
+    v,
+    c.foreign && s?.currency ? s.currency : props.book.currency
+  );
 }
 /**
  * Task vn10 (Product/UX S3-2, S3-3): the note's foreign amounts in the
@@ -170,6 +208,18 @@ function checkWords(c: BookCheck) {
       <p class="mt-1">{{ t('books.check.why') }}</p>
       <ul class="mt-1 list-disc pl-5">
         <li v-for="c in failing" :key="c.id">{{ checkWords(c) }}</li>
+      </ul>
+    </Alert>
+
+    <Alert
+      v-if="notices.length && !failing.length"
+      tone="warn"
+      data-test="book-check-notice"
+    >
+      <p class="font-semibold">{{ t('books.check.noticeTitle') }}</p>
+      <p class="mt-1">{{ t('books.check.noticeWhy') }}</p>
+      <ul class="mt-1 list-disc pl-5">
+        <li v-for="c in notices" :key="c.id">{{ checkWords(c) }}</li>
       </ul>
     </Alert>
 
@@ -247,14 +297,23 @@ function checkWords(c: BookCheck) {
                 scope="col"
                 :class="{ num: c.amount }"
               >
-                <span class="th-wrap block" lang="vi">{{
-                  localWords(c.label)
-                }}</span>
-                <span
-                  v-if="readerWords(c.label)"
-                  class="th-wrap block text-xs font-normal"
-                  >{{ readerWords(c.label) }}</span
+                <template
+                  v-for="(l, k) in c.pair ? [c.label, c.pair.label] : [c.label]"
+                  :key="k"
                 >
+                  <span
+                    class="th-wrap block"
+                    :class="{ 'text-text-muted': k === 1 }"
+                    lang="vi"
+                    >{{ localWords(l) }}</span
+                  >
+                  <span
+                    v-if="readerWords(l)"
+                    class="th-wrap block text-xs font-normal"
+                    :class="{ 'text-text-muted': k === 1 }"
+                    >{{ readerWords(l) }}</span
+                  >
+                </template>
               </th>
             </template>
           </tr>
@@ -268,7 +327,8 @@ function checkWords(c: BookCheck) {
               class="text-center text-xs font-normal"
               data-test="book-letter"
             >
-              {{ i ? ` ${c.code}` : c.code }}
+              {{ i ? ' ' : ''
+              }}{{ c.pair ? `${c.code}/${c.pair.code}` : c.code }}
             </th>
           </tr>
         </thead>
@@ -303,7 +363,7 @@ function checkWords(c: BookCheck) {
               role="cell"
               :data-label="cellLabel(c)"
               :class="{
-                'cell-none': !r.cells[c.key],
+                'cell-none': empty(c, r),
                 num: c.amount,
                 'whitespace-nowrap':
                   c.key.endsWith('Date') || c.key === 'voucherNo' || c.amount,
@@ -328,7 +388,21 @@ function checkWords(c: BookCheck) {
               <template v-else-if="c.key === 'note'">{{
                 noteText(r)
               }}</template>
-              <template v-else>{{ cell(c, r.cells[c.key]) }}</template>
+              <!-- Issue 204: the foreign amount, its đồng under it, muted;
+                   the đồng keeps its line when there is no foreign amount
+                   (Product/UX S2-1). -->
+              <template v-else-if="c.pair && !empty(c, r)"
+                ><span class="block" data-test="book-pair-foreign">{{
+                  cell(c, r.cells[c.key], s) || '\u00a0'
+                }}</span
+                >{{ ' '
+                }}<span
+                  class="block text-text-muted"
+                  data-test="book-pair-dong"
+                  >{{ cell(c.pair, r.cells[c.pair.key], s) || '\u00a0' }}</span
+                ></template
+              >
+              <template v-else>{{ cell(c, r.cells[c.key], s) }}</template>
               <!-- A fixed row's words in the reader's language, under the
                    form's (verifier 108b v2 S4: pl read English there). -->
               <span
@@ -364,10 +438,18 @@ function checkWords(c: BookCheck) {
             <span class="font-semibold">{{ checkWords(c) }}:</span>{{ ' '
             }}<span
               :class="
-                c.ties ? 'text-status-success-fg' : 'text-status-danger-fg'
+                c.ties
+                  ? 'text-status-success-fg'
+                  : c.notice
+                  ? 'text-status-warn-fg'
+                  : 'text-status-danger-fg'
               "
               >{{
-                c.ties ? t('books.check.ties') : t('books.check.differs')
+                c.ties
+                  ? t('books.check.ties')
+                  : c.notice
+                  ? t('books.check.toLookAt')
+                  : t('books.check.differs')
               }}</span
             >
           </p>

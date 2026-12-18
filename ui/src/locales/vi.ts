@@ -8216,6 +8216,10 @@ export default language({
     'books.row.totalIn': 'Tổng tiền thu vào trong kỳ',
     'books.layout.VN-S12-DNN': 'Cho 131 và 331: mỗi tài khoản và đối tượng một phần (các dòng không có đối tượng ở phần riêng), mỗi phần có số dư đầu kỳ, các dòng tách theo tài khoản đối ứng (E) và số dư sau mỗi dòng (4 Nợ, 5 Có). Cột 1 (thời hạn được chiết khấu) để trống: Pacioli không theo dõi. Chỉ bằng đồng.',
     'books.layout.VN-S09-DNN': 'Từ sổ tài sản cố định, mỗi loại tài sản một phần: các tài sản được sử dụng vào một lúc nào đó trong kỳ. B và C là bút toán mua tài sản (để trống khi tài sản vào từ số dư đầu, hoặc không tìm được); E (nước sản xuất) để trống; 2 và 3 là tỷ lệ và mức khấu hao một năm theo đường thẳng; 4 là khấu hao đã trích đến khi ghi giảm; I, K và L là bút toán, ngày và lý do ghi giảm.',
+    'books.layout.VN-S13-DNN':
+      'Cho 131 và 331: mỗi tài khoản, đối tượng và loại ngoại tệ một phần, mỗi dòng bằng nguyên tệ và quy ra đồng. Cột 1 là tỷ giá ghi sổ của từng dòng (số đồng = tỷ giá × số nguyên tệ): với khoản thanh toán là tỷ giá ghi sổ của khoản nợ, có thể khác tỷ giá ngân hàng hôm đó. Số nguyên tệ của một dòng lấy từ chính dòng sổ cái, từ tổng hóa đơn hoặc hóa đơn điều chỉnh giảm, hoặc với khoản ứng trước chưa có hóa đơn, từ dòng tiền mặt hay tiền gửi duy nhất bằng ngoại tệ đó trên cùng chứng từ (dòng ghi rõ). Đánh giá lại chỉ có số đồng. Các dòng khác ghi “không ghi nhận nguyên tệ” và phần kiểm tra nêu tên. Muốn sổ cái tự giữ số nguyên tệ, hãy mở tài khoản theo ngoại tệ (tài khoản con USD của 131 hoặc 331) trước bút toán đầu tiên. Cột 2 (thời hạn được chiết khấu) để trống: Pacioli không theo dõi.',
+    'books.layout.VN-S14-DNN':
+      'Cho 136, 138, 141, 334, 336 và 338: mỗi tài khoản, đối tượng và loại ngoại tệ một phần, mỗi dòng bằng nguyên tệ và quy ra đồng. Cột 1 là tỷ giá ghi sổ của từng dòng (số đồng = tỷ giá × số nguyên tệ). Số nguyên tệ của một dòng lấy từ chính dòng sổ cái, hoặc với bút toán không gắn hóa đơn, từ dòng tiền mặt hay tiền gửi duy nhất bằng ngoại tệ đó trên cùng chứng từ (dòng ghi rõ). Đánh giá lại chỉ có số đồng. Các dòng khác ghi “không ghi nhận nguyên tệ” và phần kiểm tra nêu tên. Muốn sổ cái tự giữ số nguyên tệ, hãy mở tài khoản theo ngoại tệ trước bút toán đầu tiên.',
     'books.layout.VN-S05-DNN': 'Tiền gửi bằng đồng (1121), mỗi tài khoản ngân hàng một phần, tiêu đề là tên tài khoản (nên ghi tên ngân hàng và số tài khoản). Cột 3 là số còn lại ở ngân hàng sau mỗi dòng. Tiền gửi ngoại tệ (1122) không có trong sổ này.',
     'books.layout.VN-S04b-DNN': 'Sổ quỹ kèm tài khoản đối ứng (F), dành cho kế toán: tiền mặt bằng đồng (1111), mỗi quỹ một phần, số tồn (3) sau mỗi dòng.',
     'books.layout.VN-S04a-DNN': 'Tiền mặt bằng đồng (1111), mỗi quỹ một phần. Cột 3 là tồn quỹ cuối mỗi ngày, ở dòng cuối của ngày. Tiền mặt ngoại tệ (1112) không có trong sổ này.',
@@ -8231,6 +8235,10 @@ export default language({
     'books.check.ties': 'khớp',
     'books.check.differs': 'không khớp',
     'books.check.alertTitle': 'Sổ này không khớp với sổ cái',
+    'books.check.noticeTitle': 'Có dòng cần xem lại',
+    'books.check.noticeWhy':
+      'Sổ khớp với sổ cái. Có dòng không ghi nhận nguyên tệ, hoặc số nguyên tệ và số đồng không cùng về 0: các dòng này được liệt kê dưới sổ. Hãy xem lại trước khi dựa vào số nguyên tệ.',
+    'books.check.toLookAt': 'cần xem lại',
     'books.check.why':
       'Số liệu của sổ khác với Bảng cân đối tài khoản cùng kỳ. Các chênh lệch được liệt kê dưới sổ: hãy xem các nghiệp vụ đó trước khi sử dụng sổ.',
     'books.check.journal-balances-and-equals-trial-balance':
@@ -8239,6 +8247,14 @@ export default language({
       'Số dư và số phát sinh = Bảng cân đối tài khoản',
     'books.check.register-equals-ledger':
       'Nguyên giá và hao mòn = số dư tài khoản',
+    'books.check.foreign-sections-equal-party-book':
+      'Số đồng của mỗi đối tượng (mọi loại ngoại tệ và phần chỉ có đồng) = phần của đối tượng trên sổ chi tiết thanh toán',
+    'books.check.foreign-amounts-recorded':
+      'Mọi dòng có số nguyên tệ',
+    'books.check.foreign-balance-equals-open-invoices':
+      'Số dư nguyên tệ = số hóa đơn còn phải thu, phải trả + các dòng không gắn hóa đơn',
+    'books.check.foreign-zero-dong-left':
+      'Số nguyên tệ và số đồng cùng về 0',
     'books.about.VN-S03a-DNN':
       'Mọi nghiệp vụ theo thứ tự thời gian, mỗi dòng với tài khoản và số Nợ, Có: sổ để ghi vào Sổ Cái.',
     'books.about.VN-S03b-DNN':
@@ -8254,6 +8270,10 @@ export default language({
     'books.about.VN-S12-DNN':
       'Số phải thu từng người mua và phải trả từng người bán, theo từng nghiệp vụ, kèm số dư.',
     'books.name.VN-S03a-DNN': 'Sổ Nhật ký chung',
+    'books.about.VN-S13-DNN':
+      'Số mỗi khách hàng còn nợ và số còn nợ mỗi nhà cung cấp bằng ngoại tệ, từng bút toán, bằng nguyên tệ và quy ra đồng.',
+    'books.about.VN-S14-DNN':
+      'Các khoản phải thu, phải trả khác bằng ngoại tệ (tạm ứng, ký quỹ, phải thu, phải trả khác), bằng nguyên tệ và quy ra đồng.',
     'books.name.VN-S03b-DNN': 'Sổ Cái (dùng cho hình thức Nhật ký chung)',
     'books.name.VN-S04a-DNN': 'Sổ quỹ tiền mặt',
     'books.name.VN-S04b-DNN': 'Sổ kế toán chi tiết quỹ tiền mặt',
@@ -8261,6 +8281,10 @@ export default language({
     'books.name.VN-S09-DNN': 'Sổ tài sản cố định',
     'books.name.VN-S12-DNN': 'Sổ chi tiết thanh toán với người mua (người bán)',
     'books.col.postingDate': 'Ngày, tháng ghi sổ',
+    'books.name.VN-S13-DNN':
+      'Sổ chi tiết thanh toán với người mua (người bán) bằng ngoại tệ',
+    'books.name.VN-S14-DNN':
+      'Sổ theo dõi thanh toán bằng ngoại tệ',
     'books.col.number': 'Số hiệu',
     'books.col.date': 'Ngày, tháng',
     'books.col.description': 'Diễn giải',
@@ -8293,6 +8317,12 @@ export default language({
       'Khấu hao đã tính đến khi ghi giảm TSCĐ',
     'books.col.decreaseReason': 'Lý do giảm TSCĐ',
     'books.group.voucher': 'Chứng từ',
+    'books.col.exchangeRate':
+      'Tỷ giá hối đoái',
+    'books.col.foreignCurrency':
+      'Ngoại tệ',
+    'books.col.inDong':
+      'Quy ra VNĐ',
     'books.group.voucherNumber': 'Số hiệu chứng từ',
     'books.group.movements': 'Số phát sinh',
     'books.group.amount': 'Số tiền',
@@ -8301,6 +8331,14 @@ export default language({
     'books.group.increase': 'Ghi tăng TSCĐ: Chứng từ',
     'books.group.decrease': 'Ghi giảm TSCĐ: Chứng từ',
     'credentials.read.book': 'Sổ kế toán {book}',
+    'books.group.movementsDebit':
+      'Số phát sinh Nợ',
+    'books.group.movementsCredit':
+      'Số phát sinh Có',
+    'books.group.balanceDebit':
+      'Số dư Nợ',
+    'books.group.balanceCredit':
+      'Số dư Có',
     'credentials.read.bookPdf': 'Sổ kế toán {book} (PDF)',
     // task 103p (issue 103 round 4): US payroll taxes.
     'nav.payrollTaxes': 'Thuế tiền lương (Mỹ)',

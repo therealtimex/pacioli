@@ -6,6 +6,7 @@ import { defineEntry } from '../types';
 import {
   S12_DIFFERS,
   S12_TIES,
+  S13_FOREIGN,
   S2B_DNSN,
   S2B_DNSN_TT132,
   s12Long,
@@ -61,6 +62,13 @@ export default defineEntry({
       label:
         'The same book over a fiscal year still on Circular 132 (began before 1 July 2026): the figures, with its note above (ui r149)',
       render: () => sheet(S2B_DNSN_TT132),
+    },
+    {
+      id: 'foreign',
+      kind: 'other',
+      label:
+        'S13-DNN (issue 204): debts in USD, each row in USD and in đồng with its rate; an advance read from the bank line, a revaluation in đồng only, and a party whose rows keep no USD (named by the checks)',
+      render: () => sheet(S13_FOREIGN),
     },
     {
       id: 'long',

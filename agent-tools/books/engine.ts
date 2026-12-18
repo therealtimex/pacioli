@@ -35,6 +35,8 @@ import {
   AccountingBookDefinition,
   ASSET_BOOK_COLUMNS,
   BOOK_AMOUNT_COLUMNS,
+  BOOK_FOREIGN_COLUMNS,
+  FOREIGN_DEBT_BOOK_COLUMNS,
   BookColumn,
   LEDGER_BOOK_COLUMNS,
   REVENUE_BOOK_COLUMNS,
@@ -80,6 +82,7 @@ import type { HouseholdOwnerBeside } from '../householdOwnerMoney';
 import { taxDue, vatBook } from './vat';
 import { costsBook } from './costs';
 import { stockBook } from './stock';
+import { foreignDebtsBook } from './foreignDebts';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { PRINT_LANGUAGES } from 'utils/printLanguage';
 
@@ -145,7 +148,30 @@ export interface BookRow {
    * in its reader's format: an entry's signed movement, a balance's amount.
    */
   foreign?: { currency: string; amount: string }[];
+  /**
+   * Issue 204, a book of foreign-currency debts: where the row's foreign
+   * amount comes from (foreignDebts.ts), and why there is none.
+   */
+  foreignFrom?:
+    | 'row'
+    | 'invoice'
+    | 'moneyLine'
+    | 'setOff'
+    | 'revaluation'
+    | 'none';
+  foreignMissing?: ForeignMissing;
 }
+
+/** Issue 204: why a row of a foreign-currency debt has no foreign amount. */
+export type ForeignMissing =
+  | 'noForeignLine'
+  | 'twoForeignLines'
+  | 'otherLines'
+  | 'extraLines'
+  | 'amountsDiffer'
+  | 'invoiceRows'
+  | 'adjustment'
+  | 'notKept';
 
 export interface BookSection {
   key: string;
@@ -154,6 +180,11 @@ export interface BookSection {
   party: string | null;
   /** The heading as one line, in the book's words. */
   heading: string;
+  /**
+   * Issue 204: a section of a book of foreign-currency debts is in one
+   * currency; its foreign columns (`foreign` on the column) are in it.
+   */
+  currency?: string;
   rows: BookRow[];
   /**
    * #116: documents the book read but shows in no row (S3b-DNSN's
@@ -174,6 +205,11 @@ export interface BookCheck {
   ties: boolean;
   /** What did not tie, one line each. */
   differences: string[];
+  /**
+   * Issue 204: the check names rows to look at (no foreign amount; đồng
+   * left at 0 in the currency); the book still ties to the ledger.
+   */
+  notice?: boolean;
 }
 
 export interface BookArgs {
@@ -204,6 +240,8 @@ export interface EvaluatedBook {
     label: Label;
     group: Label | null;
     amount: boolean;
+    /** Issue 204: an amount in the section's currency, not the company's. */
+    foreign: boolean;
   }[];
   filters: { account: string | null; party: string | null };
   /**
@@ -337,6 +375,7 @@ export async function evaluateBook(
       label: c.label,
       group: c.group ?? null,
       amount: AMOUNT.has(c.key),
+      foreign: FOREIGN.has(c.key),
     })),
     filters: { account: args.account ?? null, party: args.party ?? null },
   };
@@ -351,6 +390,8 @@ export async function evaluateBook(
       ? costsBook(ctx, def, a)
       : def.reads.kind === 'stock'
       ? stockBook(ctx, def, a)
+      : def.reads.kind === 'foreignDebts'
+      ? foreignDebtsBook(ctx, def, a)
       : ledgerBook(ctx, def, a);
   // #116: a micro-enterprise's book, over the days its group keeps it.
   const body = isMicroBook(def.id)
@@ -360,6 +401,7 @@ export async function evaluateBook(
 }
 
 const AMOUNT: ReadonlySet<string> = new Set(BOOK_AMOUNT_COLUMNS);
+const FOREIGN: ReadonlySet<string> = new Set(BOOK_FOREIGN_COLUMNS);
 
 /* ------------------------------------------------------------------ */
 /* Ledger books: the journal and the books of accounts                 */
@@ -976,7 +1018,10 @@ export function pick(def: AccountingBookDefinition, c: Record<string, string>) {
   return Object.fromEntries(def.columns.map((x) => [x.key, c[x.key] ?? '']));
 }
 
-async function resolveFilterAccount(fyo: Fyo, value: string): Promise<string> {
+export async function resolveFilterAccount(
+  fyo: Fyo,
+  value: string
+): Promise<string> {
   return (await resolveAccount(fyo, value, await accountRows(fyo))).name;
 }
 
@@ -1997,6 +2042,8 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
       ? STOCK_BOOK_COLUMNS
       : def.reads.kind === 'costs'
       ? REVENUE_BOOK_COLUMNS
+      : def.reads.kind === 'foreignDebts'
+      ? FOREIGN_DEBT_BOOK_COLUMNS
       : LEDGER_BOOK_COLUMNS;
   for (const k of keys)
     if (!allowed.includes(k))
