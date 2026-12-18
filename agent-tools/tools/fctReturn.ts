@@ -379,6 +379,13 @@ export interface HeldLink extends TaxLink {
 export interface StaleLink {
   link: TaxLink;
   why: string;
+  /** For the page's own words (vn11 screens). */
+  reason:
+    | 'withholdingGone'
+    | 'paymentGone'
+    | 'notOnlyTax'
+    | 'notPaying'
+    | 'dates';
   paymentDate: string | null;
   withholdingDate: string | null;
 }
@@ -428,16 +435,19 @@ function heldLinks(
       paymentDate: pay?.date ?? null,
       withholdingDate: w?.date ?? null,
     };
-    const no = (why: string) => stale.push({ link, why, ...dates });
+    const no = (why: string, reason: StaleLink['reason']) =>
+      stale.push({ link, why, reason, ...dates });
     if (!w) {
       no(
-        `${link.withholding.name} is no longer posted in the month of ${link.payment.name} or the next`
+        `${link.withholding.name} is no longer posted in the month of ${link.payment.name} or the next`,
+        'withholdingGone'
       );
       continue;
     }
     if (!pay) {
       no(
-        `${link.payment.name} is no longer posted, or not within a month before ${link.withholding.name}`
+        `${link.payment.name} is no longer posted, or not within a month before ${link.withholding.name}`,
+        'paymentGone'
       );
       continue;
     }
@@ -450,17 +460,19 @@ function heldLinks(
       ws.tax <= ZERO
     )
       no(
-        `${link.withholding.name} no longer only withholds ${link.party}'s tax`
+        `${link.withholding.name} no longer only withholds ${link.party}'s tax`,
+        'notOnlyTax'
       );
     else if (!ps.parties.includes(link.party) || ps.money <= ZERO)
-      no(`${link.payment.name} no longer pays ${link.party}`);
+      no(`${link.payment.name} no longer pays ${link.party}`, 'notPaying');
     else if (
       pay.date < FCT_RETURN_FORM_FROM ||
       w.date < pay.date ||
       w.date > linkLimit(pay.date)
     )
       no(
-        `${link.withholding.name} (${w.date}) is no longer dated from ${link.payment.name}'s day (${pay.date}) to the end of the month after it`
+        `${link.withholding.name} (${w.date}) is no longer dated from ${link.payment.name}'s day (${pay.date}) to the end of the month after it`,
+        'dates'
       );
     else held.push({ ...link, paymentDate: pay.date, withholdingDate: w.date });
   }
@@ -472,7 +484,7 @@ export const getFctReturnTool: ReadTool = {
   name: 'get_fct_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). `payment` {schemaName, name} (optional) asks for one payment’s return instead ([01a], the rule: the form is declared for each payment), a document in `period`: the same columns for the contractors it pays, `declared` "payment". Its tax is what its own entry holds, when that is exactly its tax; or, when the contractor has no other payment in the month and the month’s withholding entries name only them, the month’s. When neither holds the payment is in `unlinked` with no figures, the entries involved and what to do (FCT_PAYMENT_UNLINKED): never a guessed split. The owner can say which payment an entry that only withholds a contractor’s tax is for (saved on the payment’s page, not by you; one entry, one payment): `taxLinks` lists the links that touch the month, `payment.linkedTax` the payment’s, and each linked withholding row has `linkedTo` and `linkedOn`. The linked tax is that payment’s; an entry posted in the month after its payment counts in the payment’s month (`postedIn` on its row; `taxLinks.linkedIn` here, `linkedOut` in its own month), and both months say "Changed by a link saved on …" (FCT_LINK_MOVED): a return filed before then has other figures. The VAT return reads no link: a moved entry’s VAT stays on 01/GTGT in the month withheld (`vatStaysIn` on its `taxLinks` row, null when it withholds no VAT), and FCT_LINK_MOVED says the two returns show that VAT in different months. A link that no longer holds (an entry cancelled, or not dated from the payment’s day to the end of the month after it) isn’t used and is named (FCT_LINK_STALE). The VAT return reads no link. Each payment row has its `dueOn`, and the answer the month’s `dueOn` with `dueNote`. `declareByMonth`: what the owner saved on the return’s page, its stretches in `periods` {from, stop: the first month for each payment again}, `inForce` when this month is in one: every payment’s `dueOn` is then the month’s (not yours to save; by default each payment is declared). `otherForm`: a contractor whose securitiesKind is reinsurance is declared on 01/TBH by quarter, so it isn’t in the figures (FCT_OTHER_FORM); one on that CIT line not decided stays in them (FCT_MAYBE_REINSURANCE). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the form stays VND. On foreign-currency books each settlement document supplies its own VND figures and rate, while the ledger comparison stays in the books currency. `vatCut` (periods in 2026 only): the VAT is at the full rate, and whether the temporary cut reaches a withheld contractor isn’t settled; tell the owner. Missing rates refuse together; vndFrom.documents includes source histories and changed rates are named. A quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). `payment` {schemaName, name} (optional) asks for one payment’s return instead ([01a], the rule: the form is declared for each payment), a document in `period`: the same columns for the contractors it pays, `declared` "payment". Its tax is what its own entry holds, when that is exactly its tax; or, when the contractor has no other payment in the month and the month’s withholding entries name only them, the month’s. When neither holds the payment is in `unlinked` with no figures, the entries involved and what to do (FCT_PAYMENT_UNLINKED): never a guessed split. The owner can say which payment an entry that only withholds a contractor’s tax is for (saved on the payment’s page, not by you; one entry, one payment): `taxLinks` lists the links that touch the month, `payment.linkedTax` the payment’s, `payment.linkQuestion` per contractor the entries that can be linked, each with the payments saving accepts (`choices`, this payment first) and its `linkedTo`, and each linked withholding row has `linkedTo` and `linkedOn`. The linked tax is that payment’s; an entry posted in the month after its payment counts in the payment’s month (`postedIn` on its row; `taxLinks.linkedIn` here, `linkedOut` in its own month), and both months say "Changed by a link saved on …" (FCT_LINK_MOVED): a return filed before then has other figures. The VAT return reads no link: a moved entry’s VAT stays on 01/GTGT in the month withheld (`vatStaysIn` on its `taxLinks` row, null when it withholds no VAT), and FCT_LINK_MOVED says the two returns show that VAT in different months. A link that no longer holds (an entry cancelled, or not dated from the payment’s day to the end of the month after it) isn’t used and is named (FCT_LINK_STALE; `taxLinks.stale`, its `why` and `reason`). Each payment row has its `dueOn`, and the answer the month’s `dueOn` with `dueNote`. `declareByMonth`: what the owner saved on the return’s page, its stretches in `periods` {from, stop: the first month for each payment again}, `inForce` when this month is in one: every payment’s `dueOn` is then the month’s (not yours to save; by default each payment is declared). `otherForm`: a contractor whose securitiesKind is reinsurance is declared on 01/TBH by quarter, so it isn’t in the figures (FCT_OTHER_FORM); one on that CIT line not decided stays in them (FCT_MAYBE_REINSURANCE). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the form stays VND. On foreign-currency books each settlement document supplies its own VND figures and rate, while the ledger comparison stays in the books currency. `vatCut` (periods in 2026 only): the VAT is at the full rate, and whether the temporary cut reaches a withheld contractor isn’t settled; tell the owner. Missing rates refuse together; vndFrom.documents includes source histories and changed rates are named. A quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
   input,
   run: (ctx, args: Args) => readFctReturn(ctx, args),
 };
@@ -682,10 +694,11 @@ export async function readFctReturn(
     const k = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + n;
     return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`;
   };
-  const windowFrom = savedLinks.length
-    ? `${monthsFrom(p.fromDate, -1)}-01`
-    : p.fromDate;
-  const windowTo = savedLinks.length ? linkLimit(p.fromDate) : p.toDate;
+  // A payment's page also asks which payment a tax entry is for, from the
+  // same months (linkQuestion).
+  const wide = savedLinks.length > 0 || (!!args.payment && !allForms);
+  const windowFrom = wide ? `${monthsFrom(p.fromDate, -1)}-01` : p.fromDate;
+  const windowTo = wide ? linkLimit(p.fromDate) : p.toDate;
   const around = new Map<string, { date: string; rows: Ale[] }>();
   for (const r of rows) {
     const date = ledgerDateToISO(r.date) ?? '';
@@ -747,6 +760,89 @@ export async function readFctReturn(
     savedOn: l.savedOn,
     actionId: l.actionId,
   });
+  /**
+   * vn11 screens (PRODUCTUX-16 S2-1): on a payment's page, for each of its
+   * contractors, the tax entries the owner can say are a payment's, each
+   * with the payments saving accepts (fctTaxForPayment.ts), so the page
+   * offers nothing that would be refused: an entry that withholds only that
+   * contractor's tax and pays nothing, dated from this payment's day to the
+   * end of the month after it; its choices, the contractor's payments from
+   * July 2026 that it is dated from the day of to the end of the month
+   * after, this payment first, then newest first. An entry linked to
+   * another payment stays offered, with `linkedTo`.
+   */
+  const linkQuestion = (pay: Record<string, unknown> | null) => {
+    if (!pay || allForms) return [];
+    const key = docKey(pay as unknown as TaxLink['payment']);
+    const net = (d: { rows: Ale[] }, set: Set<string>) =>
+      d.rows
+        .filter((r) => set.has(r.account))
+        .reduce((n, r) => n + u(r.credit) - u(r.debit), ZERO);
+    const shapes = [...around].map(([k, d]) => {
+      const [schemaName, name] = k.split('\u0000');
+      return {
+        k,
+        ref: { schemaName, name },
+        date: d.date,
+        parties: [
+          ...new Set(
+            d.rows
+              .filter(
+                (r) =>
+                  r.party && payables.has(r.account) && u(r.debit) > u(r.credit)
+              )
+              .map((r) => r.party as string)
+          ),
+        ],
+        money: net(d, kinds.money),
+        vat: net(d, vatAccounts),
+        cit: net(d, citAccounts),
+      };
+    });
+    const me = shapes.find((x) => x.k === key);
+    if (!me) return [];
+    return me.parties
+      .filter((party) => named.has(party))
+      .map((party) => {
+        const pays = shapes.filter(
+          (q) =>
+            q.parties.includes(party) &&
+            q.money > ZERO &&
+            q.date >= FCT_RETURN_FORM_FROM
+        );
+        const entries = shapes
+          .filter(
+            (x) =>
+              x.parties.length === 1 &&
+              x.parties[0] === party &&
+              x.money === ZERO &&
+              x.vat + x.cit > ZERO &&
+              x.date >= me.date &&
+              x.date <= linkLimit(me.date)
+          )
+          .sort(
+            (a, b) => a.date.localeCompare(b.date) || a.k.localeCompare(b.k)
+          )
+          .map((x) => ({
+            withholding: { ...x.ref, date: x.date },
+            vat: money(x.vat),
+            cit: money(x.cit),
+            linkedTo: linkOf.get(x.k)?.payment ?? null,
+            choices: pays
+              .filter((q) => q.date <= x.date && x.date <= linkLimit(q.date))
+              .sort((a, b) =>
+                a.k === key
+                  ? -1
+                  : b.k === key
+                  ? 1
+                  : b.date.localeCompare(a.date) || b.k.localeCompare(a.k)
+              )
+              .map((q) => ({ ...q.ref, date: q.date, paid: money(q.money) })),
+          }));
+        return { party, entries };
+      })
+      .filter((q) => q.entries.length);
+  };
   const staleHere = stale.filter(
     (x) =>
       (x.withholdingDate && inMonth(x.withholdingDate)) ||
@@ -1561,6 +1657,8 @@ export async function readFctReturn(
             ...paidBy,
             // vn11: the entries the owner said hold its tax.
             linkedTax: linkedTo(paidBy).map(linkWords),
+            // vn11 screens: which payment each tax entry is for, asked.
+            linkQuestion: linkQuestion(paidBy),
           },
         }
       : {}),
@@ -1575,7 +1673,11 @@ export async function readFctReturn(
         ...linkWords(l),
         vatStaysIn: vatStaysIn(l),
       })),
-      stale: staleHere.map((x) => ({ ...linkWords(x.link), why: x.why })),
+      stale: staleHere.map((x) => ({
+        ...linkWords(x.link),
+        why: x.why,
+        reason: x.reason,
+      })),
     },
     dueOn: monthDueOn(p.toDate),
     declareByMonth: {

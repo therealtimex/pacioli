@@ -1206,6 +1206,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         fctDeclareByMonth?: {
           periods: { from: string; stop: string | null }[];
         };
+        /** issue 109 (task vn11): which payment a tax entry is for; null takes it away. */
+        fctTaxForPayment?: {
+          party: string;
+          withholding: { schemaName: string; name: string };
+          payment: { schemaName: string; name: string } | null;
+        };
         /** issue 111 (task vn11): the owner marks a related party. */
         relatedParty?: RelatedBody;
         /** issue 111 (task vn11): the owner records documents' VND rates. */
@@ -1438,6 +1444,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         fctDeclareByMonthRequest?: {
           changed: boolean;
           actionId: string | null;
+        };
+        /** issue 109 (task vn11): what saving a tax entry's payment did. */
+        fctTaxForPaymentRequest?: {
+          before: { schemaName: string; name: string } | null;
+          after: { schemaName: string; name: string } | null;
+          changed: boolean;
+          actionId: string | null;
+          words: string;
         };
         foreignContractorTermsRequest?: {
           party: string;

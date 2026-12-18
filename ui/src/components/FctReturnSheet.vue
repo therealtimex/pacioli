@@ -16,6 +16,15 @@
  *   (S3-2), and a line when the terms changed after the month (S3-6).
  * - To look at: what can change the figures first, then suppliers not
  *   marked, five and "Show all" (S3-4). It stays in an empty month (S3-3).
+ * - vn11 (Product/UX ask 16): which payment a tax entry is for. On a
+ *   payment's page, the question in its own section under the box (the
+ *   owner's), and, once linked, line B beside the ledger tie with Change in
+ *   place (S3-1). On a month, a linked payment's line says where its tax
+ *   is (S3-2); a link that moved an entry between months is named in that
+ *   contractor's block, at the attention level, since the owner may have
+ *   filed (C, D); a contractor with nothing left but the entry that moved
+ *   out gets the note alone; a link that no longer holds is an amber line
+ *   at the top, leading to its payment's page (S3-3).
  */
 import { computed, nextTick, ref } from 'vue';
 import { session, t, tn } from '../lib/session';
@@ -41,6 +50,17 @@ import {
   type FctReturn,
   type FctReturnContractor,
 } from '../lib/fctReturn';
+import {
+  linkedHere,
+  movedFor,
+  movedWords,
+  onlyMovedOut,
+  questionFor,
+  staleFor,
+  type LinkOutcome,
+} from '../lib/fctTaxLink';
+import type { DocRef, FctLink } from '../lib/fctReturn';
+import FctLinkQuestion from './FctLinkQuestion.vue';
 import FctNoFigures from './FctNoFigures.vue';
 import FctPaymentLines from './FctPaymentLines.vue';
 import Button from './ui/Button.vue';
@@ -60,6 +80,11 @@ const props = defineProps<{
   anyMarked: boolean;
   /** For an empty month: the latest with something in it, or null. */
   latest: string | null;
+  /** What the last link saved said, kept across the reload. */
+  linkNotice?: { words: string; to?: DocRef; period?: string } | null;
+}>();
+const emit = defineEmits<{
+  (e: 'linkSaved', party: string, outcomes: LinkOutcome[]): void;
 }>();
 
 const month = (m: string) => runWords({ from: m, to: m }, session.lang, t);
@@ -105,6 +130,66 @@ async function focus(id: string) {
   el?.scrollIntoView?.({ block: 'start' });
   el?.focus();
 }
+
+/* ---- vn11: which payment a tax entry is for ---- */
+/** The question under the box: the owner's, never by month. */
+const asking = (party: string) =>
+  props.owner && !byMonth.value ? questionFor(props.ret, party) : [];
+/** Line B's Change, open for this contractor. */
+const changing = ref<string | null>(null);
+const changeEntries = (party: string) =>
+  questionFor(props.ret, party).filter(
+    (e) => one.value && e.linkedTo && payKey(e.linkedTo) === payKey(one.value)
+  );
+const bId = (party: string) => `${idOf(party)}-linked`;
+const changeId = (party: string) => `${idOf(party)}-link-change`;
+const changeForm = ref<InstanceType<typeof FctLinkQuestion>[]>([]);
+async function openChange(party: string) {
+  changing.value = party;
+  await nextTick();
+  changeForm.value[0]?.focusFirst();
+}
+async function closeChange(party: string) {
+  changing.value = null;
+  await focus(changeId(party));
+}
+function linkSaved(party: string, outcomes: LinkOutcome[]) {
+  changing.value = null;
+  emit('linkSaved', party, outcomes);
+}
+const bWords = (l: FctLink) =>
+  t('fctReturn.link.b', {
+    entry: l.withholding.name,
+    date: l.savedOn ? day(l.savedOn) : t('fctReturn.link.someDay'),
+  });
+/** A moved entry, in that contractor's block (C, D). */
+const movedLine = (l: FctLink, way: 'in' | 'out') =>
+  movedWords(l, way, { t, day, month });
+const movedOnly = computed(() =>
+  one.value
+    ? []
+    : onlyMovedOut(
+        props.ret,
+        blocks.value.map((c) => c.party)
+      )
+);
+/** Links that no longer hold, at the top: on a month, or with no box. */
+const lostLinks = computed(() =>
+  (props.ret.taxLinks?.stale ?? []).filter(
+    (l) => !one.value || !noFigures.value.some((c) => c.party === l.party)
+  )
+);
+const lostWords = (l: (typeof lostLinks.value)[number]) =>
+  t('fctReturn.link.lost', {
+    date: l.savedOn ? day(l.savedOn) : t('fctReturn.link.someDay'),
+    entry: l.withholding.name,
+    payment: l.payment.name,
+    why: t(`fctReturn.link.why.${l.reason}`, {
+      entry: l.withholding.name,
+      payment: l.payment.name,
+      party: l.party,
+    }),
+  });
 
 const missingWords = (missing: string[]) =>
   missing.map((k) => t(`fctReturn.missing.${k}`)).join(', ');
@@ -235,6 +320,33 @@ const anythingToLookAt = computed(
 
 <template>
   <div class="space-y-6" data-test="fct-return-sheet">
+    <Notice
+      v-if="lostLinks.length"
+      level="attention"
+      data-test="fct-return-lost-links"
+    >
+      <p v-for="l in lostLinks" :key="l.withholding.name">
+        <WholeText :text="lostWords(l)" />
+        <template
+          v-if="l.payment.date && (!one || payKey(one) !== payKey(l.payment))"
+          >{{ ' ' }}
+          <router-link
+            :to="{
+              path: '/contractor-return',
+              query: {
+                period: l.payment.date.slice(0, 7),
+                payment: payKey(l.payment),
+              },
+            }"
+            class="link"
+            data-test="fct-return-lost-to"
+            >{{
+              t('fctReturn.link.openOther', { name: l.payment.name })
+            }}</router-link
+          ></template
+        >
+      </p>
+    </Notice>
     <section v-if="empty" class="space-y-1" data-test="fct-return-empty">
       <p>{{ t('fctReturn.empty', { month: month(ret.period) }) }}</p>
       <p v-if="!anyMarked" data-test="fct-return-none-marked">
@@ -440,15 +552,29 @@ const anythingToLookAt = computed(
       {{ t('fctTerms.vatCut') }}
     </p>
 
-    <FctNoFigures
-      v-for="c in noFigures"
-      :key="c.party"
-      :of="c"
-      :due="dueWords"
-      :month="
-        byMonth ? { period: ret.period, name: month(ret.period) } : undefined
-      "
-    />
+    <template v-for="c in noFigures" :key="c.party">
+      <FctNoFigures
+        :of="c"
+        :due="dueWords"
+        :month="
+          byMonth ? { period: ret.period, name: month(ret.period) } : undefined
+        "
+        :owner="owner"
+        :offered="byMonth ? [] : questionFor(ret, c.party)"
+        :stale="
+          one ? staleFor(ret, one).filter((l) => l.party === c.party) : []
+        "
+      />
+      <FctLinkQuestion
+        v-if="one && asking(c.party).length"
+        :party="c.party"
+        :payment="one"
+        :entries="asking(c.party)"
+        :currency="ret.currency"
+        :notice="linkNotice"
+        @saved="(o) => linkSaved(c.party, o)"
+      />
+    </template>
 
     <Notice v-if="out.length" level="attention" data-test="fct-return-left-out">
       <p>{{ t('fctReturn.leftOut') }}</p>
@@ -526,6 +652,8 @@ const anythingToLookAt = computed(
                 :currency="ret.currency"
                 :today="today"
                 :by-month="byMonth"
+                :withholdings="c.withholdings"
+                :stale="ret.taxLinks?.stale ?? []"
               />
             </dd>
           </div>
@@ -586,6 +714,60 @@ const anythingToLookAt = computed(
           {{ t(nextKey(c)!) }}
         </p>
       </Notice>
+      <div
+        v-if="one && linkedHere(ret, c.party).length"
+        :id="bId(c.party)"
+        tabindex="-1"
+        class="space-y-2 text-sm"
+        data-test="fct-return-linked"
+      >
+        <p v-for="l in linkedHere(ret, c.party)" :key="l.withholding.name">
+          <WholeText :text="bWords(l)" />
+        </p>
+        <Button
+          v-if="owner && changing !== c.party && changeEntries(c.party).length"
+          :id="changeId(c.party)"
+          variant="outline"
+          size="sm"
+          :aria-label="t('fctReturn.link.changeFor', { name: one.name })"
+          data-test="fct-return-linked-change"
+          @click="openChange(c.party)"
+          >{{ t('fctTerms.change') }}</Button
+        >
+        <FctLinkQuestion
+          v-if="owner && changing === c.party"
+          ref="changeForm"
+          :party="c.party"
+          :payment="one"
+          :entries="changeEntries(c.party)"
+          :currency="ret.currency"
+          change
+          @saved="(o) => linkSaved(c.party, o)"
+          @close="closeChange(c.party)"
+        />
+      </div>
+      <Notice
+        v-if="
+          !one &&
+          (movedFor(ret, c.party).linkedIn.length ||
+            movedFor(ret, c.party).linkedOut.length)
+        "
+        level="attention"
+        data-test="fct-return-moved"
+      >
+        <p
+          v-for="l in movedFor(ret, c.party).linkedIn"
+          :key="`in-${l.withholding.name}`"
+        >
+          <WholeText :text="movedLine(l, 'in')" />
+        </p>
+        <p
+          v-for="l in movedFor(ret, c.party).linkedOut"
+          :key="`out-${l.withholding.name}`"
+        >
+          <WholeText :text="movedLine(l, 'out')" />
+        </p>
+      </Notice>
       <p
         v-if="changed.get(c.party)"
         class="text-sm"
@@ -605,6 +787,30 @@ const anythingToLookAt = computed(
           >{{ t('fctReturn.terms') }}</router-link
         >
       </p>
+    </section>
+
+    <section
+      v-for="party in movedOnly"
+      :key="party"
+      class="space-y-2"
+      :aria-labelledby="idOf(party)"
+      :data-test="`fct-return-moved-only-${party}`"
+    >
+      <h2
+        :id="idOf(party)"
+        tabindex="-1"
+        class="text-lg font-semibold wrap-anywhere"
+      >
+        <WholeText :text="party" />
+      </h2>
+      <Notice level="attention" data-test="fct-return-moved">
+        <p
+          v-for="l in movedFor(ret, party).linkedOut"
+          :key="`out-${l.withholding.name}`"
+        >
+          <WholeText :text="movedLine(l, 'out')" />
+        </p>
+      </Notice>
     </section>
 
     <p

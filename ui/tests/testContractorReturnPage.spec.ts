@@ -38,6 +38,12 @@ import {
 } from '../src/lib/fctReturn';
 import type { FctReturn } from '../src/lib/fctReturn';
 import { NO_TERMS, returnBack, runWords } from '../src/lib/fctTerms';
+import {
+  changedEntries,
+  LINK_QUESTION_ID,
+  outcomeOf,
+  unlinkable,
+} from '../src/lib/fctTaxLink';
 import type { ForeignContractors } from '../src/lib/fctTerms';
 import type { Lang } from '../src/lib/i18n';
 import { fromReturn, ratesLink } from '../src/lib/vndRates';
@@ -50,12 +56,20 @@ import {
   harbor,
   HARBOR,
   late,
+  LINK_ENTRIES,
+  LINKED_ENTRIES,
+  LOST,
   MONTH,
+  MOVED_IN,
+  MOVED_OUT,
   ORION,
   orion,
   QUIET,
   ONE,
+  ONE_ASK,
+  ONE_LINKED,
   ONE_WITHOUT,
+  apartTwo,
   onOther,
   REINSURER,
   reinsurer,
@@ -1038,6 +1052,392 @@ test('vn11 r10: the words: every key in each language', (t) => {
       [],
       l.code
     );
+  t.end();
+});
+
+/* ---- vn11 (Product/UX ask 16): which payment a tax entry is for ---- */
+/** Where focus was sent: the ids pages asked for, in order. */
+function focusLog(): { ids: string[]; done: () => void } {
+  const d = (globalThis as Any).document;
+  const was = d.getElementById;
+  const ids: string[] = [];
+  d.getElementById = (id: string) => {
+    ids.push(id);
+    return { focus() {}, scrollIntoView() {} };
+  };
+  return { ids, done: () => (d.getElementById = was) };
+}
+const choose = async (p: Page, entry: string, payment: string) => {
+  await (p.one(`fct-link-radio-${entry}-${payment}`)!.props.onChange as Any)(
+    {}
+  );
+  await settle(4);
+};
+const saveLinks = async (p: Page) => {
+  await (p.one('fct-link-form')!.props.onSubmit as Any)({
+    preventDefault() {},
+  });
+  await settle(12);
+};
+const linkAnswer = (after: string | null, id = 'APA-0431') => ({
+  fctTaxForPaymentRequest: {
+    before: null,
+    after: after ? { schemaName: 'JournalEntry', name: after } : null,
+    changed: true,
+    actionId: id,
+    words: 'x',
+  },
+});
+const checked = (p: Page, entry: string) =>
+  all(p, `fct-link-entry-${entry}`, 'input')
+    .filter((n: TestNode) => n.props.checked)
+    .map((n: TestNode) => String(n.props.value));
+
+test('vn11 link 1: the box stays a status, the question is its own section under it, the owner’s only (S2-1)', async (t) => {
+  let p = await page(ONE_ASK, 'owner', 'en', ONE_QUERY);
+  const box = p.one('fct-no-figures')!;
+  t.ok(box, 'the box');
+  t.equal(
+    p.one('fct-no-figures-to-question')!.props.href,
+    `#${LINK_QUESTION_ID}`,
+    'step 2 is one line leading to the section'
+  );
+  t.equal(
+    allNodes(box).filter((n: TestNode) => n.tag === 'input').length,
+    0,
+    'no radio inside the alert'
+  );
+  t.ok(
+    p
+      .text('fct-no-figures-cannot')
+      .includes(w('fctReturn.link.cannot.shared', { name: 'JV-1018' })),
+    'the shared entry keeps today’s step, with why'
+  );
+  t.ok(
+    allNodes(p.one('fct-link-question')!).some(
+      (n: TestNode) =>
+        n.props.id === LINK_QUESTION_ID && n.props.tabindex === '-1'
+    ),
+    'the section takes the focus'
+  );
+  t.ok(
+    p.text('fct-link-question').includes(w('fctReturn.link.title')),
+    'its own heading'
+  );
+  t.ok(p.one('fct-link-entry-JV-1019') && p.one('fct-link-entry-JV-1020'));
+  t.deepEqual(
+    all(p, 'fct-link-entry-JV-1019', 'input').map((n: TestNode) =>
+      String(n.props.value)
+    ),
+    ['JournalEntry/JV-1012', 'JournalEntry/JV-1017', ''],
+    'this payment first, then the other, Neither last'
+  );
+  t.ok(
+    p.text('fct-link-entry-JV-1019').includes(w('fctReturn.link.thisPayment')),
+    'named as this payment'
+  );
+  t.deepEqual(checked(p, 'JV-1019'), [''], 'Neither while nothing is saved');
+  t.ok(p.text('fct-link-entry-JV-1019').includes('90,000,000 VND'), 'amounts');
+  t.ok(
+    p.text('fct-link-several'),
+    'several entries for one payment, said once'
+  );
+  t.ok(
+    p.text('fct-link-question').includes(w('fctReturn.link.postsNothing')),
+    'posts nothing, under Save'
+  );
+
+  posts = [];
+  const f = focusLog();
+  await saveLinks(p);
+  t.equal(posts.length, 0, 'nothing chosen: nothing sent');
+  t.ok(p.one('fct-link-same'), 'nothing changed, said');
+  t.deepEqual(f.ids.slice(-1), [`${LINK_QUESTION_ID}-same`]);
+  f.done();
+  p.unmount();
+
+  p = await page(ONE_ASK, 'approver', 'en', ONE_QUERY);
+  t.equal(p.one('fct-link-question'), null, 'an approver: no question');
+  t.equal(p.one('fct-no-figures-to-question'), null);
+  t.ok(
+    p.text('fct-no-figures-link').includes(w('fctReturn.link.ownerSays')),
+    'step 2 says the owner can say it on this page'
+  );
+  p.unmount();
+});
+
+test('vn11 link 2: saved to this payment: the figures come, focus on line B; Change in place, Esc back to Change', async (t) => {
+  const p = await page(ONE_ASK, 'owner', 'en', ONE_QUERY);
+  await choose(p, 'JV-1019', 'JV-1012');
+  t.deepEqual(checked(p, 'JV-1019'), ['JournalEntry/JV-1012']);
+  posts = [];
+  saveAnswer = () => linkAnswer('JV-1012');
+  const f = focusLog();
+  sent = [];
+  ret = () => ONE_LINKED;
+  await saveLinks(p);
+  t.deepEqual(
+    posts.map((b) => b.fctTaxForPayment),
+    [
+      {
+        party: HARBOR,
+        withholding: { schemaName: 'JournalEntry', name: 'JV-1019' },
+        payment: { schemaName: 'JournalEntry', name: 'JV-1012' },
+      },
+    ],
+    'one request, for the entry that changed'
+  );
+  t.equal(posts[0].approverId, 'Sample Owner');
+  t.equal(sent.length, 1, 'read again');
+  t.equal(p.one('fct-no-figures'), null, 'the box goes');
+  t.equal(p.one('fct-link-question'), null, 'and the section');
+  const b = `fct-return-${encodeURIComponent(HARBOR).replace(
+    /%/g,
+    '_'
+  )}-linked`;
+  t.deepEqual(f.ids.slice(-1), [b], 'focus on line B');
+  t.ok(
+    p
+      .text('fct-return-linked')
+      .includes(
+        w('fctReturn.link.b', { entry: 'JV-1019', date: '18 Dec 2026' })
+      ) || p.text('fct-return-linked').includes('Its tax is in JV-1019'),
+    p.text('fct-return-linked')
+  );
+  await p.click('fct-return-linked-change');
+  t.ok(p.one('fct-link-question'), 'Change opens the same fieldset in place');
+  t.ok(p.one('fct-link-entry-JV-1019'));
+  t.equal(p.one('fct-link-entry-JV-1020'), null, 'only the entry linked here');
+  t.deepEqual(checked(p, 'JV-1019'), ['JournalEntry/JV-1012'], 'as saved');
+  t.ok(
+    p.text('fct-link-entry-JV-1019').includes(w('fctReturn.link.neitherNow')),
+    'Neither takes the link away'
+  );
+  await (p.one('fct-link-form')!.props.onKeydown as Any)({
+    key: 'Escape',
+    preventDefault() {},
+  });
+  await settle(4);
+  t.equal(p.one('fct-link-question'), null, 'Esc closes it');
+  t.ok(f.ids.slice(-1)[0].endsWith('-link-change'), 'focus back on Change');
+  f.done();
+  p.unmount();
+});
+
+test('vn11 link 3: saved to another payment or taken away: the notice, the way there, focus on it', async (t) => {
+  const p = await page(ONE_ASK, 'owner', 'en', ONE_QUERY);
+  await choose(p, 'JV-1019', 'JV-1017');
+  saveAnswer = () => linkAnswer('JV-1017', 'APA-0432');
+  const f = focusLog();
+  await saveLinks(p);
+  t.ok(p.one('fct-no-figures'), 'still no figures: the box stays');
+  const notice = p.text('fct-link-notice');
+  t.ok(
+    notice.includes(
+      w('fctReturn.link.savedElsewhere', {
+        entry: 'JV-1019',
+        payment: 'JV-1017',
+        id: 'APA-0432',
+      })
+    ),
+    notice
+  );
+  t.ok(notice.includes(w('fctReturn.link.stillNone')));
+  t.match(
+    hrefs(p, 'fct-link-notice').join(' '),
+    /payment=JournalEntry\/JV-1017/,
+    'with the way to that payment’s return'
+  );
+  t.deepEqual(f.ids.slice(-1), [`${LINK_QUESTION_ID}-notice`]);
+  f.done();
+  p.unmount();
+});
+
+test('vn11 link 4: one refused after another was saved: said at its fieldset, naming what was saved, focus there', async (t) => {
+  const p = await page(ONE_ASK, 'owner', 'en', ONE_QUERY);
+  await choose(p, 'JV-1019', 'JV-1012');
+  await choose(p, 'JV-1020', 'JV-1017');
+  posts = [];
+  saveAnswer = () =>
+    posts.length === 1
+      ? linkAnswer('JV-1012')
+      : new ApiError(422, 'VALIDATION_ERROR', 'JV-1020 was cancelled.', {
+          field: 'fctTaxForPayment.withholding',
+        });
+  const f = focusLog();
+  sent = [];
+  await saveLinks(p);
+  t.equal(posts.length, 2);
+  const refusedWords = p.text('fct-link-refused');
+  t.ok(
+    refusedWords.includes(w('fctReturn.link.refused', { entry: 'JV-1020' })),
+    refusedWords
+  );
+  t.notOk(refusedWords.includes('VALIDATION_ERROR'), 'in words, no code');
+  t.ok(refusedWords.includes('JV-1019'), 'names the one saved');
+  t.ok(
+    allNodes(p.one('fct-link-entry-JV-1020')!).some(
+      (n: TestNode) => n.props['data-test'] === 'fct-link-refused'
+    ),
+    'at that fieldset'
+  );
+  t.ok(f.ids.slice(-1)[0].endsWith('-refused'), 'focus on it');
+  t.equal(sent.length, 0, 'not read again: the refusal stays in view');
+  f.done();
+  p.unmount();
+});
+
+test('vn11 link 4b: the server already had that link: said, nothing read again', async (t) => {
+  const p = await page(ONE_ASK, 'owner', 'en', ONE_QUERY);
+  await choose(p, 'JV-1019', 'JV-1012');
+  posts = [];
+  saveAnswer = () => ({
+    fctTaxForPaymentRequest: {
+      before: { schemaName: 'JournalEntry', name: 'JV-1012' },
+      after: { schemaName: 'JournalEntry', name: 'JV-1012' },
+      changed: false,
+      actionId: null,
+      words: 'x',
+    },
+  });
+  const f = focusLog();
+  sent = [];
+  await saveLinks(p);
+  t.equal(posts.length, 1, 'sent');
+  t.ok(p.one('fct-link-same'), 'said: nothing changed');
+  t.deepEqual(f.ids.slice(-1), [`${LINK_QUESTION_ID}-same`]);
+  t.equal(sent.length, 0, 'not read again');
+  f.done();
+  p.unmount();
+});
+
+test('vn11 link 5: the month says where a linked payment’s tax is, the move in that contractor’s block, a lost link at the top (C, D, S3-2, S3-3)', async (t) => {
+  let p = await page(MOVED_IN, 'owner', 'en', '?period=2026-09');
+  t.ok(
+    p
+      .text('fct-return-payment-linked')
+      .includes(
+        w('fctReturn.link.lineMoved', { entry: 'JV-1006', date: '2 Oct 2026' })
+      ) ||
+      /Tax in JV-1006, posted .*, as you said/.test(
+        p.text('fct-return-payment-linked')
+      ),
+    p.text('fct-return-payment-linked')
+  );
+  const moved = p.text('fct-return-moved');
+  t.ok(
+    allNodes(p.one(`fct-return-block-${HARBOR}`)!).some(
+      (n: TestNode) => n.props['data-test'] === 'fct-return-moved'
+    ),
+    'in that contractor’s block'
+  );
+  t.ok(moved.startsWith('Changed by a link saved on'), moved);
+  t.ok(moved.includes('counts here and not in October 2026'), moved);
+  t.ok(moved.includes('VAT return for October 2026'), 'the VAT stays there');
+  t.ok(moved.includes(w('fctReturn.link.filedBefore')));
+  p.unmount();
+
+  p = await page(MOVED_OUT, 'owner', 'en', '?period=2026-10');
+  t.ok(
+    p.one(`fct-return-moved-only-${HARBOR}`),
+    'nothing else of Harbor’s in October: the note alone'
+  );
+  t.ok(
+    p.text('fct-return-moved').includes('counts in September 2026 and not here')
+  );
+  p.unmount();
+
+  p = await page(LOST, 'owner');
+  t.ok(p.text('fct-return-lost-links').includes('JV-1019'));
+  t.ok(
+    p.text('fct-return-lost-links').includes(
+      w('fctReturn.link.why.withholdingGone', {
+        entry: 'JV-1019',
+        payment: 'JV-1012',
+        party: HARBOR,
+      })
+    )
+  );
+  t.ok(p.text('fct-return-payment-lost'), 'said beside the payment’s link');
+  t.match(
+    hrefs(p, 'fct-return-lost-links').join(' '),
+    /payment=JournalEntry\/JV-1012/
+  );
+  p.unmount();
+});
+
+test('vn11 link 6: the pure parts', (t) => {
+  const e = LINK_ENTRIES;
+  t.deepEqual(changedEntries(e, {}), [], 'nothing chosen: nothing to send');
+  t.deepEqual(
+    changedEntries(e, { 'JournalEntry/JV-1019': 'JournalEntry/JV-1017' }).map(
+      (x) => [x.entry.withholding.name, x.payment?.name]
+    ),
+    [['JV-1019', 'JV-1017']]
+  );
+  t.deepEqual(
+    changedEntries(LINKED_ENTRIES, { 'JournalEntry/JV-1019': '' }).map(
+      (x) => x.payment
+    ),
+    [null],
+    'Neither on a saved link: taken away'
+  );
+  const pay = { schemaName: 'JournalEntry', name: 'JV-1012' };
+  const wh = { schemaName: 'JournalEntry', name: 'JV-1019' };
+  t.equal(
+    outcomeOf(pay, wh, { after: pay, changed: true, actionId: 'a' }).kind,
+    'here'
+  );
+  t.equal(
+    outcomeOf(pay, wh, {
+      after: { ...pay, name: 'JV-1017' },
+      changed: true,
+      actionId: 'a',
+    }).kind,
+    'elsewhere'
+  );
+  t.equal(
+    outcomeOf(pay, wh, { after: null, changed: true, actionId: 'a' }).kind,
+    'removed'
+  );
+  t.equal(
+    outcomeOf(pay, wh, { after: pay, changed: false, actionId: null }).kind,
+    'same'
+  );
+  t.deepEqual(
+    unlinkable(apartTwo, LINK_ENTRIES).map((x) => [x.entry.name, x.why]),
+    [['JV-1018', 'shared']]
+  );
+  t.end();
+});
+
+test('vn11 link 7: every link word in vi and pl, with the same placeholders', (t) => {
+  const en = words('en');
+  const keys = Object.keys(en).filter((k) => k.startsWith('fctReturn.link.'));
+  t.ok(keys.length >= 40, `${keys.length} words`);
+  const holes = (v: string) =>
+    [...v.matchAll(/\{(\w+)\}/g)]
+      .map((m) => m[1])
+      .sort()
+      .join();
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const other = words(lang);
+    t.deepEqual(
+      keys.filter((k) => !other[k]),
+      [],
+      `${lang}: each word is there`
+    );
+    t.deepEqual(
+      keys.filter((k) => holes(en[k]) !== holes(other[k])),
+      [],
+      `${lang}: the same placeholders`
+    );
+  }
+  t.deepEqual(
+    keys.filter((k) => /\.(zero|one|two|few|many|other)$/.test(k)),
+    [],
+    'no key ends in a plural category'
+  );
   t.end();
 });
 
