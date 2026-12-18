@@ -353,6 +353,9 @@ function journalEntryContent(doc: Doc): PostingContent {
     // Task en1: Pacioli's English copy of its remark, only when set, so
     // every entry signed before keeps its hash.
     ...(doc.remarkEn ? { remarkEn: str(doc.remarkEn) } : {}),
+    // Pacioli (#111 piece D, task vn11): a payment's VND rate as given, only
+    // when set, so every entry signed before keeps its hash.
+    ...(doc.vndRate ? { vndRate: str(doc.vndRate) } : {}),
     // Pacioli (Spike 04 r2 item 10): a revaluation's basis, only when set.
     ...(doc.revaluationBasis
       ? { revaluationBasis: str(doc.revaluationBasis) }

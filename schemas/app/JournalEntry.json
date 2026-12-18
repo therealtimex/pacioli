@@ -134,6 +134,15 @@
       "description": "Pacioli's English copy of the remark it wrote, set only when the company's remark language isn't English (task en1). Shown on English pages; userRemark stays the record. Cleared when userRemark is edited."
     },
     {
+      "fieldname": "vndRate",
+      "label": "VND rate",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true,
+      "section": "References",
+      "description": "Pacioli (#111 piece D, task vn11): on books kept in another currency, a payment from a VND account records the rate as given, in đồng per one unit of the books' currency, as the bank advice prints it (\"25400\"). Its VND lines are at 1 / this rate. Part of the signed content when set, so a changed rate is a changed payment."
+    },
+    {
       "fieldname": "sourceFiles",
       "label": "Source Files",
       "fieldtype": "Table",
