@@ -9,13 +9,19 @@ import {
   harbor,
   HARBOR,
   late,
+  LOST,
   MONTH,
+  MOVED_IN,
+  MOVED_OUT,
   ONE,
+  ONE_ASK,
+  ONE_LINKED,
   ONE_WITHOUT,
   onOther,
   reinsurer,
   USD,
 } from '../fctReturnSample';
+import { as, SIGNED_IN } from '../as';
 import { defineEntry } from '../types';
 
 const show =
@@ -77,6 +83,75 @@ export default defineEntry({
       kind: 'other',
       label: 'One payment without figures yet',
       render: show(ONE_WITHOUT),
+    },
+    {
+      id: 'link-ask',
+      kind: 'other',
+      label:
+        'One payment, no figures: the box, then which payment each tax entry is for',
+      render: show(ONE_ASK),
+    },
+    {
+      id: 'link-ask-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          h(FctReturnSheet, {
+            ret: ONE_ASK,
+            owner: true,
+            today: '2026-09-01',
+            changed: new Map<string, string>(),
+            anyMarked: true,
+            latest: '2026-10',
+          })
+        ),
+    },
+    {
+      id: 'moved-in-vi',
+      kind: 'other',
+      label: 'September with the October entry, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          h(FctReturnSheet, {
+            ret: MOVED_IN,
+            owner: true,
+            today: '2026-12-18',
+            changed: new Map<string, string>(),
+            anyMarked: true,
+            latest: '2026-10',
+          })
+        ),
+    },
+    {
+      id: 'link-ask-approver',
+      kind: 'other',
+      label: 'The same, for an approver who isn’t the owner: no question',
+      render: show(ONE_ASK, { owner: false }),
+    },
+    {
+      id: 'linked',
+      kind: 'other',
+      label: 'Linked: its tax is in JV-1019, as the owner said, with Change',
+      render: show(ONE_LINKED),
+    },
+    {
+      id: 'moved-in',
+      kind: 'other',
+      label: 'September: an October tax entry counts here, said in the block',
+      render: show(MOVED_IN),
+    },
+    {
+      id: 'moved-out',
+      kind: 'other',
+      label: 'October: the entry went to September, the note alone',
+      render: show(MOVED_OUT),
+    },
+    {
+      id: 'lost',
+      kind: 'other',
+      label: 'A link that no longer holds: the amber line at the top',
+      render: show(LOST),
     },
     {
       id: 'focus',

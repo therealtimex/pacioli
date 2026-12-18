@@ -2,7 +2,7 @@ import { h } from 'vue';
 import FctReturnForm from '../../src/components/FctReturnForm.vue';
 import type { FctReturn } from '../../src/lib/fctReturn';
 import { LONG_WORD } from '../demo';
-import { BUSY, harbor, MONTH, ONE } from '../fctReturnSample';
+import { BUSY, harbor, MONTH, MOVED_IN, ONE } from '../fctReturnSample';
 import { defineEntry } from '../types';
 
 const show = (ret: FctReturn) => () =>
@@ -26,6 +26,13 @@ export default defineEntry({
   about:
     'What the contractor tax return prints (issue 109): Part I’s own table, columns (1) to (14), landscape, with the preview sentence and whatever makes the total less than whole. Paper colours in every theme.',
   states: [
+    {
+      id: 'moved-in',
+      kind: 'other',
+      label:
+        'September with an October tax entry linked: the note under the form',
+      render: show(MOVED_IN),
+    },
     {
       id: 'default',
       kind: 'default',

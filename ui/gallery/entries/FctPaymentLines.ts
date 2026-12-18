@@ -1,7 +1,7 @@
 import { h } from 'vue';
 import FctPaymentLines from '../../src/components/FctPaymentLines.vue';
 import { LONG_WORD } from '../demo';
-import { harbor, orion } from '../fctReturnSample';
+import { harbor, LOST, MOVED_IN, orion } from '../fctReturnSample';
 import { defineEntry } from '../types';
 
 const [past, ahead] = orion.payments;
@@ -26,6 +26,34 @@ export default defineEntry({
   about:
     'Under “Paid on” in a month of the contractor tax return (issue 109): each payment’s day, entry and amount, then when its own return is due and the link to it. A date that has passed is in ordinary text: Pacioli doesn’t know whether it was filed.',
   states: [
+    {
+      id: 'linked',
+      kind: 'other',
+      label: 'Its tax in an entry posted the next month, as the owner said',
+      render: () =>
+        h(FctPaymentLines, {
+          payments: MOVED_IN.contractors[0].payments,
+          period: '2026-09',
+          currency: 'VND',
+          today: '2026-12-18',
+          byMonth: false,
+          withholdings: MOVED_IN.contractors[0].withholdings,
+        }),
+    },
+    {
+      id: 'lost',
+      kind: 'other',
+      label: 'A link that no longer holds, said before the click',
+      render: () =>
+        h(FctPaymentLines, {
+          payments: harbor.payments,
+          period: '2026-08',
+          currency: 'VND',
+          today: '2026-09-01',
+          byMonth: false,
+          stale: LOST.taxLinks!.stale,
+        }),
+    },
     {
       id: 'default',
       kind: 'default',

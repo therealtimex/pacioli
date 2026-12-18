@@ -4,6 +4,8 @@
  * ui/tests/testContractorReturnPage.spec.ts. Synthetic.
  */
 import type {
+  FctLink,
+  FctLinkEntry,
   FctOtherForm,
   FctReturn,
   FctReturnContractor,
@@ -322,6 +324,159 @@ export const USD: FctReturn = {
           { rate: '25400', source: 'Bank, 12 August' },
           { rate: '25500', source: 'Bank, 12 August, corrected' },
         ],
+      },
+    ],
+  },
+};
+
+/* ---- vn11 (Product/UX ask 16): which payment a tax entry is for ---- */
+const je = (name: string) => ({ schemaName: 'JournalEntry', name });
+/** Two payments and two tax entries of their own: which is whose? */
+export const LINK_ENTRIES: FctLinkEntry[] = [
+  {
+    withholding: { ...je('JV-1019'), date: '2026-08-30' },
+    vat: '5000000.00',
+    cit: '5000000.00',
+    linkedTo: null,
+    choices: [
+      { ...je('JV-1012'), date: '2026-08-12', paid: '90000000.00' },
+      { ...je('JV-1017'), date: '2026-08-27', paid: '45000000.00' },
+    ],
+  },
+  {
+    withholding: { ...je('JV-1020'), date: '2026-08-31' },
+    vat: '2500000.00',
+    cit: '2500000.00',
+    linkedTo: null,
+    choices: [
+      { ...je('JV-1012'), date: '2026-08-12', paid: '90000000.00' },
+      { ...je('JV-1017'), date: '2026-08-27', paid: '45000000.00' },
+    ],
+  },
+];
+/** The same, with JV-1019 linked to this payment. */
+export const LINKED_ENTRIES: FctLinkEntry[] = [
+  { ...LINK_ENTRIES[0], linkedTo: je('JV-1012') },
+];
+export const TAX_LINK: FctLink = {
+  party: HARBOR,
+  withholding: { ...je('JV-1019'), date: '2026-08-30' },
+  payment: { ...je('JV-1012'), date: '2026-08-12' },
+  savedOn: '2026-12-18',
+  actionId: 'APA-0431',
+};
+/** Two tax entries the question offers, and one shared it can't. */
+export const apartTwo: FctUnlinked = {
+  ...apart,
+  withholdings: [
+    ...apart.withholdings,
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1020',
+      date: '2026-08-31',
+      vat: '2500000.00',
+      cit: '2500000.00',
+    },
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1018',
+      date: '2026-08-28',
+      vat: '1000000.00',
+      cit: '1000000.00',
+      shared: true,
+    },
+  ],
+};
+/** One payment's page, before the owner says which payment. */
+export const ONE_ASK: FctReturn = {
+  ...ONE_WITHOUT,
+  payment: {
+    ...ONE.payment!,
+    linkedTax: [],
+    linkQuestion: [{ party: HARBOR, entries: LINK_ENTRIES }],
+  },
+  unlinked: [apartTwo],
+};
+/** After: its tax is in JV-1019, as the owner said. */
+export const ONE_LINKED: FctReturn = {
+  ...ONE,
+  payment: {
+    ...ONE.payment!,
+    linkedTax: [TAX_LINK],
+    linkQuestion: [
+      { party: HARBOR, entries: [LINKED_ENTRIES[0], LINK_ENTRIES[1]] },
+    ],
+  },
+};
+/** September: paid on the 30th, its tax posted 2 October, linked (C). */
+export const MOVED_IN: FctReturn = {
+  ...MONTH,
+  period: '2026-09',
+  contractors: [
+    {
+      ...harbor,
+      payments: [
+        {
+          ...harbor.payments[0],
+          name: 'JV-1004',
+          date: '2026-09-30',
+          dueOn: '2026-10-12',
+        },
+      ],
+      withholdings: [
+        {
+          ...je('JV-1006'),
+          date: '2026-10-02',
+          vat: '5000000.00',
+          cit: '5000000.00',
+          linkedTo: je('JV-1004'),
+          linkedOn: '2026-12-18',
+          postedIn: '2026-10',
+        },
+      ],
+    },
+  ],
+  taxLinks: {
+    here: [],
+    linkedIn: [
+      {
+        party: HARBOR,
+        withholding: { ...je('JV-1006'), date: '2026-10-02' },
+        payment: { ...je('JV-1004'), date: '2026-09-30' },
+        savedOn: '2026-12-18',
+        actionId: 'APA-0431',
+        vatStaysIn: '2026-10',
+      },
+    ],
+    linkedOut: [],
+    stale: [],
+  },
+};
+/** October: the entry went to September; nothing else of Harbor's (D). */
+export const MOVED_OUT: FctReturn = {
+  ...MONTH,
+  period: '2026-10',
+  contractors: [],
+  totals: NONE,
+  taxLinks: {
+    here: [],
+    linkedIn: [],
+    linkedOut: MOVED_IN.taxLinks!.linkedIn,
+    stale: [],
+  },
+};
+/** A month with a link that no longer holds (the entry was cancelled). */
+export const LOST: FctReturn = {
+  ...MONTH,
+  taxLinks: {
+    here: [],
+    linkedIn: [],
+    linkedOut: [],
+    stale: [
+      {
+        ...TAX_LINK,
+        why: 'JV-1019 is no longer posted in the month of JV-1012 or the next',
+        reason: 'withholdingGone',
       },
     ],
   },

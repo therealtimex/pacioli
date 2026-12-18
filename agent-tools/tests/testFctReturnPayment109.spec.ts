@@ -190,6 +190,8 @@ test('a payment that carries its tax: its own figures; the two add up to the mon
         date: '2026-08-10',
         dueOn: '2026-08-20',
         linkedTax: [],
+        // vn11 screens: its own entry holds its tax: nothing to ask.
+        linkQuestion: [],
       },
     ]
   );

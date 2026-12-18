@@ -242,6 +242,106 @@ test('before any link: no figures for either payment, the month whole', async (t
   );
 });
 
+test('the question on a payment’s page: only what saving accepts', async (t) => {
+  const a = (await one('2026-10', n.A)).payment.linkQuestion;
+  const at = (d: string) => ({ schemaName: 'JournalEntry', name: n[d] });
+  const choice = (d: string, date: string, paid: string) => ({
+    ...at(d),
+    date,
+    paid,
+  });
+  t.deepEqual(
+    a,
+    [
+      {
+        party: MANY,
+        entries: [
+          {
+            withholding: { ...at('TA'), date: '2026-10-15' },
+            vat: '5000000.00',
+            cit: '5000000.00',
+            linkedTo: null,
+            choices: [
+              choice('A', '2026-10-05', '90000000.00'),
+              choice('B', '2026-10-12', '45000000.00'),
+            ],
+          },
+          {
+            withholding: { ...at('TB'), date: '2026-10-16' },
+            vat: '2500000.00',
+            cit: '2500000.00',
+            linkedTo: null,
+            choices: [
+              choice('A', '2026-10-05', '90000000.00'),
+              choice('B', '2026-10-12', '45000000.00'),
+            ],
+          },
+        ],
+      },
+    ],
+    'A: both tax entries, A first, then the newest'
+  );
+  const b = (await one('2026-10', n.B)).payment.linkQuestion;
+  t.deepEqual(
+    b[0].entries[0].choices.map((c: Any) => c.name),
+    [n.B, n.A],
+    'B first on its own page'
+  );
+  const p = (await one('2026-09', n.P)).payment.linkQuestion;
+  t.deepEqual(
+    p[0].entries.map((e: Any) => [
+      e.withholding.name,
+      e.choices.map((c: Any) => c.name),
+    ]),
+    [[n.T, [n.P]]],
+    'P: T from October, not the entry of 2 November'
+  );
+  t.deepEqual(
+    (await one('2026-10', n.OTHER_PAY)).payment.linkQuestion,
+    [],
+    'OTHER_PAY: the tax before it and the entry that pays too, never offered'
+  );
+  // Each pair offered saves; each is then taken away.
+  for (const q of [...a, ...p])
+    for (const e of q.entries)
+      for (const c of e.choices) {
+        const r = await link(q.party, e.withholding.name, c.name);
+        t.equal(r.changed, true, `${e.withholding.name} → ${c.name} saves`);
+        await link(q.party, e.withholding.name, null);
+      }
+});
+
+test('the question: an entry holding two contractors’ tax is never offered', async (t) => {
+  const shared = await entry('2026-10-17', [
+    ['331', MANY, 2, 0],
+    ['331', OTHER, 2, 0],
+    ['33311', null, 0, 2],
+    ['3334', null, 0, 2],
+  ]);
+  const names = (await one('2026-10', n.A)).payment.linkQuestion.flatMap(
+    (q: Any) => q.entries.map((e: Any) => e.withholding.name)
+  );
+  t.deepEqual(names, [n.TA, n.TB], 'A: its own two, not the shared one');
+  // Cancelled again, so the months below are as they were.
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: shared,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'Owner (synthetic)',
+      approverKind: 'human',
+      reason: 'test entry',
+    },
+    TOKEN
+  );
+  await write('cancel_document', { schemaName: 'JournalEntry', name: shared });
+});
+
 test('refused, nothing saved: the field named', async (t) => {
   const before = [await count(FCT_RETURN_CHOICE), await count(APPROVER_ACTION)];
   const pays = await link(MANY, n.A, n.B);
@@ -498,8 +598,9 @@ test('taken away: as before; a cancelled entry makes a link stale, named', async
   t.ok(stale, 'the link named, not used');
   t.ok(stale.message.includes(n.T) && stale.message.includes(n.P));
   t.deepEqual(
-    sep.taxLinks.stale.map((x: Any) => x.withholding.name),
-    [n.T]
+    sep.taxLinks.stale.map((x: Any) => [x.withholding.name, x.reason]),
+    [[n.T, 'withholdingGone']],
+    'named, with the reason the page words'
   );
   t.notOk(codes(sep).includes('FCT_LINK_MOVED'));
 });
