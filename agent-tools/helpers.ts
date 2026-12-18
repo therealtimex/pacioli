@@ -1,4 +1,5 @@
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { journalLinksOf } from 'models/baseModels/JournalEntry/journalLinks';
 import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
 import { returnReasonOf } from 'models/baseModels/Invoice/returnReason';
 import { Fyo } from 'fyo';
@@ -434,6 +435,15 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
     ...(doc.remarkEn ? { remarkEn: doc.remarkEn as string } : {}),
     // #111 piece D: a payment's VND rate as given, only when set.
     ...(doc.vndRate ? { vndRate: doc.vndRate as string } : {}),
+    // Issue 231: the records it is linked to, only when set.
+    ...(journalLinksOf(doc).length
+      ? {
+          links: journalLinksOf(doc).map((l) => ({
+            schemaName: l.linkedType,
+            name: l.linkedName,
+          })),
+        }
+      : {}),
     accounts: ((doc.accounts as Doc[]) ?? []).map((row) => ({
       account: row.account as string,
       debit: moneyToString(row.debit),

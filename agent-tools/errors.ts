@@ -24,6 +24,7 @@ import {
 import { ForeignCurrencyError } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { JournalPartyError } from 'models/baseModels/JournalEntry/journalParty';
 import { JournalReferenceError } from 'models/baseModels/JournalEntry/journalReference';
+import { JournalLinkError } from 'models/baseModels/JournalEntry/journalLinks';
 import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
 import { PeriodLockError } from 'models/closing/periodLock';
@@ -481,6 +482,19 @@ export function toAgentToolError(err: unknown): AgentToolError {
     );
   }
 
+  // Issue 231: a journal entry's linked records, on `links` (or the row).
+  if (err instanceof JournalLinkError) {
+    return new AgentToolError(
+      JOURNAL_LINK_CODES[err.code] ?? 'BUSINESS_RULE_VIOLATION',
+      message,
+      {
+        ...core,
+        field: err.row === undefined ? 'links' : `links[${err.row}]`,
+        linkCode: err.code,
+      }
+    );
+  }
+
   // lead (core2 r9): a posting into a group account. The core names the
   // account and where the document took it (a line, a field, or a
   // setting); the agent is told how to point it at one of the group's
@@ -671,6 +685,20 @@ export const JOURNAL_PARTY_CODES: Record<string, AgentToolErrorCode> = {
  * rules forbid is BUSINESS_RULE_VIOLATION; cancelling an invoice a live
  * entry settles is CONFLICT. The core code is in details.coreCode.
  */
+/** Issue 231: journalLinks.ts's codes, as the agent's error codes. */
+export const JOURNAL_LINK_CODES: Record<string, AgentToolErrorCode> = {
+  JOURNAL_LINK_INCOMPLETE: 'VALIDATION_ERROR',
+  JOURNAL_LINK_TYPE: 'VALIDATION_ERROR',
+  JOURNAL_LINK_TOO_MANY: 'VALIDATION_ERROR',
+  JOURNAL_LINK_SELF: 'VALIDATION_ERROR',
+  JOURNAL_LINK_TWICE: 'VALIDATION_ERROR',
+  JOURNAL_LINK_NOT_FOUND: 'NOT_FOUND',
+  JOURNAL_LINK_DRAFT: 'BUSINESS_RULE_VIOLATION',
+  JOURNAL_LINK_SETTLED_BY_LINE: 'BUSINESS_RULE_VIOLATION',
+  JOURNAL_LINK_BANK_LINE: 'BUSINESS_RULE_VIOLATION',
+  JOURNAL_LINKS_POSTED: 'CONFLICT',
+};
+
 export const JOURNAL_REFERENCE_CODES: Record<string, AgentToolErrorCode> = {
   JOURNAL_REFERENCE_INCOMPLETE: 'VALIDATION_ERROR',
   JOURNAL_REFERENCE_TYPE: 'VALIDATION_ERROR',

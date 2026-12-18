@@ -143,6 +143,10 @@
           "label": "Source Removed"
         },
         {
+          "value": "JournalLinksChanged",
+          "label": "Journal Links Changed"
+        },
+        {
           "value": "TillSessionOpened",
           "label": "Till Session Opened"
         },

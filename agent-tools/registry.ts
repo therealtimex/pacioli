@@ -42,6 +42,7 @@ import { importJournalTool } from './tools/imports';
 import {
   createDraftJournalEntryTool,
   createDraftRevaluationTool,
+  setJournalLinksTool,
 } from './tools/journal';
 import {
   importChartFromTrialBalanceTool,
@@ -772,6 +773,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftFromBankLineTool,
     getBankReconciliationTool,
     createDraftJournalEntryTool,
+    // Issue 231: a draft entry's linked records.
+    setJournalLinksTool,
     createDraftRevaluationTool,
     calculateVnPayrollTool,
     createDraftVnPayrollEntryTool,

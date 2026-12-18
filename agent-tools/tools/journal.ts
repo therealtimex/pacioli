@@ -42,6 +42,13 @@ import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import { ownerMoneyDraftWarnings } from '../householdOwnerMoney';
 import { liveOpeningEntries } from 'models/openings/openingStock';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
+import {
+  LINKED_TYPES,
+  MAX_JOURNAL_LINKS,
+  journalLinksOf,
+} from 'models/baseModels/JournalEntry/journalLinks';
+import { configAuditName, recordConfigAudit } from '../auditLog';
+import { withDbTransaction } from 'models/dbTransaction';
 
 const ENTRY_TYPES = [
   'Journal Entry',
@@ -50,6 +57,30 @@ const ENTRY_TYPES = [
   'Depreciation Entry',
   'Opening Entry',
 ] as const;
+
+/**
+ * Issue 231: the records a journal entry is linked to, at its header
+ * (models/baseModels/JournalEntry/journalLinks.ts has the rules).
+ */
+const linksInput = s.array(
+  s.object({
+    schemaName: s.enum(
+      LINKED_TYPES as unknown as readonly [string, ...string[]],
+      'SalesInvoice, PurchaseInvoice (their credit and debit notes too), Payment, JournalEntry or BankStatementLine.'
+    ),
+    name: s.string({ max: 200, description: 'The record’s name.' }),
+  }),
+  {
+    max: MAX_JOURNAL_LINKS,
+    description: `Issue 231: the Pacioli records this entry adjusts, accrues, reverses or reclassifies, for the approver to check it against (e.g. the accrual a reversal reverses, the invoice a write-off writes off). Optional, at most ${MAX_JOURNAL_LINKS}. Posted or cancelled records only (a draft: JOURNAL_LINK_DRAFT). Not an invoice a line settles (that line's \`against\` links it already: JOURNAL_LINK_SETTLED_BY_LINE), nor the bank line the entry comes from. Signed with the entry: a change after request_approval makes it stale; a posted entry's links don't change.`,
+  }
+);
+
+const toLinks = (links: { schemaName: string; name: string }[] | undefined) =>
+  (links ?? []).map((l) => ({
+    linkedType: l.schemaName,
+    linkedName: l.name.trim(),
+  }));
 
 const input = s.object({
   ...writeFields,
@@ -90,6 +121,8 @@ const input = s.object({
       description: 'What the entry is, e.g. "Lương tháng 7/2026".',
     })
   ),
+  // Issue 231: the records the entry is linked to.
+  links: s.optional(linksInput),
   lines: s.array(
     s.object({
       account: s.string({
@@ -518,6 +551,7 @@ export const createDraftJournalEntryTool: WriteTool = {
       referenceNumber: args.referenceNumber ?? null,
       referenceDate: args.referenceDate ?? null,
       userRemark: args.userRemark ?? null,
+      links: toLinks(args.links),
       ...(args.remarkEn ? { remarkEn: args.remarkEn } : {}),
       lines,
       ...(args.profitRemittanceYear !== undefined
@@ -699,5 +733,92 @@ export const createDraftRevaluationTool: WriteTool = {
       },
       reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },
     };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* set_journal_links (issue 231)                                       */
+/* ------------------------------------------------------------------ */
+
+const setLinksInput = s.object({
+  ...writeFields,
+  name: s.string({ max: 200, description: 'The draft journal entry.' }),
+  links: linksInput,
+});
+
+type Who = { agentId: string; reason: string };
+
+export const setJournalLinksTool: WriteTool = {
+  name: 'set_journal_links',
+  kind: 'write',
+  description:
+    'Issue 231: set the Pacioli records a DRAFT journal entry is linked to (sales and purchase invoices and notes, payments, other journal entries, bank lines), replacing its list; [] removes them all. The same rules as create_draft_journal_entry `links`. Posts nothing and changes no ledger row, but the links are signed with the entry: a change after request_approval makes the approval stale (ask again). A posted or cancelled entry keeps its links (CONFLICT, linkCode JOURNAL_LINKS_POSTED): a new entry can link it. Leaves an AuditRecord (JournalLinksChanged) with the links before and after. The same list again: changed false.',
+  input: setLinksInput,
+  async run(ctx, input: InferShape<typeof setLinksInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    const reference = { schemaName: JOURNAL_ENTRY, name: input.name };
+    const auditName = configAuditName(call.key, input.name);
+    const doc = await loadDoc(fyo, JOURNAL_ENTRY, input.name, 'name');
+    const result = async (changed: boolean, auditRecord: string | null) => ({
+      result: {
+        name: input.name,
+        links: journalLinksOf(
+          await loadDoc(fyo, JOURNAL_ENTRY, input.name, 'name')
+        ).map((l) => ({ schemaName: l.linkedType, name: l.linkedName })),
+        changed,
+        auditRecord,
+      },
+      reference,
+    });
+    // A resumed call: what it wrote, if it wrote.
+    if (
+      call.reference?.schemaName === JOURNAL_ENTRY &&
+      call.reference.name === input.name
+    ) {
+      const done = await fyo.db.exists('AuditRecord', auditName);
+      return result(done, done ? auditName : null);
+    }
+    if (doc.submitted || doc.cancelled) {
+      throw new AgentToolError(
+        'CONFLICT',
+        `name: JournalEntry "${input.name}" is ${
+          doc.cancelled ? 'cancelled' : 'posted'
+        }; its linked records are those its approval signed and don't change. A new entry (a reversal or a correction) can link it.`,
+        {
+          field: 'name',
+          issues: [{ field: 'name', message: 'is not a draft' }],
+          linkCode: 'JOURNAL_LINKS_POSTED',
+        }
+      );
+    }
+    const before = journalLinksOf(doc);
+    const wanted = toLinks(input.links);
+    const key = (l: { linkedType: string; linkedName: string }) =>
+      `${l.linkedType}\u0000${l.linkedName}`;
+    const same =
+      before.map(key).join('\n') === [...wanted.map(key)].sort().join('\n');
+    if (same && wanted.length === before.length) return result(false, null);
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const record = await recordConfigAudit(fyo, {
+        tool: 'set_journal_links',
+        kind: 'JournalLinksChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: JOURNAL_ENTRY,
+        targetName: input.name,
+        before,
+        after: wanted,
+      });
+      // Doc.set on a table appends: the rows go one by one, then the list.
+      while (((doc.links as unknown as unknown[]) ?? []).length)
+        await doc.remove('links', 0);
+      for (const l of wanted) await doc.append('links', l);
+      await doc.sync();
+      await call.attach(JOURNAL_ENTRY, input.name);
+      return record;
+    });
+    return result(true, auditRecord);
   },
 };

@@ -107,6 +107,8 @@ export async function createDraftJournalEntry(
      * books' currency. Only create_draft_payment passes it.
      */
     vndRate?: string;
+    /** Issue 231: the records the entry is linked to (journalLinks.ts). */
+    links?: { linkedType: string; linkedName: string }[];
   }
 ): Promise<string> {
   // Task c113 items 4-5: every journal entry drafted here (the journal
@@ -135,6 +137,7 @@ export async function createDraftJournalEntry(
         }
       : {}),
     ...(args.vndRate ? { vndRate: args.vndRate } : {}),
+    ...(args.links?.length ? { links: args.links } : {}),
     ...(args.householdOwnerMoney
       ? { householdOwnerMoney: args.householdOwnerMoney }
       : {}),

@@ -1693,6 +1693,44 @@ test('no route writes anything', async (t) => {
   t.equal(await dbHash(), before, 'every table is as it was');
 });
 
+test('issue 231: the document view reads related records both ways', async (t) => {
+  const [sale] = (await getFyo().db.getAllRaw('SalesInvoice', {
+    fields: ['name'],
+    filters: { submitted: true, cancelled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  const je = await write('create_draft_journal_entry', {
+    date: '2026-06-30',
+    userRemark: 'Điều chỉnh 231',
+    lines: [
+      { account: '64227', debit: '5' },
+      { account: '1121-02', credit: '5' },
+    ],
+    links: [{ schemaName: 'SalesInvoice', name: sale.name }],
+  });
+  const entry = (await api(`/api/view/document/JournalEntry/${je.name}`)).body
+    .document;
+  t.deepEqual(
+    [
+      entry.links,
+      entry.related.map((r: Any) => [r.how, r.schemaName, r.name, r.status]),
+    ],
+    [
+      [{ schemaName: 'SalesInvoice', name: sale.name }],
+      [['linked', 'SalesInvoice', sale.name, 'posted']],
+    ],
+    'the entry: its links, and the record as related'
+  );
+  const invoice = (await api(`/api/view/document/SalesInvoice/${sale.name}`))
+    .body.document;
+  t.deepEqual(
+    invoice.related.map((r: Any) => [r.how, r.name, r.status]),
+    [['linkedHere', je.name, 'draft']],
+    'the invoice: the draft entry linking it, as a draft'
+  );
+});
+
 test('teardown: view server', async (t) => {
   await server.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });

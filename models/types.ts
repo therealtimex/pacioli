@@ -59,6 +59,7 @@ export enum ModelNameEnum {
   BankStatementLine = 'BankStatementLine',
   StatementClassification = 'StatementClassification',
   SourceFileLink = 'SourceFileLink',
+  JournalEntryLink = 'JournalEntryLink',
   ContributionBenefit = 'ContributionBenefit',
   DonorAcknowledgment = 'DonorAcknowledgment',
   EInvoiceIssue = 'EInvoiceIssue',

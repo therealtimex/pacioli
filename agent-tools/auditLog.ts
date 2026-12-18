@@ -74,7 +74,9 @@ export type ConfigAuditKind =
   | 'RentalPropertyAdded'
   | 'RentalPropertyChanged'
   | 'LeaseAdded'
-  | 'LeaseChanged';
+  | 'LeaseChanged'
+  // Issue 231: a draft journal entry's linked records.
+  | 'JournalLinksChanged';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */
