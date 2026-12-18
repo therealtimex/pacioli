@@ -213,7 +213,10 @@ const sessionParts = computed(() => {
         <dt>
           {{ t('till.receipt.loyalty', { points: r.loyaltyRedeemed.points }) }}
         </dt>
-        <dd>− {{ amt(r.loyaltyRedeemed.amount, cur) }}</dd>
+        <!-- Issue 201 (Product/UX S2): kept whole, as every amount here. -->
+        <dd class="whitespace-nowrap" data-test="till-receipt-loyalty-amount">
+          − {{ amt(r.loyaltyRedeemed.amount, cur) }}
+        </dd>
       </div>
       <!-- Issue 201: the points a return gives back. -->
       <div
@@ -228,7 +231,12 @@ const sessionParts = computed(() => {
             })
           }}
         </dt>
-        <dd>{{ amt(r.loyaltyReturned.amount, cur) }}</dd>
+        <dd
+          class="whitespace-nowrap"
+          data-test="till-receipt-points-back-amount"
+        >
+          {{ amt(r.loyaltyReturned.amount, cur) }}
+        </dd>
       </div>
       <div class="flex justify-between font-semibold text-base">
         <dt>{{ t('till.receipt.total') }}</dt>

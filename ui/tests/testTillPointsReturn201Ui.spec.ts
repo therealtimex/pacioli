@@ -250,6 +250,63 @@ test('issue 201: another till session has a return of it: none here until that s
   s.page.unmount?.();
 });
 
+test('issue 201 (Product/UX S2): a loyalty row keeps its amount whole (pl, 200 points)', async (t) => {
+  const before = session.lang;
+  session.lang = 'pl';
+  try {
+    const receiptOf = (extra: Record<string, unknown>) =>
+      renderSfc(path.join(root, 'ui/src/components/till/TillReceipt.vue'), {
+        receipt: {
+          pdf: '/api/view/till-receipt/SINV-1010',
+          number: 'SINV-1010',
+          session: 'TILL-0002',
+          till: null,
+          at: '2026-12-18T03:15:00Z',
+          customer: 'Sample member',
+          currency: 'PLN',
+          lines: [],
+          netTotal: '0.00',
+          discountTotal: '0.00',
+          taxTotal: '0.00',
+          grandTotal: '0.00',
+          payments: [],
+          change: '0',
+          coupon: null,
+          loyaltyRedeemed: null,
+          loyaltyReturned: null,
+          vatInvoiceFollows: false,
+          ...extra,
+        },
+      });
+    const back = await receiptOf({
+      isReturn: true,
+      loyaltyReturned: { points: '200', amount: '200.00', worth: '200.00' },
+    });
+    const sale = await receiptOf({
+      isReturn: false,
+      loyaltyRedeemed: { points: '200', amount: '200.00' },
+    });
+    const ddOf = (html: string, test: string) =>
+      new RegExp(`<dd[^>]*data-test="${test}"[^>]*>`).exec(html)?.[0] ??
+      new RegExp(`<dd[^>]*class="[^"]*"[^>]*data-test="${test}"`).exec(
+        html
+      )?.[0] ??
+      '';
+    for (const [html, test] of [
+      [back, 'till-receipt-points-back-amount'],
+      [sale, 'till-receipt-loyalty-amount'],
+    ] as const) {
+      const dd = ddOf(html, test);
+      t.ok(
+        /class="[^"]*\bwhitespace-nowrap\b/.test(dd) && /200,00/.test(html),
+        `${test}: kept on one line: ${dd}`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
+});
+
 test('issue 201: the receipt and the session summary say the points given back', async (t) => {
   const before = session.lang;
   try {
