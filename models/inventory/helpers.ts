@@ -6,6 +6,7 @@ import { ModelNameEnum } from 'models/types';
 import { SerialNumber } from './SerialNumber';
 import type { StockMovement } from './StockMovement';
 import type { StockMovementItem } from './StockMovementItem';
+import { stockEntriesInOrder } from './stockOrder';
 import { StockTransfer } from './StockTransfer';
 import type { StockTransferItem } from './StockTransferItem';
 import { Transfer } from './Transfer';
@@ -509,18 +510,11 @@ export async function getExistingActiveSerialNumbersForItem(
     return '';
   }
 
-  const stockLedgerEntries = (await fyo.db.getAllRaw(
-    ModelNameEnum.StockLedgerEntry,
-    {
-      fields: ['serialNumber', 'date', 'quantity'],
-      filters: {
-        item: item,
-        serialNumber: ['!=', ''],
-      },
-      orderBy: ['date', 'created', 'name'],
-      order: 'asc',
-    }
-  )) as { serialNumber: string; date: string; quantity: number }[];
+  const stockLedgerEntries = (await stockEntriesInOrder(
+    fyo,
+    ['serialNumber', 'quantity'],
+    { item, serialNumber: ['!=', ''] }
+  )) as unknown as { serialNumber: string; quantity: number }[];
 
   if (!stockLedgerEntries || stockLedgerEntries.length === 0) {
     return '';
