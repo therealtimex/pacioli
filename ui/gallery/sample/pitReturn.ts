@@ -560,7 +560,11 @@ export const CIT_2027: CitQuarters = {
   ),
 };
 
-/** Issue 128: two sample July payroll runs, their form in VND and ledger in USD. */
+/**
+ * Issue 128: two sample July payroll runs, their form in VND and ledger in
+ * USD. NV001's tax on Law 109/2025's brackets (issue 223): 20,300,000 →
+ * 500,000 + 10,300,000 × 10% = 1,530,000; / 25,432.5 = 60.16 USD.
+ */
 export const PIT_RETURN_USD: PitReturn = {
   ...PIT_RETURN_Q3,
   indicators: PIT_RETURN_Q3.indicators.map((i) => {
@@ -581,9 +585,9 @@ export const PIT_RETURN_USD: PitReturn = {
       '32': '50300000.00',
       '33': '20300000.00',
       '34': '30000000.00',
-      '35': '8410000.00',
-      '42': '8410000.00',
-      '43': '2410000.00',
+      '35': '7530000.00',
+      '42': '7530000.00',
+      '43': '1530000.00',
       '44': '6000000.00',
     };
     return { ...i, value: counts[i.id] ?? values[i.id] ?? i.value };
@@ -595,7 +599,7 @@ export const PIT_RETURN_USD: PitReturn = {
       months: ['2026-07'],
       taxableIncome: '40000000.00',
       assessableIncome: '20300000.00',
-      taxWithheld: '2410000.00',
+      taxWithheld: '1530000.00',
     },
     {
       code: 'NN002',
@@ -610,13 +614,13 @@ export const PIT_RETURN_USD: PitReturn = {
     account: PIT_RETURN_Q3.ledger.account,
     currency: 'USD',
     ties: true,
-    withheld: '334.76',
-    declared42: '334.76',
+    withheld: '300.16',
+    declared42: '300.16',
     months: [
       {
         month: '2026-07',
-        fromRuns: '334.76',
-        ledger: '334.76',
+        fromRuns: '300.16',
+        ledger: '300.16',
         difference: '0.00',
         ties: true,
       },
@@ -626,7 +630,7 @@ export const PIT_RETURN_USD: PitReturn = {
         schemaName: 'JournalEntry',
         name: 'JV-PAY-USD-A',
         date: '2026-07-31',
-        amount: '94.76',
+        amount: '60.16',
         side: 'credit',
         month: '2026-07',
         monthFrom: 'payrollPeriod',
@@ -691,13 +695,13 @@ export const PIT_RETURN_USD_RATE_CHANGED: PitReturn = {
   ledger: {
     ...PIT_RETURN_USD.ledger,
     ties: false,
-    declared42: '332.69',
+    declared42: '298.85',
     months: [
       {
         month: '2026-07',
-        fromRuns: '332.69',
-        ledger: '334.76',
-        difference: '2.07',
+        fromRuns: '298.85',
+        ledger: '300.16',
+        difference: '1.31',
         ties: false,
       },
     ],
@@ -725,7 +729,7 @@ export const PIT_RETURN_USD_RATE_CHANGED: PitReturn = {
     },
     {
       code: 'LEDGER_DIFFERS',
-      message: 'The USD ledger differs from the converted run by 2.07.',
+      message: 'The USD ledger differs from the converted run by 1.31.',
     },
   ],
 };

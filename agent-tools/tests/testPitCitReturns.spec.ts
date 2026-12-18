@@ -4,17 +4,18 @@
  * amount is made up).
  *
  * PIT, Q3 2026, payroll in July and August (rules on 2026-07-31 / 08-31:
- * family deduction 15,500,000; insurance 10.5% from the employee):
+ * family deduction 15,500,000; insurance 10.5% from the employee; Law
+ * 109/2025's five brackets, issue 223):
  * - NV001, resident, gross 40,000,000: insurance 4,200,000; assessable
- *   40,000,000 − 4,200,000 − 15,500,000 = 20,300,000; tax 250,000 +
- *   500,000 + 1,200,000 + 460,000 = 2,410,000 a month;
+ *   40,000,000 − 4,200,000 − 15,500,000 = 20,300,000; tax 10,000,000 × 5%
+ *   500,000 + 10,300,000 × 10% 1,030,000 = 1,530,000 a month;
  * - NV002, resident, gross 15,000,000: insurance 1,575,000; assessable
  *   below zero → 0; no tax (under the threshold);
  * - NN01, non-resident, gross 30,000,000, no insurance: 20% → 6,000,000.
  * Quarter: [15] 3, [16] 2, [17] 2 = [18] 1 + [19] 1; [20] 170,000,000 =
  * 110,000,000 + 60,000,000; [29] 140,000,000 = 80,000,000 + 60,000,000;
- * [32] 100,600,000 = 40,600,000 + 60,000,000; [35] = [42] 16,820,000 =
- * 4,820,000 + 12,000,000.
+ * [32] 100,600,000 = 40,600,000 + 60,000,000; [35] = [42] 15,060,000 =
+ * 3,060,000 + 12,000,000.
  *
  * CIT 2026: Q1 10,000,000 set aside and paid; Q2 10,000,000 paid; Q3
  * 10,000,000 unpaid, then paid; Q4 nothing. Short of 80% of the estimate
@@ -117,7 +118,7 @@ test('setup: approver token for this file', (t) => {
 test('calculate_vn_payroll: a non-resident pays 20% with no deduction', async (t) => {
   const r = await run('calculate_vn_payroll', runOf('2026-07'));
   const by = Object.fromEntries(r.rows.map((x: Any) => [x.code, x]));
-  t.equal(by.NV001.amounts.pit, '2410000', 'NV001: progressive');
+  t.equal(by.NV001.amounts.pit, '1530000', 'NV001: progressive');
   t.equal(by.NV001.resident, true);
   t.equal(by.NV002.amounts.pit, '0', 'NV002: under the threshold');
   t.equal(by.NN01.resident, false);
@@ -125,7 +126,16 @@ test('calculate_vn_payroll: a non-resident pays 20% with no deduction', async (t
   t.equal(by.NN01.assessableIncome, '30000000');
   t.equal(by.NN01.amounts.pit, '6000000', '20% of 30,000,000');
   t.equal(r.rules.nonResidentIncomeTaxRate.value, 0.2, 'the rule row listed');
-  t.ok(r.rules.nonResidentIncomeTaxRate.pendingReview, 'pending review');
+  // Issue 223: read in Law 109/2025 itself (Art. 21, from 2026-07-01).
+  t.equal(
+    r.rules.nonResidentIncomeTaxRate.pendingReview,
+    null,
+    'read in the law'
+  );
+  t.ok(
+    /109\/2025\/QH15, Điều 21/.test(r.rules.nonResidentIncomeTaxRate.source),
+    'its article named'
+  );
   const resOnly = await run('calculate_vn_payroll', runOf('2026-07', [NV001]));
   t.notOk(
     'nonResidentIncomeTaxRate' in resOnly.rules,
@@ -143,13 +153,13 @@ test('July and August payroll posted, and a PIT payment', async (t) => {
       expenseAccount: '6421',
       referenceNumber: `BL-2026-${m}`,
     });
-    t.equal(out.run.totals.pit, '8410000', `${m}: 2,410,000 + 6,000,000`);
+    t.equal(out.run.totals.pit, '7530000', `${m}: 1,530,000 + 6,000,000`);
     docs.push({ schemaName: 'JournalEntry', name: out.journalEntry.name });
   }
   docs.push(
     await journal('2026-08-20', [
-      { account: '3335', debit: '8410000' },
-      { account: '1121-02', credit: '8410000' },
+      { account: '3335', debit: '7530000' },
+      { account: '1121-02', credit: '7530000' },
     ])
   );
   t.equal(await post(docs), 3, 'posted');
@@ -177,9 +187,9 @@ test('get_pit_return Q3: the form, resident and non-resident apart', async (t) =
       32: '100600000.00',
       33: '40600000.00',
       34: '60000000.00',
-      35: '16820000.00',
-      42: '16820000.00',
-      43: '4820000.00',
+      35: '15060000.00',
+      42: '15060000.00',
+      43: '3060000.00',
       44: '12000000.00',
     },
     'every indicator, by hand'
@@ -212,8 +222,8 @@ test('get_pit_return Q3: the form, resident and non-resident apart', async (t) =
   t.deepEqual(
     r.ledger.months.map((m: Any) => [m.month, m.fromRuns, m.ledger]),
     [
-      ['2026-07', '8410000.00', '8410000.00'],
-      ['2026-08', '8410000.00', '8410000.00'],
+      ['2026-07', '7530000.00', '7530000.00'],
+      ['2026-08', '7530000.00', '7530000.00'],
     ]
   );
   t.equal(r.ledger.paymentsLeftOut.length, 1, 'the payment left out');
@@ -235,12 +245,12 @@ test('get_pit_return: the tie mismatches are named', async (t) => {
   t.equal(r.ledger.ties, false);
   const augTie = r.ledger.months.find((m: Any) => m.month === '2026-08');
   t.equal(augTie.ties, false, 'August differs');
-  // +1,000,000 gross: +105,000 insurance, +895,000 assessable at 20%.
-  t.equal(augTie.difference, '-179000.00', 'by 179,000');
+  // +1,000,000 gross: +105,000 insurance, +895,000 assessable at 10%.
+  t.equal(augTie.difference, '-89500.00', 'by 89,500');
   const issue = r.issues.find((i: Any) => i.code === 'LEDGER_DIFFERS');
   t.deepEqual(issue.months, ['2026-08'], 'the month named');
   t.ok(
-    /2026-08: 3335 withheld 8410000.00 against the runs' 8589000.00/.test(
+    /2026-08: 3335 withheld 7530000.00 against the runs' 7619500.00/.test(
       issue.message
     )
   );
@@ -332,12 +342,12 @@ test('r183 S3-1: a withholding counts in its payroll period, and a late posting 
   );
   t.deepEqual(
     m['2026-09'],
-    ['8410000.00', '8410000.00'],
+    ['7530000.00', '7530000.00'],
     'September ties: its October posting counts in September'
   );
   t.deepEqual(
     m['2026-08'],
-    ['8410000.00', '8510000.00'],
+    ['7530000.00', '7630000.00'],
     'August: the hand-made 100,000 counts by its posting month'
   );
   const sepRow = q3.ledger.withholdings.find(
@@ -377,7 +387,7 @@ test('r183 S3-1: a withholding counts in its payroll period, and a late posting 
   const oct = q4.ledger.months.find((x: Any) => x.month === '2026-10');
   t.deepEqual(
     [oct.fromRuns, oct.ledger, oct.ties],
-    ['8410000.00', '0.00', false],
+    ['7530000.00', '0.00', false],
     'October’s own payroll isn’t posted: no false tie'
   );
   t.ok(

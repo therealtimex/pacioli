@@ -5,18 +5,18 @@
  *
  * PIT 2026: one payroll run a quarter (March, June, September, December),
  * the same three people as testPitCitReturns (family deduction 15,500,000,
- * insurance 10.5%):
+ * insurance 10.5%, Law 109/2025's five brackets, issue 223):
  * - NV001, resident, gross 40,000,000: insurance 4,200,000; assessable
- *   20,300,000; tax 2,410,000 a run;
+ *   20,300,000; tax 500,000 + 1,030,000 = 1,530,000 a run;
  * - NV002, resident, gross 15,000,000: insurance 1,575,000; assessable 0;
  *   no tax;
  * - NN01, non-resident, gross 30,000,000: 20% → 6,000,000.
  * Year: [15] 3, [16] 2, [17] 2 = [18] 1 + [19] 1, [21] 2;
  * [22] 340,000,000 = 220,000,000 + 120,000,000; [30] 280,000,000 =
- * 160,000,000 + 120,000,000; [33] 33,640,000 = 9,640,000 + 24,000,000.
+ * 160,000,000 + 120,000,000; [33] 30,120,000 = 6,120,000 + 24,000,000.
  * Annex 05-1 (residents): [26] 220,000,000; [30] 124,000,000 (4 × 2 ×
  * 15,500,000); [32] 23,100,000 (4 × 5,775,000); [34] 81,200,000;
- * [35] 9,640,000.
+ * [35] 6,120,000.
  *
  * FCT, August 2026 (rates: Circular 69/2025 Appendix I; Decree 320/2025
  * Art. 12.3):
@@ -134,13 +134,13 @@ test('a year of payroll posted, one run a quarter, and a PIT payment', async (t)
       expenseAccount: '6421',
       referenceNumber: `BL-${m}`,
     });
-    t.equal(out.run.totals.pit, '8410000', `${m}: 2,410,000 + 6,000,000`);
+    t.equal(out.run.totals.pit, '7530000', `${m}: 1,530,000 + 6,000,000`);
     docs.push({ schemaName: 'JournalEntry', name: out.journalEntry.name });
   }
   docs.push(
     await journal('2026-10-20', [
-      { account: '3335', debit: '8410000' },
-      { account: '1121-02', credit: '8410000' },
+      { account: '3335', debit: '7530000' },
+      { account: '1121-02', credit: '7530000' },
     ])
   );
   t.equal(await post(docs), 5, 'posted');
@@ -151,8 +151,8 @@ test('get_pit_finalisation 2026: Part I, the annex by code, ties to 3335 and the
     year: 2026,
     runs: YEAR_RUNS,
     filedQuarters: [
-      { quarter: '2026-Q3', taxWithheld: '8410000' },
-      { quarter: '2026-Q4', taxWithheld: '8410000' },
+      { quarter: '2026-Q3', taxWithheld: '7530000' },
+      { quarter: '2026-Q4', taxWithheld: '7530000' },
     ],
   });
   t.equal(r.preview, TAX_RETURN_PREVIEW_NOTE, 'the preview sentence');
@@ -173,8 +173,8 @@ test('get_pit_finalisation 2026: Part I, the annex by code, ties to 3335 and the
       30: '280000000.00',
       31: '160000000.00',
       32: '120000000.00',
-      33: '33640000.00',
-      34: '9640000.00',
+      33: '30120000.00',
+      34: '6120000.00',
       35: '24000000.00',
     },
     'every indicator, by hand'
@@ -227,7 +227,7 @@ test('get_pit_finalisation 2026: Part I, the annex by code, ties to 3335 and the
         '62000000.00',
         '16800000.00',
         '81200000.00',
-        '9640000.00',
+        '6120000.00',
       ],
       ['NV002', '60000000.00', 0, '62000000.00', '6300000.00', '0.00', '0.00'],
     ],
@@ -247,7 +247,7 @@ test('get_pit_finalisation 2026: Part I, the annex by code, ties to 3335 and the
       30: '124000000.00',
       32: '23100000.00',
       34: '81200000.00',
-      35: '9640000.00',
+      35: '6120000.00',
     },
     'the annex totals by code'
   );
@@ -260,15 +260,15 @@ test('get_pit_finalisation 2026: Part I, the annex by code, ties to 3335 and the
   t.deepEqual(
     r.quarters.map((q: Any) => [q.quarter, q.fromRuns, q.form]),
     [
-      ['2026-Q1', '8410000.00', 'before Circular 89/2026 (Art. 100.1)'],
-      ['2026-Q2', '8410000.00', 'before Circular 89/2026 (Art. 100.1)'],
-      ['2026-Q3', '8410000.00', '05/KK-TNCN'],
-      ['2026-Q4', '8410000.00', '05/KK-TNCN'],
+      ['2026-Q1', '7530000.00', 'before Circular 89/2026 (Art. 100.1)'],
+      ['2026-Q2', '7530000.00', 'before Circular 89/2026 (Art. 100.1)'],
+      ['2026-Q3', '7530000.00', '05/KK-TNCN'],
+      ['2026-Q4', '7530000.00', '05/KK-TNCN'],
     ],
     'each quarter from the runs'
   );
-  t.equal(r.quartersTotal, '33640000.00', 'the quarters add to [33]');
-  t.equal(r.quarters[2].filed, '8410000.00', 'Q3 as filed');
+  t.equal(r.quartersTotal, '30120000.00', 'the quarters add to [33]');
+  t.equal(r.quarters[2].filed, '7530000.00', 'Q3 as filed');
   t.equal(r.quarters[2].ties, true);
   t.equal(r.quarters[0].filed, null, 'Q1: none given');
   const q3 = await run('get_pit_return', {
@@ -285,9 +285,9 @@ test('get_pit_finalisation 2026: Part I, the annex by code, ties to 3335 and the
   t.equal(r.ledger.ties, true, 'ties to 3335');
   t.deepEqual(
     r.ledger.months.map((m: Any) => [m.month, m.fromRuns, m.ledger]),
-    MONTHS.map((m) => [m, '8410000.00', '8410000.00'])
+    MONTHS.map((m) => [m, '7530000.00', '7530000.00'])
   );
-  t.equal(r.ledger.withheld, '33640000.00');
+  t.equal(r.ledger.withheld, '30120000.00');
   t.equal(r.ledger.paymentsLeftOut.length, 1, 'the payment left out');
   t.deepEqual(r.issues, [], 'no issue');
   t.ok(
@@ -300,7 +300,7 @@ test('get_pit_finalisation: a quarter filed differently, and a year that differs
   const r = await run('get_pit_finalisation', {
     year: 2026,
     runs: YEAR_RUNS,
-    filedQuarters: [{ quarter: '2026-Q2', taxWithheld: '8000000' }],
+    filedQuarters: [{ quarter: '2026-Q2', taxWithheld: '7120000' }],
   });
   const q2 = r.quarters.find((q: Any) => q.quarter === '2026-Q2');
   t.equal(q2.ties, false);
@@ -308,7 +308,7 @@ test('get_pit_finalisation: a quarter filed differently, and a year that differs
   const issue = r.issues.find((i: Any) => i.code === 'QUARTER_DIFFERS');
   t.deepEqual(issue.quarters, ['2026-Q2'], 'the quarter named');
   t.ok(
-    /2026-Q2: filed 8000000.00 against the runs' 8410000.00/.test(issue.message)
+    /2026-Q2: filed 7120000.00 against the runs' 7530000.00/.test(issue.message)
   );
 
   // December's run as told differs from what was posted.
