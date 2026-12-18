@@ -50,6 +50,8 @@ The first start creates these in `.pacioli/`:
 - an agent token, `agent.token`: your agent's;
 - a `backups/` folder.
 
+Files you or your agent attach to a draft later are kept in `sources/`, and each backup keeps a copy in `backups/sources/`. Back up the whole `.pacioli/` folder.
+
 You should see:
 
 ```

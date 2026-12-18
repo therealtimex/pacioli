@@ -948,6 +948,29 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       }>(token, 'POST', `api/ui/drafts/${kind}`, body),
 
     /**
+     * Issue 231 (Product/UX S2-3): change the linked records of a journal
+     * entry you drafted in the UI (POST /api/ui/drafts/journal-entry-links).
+     * Someone else's draft, or an agent's, is FORBIDDEN (NOT_YOUR_DRAFT).
+     */
+    setDraftLinks: (
+      token: string,
+      body: {
+        draftedBy: string;
+        idempotencyKey: string;
+        name: string;
+        links: { schemaName: string; name: string }[];
+      }
+    ) =>
+      changing(
+        call<{ draftedBy: string; result: { changed?: boolean } }>(
+          token,
+          'POST',
+          'api/ui/drafts/journal-entry-links',
+          body
+        )
+      ),
+
+    /**
      * #11, the approval core (agent-tools/approverHttp.ts): ask for approval
      * of your own UI draft. `draftedBy` is the signed-in name; the core
      * stores it and signs it (v3). The same person asking again for the same

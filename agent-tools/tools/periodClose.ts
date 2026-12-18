@@ -58,6 +58,14 @@ import { ReadTool, ToolContext, WriteTool } from '../types';
 import { getTrialBalance, withLedgerSnapshot } from './trialBalance';
 import { statementCompleteness } from './closeStatements';
 
+import {
+  SOURCE_DOCUMENTS,
+  SOURCE_LINK,
+  isKept,
+  isStored,
+  sourcesDir,
+} from '../sources/store';
+
 const LIST_LIMIT = 500;
 
 /* ------------------------------------------------------------------ */
@@ -245,7 +253,7 @@ export const getPeriodCloseCheckTool: ReadTool = {
   name: 'get_period_close_check',
   kind: 'read',
   description:
-    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and, when there is one, `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives the year (`fiscalYearStart`, `fiscalYearEnd`; `otherLength: true` when it is a first fiscal year that isn't 12 months, named by both dates), its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`), and, when there are any, `foreignAccountsNotRevalued`: every foreign-currency account (bank, cash, deposit, loan, receivable or payable) with a balance in its currency at that day that isn't at the rate of a revaluation dated that day: account, currency, foreignBalance, bookBalance (debit positive), `liability` (true for a loan or a payable: a negative balance is what is owed), and `changedSince`, the revaluation that covered it when entries dated on or before that day have moved it since. With `changedSince` null, no revaluation was found at that day: say that, not that one is missing, because an account already at the closing rate leaves no entry (create_draft_revaluation drafts nothing when nothing changes), and then there is nothing to do. It doesn't change `ready` either. `ready` is true when nothing is open and the trial balance balances. #124: `statementCompleteness` (a company in Vietnam whose own statements apply): the profit statement over the period (VN-B02-DNN on Circular 133, VN-B02-DN on Circular 99) and the position statement at toDate (VN-B01a-DNN, VN-B01-DN) are read, and each account one of them leaves out (its `leftOut`) with a non-zero figure is a warning: form, account, label, amount (debit positive), on B02 `profitEffect` (how much higher B02's profit is than the books' income less expenses, so the B01/B02 gap it explains: 611's purchases not allocated, for one), and `words` (local, English) with the way out (allocate or close the account first). `complete` is false while there is one; `unread` names a statement that couldn't be read for the period. It does not change `ready`: report both, and with ready true and warnings say that nothing is open but the profit can't be relied on yet. A warning clears once the account's figure is resolved. `openingStock` (Vietnam, #116), only while the opening's stock is wrong in the books because it was also received item by item: `state` twice (nothing takes it out yet: create_draft_opening_stock_offset) or waiting (`entries` are drafted and not posted), and the `amount`; or changed (`entries` took out another amount than the opening holds now, so the stock isn't the items' value: `note` gives the figures and the way out). `date` is the day the correcting entry is dated: correct it before that day is closed, or the books must be reopened first. It doesn't change `ready`. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
+    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and, when there is one, `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives the year (`fiscalYearStart`, `fiscalYearEnd`; `otherLength: true` when it is a first fiscal year that isn't 12 months, named by both dates), its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`), and, when there are any, `foreignAccountsNotRevalued`: every foreign-currency account (bank, cash, deposit, loan, receivable or payable) with a balance in its currency at that day that isn't at the rate of a revaluation dated that day: account, currency, foreignBalance, bookBalance (debit positive), `liability` (true for a loan or a payable: a negative balance is what is owed), and `changedSince`, the revaluation that covered it when entries dated on or before that day have moved it since. With `changedSince` null, no revaluation was found at that day: say that, not that one is missing, because an account already at the closing rate leaves no entry (create_draft_revaluation drafts nothing when nothing changes), and then there is nothing to do. It doesn't change `ready` either. `ready` is true when nothing is open and the trial balance balances. #124: `statementCompleteness` (a company in Vietnam whose own statements apply): the profit statement over the period (VN-B02-DNN on Circular 133, VN-B02-DN on Circular 99) and the position statement at toDate (VN-B01a-DNN, VN-B01-DN) are read, and each account one of them leaves out (its `leftOut`) with a non-zero figure is a warning: form, account, label, amount (debit positive), on B02 `profitEffect` (how much higher B02's profit is than the books' income less expenses, so the B01/B02 gap it explains: 611's purchases not allocated, for one), and `words` (local, English) with the way out (allocate or close the account first). `complete` is false while there is one; `unread` names a statement that couldn't be read for the period. It does not change `ready`: report both, and with ready true and warnings say that nothing is open but the profit can't be relied on yet. A warning clears once the account's figure is resolved. `openingStock` (Vietnam, #116), only while the opening's stock is wrong in the books because it was also received item by item: `state` twice (nothing takes it out yet: create_draft_opening_stock_offset) or waiting (`entries` are drafted and not posted), and the `amount`; or changed (`entries` took out another amount than the opening holds now, so the stock isn't the items' value: `note` gives the figures and the way out). `date` is the day the correcting entry is dated: correct it before that day is closed, or the books must be reopened first. It doesn't change `ready`. Issue 231: `missingSourceFiles`, when there are any: the source files attached to documents dated in the period (not cancelled) that aren't in the company's sources/ folder or no longer match their hash ({ count, files: schemaName, name, date, fileName, sha256 }); opening the company puts one back when a backup kept it. `sourceFilesNotKept`, the same shape: files there that no backup keeps yet (backups/sources/), so the backups alone wouldn't bring them back; the next backup (opening the company) keeps them. Neither changes `ready`. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
   input: checkInput,
   // ga7 (#157): one ledger read for the check's seven trial balances (its
   // own and the B02/B01 reads behind statementCompleteness).
@@ -357,6 +365,7 @@ export async function periodCloseCheck(
     args.toDate
   );
   const stock = await openingStockTwice(fyo, args.toDate);
+  const sources = await sourceFilesIn(fyo, args.fromDate, args.toDate);
   return {
     fromDate: args.fromDate,
     toDate: args.toDate,
@@ -386,7 +395,89 @@ export async function periodCloseCheck(
     ...(yearStart ? { yearStart } : {}),
     ...(statements ? { statementCompleteness: statements } : {}),
     ...(stock ? { openingStock: stock } : {}),
+    // Issue 231 part 2: reminders, not blocks; absent with none to list.
+    ...(sources.missing.length
+      ? {
+          missingSourceFiles: {
+            count: sources.missing.length,
+            files: sources.missing.slice(0, LIST_LIMIT),
+          },
+        }
+      : {}),
+    ...(sources.notKept.length
+      ? {
+          sourceFilesNotKept: {
+            count: sources.notKept.length,
+            files: sources.notKept.slice(0, LIST_LIMIT),
+          },
+        }
+      : {}),
   };
+}
+
+type SourceFileRef = DocRef & { fileName: string; sha256: string };
+
+/**
+ * Issue 231 part 2: the source files attached to documents dated in the
+ * period (not cancelled), sorted by date, document and file name:
+ * `missing`, those not in sources/ or no longer matching their hash, and
+ * `notKept`, those there that no backup keeps yet (backups/sources/, local-
+ * app/backupSources.js), so the owner knows before relying on the backups
+ * (lead, LEAD-OK-231b L-1). Without a data folder (a company in memory),
+ * none.
+ */
+async function sourceFilesIn(fyo: Fyo, from: string, to: string) {
+  const out = {
+    missing: [] as SourceFileRef[],
+    notKept: [] as SourceFileRef[],
+  };
+  if (!fyo.schemaMap[SOURCE_LINK]) return out;
+  const files: SourceFileRef[] = [];
+  for (const schemaName of SOURCE_DOCUMENTS) {
+    if (!fyo.schemaMap[schemaName]) continue;
+    const links = (await fyo.db.getAllRaw(SOURCE_LINK, {
+      fields: ['parent', 'fileName', 'sha256'],
+      filters: { parentSchemaName: schemaName },
+    })) as Record<string, unknown>[];
+    if (!links.length) continue;
+    const docs = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'date'],
+      filters: { cancelled: false },
+    })) as Record<string, unknown>[];
+    const dated = new Map<string, string>();
+    for (const d of docs) {
+      const date = calendarDateString(d.date);
+      if (date && date >= from && date <= to) dated.set(String(d.name), date);
+    }
+    for (const l of links) {
+      const date = dated.get(String(l.parent));
+      if (!date) continue;
+      files.push({
+        schemaName,
+        name: String(l.parent),
+        date,
+        fileName: String(l.fileName),
+        sha256: String(l.sha256),
+      });
+    }
+  }
+  if (!files.length) return out;
+  try {
+    sourcesDir(fyo);
+  } catch {
+    return out;
+  }
+  files.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      a.name.localeCompare(b.name) ||
+      a.fileName.localeCompare(b.fileName)
+  );
+  for (const f of files) {
+    if (!isStored(fyo, f.sha256)) out.missing.push(f);
+    else if (!isKept(fyo, f.sha256)) out.notKept.push(f);
+  }
+  return out;
 }
 
 /**

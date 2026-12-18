@@ -34,6 +34,8 @@
  * - `JOURNAL_LINK_SETTLED_BY_LINE`: an invoice a line of the entry names
  *   (settles it, or a revaluation's line revalues it);
  * - `JOURNAL_LINK_BANK_LINE`: the entry's own bank line;
+ * - `JOURNAL_LINK_CORRECTS`: the purchase invoice the entry is a discount
+ *   correction of (issue 221's `discountCorrectionOf` already relates them);
  * - `JOURNAL_LINKS_POSTED`: the links of an entry stored as submitted
  *   changed.
  */
@@ -183,6 +185,20 @@ export async function validateJournalLinks(entry: Doc): Promise<void> {
       );
     }
     seen.add(k);
+
+    // Lead (verdict v33 S4): issue 221's correction entry already names the
+    // invoice it corrects; the same invoice isn't linked a second time.
+    if (
+      type === ModelNameEnum.PurchaseInvoice &&
+      entry.discountCorrectionOf === name
+    ) {
+      throw new JournalLinkError(
+        'JOURNAL_LINK_CORRECTS',
+        `${label}: the entry corrects ${words}'s discount, which already ` +
+          `relates them; it isn't linked a second time.`,
+        i
+      );
+    }
 
     const line = settled.get(k);
     if (line !== undefined) {

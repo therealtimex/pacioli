@@ -14,14 +14,20 @@ With a single company, nothing on this page changes anything: Pacioli works as i
     pacioli.books.db        main's books
     approver.token          main's approver token (the Human's)
     agent.token             main's agent token (its agent's)
+    sources/                main's attached source files, by hash
     backups/                main's backups
+      sources/              its source files, kept with the backups
     companies/
       example-vn/           a further company, id "example-vn"
         pacioli.books.db
         approver.token
         agent.token
+        sources/
         backups/
+          sources/
   ```
+
+- **Back up the whole data folder,** `sources/` and `backups/` included. Each company's source files stay in its own folder: its backups keep its files, never another company's.
 
 - **An id** is lowercase letters, digits and hyphens: it starts with a letter or digit, it's at most 40 characters, and it is never `main`.
 - **Modes:** each company folder is 0700, and its company file and token files are 0600. Pacioli won't start while main's `approver.token` or `agent.token` can be read by group or other users: it names the file and says `chmod 600 <file>`.

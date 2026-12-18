@@ -352,6 +352,119 @@ export function readBytes(fyo: Fyo, sha: string): Buffer | null {
 }
 
 /* ------------------------------------------------------------------ */
+/* Kept with the backups (issue 231 part 2)                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Where the backups keep the source files: `backups/sources/` next to
+ * `sources/` (local-app/backupSources.js copies them there after each
+ * backup of the company file).
+ */
+export function keptSourcesDir(fyo: Fyo): string {
+  return path.join(path.dirname(sourcesDir(fyo)), 'backups', 'sources');
+}
+
+/** Whether `file` is there and its content is `sha`. */
+function holds(file: string, sha: string): boolean {
+  try {
+    return fs.existsSync(file) && sha256Of(fs.readFileSync(file)) === sha;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the file attached as `sha` is there and matches its hash. */
+export function isStored(fyo: Fyo, sha: string): boolean {
+  return HEX64.test(sha) && holds(path.join(sourcesDir(fyo), sha), sha);
+}
+
+/** Whether the backups keep the file `sha`, matching its hash. */
+export function isKept(fyo: Fyo, sha: string): boolean {
+  return HEX64.test(sha) && holds(path.join(keptSourcesDir(fyo), sha), sha);
+}
+
+/**
+ * The links, each with `missing: true` when its file isn't in `sources/`
+ * or no longer matches its hash (it can't be served). The key is absent
+ * when the file is there, so an answer without missing files is as before.
+ */
+export function withMissing<T extends { sha256: string }>(
+  fyo: Fyo,
+  links: T[]
+): (T & { missing?: true })[] {
+  return links.map((l) =>
+    isStored(fyo, l.sha256) ? l : { ...l, missing: true as const }
+  );
+}
+
+export interface PutBack {
+  /** Hashes copied back into `sources/` from the backups. */
+  putBack: string[];
+  /** Hashes a document names that are still not there (none kept, or the kept copy doesn't match). */
+  missing: string[];
+  /** Kept copies left out because their content doesn't match their name. */
+  badCopies: string[];
+}
+
+/**
+ * Issue 231 part 2 (lead, LEAD-OK-231b L-2): each file a document names
+ * that isn't in `sources/` is put back from `backups/sources/`, only when
+ * the kept copy matches its hash, and never over a file that is there (one
+ * there that doesn't match stays, and is reported missing by list_sources).
+ * Through a temporary file and a link, so a copy cut short is never taken
+ * for the file. Nothing named, or all there: nothing is read but the names.
+ */
+export async function putBackSources(fyo: Fyo): Promise<PutBack> {
+  const out: PutBack = { putBack: [], missing: [], badCopies: [] };
+  if (!fyo.schemaMap[SOURCE_LINK]) return out;
+  const rows = (await fyo.db.getAllRaw(SOURCE_LINK, {
+    fields: ['sha256'],
+  })) as { sha256?: string }[];
+  const named = [...new Set(rows.map((r) => String(r.sha256 ?? '')))]
+    .filter((sha) => HEX64.test(sha))
+    .sort();
+  if (!named.length) return out;
+  const dir = sourcesDir(fyo);
+  const kept = keptSourcesDir(fyo);
+  for (const sha of named) {
+    const file = path.join(dir, sha);
+    if (fs.existsSync(file)) continue;
+    const copy = path.join(kept, sha);
+    if (!fs.existsSync(copy)) {
+      out.missing.push(sha);
+      continue;
+    }
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.copyFileSync(copy, tmp, fs.constants.COPYFILE_EXCL);
+      fs.chmodSync(tmp, 0o600);
+      // Checked as copied: a kept copy that doesn't match stays out.
+      if (!holds(tmp, sha)) {
+        out.badCopies.push(sha);
+        out.missing.push(sha);
+        continue;
+      }
+      // A link fails if the name exists: never over a file that is there.
+      // Where the file system has no links, a copy that fails if it exists
+      // (as placeBackup does).
+      try {
+        fs.linkSync(tmp, file);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw error;
+        fs.copyFileSync(tmp, file, fs.constants.COPYFILE_EXCL);
+      }
+      out.putBack.push(sha);
+    } catch {
+      if (!fs.existsSync(file)) out.missing.push(sha);
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
 /* The records: the document's `sourceFiles` rows                      */
 /* ------------------------------------------------------------------ */
 

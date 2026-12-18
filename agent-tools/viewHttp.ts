@@ -109,6 +109,8 @@
  *   GET /api/view/contacts?party                 get_contacts (the company's, and
  *                                                with `party` that party's), and
  *                                                the change history
+ *   GET /api/view/link-candidates/:schemaName  issue 231: records a journal
+ *        entry may link (posted), by number, party or amount (?q=, ?limit=)
  *   GET /api/view/sources/:schemaName/:name     list_sources (#36), and their
  *                                                change history
  *   GET /api/view/source-file/:sha256           one attached source file's bytes
@@ -145,7 +147,7 @@
  * details }) and money as decimal strings in the company currency (foreign
  * amounts in the account's currency where named so).
  */
-import { relatedRecordsOf } from './relatedRecords';
+import { linkCandidates, relatedRecordsOf } from './relatedRecords';
 import { LINKED_TYPES } from 'models/baseModels/JournalEntry/journalLinks';
 import { foreignContractorsView } from './fctTermsOwner';
 import { relatedPartiesView } from './relatedPartyOwner';
@@ -297,6 +299,7 @@ import {
   readBytes,
   linksWithHash,
   sourceFilesFor,
+  withMissing,
 } from './sources/store';
 import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { approvedSourceFile } from './sources/approved';
@@ -554,6 +557,8 @@ export const VIEW_ROUTES = [
   'print',
   'till-receipt',
   'sources',
+  // issue 231: the journal entry picker's search.
+  'link-candidates',
   'quotes',
   'quote',
   'orders',
@@ -1767,6 +1772,10 @@ const linesQuery = s.object({
   to: s.optional(s.date()),
   limit: s.optional(s.int({ min: 1, max: 5000, description: 'Default 500.' })),
 });
+const linkCandidatesQuery = s.object({
+  q: s.optional(s.string({ max: 100 })),
+  limit: s.optional(s.int({ min: 1, max: 50, description: 'Default 20.' })),
+});
 const cardClearingQuery = s.object({
   method: s.optional(s.string({ max: 140 })),
   asOf: s.optional(s.date()),
@@ -1948,6 +1957,28 @@ const ROUTES: Record<
       // The AuditRecords of set_party_contact (with `party`) or
       // set_company_contact, oldest first.
       history: await serialized(() => contactHistory(fyo, q.party)),
+    };
+  },
+
+  // Issue 231 (Product/UX S3-1): the records of one type a journal entry
+  // may link, posted, found by number, party or amount (relatedRecords.ts).
+  async 'link-candidates'(fyo, query, params) {
+    const q = parse<InferShape<typeof linkCandidatesQuery.shape>>(
+      linkCandidatesQuery,
+      query,
+      ['limit']
+    );
+    const schemaName = params.schemaName ?? '';
+    if (!LINKED_TYPES.includes(schemaName))
+      throw fieldError(
+        'schemaName',
+        `must be one of ${LINKED_TYPES.join(', ')}; got ${JSON.stringify(
+          schemaName
+        )}`
+      );
+    return {
+      schemaName,
+      records: await linkCandidates(fyo, schemaName, q.q ?? '', q.limit ?? 20),
     };
   },
 
@@ -4276,7 +4307,11 @@ async function documentView(
   }
   // #36: the source files attached to it, sorted by file name; each is
   // served at /api/view/source-file/:sha256.
-  document.sources = await sourceFilesFor(fyo, schemaName, name);
+  // Issue 231 part 2: `missing: true` on one not in sources/.
+  document.sources = withMissing(
+    fyo,
+    await sourceFilesFor(fyo, schemaName, name)
+  );
   // Issue 231: its related records (a journal entry's links, the invoices
   // its lines settle, its bank line; the entries that link this record).
   if (LINKED_TYPES.includes(schemaName))

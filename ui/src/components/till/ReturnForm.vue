@@ -15,7 +15,7 @@
  * them (`check`) and drops them when what is asked changes (`edit`). None
  * while another till session holds an unposted return of the sale.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { ReturnPreview, ReturnSource, TillMethod } from '../../lib/till';
 import {
@@ -25,6 +25,7 @@ import {
   unitLabel,
 } from '../../lib/till';
 import { toUnits } from '../../lib/money';
+import { focusTarget } from '../../lib/fctChoices';
 import { session as signedIn, t, tn } from '../../lib/session';
 import { amt, num } from '../../lib/format';
 import { api, handleError, token } from '../../lib/useApi';
@@ -96,6 +97,30 @@ async function look() {
   } finally {
     looking.value = false;
   }
+  // Product/UX S3-1 (issue 192), for every return refusal: the Find button
+  // disables itself while it looks, and focus falls to the page. A refusal
+  // takes it, in view, as the record's and the check's do: the lookup's, or
+  // the box shown in place of the form (a sale paid with points, not posted,
+  // of this session, or with a points return in another session).
+  const refused = error.value
+    ? 'till-return-lookup-error'
+    : source.value && !returnable(source.value)
+    ? 'till-return-refused'
+    : null;
+  if (refused) {
+    await nextTick();
+    focusTarget(document.getElementById(refused));
+  }
+}
+
+/** Whether the form is shown for it, rather than a box saying why not. */
+function returnable(s: ReturnSource): boolean {
+  return (
+    !s.sameSession &&
+    !s.pointsReturnInOtherSession &&
+    !s.redeemedPoints &&
+    !!s.posted
+  );
 }
 
 const lines = computed(() =>
@@ -212,19 +237,28 @@ defineExpose({
         t('till.return.find')
       }}</Button>
     </form>
-    <Alert v-if="error" tone="error" data-test="till-return-lookup-error">{{
-      error
-    }}</Alert>
+    <Alert
+      v-if="error"
+      id="till-return-lookup-error"
+      tone="error"
+      tabindex="-1"
+      data-test="till-return-lookup-error"
+      >{{ error }}</Alert
+    >
     <template v-if="source">
       <Alert
         v-if="source.sameSession"
+        id="till-return-refused"
         tone="info"
+        tabindex="-1"
         data-test="till-return-same"
         >{{ t('till.return.sameSession', { invoice: source.invoice }) }}</Alert
       >
       <Alert
         v-else-if="source.pointsReturnInOtherSession"
+        id="till-return-refused"
         tone="info"
+        tabindex="-1"
         data-test="till-return-points-in-other-session"
         ><template v-for="(p, i) in otherSessionParts" :key="i"
           ><RouterLink
@@ -238,7 +272,9 @@ defineExpose({
       >
       <Alert
         v-else-if="source.redeemedPoints"
+        id="till-return-refused"
         tone="warn"
+        tabindex="-1"
         data-test="till-return-points"
       >
         <p>
@@ -257,7 +293,9 @@ defineExpose({
       </Alert>
       <Alert
         v-else-if="!source.posted"
+        id="till-return-refused"
         tone="warn"
+        tabindex="-1"
         data-test="till-return-unposted"
         >{{ t('till.return.notPosted', { invoice: source.invoice }) }}</Alert
       >

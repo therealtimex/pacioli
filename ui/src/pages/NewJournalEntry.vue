@@ -46,6 +46,13 @@ import DateField from '../components/ui/DateField.vue';
 import Label from '../components/ui/Label.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
+import LinkPicker from '../components/LinkPicker.vue';
+import {
+  chipRefusal,
+  linksBody,
+  refusalText,
+  type RelatedRecord,
+} from '../lib/related';
 import LineDimensionPicker from '../components/LineDimensionPicker.vue';
 import LineRestrictionPicker from '../components/LineRestrictionPicker.vue';
 import {
@@ -62,6 +69,9 @@ const issues = ref<FormIssue[]>([]);
 const saving = ref(false);
 const refused = ref('');
 const saved = ref<{ name: string } | null>(null);
+/** Issue 231 (Product/UX S2-3, D): the records it links, chosen before Save. */
+const links = ref<RelatedRecord[]>([]);
+const linkRefusal = ref<{ index: number; text: string } | null>(null);
 
 const currency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? null
@@ -156,18 +166,28 @@ async function focusFirstIssue() {
 
 async function save() {
   refused.value = '';
+  linkRefusal.value = null;
   issues.value = journalIssues(form.value, decimals.value);
   if (issues.value.length) return focusFirstIssue();
   saving.value = true;
   try {
-    const out = await api.createDraft(
-      token(),
-      'journal-entry',
-      journalBody(form.value, session.name, saveKey(Date.now()))
-    );
+    const out = await api.createDraft(token(), 'journal-entry', {
+      ...journalBody(form.value, session.name, saveKey(Date.now())),
+      ...(links.value.length ? { links: linksBody(links.value) } : {}),
+    });
     const d = out.draft as { name?: string; journalEntry?: { name?: string } };
     saved.value = { name: String(d.journalEntry?.name ?? d.name ?? '') };
   } catch (err) {
+    // Issue 231 (S3-2): a link the core refuses is said at its chip, which
+    // takes focus; everything chosen stays.
+    const chip = err instanceof ApiError ? chipRefusal(err.details) : null;
+    if (chip && err instanceof ApiError && chip.index < links.value.length) {
+      linkRefusal.value = {
+        index: chip.index,
+        text: refusalText(t, chip.code, err.message),
+      };
+      return;
+    }
     if (
       err instanceof ApiError &&
       // #90: a restriction past its balance is a BUSINESS_RULE_VIOLATION
@@ -211,6 +231,8 @@ const posted = ref(false);
 
 function startAnother() {
   form.value = newJournalForm(today);
+  links.value = [];
+  linkRefusal.value = null;
   issues.value = [];
   saved.value = null;
   posted.value = false;
@@ -437,6 +459,29 @@ const { back } = useBackLink(() => ({
                   })
             }}
           </p>
+        </section>
+
+        <!-- Issue 231 (Product/UX S2-3, D): the records it adjusts, linked
+           before Save, where the person can act; optional. -->
+        <section
+          class="space-y-2"
+          :aria-label="t('linkedRecords.title')"
+          data-test="je-related"
+        >
+          <h2 class="font-semibold text-lg">{{ t('linkedRecords.title') }}</h2>
+          <p
+            v-if="!links.length"
+            class="text-sm text-text-muted"
+            data-test="je-related-hint"
+          >
+            {{ t('linkedRecords.hint.form') }}
+          </p>
+          <LinkPicker
+            v-model="links"
+            :refusal="linkRefusal"
+            :disabled="Boolean(saved) || saving"
+            id-prefix="je-links"
+          />
         </section>
       </fieldset>
 

@@ -173,6 +173,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   print: '/api/view/print/:schemaName/:name',
   'till-receipt': '/api/view/till-receipt/:invoice',
   sources: '/api/view/sources/:schemaName/:name',
+  'link-candidates': '/api/view/link-candidates/:schemaName',
   quotes: '/api/view/quotes',
   quote: '/api/view/quotes/:name',
   orders: '/api/view/orders',

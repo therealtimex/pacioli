@@ -11,7 +11,11 @@
  *   company amount only, no settlement);
  * - `bankLine`: the bank line the entry was drafted from or is reconciled
  *   with (`BankStatementLine.journalEntry`);
- * - `linkedHere`: a journal entry that links this record.
+ * - `corrects`: the purchase invoice an issue 221 correction entry clears
+ *   the discount of (`discountCorrectionOf`, set by its tool);
+ * - `linkedHere`: a journal entry that links this record;
+ * - `correctedBy`: on a purchase invoice, an entry that corrects its
+ *   discount.
  * Only `linked` rows are part of what an approval signs; the others are read
  * from the records as they are now.
  *
@@ -29,13 +33,16 @@ import { journalLinksOf } from 'models/baseModels/JournalEntry/journalLinks';
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import { moneyToString } from './money';
+import type { QueryFilter } from 'utils/db/types';
 
 export type RelatedHow =
   | 'linked'
   | 'settles'
   | 'revalues'
   | 'bankLine'
-  | 'linkedHere';
+  | 'corrects'
+  | 'linkedHere'
+  | 'correctedBy';
 
 export interface RelatedRecord {
   schemaName: string;
@@ -55,6 +62,9 @@ export interface RelatedRecord {
   isReturn?: boolean;
   /** A journal entry's type, a payment's type. */
   kind?: string | null;
+  /** A journal entry's remark: its first line, at most 80 characters
+   * (Product/UX answer B: a number alone doesn't say why it's linked). */
+  remark?: string | null;
 }
 
 const BANK_LINE = 'BankStatementLine';
@@ -68,6 +78,14 @@ function iso(value: unknown): string | null {
     return `${y}-${m}-${d}`;
   }
   return String(value).slice(0, 10);
+}
+
+function firstLine(value: unknown): string | null {
+  const line = String(value ?? '')
+    .split(/\r?\n/)[0]
+    .trim();
+  if (!line) return null;
+  return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
 }
 
 function state(r: Record<string, unknown>): RelatedRecord['status'] {
@@ -143,7 +161,7 @@ export async function describeRecord(
   }
   if (schemaName === ModelNameEnum.JournalEntry) {
     const [r] = (await fyo.db.getAllRaw(schemaName, {
-      fields: ['date', 'entryType', 'submitted', 'cancelled'],
+      fields: ['date', 'entryType', 'userRemark', 'submitted', 'cancelled'],
       filters: { name },
     })) as Record<string, unknown>[];
     if (!r) return missing;
@@ -166,6 +184,7 @@ export async function describeRecord(
       total: moneyToString(debits),
       currency: company,
       kind: (r.entryType as string) ?? null,
+      remark: firstLine(r.userRemark),
     };
   }
   if (schemaName === BANK_LINE) {
@@ -201,6 +220,17 @@ export async function relatedRecordsOf(
   if (schemaName === ModelNameEnum.JournalEntry && doc) {
     for (const l of journalLinksOf(doc))
       out.push(await describeRecord(fyo, l.linkedType, l.linkedName, 'linked'));
+    // Lead (verdict v33 S4): issue 221's correction names its invoice in
+    // the header; its lines don't, so this is its one row.
+    if (doc.discountCorrectionOf)
+      out.push(
+        await describeRecord(
+          fyo,
+          ModelNameEnum.PurchaseInvoice,
+          String(doc.discountCorrectionOf),
+          'corrects'
+        )
+      );
     for (const [i, line] of ((doc.accounts as Doc[]) ?? []).entries()) {
       if (!line.referenceType || !line.referenceName) continue;
       const line1 = typeof line.idx === 'number' ? line.idx + 1 : i + 1;
@@ -253,5 +283,90 @@ export async function relatedRecordsOf(
     out.push(
       await describeRecord(fyo, ModelNameEnum.JournalEntry, entry, 'linkedHere')
     );
+  if (schemaName === ModelNameEnum.PurchaseInvoice) {
+    const corrections = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['name'],
+      filters: { discountCorrectionOf: name },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[];
+    for (const c of corrections)
+      out.push(
+        await describeRecord(
+          fyo,
+          ModelNameEnum.JournalEntry,
+          c.name,
+          'correctedBy'
+        )
+      );
+  }
+  return out;
+}
+
+/** The numeric field a type's records are searched by, and their party's. */
+const SEARCH_FIELDS: Record<string, { amount: string | null; party: string }> =
+  {
+    [ModelNameEnum.SalesInvoice]: { amount: 'grandTotal', party: 'party' },
+    [ModelNameEnum.PurchaseInvoice]: { amount: 'grandTotal', party: 'party' },
+    [ModelNameEnum.Payment]: { amount: 'amount', party: 'party' },
+    [ModelNameEnum.JournalEntry]: { amount: null, party: 'userRemark' },
+    [BANK_LINE]: { amount: 'amount', party: 'counterparty' },
+  };
+
+/**
+ * Issue 231 (Product/UX S3-1): the records of one type a journal entry may
+ * link, for the picker: posted ones only (a bank line has no draft), newest
+ * first, found by number, party (an entry: its remark) or amount (a bank
+ * line's either way round). Each as describeRecord gives it.
+ */
+export async function linkCandidates(
+  fyo: Fyo,
+  schemaName: string,
+  q: string,
+  limit = 20
+): Promise<RelatedRecord[]> {
+  const fields = SEARCH_FIELDS[schemaName];
+  if (!fields) return [];
+  const posted: QueryFilter =
+    schemaName === BANK_LINE ? {} : { submitted: true, cancelled: false };
+  const text = q.trim();
+  const tries: QueryFilter[] = [];
+  if (!text) tries.push({});
+  else {
+    const like: [string, string] = ['like', `%${text.replace(/[%_]/g, '')}%`];
+    tries.push({ name: like }, { [fields.party]: like });
+    // Verdict v34 S2: a Currency is stored as text, the way fyo writes it
+    // (pesa's `store`), so the figure given is written the same way; a
+    // bank line's either way round. "1,000" and "1 000" are 1000.
+    const figure = text.replace(/[\s,]/g, '');
+    if (fields.amount && /^-?\d+(\.\d+)?$/.test(figure)) {
+      const stored = (v: string) => fyo.pesa(v).store;
+      const abs = figure.replace(/^-/, '');
+      tries.push({
+        [fields.amount]:
+          schemaName === BANK_LINE
+            ? ['in', [stored(abs), stored(`-${abs}`)]]
+            : stored(figure),
+      });
+    }
+  }
+  const found = new Map<string, string>();
+  for (const filter of tries) {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'date'],
+      filters: { ...posted, ...filter },
+      orderBy: 'date',
+      order: 'desc',
+      limit,
+    })) as { name: string; date: unknown }[];
+    for (const r of rows) found.set(r.name, iso(r.date) ?? '');
+  }
+  const names = [...found.entries()]
+    .sort((a, b) => b[1].localeCompare(a[1]) || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([name]) => name);
+  const out: RelatedRecord[] = [];
+  for (const name of names)
+    out.push(await describeRecord(fyo, schemaName, name, 'linked'));
   return out;
 }
