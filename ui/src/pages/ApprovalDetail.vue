@@ -73,6 +73,7 @@ import FundTransferCard from '../components/FundTransferCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
+import PointsSpentCard from '../components/PointsSpentCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
@@ -799,6 +800,13 @@ usePageTitle(() =>
               :currency="companyCurrency"
               :cancels="approval.action === 'cancel'"
               :settled="Boolean(approval.decision || approval.posted)"
+            />
+            <!-- Issue 197: points it earned that later sales used. -->
+            <PointsSpentCard
+              v-if="approval.pointsSpent"
+              :spent="approval.pointsSpent"
+              :currency="companyCurrency"
+              :cancels="approval.action === 'cancel'"
             />
             <!-- Issue 208: goods out at a cost of 0, and why. -->
             <CostsNothingNote

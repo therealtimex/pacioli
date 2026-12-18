@@ -139,8 +139,10 @@ import {
 } from './returnedPoints';
 import { validateReturnReason } from './returnReason';
 import {
+  inclusiveTotal,
   lineTaxBases,
   moneyUnits,
+  TaxBaseLine,
   TaxBaseLineResult,
   unitsMoney,
   exclusivePart,
@@ -242,6 +244,13 @@ export abstract class Invoice extends Transactional {
    * (postedDiscounting.ts). Empty on a draft.
    */
   postedDiscounting?: PostedDiscountingValue | null;
+  /**
+   * Issues 195, 196: `ByLine` on a return whose lines each took their own
+   * part of their invoice line's share of an amount off the whole document
+   * (returnDiscountShares). Set by every formula pass, never by hand; empty
+   * on a return posted before, which is read as it was worked out.
+   */
+  returnDiscountSplit?: 'ByLine' | 'Remainder' | null;
   /**
    * Task ly1 (Refs #176), sales only: what the points it redeemed were worth
    * when it posted, an exact decimal as text (Money's own), set by its submit
@@ -1047,6 +1056,7 @@ export abstract class Invoice extends Transactional {
     if (copy.fieldMap.postedDiscounting) copy.postedDiscounting = null;
     // Task ly1: and the value of its points.
     if (copy.fieldMap.postedLoyaltyValue) copy.postedLoyaltyValue = null;
+    if (copy.fieldMap.returnDiscountSplit) copy.returnDiscountSplit = null;
     for (const field of INVOICE_NOW_SYSTEM_FIELDS) {
       if (copy.fieldMap[field])
         copy[field] = field === 'invoiceNowGstAtPreparation' ? false : null;
@@ -1641,7 +1651,6 @@ export abstract class Invoice extends Transactional {
     /** Issue 201: as if it had no points and completed nothing (goodsTotal). */
     goodsOnly = false
   ): Promise<TaxBaseState> {
-    const items = this.items ?? [];
     await this.refreshLineTotals();
     if (way === 'old') return this.zeroTaxBase();
     // #167: a return that completes its invoice takes what is left of the
@@ -1656,9 +1665,6 @@ export abstract class Invoice extends Transactional {
     const money = (u: bigint) => unitsMoney(this.fyo, u, dec);
 
     const afterTax = !!this.discountAfterTax;
-    // A return's amounts are negative: the spread works on magnitudes, and
-    // lineTaxBase applies them with the return's sign.
-    const sign = this.isReturn ? -1n : 1n;
     const invoiceDiscount = units(this.getInvoiceDiscountAmount().abs());
     // Lead (L-1 amended twice, 12-12): in Vietnam and Singapore redeemed
     // points stay a way of paying, tax on the full price (VN: agent r190,
@@ -1669,17 +1675,13 @@ export abstract class Invoice extends Transactional {
       goodsOnly || this.pointsArePayment
         ? 0n
         : units(await this.redeemedLoyaltyValue());
-    const lines = [];
-    let anyLineAfterTax = false;
-    for (const item of items) {
-      const own = units(this.getDiscountAmount(item).abs());
-      anyLineAfterTax ||= afterTax && own !== 0n;
-      lines.push({
-        amount: sign * units(item.amount) - (afterTax ? 0n : own),
-        afterTaxDiscount: afterTax ? own : 0n,
-        rate: await this.lineTaxRate(item),
-      });
-    }
+    const rates = await this.lineTaxRates();
+    const lines = this.taxBaseLines(rates);
+    const anyLineAfterTax = lines.some((l) => l.afterTaxDiscount !== 0n);
+    const invoiceShares =
+      invoiceDiscount !== 0n
+        ? await this.keptDiscountShares(invoiceDiscount)
+        : undefined;
     if (invoiceDiscount === 0n && loyalty === 0n && !anyLineAfterTax) {
       return this.zeroTaxBase('spread');
     }
@@ -1689,6 +1691,7 @@ export abstract class Invoice extends Transactional {
       invoiceDiscountBeforeTax: afterTax ? 0n : invoiceDiscount,
       invoiceDiscountAfterTax: afterTax ? invoiceDiscount : 0n,
       loyalty,
+      invoiceShares,
     });
 
     const pick = (k: keyof TaxBaseLineResult) => result.map((r) => money(r[k]));
@@ -1704,6 +1707,207 @@ export abstract class Invoice extends Transactional {
       })),
       carve: { discount: t0.sub(t1), loyalty: t1.sub(t2) },
     };
+  }
+
+  /** Each line's total tax rate, in percent. */
+  async lineTaxRates(): Promise<number[]> {
+    const rates: number[] = [];
+    for (const item of this.items ?? [])
+      rates.push(await this.lineTaxRate(item));
+    return rates;
+  }
+
+  /**
+   * The lines as lineTaxBases takes them. A return's amounts are negative:
+   * the spread works on magnitudes, and lineTaxBase applies them with the
+   * return's sign.
+   */
+  taxBaseLines(rates: number[]): TaxBaseLine[] {
+    const units = (m: Money | undefined) => moneyUnits(m, this.taxBaseDecimals);
+    const sign = this.isReturn ? -1n : 1n;
+    const afterTax = !!this.discountAfterTax;
+    return (this.items ?? []).map((item, i) => {
+      const own = units(this.getDiscountAmount(item).abs());
+      return {
+        amount: sign * units(item.amount) - (afterTax ? 0n : own),
+        afterTaxDiscount: afterTax ? own : 0n,
+        rate: rates[i],
+      };
+    });
+  }
+
+  /**
+   * Issues 195, 196: each line's share of this invoice's amount off the whole
+   * document, in minor units, and what each line comes to before it: both
+   * after the lines' own discounts, and with tax where the discount is after
+   * tax. It is how the invoice spread it (lineTaxBases).
+   */
+  async wholeDiscountByLine(): Promise<{ shares: bigint[]; nets: bigint[] }> {
+    const rates = await this.lineTaxRates();
+    const afterTax = !!this.discountAfterTax;
+    const saved = this._postedDiscounting;
+    try {
+      // Asked of an invoice that posted a discount. Nothing awaits in here.
+      this._postedDiscounting = true;
+      const lines = this.taxBaseLines(rates);
+      const amount = moneyUnits(
+        this.getInvoiceDiscountAmount().abs(),
+        this.taxBaseDecimals
+      );
+      const result = lineTaxBases({
+        lines,
+        invoiceDiscountBeforeTax: afterTax ? 0n : amount,
+        invoiceDiscountAfterTax: afterTax ? amount : 0n,
+        loyalty: 0n,
+      });
+      return {
+        shares: result.map((r) =>
+          afterTax ? r.afterTaxShare : r.beforeTaxShare
+        ),
+        nets: lines.map((l) =>
+          afterTax
+            ? inclusiveTotal(l.amount, l.rate) - l.afterTaxDiscount
+            : l.amount
+        ),
+      };
+    } finally {
+      this._postedDiscounting = saved;
+    }
+  }
+
+  /**
+   * The goods it takes, given by the limit (returnLimit.ts shareOf), whose
+   * copy of a return stands on its own: after no other returns.
+   */
+  _givenTakes?: { line: number; quantity: number }[][];
+  /** The limit again: shared as before issues 195 and 196. */
+  _oldDiscountSplit?: boolean;
+
+  /**
+   * Issues 195, 196: what each line of this return takes of the share its
+   * invoice's line had of an amount off the whole document, in minor units.
+   * A line returned at other terms than it was sold takes as much less (or
+   * more) as it comes to.
+   */
+  async returnDiscountShares(original: Invoice): Promise<bigint[]> {
+    const { nets } = await original.wholeDiscountByLine();
+    const sold = postedLinesOf(original).map((l) => l.quantity);
+    const parts = await this.returnDiscountParts(original);
+    const rates = await this.lineTaxRates();
+    const afterTax = !!original.discountAfterTax;
+    const sameBasis = afterTax === !!this.discountAfterTax;
+    return parts.map((list, j) => {
+      const share = list.reduce((sum, p) => sum + p.share, 0n);
+      const item = this.items?.[j];
+      if (!sameBasis || !item) return share;
+      const expected = list.reduce(
+        (sum, p) =>
+          sum + scaledPart(nets[p.line], p.quantity, sold[p.line]) / PART_SCALE,
+        0n
+      );
+      // Magnitudes: a line can be given with a quantity above zero too.
+      const units = (m: Money) => moneyUnits(m.abs(), this.taxBaseDecimals);
+      const amount = units(item.amount!);
+      const own = units(this.getDiscountAmount(item));
+      const net = (afterTax ? inclusiveTotal(amount, rates[j]) : amount) - own;
+      const apart = net > expected ? net - expected : expected - net;
+      // As sold, but for rounding: the line, its discount and its tax.
+      if (apart <= BigInt(3 * list.length) || expected <= 0n) return share;
+      return net <= 0n ? 0n : (share * net) / expected;
+    });
+  }
+
+  /**
+   * returnDiscountShares by the invoice lines each line takes from, at the
+   * terms they were sold at.
+   *
+   * - The last units of an invoice line take what the returns before left of
+   *   its share, so a line that is all back has its whole share back.
+   * - The others take theirs by quantity. They are rounded together, once,
+   *   then split in whole units: a note that returns half of everything takes
+   *   half of the discount.
+   */
+  async returnDiscountParts(original: Invoice): Promise<DiscountPart[][]> {
+    const stored = !!this.keepsStoredAmounts && !!this.modified;
+    const key = stored ? this.storedStateKey() : '';
+    const hit = stored ? discountPartsCache.get(key) : undefined;
+    if (hit) return hit;
+
+    const { shares } = await original.wholeDiscountByLine();
+    const soldLines = postedLinesOf(original);
+    const sold = soldLines.map((l) => l.quantity);
+    const so: DiscountSplitState = {
+      shares,
+      sold,
+      left: [...sold],
+      given: sold.map(() => 0n),
+    };
+    let takes = this._givenTakes;
+    if (!takes) {
+      const state = newAllocation(soldLines);
+      const earlier = await this.returnsBefore(original);
+      // Each took its own after the ones before it here: worked out on the
+      // way. After a cancelled one, it can have posted after others than these.
+      const inOrder =
+        !earlier.length || !(await original.hasCancelledReturns());
+      for (const ret of earlier) {
+        const before = allocateReturnLines(state, postedLinesOf(ret)).takes;
+        if (ret.returnDiscountSplit !== 'ByLine') {
+          // One that shared it otherwise counts as its goods' part.
+          for (const { line, quantity } of before.flat())
+            so.given[line] += roundedPart(shares[line], quantity, sold[line]);
+        } else if (inOrder) {
+          ret.keepDiscountParts(splitDiscountParts(so, before));
+        } else {
+          for (const p of (await ret.returnDiscountParts(original)).flat())
+            so.given[p.line] += p.share;
+        }
+        // Its goods are out, whichever branch took it: a later return's last
+        // units are then the last (splitDiscountParts moves it for its own).
+        so.left = [...state.remaining];
+      }
+      takes = allocateReturnLines(state, returnLinesOf(this)).takes;
+    }
+    const parts = splitDiscountParts(so, takes);
+    if (stored) this.keepDiscountParts(parts);
+    return parts;
+  }
+
+  /** A posted return's parts, for returnDiscountParts to find again. */
+  keepDiscountParts(parts: DiscountPart[][]) {
+    if (!this.keepsStoredAmounts || !this.modified) return;
+    if (discountPartsCache.size >= 5000) discountPartsCache.clear();
+    discountPartsCache.set(this.storedStateKey(), parts);
+  }
+
+  /** Whether a return of this invoice was cancelled. */
+  async hasCancelledReturns(): Promise<boolean> {
+    const rows = await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: { returnAgainst: this.name!, submitted: true, cancelled: true },
+      limit: 1,
+    });
+    return rows.length > 0;
+  }
+
+  /**
+   * The shares this return's discount is made of, where it was worked out so
+   * (returnDiscountSplit); undefined where it is spread over its own lines.
+   */
+  async keptDiscountShares(discount: bigint): Promise<bigint[] | undefined> {
+    if (
+      this.returnDiscountSplit !== 'ByLine' ||
+      !this.isReturn ||
+      !this.returnAgainst
+    )
+      return undefined;
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    const shares = await this.returnDiscountShares(original);
+    const sum = shares.reduce((a, b) => a + b, 0n);
+    return sum === discount ? shares : undefined;
   }
 
   /**
@@ -3467,6 +3671,9 @@ export abstract class Invoice extends Transactional {
    * amount instead.
    */
   applyReturnCompletion(completion: ReturnCompletion) {
+    // Marked at the till: one from before has no mark (wasPaidBackAt), and
+    // this one may be the rest no more when its session closes.
+    this.returnDiscountSplit = this.tillSession ? 'Remainder' : null;
     (this.items ?? []).forEach((item, j) => {
       item.amount = completion.lineAmounts[j];
     });
@@ -3529,8 +3736,13 @@ export abstract class Invoice extends Transactional {
    * completion moved the whole discount to one invoice-level amount; cut to
    * a partial return, that amount stayed next to the line's own discount,
    * and the note over-discounted (1 of 2 units after tax: 33, not 11).
+   *
+   * Issues 195, 196: an amount is shared as the invoice shared it, line by
+   * line after their own discounts (returnDiscountShares). By prices before
+   * them, a return gave back more or less than was paid for its goods.
    */
   async resetReturnDiscount() {
+    this.returnDiscountSplit = null;
     if (!this.isReturn || !this.returnAgainst || !this.enableDiscounting) {
       return;
     }
@@ -3540,20 +3752,88 @@ export abstract class Invoice extends Transactional {
     )) as Invoice;
     this.setDiscountAmount = !!original.setDiscountAmount;
     this.discountPercent = original.discountPercent ?? 0;
-    if (!original.setDiscountAmount) {
-      this.discountAmount = this.fyo.pesa(0);
+    const before = original.setDiscountAmount
+      ? this.discountSharedByPrice(original)
+      : this.fyo.pesa(0);
+    if (
+      !original.sharesDiscountByLine ||
+      this._oldDiscountSplit ||
+      (await this.wasPaidBackAt(before))
+    ) {
+      this.discountAmount = before;
       return;
     }
-    // An amount: the share of the invoice's net that this return takes.
+    const shares = await this.returnDiscountShares(original);
+    this.returnDiscountSplit = 'ByLine';
+    this.setDiscountAmount = true;
+    this.discountPercent = 0;
+    this.discountAmount = unitsMoney(
+      this.fyo,
+      shares.reduce((a, b) => a + b, 0n),
+      this.taxBaseDecimals
+    );
+  }
+
+  /**
+   * Issues 195, 196: whether this invoice's returns take its discount on the
+   * whole document line by line (returnDiscountShares): an amount, or a
+   * percentage after tax beside lines with discounts of their own, which is
+   * taken of their prices before those. Any other percentage is taken of what
+   * a return's own lines come to, which is right as it is.
+   */
+  get sharesDiscountByLine(): boolean {
+    if (this.setDiscountAmount) return true;
+    return (
+      !!this.discountAfterTax &&
+      !!this.discountPercent &&
+      (this.items ?? []).some((item) => !!lineDiscountOf(item))
+    );
+  }
+
+  /** As returns shared it before issues 195 and 196: by the lines' prices. */
+  discountSharedByPrice(original: Invoice): Money {
     const originalNet = (original.netTotal ?? this.fyo.pesa(0)).abs();
     const returned = (this.getSum('items', 'amount', false) as Money).abs();
-    this.discountAmount = originalNet.isZero()
+    return originalNet.isZero()
       ? this.fyo.pesa(0)
       : this.roundToMinorUnit(
           (original.discountAmount ?? this.fyo.pesa(0))
             .mul(returned)
             .div(originalNet)
         );
+  }
+
+  /**
+   * Whether this is a till's return recorded before issues 195 and 196, still
+   * waiting for its session, with `discount` as its share: the customer was
+   * paid back at its saved total, so it posts at that (as #159 for a sale).
+   * Where that gave too much, the limit still refuses it (returnLimit.ts).
+   * Read from its stored row; one changed since is worked out as any other.
+   */
+  async wasPaidBackAt(discount: Money): Promise<boolean> {
+    if (!this.tillSession || !this.inserted || this.keepsStoredAmounts)
+      return false;
+    const [row] = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: [
+        'submitted',
+        'tillSession',
+        'setDiscountAmount',
+        'discountAmount',
+        'discountPercent',
+        'returnDiscountSplit',
+      ],
+      filters: { name: this.name as string },
+    })) as Record<string, unknown>[];
+    return (
+      !!row &&
+      !row.submitted &&
+      !row.returnDiscountSplit &&
+      row.tillSession === this.tillSession &&
+      !!row.setDiscountAmount === !!this.setDiscountAmount &&
+      (row.setDiscountAmount
+        ? this.fyo.pesa(row.discountAmount as string).eq(discount)
+        : Number(row.discountPercent) === this.discountPercent)
+    );
   }
 
   async getReturnDoc(): Promise<Invoice | undefined> {
@@ -4060,6 +4340,11 @@ export abstract class Invoice extends Transactional {
     // Pacioli: the master-data accounts it posts to (postedAccounts.ts).
     discountAccount: {
       formula: async () => await discountAccountFormula(this),
+      // Issue 212: after netTotal, which finds what a last return has left to
+      // take. Before it, a draft opened to post read a rounding as a discount
+      // and named an account its approval didn't have. It still runs on every
+      // pass: the field is read-only.
+      dependsOn: ['netTotal'],
     },
     loyaltyExpenseAccount: {
       formula: async () => await loyaltyExpenseAccountFormula(this),
@@ -4194,6 +4479,9 @@ export abstract class Invoice extends Transactional {
         }
 
         this._afterTaxCompletionDiscount = undefined;
+        // A return's shares read its lines' totals: theirs first (Refs #212;
+        // discountAccount's formula did it while it ran before this one).
+        await this.refreshLineTotals();
         await this.restoreReturnTerms();
         const completion = await this.getReturnCompletion();
         if (completion) {
@@ -5361,6 +5649,74 @@ const postedDiscountingCache = new Map<string, boolean>();
 /** Invoice.postedBases, by Invoice.storedStateKey. */
 const postedBasesCache = new Map<string, Money[]>();
 
+/** What a return's line takes of an invoice line, and of its discount share. */
+interface DiscountPart {
+  line: number;
+  quantity: number;
+  share: bigint;
+}
+
+/** Invoice.returnDiscountParts of a posted return, by Invoice.storedStateKey. */
+const discountPartsCache = new Map<string, DiscountPart[][]>();
+
+/** Parts of a minor unit, and of a quantity, kept while shares are split. */
+const PART_SCALE = 1_000_000n;
+
+/** `amount` × `quantity` / `of`, in PART_SCALE parts of a minor unit. */
+function scaledPart(amount: bigint, quantity: number, of: number): bigint {
+  const whole = BigInt(Math.round(of * 1e6));
+  if (whole <= 0n) return 0n;
+  return (amount * PART_SCALE * BigInt(Math.round(quantity * 1e6))) / whole;
+}
+
+/** The same in whole minor units, rounded half up. */
+const roundedPart = (amount: bigint, quantity: number, of: number) =>
+  (2n * scaledPart(amount, quantity, of) + PART_SCALE) / (2n * PART_SCALE);
+
+/** Where the returns of an invoice are with its lines' discount shares. */
+interface DiscountSplitState {
+  /** By invoice line: its share, and the quantity sold. */
+  shares: bigint[];
+  sold: number[];
+  /** What is left of the quantity, and what was given of the share. */
+  left: number[];
+  given: bigint[];
+}
+
+/** What a return's lines take (Invoice.returnDiscountParts); `so` moves on. */
+function splitDiscountParts(
+  so: DiscountSplitState,
+  takes: { line: number; quantity: number }[][]
+): DiscountPart[][] {
+  const { shares, sold, left, given } = so;
+  const parts = takes.map((list) =>
+    list.map((take) => ({ ...take, share: 0n }))
+  );
+  const last: DiscountPart[] = [];
+  const some: DiscountPart[] = [];
+  for (const p of parts.flat()) {
+    left[p.line] -= p.quantity;
+    (left[p.line] <= 1e-9 ? last : some).push(p);
+  }
+  const exact = some.map((p) =>
+    scaledPart(shares[p.line], p.quantity, sold[p.line])
+  );
+  const sum = exact.reduce((a, b) => a + b, 0n);
+  const split = largestRemainderSplit(
+    (2n * sum + PART_SCALE) / (2n * PART_SCALE),
+    exact
+  );
+  some.forEach((p, i) => {
+    p.share = split[i];
+    given[p.line] += split[i];
+  });
+  for (const p of last) {
+    p.share = shares[p.line] - given[p.line];
+    given[p.line] += p.share;
+  }
+  return parts;
+}
+
 /** Invoice.postedPointsRow, by Invoice.storedStateKey. */
 const postedPointsRowCache = new Map<string, Money>();
 
@@ -5372,6 +5728,8 @@ export function clearPostedReadingCaches(): void {
   postedDiscountingCache.clear();
   postedBasesCache.clear();
   postedPointsRowCache.clear();
+  discountPartsCache.clear();
+  postedLinesCache.clear();
 }
 
 /** Task pd1: the stored values of Invoice.postedDiscounting. */
@@ -5415,6 +5773,25 @@ function invoiceLinesOf(invoice: Invoice): AllocLine[] {
 
 function returnLinesOf(ret: Invoice): AllocLine[] {
   return invoiceLinesOf(ret);
+}
+
+/** invoiceLinesOf of a posted document, by Invoice.storedStateKey. */
+const postedLinesCache = new Map<string, AllocLine[]>();
+
+/**
+ * invoiceLinesOf, kept for a posted document: its lines don't change, and a
+ * return's shares read those of its sale and of every return before it.
+ * Allocation only reads them.
+ */
+function postedLinesOf(doc: Invoice): AllocLine[] {
+  if (!doc.keepsStoredAmounts || !doc.modified) return invoiceLinesOf(doc);
+  const key = doc.storedStateKey();
+  const hit = postedLinesCache.get(key);
+  if (hit) return hit;
+  const lines = invoiceLinesOf(doc);
+  if (postedLinesCache.size >= 5000) postedLinesCache.clear();
+  postedLinesCache.set(key, lines);
+  return lines;
 }
 
 function newAllocation(lines: AllocLine[]): Allocation {

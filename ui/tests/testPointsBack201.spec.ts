@@ -210,6 +210,7 @@ test('issue 201: on the loyalty page', (t) => {
         date: '2026-03-20',
         points,
         expiryDate: '2026-04-19',
+        lastDay: '2026-04-18',
         returnOf,
       } as LoyaltyEntry,
       '2026-03-25'

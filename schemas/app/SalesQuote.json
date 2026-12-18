@@ -68,6 +68,7 @@
     "returnAgainst",
     "returnReason",
     "postedDiscounting",
+    "returnDiscountSplit",
     "isReturned"
   ]
 }

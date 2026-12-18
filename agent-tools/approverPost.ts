@@ -19,7 +19,7 @@ import {
   describeApproval,
   getApproval,
 } from './approvals';
-import { withPointsBack } from './approvalPointsBack';
+import { withLoyaltyPoints } from './approvalPointsBack';
 import { withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxRates } from './approvalTaxRates';
@@ -109,8 +109,8 @@ export async function requestFromUi(
       ...(await describeApproval(fyo, out.record)),
       // Task pr1: each rate in its tax rows; outside what is signed.
       ...(await withTaxRates(fyo, out.record)),
-      // Issue 201: the loyalty points a return gives back, likewise.
-      ...(await withPointsBack(fyo, out.record)),
+      // Issues 201, 197: what it does to loyalty points, likewise.
+      ...(await withLoyaltyPoints(fyo, out.record)),
       ...(await withCostsNothing(fyo, out.record)),
       // Issue 221: why a purchase invoice posts to stock and 632.
       ...(await withReceiptDiscount(fyo, out.record)),

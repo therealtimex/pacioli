@@ -89,6 +89,7 @@ import { quickApproveFor } from '../lib/review';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
+import PointsSpentCard from '../components/PointsSpentCard.vue';
 
 const props = defineProps<{ id: string }>();
 
@@ -1073,6 +1074,14 @@ const typeName = (
                   :total="item.snapshot && contentOf(item.snapshot).grandTotal"
                   :currency="companyCurrency"
                   :settled="Boolean(batch.decision || item.posted)"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 197: points its sale earned that later sales used. -->
+                <PointsSpentCard
+                  v-if="item.pointsSpent"
+                  :spent="item.pointsSpent"
+                  :currency="companyCurrency"
+                  :batch="item.position > 1"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 208: goods out at a cost of 0, and why; also while
