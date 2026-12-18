@@ -1,3 +1,4 @@
+import { companyTodayDate } from 'models/companyTimeZone';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { Action, FiltersMap, ListViewSettings } from 'fyo/model/types';
@@ -37,7 +38,7 @@ export class SalesQuote extends Invoice {
 
     const data: DocValueMap = {
       ...this.getValidDict(false, true),
-      date: new Date().toISOString(),
+      date: companyTodayDate(this.fyo).toISOString(),
       terms,
       numberSeries,
       quote: this.name,

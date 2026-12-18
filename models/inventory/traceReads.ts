@@ -11,6 +11,7 @@
  * - batchesOf / serialsOf: every batch or serial number of an item, with
  *   where it is.
  */
+import { companyTodaySync } from 'models/companyTimeZone';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -87,7 +88,7 @@ export async function batchWhere(
     manufactureDate: row.manufactureDate
       ? toCalendarDate(row.manufactureDate as string) ?? null
       : null,
-    asOf: input.asOf ?? toCalendarDate(new Date()) ?? asOf,
+    asOf: input.asOf ?? companyTodaySync(fyo),
     locations,
     quantity: locations.reduce((a, l) => a + l.quantity, 0),
     value: locations.reduce((a, l) => a.add(l.value), fyo.pesa(0)),
@@ -141,7 +142,7 @@ export async function serialWhere(
     inStock,
     // The status is the latest; compare it with the ledger only as at now.
     consistent: input.asOf ? true : (status === 'Active') === inStock,
-    asOf: input.asOf ?? toCalendarDate(new Date()) ?? asOf,
+    asOf: input.asOf ?? companyTodaySync(fyo),
     movements: entries.map(movement),
   };
 }

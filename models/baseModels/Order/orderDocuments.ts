@@ -7,13 +7,14 @@
  * twice can't promise the same quantity twice; at posting (orderChecks.ts)
  * only posted documents and the batch count.
  */
+import { companyTodaySync } from 'models/companyTimeZone';
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
-import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { parseCalendarDate } from 'utils/dates';
 import { addCalendarDays } from '../Invoice/dueDate';
 import type { SalesQuote } from '../SalesQuote/SalesQuote';
 import type { Order } from './Order';
@@ -251,7 +252,7 @@ export async function draftInvoiceFromOrder(
     'billing',
     input.lines
   );
-  const date = input.date ?? toCalendarDate(new Date()) ?? '';
+  const date = input.date ?? companyTodaySync(fyo);
   const invoice = fyo.doc.getNewDoc(order.invoiceSchemaName, {
     party: order.party,
     date: parseCalendarDate(date),
@@ -324,7 +325,7 @@ export async function draftStockTransferFromOrder(
       'a location is required (no default location in Inventory Settings)'
     );
   }
-  const date = input.date ?? toCalendarDate(new Date()) ?? '';
+  const date = input.date ?? companyTodaySync(fyo);
   const transfer = fyo.doc.getNewDoc(order.transferSchemaName, {
     party: order.party,
     date: parseCalendarDate(date),
@@ -371,7 +372,7 @@ export async function convertQuoteToOrder(
   }
   const order = fyo.doc.getNewDoc(ModelNameEnum.SalesOrder, {
     party: quote.party,
-    date: parseCalendarDate(input.date ?? toCalendarDate(new Date()) ?? ''),
+    date: parseCalendarDate(input.date ?? companyTodaySync(fyo)),
     quote: quote.name,
     ...(quote.terms ? { terms: String(quote.terms) } : {}),
   }) as Order;

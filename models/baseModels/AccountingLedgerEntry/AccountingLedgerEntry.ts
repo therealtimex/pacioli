@@ -1,3 +1,5 @@
+import { calendarDateToLedgerDate } from 'utils/dates';
+import { companyTodaySync } from 'models/companyTimeZone';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { ListViewSettings } from 'fyo/model/types';
@@ -51,7 +53,9 @@ export class AccountingLedgerEntry extends Doc {
       {
         account: this.account,
         party: this.party,
-        date: new Date(),
+        // Issue 224: dated the company's day of the cancel, stored as every
+        // ledger row is (UTC midnight of the day); was the server's instant.
+        date: new Date(calendarDateToLedgerDate(companyTodaySync(this.fyo))),
         referenceType: this.referenceType,
         referenceName: this.referenceName,
         debit: this.credit,

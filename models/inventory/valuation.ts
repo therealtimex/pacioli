@@ -33,13 +33,14 @@
  * Frappe Books did (inward at their rate, outward by the method at replay)
  * so the reads go on working for them.
  */
+import { companyTodaySync } from 'models/companyTimeZone';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
-import { storedCalendarDate, toCalendarDate } from 'utils/dates';
+import { storedCalendarDate } from 'utils/dates';
 import {
   isNothing,
   isShort,
@@ -284,8 +285,7 @@ export async function pendingStockEntriesOf(
   const lines = getLines.call(doc);
   const values = await documentLineValues(doc, lines);
   const date =
-    storedCalendarDate(doc.date as Date | string) ??
-    (toCalendarDate(new Date()) as string);
+    storedCalendarDate(doc.date as Date | string) ?? companyTodaySync(doc.fyo);
   const out: PendingStockEntry[] = [];
   const zero = doc.fyo.pesa(0);
   for (const [i, line] of lines.entries()) {
@@ -979,8 +979,7 @@ export async function documentLineValues(
   const fyo = doc.fyo;
   const v = new Valuer(fyo);
   const date =
-    storedCalendarDate(doc.date as Date | string) ??
-    (toCalendarDate(new Date()) as string);
+    storedCalendarDate(doc.date as Date | string) ?? companyTodaySync(doc.fyo);
   const later: ValuedEntry[] = [];
   const others: ValuedEntry[] = [];
   // Issue 218: only the entries of the document's own goods. Costs are kept

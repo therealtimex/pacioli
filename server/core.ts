@@ -29,7 +29,11 @@ import {
 import fs from 'fs';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
-import { timeZoneName, timeZoneRefusal } from 'models/companyTimeZone';
+import {
+  setupToday,
+  timeZoneName,
+  timeZoneRefusal,
+} from 'models/companyTimeZone';
 import {
   ensureOrganizationType,
   OrganizationTypeRefusal,
@@ -400,6 +404,9 @@ export async function resolveSetupWizardOptions(
   ) as SetupWizard;
 
   const country = input.country ?? NEW_COMPANY_DEFAULTS.country;
+  // Issue 224: the zone given (checked below) decides "today" for the
+  // default fiscal year, with the country; never the server's day.
+  doc.setupTimeZone = timeZoneName(input.timeZone ?? undefined) ?? null;
   // #168 (task cur2): before the wizard's currency formula, which gives a
   // country with no currency the first one countryInfo lists (AFN).
   assertSetupCurrency(country, input.currency);
@@ -439,7 +446,7 @@ export async function resolveSetupWizardOptions(
   // Some countries have no fiscal year in fixtures/countryInfo.json; the UI
   // then asks the user. Headless we fall back to the calendar year.
   if (!doc.fiscalYearStart && !doc.fiscalYearEnd) {
-    const year = new Date().getFullYear();
+    const year = setupToday(country, doc.setupTimeZone).slice(0, 4);
     await doc.set('fiscalYearStart', parseIsoDate(`${year}-01-01`));
   }
 

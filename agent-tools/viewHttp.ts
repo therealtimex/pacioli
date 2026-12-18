@@ -198,7 +198,7 @@ import { householdTaxMethodsView } from './householdTaxMethods';
 import { microSize } from './microSize';
 import { householdOwnerCard } from './householdOwnerCard';
 import { householdReturnsCard } from './householdReturns';
-import { companyToday } from 'models/companyTimeZone';
+import { companyToday, companyTodaySync } from 'models/companyTimeZone';
 import { olderIdentityOf } from './invoiceNowOlderIdentity';
 import { partyGstCorrectionOf } from './partyGstCorrection';
 import {
@@ -264,7 +264,6 @@ import { dimensionTest } from 'models/baseModels/CostCenter/dimensions';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import type { DimensionFilter } from 'reports/types';
 import type { Money } from 'pesa';
-import { toCalendarDate } from 'utils/dates';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
 import { configAuditsFor } from './auditLog';
 import { ROOT_TYPES } from './tools/chart';
@@ -677,8 +676,8 @@ function period(from: string, to: string) {
 /* #72 (S2-8): statement defaults and drill-down                       */
 /* ------------------------------------------------------------------ */
 
-/** Today on the server's clock, as a calendar date. */
-const today = () => toCalendarDate(new Date()) ?? '';
+/** Today in the company's zone (issue 224), not the server's clock's. */
+const today = (fyo: Fyo) => companyTodaySync(fyo);
 
 /**
  * A statement's dates, the year to date where not given: `to` today, `from`
@@ -690,7 +689,7 @@ async function statementPeriod(
   from: string | undefined,
   to: string | undefined
 ) {
-  const end = to ?? today();
+  const end = to ?? today(fyo);
   const start = from ?? (await fiscalYearStartOf(fyo, end));
   period(start, end);
   return { from: start, to: end };
@@ -2420,7 +2419,7 @@ const ROUTES: Record<
 
   async 'balance-sheet'(fyo, query) {
     const q = parse<InferShape<typeof bsQuery.shape>>(bsQuery, query);
-    const date = q.date ?? today();
+    const date = q.date ?? today(fyo);
     if (q.periodStart && date < q.periodStart) {
       throw validationError([
         {
@@ -3755,7 +3754,7 @@ const ROUTES: Record<
     );
     return {
       delinquentUnits: await read(fyo, 'list_delinquent_units', {
-        asOf: q.asOf ?? today(),
+        asOf: q.asOf ?? today(fyo),
       }),
     };
   },

@@ -1,3 +1,4 @@
+import { companyTodayDate } from 'models/companyTimeZone';
 import { t } from 'fyo';
 import { validateLineUnits } from './unitConversions';
 import { Attachment, DocValueMap } from 'fyo/core/types';
@@ -211,7 +212,7 @@ export abstract class StockTransfer extends Transfer {
 
       return defaults?.purchaseReceiptTerms ?? '';
     },
-    date: () => new Date(),
+    date: (doc) => companyTodayDate(doc.fyo),
   };
 
   static filters: FiltersMap = {
@@ -737,7 +738,7 @@ export abstract class StockTransfer extends Transfer {
 
     const data = {
       party: this.party,
-      date: new Date().toISOString(),
+      date: companyTodayDate(this.fyo).toISOString(),
       terms,
       numberSeries,
       backReference: this.name,
@@ -928,7 +929,7 @@ export abstract class StockTransfer extends Transfer {
     const returnDocData = {
       ...docData,
       name: undefined,
-      date: new Date(),
+      date: companyTodayDate(this.fyo),
       items: returnDocItems,
       returnAgainst: docData.name,
     } as DocValueMap;

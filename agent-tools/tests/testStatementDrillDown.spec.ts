@@ -18,6 +18,7 @@
  * cancelled, 2026 closed with #35's closing entries, and 2027 activity.
  * All names and figures are made up (shared rule 9).
  */
+import { companyToday } from 'models/companyTimeZone';
 import { Fyo } from 'fyo';
 import {
   draftClosingEntries,
@@ -28,7 +29,6 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
-import { toCalendarDate } from 'utils/dates';
 import { ledgerDateToISO } from '../money';
 import { handleViewRequest } from '../viewHttp';
 import { invokeAgentTool } from '../invoke';
@@ -937,8 +937,8 @@ test("the cash flow's periods open the cash accounts' ledgers, which open and cl
   );
 });
 
-test('without dates: the P&L and the cash flow show the year to date, the balance sheet today (the server clock)', async (t) => {
-  const today = toCalendarDate(new Date())!;
+test("without dates: the P&L and the cash flow show the year to date, the balance sheet today (the company's day, issue 224)", async (t) => {
+  const today = await companyToday(fyo);
   const yearStart = `${today.slice(0, 4)}-01-01`;
   const pl = (await view('profit-and-loss', { periodicity: 'none' })).payload
     .profitAndLoss;

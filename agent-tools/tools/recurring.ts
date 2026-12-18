@@ -2,7 +2,8 @@
  * #41 recurring documents: the tools (see agent-tools/recurring/recurring.ts
  * and README "Recurring documents").
  */
-import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { companyTodaySync } from 'models/companyTimeZone';
+import { parseCalendarDate } from 'utils/dates';
 import { withDbTransaction } from 'models/dbTransaction';
 import { recordConfigAudit } from '../auditLog';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
@@ -28,7 +29,8 @@ import { nextAfter, Schedule } from '../recurring/schedule';
 import { InferShape, s, Spec, writeFields } from '../spec';
 import { ReadTool, ToolContext, WriteTool } from '../types';
 
-const today = () => toCalendarDate(new Date()) ?? '';
+/** Issue 224: today in the company's zone, not the server's. */
+const today = (ctx: ToolContext) => companyTodaySync(ctx.fyo);
 /** A template name as an idempotency key part (letters, digits, . _ : - /). */
 const keyPart = (name: string) => name.replace(/[^A-Za-z0-9._:/-]+/g, '-');
 
@@ -196,7 +198,7 @@ function auditTemplate(
 
 async function viewOf(ctx: ToolContext, name: string, withRuns = true) {
   const t = (await loadTemplate(ctx.fyo, name))!;
-  return templateView(ctx.fyo, t, today(), withRuns);
+  return templateView(ctx.fyo, t, today(ctx), withRuns);
 }
 
 async function mustLoad(
@@ -568,7 +570,7 @@ export const listRecurringTemplatesTool: ReadTool = {
     "#41: the recurring templates by name: type, party or first account, schedule (and in words), disabled, ended, next due date, the periods due as at asOf, and the last drafted period with its document's status (draft, posted, cancelled, discarded).",
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
-    const asOf = input.asOf ?? today();
+    const asOf = input.asOf ?? today(ctx);
     const out = [];
     for (const n of await listTemplates(ctx.fyo)) {
       const t = (await loadTemplate(ctx.fyo, n))!;
@@ -593,7 +595,7 @@ export const getRecurringTemplateTool: ReadTool = {
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const t = await mustLoad(ctx, input.name);
     return {
-      template: await templateView(ctx.fyo, t, input.asOf ?? today(), true),
+      template: await templateView(ctx.fyo, t, input.asOf ?? today(ctx), true),
     };
   },
 };
