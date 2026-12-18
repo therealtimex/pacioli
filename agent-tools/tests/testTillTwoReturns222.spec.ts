@@ -343,6 +343,15 @@ const cases = (): {
   returns: [string, number][][];
 }[] => [
   {
+    // Issue 227: each half rounds 15% up; the second takes what is left.
+    name: '4 sold at 15% off, 2 at full price; 2 back, 2 more, then the 2 at full price',
+    lines: [
+      ['Hai A', 4, 15],
+      ['Hai B', 2, 0],
+    ],
+    returns: [[['Hai A', 2]], [['Hai A', 2]], [['Hai B', 2]]],
+  },
+  {
     name: '2 sold, 50% off the line; 1 back, then the other',
     lines: [['Hai A', 2, 50]],
     returns: [[['Hai A', 1]], [['Hai A', 1]]],
