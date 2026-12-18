@@ -7,6 +7,7 @@
  * gives back.
  */
 import type { Doc } from 'fyo/model/doc';
+import { ModelNameEnum } from 'models/types';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   returnOverLimit,
@@ -96,4 +97,49 @@ export async function assertOverReturnNotApproved(
       )} Nothing was approved; reject ${batch ? 'the batch' : 'it'}.`
     );
   }
+}
+
+/**
+ * Issue 222: a till return of an approved session, paid back at the figure it
+ * was saved at, that works out at another one now: recorded as a part return
+ * while an earlier return of the same sale in the session wasn't posted yet,
+ * before the till counted those (Invoice.pendingTillReturnsBefore). Posted
+ * after it, it is the last and takes what is left, so it can't post as
+ * approved, and the session would never end. Null for anything else: an open
+ * session's such draft is refused at the close (DRAFT_TOTAL_CHANGED), where
+ * it is discarded and recorded again in the same session.
+ */
+export async function staleReturnOf(
+  doc: Doc,
+  paidBack: Money,
+  sessionStatus: string
+): Promise<PointsReturn | null> {
+  if (
+    sessionStatus !== 'approved' ||
+    !doc.isReturn ||
+    !doc.returnAgainst ||
+    !doc.tillSession ||
+    doc.submitted
+  )
+    return null;
+  const saved = (doc.grandTotal as Money | undefined) ?? doc.fyo.pesa(0);
+  if (!paidBack.eq(saved.abs())) return null;
+  // A copy of its own: the stored figures stay on `doc` for the other checks.
+  const fresh = await doc.fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    doc.name as string,
+    { skipDocumentCache: true }
+  );
+  await fresh.runFormulas();
+  const now = ((fresh.grandTotal as Money | undefined) ?? saved).abs();
+  if (now.eq(saved.abs())) return null;
+  const over = paidBack.sub(now);
+  return {
+    invoice: doc.name as string,
+    returnAgainst: doc.returnAgainst as string,
+    paidBack: moneyToString(paidBack),
+    tooMuch: moneyToString(over.isPositive() ? over : doc.fyo.pesa(0)),
+    overSale: true,
+    stale: { now: moneyToString(now) },
+  };
 }

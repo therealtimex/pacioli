@@ -1035,6 +1035,108 @@ test('issue 201: returns cancelled, made again, and drafted together', async (t)
   t.end();
 });
 
+test('issue 222: two returns of one points sale in one till session: the second gives back what is left', async (t) => {
+  // Task vn10 for lp1 (team/task/vn10/ANSWER-lp1-222-helper.md): the till
+  // refuses such returns today, so these are its drafts as the till would
+  // make them, one session apart from the posted returns.
+  const b = await books('United States');
+  const sale = await b.sell(await b.customer(300), 1, two(b));
+  const [cash] = (await b.fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: false, accountType: 'Cash' },
+  })) as Any[];
+  const session = b.fyo.doc.getNewDoc('TillSession', {
+    cashier: 'Mai',
+    status: 'open',
+    cashAccount: cash.name,
+    openedAt: new Date(),
+  });
+  await session.sync();
+  const inSession = async () => {
+    const ret = (await b.draft(sale, [1])) as Any;
+    await ret.set('tillSession', session.name);
+    await ret.sync();
+    return ret;
+  };
+  const first = await inSession();
+  const second = await inSession();
+  const share = async (ret: Any) => {
+    const r = (await returnedPoints.returnedPointsOf(ret))!;
+    return [r.points, r.value.float];
+  };
+  const [one, two_] = [await share(first), await share(second)];
+  t.deepEqual(
+    [one[0] + two_[0], Math.round((one[1] + two_[1]) * 100) / 100],
+    [sale.loyaltyPoints, Math.abs(sale.keptLoyaltyValue()!.float)],
+    'together they give back the sale’s points and their value'
+  );
+  t.deepEqual(
+    two_,
+    [
+      (sale.loyaltyPoints ?? 0) - one[0],
+      Math.round((Math.abs(sale.keptLoyaltyValue()!.float) - one[1]) * 100) /
+        100,
+    ],
+    'the second, the last, what is left'
+  );
+  await b.fyo.close();
+  t.end();
+});
+
+test('issue 222: one return posted, then two of the same points sale in one till session: the last gives back what is left', async (t) => {
+  // Task vn10 for lp1 (team/task/vn10/ANSWER-lp1-222-helper.md): the till
+  // refuses such returns today, so these are its drafts as the till would
+  // make them, one session apart from the posted returns.
+  const b = await books('United States');
+  const sale = await b.sell(await b.customer(300), 2, three(b));
+  const posted = await b.draft(sale, [1]);
+  await posted.submit();
+  const [cash] = (await b.fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: false, accountType: 'Cash' },
+  })) as Any[];
+  const session = b.fyo.doc.getNewDoc('TillSession', {
+    cashier: 'Mai',
+    status: 'open',
+    cashAccount: cash.name,
+    openedAt: new Date(),
+  });
+  await session.sync();
+  const inSession = async () => {
+    const ret = (await b.draft(sale, [1])) as Any;
+    await ret.set('tillSession', session.name);
+    await ret.sync();
+    return ret;
+  };
+  const first = await inSession();
+  const second = await inSession();
+  const share = async (ret: Any) => {
+    const r = (await returnedPoints.returnedPointsOf(ret))!;
+    return [r.points, r.value.float];
+  };
+  const [one, two_] = [await share(first), await share(second)];
+  const before = [posted.loyaltyPoints, Number(posted.postedLoyaltyValue)];
+  const value = Math.abs(sale.keptLoyaltyValue()!.float);
+  const sum = (a: number, b_: number, c: number) =>
+    Math.round((a + b_ + c) * 100) / 100;
+  t.deepEqual(
+    [before[0] + one[0] + two_[0], sum(before[1], one[1], two_[1])],
+    [sale.loyaltyPoints, value],
+    'the three give back the sale’s points and their value'
+  );
+  t.deepEqual(
+    two_,
+    [
+      (sale.loyaltyPoints ?? 0) - before[0] - one[0],
+      Math.round((value - before[1] - one[1]) * 100) / 100,
+    ],
+    'the last, what is left after the posted one and the session’s first'
+  );
+  t.notDeepEqual(two_, one, 'which here is not a part like the first');
+  await b.fyo.close();
+  t.end();
+});
+
 test('issue 201: the value is the sale’s, and so is the account', async (t) => {
   const b = await books('United States');
   const sale = await b.sell(await b.customer(300), 10);

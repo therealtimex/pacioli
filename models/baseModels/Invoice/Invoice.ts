@@ -790,6 +790,7 @@ export abstract class Invoice extends Transactional {
       !(await this.isStoredAsSubmitted())
     ) {
       await this.validateReturnQuantities();
+      await this.validateNoTillReturnWaiting();
     }
     if (!this.cancelled && !(await this.isStoredAsSubmitted())) {
       this.validateReturnGivesBack();
@@ -1551,6 +1552,19 @@ export abstract class Invoice extends Transactional {
   }
 
   /**
+   * Issue 222: the value an earlier return gave back, for a later return's
+   * points share (returnedPoints.ts): as it posted, or, a till return not
+   * posted yet that its session posts before the later one
+   * (pendingTillReturnsBefore), as it was saved.
+   */
+  valueGivenBefore(): Money | undefined {
+    if (this.keepsStoredAmounts) return this.keptLoyaltyValue();
+    if (!this.isReturn || !this.tillSession || !this.redeemsPoints)
+      return undefined;
+    return postedLoyaltyValueOf(this.fyo, this.postedLoyaltyValue);
+  }
+
+  /**
    * Task lp1 (Refs #178): the value the points of a till sale had when it was
    * rung up, while it waits for its session to post it. It was paid at its
    * saved total, so a point value changed since must not move that total
@@ -2116,7 +2130,7 @@ export abstract class Invoice extends Transactional {
       filters: { returnAgainst: original.name!, submitted: true },
     })) as { name: string; cancelled: unknown }[];
     const others = rows.filter((r) => r.name !== this.name);
-    if (!others.length) return [];
+    if (!others.length) return await this.pendingTillReturnsBefore(original);
     const entries = (await this.fyo.db.getAllRaw(
       ModelNameEnum.AccountingLedgerEntry,
       {
@@ -2154,6 +2168,8 @@ export abstract class Invoice extends Transactional {
         (await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice
       );
     }
+    // Issue 222: and a till return's session's earlier ones, as they post.
+    returns.push(...(await this.pendingTillReturnsBefore(original)));
     return returns;
   }
 
@@ -3139,8 +3155,16 @@ export abstract class Invoice extends Transactional {
     return state.remaining;
   }
 
-  /** Submitted, uncancelled returns of this invoice, except `except`. */
-  async getSubmittedReturns(except?: string): Promise<Invoice[]> {
+  /**
+   * Submitted, uncancelled returns of this invoice, except `except`.
+   *
+   * Issue 222: given as the return itself, a till return not posted yet, the
+   * earlier returns of this invoice that its session holds come after those:
+   * they post before it (pendingTillReturnsBefore), so it is worked out, paid
+   * back and approved as it will post.
+   */
+  async getSubmittedReturns(except?: string | Invoice): Promise<Invoice[]> {
+    const skip = typeof except === 'string' ? except : except?.name;
     const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name'],
       filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
@@ -3149,7 +3173,7 @@ export abstract class Invoice extends Transactional {
     })) as { name: string }[];
     const returns: Invoice[] = [];
     for (const { name } of rows) {
-      if (name === except) {
+      if (name === skip) {
         continue;
       }
 
@@ -3158,7 +3182,98 @@ export abstract class Invoice extends Transactional {
       );
     }
 
+    if (except && typeof except !== 'string') {
+      returns.push(...(await except.pendingTillReturnsBefore(this)));
+    }
     return returns;
+  }
+
+  /**
+   * Issue 222: a return can't post while a till session holds a return of the
+   * same sale that isn't posted: the till has paid that one back already, at
+   * what it works out to after the posted returns and those of its own
+   * session. Posted first, this one would change that figure, and the session
+   * would no longer post as approved. Returns of its own session post in its
+   * batch's order (pendingTillReturnsBefore). Of another session, only one
+   * recorded before this one stops it, so the earliest always posts. A draft
+   * outside a till never stops a till's return: it paid nothing back.
+   */
+  async validateNoTillReturnWaiting() {
+    if (
+      !this.isReturn ||
+      !this.returnAgainst ||
+      this.schemaName !== ModelNameEnum.SalesInvoice
+    )
+      return;
+    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name', 'tillSession', 'created'],
+      filters: {
+        returnAgainst: this.returnAgainst,
+        submitted: false,
+        cancelled: false,
+      },
+      orderBy: 'created',
+      order: 'asc',
+    })) as { name: string; tillSession?: string | null; created: unknown }[];
+    const mine = this.created
+      ? new Date(this.created as string | Date).getTime()
+      : Infinity;
+    const waiting = rows.find(
+      (r) =>
+        r.name !== this.name &&
+        !!r.tillSession &&
+        r.tillSession !== this.tillSession &&
+        (!this.tillSession || new Date(r.created as string).getTime() < mine)
+    );
+    if (!waiting) return;
+    throw new ValidationError(
+      this.fyo.t`${
+        this.returnAgainst
+      } has a return waiting in till session ${String(waiting.tillSession)}, ${
+        waiting.name
+      }, which the till has already paid back. Post that session first, or discard ${
+        waiting.name
+      } there, then post this return: posted first, this one would change what ${
+        waiting.name
+      } gives back. If it then gives back another figure, that session's page says what to do.`
+    );
+  }
+
+  /**
+   * Issue 222: a till return not posted yet, of `original`: the returns of
+   * `original` that its session holds, not posted either, which its batch
+   * posts before it. The batch posts a session's returns by name
+   * (agent-tools/batches.ts, the till's posting order), so those named
+   * before it; all of them while it has no name yet. Two returns of one sale
+   * in one session were worked out and paid as if the first weren't there,
+   * and then posted after it: the second took what was left, and no longer
+   * posted as approved. Empty for any other document.
+   */
+  async pendingTillReturnsBefore(original: Invoice): Promise<Invoice[]> {
+    if (!this.isReturn || !this.tillSession || this.submitted) return [];
+    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: {
+        returnAgainst: original.name!,
+        tillSession: String(this.tillSession),
+        submitted: false,
+        cancelled: false,
+      },
+    })) as { name: string }[];
+    const names = rows
+      .map((r) => r.name)
+      .filter(
+        (n) =>
+          !this.inserted ||
+          (n !== this.name &&
+            n.localeCompare(this.name!, undefined, { numeric: true }) < 0)
+      )
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const out: Invoice[] = [];
+    for (const name of names) {
+      out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);
+    }
+    return out;
   }
 
   /**
@@ -3177,7 +3292,7 @@ export abstract class Invoice extends Transactional {
       this.returnAgainst
     )) as Invoice;
     const state = newAllocation(invoiceLinesOf(original));
-    for (const ret of await original.getSubmittedReturns(this.name)) {
+    for (const ret of await original.getSubmittedReturns(this)) {
       allocateReturnLines(state, returnLinesOf(ret));
     }
 
@@ -3282,7 +3397,7 @@ export abstract class Invoice extends Transactional {
       return null;
     }
 
-    const earlier = before ?? (await original.getSubmittedReturns(this.name));
+    const earlier = before ?? (await original.getSubmittedReturns(this));
     const state = newAllocation(invoiceLinesOf(original));
     let remainingDiscount = await postedOwnDiscount(original, this);
     // Issue 192: and each line's own, so it stays on its line.
@@ -3571,7 +3686,7 @@ export abstract class Invoice extends Transactional {
 
   /** What rounding can add up to over an invoice's returns, on one figure. */
   async returnRounding(original: Invoice): Promise<Money> {
-    const returns = (await original.getSubmittedReturns(this.name)).length + 1;
+    const returns = (await original.getSubmittedReturns(this)).length + 1;
     const lines = original.items?.length ?? 1;
     return this.minorUnit.mul(lines * returns);
   }
@@ -3651,7 +3766,7 @@ export abstract class Invoice extends Transactional {
     before?: Invoice[]
   ): Promise<{ line: number; quantity: number }[][]> {
     const state = newAllocation(invoiceLinesOf(original));
-    const others = before ?? (await original.getSubmittedReturns(this.name));
+    const others = before ?? (await original.getSubmittedReturns(this));
     for (const ret of others) {
       allocateReturnLines(state, returnLinesOf(ret));
     }
