@@ -67,11 +67,18 @@ export interface TaxBaseInput {
   invoiceDiscountAfterTax: bigint;
   /** The value of the loyalty points redeemed (tax-inclusive). */
   loyalty: bigint;
+  /**
+   * Issues 195, 196: each line's share of the invoice-level discount, where
+   * it is known: a return's lines take theirs from the invoice's lines.
+   */
+  invoiceShares?: bigint[];
 }
 
 export interface TaxBaseLineResult {
   /** The line's share of the invoice-level discount before tax. */
   beforeTaxShare: bigint;
+  /** Its share of the invoice-level discount after tax (tax-inclusive). */
+  afterTaxShare: bigint;
   /** The tax-exclusive part of the line's discounts after tax. */
   afterTaxExTax: bigint;
   /** The tax-exclusive part of the line's share of the points. */
@@ -150,15 +157,19 @@ export function exclusivePart(amount: bigint, rate: number): bigint {
 }
 
 /** A tax-inclusive total: `amount` × (1 + rate), rounded to the unit. */
-function inclusiveTotal(amount: bigint, rate: number): bigint {
+export function inclusiveTotal(amount: bigint, rate: number): bigint {
   if (!rate) return amount;
   return divRound(amount * inclusiveDivisor(rate), 100n * RATE_SCALE);
 }
 
 /** Each line's shares and tax base (see the file's head). */
 export function lineTaxBases(input: TaxBaseInput): TaxBaseLineResult[] {
-  const { lines } = input;
-  const beforeShares = largestRemainderSplit(
+  const { lines, invoiceShares } = input;
+  const split = (total: bigint, weights: bigint[]) =>
+    total !== 0n && invoiceShares
+      ? invoiceShares
+      : largestRemainderSplit(total, weights);
+  const beforeShares = split(
     input.invoiceDiscountBeforeTax,
     lines.map((l) => l.amount)
   );
@@ -166,7 +177,7 @@ export function lineTaxBases(input: TaxBaseInput): TaxBaseLineResult[] {
 
   // After tax: each line's tax-inclusive total less its own discount.
   const taxed = lines.map((l, i) => inclusiveTotal(before[i], l.rate));
-  const invoiceAfter = largestRemainderSplit(
+  const invoiceAfter = split(
     input.invoiceDiscountAfterTax,
     taxed.map((x, i) => x - lines[i].afterTaxDiscount)
   );
@@ -187,6 +198,7 @@ export function lineTaxBases(input: TaxBaseInput): TaxBaseLineResult[] {
     const baseBeforeLoyalty = before[i] - afterTaxExTax[i];
     return {
       beforeTaxShare: beforeShares[i],
+      afterTaxShare: invoiceAfter[i],
       afterTaxExTax: afterTaxExTax[i],
       loyaltyExTax: loyaltyExTax[i],
       baseBeforeAfterTax: before[i],
