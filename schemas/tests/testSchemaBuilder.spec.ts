@@ -41,8 +41,9 @@ test('Field Counts', function (t) {
   // vn11): + vndRate (a payment's rate from a VND account, as given).
   t.equal(appSchemaMap.JournalEntry.fields?.length, 15);
   // #37: JournalEntryAccount + fixedAsset; #38: + allocationSchedule;
-  // #42: + costCenter, project; #90: + donorRestriction.
-  t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 18);
+  // #42: + costCenter, project; #90: + donorRestriction; issue 229:
+  // + heldTaxOfType, heldTaxOf, heldTaxFrom (generated held-tax lines).
+  t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 21);
   t.equal(appSchemaMap.Party.fields?.length, 9);
   t.equal(appSchemaMap.Customer.fields?.length, undefined);
   t.equal(regionalSchemaMap.Party.fields?.length, 2);

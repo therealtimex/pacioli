@@ -139,6 +139,15 @@ export interface PendingForeignRow {
   reference: { schemaName: string; name: string };
   /** Pacioli (#5): the foreign invoice the line settles, if any. */
   settles?: { schemaName: string; name: string };
+  /**
+   * Issue 229: not a foreign-account row (`account` is ''), so no balance
+   * counts it: a company-currency invoice's settlement (`settled`, what it
+   * takes, positive) or a held-tax move (`held`), of `settles`, for
+   * models/baseModels/Invoice/heldTax.ts.
+   */
+  kind?: 'settled' | 'held';
+  settled?: Money;
+  held?: { payment_account: string; account: string; amount: Money };
 }
 
 const pendingRows = new WeakMap<Fyo, PendingForeignRow[]>();
@@ -153,6 +162,9 @@ export function pendingForeignRowsOf(
   fyo: Fyo,
   content: Record<string, unknown>
 ): PendingForeignRow[] {
+  if (content.schemaName === ModelNameEnum.Payment) {
+    return pendingPaymentRowsOf(fyo, content);
+  }
   if (content.schemaName !== ModelNameEnum.JournalEntry) {
     return [];
   }
@@ -163,6 +175,133 @@ export function pendingForeignRowsOf(
     name: String(content.name ?? ''),
   };
   const lines = (content.accounts ?? []) as Record<string, unknown>[];
+  return [
+    ...foreignRowsOf(fyo, lines, date, reference),
+    ...pendingHeldRowsOf(fyo, lines, date, reference),
+  ];
+}
+
+/** Whether `rows` hold a foreign-account row (not issue 229's kinds). */
+export function hasForeignRows(rows: PendingForeignRow[]): boolean {
+  return rows.some((r) => !r.kind);
+}
+
+const noRow = (
+  date: string,
+  reference: { schemaName: string; name: string },
+  settles: { schemaName: string; name: string },
+  fyo: Fyo
+) => ({
+  account: '',
+  date,
+  foreign: fyo.pesa(0),
+  base: fyo.pesa(0),
+  reference,
+  settles,
+});
+
+/**
+ * Issue 229: a journal entry's company-currency settlements and its
+ * generated held-tax lines (on the payment account's side, what moves:
+ * a sales invoice's credit, a purchase invoice's debit).
+ */
+function pendingHeldRowsOf(
+  fyo: Fyo,
+  lines: Record<string, unknown>[],
+  date: string,
+  reference: { schemaName: string; name: string }
+): PendingForeignRow[] {
+  const rows: PendingForeignRow[] = [];
+  for (const l of lines) {
+    if (l.heldTaxOf) {
+      if (l.account === l.heldTaxFrom) continue;
+      const settles = {
+        schemaName: String(l.heldTaxOfType),
+        name: String(l.heldTaxOf),
+      };
+      const credit = pesa(fyo, l.credit).sub(pesa(fyo, l.debit));
+      rows.push({
+        ...noRow(date, reference, settles, fyo),
+        kind: 'held',
+        held: {
+          payment_account: String(l.account),
+          account: String(l.heldTaxFrom),
+          amount:
+            settles.schemaName === ModelNameEnum.SalesInvoice
+              ? credit
+              : credit.neg(),
+        },
+      });
+    } else if (l.referenceType && l.referenceName && !l.currency) {
+      const settles = {
+        schemaName: String(l.referenceType),
+        name: String(l.referenceName),
+      };
+      const credit = pesa(fyo, l.credit).sub(pesa(fyo, l.debit));
+      rows.push({
+        ...noRow(date, reference, settles, fyo),
+        kind: 'settled',
+        settled:
+          settles.schemaName === ModelNameEnum.SalesInvoice
+            ? credit
+            : credit.neg(),
+      });
+    }
+  }
+  return rows;
+}
+
+/** Issue 229: a payment's settlements and its held-tax rows. */
+function pendingPaymentRowsOf(
+  fyo: Fyo,
+  content: Record<string, unknown>
+): PendingForeignRow[] {
+  const date = String(content.date ?? '');
+  const reference = {
+    schemaName: ModelNameEnum.Payment as string,
+    name: String(content.name ?? ''),
+  };
+  const rows: PendingForeignRow[] = [];
+  for (const f of (content.for ?? []) as Record<string, unknown>[]) {
+    if (!f.referenceType || !f.referenceName) continue;
+    rows.push({
+      ...noRow(
+        date,
+        reference,
+        { schemaName: String(f.referenceType), name: String(f.referenceName) },
+        fyo
+      ),
+      kind: 'settled',
+      settled: pesa(fyo, f.amount).abs(),
+    });
+  }
+  for (const t of (content.taxes ?? []) as Record<string, unknown>[]) {
+    if (!t.heldTaxOf) continue;
+    rows.push({
+      ...noRow(
+        date,
+        reference,
+        { schemaName: String(t.heldTaxOfType), name: String(t.heldTaxOf) },
+        fyo
+      ),
+      kind: 'held',
+      held: {
+        payment_account: String(t.account),
+        account: String(t.from_account),
+        amount: pesa(fyo, t.amount),
+      },
+    });
+  }
+  return rows;
+}
+
+/** A journal entry's foreign-account rows (the projection's own kind). */
+function foreignRowsOf(
+  fyo: Fyo,
+  lines: Record<string, unknown>[],
+  date: string,
+  reference: { schemaName: string; name: string }
+): PendingForeignRow[] {
   return lines
     .filter((l) => l.currency && !l.isExchangeDifference)
     .map((l) => ({
@@ -189,7 +328,7 @@ export function pendingForeignRowsOf(
  */
 export function pendingSettlements(fyo: Fyo): PendingSettlement[] {
   return (pendingRows.get(fyo) ?? [])
-    .filter((r) => r.settles)
+    .filter((r) => r.settles && !r.kind)
     .map((r) => {
       const sales = r.settles!.schemaName === ModelNameEnum.SalesInvoice;
       return {
@@ -200,6 +339,22 @@ export function pendingSettlements(fyo: Fyo): PendingSettlement[] {
         base: sales ? r.base.neg() : r.base,
       };
     });
+}
+
+/**
+ * Issue 229: a projection's pending company-currency settlements and
+ * held-tax moves of one invoice.
+ */
+export function pendingHeldOf(
+  fyo: Fyo,
+  invoice: { schemaName: string; name: string }
+): PendingForeignRow[] {
+  return (pendingRows.get(fyo) ?? []).filter(
+    (r) =>
+      r.kind &&
+      r.settles?.schemaName === invoice.schemaName &&
+      r.settles?.name === invoice.name
+  );
 }
 
 /**
@@ -321,7 +476,7 @@ export async function getForeignBalance(
   }
 
   for (const r of pendingRows.get(fyo) ?? []) {
-    if (r.account !== account || r.date > date) {
+    if (r.kind || r.account !== account || r.date > date) {
       continue;
     }
 

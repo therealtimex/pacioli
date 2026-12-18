@@ -22,6 +22,13 @@
  * the invoice's currency against what it still owes
  * (Invoice/foreignInvoice.ts foreignInvoicePosition).
  *
+ * Issue 229: an invoice whose tax is held until payment (a tax template
+ * row with a payment account) is settled too: the entry gets generated
+ * lines that move its part of the held tax, as a payment does
+ * (heldTaxLines.ts). They were refused before
+ * (`JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`), so a foreign-currency one,
+ * which a payment can't settle, couldn't be settled at all.
+ *
  * Refused, with a code (no returns, no Payment references):
  * - `JOURNAL_REFERENCE_INCOMPLETE`: only one of the two fields is set;
  * - `JOURNAL_REFERENCE_TYPE`: not a SalesInvoice or PurchaseInvoice;
@@ -33,11 +40,6 @@
  * - `JOURNAL_REFERENCE_NOT_FOUND`: no such invoice;
  * - `JOURNAL_REFERENCE_NOT_POSTED`: a draft or cancelled invoice;
  * - `JOURNAL_REFERENCE_RETURN`: a return (credit or debit note);
- * - `JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`: an invoice with a tax whose
- *   template row has a payment account. A Payment moves that tax from its
- *   account to the payment account as it settles the invoice
- *   (Payment.getTaxSummary); a journal entry does not, so the tax would
- *   stay on its account. Settle such an invoice with a payment;
  * - `JOURNAL_REFERENCE_ACCOUNT` / `JOURNAL_REFERENCE_PARTY`: the line is not
  *   on the invoice's receivable or payable account with the invoice's party;
  * - `JOURNAL_REFERENCE_SIDE`: the line does not lower the outstanding (a
@@ -153,33 +155,6 @@ type RawInvoice = {
   outstandingAmount?: string | number;
 };
 
-/** The invoice's tax templates' accounts that have a payment account. */
-async function paymentAccountTaxes(
-  fyo: Fyo,
-  schemaName: string,
-  name: string
-): Promise<string[]> {
-  const itemSchema =
-    schemaName === ModelNameEnum.SalesInvoice
-      ? ModelNameEnum.SalesInvoiceItem
-      : ModelNameEnum.PurchaseInvoiceItem;
-  const items = (await fyo.db.getAllRaw(itemSchema, {
-    fields: ['tax'],
-    filters: { parent: name },
-  })) as { tax?: string | null }[];
-  const templates = [...new Set(items.map((i) => i.tax).filter(Boolean))];
-  if (!templates.length) {
-    return [];
-  }
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
-    fields: ['account', 'payment_account'],
-    filters: { parent: ['in', templates as string[]] },
-  })) as { account: string; payment_account?: string | null }[];
-  return [
-    ...new Set(rows.filter((r) => r.payment_account).map((r) => r.account)),
-  ];
-}
-
 async function loadInvoice(
   fyo: Fyo,
   schemaName: string,
@@ -276,17 +251,6 @@ export async function validateJournalReferences(
         'JOURNAL_REFERENCE_RETURN',
         `${label}: ${name} is a return of ${invoice.returnAgainst}; a ` +
           `journal entry cannot settle a return yet.`
-      );
-    }
-
-    const moved = await paymentAccountTaxes(fyo, schemaName, name);
-    if (moved.length) {
-      throw new JournalReferenceError(
-        'JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX',
-        `${label}: ${name} has a tax with a payment account (${moved.join(
-          ', '
-        )}), which a payment moves when it settles the invoice and a ` +
-          `journal entry does not; settle it with a payment.`
       );
     }
 

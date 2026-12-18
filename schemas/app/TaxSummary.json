@@ -57,6 +57,30 @@
       "label": "Foreign Exchange Rate",
       "fieldtype": "Float",
       "description": "The invoice's printed rate: company currency per unit of the foreign currency."
+    },
+    {
+      "fieldname": "heldTaxOfType",
+      "label": "Held Tax Of Type",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "SalesInvoice",
+          "label": "Sales"
+        },
+        {
+          "value": "PurchaseInvoice",
+          "label": "Purchase"
+        }
+      ],
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "heldTaxOf",
+      "label": "Held Tax Of",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "On a payment: the invoice whose tax held until payment this row moves (issue 229). Data, not a link: its type is heldTaxOfType, and a link back to the invoice would make a cycle of links."
     }
   ],
   "tableFields": ["account", "rate", "amount"]

@@ -155,6 +155,15 @@ function paymentContent(doc: Doc): PostingContent {
     taxes: rows(doc.taxes).map((row) => ({
       account: str(row.account),
       amount: money(row.amount),
+      // Issue 229: the held tax's own account and its invoice, only when
+      // the row names one, so no other payment's hash changes.
+      ...(row.heldTaxOf
+        ? {
+            from_account: str(row.from_account),
+            heldTaxOfType: str(row.heldTaxOfType),
+            heldTaxOf: str(row.heldTaxOf),
+          }
+        : {}),
     })),
     // Pacioli (#36): the source files the document was recorded from,
     // sorted by sha256. Shape 4, always present ([] when none).
@@ -375,6 +384,15 @@ function journalEntryContent(doc: Doc): PostingContent {
         ? {
             referenceType: str(row.referenceType),
             referenceName: str(row.referenceName),
+          }
+        : {}),
+      // Issue 229: a generated line moving an invoice's held tax, only
+      // when set.
+      ...(row.heldTaxOf
+        ? {
+            heldTaxOfType: str(row.heldTaxOfType),
+            heldTaxOf: str(row.heldTaxOf),
+            heldTaxFrom: str(row.heldTaxFrom),
           }
         : {}),
       // Pacioli (Spike 04 / WP1.3): only on foreign-currency and generated
