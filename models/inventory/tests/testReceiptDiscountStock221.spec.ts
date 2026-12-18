@@ -452,6 +452,8 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       'the 2 go back at what they are worth now, 90,000 each'
     );
     const note = withReturnReason((await i.getReturnDoc()) as Invoice);
+    // Its own day, not today's: the ahead leg runs a year later.
+    await note.set('date', day('2026-10-12'));
     await (note.items as Doc[])[0].set('quantity', -2);
     await note.sync();
     await note.submit();

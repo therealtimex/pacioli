@@ -54,6 +54,7 @@ import {
   stockDatesUpdatedAt,
   stockEntriesInOrder,
 } from './stockOrder';
+import { receiptDiscountPerUnit } from './receiptDiscount';
 import { assertWorthKept, StoredEntry, WorthChange } from './stockWorth';
 import { ValuationMethod } from './types';
 
@@ -1219,6 +1220,13 @@ export async function documentLineValues(
       .flatMap((e) => (e.lots ?? []).map((l) => l.source))
   );
   const receiptRates = rates;
+  // Issue 221: per receipt, its invoices' discount per unit (moving average).
+  const perUnit = new Map<string, Map<string, Money>>();
+  const discountPerUnit = async (receipt: string) => {
+    if (!perUnit.has(receipt))
+      perUnit.set(receipt, await receiptDiscountPerUnit(fyo, receipt, date));
+    return perUnit.get(receipt)!;
+  };
   // Per receipt item (and batch): units returned against the receipt
   // already, and by this document's earlier lines (moving average).
   const returning = await earlierReturnsOf(doc);
@@ -1276,6 +1284,15 @@ export async function documentLineValues(
         // receipt's lot; refused when the lot has fewer units left.
         const lot = sourceOf(ModelNameEnum.PurchaseReceipt, rate.receipt);
         const rateKey = `${line.item}\u0000${line.batch ?? ''}`;
+        // Issue 221 (verdict v26 S1): under moving average, at the
+        // receipt's rate less the discount its invoices took off the goods,
+        // the price the debit note clears; never what a lot's layers hold.
+        const netRate =
+          v.method === ValuationMethod.MovingAverage
+            ? rate.rate.sub(
+                (await discountPerUnit(rate.receipt)).get(rateKey) ?? zero
+              )
+            : null;
         if (v.method === ValuationMethod.MovingAverage) {
           // Lead r11 decision 2 (ERPNext's check): up to the receipt's
           // quantity less its earlier returns; what's in stock at the
@@ -1293,7 +1310,7 @@ export async function documentLineValues(
           // verifier-2 r35 item 1: at the receipt's rate it must not take
           // more value than the location holds, or the stock goes negative
           // (a credit at zero quantity) and the next issue breaks the tie.
-          const returned = v.round(rate.rate.mul(quantityText(-qty)));
+          const returned = v.round(netRate!.mul(quantityText(-qty)));
           const onHand = v.state(key).value;
           if (returned.gt(onHand)) {
             const fmt = (m: Money) => fyo.format(m, 'Currency');
@@ -1336,7 +1353,9 @@ export async function documentLineValues(
         // Issue 221: a lot a purchase invoice lowered (its discount on
         // goods still in stock) goes back at what the units taken from it
         // are worth, so 3389 takes back what the invoice cleared.
-        const cost = loweredLots.has(lot)
+        const cost = netRate
+          ? v.round(netRate.mul(quantityText(-qty)))
+          : loweredLots.has(lot)
           ? v.lotHeadValue(key, lot, -qty)
           : v.round(rate.rate.mul(quantityText(-qty)));
         v.apply(key, qty, cost.neg(), { lot, costing: true });

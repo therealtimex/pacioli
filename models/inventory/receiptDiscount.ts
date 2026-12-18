@@ -277,6 +277,76 @@ export async function receiptDiscountParts(
 }
 
 /**
+ * Issue 221 (verdict v26 S1): per unit of each item and batch (key
+ * `item\u0000batch`), the discount before tax that the receipt's posted
+ * invoices dated on or before `upTo` took off the goods: those that split it
+ * when they posted, and those posted before issue 221 that a posted
+ * correction split. A moving-average receipt return goes back at the
+ * receipt's rate less this, the price its debit note clears.
+ */
+export async function receiptDiscountPerUnit(
+  fyo: Fyo,
+  receipt: string,
+  upTo: string
+): Promise<Map<string, Money>> {
+  const out = new Map<string, Money>();
+  if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return out;
+  const invoices = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name', 'date', 'returnAgainst'],
+    filters: { backReference: receipt, submitted: true, cancelled: false },
+  })) as Record<string, unknown>[];
+  const settings = fyo.singles.InventorySettings;
+  const splitAccounts = [
+    settings?.stockInHand as string,
+    settings?.costOfGoodsSold as string,
+  ].filter(Boolean);
+  const sums = new Map<string, { discount: Money; units: number }>();
+  for (const row of invoices) {
+    if (row.returnAgainst) continue;
+    const name = String(row.name);
+    const day =
+      row.date instanceof Date
+        ? row.date.toISOString().slice(0, 10)
+        : String(row.date ?? '').slice(0, 10);
+    if (day > upTo) continue;
+    const split = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['name'],
+      filters: {
+        referenceType: ModelNameEnum.PurchaseInvoice,
+        referenceName: name,
+        account: ['in', splitAccounts.length ? splitAccounts : ['']],
+      },
+    })) as unknown[];
+    const corrected = split.length
+      ? []
+      : ((await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+          fields: ['name'],
+          filters: {
+            discountCorrectionOf: name,
+            submitted: true,
+            cancelled: false,
+          },
+        })) as unknown[]);
+    if (!split.length && !corrected.length) continue;
+    const invoice = (await fyo.doc.getDoc(
+      ModelNameEnum.PurchaseInvoice,
+      name
+    )) as Invoice;
+    for (const line of await receiptLineDiscounts(invoice)) {
+      const batch = (invoice.items?.[line.index]?.batch as string) || '';
+      const key = `${line.item}\u0000${batch}`;
+      const at = sums.get(key) ?? { discount: fyo.pesa(0), units: 0 };
+      at.discount = at.discount.add(line.discount);
+      at.units += Math.abs(line.quantity);
+      sums.set(key, at);
+    }
+  }
+  for (const [key, at] of sums)
+    if (at.units) out.set(key, at.discount.div(String(at.units)));
+  return out;
+}
+
+/**
  * A posted invoice keeps the split it posted: what its value-only stock
  * entries hold is the part in stock. One posted before issue 221 (no such
  * entry and no cost-of-sales or stock row of its own) has none.
