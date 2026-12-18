@@ -394,6 +394,31 @@ test('refused by name: neither rate, both disagreeing, vndRate out of place', as
   t.end();
 });
 
+test('exchangeRate only: the return reads its line rate, to a VND rate’s 9 decimals', async (t) => {
+  // Verifier v33 S3: 1 / 0.000039 = 25641.02564102564… has more decimals
+  // than a VND rate (VND_RATE_PATTERN); get_fct_return threw on it.
+  const inv = await bill(VND_PARTY, '30000000', '0.00004');
+  const p = await pay(inv, '30000000', { exchangeRate: '0.000039' });
+  t.deepEqual([p.fct.drafted, 'vndRate' in p], [true, false]);
+  await post([{ schemaName: 'JournalEntry', name: p.journalEntry.name }]);
+  const r = await read('get_fct_return', {
+    period: '2026-08',
+    contractors: [
+      {
+        party: VND_PARTY,
+        vatGroup: 'services',
+        citLine: 'services',
+        priceIncludesTax: true,
+        treatyCitReliefPercent: 0,
+      },
+    ],
+  });
+  const c = r.contractors.find((x: Any) => x.party === VND_PARTY);
+  t.ok(c, 'read, not thrown');
+  t.equal(c.ledger.currency, 'USD');
+  t.end();
+});
+
 test('unchanged: a USD invoice from a USD account drafts the payment alone', async (t) => {
   const pi = await write('create_draft_purchase_invoice', {
     party: USD_PARTY,
