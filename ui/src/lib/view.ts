@@ -122,6 +122,8 @@ export interface ReceiptDiscount {
   receipt: string;
   posted: boolean;
   corrects?: string;
+  /** Issue 221 S3: a debit note's or a receipt return's (else the invoice's). */
+  kind?: 'note' | 'return';
   rows: {
     item: string;
     location: string;
@@ -130,6 +132,13 @@ export interface ReceiptDiscount {
     discount: string;
     inStock: string;
     sold: string;
+    back?: string;
+    atNet?: number;
+    rated?: number;
+    unbilled?: number;
+    billed?: number;
+    rate?: string;
+    net?: string;
   }[];
 }
 export interface CostsNothingRow {

@@ -5764,6 +5764,26 @@ export default language({
       "Bút toán này đã điều chỉnh {invoice}. Hóa đơn đó được ghi sổ trước khi Pacioli trừ chiết khấu trước thuế vào giá trị hàng, nên chiết khấu trên hàng nhận theo {receipt} vẫn nằm ở hàng đã nhận chưa có hóa đơn. Bút toán này đã tất toán số đó và đã trừ vào hàng còn tồn kho và giá vốn của hàng đã bán:",
     'receiptDiscount.correctionRow':
       "{item} tại {location}: trừ {inStock} vào {left} trên {units} đơn vị còn tồn kho, trừ {sold} vào giá vốn hàng bán",
+    'receiptDiscount.note':
+      "Hóa đơn điều chỉnh giảm này nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy hóa đơn tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng được cộng lại vào giá trị hàng: {where}.",
+    'receiptDiscount.notePosted':
+      "Hóa đơn điều chỉnh giảm này đã nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy hóa đơn đã tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng đã được cộng lại vào giá trị hàng: {where}.",
+    'receiptDiscount.noteAtNet':
+      "{atNet} đơn vị đã được trả lại nhà cung cấp theo giá đã trừ chiết khấu, nên được nhận lại theo giá đó.",
+    'receiptDiscount.whereStock':
+      "{inStock} vào hàng còn tồn kho",
+    'receiptDiscount.whereSold':
+      "{sold} vào giá vốn hàng đã bán",
+    'receiptDiscount.whereBoth':
+      "{inStock} vào hàng còn tồn kho và {sold} vào giá vốn hàng đã bán",
+    'receiptDiscount.return':
+      "Phiếu trả hàng này trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã trừ chiết khấu vào giá trị hàng. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã trừ chiết khấu:",
+    'receiptDiscount.returnPosted':
+      "Phiếu trả hàng này đã trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã trừ chiết khấu vào giá trị hàng. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã trừ chiết khấu:",
+    'receiptDiscount.returnRow':
+      "{item}: {unbilled} chưa có hóa đơn theo giá {rate}, {billed} đã có hóa đơn theo giá {net}",
+    'receiptDiscount.back':
+      "{back} của khoản chiết khấu là trên hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi hóa đơn điều chỉnh giảm nhận lại số hàng đó.",
     'receiptDiscount.preview':
       "Bản xem trước: cách áp dụng quy định Việt Nam cho trường hợp này vẫn đang được xác nhận (VN-Q12).",
     'stock.col.balanceQuantity': 'Số lượng sau',

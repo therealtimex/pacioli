@@ -15,6 +15,11 @@ import {
   writeDiscountStock,
 } from 'models/inventory/receiptDiscount';
 import {
+  NoteBackPart,
+  noteBackParts,
+  writeNoteStock,
+} from 'models/inventory/receiptBilling';
+import {
   assertNoCorrectionStands,
   assertNoDiscountedReturnStands,
 } from 'models/inventory/receiptDiscountCorrection';
@@ -27,9 +32,12 @@ export class PurchaseInvoice extends Invoice {
    * afterSubmit posts.
    */
   _receiptParts?: ReceiptDiscountPart[];
+  /** Issue 221 S3: a debit note's units back at the receipt's rate. */
+  _noteParts?: NoteBackPart[];
 
   async beforeSubmit(): Promise<void> {
     this._receiptParts = await receiptDiscountParts(this);
+    this._noteParts = await noteBackParts(this);
     await super.beforeSubmit();
 
     if (this.isReturn) {
@@ -73,6 +81,9 @@ export class PurchaseInvoice extends Invoice {
     const parts = this._receiptParts ?? [];
     this._receiptParts = undefined;
     await writeDiscountStock(this, parts);
+    const back = this._noteParts ?? [];
+    this._noteParts = undefined;
+    await writeNoteStock(this, back);
   }
 
   /**
@@ -119,11 +130,14 @@ export class PurchaseInvoice extends Invoice {
     const parts = this.isReturn
       ? []
       : this._receiptParts ?? (await receiptDiscountParts(this));
+    const noteBack = this.isReturn
+      ? this._noteParts ?? (await noteBackParts(this))
+      : [];
     const lowered = new Map<number, Money>();
     for (const p of parts) {
       lowered.set(
         p.index,
-        (lowered.get(p.index) ?? this.fyo.pesa(0)).add(p.discount)
+        (lowered.get(p.index) ?? this.fyo.pesa(0)).add(p.discount.sub(p.back))
       );
     }
     for (const [i, item] of this.items!.entries()) {
@@ -131,9 +145,13 @@ export class PurchaseInvoice extends Invoice {
       // #42 P2: the line's cost centre and project (an expense row only).
       const dims = { costCenter: item.costCenter, project: item.project };
       if (this.isReturn) {
+        // Issue 221 S3: units back at the receipt's rate clear 3389 at it.
+        const extra = noteBack
+          .filter((p) => p.index === i)
+          .reduce((a, p) => a.add(p.toStock).add(p.toSales), this.fyo.pesa(0));
         await posting.credit(
           item.account!,
-          m(atRate(amount, fx?.lines[i])),
+          m(atRate(amount, fx?.lines[i])).add(extra),
           undefined,
           undefined,
           dims
@@ -150,6 +168,24 @@ export class PurchaseInvoice extends Invoice {
         undefined,
         dims
       );
+    }
+    if (noteBack.length) {
+      // Issue 221 S3: their discount back where the invoice took it off.
+      const settings = this.fyo.singles.InventorySettings;
+      for (const p of noteBack) {
+        const line = this.items![p.index];
+        const dims = { costCenter: line.costCenter, project: line.project };
+        if (!p.toStock.isZero())
+          await posting.debit(settings?.stockInHand as string, p.toStock);
+        if (!p.toSales.isZero())
+          await posting.debit(
+            settings?.costOfGoodsSold as string,
+            p.toSales,
+            undefined,
+            undefined,
+            dims
+          );
+      }
     }
     if (parts.length) {
       const settings = this.fyo.singles.InventorySettings;

@@ -22,9 +22,36 @@ const props = defineProps<{
   discount: ReceiptDiscount;
   currency: string | null;
 }>();
-const total = (field: 'inStock' | 'sold') =>
-  unitsToString(sumUnits(props.discount.rows.map((r) => r[field])));
+const total = (field: 'inStock' | 'sold' | 'back') =>
+  unitsToString(sumUnits(props.discount.rows.map((r) => r[field] ?? '0')));
+/** Issue 221 S3: an invoice's discount on units already sent back. */
+const back = computed(() => (props.discount.kind ? '0' : total('back')));
+const posted = () => (props.discount.posted ? 'Posted' : '');
+/** Issue 221 S3: units counted once per item (a note's rows are by place). */
+const once = (field: 'rated' | 'atNet') => {
+  const seen = new Map<string, number>();
+  for (const r of props.discount.rows) seen.set(r.item, r[field] ?? 0);
+  return [...seen.values()].reduce((a, n) => a + n, 0);
+};
 const lead = computed(() => {
+  if (props.discount.kind === 'return')
+    return t(`receiptDiscount.return${posted()}`, {
+      receipt: props.discount.receipt,
+    });
+  if (props.discount.kind === 'note') {
+    const inStock = total('inStock');
+    const sold = total('sold');
+    const where =
+      Number(sold) === 0 ? 'Stock' : Number(inStock) === 0 ? 'Sold' : 'Both';
+    return t(`receiptDiscount.note${posted()}`, {
+      rated: once('rated'),
+      receipt: props.discount.receipt,
+      where: t(`receiptDiscount.where${where}`, {
+        inStock: amt(inStock, props.currency),
+        sold: amt(sold, props.currency),
+      }),
+    });
+  }
   if (props.discount.corrects)
     return t(
       `receiptDiscount.corrects${props.discount.posted ? 'Posted' : ''}`,
@@ -46,8 +73,34 @@ const lead = computed(() => {
   <div data-test="receipt-discount">
     <Notice level="note">
       <p data-test="receipt-discount-lead">{{ lead }}</p>
+      <p
+        v-if="discount.kind === 'note' && once('atNet')"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-at-net"
+      >
+        {{ t('receiptDiscount.noteAtNet', { atNet: once('atNet') }) }}
+      </p>
       <ul
-        v-if="discount.corrects || discount.rows.length > 1"
+        v-if="discount.kind === 'return'"
+        class="mt-1 list-disc pl-4 text-sm"
+        data-test="receipt-discount-rows"
+      >
+        <li v-for="(r, i) in discount.rows" :key="i" class="break-words">
+          {{
+            t('receiptDiscount.returnRow', {
+              item: r.item,
+              unbilled: r.unbilled ?? 0,
+              billed: r.billed ?? 0,
+              rate: amt(r.rate ?? '0', currency),
+              net: amt(r.net ?? '0', currency),
+            })
+          }}
+        </li>
+      </ul>
+      <ul
+        v-else-if="
+          !discount.kind && (discount.corrects || discount.rows.length > 1)
+        "
         class="mt-1 list-disc pl-4 text-sm"
         data-test="receipt-discount-rows"
       >
@@ -71,6 +124,13 @@ const lead = computed(() => {
           }}
         </li>
       </ul>
+      <p
+        v-if="Number(back) !== 0"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-back"
+      >
+        {{ t('receiptDiscount.back', { back: amt(back, currency) }) }}
+      </p>
       <p class="mt-1 text-sm" data-test="receipt-discount-why">
         {{ t('receiptDiscount.why') }}
       </p>

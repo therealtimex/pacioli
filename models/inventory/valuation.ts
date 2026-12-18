@@ -56,6 +56,8 @@ import {
   stockEntriesInOrder,
 } from './stockOrder';
 import { receiptDiscountPerUnit } from './receiptDiscount';
+import { receiptBilling } from './receiptBilling';
+import type { ReceiptBilling } from './receiptBilling';
 import { assertWorthKept, StoredEntry, WorthChange } from './stockWorth';
 import { ValuationMethod } from './types';
 
@@ -99,6 +101,11 @@ interface Layer {
   source?: string;
   /** Issue 208: its value went to what was below 0 there. */
   levelled?: boolean;
+  /**
+   * Issue 221 S3: a value-only entry lowered it (an invoice's discount on
+   * units still in stock). In memory only: a note raises these first.
+   */
+  lowered?: boolean;
 }
 
 interface KeyState {
@@ -714,6 +721,12 @@ class Valuer {
    */
   lower(s: KeyState, lots: LotPart[], value: Money) {
     const zero = this.fyo.pesa(0);
+    if (value.isPositive() && !value.isZero()) {
+      const rest = this.raise(s, lots, value);
+      if (!rest.length) return;
+      lots = rest.map((r) => r.part);
+      value = rest.reduce((a, r) => a.add(r.value), zero);
+    }
     const parts = lots.filter((l) => l.quantity > 0);
     const units = parts.reduce((a, l) => a + l.quantity, 0);
     if (!units) return;
@@ -737,6 +750,7 @@ class Valuer {
           const v = this.share(l.value, take, l.quantity);
           const t: Layer = { quantity: take, value: v, source: l.source };
           if (l.levelled) t.levelled = true;
+          if (l.lowered) t.lowered = true;
           l.quantity -= take;
           l.value = l.value.sub(v);
           s.layers.splice(i + 1, 0, t);
@@ -759,10 +773,85 @@ class Valuer {
             ? here.sub(put)
             : this.share(here, l.quantity, found);
         l.value = l.value.add(p);
+        if (p.isNegative()) l.lowered = true;
         put = put.add(p);
       });
     });
     this.level(s);
+  }
+
+  /**
+   * Issue 221 S3: a debit note's value-only entry (a positive value) puts a
+   * discount back onto units it takes back at the receipt's rate: the
+   * lot's **first** lowered units, so the units not yet invoiced stay at
+   * the lot's head, where a receipt return takes them. Gives back what it
+   * found no lowered units for (an older ledger), for `lower`'s tail rule.
+   */
+  raise(
+    s: KeyState,
+    lots: LotPart[],
+    value: Money
+  ): { part: LotPart; value: Money }[] {
+    const zero = this.fyo.pesa(0);
+    const parts = lots.filter((l) => l.quantity > 0);
+    const units = parts.reduce((a, l) => a + l.quantity, 0);
+    const rest: { part: LotPart; value: Money }[] = [];
+    if (!units) return rest;
+    let given = zero;
+    parts.forEach((part, pi) => {
+      const partValue =
+        pi === parts.length - 1
+          ? value.sub(given)
+          : this.share(value, part.quantity, units);
+      given = given.add(partValue);
+      let want = part.quantity;
+      const head: Layer[] = [];
+      for (let i = 0; i < s.layers.length; i++) {
+        if (isNothing(want, part.quantity)) break;
+        const l = s.layers[i];
+        if (l.source !== part.source || l.quantity <= 0 || !l.lowered) continue;
+        const take = takeOf(want, l.quantity);
+        if (take === l.quantity) head.push(l);
+        else {
+          const v = this.share(l.value, take, l.quantity);
+          const t: Layer = { quantity: take, value: v, source: l.source };
+          if (l.levelled) t.levelled = true;
+          l.quantity -= take;
+          l.value = l.value.sub(v);
+          s.layers.splice(i, 0, t);
+          head.push(t);
+          i++;
+        }
+        want -= take;
+      }
+      const found = isNothing(want, part.quantity)
+        ? part.quantity
+        : part.quantity - want;
+      const here = !head.length
+        ? zero
+        : found === part.quantity
+        ? partValue
+        : this.share(partValue, found, part.quantity);
+      let put = zero;
+      head.forEach((l, j) => {
+        const p =
+          j === head.length - 1
+            ? here.sub(put)
+            : this.share(here, l.quantity, found);
+        l.value = l.value.add(p);
+        delete l.lowered;
+        put = put.add(p);
+      });
+      if (found < part.quantity)
+        rest.push({
+          part: {
+            ...part,
+            quantity: part.quantity - (head.length ? found : 0),
+          },
+          value: partValue.sub(here),
+        });
+    });
+    return rest;
   }
 
   /**
@@ -1079,6 +1168,11 @@ export interface LineValues {
   lots?: LotPart[] | null;
   /** Issue 208: why the outflow costs 0, where value below 0 is why. */
   nothing?: WhyNothing;
+  /**
+   * Issue 221 S3: a receipt return's units taken as not yet invoiced (at
+   * the receipt's rate) and as invoiced (at the rate less their discount).
+   */
+  receiptSplit?: { unbilled: number; billed: number; rate: Money; net: Money };
 }
 
 /**
@@ -1226,6 +1320,20 @@ export async function documentLineValues(
       perUnit.set(receipt, await receiptDiscountPerUnit(fyo, receipt, date));
     return perUnit.get(receipt)!;
   };
+  // Issue 221 S3: per receipt, its units at this date without this
+  // document (receiptBilling); its earlier lines move them.
+  const billings = new Map<string, Map<string, ReceiptBilling>>();
+  const billingOf = async (receipt: string) => {
+    if (!billings.has(receipt))
+      billings.set(
+        receipt,
+        await receiptBilling(fyo, receipt, date, {
+          schemaName: doc.schemaName,
+          name: doc.name,
+        })
+      );
+    return billings.get(receipt)!;
+  };
   // Per receipt item (and batch): units returned against the receipt
   // already, and by this document's earlier lines (moving average).
   const returning = await earlierReturnsOf(doc);
@@ -1283,15 +1391,56 @@ export async function documentLineValues(
         // receipt's lot; refused when the lot has fewer units left.
         const lot = sourceOf(ModelNameEnum.PurchaseReceipt, rate.receipt);
         const rateKey = `${line.item}\u0000${line.batch ?? ''}`;
-        // Issue 221 (verdict v26 S1): under moving average, at the
-        // receipt's rate less the discount its invoices took off the goods,
-        // the price the debit note clears; never what a lot's layers hold.
-        const netRate =
+        // Issue 221 S3 (DESIGN-221-s3.md): the receipt's units not yet
+        // invoiced first, at its rate; then invoiced ones at the rate less
+        // their discount per unit, the price their debit note clears. FIFO
+        // does it through the lot (the invoice lowered its last units; a
+        // return takes its head); moving average from the receipt's
+        // history (receiptBilling), never what a lot's layers hold.
+        const perUnit =
+          (await discountPerUnit(rate.receipt)).get(rateKey) ?? zero;
+        const net = rate.rate.sub(perUnit);
+        // The units it takes: the lot's head (the invoice lowered its last
+        // units, the billed ones it found in stock). Billed = what the head
+        // is lowered by, over the discount per unit. FIFO takes what the
+        // layers hold; moving average the receipt's rate for unbilled units
+        // and the rate less the discount for billed ones.
+        const unbilled =
           v.method === ValuationMethod.MovingAverage
-            ? rate.rate.sub(
-                (await discountPerUnit(rate.receipt)).get(rateKey) ?? zero
-              )
-            : null;
+            ? (await billingOf(rate.receipt)).get(rateKey)?.unbilled ?? 0
+            : 0;
+        const takeBack = (n: number) => {
+          const atRate = v.round(rate.rate.mul(quantityText(n)));
+          const head = loweredLots.has(lot)
+            ? v.lotHeadValue(key, lot, n)
+            : atRate;
+          const fromLot = perUnit.isZero()
+            ? 0
+            : Math.min(
+                n,
+                Math.max(
+                  0,
+                  Math.round((atRate.sub(head).float / perUnit.float) * 1000) /
+                    1000
+                )
+              );
+          // Moving average: the layers' values aren't the receipt's prices
+          // once receipts mix, so the split is the receipt's history
+          // (receiptBilling): its unbilled units first, the rest billed.
+          const billed =
+            v.method === ValuationMethod.MovingAverage && !perUnit.isZero()
+              ? Math.min(n, Math.max(0, n - Math.max(0, unbilled)))
+              : fromLot;
+          const cost =
+            v.method === ValuationMethod.MovingAverage
+              ? v.round(
+                  rate.rate
+                    .mul(quantityText(n - billed))
+                    .add(net.mul(quantityText(billed)))
+                )
+              : head;
+          return { cost, billed };
+        };
         if (v.method === ValuationMethod.MovingAverage) {
           // Lead r11 decision 2 (ERPNext's check): up to the receipt's
           // quantity less its earlier returns; what's in stock at the
@@ -1309,7 +1458,7 @@ export async function documentLineValues(
           // verifier-2 r35 item 1: at the receipt's rate it must not take
           // more value than the location holds, or the stock goes negative
           // (a credit at zero quantity) and the next issue breaks the tie.
-          const returned = v.round(netRate!.mul(quantityText(-qty)));
+          const returned = takeBack(-qty).cost;
           const onHand = v.state(key).value;
           if (returned.gt(onHand)) {
             const fmt = (m: Money) => fyo.format(m, 'Currency');
@@ -1352,14 +1501,21 @@ export async function documentLineValues(
         // Issue 221: a lot a purchase invoice lowered (its discount on
         // goods still in stock) goes back at what the units taken from it
         // are worth, so 3389 takes back what the invoice cleared.
-        const cost = netRate
-          ? v.round(netRate.mul(quantityText(-qty)))
-          : loweredLots.has(lot)
-          ? v.lotHeadValue(key, lot, -qty)
-          : v.round(rate.rate.mul(quantityText(-qty)));
+        const { cost, billed } = takeBack(-qty);
         v.apply(key, qty, cost.neg(), { lot, costing: true });
         value.out = cost;
         value.lot = rate.receipt;
+        const state = (await billingOf(rate.receipt)).get(rateKey);
+        if (state) {
+          state.unbilled = Math.max(0, state.unbilled - (-qty - billed));
+          state.atNet += billed;
+        }
+        value.receiptSplit = {
+          unbilled: -qty - billed,
+          billed,
+          rate: rate.rate,
+          net,
+        };
       } else if (qty < 0) {
         const cost = v.cost(key, -qty);
         const nothing = cost.isZero() ? v.whyNothing(key, -qty) : null;
@@ -1606,7 +1762,22 @@ async function returnedReceiptRates(
   ) {
     return out;
   }
-  const receipt = String(doc.returnAgainst);
+  return receiptRatesOf(doc.fyo, String(doc.returnAgainst));
+}
+
+/**
+ * Issue 221 S3: a receipt's rate and units received per item (and batch),
+ * as returnedReceiptRates reads them for a return against it.
+ */
+export async function receiptRatesOf(
+  fyo: Fyo,
+  receipt: string
+): Promise<Map<string, { receipt: string; rate: Money; received: number }>> {
+  const out = new Map<
+    string,
+    { receipt: string; rate: Money; received: number }
+  >();
+  const doc = { fyo };
   const rows = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'batch', 'quantity', 'rate', 'value'],
     filters: {

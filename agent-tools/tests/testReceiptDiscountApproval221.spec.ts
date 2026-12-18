@@ -20,7 +20,11 @@ import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { allowAllPostingGateForTests, getTestFyo } from 'tests/helpers';
+import {
+  allowAllPostingGateForTests,
+  getTestFyo,
+  withReturnReason,
+} from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 import { withReceiptDiscount } from '../approvalReceiptDiscount';
 import { decideApproval, describeApproval, getApproval } from '../approvals';
@@ -150,7 +154,7 @@ test('setup: a Vietnamese company with stock and discounting', async () => {
   });
   await setupInstance(':memory:', options, fyo);
   const income = await accountOf('5111');
-  for (const name of ['Hàng Duyệt Một', 'Hàng Duyệt Hai'])
+  for (const name of ['Hàng Duyệt Một', 'Hàng Duyệt Hai', 'Hàng Duyệt Ba'])
     await fyo.doc
       .getNewDoc('Item', {
         name,
@@ -291,6 +295,100 @@ test(
         ?.discountsNotCleared.map((d: Any) => [d.draft, d.stale]),
       [[name, true]],
       "received not billed: the draft can't post as it stands"
+    );
+  })
+);
+
+test(
+  "S3 (the lead's conditions 4 and 6): a receipt return's units as not yet invoiced and invoiced, at which rates; a debit note's split",
+  ungated(async (t) => {
+    const item = 'Hàng Duyệt Ba';
+    const r = await receipt(item, '2026-11-01');
+    const i = await invoiceOf(r.name!, '2026-11-10', false);
+    await (i.items as Doc[])[0].set('quantity', 8);
+    await i.sync();
+    await i.submit();
+    const back = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Duyệt',
+      date: day('2026-11-12'),
+      returnAgainst: r.name,
+      items: [{ item, location: 'Kho Duyệt', quantity: -3, rate: 100000 }],
+    });
+    await back.sync();
+    const ofReturn = async () =>
+      (
+        (await withReceiptDiscount(fyo, {
+          schemaName: 'PurchaseReceipt',
+          name: back.name!,
+        })) as Any
+      ).receiptDiscount;
+    const want = [[item, 2, 1, '100000.00', '90000.00']];
+    const rows = (x: Any) =>
+      x?.rows.map((w: Any) => [w.item, w.unbilled, w.billed, w.rate, w.net]);
+    let view = await ofReturn();
+    t.equal(view?.kind, 'return', 'the return: its own note');
+    t.deepEqual(
+      rows(view),
+      want,
+      'drafted: the 2 not yet invoiced at 100,000, then 1 invoiced at 90,000'
+    );
+    t.equal(view?.posted, false, 'said as to come');
+    t.equal(view?.receipt, r.name, 'it names the receipt');
+    await back.submit();
+    view = await ofReturn();
+    t.deepEqual(rows(view), want, 'posted: the same');
+    t.equal(view?.posted, true, 'said as done');
+
+    const note = withReturnReason((await i.getReturnDoc()) as Invoice);
+    await note.set('date', day('2026-11-15'));
+    await (note.items as Doc[])[0].set('quantity', -3);
+    await note.sync();
+    const ofNote = async () =>
+      (
+        (await withReceiptDiscount(fyo, {
+          schemaName: 'PurchaseInvoice',
+          name: note.name!,
+        })) as Any
+      ).receiptDiscount;
+    const split = (x: Any) =>
+      x?.rows.map((w: Any) => [w.atNet, w.rated, w.inStock, w.sold]);
+    let n = await ofNote();
+    t.equal(n?.kind, 'note', 'the note: its own note');
+    t.deepEqual(
+      split(n),
+      [[1, 2, '20000.00', '0.00']],
+      "drafted: 1 went back at net; 2 at the receipt's rate, their 20,000 back onto the 7 still in stock"
+    );
+    await note.submit();
+    n = await ofNote();
+    t.deepEqual(split(n), [[1, 2, '20000.00', '0.00']], 'posted: the same');
+    t.equal(n?.posted, true, 'said as done');
+    t.notOk(
+      (
+        (await withReceiptDiscount(fyo, {
+          schemaName: 'PurchaseReceipt',
+          name: r.name!,
+        })) as Any
+      ).receiptDiscount,
+      'the receipt itself: none'
+    );
+    // testCantPost215 found it: a return that can't post as it stands (all
+    // 7, then 1 shipped) shows no split and doesn't fail the page.
+    const tooMany = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Duyệt',
+      date: day('2026-11-16'),
+      returnAgainst: r.name,
+      items: [{ item, location: 'Kho Duyệt', quantity: -7, rate: 100000 }],
+    });
+    await tooMany.sync();
+    await ship(item, '2026-11-16', 1);
+    t.deepEqual(
+      await withReceiptDiscount(fyo, {
+        schemaName: 'PurchaseReceipt',
+        name: tooMany.name!,
+      }),
+      {},
+      "a return that can't post: no split, no error"
     );
   })
 );

@@ -18,6 +18,9 @@ import {
   assertCorrectionCurrent,
   debitNotesLess,
 } from 'models/inventory/receiptDiscountCorrection';
+import { noteBackParts } from 'models/inventory/receiptBilling';
+import type { StockTransfer } from 'models/inventory/StockTransfer';
+import { documentLineValues } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
 import { moneyToString } from './money';
 import type { ReceiptDiscount } from './viewTypes';
@@ -30,6 +33,8 @@ export async function withReceiptDiscount(
   const { schemaName, name } = approval;
   if (schemaName === ModelNameEnum.JournalEntry)
     return withCorrection(fyo, name);
+  if (schemaName === ModelNameEnum.PurchaseReceipt)
+    return withReceiptReturn(fyo, name);
   if (
     schemaName !== ModelNameEnum.PurchaseInvoice ||
     !(await fyo.db.exists(schemaName, name))
@@ -38,6 +43,7 @@ export async function withReceiptDiscount(
   const doc = (await fyo.doc.getDoc(schemaName, name, {
     skipDocumentCache: true,
   })) as Invoice;
+  if (doc.isReturn) return withNote(doc);
   const parts = await receiptDiscountParts(doc);
   if (!parts.length) return {};
   return view(parts, Boolean(doc.submitted));
@@ -103,7 +109,96 @@ function view(
         discount: moneyToString(p.discount),
         inStock: moneyToString(p.inStock),
         sold: moneyToString(p.sold),
+        ...(p.back && !p.back.isZero() ? { back: moneyToString(p.back) } : {}),
       })),
+    },
+  };
+}
+
+/**
+ * Issue 221 S3 (the lead's condition 4): a debit note's split: its units
+ * taken back at the receipt's rate, and where their discount goes back.
+ * Nothing when all go back at net (it posts as before).
+ */
+async function withNote(
+  note: Invoice
+): Promise<{ receiptDiscount?: ReceiptDiscount }> {
+  let parts: Awaited<ReturnType<typeof noteBackParts>>;
+  try {
+    parts = await noteBackParts(note);
+  } catch {
+    // Can't post as it stands: the can't-post stop says why.
+    return {};
+  }
+  if (!parts.length) return {};
+  return {
+    receiptDiscount: {
+      receipt: parts[0].receipt,
+      posted: Boolean(note.submitted),
+      kind: 'note',
+      rows: parts.map((p) => ({
+        item: p.item,
+        location: p.location,
+        units: p.units,
+        left: p.stockUnits,
+        discount: moneyToString(p.toStock.add(p.toSales)),
+        inStock: moneyToString(p.toStock),
+        sold: moneyToString(p.toSales),
+        atNet: p.atNet,
+        rated: p.rated,
+      })),
+    },
+  };
+}
+
+/**
+ * Issue 221 S3 (the lead's add): a receipt return's units, as not yet
+ * invoiced at the receipt's rate and as invoiced at the rate less their
+ * discount, when its receipt's invoices took a discount off the goods.
+ */
+async function withReceiptReturn(
+  fyo: Fyo,
+  name: string
+): Promise<{ receiptDiscount?: ReceiptDiscount }> {
+  if (!(await fyo.db.exists(ModelNameEnum.PurchaseReceipt, name))) return {};
+  const doc = (await fyo.doc.getDoc(ModelNameEnum.PurchaseReceipt, name, {
+    skipDocumentCache: true,
+  })) as StockTransfer;
+  if (!doc.isReturn || !doc.returnAgainst) return {};
+  // A return that can't post as it stands (its goods went since: issue
+  // 215's can't-post stop says so) has no split to show.
+  let values: Awaited<ReturnType<typeof documentLineValues>>;
+  try {
+    values = await documentLineValues(doc, doc._getTransferDetails());
+  } catch {
+    return {};
+  }
+  const lines = doc._getTransferDetails();
+  const rows: ReceiptDiscount['rows'] = [];
+  for (const [i, v] of values.entries()) {
+    const s = v.receiptSplit;
+    if (!s || s.net.eq(s.rate)) continue;
+    rows.push({
+      item: String(lines[i].item),
+      location: String(lines[i].fromLocation ?? lines[i].toLocation ?? ''),
+      units: s.unbilled + s.billed,
+      left: 0,
+      discount: '0',
+      inStock: '0',
+      sold: '0',
+      unbilled: s.unbilled,
+      billed: s.billed,
+      rate: moneyToString(s.rate),
+      net: moneyToString(s.net),
+    });
+  }
+  if (!rows.length) return {};
+  return {
+    receiptDiscount: {
+      receipt: String(doc.returnAgainst),
+      posted: Boolean(doc.submitted),
+      kind: 'return',
+      rows,
     },
   };
 }

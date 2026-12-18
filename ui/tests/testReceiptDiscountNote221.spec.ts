@@ -123,3 +123,122 @@ test('issue 221: why the invoice posts to stock and to the cost of goods sold', 
     );
   }
 });
+
+test("issue 221 S3: a receipt return's units, as not yet invoiced and invoiced, at which rates; a debit note's split; an invoice's discount on units already sent back", async (t) => {
+  const ret = await said({
+    receipt: 'PREC-SYN-1',
+    posted: false,
+    kind: 'return',
+    rows: [
+      {
+        ...row,
+        units: 2,
+        left: 0,
+        discount: '0',
+        inStock: '0',
+        sold: '0',
+        unbilled: 1,
+        billed: 1,
+        rate: '100000.00',
+        net: '90000.00',
+      },
+    ],
+  });
+  t.ok(
+    ret.startsWith(
+      'This return sends back goods received with PREC-SYN-1, whose invoice took a discount off what they cost.'
+    ) &&
+      /Synthetic tea: 1 not yet invoiced at .*100,000.*, 1 invoiced at .*90,000/.test(
+        ret
+      ) &&
+      !ret.includes('still in stock'),
+    `the return: ${ret}`
+  );
+  const retPosted = await said({
+    receipt: 'PREC-SYN-1',
+    posted: true,
+    kind: 'return',
+    rows: [],
+  });
+  t.ok(retPosted.startsWith('This return sent back goods'), retPosted);
+  const noteRow = {
+    ...row,
+    units: 2,
+    left: 7,
+    discount: '10000.00',
+    inStock: '10000.00',
+    sold: '0.00',
+    atNet: 1,
+    rated: 1,
+  };
+  const note = await said({
+    receipt: 'PREC-SYN-1',
+    posted: false,
+    kind: 'note',
+    rows: [noteRow],
+  });
+  t.ok(
+    note.startsWith(
+      "This debit note takes back 1 of the units received with PREC-SYN-1 at the receipt's price"
+    ) &&
+      /10,000.* onto the goods still in stock\./.test(note) &&
+      note.includes(
+        '1 of its units went back to the supplier at the price less the discount already'
+      ),
+    `the note: ${note}`
+  );
+  const noteBoth = await said({
+    receipt: 'PREC-SYN-1',
+    posted: true,
+    kind: 'note',
+    rows: [
+      { ...noteRow, atNet: 0, rated: 3 },
+      {
+        ...noteRow,
+        location: 'Store',
+        inStock: '0.00',
+        sold: '20000.00',
+        atNet: 0,
+        rated: 3,
+      },
+    ],
+  });
+  t.ok(
+    noteBoth.startsWith('This debit note took back 3 of the units') &&
+      /10,000.* onto the goods still in stock and .*20,000.* onto the cost of those already sold/.test(
+        noteBoth
+      ) &&
+      !noteBoth.includes('at the price less the discount already'),
+    `posted, both places, an item's units counted once: ${noteBoth}`
+  );
+  const withBack = await said({
+    ...base,
+    rows: [{ ...row, back: '20000.00', sold: '20000.00' }],
+  });
+  t.ok(
+    /20,000.* of the discount is on units already sent back to the supplier/.test(
+      withBack
+    ),
+    `an invoice with units already sent back: ${withBack}`
+  );
+  t.notOk(
+    (await said(base)).includes('already sent back'),
+    'none sent back: not said'
+  );
+  for (const lang of ['vi', 'pl'] as const)
+    for (const kind of ['return', 'note'] as const) {
+      const other = await said(
+        {
+          receipt: 'PREC-SYN-1',
+          posted: false,
+          kind,
+          rows: [{ ...noteRow, unbilled: 1, billed: 1, rate: '1', net: '1' }],
+        },
+        lang
+      );
+      t.ok(
+        other.includes('PREC-SYN-1') && !other.includes('receiptDiscount.'),
+        `${lang} ${kind}: ${other}`
+      );
+    }
+});

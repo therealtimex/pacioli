@@ -5906,6 +5906,26 @@ export default language({
       "This entry corrected {invoice}. That invoice was posted before Pacioli took a discount before tax off what goods cost, so its discount on goods received with {receipt} stayed on goods received not yet invoiced. This entry cleared it, and took it off the goods still in stock and the cost of those already sold:",
     'receiptDiscount.correctionRow':
       "{item} at {location}: {inStock} off the {left} of {units} units still in stock, {sold} off the cost of goods sold",
+    'receiptDiscount.note':
+      "This debit note takes back {rated} of the units received with {receipt} at the receipt's price: they didn't go back to the supplier at the price less the discount. So it clears goods received not yet invoiced at the full price, and their discount goes back onto what they cost: {where}.",
+    'receiptDiscount.notePosted':
+      "This debit note took back {rated} of the units received with {receipt} at the receipt's price: they hadn't gone back to the supplier at the price less the discount. So it cleared goods received not yet invoiced at the full price, and their discount went back onto what they cost: {where}.",
+    'receiptDiscount.noteAtNet':
+      "{atNet} of its units went back to the supplier at the price less the discount already, so they are taken back at that price.",
+    'receiptDiscount.whereStock':
+      "{inStock} onto the goods still in stock",
+    'receiptDiscount.whereSold':
+      "{sold} onto the cost of the goods already sold",
+    'receiptDiscount.whereBoth':
+      "{inStock} onto the goods still in stock and {sold} onto the cost of those already sold",
+    'receiptDiscount.return':
+      "This return sends back goods received with {receipt}, whose invoice took a discount off what they cost. Units not yet invoiced go back first, at the receipt's price; then invoiced ones, at the price less their discount:",
+    'receiptDiscount.returnPosted':
+      "This return sent back goods received with {receipt}, whose invoice took a discount off what they cost. Units not yet invoiced went back first, at the receipt's price; then invoiced ones, at the price less their discount:",
+    'receiptDiscount.returnRow':
+      "{item}: {unbilled} not yet invoiced at {rate}, {billed} invoiced at {net}",
+    'receiptDiscount.back':
+      "{back} of the discount is on units already sent back to the supplier: it stays on goods received not yet invoiced until the debit note takes them back.",
     'receiptDiscount.preview':
       "A preview: how Vietnamese rules apply here is still being confirmed (VN-Q12).",
     'stock.col.balanceQuantity': 'Quantity after',

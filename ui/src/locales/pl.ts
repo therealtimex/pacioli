@@ -6268,6 +6268,26 @@ export default language({
       "Ten zapis skorygował {invoice}. Ta faktura została zaksięgowana, zanim Pacioli zaczął odejmować rabat przed podatkiem od kosztu towaru, więc jej rabat na towar przyjęty dokumentem {receipt} pozostał na koncie towarów przyjętych, a niezafakturowanych. Ten zapis go rozliczył i odjął od towaru nadal w magazynie oraz od kosztu towaru już sprzedanego:",
     'receiptDiscount.correctionRow':
       "{item} w {location}: {inStock} mniej na {left} z {units} szt. nadal w magazynie, {sold} mniej w koszcie towaru sprzedanego",
+    'receiptDiscount.note':
+      "Ta nota obciążeniowa przyjmuje z powrotem {rated} jednostek otrzymanych z {receipt} po cenie z przyjęcia: nie wróciły one do dostawcy po cenie pomniejszonej o rabat. Rozlicza więc towary otrzymane, a niezafakturowane po pełnej cenie, a ich rabat wraca do ich kosztu: {where}.",
+    'receiptDiscount.notePosted':
+      "Ta nota obciążeniowa przyjęła z powrotem {rated} jednostek otrzymanych z {receipt} po cenie z przyjęcia: nie wróciły one do dostawcy po cenie pomniejszonej o rabat. Rozliczyła więc towary otrzymane, a niezafakturowane po pełnej cenie, a ich rabat wrócił do ich kosztu: {where}.",
+    'receiptDiscount.noteAtNet':
+      "{atNet} jej jednostek wróciło już do dostawcy po cenie pomniejszonej o rabat, więc są przyjmowane z powrotem po tej cenie.",
+    'receiptDiscount.whereStock':
+      "{inStock} do towarów wciąż w magazynie",
+    'receiptDiscount.whereSold':
+      "{sold} do kosztu towarów już sprzedanych",
+    'receiptDiscount.whereBoth':
+      "{inStock} do towarów wciąż w magazynie i {sold} do kosztu towarów już sprzedanych",
+    'receiptDiscount.return':
+      "Ten zwrot odsyła towary otrzymane z {receipt}, których faktura odjęła rabat od ich kosztu. Najpierw wracają jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie pomniejszonej o rabat:",
+    'receiptDiscount.returnPosted':
+      "Ten zwrot odesłał towary otrzymane z {receipt}, których faktura odjęła rabat od ich kosztu. Najpierw wróciły jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie pomniejszonej o rabat:",
+    'receiptDiscount.returnRow':
+      "{item}: {unbilled} niezafakturowanych po {rate}, {billed} zafakturowanych po {net}",
+    'receiptDiscount.back':
+      "{back} rabatu dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż nota obciążeniowa przyjmie je z powrotem.",
     'receiptDiscount.preview':
       "Wersja wstępna: zastosowanie zasad wietnamskich w tej sprawie jest jeszcze potwierdzane (VN-Q12).",
     'stock.col.balanceQuantity': 'Ilość po',

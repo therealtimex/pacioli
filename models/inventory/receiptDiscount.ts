@@ -24,8 +24,11 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
+import { storedCalendarDate } from 'utils/dates';
 import { ModelNameEnum } from 'models/types';
 import { decimalsOf, receiptLotsLeft } from './valuation';
+import { postedAt, receiptBilling } from './receiptBilling';
+import type { ReceiptBilling } from './receiptBilling';
 
 export interface ReceiptLineDiscount {
   /** The line's index in the invoice's items. */
@@ -113,6 +116,12 @@ export interface ReceiptDiscountPart {
   discount: Money;
   inStock: Money;
   sold: Money;
+  /**
+   * Issue 221 S3: the discount on units billed beyond what the receipt
+   * still held after its returns (gone back to the supplier): it stays on
+   * 3389 until the debit note takes them back at net.
+   */
+  back: Money;
 }
 
 /** The receipt `invoice` was made from, if it is posted and not a return. */
@@ -216,6 +225,7 @@ export async function receiptDiscountParts(
         discount: d,
         inStock: zero,
         sold: d,
+        back: zero,
       });
     });
   }
@@ -246,9 +256,14 @@ export async function receiptDiscountParts(
   if (!opts.asOf && (invoice.submitted || invoice.cancelled)) {
     return storedSplit(
       fyo,
-      { schemaName: invoice.schemaName, name: invoice.name! },
+      {
+        schemaName: invoice.schemaName,
+        name: invoice.name!,
+        date: invoice.date,
+      },
       parts,
-      keyOf
+      keyOf,
+      receipt
     );
   }
 
@@ -263,6 +278,27 @@ export async function receiptDiscountParts(
       )
     ).map((x) => [keyOf(x.item, x.location, x.batch), x.left])
   );
+  // Issue 221 S3: units each line bills beyond the receipt's unbilled
+  // units at the invoice's date (returns took them back before it).
+  const beyond = new Map<number, number>();
+  if (!opts.asOf) {
+    const day =
+      storedCalendarDate(invoice.date as Date | string) ??
+      String(invoice.date ?? '').slice(0, 10);
+    const billing = await receiptBilling(fyo, receipt, day, {
+      schemaName: invoice.schemaName,
+      name: invoice.name,
+    });
+    for (const line of lines) {
+      const batch = (invoice.items?.[line.index]?.batch as string) || '';
+      const s = billing.get(`${line.item}\u0000${batch}`);
+      if (!s) continue;
+      const q = Math.abs(line.quantity);
+      const taken = Math.min(q, Math.max(0, s.unbilled));
+      s.unbilled -= taken;
+      if (q > taken) beyond.set(line.index, q - taken);
+    }
+  }
   for (const p of parts) {
     const key = keyOf(p.item, p.location, p.batch);
     const there = Math.max(0, left.get(key) ?? 0);
@@ -271,7 +307,15 @@ export async function receiptDiscountParts(
     p.inStock = p.left
       ? round(p.discount.mul(String(p.left)).div(String(p.units)))
       : zero;
-    p.sold = p.discount.sub(p.inStock);
+    const gone = Math.min(beyond.get(p.index) ?? 0, p.units - p.left);
+    if (gone > 0) {
+      beyond.set(p.index, (beyond.get(p.index) ?? 0) - gone);
+      p.back =
+        p.left + gone >= p.units
+          ? p.discount.sub(p.inStock)
+          : round(p.discount.mul(String(gone)).div(String(p.units)));
+    }
+    p.sold = p.discount.sub(p.inStock).sub(p.back);
   }
   return parts;
 }
@@ -305,9 +349,8 @@ export async function receiptDiscountPerUnit(
     if (row.returnAgainst) continue;
     const name = String(row.name);
     const day =
-      row.date instanceof Date
-        ? row.date.toISOString().slice(0, 10)
-        : String(row.date ?? '').slice(0, 10);
+      storedCalendarDate(row.date as Date | string) ??
+      String(row.date ?? '').slice(0, 10);
     if (day > upTo) continue;
     const split = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
       fields: ['name'],
@@ -354,9 +397,11 @@ export async function receiptDiscountPerUnit(
 async function storedSplit(
   fyo: Fyo,
   /** The invoice, or the correction that posted its split. */
-  doc: { schemaName: string; name: string },
+  doc: { schemaName: string; name: string; date?: unknown },
   parts: ReceiptDiscountPart[],
-  keyOf: (item: string, location: string, batch: string) => string
+  keyOf: (item: string, location: string, batch: string) => string,
+  /** The invoice's receipt: its replay says what went back (S3). */
+  receipt?: string
 ): Promise<ReceiptDiscountPart[]> {
   const settings = fyo.singles.InventorySettings;
   const accounts = [
@@ -379,6 +424,25 @@ async function storedSplit(
       referenceName: doc.name,
     },
   })) as Record<string, unknown>[];
+  // Issue 221 S3: what it credited to the cost of goods sold; the rest of
+  // a line's discount off neither stock nor sales stayed on 3389 (back).
+  let toSales = (
+    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['debit', 'credit'],
+      filters: {
+        referenceType: doc.schemaName,
+        referenceName: doc.name,
+        account: settings?.costOfGoodsSold as string,
+        reverted: false,
+      },
+    })) as Record<string, unknown>[]
+  ).reduce(
+    (a, r) =>
+      a
+        .add(fyo.pesa(String(r.credit ?? 0)))
+        .sub(fyo.pesa(String(r.debit ?? 0))),
+    fyo.pesa(0)
+  );
   const held = new Map<string, { value: Money; units: number }>();
   for (const e of entries) {
     const key = keyOf(
@@ -394,12 +458,85 @@ async function storedSplit(
   }
   for (const p of parts) {
     const at = held.get(keyOf(p.item, p.location, p.batch));
-    if (!at) continue;
-    p.inStock = at.value.abs().lt(p.discount.abs()) ? at.value : p.discount;
-    p.left = Math.min(p.units, at.units);
-    at.value = at.value.sub(p.inStock);
-    at.units -= p.left;
-    p.sold = p.discount.sub(p.inStock);
+    if (at) {
+      p.inStock = at.value.abs().lt(p.discount.abs()) ? at.value : p.discount;
+      p.left = Math.min(p.units, at.units);
+      at.value = at.value.sub(p.inStock);
+      at.units -= p.left;
+    }
+  }
+  // Verifier v38 S2-1, v39: an invoice posted under issue 221 S3 left on
+  // 3389, per line, the discount on units it billed beyond what the
+  // receipt held, worked out by its draft from what was posted before it
+  // and dated on or before it: worked out again so (postedAt), not by
+  // handing its cost-of-goods-sold credit out to the parts in order. An
+  // older invoice (its credit doesn't match) is read as before.
+  // With one part or none left over after stock, the credit says it all.
+  const open = parts.filter((p) => p.discount.sub(p.inStock).isPositive());
+  if (
+    receipt &&
+    open.length > 1 &&
+    doc.schemaName === ModelNameEnum.PurchaseInvoice
+  ) {
+    const at = (await postedAt(fyo, [doc.name])).get(doc.name);
+    const day =
+      storedCalendarDate(doc.date as Date | string) ??
+      String(doc.date ?? '').slice(0, 10);
+    const billing = at
+      ? await receiptBilling(
+          fyo,
+          receipt,
+          day,
+          { schemaName: doc.schemaName, name: doc.name },
+          undefined,
+          at
+        )
+      : new Map<string, ReceiptBilling>();
+    const beyond = new Map<number, number>();
+    for (const p of parts) {
+      if (beyond.has(p.index)) continue;
+      // The line's units (its parts' over the places), as the draft.
+      const q = parts
+        .filter((x) => x.index === p.index)
+        .reduce((a, x) => a + x.units, 0);
+      const s = billing.get(`${p.item}\u0000${p.batch}`);
+      const taken = s ? Math.min(q, Math.max(0, s.unbilled)) : q;
+      if (s) s.unbilled -= taken;
+      beyond.set(p.index, q - taken);
+    }
+    const decimals = decimalsOf(fyo);
+    const backs = parts.map((p) => {
+      const gone = Math.min(beyond.get(p.index) ?? 0, p.units - p.left);
+      if (!(gone > 0)) return fyo.pesa(0);
+      beyond.set(p.index, (beyond.get(p.index) ?? 0) - gone);
+      return p.left + gone >= p.units
+        ? p.discount.sub(p.inStock)
+        : roundHalfAwayFromZero(
+            p.discount.mul(String(gone)).div(String(p.units)),
+            decimals
+          );
+    });
+    const sold = parts.reduce(
+      (a, p, i) => a.add(p.discount.sub(p.inStock).sub(backs[i])),
+      fyo.pesa(0)
+    );
+    if (sold.sub(toSales).abs().lte(parts.length)) {
+      parts.forEach((p, i) => {
+        p.back = backs[i];
+        p.sold = p.discount.sub(p.inStock).sub(p.back);
+      });
+      return parts;
+    }
+  }
+  for (const p of parts) {
+    const rest = p.discount.sub(p.inStock);
+    p.sold = toSales.lt(rest)
+      ? toSales.isNegative()
+        ? fyo.pesa(0)
+        : toSales
+      : rest;
+    toSales = toSales.sub(p.sold);
+    p.back = rest.sub(p.sold);
   }
   return parts;
 }

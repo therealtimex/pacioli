@@ -79,6 +79,12 @@ export interface ReceiptDiscount {
    * invoice. The rows are then the stock change beside its ledger rows.
    */
   corrects?: string;
+  /**
+   * Issue 221 S3: absent for the invoice (or its correction); 'note' for a
+   * debit note taking units back at the receipt's rate, 'return' for a
+   * receipt return's units taken as not yet invoiced and as invoiced.
+   */
+  kind?: 'note' | 'return';
   rows: {
     item: string;
     location: string;
@@ -89,6 +95,16 @@ export interface ReceiptDiscount {
     discount: string;
     inStock: string;
     sold: string;
+    /** Issue 221 S3: on units already gone back: stays on 3389. */
+    back?: string;
+    /** A note's units taken back at net, and at the receipt's rate. */
+    atNet?: number;
+    rated?: number;
+    /** A return's units as not yet invoiced and as invoiced, and rates. */
+    unbilled?: number;
+    billed?: number;
+    rate?: string;
+    net?: string;
   }[];
 }
 
