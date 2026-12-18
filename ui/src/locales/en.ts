@@ -233,6 +233,12 @@ export default language({
     'rnb.priceDifferences': 'Billed at another rate:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} at {invoiceRate}, received at {receiptRate}; difference {difference}',
+    'rnb.discountsNotCleared':
+      "Discount still here, from invoices posted before Pacioli took it off what the goods cost (a preview: VN-Q12 is open):",
+    'rnb.discountNotCleared':
+      "{invoice}: {discount}. Ask your agent to draft its correction; it posts after approval.",
+    'rnb.discountNotClearedDraft':
+      "{invoice}: {discount}. Its correction {draft} is a draft, waiting for approval.",
     'rnb.unattributed': 'Not explained by a receipt',
     'rnb.unattributedNone':
       'Every entry on the account is explained by a receipt.',
@@ -5702,6 +5708,14 @@ export default language({
       "{item} at {location}: {left} of {units} still in stock",
     'receiptDiscount.why':
       "Vietnamese accounting takes a discount on goods bought off what the goods cost.",
+    'receiptDiscount.corrects':
+      "This entry corrects {invoice}. That invoice was posted before Pacioli took a discount before tax off what goods cost, so its discount on goods received with {receipt} stayed on goods received not yet invoiced. This entry clears it, and takes it off the goods still in stock and the cost of those already sold:",
+    'receiptDiscount.correctsPosted':
+      "This entry corrected {invoice}. That invoice was posted before Pacioli took a discount before tax off what goods cost, so its discount on goods received with {receipt} stayed on goods received not yet invoiced. This entry cleared it, and took it off the goods still in stock and the cost of those already sold:",
+    'receiptDiscount.correctionRow':
+      "{item} at {location}: {inStock} off the {left} of {units} units still in stock, {sold} off the cost of goods sold",
+    'receiptDiscount.preview':
+      "A preview: how Vietnamese rules apply here is still being confirmed (VN-Q12).",
     'stock.col.balanceQuantity': 'Quantity after',
     'stock.col.balanceValue': 'Value after',
     'stock.col.document': 'Document',

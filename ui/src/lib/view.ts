@@ -121,6 +121,7 @@ export function settlesOf(
 export interface ReceiptDiscount {
   receipt: string;
   posted: boolean;
+  corrects?: string;
   rows: {
     item: string;
     location: string;

@@ -900,7 +900,9 @@ function replayRow(v: Valuer, r: Record<string, unknown>) {
 export async function receiptLotsLeft(
   fyo: Fyo,
   items: string[],
-  source: string
+  source: string,
+  /** Issue 221: at the end of this day (YYYY-MM-DD); default every row. */
+  toDate = '9999-12-31'
 ): Promise<{ item: string; location: string; batch: string; left: number }[]> {
   const v = new Valuer(fyo);
   const seen = new Map<
@@ -908,6 +910,7 @@ export async function receiptLotsLeft(
     { item: string; location: string; batch: string }
   >();
   for (const r of await rawEntries(fyo, items)) {
+    if (r.calendarDate > toDate) break;
     const { item, location, batch, key } = replayRow(v, r);
     if (!seen.has(key)) seen.set(key, { item, location, batch });
   }

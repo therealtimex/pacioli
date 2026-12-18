@@ -233,6 +233,12 @@ export default language({
     'rnb.priceDifferences': 'Ghi hóa đơn theo giá khác:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} theo giá {invoiceRate}, nhận theo giá {receiptRate}; chênh lệch {difference}',
+    'rnb.discountsNotCleared':
+      "Chiết khấu còn nằm ở đây, từ các hóa đơn ghi sổ trước khi Pacioli trừ chiết khấu vào giá trị hàng (bản xem trước: VN-Q12 chưa được xác nhận):",
+    'rnb.discountNotCleared':
+      "{invoice}: {discount}. Hãy nhờ agent của bạn lập bút toán điều chỉnh; bút toán được ghi sổ sau khi được duyệt.",
+    'rnb.discountNotClearedDraft':
+      "{invoice}: {discount}. Bút toán điều chỉnh {draft} đang là bản nháp, chờ duyệt.",
     'rnb.unattributed': 'Không thuộc phiếu nhập nào',
     'rnb.unattributedNone':
       'Mọi bút toán trên tài khoản đều thuộc một phiếu nhập.',
@@ -5564,6 +5570,14 @@ export default language({
       "{item} tại {location}: còn tồn {left} trên {units}",
     'receiptDiscount.why':
       "Theo chế độ kế toán Việt Nam, chiết khấu khi mua hàng được trừ vào giá gốc của hàng.",
+    'receiptDiscount.corrects':
+      "Bút toán này điều chỉnh {invoice}. Hóa đơn đó được ghi sổ trước khi Pacioli trừ chiết khấu trước thuế vào giá trị hàng, nên chiết khấu trên hàng nhận theo {receipt} vẫn nằm ở hàng đã nhận chưa có hóa đơn. Bút toán này tất toán số đó và trừ vào hàng còn tồn kho và giá vốn của hàng đã bán:",
+    'receiptDiscount.correctsPosted':
+      "Bút toán này đã điều chỉnh {invoice}. Hóa đơn đó được ghi sổ trước khi Pacioli trừ chiết khấu trước thuế vào giá trị hàng, nên chiết khấu trên hàng nhận theo {receipt} vẫn nằm ở hàng đã nhận chưa có hóa đơn. Bút toán này đã tất toán số đó và đã trừ vào hàng còn tồn kho và giá vốn của hàng đã bán:",
+    'receiptDiscount.correctionRow':
+      "{item} tại {location}: trừ {inStock} vào {left} trên {units} đơn vị còn tồn kho, trừ {sold} vào giá vốn hàng bán",
+    'receiptDiscount.preview':
+      "Bản xem trước: cách áp dụng quy định Việt Nam cho trường hợp này vẫn đang được xác nhận (VN-Q12).",
     'stock.col.balanceQuantity': 'Số lượng sau',
     'stock.col.balanceValue': 'Giá trị sau',
     'stock.col.document': 'Chứng từ',

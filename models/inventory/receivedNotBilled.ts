@@ -25,6 +25,11 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
+import {
+  CORRECTION_LINK,
+  DiscountNotCleared,
+  discountNotCleared,
+} from './receiptDiscountCorrection';
 
 export interface ReceiptPriceDifference {
   item: string;
@@ -52,6 +57,12 @@ export interface ReceiptNotBilled {
   /** received − billed: what is still on the account for this receipt. */
   open: Money;
   priceDifferences: ReceiptPriceDifference[];
+  /**
+   * Issue 221: linked invoices posted before their discount before tax was
+   * taken off stock and the cost of goods sold, whose discount is still
+   * here: draft_receipt_discount_correction clears it.
+   */
+  discountsNotCleared: DiscountNotCleared[];
 }
 
 export interface ReceivedNotBilled {
@@ -139,6 +150,17 @@ export async function receivedNotBilled(
       invoiceOwner.set(String(inv.name), ref);
     }
   }
+  // Issue 221: a correction of an invoice's discount belongs to its receipt.
+  const corrections = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', CORRECTION_LINK],
+    filters: { submitted: true, cancelled: false },
+  })) as Row[];
+  for (const c of corrections) {
+    const of = invoiceOwner.get(String(c[CORRECTION_LINK] ?? ''));
+    if (c[CORRECTION_LINK] && of) {
+      owner.set(key(ModelNameEnum.JournalEntry, String(c.name)), of);
+    }
+  }
   for (const inv of invoices) {
     const of = inv.isReturn
       ? invoiceOwner.get(String(inv.returnAgainst ?? ''))
@@ -195,8 +217,17 @@ export async function receivedNotBilled(
       continue;
     }
     const priceDifferences = await differences(fyo, name, [...acc.invoices]);
+    const discountsNotCleared: DiscountNotCleared[] = [];
+    for (const invoice of [...acc.invoices].sort()) {
+      const left = await discountNotCleared(fyo, invoice, asOf);
+      if (left) discountsNotCleared.push(left);
+    }
     const open = acc.received.sub(acc.billed);
-    if (open.isZero() && !priceDifferences.length) {
+    if (
+      open.isZero() &&
+      !priceDifferences.length &&
+      !discountsNotCleared.length
+    ) {
       continue;
     }
     out.push({
@@ -208,6 +239,7 @@ export async function receivedNotBilled(
       billed: acc.billed,
       open,
       priceDifferences,
+      discountsNotCleared,
     });
   }
   out.sort((a, b) =>

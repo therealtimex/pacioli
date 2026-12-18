@@ -11,7 +11,10 @@ import { createBatch } from 'models/inventory/helpers';
 import {
   ReceiptDiscountPart,
   receiptDiscountParts,
+  removeDiscountStock,
+  writeDiscountStock,
 } from 'models/inventory/receiptDiscount';
+import { assertNoCorrectionStands } from 'models/inventory/receiptDiscountCorrection';
 
 export class PurchaseInvoice extends Invoice {
   items?: PurchaseInvoiceItem[];
@@ -66,37 +69,19 @@ export class PurchaseInvoice extends Invoice {
     await super.afterSubmit();
     const parts = this._receiptParts ?? [];
     this._receiptParts = undefined;
-    for (const p of parts) {
-      if (p.inStock.isZero() || !p.left) continue;
-      const entry = this.fyo.doc.getNewDoc(ModelNameEnum.StockLedgerEntry, {
-        date: this.date,
-        item: p.item,
-        location: p.location,
-        batch: p.batch || null,
-        serialNumber: null,
-        quantity: 0,
-        rate: this.fyo.pesa(0),
-        value: p.inStock.neg(),
-        lots: JSON.stringify([
-          {
-            source: `${ModelNameEnum.PurchaseReceipt}:${p.receipt}`,
-            quantity: p.left,
-          },
-        ]),
-        referenceType: this.schemaName,
-        referenceName: this.name,
-      });
-      await entry.sync();
-    }
+    await writeDiscountStock(this, parts);
+  }
+
+  /** Issue 221: not while a correction of its discount stands. */
+  async beforeCancel(): Promise<void> {
+    await assertNoCorrectionStands(this);
+    await super.beforeCancel();
   }
 
   /** Issue 221: its stock entries go with it (after the reversal read them). */
   async afterCancel(): Promise<void> {
     await super.afterCancel();
-    await this.fyo.db.deleteAll(ModelNameEnum.StockLedgerEntry, {
-      referenceType: this.schemaName,
-      referenceName: this.name!,
-    });
+    await removeDiscountStock(this);
   }
 
   async buildPosting() {

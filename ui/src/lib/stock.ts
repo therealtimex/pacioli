@@ -347,6 +347,15 @@ export interface RnbReceipt {
   billed: string;
   open: string;
   priceDifferences: RnbPriceDifference[];
+  /**
+   * Issue 221 (Vietnam): invoices posted before their discount before tax
+   * was taken off the goods' cost, whose discount is still on the account.
+   */
+  discountsNotCleared?: {
+    invoice: string;
+    discount: string;
+    draft: string | null;
+  }[];
 }
 export interface ReceivedNotBilledView {
   asOf: string;

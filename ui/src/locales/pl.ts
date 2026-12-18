@@ -253,6 +253,12 @@ export default language({
     'rnb.priceDifferences': 'Zafakturowano po innej cenie:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
+    'rnb.discountsNotCleared':
+      "Rabat nadal tutaj, z faktur zaksięgowanych, zanim Pacioli zaczął odejmować go od kosztu towaru (wersja wstępna: VN-Q12 jest otwarte):",
+    'rnb.discountNotCleared':
+      "{invoice}: {discount}. Poproś agenta o przygotowanie korekty; zostanie zaksięgowana po zatwierdzeniu.",
+    'rnb.discountNotClearedDraft':
+      "{invoice}: {discount}. Jej korekta {draft} jest wersją roboczą i czeka na zatwierdzenie.",
     'rnb.unattributed': 'Bez przyjęcia',
     'rnb.unattributedNone': 'Każdy zapis na koncie wynika z przyjęcia.',
     'rnb.receiptCount.one': '{count} przyjęcie',
@@ -6055,6 +6061,14 @@ export default language({
       "{item} w {location}: w magazynie {left} z {units}",
     'receiptDiscount.why':
       "Według wietnamskich zasad rachunkowości rabat przy zakupie zmniejsza koszt towaru.",
+    'receiptDiscount.corrects':
+      "Ten zapis koryguje {invoice}. Ta faktura została zaksięgowana, zanim Pacioli zaczął odejmować rabat przed podatkiem od kosztu towaru, więc jej rabat na towar przyjęty dokumentem {receipt} pozostał na koncie towarów przyjętych, a niezafakturowanych. Ten zapis go rozlicza i odejmuje od towaru nadal w magazynie oraz od kosztu towaru już sprzedanego:",
+    'receiptDiscount.correctsPosted':
+      "Ten zapis skorygował {invoice}. Ta faktura została zaksięgowana, zanim Pacioli zaczął odejmować rabat przed podatkiem od kosztu towaru, więc jej rabat na towar przyjęty dokumentem {receipt} pozostał na koncie towarów przyjętych, a niezafakturowanych. Ten zapis go rozliczył i odjął od towaru nadal w magazynie oraz od kosztu towaru już sprzedanego:",
+    'receiptDiscount.correctionRow':
+      "{item} w {location}: {inStock} mniej na {left} z {units} szt. nadal w magazynie, {sold} mniej w koszcie towaru sprzedanego",
+    'receiptDiscount.preview':
+      "Wersja wstępna: zastosowanie zasad wietnamskich w tej sprawie jest jeszcze potwierdzane (VN-Q12).",
     'stock.col.balanceQuantity': 'Ilość po',
     'stock.col.balanceValue': 'Wartość po',
     'stock.col.document': 'Dokument',

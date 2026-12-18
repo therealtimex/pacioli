@@ -340,6 +340,39 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                         </ul>
                       </td>
                     </tr>
+                    <tr
+                      v-if="r.discountsNotCleared?.length"
+                      role="row"
+                      class="bg-surface-subtle"
+                      data-test="rnb-discounts-not-cleared"
+                    >
+                      <td role="cell" colspan="7" class="text-sm">
+                        <p class="font-medium">
+                          {{ t('rnb.discountsNotCleared') }}
+                        </p>
+                        <ul class="space-y-1">
+                          <li
+                            v-for="d in r.discountsNotCleared"
+                            :key="d.invoice"
+                            class="break-words"
+                            data-test="rnb-discount-not-cleared"
+                          >
+                            {{
+                              t(
+                                d.draft
+                                  ? 'rnb.discountNotClearedDraft'
+                                  : 'rnb.discountNotCleared',
+                                {
+                                  invoice: d.invoice,
+                                  discount: amt(d.discount),
+                                  draft: d.draft ?? '',
+                                }
+                              )
+                            }}
+                          </li>
+                        </ul>
+                      </td>
+                    </tr>
                   </template>
                 </tbody>
               </table>

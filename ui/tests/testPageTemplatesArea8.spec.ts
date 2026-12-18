@@ -267,6 +267,18 @@ const receipt = (i: number) => ({
   billed: '0.00',
   open: '10.00',
   priceDifferences: [],
+  // Issue 221: the first two have an old invoice's discount still here.
+  ...(i < 2
+    ? {
+        discountsNotCleared: [
+          {
+            invoice: `PINV-SYN-${i + 1}`,
+            discount: '1.00',
+            draft: i ? 'JV-SYN-1' : null,
+          },
+        ],
+      }
+    : {}),
 });
 /** Received not billed: `n` receipts of 10.00 open; balance as given. */
 const rnbView = (n: number, balance: string, ties: boolean) => ({
@@ -559,6 +571,21 @@ test('task ga7: Received not billed: the page’s sums disagreeing is the one st
       ],
       [1, 'stop', true, 25, true],
       'one stop, first; 25 of 30 receipts; "30 receipts"'
+    );
+    const left = m.byTest('rnb-discount-not-cleared').map(flat);
+    t.deepEqual(
+      [
+        m.byTest('rnb-discounts-not-cleared').length,
+        left.length,
+        left[0].includes('PINV-SYN-1') &&
+          left[0].includes('draft its correction'),
+        left[1].includes('JV-SYN-1') &&
+          left[1].includes('waiting for approval'),
+      ],
+      [2, 2, true, true],
+      `issue 221: an old invoice's discount still on the account, and its draft: ${left.join(
+        ' | '
+      )}`
     );
   } finally {
     m.unmount();

@@ -508,6 +508,14 @@ export const REMARK_WORDS = {
       `Zamknięcie kont przychodów i kosztów oraz wypłat właściciela od ${from} do ${to} na ${capital}`,
   } as Words<(from: string, to: string, capital: string) => string>,
 
+  /** Issue 221: the correction of a purchase invoice's discount. */
+  receiptDiscountCorrection: {
+    vi: (invoice: string, receipt: string) =>
+      `Điều chỉnh chiết khấu của hóa đơn ${invoice} trên hàng nhận theo ${receipt}: ghi giảm giá trị hàng còn tồn kho và giá vốn hàng đã bán`,
+    pl: (invoice: string, receipt: string) =>
+      `Korekta rabatu z faktury ${invoice} na towar przyjęty dokumentem ${receipt}: zmniejszenie wartości towaru w magazynie i kosztu towaru sprzedanego`,
+  } as Words<(invoice: string, receipt: string) => string>,
+
   /** B6 a bank line with no description. */
   bankLine: {
     vi: (name: string) => `Dòng sao kê ${name}`,

@@ -17,6 +17,8 @@
  * document's amounts (a return's are negative). Read-only.
  */
 import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import type { Doc } from 'fyo/model/doc';
 import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
@@ -114,7 +116,7 @@ export interface ReceiptDiscountPart {
 }
 
 /** The receipt `invoice` was made from, if it is posted and not a return. */
-async function receiptOf(invoice: Invoice): Promise<string | null> {
+export async function receiptOf(invoice: Invoice): Promise<string | null> {
   const name = invoice.backReference as string | undefined;
   if (!name) return null;
   const row = (
@@ -130,7 +132,22 @@ async function receiptOf(invoice: Invoice): Promise<string | null> {
 }
 
 export async function receiptDiscountParts(
-  invoice: Invoice
+  invoice: Invoice,
+  /**
+   * For the correction of an invoice posted before issue 221
+   * (receiptDiscountCorrection.ts). `asOf`: the split worked out at the end
+   * of that day, as for a draft, not read back from what the invoice
+   * posted. `storedIn`: read back from what that document posted.
+   */
+  opts: {
+    asOf?: string;
+    storedIn?: { schemaName: string; name: string };
+    /**
+     * Units and discount its debit notes took back, per item: off the
+     * places last billed first (an invoice posted before issue 221).
+     */
+    less?: { item: string; quantity: number; discount: Money }[];
+  } = {}
 ): Promise<ReceiptDiscountPart[]> {
   const fyo = invoice.fyo;
   if (invoice.schemaName !== ModelNameEnum.PurchaseInvoice) return [];
@@ -202,10 +219,37 @@ export async function receiptDiscountParts(
       });
     });
   }
+  for (const back of opts.less ?? []) {
+    let rest = back.quantity;
+    let given = zero;
+    for (const p of [...parts].reverse()) {
+      if (rest <= 0 || p.item !== back.item) continue;
+      const take = Math.min(p.units, rest);
+      rest -= take;
+      const d =
+        rest <= 0
+          ? back.discount.sub(given)
+          : round(back.discount.mul(String(take)).div(String(back.quantity)));
+      given = given.add(d);
+      p.units -= take;
+      p.discount = p.discount.sub(d);
+    }
+  }
+  if (opts.less?.length) {
+    const kept = parts.filter((p) => p.units > 0 && !p.discount.isZero());
+    parts.splice(0, parts.length, ...kept);
+    for (const p of parts) p.sold = p.discount;
+  }
   if (!parts.length) return [];
 
-  if (invoice.submitted || invoice.cancelled) {
-    return storedSplit(invoice, parts, keyOf);
+  if (opts.storedIn) return storedSplit(fyo, opts.storedIn, parts, keyOf);
+  if (!opts.asOf && (invoice.submitted || invoice.cancelled)) {
+    return storedSplit(
+      fyo,
+      { schemaName: invoice.schemaName, name: invoice.name! },
+      parts,
+      keyOf
+    );
   }
 
   const items = [...new Set(parts.map((p) => p.item))];
@@ -214,7 +258,8 @@ export async function receiptDiscountParts(
       await receiptLotsLeft(
         fyo,
         items,
-        `${ModelNameEnum.PurchaseReceipt}:${receipt}`
+        `${ModelNameEnum.PurchaseReceipt}:${receipt}`,
+        opts.asOf
       )
     ).map((x) => [keyOf(x.item, x.location, x.batch), x.left])
   );
@@ -237,11 +282,12 @@ export async function receiptDiscountParts(
  * entry and no cost-of-sales or stock row of its own) has none.
  */
 async function storedSplit(
-  invoice: Invoice,
+  fyo: Fyo,
+  /** The invoice, or the correction that posted its split. */
+  doc: { schemaName: string; name: string },
   parts: ReceiptDiscountPart[],
   keyOf: (item: string, location: string, batch: string) => string
 ): Promise<ReceiptDiscountPart[]> {
-  const fyo = invoice.fyo;
   const settings = fyo.singles.InventorySettings;
   const accounts = [
     settings?.stockInHand as string,
@@ -250,8 +296,8 @@ async function storedSplit(
   const split = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['name'],
     filters: {
-      referenceType: invoice.schemaName,
-      referenceName: invoice.name!,
+      referenceType: doc.schemaName,
+      referenceName: doc.name,
       account: ['in', accounts.length ? accounts : ['']],
     },
   })) as unknown[];
@@ -259,8 +305,8 @@ async function storedSplit(
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'location', 'batch', 'value', 'lots'],
     filters: {
-      referenceType: invoice.schemaName,
-      referenceName: invoice.name!,
+      referenceType: doc.schemaName,
+      referenceName: doc.name,
     },
   })) as Record<string, unknown>[];
   const held = new Map<string, { value: Money; units: number }>();
@@ -286,4 +332,48 @@ async function storedSplit(
     p.sold = p.discount.sub(p.inStock);
   }
   return parts;
+}
+
+/**
+ * Issue 221: the value-only stock entries of a split, one per place with
+ * units still in stock (quantity 0, value −h on the receipt lot's last u
+ * units: Valuer.lower), dated and referenced as `doc`, the invoice or its
+ * correction. Written through fyo; `created` is left to the insert, so the
+ * order puts each after the rows of its day posted before it (tz1, 184).
+ */
+export async function writeDiscountStock(
+  doc: Doc,
+  parts: ReceiptDiscountPart[]
+): Promise<void> {
+  for (const p of parts) {
+    if (p.inStock.isZero() || !p.left) continue;
+    await doc.fyo.doc
+      .getNewDoc(ModelNameEnum.StockLedgerEntry, {
+        date: doc.date,
+        item: p.item,
+        location: p.location,
+        batch: p.batch || null,
+        serialNumber: null,
+        quantity: 0,
+        rate: doc.fyo.pesa(0),
+        value: p.inStock.neg(),
+        lots: JSON.stringify([
+          {
+            source: `${ModelNameEnum.PurchaseReceipt}:${p.receipt}`,
+            quantity: p.left,
+          },
+        ]),
+        referenceType: doc.schemaName,
+        referenceName: doc.name,
+      } as DocValueMap)
+      .sync();
+  }
+}
+
+/** Its value-only stock entries go with a cancelled `doc`. */
+export async function removeDiscountStock(doc: Doc): Promise<void> {
+  await doc.fyo.db.deleteAll(ModelNameEnum.StockLedgerEntry, {
+    referenceType: doc.schemaName,
+    referenceName: doc.name!,
+  });
 }

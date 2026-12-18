@@ -6,7 +6,10 @@
  * and comes off what those goods cost: off stock for units still in stock,
  * off the cost of goods sold for units already gone. The posting shown and
  * signed holds those rows; this says how they were split. Read live, not
- * part of what is signed. Once posted it is said in the past.
+ * part of what is signed. Once posted it is said in the past. Beside a
+ * journal entry correcting an invoice posted before issue 221 (`corrects`),
+ * it says what it corrects and the stock change of each place. Either way a
+ * preview while VN-Q12 is open (the lead's conditions).
  */
 import { computed } from 'vue';
 import { amt } from '../lib/format';
@@ -22,6 +25,11 @@ const props = defineProps<{
 const total = (field: 'inStock' | 'sold') =>
   unitsToString(sumUnits(props.discount.rows.map((r) => r[field])));
 const lead = computed(() => {
+  if (props.discount.corrects)
+    return t(
+      `receiptDiscount.corrects${props.discount.posted ? 'Posted' : ''}`,
+      { invoice: props.discount.corrects, receipt: props.discount.receipt }
+    );
   const inStock = total('inStock');
   const sold = total('sold');
   const which =
@@ -39,23 +47,35 @@ const lead = computed(() => {
     <Notice level="note">
       <p data-test="receipt-discount-lead">{{ lead }}</p>
       <ul
-        v-if="discount.rows.length > 1"
+        v-if="discount.corrects || discount.rows.length > 1"
         class="mt-1 list-disc pl-4 text-sm"
         data-test="receipt-discount-rows"
       >
         <li v-for="(r, i) in discount.rows" :key="i" class="break-words">
           {{
-            t('receiptDiscount.row', {
-              item: r.item,
-              location: r.location,
-              left: r.left,
-              units: r.units,
-            })
+            discount.corrects
+              ? t('receiptDiscount.correctionRow', {
+                  item: r.item,
+                  location: r.location,
+                  left: r.left,
+                  units: r.units,
+                  inStock: amt(r.inStock, currency),
+                  sold: amt(r.sold, currency),
+                })
+              : t('receiptDiscount.row', {
+                  item: r.item,
+                  location: r.location,
+                  left: r.left,
+                  units: r.units,
+                })
           }}
         </li>
       </ul>
       <p class="mt-1 text-sm" data-test="receipt-discount-why">
         {{ t('receiptDiscount.why') }}
+      </p>
+      <p class="mt-1 text-sm" data-test="receipt-discount-preview">
+        {{ t('receiptDiscount.preview') }}
       </p>
     </Notice>
   </div>

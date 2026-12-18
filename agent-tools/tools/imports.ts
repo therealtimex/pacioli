@@ -96,6 +96,11 @@ export async function createDraftJournalEntry(
      * create_draft_household_owner_money passes it; no input schema has it.
      */
     householdOwnerMoney?: OwnerMoneyKind;
+    /**
+     * Issue 221: the purchase invoice whose discount the entry corrects.
+     * Only draft_receipt_discount_correction passes it.
+     */
+    discountCorrectionOf?: string;
   }
 ): Promise<string> {
   // Task c113 items 4-5: every journal entry drafted here (the journal
@@ -125,6 +130,9 @@ export async function createDraftJournalEntry(
       : {}),
     ...(args.householdOwnerMoney
       ? { householdOwnerMoney: args.householdOwnerMoney }
+      : {}),
+    ...(args.discountCorrectionOf
+      ? { discountCorrectionOf: args.discountCorrectionOf }
       : {}),
     accounts: args.lines.map((l) => {
       const debitSide =

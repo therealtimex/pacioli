@@ -408,6 +408,7 @@ import {
   getReceivedNotBilledTool,
   listGroupAccountReferencesTool,
 } from './tools/groupAccounts';
+import { draftReceiptDiscountCorrectionTool } from './tools/receiptDiscountCorrection';
 import {
   batchesOfTool,
   serialsOfTool,
@@ -541,6 +542,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // lead (core2 r9): group accounts and goods received not billed.
     listGroupAccountReferencesTool,
     getReceivedNotBilledTool,
+    // Issue 221: an old purchase invoice's discount, cleared from 3389.
+    draftReceiptDiscountCorrectionTool,
     // #21: till sessions, read-only.
     listTillSessionsTool,
     getTillSessionTool,

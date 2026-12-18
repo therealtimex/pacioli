@@ -50,7 +50,7 @@ test('issue 221: why the invoice posts to stock and to the cost of goods sold', 
         both
       ) &&
       both.endsWith(
-        'Vietnamese accounting takes a discount on goods bought off what the goods cost.'
+        'Vietnamese accounting takes a discount on goods bought off what the goods cost. A preview: how Vietnamese rules apply here is still being confirmed (VN-Q12).'
       ),
     both
   );
@@ -89,6 +89,32 @@ test('issue 221: why the invoice posts to stock and to the cost of goods sold', 
     `two places, summed, each listed: ${two}`
   );
   t.notOk(both.includes('of 10 still'), 'one place: no list');
+  const corr = await said({ ...base, corrects: 'PINV-SYN-1' });
+  t.ok(
+    corr.startsWith(
+      'This entry corrects PINV-SYN-1. That invoice was posted before Pacioli took a discount before tax off what goods cost, so its discount on goods received with PREC-SYN-1'
+    ) &&
+      /Synthetic tea at Shop: .*60,000.* off the 6 of 10 units still in stock, .*40,000.* off the cost of goods sold/.test(
+        corr
+      ) &&
+      corr.endsWith('(VN-Q12).'),
+    `a correction: what it corrects, and the stock change even for one place: ${corr}`
+  );
+  const corrPosted = await said({
+    ...base,
+    corrects: 'PINV-SYN-1',
+    posted: true,
+  });
+  t.ok(corrPosted.startsWith('This entry corrected PINV-SYN-1.'), corrPosted);
+  for (const lang of ['vi', 'pl'] as const) {
+    const other = await said({ ...base, corrects: 'PINV-SYN-1' }, lang);
+    t.ok(
+      other.includes('PINV-SYN-1') &&
+        other.includes('VN-Q12') &&
+        !other.includes('receiptDiscount.'),
+      other
+    );
+  }
   for (const lang of ['vi', 'pl'] as const) {
     const other = await said(base, lang);
     t.ok(

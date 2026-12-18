@@ -6,6 +6,12 @@ import { assertRemittancePostable } from 'models/regionalModels/vn/profitRemitta
 import { validateHouseholdOwnerMoney } from 'models/regionalModels/vn/householdOwnerMoney';
 import { assertDistributionPostable } from 'models/cooperative/distribution';
 import { assertOpeningStockOffsetCurrent } from 'models/openings/openingStock';
+import {
+  assertCorrectionCurrent,
+  assertOneCorrection,
+  removeCorrectionStock,
+  writeCorrectionStock,
+} from 'models/inventory/receiptDiscountCorrection';
 import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
 import {
@@ -61,6 +67,7 @@ export class JournalEntry extends Transactional {
   accounts?: Doc[];
   /** Pacioli (Spike 04 r2 item 10): set on a revaluation draft. */
   revaluationBasis?: string;
+  discountCorrectionOf?: string;
   /**
    * Task en1: Pacioli's English copy of the remark it wrote, for a company
    * whose remark language isn't en. userRemark stays the record.
@@ -183,6 +190,8 @@ export class JournalEntry extends Transactional {
       // Spike 06 WP10: lines against an invoice, checked against its live
       // outstanding at save and again in submit's sync.
       await validateJournalReferences(this);
+      // Issue 221: one correction of an invoice's discount per invoice.
+      await assertOneCorrection(this);
       // Item 10: also when a revaluation is written as submitted without
       // submit() (beforeSubmit is the usual place).
       if (this.submitted) {
@@ -211,6 +220,9 @@ export class JournalEntry extends Transactional {
     // Task vn12 (issue 116): the entry that takes opening stock out posts
     // only for what the posted opening holds then.
     await assertOpeningStockOffsetCurrent(this);
+    // Issue 221: a correction of an invoice's discount posts only for the
+    // split as it is at its day.
+    await assertCorrectionCurrent(this);
   }
 
   async afterSubmit() {
@@ -218,6 +230,8 @@ export class JournalEntry extends Transactional {
     // Spike 06 WP10: before the parties, whose outstanding sums the invoices.
     await updateReferencedInvoices(this, -1);
     await updateJournalParties(this);
+    // Issue 221: a correction's value-only stock entries.
+    await writeCorrectionStock(this);
   }
 
   // Pacioli (#38): not while a schedule spreading it has posted allocations.
@@ -237,10 +251,13 @@ export class JournalEntry extends Transactional {
     await super.afterCancel();
     await updateReferencedInvoices(this, 1);
     await updateJournalParties(this);
+    // Issue 221: a correction's stock entries go with it.
+    await removeCorrectionStock(this);
   }
 
   hidden: HiddenMap = {
     householdOwnerMoney: () => !this.householdOwnerMoney,
+    discountCorrectionOf: () => !this.discountCorrectionOf,
     referenceNumber: () =>
       !(this.referenceNumber || !(this.isSubmitted || this.isCancelled)),
     referenceDate: () =>

@@ -72,8 +72,13 @@ export type PointsUse = 'ok' | 'expired' | 'none' | 'off' | 'ended' | 'usedUp';
  */
 export interface ReceiptDiscount {
   receipt: string;
-  /** The invoice is posted: said in the past. */
+  /** The invoice (or its correction) is posted: said in the past. */
   posted: boolean;
+  /**
+   * A journal entry correcting an invoice posted before issue 221: the
+   * invoice. The rows are then the stock change beside its ledger rows.
+   */
+  corrects?: string;
   rows: {
     item: string;
     location: string;
