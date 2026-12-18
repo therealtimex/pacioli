@@ -749,7 +749,7 @@ function askTheOwner(e: unknown, saved: SavedYearInput): unknown {
   const needs = /needs (.*)\. Give /.exec(e.message)?.[1] ?? 'more rates';
   return new AgentToolError(
     'VALIDATION_ERROR',
-    `The rates the owner saved for the fiscal year ${saved.fiscalYear.start} – ${saved.fiscalYear.end} don't include ${needs}. Ask the owner to save them (the forms page's In VND, or POST /api/approvals/settings vndStatementRates); get_vnd_statement_rates lists everything the year's three statements need.`,
+    `The rates the owner saved for the fiscal year ${saved.fiscalYear.start} – ${saved.fiscalYear.end} don't include ${needs}. Ask the owner to save them (POST /api/approvals/settings vndStatementRates); get_vnd_statement_rates lists everything the year's three statements need.`,
     {
       ...details,
       saved: true,

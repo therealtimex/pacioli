@@ -278,6 +278,7 @@ function changeWords(c: Change) {
       : c.input === 'equityAtStart'
       ? `${formatRate(x)} đồng`
       : formatRate(x);
+  if (!c.after) return `${what} cleared (it was ${v(c.before)})`;
   return c.before
     ? `${what} ${v(c.after)} (it was ${v(c.before)})`
     : `${what} ${v(c.after)}`;

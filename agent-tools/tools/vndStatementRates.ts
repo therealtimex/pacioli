@@ -64,7 +64,7 @@ export const getVndStatementRates: ReadTool = {
   name: 'get_vnd_statement_rates',
   kind: 'read',
   description:
-    "Vietnam, Circular 99 (#111 C, preview): a fiscal year's statements in VND for a company keeping its books in another currency. Read once for the year's three statements (B01-DN at the year's end, B02-DN and B03-DN over the year): `needs`, everything they need (each with `input` as get_statutory_form's translation names it, `words`, a movement's `date` or an equity account's `account`, and the `forms` needing it); `missing`, the needs the owner hasn't saved; `saved`, the rates in use (`used`: each with savedOn, and fromYearBefore when this year's opening or comparative rate is the year before's), the day of the latest save (`savedOn`), when replaced rates were saved (`replacedOn`) and the `earlier` values. A movement needs a rate saved for its own day. Equity at the start saved against other books than now is missing again. The owner saves them (the forms page's In VND, or POST /api/approvals/settings vndStatementRates); an agent never does: tell the owner what's missing. With nothing missing, get_statutory_form or print_statutory_form with translation {saved: true} gives each statement in VND. `ended`: whether the year has ended. Refused on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION).",
+    "Vietnam, Circular 99 (#111 C, preview): a fiscal year's statements in VND for a company keeping its books in another currency. Read once for the year's three statements (B01-DN at the year's end, B02-DN and B03-DN over the year): `needs`, everything they need (each with `input` as get_statutory_form's translation names it, `words`, a movement's `date` or an equity account's `account`, and the `forms` needing it); `missing`, the needs the owner hasn't saved; `saved`, the rates in use (`used`: each with savedOn, and fromYearBefore when this year's opening or comparative rate is the year before's), the day of the latest save (`savedOn`), when replaced rates were saved (`replacedOn`) and the `earlier` values. A movement needs a rate saved for its own day. Equity at the start saved against other books than now is missing again. The owner saves them (POST /api/approvals/settings vndStatementRates); an agent never does: tell the owner what's missing. With nothing missing, get_statutory_form or print_statutory_form with translation {saved: true} gives each statement in VND. `complete`: nothing missing and no form refused (a form's `refused` says why). `ended`: whether the year has ended. Refused on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION).",
   input,
   async run(ctx, args: Args) {
     const { fyo } = ctx;
@@ -138,13 +138,15 @@ export const getVndStatementRates: ReadTool = {
     }
     const today = await companyToday(fyo);
     const left = [...missing.values()];
+    // Verifier v35 S4: a form refused for another reason isn't complete.
+    const refused = forms.some((f) => f.refused);
     return {
       fiscalYear: { fromDate: fy.start, toDate: fy.end },
       ended: fy.end < today,
       booksCurrency: booksCurrency(fyo),
       needs: [...needs.values()],
       missing: left,
-      complete: left.length === 0,
+      complete: left.length === 0 && !refused,
       forms,
       saved: {
         used: saved.used,

@@ -195,6 +195,24 @@ test('an agent never saves them: no tool, and the settings take the owner’s to
   t.end();
 });
 
+test('verifier v35 S4: the latest row by its number, past row 9', async (t) => {
+  // Row names are numbers saved as text: "10" sorts before "9" as text.
+  for (let i = 1; i <= 12; i++)
+    await save({ fiscalYear: '2028-03-01', closingRate: String(27000 + i) });
+  const r = await read('get_vnd_statement_rates', { fiscalYear: '2028-01-01' });
+  t.deepEqual(
+    r.saved.used.find((u: Any) => u.input === 'closingRate')?.value,
+    '27012',
+    'the last saved is in force'
+  );
+  t.deepEqual(
+    r.saved.earlier.map((e: Any) => e.value),
+    Array.from({ length: 11 }, (_, i) => String(27001 + i)),
+    'the earlier ones in the order they were saved'
+  );
+  t.end();
+});
+
 test('the owner saves part: one approver action; the rest is still missing', async (t) => {
   const r = await save({
     fiscalYear: '2026-07-15',
@@ -415,6 +433,150 @@ test('S3-1, S3-5: the next year takes the year before’s rates for its comparat
       m?.words
     ),
     m?.words
+  );
+  t.end();
+});
+
+test('verifier v35 S4: an equity entry on the year’s first day is a movement of that year, not its start', async (t) => {
+  await post([
+    await je('2027-01-01', 'VON-4', [
+      { account: '1111', debit: '700' },
+      { account: '41111', credit: '700' },
+    ]),
+  ]);
+  const r = await read('get_vnd_statement_rates', { fiscalYear: '2027-01-01' });
+  t.ok(
+    r.missing.some(
+      (m: Any) => m.input === 'spotRates' && m.date === '2027-01-01'
+    ),
+    JSON.stringify(needs(r))
+  );
+  const m = r.missing.find((x: Any) => x.input === 'equityAtStart');
+  t.ok(
+    /they now say 12,500 USD/.test(m?.words ?? ''),
+    'its start leaves the first day out'
+  );
+  t.end();
+});
+
+test('verifier v35 S4: a form refused for another reason: not complete, and the form says why', async (t) => {
+  await save({
+    fiscalYear: Y26,
+    spotRates: [{ date: '2026-12-30', rate: '26150' }],
+  });
+  const whole = await read('get_vnd_statement_rates', { fiscalYear: Y26 });
+  t.deepEqual(needs(whole), [], 'the year has every rate');
+  t.equal(whole.complete, true);
+  const settings = fyo.singles.AccountingSettings as Any;
+  const was = settings.organizationType;
+  await settings.setAndSync('organizationType', 'tt133');
+  try {
+    const r = await read('get_vnd_statement_rates', {
+      fiscalYear: Y26,
+    });
+    const b01 = r.forms.find((f: Any) => f.form === 'VN-B01-DN');
+    t.equal(
+      b01?.refused?.reason,
+      'FORM_NOT_FOR_ORGANIZATION_TYPE',
+      JSON.stringify(b01)
+    );
+    t.deepEqual(needs(r), [], 'nothing missing');
+    t.equal(r.complete, false, 'not complete while a form is refused');
+  } finally {
+    await settings.setAndSync('organizationType', was);
+  }
+  t.equal(
+    (fyo.singles.AccountingSettings as Any).organizationType,
+    'tt99',
+    'the type put back'
+  );
+  t.end();
+});
+
+test('verifier v35 S3-2: a rate cleared (null) is missing again; so is equity at the start', async (t) => {
+  const r = await save({ fiscalYear: Y26, closingRate: null });
+  t.ok(
+    /the closing rate cleared \(it was 26,200\)/.test(
+      r.payload.vndStatementRatesRequest.words
+    ),
+    r.payload.vndStatementRatesRequest.words
+  );
+  const after = await read('get_vnd_statement_rates', { fiscalYear: Y26 });
+  t.deepEqual(needs(after), [['closingRate', null]]);
+  t.equal(after.complete, false);
+  t.notOk(
+    after.saved.used.some((u: Any) => u.input === 'closingRate'),
+    'not in use'
+  );
+  t.ok(
+    after.saved.earlier.some(
+      (e: Any) => e.input === 'closingRate' && e.value === '26200'
+    ),
+    'the cleared value kept in the history'
+  );
+  await save({
+    fiscalYear: '2027-01-01',
+    equityAtStart: [{ account: '41111', amount: null }],
+  });
+  const y27 = await read('get_vnd_statement_rates', {
+    fiscalYear: '2027-01-01',
+  });
+  const m = y27.missing.find((x: Any) => x.input === 'equityAtStart');
+  t.equal(m?.words, "41111's VND at 2027-01-01", 'asked as never saved');
+  t.end();
+});
+
+test('verifier v35 S4: refused by name, nothing saved: not whole đồng, a day given twice, books kept in VND', async (t) => {
+  const rowsBefore = (
+    await fyo.db.getAllRaw('VndStatementRate', { fields: ['name'] })
+  ).length;
+  const cases: [Record<string, unknown>, string, RegExp][] = [
+    [
+      { equityAtStart: [{ account: '41111', amount: '314000000.5' }] },
+      'vndStatementRates.equityAtStart[0].amount',
+      /isn't an amount in whole đồng/,
+    ],
+    [
+      {
+        spotRates: [
+          { date: '2026-03-01', rate: '25500' },
+          { date: '2026-03-01', rate: '25600' },
+        ],
+      },
+      'vndStatementRates.spotRates[1]',
+      /2026-03-01 is given twice/,
+    ],
+  ];
+  for (const [body, field, words] of cases) {
+    const r = await save({ fiscalYear: Y26, ...body });
+    const err = JSON.stringify(r.payload.error ?? r.payload);
+    t.notEqual(r.status, 200);
+    t.ok(
+      err.includes(field) &&
+        words.test(err) &&
+        err.includes('Nothing was saved'),
+      err.slice(0, 300)
+    );
+  }
+  const settings = fyo.singles.SystemSettings as Any;
+  settings.currency = 'VND';
+  try {
+    const r = await save({ fiscalYear: Y26, closingRate: '26000' });
+    const err = JSON.stringify(r.payload.error ?? r.payload);
+    t.notEqual(r.status, 200);
+    t.ok(
+      /keeps its books in VND, so its statements are in VND already\. Nothing was saved/.test(
+        err
+      ),
+      err.slice(0, 300)
+    );
+  } finally {
+    settings.currency = 'USD';
+  }
+  t.equal(
+    (await fyo.db.getAllRaw('VndStatementRate', { fields: ['name'] })).length,
+    rowsBefore,
+    'no row written'
   );
   t.end();
 });
