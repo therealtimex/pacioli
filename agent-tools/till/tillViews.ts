@@ -115,7 +115,17 @@ export async function tillsView(
     orderBy: 'name',
     order: 'asc',
   });
-  const list: (Row | null)[] = profiles.length ? profiles : [null];
+  // Issue 228: the company's one till (no POS profile) stays listed, last,
+  // while it holds a session not yet posted, though a till has been named
+  // since: that session is reached, counted and posted from Sell (which
+  // lands on a named till first: ui tillToShow). Once it posts, only the
+  // named tills are listed (a session opened without a till goes to a named
+  // one: tillToOpen), so it never offers to open again.
+  const list: (Row | null)[] = !profiles.length
+    ? [null]
+    : (await unpostedSessionsOf(fyo, null)).length
+    ? [...profiles, null]
+    : profiles;
   const cashAccount = await tillCashAccount(fyo).catch(() => null);
   const methods = (
     await fyo.db.getAllRaw(ModelNameEnum.PaymentMethod, {
