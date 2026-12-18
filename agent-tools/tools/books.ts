@@ -431,9 +431,12 @@ export async function accountingBookPrintModel(
         cells: out.columns.map((c) => {
           const v = r.cells[c.key] ?? '';
           // #112: words in an amount cell (rates not confirmed) stay words.
-          return c.amount && /^-?\d+(\.\d+)?$/.test(v)
-            ? formatAmount(v, style)
-            : v;
+          // A total marked incomplete keeps them after its number, as the
+          // page shows it (ui lib/accountingBooks bookAmount).
+          const m = c.amount
+            ? /^(-?\d+(?:\.\d+)?)( \(.+\))?$/.exec(v)
+            : null;
+          return m ? `${formatAmount(m[1], style)}${m[2] ?? ''}` : v;
         }),
         bold: r.kind !== 'entry',
         indent: 0,

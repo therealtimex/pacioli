@@ -37,6 +37,7 @@ import { session, t } from '../lib/session';
 import { amt, today as localToday } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { useBackLink } from '../lib/backLink';
+import { accountWords } from '../lib/ownerWords';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
@@ -107,6 +108,16 @@ const accountChoices = computed(() => {
     .filter((a) => a.accountType === type && !parents.has(a.name))
     .map((a) => a.name);
 });
+/** As they read on the page: an owner's without numbers, as on Bank. */
+const accountNames = computed(() =>
+  accountChoices.value.map((name) => ({
+    name,
+    words: accountWords(name, accountChoices.value),
+  }))
+);
+/** The account behind what was typed or picked. */
+const accountOf = (typed: string) =>
+  accountNames.value.find((a) => a.words === typed.trim())?.name ?? typed;
 const acctField = computed(() => accountField(props.side));
 const p = (key: string) => `draft.${props.side}.${key}`;
 
@@ -224,7 +235,7 @@ async function save() {
       token(),
       KIND[props.side],
       invoiceBody(
-        form.value,
+        { ...form.value, account: accountOf(form.value.account) },
         props.side,
         session.name,
         saveKey(Date.now(), Math.random, 'inv')
@@ -383,7 +394,7 @@ const { back } = useBackLink(() => ({
             data-test="inv-account"
           />
           <datalist id="inv-accounts">
-            <option v-for="a in accountChoices" :key="a" :value="a" />
+            <option v-for="a in accountNames" :key="a.name" :value="a.words" />
           </datalist>
           <FieldError v-if="issueAt(acctField)" :field="acctField">{{
             issueText(issueAt(acctField))

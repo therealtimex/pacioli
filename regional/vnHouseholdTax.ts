@@ -537,9 +537,9 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     pl: 'Odliczenie 1 mld idzie najpierw na najwyższą stawkę PIT, co daje najniższy podatek, zgodnie z Twoim wyborem; podąża za przychodem przez cały rok (dekret 68/2026 art. 4 ust. 3).',
   },
   defaultSpread: {
-    en: 'You haven’t chosen how to spread the 1 billion allowance, so Pacioli puts it on your highest PIT rate first, the lowest tax (Decree 68/2026 Art. 4(3)). This is Pacioli’s default: choose your own spread on the Household page (the owner only).',
-    vi: 'Bạn chưa chọn cách phân bổ mức trừ 01 tỷ, nên Pacioli trừ vào nhóm có thuế suất TNCN cao nhất trước, là phương án có lợi nhất (Nghị định 68/2026 Điều 4 khoản 3). Đây là cách mặc định của Pacioli: chủ hộ có thể tự chọn ở trang Hộ kinh doanh.',
-    pl: 'Nie wybrano podziału odliczenia 1 mld, więc Pacioli odlicza je najpierw od najwyższej stawki PIT, co daje najniższy podatek (dekret 68/2026 art. 4 ust. 3). To domyślny podział Pacioli: właściciel wybierze własny na stronie gospodarstwa.',
+    en: 'You haven’t chosen how to spread the 1 billion allowance, so Pacioli puts it on your highest PIT rate first, the lowest tax (Decree 68/2026 Art. 4(3)). This is Pacioli’s default: choose your own spread on the page Household books and tax (the owner only).',
+    vi: 'Bạn chưa chọn cách phân bổ mức trừ 01 tỷ, nên Pacioli trừ vào nhóm có thuế suất TNCN cao nhất trước, là phương án có lợi nhất (Nghị định 68/2026 Điều 4 khoản 3). Đây là cách mặc định của Pacioli: chủ hộ có thể tự chọn ở trang Sổ thu chi và thuế hộ kinh doanh.',
+    pl: 'Nie wybrano podziału odliczenia 1 mld, więc Pacioli odlicza je najpierw od najwyższej stawki PIT, co daje najniższy podatek (dekret 68/2026 art. 4 ust. 3). To domyślny podział Pacioli: właściciel wybierze własny na stronie Księgi i podatki gospodarstwa.',
   },
   chosenSpread: {
     en: 'The 1 billion allowance is spread as the owner chose; a part a group doesn’t use goes on to the next groups, highest PIT rate first (Decree 68/2026 Art. 4(3)).',

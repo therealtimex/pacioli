@@ -52,6 +52,7 @@ import VndRates from './pages/VndRates.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
 import HouseholdMethods from './pages/HouseholdMethods.vue';
+import RevenueTax from './pages/RevenueTax.vue';
 import Landlord from './pages/Landlord.vue';
 import MemberBusiness from './pages/MemberBusiness.vue';
 import IncomeDistribution from './pages/IncomeDistribution.vue';
@@ -204,6 +205,8 @@ export const router = createRouter({
       name: 'household-methods',
       component: HouseholdMethods,
     },
+    // issue 116 (task vn12): a micro-enterprise's VAT and CIT on revenue.
+    { path: '/revenue-tax', name: 'revenue-tax', component: RevenueTax },
     // issue 139 (task hh5): an individual landlord's page (cho thuê nhà).
     { path: '/landlord', name: 'landlord', component: Landlord },
     // task k113 (issue 113 C7): a cooperative's business with members.

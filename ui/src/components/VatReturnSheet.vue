@@ -71,7 +71,7 @@ function whyWords(n: { ids: string[]; why: string }) {
     return t(
       isOwnerSignIn() ? 'vatReturn.notFilled.23choose' : 'vatReturn.notFilled.23ask'
     );
-  const key = notFilledKey(n.ids);
+  const key = plain(notFilledKey(n.ids));
   const words = t(key);
   return words === key ? n.why : words;
 }
@@ -96,7 +96,7 @@ function issueWords(i: VatReturnIssue) {
   if (i.code === 'FCT_UNDECIDED') return t('vatReturn.issue.fctUndecided', { parties: (i.parties ?? []).join(', ') });
   if (i.code === 'FCT_SAVED_CONTRACTOR_GONE')
     return t('fct.issue.contractorGone', { parties: (i.parties ?? []).join(', ') });
-  if (i.code === 'LEDGER_DIFFERS') return t('vatReturn.issue.ledgerDiffers');
+  if (i.code === 'LEDGER_DIFFERS') return t(plain('vatReturn.issue.ledgerDiffers'));
   return i.message;
 }
 
@@ -165,7 +165,11 @@ onBeforeUnmount(() => {
           })
         }}
       </p>
-      <TaxDueLine v-if="ret.deadline" :deadline="ret.deadline" :today="today()" />
+      <TaxDueLine
+        v-if="ret.deadline"
+        :deadline="ret.deadline"
+        :today="today()"
+      />
       <p v-if="notOver" class="text-sm" data-test="vat-return-not-over">
         {{ t('vatReturn.notOver', { date: ret.toDate }) }}
       </p>
@@ -280,7 +284,9 @@ onBeforeUnmount(() => {
     </section>
 
     <section class="space-y-2" data-test="vat-return-ledger">
-      <h2 class="text-lg font-semibold">{{ t(plain('vatReturn.ledgerTitle')) }}</h2>
+      <h2 class="text-lg font-semibold">
+        {{ t(plain('vatReturn.ledgerTitle')) }}
+      </h2>
       <p
         v-if="ret.ledger.currency"
         class="text-sm"
@@ -293,7 +299,9 @@ onBeforeUnmount(() => {
           :variant="ret.ledger.ties ? 'success' : 'warning'"
           data-test="vat-return-ties"
           >{{
-            ret.ledger.ties ? t(plain('vatReturn.ties')) : t(plain('vatReturn.differs'))
+            ret.ledger.ties
+              ? t(plain('vatReturn.ties'))
+              : t(plain('vatReturn.differs'))
           }}</Badge
         >
       </p>
@@ -366,6 +374,14 @@ onBeforeUnmount(() => {
             </tbody>
           </table>
         </Card>
+        <!-- The accounts an owner's note on imports leaves out. -->
+        <p
+          v-if="hasOwnerMenu() && ret.notFilled.some((n) => n.ids[0] === '23a')"
+          class="text-sm"
+          data-test="vat-return-imports"
+        >
+          {{ t('vatReturn.notFilled.23a') }}
+        </p>
         <p class="text-sm text-text-muted" data-test="vat-return-accounts">
           {{ ret.ledger.outputVat.account }} · {{ ret.ledger.inputVat.account }}
         </p>

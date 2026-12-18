@@ -481,6 +481,13 @@ export interface AccountingBookDefinition {
     lettered?: boolean;
     numberTotals?: boolean;
     /**
+     * Task vn12 (issue 116, piece 4): TT58's books: the groups are the kinds
+     * of business the owner chose for the items' lines, each with its rate
+     * and figure (agent-tools/microRevenueTax.ts, the Tax page's too); a
+     * line with no kind keeps its own group, with `taxNotConfirmed`.
+     */
+    microTax?: boolean;
+    /**
      * #134 (task hh2): a household's tax rows carry the preview's figures
      * (agent-tools/householdTax.ts): S2a-HKD VAT and PIT, S2b-HKD VAT only.
      * The groups are the sector groups the owner chose; a business line
@@ -520,12 +527,26 @@ export interface AccountingBookDefinition {
     /** Revenue: a voucher debiting it with the tax is a sales return. */
     returns?: string[];
     movements?: Label;
+    /** With a CIT `workedOut`: 515, beside the figure and not in it. */
+    financialIncome?: Label;
     taxes: {
       account: string;
       opening?: Label;
       payable: Label;
       paid?: Label;
       closing?: Label;
+      /**
+       * Task vn12 (issue 116, piece 4), with `revenueGroups.microTax`: the
+       * groups' tax added up, above the ledger's rows, and the sentence for
+       * when the ledger holds another amount (nothing is posted for it).
+       */
+      workedOut?: {
+        tax: 'vat' | 'cit';
+        label: Label;
+        /** The same while some revenue has no figure. */
+        partLabel: Label;
+        notBooked: Label;
+      };
     }[];
   };
   appliesTo: FormDefinition['appliesTo'];

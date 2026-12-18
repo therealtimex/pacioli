@@ -25,6 +25,7 @@ import {
 import { session, t } from '../lib/session';
 import { amt } from '../lib/format';
 import {
+  bookAmount,
   checkKey,
   hasGroups,
   headerGroups,
@@ -120,7 +121,8 @@ watch(() => [props.book, session.lang], measure, { flush: 'post' });
 /** A cell: an amount grouped in the reader's way, else as the server says. */
 function cell(c: BookColumn & { amount?: boolean }, v: string | undefined) {
   if (!v) return '';
-  return c.amount ? amt(v, props.book.currency) : v;
+  if (!c.amount) return v;
+  return bookAmount(v, props.book.currency);
 }
 /**
  * Task vn10 (Product/UX S3-2, S3-3): the note's foreign amounts in the
@@ -144,9 +146,11 @@ const textKey = computed(() =>
     : 'assetName'
 );
 /** A fixed row's words for a reader of en or pl; none in Vietnamese. */
-function rowWords(kind: string) {
+function rowWords(r: BookRow) {
   if (session.lang === 'vi') return '';
-  const key = `books.row.${kind}`;
+  const own = `books.row.${r.kind}.${r.tax ?? ''}`;
+  if (r.tax && t(own) !== own) return t(own);
+  const key = `books.row.${r.kind}`;
   const w = t(key);
   return w !== key ? w : '';
 }
@@ -332,12 +336,12 @@ function checkWords(c: BookCheck) {
                   r.kind !== 'entry' &&
                   c.key === textKey &&
                   r.cells[c.key] &&
-                  rowWords(r.kind)
+                  rowWords(r)
                 "
                 class="block text-xs font-normal text-text-muted"
                 :lang="session.lang"
                 data-test="book-row-words"
-                >{{ rowWords(r.kind) }}</span
+                >{{ rowWords(r) }}</span
               >
             </td>
           </tr>

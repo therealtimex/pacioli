@@ -193,6 +193,7 @@ import {
   type HouseholdTaxStatusValue,
 } from './household';
 import { householdTaxCard } from './householdTax';
+import { microRevenueTaxPage } from './microRevenueTaxPage';
 import { landlordView } from './landlordTax';
 import { householdTaxMethodsView } from './householdTaxMethods';
 import { microSize } from './microSize';
@@ -460,6 +461,8 @@ export const VIEW_ROUTES = [
   // and its size against Decree 80's limits.
   'micro-untaken',
   'micro-size',
+  // #116 (task vn12): its VAT and CIT as a % of revenue.
+  'micro-revenue-tax',
   // #139 (task hh5): a Vietnamese landlord's page.
   'landlord',
   'cash-flow',
@@ -1355,6 +1358,9 @@ const microUntakenQuery = s.object({
   from: s.optional(s.date('First day (default: the fiscal year’s).')),
   to: s.optional(s.date('Last day (default: today).')),
   offset: s.optional(s.string({ max: 7 })),
+});
+const microRevenueTaxQuery = s.object({
+  quarter: s.optional(s.string({ max: 7 })),
 });
 const landlordQuery = s.object({
   year: s.optional(s.string({ max: 4 })),
@@ -2573,6 +2579,20 @@ const ROUTES: Record<
 
   // #112 (task vn12): the income tax by each method, side by side; a year
   // that isn't one of `years` falls back to the one the page opens on.
+  async 'micro-revenue-tax'(fyo, query) {
+    const q = parse<InferShape<typeof microRevenueTaxQuery.shape>>(
+      microRevenueTaxQuery,
+      query
+    );
+    return {
+      microRevenueTax: await microRevenueTaxPage(
+        fyo,
+        await companyToday(fyo),
+        q.quarter
+      ),
+    };
+  },
+
   async 'household-methods'(fyo, query) {
     const q = parse<InferShape<typeof landlordQuery.shape>>(
       landlordQuery,

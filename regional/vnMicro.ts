@@ -32,6 +32,8 @@
  * books are views of the ledger.
  */
 
+import type { HouseholdSectorGroup } from './vnHouseholdTax';
+
 /** Words in Pacioli's three languages. */
 export interface MicroWords {
   en: string;
@@ -44,9 +46,10 @@ export interface MicroSource {
   url: string;
   /**
    * `reproduction`: the Vietnamese text as reproduced by a private host;
-   * `translation`: a private host's English translation.
+   * `translation`: a private host's English translation;
+   * `gazette`: the Official Gazette's own pages.
    */
-  kind: 'reproduction' | 'translation';
+  kind: 'reproduction' | 'translation' | 'gazette';
 }
 
 const TT58: MicroSource = {
@@ -69,11 +72,11 @@ const DECREE_320: MicroSource = {
   url: 'https://expertis.vn/van-ban/nghi-dinh-320-2025-nd-cp-huong-dan-luat-thue-thu-nhap-doanh-nghiep/',
   kind: 'reproduction',
 };
-/** A second reproduction of Decree 320, read to check Art. 12(4) (tools r143). */
-const DECREE_320_SECOND: MicroSource = {
-  text: 'Nghị định 320/2025/NĐ-CP (15/12/2025), a training site’s reproduction (secondary)',
-  url: 'https://now.ac.vn/nghi-dinh-320-huong-dan-luat-thue-tndn-nam-2025/',
-  kind: 'reproduction',
+/** The consolidated text in the Official Gazette (task vn12). */
+const DECREE_320_GAZETTE: MicroSource = {
+  text: 'Văn bản hợp nhất 19/VBHN-BTC, Công báo số 338 (19/06/2026), trang 73–74',
+  url: 'https://congbaocdn.chinhphu.vn/180507251028987904/2026/6/19/469710-1781767936_v1_1781833668_signed.pdf',
+  kind: 'gazette',
 };
 const VAT_LAW: MicroSource = {
   text: 'Law 48/2024/QH15 on Value-Added Tax (Luật Thuế giá trị gia tăng)',
@@ -559,6 +562,9 @@ export const MICRO_CIT_EXEMPTION = {
 export interface MicroRateRow {
   /** Percent of revenue, as text ("0.3"). */
   percent: string;
+  /** Task vn12 (piece 4): the kinds of business the row takes, and its point. */
+  kinds: readonly HouseholdSectorGroup[];
+  article: MicroWords;
   activity: MicroWords;
   /**
    * Set when the reproductions read disagree on this row: the figure is
@@ -579,6 +585,17 @@ export interface MicroRateTable {
   checkedAgainst?: { source: MicroSource; reading: MicroWords };
 }
 
+const vatArticle = (point: string): MicroWords => ({
+  en: `Law 48/2024 Art. 12(2)(${point})`,
+  vi: `Luật 48/2024 Điều 12 khoản 2 điểm ${point}`,
+  pl: `ustawa 48/2024 art. 12 ust. 2 lit. ${point}`,
+});
+const citArticle = (point: string): MicroWords => ({
+  en: `Decree 320/2025 Art. 12(4)(${point})`,
+  vi: `Nghị định 320/2025 Điều 12 khoản 4 điểm ${point}`,
+  pl: `dekret 320/2025 art. 12 ust. 4 lit. ${point}`,
+});
+
 export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
   tax: 'VAT',
   from: '2025-07-01',
@@ -593,6 +610,8 @@ export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
   rows: [
     {
       percent: '1',
+      kinds: ['goods'],
+      article: vatArticle('b1'),
       activity: {
         en: 'Distribution and supply of goods',
         vi: 'Phân phối, cung cấp hàng hóa',
@@ -601,6 +620,8 @@ export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
     },
     {
       percent: '5',
+      kinds: ['services', 'leasing', 'agents', 'digital'],
+      article: vatArticle('b2'),
       activity: {
         en: 'Services; construction without materials',
         vi: 'Dịch vụ, xây dựng không bao thầu nguyên vật liệu',
@@ -609,6 +630,8 @@ export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
     },
     {
       percent: '3',
+      kinds: ['production'],
+      article: vatArticle('b3'),
       activity: {
         en: 'Production, transport, services tied to goods; construction with materials',
         vi: 'Sản xuất, vận tải, dịch vụ có gắn với hàng hóa, xây dựng có bao thầu nguyên vật liệu',
@@ -617,6 +640,8 @@ export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
     },
     {
       percent: '2',
+      kinds: ['other'],
+      article: vatArticle('b4'),
       activity: {
         en: 'Other business activities',
         vi: 'Hoạt động kinh doanh khác',
@@ -640,6 +665,8 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
   rows: [
     {
       percent: '0.3',
+      kinds: ['goods'],
+      article: citArticle('a'),
       activity: {
         en: 'Distribution and supply of goods',
         vi: 'Phân phối, cung cấp hàng hóa',
@@ -648,6 +675,8 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     },
     {
       percent: '1.2',
+      kinds: ['production'],
+      article: citArticle('b'),
       activity: {
         en: 'Production, transport, services tied to goods; construction with materials',
         vi: 'Sản xuất, vận tải, dịch vụ có gắn với hàng hóa, xây dựng có bao thầu nguyên vật liệu',
@@ -656,19 +685,18 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     },
     {
       percent: '1.5',
+      kinds: ['services'],
+      article: citArticle('c'),
       activity: {
         en: 'Services (deposit and loan interest included); construction without materials',
         vi: 'Dịch vụ (bao gồm cả lãi tiền gửi, lãi tiền cho vay), xây dựng không bao thầu nguyên vật liệu',
         pl: 'Usługi (w tym odsetki od lokat i pożyczek); budownictwo bez materiałów',
       },
-      unconfirmed: {
-        en: 'Unconfirmed: one reproduction of Art. 12(4)(c) prints 1.5% for this row, the other prints 5%. Nothing is computed from it until the text is re-read.',
-        vi: 'Chưa xác nhận: một bản sao Điều 12 khoản 4 điểm c ghi 1,5% cho dòng này, bản còn lại ghi 5%. Chưa tính toán gì từ dòng này cho đến khi đọc lại văn bản.',
-        pl: 'Niepotwierdzone: jedna reprodukcja art. 12 ust. 4 lit. c podaje dla tego wiersza 1,5%, druga 5%. Nic nie jest z niego liczone, dopóki tekst nie zostanie ponownie odczytany.',
-      },
     },
     {
       percent: '4',
+      kinds: ['leasing', 'agents'],
+      article: citArticle('c'),
       activity: {
         en: 'Leasing of assets; insurance, lottery and multi-level sales agency',
         vi: 'Cho thuê tài sản, đại lý bảo hiểm, đại lý xổ số, đại lý bán hàng đa cấp',
@@ -677,6 +705,8 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     },
     {
       percent: '4',
+      kinds: ['digital'],
+      article: citArticle('d'),
       activity: {
         en: 'Digital content: entertainment, games, digital film, photos, music, advertising',
         vi: 'Cung cấp sản phẩm và dịch vụ nội dung thông tin số về giải trí, trò chơi điện tử, phim số, ảnh số, nhạc số, quảng cáo số',
@@ -685,6 +715,8 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
     },
     {
       percent: '0.5',
+      kinds: ['other'],
+      article: citArticle('đ'),
       activity: {
         en: 'Other activities',
         vi: 'Hoạt động khác',
@@ -692,14 +724,60 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
       },
     },
   ],
-  // tools r143 (verifier-2 r101 S3 1): "Hoạt động khác" re-read.
+  // Task vn12 (issue 116): settled from the Official Gazette, its printed
+  // pages read by the dev and by the verifier.
   checkedAgainst: {
-    source: DECREE_320_SECOND,
+    source: DECREE_320_GAZETTE,
     reading: {
-      en: 'Both reproductions print Art. 12(4)(đ) "Hoạt động khác: 0,5%", so other activities are 0.5% (a flattened secondary table showing 5% doesn’t follow the text). Rows (a), (b), (c)’s 4% and (d) agree. Row (c)’s services rate differs (1.5% and 5%) and is marked unconfirmed.',
-      vi: 'Cả hai bản sao đều ghi Điều 12 khoản 4 điểm đ "Hoạt động khác: 0,5%", nên hoạt động khác là 0,5% (một bảng tóm tắt thứ cấp ghi 5% không theo văn bản). Các điểm a, b, mức 4% của điểm c và điểm d khớp nhau. Mức dịch vụ của điểm c khác nhau (1,5% và 5%) và được ghi là chưa xác nhận.',
-      pl: 'Obie reprodukcje podają art. 12 ust. 4 lit. đ „Hoạt động khác: 0,5%”, więc pozostała działalność to 0,5% (spłaszczona tabela wtórna podająca 5% nie odpowiada tekstowi). Lit. a, b, stawka 4% z lit. c oraz lit. d są zgodne. Stawka usług z lit. c różni się (1,5% i 5%) i jest oznaczona jako niepotwierdzona.',
+      en: 'The Official Gazette (No. 338, 19/06/2026, pages 73–74) prints Art. 12(4) as: (a) 0,3%; (b) 1,2%; (c) services 1,5%, leasing and insurance, lottery and multi-level agents 4%; (d) digital content 4%; (đ) "Hoạt động khác: 0,5%". The 5% one reproduction gives for services is Art. 12(5)(a), for cooperatives and public bodies.',
+      vi: 'Công báo số 338 ngày 19/06/2026 (trang 73–74) in Điều 12 khoản 4: a) 0,3%; b) 1,2%; c) dịch vụ 1,5%, cho thuê tài sản và đại lý bảo hiểm, xổ số, bán hàng đa cấp 4%; d) nội dung thông tin số 4%; đ) "Hoạt động khác: 0,5%". Mức 5% cho dịch vụ trong một bản sao là của Điều 12 khoản 5 điểm a, dành cho hợp tác xã và đơn vị sự nghiệp.',
+      pl: 'Dziennik urzędowy (nr 338, 19/06/2026, s. 73–74) podaje art. 12 ust. 4: (a) 0,3%; (b) 1,2%; (c) usługi 1,5%, najem oraz agenci ubezpieczeniowi, loteryjni i sprzedaży wielopoziomowej 4%; (d) treści cyfrowe 4%; (đ) „Hoạt động khác: 0,5%”. Stawka 5% dla usług z jednej reprodukcji to art. 12 ust. 5 lit. a, dla spółdzielni i jednostek publicznych.',
     },
+  },
+};
+
+/**
+ * Task vn12 (issue 116, piece 4): what is said beside the figures. The two
+ * CIT conditions are the owner's to know, so they are never in a fold.
+ */
+export const MICRO_REVENUE_TAX_WORDS: Record<
+  | 'citConditions'
+  | 'vatCondition'
+  | 'citExempt'
+  | 'interest'
+  | 'preview'
+  | 'noGroup',
+  MicroWords
+> = {
+  citConditions: {
+    en: 'CIT on revenue is for a company with at most 3 billion đồng of total revenue last year that can’t determine its costs and income (Decree 320/2025 Art. 12(4)). Pacioli doesn’t check either: you are the one who knows.',
+    vi: 'Thuế TNDN theo tỷ lệ % trên doanh thu dành cho doanh nghiệp có tổng doanh thu năm trước không quá 3 tỷ đồng và không xác định được chi phí, thu nhập (Nghị định 320/2025 Điều 12 khoản 4). Pacioli không kiểm tra hai điều này: chỉ doanh nghiệp biết.',
+    pl: 'CIT od przychodu jest dla firmy, której łączny przychód w zeszłym roku nie przekroczył 3 mld đồng i która nie potrafi ustalić kosztów i dochodu (dekret 320/2025 art. 12 ust. 4). Pacioli tego nie sprawdza: wie to tylko firma.',
+  },
+  vatCondition: {
+    en: 'VAT on revenue is for a company with less than 1 billion đồng of revenue a year that hasn’t chosen the deduction method, and for some others (Law 48/2024 Art. 12(2)(a)).',
+    vi: 'Thuế GTGT tính trực tiếp trên doanh thu dành cho doanh nghiệp có doanh thu năm dưới 1 tỷ đồng không chọn phương pháp khấu trừ, và một số trường hợp khác (Luật 48/2024 Điều 12 khoản 2 điểm a).',
+    pl: 'VAT od przychodu jest dla firmy z przychodem poniżej 1 mld đồng rocznie, która nie wybrała metody odliczenia, i dla niektórych innych (ustawa 48/2024 art. 12 ust. 2 lit. a).',
+  },
+  citExempt: {
+    en: 'A company whose total revenue last year was at most 1 billion đồng may be exempt from CIT, unless it belongs to or is linked with a company that isn’t (Decree 141/2026 Art. 2). The figure here doesn’t take that off.',
+    vi: 'Doanh nghiệp có tổng doanh thu năm trước không quá 1 tỷ đồng có thể được miễn thuế TNDN, trừ khi là công ty con hoặc có quan hệ liên kết với doanh nghiệp không được miễn (Nghị định 141/2026 Điều 2). Số thuế ở đây chưa trừ phần này.',
+    pl: 'Firma, której łączny przychód w zeszłym roku nie przekroczył 1 mld đồng, może być zwolniona z CIT, chyba że należy do firmy niezwolnionej lub jest z nią powiązana (dekret 141/2026 art. 2). Kwota tutaj tego nie uwzględnia.',
+  },
+  interest: {
+    en: 'Financial income (account 515) was {amount}. It isn’t in the figure. Interest on deposits and loans is also taxed at 1.5 % (Decree 320/2025 Art. 12(4)(c)); ask your accountant what else of it is.',
+    vi: 'Doanh thu hoạt động tài chính (tài khoản 515) là {amount}, chưa tính vào số thuế này. Lãi tiền gửi, lãi cho vay cũng chịu thuế TNDN 1,5% (Nghị định 320/2025 Điều 12 khoản 4 điểm c); phần còn lại hãy hỏi kế toán.',
+    pl: 'Przychody finansowe (konto 515) wyniosły {amount}. Nie ma ich w tej kwocie. Odsetki od lokat i pożyczek też są opodatkowane stawką 1,5% (dekret 320/2025 art. 12 ust. 4 lit. c); o resztę zapytaj księgowego.',
+  },
+  preview: {
+    en: 'A preview from your books. Nothing is posted or filed.',
+    vi: 'Số liệu xem trước từ sổ kế toán. Pacioli không ghi sổ và không nộp tờ khai.',
+    pl: 'Podgląd z Twoich ksiąg. Nic nie jest księgowane ani składane.',
+  },
+  noGroup: {
+    en: 'In tax group 4, VAT is by deduction and CIT is on taxable income, so neither is worked out from revenue.',
+    vi: 'Ở nhóm 4, thuế GTGT tính theo phương pháp khấu trừ và thuế TNDN tính trên thu nhập tính thuế, nên không tính thuế trên doanh thu.',
+    pl: 'W grupie 4 VAT jest metodą odliczenia, a CIT od dochodu, więc nic nie jest liczone od przychodu.',
   },
 };
 

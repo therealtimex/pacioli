@@ -287,6 +287,176 @@ test('vn12 piece 7: Settings: the accounts and the chart under one fold', async 
   t.end();
 });
 
+test('task vn12, follow-ups: a new journal entry is on the accountant’s page, not among an owner’s approvals', async (t) => {
+  const { useLoad } = await import('../src/lib/useLoad');
+  const links = async (file: string, route: string) => {
+    const p = await mountPage(path.join(src, file), {
+      route,
+      mocks: {
+        ...mocks({ approvals: [], items: [], counts: {} }),
+        'lib/useLoad': { useLoad },
+      },
+    });
+    await settle(6);
+    const out = allNodes(p.root)
+      .map((n) => String(n.props.href ?? ''))
+      .filter((h) => h.includes('/new/'));
+    p.unmount();
+    return [...new Set(out)];
+  };
+  const JE = '/new/journal-entry';
+  const INVOICES = ['/new/sales-invoice', '/new/purchase-invoice'];
+  for (const type of OWNERS) {
+    await as(type);
+    t.deepEqual(
+      await links('pages/ApprovalList.vue', '/'),
+      INVOICES,
+      `${type}, Approvals: the two invoices only`
+    );
+    t.deepEqual(
+      await links('pages/Reports.vue', '/reports'),
+      [JE],
+      `${type}: the form is on the accountant’s page`
+    );
+  }
+  await as('tt133');
+  t.deepEqual(
+    await links('pages/ApprovalList.vue', '/'),
+    [JE, ...INVOICES],
+    'others: as before'
+  );
+  t.deepEqual(await links('pages/Reports.vue', '/reports'), [], 'nor twice');
+  t.end();
+});
+
+test('task vn12, follow-ups: a page opened from the accountant’s page goes back to it by that name', async (t) => {
+  const { openedFrom } = await import('../src/lib/backLink');
+  const router = {
+    options: { history: { state: { back: '/reports' } } },
+    resolve: () => ({
+      name: 'reports',
+      matched: [{}],
+      params: {},
+      fullPath: '/reports',
+    }),
+  } as Any;
+  const label = () => openedFrom(router, '/new/journal-entry')?.label;
+  await as('micro');
+  t.equal(label(), 'For your accountant');
+  await as('tt133');
+  t.equal(label(), 'Reports');
+  t.end();
+});
+
+test('task vn12, follow-ups: the VAT return’s note on imports: the accounts are in the fold', async (t) => {
+  const vat = async () => {
+    const p = await mountPage(path.join(src, 'components/VatReturnSheet.vue'), {
+      props: { ret: VAT_RETURN_OCTOBER },
+    });
+    const out = [
+      flat(p.one('vat-return-not-filled')),
+      flat(p.one('vat-return-accountant')),
+    ];
+    p.unmount();
+    return out;
+  };
+  for (const { code } of LANGUAGES) {
+    await as('micro', { lang: code });
+    const [note, fold] = await vat();
+    t.ok(/\[23a\]/.test(note), `${code}: the note is there`);
+    t.notOk(/33312|1331/.test(note), `${code}: without account numbers`);
+    t.ok(
+      /33312/.test(fold) && /1331/.test(fold),
+      `${code}: they’re in the fold`
+    );
+  }
+  await as('tt133');
+  const [note, fold] = await vat();
+  t.ok(/33312/.test(note) && !/33312/.test(fold), 'others: as before');
+  t.end();
+});
+
+test('task vn12, follow-ups: a new invoice’s account by name for an owner; the account itself is sent', async (t) => {
+  const A = '1311 - Phải thu của khách hàng';
+  const B = '1312 - Phải thu khác';
+  const C = '1319 - Phải thu khác';
+  const page = async (type: string, typed: string) => {
+    await as(type);
+    const ses = await import('../src/lib/session');
+    (ses.session.companyView as Any).accounts = [
+      { name: '131 - Phải thu', accountType: 'Receivable', parentAccount: '' },
+      ...[A, B, C].map((name) => ({
+        name,
+        accountType: 'Receivable',
+        parentAccount: '131 - Phải thu',
+      })),
+      { name: '331 - Phải trả', accountType: 'Payable', parentAccount: '' },
+    ];
+    const sent: Any[] = [];
+    const p = await mountPage(path.join(src, 'pages/NewInvoice.vue'), {
+      route: '/new/sales-invoice',
+      props: { side: 'sales' },
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async () => ({}),
+            createDraft: async (_t: string, _k: string, body: Any) => {
+              sent.push(body);
+              return { draft: { name: 'SINV-1001' } };
+            },
+          },
+          token: () => 'synthetic',
+          handleError: (e: unknown) => String(e),
+        },
+      },
+    });
+    await settle(4);
+    const offered = allNodes(
+      allNodes(p.root).find((n) => n.props.id === 'inv-accounts')!
+    )
+      .filter((n) => n.tag === 'option')
+      .map((n) => n.props.value);
+    const put = async (id: string, v: string) => {
+      const n = allNodes(p.root).find((x) => x.props.id === id);
+      if (!n) throw new Error(`no ${id}`);
+      for (const f of [n.props.onInput].flat() as Any[])
+        f?.({ target: { value: v } });
+      await settle();
+    };
+    const ids = allNodes(p.root)
+      .map((n) => String(n.props.id ?? ''))
+      .filter((x) => /^inv-/.test(x));
+    const of = (re: RegExp) => ids.find((x) => re.test(x))!;
+    await put(of(/party$/), 'Khách mẫu');
+    await put(of(/item/), 'Rau');
+    await put(of(/rate/), '1000');
+    await put('inv-account', typed);
+    const form = allNodes(p.root).find((n) => n.tag === 'form');
+    await (form!.props.onSubmit as Any)({ preventDefault() {} });
+    await settle(6);
+    p.unmount();
+    return { offered, account: sent[0]?.receivableAccount };
+  };
+  for (const [typed, want] of [
+    [' Phải thu của khách hàng ', A],
+    [A, A],
+    [C, C],
+    ['Tên lạ', 'Tên lạ'],
+    ['', undefined],
+  ] as const)
+    t.deepEqual(
+      await page('micro', typed),
+      { offered: ['Phải thu của khách hàng', B, C], account: want },
+      `an owner, "${typed}": two with one name keep their numbers`
+    );
+  t.deepEqual(
+    await page('tt133', A),
+    { offered: [A, B, C], account: A },
+    'others: with their numbers'
+  );
+  t.end();
+});
+
 test('vn12 piece 7: the plain words, in every language, name no ledger, trial balance or account', async (t) => {
   const { OWNER_WORDED, plain } = await import('../src/lib/ownerWords');
   const { routeTitleKey } = await import('../src/lib/nav');

@@ -515,9 +515,9 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     pl: 'Wiersz {row} to wynajem rzeczy innych niż nieruchomości. Jeśli {amount} to czynsz za budynki, grunty lub sklepy, idzie na 01/BĐS (okólnik 18/2026 art. 4 ust. 4), nie tutaj.',
   },
   noGroup: {
-    en: 'Revenue of {amount} has no sector group, so it has no row: {lines}. The owner chooses a group for each business line on the Household page.',
-    vi: 'Doanh thu {amount} chưa có nhóm ngành nghề nên chưa có dòng trên tờ khai: {lines}. Chủ hộ chọn nhóm cho từng ngành nghề ở trang Hộ kinh doanh.',
-    pl: 'Przychód {amount} nie ma grupy, więc nie ma wiersza: {lines}. Właściciel wybiera grupę dla każdej działalności na stronie gospodarstwa.',
+    en: 'Revenue of {amount} has no sector group, so it has no row: {lines}. The owner chooses a group for each business line on the page Household books and tax.',
+    vi: 'Doanh thu {amount} chưa có nhóm ngành nghề nên chưa có dòng trên tờ khai: {lines}. Chủ hộ chọn nhóm cho từng ngành nghề ở trang Sổ thu chi và thuế hộ kinh doanh.',
+    pl: 'Przychód {amount} nie ma grupy, więc nie ma wiersza: {lines}. Właściciel wybiera grupę dla każdej działalności na stronie Księgi i podatki gospodarstwa.',
   },
   notCovered: {
     en: 'Not worked out by Pacioli: extra business locations, e-commerce platforms, one-off invoices, special consumption, resource and environmental taxes, and the exemption line. Fill them in with your accountant.',

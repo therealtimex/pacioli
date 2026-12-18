@@ -68,6 +68,8 @@ import {
   inTaxTable,
   sectorGroupRow,
 } from '../householdTax';
+import { microRevenueTax, microShares } from '../microRevenueTax';
+import type { MicroKindTax } from '../microRevenueTax';
 import {
   HOUSEHOLD_VAT_CUT,
   HouseholdSectorGroup,
@@ -104,6 +106,16 @@ export type BookRowKind =
   | 'groupTotal'
   | 'groupVat'
   | 'groupPit'
+  // A company's: TNDN, not a person's TNCN.
+  | 'groupCit'
+  // Task vn12 (issue 116, piece 4): the groups' tax added up, and that the
+  // ledger holds another amount.
+  | 'taxWorkedOut'
+  // The same while some revenue has no figure.
+  | 'taxWorkedOutPart'
+  // Financial income (515), beside the CIT and not in it.
+  | 'taxNotCounted'
+  | 'taxNotBooked'
   | 'payableVat'
   // Task vn12 (issue 188): the VAT is at the full rate.
   | 'payableVatCut'
@@ -124,6 +136,8 @@ export interface BookRow {
   kind: BookRowKind;
   /** One per column of the book, '' when blank. */
   cells: Record<string, string>;
+  /** TT58's tax rows: which tax, where a book has both (vn12-9 S4-4). */
+  tax?: 'vat' | 'cit';
   /** An entry's document. */
   reference?: { referenceType: string; referenceName: string };
   /**
@@ -1394,6 +1408,9 @@ interface RevenueLine {
   net: Money;
 }
 
+/** A tax row's amount where a rate gives no figure yet. */
+const NO_FIGURE_YET = { local: 'chưa có số', en: 'no figure yet' };
+
 /**
  * A revenue book: per section (the business location, or each business
  * line), a line per document, or per day of till sales; then the fixed
@@ -1456,6 +1473,13 @@ async function revenueBook(
         throw e;
     }
   }
+  // Task vn12 (issue 116, piece 4): a micro-enterprise's revenue by the kind
+  // of business the owner chose, with the Tax page's own figures.
+  const micro = def.revenueGroups?.microTax;
+  const kindShares = micro ? await microShares(fyo, vouchers) : null;
+  const microTax = micro
+    ? await microRevenueTax(fyo, args.fromDate, args.toDate)
+    : null;
   const sectorOf = new Map<string, HouseholdSectorGroup>();
   for (const g of tax?.groups ?? [])
     for (const line of g.businessLines) sectorOf.set(line, g.group);
@@ -1493,7 +1517,10 @@ async function revenueBook(
     groups.set(group, lines);
   };
   for (const v of vouchers) {
-    if (!shares) add(LOCATION, v, v.net);
+    if (kindShares)
+      for (const s of kindShares.get(v) ?? [])
+        add(s.kind ? `\u0002${s.kind}` : s.line, v, s.net);
+    else if (!shares) add(LOCATION, v, v.net);
     else for (const s of shares.get(v) ?? []) add(groupKey(s.line), v, s.net);
   }
 
@@ -1509,6 +1536,21 @@ async function revenueBook(
     c.amount = amount;
     return { kind, cells: pick(def, c) };
   };
+  /**
+   * A tax row: the figure, or in the amount a few words and in the
+   * description, which wraps, the sentence that says why there is none
+   * (Product/UX vn12-9 S2-2: in the amount it ran off the printed page).
+   */
+  const taxRow = (
+    kind: BookRowKind,
+    label: { local: string },
+    amount: string | null,
+    why: string | undefined,
+    none: string
+  ): BookRow =>
+    amount !== null || !why
+      ? fixed(kind, label, amount ?? none)
+      : fixed(kind, { local: `${label.local}. ${why}` }, NO_FIGURE_YET.local);
   const entries = (lines: Map<string, RevenueLine>) => {
     const rows: BookRow[] = [];
     let total = zero();
@@ -1586,7 +1628,9 @@ async function revenueBook(
     // with no group.
     const sectorRank = (k: string) =>
       k.startsWith('\u0002')
-        ? (tax?.groups ?? []).findIndex((x) => `\u0002${x.group}` === k)
+        ? microTax
+          ? microTax.kinds.findIndex((x) => `\u0002${x.kind}` === k)
+          : (tax?.groups ?? []).findIndex((x) => `\u0002${x.group}` === k)
         : -1;
     // #134 (verifier hh2 v1 S2-2): a sector group owing tax in the period
     // with no revenue of its own in it (the allowance moved to another
@@ -1626,21 +1670,22 @@ async function revenueBook(
       const sector = name.startsWith('\u0002')
         ? tax?.groups.find((x) => `\u0002${x.group}` === name) ?? null
         : null;
+      const kind = microTax?.kinds.find((x) => `\u0002${x.kind}` === name);
       if (hh) {
         // #134: the preview's figures, or why there is none.
         const why = !tax ? hh.yearNotInTable.local : hh.noGroup.local;
         const row = sector ? sectorGroupRow(sector.group) : null;
         if (g.vat)
           rows.push(
-            fixed(
-              'groupVat',
-              g.vat,
-              !sector
-                ? why
-                : sector.vat ??
-                    row!.vatUnconfirmed?.vi ??
-                    g.taxNotConfirmed.local
-            ),
+            sector
+              ? taxRow(
+                  'groupVat',
+                  g.vat,
+                  sector.vat,
+                  row!.vatUnconfirmed?.vi,
+                  g.taxNotConfirmed.local
+                )
+              : fixed('groupVat', g.vat, why),
             // Task vn12 (#188): what the owner's amounts took off it.
             ...(sector?.vatCut
               ? [
@@ -1661,25 +1706,62 @@ async function revenueBook(
             )
           );
       } else {
-        if (g.vat) rows.push(fixed('groupVat', g.vat, g.taxNotConfirmed.local));
-        if (g.pit) rows.push(fixed('groupPit', g.pit, g.taxNotConfirmed.local));
+        // The figure, or why there is none: no kind chosen, or a rate that
+        // gives none yet.
+        const figure = (
+          k: BookRowKind,
+          label: { local: string },
+          t?: MicroKindTax['vat']
+        ) =>
+          taxRow(
+            k,
+            label,
+            t?.amount ?? null,
+            t?.noFigure?.vi,
+            g.taxNotConfirmed.local
+          );
+        if (g.vat) rows.push(figure('groupVat', g.vat, kind?.vat));
+        if (g.pit)
+          rows.push(figure(micro ? 'groupCit' : 'groupPit', g.pit, kind?.cit));
       }
       bookTotal = bookTotal.add(total);
-      const rates = sector
-        ? hh!.taxes === 'vatAndPit'
-          ? ` (GTGT ${sector.vatPercent.replace(
-              '.',
-              ','
-            )}%, TNCN ${sector.pitPercent.replace('.', ',')}%)`
-          : ` (GTGT ${sector.vatPercent.replace('.', ',')}%)`
-        : '';
+      const percent = (p: string) => `${p.replace('.', ',')}%`;
+      // No rate where it gives no figure (agents' VAT): the row says why.
+      const sectorRates = sector
+        ? [
+            ...(sector.vatUnconfirmed
+              ? []
+              : [`GTGT ${percent(sector.vatPercent)}`]),
+            ...(hh!.taxes === 'vatAndPit'
+              ? [`TNCN ${percent(sector.pitPercent)}`]
+              : []),
+          ]
+        : [];
+      const rates = sectorRates.length ? ` (${sectorRates.join(', ')})` : '';
+      const kindHeading = kind
+        ? `${kind.words.vi}: ${kind.businessLines.join('; ')} (${[
+            // No rate where the rate gives no figure: the tax row says why.
+            ...(g.vat && !kind.vat.noFigure
+              ? [`GTGT ${percent(kind.vat.percent)}`]
+              : []),
+            ...(g.pit && !kind.cit.noFigure
+              ? [`TNDN ${percent(kind.cit.percent)}`]
+              : []),
+          ].join(', ')})`.replace(' ()', '')
+        : name;
       sections.push(
         section(
-          sector ? `sector|${sector.group}` : `line|${name}`,
+          sector
+            ? `sector|${sector.group}`
+            : kind
+            ? `kind|${kind.kind}`
+            : `line|${name}`,
           `${g.lettered ? String.fromCharCode(64 + n) : n}. ${
             sector
               ? `${hh!.groupHeading.local}: ${sector.words.vi}${rates}`
-              : `${def.headings.businessLine?.local ?? 'Ngành nghề'}: ${name}`
+              : `${
+                  def.headings.businessLine?.local ?? 'Ngành nghề'
+                }: ${kindHeading}`
           }`,
           rows,
           total
@@ -1688,7 +1770,24 @@ async function revenueBook(
     }
     if (def.taxDue) {
       // #116 (TT58): the tax due, from the ledger.
-      due = await taxDue(ctx, def, args);
+      // 515 stands beside the CIT also when no kind has a CIT figure.
+      const worked = (tax: 'vat' | 'cit') => {
+        if (!microTax) return null;
+        const amount = microTax.kinds.some((k) => k[tax].amount !== null)
+          ? fyo.pesa(microTax.totals[tax])
+          : null;
+        const beside =
+          tax === 'cit' && microTax.financialIncome
+            ? fyo.pesa(microTax.financialIncome)
+            : null;
+        return amount || beside
+          ? { amount, complete: microTax.totals[`${tax}Complete`], beside }
+          : null;
+      };
+      due = await taxDue(ctx, def, args, {
+        vat: worked('vat'),
+        cit: worked('cit'),
+      });
       sections.unshift(...due.before);
       sections.push(...due.after);
     } else if (hh && tax && tax.groups.length) {
