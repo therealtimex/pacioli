@@ -82,9 +82,9 @@ export function microReturns(
           tax: 'CIT',
           method: cit,
           form: '03/TNDN',
-          tools: ['get_cit_quarters'],
-          available: false,
-          note: 'CIT on taxable income: the annual 03/TNDN. get_cit_return reads line 50 of B02-DNN, which a micro-enterprise does not keep, so it refuses one: working 03/TNDN out from B02-DNSN, which Pacioli gives, is not built yet; get_cit_quarters (the quarters’ provisional payments on 3334) reads the ledger and is given.',
+          tools: ['get_cit_return', 'get_cit_quarters'],
+          available: true,
+          note: 'CIT on taxable income: the annual 03/TNDN, get_cit_return, with A1 from the company’s own B02-DNSN (line 03), and get_cit_quarters, the quarters’ provisional payments on 3334 (#116). Both are given for a year the company is a micro-enterprise all year, on Circular 58 (a fiscal year from 1 July 2026), in tax groups paying CIT on taxable income (2 or 4) and with its books in đồng; for another year they refuse, saying why.',
         }
       : {
           tax: 'CIT',

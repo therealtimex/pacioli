@@ -532,7 +532,7 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     s27.returns.map((x: Any) => [x.tax, x.form, x.available, x.tools]),
     [
       ['VAT', '01/GTGT', true, ['get_vat_return', 'get_vat_invoice_list']],
-      ['CIT', '03/TNDN', false, ['get_cit_quarters']],
+      ['CIT', '03/TNDN', true, ['get_cit_return', 'get_cit_quarters']],
     ],
     'group 4: 01/GTGT given; 03/TNDN not yet (B02-DNSN), the quarters given'
   );

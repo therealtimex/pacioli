@@ -43,7 +43,11 @@ export const CIT_RATE_17_LIMIT = '50000000000';
 
 type Rate = 15 | 17 | 20;
 /** Why the year before doesn't say. */
-export type CitRateUnknown = 'nothingBooked' | 'someMonths' | 'leftOut';
+export type CitRateUnknown =
+  | 'nothingBooked'
+  | 'someMonths'
+  | 'leftOut'
+  | 'tt132';
 
 const u = (v: string): Units => parseUnits(v) ?? ZERO;
 const rateFor = (total: Units): Rate =>
@@ -92,18 +96,22 @@ export async function citRateCheck(
     cooperative: boolean;
     prior: {
       priorYear: number;
-      priorYearRevenue: { total: string };
+      // #116 piece 5: null for a micro-enterprise's Circular 132 year.
+      priorYearRevenue: { total: string } | null;
       sourceIncomplete: boolean;
     };
   }
 ) {
   const { priorYear } = o.prior;
-  const total = o.prior.priorYearRevenue.total;
+  const total = o.prior.priorYearRevenue?.total ?? '0';
+  const knownTotal = o.prior.priorYearRevenue ? total : null;
   const months = await bookedMonths(fyo, priorYear);
   const booked = rateFor(u(total));
   // With months missing, the whole year was at least what is booked.
   const someMonths = months.length > 0 && months.length < 12;
-  const unknown: CitRateUnknown | null = !months.length
+  const unknown: CitRateUnknown | null = !o.prior.priorYearRevenue
+    ? 'tt132'
+    : !months.length
     ? 'nothingBooked'
     : o.prior.sourceIncomplete
     ? 'leftOut'
@@ -121,7 +129,7 @@ export async function citRateCheck(
   const base = {
     basis: 'read',
     priorYear,
-    priorYearTotal: total,
+    priorYearTotal: knownTotal,
     months: months.length,
     pointsTo,
     stated: lower,
@@ -152,6 +160,8 @@ export async function citRateCheck(
       message: `${
         unknown === 'nothingBooked'
           ? `The books show nothing for ${priorYear}, so Pacioli can't tell whether 15% or 17% applies. A company that started in ${year} goes by its revenue in ${year}: at most 3 billion đồng for 15%, at most 50 billion for 17%.`
+          : unknown === 'tt132'
+          ? `${priorYear} is in a fiscal year still on Circular 132, for which Pacioli keeps no B02-DNSN, so it can't tell whether 15% or 17% applies: take ${priorYear}'s revenue from the statements filed for it.`
           : unknown === 'someMonths'
           ? `The books have entries in only ${months.length} of ${priorYear}'s 12 months (${total} đồng of revenue), so Pacioli can't tell whether 15% or 17% applies. A company that started during ${priorYear} divides its revenue by its months in operation and multiplies by 12; the month it was founded, converted, merged or split counts as a whole month (Art. 11(4)(a)).`
           : `${priorYear}'s revenue leaves out exchange differences Pacioli couldn't read in VND, so it can't tell whether 15% or 17% applies.`
@@ -183,7 +193,7 @@ export async function citRateCheck(
   return {
     source: CIT_RATE_SOURCE,
     priorYear,
-    priorYearTotal: total,
+    priorYearTotal: knownTotal,
     monthsBooked: months,
     pointsTo,
     unknown,

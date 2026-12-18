@@ -273,7 +273,9 @@ test('ui r148 2: 03/TNDN names the company’s own income statement: B02-DN on t
     const { page } = await openOn('tt99', lang, PAGES[3]);
     try {
       const text = flat(page.one('cit-return-sheet'));
-      const a1 = m['citReturn.from.A1'].replace('{form}', 'B02-DN');
+      const a1 = m['citReturn.from.A1']
+        .replace('{form}', 'B02-DN')
+        .replace('{line}', '50');
       t.ok(text.includes(a1), `${lang}: A1 from B02-DN line 50`);
       t.ok(
         text.includes(

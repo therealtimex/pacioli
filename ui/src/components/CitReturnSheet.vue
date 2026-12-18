@@ -23,6 +23,7 @@ import {
   aroundList,
   appendixCode,
   incomeStatementOf,
+  profitLineOf,
   rateIssueWords,
   interestCapView,
   LIST_MARK,
@@ -64,8 +65,9 @@ const translated = (id: string) => {
   return w === key ? '' : w;
 };
 /**
- * ui r148 (issue 110): the company's own income statement, B02-DN on
- * Circular 99, B02-DNN on Circular 133.
+ * ui r148 (issue 110): the company's own income statement and its profit
+ * line, B02-DN on Circular 99, B02-DNN on Circular 133, B02-DNSN for a
+ * micro-enterprise (issue 116).
  */
 const incomeStatement = computed(() =>
   incomeStatementOf(props.ret, session.companyView?.organizationType)
@@ -73,7 +75,10 @@ const incomeStatement = computed(() =>
 /** Where a line comes from, said under it ('' for the plain books). */
 function fromWords(i: CitReturnIndicator) {
   if (i.id === 'A1')
-    return t('citReturn.from.A1', { form: incomeStatement.value });
+    return t('citReturn.from.A1', {
+      form: incomeStatement.value,
+      line: profitLineOf(props.ret, incomeStatement.value),
+    });
   if (i.id === 'G1') return t('citReturn.from.G1');
   return '';
 }

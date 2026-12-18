@@ -15,6 +15,7 @@ import { wholeDong } from './pitReturn';
 import { toUnits } from './money';
 import type { TaxDeadline } from './taxDue';
 import type { CitExemption } from './citQuarters';
+import { hiddenChartTypeOf } from './organizationType';
 
 /** The first year Circular 89/2026's 03/TNDN finalises (the view's floor). */
 export const CIT_RETURN_FIRST_YEAR = 2026;
@@ -216,13 +217,14 @@ export function rateIssueWords(
       'nothingBooked',
       'someMonths',
       'leftOut',
+      'tt132',
     ].includes(String(why))
   )
     return i.message;
   const params = {
     year,
     prior: Number(i.priorYear),
-    total: money(String(i.priorYearTotal)),
+    total: i.priorYearTotal == null ? '' : money(String(i.priorYearTotal)),
     months: Number(i.months),
     rate: Number(i.pointsTo),
     given: Number(i.stated),
@@ -236,18 +238,47 @@ export function rateIssueWords(
 /**
  * ui r148 (issue 110): the income statement 03/TNDN reads A1 and the net
  * revenue from: B02-DN for a company on Circular 99 (agent r187), B02-DNN
- * on Circular 133. Taken from A1's own source ("B02-DN line 50"), else by
- * the company's organization type.
+ * on Circular 133, B02-DNSN for a micro-enterprise (issue 116, line 03).
+ * Taken from A1's own source ("B02-DN line 50"), else by the company's
+ * organization type.
  */
 export function incomeStatementOf(
   ret: Pick<CitReturn, 'indicators'>,
   organizationType: string | null | undefined
-): 'B02-DN' | 'B02-DNN' {
+): 'B02-DN' | 'B02-DNN' | 'B02-DNSN' {
   const from = ret.indicators.find((i) => i.id === 'A1')?.from ?? '';
-  const named = /\b(B02-DNN?)\b/.exec(from)?.[1];
-  if (named === 'B02-DN' || named === 'B02-DNN') return named;
+  const named = /\b(B02-DN(?:N|SN)?)\b/.exec(from)?.[1];
+  if (named === 'B02-DN' || named === 'B02-DNN' || named === 'B02-DNSN')
+    return named;
+  if (organizationType === 'micro') return 'B02-DNSN';
   return organizationType === 'tt99' ? 'B02-DN' : 'B02-DNN';
 }
+
+/**
+ * Issue 116 piece 5: the line A1 is read from: its own source ("B02-DNSN
+ * line 03"), else 03 on B02-DNSN and 50 on the others.
+ */
+export function profitLineOf(
+  ret: Pick<CitReturn, 'indicators'>,
+  form: string
+): string {
+  const from = ret.indicators.find((i) => i.id === 'A1')?.from ?? '';
+  return (
+    /\bline\s+(\d+)/.exec(from)?.[1] ?? (form === 'B02-DNSN' ? '03' : '50')
+  );
+}
+
+/**
+ * Issue 116 piece 5: the hidden-chart type the CIT return isn't read for.
+ * A micro-enterprise is read now (its own B02-DNSN; the server refuses the
+ * years and groups it can't give, saying why); a household isn't.
+ */
+export const citReturnHiddenType = (
+  organizationType: string | null | undefined
+): string | null => {
+  const hidden = hiddenChartTypeOf(organizationType);
+  return hidden === 'micro' ? null : hidden;
+};
 
 /**
  * A refusal of the whole question in the session's words (an i18n key),
@@ -255,16 +286,70 @@ export function incomeStatementOf(
  * 1 January, a company outside Vietnam.
  */
 export function citReturnRefusalKey(err: unknown): string | null {
+  const year = citYearRefusal(err);
+  if (year) return `citReturn.refused.${year}`;
+  const e = err as { code?: unknown; details?: { field?: unknown } } | null;
+  if (e?.code === 'BUSINESS_RULE_VIOLATION' && e.details?.field === 'region')
+    return 'citQuarters.refused.notVietnam';
+  return null;
+}
+
+/** Issue 116 piece 5: the server's reasons a whole year has no figures. */
+const YEAR_REASONS: Record<string, string> = {
+  CIT_RETURN_FORM_NOT_VERIFIED: 'formNotVerified',
+  CIT_RETURN_CALENDAR_YEAR_ONLY: 'calendarYearOnly',
+  CIT_RETURN_TT132_YEAR: 'tt132Year',
+  CIT_RETURN_TYPE_CHANGED: 'typeChanged',
+  CIT_RETURN_NO_TAX_GROUP: 'noTaxGroup',
+  CIT_RETURN_TAX_GROUP_CHANGED: 'taxGroupChanged',
+  CIT_RETURN_CIT_ON_REVENUE: 'citOnRevenue',
+  CIT_RETURN_FOREIGN_BOOKS: 'foreignBooks',
+};
+
+/**
+ * Issue 116 piece 5 (Product/UX S2-2): why the whole year has no return
+ * (or quarters), as a short key, or null: the page then shows only the
+ * year and Show, with the note under them.
+ */
+export function citYearRefusal(err: unknown): string | null {
   const e = err as {
     code?: unknown;
-    details?: { field?: unknown; reason?: unknown };
+    details?: { reason?: unknown };
   } | null;
   if (e?.code !== 'BUSINESS_RULE_VIOLATION') return null;
-  if (e.details?.reason === 'CIT_RETURN_FORM_NOT_VERIFIED')
-    return 'citReturn.refused.formNotVerified';
-  if (e.details?.reason === 'CIT_RETURN_CALENDAR_YEAR_ONLY')
-    return 'citReturn.refused.calendarYearOnly';
-  if (e.details?.field === 'region') return 'citQuarters.refused.notVietnam';
+  return YEAR_REASONS[String(e.details?.reason)] ?? null;
+}
+
+/**
+ * Product/UX S2-1: a year the page can't give for the company's circular
+ * or type: opened with no year in the address, the page goes on to this
+ * year.
+ */
+export const CIT_YEAR_TRY_NEXT = ['tt132Year', 'typeChanged'];
+
+/**
+ * Product/UX Q1: the way on from a refused year: the tax group's card in
+ * Settings, or the Tax on revenue page on the year's last quarter (this
+ * year: none, so today's). Null for the rest.
+ */
+export function citYearLink(
+  reason: string | null,
+  year: string,
+  thisYear: string
+): { to: { name: string; query: Record<string, string> }; key: string } | null {
+  if (reason === 'noTaxGroup')
+    return {
+      to: { name: 'settings', query: { focus: 'tax-group' } },
+      key: 'citReturn.refused.taxGroupLink',
+    };
+  if (reason === 'citOnRevenue')
+    return {
+      to: {
+        name: 'revenue-tax',
+        query: year < thisYear ? { quarter: `${year}-Q4` } : {},
+      },
+      key: 'citReturn.refused.revenueTaxLink',
+    };
   return null;
 }
 

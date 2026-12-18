@@ -6,8 +6,9 @@
  * 1. A household: neither CIT link in Reports; by address, each page says
  *    in its own words (en, vi, pl) that a household doesn't file it, with
  *    no form and no read.
- * 2. A micro-enterprise: each page says why it isn't read for this type,
- *    with no form and no read.
+ * 2. A micro-enterprise: issue 116 piece 5 reads both pages, for the years
+ *    its return is given; a year it can't have is said in the page's words,
+ *    under the year and Show alone (Product/UX S2-1..3, Q1's links).
  * 3. The server's refusal (FORM_NOT_FOR_ORGANIZATION_TYPE, the type
  *    changed under the page) reads the same: no BUSINESS_RULE_VIOLATION and
  *    no tool's name on the page.
@@ -18,6 +19,7 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
+import * as format from '../src/lib/format';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, settle, textOf } from './sfc';
@@ -70,9 +72,9 @@ function ses() {
   }
   return shared;
 }
-function asOwner(lang: Lang, organizationType: string) {
+function asOwner(lang: Lang, organizationType: string, credential = 'owner') {
   const s = ses();
-  s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  s.signIn(TOKEN, 'Sample Owner', 'approver', null, credential);
   Object.assign(s.session, {
     lang,
     company: { id: 'sample', name: 'Mẫu (sample)', currency: 'VND' },
@@ -86,6 +88,31 @@ function asOwner(lang: Lang, organizationType: string) {
     },
   });
 }
+const MICRO_REASONS = [
+  ['CIT_RETURN_TT132_YEAR', 'tt132Year'],
+  ['CIT_RETURN_TYPE_CHANGED', 'typeChanged'],
+  ['CIT_RETURN_NO_TAX_GROUP', 'noTaxGroup'],
+  ['CIT_RETURN_TAX_GROUP_CHANGED', 'taxGroupChanged'],
+  ['CIT_RETURN_CIT_ON_REVENUE', 'citOnRevenue'],
+  ['CIT_RETURN_FOREIGN_BOOKS', 'foreignBooks'],
+] as const;
+/** Issue 116 piece 5: the server's refusal of a micro-enterprise's year. */
+const yearRefusal = (reason: string) =>
+  new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'server words', {
+    field: 'year',
+    reason,
+  });
+/**
+ * The page's today (null: the clock's). Every mount here has the same
+ * lib/format mock, since a page keeps the module it first loaded.
+ */
+let TODAY: string | null = null;
+function atToday<T>(day: string, m: T): T {
+  TODAY = day;
+  return m;
+}
+const wordsOf = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
 const words = (lang: Lang) =>
   LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
 const flat = (n: TestNode | null | undefined) =>
@@ -106,13 +133,35 @@ const refusal = (type: string) =>
       organizationType: type,
     }
   );
-function mocks(reads: string[], refuse: Error | null = null) {
+/**
+ * The API: `refuse` for every read (issue 116 piece 5: only `onlyYear`'s,
+ * when given); `years` gets each CIT read's year and `saves` each save.
+ */
+function mocks(
+  reads: string[],
+  refuse: Error | null = null,
+  years: string[] = [],
+  onlyYear: string | null = null,
+  saves: unknown[] = [],
+  queries: Record<string, string>[] = []
+) {
   const api = {
-    view: async (_tk: string, name: string) => {
+    setApprovalSettings: async (_tk: string, body: unknown) => {
+      saves.push(body);
+      return {};
+    },
+    view: async (
+      _tk: string,
+      name: string,
+      query: Record<string, string> = {}
+    ) => {
       reads.push(name);
       if (name === 'accounts')
         return { chart: { count: 0, accounts: [] }, history: null };
-      if (refuse) throw refuse;
+      if (name === 'cit-return' || name === 'cit-quarters')
+        years.push(String(query.year)), queries.push({ ...query });
+      if (refuse && (onlyYear === null || query.year === onlyYear))
+        throw refuse;
       if (name === 'cit-return') {
         const s = await import('../gallery/sample/citReturn');
         return { citReturn: s.CIT_RETURN_PAYABLE };
@@ -123,6 +172,7 @@ function mocks(reads: string[], refuse: Error | null = null) {
   };
   return {
     'lib/focusHeading': { ...focusHeading },
+    'lib/format': { ...format, today: () => TODAY ?? format.today() },
     'lib/build': { ...build, checkBuild: async () => false },
     'lib/useApi': { api, token: () => TOKEN, handleError },
     'lib/download': {
@@ -172,11 +222,14 @@ test('ui r148a 1: Reports: no CIT link for a household business; both for a micr
   t.end();
 });
 
-test('ui r148a 2: by address, a household business and a micro-enterprise: each CIT page says why in its own words, with no form and no read', async (t) => {
+test('ui r148a 2: by address, a household business: each CIT page says why in its own words, with no form and no read', async (t) => {
   for (const type of ['household', 'micro']) {
     for (const lang of LANGS) {
       const m = words(lang);
       for (const [id, file, route] of PAGES) {
+        // Issue 116 piece 5: a micro-enterprise's CIT pages are read (the
+        // tests after this one).
+        if (type === 'micro') continue;
         asOwner(lang, type);
         const reads: string[] = [];
         const page = await mountPage(path.join(pages, file), {
@@ -215,6 +268,301 @@ test('ui r148a 2: by address, a household business and a micro-enterprise: each 
       }
     }
   }
+  t.end();
+});
+
+test('issue 116 piece 5: a micro-enterprise’s CIT pages are read; a year or group it can’t have is said in the page’s words', async (t) => {
+  for (const [id, file, route] of PAGES) {
+    const words = id === 'cit-return' ? 'citReturn' : 'citQuarters';
+    for (const lang of LANGS) {
+      const m = wordsOf(lang);
+      asOwner(lang, 'micro');
+      const reads: string[] = [];
+      const page = await mountPage(path.join(pages, file), {
+        route,
+        mocks: mocks(reads),
+      });
+      try {
+        await settle(8);
+        t.notOk(
+          page.one(`${id}-hidden-chart`),
+          `${id} ${lang}: no words for the type`
+        );
+        t.ok(reads.includes(id), `${id} ${lang}: read`);
+        t.ok(page.one(`${id}-form`), `${id} ${lang}: the form is there`);
+      } finally {
+        page.unmount();
+      }
+      for (const [reason, key] of MICRO_REASONS) {
+        asOwner(lang, 'micro');
+        const refused = await mountPage(path.join(pages, file), {
+          route,
+          mocks: mocks([], yearRefusal(reason)),
+        });
+        try {
+          await settle(8);
+          const said = flat(refused.one(`${id}-refused`));
+          t.ok(
+            said.includes(
+              m[`${words}.refused.${key}`].replace(/\{year\}/g, '2026')
+            ),
+            `${id} ${lang} ${reason}: in the page’s words`
+          );
+          t.notOk(
+            said.includes('server words'),
+            `${id} ${lang} ${reason}: not the server’s`
+          );
+        } finally {
+          refused.unmount();
+        }
+      }
+    }
+  }
+  t.end();
+});
+
+test('issue 116 piece 5 (Product/UX S2-1): with no year in the address, a year the company can’t have opens this year; one named in the address keeps its note', async (t) => {
+  for (const [id, file] of PAGES) {
+    for (const reason of ['CIT_RETURN_TT132_YEAR', 'CIT_RETURN_TYPE_CHANGED']) {
+      asOwner('en', 'micro');
+      const years: string[] = [];
+      const page = await mountPage(path.join(pages, file), {
+        route: `/${id}`,
+        mocks: atToday(
+          '2027-05-10',
+          mocks([], yearRefusal(reason), years, '2026')
+        ),
+      });
+      try {
+        await settle(12);
+        t.deepEqual(
+          years,
+          ['2026', '2027'],
+          `${id} ${reason}: 2026 refused, then 2027 read`
+        );
+        t.notOk(
+          page.one(`${id}-refused`),
+          `${id} ${reason}: no note over 2027`
+        );
+        t.ok(page.one(`${id}-form`), `${id} ${reason}: 2027’s form`);
+        t.equal(
+          page.one(`${id}-year-input`)?.props.value,
+          '2027',
+          `${id} ${reason}: the year field says 2027`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    for (const reason of [
+      'CIT_RETURN_NO_TAX_GROUP',
+      'CIT_RETURN_CIT_ON_REVENUE',
+    ]) {
+      asOwner('en', 'micro');
+      const years: string[] = [];
+      const page = await mountPage(path.join(pages, file), {
+        route: `/${id}`,
+        mocks: atToday(
+          '2027-05-10',
+          mocks([], yearRefusal(reason), years, '2026')
+        ),
+      });
+      try {
+        await settle(12);
+        t.deepEqual(
+          years,
+          ['2026'],
+          `${id} ${reason}: another year wouldn’t help: 2026’s note`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    asOwner('en', 'micro');
+    const years: string[] = [];
+    const named = await mountPage(path.join(pages, file), {
+      route: `/${id}?year=2026`,
+      mocks: atToday(
+        '2027-05-10',
+        mocks([], yearRefusal('CIT_RETURN_TT132_YEAR'), years, '2026')
+      ),
+    });
+    try {
+      await settle(12);
+      t.deepEqual(years, ['2026'], `${id}: 2026 named: read once`);
+      t.ok(named.one(`${id}-refused`), `${id}: its note stays`);
+    } finally {
+      named.unmount();
+    }
+  }
+  TODAY = null;
+  t.end();
+});
+
+test('issue 116 piece 5 (Product/UX S2-2, Q1): a year with no figures: the year and Show alone, which saves nothing; Settings’ tax group or Tax on revenue as the way on', async (t) => {
+  for (const [id, file] of PAGES) {
+    for (const [reason, href] of [
+      ['CIT_RETURN_CIT_ON_REVENUE', '/revenue-tax?quarter=2026-Q4'],
+      ['CIT_RETURN_NO_TAX_GROUP', '/settings?focus=tax-group'],
+      ['CIT_RETURN_TT132_YEAR', null],
+      ['CIT_RETURN_TAX_GROUP_CHANGED', null],
+    ] as const) {
+      asOwner('en', 'micro');
+      const saves: unknown[] = [];
+      const years: string[] = [];
+      const page = await mountPage(path.join(pages, file), {
+        route: `/${id}?year=2026`,
+        mocks: atToday(
+          '2027-05-10',
+          mocks([], yearRefusal(reason), years, '2026', saves)
+        ),
+      });
+      try {
+        await settle(12);
+        const form = page.one(`${id}-form`);
+        t.ok(form, `${id} ${reason}: the form is there`);
+        t.deepEqual(
+          allNodes(form!)
+            .filter((n) => n.props['data-field'])
+            .map((n) => n.props['data-field']),
+          [],
+          `${id} ${reason}: no field but the year`
+        );
+        t.ok(page.one(`${id}-year-input`), `${id} ${reason}: the year`);
+        const show = page.one(`${id}-show`)!;
+        t.equal(
+          flat(show),
+          wordsOf('en')[
+            id === 'cit-return' ? 'citReturn.show' : 'citQuarters.show'
+          ],
+          `${id} ${reason}: Show, not Save and show`
+        );
+        t.notOk(
+          page.one(`${id}-not-owner`),
+          `${id} ${reason}: no note about saving`
+        );
+        await (show.props.onClick as () => Promise<void>)();
+        await settle(8);
+        t.deepEqual(saves, [], `${id} ${reason}: Show saved nothing`);
+        t.equal(
+          page.one(`${id}-refused-link`)?.props.href ?? null,
+          href,
+          `${id} ${reason}: ${href ?? 'no link'}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  TODAY = null;
+  t.end();
+});
+
+test('issue 116 piece 5 (Product/UX S2-2): Show on a refused year: the address’s choices aren’t saved or sent; a named approver isn’t told about saving; a year with a return brings the fields back', async (t) => {
+  const setYear = (n: TestNode | null | undefined, value: string) => {
+    // The native <select>'s change, as choosing sends it.
+    const h = n?.props.onChange;
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') f({ target: { value } });
+  };
+  const reason = 'CIT_RETURN_CIT_ON_REVENUE';
+  // The owner, with a rate in the address: nothing saved.
+  asOwner('en', 'micro');
+  const saves: unknown[] = [];
+  const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+    route: '/cit-return?year=2026&rate=15',
+    mocks: atToday(
+      '2027-05-10',
+      mocks([], yearRefusal(reason), [], '2026', saves)
+    ),
+  });
+  try {
+    await settle(12);
+    t.ok(page.one('cit-return-refused'), '2026 refused');
+    await (page.one('cit-return-show')!.props.onClick as () => Promise<void>)();
+    await settle(8);
+    t.deepEqual(
+      saves,
+      [],
+      'the link’s rate isn’t saved for a year with no return'
+    );
+    setYear(page.one('cit-return-year-input'), '2027');
+    await (page.one('cit-return-show')!.props.onClick as () => Promise<void>)();
+    await settle(12);
+    t.notOk(page.one('cit-return-refused'), '2027 read: no note');
+    t.ok(
+      allNodes(page.one('cit-return-form')!).some(
+        (n) => n.props['data-field'] === 'rate'
+      ),
+      '2027: the fields are back'
+    );
+  } finally {
+    page.unmount();
+  }
+  // A named approver: no "only the owner saves" note over a year with none.
+  asOwner('en', 'micro', 'APC-0003');
+  const named = await mountPage(path.join(pages, 'CitReturn.vue'), {
+    route: '/cit-return?year=2026',
+    mocks: atToday('2027-05-10', mocks([], yearRefusal(reason), [], '2026')),
+  });
+  try {
+    await settle(12);
+    t.ok(named.one('cit-return-refused'), 'named approver: 2026 refused');
+    t.notOk(
+      named.one('cit-return-not-owner'),
+      'named approver: no note about saving'
+    );
+  } finally {
+    named.unmount();
+  }
+  // The quarters: Show reads the year alone (the address's amounts go).
+  asOwner('en', 'micro');
+  const queries: Record<string, string>[] = [];
+  const q = await mountPage(path.join(pages, 'CitQuarters.vue'), {
+    route: '/cit-quarters?year=2026&annualEstimate=100',
+    mocks: atToday(
+      '2027-05-10',
+      mocks([], yearRefusal(reason), [], '2026', [], queries)
+    ),
+  });
+  try {
+    await settle(12);
+    t.equal(
+      queries[0]?.annualEstimate,
+      '100',
+      'quarters: read with the address’s estimate'
+    );
+    await (q.one('cit-quarters-show')!.props.onClick as () => Promise<void>)();
+    await settle(12);
+    t.deepEqual(
+      queries[queries.length - 1],
+      { year: '2026' },
+      'quarters: Show reads the year alone'
+    );
+  } finally {
+    q.unmount();
+  }
+  TODAY = null;
+  t.end();
+});
+
+test('issue 116 piece 5 (Q1): Tax on revenue on a year ended goes to its last quarter; this year’s, to today’s', async (t) => {
+  const { citYearLink } = await import('../src/lib/citReturn');
+  t.deepEqual(
+    citYearLink('citOnRevenue', '2026', '2027')?.to.query,
+    { quarter: '2026-Q4' },
+    'a year ended'
+  );
+  t.deepEqual(
+    citYearLink('citOnRevenue', '2027', '2027')?.to.query,
+    {},
+    'this year'
+  );
+  t.equal(
+    citYearLink('typeChanged', '2027', '2027'),
+    null,
+    'the accountant’s: no link'
+  );
   t.end();
 });
 

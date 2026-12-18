@@ -30,6 +30,14 @@ const LONG: CitReturn = {
   ),
 };
 
+/** Issue 116 piece 5: a micro-enterprise in tax group 2 or 4: A1 from B02-DNSN line 03. */
+const MICRO: CitReturn = {
+  ...CIT_RETURN_PAYABLE,
+  indicators: CIT_RETURN_PAYABLE.indicators.map((i) =>
+    i.id === 'A1' ? { ...i, from: 'B02-DNSN line 03' } : i
+  ),
+};
+
 export default defineEntry({
   id: 'cit-return-sheet',
   title: 'CIT return (03/TNDN)',
@@ -49,6 +57,13 @@ export default defineEntry({
       kind: 'default',
       label: 'A profit, a fine not deductible, still to pay; the rate check',
       render: () => sheet(CIT_RETURN_PAYABLE),
+    },
+    {
+      id: 'micro',
+      kind: 'other',
+      label:
+        'A micro-enterprise (tax group 2 or 4): A1 from its B02-DNSN, line 03',
+      render: () => sheet(MICRO),
     },
     {
       id: 'loss',

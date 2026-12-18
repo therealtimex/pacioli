@@ -53,12 +53,16 @@ import {
   citReturnInputsOf,
   citReturnQuery,
   citReturnRefusalKey,
+  citYearLink,
+  citYearRefusal,
+  CIT_YEAR_TRY_NEXT,
+  citReturnHiddenType,
   type CitChoiceKey,
   type CitReturn,
   type CitReturnInputs,
   type SavedCitReturnChoices,
 } from '../lib/citReturn';
-import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
+import { formTypeRefusal } from '../lib/organizationType';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import { amt } from '../lib/format';
 import { errorWords } from '../lib/pageState';
@@ -90,9 +94,17 @@ async function showMissing(err: unknown) {
 const route = useRoute();
 const router = useRouter();
 
-/** The last year ended, else this one (2026 at the earliest). */
+/**
+ * The last year ended, else this one (2026 at the earliest). Issue 116
+ * piece 5 (Product/UX S2-1): this year when the last one ended can't be
+ * given for the company's circular or type (`tryNextYear`).
+ */
+const tryNextYear = ref(false);
+const thisYear = () => today().slice(0, 4);
 const defaultYear = () =>
-  String(Math.max(CIT_RETURN_FIRST_YEAR, Number(today().slice(0, 4)) - 1));
+  tryNextYear.value
+    ? thisYear()
+    : String(Math.max(CIT_RETURN_FIRST_YEAR, Number(thisYear()) - 1));
 const years = computed(() => {
   const out: string[] = [];
   for (let y = Number(today().slice(0, 4)); y >= CIT_RETURN_FIRST_YEAR; y--)
@@ -108,24 +120,42 @@ const fromAddress = () => {
  * What can't be read, said without a read: a year before 2026 in the
  * address, or a fiscal year that doesn't start on 1 January.
  */
-const notAsked = computed(() => {
+const notAskedReason = computed(() => {
   const y = fromAddress().year;
   if (/^\d{4}$/.test(y) && Number(y) < CIT_RETURN_FIRST_YEAR)
-    return t('citReturn.refused.formNotVerified', { year: y });
+    return 'formNotVerified';
   const start = session.companyView?.fiscalYearStart ?? '';
   if (/^\d{4}-\d{2}-\d{2}/.test(start) && start.slice(5, 10) !== '01-01')
-    return t('citReturn.refused.calendarYearOnly');
+    return 'calendarYearOnly';
   return '';
 });
+const notAsked = computed(() =>
+  notAskedReason.value
+    ? t(`citReturn.refused.${notAskedReason.value}`, {
+        year: fromAddress().year,
+      })
+    : ''
+);
 /**
- * ui r148a (Product/UX 112b S2): a household business or a micro-enterprise
- * isn't read here (03/TNDN reads B02-DNN, a Circular 133 form): said in
- * the page's words, with no form and no read. `typeRefused` is the same
+ * Issue 116 piece 5 (Product/UX S2-2): the server's reason the whole year
+ * has no return. With one (or a year said without a read), the form is
+ * the year and Show alone, which saves nothing.
+ */
+const yearRefusal = ref<string | null>(null);
+const wholeYear = computed(() => notAskedReason.value || yearRefusal.value);
+/** Product/UX Q1: the way on from the refused year, if there's one. */
+const yearLink = computed(() =>
+  citYearLink(wholeYear.value || null, fromAddress().year, thisYear())
+);
+/**
+ * ui r148a (Product/UX 112b S2): a household business isn't read here: said
+ * in the page's words, with no form and no read. A micro-enterprise is read
+ * from its own B02-DNSN since issue 116 piece 5. `typeRefused` is the same
  * from the server (the type changed under the page).
  */
 const typeRefused = ref<string | null>(null);
 const hidden = computed(
-  () => hiddenChartType(session.companyView) ?? typeRefused.value
+  () => citReturnHiddenType(session.companyView?.organizationType) ?? typeRefused.value
 );
 /** The choices the address names (laid over the saved ones). */
 const linkKeys = computed(() => citLinkKeys(route.query));
@@ -147,7 +177,10 @@ const readableYear = (y: string) =>
 async function loadSaved(year: string, again = false) {
   if (!again && year in savedByYear.value) return;
   let got: SavedCitReturnChoices | null = null;
-  if (readableYear(year) && !hiddenChartType(session.companyView))
+  if (
+    readableYear(year) &&
+    !citReturnHiddenType(session.companyView?.organizationType)
+  )
     try {
       got = (
         await api.view<{ citReturnChoices: SavedCitReturnChoices }>(
@@ -243,7 +276,8 @@ const chart = useLoad<ExpenseAccount[]>(async () => {
     (a) => a.accountNumber && !isCitExpense(a.accountNumber)
   );
 });
-if (!hiddenChartType(session.companyView)) void chart.load();
+if (!citReturnHiddenType(session.companyView?.organizationType))
+  void chart.load();
 const top = computed(() =>
   Math.min(...(chart.data.value ?? []).map((a) => a.level), 0)
 );
@@ -308,6 +342,7 @@ const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
     );
     lastRet = out.citReturn;
     typeRefused.value = null;
+    yearRefusal.value = null;
     return { ret: out.citReturn };
   } catch (err) {
     if (await showMissing(err)) { lastRet = null; return { refused: '' }; }
@@ -321,6 +356,20 @@ const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
     const refused = citReturnRefusalKey(err);
     if (refused) {
       lastRet = null;
+      const reason = citYearRefusal(err);
+      // Product/UX S2-1: opened with no year, on one the company can't
+      // have: this year instead (its own read follows).
+      if (
+        reason &&
+        CIT_YEAR_TRY_NEXT.includes(reason) &&
+        !citReturnInputsOf(route.query).year &&
+        !tryNextYear.value &&
+        sent.year !== thisYear()
+      ) {
+        tryNextYear.value = true;
+        return { refused: '' };
+      }
+      yearRefusal.value = reason;
       return { refused: t(refused, { year: sent.year ?? '' }) };
     }
     // A field the view refused: the rate, or an account named.
@@ -427,6 +476,14 @@ async function show() {
   savedNotice.value = false;
   saveFailed.value = '';
   const y = form.value.year;
+  // Product/UX S2-2: a year with no return: Show reads the chosen year,
+  // saving nothing.
+  if (wholeYear.value) {
+    const only = { year: y };
+    if (JSON.stringify(only) === JSON.stringify(route.query))
+      return void view.load();
+    return void router.replace({ query: only });
+  }
   await loadSaved(y);
   let next: Record<string, string> | null = null;
   if (owner.value) {
@@ -616,7 +673,9 @@ onBeforeUnmount(donePrinting);
           <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
         </Select>
       </div>
-      <div class="space-y-1" data-field="rate">
+      <!-- issue 116 piece 5 (Product/UX S2-2): a year with no return: the
+           year and Show alone. -->
+      <div v-if="!wholeYear" class="space-y-1" data-field="rate">
         <Label for="cit-return-rate">{{ t('citReturn.rate') }}</Label>
         <p
           v-if="tagOf('rate')"
@@ -645,6 +704,7 @@ onBeforeUnmount(donePrinting);
         }}</FieldError>
       </div>
       <fieldset
+        v-if="!wholeYear"
         class="space-y-1 sm:col-span-2"
         data-field="nonDeductibleAccounts"
         :aria-invalid="!!problems.nonDeductibleAccounts"
@@ -752,7 +812,7 @@ onBeforeUnmount(donePrinting);
         >
       </fieldset>
       <!-- ui r188: the interest cap's accounts, B4's way. -->
-      <template v-if="showInterest">
+      <template v-if="showInterest && !wholeYear">
         <fieldset
           v-for="l in interestLists"
           :key="l.field"
@@ -865,7 +925,7 @@ onBeforeUnmount(donePrinting);
           >
         </fieldset>
       </template>
-      <div class="space-y-1" data-field="priorYearInQ1">
+      <div v-if="!wholeYear" class="space-y-1" data-field="priorYearInQ1">
         <Label for="cit-return-priorYearInQ1">{{
           t('citQuarters.priorYearField') + (foreignBooks ? ' (VND)' : '')
         }}</Label>
@@ -910,11 +970,13 @@ onBeforeUnmount(donePrinting);
           :aria-disabled="saving ? 'true' : undefined"
           data-test="cit-return-show"
           @click="show"
-          >{{ t(owner ? 'citReturn.saveAndShow' : 'citReturn.show') }}</Button
+          >{{
+            t(owner && !wholeYear ? 'citReturn.saveAndShow' : 'citReturn.show')
+          }}</Button
         >
       </div>
       <Notice
-        v-if="!owner"
+        v-if="!owner && !wholeYear"
         level="note"
         class="sm:col-span-2"
         data-test="cit-return-not-owner"
@@ -962,9 +1024,17 @@ onBeforeUnmount(donePrinting);
           :period="asked?.year ?? fromAddress().year"
         />
       </div>
-      <Notice v-if="refused" level="note" data-test="cit-return-refused">{{
-        refused
-      }}</Notice>
+      <Notice v-if="refused" level="note" data-test="cit-return-refused">
+        {{ refused }}
+        <template v-if="yearLink" #action>
+          <router-link
+            class="link"
+            :to="yearLink.to"
+            data-test="cit-return-refused-link"
+            >{{ t(yearLink.key) }}</router-link
+          >
+        </template>
+      </Notice>
       <CitReturnSheet v-if="ret && !notAsked" :ret="ret" />
     </StateBlock>
   </main>

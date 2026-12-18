@@ -867,7 +867,9 @@ for (const lang of LANGS) {
       t.ok(
         // ui r148: the form is named (B02-DNN on this Circular 133 company).
         flat(row('A1')).includes(
-          m['citReturn.from.A1'].replace('{form}', 'B02-DNN')
+          m['citReturn.from.A1']
+            .replace('{form}', 'B02-DNN')
+            .replace('{line}', '50')
         ),
         '[A1]: from B02-DNN line 50'
       );

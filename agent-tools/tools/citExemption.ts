@@ -22,7 +22,8 @@
  */
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { ToolContext } from '../types';
-import { storedOrganizationType } from 'models/organizationType';
+import { citIncomeForm, vndStatementForm } from '../cit/incomeStatement';
+import { tt132YearsIn } from '../micro';
 import { readStatutoryForm } from './forms';
 import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import {
@@ -53,9 +54,9 @@ export async function citExemptionCheck(
   if (year < 2026) return null;
   const prior = year - 1;
   // agent r187: a Circular 99 company (tt99) reads its own B02-DN, where
-  // financial income is line 22 (21 is investment property).
-  const tt99 = (await storedOrganizationType(ctx.fyo)) === 'tt99';
-  const financialLine = tt99 ? '22' : '21';
+  // financial income is line 22 (21 is investment property); #116 piece 5:
+  // a micro-enterprise at the prior year's end its B02-DNSN, line 01.
+  const own = await citIncomeForm(ctx.fyo, prior);
   const source =
     booksCurrency(ctx.fyo) !== 'VND'
       ? supplied ?? (await prepareCitVnd(ctx, year))
@@ -69,7 +70,7 @@ export async function citExemptionCheck(
           source
         )
       : await readStatutoryForm(ctx, {
-          form: tt99 ? 'VN-B02-DN' : 'VN-B02-DNN',
+          form: own.form,
           fromDate: `${prior}-01-01`,
           toDate: `${prior}-12-31`,
         })
@@ -79,27 +80,61 @@ export async function citExemptionCheck(
   const line = (code: string): Units =>
     parseUnits(b02.out.lines.find((l) => l.code === code)?.amounts?.current) ??
     ZERO;
-  const net = line('10');
-  const financial = line(financialLine);
-  const other = line('31');
-  const total = net + financial + other;
+  const form = source ? vndStatementForm(own) : own;
+  const parts = form.revenueLines.map(line);
+  const total = parts.reduce((a, b) => a + b, ZERO);
   const threshold = parseUnits(CIT_EXEMPTION_THRESHOLD) as Units;
   const incomplete = !!source?.priorExcluded.length;
-  const nothingBooked = total === ZERO && line('50') === ZERO;
+  const nothingBooked = total === ZERO && line(form.profitLine) === ZERO;
   const within = total <= threshold;
   const caveat =
     'Not for a subsidiary or a linked company whose linked enterprise doesn’t qualify itself (point d), which only the owner knows; a prior year shorter than 12 months is annualised (point b) and a company new this year goes by its expected revenue (point c), which the books don’t tell. The tax here is not changed: the company and its accountant decide.';
+  // #116 piece 5 (lead): a micro-enterprise's prior year still on Circular
+  // 132 (begun before 2026-07-01) has no B02-DNSN: its revenue isn't read
+  // as one. Said, with the years; nothing booked there is said as before.
+  const tt132 = own.micro
+    ? await tt132YearsIn(ctx.fyo, `${prior}-01-01`, `${prior}-12-31`)
+    : [];
+  if (tt132.length && !nothingBooked)
+    return {
+      source: CIT_EXEMPTION_SOURCE,
+      priorYear: prior,
+      priorYearRevenue: null,
+      threshold: CIT_EXEMPTION_THRESHOLD,
+      withinThreshold: null,
+      sourceIncomplete: false,
+      priorTt132: tt132,
+      caveat,
+      issue: {
+        code: 'CIT_EXEMPTION_PRIOR_TT132',
+        basis: 'read',
+        years: tt132,
+        message: `${prior} is in a fiscal year that began before 2026-07-01 (${tt132
+          .map((y) => `${y.fiscalYearStart}..${y.fiscalYearEnd}`)
+          .join(
+            ', '
+          )}), still on Circular 132: Pacioli keeps no B02-DNSN for it, so ${prior}'s revenue isn't read here. Take it from the statements filed for ${prior} to check the exemption (Decree 141/2026 Art. 2, at most 1 billion đồng) and the 15% or 17% rate. No exemption is applied and the tax here is not changed.`,
+      },
+    };
   return {
     source: CIT_EXEMPTION_SOURCE,
     priorYear: prior,
     priorYearRevenue: {
-      netRevenue: money(net),
-      financialRevenue: money(financial),
-      otherIncome: money(other),
+      // B02-DNSN gives the three together, on line 01.
+      ...(parts.length === 3
+        ? {
+            netRevenue: money(parts[0]),
+            financialRevenue: money(parts[1]),
+            otherIncome: money(parts[2]),
+          }
+        : {}),
       total: money(total),
-      from: tt99
-        ? `B02-DN ${prior}, lines 10 + 22 + 31 (point a: goods and services net of deductions, financial revenue, other income)`
-        : `B02-DNN ${prior}, lines 10 + 21 + 31 (point a: goods and services net of deductions, financial revenue, other income)`,
+      from: tt132.length
+        ? `the books for ${prior} (a fiscal year on Circular 132, with no B02-DNSN): nothing booked`
+        : `${form.name} ${prior}, ${form.revenueFrom.replace(
+            /\(/,
+            '(point a: '
+          )}`,
     },
     threshold: CIT_EXEMPTION_THRESHOLD,
     withinThreshold: nothingBooked || incomplete ? null : within,

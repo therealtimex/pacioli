@@ -142,13 +142,15 @@ export function citQ1Tag(
 /** Decree 141/2026 Art. 2: the prior year's revenue against 1 billion. */
 export interface CitExemption {
   priorYear: number;
-  priorYearRevenue: { total: string };
+  /** Issue 116 piece 5: null for a micro-enterprise's Circular 132 year. */
+  priorYearRevenue: { total: string } | null;
 }
 
 /**
  * Task pw1 (fx111 Product/UX S3-2, issue 109): Decree 141/2026's two notes,
  * CIT_EXEMPTION_CHECK (nothing booked in the prior year: a company in its
- * first year) and CIT_MAY_BE_EXEMPT, in the session's words; null for any
+ * first year), CIT_EXEMPTION_PRIOR_TT132 (issue 116: a micro-enterprise's
+ * prior year on Circular 132, not read) and CIT_MAY_BE_EXEMPT, in the session's words; null for any
  * other issue, or without the figures it needs. The view's English stays
  * the agent's.
  */
@@ -162,6 +164,8 @@ export function exemptionIssueWords(
   const prior = exemption?.priorYear ?? year - 1;
   if (code === 'CIT_EXEMPTION_CHECK')
     return t('citQuarters.issue.exemptionCheck', { prior, year });
+  if (code === 'CIT_EXEMPTION_PRIOR_TT132')
+    return t('citQuarters.issue.priorTt132', { prior, year });
   const total = exemption?.priorYearRevenue?.total;
   if (code === 'CIT_MAY_BE_EXEMPT' && total)
     return t('citQuarters.issue.mayBeExempt', {

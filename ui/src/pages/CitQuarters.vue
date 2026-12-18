@@ -44,7 +44,13 @@ import {
   type CitQ1Source,
   type CitQuarters,
 } from '../lib/citQuarters';
-import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
+import { formTypeRefusal } from '../lib/organizationType';
+import {
+  citReturnHiddenType,
+  citYearLink,
+  citYearRefusal,
+  CIT_YEAR_TRY_NEXT,
+} from '../lib/citReturn';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import { amt } from '../lib/format';
 import { errorWords } from '../lib/pageState';
@@ -78,9 +84,17 @@ async function showMissing(err: unknown) {
 const route = useRoute();
 const router = useRouter();
 
-/** The last year ended, else this one (2026 at the earliest). */
+/**
+ * The last year ended, else this one (2026 at the earliest). Issue 116
+ * piece 5 (Product/UX S2-1): this year when the last one ended can't be
+ * given for the company's circular or type (`tryNextYear`).
+ */
+const tryNextYear = ref(false);
+const thisYear = () => today().slice(0, 4);
 const defaultYear = () =>
-  String(Math.max(CIT_FIRST_YEAR, Number(today().slice(0, 4)) - 1));
+  tryNextYear.value
+    ? thisYear()
+    : String(Math.max(CIT_FIRST_YEAR, Number(thisYear()) - 1));
 const years = computed(() => {
   const out: string[] = [];
   for (let y = Number(today().slice(0, 4)); y >= CIT_FIRST_YEAR; y--)
@@ -89,15 +103,26 @@ const years = computed(() => {
 });
 
 /**
- * ui r148a (Product/UX 112b S2): a household business or a micro-enterprise
- * isn't read here (the quarters read B02-DNN, a Circular 133 form): said in
- * the page's words, with no form and no read. `typeRefused` is the same
- * from the server (the type changed under the page).
+ * ui r148a (Product/UX 112b S2): a household business isn't read here: said
+ * in the page's words, with no form and no read. A micro-enterprise is read
+ * since issue 116 piece 5 (Product/UX S2-3), for the years its return is
+ * given. `typeRefused` is the same from the server (the type changed under
+ * the page).
  */
 const typeRefused = ref<string | null>(null);
 const hidden = computed(
-  () => hiddenChartType(session.companyView) ?? typeRefused.value
+  () =>
+    citReturnHiddenType(session.companyView?.organizationType) ??
+    typeRefused.value
 );
+/**
+ * Issue 116 piece 5 (Product/UX S2-2): the server's reason the whole year
+ * has no quarters: the form is the year and Show alone, with the note
+ * under them and, where there's one, the way on (Q1).
+ */
+const yearRefusal = ref<string | null>(null);
+const wholeYear = computed(() => !!yearRefusal.value);
+const shownFields = computed(() => (wholeYear.value ? [] : fields));
 /** What the address asks for: the view's query (the year is enough). */
 const asked = computed(() => {
   if (hidden.value) return null;
@@ -160,6 +185,7 @@ const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
       asked.value
     );
     sawQ1(String(out.citQuarters.year), out.citQuarters.choices?.priorYearInQ1);
+    yearRefusal.value = null;
     return { cit: out.citQuarters };
   } catch (err) {
     if (await showMissing(err)) return { refused: '' };
@@ -168,6 +194,24 @@ const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
     if (type) {
       typeRefused.value = type;
       return { refused: '' };
+    }
+    const reason = citYearRefusal(err);
+    if (reason) {
+      // Product/UX S2-1: opened with no year, on one the company can't
+      // have: this year instead (its own read follows).
+      if (
+        CIT_YEAR_TRY_NEXT.includes(reason) &&
+        !citInputsOf(route.query).year &&
+        !tryNextYear.value &&
+        asked.value?.year !== thisYear()
+      ) {
+        tryNextYear.value = true;
+        // The form keeps its own year (it is filled from the address once).
+        form.value = { ...form.value, year: thisYear() };
+        return { refused: '' };
+      }
+      yearRefusal.value = reason;
+      return { refused: `citQuarters.refused.${reason}` };
     }
     const refused = citRefusalKey(err);
     if (refused) return { refused };
@@ -221,6 +265,13 @@ const block = computed(() =>
 
 /** Check the form; send it to the address (which reads), or say why not. */
 async function show() {
+  // Product/UX S2-2: a year with no quarters: Show reads the chosen year.
+  if (wholeYear.value) {
+    const only = { year: form.value.year };
+    if (JSON.stringify(only) === JSON.stringify(asked.value))
+      return void view.load();
+    return void router.replace({ query: only });
+  }
   const q = citQuery(form.value);
   if ('problems' in q) {
     problems.value = q.problems;
@@ -284,6 +335,10 @@ function print() {
   window.print();
 }
 onBeforeUnmount(donePrinting);
+/** Product/UX Q1: the way on from the refused year, if there's one. */
+const yearLink = computed(() =>
+  citYearLink(yearRefusal.value, asked.value?.year ?? form.value.year, thisYear())
+);
 const fields = [
   ['annualEstimate', 'citQuarters.estimate', 'citQuarters.estimateHelp'],
   ['annualFinalised', 'citQuarters.finalised', 'citQuarters.finalisedHelp'],
@@ -347,7 +402,7 @@ const fields = [
         </Select>
       </div>
       <div
-        v-for="[k, label, help] in fields"
+        v-for="[k, label, help] in shownFields"
         :key="k"
         class="space-y-1"
         :data-field="k"
@@ -424,9 +479,17 @@ const fields = [
           :period="asked?.year ?? form.year"
         />
       </div>
-      <Notice v-if="refused" level="note" data-test="cit-quarters-refused">{{
-        t(refused)
-      }}</Notice>
+      <Notice v-if="refused" level="note" data-test="cit-quarters-refused">
+        {{ t(refused, { year: asked?.year ?? form.year }) }}
+        <template v-if="yearLink" #action>
+          <router-link
+            class="link"
+            :to="yearLink.to"
+            data-test="cit-quarters-refused-link"
+            >{{ t(yearLink.key) }}</router-link
+          >
+        </template>
+      </Notice>
       <CitQuartersSheet
         v-if="cit"
         :cit="cit"
