@@ -880,9 +880,9 @@ for (const lang of LANGS) {
         allNodes(row('C7a')).find((n) => n.props['data-test'] === 'value')!
       );
       t.equal(c7a, '20%', '[C7a]: a percent');
-      t.ok(
+      t.notOk(
         allNodes(row('C7a')).some((n) => n.props['data-test'] === 'secondary'),
-        '[C7a]: a secondary source'
+        '[C7a]: no "secondary source": Decree 320/2025 Art. 11 was read'
       );
       const i1 = flat(
         allNodes(row('I1')).find((n) => n.props['data-test'] === 'value')!
@@ -919,7 +919,7 @@ for (const lang of LANGS) {
       );
       t.ok(
         flat(page.one('cit-return-issues')).includes(
-          m['citReturn.issue.rateCheck'].slice(0, 15)
+          m['citReturn.issue.rate.atGeneral']
         ),
         'the rate check, to look at'
       );

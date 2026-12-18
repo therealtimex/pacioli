@@ -12,6 +12,7 @@ import CitLedgerCheck from './CitLedgerCheck.vue';
 import CitRateSources from './CitRateSources.vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { markLink } from '../lib/relatedParties';
+import { relatedYearLink } from '../lib/relatedYear';
 import { amt, day, today } from '../lib/format';
 import { formatAmount } from '../lib/money';
 import { provisionalShortWords } from '../lib/taxDue';
@@ -22,6 +23,7 @@ import {
   aroundList,
   appendixCode,
   incomeStatementOf,
+  rateIssueWords,
   interestCapView,
   LIST_MARK,
   notFilledGroups,
@@ -115,10 +117,11 @@ function issueWords(i: CitReturnIssue) {
     });
   if (i.code === 'CIT_EXEMPTION_SOURCE_INCOMPLETE') return t('citVnd.priorIncomplete');
   if (i.code === 'CIT_RATE_CHECK')
-    return t('citReturn.issue.rateCheck', {
-      net: money(i.netRevenue),
-      form: incomeStatement.value,
-    });
+    return rateIssueWords(i, props.ret.year, t, money);
+  if (i.code === 'CIT_RATE_RELATED_COMPANY')
+    return t('citReturn.issue.rate.related', { year: props.ret.year });
+  if (i.code === 'CIT_RATE_COOPERATIVE')
+    return t('citReturn.issue.rate.cooperative');
   if (i.code === 'CIT_PAID_AFTER_FILING_DEADLINE')
     return t('citReturn.issue.paidLate', {
       year: props.ret.year,
@@ -369,7 +372,16 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
 
     <section v-if="cap" class="space-y-2" data-test="cit-return-interest-cap">
       <h2 class="text-lg font-semibold">{{ t('citReturn.cap.title') }}</h2>
-      <p class="text-sm">{{ t('citReturn.cap.why') }}</p>
+      <p class="text-sm">
+        {{ t('citReturn.cap.why') }}
+        <RouterLink
+          v-if="session.role === 'approver'"
+          :to="relatedYearLink(String(ret.year), 'cit-return')"
+          class="link cit-return-no-print"
+          data-test="cit-return-related-year"
+          >{{ t('relYear.open', { year: ret.year }) }}</RouterLink
+        >
+      </p>
       <!-- Product/UX vn11 ask 2, question 4: long, so closed. -->
       <details
         class="text-sm text-text-muted"

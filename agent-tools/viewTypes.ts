@@ -440,6 +440,8 @@ export interface ApprovalView {
     now: string;
   } | null;
   postsToDisabled?: PostsToDisabledView[];
+  /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
+  cantPost?: CantPostView[];
   /**
    * #86 (lead r165): why posting would refuse it though its content and
    * rows are unchanged (a pricing rule, coupon or loyalty program changed,
@@ -762,6 +764,16 @@ export interface BatchItemView extends DocumentFacts {
   costsNothing?: CostsNothingRow[];
 }
 
+/** Issue 215: a draft under review that posting would refuse now. */
+export interface CantPostView {
+  schemaName: string;
+  name: string;
+  /** The core's words. */
+  message: string;
+  /** A return: what it returns against (its content's), to name it so. */
+  returnAgainst?: string;
+}
+
 /** Issue 208: one item and place of `costsNothing`. */
 export interface CostsNothingRow {
   item: string;
@@ -847,6 +859,8 @@ export interface BatchView {
     closingStale?: ClosingStaleView;
   }[];
   postsToDisabled?: PostsToDisabledView[];
+  /** Issue 215: the unposted ones posting would refuse now, and why. */
+  cantPost?: CantPostView[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];
   staleBecause?: string;

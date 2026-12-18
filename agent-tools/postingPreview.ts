@@ -26,7 +26,7 @@
 import { createHash } from 'crypto';
 import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
-import { NotFoundError } from 'fyo/utils/errors';
+import { NotFoundError, ValidationError } from 'fyo/utils/errors';
 import { decimalsOf } from 'models/inventory/valuation';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { AgentToolError, fieldError } from './errors';
@@ -335,6 +335,34 @@ export function postsDifferentlyError(args: {
       difference: d,
     }
   );
+}
+
+/** Issue 215: a draft under review that posting would refuse now, and why. */
+export interface CantPost {
+  schemaName: string;
+  name: string;
+  /** The core's words. */
+  message: string;
+  /** A return: what it returns against, to name it so. */
+  returnAgainst?: string;
+}
+
+/**
+ * Issue 215: for pages that show a request: what `fn` gives, or the core's
+ * words when a rule of the books refuses it now (goods to send back that
+ * were sold meanwhile). Any other error is thrown. Only to show: the
+ * request, the decision, the gate and posting ask the core itself, and are
+ * refused.
+ */
+export async function orRefusal<T>(
+  fn: () => Promise<T>
+): Promise<{ value: T; refusal: null } | { value: null; refusal: string }> {
+  try {
+    return { value: await fn(), refusal: null };
+  } catch (error) {
+    if (!(error instanceof ValidationError)) throw error;
+    return { value: null, refusal: error.message };
+  }
 }
 
 /** The posting settings a document can need and a company can lack. */

@@ -191,8 +191,8 @@ test('the owner marks one: one action and record, and the cap shows; no figure m
   t.deepEqual(
     [out.before, out.after],
     [
-      { relationship: null, since: null, until: null },
-      { relationship: 'a', since: null, until: null },
+      { relationship: null, also: [], since: null, until: null },
+      { relationship: 'a', also: [], since: null, until: null },
     ]
   );
   t.deepEqual(
@@ -215,7 +215,20 @@ test('the owner marks one: one action and record, and the cap shows; no figure m
   );
   const { interestCap, ...after } = await cit(2027);
   t.ok(interestCap?.prompt, 'the cap asks for the interest accounts');
-  t.deepEqual(after, before, 'every figure on the form as it was');
+  // Issue 109 (vn11): it also asks about the related company's own revenue.
+  const asked = (after.issues as Any[]).filter(
+    (i) => i.code === 'CIT_RATE_RELATED_COMPANY'
+  );
+  t.equal(asked.length, 1, 'the related-company question');
+  t.deepEqual(
+    {
+      ...after,
+      issues: (after.issues as Any[]).filter((i) => !asked.includes(i)),
+      rateCheck: { ...after.rateCheck, related: false },
+    },
+    before,
+    'every figure on the form as it was'
+  );
   const given = (await cit(2027, { interestAccounts: ['635-05'] })).interestCap;
   t.equal(
     given.rows.find((x: Any) => x.id === 'interestExpense').value,
@@ -381,6 +394,57 @@ test('only the keys given change; nothing changed records nothing; clearing take
   t.equal((await cit(2027)).interestCap ?? null, null, 'and the cap goes');
 });
 
+test('issue 111 A: the other relationships: saved in order, alone, and cleared with the main one', async (t) => {
+  const also = async () =>
+    (await rows('Party', ['relatedAlso'], { name: PARENT }))[0].relatedAlso ||
+    null;
+  const on = await save({
+    party: PARENT,
+    relationship: 'a',
+    also: ['g', 'dd', 'c'],
+  });
+  t.equal(on.payload.changed, true, JSON.stringify(refusalOf(on)));
+  t.equal(await also(), 'c,dd,g', 'in the Decree’s order');
+  const v = (await view('related-parties')).payload.relatedParties;
+  t.deepEqual(
+    v.parties.find((p: Any) => p.party === PARENT).also,
+    ['c', 'dd', 'g'],
+    'the page reads them'
+  );
+  const same = await save({ party: PARENT, also: ['c', 'g', 'dd'] });
+  t.equal(same.payload.changed, false, 'another order is no change');
+  await save({ party: PARENT, since: '2027-01-01' });
+  t.equal(await also(), 'c,dd,g', 'a save that doesn’t give them keeps them');
+  const n = await counts();
+  for (const [input, words] of [
+    [{ also: ['a'] }, /\(a\) is already the main relationship/],
+    [{ relationship: 'g' }, /\(g\) is already the main relationship/],
+    [{ also: ['c', 'dd', 'dd'] }, /\(đ\) is given twice/],
+    [{ relationship: null, also: ['c'] }, /isn't marked as related/],
+  ] as [Any, RegExp][]) {
+    const r = refusalOf(await save({ party: PARENT, ...input }));
+    t.deepEqual(
+      r?.slice(0, 2),
+      ['VALIDATION_ERROR', 'relatedParty.also'],
+      r?.[2]
+    );
+    t.match(String(r?.[2]), words);
+  }
+  t.deepEqual(await counts(), n, 'a refusal records nothing');
+  const bad = refusalOf(await save({ party: PARENT, also: ['de'] }));
+  t.equal(bad?.[0], 'VALIDATION_ERROR', 'the old (đ) or (e) isn’t one');
+  await save({ party: PARENT, also: null });
+  t.equal(await also(), null, 'cleared alone');
+  t.equal((await stored(PARENT))[0], 'a', 'the main one stays');
+  await save({ party: PARENT, also: ['c'] });
+  await save({ party: PARENT, relationship: null });
+  t.deepEqual(
+    [await also(), await stored(PARENT)],
+    [null, [null, null, null]],
+    'and they go with the main one'
+  );
+});
+
 test('refusals: nothing saved', async (t) => {
   const before = await counts();
   for (const [input, code, field, words] of [
@@ -448,6 +512,35 @@ test('a party already holding the old (đ) or (e) opens, keeps it, and takes one
   }
   await save({ party: old, relationship: null });
   t.deepEqual(await stored(old), [null, null, null]);
+});
+
+test('no agent tool takes a relationship: refused by every tool that writes a party, nothing stored (lead)', async (t) => {
+  const was = await rows('Party', ['name', 'relatedParty', 'relatedAlso']);
+  const NEW = 'Foxtrot (synthetic)';
+  const tools: [string, Record<string, unknown>][] = [
+    ['create_party', { name: NEW, role: 'Both' }],
+    ['set_party_contact', { party: OTHER, email: 'a@example.com' }],
+    ['set_party_foreign_contractor', { party: OTHER, foreignContractor: true }],
+    ['update_party_payment_terms', { party: OTHER, paymentTermDays: 30 }],
+  ];
+  for (const [tool, input] of tools)
+    for (const more of [{ relatedParty: 'a' }, { relatedAlso: 'd,k' }])
+      await write(tool, { ...input, ...more }).then(
+        () => t.fail(`${tool} took ${Object.keys(more)[0]}`),
+        (e: Any) =>
+          t.ok(
+            e.code === 'VALIDATION_ERROR' &&
+              JSON.stringify([e.message, e.details]).includes(
+                Object.keys(more)[0]
+              ),
+            `${tool}: ${Object.keys(more)[0]} refused by name`
+          )
+      );
+  t.deepEqual(
+    await rows('Party', ['name', 'relatedParty', 'relatedAlso']),
+    was,
+    'no party added, no relationship changed'
+  );
 });
 
 test('a failed AuditRecord rolls the party and the action back', async (t) => {
@@ -565,6 +658,27 @@ test("the owner only; a viewer gets the cap and no party's name", async (t) => {
     (await view('related-parties', {}, people.approver)).status,
     200,
     'an approver reads the page'
+  );
+  // Issue 111 A: the year's transactions with them, the same door.
+  const year = await view(
+    'related-party-year',
+    { year: '2027' },
+    people.approver
+  );
+  t.deepEqual(
+    year.payload.relatedPartyYear?.parties.map((p: Any) => p.party),
+    [PARENT],
+    'and the year’s transactions'
+  );
+  for (const token of [people.viewer, people.cashier, AGENT_TOKEN]) {
+    const r = await view('related-party-year', { year: '2027' }, token);
+    t.notEqual(r.status, 200, 'nobody else does');
+    t.notOk(JSON.stringify(r.payload).includes(PARENT));
+  }
+  t.equal(
+    refusalOf(await view('related-party-year', { year: '27' }))?.[1],
+    'year',
+    'a year that isn’t one'
   );
   const page = await view('related-parties', {}, people.viewer);
   t.notEqual(page.status, 200, 'a viewer does not');

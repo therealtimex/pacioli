@@ -1,6 +1,6 @@
 /**
  * Pacioli (#91, preview): donor contributions, values in return and
- * acknowledgments (IRS Publication 1771, rev. 3-2016). Read-only here.
+ * acknowledgments (IRS Publication 1771, rev. 11-2023). Read-only here.
  *
  * - **Contribution accounts:** an Income account whose own `contribution`
  *   is Cash or In-kind, or empty and its nearest ancestor with a value says
@@ -10,6 +10,9 @@
  *   (`reverted = 0`), dated by the document's ledger date, in company
  *   currency. A document netting to 0 or less (a credit note, a refund) is
  *   an adjustment: in the donor's totals, in no letter and no check.
+ * - **A discounted invoice (issue 219):** its gift is what it charged for the
+ *   gift lines, after their discounts and points (discountedNets), not the
+ *   full amount revenue keeps: the donor never owed, or gave, the rest.
  * - **Value in return:** `ContributionBenefit` records keyed by the
  *   document line. Never posted: revenue keeps the full amount.
  * - **Acknowledged:** a `DonorAcknowledgment` of the donor and year lists
@@ -18,6 +21,7 @@
  * Nothing here posts or changes a document.
  */
 import type { Fyo } from 'fyo';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 
 export type ContributionKind = 'Cash' | 'In-kind';
@@ -143,6 +147,12 @@ export interface Contribution {
    */
   invoiced?: bigint;
   pledged?: bigint;
+  /**
+   * Issue 219 (lead; the figure itself is issue 220): how much of `amount`
+   * was written off when the invoice was settled, not paid in. It counts as
+   * received: right for a card company's fee, too high if it was forgiven.
+   */
+  writtenOff?: bigint;
   invoiceDate?: string;
   /**
    * v3 (lead, verifier v2 must 1): of an invoice gift, the contribution
@@ -314,6 +324,26 @@ export async function contributionsOfYear(
         returns: [],
       });
     }
+  }
+  // Issue 219: a discounted invoice's gift is what it charged for it.
+  const byInvoice = [...docs.values(), ...invoiced.values()].filter(
+    (c) => c.schemaName === ModelNameEnum.SalesInvoice
+  );
+  const discounted = await discountedInvoices(
+    fyo,
+    byInvoice.map((c) => c.name)
+  );
+  for (const c of byInvoice) {
+    if (!discounted.has(c.name)) continue;
+    const lines = await contributionLines(
+      fyo,
+      c.schemaName,
+      c.name,
+      c.party,
+      accounts,
+      c.kind
+    );
+    c.amount = lines.reduce((sum, l) => sum + l.amount, 0n);
   }
   const pledges: Contribution[] = [];
   for (const c of await receivedByPayment(fyo, invoiced, from, to)) {
@@ -506,10 +536,13 @@ async function receivedByPayment(
   }
   for (const g of gifts.values()) {
     const settled = await settlementsOf(fyo, g.docs);
-    const paidBy = (end: string, before = false) =>
+    const paidBy = (end: string, before = false, withWrittenOff = true) =>
       settled
         .filter((x) => (before ? x.date < end : x.date <= end))
-        .reduce((s, x) => s + x.amount, 0n);
+        .reduce(
+          (s, x) => s + x.amount - (withWrittenOff ? 0n : x.writtenOff),
+          0n
+        );
     const contribution = g.amount;
     const shareOf = (paid: bigint, whole: bigint, grand: bigint) => {
       if (whole <= 0n || grand <= 0n || paid <= 0n) return 0n;
@@ -527,6 +560,14 @@ async function receivedByPayment(
       g.grand - g.laterGrand
     );
     const amount = toEnd - before;
+    // The year's amount without what was written off, the same way.
+    const paidIn =
+      shareOf(paidBy(to, false, false), contribution, g.grand) -
+      shareOf(
+        paidBy(from, true, false),
+        contribution - g.laterAmount,
+        g.grand - g.laterGrand
+      );
     const firstPaid = settled.find(
       (x) => x.date >= from && x.date <= to && x.amount > 0n
     );
@@ -548,6 +589,7 @@ async function receivedByPayment(
       pledged: contribution > toEnd ? contribution - toEnd : 0n,
       receivedToEnd: toEnd,
       receivedBefore: before,
+      writtenOff: amount > paidIn ? amount - paidIn : 0n,
     });
   }
   return out;
@@ -555,13 +597,18 @@ async function receivedByPayment(
 
 /**
  * Live payments and settling journal lines on these invoices, by date: a
- * Receive is money in, a Pay (a refund) money out. Exported for its pin.
+ * Receive is money in, a Pay (a refund) money out. `writtenOff`: how much of
+ * the amount was no money: a payment's write-off (its share, where the payment
+ * settles several invoices), or a journal entry's debits to expenses. Exported
+ * for its pin.
  */
 export async function settlementsOf(
   fyo: Fyo,
   names: string[]
-): Promise<{ date: string; amount: bigint }[]> {
-  const out: { date: string; amount: bigint }[] = [];
+): Promise<{ date: string; amount: bigint; writtenOff: bigint }[]> {
+  const out: { date: string; amount: bigint; writtenOff: bigint }[] = [];
+  const part = (amount: bigint, of: bigint, whole: bigint) =>
+    whole > 0n && of > 0n ? (amount * of) / whole : 0n;
   const pays = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
     fields: ['parent', 'amount'],
     filters: {
@@ -571,14 +618,23 @@ export async function settlementsOf(
   })) as Record<string, unknown>[];
   for (const p of pays) {
     const [h] = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-      fields: ['date', 'paymentType', 'submitted', 'cancelled'],
+      fields: [
+        'date',
+        'paymentType',
+        'submitted',
+        'cancelled',
+        'amount',
+        'writeoff',
+      ],
       filters: { name: String(p.parent) },
     })) as Record<string, unknown>[];
     if (!h?.submitted || h.cancelled) continue;
     const a = toCents(p.amount);
+    const off = part(a, toCents(h.writeoff), toCents(h.amount));
     out.push({
       date: isoDay(h.date),
       amount: h.paymentType === 'Pay' ? -a : a,
+      writtenOff: h.paymentType === 'Pay' ? -off : off,
     });
   }
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
@@ -594,18 +650,137 @@ export async function settlementsOf(
       filters: { name: String(l.parent) },
     })) as Record<string, unknown>[];
     if (!h?.submitted || h.cancelled) continue;
+    const amount = toCents(l.credit) - toCents(l.debit);
+    const all = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+      fields: ['account', 'debit'],
+      filters: { parent: String(l.parent) },
+    })) as Record<string, unknown>[];
+    let debits = 0n;
+    let expenses = 0n;
+    for (const row of all) {
+      debits += toCents(row.debit);
+      if (
+        toCents(row.debit) > 0n &&
+        (await fyo.getValue(
+          ModelNameEnum.Account,
+          String(row.account),
+          'rootType'
+        )) === 'Expense'
+      )
+        expenses += toCents(row.debit);
+    }
     out.push({
       date: isoDay(h.date),
-      amount: toCents(l.credit) - toCents(l.debit),
+      amount,
+      writtenOff: amount > 0n ? part(amount, expenses, debits) : 0n,
     });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
+/** Of these sales invoices, those with a discount or points redeemed. */
+async function discountedInvoices(
+  fyo: Fyo,
+  names: string[]
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!names.length) return out;
+  const isSet = (v: unknown) => !!v && Number(v) !== 0;
+  const heads = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: [
+      'name',
+      'discountPercent',
+      'discountAmount',
+      'redeemLoyaltyPoints',
+    ],
+    filters: { name: ['in', names] },
+  })) as Record<string, unknown>[];
+  for (const h of heads)
+    if (
+      isSet(h.discountPercent) ||
+      isSet(h.discountAmount) ||
+      isSet(h.redeemLoyaltyPoints)
+    )
+      out.add(String(h.name));
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoiceItem, {
+    fields: ['parent', 'itemDiscountPercent', 'itemDiscountAmount'],
+    filters: { parent: ['in', names] },
+  })) as Record<string, unknown>[];
+  for (const r of rows)
+    if (isSet(r.itemDiscountPercent) || isSet(r.itemDiscountAmount))
+      out.add(String(r.parent));
+  return out;
+}
+
+/**
+ * Issue 219: what each line of a discounted invoice charged before tax, in
+ * the company's currency, by row name: the line's base as it posted
+ * (Invoice.postedBases: after its own discount and its share of the
+ * invoice's, and of points redeemed), signed (a credit note's are negative).
+ *
+ * The cents follow the running total, so the lines add up to what the
+ * invoice charged, and a gift paid in full is what was paid. An invoice
+ * posted before the discounts were shared over its lines has its total less
+ * its tax shared by the lines' bases.
+ */
+async function discountedNets(
+  fyo: Fyo,
+  name: string
+): Promise<Map<string, bigint>> {
+  const invoice = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name, {
+    skipDocumentCache: true,
+  })) as Invoice;
+  await invoice.loadPostedDiscounting();
+  const zero = fyo.pesa(0);
+  // Read the old way (its tax rows the same either way: a discount after tax
+  // on untaxed lines, or posted before #122), postedBases are the lines'
+  // full amounts. A line's share is then by its amount less its own
+  // discount (verifier v23 S2-1), as getItemDiscountAmount takes it: an
+  // amount per unit, or a percent of the amount (before tax) or of the
+  // taxed total (after tax). The old way took no tax off, so a discount
+  // after tax comes off the line whole.
+  const bases =
+    (await invoice.taxBaseWay()) === 'old'
+      ? (invoice.items ?? []).map((item) => {
+          const amount = item.amount ?? zero;
+          if (!invoice.enableDiscounting) return amount;
+          if (item.setItemDiscountAmount)
+            return amount.sub(
+              (item.itemDiscountAmount ?? zero).mul(item.quantity ?? 1)
+            );
+          const of = invoice.discountAfterTax
+            ? item.itemTaxedTotal ?? amount
+            : amount;
+          return amount.sub(
+            of.mul(Math.abs(item.itemDiscountPercent ?? 0) / 100)
+          );
+        })
+      : await invoice.postedBases();
+  const of = bases.reduce((a, b) => a.add(b), zero);
+  // From the stored total in the company's currency, as it posted.
+  const rate = invoice.exchangeRate || 1;
+  const charged = (invoice.taxes ?? []).reduce(
+    (a, t) => a.sub((t.amount ?? zero).mul(rate)),
+    invoice.baseGrandTotal ?? zero
+  );
+  const out = new Map<string, bigint>();
+  let running = zero;
+  let given = 0n;
+  (invoice.items ?? []).forEach((item, i) => {
+    running = running.add(bases[i]);
+    const share = of.isZero() ? zero : charged.mul(running).div(of);
+    const upTo = toCents(share.store);
+    out.set(item.name!, upTo - given);
+    given = upTo;
+  });
+  return out;
+}
+
 /**
  * A document's lines on contribution accounts of `kind` for `party`: an
  * invoice's item rows (the invoice's party), a journal entry's rows naming
- * the party. Amounts in company currency; values from ContributionBenefit.
+ * the party. Amounts in company currency, a discounted invoice's after its
+ * discounts (issue 219); values from ContributionBenefit.
  */
 export async function contributionLines(
   fyo: Fyo,
@@ -634,14 +809,22 @@ export async function contributionLines(
       orderBy: 'idx',
       order: 'asc',
     })) as Record<string, unknown>[];
+    const nets = (await discountedInvoices(fyo, [name])).has(name)
+      ? await discountedNets(fyo, name)
+      : null;
     for (const r of rows) {
       if (!fits(String(r.account))) continue;
+      const net = nets?.get(String(r.name));
       const amount = toCents(r.amount);
       lines.push({
         row: String(r.name),
         account: String(r.account),
         amount:
-          rate === 1 ? amount : toCents((Number(r.amount) * rate).toFixed(4)),
+          net !== undefined
+            ? net
+            : rate === 1
+            ? amount
+            : toCents((Number(r.amount) * rate).toFixed(4)),
         value: 0n,
         description: null,
       });

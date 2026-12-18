@@ -246,16 +246,30 @@ test('the rest paid by the last day counts as in time; an older debt paid late d
 test('paid ahead in the year: the rest is owed less that, not counted twice', async (t) => {
   await pay('2033-06-01', '1000000'); // the last of the older debt
   await setAside('2034-12-30', '10000000');
-  await pay('2034-12-31', '14000000'); // 4m ahead of what is set aside
+  const ahead = await pay('2034-12-31', '14000000'); // 4m ahead
   await setAside('2035-03-20', '6000000');
   await pay('2035-03-25', '6000000'); // 2m of it is 2034's, 4m too much
   await saveRest('2035', '6000000');
-  t.deepEqual((await read(2034)).seen, [
-    '14000000.00',
-    '2000000.00',
-    '0.00',
-    null,
-  ]);
+  const a = await read(2034);
+  t.deepEqual(a.seen, ['14000000.00', '2000000.00', '0.00', null]);
+  t.deepEqual(
+    a.r.ledger.payments
+      .filter((p: Any) => p.name === ahead)
+      .map((p: Any) => p.settles),
+    [{ Q4: '10000000.00', ahead: '4000000.00' }],
+    'money paid ahead in the year isn’t named as the rest of it'
+  );
+});
+
+test('the year’s own tax paid late in full: nothing is short, whatever the next year pays', async (t) => {
+  await setAside('2036-12-30', '4000000'); // uses up what was paid ahead
+  await setAside('2037-12-31', '20000000');
+  await pay('2038-02-20', '20000000');
+  await setAside('2038-03-31', '5000000');
+  await pay('2038-04-20', '5000000');
+  const a = await read(2037);
+  t.deepEqual(a.seen, ['0.00', '20000000.00', '0.00', null]);
+  t.match(a.i.message, /nothing is still short; interest may have run/);
 });
 
 test('a household business gets no date from this decree', async (t) => {

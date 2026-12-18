@@ -18,11 +18,13 @@
  * - Submit keeps the core's own refusal: an approval decided before, or
  *   stock that moved since, still meets it there.
  *
- * Valuation only. The quantity forward check (the stock manager's) is not
- * here: stockTrace's check at drafting stays the quantity guard.
+ * Valuation only. The quantity forward check (the stock manager's) is asked
+ * when drafting (stockTrace) and at submit; between them only the request's
+ * pages ask it, to say why it can't post (`quantityRefusal`, issue 215).
  */
 import { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import type { Transfer } from 'models/inventory/Transfer';
 import {
   assertCancelKeepsWorth,
   assertOutflowsPostable,
@@ -38,6 +40,39 @@ export async function outflowRefusal(doc: Doc): Promise<string | null> {
   if (doc.submitted || doc.cancelled) return null;
   try {
     await assertOutflowsPostable(doc);
+    return null;
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return err.message;
+  }
+}
+
+/**
+ * Issue 215: the core's refusal if posting `doc` now would find too few goods
+ * (the stock manager's check, asked as the document's submit asks it), else
+ * null. For the pages of a request that waits or is approved: the goods were
+ * there when it was drafted. It reads only. A line with serial numbers isn't
+ * asked inside a batch (`inBatch`): that check reads the posted entries alone,
+ * not what the batch's earlier drafts bring in.
+ */
+export async function quantityRefusal(
+  doc: Doc,
+  inBatch = false
+): Promise<string | null> {
+  // By its shape, not its class: importing Transfer here makes a cycle
+  // (models/inventory/StockTransfer, testImportCycle137).
+  const stock = doc as Partial<Transfer> & Doc;
+  if (
+    typeof stock._getTransferDetails !== 'function' ||
+    typeof stock._getStockManager !== 'function' ||
+    doc.submitted ||
+    doc.cancelled
+  )
+    return null;
+  const lines = stock._getTransferDetails();
+  if (inBatch && lines.some((l) => l.serialNumber)) return null;
+  try {
+    await stock._getStockManager().validateTransfers(lines);
     return null;
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;

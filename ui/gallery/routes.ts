@@ -44,6 +44,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/contractor-return', 'contractor-return'],
   ['/contractor-tax', 'contractor-tax'],
   ['/related-parties', 'related-parties'],
+  ['/related-parties/year', 'related-year'],
   ['/vnd-rates', 'vnd-rates'],
   ['/einvoices', 'einvoices'],
   ['/einvoices/:invoice', 'einvoice'],

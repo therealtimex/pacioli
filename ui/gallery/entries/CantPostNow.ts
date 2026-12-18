@@ -1,0 +1,97 @@
+import { h } from 'vue';
+import type { VNodeChild } from 'vue';
+import CantPostNow from '../../src/components/CantPostNow.vue';
+import { as, SIGNED_IN } from '../as';
+import { LONG_WORD } from '../demo';
+import { defineEntry } from '../types';
+
+const ONE = [
+  {
+    schemaName: 'PurchaseReceipt',
+    name: 'PREC-1002',
+    returnAgainst: 'PREC-1001',
+    message:
+      'Row 1: PREC-1001 has 2 of Green tea left to return (5 returned); the rest has been issued or returned already.',
+  },
+];
+const TWO = [
+  ...ONE,
+  {
+    schemaName: 'Shipment',
+    name: 'SHPM-1006',
+    message:
+      "5 of Black tea out of Shop on 2026-12-14: only 0 there then aren't already used by later outflows, by their record (Shipment SHPM-1009); 5 short.",
+  },
+];
+const PENDING = { status: 'pending', effectiveStatus: 'pending' };
+const APPROVED = { status: 'approved', effectiveStatus: 'approved' };
+type Props = InstanceType<typeof CantPostNow>['$props'];
+/** The Vietnamese sample company's approval, as its owner sees it. */
+const vn = (p: Props, lang?: 'vi') => (): VNodeChild =>
+  as({ ...SIGNED_IN.vnOwner, lang }, () => h(CantPostNow, p));
+
+export default defineEntry({
+  id: 'cant-post-now',
+  title: 'Approvals: posting would be refused now',
+  group: 'Document',
+  source: 'CantPostNow.vue',
+  about:
+    'The documents of a request that posting would refuse now, as the goods went elsewhere since: each with the server’s reason, and what to do, as one reason in the page’s stop (ApprovalStop). Read each time, so it goes once they can post again. While it waits, Approve isn’t offered; Reject is. Approved: what still posts before it, and the way out. A till session’s batch has its own way out. Nothing shows for a lapsed, rejected or posted request.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'One return to a supplier, waiting',
+      render: vn({ record: PENDING, items: ONE }),
+    },
+    {
+      id: 'approved',
+      kind: 'other',
+      label: 'The same, approved and not posted',
+      render: vn({ record: APPROVED, items: ONE }),
+    },
+    {
+      id: 'batch',
+      kind: 'other',
+      label: 'A batch, waiting: two of its documents',
+      render: vn({ record: PENDING, items: TWO, batch: true }),
+    },
+    {
+      id: 'batch-approved',
+      kind: 'other',
+      label: 'A batch, approved: what posts before it',
+      render: vn({ record: APPROVED, items: ONE, batch: true, before: 3 }),
+    },
+    {
+      id: 'till',
+      kind: 'other',
+      label: 'A till session’s batch, waiting',
+      render: vn({ record: PENDING, items: [TWO[1]], batch: true, till: true }),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'A goods name with one unbroken word',
+      render: vn({
+        record: PENDING,
+        items: [{ ...ONE[0], message: `Row 1: 2 of ${LONG_WORD} left.` }],
+      }),
+    },
+    {
+      id: 'vi',
+      kind: 'other',
+      label: 'In Vietnamese: a batch, approved',
+      alone: true,
+      render: vn(
+        { record: APPROVED, items: ONE, batch: true, before: 3 },
+        'vi'
+      ),
+    },
+  ],
+  notApplicable: {
+    focus: 'Words only: Reject and Post are the page’s.',
+    disabled: 'Words only: the page withholds Approve, as ApprovalStop shows.',
+    loading: 'Shown with the approval or batch, never on its own.',
+    error: 'It is itself the warning; the page shows its own errors.',
+  },
+});

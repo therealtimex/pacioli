@@ -24,6 +24,9 @@ import {
   summaryBalanceIssue,
   unbalancedDocuments,
   type Batch,
+  cantPostWarning,
+  changedOnlyAsCantPost,
+  postsBefore,
   disabledWarning,
 } from '../lib/view';
 import { session, t, tn } from '../lib/session';
@@ -71,6 +74,7 @@ import ClosingReason from '../components/ClosingReason.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
+import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
 import { blockersLeft, stopReasons } from '../lib/approvalStop';
@@ -189,6 +193,11 @@ const superseded = computed(
  * from the same conditions its separate boxes had, in lib/approvalStop's
  * order. Approve is still offered or withheld by `blockers` alone.
  */
+/** Issue 215: its documents posting would refuse, when the page says so. */
+const cantPostShown = computed(() => {
+  const b = batch.value;
+  return b && cantPostWarning(b, b.cantPost, 'Batch') ? b.cantPost : undefined;
+});
 const stopShown = computed(() => {
   const b = batch.value;
   if (!b) return {};
@@ -199,14 +208,24 @@ const stopShown = computed(() => {
     lapsed: Boolean(b.lapsed),
     superseded: superseded.value,
     // r29: not on a superseded batch: it was asked again already.
-    changed: changed.value.length > 0 && !superseded.value,
+    changed:
+      changed.value.length > 0 &&
+      !superseded.value &&
+      !changedOnlyAsCantPost(changed.value, cantPostShown.value),
     closeStale: closes.value.length > 0 && !superseded.value,
+    cantPost: Boolean(cantPostWarning(b, b.cantPost, 'Batch')),
     postsToDisabled: Boolean(disabledWarning(b, b.postsToDisabled, true)),
   };
 });
 /** The decide panel's reasons no stop item says (its own words). */
 const blockersOnly = computed(() =>
-  blockersLeft(blockers.value, stopShown.value)
+  blockersLeft(blockers.value, {
+    ...stopShown.value,
+    // Issue 215: said by "can't post" when that is all they are.
+    changed:
+      stopShown.value.changed ||
+      changedOnlyAsCantPost(changed.value, cantPostShown.value),
+  })
 );
 const stops = computed(() =>
   stopReasons({
@@ -518,6 +537,7 @@ async function checkPosting() {
       submitRefusals: fresh.submitRefusals,
       // r45: an account enabled again (or disabled) since the page opened.
       postsToDisabled: fresh.postsToDisabled,
+      cantPost: fresh.cantPost,
       items: batch.value.items?.map((i) => ({
         ...i,
         posted: posted.get(i.position) ?? i.posted,
@@ -745,6 +765,15 @@ const typeName = (
                 }}
               </p>
             </div>
+            <!-- Issue 215: which can't post now, and why. -->
+            <CantPostNow
+              v-else-if="r === 'cantPost'"
+              :record="batch"
+              :items="batch.cantPost"
+              :before="postsBefore(batch)"
+              :till="Boolean(till)"
+              batch
+            />
             <!-- r45: what posts to a disabled account; Post stays: enabling
                it lets it post. -->
             <PostsToDisabled
@@ -761,7 +790,11 @@ const typeName = (
             </div>
           </template>
         </ApprovalStop>
-        <Alert v-if="heldReturns.length" tone="warn" data-test="batch-held-return">
+        <Alert
+          v-if="heldReturns.length"
+          tone="warn"
+          data-test="batch-held-return"
+        >
           <p v-for="h in heldReturns" :key="h.invoice">
             {{
               t(
@@ -801,7 +834,11 @@ const typeName = (
           </p>
           <p class="font-bold mt-1" data-test="batch-second-now-step">
             {{
-              t(heldReturns.length ? 'batch.secondNowHeld' : 'batch.secondNowStep')
+              t(
+                heldReturns.length
+                  ? 'batch.secondNowHeld'
+                  : 'batch.secondNowStep'
+              )
             }}
           </p>
           <p
@@ -904,7 +941,7 @@ const typeName = (
               class="font-medium"
               data-test="drafted-by"
             >
-              {{ 
+              {{
                 draftedByText(
                   batch.draftedBy,
                   atTill,

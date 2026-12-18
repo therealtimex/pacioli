@@ -830,7 +830,14 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 - **A1**, the accounting profit before tax: B02-DNN line 50 (B02-DN on a Circular 99 company: see below).
 - **B4**, non-deductible expenses: the year's amounts on the accounts named in `nonDeductibleAccounts`. The chart marks none, so a company opens sub-accounts (for example of 811 for fines) and names them. A code takes its sub-accounts; an account under two named codes (811 and 8111) counts once, and the later code says so (`alreadyCounted`).
 - **B13 = A1 + B1 − B8**, all in B14 (real estate isn't told apart). **C4** is the taxable income; a loss gives 0, with `loss` for 03-2 in the following years.
-- **The rate** (secondary): the general 20% in C7/C7a, or a stated `rate` in C8/C8a. `CIT_RATE_CHECK` is raised when net revenue is at most 50 billion đồng and no rate is stated.
+- **The rate**: the general 20% in C7/C7a, or a stated `rate` in C8/C8a. The tax is at 20% until the owner gives a rate; nothing below changes a figure.
+- **Which rate, a warning only** (Decree 320/2025 Art. 11, read in the Official Gazette No. 338, 19 June 2026, pp. 69–70): 15% for total revenue of at most 3 billion đồng, 17% above that and up to 50 billion, measured on the **year before**: sales less deductions, financial revenue and other income (B02-DNN lines 10 + 21 + 31; B02-DN 10 + 22 + 31). `CIT_RATE_CHECK` says `why`:
+  - `lower`: no rate is stated and a lower one may apply.
+  - `differs`: the 15% or 17% stated isn't the one the year before points to.
+  - `nothingBooked`, `someMonths`, `leftOut`: the books hold nothing of the year before, or entries in only some of its months, or leave out exchange differences with no VND amount, so it can't be told. With some months booked and their revenue already above a limit, it can: the whole year was at least that.
+  - A company new this year goes by this year's revenue (4)(b), and a shorter year before is divided by its months in operation and multiplied by 12 (4)(a), the month it was founded, converted, changed its ownership, merged or split counting as a whole month. The books don't tell either, so the warning explains them.
+- **A related company** (Art. 11(4)(c)): neither rate is for a subsidiary or a related company unless the enterprise it is related to is within the limits itself. With a related party marked in the year, `CIT_RATE_RELATED_COMPANY` asks the owner.
+- **A cooperative**: both rates are open to it on the same test, because Art. 2(1) (pp. 29–30) calls every taxpayer it lists "doanh nghiệp", cooperatives and their unions among them (d). One in farming, forestry, fishery or salt may be exempt (Art. 4(1) and 4(2), pp. 37–38) or at 10% (Art. 19(2)(d), p. 89), and `CIT_RATE_COOPERATIVE` says so.
 - **C9 = C17 = E1 = E**, the tax.
 - **G1**, an overpayment on 3334 at 1 January.
 - **G2**, the provisional payments for the year, up to 31 March of the next year. That cutoff is the form's note 3, "từ ngày 01/01/2026 đến hết ngày 31/3/2027". The payments come from `get_cit_quarters`, settling the year's own amounts. A later one is named (`CIT_PAID_AFTER_FILING_DEADLINE`).
@@ -843,6 +850,19 @@ Every other indicator is in `notFilled`, with the reason; none of the appendices
 - **Total revenue (point a):** goods and services net of deductions, plus financial revenue, plus other income. From the books, that's the prior year's B02-DNN lines 10 + 21 + 31.
 - **What the tools give:** `get_cit_quarters` and `get_cit_return` give it as `exemption`, with the issue `CIT_MAY_BE_EXEMPT` when the total is at or below 1 billion. When the prior year has nothing booked, the issue is `CIT_EXEMPTION_CHECK` instead: a company new in the year goes by its expected revenue (point c).
 - **The tax isn't changed.** A subsidiary or linked company whose linked enterprise doesn't qualify is excluded (point d), and only the owner knows that. A prior year shorter than 12 months is annualised (point b), which the books don't tell. The company and its accountant decide.
+
+**Related-party transactions (#111, Appendix I of Decree 255/2026/NĐ-CP, a preview).** `get_related_party_transactions` and the page *Transactions with related parties* (opened from Related parties and from the CIT return) give a year from 2026 for sections I and III of the appendix, filed with 03/TNDN:
+- **Section I:** each party related in the year, with every relationship of Art. 5(2) the owner ticked, its country (from its address) and tax ID. What is missing is said.
+- **Section III, columns 3 and 7:** what was sold to and bought from each, before VAT, at the books' value: II the total, 1.1 goods that became fixed assets, 1.2 other goods, 2 services, of which 2.4.2 interest. The other columns are the accountant's. Row I (all the company's transactions) isn't given: column 3 is the revenue below, column 7 all the year's costs.
+- **To place by hand:** the services (the books don't say which of 2.1, 2.2, 2.3, 2.4.1 or 2.5 each is) and what has no row: a sale on 711, a discount on a whole invoice, other lines of an entry. They are in the total of row II, each with its document and the reason.
+- **To check:** items on row 1.2 with no stock movement in the year may be services. They keep their row and aren't in the sum to place, but are named at the top and listed with their documents.
+- **Interest:** the accounts ticked on the CIT return, or all of 635 and 515 when none is; the page says which (Q-REL-2), and that a dividend or an exchange difference there isn't interest.
+- **Paid ahead:** revenue received ahead (3387) and a cost paid ahead (242) count when they are booked, not again as the months move them to 511 or 642.
+- **Entries with several parties:** each related party's own amount is in the total, with no row, when all the parties' amounts fit in what the entry bought or sold. When together they ask for more, the books don't say whose it is, so none counts. What isn't counted (interest, a cost or income, a loan or capital line that names nobody) is listed with its document. A credit note to several parties takes off what was sold.
+- **Accrued costs (335):** an entry that accrues a cost and names the party counts. An invoice's line on 335 counts too, so `onAccruals` lists it: if its accrual named the party, the amount is in the total twice.
+- **Not transactions here:** payments and offsets, loan principal, capital, profit shares and investments. Loans and capital are listed apart, with their amounts and the reason (Q-REL-1).
+- **Section II, line 2a:** the year's revenue and the related transactions (column 3 + column 7, instructions Đ.1) beside Art. 20(2)(a)'s 50 and 30 billion đồng. The law has other conditions and cases, so Pacioli never says the company needs no pricing file.
+- **Who skips sections III and IV (H-111-3, answered):** Art. 20(1), a company whose related parties all pay CIT in Vietnam at the same rate, with no incentive in the period. The books don't know the other parties' rates, so it is the accountant's to say.
 
 The dossier, from Appendix I 6.2(b) (pp. 205–207):
 - 03/TNDN itself;

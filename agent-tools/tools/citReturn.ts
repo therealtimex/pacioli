@@ -18,9 +18,10 @@
  *   collected by progress, p. 298). None is filled from the books: each is
  *   named in `notFilled`.
  *
- * Secondary (the CIT law itself not read): the rates. 20% is the general
- * rate (C7a); a rate stated otherwise (e.g. 15% or 17% by revenue) goes to
- * C8/C8a, "thuế suất không ưu đãi khác", by the label's reading.
+ * The rates: Decree 320/2025 Art. 11, read (citRateCheck.ts). 20% is the
+ * general rate (C7a); a rate stated otherwise (15% or 17% by the year
+ * before's revenue) goes to C8/C8a, "thuế suất không ưu đãi khác", by the
+ * label's reading.
  *
  * From the books:
  * - A1: B02-DNN line 50, profit before tax (closing entries left out);
@@ -54,7 +55,10 @@ export function g2SchemaName(payment: unknown): string | null {
   return typeof v === 'string' && v ? v : null;
 }
 import { findForm } from 'regional/forms';
-import { storedOrganizationType } from 'models/organizationType';
+import {
+  organizationTypeOn,
+  storedOrganizationType,
+} from 'models/organizationType';
 import { assertFormForCompany, readStatutoryForm } from './forms';
 import { getTrialBalance } from './trialBalance';
 import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
@@ -65,6 +69,7 @@ import {
 } from '../cit/vndFigures';
 import { readCitQuarters } from './citQuarters';
 import { taxMoney as money } from './taxLedger';
+import { CIT_RATE_SOURCE, citRateCheck } from './citRateCheck';
 import { hasRelatedParty, interestCapBlock } from './interestCap';
 import { filingsOf } from 'models/regionalModels/vn/profitRemittance';
 
@@ -80,19 +85,22 @@ interface QuarterRead {
   vndLedger?: Record<string, unknown> & { payments: QuarterPayment[] };
   openingOwed: { amount: string };
   quarters: { setAside: string }[];
-  exemption?: unknown;
+  exemption?: {
+    priorYear: number;
+    priorYearRevenue: { total: string };
+    sourceIncomplete: boolean;
+  } | null;
   issues: { code: string; [key: string]: unknown }[];
   yearTotals: { requiredShare: unknown; meetsShare: boolean | null };
 }
 
 export const CIT_RETURN_SOURCE = {
   read: 'Circular 89/2026/TT-BTC, the signed text: form 03/TNDN pp. 270–273 (indicators and formulas; note 3 on G2), appendices pp. 274–299',
-  secondary:
-    'The CIT rates (Law on CIT 2025, not read): 20% general; lower rates by revenue are stated by the caller.',
+  rates: CIT_RATE_SOURCE.text,
 };
 
-/** Secondary: the general rate, C7a. */
-export const CIT_GENERAL_RATE = { percent: 20, basis: 'secondary' };
+/** The general rate, C7a: Decree 320/2025 Art. 11(1). */
+export const CIT_GENERAL_RATE = { percent: 20, basis: 'read' };
 
 const NOT_FILLED: { id: string; label: string; why: string }[] = [
   [
@@ -219,7 +227,7 @@ const citReturn = s.object({
       min: 0,
       max: 6,
       description:
-        'The CIT rate in percent when it isn’t the general 20% (e.g. "15" or "17" by revenue; secondary). Goes to C8/C8a. An empty string: the general 20% for this answer, over the owner’s saved rate.',
+        'The CIT rate in percent when it isn’t the general 20% (e.g. "15" or "17" by the year before’s revenue, Decree 320/2025 Art. 11). Goes to C8/C8a. An empty string: the general 20% for this answer, over the owner’s saved rate.',
     })
   ),
   nonDeductibleAccounts: s.optional(
@@ -282,7 +290,7 @@ function ind(
   };
 }
 
-async function fiscalYearStartsJanuary(ctx: ToolContext): Promise<boolean> {
+export async function fiscalYearStartsJanuary(ctx: ToolContext): Promise<boolean> {
   // The stored calendar date, as budgets.ts reads it (a Date made in one
   // time zone reads as the day before in another).
   const [stored] = await ctx.fyo.db.getSingleValues({
@@ -300,7 +308,7 @@ export const getCitReturnTool: ReadTool = {
   name: 'get_cit_return',
   kind: 'read',
   description:
-    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary); CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. #111 P3 (core2 r184): a company with a related party (#111 P2) also gets `interestCap`, the interest cap of Decree 255/2026 Art. 16(3) as a preview block: from `interestAccounts` (635) and `interestIncomeAccounts` (515), B02 line 30 and the year’s 214 credits, the base, the cap (30%; 0 when the base is 0 or below), `over` and a note; until interestAccounts is given, a `prompt`. No figure on the form moves: where the excess goes is the accountant’s. Task fx111: exchange differences Pacioli posted itself on the named accounts (a foreign-currency entry’s generated exchange line, a revaluation’s lines) are left out of the interest, shown as their own rows (interestAccountsTotal, exchangeLosses, interestIncomeAccountsTotal, exchangeGains) with exchangeDifferences { losses, gains, entries } and exchangeNote; one entered by hand still counts. #130: a choice not passed (nonDeductibleAccounts, interestAccounts, interestIncomeAccounts, rate, priorYearInQ1) is the owner’s saved one from the CIT page (the accounts per company, the rate and the Q1 amount per year); a passed one wins, for this answer only (an empty list: none; an empty rate: the general 20%, unstated). A refusal at a saved list says so (details.savedChoice). `choices` names each one’s value and `from`: argument, saved (with savedOn and actionId) or none. Vietnamese companies: form figures, saved choices and payment allocations remain VND. Foreign books use per-document VND figures, with source histories in vndFrom and a separate books-currency ledger check. Missing source rates refuse together; exchange differences are listed separately and omitted pending accountant confirmation; a company on Circular 99 (organization type tt99, #110; agent r187): A1 and the net revenue are its own B02-DN’s lines 50 and 10, and the exemption check reads B02-DN 10 + 22 + 31; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY. #128 (task fc1): `fctPayments` not passed is the owner’s list saved for the year on the CIT quarters page, in `choices.fctPayments`; CIT_FCT_PAYMENTS_UNSTATED and FCT_SAVED_PAYMENT_GONE come from get_cit_quarters.',
+    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (Decree 320/2025 Art. 11); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK, by the year before’s total revenue (B02 10 + 21 or 22 + 31; Decree 320/2025 Art. 11: 15% up to 3 billion đồng, 17% up to 50): `why` lower (a lower rate may apply), differs (a stated 15 or 17 isn’t the one it points to), nothingBooked, someMonths or leftOut (it can’t be told); CIT_RATE_RELATED_COMPANY with a related party in the year: neither rate applies unless that company is within the limits too, so ask the owner (Art. 11(4)(c)); CIT_RATE_COOPERATIVE for a cooperative: the same two rates, but farming, forestry, fishery or salt may be exempt or at 10% (Art. 4, 19(2)(d)); `rateCheck` has the figures, and the tax stays at 20% until a rate is stated; CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. #111 P3 (core2 r184): a company with a related party (#111 P2) also gets `interestCap`, the interest cap of Decree 255/2026 Art. 16(3) as a preview block: from `interestAccounts` (635) and `interestIncomeAccounts` (515), B02 line 30 and the year’s 214 credits, the base, the cap (30%; 0 when the base is 0 or below), `over` and a note; until interestAccounts is given, a `prompt`. No figure on the form moves: where the excess goes is the accountant’s. Task fx111: exchange differences Pacioli posted itself on the named accounts (a foreign-currency entry’s generated exchange line, a revaluation’s lines) are left out of the interest, shown as their own rows (interestAccountsTotal, exchangeLosses, interestIncomeAccountsTotal, exchangeGains) with exchangeDifferences { losses, gains, entries } and exchangeNote; one entered by hand still counts. #130: a choice not passed (nonDeductibleAccounts, interestAccounts, interestIncomeAccounts, rate, priorYearInQ1) is the owner’s saved one from the CIT page (the accounts per company, the rate and the Q1 amount per year); a passed one wins, for this answer only (an empty list: none; an empty rate: the general 20%, unstated). A refusal at a saved list says so (details.savedChoice). `choices` names each one’s value and `from`: argument, saved (with savedOn and actionId) or none. Vietnamese companies: form figures, saved choices and payment allocations remain VND. Foreign books use per-document VND figures, with source histories in vndFrom and a separate books-currency ledger check. Missing source rates refuse together; exchange differences are listed separately and omitted pending accountant confirmation; a company on Circular 99 (organization type tt99, #110; agent r187): A1 and the net revenue are its own B02-DN’s lines 50 and 10, and the exemption check reads B02-DN 10 + 22 + 31; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY. #128 (task fc1): `fctPayments` not passed is the owner’s list saved for the year on the CIT quarters page, in `choices.fctPayments`; CIT_FCT_PAYMENTS_UNSTATED and FCT_SAVED_PAYMENT_GONE come from get_cit_quarters.',
   input: citReturn,
   async run(ctx, args: CitReturnArgs) {
     const { fyo } = ctx;
@@ -374,7 +382,6 @@ export const getCitReturnTool: ReadTool = {
       u(b02.out.lines.find((l) => l.code === code)?.amounts?.current);
     const b02Name = b02Form.slice(3);
     const a1 = line('50');
-    const netRevenue = line('10');
 
     // B4: the named accounts' net expense in the year (no closing entries).
     const named = [...new Set(chosen.nonDeductibleAccounts ?? [])];
@@ -437,7 +444,8 @@ export const getCitReturnTool: ReadTool = {
 
     // #111 P3 (core2 r184): the interest cap, a block beside the form; no
     // figure on the form moves (H-111-2).
-    const interestCap = !(await hasRelatedParty(fyo, from, to))
+    const related = await hasRelatedParty(fyo, from, to);
+    const interestCap = !related
       ? null
       : await sayingSavedChoice(chosen.report, async () =>
           interestCapBlock(fyo, {
@@ -531,16 +539,18 @@ export const getCitReturnTool: ReadTool = {
     const h1 = e1 - g2;
     const i1 = e1 - g1 - g2;
 
-    const issues: Record<string, unknown>[] = [];
-    if (ratePct === null && netRevenue <= (parseUnits('50000000000') ?? ZERO))
-      issues.push({
-        code: 'CIT_RATE_CHECK',
-        basis: 'secondary',
-        netRevenue: money(netRevenue),
-        message: `The year’s net revenue (${b02Name} line 10) is ${money(
-          netRevenue
-        )} đồng, at most 50 billion: a lower rate (15% or 17%) may apply under the CIT law in force (secondary, not read). The tax is at the general 20%; state \`rate\` once an accountant confirms the company’s rate.`,
-      });
+    // Task vn11: the rate the year before points to, a warning only
+    // (citRateCheck.ts).
+    const rateCheck = quarters.exemption
+      ? await citRateCheck(fyo, y, {
+          stated: ratePct,
+          related,
+          cooperative:
+            (await organizationTypeOn(fyo, `${y}-12-31`)) === 'cooperative',
+          prior: quarters.exemption,
+        })
+      : null;
+    const issues: Record<string, unknown>[] = [...(rateCheck?.issues ?? [])];
     if (lateRows.length)
       issues.push({
         code: 'CIT_PAID_AFTER_FILING_DEADLINE',
@@ -596,6 +606,9 @@ export const getCitReturnTool: ReadTool = {
       deadline: taxDeadline('finalisation', to),
       source: CIT_RETURN_SOURCE,
       exemption: quarters.exemption ?? null,
+      rateCheck: rateCheck
+        ? (({ issues: said, ...rest }) => (void said, rest))(rateCheck)
+        : null,
       currency: 'VND',
       ...(figures
         ? {
@@ -660,7 +673,7 @@ export const getCitReturnTool: ReadTool = {
           books
         ),
         ind('C7a', 'Thuế suất phổ thông (%)', CIT_GENERAL_RATE.percent, {
-          basis: 'secondary',
+          basis: CIT_GENERAL_RATE.basis,
         }),
         ind(
           'C8',

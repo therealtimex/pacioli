@@ -79,7 +79,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'RelatedPartyForm.vue',
   about:
-    'On the Related parties page (issue 111), under the party (Change) or after the list (the name typed). The 12 relationships of Decree 255/2026 under four headings; on Change the list is closed behind “Choose another”. Above Save: the years whose CIT return starts or stops showing the interest cap. “Remove this mark” is for a party marked by mistake, and asks again. The owner’s only. Here the saves are answered from sample data.',
+    'On the Related parties page (issue 111), under the party (Change) or after the list (the name typed). The 12 relationships of Decree 255/2026 under four headings; on Change the list is closed behind “Change these”. Above Save: the years whose CIT return starts or stops showing the interest cap. “Remove this mark” is for a party marked by mistake, and asks again. The owner’s only. Here the saves are answered from sample data.',
   notApplicable: {
     disabled:
       'Nothing is off by itself: the buttons are off only while saving (the loading state).',
@@ -94,8 +94,14 @@ export default defineEntry({
     {
       id: 'another',
       kind: 'other',
-      label: '“Choose another”: the 12, with the help on (d)',
+      label: '“Change these”: the 12, with the help on (d)',
       render: form(saves, { act: ['[data-test=related-another]'] }),
+    },
+    {
+      id: 'several',
+      kind: 'other',
+      label: 'Several apply: each in full',
+      render: form(saves, { now: { ...LENDER, also: ['a', 'k'] } }),
     },
     {
       id: 'mark',
@@ -156,7 +162,7 @@ export default defineEntry({
     {
       id: 'focus',
       kind: 'focus',
-      label: 'Keyboard focus on “Choose another”',
+      label: 'Keyboard focus on “Change these”',
       focus: '[data-test=related-another]',
       render: form(saves),
     },
@@ -189,7 +195,7 @@ export default defineEntry({
     {
       id: 'vi',
       kind: 'other',
-      label: 'In Vietnamese, choosing another',
+      label: 'In Vietnamese, changing them',
       render: form(saves, {
         lang: 'vi',
         act: ['[data-test=related-another]'],
@@ -198,7 +204,7 @@ export default defineEntry({
     {
       id: 'pl',
       kind: 'other',
-      label: 'In Polish, choosing another',
+      label: 'In Polish, changing them',
       render: form(saves, {
         lang: 'pl',
         act: ['[data-test=related-another]'],
