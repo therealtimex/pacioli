@@ -40,6 +40,7 @@ const ITEMS = [
   'Hàng Sửa Tám',
   'Hàng Sửa Chín',
   'Hàng Sửa Mười',
+  'Hàng Sửa Mười Một',
 ];
 const accountOf = async (number: string) =>
   (
@@ -726,6 +727,76 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       'an invoice posted before issue 221 (no split): its return went back at the full price, the cancel goes ahead'
     );
     await agree(t, 'an old invoice cancelled');
+    t.end();
+  });
+
+  test(`${method}, issue 221: the correction can't be cancelled while a receipt return that took its discount stands`, async (t) => {
+    const item = ITEMS[10];
+    const held = async () => {
+      const rows = (await fyo.db.getAllRaw('StockLedgerEntry', {
+        fields: ['quantity', 'value'],
+        filters: { item },
+      })) as Record<string, string>[];
+      return [
+        rows.reduce((a, r) => a + Number(r.quantity), 0),
+        rows.reduce((a, r) => a + Number(r.value), 0),
+      ];
+    };
+    const r = await receipt(item, '2026-12-10');
+    const i = await invoiceOf(r.name!, '2026-12-11');
+    const made = await draft(i.name!, '2026-12-12');
+    const je = await entry(made.journalEntry.name);
+    await je.submit();
+    t.deepEqual(
+      await gl(je.name!),
+      { '3389': 100000, '1561': -100000 },
+      'the correction takes 100,000 off the goods'
+    );
+    const back = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Sửa',
+      date: day('2026-12-13'),
+      returnAgainst: r.name,
+      items: [{ item, location: 'Kho Sửa', quantity: -2, rate: 100000 }],
+    });
+    await back.sync();
+    await back.submit();
+    t.deepEqual(
+      await gl(back.name!),
+      { '3389': 180000, '1561': -180000 },
+      'the return goes back at the net price'
+    );
+    const no = await refused(() => je.cancel());
+    t.equal(
+      no?.code,
+      'RETURN_STANDS',
+      `refused while the return stands: ${no?.message}`
+    );
+    t.ok(
+      no?.message.includes(back.name!) &&
+        no?.message.includes(
+          'Cancel the return first (and its debit note, if any), then cancel the entry.'
+        ),
+      'it names the return and says what to do'
+    );
+    t.deepEqual(
+      [je.cancelled, await held()],
+      [false, [8, 720000]],
+      'nothing moved: 8 held at 720,000'
+    );
+    await agree(t, 'correction refused');
+    t.equal(
+      (await refused(() => i.cancel()))?.code,
+      'ALREADY_CORRECTED',
+      'the invoice still can’t go under its correction'
+    );
+    await back.cancel();
+    await je.cancel();
+    t.deepEqual(
+      [(await ofReceipt(r.name!))?.open, await held()],
+      ['100000.00', [10, 1000000]],
+      'return first, then the correction: the discount back on 3389, the goods at 1,000,000'
+    );
+    await agree(t, 'both cancelled');
     t.end();
   });
 

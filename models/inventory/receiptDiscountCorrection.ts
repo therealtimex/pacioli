@@ -479,9 +479,7 @@ export async function assertNoDiscountedReturnStands(
   invoice: Doc
 ): Promise<void> {
   const fyo = invoice.fyo;
-  const receipt = invoice.get('backReference') as string | undefined;
-  if (!receipt || invoice.get('isReturn') || !receivedNotBilledAccount(fyo))
-    return;
+  if (invoice.get('isReturn')) return;
   const settings = fyo.singles.InventorySettings;
   const splitAccounts = [
     settings?.stockInHand as string,
@@ -498,6 +496,41 @@ export async function assertNoDiscountedReturnStands(
     },
   })) as unknown[];
   if (!split.length) return;
+  await refuseWhileReturnsStand(invoice, invoice, 'invoice');
+}
+
+/**
+ * JournalEntry.beforeCancel (verdict v29): the same for a posted
+ * correction of an invoice posted before issue 221. It took the
+ * invoice's discount off the goods, so a return of the receipt dated on or
+ * after the invoice went back at the price less that discount. (Its
+ * invoice can't be cancelled under it, and a return invoice is never
+ * corrected, so the invoice stands.)
+ */
+export async function assertNoReturnStandsOnCorrection(
+  entry: Doc
+): Promise<void> {
+  const of = entry.get(CORRECTION_LINK) as string | undefined;
+  if (!of) return;
+  const fyo = entry.fyo;
+  if (!(await fyo.db.exists(ModelNameEnum.PurchaseInvoice, of))) return;
+  const invoice = await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, of);
+  await refuseWhileReturnsStand(invoice, entry, 'entry');
+}
+
+/**
+ * Refuses cancelling `what` (the invoice, or its correction) while a
+ * return of the invoice's receipt, dated on or after the invoice, stands.
+ * A return dated before the invoice went back at the full price.
+ */
+async function refuseWhileReturnsStand(
+  invoice: Doc,
+  what: Doc,
+  kind: 'invoice' | 'entry'
+): Promise<void> {
+  const fyo = invoice.fyo;
+  const receipt = invoice.get('backReference') as string | undefined;
+  if (!receipt || !receivedNotBilledAccount(fyo)) return;
   const from = day(invoice.get('date'));
   const returns = (
     (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
@@ -507,11 +540,19 @@ export async function assertNoDiscountedReturnStands(
   ).filter((r) => day(r.date) >= from);
   if (!returns.length) return;
   const names = returns.map((r) => r.name);
+  const whose =
+    kind === 'invoice'
+      ? "this invoice's discount"
+      : `${String(
+          invoice.name
+        )}'s discount, which this entry took off the goods`;
   refuse(
     'RETURN_STANDS',
-    `${String(invoice.name)} can't be cancelled while ${names.join(
+    `${String(what.name)} can't be cancelled while ${names.join(
       ', '
-    )} stands: that return of ${receipt} went back at the price less this invoice's discount. Cancel the return first (and its debit note, if any), then cancel the invoice.`,
+    )} stands: that return of ${receipt} went back at the price less ${whose}. Cancel the return first (and its debit note, if any), then cancel the ${
+      kind === 'invoice' ? 'invoice' : 'entry'
+    }.`,
     { returns: names }
   );
 }

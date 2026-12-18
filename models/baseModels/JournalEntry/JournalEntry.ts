@@ -10,6 +10,7 @@ import { assertOpeningStockOffsetCurrent } from 'models/openings/openingStock';
 import {
   assertCorrectionCurrent,
   assertOneCorrection,
+  assertNoReturnStandsOnCorrection,
   removeCorrectionStock,
   writeCorrectionStock,
 } from 'models/inventory/receiptDiscountCorrection';
@@ -250,6 +251,9 @@ export class JournalEntry extends Transactional {
     // #105 105-2a (core-verify r114 S2-2): not a grant's commitment while
     // its payments or reductions stand.
     await assertGrantCommitmentCancel(this);
+    // Issue 221 (verdict v29): not a discount correction while a receipt
+    // return that went back at the price less its discount stands.
+    await assertNoReturnStandsOnCorrection(this);
   }
 
   async afterCancel() {
