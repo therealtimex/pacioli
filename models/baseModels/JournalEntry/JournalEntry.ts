@@ -52,6 +52,7 @@ import {
 } from './foreignCurrency';
 import { updateJournalParties, validateJournalParties } from './journalParty';
 import { applyHeldTaxLines } from './heldTaxLines';
+import { assertJournalLinksKept, validateJournalLinks } from './journalLinks';
 import {
   assertGrantCommitmentCancel,
   assertGrantEntryPostable,
@@ -186,7 +187,11 @@ export class JournalEntry extends Transactional {
     await validateClosingEntry(this);
     // Issue 138 (task vn9): a household owner's own money, by its kind.
     await validateHouseholdOwnerMoney(this);
+    // Issue 231: a posted entry keeps the linked records it was signed with.
+    await assertJournalLinksKept(this);
     if (!(await this.isStoredAsSubmitted())) {
+      // Issue 231: the records the entry is linked to.
+      await validateJournalLinks(this);
       // Pacioli (#37): a line naming a fixed asset is on its accounts.
       await validateFixedAssetLines(this);
       // Pacioli (#38): a line naming an allocation schedule is on its accounts.

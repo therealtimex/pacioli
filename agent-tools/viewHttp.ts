@@ -145,6 +145,8 @@
  * details }) and money as decimal strings in the company currency (foreign
  * amounts in the account's currency where named so).
  */
+import { relatedRecordsOf } from './relatedRecords';
+import { LINKED_TYPES } from 'models/baseModels/JournalEntry/journalLinks';
 import { foreignContractorsView } from './fctTermsOwner';
 import { relatedPartiesView } from './relatedPartyOwner';
 import { vndRatesView } from './vndRateOwner';
@@ -4275,6 +4277,10 @@ async function documentView(
   // #36: the source files attached to it, sorted by file name; each is
   // served at /api/view/source-file/:sha256.
   document.sources = await sourceFilesFor(fyo, schemaName, name);
+  // Issue 231: its related records (a journal entry's links, the invoices
+  // its lines settle, its bank line; the entries that link this record).
+  if (LINKED_TYPES.includes(schemaName))
+    document.related = await relatedRecordsOf(fyo, schemaName, name, doc);
   // #22, lead tools-task r12: where import_csv made it from (mapping,
   // source number, when); read-only, outside the signed content.
   document.importSource = await importSourceOf(fyo, schemaName, name);

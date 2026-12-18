@@ -48,6 +48,9 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  *    owner's own money: + `householdOwnerMoney`, its kind (put in, taken
  *    out, personal spending, the owner's pay; models/regionalModels/vn/
  *    householdOwnerMoney.ts). Only when set, not shaped, as einvoice.
+ * 10. (issue 231) a journal entry's linked records: + `links`, sorted by
+ *    type and name (models/baseModels/JournalEntry/journalLinks.ts). Only
+ *    when set, not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -57,6 +60,7 @@ import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import { einvoiceBlockOf } from 'models/einvoice/einvoiceBlock';
 import { sourceFilesOf } from 'models/sourceFiles';
+import { journalLinksOf } from 'models/baseModels/JournalEntry/journalLinks';
 import { ModelNameEnum } from 'models/types';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
@@ -407,6 +411,10 @@ function journalEntryContent(doc: Doc): PostingContent {
         ? { donorRestriction: str(row.donorRestriction) }
         : {}),
     })),
+    // Issue 231: the records the entry is linked to, sorted, only when
+    // set: every entry signed before keeps its hash, and a link changed
+    // after the request makes the approval stale.
+    ...(journalLinksOf(doc).length ? { links: journalLinksOf(doc) } : {}),
     // Pacioli (#36): the source files the document was recorded from,
     // sorted by sha256. Shape 4, always present ([] when none).
     sourceFiles: sourceFilesOf(doc),

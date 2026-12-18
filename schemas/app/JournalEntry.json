@@ -151,6 +151,14 @@
       "section": "References"
     },
     {
+      "fieldname": "links",
+      "label": "Linked Records",
+      "fieldtype": "Table",
+      "target": "JournalEntryLink",
+      "readOnly": true,
+      "section": "References"
+    },
+    {
       "fieldname": "attachment",
       "placeholder": "Add attachment",
       "label": "Attachment",

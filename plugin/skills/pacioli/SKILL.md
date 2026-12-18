@@ -110,6 +110,8 @@ Success is `{ "success": true, "result": ... }`. Failure is `{ "success": false,
 
 **An invoice whose tax has a payment account** (a tax template row with `paymentAccount`, e.g. tax withheld): a payment (`create_draft_payment`) or a journal line `against` the invoice settles it, and either moves its part of that tax. On a journal entry the core adds the lines itself (`heldTaxOf`); don't write them.
 
+**Show the approver the evidence** (issue 231): a journal entry's `links` name the posted records it adjusts, accrues, reverses or reclassifies (invoices, payments, other entries, bank lines); `attach_source` attaches a file when there is no record (a payroll sheet, a tax receipt). Set both before `request_approval`: they are signed, and a posted entry keeps them.
+
 **Foreign-currency invoices:** a party with a `currency` other than the company's gets invoices in that currency. Give `exchangeRate` (the rate on the contract or declaration; never guess one). To pay one, `create_draft_payment` with the amount in that currency and the payment's `exchangeRate`: it drafts a journal entry that books the exchange gain or loss.
 
 **Quotes** are offers to a customer and never post: `create_draft_quote`, `update_draft_quote`, `get_quote`, `list_quotes`. When the customer accepts, `convert_quote_to_invoice` makes a draft sales invoice that links back to the quote; it then goes through approval like any other draft.

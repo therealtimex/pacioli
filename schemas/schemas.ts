@@ -131,6 +131,7 @@ import BankStatement from './app/BankStatement.json';
 import BankStatementLine from './app/BankStatementLine.json';
 import StatementClassification from './app/StatementClassification.json';
 import SourceFileLink from './app/SourceFileLink.json';
+import JournalEntryLink from './app/JournalEntryLink.json';
 import PayrollMapping from './app/PayrollMapping.json';
 import PayrollMappingColumn from './app/PayrollMappingColumn.json';
 import RecurringRun from './app/RecurringRun.json';
@@ -350,6 +351,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
 
   StatementClassification as Schema,
   SourceFileLink as Schema,
+  JournalEntryLink as Schema,
   PayrollMapping as Schema,
   PayrollMappingColumn as Schema,
   RecurringTemplate as Schema,

@@ -1,0 +1,28 @@
+{
+  "name": "JournalEntryLink",
+  "label": "Linked Record",
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "linkedType",
+      "label": "Record Type",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "SalesInvoice", "label": "Sales Invoice" },
+        { "value": "PurchaseInvoice", "label": "Purchase Invoice" },
+        { "value": "Payment", "label": "Payment" },
+        { "value": "JournalEntry", "label": "Journal Entry" },
+        { "value": "BankStatementLine", "label": "Bank Line" }
+      ],
+      "required": true
+    },
+    {
+      "fieldname": "linkedName",
+      "label": "Record",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "Issue 231: the record this journal entry is linked to. Data, not a link: its type is linkedType, and a link back to invoices, payments or journal entries would make a cycle of links (as heldTaxOf, issue 229)."
+    }
+  ],
+  "tableFields": ["linkedType", "linkedName"]
+}
