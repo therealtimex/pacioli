@@ -21,7 +21,7 @@ import { lotsByRow } from 'models/inventory/valuation';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 
 let fyo: Fyo;
@@ -36,6 +36,7 @@ const ITEMS = [
   'Hàng Bảy',
   'Hàng Tám',
   'Hàng Chín',
+  'Hàng Mười',
 ];
 const accountOf = async (number: string) =>
   (
@@ -96,6 +97,26 @@ async function gl(name: string) {
   }
   return out;
 }
+/** What 3389 still holds of a receipt (its own rows and its documents'). */
+const rnb = async (receiptName: string) => {
+  const docs = new Set<string>([receiptName]);
+  for (const schemaName of ['PurchaseReceipt', 'PurchaseInvoice']) {
+    for (const d of (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'backReference', 'returnAgainst'],
+    })) as Record<string, string>[]) {
+      if (d.backReference === receiptName || d.returnAgainst === receiptName)
+        docs.add(d.name);
+    }
+  }
+  for (const d of (await fyo.db.getAllRaw('PurchaseInvoice', {
+    fields: ['name', 'returnAgainst'],
+  })) as Record<string, string>[]) {
+    if (d.returnAgainst && docs.has(d.returnAgainst)) docs.add(d.name);
+  }
+  let total = 0;
+  for (const name of docs) total += (await gl(name))['3389'] ?? 0;
+  return total;
+};
 const costOf = async (shipment: Doc) => (await gl(shipment.name!))['632'];
 
 async function ties(t: test.Test, label: string) {
@@ -387,6 +408,42 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       'they come back at its cost: nothing more off'
     );
     await ties(t, 'after the return');
+  });
+
+  test(`${method}, issue 221: 2 sent back after the invoice, with the debit note`, async (t) => {
+    const item = ITEMS[9];
+    const r = await receipt(item, '2026-10-01');
+    await ship(item, '2026-10-05', 4);
+    const i = await invoiceOf(r.name!, '2026-10-10');
+    const back = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Bảy',
+      date: day('2026-10-12'),
+      returnAgainst: r.name,
+      items: [{ item, location: 'Kho Bảy', quantity: -2, rate: 100000 }],
+    });
+    await back.sync();
+    await back.submit();
+    t.deepEqual(
+      await gl(back.name!),
+      { '3389': 180000, '1561': -180000 },
+      'the 2 go back at what they are worth now, 90,000 each'
+    );
+    const note = withReturnReason((await i.getReturnDoc()) as Invoice);
+    await (note.items as Doc[])[0].set('quantity', -2);
+    await note.sync();
+    await note.submit();
+    t.deepEqual(
+      await gl(note.name!),
+      { '3389': -180000, '331': 180000 },
+      'the debit note takes back what the invoice cleared for them'
+    );
+    t.equal(await rnb(r.name!), 0, 'nothing of the receipt is left on 3389');
+    await ties(t, 'after the return');
+    t.equal(
+      await costOf(await ship(item, '2026-10-20', 4)),
+      360000,
+      'the 4 left cost 360,000'
+    );
   });
 
   test(`${method}: close`, async () => {

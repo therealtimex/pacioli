@@ -516,6 +516,25 @@ class Valuer {
     });
   }
 
+  /**
+   * Issue 221: what `quantity` units taken from the head of `lot`'s layers
+   * are worth (as `apply` takes them for a linked purchase return), rounded.
+   */
+  lotHeadValue(key: string, lot: string, quantity: number): Money {
+    let left = quantity;
+    let total = this.fyo.pesa(0);
+    for (const l of this.state(key).layers) {
+      if (isNothing(left, quantity)) break;
+      if (l.source !== lot || l.quantity <= 0) continue;
+      const take = takeOf(left, l.quantity);
+      total = total.add(
+        take === l.quantity ? l.value : this.share(l.value, take, l.quantity)
+      );
+      left -= take;
+    }
+    return this.round(total);
+  }
+
   /** A copy of `key`'s state (its layers copied too). */
   copyOf(key: string): KeyState {
     const s = this.state(key);
@@ -1210,6 +1229,12 @@ export async function documentLineValues(
   // Issue 221: what purchase invoices took off those lots per unit after the
   // shipment posted (their discount on goods still in stock).
   const loweredSince = await lotLoweredSince(doc);
+  // Issue 221: lots a value-only entry lowered.
+  const loweredLots = new Set(
+    others
+      .filter((e) => e.quantity === 0)
+      .flatMap((e) => (e.lots ?? []).map((l) => l.source))
+  );
   const receiptRates = rates;
   // Per receipt item (and batch): units returned against the receipt
   // already, and by this document's earlier lines (moving average).
@@ -1325,7 +1350,12 @@ export async function documentLineValues(
           }
         }
         returning.set(rateKey, (returning.get(rateKey) ?? 0) - qty);
-        const cost = v.round(rate.rate.mul(quantityText(-qty)));
+        // Issue 221: a lot a purchase invoice lowered (its discount on
+        // goods still in stock) goes back at what the units taken from it
+        // are worth, so 3389 takes back what the invoice cleared.
+        const cost = loweredLots.has(lot)
+          ? v.lotHeadValue(key, lot, -qty)
+          : v.round(rate.rate.mul(quantityText(-qty)));
         v.apply(key, qty, cost.neg(), { lot, costing: true });
         value.out = cost;
         value.lot = rate.receipt;
