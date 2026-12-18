@@ -49,6 +49,12 @@ import { evaluateForm, EvaluatedForm, interimOf } from '../forms/engine';
 import { interimPeriodOf, interimPeriodsOf } from '../forms/interim';
 import { makeTranslator, TRANSLATABLE_FORMS } from '../forms/translate';
 import type { TranslationInput } from '../forms/translate';
+import { fiscalYearOf } from '../forms/fiscalYear';
+import {
+  savedWords,
+  savedYearInput,
+  SavedYearInput,
+} from '../forms/savedRates';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -321,6 +327,11 @@ const formInput = s.object({
   translation: s.optional(
     s.object(
       {
+        saved: s.optional(
+          s.boolean(
+            "#111 C: true reads the year's rates the owner saved (get_vnd_statement_rates; the owner saves them, an agent never does). B01-DN then takes asOf at a fiscal year's end. Give no rate beside it."
+          )
+        ),
         closingRate: s.optional(
           s.money({
             positive: true,
@@ -582,7 +593,7 @@ export async function readStatutoryForm(
     asOf?: string;
     fromDate?: string;
     toDate?: string;
-    translation?: TranslationInput;
+    translation?: TranslationInput & { saved?: boolean };
   }
 ): Promise<
   | { def: FormDefinition; out: EvaluatedForm; table?: undefined }
@@ -653,13 +664,101 @@ export async function readStatutoryForm(
     form.kind === 'position' && !form.interim
       ? { asOf: args.asOf ?? '' }
       : { fromDate: args.fromDate ?? '', toDate: args.toDate ?? '' };
-  const translator = args.translation
-    ? await translatorFor(ctx, form, args, args.translation)
+  // #111 C (task vn11): the year's rates the owner saved.
+  const saved = args.translation?.saved
+    ? await savedTranslation(ctx, form, args)
     : null;
-  return {
-    def: form,
-    out: await evaluateForm(ctx, form, formArgs, translator),
-  };
+  const translation = saved?.input ?? args.translation;
+  const translator = translation
+    ? await translatorFor(ctx, form, args, translation).catch((e) => {
+        throw saved ? askTheOwner(e, saved) : e;
+      })
+    : null;
+  const out = await evaluateForm(ctx, form, formArgs, translator).catch((e) => {
+    throw saved ? askTheOwner(e, saved) : e;
+  });
+  if (saved) {
+    const holder = out as { translation?: Record<string, unknown> };
+    if (holder.translation)
+      holder.translation = {
+        ...holder.translation,
+        rates: `${String(holder.translation.rates)} ${savedWords(saved)}`,
+        saved: {
+          fiscalYear: saved.fiscalYear,
+          savedOn: saved.savedOn,
+          replacedOn: saved.replacedOn,
+          used: saved.used,
+        },
+      };
+  }
+  return { def: form, out };
+}
+
+/**
+ * #111 C: the saved rates for the form's fiscal year. B01-DN at the year's
+ * end (its closing rate is that day's); B02-DN and B03-DN over the year
+ * (the translator refuses part of one).
+ */
+async function savedTranslation(
+  ctx: Parameters<ReadTool['run']>[0],
+  form: FormDefinition,
+  args: {
+    asOf?: string;
+    fromDate?: string;
+    toDate?: string;
+    translation?: TranslationInput & { saved?: boolean };
+  }
+): Promise<SavedYearInput> {
+  const given = Object.keys(args.translation ?? {}).filter(
+    (k) => k !== 'saved'
+  );
+  if (given.length)
+    throw fieldError(
+      'translation',
+      `give saved: true alone, or the rates without it (${given.join(
+        ', '
+      )} given beside it)`
+    );
+  const day = form.kind === 'position' ? args.asOf ?? '' : args.fromDate ?? '';
+  const fy = await fiscalYearOf(ctx.fyo, day);
+  if (form.kind === 'position' && day !== fy.end)
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `${form.id.replace(
+        /^VN-/,
+        ''
+      )} at the saved rates is at a fiscal year's end, and ${day} isn't one: the rates are saved for the fiscal year ${
+        fy.start
+      } – ${fy.end}. Give asOf ${
+        fy.end
+      }, or the rates for ${day} without saved.`,
+      {
+        field: 'asOf',
+        reason: 'TRANSLATION_NOT_YEAR_END',
+        fiscalYear: { fromDate: fy.start, toDate: fy.end },
+      }
+    );
+  return savedYearInput(ctx.fyo, fy);
+}
+
+/** A rate missing from the saved ones: the owner saves it, not the agent. */
+function askTheOwner(e: unknown, saved: SavedYearInput): unknown {
+  if (!(e instanceof AgentToolError)) return e;
+  const details = e.details ?? {};
+  if (details.reason !== 'TRANSLATION_RATES_MISSING') return e;
+  const needs = /needs (.*)\. Give /.exec(e.message)?.[1] ?? 'more rates';
+  return new AgentToolError(
+    'VALIDATION_ERROR',
+    `The rates the owner saved for the fiscal year ${saved.fiscalYear.start} – ${saved.fiscalYear.end} don't include ${needs}. Ask the owner to save them (the forms page's In VND, or POST /api/approvals/settings vndStatementRates); get_vnd_statement_rates lists everything the year's three statements need.`,
+    {
+      ...details,
+      saved: true,
+      fiscalYear: {
+        fromDate: saved.fiscalYear.start,
+        toDate: saved.fiscalYear.end,
+      },
+    }
+  );
 }
 
 /** #111 P1: the translator for a form asked in VND, or the refusal. */
@@ -728,7 +827,7 @@ export async function statutoryFormPdf(
     asOf?: string;
     fromDate?: string;
     toDate?: string;
-    translation?: TranslationInput;
+    translation?: TranslationInput & { saved?: boolean };
   }
 ) {
   const read = await readStatutoryForm(ctx, args);

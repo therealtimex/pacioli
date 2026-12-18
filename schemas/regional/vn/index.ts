@@ -10,6 +10,7 @@ import JournalEntry from './JournalEntry.json';
 import Party from './Party.json';
 import SalesInvoice from './SalesInvoice.json';
 import VndRate from './VndRate.json';
+import VndStatementRate from './VndStatementRate.json';
 
 /**
  * Pacioli (Spike 04): e-invoice references (ký hiệu, số, ngày hóa đơn).
@@ -30,6 +31,9 @@ import VndRate from './VndRate.json';
  * return and CIT quarters pages (FctReturnChoice, append-only).
  * #138 (task vn9): whether an entry is a household owner's own money, as the
  * owner or a named approver answered (HouseholdOwnerAnswer, append-only).
+ * #111 C (task vn11): the rates a fiscal year's statements in VND are
+ * presented at, as the owner saved them (VndStatementRate, append-only; the
+ * latest per year, rate and day or account).
  */
 export default [
   Invoice,
@@ -43,4 +47,5 @@ export default [
   HouseholdOwnerAnswer,
   FixedAsset,
   VndRate,
+  VndStatementRate,
 ] as SchemaStub[];

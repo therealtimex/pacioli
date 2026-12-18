@@ -282,7 +282,12 @@ test("a year later: equity needs its VND at the year start, and unclosed income 
     },
   });
   t.deepEqual(r1.details.missing, [
-    { input: 'equityAtStart', words: "41111's VND at 2027-01-01" },
+    // #111 C (task vn11): each missing item names its account (or day).
+    {
+      input: 'equityAtStart',
+      words: "41111's VND at 2027-01-01",
+      account: '41111',
+    },
   ]);
   const r2 = await refusal(usd, {
     ...base,

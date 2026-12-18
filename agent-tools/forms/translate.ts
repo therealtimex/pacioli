@@ -81,7 +81,18 @@ export interface TranslationInput {
   /** B03-DN: the rate at the comparative column's start (its 60). */
   comparativeOpeningRate?: string;
   spotRates?: { date: string; rate: string }[];
-  equityAtStart?: { account: string; amount: string }[];
+  /**
+   * #111 C (task vn11): `books`, the books' amount at the year's start the
+   * VND was saved against; when the books now say otherwise, the account is
+   * missing again (Product/UX PRODUCTUX-18 S3-5). Saved rates only.
+   */
+  equityAtStart?: { account: string; amount: string; books?: string }[];
+  /**
+   * #111 C (Product/UX PRODUCTUX-18 S2-2): the year's saved rates. A
+   * movement takes the rate saved for its own day, never an earlier day's;
+   * a day without one is missing. Not an agent input.
+   */
+  exactSpotDays?: boolean;
 }
 
 export interface Translator {
@@ -113,7 +124,20 @@ const B03_EXCHANGE = '61';
 interface Missing {
   input: string;
   words: string;
+  /** #111 C: a movement's day (spotRates). */
+  date?: string;
+  /** #111 C: an equity account, by number (equityAtStart). */
+  account?: string;
 }
+
+/** The refusal's `missing`, each with its day or account when it has one. */
+const missingDetail = (missing: Missing[]) =>
+  missing.map((m) => ({
+    input: m.input,
+    words: m.words,
+    ...(m.date ? { date: m.date } : {}),
+    ...(m.account ? { account: m.account } : {}),
+  }));
 
 const net = (fyo: Fyo, r: TbRow, which: 'opening' | 'closing') =>
   fyo
@@ -203,6 +227,8 @@ export async function makeTranslator(
     a.date.localeCompare(b.date)
   );
   const spotOn = (date: string) => {
+    if (input.exactSpotDays)
+      return spot.find((s) => s.date === date)?.rate ?? null;
     let rate: string | null = null;
     for (const s of spot) if (s.date <= date) rate = s.rate;
     return rate;
@@ -213,10 +239,11 @@ export async function makeTranslator(
   })) as { name: string; accountNumber: string | null }[];
   const codeOf = new Map(equity.map((a) => [a.name, a.accountNumber ?? '']));
   const atStartGiven = new Map(
-    (input.equityAtStart ?? []).map((e) => [e.account, e.amount])
+    (input.equityAtStart ?? []).map((e) => [e.account, e])
   );
-  const atStartOf = (account: string) =>
+  const atStartRow = (account: string) =>
     atStartGiven.get(codeOf.get(account) ?? '') ?? atStartGiven.get(account);
+  const atStartOf = (account: string) => atStartRow(account)?.amount;
 
   interface Move {
     account: string;
@@ -292,7 +319,7 @@ export async function makeTranslator(
       !usd4212.isZero() && vnd4212 !== undefined
         ? p(vnd4212).div(usd4212.neg())
         : null;
-    const missingDates = new Set<string>();
+    const missingDates = new Map<string, Missing>();
     for (const r of inYear) {
       const date = ledgerDateToISO(r.date) ?? '';
       const amount = p(r.debit).sub(r.credit);
@@ -307,12 +334,14 @@ export async function makeTranslator(
         rate = input.averageRate ?? null;
       } else {
         rate = spotOn(date);
-        if (!rate)
-          missingDates.add(
-            `a rate on or before ${date} for the movement on ${
-              code || r.account
-            }`
-          );
+        if (!rate) {
+          const words = input.exactSpotDays
+            ? `the rate on ${date} for the movement on ${code || r.account}`
+            : `a rate on or before ${date} for the movement on ${
+                code || r.account
+              }`;
+          missingDates.set(words, { input: 'spotRates', words, date });
+        }
       }
       moves.push({
         account: r.account,
@@ -322,14 +351,30 @@ export async function makeTranslator(
         rate,
       });
     }
-    for (const words of [...missingDates].sort())
-      missing.push({ input: 'spotRates', words });
-    for (const [account, usd] of usdAtStart)
-      if (!usd.isZero() && atStartOf(account) === undefined)
+    for (const words of [...missingDates.keys()].sort())
+      missing.push(missingDates.get(words)!);
+    for (const [account, usd] of usdAtStart) {
+      if (usd.isZero()) continue;
+      const code = codeOf.get(account) || account;
+      const given = atStartRow(account);
+      if (given === undefined)
         missing.push({
           input: 'equityAtStart',
-          words: `${codeOf.get(account) || account}'s VND at ${yearStart}`,
+          words: `${code}'s VND at ${yearStart}`,
+          account: code,
         });
+      // #111 C (S3-5): saved against other books at the start.
+      else if (given.books !== undefined && !p(given.books).eq(usd.neg()))
+        missing.push({
+          input: 'equityAtStart',
+          words: `${code}'s VND at ${yearStart}, saved when the books said ${formatRate(
+            given.books
+          )} ${from} there; they now say ${formatRate(
+            usd.neg().round(2)
+          )} ${from}`,
+          account: code,
+        });
+    }
   }
 
   if (missing.length)
@@ -341,7 +386,7 @@ export async function makeTranslator(
       {
         field: 'translation',
         reason: 'TRANSLATION_RATES_MISSING',
-        missing: missing.map((m) => ({ input: m.input, words: m.words })),
+        missing: missingDetail(missing),
       }
     );
 
@@ -584,7 +629,7 @@ async function cashFlowTranslator(
       {
         field: 'translation',
         reason: 'TRANSLATION_RATES_MISSING',
-        missing: missing.map((m) => ({ input: m.input, words: m.words })),
+        missing: missingDetail(missing),
       }
     );
   const comparative = (span: ColumnSpan) => span.key === 'comparative';

@@ -63,6 +63,7 @@ import { createDraftPayment } from './tools/payments';
 import { setPartyForeignContractor } from './tools/fctParty';
 import { setPartyGstRegistrationNumber } from './tools/sgParty';
 import { getVndRates, setVndRates } from './tools/vndRates';
+import { getVndStatementRates } from './tools/vndStatementRates';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
 import { createDraftSettlementTool } from './tools/settlement';
@@ -442,6 +443,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #128: a document's VND rate, for VND returns on books in another currency.
     setVndRates,
     getVndRates,
+    getVndStatementRates,
     setShippingBill,
     setParty1099,
     // #99: an account's Schedule C line (master data, posts nothing).
