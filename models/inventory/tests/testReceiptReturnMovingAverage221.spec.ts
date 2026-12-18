@@ -6,6 +6,7 @@
  * and never at the full price when the invoice found them gone (h = 0).
  * Synthetic names.
  */
+import { invokeAgentTool } from 'agent-tools/invoke';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -114,32 +115,54 @@ const row = (q: number) => [
   { item: 'HB', location: 'Kho B', quantity: q, rate: 100000 },
 ];
 
-async function invoiceOf(receipt: string, date: string): Promise<Invoice> {
+/**
+ * The invoice made from `receipt`, `percent` off before tax; `old` posts it
+ * as before issue 221, with no split, for a correction to clear.
+ */
+async function invoiceOf(
+  receipt: string,
+  date: string,
+  percent = 10,
+  old = false
+): Promise<Invoice> {
   const d = await draftInvoiceFromStockTransfer(fyo, {
     transferType: 'PurchaseReceipt',
     transfer: receipt,
     date,
   });
   const i = (await fyo.doc.getDoc('PurchaseInvoice', d.name)) as Invoice;
-  await (i.items as Doc[])[0].set('itemDiscountPercent', 10);
+  await (i.items as Doc[])[0].set('itemDiscountPercent', percent);
   await i.sync();
+  if (old) {
+    const before = i.beforeSubmit.bind(i);
+    i.beforeSubmit = async () => {
+      await before();
+      (i as unknown as { _receiptParts: unknown[] })._receiptParts = [];
+    };
+  }
   await i.submit();
   return i;
 }
 
-/** Return 2 of `receipt` and send its debit note for them. */
-async function sendBack(receipt: string, invoice: Invoice) {
+/** Return `quantity` of `receipt` on `on` and send its debit note the next day. */
+async function sendBack(
+  receipt: string,
+  invoice: Invoice,
+  quantity = 2,
+  on = '2026-02-05'
+) {
   const back = fyo.doc.getNewDoc('PurchaseReceipt', {
     party: 'NCC B',
-    date: day('2026-02-05'),
+    date: day(on),
     returnAgainst: receipt,
-    items: row(-2),
+    items: row(-quantity),
   });
   await back.sync();
   await back.submit();
   const note = withReturnReason((await invoice.getReturnDoc()) as Invoice);
-  await note.set('date', day('2026-02-06'));
-  await (note.items as Doc[])[0].set('quantity', -2);
+  const next = new Date(day(on).getTime() + 86400000);
+  await note.set('date', next);
+  await (note.items as Doc[])[0].set('quantity', -quantity);
   await note.sync();
   await note.submit();
   return { back: back.name!, note: note.name! };
@@ -190,6 +213,18 @@ test('moving average: a lowered lot whose units left in lot order goes back at t
     [8, 770000],
     '8 left: A’s 900,000 + B’s 1,000,000 − 950,000 shipped − 180,000'
   );
+  const again = await sendBack(a.name!, i, 2, '2026-02-08');
+  t.deepEqual(
+    await gl(again.back),
+    { '3389': 180000, '1561': -180000 },
+    'a second return after the first debit note: still 90,000 each, the note does not count as an invoice'
+  );
+  t.equal(
+    await left3389([a.name!, i.name!, back, note, again.back, again.note]),
+    0,
+    'nothing of receipt A is left on 3389 after both'
+  );
+  t.deepEqual(await stock(), [6, 590000], '770,000 − 180,000');
   t.ok((await stockValueTie(fyo, '2026-12-31')).ties, 'stock ties to 1561');
   await fyo.close();
   t.end();
@@ -229,6 +264,107 @@ test('moving average: the invoice found the lot gone (h = 0), the return still g
     'nothing of receipt A is left on 3389'
   );
   t.deepEqual(await stock(), [8, 820000], '1,000,000 − 180,000');
+  t.ok((await stockValueTie(fyo, '2026-12-31')).ties, 'stock ties to 1561');
+  await fyo.close();
+  t.end();
+});
+
+test('moving average: the stock check takes the net price, so a return the net price fits is not refused', async (t) => {
+  await company('Công ty Thử Trả Ba');
+  const a = await post(
+    'PurchaseReceipt',
+    { party: 'NCC B', date: day('2026-02-01') },
+    row(10)
+  );
+  const i = await invoiceOf(a.name!, '2026-02-02', 50);
+  t.deepEqual(
+    await gl(i.name!),
+    { '3389': 1000000, '1561': -500000, '331': -500000 },
+    'half off, all 10 in stock'
+  );
+  await post(
+    'PurchaseReceipt',
+    { party: 'NCC B', date: day('2026-02-03') },
+    row(10)
+  );
+  await post('Shipment', { party: 'KH B', date: day('2026-02-04') }, [
+    { item: 'HB', location: 'Kho B', quantity: 12, rate: 150000 },
+  ]);
+  t.deepEqual(await stock(), [8, 600000], '1,500,000 at 75,000: 8 left');
+  const { back, note } = await sendBack(a.name!, i, 7);
+  t.deepEqual(
+    await gl(back),
+    { '3389': 350000, '1561': -350000 },
+    '7 at 50,000 is 350,000, under the 600,000 held (at the receipt’s 100,000 it would be 700,000, more than held)'
+  );
+  t.equal(await left3389([a.name!, i.name!, back, note]), 0);
+  t.deepEqual(await stock(), [1, 250000]);
+  t.ok((await stockValueTie(fyo, '2026-12-31')).ties, 'stock ties to 1561');
+  await fyo.close();
+  t.end();
+});
+
+test('moving average: a return dated before the invoice goes back at the full price', async (t) => {
+  await company('Công ty Thử Trả Bốn');
+  const a = await post(
+    'PurchaseReceipt',
+    { party: 'NCC B', date: day('2026-02-01') },
+    row(10)
+  );
+  const i = await invoiceOf(a.name!, '2026-02-10');
+  const back = fyo.doc.getNewDoc('PurchaseReceipt', {
+    party: 'NCC B',
+    date: day('2026-02-05'),
+    returnAgainst: a.name,
+    items: row(-2),
+  });
+  await back.sync();
+  await back.submit();
+  t.deepEqual(
+    await gl(back.name!),
+    { '3389': 200000, '1561': -200000 },
+    'on 02-05 no invoice had taken a discount: 100,000 each'
+  );
+  t.ok((await stockValueTie(fyo, '2026-12-31')).ties, 'stock ties to 1561');
+  t.ok(i.name);
+  await fyo.close();
+  t.end();
+});
+
+test('moving average: an old invoice cleared by its correction: the return goes back at the net price', async (t) => {
+  await company('Công ty Thử Trả Năm');
+  const a = await post(
+    'PurchaseReceipt',
+    { party: 'NCC B', date: day('2026-02-01') },
+    row(10)
+  );
+  const i = await invoiceOf(a.name!, '2026-02-02', 10, true);
+  t.equal(
+    (await gl(i.name!))['1561'],
+    undefined,
+    'posted as before issue 221: no split'
+  );
+  const made = (
+    await invokeAgentTool(fyo, 'draft_receipt_discount_correction', {
+      idempotencyKey: 'tra-221-ma-1',
+      agentId: 'agent-tra',
+      reason: 'synthetic: issue 221 correction',
+      invoice: i.name,
+      date: '2026-02-03',
+    })
+  ).result as { journalEntry: { name: string } };
+  await (await fyo.doc.getDoc('JournalEntry', made.journalEntry.name)).submit();
+  t.deepEqual(
+    await gl(made.journalEntry.name),
+    { '3389': 100000, '1561': -100000 },
+    'the correction takes the 100,000 off the goods'
+  );
+  const { back } = await sendBack(a.name!, i);
+  t.deepEqual(
+    await gl(back),
+    { '3389': 180000, '1561': -180000 },
+    'the corrected invoice counts: 90,000 each'
+  );
   t.ok((await stockValueTie(fyo, '2026-12-31')).ties, 'stock ties to 1561');
   await fyo.close();
   t.end();
