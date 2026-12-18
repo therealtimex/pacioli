@@ -11,11 +11,19 @@
  *
  * When the company declares by month there is nothing to ask or cancel: the
  * payment is on the month's return, and the notice only leads there.
+ *
+ * vn11 (Product/UX ask 16, S2-1): the box stays a status. When a tax entry
+ * can be linked, step 2 is one line leading to the question's own section
+ * below (FctLinkQuestion), or, for anyone but the owner, says that the
+ * owner can say it on this page. An entry that can't be linked keeps
+ * today's step, with why. A saved link that no longer holds comes first,
+ * with why (S3-3).
  */
-import { computed } from 'vue';
+import { computed, nextTick } from 'vue';
 import { t } from '../lib/session';
 import { day } from '../lib/format';
-import type { FctUnlinked } from '../lib/fctReturn';
+import type { FctLinkEntry, FctStaleLink, FctUnlinked } from '../lib/fctReturn';
+import { LINK_QUESTION_ID, unlinkable } from '../lib/fctTaxLink';
 import Notice from './ui/Notice.vue';
 import WholeText from './WholeText.vue';
 
@@ -25,10 +33,37 @@ const props = defineProps<{
   due: string;
   /** Declared by month: the month whose return has it, and its name. */
   month?: { period: string; name: string };
+  /** Whoever signed in is the owner: the question is theirs. */
+  owner?: boolean;
+  /** The entries the question below offers. */
+  offered?: FctLinkEntry[];
+  /** Saved links to this payment that no longer hold. */
+  stale?: FctStaleLink[];
 }>();
 const way = computed(() =>
   props.of.reason === 'TAX_APART' ? 'apart' : 'none'
 );
+const asked = computed(() => (props.offered ?? []).length > 0);
+const cannot = computed(() =>
+  asked.value ? unlinkable(props.of, props.offered ?? []) : []
+);
+const staleWords = (l: FctStaleLink) =>
+  t('fctReturn.link.staleHere', {
+    date: l.savedOn ? day(l.savedOn) : t('fctReturn.link.someDay'),
+    entry: l.withholding.name,
+    why: t(`fctReturn.link.why.${l.reason}`, {
+      entry: l.withholding.name,
+      payment: l.payment.name,
+      party: l.party,
+    }),
+  });
+async function toQuestion() {
+  await nextTick();
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById(LINK_QUESTION_ID);
+  el?.scrollIntoView?.({ block: 'start' });
+  el?.focus();
+}
 </script>
 
 <template>
@@ -46,6 +81,14 @@ const way = computed(() =>
   </Notice>
   <Notice v-else level="attention" data-test="fct-no-figures">
     <p class="font-semibold">{{ t('fctReturn.noFigures.title') }}</p>
+    <p
+      v-for="l in stale ?? []"
+      :key="l.withholding.name"
+      class="mt-1"
+      data-test="fct-no-figures-stale"
+    >
+      <WholeText :text="staleWords(l)" />
+    </p>
     <p class="mt-1">
       <WholeText :text="t(`fctReturn.noFigures.${way}`, { party: of.party })" />
     </p>
@@ -90,7 +133,35 @@ const way = computed(() =>
         <strong>{{ t('fctReturn.noFigures.file') }}</strong
         >{{ ' ' }}{{ t(`fctReturn.noFigures.file.${way}`) }}
       </li>
-      <li>
+      <li v-if="asked" data-test="fct-no-figures-link">
+        <strong>{{ t('fctReturn.noFigures.see') }}</strong
+        >{{ ' '
+        }}<a
+          v-if="owner"
+          class="link"
+          :href="`#${LINK_QUESTION_ID}`"
+          data-test="fct-no-figures-to-question"
+          @click.prevent="toQuestion"
+          >{{ t('fctReturn.link.below') }}</a
+        ><template v-else>{{ t('fctReturn.link.ownerSays') }}</template>
+        <p
+          v-for="c in cannot"
+          :key="c.entry.name"
+          class="mt-1"
+          data-test="fct-no-figures-cannot"
+        >
+          <WholeText
+            :text="
+              t(`fctReturn.link.cannot.${c.why}`, { name: c.entry.name }) +
+              ' ' +
+              t('fctReturn.link.cannotThen')
+            "
+          /><template v-if="of.booksClosed"
+            >{{ ' ' }}{{ t('fctReturn.noFigures.closed') }}</template
+          >
+        </p>
+      </li>
+      <li v-else>
         <strong>{{ t('fctReturn.noFigures.see') }}</strong
         >{{ ' ' }}{{ t(`fctReturn.noFigures.see.${way}`)
         }}<template v-if="of.booksClosed"

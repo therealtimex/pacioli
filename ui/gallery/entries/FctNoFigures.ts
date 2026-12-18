@@ -2,7 +2,13 @@ import { h } from 'vue';
 import FctNoFigures from '../../src/components/FctNoFigures.vue';
 import type { FctUnlinked } from '../../src/lib/fctReturn';
 import { LONG_WORD } from '../demo';
-import { apart, unrecorded } from '../fctReturnSample';
+import {
+  apart,
+  apartTwo,
+  LINK_ENTRIES,
+  LOST,
+  unrecorded,
+} from '../fctReturnSample';
 import { defineEntry } from '../types';
 
 const show = (of: FctUnlinked) => () =>
@@ -19,6 +25,44 @@ export default defineEntry({
   about:
     'On one payment’s contractor tax return (issue 109), when the price includes the taxes and the books don’t say which tax is this payment’s: when it is due, the entries involved, then the accountant, then how to see the figures here.',
   states: [
+    {
+      id: 'linkable',
+      kind: 'other',
+      label:
+        'Two entries can be linked: step 2 leads to the question; one shared entry can’t',
+      render: () =>
+        h(FctNoFigures, {
+          of: apartTwo,
+          due: 'The form and the tax for this payment are both due by 2026-08-24.',
+          owner: true,
+          offered: LINK_ENTRIES,
+        }),
+    },
+    {
+      id: 'linkable-approver',
+      kind: 'other',
+      label: 'The same, for an approver who isn’t the owner',
+      render: () =>
+        h(FctNoFigures, {
+          of: apartTwo,
+          due: 'The form and the tax for this payment are both due by 2026-08-24.',
+          owner: false,
+          offered: LINK_ENTRIES,
+        }),
+    },
+    {
+      id: 'stale',
+      kind: 'other',
+      label: 'A saved link no longer holds: said first, with why',
+      render: () =>
+        h(FctNoFigures, {
+          of: apartTwo,
+          due: 'The form and the tax for this payment are both due by 2026-08-24.',
+          owner: true,
+          offered: LINK_ENTRIES.slice(1),
+          stale: LOST.taxLinks!.stale,
+        }),
+    },
     {
       id: 'default',
       kind: 'default',
