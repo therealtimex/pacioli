@@ -143,7 +143,8 @@ Each difference is one of:
 
 ## 5. Backups and restarts
 
-- Opening the company file takes a backup with a unique name in `$BOOKS/company/backups/`, and never overwrites one. Back up the whole `$BOOKS/company/` directory (company file and approver token) as well.
+- Opening the company file takes a backup with a unique name in `$BOOKS/company/backups/`, and never overwrites one. The attached source files (`$BOOKS/company/sources/`) are kept with the backups in `backups/sources/`, each copied once. Back up the whole `$BOOKS/company/` directory (company file, approver token, `sources/` and `backups/`) as well.
+- **Restoring a backup:** stop Pacioli, put the backup in place as the company file, and start it again. On opening, a file a document names that is missing from `sources/` is put back from `backups/sources/`, when the copy there matches its hash; a file that is there is never replaced. `list_sources` marks a file still missing `missing: true`, and `get_period_close_check` lists it (`missingSourceFiles`), with any file no backup keeps yet (`sourceFilesNotKept`).
 - No restart is needed after the company is created: its first session already uses the Vietnam schema.
 - To move to a new Pacioli version:
   - run `check-build.mjs` on the new ref;

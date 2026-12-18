@@ -66,6 +66,7 @@ import {
   postedProgramsOnOpen,
   waitingTillValuesOnOpen,
 } from './postedLoyaltyValueOnOpen';
+import { sourcesOnOpen } from './sourcesOnOpen';
 import { setupCurrencyRefusal } from './setupCurrency';
 
 /** Options for a company created on first start. All optional. */
@@ -367,6 +368,9 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   await postedLoyaltyValueOnOpen(fyo, dbPath);
   // Task lp1 (Refs #178): and those of a till sale waiting for its session.
   await waitingTillValuesOnOpen(fyo, dbPath);
+  // Issue 231 part 2: attached source files missing from sources/ come
+  // back from the backups. Never stops the open.
+  await sourcesOnOpen(fyo, dbPath);
 }
 
 /**

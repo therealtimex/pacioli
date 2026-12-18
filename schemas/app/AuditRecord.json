@@ -143,6 +143,10 @@
           "label": "Source Removed"
         },
         {
+          "value": "SourceFilesPutBack",
+          "label": "Source Files Put Back"
+        },
+        {
           "value": "JournalLinksChanged",
           "label": "Journal Links Changed"
         },

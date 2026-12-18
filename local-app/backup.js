@@ -13,6 +13,8 @@
  *   <data dir>/last-opened.json   { version, sha, at } of the build that last
  *                                 started on this data dir
  *   <data dir>/backups/<file>-before-<version>-<sha>-<UTC time>.db
+ *   <data dir>/backups/sources/<sha256>   the attached source files, kept
+ *                                 with it (issue 231, backupSources.js)
  *
  * The build is the one recorded in the app folder (.pacioli-build.json from
  * local-app/build.mjs, or .pacioli-plugin.json in a plugin artifact). A
@@ -21,6 +23,7 @@
 /* eslint-disable */
 const fs = require('fs');
 const path = require('path');
+const { keepSources } = require('./backupSources');
 
 class BackupError extends Error {}
 
@@ -129,8 +132,12 @@ async function backupBeforeOpen({
   }
 
   writeLastOpened(dataDir, build, now);
+  // Issue 231 part 2: the attached source files, kept with this backup.
+  // Never stops the start (local-app/backupSources.js).
+  const sources = keepSources(path.join(path.dirname(dbPath), 'sources'), backups);
   return {
     backup: dest,
+    sources,
     reason: last
       ? `build ${build.sha} replaces ${last.sha} (${last.version ?? '?'})`
       : `no build recorded as having opened ${dbPath}`,

@@ -28,6 +28,7 @@ import {
   checkFileName,
   getSourceLinks,
   sourceFilesFor,
+  withMissing,
   storeBytes,
 } from '../sources/store';
 import { InferShape, s, writeFields } from '../spec';
@@ -108,7 +109,9 @@ async function resultOf(
   return {
     document: { schemaName, name },
     ...extra,
-    sources: await sourceFilesFor(fyo, schemaName, name),
+    // Issue 231 part 2: `missing: true` on a file not in sources/ (or no
+    // longer matching its hash); absent when it is there.
+    sources: withMissing(fyo, await sourceFilesFor(fyo, schemaName, name)),
   };
 }
 
@@ -312,7 +315,7 @@ export const listSourcesTool: ReadTool = {
   name: 'list_sources',
   kind: 'read',
   description:
-    'The source files attached to a document (#36), sorted by file name: fileName, mediaType, bytes, sha256. Unknown document NOT_FOUND on name.',
+    "The source files attached to a document (#36), sorted by file name: fileName, mediaType, bytes, sha256, and `missing: true` when the file isn't in the company's sources/ folder or no longer matches its hash (it can't be served; opening the company puts it back from backups/sources/ when a backup kept it). Unknown document NOT_FOUND on name.",
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const { fyo } = ctx;

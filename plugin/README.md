@@ -24,6 +24,7 @@ plugin/
 .github/workflows/plugin.yml  CI: the four platforms, then the plugin (no release)
 local-app/start.js       the launcher; plugin mode is in local-app/plugin.js
 local-app/backup.js      the backup before a new build opens the company file
+local-app/backupSources.js  the attached source files kept with each backup (issue 231)
 server/routes/setup.ts   the first run: the approver token, shown once
 ```
 

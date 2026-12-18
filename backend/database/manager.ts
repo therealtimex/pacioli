@@ -14,6 +14,7 @@ import {
   tempBackupPath,
 } from './backup';
 import { pruneBackups } from './backupRetention';
+import { keepSourcesWithBackups } from './backupSources';
 import { DB_FILE_MODE, DB_FOLDER_MODE } from './fileMode';
 import patches from '../patches';
 import { BespokeQueries } from './bespoke';
@@ -233,6 +234,12 @@ export class DatabaseManager extends DatabaseDemuxBase {
     // Set before placing, so the placed link or copy has it too.
     fs.chmodSync(tempPath, DB_FILE_MODE);
     this.backupPath = placeBackup(tempPath, target.prefix);
+    // Issue 231 part 2: the attached source files, kept with the backups.
+    // Never stops the open (local-app/backupSources.js).
+    keepSourcesWithBackups(
+      path.join(path.dirname(dbPath), 'sources'),
+      target.folder
+    );
     // The retention rule runs only now, after this backup is in place.
     pruneBackups(target.folder);
   }

@@ -297,6 +297,7 @@ import {
   readBytes,
   linksWithHash,
   sourceFilesFor,
+  withMissing,
 } from './sources/store';
 import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { approvedSourceFile } from './sources/approved';
@@ -4276,7 +4277,11 @@ async function documentView(
   }
   // #36: the source files attached to it, sorted by file name; each is
   // served at /api/view/source-file/:sha256.
-  document.sources = await sourceFilesFor(fyo, schemaName, name);
+  // Issue 231 part 2: `missing: true` on one not in sources/.
+  document.sources = withMissing(
+    fyo,
+    await sourceFilesFor(fyo, schemaName, name)
+  );
   // Issue 231: its related records (a journal entry's links, the invoices
   // its lines settle, its bank line; the entries that link this record).
   if (LINKED_TYPES.includes(schemaName))
