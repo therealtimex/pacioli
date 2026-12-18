@@ -180,10 +180,18 @@ for (const [company, lateIso, earlyIso] of COMPANIES)
             'its credit note',
             storedDay((await invoice.getReturnDoc())?.date)
           );
-          is(
-            'its shipment',
-            storedDay((await invoice.getStockTransfer())?.date)
-          );
+          // Issue 225: its shipment moves the goods on the invoice's day
+          // (2 December), whatever the clock, not today. Read from the file
+          // on this server, as a server holds it: the one in memory was
+          // made at midnight in the zone the run started in.
+          const stored = (await fyo.doc.getDoc(
+            ModelNameEnum.SalesInvoice,
+            invoice.name!,
+            { skipDocumentCache: true }
+          )) as Invoice;
+          const shipped = storedDay((await stored.getStockTransfer())?.date);
+          if (shipped !== '2026-12-02')
+            wrong.push(`its shipment: ${String(shipped)}, not 2026-12-02`);
           const shipment = made.shipment as StockTransfer;
           is(
             "a shipment's invoice",

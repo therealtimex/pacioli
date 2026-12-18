@@ -70,7 +70,11 @@ import {
   isWholeMinorUnits,
   roundHalfAwayFromZero,
 } from 'utils/currency';
-import { storedCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  parseCalendarDate,
+  storedCalendarDate,
+  toCalendarDate,
+} from 'utils/dates';
 import { Defaults } from '../Defaults/Defaults';
 import {
   companyAddressSnapshotFormula,
@@ -4984,9 +4988,16 @@ export abstract class Invoice extends Transactional {
       numberSeries = defaults.purchaseReceiptNumberSeries ?? undefined;
     }
 
+    // Issue 225: the goods move on the invoice's day (a company day, local
+    // midnight as the other made-from documents), as a shipment drafted from
+    // the invoice and the till's own do: costed, and in the period, of the
+    // sale. Upstream (and #224) took today.
+    const day =
+      storedCalendarDate(this.date as Date | string | undefined) ??
+      companyTodaySync(this.fyo);
     const data = {
       party: this.party,
-      date: companyTodayDate(this.fyo).toISOString(),
+      date: parseCalendarDate(day).toISOString(),
       terms,
       numberSeries,
       backReference: this.name,
