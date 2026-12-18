@@ -263,7 +263,11 @@ async function digest(
         table === 'SingleValue' &&
         ['instanceId', 'deviceId'].includes(String(r.fieldname))
       ) return false;
-      return !(table === 'PatchRun' && r.name === 'invoiceNowStored120');
+      // Issue 184 adds one patch record too, and nothing else.
+      return !(
+        table === 'PatchRun' &&
+        ['invoiceNowStored120', 'stockDatesByDay184'].includes(String(r.name))
+      );
     });
     const lines = kept
       .map((r) => {

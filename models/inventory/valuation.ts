@@ -49,6 +49,11 @@ import {
   takeOf,
   Total,
 } from './quantities';
+import {
+  inStockOrder,
+  stockDatesUpdatedAt,
+  stockEntriesInOrder,
+} from './stockOrder';
 import { assertWorthKept, StoredEntry, WorthChange } from './stockWorth';
 import { ValuationMethod } from './types';
 
@@ -331,14 +336,9 @@ export async function pendingStockEntriesOf(
  * batch, so another item's entries change nothing of theirs.
  */
 async function rawEntries(fyo: Fyo, items?: string[]) {
-  // No goods: no entries (an empty "in" is left to no database).
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    ...(items
-      ? { filters: { item: ['in', items.length ? items : ['']] } }
-      : {}),
-    fields: [
-      'name',
-      'date',
+  const rows: Record<string, unknown>[] = await stockEntriesInOrder(
+    fyo,
+    [
       'item',
       'location',
       'batch',
@@ -350,17 +350,17 @@ async function rawEntries(fyo: Fyo, items?: string[]) {
       'referenceName',
       'lot',
       'lots',
-      'created',
     ],
-    orderBy: ['date', 'created', 'name'],
-    order: 'asc',
-  })) as Record<string, unknown>[];
+    // No goods: no entries (an empty "in" is left to no database).
+    items ? { item: ['in', items.length ? items : ['']] } : {}
+  );
   // A batch's earlier drafts (withPendingStockEntries), after the posted
   // entries of their date.
   for (const [n, e] of (pendingStock.get(fyo) ?? []).entries()) {
     if (items && !items.includes(e.item)) continue;
     rows.push({
       name: `pending:${e.referenceType}:${e.referenceName}:${n}`,
+      pending: true,
       date: e.date,
       item: e.item,
       location: e.location,
@@ -379,24 +379,7 @@ async function rawEntries(fyo: Fyo, items?: string[]) {
   rows.forEach((r, i) => {
     r.lots = own[i] ? JSON.stringify(own[i]) : null;
   });
-  return inValuationOrder(rows);
-}
-
-/**
- * Stock ledger rows in valuation order: by calendar date, then as given
- * (posting order: date, created, name).
- */
-export function inValuationOrder(rows: Record<string, unknown>[]) {
-  const day = (d: unknown) => storedCalendarDate(d as string) ?? '';
-  return rows
-    .map((r, i) => ({ r, i, d: day(r.date) }))
-    .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i))
-    .map(
-      ({ r, d }) =>
-        ({ ...r, calendarDate: d } as Record<string, unknown> & {
-          calendarDate: string;
-        })
-    );
+  return inStockOrder(rows, await stockDatesUpdatedAt(fyo));
 }
 
 class Valuer {
@@ -955,7 +938,7 @@ export interface NegativeStockLayer {
 }
 
 /**
- * #63 (lead r47): replays a company's stock ledger rows (`inValuationOrder`)
+ * #63 (lead r47): replays a company's stock ledger rows (`inStockOrder`)
  * by the rule above and lists each item, location and batch with goods whose
  * stock is worth less than nothing. They go out at a cost of 0, and what is
  * below 0 waits for the next goods (issue 208). For
@@ -995,10 +978,9 @@ async function storedEntries(
   fyo: Fyo,
   items: string[]
 ): Promise<StoredEntry[]> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: [
-      'name',
-      'date',
+  const rows = await stockEntriesInOrder(
+    fyo,
+    [
       'item',
       'location',
       'batch',
@@ -1007,15 +989,13 @@ async function storedEntries(
       'referenceType',
       'referenceName',
     ],
-    filters: { item: ['in', items] },
-    orderBy: ['date', 'created', 'name'],
-    order: 'asc',
-  })) as Record<string, unknown>[];
+    { item: ['in', items] }
+  );
   const stored = (v: unknown) => v !== null && v !== undefined && v !== '';
   if (!rows.every((r) => stored(r.value))) {
     return (await valuedEntries(fyo)).filter((e) => items.includes(e.item));
   }
-  return inValuationOrder(rows).map((r) => ({
+  return rows.map((r) => ({
     date: r.calendarDate,
     item: String(r.item),
     location: String(r.location),
@@ -1900,62 +1880,52 @@ export async function stockQuantityAround(
     date: string;
   }
 ): Promise<{ before: number; after: number | null; later: LaterEntry[] }> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: [
-      'date',
-      'quantity',
-      'batch',
-      'serialNumber',
-      'referenceType',
-      'referenceName',
-    ],
-    filters: { item: input.item, location: input.location },
-    orderBy: ['date', 'created', 'name'],
-    order: 'asc',
-  })) as {
-    date: string;
+  const posted = await stockEntriesInOrder(
+    fyo,
+    ['quantity', 'batch', 'serialNumber', 'referenceType', 'referenceName'],
+    { item: input.item, location: input.location }
+  );
+  // Issue 215: and a batch's earlier drafts (withPendingStockEntries), last
+  // on their date, as rawEntries counts them (issue 184: the same order).
+  const pending = (pendingStock.get(fyo) ?? [])
+    .filter((e) => e.item === input.item && e.location === input.location)
+    .map((e) => ({ ...e, pending: true }));
+  const rows = (pending.length
+    ? inStockOrder<Record<string, unknown>>(
+        [...posted, ...pending],
+        await stockDatesUpdatedAt(fyo)
+      )
+    : posted) as unknown as {
+    calendarDate: string;
     quantity: number;
     batch?: string | null;
     serialNumber?: string | null;
     referenceType: string;
     referenceName: string;
   }[];
-  // Issue 215: and a batch's earlier drafts (withPendingStockEntries), last
-  // on their date, as rawEntries counts them.
-  for (const e of pendingStock.get(fyo) ?? [])
-    if (e.item === input.item && e.location === input.location) rows.push(e);
   const before = new Total();
   let after: Total | null = null;
-  const later: (LaterEntry & { i: number })[] = [];
-  rows.forEach((r, i) => {
-    if (input.batch && (r.batch || '') !== input.batch) return;
-    if (input.serialNumber && r.serialNumber !== input.serialNumber) return;
-    const d = storedCalendarDate(r.date) ?? '';
+  const later: LaterEntry[] = [];
+  for (const r of rows) {
+    if (input.batch && (r.batch || '') !== input.batch) continue;
+    if (input.serialNumber && r.serialNumber !== input.serialNumber) continue;
+    const d = r.calendarDate;
     if (d <= input.date) {
       before.add(Number(r.quantity));
     } else {
       after = (after ?? new Total()).add(Number(r.quantity));
       later.push({
-        i,
         date: d,
         quantity: Number(r.quantity),
         referenceType: r.referenceType,
         referenceName: r.referenceName,
       });
     }
-  });
-  later.sort((a, b) =>
-    a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i
-  );
+  }
   return {
     before: before.value,
-    after: (after as Total | null)?.value ?? null,
-    later: later.map((e) => ({
-      date: e.date,
-      quantity: e.quantity,
-      referenceType: e.referenceType,
-      referenceName: e.referenceName,
-    })),
+    after: after?.value ?? null,
+    later,
   };
 }
 
