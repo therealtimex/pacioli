@@ -341,10 +341,13 @@ export async function taxDue(
   ctx: ToolContext,
   def: AccountingBookDefinition,
   args: BookArgs,
-  /** The groups' tax added up; null where no group has a figure. */
+  /**
+   * The groups' tax added up (`amount` null where no group has a figure);
+   * null where there is neither a figure nor anything beside it.
+   */
   workedOut?: Record<
     'vat' | 'cit',
-    { amount: Money; complete: boolean; beside: Money | null } | null
+    { amount: Money | null; complete: boolean; beside: Money | null } | null
   >
 ): Promise<{ before: BookSection[]; after: BookSection[]; check: BookCheck }> {
   const { fyo } = ctx;
@@ -467,14 +470,17 @@ export async function taxDue(
     const worked = t.workedOut && workedOut?.[t.workedOut.tax];
     if (worked) {
       const { label, partLabel, tax } = t.workedOut!;
-      after.push(
-        worked.complete
-          ? row('taxWorkedOut', label, worked.amount, tax)
-          : row('taxWorkedOutPart', partLabel, worked.amount, tax)
-      );
+      if (worked.amount)
+        after.push(
+          worked.complete
+            ? row('taxWorkedOut', label, worked.amount, tax)
+            : row('taxWorkedOutPart', partLabel, worked.amount, tax)
+        );
+      // 515 even with no figure for any kind (interest only, or nothing
+      // chosen yet): it is taxed too.
       if (worked.beside)
         after.push(row('taxNotCounted', spec.financialIncome!, worked.beside));
-      if (!worked.amount.eq(payable)) {
+      if (worked.amount && !worked.amount.eq(payable)) {
         const c = blank();
         c.description = t.workedOut!.notBooked.local;
         after.push({ kind: 'taxNotBooked', cells: c });

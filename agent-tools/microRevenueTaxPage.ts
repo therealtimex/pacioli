@@ -77,7 +77,8 @@ export async function microRevenueTaxRead(
  * The owner's page: one quarter (today's when none is asked, or one the page
  * can't show, said in `askedIgnored`), the quarters
  * it can show (from the first day a tax group may apply, newest first), and
- * the kinds of the years a quarter can need: this year's and last year's.
+ * the kinds of the years the quarter needs: its own year's and those of the
+ * sales its returns still can't sort.
  */
 export async function microRevenueTaxPage(
   fyo: Fyo,
@@ -95,7 +96,17 @@ export async function microRevenueTaxPage(
   const quarter = asked && quarters.includes(asked) ? asked : now;
   const range = parseQuarter(quarter)!;
   const to = range.to < today ? range.to : today;
+  const read = await microRevenueTaxRead(fyo, range.from, to);
+  // The quarter's own year first, then each year some return still needs.
   const year = Number(today.slice(0, 4));
+  const years = new Set([Number(quarter.slice(0, 4))]);
+  for (const span of read.spans)
+    for (const r of span.tax?.toSort ?? [])
+      if (r.line !== null && r.year !== null && r.year <= year)
+        years.add(r.year);
+  const kinds = [];
+  for (const y of years)
+    kinds.push(await kindsOfYear(fyo, y === year ? today : `${y}-12-31`));
   return {
     quarter,
     from: range.from,
@@ -107,12 +118,7 @@ export async function microRevenueTaxPage(
       const { from, to } = parseQuarter(quarter)!;
       return { quarter, from, to };
     }),
-    ...(await microRevenueTaxRead(fyo, range.from, to)),
-    kinds: [
-      await kindsOfYear(fyo, today),
-      ...(Number(quarters[quarters.length - 1].slice(0, 4)) < year
-        ? [await kindsOfYear(fyo, `${year - 1}-12-31`)]
-        : []),
-    ],
+    ...read,
+    kinds,
   };
 }

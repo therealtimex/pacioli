@@ -1770,17 +1770,20 @@ async function revenueBook(
     }
     if (def.taxDue) {
       // #116 (TT58): the tax due, from the ledger.
-      const worked = (tax: 'vat' | 'cit') =>
-        microTax?.kinds.some((k) => k[tax].amount !== null)
-          ? {
-              amount: fyo.pesa(microTax.totals[tax]),
-              complete: microTax.totals[`${tax}Complete`],
-              beside:
-                tax === 'cit' && microTax.financialIncome
-                  ? fyo.pesa(microTax.financialIncome)
-                  : null,
-            }
+      // 515 stands beside the CIT also when no kind has a CIT figure.
+      const worked = (tax: 'vat' | 'cit') => {
+        if (!microTax) return null;
+        const amount = microTax.kinds.some((k) => k[tax].amount !== null)
+          ? fyo.pesa(microTax.totals[tax])
           : null;
+        const beside =
+          tax === 'cit' && microTax.financialIncome
+            ? fyo.pesa(microTax.financialIncome)
+            : null;
+        return amount || beside
+          ? { amount, complete: microTax.totals[`${tax}Complete`], beside }
+          : null;
+      };
       due = await taxDue(ctx, def, args, {
         vat: worked('vat'),
         cit: worked('cit'),

@@ -114,11 +114,19 @@ export interface MicroRevenueTax {
   };
 }
 
+/** Circular 58/2026 Art. 12: fiscal years starting on or after it. */
+const MICRO_REGIME_FIRST_DAY = '2026-07-01';
+/** The first year kinds of business are kept for. */
+const MICRO_KINDS_FIRST_YEAR = Number(MICRO_REGIME_FIRST_DAY.slice(0, 4));
+
 /** A share of a voucher's revenue and the kind it falls in. */
 export interface MicroShare {
   line: string;
   kind: HouseholdSectorGroup | null;
-  /** The year whose kinds it goes by: a return's is its sale's. */
+  /**
+   * The year whose kinds it goes by: a return's is its sale's, or its own
+   * when kinds can't be kept for the sale's year.
+   */
   year: number | null;
   net: Money;
 }
@@ -186,10 +194,27 @@ export async function microShares(
     }
     return m;
   };
+  // A year kinds can be kept for: the company was micro in it, under TT58.
+  const kept = new Map<number, boolean>();
+  const keptFor = async (year: number) => {
+    if (!kept.has(year))
+      kept.set(
+        year,
+        year >= MICRO_KINDS_FIRST_YEAR &&
+          (await organizationTypeOn(fyo, `${year}-12-31`)) === 'micro'
+      );
+    return kept.get(year)!;
+  };
   const out = new Map<RevenueVoucher, MicroShare[]>();
   for (const v of vouchers) {
+    const own = Number(v.date.slice(0, 4));
     const sold = soldIn.get(v.referenceName);
-    const year = sold === undefined ? Number(v.date.slice(0, 4)) : sold;
+    // A return goes by its sale's year's kinds; by its own year's when the
+    // sale's year can have none (before TT58, or not micro then).
+    const year =
+      sold === undefined || (sold !== null && !(await keptFor(sold)))
+        ? own
+        : sold;
     const of = year === null ? null : await kindsOf(year);
     out.set(
       v,
@@ -301,8 +326,7 @@ export async function microRevenueTax(
 
 const NOTHING = 'Nothing was changed.';
 const FIELD = 'microBusinessKinds';
-/** Circular 58/2026 Art. 12: fiscal years starting on or after it. */
-const MICRO_REGIME_FIRST_DAY = '2026-07-01';
+
 const isKind = (k: string): k is HouseholdSectorGroup =>
   (HOUSEHOLD_SECTOR_GROUPS as readonly string[]).includes(k);
 
@@ -320,7 +344,7 @@ export async function setMicroBusinessKinds(
   const { year } = input;
   // The year's last day: a company that became micro within it counts.
   await requireMicroOn(fyo, `${year}-12-31`, NOTHING);
-  const first = Number(MICRO_REGIME_FIRST_DAY.slice(0, 4));
+  const first = MICRO_KINDS_FIRST_YEAR;
   if (year < first)
     throw fieldError(
       `${FIELD}.year`,

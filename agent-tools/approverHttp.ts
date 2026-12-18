@@ -860,8 +860,8 @@ const settingsSpec = s.object({
       ),
     })
   ),
-  // #134 (task hh2): a household business's sector groups and allowance
-  // spread for a year (agent-tools/householdTax.ts); the owner's only.
+  // Task vn12 (issue 116, piece 4): a micro-enterprise's kinds of business
+  // for a year (agent-tools/microRevenueTax.ts); the owner's only.
   microBusinessKinds: s.optional(
     s.object({
       year: s.int({
@@ -886,6 +886,8 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // #134 (task hh2): a household business's sector groups and allowance
+  // spread for a year (agent-tools/householdTax.ts); the owner's only.
   householdTaxSetup: s.optional(
     s.object({
       year: s.int({
@@ -2757,7 +2759,7 @@ async function handleDrafting(
           agentDraftsFor: await agentDraftsFor(fyo),
           ...(await organizationTypeSettings(fyo)),
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
-        ...(await microBusinessKindsSettings(fyo, await companyToday(fyo))),
+          ...(await microBusinessKindsSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxSetupSettings(fyo, await companyToday(fyo))),
           ...(await landlordYearSettingsBlock(fyo, await companyToday(fyo))),

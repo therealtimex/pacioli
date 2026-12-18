@@ -17,6 +17,7 @@ import { handleApprovalsRequest } from 'agent-tools/approverHttp';
 import { revenueVouchers } from 'agent-tools/books/revenue';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { microRevenueTax, microShares } from 'agent-tools/microRevenueTax';
+import { microRevenueTaxPage } from 'agent-tools/microRevenueTaxPage';
 import { handleViewRequest } from 'agent-tools/viewHttp';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
@@ -626,6 +627,156 @@ test('the book: booked as worked out, no sentence; S2a has the VAT only, S3a the
     ['taxWorkedOut', 'taxNotBooked', 'payable', 'paid', 'closingPayable'],
     'nor in S2a'
   );
+  t.end();
+});
+
+/** A company with the 2027 kinds and both taxes on revenue from 2027. */
+async function january2027(fyo: Fyo, t: test.Test) {
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: CUSTOMER,
+      role: 'Customer',
+      defaultAccount: await leaf(fyo, '131'),
+    })
+    .sync();
+  await item(fyo, 'Quần áo', 'Thời trang');
+  await item(fyo, 'Sửa đồ', 'Dịch vụ may');
+  await kinds(fyo, 2027, { 'Thời trang': 'goods', 'Dịch vụ may': 'services' });
+  const group = await settings(fyo, {
+    microTaxGroup: {
+      vat: 'revenuePercent',
+      cit: 'revenuePercent',
+      effectiveFrom: '2027-01-01',
+    },
+  });
+  t.equal(group.status, 200, 'both taxes on revenue from 2027');
+  await sale(fyo, '2027-01-05', [['Quần áo', 30_000_000]]);
+  await sale(fyo, '2027-01-06', [['Sửa đồ', 8_000_000]]);
+}
+
+const totals = (r: Awaited<ReturnType<typeof microRevenueTax>>) => [
+  r.totals.vat,
+  r.totals.cit,
+  r.totals.vatComplete,
+  r.toSort.length,
+];
+
+test('a December sale returned in January: the page offers the sale’s year when it can have kinds', async (t) => {
+  const C = await company();
+  await january2027(C, t);
+  const dec = await sale(C, '2026-12-20', [['Quần áo', 10_000_000]]);
+  await sale(C, '2027-01-12', [['Quần áo', 10_000_000]], dec);
+  const page = await microRevenueTaxPage(C, '2028-03-15', '2027-Q1');
+  t.deepEqual(
+    page.kinds.map((k) => k.year),
+    [2027, 2026],
+    'the quarter’s own year, then the sale’s'
+  );
+  t.deepEqual(
+    totals(await microRevenueTax(C, '2027-01-01', '2027-03-31')),
+    ['700000.00', '210000.00', false, 1],
+    'before 2026’s kinds: the return is to sort'
+  );
+  t.equal((await kinds(C, 2026, { 'Thời trang': 'goods' })).status, 200);
+  t.deepEqual(
+    totals(await microRevenueTax(C, '2027-01-01', '2027-03-31')),
+    ['600000.00', '180000.00', true, 0],
+    'by hand: 1 % and 0.5 % of 20 million goods, 5 % and 1.5 % of 8 million'
+  );
+  t.deepEqual(
+    (await microRevenueTaxPage(C, '2028-03-15', '2027-Q1')).kinds.map(
+      (k) => k.year
+    ),
+    [2027],
+    'nothing left to sort: the quarter’s year only'
+  );
+  t.deepEqual(
+    (await microRevenueTaxPage(C, '2028-03-15', '2027-Q3')).kinds.map(
+      (k) => k.year
+    ),
+    [2027],
+    'a quarter of a year before today’s has its own year’s kinds'
+  );
+  t.end();
+});
+
+test('a sale of a TT133 year returned in the first micro year goes by the return’s year', async (t) => {
+  const D = await company('tt133');
+  await D.doc
+    .getNewDoc('OrganizationTypeChange', {
+      effectiveFrom: '2027-01-01',
+      fromType: 'tt133',
+      toType: 'micro',
+      approverId: 'chu',
+      reason: 'thử',
+    } as Any)
+    .sync();
+  await D.singles.AccountingSettings!.setAndSync('organizationType', 'micro');
+  await january2027(D, t);
+  const dec = await sale(D, '2026-12-20', [['Quần áo', 10_000_000]]);
+  await sale(D, '2027-01-12', [['Quần áo', 10_000_000]], dec);
+  t.deepEqual(
+    totals(await microRevenueTax(D, '2027-01-01', '2027-03-31')),
+    ['600000.00', '180000.00', true, 0],
+    '2026 can have no kinds, so the return takes 2027’s'
+  );
+  t.deepEqual(
+    (await microRevenueTaxPage(D, '2028-03-15', '2027-Q1')).kinds.map(
+      (k) => k.year
+    ),
+    [2027],
+    'no button for 2026'
+  );
+  const no = await kinds(D, 2026, { 'Thời trang': 'goods' });
+  t.ok(
+    no.status >= 400 && JSON.stringify(no.payload).includes('NOT_MICRO'),
+    '2026 is still refused'
+  );
+  t.end();
+});
+
+test('515 stands in S1 and S3a also when no kind has a CIT figure', async (t) => {
+  const E = await company();
+  t.equal(
+    (
+      await settings(E, {
+        microTaxGroup: {
+          vat: 'revenuePercent',
+          cit: 'revenuePercent',
+          effectiveFrom: '2027-01-01',
+        },
+      })
+    ).status,
+    200
+  );
+  const entry = E.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: '2027-02-10',
+    userRemark: 'Lãi tiền gửi (synthetic)',
+    accounts: [
+      { account: await leaf(E, '1111'), debit: E.pesa(7_000) },
+      { account: await leaf(E, '515'), credit: E.pesa(7_000) },
+    ],
+  });
+  await entry.sync();
+  await entry.submit();
+  for (const id of ['VN-S1-DNSN', 'VN-S3a-DNSN']) {
+    const b = (await invokeAgentTool(E, 'get_accounting_book', {
+      book: id,
+      fromDate: '2027-01-01',
+      toDate: '2027-03-31',
+    })) as Any;
+    const rows = ((b.result ?? b.data ?? b).sections as Any[]).flatMap(
+      (s: Any) => s.rows.map((r: Any) => [r.kind, r.cells.amount])
+    );
+    t.deepEqual(
+      rows.filter(
+        (r: Any) => r[0] === 'taxNotCounted' || r[0] === 'taxWorkedOut'
+      ),
+      [['taxNotCounted', '7000.00']],
+      `${id}: interest only, no figure, 515 beside`
+    );
+  }
   t.end();
 });
 
