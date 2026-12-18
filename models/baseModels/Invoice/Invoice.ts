@@ -3235,7 +3235,7 @@ export abstract class Invoice extends Transactional {
         waiting.name
       } there, then post this return: posted first, this one would change what ${
         waiting.name
-      } gives back.`
+      } gives back. If it then gives back another figure, that session's page says what to do.`
     );
   }
 
@@ -3264,9 +3264,11 @@ export abstract class Invoice extends Transactional {
       .map((r) => r.name)
       .filter(
         (n) =>
-          !this.inserted || (n !== this.name && n.localeCompare(this.name!) < 0)
+          !this.inserted ||
+          (n !== this.name &&
+            n.localeCompare(this.name!, undefined, { numeric: true }) < 0)
       )
-      .sort((a, b) => a.localeCompare(b));
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     const out: Invoice[] = [];
     for (const name of names) {
       out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);

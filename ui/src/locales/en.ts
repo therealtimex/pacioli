@@ -6079,7 +6079,7 @@ export default language({
     'till.held.whatOver':
       '{invoice} is a return of {sale} that gave back more than was paid for the goods, so it can’t post. {paid} was paid back for it, {over} of it too much.',
     'till.held.whatStale':
-      '{invoice} is a return of {sale}. It was paid back {paid} before an earlier return of {sale} in this session was posted. Posted after it, it gives back {now}, so it can’t post as it was approved.',
+      '{invoice} is a return of {sale}. It was paid back {paid}, but with the sale’s other returns as they are now, it gives back {now}, so it can’t post as it was approved.',
     'till.held.staleThen':
       'Once it is discarded, make the return again in the next session, paid back the same way. It will give back {now}. The customer already has {paid}: hand over only {more}. If it was cash, the next count will be over by {paid}, because that money has left the drawer already.',
     'till.held.staleThenNothing':

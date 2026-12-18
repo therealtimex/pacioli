@@ -1137,7 +1137,7 @@ async function refuseHeldPointsReturn(
       'SESSION_HOLDS_POINTS_RETURN',
       `${name} is a return of ${r.returnAgainst}${
         r.stale
-          ? ` that was paid back before an earlier return of ${r.returnAgainst} in this session posted. Posted after it, it gives back ${r.stale.now}, so it can't post as it was approved.`
+          ? ` that was paid back at another figure: with the sale's other returns as they are now, it gives back ${r.stale.now}, so it can't post as it was approved.`
           : r.positive
           ? ` that was saved with a positive quantity, so its discount and tax go the wrong way and it can't post.`
           : r.overSale
@@ -1234,7 +1234,7 @@ async function lapseForRedeemedReturn(
         s.batch
       )} hasn't been refused at ${invoice} yet. Post the batch: it stops at ${invoice}, a return ${
         own.stale
-          ? `paid back before an earlier return of ${own.returnAgainst} posted, so it gives back ${own.stale.now} now`
+          ? `paid back at another figure: with the other returns of ${own.returnAgainst} as they are now, it gives back ${own.stale.now}`
           : own.positive
           ? 'that was saved with a positive quantity'
           : own.overSale

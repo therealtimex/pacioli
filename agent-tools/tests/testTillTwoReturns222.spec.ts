@@ -748,6 +748,59 @@ async function otherSession(t: tape.Test) {
     'the first session posts, though the other holds a return of the sale'
   );
   t.equal(await why(), '', 'then the later one may post');
+  // The second session is a bare row (one till here): set it aside, so the
+  // till may open again.
+  await later.delete();
+  await other.delete();
+}
+
+/**
+ * The verifier's S3-1: the series grows a digit between two returns of one
+ * sale in one session (…-9999, then …-10000). Ordered as text, the second
+ * came first, so once named it no longer counted the first, and the close
+ * refused it again each time it was recorded again. Ordered by number, the
+ * session posts.
+ */
+async function seriesRolls(t: tape.Test) {
+  const sale = await sell([['Hai A', 2, 50]]);
+  const series = (await fyo.doc.getDoc(
+    'NumberSeries',
+    sale.numberSeries as string
+  )) as Any;
+  await series.setAndSync('current', 9998);
+  const session = await open();
+  const first = await giveBack(session, sale.name, [['Hai A', 1]]);
+  const second = await giveBack(session, sale.name, [['Hai A', 1]]);
+  t.deepEqual(
+    [first.slice(-5), second.slice(-5)],
+    ['-9999', '10000'],
+    `the two returns straddle the extra digit (${first}, ${second})`
+  );
+  const paid = [(await read(first)).cash, (await read(second)).cash];
+  const out = await closeAndPost(session);
+  t.equal(
+    out.step,
+    'done',
+    `the session posts${
+      out.step === 'done'
+        ? ''
+        : ` (${JSON.stringify(out.payload).slice(0, 600)})`
+    }`
+  );
+  t.deepEqual(
+    (await Promise.all([first, second].map(read))).map((r) => [
+      r.total,
+      r.cash,
+      r.posted,
+    ]),
+    paid.map((p) => [p, p, true]),
+    `each posted at what was paid (${paid.join(', ')})`
+  );
+  t.equal(
+    cents(paid[0] + paid[1]),
+    cents(Number(sale.grandTotal.float)),
+    'together they give back the sale'
+  );
 }
 
 for (const [country, setup] of [
@@ -779,6 +832,10 @@ for (const [country, setup] of [
   test(
     `${country}: two sessions with a return of one sale: the one recorded first posts first`,
     otherSession
+  );
+  test(
+    `${country}: the series grows a digit between two returns of one session: it posts`,
+    seriesRolls
   );
 }
 

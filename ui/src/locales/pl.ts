@@ -6467,7 +6467,7 @@ export default language({
     'till.held.whatOver':
       '{invoice} to zwrot do {sale}, w którym oddano więcej, niż zapłacono za ten towar, więc nie da się go zaksięgować. Wypłacono za niego {paid}, z tego {over} za dużo.',
     'till.held.whatStale':
-      '{invoice} to zwrot do {sale}. Wypłacono za niego {paid}, zanim zaksięgowano wcześniejszy zwrot do {sale} z tej zmiany. Zaksięgowany po nim daje {now}, więc nie da się go zaksięgować tak, jak go zatwierdzono.',
+      '{invoice} to zwrot do {sale}. Wypłacono za niego {paid}, ale przy obecnych pozostałych zwrotach do {sale} daje {now}, więc nie da się go zaksięgować tak, jak go zatwierdzono.',
     'till.held.staleThen':
       'Po odrzuceniu zrób zwrot jeszcze raz na następnej zmianie, z tą samą metodą wypłaty. Nowy zwrot da {now}. Klient ma już {paid}: wypłać tylko {more}. Jeśli to była gotówka, przy następnym liczeniu będzie jej za dużo o {paid}, bo te pieniądze już wyszły z szuflady.',
     'till.held.staleThenNothing':

@@ -5926,7 +5926,7 @@ export default language({
     'till.held.whatOver':
       '{invoice} là phiếu trả hàng của {sale} đã hoàn nhiều hơn số tiền khách trả cho hàng đó, nên không thể ghi sổ. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.held.whatStale':
-      '{invoice} là phiếu trả hàng của {sale}. Phiếu đã hoàn {paid} trước khi một phiếu trả hàng trước đó của {sale} trong ca này được ghi sổ. Ghi sổ sau phiếu đó, phiếu này hoàn {now}, nên không thể ghi sổ như đã được phê duyệt.',
+      '{invoice} là phiếu trả hàng của {sale}. Phiếu đã hoàn {paid}, nhưng với các phiếu trả hàng khác của {sale} như hiện nay, phiếu này hoàn {now}, nên không thể ghi sổ như đã được phê duyệt.',
     'till.held.staleThen':
       'Sau khi hủy bỏ, hãy lập lại phiếu trả hàng ở ca sau, với cùng cách hoàn tiền. Phiếu mới sẽ hoàn {now}. Khách đã nhận {paid}: chỉ đưa thêm {more}. Nếu đã hoàn bằng tiền mặt, lần kiểm đếm tới sẽ thừa {paid}, vì số tiền đó đã ra khỏi ngăn kéo.',
     'till.held.staleThenNothing':

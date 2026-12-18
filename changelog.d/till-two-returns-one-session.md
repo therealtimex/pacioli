@@ -8,5 +8,4 @@
     2. Discard the return on the session's page.
     3. Close the session again, and approve and post the new batch.
     4. Record the return again in the next session. The page says how much to hand over: only the difference, because the customer already has the rest. If it was paid in cash, the first session's count shows that amount as a shortage and the next count shows it as over.
-
-    Nothing else is lost: the discarded return and what was paid back for it stay in the session's records.
+  - **Nothing else is lost:** the discarded return and what was paid back for it stay in the session's records.

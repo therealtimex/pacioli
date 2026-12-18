@@ -2124,7 +2124,13 @@ export async function requestTillSessionBatch(
     if (doc.submitted || doc.cancelled) continue;
     docs.push({ ...doc, rank: await rank(doc.schemaName, doc.name) });
   }
-  docs.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  // Issue 222: by number within a series, so SINV-9999 posts before
+  // SINV-10000 (Invoice.pendingTillReturnsBefore reads the same order).
+  docs.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      a.name.localeCompare(b.name, undefined, { numeric: true })
+  );
 
   const out = await requestBatchApproval(fyo, {
     documents: docs.map(({ schemaName, name }) => ({
