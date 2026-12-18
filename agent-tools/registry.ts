@@ -94,6 +94,7 @@ import {
   getChaseListTool,
   getFinanceKpisTool,
   getPaymentBehaviourTool,
+  getTaxCalendarTool,
 } from './tools/finance';
 import { getTrialBalance } from './tools/trialBalance';
 import {
@@ -640,6 +641,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // Issue 236: how customers pay, and whom to chase, read-only.
     getPaymentBehaviourTool,
     getChaseListTool,
+    // Issue 235: the tax calendar, read-only.
+    getTaxCalendarTool,
     setStatementClassificationTool,
     // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws.
     setUpOwnerAccountsTool,

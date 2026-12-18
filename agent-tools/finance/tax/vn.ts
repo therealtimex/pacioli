@@ -1,0 +1,1668 @@
+/**
+ * Issue 235 round 1: Vietnam's tax calendar (02-spec-tax-cash.md §5.1).
+ *
+ * Each obligation comes from an existing tool or an account's movement by
+ * an existing classification; nothing new is computed:
+ * - VAT owed: get_vat_return [40] ([43] a credit); accruing: the ledger from
+ *   the period's start to asOf by the return's own tie classification
+ *   (`ledgerTie`: settle-only entries and FCT withholdings out), less [22];
+ * - FCT: the withholdings on 33311 and 3334 in documents on a foreign
+ *   contractor's payable, due as get_fct_return dates them;
+ * - CIT provisional: get_cit_quarters cut at asOf (its internal `asOf`);
+ * - CIT final remainder: get_cit_return's E1, E5, G1 with G2 = provisional
+ *   paid by asOf (citI1), less the unpaid quarters;
+ * - PIT withheld: 3335's payroll credits (payrollCreditOf, get_pit_return's
+ *   tie classifier) by quarter;
+ * - insurance (3383, 3384, BHTN) and the trade-union fee (3382): the payroll
+ *   credits by month.
+ *
+ * Payments (§4.4): a document debiting the liability whose other lines are
+ * all cash (the forecast's cash accounts); VAT may also credit 1331 (the
+ * offset, recorded). A 33311 debit is the foreign contractor's VAT when
+ * its document names a contractor on a payable line or links (issue 231)
+ * a document that does; otherwise the company's own (lead, item 10).
+ */
+import type { Fyo } from 'fyo';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { organizationTypeOn } from 'models/organizationType';
+import {
+  declaredByMonth,
+  savedDeclareByMonth,
+  savedFctChoices,
+} from 'models/regionalModels/vn/fctReturnChoices';
+import { hasFctFields } from 'models/regionalModels/vn/fctParty';
+import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
+import { vnPayrollAccountsFor } from 'regional/payroll/vnRules';
+import { taxDeadline } from 'regional/vnTaxDeadlines';
+import { ZERO, Units } from '../../decimal';
+import { AgentToolError } from '../../errors';
+import { returnDeadline } from '../../returnDeadline';
+import { readCitQuarters } from '../../tools/citQuarters';
+import {
+  citI1,
+  fiscalYearStartsJanuary,
+  getCitReturnTool,
+} from '../../tools/citReturn';
+import { FCT_DUE_NOTE, monthDueOn, paymentDueOn } from '../../tools/fctReturn';
+import { payrollCreditOf } from '../../tools/pitReturn';
+import { TaxDoc } from '../../tools/taxLedger';
+import {
+  balanceBefore,
+  getVatReturnTool,
+  ledgerTie,
+  VAT_RETURN_FORM_FROM,
+} from '../../tools/vatReturn';
+import { ToolContext } from '../../types';
+import {
+  addMonths,
+  allocate,
+  Correction,
+  creditBalance,
+  DateUsed,
+  dayBefore,
+  isWeekend,
+  money,
+  LedgerDoc,
+  ledgerDocs,
+  monthEnd,
+  monthOf,
+  netCredit,
+  Obligation,
+  obligation,
+  Payment,
+  quarterOf,
+  quarterSpan,
+  sum,
+  u,
+  unpaidOf,
+} from './common';
+
+export type VatFrequency = 'monthly' | 'quarterly';
+
+export interface VnFacts {
+  vatFrequency?: VatFrequency;
+  annualEstimate?: Units;
+  annualFinalised?: Units;
+  insuranceAccounts?: { bhxh?: string; bhyt?: string; bhtn?: string };
+}
+
+export interface Tie {
+  queue: string;
+  accounts: string[];
+  /** The accounts' credit balance at asOf (VAT: output less input). */
+  balance: Units;
+  /** Σ unpaid (owed + accruing), credits counted as negative. */
+  unpaid: Units;
+  /** CIT (K3): the final remainders' part not booked on the account. */
+  notBooked?: Units;
+}
+
+export interface CountryAnswer {
+  obligations: Obligation[];
+  filingDates: Record<string, unknown>[];
+  ties: Tie[];
+  overpaid: { queue: string; amount: Units }[];
+  issues: Record<string, unknown>[];
+  choices: Record<string, unknown>;
+  lateCharges: Record<string, unknown>[];
+  citLine: Record<string, unknown> | null;
+  coveredAccounts: string[];
+  assumptions: string[];
+  cannotKnow: string[];
+}
+
+export const VN_SOURCES = {
+  insurance:
+    'Social Insurance Law 41/2024/QH15 (in force 2025-07-01): paid by the last day of the following month',
+  insuranceWeekend:
+    'Whether a Saturday or Sunday moves this day is not confirmed (accountant question VN-Q16): the day itself is used, never a later one.',
+  pitQuarterly:
+    'Circular 89/2026/TT-BTC Art. 22.1(a): salary PIT is declared by quarter (whether a monthly filing remains is accountant question VN-Q17)',
+  lateTax: 'Law 108/2025/QH15 Art. 16: 0.03% a day of the tax paid late',
+  lateInsurance:
+    'Social Insurance Law 41/2024/QH15: 0.03% a day of the insurance paid late',
+  eighty:
+    'Decree 252/2026/NĐ-CP Art. 24(3): the four provisional payments reach 80% of the year’s CIT, else interest on the shortfall from the day after the fourth quarter’s last day',
+};
+
+const VAT_UNSAVED =
+  'the owner has not saved the VAT filing frequency (monthly or quarterly)';
+
+/** A refusal of a sub-tool, as an unknown item's code. */
+function refusalCode(e: unknown): string | null {
+  if (!(e instanceof AgentToolError)) return null;
+  const d = e.details ?? {};
+  return String(d.reason ?? d.sourceCode ?? e.code);
+}
+
+async function codeOf(fyo: Fyo, code: string): Promise<string | null> {
+  return (await getAccountByCode(fyo, code))?.name ?? null;
+}
+
+/** The forecast's cash accounts, and the chart's Bank/Cash accounts. */
+export interface CashSets {
+  cash: Set<string>;
+  bankOrCash: Set<string>;
+}
+
+/**
+ * A Vietnamese due date from vnTaxDeadlines.ts (a weekend already moved),
+ * or none for a period before the rule.
+ */
+function ruleDate(
+  d: {
+    dueOn: string;
+    lawDay: string;
+    onHoliday: boolean;
+    source: string;
+    note: string;
+  } | null,
+  reason = 'rule in force from 2026-07-01'
+): DateUsed {
+  if (!d) return { used: null, basis: 'none', reason };
+  return {
+    used: d.dueOn,
+    basis: 'rule',
+    source: d.source,
+    ...(d.lawDay !== d.dueOn ? { lawDay: d.lawDay } : {}),
+    ...(d.onHoliday ? { onHoliday: true } : {}),
+    note: d.note,
+  };
+}
+
+/** The 12 months before asOf's month and asOf's own (plan-235 item 6). */
+export const windowStart = (asOf: string) =>
+  `${addMonths(monthOf(asOf), -12)}-01`;
+
+export async function vietnam(
+  ctx: ToolContext,
+  asOf: string,
+  facts: VnFacts,
+  cash: CashSets
+): Promise<CountryAnswer> {
+  const { fyo } = ctx;
+  const ans: CountryAnswer = {
+    obligations: [],
+    filingDates: [],
+    ties: [],
+    overpaid: [],
+    issues: [],
+    choices: {},
+    lateCharges: [
+      {
+        kinds: ['VAT', 'FCT', 'CIT provisional', 'CIT final', 'PIT withheld'],
+        rate: '0.03% a day',
+        source: VN_SOURCES.lateTax,
+      },
+      {
+        kinds: ['insurance'],
+        rate: '0.03% a day',
+        source: VN_SOURCES.lateInsurance,
+      },
+    ],
+    citLine: null,
+    coveredAccounts: [],
+    assumptions: [],
+    cannotKnow: [],
+  };
+  const currency = booksCurrency(fyo);
+  const orgType = await organizationTypeOn(fyo, asOf);
+  if (orgType === 'household') {
+    ans.issues.push({
+      code: 'TAX_CALENDAR_HOUSEHOLD',
+      message:
+        'A household business files under Decree 68/2026 (Decree 252/2026 Art. 10(9)), which this calendar does not hold: no obligation is dated.',
+    });
+    return ans;
+  }
+  const win = windowStart(asOf);
+  const payrollCodes = vnPayrollAccountsFor(orgType);
+  const out = await codeOf(fyo, '33311');
+  const inp = await codeOf(fyo, '1331');
+  const cit = await codeOf(fyo, '3334');
+  const pit = await codeOf(fyo, payrollCodes.pit);
+  const payable = await codeOf(fyo, payrollCodes.payable);
+
+  // Foreign contractors: the owner's saved list in force (VAT return page)
+  // and every party marked as one (get_vat_return's rule).
+  const contractors = new Set<string>();
+  for (const y of new Set([win.slice(0, 4), asOf.slice(0, 4)]))
+    for (const n of (await savedFctChoices(fyo, y)).fctContractors?.value ?? [])
+      contractors.add(n);
+  if (hasFctFields(fyo))
+    for (const p of (await fyo.db.getAllRaw('Party', {
+      fields: ['name', 'foreignContractor'],
+    })) as { name: string; foreignContractor?: unknown }[])
+      if (p.foreignContractor) contractors.add(p.name);
+  const payables = new Set(
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountType: 'Payable' } as never,
+      })) as { name: string }[]
+    ).map((a) => a.name)
+  );
+  const namesContractor = (doc: LedgerDoc) =>
+    doc.rows.some(
+      (r) => r.party && payables.has(r.account) && contractors.has(r.party)
+    );
+  const linksCache = new Map<string, boolean>();
+  /** item 10: the document, or one its links name, is on a contractor's payable. */
+  async function isFct(doc: LedgerDoc): Promise<boolean> {
+    if (namesContractor(doc)) return true;
+    if (doc.schemaName !== 'JournalEntry') return false;
+    const links = (await fyo.db.getAllRaw('JournalEntryLink', {
+      fields: ['linkedType', 'linkedName'],
+      filters: { parent: doc.name },
+    })) as { linkedType: string; linkedName: string }[];
+    for (const l of links) {
+      const key = `${l.linkedType}\u0000${l.linkedName}`;
+      if (!linksCache.has(key)) {
+        const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+          fields: ['account', 'party'],
+          filters: {
+            referenceType: l.linkedType,
+            referenceName: l.linkedName,
+            reverted: false,
+          },
+        })) as { account: string; party?: string | null }[];
+        linksCache.set(
+          key,
+          rows.some(
+            (r) =>
+              !!r.party && payables.has(r.account) && contractors.has(r.party)
+          )
+        );
+      }
+      if (linksCache.get(key)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * §4.4: what a document debiting `account` pays. Cash credits (the
+   * forecast's set), capped at the debit; with `input`, the same return's
+   * input credit is the offset. The rest of the debit is a correction.
+   */
+  function payPart(
+    doc: LedgerDoc,
+    accounts: string[],
+    input: string | null
+  ): { pay: Units; offset: Units; correction: Units; mixed: string[] } {
+    const debit = -sum(accounts.map((a) => netCredit(doc, a)));
+    let cashCr = ZERO;
+    let offset = ZERO;
+    const mixed: string[] = [];
+    for (const r of doc.rows) {
+      if (accounts.includes(r.account)) continue;
+      if (cash.cash.has(r.account)) cashCr += r.credit - r.debit;
+      else if (input && r.account === input) offset += r.credit - r.debit;
+      else if (r.debit !== r.credit) mixed.push(r.account);
+      if (cash.cash.has(r.account) !== cash.bankOrCash.has(r.account))
+        ans.issues.push({
+          code: 'TAX_CASH_SET_DIFFERS',
+          entry: doc.name,
+          account: r.account,
+          message: `${doc.name} uses ${r.account}, which the cash forecast ${
+            cash.cash.has(r.account)
+              ? 'counts as cash although its account type is not Bank or Cash'
+              : 'does not count as cash although its account type is Bank or Cash'
+          }: it is read as the forecast reads it.`,
+        });
+    }
+    // §4.4: a payment's other lines are all money (VAT: or the same
+    // return's input). Anything else and nothing of it is a payment.
+    if (mixed.length)
+      return { pay: ZERO, offset: ZERO, correction: debit, mixed };
+    if (offset < ZERO) offset = ZERO;
+    if (cashCr < ZERO) cashCr = ZERO;
+    const pay =
+      cashCr < debit - offset
+        ? cashCr
+        : debit - offset > ZERO
+        ? debit - offset
+        : ZERO;
+    const rest = debit - pay - offset;
+    return { pay, offset, correction: rest > ZERO ? rest : ZERO, mixed };
+  }
+
+  // ---------------------------------------------------------------- VAT
+  const vatFreq = facts.vatFrequency ?? null;
+  ans.choices.vatFrequency = vatFreq
+    ? { value: vatFreq, from: 'argument' }
+    : { value: null, from: 'none' };
+  const fctItems: Obligation[] = [];
+  const fctPayments: Payment[] = [];
+  const fctCorrections: Correction[] = [];
+  let fctOpening = ZERO;
+  let fctVatPaid = ZERO;
+  let fctCitPaid = ZERO;
+  let fctVatCorrected = ZERO;
+  let ownVatPaysUnnamed: string[] = [];
+  if (out && inp) {
+    ans.coveredAccounts.push(out, inp);
+    // FCT withholdings and payments on 33311 (and 3334 below), and the
+    // company's own VAT payments, from the window's start.
+    const before = await ledgerDocs(fyo, [out], '0000-01-01', dayBefore(win));
+    for (const doc of before)
+      if (await isFct(doc)) fctOpening += netCredit(doc, out);
+    const vatDocs = await ledgerDocs(fyo, [out], win, asOf);
+    const ownPayments: Payment[] = [];
+    const ownCorrections: Correction[] = [];
+    const declares = await savedDeclareByMonth(fyo);
+    for (const doc of vatDocs) {
+      const net = netCredit(doc, out);
+      if (await isFct(doc)) {
+        if (net > ZERO) {
+          // A withholding: one FCT obligation, VAT and CIT together.
+          const citPart = cit ? netCredit(doc, cit) : ZERO;
+          fctItems.push(
+            fctObligation(doc, net, citPart > ZERO ? citPart : ZERO)
+          );
+        } else if (net < ZERO) {
+          const p = payPart(doc, [out], null);
+          if (p.pay > ZERO) {
+            fctPayments.push({ ...ref(doc), amount: p.pay });
+            fctVatPaid += p.pay;
+          }
+          if (p.correction > ZERO) {
+            fctCorrections.push({
+              ...ref(doc),
+              amount: p.correction,
+              why: `debited against ${p.mixed.join(', ') || 'other accounts'}`,
+            });
+            fctVatCorrected += p.correction;
+          }
+        }
+        continue;
+      }
+      if (net >= ZERO) continue;
+      // Inside a return, or held tax: never a payment (§4.4).
+      if (
+        doc.schemaName === 'SalesInvoice' ||
+        doc.schemaName === 'PurchaseInvoice' ||
+        doc.schemaName === 'Payment'
+      )
+        continue;
+      if (
+        doc.schemaName === 'JournalEntry' &&
+        (await heldTaxLines(fyo, doc.name, out))
+      )
+        continue;
+      const p = payPart(doc, [out], inp);
+      if (p.pay > ZERO) {
+        ownPayments.push({
+          ...ref(doc),
+          amount: p.pay,
+          ...(p.offset > ZERO ? { offset: p.offset } : {}),
+        });
+        if (doc.schemaName === 'JournalEntry') ownVatPaysUnnamed.push(doc.name);
+      } else if (p.correction === ZERO) continue; // an offset alone: inside [40]
+      if (p.correction > ZERO)
+        ownCorrections.push({
+          ...ref(doc),
+          amount: p.correction,
+          why: `debited against ${p.mixed.join(', ') || 'other accounts'}`,
+        });
+    }
+
+    function fctObligation(
+      doc: LedgerDoc,
+      vat: Units,
+      citPart: Units
+    ): Obligation {
+      const amount = vat + citPart;
+      const m = monthOf(doc.date);
+      const byMonth = declaredByMonth(declares.periods, m);
+      const used = byMonth ? monthDueOn(monthEnd(m)) : paymentDueOn(doc.date);
+      return obligation({
+        id: `vn-fct-${doc.name}`,
+        kind: 'FCT',
+        label: `Foreign contractor tax withheld by ${doc.name}`,
+        country: 'VN',
+        period: { from: doc.date, to: doc.date },
+        accounts: [out as string, ...(cit ? [cit] : [])],
+        amount,
+        currency,
+        basis: 'owed',
+        method: 'ledgerMovement',
+        source: `${doc.name}: 33311 and 3334 credited on a foreign contractor’s payable (as get_fct_return’s ledger reads it)`,
+        date: {
+          used,
+          basis: 'rule',
+          source: byMonth
+            ? 'declared by month (the owner’s saved choice): the 20th of the next month (Decree 252/2026/NĐ-CP Art. 10(1)-(2))'
+            : 'declared for each payment: within 10 days (Circular 89/2026/TT-BTC Art. 30.2(a))',
+          note: FCT_DUE_NOTE,
+        },
+        layer: 1,
+        queue: 'vn-fct',
+        extra: { vat, cit: citPart },
+      });
+    }
+    // A withholding of the contractor's CIT alone (no VAT line).
+    if (cit)
+      for (const doc of await ledgerDocs(fyo, [cit], win, asOf)) {
+        if (
+          vatDocs.some(
+            (d) => d.name === doc.name && d.schemaName === doc.schemaName
+          )
+        )
+          continue;
+        const c = netCredit(doc, cit);
+        if (c > ZERO && (await isFct(doc)))
+          fctItems.push(fctObligation(doc, ZERO, c));
+      }
+    fctItems.sort(
+      (a, b) =>
+        (a.period?.from ?? '').localeCompare(b.period?.from ?? '') ||
+        a.id.localeCompare(b.id)
+    );
+
+    if (!vatFreq) {
+      ans.obligations.push(
+        obligation({
+          id: 'vn-vat',
+          kind: 'VAT',
+          label: 'VAT (the company’s own)',
+          country: 'VN',
+          period: null,
+          accounts: [out, inp],
+          amount: null,
+          currency,
+          basis: 'unknown',
+          method: null,
+          source: 'get_vat_return',
+          date: { used: null, basis: 'none', reason: VAT_UNSAVED },
+          layer: 1,
+          queue: null,
+          reason: VAT_UNSAVED,
+          fact: 'vatFrequency: monthly or quarterly (the owner saves it on the VAT return page)',
+        })
+      );
+    } else {
+      const items: Obligation[] = [];
+      const periods: {
+        key: string;
+        from: string;
+        to: string;
+        kind: 'month' | 'quarter';
+      }[] = [];
+      if (vatFreq === 'monthly')
+        for (let m = monthOf(win); m <= monthOf(asOf); m = addMonths(m, 1))
+          periods.push({
+            key: m,
+            from: `${m}-01`,
+            to: monthEnd(m),
+            kind: 'month',
+          });
+      else {
+        const seen = new Set<string>();
+        for (let m = monthOf(win); m <= monthOf(asOf); m = addMonths(m, 1)) {
+          const q = quarterOf(m);
+          if (seen.has(q)) continue;
+          seen.add(q);
+          const s = quarterSpan(q);
+          periods.push({ key: q, ...s, kind: 'quarter' });
+        }
+      }
+      for (const p of periods) {
+        const ended = p.to <= asOf;
+        const base = {
+          kind: 'VAT',
+          country: 'VN',
+          period: { from: p.from, to: p.to },
+          accounts: [out, inp],
+          currency,
+          layer: 1 as const,
+          queue: 'vn-vat',
+        };
+        const date = ruleDate(await returnDeadline(fyo, p.kind, p.to));
+        if (p.from < VAT_RETURN_FORM_FROM || !ended) {
+          // Before the 2026-07 form, or still running: the ledger.
+          const to = ended ? p.to : asOf;
+          const tie = await ledgerTie(
+            fyo,
+            out,
+            inp,
+            p.from,
+            to,
+            { output: ZERO, input: ZERO },
+            contractors
+          );
+          const carried =
+            (await balanceBefore(fyo, inp, p.from)) +
+            (await balanceBefore(fyo, out, p.from));
+          const v22 = carried > ZERO ? carried : ZERO;
+          const amount = u(tie.outputVat.ledger) - u(tie.inputVat.ledger) - v22;
+          if (amount === ZERO) continue;
+          items.push(
+            obligation({
+              ...base,
+              id: `vn-vat-${p.key}`,
+              label: `VAT ${p.key}${ended ? '' : ' so far'}`,
+              amount,
+              basis: ended ? 'owed' : 'accruing',
+              method: 'ledgerMovement',
+              source: `33311 less 1331, ${
+                p.from
+              } to ${to}, by get_vat_return’s ledger classification (offsets, payments and FCT withholdings out), less [22] ${
+                v22 > ZERO ? `(${v22})` : '(0)'
+              }`,
+              date,
+              extra: ended ? {} : { soFar: true, to },
+            })
+          );
+          continue;
+        }
+        let ret: Record<string, unknown>;
+        try {
+          ret = (await getVatReturnTool.run(ctx, {
+            period: p.key,
+          } as never)) as Record<string, unknown>;
+        } catch (e) {
+          const code = refusalCode(e);
+          if (!code) throw e;
+          items.push(
+            obligation({
+              ...base,
+              id: `vn-vat-${p.key}`,
+              label: `VAT ${p.key}`,
+              amount: null,
+              basis: 'unknown',
+              method: null,
+              source: 'get_vat_return',
+              date,
+              code,
+              reason: `get_vat_return refused ${p.key}: ${code}`,
+              fact:
+                code === 'VND_RATE_MISSING'
+                  ? 'the VND rates of the period’s documents (set_vnd_rates)'
+                  : 'what the refusal asks for',
+            })
+          );
+          continue;
+        }
+        const ind = Object.fromEntries(
+          ((ret.indicators ?? []) as { id: string; value: unknown }[]).map(
+            (i) => [i.id, i.value]
+          )
+        );
+        const v40 = u(ind['40']);
+        const v43 = u(ind['43']);
+        const amount = v40 > ZERO ? v40 : v43 > ZERO ? -v43 : ZERO;
+        if (amount === ZERO) continue;
+        items.push(
+          obligation({
+            ...base,
+            id: `vn-vat-${p.key}`,
+            label: `VAT ${p.key}`,
+            amount,
+            basis: 'owed',
+            method: 'returnTool',
+            source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]`,
+            date,
+          })
+        );
+      }
+      // The opening: the own part of 33311 less 1331 before the first
+      // listed period, when owed (a credit is already [22] there).
+      const start = periods[0]?.from ?? win;
+      const openingNet =
+        -(await balanceBefore(fyo, out, start)) -
+        (await balanceBefore(fyo, inp, start)) -
+        fctOpening;
+      const opening =
+        openingNet > ZERO
+          ? obligation({
+              id: 'vn-vat-opening',
+              kind: 'VAT',
+              label: `VAT owed before ${start}`,
+              country: 'VN',
+              period: null,
+              accounts: [out, inp],
+              amount: openingNet,
+              currency,
+              basis: 'owed',
+              method: 'ledgerMovement',
+              source: `33311 less 1331 (own VAT) on ${dayBefore(start)}`,
+              date: {
+                used: null,
+                basis: 'none',
+                reason: 'an earlier period: its due day is not read here',
+              },
+              layer: 1,
+              queue: 'vn-vat',
+            })
+          : null;
+      const { overpaid } = allocate(
+        opening,
+        items,
+        ownPayments,
+        ownCorrections
+      );
+      if (overpaid > ZERO)
+        ans.overpaid.push({ queue: 'vn-vat', amount: overpaid });
+      if (opening) ans.obligations.push(opening);
+      ans.obligations.push(...items);
+      // The tie (§4.4): own 33311 less 1331 against Σ unpaid; only the last
+      // credit counts (an earlier one is the next period's [22]).
+      const last = items[items.length - 1];
+      ans.ties.push({
+        queue: 'vn-vat',
+        accounts: [out, inp],
+        balance:
+          (await creditBalance(fyo, out, asOf)) +
+          (await creditBalance(fyo, inp, asOf)) -
+          fctVatBalance(),
+        unpaid:
+          sum(
+            [opening, ...items]
+              .filter((o): o is Obligation => !!o)
+              .map(unpaidOf)
+          ) +
+          (last && last.amount !== null && last.amount < ZERO
+            ? last.amount
+            : ZERO),
+      });
+    }
+
+    /** The FCT part of 33311 at asOf: withheld less paid and corrected. */
+    function fctVatBalance(): Units {
+      return (
+        fctOpening +
+        sum(fctItems.map((o) => (o.extra?.vat as Units | undefined) ?? ZERO)) -
+        fctVatPaid -
+        fctVatCorrected
+      );
+    }
+  }
+  ownVatPaysUnnamed = [...new Set(ownVatPaysUnnamed)];
+
+  // ---------------------------------------------------------------- CIT
+  const citYear = (() => {
+    const y = +asOf.slice(0, 4);
+    const prevQ4 = taxDeadline('citProvisional', `${y - 1}-12-31`);
+    return prevQ4 && asOf <= prevQ4.dueOn ? y - 1 : y;
+  })();
+  ans.choices.citYear = {
+    value: citYear,
+    note: 'annualEstimate and annualFinalised are for this year: the one whose fourth provisional payment is next due on or after asOf.',
+  };
+  ans.choices.annualEstimate =
+    facts.annualEstimate !== undefined
+      ? { value: money(facts.annualEstimate), from: 'argument' }
+      : { value: null, from: 'none' };
+  ans.choices.annualFinalised =
+    facts.annualFinalised !== undefined
+      ? { value: money(facts.annualFinalised), from: 'argument' }
+      : { value: null, from: 'none' };
+  const fctCitPayments = new Set<string>();
+  // S3-1: the expense accounts, read once (employerShare).
+  let expenseNames: Set<string> | null = null;
+  if (cit) {
+    ans.coveredAccounts.push(cit);
+    if (!(await fiscalYearStartsJanuary(ctx))) {
+      for (const kind of ['CIT provisional', 'CIT final'])
+        ans.obligations.push(
+          obligation({
+            id: `vn-${kind === 'CIT final' ? 'cit-final' : 'cit'}`,
+            kind,
+            label: kind,
+            country: 'VN',
+            period: null,
+            accounts: [cit],
+            amount: null,
+            currency,
+            basis: 'unknown',
+            method: null,
+            source:
+              kind === 'CIT final' ? 'get_cit_return' : 'get_cit_quarters',
+            date: {
+              used: null,
+              basis: 'none',
+              reason: 'the fiscal year does not start on 1 January',
+            },
+            layer: 3,
+            queue: null,
+            code: 'CIT_RETURN_CALENDAR_YEAR_ONLY',
+            reason:
+              'get_cit_quarters builds calendar quarters and get_cit_return reads a calendar year only (CIT_RETURN_CALENDAR_YEAR_ONLY)',
+            fact: 'a stated obligation (stated) for the CIT due',
+          })
+        );
+    } else {
+      const firstYear = Math.max(+win.slice(0, 4), 2026);
+      // K3 (#235 r1, LEAD-235-r1-S2): every CIT obligation is one queue,
+      // paid in due-date order after the opening item; a payment whose
+      // issue-231 links name the entry that booked an obligation pays it
+      // first. Quarters' amounts are get_cit_quarters' set-asides (as at
+      // asOf); payments are its own (Dr 3334 against bank or cash alone,
+      // never the contractor's).
+      interface CitItem {
+        o: Obligation;
+        year: number;
+        bookedBy: Set<string>;
+        /** A final remainder: the part booked on 3334. */
+        booked?: Units;
+      }
+      const items: CitItem[] = [];
+      const citPays = new Map<string, Payment>();
+      const lines: {
+        y: number;
+        base: Units;
+        from: string;
+      }[] = [];
+      // Year N's tax not booked in N, for N+1's reading (K3 2).
+      let prev: {
+        y: number;
+        notBooked: Units;
+        item: CitItem | null;
+        entries: Set<string>;
+      } | null = null;
+      type Row = {
+        schemaName: string;
+        name: string;
+        date: string;
+        amount: string;
+        kind?: string;
+        quarter?: number;
+        afterYearEnd?: boolean;
+      };
+      const citArgs = (y: number, extra: Record<string, unknown> = {}) => {
+        const yearFacts = y === citYear ? facts : {};
+        return {
+          year: y,
+          ...(yearFacts.annualEstimate !== undefined
+            ? { annualEstimate: money(yearFacts.annualEstimate) }
+            : {}),
+          ...(yearFacts.annualFinalised !== undefined
+            ? { annualFinalised: money(yearFacts.annualFinalised) }
+            : {}),
+          ...extra,
+        } as never;
+      };
+      const linksOf = async (name: string) =>
+        (
+          (await fyo.db.getAllRaw('JournalEntryLink', {
+            fields: ['linkedType', 'linkedName'],
+            filters: { parent: name },
+          })) as { linkedType: string; linkedName: string }[]
+        )
+          .filter((l) => l.linkedType === 'JournalEntry')
+          .map((l) => l.linkedName);
+      for (let y = firstYear; y <= +asOf.slice(0, 4); y++) {
+        let q: Record<string, unknown>;
+        try {
+          q = await readCitQuarters(ctx, citArgs(y), { asOf });
+        } catch (e) {
+          const code = refusalCode(e);
+          if (!code) throw e;
+          prev = null;
+          ans.obligations.push(
+            obligation({
+              id: `vn-cit-${y}`,
+              kind: 'CIT provisional',
+              label: `CIT provisional ${y}`,
+              country: 'VN',
+              period: { from: `${y}-01-01`, to: `${y}-12-31` },
+              accounts: [cit],
+              amount: null,
+              currency,
+              basis: 'unknown',
+              method: null,
+              source: 'get_cit_quarters',
+              date: {
+                used: null,
+                basis: 'none',
+                reason: `get_cit_quarters refused: ${code}`,
+              },
+              layer: 3,
+              queue: null,
+              code,
+              reason: `get_cit_quarters refused ${y}: ${code}`,
+              fact: 'what the refusal asks for',
+            })
+          );
+          continue;
+        }
+        let ledger = q.ledger as {
+          entries: Row[];
+          payments: Row[];
+          fct?: { payments?: { name: string }[] };
+        };
+        // K3 2: year N's tax booked late in N+1. The owner's saved
+        // priorYearInQ1 wins; then a 3334 credit against 821 in Q1 whose
+        // links name one of N's own CIT entries; then one dated by 31
+        // March, inferred. Up to the part of N's tax not booked in N.
+        let prior = ZERO;
+        if (prev && prev.y === y - 1 && prev.item) {
+          const remItem = prev.item;
+          const ch = (q.choices as Record<string, unknown> | undefined)
+            ?.priorYearInQ1 as { value: string; from: string } | undefined;
+          const q1Set = u(
+            (q.quarters as { setAside: string }[])[0]?.setAside ?? '0'
+          );
+          const booked: { row: Row; amount: Units; how: string }[] = [];
+          if (ch?.from === 'saved') {
+            prior = u(ch.value);
+            ans.assumptions.push(
+              `${money(prior)} of ${y}-Q1's set-aside is ${
+                y - 1
+              }'s tax, as the owner saved it (priorYearInQ1 on the CIT return page).`
+            );
+          } else if (prev.notBooked > ZERO && q1Set > ZERO) {
+            let room = prev.notBooked < q1Set ? prev.notBooked : q1Set;
+            const q1 = ledger.entries.filter(
+              (e) =>
+                e.kind === 'setAside' &&
+                e.quarter === 1 &&
+                e.date <= `${y}-03-31`
+            );
+            const linked: Row[] = [];
+            const rest: Row[] = [];
+            for (const e of q1) {
+              const names =
+                e.schemaName === 'JournalEntry' ? await linksOf(e.name) : [];
+              (names.some((n) => prev!.entries.has(n)) ? linked : rest).push(e);
+            }
+            for (const [rows, how] of [
+              [linked, 'linked'],
+              [rest, 'inferred'],
+            ] as const)
+              for (const e of rows) {
+                if (room <= ZERO) break;
+                const amt = u(e.amount);
+                const take = amt < room ? amt : room;
+                room -= take;
+                prior += take;
+                booked.push({ row: e, amount: take, how });
+              }
+            if (prior > ZERO) {
+              q = await readCitQuarters(
+                ctx,
+                citArgs(y, { priorYearInQ1: money(prior) }),
+                { asOf }
+              );
+              ledger = q.ledger as typeof ledger;
+              for (const b of booked)
+                ans.assumptions.push(
+                  `${money(b.amount)} of the 3334 credit on ${b.row.date} (${
+                    b.row.name
+                  }) is read as ${
+                    y - 1
+                  }'s remainder, not ${y}'s provisional tax (${
+                    b.how === 'linked'
+                      ? `its links name ${y - 1}'s CIT entries`
+                      : `against 821 by 31 March, up to the part of ${
+                          y - 1
+                        }'s tax not booked in ${y - 1}; inferred`
+                  }; the owner can save another amount as ${y}'s priorYearInQ1 on the CIT return page).`
+                );
+            }
+          }
+          if (prior > ZERO) {
+            remItem.booked = prior;
+            for (const b of booked) remItem.bookedBy.add(b.row.name);
+            remItem.o.extra = {
+              ...(remItem.o.extra ?? {}),
+              bookedIn: `${y}-Q1`,
+              booked: money(prior),
+            };
+          }
+        }
+        prev = null;
+        for (const p of ledger?.fct?.payments ?? []) fctCitPayments.add(p.name);
+        for (const iss of (q.issues ?? []) as Record<string, unknown>[])
+          if (
+            iss.code === 'CIT_PROVISIONAL_SHORT' ||
+            iss.code === 'CIT_FCT_PAYMENTS_UNSTATED'
+          )
+            ans.issues.push({ ...iss, from: `get_cit_quarters ${y}` });
+        for (const p of ledger.payments ?? [])
+          if (!p.afterYearEnd && !citPays.has(p.name))
+            citPays.set(p.name, {
+              schemaName: p.schemaName,
+              name: p.name,
+              date: p.date,
+              amount: u(p.amount),
+            });
+        // The opening item, for the first year read only (a later year's
+        // opening is this calendar's earlier obligations).
+        const op = q.openingOwed as { amount: string; paid: string };
+        if (y === firstYear && u(op.amount) > ZERO) {
+          items.push({
+            year: y,
+            bookedBy: new Set(),
+            o: obligation({
+              id: `vn-cit-opening-${y}`,
+              kind: 'CIT',
+              label: `CIT owed on 1 January ${y}`,
+              country: 'VN',
+              period: null,
+              accounts: [cit],
+              amount: u(op.amount),
+              currency,
+              basis: 'owed',
+              method: 'returnTool',
+              source: `get_cit_quarters ${y} openingOwed`,
+              date: {
+                used: null,
+                basis: 'none',
+                reason: 'an earlier year: its due day is not read here',
+              },
+              layer: 3,
+              queue: 'vn-cit',
+            }),
+          });
+        }
+        const quarters = q.quarters as {
+          quarter: string;
+          fromDate: string;
+          toDate: string;
+          setAside: string;
+        }[];
+        let setAsideYear = ZERO;
+        const yearEnd = `${y}-12-31`;
+        for (const [qi, r] of quarters.entries()) {
+          const amount = u(r.setAside) - (qi === 0 ? prior : ZERO);
+          setAsideYear += amount;
+          if (amount === ZERO) continue;
+          const own = ledger.entries.filter(
+            (e) => e.kind === 'setAside' && e.quarter === qi + 1
+          );
+          const o = obligation({
+            id: `vn-cit-${r.quarter}`,
+            kind: 'CIT provisional',
+            label: `CIT provisional ${r.quarter}`,
+            country: 'VN',
+            period: { from: r.fromDate, to: r.toDate },
+            accounts: [cit],
+            amount,
+            currency,
+            basis: 'estimated',
+            method: 'returnTool',
+            source: `get_cit_quarters ${y} ${r.quarter} (set aside on 3334${
+              qi === 0 && prior > ZERO
+                ? `, less ${money(prior)} read as ${y - 1}'s tax`
+                : ''
+            })`,
+            date: ruleDate(taxDeadline('citProvisional', r.toDate)),
+            layer: 3,
+            queue: 'vn-cit',
+          });
+          // K3, not yet decided: a 31 December true-up is Q4's set-aside.
+          const trueUp = own.filter((e) => e.date === yearEnd);
+          if (qi === 3 && trueUp.length)
+            o.extra = {
+              caveat: `${trueUp
+                .map((e) => `${e.name} (${money(u(e.amount))})`)
+                .join(
+                  ', '
+                )} on 31 December may be the year's true-up, due with the return on ${
+                taxDeadline('finalisation', yearEnd)?.dueOn ?? 'the return'
+              }, not Q4's provisional tax; it is counted in Q4 until the owner states it (a later round adds that on the CIT return page).`,
+            };
+          ans.obligations.push(o);
+          items.push({
+            o,
+            year: y,
+            bookedBy: new Set(own.map((e) => e.name)),
+          });
+        }
+        // The final remainder (§5.1.2): what year y's tax leaves beyond its
+        // own set-asides. Paid down by the queue.
+        const finalDate = ruleDate(taxDeadline('finalisation', yearEnd));
+        const remainder = (
+          amount: Units,
+          method: Obligation['method'],
+          source: string,
+          extra: Record<string, unknown>
+        ) => {
+          const it: CitItem = {
+            year: y,
+            bookedBy: new Set(),
+            booked: ZERO,
+            o: obligation({
+              id: `vn-cit-final-${y}`,
+              kind: 'CIT final',
+              label: `CIT final remainder ${y}`,
+              country: 'VN',
+              period: { from: `${y}-01-01`, to: yearEnd },
+              accounts: [cit],
+              amount: amount > ZERO ? amount : ZERO,
+              currency,
+              basis: 'estimated',
+              method,
+              source,
+              date: finalDate,
+              layer: 3,
+              queue: 'vn-cit',
+              extra,
+            }),
+          };
+          ans.obligations.push(it.o);
+          items.push(it);
+          return it;
+        };
+        const yearEntries = new Set(ledger.entries.map((e) => e.name));
+        if (yearEnd < asOf) {
+          let e: Record<string, unknown> | null = null;
+          let code: string | null = null;
+          try {
+            e = (await getCitReturnTool.run(ctx, {
+              year: y,
+            } as never)) as Record<string, unknown>;
+          } catch (err) {
+            code = refusalCode(err);
+            if (!code) throw err;
+          }
+          const ind = e
+            ? Object.fromEntries(
+                ((e.indicators ?? []) as { id: string; value: unknown }[]).map(
+                  (i) => [i.id, i.value]
+                )
+              )
+            : {};
+          if (e) {
+            const e1 = u(ind.E1);
+            const due = citI1({
+              e1,
+              e5: u(ind.E5),
+              g1: u(ind.G1),
+              g2: setAsideYear,
+            });
+            const it = remainder(
+              due,
+              'returnTool',
+              `get_cit_return ${y}: E1 + E5 − G1 (the form's I1 before G2) less the year's provisional set-asides (${money(
+                setAsideYear
+              )}), paid or not; payments after 31 December pay the oldest first (K3)`,
+              { e1: ind.E1 ?? null }
+            );
+            prev = {
+              y,
+              notBooked: due > ZERO ? due : ZERO,
+              item: it,
+              entries: yearEntries,
+            };
+            if (y === citYear)
+              lines.push({
+                y,
+                base: facts.annualFinalised ?? e1,
+                from:
+                  facts.annualFinalised !== undefined
+                    ? 'annualFinalised'
+                    : 'E1',
+              });
+            continue;
+          }
+          if (facts.annualEstimate === undefined || y !== citYear) {
+            ans.obligations.push(
+              unknownFinal(y, code ?? 'CIT_RETURN', finalDate)
+            );
+            continue;
+          }
+        }
+        if (y !== citYear) continue;
+        const base = facts.annualFinalised ?? facts.annualEstimate;
+        const from =
+          facts.annualFinalised !== undefined
+            ? 'annualFinalised'
+            : 'annualEstimate';
+        if (base !== undefined) {
+          const it = remainder(
+            base - setAsideYear,
+            'stated',
+            `the stated ${from} (${money(
+              base
+            )}) less the year's provisional set-asides (${money(
+              setAsideYear
+            )}), paid or not`,
+            {}
+          );
+          prev = {
+            y,
+            notBooked: it.o.amount ?? ZERO,
+            item: it,
+            entries: yearEntries,
+          };
+          lines.push({ y, base, from });
+        } else {
+          ans.obligations.push(unknownFinal(y, null, finalDate));
+          ans.citLine = {
+            year: y,
+            target: null,
+            fact: 'give an annual CIT estimate (annualEstimate)',
+            source: VN_SOURCES.eighty,
+          };
+        }
+      }
+      // The queue: the opening item first, then by due date (a quarter
+      // with no date by its end), a linked payment's obligation first.
+      const order = [...items].sort(
+        (a, b) =>
+          (a.o.id.startsWith('vn-cit-opening') ? -1 : 0) -
+            (b.o.id.startsWith('vn-cit-opening') ? -1 : 0) ||
+          (a.o.date.used ?? a.o.period?.to ?? '').localeCompare(
+            b.o.date.used ?? b.o.period?.to ?? ''
+          ) ||
+          a.o.id.localeCompare(b.o.id)
+      );
+      let citOver = ZERO;
+      const paysInOrder = [...citPays.values()].sort(
+        (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
+      );
+      for (const p of paysInOrder) {
+        const links =
+          p.schemaName === 'JournalEntry'
+            ? new Set(await linksOf(p.name))
+            : null;
+        const first = links?.size
+          ? order.filter((it) => [...it.bookedBy].some((n) => links.has(n)))
+          : [];
+        let left = p.amount;
+        for (const it of [
+          ...first,
+          ...order.filter((x) => !first.includes(x)),
+        ]) {
+          if (left <= ZERO) break;
+          const room = unpaidOf(it.o);
+          if (room <= ZERO) continue;
+          const take = left < room ? left : room;
+          left -= take;
+          it.o.paid += take;
+          it.o.payments.push({
+            schemaName: p.schemaName,
+            name: p.name,
+            date: p.date,
+            amount: take,
+            ...(first.includes(it) ? { linked: true } : {}),
+          });
+        }
+        if (left > ZERO) citOver += left;
+      }
+      if (citOver > ZERO)
+        ans.overpaid.push({ queue: 'vn-cit', amount: citOver });
+      for (const l of lines) {
+        const qs = items.filter(
+          (it) => it.year === l.y && it.o.kind === 'CIT provisional'
+        );
+        const paid = sum(qs.map((it) => it.o.paid));
+        const unpaid = sum(qs.map((it) => unpaidOf(it.o)));
+        ans.citLine = eightyLine(l.y, l.base, l.from, paid, unpaid);
+      }
+      for (const it of items)
+        if (it.o.kind === 'CIT final' && it.o.method === 'returnTool') {
+          const g2 = sum(
+            items
+              .filter(
+                (x) => x.year === it.year && x.o.kind === 'CIT provisional'
+              )
+              .map((x) => x.o.paid)
+          );
+          it.o.extra = {
+            ...(it.o.extra ?? {}),
+            g2PaidByAsOf: money(g2),
+            i1: money((it.o.amount ?? ZERO) + setAsideOf(it.year) - g2),
+          };
+        }
+      function setAsideOf(y: number) {
+        return sum(
+          items
+            .filter((x) => x.year === y && x.o.kind === 'CIT provisional')
+            .map((x) => x.o.amount ?? ZERO)
+        );
+      }
+      const notBooked = sum(
+        items
+          .filter((it) => it.o.kind === 'CIT final')
+          .map((it) => (it.o.amount ?? ZERO) - (it.booked ?? ZERO))
+          .map((v) => (v > ZERO ? v : ZERO))
+      );
+      ans.ties.push({
+        queue: 'vn-cit',
+        accounts: [cit],
+        balance: (await creditBalance(fyo, cit, asOf)) - fctCitBalance(),
+        unpaid: sum(items.map((it) => unpaidOf(it.o))),
+        ...(notBooked > ZERO ? { notBooked } : {}),
+      });
+    }
+  }
+
+  function unknownFinal(
+    y: number,
+    code: string | null,
+    date: DateUsed
+  ): Obligation {
+    return obligation({
+      id: `vn-cit-final-${y}`,
+      kind: 'CIT final',
+      label: `CIT final remainder ${y}`,
+      country: 'VN',
+      period: { from: `${y}-01-01`, to: `${y}-12-31` },
+      accounts: cit ? [cit] : [],
+      amount: null,
+      currency,
+      basis: 'unknown',
+      method: null,
+      source: 'get_cit_return',
+      date,
+      layer: 3,
+      queue: null,
+      ...(code ? { code } : {}),
+      reason: code
+        ? `get_cit_return refused ${y}: ${code}`
+        : `the year ${y} is still running`,
+      fact: 'annualEstimate (or annualFinalised) for the year',
+    });
+  }
+
+  function eightyLine(
+    y: number,
+    base: Units,
+    from: string,
+    paid: Units,
+    unpaid: Units
+  ) {
+    const target = (base * 80n) / 100n;
+    const toReach = target - paid - unpaid;
+    const q4 = taxDeadline('citProvisional', `${y}-12-31`);
+    return {
+      year: y,
+      basedOn: { from, amount: money(base) },
+      target: money(target),
+      paid: money(paid),
+      unpaid: money(unpaid),
+      toReach: money(toReach > ZERO ? toReach : ZERO),
+      by: q4?.dueOn ?? null,
+      interestFrom: q4
+        ? new Date(Date.parse(`${q4.dueOn}T00:00:00Z`) + 86_400_000)
+            .toISOString()
+            .slice(0, 10)
+        : null,
+      interestRate: '0.03% a day',
+      source: VN_SOURCES.eighty,
+      note: '“toReach” is advice: the layers use the books’ unpaid amounts. Paid and unpaid are the provisional quarters as at asOf; get_cit_quarters’ own CIT_PROVISIONAL_SHORT (paid by the fourth quarter’s day) is in issues when it applies.',
+    };
+  }
+
+  // ---------------------------------------------------------------- FCT
+  if (cit) {
+    // The contractor's CIT paid (get_cit_quarters' fctPayments) in the window.
+    for (const doc of await ledgerDocs(fyo, [cit], win, asOf)) {
+      if (!fctCitPayments.has(doc.name)) continue;
+      const p = payPart(doc, [cit], null);
+      if (p.pay > ZERO) {
+        fctPayments.push({ ...ref(doc), amount: p.pay });
+        fctCitPaid += p.pay;
+      }
+    }
+  }
+  if (fctItems.length || fctOpening > ZERO || fctPayments.length) {
+    const opening =
+      fctOpening > ZERO
+        ? obligation({
+            id: 'vn-fct-opening',
+            kind: 'FCT',
+            label: `Foreign contractor VAT withheld before ${win}`,
+            country: 'VN',
+            period: null,
+            accounts: [out as string],
+            amount: fctOpening,
+            currency,
+            basis: 'owed',
+            method: 'ledgerMovement',
+            source: `33311 on foreign contractors’ documents before ${win}`,
+            date: {
+              used: null,
+              basis: 'none',
+              reason: 'an earlier period: its due day is not read here',
+            },
+            layer: 1,
+            queue: 'vn-fct',
+          })
+        : null;
+    const { overpaid } = allocate(
+      opening,
+      fctItems,
+      fctPayments,
+      fctCorrections
+    );
+    if (overpaid > ZERO)
+      ans.overpaid.push({ queue: 'vn-fct', amount: overpaid });
+    if (opening) ans.obligations.push(opening);
+    ans.obligations.push(...fctItems);
+    const fctUnpaid = sum(
+      [opening, ...fctItems].filter((o): o is Obligation => !!o).map(unpaidOf)
+    );
+    if (fctUnpaid > ZERO && ownVatPaysUnnamed.length)
+      ans.issues.push({
+        code: 'FCT_VAT_PAYMENT_UNNAMED',
+        entries: ownVatPaysUnnamed,
+        message: `Foreign contractor tax withheld is still unpaid (${money(
+          fctUnpaid
+        )}), and ${ownVatPaysUnnamed.join(
+          ', '
+        )} paid VAT without naming a contractor: it is counted as the company’s own VAT. If one of them paid the contractor’s VAT, the next such payment should link the voucher that withheld it (the journal entry’s links), so it counts against the contractor’s tax.`,
+      });
+  }
+  /**
+   * The contractors' part of 3334 at asOf: withheld in the window less its
+   * payments (get_cit_quarters keeps both out of the quarters).
+   */
+  function fctCitBalance(): Units {
+    return (
+      sum(fctItems.map((o) => (o.extra?.cit as Units | undefined) ?? ZERO)) -
+      fctCitPaid
+    );
+  }
+
+  // ------------------------------------------------- PIT and insurance
+  if (pit && payable) {
+    ans.coveredAccounts.push(pit);
+    await payrollQueue({
+      key: 'vn-pit',
+      kind: 'PIT withheld',
+      accounts: [pit],
+      group: 'quarter',
+      layer: 2,
+      source: '3335 ledger (as get_pit_return’s tie)',
+      dateOf: (to) => {
+        const d = taxDeadline('quarter', to);
+        return d
+          ? {
+              ...ruleDate(d),
+              source: `${d.source}; ${VN_SOURCES.pitQuarterly}`,
+            }
+          : ruleDate(null);
+      },
+    });
+  }
+  const ins = {
+    bhxh: facts.insuranceAccounts?.bhxh ?? payrollCodes.bhxh,
+    bhyt: facts.insuranceAccounts?.bhyt ?? payrollCodes.bhyt,
+    bhtn: facts.insuranceAccounts?.bhtn ?? payrollCodes.bhtn,
+  };
+  ans.choices.insuranceAccounts = {
+    value: ins,
+    from: facts.insuranceAccounts ? 'argument' : 'chart',
+    note:
+      orgType === 'tt99'
+        ? 'Circular 99: BHTN on 3386'
+        : 'Circular 133: BHTN on 3385; 3386 (deposits received) is never read as insurance',
+  };
+  const insNames = (
+    await Promise.all(
+      Object.values(ins).map(async (c) => ({
+        code: c,
+        name: await codeOf(fyo, c),
+      }))
+    )
+  ).filter((x): x is { code: string; name: string } => !!x.name);
+  if (payable && insNames.length) {
+    ans.coveredAccounts.push(...insNames.map((x) => x.name));
+    await payrollQueue({
+      key: 'vn-insurance',
+      kind: 'insurance',
+      accounts: insNames.map((x) => x.name),
+      group: 'month',
+      layer: 2,
+      source: `${insNames
+        .map((x) => x.code)
+        .join(', ')} payroll credits (BHXH, BHYT, BHTN)`,
+      dateOf: (to) =>
+        to < '2025-07-01'
+          ? {
+              used: null,
+              basis: 'none',
+              reason:
+                'Social Insurance Law 41/2024 is in force from 2025-07-01',
+            }
+          : (() => {
+              const used = monthEnd(addMonths(monthOf(to), 1));
+              return {
+                used,
+                basis: 'rule' as const,
+                source: VN_SOURCES.insurance,
+                ...(isWeekend(used) ? { onWeekend: true } : {}),
+                note: VN_SOURCES.insuranceWeekend,
+              };
+            })(),
+    });
+    // Other 338x credited in payroll entries: possibly insurance elsewhere.
+    const others = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name', 'accountNumber', 'isGroup'],
+      })) as { name: string; accountNumber?: string; isGroup?: unknown }[]
+    ).filter(
+      (a) =>
+        !a.isGroup &&
+        (a.accountNumber ?? '').startsWith('338') &&
+        !['3382', '3388', ...Object.values(ins)].includes(
+          a.accountNumber ?? ''
+        ) &&
+        !(orgType !== 'tt99' && a.accountNumber === '3386')
+    );
+    const flagged: string[] = [];
+    for (const doc of await ledgerDocs(
+      fyo,
+      others.map((a) => a.name),
+      win,
+      asOf
+    ))
+      if (
+        doc.rows.some((r) => r.account === payable && r.debit !== r.credit) &&
+        others.some((a) => netCredit(doc, a.name) > ZERO)
+      )
+        flagged.push(doc.name);
+    if (flagged.length)
+      ans.issues.push({
+        code: 'POSSIBLE_INSURANCE_ON_OTHER_ACCOUNT',
+        entries: flagged,
+        message: `${flagged.join(
+          ', '
+        )} credit another 338x account in a payroll entry (with 3341): possibly insurance on another account. Pass insuranceAccounts to read it.`,
+      });
+  }
+  const union = await codeOf(fyo, payrollCodes.tradeUnion);
+  if (union && payable) {
+    ans.coveredAccounts.push(union);
+    await payrollQueue({
+      key: 'vn-trade-union',
+      kind: 'trade-union fee',
+      accounts: [union],
+      group: 'month',
+      layer: 2,
+      source: '3382 payroll credits (KPCĐ)',
+      dateOf: () => ({
+        used: null,
+        basis: 'none',
+        reason: 'no due date researched',
+      }),
+    });
+  }
+
+  // S3-1 (#235 r1): an employer's insurance share posted in an entry of its
+  // own (Dr an expense or 3341, no 3341 credit) is owed like the payroll's;
+  // a credit whose debit is cash (a benefit the insurer reimburses) is not.
+  async function employerShare(doc: TaxDoc) {
+    expenseNames ??= new Set(
+      (
+        (await fyo.db.getAllRaw('Account', {
+          fields: ['name'],
+          filters: { rootType: 'Expense', isGroup: false },
+        })) as { name: string }[]
+      ).map((a) => a.name)
+    );
+    const debited = [...doc.other.entries()].filter(([, v]) => v > ZERO);
+    return (
+      debited.length > 0 &&
+      debited.every(([a]) => expenseNames!.has(a) || a === payable)
+    );
+  }
+
+  async function payrollQueue(q: {
+    key: string;
+    kind: string;
+    accounts: string[];
+    group: 'month' | 'quarter';
+    layer: 2;
+    source: string;
+    dateOf: (periodEnd: string) => DateUsed;
+  }) {
+    const items = new Map<string, Obligation>();
+    const late = new Map<string, string[]>();
+    // A payroll for the window may be posted up to a quarter later.
+    const docs = await ledgerDocs(fyo, q.accounts, win, asOf);
+    const payments: Payment[] = [];
+    const corrections: Correction[] = [];
+    for (const doc of docs) {
+      const net = sum(q.accounts.map((a) => netCredit(doc, a)));
+      const asTax = toTaxDoc(doc, q.accounts);
+      const w =
+        net > ZERO
+          ? (await payrollCreditOf(fyo, asTax, payable ?? undefined)) ??
+            (q.kind === 'insurance' && (await employerShare(asTax))
+              ? {
+                  month: doc.date.slice(0, 7),
+                  monthFrom: 'postingDate' as const,
+                  posted: doc.date.slice(0, 7),
+                }
+              : null)
+          : null;
+      if (w) {
+        const key = q.group === 'quarter' ? quarterOf(w.month) : w.month;
+        const span =
+          q.group === 'quarter'
+            ? quarterSpan(key)
+            : { from: `${key}-01`, to: monthEnd(key) };
+        if (w.posted > w.month)
+          late.set(key, [...(late.get(key) ?? []), doc.name]);
+        const o =
+          items.get(key) ??
+          obligation({
+            id: `${q.key}-${key}`,
+            kind: q.kind,
+            label: `${q.kind} ${key}`,
+            country: 'VN',
+            period: span,
+            accounts: q.accounts,
+            amount: ZERO,
+            currency,
+            basis: span.to <= asOf ? 'owed' : 'accruing',
+            method: 'ledgerMovement',
+            source: q.source,
+            date: q.dateOf(span.to),
+            layer: q.layer,
+            queue: q.key,
+          });
+        o.amount = (o.amount ?? ZERO) + net;
+        items.set(key, o);
+        continue;
+      }
+      if (net >= ZERO) continue;
+      const p = payPart(doc, q.accounts, null);
+      if (p.pay > ZERO) payments.push({ ...ref(doc), amount: p.pay });
+      if (p.correction > ZERO)
+        corrections.push({
+          ...ref(doc),
+          amount: p.correction,
+          why: `debited against ${p.mixed.join(', ') || 'other accounts'}`,
+        });
+    }
+    const list = [...items.values()].sort((a, b) =>
+      (a.period?.from ?? '').localeCompare(b.period?.from ?? '')
+    );
+    const first = list[0]?.period?.from ?? win;
+    const start = first < win ? first : win;
+    let openingAmount = ZERO;
+    for (const a of q.accounts)
+      openingAmount += await creditBalance(fyo, a, dayBefore(start));
+    // Credits in the window for a payroll period before it are in the
+    // opening's month already (posted late): left with their period.
+    const opening =
+      openingAmount > ZERO
+        ? obligation({
+            id: `${q.key}-opening`,
+            kind: q.kind,
+            label: `${q.kind} owed before ${start}`,
+            country: 'VN',
+            period: null,
+            accounts: q.accounts,
+            amount: openingAmount,
+            currency,
+            basis: 'owed',
+            method: 'ledgerMovement',
+            source: `${q.source}: the balance on ${dayBefore(start)}`,
+            date: {
+              used: null,
+              basis: 'none',
+              reason: 'an earlier period: its due day is not read here',
+            },
+            layer: q.layer,
+            queue: q.key,
+          })
+        : null;
+    for (const [key, names] of late) {
+      const o = items.get(key);
+      if (o) o.extra = { ...(o.extra ?? {}), latePostings: names };
+    }
+    const { overpaid } = allocate(opening, list, payments, corrections);
+    if (overpaid > ZERO) ans.overpaid.push({ queue: q.key, amount: overpaid });
+    if (opening) ans.obligations.push(opening);
+    ans.obligations.push(...list);
+    let balance = ZERO;
+    for (const a of q.accounts) balance += await creditBalance(fyo, a, asOf);
+    ans.ties.push({
+      queue: q.key,
+      accounts: q.accounts,
+      balance,
+      unpaid: sum(
+        [opening, ...list].filter((o): o is Obligation => !!o).map(unpaidOf)
+      ),
+    });
+  }
+
+  ans.assumptions.push(
+    'Each queue lists the periods ending in the 12 months before asOf’s month and the running one; anything older is its “owed before” item (plan-235 item 6).',
+    'A payment is a posted document debiting the tax account whose other lines are cash (the cash forecast’s accounts); VAT may also credit 1331 in the same entry (`offset`). Other debits not inside a return are corrections. Payments and corrections settle the oldest amount first.',
+    'VAT accruing for the running period is 33311 less 1331 from its first day to asOf, by get_vat_return’s ledger classification, less [22] carried in.',
+    'Only the last VAT credit carried forward counts in the VAT tie: an earlier one is already the next period’s [22].'
+  );
+  ans.cannotKnow.push(
+    'public holidays (Tết, 30 April, 1 May, compensated days): each moves a due day later; the day given is never too late',
+    'payroll not run through Pacioli: PIT and insurance hold only what the accounts show'
+  );
+  return ans;
+}
+
+function ref(doc: LedgerDoc) {
+  return { schemaName: doc.schemaName, name: doc.name, date: doc.date };
+}
+
+/** payrollCreditOf reads a TaxDoc: the document seen from `accounts`. */
+function toTaxDoc(doc: LedgerDoc, accounts: string[]): TaxDoc {
+  const other = new Map<string, Units>();
+  for (const r of doc.rows) {
+    if (accounts.includes(r.account)) continue;
+    other.set(r.account, (other.get(r.account) ?? ZERO) + r.debit - r.credit);
+  }
+  return {
+    schemaName: doc.schemaName,
+    name: doc.name,
+    date: doc.date,
+    owed: sum(accounts.map((a) => netCredit(doc, a))),
+    other,
+    payableParties: new Set(),
+  };
+}
+
+/** A journal entry's held-tax lines on `account` (issue 229): not payments. */
+async function heldTaxLines(fyo: Fyo, name: string, account: string) {
+  const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
+    fields: ['account', 'heldTaxOf'],
+    filters: { parent: name },
+  })) as { account: string; heldTaxOf?: string | null }[];
+  return rows.some((r) => r.account === account && !!r.heldTaxOf);
+}

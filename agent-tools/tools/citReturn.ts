@@ -106,6 +106,20 @@ export const CIT_RETURN_SOURCE = {
 /** The general rate, C7a: Decree 320/2025 Art. 11(1). */
 export const CIT_GENERAL_RATE = { percent: 20, basis: 'read' };
 
+/**
+ * #235 (finance-architect via the lead): 03/TNDN's I1 = E1 + E5 − G1 − G2
+ * (the form's own formula). E5 is 0 while the books don't tell it; the tax
+ * calendar uses this too, with G2 cut at its as-at day.
+ */
+export function citI1(p: {
+  e1: Units;
+  e5: Units;
+  g1: Units;
+  g2: Units;
+}): Units {
+  return p.e1 + p.e5 - p.g1 - p.g2;
+}
+
 const NOT_FILLED: { id: string; label: string; why: string }[] = [
   [
     'B2',
@@ -567,7 +581,10 @@ export const getCitReturnTool: ReadTool = {
     }
     const g = g1 + g2;
     const h1 = e1 - g2;
-    const i1 = e1 - g1 - g2;
+    // E5 (other CIT payable, E6 on the form) isn't in the books: 0, listed
+    // in notFilled. I1 still adds it, as the form's I1 = E1 + E5 − G1 − G2.
+    const e5 = ZERO;
+    const i1 = citI1({ e1, e5, g1, g2 });
 
     // Task vn11: the rate the year before points to, a warning only
     // (citRateCheck.ts).
