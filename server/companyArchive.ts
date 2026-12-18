@@ -24,6 +24,7 @@ import {
 } from '../agent-tools/companyContext';
 import { serialized } from '../agent-tools/invoke';
 import { recordApproverAction } from '../agent-tools/selfApproval';
+import { WhatIfFileError, whatIfEvidenceOf } from '../agent-tools/whatif/check';
 import {
   clearRefusedTokens,
   companies,
@@ -366,6 +367,18 @@ export async function unarchiveCompany(
         )}; nothing was opened. Move the copy aside, then unarchive ${id} again`
     );
   const dir = folderOf(id);
+  // Issue 234: a what-if copy in its place is refused before anything is
+  // backed up or changed (a backup never holds a copy).
+  const evidence = whatIfEvidenceOf(path.join(dir, COMPANY_FILE));
+  if (evidence) {
+    const refused = new WhatIfFileError(path.join(dir, COMPANY_FILE), evidence);
+    throw new CompanyError(
+      409,
+      'whatif_copy',
+      `Company ${id} was not opened: ${refused.message} Then unarchive ${id} again.`,
+      refused.details
+    );
+  }
   // tools r122 (lead r121 S3): unarchived, it holds no workspace (the owner
   // links it). A workspace.json that outlived the archive (a failed delete)
   // goes first, or a restart would link it; if it can't, nothing is opened.

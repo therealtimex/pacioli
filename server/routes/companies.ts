@@ -33,7 +33,12 @@ import {
 import { isCashierShaped } from '../../agent-tools/cashierCredential';
 import { bearerOf } from '../../agent-tools/http';
 import { AgentToolError, httpStatusFor } from '../../agent-tools/errors';
-import { CompanyError, companies, mainCompany } from '../companies';
+import {
+  CompanyError,
+  companies,
+  mainCompany,
+  mainRefusal,
+} from '../companies';
 import {
   archiveCompany,
   auditOwner,
@@ -223,19 +228,34 @@ async function list(ctx: RouteContext) {
     return {
       owner: true,
       // #83: which workspace keeps each company (the owner's list only).
+      // Issue 234: main refused (a what-if copy) is listed in `broken` only.
       companies: await Promise.all(
-        companies().map(async (x) => ({
-          // #84 (lead core2 r106 item 2): each company's own zone.
-          ...(await describeWithZone(x.id, x.fyo())),
-          workspace: bindingOf(x.id),
-          // #83 P3: the owner sees a further company's workspace refusal.
-          workspaceRefusal: workspaceRefusal(x.id),
-          // #83 P4 (verifier r79 note 1): its folder names a workspace that
-          // another's names from the same time; neither is linked to it.
-          workspaceContest: contestOf(x.id),
-        }))
+        companies()
+          .filter((x) => !(x.id === MAIN_COMPANY && mainRefusal()))
+          .map(async (x) => ({
+            // #84 (lead core2 r106 item 2): each company's own zone.
+            ...(await describeWithZone(x.id, x.fyo())),
+            workspace: bindingOf(x.id),
+            // #83 P3: the owner sees a further company's workspace refusal.
+            workspaceRefusal: workspaceRefusal(x.id),
+            // #83 P4 (verifier r79 note 1): its folder names a workspace that
+            // another's names from the same time; neither is linked to it.
+            workspaceContest: contestOf(x.id),
+          }))
       ),
-      broken: brokenCompanies(),
+      // Issue 234: main's own file refused (a what-if copy) comes first.
+      broken: [
+        ...(mainRefusal()
+          ? [
+              {
+                id: MAIN_COMPANY,
+                reason: 'whatif_copy',
+                message: mainRefusal()?.message,
+              },
+            ]
+          : []),
+        ...brokenCompanies(),
+      ],
       // #64: archived, never opened (named as when they were archived).
       archived: archivedCompanies(),
       // #64 (lead r65): for the owner's New company form, as the setup

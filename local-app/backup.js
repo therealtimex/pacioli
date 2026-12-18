@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const { keepSources } = require('./backupSources');
+const { whatIfReason } = require('./whatifCheck');
 
 class BackupError extends Error {}
 
@@ -83,6 +84,14 @@ async function backupBeforeOpen({
     writeLastOpened(dataDir, build, now);
     return { backup: null, reason: 'no company file yet' };
   }
+  // Issue 234: a what-if copy put where a company file goes is never
+  // backed up (a backup never holds a copy); the server refuses to open it.
+  const whatIf = whatIfReason(Database, dbPath);
+  if (whatIf)
+    return {
+      backup: null,
+      reason: `a what-if copy (${whatIf}), never opened as books`,
+    };
   if (last && last.sha === build.sha) {
     return { backup: null, reason: `opened last by this build (${build.sha})` };
   }

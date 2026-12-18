@@ -39,7 +39,11 @@ import {
   validationError,
 } from '../../agent-tools/errors';
 import { invokeAgentTool } from '../../agent-tools/invoke';
-import { companySetupPending, setupRequiredError } from '../companySetup';
+import {
+  companySetupPending,
+  setupRequiredError,
+  throwIfCompanyRefused,
+} from '../companySetup';
 import { companyFyo } from '../companies';
 import type { Fyo } from 'fyo';
 import { AGENT_TOOL_CALL } from '../../agent-tools/store';
@@ -148,6 +152,7 @@ function draftRoute(kind: UiDraftKind) {
     try {
       const { who } = authorizeApproverWho(ctx.req.headers, `ui/drafts/${kind}`);
       if (companySetupPending()) throw setupRequiredError();
+      throwIfCompanyRefused();
       const fyo = companyFyo();
       if (!fyo)
         throw new AgentToolError(
@@ -237,6 +242,7 @@ function ownDraftRoute(
     try {
       const { who } = authorizeApproverWho(ctx.req.headers, `ui/drafts/${route}`);
       if (companySetupPending()) throw setupRequiredError();
+      throwIfCompanyRefused();
       const fyo = companyFyo();
       if (!fyo)
         throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
@@ -417,6 +423,7 @@ async function putBackPosted(ctx: RouteContext) {
   try {
     const { who } = authorizeApproverWho(ctx.req.headers, 'ui/records/source-put-back');
     if (companySetupPending()) throw setupRequiredError();
+    throwIfCompanyRefused();
     const fyo = companyFyo();
     if (!fyo) throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
     const input = (

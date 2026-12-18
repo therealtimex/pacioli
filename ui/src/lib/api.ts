@@ -79,6 +79,8 @@ export interface Health {
   status: string;
   company?: { name: string; country: string; currency: string };
   approvals?: { approverConfigured: boolean };
+  /** Issue 234: main's file was refused as a what-if copy (reason only). */
+  mainRefused?: { code: string; reason: string };
 }
 
 type Fetch = typeof fetch;

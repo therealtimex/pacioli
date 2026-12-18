@@ -32,6 +32,7 @@ import {
   personShapeOf,
 } from '../agent-tools/personCredential';
 import { getFyo, isCoreReady } from './core';
+import type { WhatIfFileError } from '../agent-tools/whatif/check';
 import {
   bindingOf,
   bindWorkspace,
@@ -104,6 +105,22 @@ export function maxOpenCompanies(env: NodeJS.ProcessEnv = process.env): number {
 /** `main`: today's company, the installation owner's. */
 export function mainCompany(): CompanyContext {
   return main;
+}
+
+/**
+ * Issue 234 (RFC 10 §8 C7, lead): main's file was refused at start as a
+ * what-if copy. The server runs on with main not open: the other companies
+ * open, the owner's company list names main's refusal (file, reason,
+ * evidence, way out), and main's routes answer 409 `whatif_copy` with it.
+ */
+let mainRefused: WhatIfFileError | null = null;
+
+export function mainRefusal(): WhatIfFileError | null {
+  return mainRefused;
+}
+
+export function setMainRefusal(refusal: WhatIfFileError | null): void {
+  mainRefused = refusal;
 }
 
 /**
@@ -500,4 +517,9 @@ function checkWorkspace(companyId: string, header: unknown): void {
 /** The Fyo of the request's company (`main`'s outside a request). */
 export function companyFyo(): Fyo | null {
   return (currentCompany() ?? main).fyo();
+}
+
+/** The refusal of the request's company's file, if it is main's (issue 234). */
+export function companyRefusal(): WhatIfFileError | null {
+  return (currentCompany() ?? main).id === MAIN_COMPANY ? mainRefused : null;
 }

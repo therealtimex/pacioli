@@ -7755,6 +7755,8 @@ export default language({
       'nie udało się otworzyć pliku (przyczyna jest w dzienniku serwera)',
     'companies.broken.duplicate_tokens':
       'folder ma ten sam klucz co inny folder, więc go nie otwarto: przenieś w inne miejsce wszystkie oprócz jednego',
+    'companies.broken.whatif_copy':
+      'jej plik to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy: odłóż własny plik firmy na miejsce albo przywróć go z kopii zapasowej (backups/)',
     'companies.made': 'Utworzono {name}.',
     'companies.token.approverToken': 'Jej klucz zatwierdzającego',
     'companies.token.approverTokenHelp':
@@ -7875,6 +7877,8 @@ export default language({
       'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej klucze są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
     'companies.refused.duplicateTokens':
       'Inny folder też ma klucze tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
+    'companies.refused.whatIfCopy':
+      'Plik tej firmy to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy, więc nic nie otwarto. Odłóż własny plik firmy na miejsce i przywróć ponownie.',
     // #83 (lead r101): a company and its RealTimeX workspace.
     'companies.refused.workspaceSlug':
       'Pacioli nie może zapisać takiej nazwy obszaru roboczego: użyj liter, cyfr, kropek, myślników lub podkreśleń, najwyżej 100 znaków.',

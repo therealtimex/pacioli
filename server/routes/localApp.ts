@@ -5,7 +5,7 @@
  * JSON index of the endpoints.
  */
 import packageJson from '../../package.json';
-import { companies, companiesOpening } from '../companies';
+import { companies, companiesOpening, mainRefusal } from '../companies';
 import { companySetupPending } from '../companySetup';
 import { getCoreInfo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
@@ -36,6 +36,13 @@ function health(ctx: RouteContext) {
   // an update in on this check), with no company yet.
   if (companySetupPending()) {
     sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', setupNeeded: true, company: null, ...setupField(), rtx: rtx(), runtime: runtime() });
+    return;
+  }
+  // Issue 234: main refused (a what-if copy): running, at the company list
+  // (the reason only: no path or evidence without a token).
+  const refused = mainRefusal();
+  if (refused && !companiesOpening()) {
+    sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', version: packageJson.pacioliVersion, company: null, mainRefused: { code: 'whatif_copy', reason: refused.reason }, ...(companies().length > 1 ? { companies: companies().length } : {}), approvals: approvals(), ...setupField(), rtx: rtx(), runtime: runtime() });
     return;
   }
   if (!isCoreReady()) {

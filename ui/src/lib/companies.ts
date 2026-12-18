@@ -35,13 +35,15 @@ export interface SessionCompany {
 
 /**
  * Why a folder didn't open (server/companyFolders.ts BrokenReason, pinned
- * in testApprovalUi): #64 adds a folder holding another one's token.
+ * in testApprovalUi): #64 adds a folder holding another one's token;
+ * issue 234 a folder whose file is a what-if copy.
  */
 export const BROKEN_REASONS = [
   'incomplete',
   'company_limit',
   'open_failed',
   'duplicate_tokens',
+  'whatif_copy',
 ] as const;
 export type BrokenReason = typeof BROKEN_REASONS[number];
 
@@ -513,6 +515,8 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   // #64 (tools r73): unarchive refuses a company whose tokens another
   // folder also holds (nothing opened).
   duplicate_tokens: 'companies.refused.duplicateTokens',
+  // Issue 234: unarchive refuses a folder whose file is a what-if copy.
+  whatif_copy: 'companies.refused.whatIfCopy',
   // #65: a cashier-shaped token that is no live cashier of an open company.
   cashier_token_invalid: 'cashiers.refused.tokenInvalid',
   // #83: a company and its RealTimeX workspace. workspace_required and

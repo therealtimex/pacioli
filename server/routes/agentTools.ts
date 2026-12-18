@@ -13,7 +13,7 @@ import {
   recordAgentSuccess,
   RefusalReason,
 } from '../agentRefusals';
-import { companySetupPending } from '../companySetup';
+import { companySetupPending, throwIfCompanyRefused } from '../companySetup';
 import { companyFyo } from '../companies';
 import { setupState } from './setup';
 import { RouteContext, Router, sendJson } from '../http';
@@ -24,7 +24,12 @@ const ATTACH_SOURCE_MAX_BODY =
   Math.ceil((MAX_SOURCE_BYTES * 4) / 3) + 64 * 1024;
 
 const options = {
-  getFyo: companyFyo,
+  getFyo: () => {
+    // Issue 234: main's file was refused (a what-if copy): its reason and
+    // way out, never "not open yet".
+    throwIfCompanyRefused();
+    return companyFyo();
+  },
   // #25: with no company yet, get_setup_status answers from the setup state.
   setupStatus: () =>
     companySetupPending()

@@ -7161,6 +7161,8 @@ export default language({
       'không mở được tệp (lý do có trong nhật ký máy chủ)',
     'companies.broken.duplicate_tokens':
       'thư mục này giữ cùng mã với một thư mục khác nên không được mở: hãy chuyển các thư mục trùng ra chỗ khác, chỉ giữ lại một',
+    'companies.broken.whatif_copy':
+      'tệp của nó là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty: hãy đặt lại tệp sổ sách của chính công ty, hoặc khôi phục từ một bản sao lưu (backups/)',
     'companies.made': 'Đã tạo {name}.',
     'companies.token.approverToken': 'Mã người duyệt của công ty',
     'companies.token.approverTokenHelp':
@@ -7279,6 +7281,8 @@ export default language({
       'Đã đóng công ty nhưng lưu trữ thất bại: công ty vẫn đóng và các mã truy cập bị từ chối. Hãy khởi động lại Pacioli để mở lại.',
     'companies.refused.duplicateTokens':
       'Một thư mục khác cũng giữ các mã của công ty này nên chưa mở gì. Hãy chuyển bản sao ra chỗ khác rồi mở lại.',
+    'companies.refused.whatIfCopy':
+      'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty, nên chưa mở gì. Hãy đặt lại tệp sổ sách của chính công ty rồi mở lại.',
     // #83 (lead r101): a company and its RealTimeX workspace.
     'companies.refused.workspaceSlug':
       'Pacioli không thể giữ tên không gian làm việc này: chỉ dùng chữ, số, dấu chấm, gạch ngang hoặc gạch dưới, tối đa 100 ký tự.',

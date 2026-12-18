@@ -1,5 +1,5 @@
 import { companySetupPending } from '../companySetup';
-import { companies, companiesOpening } from '../companies';
+import { companies, companiesOpening, mainRefusal } from '../companies';
 import { getCoreInfo, isCoreReady } from '../core';
 import { HttpError, Router } from '../http';
 
@@ -12,6 +12,15 @@ export function register(router: Router) {
       if (companySetupPending()) {
         return { ok: true, setupNeeded: true };
       }
+      // Issue 234: main refused (a what-if copy): running, at the company
+      // list. No path or evidence without a token: the reason only.
+      const refused = mainRefusal();
+      if (refused && !companiesOpening())
+        return {
+          ok: true,
+          mainRefused: { code: 'whatif_copy', reason: refused.reason },
+          ...(companies().length > 1 ? { companies: companies().length } : {}),
+        };
       if (!isCoreReady()) {
         throw new HttpError(503, 'not_ready', 'Core is not initialised');
       }

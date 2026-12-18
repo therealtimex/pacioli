@@ -81,7 +81,12 @@ export type ConfigAuditKind =
   | 'JournalLinksChanged'
   // Issue 231 part 3: a missing file put back on a posted record, by a
   // person (server/routes/uiDrafts.ts; written there, not by a tool).
-  | 'SourcePutBack';
+  | 'SourcePutBack'
+  // Issue 234 round 1: a what-if copy made, made again, deleted (expiry
+  // writes its own WhatIfRemoved, agent-tools/whatif/registry.ts).
+  | 'WhatIfCreated'
+  | 'WhatIfRefreshed'
+  | 'WhatIfRemoved';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

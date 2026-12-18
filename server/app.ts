@@ -2,8 +2,10 @@
  * Pacioli headless server: start/stop the HTTP server around the core.
  */
 import path from 'path';
-import { companies, whileCompaniesOpen } from './companies';
+import { companies, setMainRefusal, whileCompaniesOpen } from './companies';
+import { WhatIfFileError } from '../agent-tools/whatif/check';
 import { noteApproverKeys } from './approverKeys';
+import { expireWhatIfCopies } from './whatifOnOpen';
 import { resetAgentRefusals } from './agentRefusals';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
 import http from 'http';
@@ -104,15 +106,27 @@ export async function startServer(
       // lead r82: one opening, main's file and then the folders, so no
       // request sees main alone before the further companies are open.
       await whileCompaniesOpen(async () => {
-        await initCore({
-          dbPath: config.dbPath,
-          newCompany: config.newCompany,
-        });
+        // Issue 234 (RFC 10 §8 C7, lead): main's file refused as a what-if
+        // copy leaves the server at the company list, not stopped: the
+        // other companies open, and main's routes name the refusal.
+        setMainRefusal(null);
+        try {
+          await initCore({
+            dbPath: config.dbPath,
+            newCompany: config.newCompany,
+          });
+        } catch (error) {
+          if (!(error instanceof WhatIfFileError)) throw error;
+          setMainRefusal(error);
+          console.error(`[pacioli] main company not opened: ${error.message}`);
+        }
         // #46 P2: the further companies, one folder each beside main's file.
         if (config.dbPath !== ':memory:')
           await openCompanyFolders(path.dirname(config.dbPath));
         // #87 3c (lead r170): a replaced approver key, in each company's log.
         await noteApproverKeys();
+        // Issue 234: what-if copies not used for the TTL go.
+        await expireWhatIfCopies();
       });
     } catch (error) {
       await stopEInvoices();
@@ -120,6 +134,7 @@ export async function startServer(
       resetAgentRefusals();
       await closeCompanyFolders();
       await closeCore();
+      setMainRefusal(null);
       throw startupSetupError(error);
     }
   }
@@ -149,6 +164,7 @@ export async function startServer(
       await closeCompanyFolders();
       await closeCore();
       resetCompanySetup();
+      setMainRefusal(null);
     },
   };
 }

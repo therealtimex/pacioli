@@ -59,6 +59,7 @@ import { CUSTOM_EVENTS } from 'utils/messages';
 import { Creds } from 'utils/types';
 import packageJson from '../package.json';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
+import { refuseWhatIfFile } from 'agent-tools/whatif/check';
 import { repairWriteOffsOnOpen } from './writeOffRepairOnOpen';
 import { postedDiscountingOnOpen } from './postedDiscountingOnOpen';
 import {
@@ -303,6 +304,10 @@ async function createCompany(
  * initialised.
  */
 async function openCompany(fyo: Fyo, dbPath: string) {
+  // Issue 234: a what-if copy never opens as books, under any name or in any
+  // folder (PACIOLI_DB, the folder scan, unarchive). Read before connecting:
+  // connecting migrates the file and may back it up.
+  refuseWhatIfFile(dbPath);
   const countryCode = await fyo.db.connectToDatabase(dbPath);
   const setupComplete = await fyo.getValue(
     ModelNameEnum.AccountingSettings,

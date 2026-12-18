@@ -6,7 +6,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { keepPlace } from './lib/keepPlace';
 import { isNamedApprover, session } from './lib/session';
-import { setupNeeded } from './lib/setupGate';
+import { mainRefused, setupNeeded } from './lib/setupGate';
 import { cashierMayOpen } from './lib/cashiers';
 import { nextBlocked, redirectFor, VIEWER_HOME } from './lib/credentials';
 import { settingsMoved } from './lib/nav';
@@ -454,6 +454,17 @@ router.beforeEach(async (to) => {
   );
   const instead = redirectFor(session.role, named, toName);
   if (instead) return { name: instead };
+  // Issue 234: main's file refused (a what-if copy): main's sign-in stays
+  // at the company list, which names why and the way out. A further
+  // company's sign-in, once known, goes on as before.
+  if (
+    toName !== 'companies' &&
+    session.role !== 'cashier' &&
+    session.role !== 'viewer' &&
+    (!session.company || session.company.id === 'main') &&
+    (await mainRefused())
+  )
+    return { name: 'companies' };
   // #65: a cashier reaches the till's own pages only (lib/cashiers).
   if (session.role === 'cashier' && !cashierMayOpen(to.path)) {
     return { name: 'till' };

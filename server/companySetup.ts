@@ -23,7 +23,7 @@ import { SG_DATE_FORMAT } from 'regional/sg';
 import { VN_DATE_FORMAT } from 'regional/vn';
 import path from 'path';
 import { getCountryInfo } from 'utils/misc';
-import { whileCompaniesOpen } from './companies';
+import { companyRefusal, whileCompaniesOpen } from './companies';
 import { openCompanyFolders } from './companyFolders';
 import { noteApproverKeys } from './approverKeys';
 import {
@@ -72,9 +72,24 @@ export function setupRequiredError(): AgentToolError {
   );
 }
 
+/**
+ * Issue 234 (RFC 10 §8 C7): main's file refused as a what-if copy, for
+ * those routes: 409 CONFLICT with the file, reason, evidence and way out,
+ * never "not open yet". Nothing for another company.
+ */
+export function throwIfCompanyRefused(): void {
+  const refused = companyRefusal();
+  if (refused)
+    throw new AgentToolError('CONFLICT', refused.message, {
+      code: refused.code,
+      ...refused.details,
+    });
+}
+
 /** getFyo for those routes: throws setupRequiredError while setup waits. */
 export function fyoOrSetupRequired<T>(get: () => T | null): T | null {
   if (companySetupPending()) throw setupRequiredError();
+  throwIfCompanyRefused();
   return get();
 }
 

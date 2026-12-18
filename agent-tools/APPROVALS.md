@@ -606,6 +606,7 @@ A developer install's person reads `<data dir>/approver.token`. A plugin install
    - Unit tests cover all three.
 4. **Silent history rewrites.** Approvals, decisions, posting records and every agent call (`AgentToolCall`: agent id, reason, request, response) are kept in the company file and can be listed.
 5. **Replay.** Retrying a write with the same idempotency key returns the original result. A decision cannot be flipped, and an approval is consumed by the posting it authorised.
+6. **A what-if copy taken for the books** (issue 234). A copy (`create_whatif`, [README](README.md#what-if-copies-issue-234)) carries a marker table, and the books' open path, the launcher's backup and unarchive read every company file for it before connecting: a copy renamed to `pacioli.books.db`, moved into `companies/<id>/`, restored by hand or pointed at by `PACIOLI_DB` is refused (`WHATIF_FILE_NOT_BOOKS`, `whatif_copy`), and so is one whose marker was dropped but which holds a copy's postings (an AuditRecord `WhatIfPosted`, which nothing in the books can write; never a document's name). The refusal names the file, the reason, the evidence and the way out, and a refused main leaves the server at the company list, the other companies open. Making a copy lapses every open approval in it (`WHATIF_COPY`) and revokes its sign-ins. Like every in-file check, a person editing the SQLite file by hand can defeat it (item 1 below).
 
 ## What it does not protect against
 

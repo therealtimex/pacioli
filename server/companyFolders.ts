@@ -29,6 +29,7 @@ import {
   setRefusedTokens,
 } from './companies';
 import { noteCompanyApproverKey } from './approverKeys';
+import { WhatIfFileError } from '../agent-tools/whatif/check';
 import { NewCompanyOptions, openCompanyFyo } from './core';
 import { loadWorkspaceBindings, setWorkspaceDataDir } from './workspaceBinding';
 
@@ -41,7 +42,9 @@ let root: string | null = null;
  * Why a folder isn't open:
  * - `incomplete`: no company file, or a token missing or too short;
  * - `company_limit`: the cap (PACIOLI_MAX_OPEN_COMPANIES) was reached;
- * - `open_failed`: its file didn't open (the error is in the log).
+ * - `open_failed`: its file didn't open (the error is in the log);
+ * - `whatif_copy`: its file is a what-if copy (issue 234), which never
+ *   opens as books.
  *
  * (#46 r49 2b's `approved_unposted_from_main_signing` went in P3: each
  * company's decisions are signed with its own token, so a decision copied
@@ -51,8 +54,11 @@ export type BrokenReason =
   | 'incomplete'
   | 'company_limit'
   | 'open_failed'
-  | 'duplicate_tokens';
+  | 'duplicate_tokens'
+  | 'whatif_copy';
 const broken = new Map<string, BrokenReason>();
+/** Issue 234: a folder refused as a what-if copy: file, reason, evidence, way out. */
+const brokenWhy = new Map<string, string>();
 
 /** `<dataDir>/companies`, or null for an in-memory `main`. */
 export function companiesRoot(): string | null {
@@ -315,6 +321,7 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
   // #83 (verifier r75 note 2): read now, so a copied folder is logged here.
   loadWorkspaceBindings();
   broken.clear();
+  brokenWhy.clear();
   archived.clear();
   resetRefusedTokens();
   if (!fs.existsSync(root)) return;
@@ -392,7 +399,11 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
       await openCompanyFolder(id, approver, agent);
     } catch (e) {
       console.error(`[pacioli] company ${id} not opened:`, e);
-      broken.set(id, 'open_failed');
+      broken.set(
+        id,
+        e instanceof WhatIfFileError ? 'whatif_copy' : 'open_failed'
+      );
+      if (e instanceof WhatIfFileError) brokenWhy.set(id, e.message);
       logHeldToken(id, [approver, agent]);
       setRefusedTokens(id, [approver, agent]);
     }
@@ -423,7 +434,11 @@ export async function openCompanyFolder(
 }
 
 /** The folders that are not open companies, and why. */
-export function brokenCompanies(): { id: string; reason: BrokenReason }[] {
+export function brokenCompanies(): {
+  id: string;
+  reason: BrokenReason;
+  message?: string;
+}[] {
   // verifier-2 r61 note 1 (lead r74): a folder moved aside since the boot
   // (a copy, before an unarchive) is no longer listed. Its tokens stay
   // refused until a restart: only the list changes.
@@ -431,7 +446,10 @@ export function brokenCompanies(): { id: string; reason: BrokenReason }[] {
   return [...broken]
     .filter(([id]) => !dataRoot || fs.existsSync(path.join(dataRoot, id)))
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([id, reason]) => ({ id, reason }));
+    .map(([id, reason]) => {
+      const message = brokenWhy.get(id);
+      return message ? { id, reason, message } : { id, reason };
+    });
 }
 
 /** A fresh token: 32 random bytes, hex. */
@@ -506,6 +524,7 @@ export function resetCompanyFolders(): void {
   setWorkspaceDataDir(null);
   agentKeys.clear();
   broken.clear();
+  brokenWhy.clear();
   archived.clear();
   resetRefusedTokens();
 }

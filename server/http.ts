@@ -32,6 +32,7 @@ import {
   companiesOpening,
   mainCompany,
   readCashiersFor,
+  mainRefusal,
   resolveCompany,
 } from './companies';
 import { companySetupPending } from './companySetup';
@@ -229,6 +230,17 @@ export class Router {
                 'No company yet: the Human creates it on the setup page (GET /api/setup/company)'
               );
             }
+            // Issue 234: main's file was refused (a what-if copy): why, and
+            // the way out, never a wait.
+            const refused =
+              company.id === mainCompany().id ? mainRefusal() : null;
+            if (refused)
+              throw new HttpError(
+                409,
+                'whatif_copy',
+                refused.message,
+                refused.details
+              );
             const fyo = company.fyo();
             if (!fyo) {
               throw new HttpError(

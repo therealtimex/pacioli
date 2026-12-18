@@ -38,6 +38,7 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   | `incomplete` | no company file, or a token missing or shorter than 24 characters |
   | `company_limit` | more companies than `PACIOLI_MAX_OPEN_COMPANIES` (below) |
   | `open_failed` | the file didn't open (the error is in the server's log) |
+| `whatif_copy` | the company file is a what-if copy (issue 234), which never opens as a company's books: put the company's own file back, or restore one from `backups/`. The owner's list gives the file, the marker found and the way out (`message`). If it is main's file, Pacioli still starts: main is listed here and the other companies open |
 | `duplicate_tokens` | two or more folders with a company file hold the same token (a copied company folder): none of them is opened, whatever their order or the open-company limit, and the log names them all; move all but one aside and restart. A copy of main's folder (main's token files and a company file) is `duplicate_tokens` too, and is never opened, so nothing touches its file; main itself always opens. A copy without a company file is only `incomplete`, and the real company still opens |
 
   A broken folder's tokens are refused (401 `company_token_required`), like an archived company's, so they never reach `main`'s books when `main` is the only company open.

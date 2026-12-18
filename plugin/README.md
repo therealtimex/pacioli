@@ -25,6 +25,7 @@ plugin/
 local-app/start.js       the launcher; plugin mode is in local-app/plugin.js
 local-app/backup.js      the backup before a new build opens the company file
 local-app/backupSources.js  the attached source files kept with each backup (issue 231)
+local-app/whatifCheck.js  a what-if copy is never backed up or opened as books (issue 234)
 server/routes/setup.ts   the first run: the approver token, shown once
 ```
 

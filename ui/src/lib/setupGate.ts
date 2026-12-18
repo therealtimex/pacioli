@@ -17,6 +17,23 @@ export function setupNeeded(): Promise<boolean> {
   return check;
 }
 
+let refused: Promise<boolean> | null = null;
+
+/**
+ * Issue 234 (RFC 10 §8 C7): main's file was refused at start as a what-if
+ * copy. The server runs on; the pages of main's books can't open, so the
+ * router keeps main's sign-in at the company list, where the refusal is
+ * named (asked once; a server that doesn't say, or doesn't answer: no).
+ */
+export function mainRefused(): Promise<boolean> {
+  if (!refused)
+    refused = api
+      .health()
+      .then((h) => Boolean(h.mainRefused))
+      .catch(() => false);
+  return refused;
+}
+
 /** The company was just created (or already exists): no more setup. */
 export function setupFinished() {
   check = Promise.resolve(false);

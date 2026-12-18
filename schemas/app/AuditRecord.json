@@ -218,7 +218,11 @@
         { "value": "RentalPropertyAdded", "label": "Rental Property Added" },
         { "value": "RentalPropertyChanged", "label": "Rental Property Changed" },
         { "value": "LeaseAdded", "label": "Lease Added" },
-        { "value": "LeaseChanged", "label": "Lease Changed" }
+        { "value": "LeaseChanged", "label": "Lease Changed" },
+        { "value": "WhatIfCreated", "label": "What-if Copy Created" },
+        { "value": "WhatIfRefreshed", "label": "What-if Copy Refreshed" },
+        { "value": "WhatIfRemoved", "label": "What-if Copy Removed" },
+        { "value": "WhatIfPosted", "label": "What-if Entry Posted" }
       ]
     },
     {

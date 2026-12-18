@@ -247,6 +247,7 @@ import {
   getProjectComparisonTool,
   setBudgetTool,
 } from './tools/budgets';
+import { WHATIF_TOOLS } from './tools/whatif';
 import {
   getPayrollMappingsTool,
   importPayrollRunTool,
@@ -802,6 +803,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getBudgetsTool,
     getBudgetVarianceTool,
     getProjectComparisonTool,
+    // Issue 234 round 1: what-if copies of the books.
+    ...WHATIF_TOOLS,
     ...EXPENSE_CLAIM_TOOLS,
     updatePartyAccountTool,
     updatePartyPaymentTerms,

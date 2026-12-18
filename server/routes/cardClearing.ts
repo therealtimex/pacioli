@@ -31,7 +31,11 @@ import {
   validationError,
 } from '../../agent-tools/errors';
 import { invokeAgentTool, serialized } from '../../agent-tools/invoke';
-import { companySetupPending, setupRequiredError } from '../companySetup';
+import {
+  companySetupPending,
+  setupRequiredError,
+  throwIfCompanyRefused,
+} from '../companySetup';
 import { companyFyo } from '../companies';
 import { RouteContext, Router, sendJson } from '../http';
 import { ownDraftedBy, uiDraftInput } from './uiDrafts';
@@ -45,6 +49,7 @@ async function payout(ctx: RouteContext) {
       'card-clearing/payout'
     );
     if (companySetupPending()) throw setupRequiredError();
+    throwIfCompanyRefused();
     const fyo = companyFyo();
     if (!fyo)
       throw new AgentToolError(
