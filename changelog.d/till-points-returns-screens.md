@@ -1,3 +1,0 @@
-### Changed
-
-- **Till returns of points sales: smaller fixes on the screens** (Refs #201). After "Check what to pay back", the figures (or why they can't be given) take the keyboard focus, so Tab goes on to "Record the return". The close summary keeps "Loyalty redeemed" and "Loyalty given back" together, both in points. In the notice that another till session holds a return of the sale, the session is a link to its page for an approver. When nothing is paid back, "Refund by" is no longer shown. The on-screen receipt says what the points are worth with tax where that differs, as the printed one does. And the close no longer suggests setting a point's value back when only a return's points changed, after an earlier return was discarded.
