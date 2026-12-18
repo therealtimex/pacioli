@@ -12,6 +12,7 @@
  * - `till-return-source` (an earlier sale's returnable lines).
  * Amounts are decimal strings at the currency's minor unit.
  */
+import { isSingaporeCompany } from 'regional/sg';
 import { Fyo } from 'fyo';
 import type { RawValueMap } from 'fyo/core/types';
 import type { QueryFilter } from 'utils/db/types';
@@ -521,6 +522,7 @@ export async function tillSessionView(fyo: Fyo, name: string) {
             now: moneyToString(cash.now),
             ...(cash.more ? { handOver: moneyToString(cash.more) } : {}),
             ...(cash.less ? { short: moneyToString(cash.less) } : {}),
+            ...(r.points ? { points: r.points } : {}),
           };
         })
     : [];
@@ -687,6 +689,43 @@ export async function tillItemsView(
   return { items };
 }
 
+/**
+ * #201 part 2 (verdict v20 S2, lead): an unposted return of a points sale
+ * that another till session holds, if any. A till return is paid back on
+ * figures that count its own session's earlier returns of the sale (issue
+ * 222), not another session's: posted first, that one would move them, so
+ * none is taken here until that session posts. A desk draft stops
+ * nothing: it paid nothing back, and while a till session holds a return
+ * of the sale it can't post (issue 222, validateNoTillReturnWaiting).
+ */
+export async function pointsReturnInOtherSession(
+  fyo: Fyo,
+  session: string,
+  sale: string
+): Promise<{
+  pointsReturnInOtherSession?: { invoice: string; session: string };
+}> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'tillSession'],
+    filters: {
+      returnAgainst: sale,
+      submitted: false,
+      cancelled: false,
+    },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; tillSession?: string | null }[];
+  const other = rows.find((r) => !!r.tillSession && r.tillSession !== session);
+  return other
+    ? {
+        pointsReturnInOtherSession: {
+          invoice: other.name,
+          session: String(other.tillSession),
+        },
+      }
+    : {};
+}
+
 export async function tillReturnSourceView(
   fyo: Fyo,
   query: { session: string; invoice: string }
@@ -714,8 +753,23 @@ export async function tillReturnSourceView(
       customer: inv.party as string,
       sameSession: (inv.tillSession as string) === query.session,
       posted: Boolean(inv.submitted) && !inv.cancelled,
-      // Task lp1 (#180): it can't be returned yet (recordReturn refuses it).
-      ...(inv.redeemLoyaltyPoints ? { redeemedPoints: true } : {}),
+      // Task lp1 (#180, #201 part 2): a sale paid with points. In Singapore
+      // it can't be returned yet (redeemedPoints); elsewhere its return's
+      // figures are asked first (return-preview) and confirmed
+      // (pointsSale), and none while another till session holds an
+      // unposted one (pointsReturnInOtherSession).
+      ...(inv.redeemLoyaltyPoints
+        ? isSingaporeCompany(fyo)
+          ? { redeemedPoints: true }
+          : {
+              pointsSale: true,
+              ...(await pointsReturnInOtherSession(
+                fyo,
+                query.session,
+                query.invoice
+              )),
+            }
+        : {}),
       lines: ((inv.items as Doc[]) ?? []).map((l, i) => {
         const sold = Number(l.quantity);
         return {

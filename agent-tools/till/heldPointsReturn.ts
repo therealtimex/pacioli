@@ -257,6 +257,11 @@ export type ChangedDraft = {
   paid: Money;
   redeemsPoints: boolean;
   loyaltyPoints: unknown;
+  /**
+   * #201 part 2 (verdict v21 S2): a return of a sale paid with points whose
+   * points back work out at another number now; its money may be the same.
+   */
+  points?: { saved: number; now: number };
 };
 
 /** The session's such drafts, by name. */
@@ -265,11 +270,11 @@ export async function changedDrafts(
   session: string
 ): Promise<ChangedDraft[]> {
   const drafts = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-    fields: ['name', 'grandTotal'],
+    fields: ['name', 'grandTotal', 'loyaltyPoints'],
     filters: { tillSession: session, submitted: false, cancelled: false },
     orderBy: 'name',
     order: 'asc',
-  })) as { name: string; grandTotal: unknown }[];
+  })) as { name: string; grandTotal: unknown; loyaltyPoints?: unknown }[];
   const out: ChangedDraft[] = [];
   for (const row of drafts) {
     const saved = fyo.pesa((row.grandTotal as string) ?? 0);
@@ -280,7 +285,17 @@ export async function changedDrafts(
     })) as Invoice;
     await doc.runFormulas();
     const now = doc.grandTotal ?? fyo.pesa(0);
-    if (now.eq(saved)) continue;
+    // #201 part 2 (verdict v21 S2): a return of a points sale gives back
+    // points as well; its receipt said the saved number.
+    const points =
+      doc.isReturn && doc.redeemLoyaltyPoints
+        ? {
+            saved: Number(row.loyaltyPoints ?? 0),
+            now: Number(doc.loyaltyPoints ?? 0),
+          }
+        : null;
+    const pointsMoved = !!points && points.saved !== points.now;
+    if (now.eq(saved) && !pointsMoved) continue;
     out.push({
       invoice: row.name,
       isReturn: !!doc.isReturn,
@@ -290,6 +305,7 @@ export async function changedDrafts(
       paid,
       redeemsPoints: !!doc.redeemsPoints,
       loyaltyPoints: doc.loyaltyPoints,
+      ...(pointsMoved ? { points: points } : {}),
     });
   }
   return out;
@@ -311,6 +327,16 @@ export function changedReturnCash(r: ChangedDraft) {
 /** The same, in words for an agent. */
 export function changedReturnWords(r: ChangedDraft): string {
   const { now, more, less } = changedReturnCash(r);
+  const points = r.points
+    ? `${r.points.now} loyalty points, not the ${r.points.saved} its receipt says`
+    : '';
+  // #201 part 2 (verdict v21 S2): only its points moved.
+  if (points && now.eq(r.paid))
+    return `${r.invoice}, a return of ${String(
+      r.returnAgainst
+    )}, gives back ${points}; its money, ${moneyToString(
+      r.paid
+    )}, is the same. Discard it and record it again in this session before it closes, so its receipt and the customer's points agree: hand over nothing more.`;
   return `${r.invoice}, a return of ${String(
     r.returnAgainst
   )}, was paid back ${moneyToString(r.paid)} but gives back ${moneyToString(
@@ -323,5 +349,5 @@ export function changedReturnWords(r: ChangedDraft): string {
       : `hand over nothing: the customer already has ${moneyToString(
           less ?? r.paid.sub(now)
         )} more than it gives back, so the count will be short by that.`
-  }`;
+  }${points ? ` It also gives back ${points}.` : ''}`;
 }

@@ -23,7 +23,7 @@ import {
   type TillSection,
 } from '../../lib/till';
 import { t, tn } from '../../lib/session';
-import { amt, when } from '../../lib/format';
+import { amt, num, when } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
 import OutsideBooks from './OutsideBooks.vue';
 import Card from '../ui/Card.vue';
@@ -244,6 +244,24 @@ const cashTaken = computed(() =>
             t('till.section.loyaltyValue', {
               points: s.loyaltyRedeemed.points,
               amount: amt(s.loyaltyRedeemed.amount, cur),
+            })
+          }}
+        </dd>
+      </div>
+      <!-- Issue 201: what the session's returns gave back. -->
+      <div
+        v-if="s.loyaltyReturned"
+        class="flex justify-between gap-4"
+        data-test="till-section-points-back"
+      >
+        <dt class="text-text-muted">{{ t('till.section.loyaltyBack') }}</dt>
+        <dd class="tnum">
+          {{
+            t('till.section.loyaltyValue', {
+              points: tn('till.points', Number(s.loyaltyReturned.points), {
+                n: num(s.loyaltyReturned.points),
+              }),
+              amount: amt(s.loyaltyReturned.amount, cur),
             })
           }}
         </dd>
