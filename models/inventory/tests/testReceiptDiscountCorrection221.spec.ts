@@ -38,6 +38,7 @@ const ITEMS = [
   'Hàng Sửa Sáu',
   'Hàng Sửa Bảy',
   'Hàng Sửa Tám',
+  'Hàng Sửa Chín',
 ];
 const accountOf = async (number: string) =>
   (
@@ -344,18 +345,30 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     );
     await agree(t, 'correction cancelled');
 
-    const second = await draft(i.name!, '2026-11-20');
-    t.equal(
-      second.split.inStock,
-      '60000.00',
-      'drafted again at 11-20: the one shipped on 11-22 still counts as in stock'
+    const back = await refused(() => draft(i.name!, '2026-11-20'));
+    t.ok(
+      back?.details?.reason === 'BEFORE_STOCK_MOVES' &&
+        back.details.movedOn === '2026-11-22' &&
+        back.details.field === 'date',
+      `not dated back before goods that moved since (tz1): ${back?.message}`
+    );
+    const second = await draft(i.name!, '2026-11-22');
+    t.deepEqual(
+      [second.split.inStock, second.split.sold],
+      ['50000.00', '50000.00'],
+      'drafted again at 11-22: 5 in stock, 5 gone'
     );
     await (await entry(second.journalEntry.name)).submit();
     await agree(t, 'corrected again');
     t.equal(
       await costOf(await ship(item, '2026-11-25', 5)),
-      450000,
-      'the 5 left cost 450,000'
+      460000,
+      'the 5 left cost 460,000: the one shipped under the first correction took its 10,000 already'
+    );
+    t.equal(
+      (await stockValueTie(fyo, '2026-12-31')).ledger.float,
+      0,
+      "all 10 gone: nothing left on 1561 (this company's first goods)"
     );
     await agree(t, 'all shipped');
   });
@@ -478,6 +491,42 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     await agree(t, 'all shipped');
   });
 
+  test(`${method}, issue 221: a shipment dated back before the correction, posted after it, then returned`, async (t) => {
+    const item = ITEMS[8];
+    const r = await receipt(item, '2026-11-01');
+    const i = await invoiceOf(r.name!, '2026-11-10');
+    const made = await draft(i.name!, '2026-11-20');
+    await (await entry(made.journalEntry.name)).submit();
+    t.equal(made.split.inStock, '100000.00', 'all 10 in stock at its posting');
+    const shipped = await ship(item, '2026-11-15', 4);
+    t.equal(
+      await costOf(shipped),
+      400000,
+      'dated before it: the 4 go at 100,000 each'
+    );
+    await agree(t, 'shipped');
+    const back = fyo.doc.getNewDoc('Shipment', {
+      party: 'KH Sửa',
+      date: day('2026-11-25'),
+      returnAgainst: shipped.name,
+      items: [{ item, location: 'Kho Sửa', quantity: -2, rate: 150000 }],
+    });
+    await back.sync();
+    await back.submit();
+    t.deepEqual(
+      await gl(back.name!),
+      { '1561': 200000, '632': -200000 },
+      'their discount went to stock, not 632: they come back at their cost'
+    );
+    await agree(t, 'returned');
+    t.equal(
+      await costOf(await ship(item, '2026-11-30', 8)),
+      700000,
+      'the 8 cost what stock holds: 700,000'
+    );
+    await agree(t, 'all shipped');
+  });
+
   test(`${method}, issue 221: what the tool refuses`, async (t) => {
     const newer = await receipt(ITEMS[4], '2026-11-01');
     const split = await invoiceOf(newer.name!, '2026-11-10', false);
@@ -488,6 +537,13 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     );
     const r = await receipt(ITEMS[5], '2026-11-01');
     const i = await invoiceOf(r.name!, '2026-11-10');
+    await ship(ITEMS[5], '2026-11-15', 1);
+    const datedBack = await refused(() => draft(i.name!, '2026-11-12'));
+    t.ok(
+      datedBack?.details?.reason === 'BEFORE_STOCK_MOVES' &&
+        datedBack.details.movedOn === '2026-11-15',
+      `dated back before a shipment already posted: ${datedBack?.message}`
+    );
     const early = await refused(() => draft(i.name!, '2026-11-09'));
     t.ok(
       early?.details?.reason === 'BEFORE_INVOICE' &&

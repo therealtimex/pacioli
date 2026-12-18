@@ -28,6 +28,7 @@ import {
   removeDiscountStock,
   writeDiscountStock,
 } from './receiptDiscount';
+import { valuedEntries } from './valuation';
 
 /** The tool whose drafts correct an invoice posted before issue 221. */
 export const RECEIPT_DISCOUNT_CORRECTION_TOOL =
@@ -47,6 +48,7 @@ export type CorrectionRefusal =
   | 'ALREADY_CORRECTED'
   | 'NOTHING_LEFT'
   | 'BEFORE_INVOICE'
+  | 'BEFORE_STOCK_MOVES'
   | 'RECEIPT_DISCOUNT_STALE';
 
 export class ReceiptDiscountCorrectionError extends ValidationError {
@@ -281,6 +283,21 @@ export async function correctionPlan(
     refuse(
       'BEFORE_INVOICE',
       `The correction is dated ${date}, before ${invoiceName} (${invoiceDate}). Date it on or after the invoice.`
+    );
+  // Not dated back before goods that moved since: a posted outflow's cost
+  // doesn't change, so the split at the entry's day would lower units it
+  // already took (tz1, 12-18). Read in the stock order (valuation).
+  const goods = [...new Set(lines.map((l) => l.item))];
+  const moved = (await valuedEntries(fyo, '9999-12-31', goods))
+    .map((r) => r.date)
+    .reduce((a, d) => (d > a ? d : a), '');
+  if (moved > date)
+    refuse(
+      'BEFORE_STOCK_MOVES',
+      `The correction is dated ${date}, but ${goods.join(
+        ', '
+      )} moved in stock on ${moved}. Date it on or after ${moved}.`,
+      { movedOn: moved }
     );
   const less = await debitNotesLess(fyo, invoiceName);
   const parts = await receiptDiscountParts(invoice, { asOf: date, less });
