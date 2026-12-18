@@ -27,7 +27,8 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { isOwnerSignIn, session, t } from '../lib/session';
+import { redirectFor } from '../lib/credentials';
+import { isNamedApprover, isOwnerSignIn, session, t } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -48,7 +49,9 @@ import { formTypeRefusal } from '../lib/organizationType';
 import {
   citReturnHiddenType,
   citYearLink,
+  citFirstYear,
   citYearRefusal,
+  citYearRefusedKey,
   CIT_YEAR_TRY_NEXT,
 } from '../lib/citReturn';
 import MissingVndRates from '../components/MissingVndRates.vue';
@@ -91,13 +94,16 @@ const router = useRouter();
  */
 const tryNextYear = ref(false);
 const thisYear = () => today().slice(0, 4);
+/** Product/UX S3-2: from the year the books start, 2026 at the earliest. */
+const firstYear = () =>
+  citFirstYear(CIT_FIRST_YEAR, session.companyView?.booksStart, thisYear());
 const defaultYear = () =>
   tryNextYear.value
     ? thisYear()
-    : String(Math.max(CIT_FIRST_YEAR, Number(thisYear()) - 1));
+    : String(Math.max(firstYear(), Number(thisYear()) - 1));
 const years = computed(() => {
   const out: string[] = [];
-  for (let y = Number(today().slice(0, 4)); y >= CIT_FIRST_YEAR; y--)
+  for (let y = Number(today().slice(0, 4)); y >= firstYear(); y--)
     out.push(String(y));
   return out;
 });
@@ -211,7 +217,9 @@ const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
         return { refused: '' };
       }
       yearRefusal.value = reason;
-      return { refused: `citQuarters.refused.${reason}` };
+      return {
+        refused: citYearRefusedKey('citQuarters', reason, isOwnerSignIn()),
+      };
     }
     const refused = citRefusalKey(err);
     if (refused) return { refused };
@@ -318,6 +326,14 @@ const reloadKeeping = () => view.load({ keep: true });
 const fctPayments = shallowRef<InstanceType<
   typeof FctPaymentsSection
 > | null>(null);
+// Product/UX S4-3: a link to another year (the next-year link) moves the
+// form's year with the address.
+watch(
+  () => citInputsOf(route.query).year,
+  (y) => {
+    if (y && y !== form.value.year) form.value = { ...form.value, year: y };
+  }
+);
 watch(fctShown, async (shown) => {
   if (!shown || route.hash !== '#fct-payments') return;
   await nextTick();
@@ -337,7 +353,12 @@ function print() {
 onBeforeUnmount(donePrinting);
 /** Product/UX Q1: the way on from the refused year, if there's one. */
 const yearLink = computed(() =>
-  citYearLink(yearRefusal.value, asked.value?.year ?? form.value.year, thisYear())
+  citYearLink(
+    yearRefusal.value,
+    asked.value?.year ?? form.value.year,
+    thisYear(),
+    (page) => !redirectFor(session.role, isNamedApprover(), page)
+  )
 );
 const fields = [
   ['annualEstimate', 'citQuarters.estimate', 'citQuarters.estimateHelp'],
@@ -486,7 +507,7 @@ const fields = [
             class="link"
             :to="yearLink.to"
             data-test="cit-quarters-refused-link"
-            >{{ t(yearLink.key) }}</router-link
+            >{{ t(yearLink.key, yearLink.params) }}</router-link
           >
         </template>
       </Notice>

@@ -72,9 +72,15 @@ function ses() {
   }
   return shared;
 }
-function asOwner(lang: Lang, organizationType: string, credential = 'owner') {
+function asOwner(
+  lang: Lang,
+  organizationType: string,
+  credential = 'owner',
+  extra: Record<string, unknown> = {},
+  role: 'approver' | 'viewer' = 'approver'
+) {
   const s = ses();
-  s.signIn(TOKEN, 'Sample Owner', 'approver', null, credential);
+  s.signIn(TOKEN, 'Sample Owner', role, null, credential);
   Object.assign(s.session, {
     lang,
     company: { id: 'sample', name: 'Mẫu (sample)', currency: 'VND' },
@@ -85,6 +91,7 @@ function asOwner(lang: Lang, organizationType: string, credential = 'owner') {
       fiscalYearStart: '2026-01-01',
       fiscalYearEnd: '2026-12-31',
       organizationType,
+      ...extra,
     },
   });
 }
@@ -107,6 +114,8 @@ const yearRefusal = (reason: string) =>
  * lib/format mock, since a page keeps the module it first loaded.
  */
 let TODAY: string | null = null;
+/** The chart the accounts read gives (null: none). */
+let CHART_READ: unknown = null;
 function atToday<T>(day: string, m: T): T {
   TODAY = day;
   return m;
@@ -157,7 +166,9 @@ function mocks(
     ) => {
       reads.push(name);
       if (name === 'accounts')
-        return { chart: { count: 0, accounts: [] }, history: null };
+        return (
+          CHART_READ ?? { chart: { count: 0, accounts: [] }, history: null }
+        );
       if (name === 'cit-return' || name === 'cit-quarters')
         years.push(String(query.year)), queries.push({ ...query });
       if (refuse && (onlyYear === null || query.year === onlyYear))
@@ -404,7 +415,8 @@ test('issue 116 piece 5 (Product/UX S2-2, Q1): a year with no figures: the year 
     for (const [reason, href] of [
       ['CIT_RETURN_CIT_ON_REVENUE', '/revenue-tax?quarter=2026-Q4'],
       ['CIT_RETURN_NO_TAX_GROUP', '/settings?focus=tax-group'],
-      ['CIT_RETURN_TT132_YEAR', null],
+      // Follow-up (Product/UX S4-3): 2027 has begun, so it is linked.
+      ['CIT_RETURN_TT132_YEAR', 'next'],
       ['CIT_RETURN_TAX_GROUP_CHANGED', null],
     ] as const) {
       asOwner('en', 'micro');
@@ -444,10 +456,11 @@ test('issue 116 piece 5 (Product/UX S2-2, Q1): a year with no figures: the year 
         await (show.props.onClick as () => Promise<void>)();
         await settle(8);
         t.deepEqual(saves, [], `${id} ${reason}: Show saved nothing`);
+        const want = href === 'next' ? `/${id}?year=2027` : href;
         t.equal(
           page.one(`${id}-refused-link`)?.props.href ?? null,
-          href,
-          `${id} ${reason}: ${href ?? 'no link'}`
+          want,
+          `${id} ${reason}: ${want ?? 'no link'}`
         );
       } finally {
         page.unmount();
@@ -563,6 +576,411 @@ test('issue 116 piece 5 (Q1): Tax on revenue on a year ended goes to its last qu
     null,
     'the accountant’s: no link'
   );
+  t.end();
+});
+
+test('issue 116 follow-up (Product/UX S3-1, verifier v35 S3-2): no tax group: the owner is told to set it, with the link; a named approver or a viewer, that the owner sets it, with none', async (t) => {
+  for (const [id, file] of PAGES) {
+    const page0 = id === 'cit-return' ? 'citReturn' : 'citQuarters';
+    for (const [who, credential, role, key] of [
+      ['owner', 'owner', 'approver', 'noTaxGroup'],
+      ['named approver', 'APC-0003', 'approver', 'noTaxGroupByOwner'],
+      ['viewer', 'viewer-key', 'viewer', 'noTaxGroupByOwner'],
+    ] as const) {
+      asOwner('en', 'micro', credential, {}, role);
+      const page = await mountPage(path.join(pages, file), {
+        route: `/${id}?year=2027`,
+        mocks: atToday(
+          '2027-05-10',
+          mocks([], yearRefusal('CIT_RETURN_NO_TAX_GROUP'), [], '2027')
+        ),
+      });
+      try {
+        await settle(12);
+        const want = wordsOf('en')
+          [`${page0}.refused.${key}`].split('{year}')
+          .join('2027');
+        t.ok(
+          flat(page.one(`${id}-refused`)).includes(want),
+          `${id} ${who}: ${key}`
+        );
+        // Verifier v35 S3-2: Settings is an owner page (a named approver
+        // is sent home, a viewer to the approvals), so only the owner's
+        // note links it.
+        t.equal(
+          page.one(`${id}-refused-link`)?.props.href ?? null,
+          who === 'owner' ? '/settings?focus=tax-group' : null,
+          `${id} ${who}: ${
+            who === 'owner' ? "the tax group's card" : 'no link'
+          }`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  for (const lang of LANGS)
+    for (const page0 of ['citReturn', 'citQuarters']) {
+      const m = words(lang);
+      const [mine, theirs] = [
+        m[`${page0}.refused.noTaxGroup`],
+        m[`${page0}.refused.noTaxGroupByOwner`],
+      ];
+      t.ok(
+        theirs && theirs !== mine && theirs.includes('{year}'),
+        `${lang} ${page0}: the words for someone else, with the year`
+      );
+    }
+  TODAY = null;
+  t.end();
+});
+
+test('issue 116 follow-up (Product/UX fu S3): Tax on revenue is linked only for a sign-in that may open it: the owner and a named approver, not a viewer', async (t) => {
+  for (const [id, file] of PAGES) {
+    for (const [who, credential, role, href] of [
+      ['owner', 'owner', 'approver', '/revenue-tax?quarter=2026-Q4'],
+      [
+        'named approver',
+        'APC-0003',
+        'approver',
+        '/revenue-tax?quarter=2026-Q4',
+      ],
+      ['viewer', 'viewer-key', 'viewer', null],
+    ] as const) {
+      asOwner('en', 'micro', credential, {}, role);
+      const page = await mountPage(path.join(pages, file), {
+        route: `/${id}?year=2026`,
+        mocks: atToday(
+          '2027-05-10',
+          mocks([], yearRefusal('CIT_RETURN_CIT_ON_REVENUE'), [], '2026')
+        ),
+      });
+      try {
+        await settle(12);
+        t.ok(page.one(`${id}-refused`), `${id} ${who}: the note`);
+        t.equal(
+          page.one(`${id}-refused-link`)?.props.href ?? null,
+          href,
+          `${id} ${who}: ${href ? 'the link' : 'no link'}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  const { citYearLink } = await import('../src/lib/citReturn');
+  const { redirectFor } = await import('../src/lib/credentials');
+  for (const [reason, page] of [
+    ['noTaxGroup', 'settings'],
+    ['citOnRevenue', 'revenue-tax'],
+  ] as const)
+    for (const [role, named] of [
+      ['approver', false],
+      ['approver', true],
+      ['viewer', false],
+    ] as const)
+      t.equal(
+        !!citYearLink(
+          reason,
+          '2026',
+          '2027',
+          (p) => !redirectFor(role, named, p)
+        ),
+        !redirectFor(role, named, page),
+        `${reason}, ${role}${
+          named ? ' (named)' : ''
+        }: linked as the router opens ${page}`
+      );
+  TODAY = null;
+  t.end();
+});
+
+test('issue 116 follow-up (Product/UX S3-2): the year list starts at the books’ first year (2026 at the earliest), and so does the year opened', async (t) => {
+  for (const [id, file] of PAGES) {
+    for (const [booksStart, list, opened] of [
+      ['2027-02-01', '2027', '2027'],
+      [null, '2027 2026', '2026'],
+      ['2025-03-01', '2027 2026', '2026'],
+      // Verifier v35 S4-1 (U5): books starting after this year: this year.
+      ['2028-01-01', '2027', '2027'],
+    ] as const) {
+      asOwner('en', 'tt133', 'owner', { booksStart });
+      const years: string[] = [];
+      const page = await mountPage(path.join(pages, file), {
+        route: `/${id}`,
+        mocks: atToday('2027-05-10', mocks([], null, years)),
+      });
+      try {
+        await settle(12);
+        t.equal(
+          allNodes(page.one(`${id}-year-input`)!)
+            .filter((n) => n.tag === 'option')
+            .map((n) => String(n.props.value))
+            .join(' '),
+          list,
+          `${id} books from ${booksStart ?? 'nothing posted'}: ${list}`
+        );
+        t.equal(
+          years[0],
+          opened,
+          `${id} books from ${booksStart}: opens ${opened}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  TODAY = null;
+  t.end();
+});
+
+test('issue 116 follow-up (Product/UX S3-3): an owner’s menu has no chart: [B4]’s accounts start closed under what’s ticked; a viewer’s stay open', async (t) => {
+  CHART_READ = {
+    chart: {
+      count: 3,
+      accounts: [
+        { name: 'Chi phí khác', accountNumber: '811', level: 0, isGroup: true },
+        { name: 'Tiền phạt', accountNumber: '811-01', level: 1 },
+        { name: 'Chi phí khác', accountNumber: '811-02', level: 1 },
+      ],
+    },
+    history: null,
+  };
+  try {
+    asOwner('en', 'micro');
+    const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route: '/cit-return?year=2027',
+      mocks: atToday('2027-05-10', mocks([])),
+    });
+    try {
+      await settle(12);
+      const fold = page.one('cit-return-fold-nonDeductibleAccounts');
+      t.equal(fold?.tag, 'details', 'owner: a fold');
+      t.notOk(fold?.props.open, 'owner: closed');
+      const summary = () =>
+        flat(allNodes(fold!).find((n) => n.tag === 'summary'));
+      t.equal(
+        summary(),
+        wordsOf('en')['citReturn.tickedNone'],
+        'nothing ticked'
+      );
+      const box = allNodes(
+        page
+          .byTest('cit-return-account')
+          .find((n) => n.props['data-code'] === '811-01')!
+      ).find((n) => n.tag === 'input')!;
+      (box.props.onChange as (e: unknown) => void)({
+        target: { checked: true },
+      });
+      await settle(4);
+      t.equal(summary(), 'Ticked: 811-01', 'what’s ticked, by code');
+    } finally {
+      page.unmount();
+    }
+    asOwner('en', 'micro', 'viewer-key', {}, 'viewer');
+    const viewer = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route: '/cit-return?year=2027',
+      mocks: atToday('2027-05-10', mocks([])),
+    });
+    try {
+      await settle(12);
+      const fold = viewer.one('cit-return-fold-nonDeductibleAccounts');
+      t.equal(fold?.tag, 'div', 'viewer: no fold');
+      t.equal(
+        viewer.byTest('cit-return-account').length,
+        3,
+        'viewer: the list'
+      );
+    } finally {
+      viewer.unmount();
+    }
+  } finally {
+    CHART_READ = null;
+  }
+  TODAY = null;
+  t.end();
+});
+
+test('verifier v35 S4-1 (U8): a year the page doesn’t offer says the books’ first year', async (t) => {
+  asOwner('en', 'tt133', 'owner', { booksStart: '2027-02-01' });
+  const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+    route: '/cit-return?year=2019',
+    mocks: atToday('2027-05-10', mocks([])),
+  });
+  try {
+    await settle(12);
+    t.equal(
+      flat(page.one('cit-return-year-choose')),
+      'Choose a year from 2027',
+      'from 2027, not 2026'
+    );
+  } finally {
+    page.unmount();
+  }
+  TODAY = null;
+  t.end();
+});
+
+test('verifier v35 S3-1 (U10, U11, U17, U18): each account list a problem opens stays open after a tick; closed by hand, a new problem opens it again', async (t) => {
+  CHART_READ = {
+    chart: {
+      count: 6,
+      accounts: [
+        { name: 'Chi phí khác', accountNumber: '811', level: 0, isGroup: true },
+        { name: 'Tiền phạt', accountNumber: '811-01', level: 1 },
+        { name: 'Chi phí khác', accountNumber: '811-02', level: 1 },
+        {
+          name: 'Chi phí tài chính',
+          accountNumber: '635',
+          level: 0,
+          isGroup: true,
+        },
+        { name: 'Lãi vay', accountNumber: '635-01', level: 1 },
+        { name: 'Lãi vay khác', accountNumber: '635-02', level: 1 },
+        {
+          name: 'Doanh thu tài chính',
+          accountNumber: '515',
+          level: 0,
+          isGroup: true,
+        },
+        { name: 'Lãi tiền gửi', accountNumber: '515-01', level: 1 },
+        { name: 'Lãi cho vay', accountNumber: '515-02', level: 1 },
+      ],
+    },
+    history: null,
+  };
+  try {
+    for (const [list, code, other, boxes] of [
+      ['nonDeductibleAccounts', '811-01', '811-02', 'cit-return-account'],
+      ['interestAccounts', '635-01', '635-02', 'cit-return-interest-account'],
+      [
+        'interestIncomeAccounts',
+        '515-01',
+        '515-02',
+        'cit-return-interest-account',
+      ],
+    ] as const) {
+      asOwner('en', 'micro');
+      const refuse = new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'words', {
+        field: `${list}[0]`,
+      });
+      // The save refuses the same account (the owner's second try).
+      const m = mocks([], refuse);
+      m['lib/useApi'].api.setApprovalSettings = async () => {
+        throw new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'words', {
+          field: `citReturnChoices.${list}[0]`,
+        });
+      };
+      const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+        route: `/cit-return?year=2027&${list}=${code}`,
+        mocks: atToday('2027-05-10', m),
+      });
+      try {
+        await settle(12);
+        const fold = () => page.one(`cit-return-fold-${list}`)!;
+        t.equal(fold()?.tag, 'details', `${list}: a fold`);
+        t.equal(fold().props.open, true, `${list}: the problem opens it`);
+        // U17: its summary reads its own list.
+        t.equal(
+          flat(allNodes(fold()).find((n) => n.tag === 'summary')),
+          `Ticked: ${code}`,
+          `${list}: its own ticked accounts`
+        );
+        const box = allNodes(
+          allNodes(fold()).find(
+            (n) =>
+              n.props['data-test'] === boxes && n.props['data-code'] === other
+          )!
+        ).find((n) => n.tag === 'input')!;
+        (box.props.onChange as (e: unknown) => void)({
+          target: { checked: true },
+        });
+        await settle(4);
+        t.equal(fold().props.open, true, `${list}: still open after a tick`);
+        (fold().props.onToggle as (e: unknown) => void)({
+          target: { open: false },
+        });
+        await settle(4);
+        t.equal(fold().props.open, false, `${list}: closed by hand`);
+        await (
+          page.one('cit-return-show')!.props.onClick as () => Promise<void>
+        )();
+        await settle(12);
+        t.equal(
+          fold().props.open,
+          true,
+          `${list}: a refused save opens it again`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  } finally {
+    CHART_READ = null;
+  }
+  TODAY = null;
+  t.end();
+});
+
+test('issue 116 follow-up (Product/UX S4-3): a Circular 132 year links the next once it has begun; the quarters’ year follows the link', async (t) => {
+  const { citYearLink } = await import('../src/lib/citReturn');
+  t.equal(citYearLink('tt132Year', '2026', '2026'), null, 'not begun: none');
+  t.deepEqual(
+    citYearLink('tt132Year', '2026', '2027'),
+    {
+      to: { query: { year: '2027' } },
+      key: 'citReturn.refused.nextYearLink',
+      params: { year: '2027' },
+    },
+    'begun: the next year, on the same page'
+  );
+  // Verifier v35 S4-1 (U15): the return page's link says the year too.
+  asOwner('en', 'micro');
+  const r = await mountPage(path.join(pages, 'CitReturn.vue'), {
+    route: '/cit-return?year=2026',
+    mocks: atToday(
+      '2027-05-10',
+      mocks([], yearRefusal('CIT_RETURN_TT132_YEAR'), [], '2026')
+    ),
+  });
+  try {
+    await settle(12);
+    t.equal(
+      flat(r.one('cit-return-refused-link')),
+      'Show 2027',
+      'the return’s link words'
+    );
+  } finally {
+    r.unmount();
+  }
+  asOwner('en', 'micro');
+  const years: string[] = [];
+  const q = await mountPage(path.join(pages, 'CitQuarters.vue'), {
+    route: '/cit-quarters?year=2026',
+    mocks: atToday(
+      '2027-05-10',
+      mocks([], yearRefusal('CIT_RETURN_TT132_YEAR'), years, '2026')
+    ),
+  });
+  try {
+    await settle(12);
+    t.equal(
+      flat(q.one('cit-quarters-refused-link')),
+      'Show 2027',
+      'the link’s words'
+    );
+    await q.push('/cit-quarters?year=2027');
+    await settle(12);
+    t.equal(years[years.length - 1], '2027', '2027 read');
+    t.equal(
+      String(q.one('cit-quarters-year-input')?.props.value),
+      '2027',
+      'the year field says 2027'
+    );
+  } finally {
+    q.unmount();
+  }
+  TODAY = null;
   t.end();
 });
 

@@ -47,6 +47,9 @@ import Label from '../components/ui/Label.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import LinkPicker from '../components/LinkPicker.vue';
+import FilePicks from '../components/FilePicks.vue';
+import SavedDraftFiles from '../components/SavedDraftFiles.vue';
+import type { FileChip } from '../lib/sources';
 import {
   chipRefusal,
   linksBody,
@@ -72,6 +75,21 @@ const saved = ref<{ name: string } | null>(null);
 /** Issue 231 (Product/UX S2-3, D): the records it links, chosen before Save. */
 const links = ref<RelatedRecord[]>([]);
 const linkRefusal = ref<{ index: number; text: string } | null>(null);
+/**
+ * Issue 231 part 2 (Product/UX (c), S2-2): the files chosen before Save,
+ * sent once the draft exists, one by one. The approval buttons wait until
+ * each has its result (attached or refused); then the saved draft's Source
+ * files card is live, to replace a refused one before asking.
+ */
+const files = ref<FileChip<File>[]>([]);
+/** Product/UX part 3 S3: the files still going hold the page's buttons. */
+const filesSettled = ref(true);
+/**
+ * Product/UX S2 (as built): once a request exists from this page, its card
+ * is read-only (a change would make the request stale while this page says
+ * it waits); files change on the draft's page, which says so and asks again.
+ */
+const requested = ref(false);
 
 const currency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? null
@@ -233,6 +251,9 @@ function startAnother() {
   form.value = newJournalForm(today);
   links.value = [];
   linkRefusal.value = null;
+  files.value = [];
+  requested.value = false;
+  filesSettled.value = true;
   issues.value = [];
   saved.value = null;
   posted.value = false;
@@ -483,6 +504,18 @@ const { back } = useBackLink(() => ({
             id-prefix="je-links"
           />
         </section>
+
+        <!-- Issue 231 part 2 (Product/UX (c)): its files, chosen before
+           Save and sent after it; Save stays the last thing on the form. -->
+        <section
+          v-if="!saved"
+          class="space-y-2"
+          :aria-label="t('sources.title')"
+          data-test="je-files"
+        >
+          <h2 class="font-semibold text-lg">{{ t('sources.title') }}</h2>
+          <FilePicks v-model="files" :disabled="saving" />
+        </section>
       </fieldset>
 
       <div v-if="!saved" class="flex flex-wrap gap-2">
@@ -493,13 +526,29 @@ const { back } = useBackLink(() => ({
     </Card>
 
     <template v-if="saved">
+      <SavedDraftFiles
+        schema-name="JournalEntry"
+        :name="saved.name"
+        :files="files"
+        :requested="requested"
+        :posted="posted"
+        prefix="je"
+        @settled="filesSettled = $event"
+      />
       <OwnDraftActions
+        v-if="filesSettled"
         schema-name="JournalEntry"
         :name="saved.name"
         :summary="form.userRemark"
         @posted="posted = true"
+        @asked="requested = true"
       />
-      <Button variant="outline" data-test="je-another" @click="startAnother">
+      <Button
+        v-if="filesSettled"
+        variant="outline"
+        data-test="je-another"
+        @click="startAnother"
+      >
         {{ t('new.journalEntry') }}
       </Button>
     </template>

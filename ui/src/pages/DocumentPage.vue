@@ -5,7 +5,7 @@
  * credits, what is still owed, the drafts waiting to settle it, and its
  * history.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   documentState,
   documentStatusKey,
@@ -60,7 +60,8 @@ import {
   relatedRows,
   type RelatedRecord,
 } from '../lib/related';
-import { samePrincipal } from '../lib/ownDraft';
+import { requestState, samePrincipal } from '../lib/ownDraft';
+import OwnDraftActions from '../components/OwnDraftActions.vue';
 import { saveKey } from '../lib/draftForm';
 import { ApiError } from '../lib/api';
 import PaymentsCredits from '../components/PaymentsCredits.vue';
@@ -201,6 +202,40 @@ const mine = computed(
     !reader.value &&
     ownDraft(drafter.value, session.name || null, samePrincipal)
 );
+/**
+ * Issue 231 part 2: its drafter's own draft of a type that keeps source
+ * files (invoices and payments too, Product/UX S3-4): attach, remove, put
+ * back.
+ */
+const ownFiles = computed(
+  () =>
+    state.value === 'draft' &&
+    SOURCE_DOCUMENTS.includes(d.value?.schemaName ?? '') &&
+    !reader.value &&
+    ownDraft(drafter.value, session.name || null, samePrincipal)
+);
+/** Product/UX S2-1: where its requests stand. */
+const requests = computed(() =>
+  requestState(doc.data.value?.approvals ?? [], doc.data.value?.batches ?? [])
+);
+/** One line, before any change, while a request waits (files and links). */
+const waitingLine = computed(
+  () => (ownFiles.value || mine.value) && requests.value === 'waiting'
+);
+/** S2-1: no request that can still post it: ask (again) from here. */
+const askHere = computed(() => {
+  const schemaName = d.value?.schemaName;
+  return ownFiles.value &&
+    requests.value !== 'waiting' &&
+    (schemaName === 'JournalEntry' ||
+      schemaName === 'SalesInvoice' ||
+      schemaName === 'PurchaseInvoice')
+    ? schemaName
+    : null;
+});
+const askSummary = computed(() =>
+  String(d.value?.userRemark ?? d.value?.party ?? '')
+);
 /** D: a draft related to nothing says so, inside the card. */
 const hint = computed(() => {
   const h = relatedHint({
@@ -253,6 +288,10 @@ async function saveLinks() {
     });
     linksSaved.value = true;
     await doc.load();
+    // Product/UX S3-1 (screens round): Save turns off once saved; focus
+    // goes to the line that says so, never to the page's start.
+    await nextTick();
+    document.querySelector<HTMLElement>('[data-test=related-saved]')?.focus();
   } catch (err) {
     const r = err instanceof ApiError ? chipRefusal(err.details) : null;
     // At its chip; one that names no chip shown (the list changed) is said
@@ -489,11 +528,17 @@ const printing = printState();
           :schema-name="d.schemaName"
         />
 
+        <Alert v-if="waitingLine" tone="info" data-test="own-waiting">{{
+          t('ownFiles.waiting')
+        }}</Alert>
         <SourceFiles
           v-if="SOURCE_DOCUMENTS.includes(d.schemaName)"
           :schema-name="d.schemaName"
           :name="d.name"
+          :own="ownFiles"
+          :posted="Boolean(d.submitted)"
           boxed
+          @changed="doc.load()"
         />
 
         <PaymentsCredits
@@ -533,6 +578,7 @@ const printing = printState();
                 v-if="linksSaved"
                 class="text-sm text-text-muted"
                 role="status"
+                tabindex="-1"
                 data-test="related-saved"
               >
                 {{ t('linkedRecords.pick.saved') }}
@@ -543,6 +589,27 @@ const printing = printState();
             }}</Alert>
           </div>
         </RelatedRecords>
+        <Card
+          v-if="askHere"
+          class="p-4 sm:p-6 space-y-2"
+          data-test="own-ask-here"
+        >
+          <h2 class="font-semibold text-lg">{{ t('ownFiles.ask.title') }}</h2>
+          <p
+            v-if="requests === 'stale'"
+            class="text-text-muted"
+            data-test="own-ask-stale"
+          >
+            {{ t('ownFiles.ask.stale') }}
+          </p>
+          <OwnDraftActions
+            :schema-name="askHere"
+            :name="d.name"
+            :summary="askSummary"
+            @posted="doc.load()"
+            @asked="doc.load()"
+          />
+        </Card>
         <Card
           v-if="settledBy !== null && pays === null"
           class="p-4 sm:p-6 space-y-2"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * #43, `#/budgets?budget&fromPeriod&toPeriod&account&figure&cumulative`
+ * #43, `#/budgets?budget&fromPeriod&toPeriod&account&figure&ytd`
  * (in Reports; lib/budgets.ts). Read-only: a budget is set only through
  * the agent's set_budget.
  * - The budgets by fiscal year, each with its counts; the chosen one's
@@ -11,7 +11,14 @@
  *   summed up the tree in bold, a group's subtree on its own; a disabled
  *   account marked; the balance sheet note (the movement, not the
  *   balance); Download CSV.
- * - The running figures come from the view (`cumulative=true`, lead r51).
+ * - Issue 233 (Product/UX, PRODUCTUX-233.md): Year to date in the running
+ *   total's place (the view's `ytd=true`, from the budget's first month;
+ *   the same figures with the default range); an old `cumulative=1`
+ *   address opens it. A range total's small line: the side's words (income
+ *   above / below, expense over / under), the percent and the favourable
+ *   or unfavourable word, coloured there only; never colour on month
+ *   cells. On a phone with months as totals only, the month choices are
+ *   hidden (they change nothing visible there).
  * - Rows posted on a group itself: their own row under the group
  *   (`postedOnGroup`), "posted on the group itself", not budgeted.
  * - #93: a cost centre / project filter (the P&L's DimensionFilter) narrows
@@ -44,6 +51,7 @@ import {
   monthEnd,
   rowSections,
   varianceWords,
+  percentText,
   type BudgetDetail,
   type BudgetSummary,
   type BudgetVariance,
@@ -62,7 +70,7 @@ import {
   type BudgetsConflict,
 } from '../lib/projectComparison';
 import { ApiError } from '../lib/api';
-import { t, tn } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { amt, dateRange, periodText, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -126,7 +134,9 @@ const figure = computed<Figure>(() =>
     ? (q('figure') as Figure)
     : 'variance'
 );
-const cumulative = computed(() => q('cumulative') === '1');
+const ytd = computed(
+  () => q('ytd') === '1' || q('cumulative') === '1'
+);
 /** #93: the lines and rows of a cost centre or project (or none set). */
 const dims = computed(() => dimensionQuery(route.query));
 const dimsKey = computed(() => JSON.stringify(dims.value));
@@ -182,7 +192,7 @@ const params = (format?: string) => ({
   fromPeriod: fromPeriod.value,
   toPeriod: toPeriod.value,
   account: account.value || undefined,
-  cumulative: cumulative.value ? 'true' : undefined,
+  ytd: ytd.value ? 'true' : undefined,
   ...dims.value,
   format,
 });
@@ -288,7 +298,7 @@ onMounted(async () => {
 watch(chosen, () => {
   void detail.load();
 });
-watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
+watch([chosen, fromPeriod, toPeriod, account, ytd, dimsKey], () => {
   void variance.load();
 });
 </script>
@@ -317,6 +327,7 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
               fromPeriod: v.fromPeriod,
               toPeriod: v.toPeriod,
               account: account || null,
+              ytd,
               dimension:
                 dims.costCenter ??
                 dims.project ??
@@ -437,7 +448,11 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
             @change="setDims"
           />
         </FilterBar>
-        <div class="flex flex-wrap items-end gap-4" data-test="budget-views">
+        <div
+          class="flex-wrap items-end gap-4"
+          :class="cardTotalsOnly ? 'hidden sm:flex' : 'flex'"
+          data-test="budget-views"
+        >
           <Tabs
             :model-value="figure"
             :items="
@@ -453,23 +468,27 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
             @update:model-value="(x) => setQuery({ figure: x })"
           />
           <Tabs
-            :model-value="cumulative ? '1' : '0'"
+            :model-value="ytd ? '1' : '0'"
             :items="[
               {
                 value: '0',
                 label: t('budgets.eachMonth'),
-                attrs: { 'data-cumulative': '0' },
+                attrs: { 'data-ytd': '0' },
               },
               {
                 value: '1',
-                label: t('budgets.cumulative'),
-                attrs: { 'data-cumulative': '1' },
+                label: t('budgets.ytd'),
+                attrs: { 'data-ytd': '1' },
               },
             ]"
             :label="t('budgets.runningLabel')"
-            id-base="budget-cumulative"
+            id-base="budget-ytd"
             @update:model-value="
-              (x) => setQuery({ cumulative: x === '1' ? '1' : undefined })
+              (x) =>
+                setQuery({
+                  ytd: x === '1' ? '1' : undefined,
+                  cumulative: undefined,
+                })
             "
           />
         </div>
@@ -582,12 +601,9 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
                     :colspan="shownMonths.length"
                   >
                     {{
-                      t(
-                        cumulative
-                          ? 'budgets.monthsRunning'
-                          : 'budgets.monthsEach',
-                        { figure: t(`budgets.figure.${figure}`) }
-                      )
+                      t(ytd ? 'budgets.monthsYtd' : 'budgets.monthsEach', {
+                        figure: t(`budgets.figure.${figure}`),
+                      })
                     }}
                   </th>
                 </tr>
@@ -703,18 +719,52 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
                   >
                     {{ amt(r.total.variance) }}
                     <span
-                      class="block text-xs font-normal text-text-muted"
+                      class="
+                        block
+                        whitespace-normal
+                        text-xs
+                        font-normal
+                        text-text-muted
+                      "
                       data-test="budget-variance-words"
-                      >{{
-                        r.postedOnGroup
-                          ? t('budgets.notBudgeted')
-                          : t(varianceWords(r.total.variance).key, {
-                              amount: amt(
-                                varianceWords(r.total.variance).amount
-                              ),
-                            })
-                      }}</span
                     >
+                      <template v-if="r.postedOnGroup">{{
+                        t('budgets.notBudgeted')
+                      }}</template>
+                      <template v-else>
+                        <span>{{
+                          t(varianceWords(r.total, r.rootType).key)
+                        }}</span>
+                        <template
+                          v-if="varianceWords(r.total, r.rootType).percent"
+                        >
+                          ·
+                          <span data-test="budget-variance-percent">{{
+                            percentText(
+                              varianceWords(r.total, r.rootType).percent!,
+                              session.lang
+                            )
+                          }}</span>
+                        </template>
+                        <template
+                          v-if="varianceWords(r.total, r.rootType).mark"
+                        >
+                          ·
+                          <span
+                            :class="
+                              r.total.favourable
+                                ? 'text-status-success-fg'
+                                : 'text-status-danger-fg'
+                            "
+                            :data-favourable="r.total.favourable ? '1' : '0'"
+                            data-test="budget-variance-mark"
+                            >{{
+                              t(varianceWords(r.total, r.rootType).mark!)
+                            }}</span
+                          >
+                        </template>
+                      </template>
+                    </span>
                   </td>
                   <td
                     v-for="p in r.periods"
@@ -728,7 +778,7 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
                     {{
                       r.postedOnGroup && figure === 'budget'
                         ? ''
-                        : amt(cellOf(p, figure, cumulative))
+                        : amt(cellOf(p, figure, ytd))
                     }}
                   </td>
                 </tr>

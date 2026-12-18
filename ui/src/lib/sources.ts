@@ -14,6 +14,11 @@ export interface SourceFile {
   mediaType: string;
   bytes: number;
   sha256: string;
+  /**
+   * Issue 231 part 2: not in the company's `sources/` folder, or no longer
+   * its hash (list_sources, document.sources); absent when it's there.
+   */
+  missing?: true;
 }
 
 export interface SourceHistory {
@@ -102,6 +107,19 @@ export function attachNote(
   const who = m[1].trim();
   const reason = m[2].trim();
   return who && reason ? { who, reason } : null;
+}
+
+/**
+ * Issue 231 part 2 (Product/UX S3-2 as built): who attached a file from the
+ * screens, from the note "attach_source by human:<name>: Drafted in the
+ * approval UI by <name>", so the page says "Attached by <name>": no tool,
+ * no prefix, no server English. Null for any other note.
+ */
+export function attachedPerson(note: string | null | undefined): string | null {
+  const m = /^\S+ by human:(.+?): Drafted in the approval UI by /s.exec(
+    note ?? ''
+  );
+  return m?.[1].trim() || null;
 }
 
 /** The record that attached this very file (same name and hash), latest first. */
@@ -225,4 +243,144 @@ export function dispositionName(header: string | null): string | null {
   }
   const plain = /filename="([^"]*)"/i.exec(header);
   return plain ? plain[1] : null;
+}
+
+// ---- Issue 231 part 2: a person attaches files to their own draft ----
+
+/** What attach_source takes, by the name's extension (the server checks the content). */
+export const ATTACH_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  xml: 'application/xml',
+  csv: 'text/csv',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+};
+/** Product/UX S3-2: the dialog offers only these (a phone: its photos and camera). */
+export const ATTACH_ACCEPT = [
+  ...Object.keys(ATTACH_TYPES).map((e) => `.${e}`),
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+].join(',');
+/** At most 10 MB a file, as attach_source. */
+export const MAX_ATTACH_BYTES = 10 * 1024 * 1024;
+
+export type PickRefusal = 'type' | 'size' | 'empty';
+/**
+ * Product/UX (b): a picked file's type (by its extension) and size are
+ * checked here, so most refusals come before 10 MB are sent; only content
+ * that isn't its type needs the server.
+ */
+export function pickCheck(f: {
+  name: string;
+  size: number;
+}): { mediaType: string } | { refused: PickRefusal } {
+  const ext = /\.([a-z0-9]+)$/i.exec(f.name)?.[1]?.toLowerCase() ?? '';
+  const mediaType = ATTACH_TYPES[ext];
+  if (!mediaType) return { refused: 'type' };
+  if (f.size === 0) return { refused: 'empty' };
+  if (f.size > MAX_ATTACH_BYTES) return { refused: 'size' };
+  return { mediaType };
+}
+
+/** "scan.pdf" → "scan (2).pdf": the first name not taken (the server's rule). */
+export function freeFileName(fileName: string, taken: Set<string>): string {
+  if (!taken.has(fileName)) return fileName;
+  const dot = fileName.lastIndexOf('.');
+  const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const ext = dot > 0 ? fileName.slice(dot) : '';
+  for (let n = 2; ; n++) {
+    const c = `${stem} (${n})${ext}`;
+    if (!taken.has(c)) return c;
+  }
+}
+
+/** A file picked on the form, waiting for Save (Product/UX (c)). */
+export interface FileChip<F> {
+  file: F;
+  fileName: string;
+  mediaType: string;
+  /** The name it was picked under, when that one was taken. */
+  renamedFrom?: string;
+}
+/**
+ * Product/UX (c), S2-3 before Save: each picked file is checked; a name
+ * taken among the chips gets a free one; the same file picked again (name,
+ * size and time alike) is left out and said.
+ */
+export function addChips<
+  F extends { name: string; size: number; lastModified?: number }
+>(
+  chips: FileChip<F>[],
+  picked: F[]
+): {
+  chips: FileChip<F>[];
+  refused: { name: string; reason: PickRefusal }[];
+  again: string[];
+} {
+  const out = [...chips];
+  const refused: { name: string; reason: PickRefusal }[] = [];
+  const again: string[] = [];
+  for (const f of picked) {
+    const check = pickCheck(f);
+    if ('refused' in check) {
+      refused.push({ name: f.name, reason: check.refused });
+      continue;
+    }
+    if (
+      out.some(
+        (c) =>
+          c.file.name === f.name &&
+          c.file.size === f.size &&
+          c.file.lastModified === f.lastModified
+      )
+    ) {
+      again.push(f.name);
+      continue;
+    }
+    const fileName = freeFileName(f.name, new Set(out.map((c) => c.fileName)));
+    out.push({
+      file: f,
+      fileName,
+      mediaType: check.mediaType,
+      ...(fileName !== f.name ? { renamedFrom: f.name } : {}),
+    });
+  }
+  return { chips: out, refused, again };
+}
+
+/** The bytes as base64, for the JSON body (in pieces: no argument-count limit). */
+export function toBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/**
+ * A refusal of an own-draft file call, as the key of its words (null: the
+ * general error text): who drafted it, the core's type, size and draft
+ * rules, and a put-back that isn't the same file.
+ */
+export function ownFileRefusal(details: unknown): string | null {
+  const d = (details ?? {}) as Record<string, unknown>;
+  if (d.reason === 'NOT_YOUR_DRAFT') return 'ownFiles.refused.notYours';
+  if (d.reason === 'NOT_THE_SAME_FILE') return 'ownFiles.refused.notSame';
+  switch (d.sourceCode) {
+    case 'TYPE_REFUSED':
+      return 'ownFiles.refused.type';
+    case 'TYPE_MISMATCH':
+      return 'ownFiles.refused.mismatch';
+    case 'TOO_LARGE':
+      return 'ownFiles.refused.size';
+    case 'NOT_A_DRAFT':
+      return 'ownFiles.refused.notDraft';
+    default:
+      return null;
+  }
 }

@@ -26,6 +26,7 @@ import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import {
+  amountOf,
   describeRecord,
   linkCandidates,
   relatedRecordsOf,
@@ -742,6 +743,76 @@ test('verdict v34 S4-2: the picker gives at most its limit; an entry row gives i
   );
   const short = await describeRecord(fyo, JE, await draft(), 'linked');
   t.equal(short.remark, 'Điều chỉnh 231', 'a short remark as it is');
+});
+
+test("part 2 (lead): an amount read either way: '1,000,000.50' and Vietnamese '1.000.000,50'", async (t) => {
+  const cases: [string, string | null][] = [
+    ['1000000', '1000000'],
+    ['1,000,000', '1000000'],
+    ['1.000.000', '1000000'],
+    [' 1 000 000 ', '1000000'],
+    ['1.000', '1000'],
+    ['1,000', '1000'],
+    ['1.000.000,50', '1000000.50'],
+    ['1,000,000.50', '1000000.50'],
+    ['1.5', '1.5'],
+    ['12,5', '12.5'],
+    ['-300', '-300'],
+    ['-1.000', '-1000'],
+    ['1.00.0', null],
+    ['1,00,000', null],
+    ['abc', null],
+    ['', null],
+  ];
+  t.deepEqual(
+    cases.map(([q]) => amountOf(q)),
+    cases.map(([, want]) => want),
+    cases.map(([q, want]) => `${q} → ${want}`).join('; ')
+  );
+  const pay = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party: CUSTOMER,
+    date: DATE,
+    paymentType: 'Receive',
+    paymentMethod: 'Cash',
+    account: accountName('131'),
+    paymentAccount: accountName('1111'),
+    amount: fyo.pesa(1_000_000),
+  }) as Any;
+  await pay.sync();
+  await post(ModelNameEnum.Payment, pay.name);
+  for (const q of ['1.000.000', '1,000,000', '1 000 000', '1000000'])
+    t.deepEqual(
+      (await linkCandidates(fyo, ModelNameEnum.Payment, q)).map((r) => r.name),
+      [pay.name],
+      `a payment of 1,000,000 by "${q}"`
+    );
+  t.ok(
+    (await linkCandidates(fyo, SI, '1.000')).some((r) => r.name === posted),
+    'the sale of 1,000 by "1.000"'
+  );
+});
+
+test('verdict v35 S4: the limit holds when one record is found by number and another by its remark', async (t) => {
+  const make = async (userRemark: string) => {
+    const name = (
+      await run('create_draft_journal_entry', {
+        date: DATE,
+        userRemark,
+        lines: LINES(),
+      })
+    ).name as string;
+    await post(JE, name);
+    return name;
+  };
+  const first = await make('Bút toán gốc 231');
+  const second = await make(`Điều chỉnh của ${first}`);
+  const all = (await linkCandidates(fyo, JE, first)).map((r) => r.name);
+  t.deepEqual(
+    all.slice().sort(),
+    [first, second].sort(),
+    'both, without a limit'
+  );
+  t.equal((await linkCandidates(fyo, JE, first, 1)).length, 1, 'limit 1: one');
 });
 
 closeTestFyo(fyo, __filename);

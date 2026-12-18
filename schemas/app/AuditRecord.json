@@ -147,6 +147,10 @@
           "label": "Source Files Put Back"
         },
         {
+          "value": "SourcePutBack",
+          "label": "Source Put Back"
+        },
+        {
           "value": "JournalLinksChanged",
           "label": "Journal Links Changed"
         },

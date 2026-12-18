@@ -50,6 +50,9 @@ import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
+import FilePicks from '../components/FilePicks.vue';
+import SavedDraftFiles from '../components/SavedDraftFiles.vue';
+import type { FileChip } from '../lib/sources';
 import LineDimensionPicker from '../components/LineDimensionPicker.vue';
 import LineRestrictionPicker from '../components/LineRestrictionPicker.vue';
 import {
@@ -77,6 +80,14 @@ const saving = ref(false);
 const refused = ref('');
 const saved = ref<{ name: string } | null>(null);
 const posted = ref(false);
+/**
+ * Issue 231 part 3 (Product/UX PRODUCTUX-231-p3.md): its files, chosen
+ * before Save and sent after it (SavedDraftFiles), as on New journal entry;
+ * the approval and "another" buttons wait for them.
+ */
+const files = ref<FileChip<File>[]>([]);
+const filesSettled = ref(true);
+const requested = ref(false);
 
 // The route keeps this page for both sides: start again on a switch.
 watch(
@@ -293,6 +304,9 @@ function startAnother() {
   refused.value = '';
   saved.value = null;
   posted.value = false;
+  files.value = [];
+  requested.value = false;
+  filesSettled.value = true;
 }
 /** Task ga1: back where the form was opened from, else Approvals. */
 const { back } = useBackLink(() => ({
@@ -577,6 +591,18 @@ const { back } = useBackLink(() => ({
             data-test="inv-terms"
           />
         </div>
+
+        <!-- Issue 231 part 3: its files, chosen before Save and sent after
+             it; Save stays the last thing on the form. -->
+        <section
+          v-if="!saved"
+          class="space-y-2"
+          :aria-label="t('sources.title')"
+          data-test="inv-files"
+        >
+          <h2 class="font-semibold text-lg">{{ t('sources.title') }}</h2>
+          <FilePicks v-model="files" :disabled="saving" />
+        </section>
       </fieldset>
 
       <div v-if="!saved" class="flex flex-wrap gap-2">
@@ -587,13 +613,29 @@ const { back } = useBackLink(() => ({
     </Card>
 
     <template v-if="saved">
+      <SavedDraftFiles
+        :schema-name="SCHEMA[side]"
+        :name="saved.name"
+        :files="files"
+        :requested="requested"
+        :posted="posted"
+        prefix="inv"
+        @settled="filesSettled = $event"
+      />
       <OwnDraftActions
+        v-if="filesSettled"
         :schema-name="SCHEMA[side]"
         :name="saved.name"
         :summary="form.party"
         @posted="posted = true"
+        @asked="requested = true"
       />
-      <Button variant="outline" data-test="inv-another" @click="startAnother">
+      <Button
+        v-if="filesSettled"
+        variant="outline"
+        data-test="inv-another"
+        @click="startAnother"
+      >
         {{ t(p('another')) }}
       </Button>
     </template>

@@ -1192,6 +1192,33 @@ export function coreChanged(
   );
 }
 
+/**
+ * Issue 232 (cash forecast; verifier, 232b S3): the invoice the draft tool
+ * would save for `input` (its parsed input), built in memory the way it
+ * builds it and taken through sync's steps up to the write: beforeSync,
+ * the formulas with the pricing rules (#15 applies them as it saves) and
+ * the validation. Nothing is written, named or cached.
+ */
+export async function invoiceAsDrafted(
+  fyo: Fyo,
+  schemaName: InvoiceSchema,
+  input: Record<string, unknown>
+): Promise<Doc> {
+  const content = contentFrom(schemaName, input);
+  await validateContent(
+    fyo,
+    schemaName,
+    content,
+    SIDES[schemaName].accountField
+  );
+  const doc = fyo.doc.getNewDoc(schemaName, {}, false);
+  await applyContent(fyo, doc, content);
+  await doc.trigger('beforeSync');
+  doc._setBaseMetaValues();
+  await doc._preSync();
+  return doc;
+}
+
 function createDraftTool(schemaName: InvoiceSchema): WriteTool {
   const isSales = schemaName === SALES_INVOICE;
   const accountField = SIDES[schemaName].accountField;
