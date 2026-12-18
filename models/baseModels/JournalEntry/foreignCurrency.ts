@@ -873,6 +873,14 @@ export async function applyForeignCurrency(
     });
   }
 
+  // Issue 230: the generated exchange line takes the rounding. A line
+  // written in the company currency (a bank line) may be rounded another
+  // way than the core's round(foreign × rate), half away from zero; a
+  // banker's rounding of 7.77 × 78.5 = 609.945 is one unit short. A gap of
+  // at most one minor unit per foreign line goes onto the exchange line;
+  // anything more is a wrong amount, refused as before.
+  difference = roundingTaken(entry, lines, foreignLines.length, difference);
+
   let rows: Doc[] = lines;
   if (!difference.isZero()) {
     const gain = difference.isPositive();
@@ -901,6 +909,35 @@ export async function applyForeignCurrency(
   entry.accounts = rows;
   entry._setChildDocsIdx();
   return difference;
+}
+
+/**
+ * Issue 230: the exchange difference that balances the entry, when its other
+ * lines are off from `difference` by at most one minor unit of the company
+ * currency per foreign line; else `difference` as it is.
+ */
+function roundingTaken(
+  entry: ForeignCurrencyEntry,
+  lines: Line[],
+  foreignLines: number,
+  difference: Money
+): Money {
+  const fyo = entry.fyo;
+  const zero = fyo.pesa(0);
+  const money = (v: unknown) => (isPesa(v) ? v : zero);
+  // Gain positive, as `difference`: what the exchange line must credit.
+  const needed = lines.reduce(
+    (a, l) => a.add(money(l.debit)).sub(money(l.credit)),
+    zero
+  );
+  if (needed.eq(difference)) {
+    return difference;
+  }
+
+  const unit = fyo.pesa(1).div(10 ** currencyDecimals(companyCurrency(fyo)));
+  return needed.sub(difference).abs().lte(unit.mul(foreignLines))
+    ? needed
+    : difference;
 }
 
 /** Throws unless every line on a foreign-currency account is well formed. */
