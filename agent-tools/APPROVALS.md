@@ -423,6 +423,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `citReturnChoices` | Vietnam: the CIT return's choices (#130) | `set_cit_return_choices` |
 | `fctChoices` | Vietnam: the foreign contractor choices (#128) | `set_fct_choices` |
 | `fctDeclareByMonth` | Vietnam: foreign contractor tax declared by month, and in which months (#109) | `set_fct_declare_by_month` |
+| `fctTaxForPayment` | Vietnam: which payment a posted foreign contractor tax entry is for; posts nothing (#109) | `set_fct_tax_for_payment` |
 | `foreignContractorTerms` | Vietnam: a foreign contractor's tax terms: withheld or not, VAT group, CIT line (and, for the line that covers both, securities transfer or reinsurance), price, treaty relief and the account for tax the company bears (#111). The agent's `set_party_foreign_contractor` sets the same | `set_party_foreign_contractor` |
 | `relatedParty` | Vietnam: a related party, with its relationship and dates (#111); `addParty` adds one that was never a customer or supplier. No agent tool writes it | `set_related_party` |
 | `vndRates` | Vietnam, books in another currency: documents' VND rates with their sources (#111), and whether one rate serves both directions (`method` one or two). Refused when a document got a rate the page hadn't seen. The agent's `set_vnd_rates` records the same rows | `record_vnd_rates` |

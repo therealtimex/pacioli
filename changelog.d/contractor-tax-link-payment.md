@@ -1,0 +1,6 @@
+### Added
+
+- **Vietnam: say which payment a contractor's tax is for** (Refs #109, #111). When a contractor's price includes the taxes and you pay them more than once in a month, a tax recorded in its own entry belongs to no payment, so those payments had no figures on the contractor tax return. The owner can now link such an entry to its payment. The link posts nothing and changes no entry, and only the owner can save it. The payment's return then has its figures.
+  - **Saving a link can change an earlier month's figures.** A tax entry posted in the month after its payment (paid 30 September, tax recorded 2 October) counts in the payment's month. Both months name the entry and say "Changed by a link saved on" that day. If you filed either month before then, ask your accountant whether it needs a supplementary return.
+  - The tax entry must be dated from the payment's day to the end of the month after it. An entry that also pays, or that holds several contractors' tax, can't be linked: record each payment with its own tax instead. If a linked entry is cancelled later, the link isn't used, and the return says so.
+  - The VAT return doesn't read links: a contractor's VAT stays in the month it was withheld. When a link moves a tax entry to its payment's month, the contractor tax return says that the entry's VAT is on the VAT return in the other month.
