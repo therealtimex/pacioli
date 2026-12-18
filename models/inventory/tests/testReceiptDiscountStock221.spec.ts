@@ -11,6 +11,7 @@
  * Each case has an item of its own. All names and figures are made up
  * (shared rule 9).
  */
+import { invokeAgentTool } from 'agent-tools/invoke';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -218,6 +219,26 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       "one stock entry: no quantity, −100,000, on the receipt's 10 units"
     );
     await ties(t, 'after the invoice');
+    const ledger = (
+      await invokeAgentTool(fyo, 'get_stock_ledger', {
+        toDate: '2026-12-31',
+        item,
+      })
+    ).result as { entries: Record<string, unknown>[] };
+    t.deepEqual(
+      ledger.entries.map((e) => [
+        e.quantity,
+        e.valueChange,
+        e.balanceValue,
+        e.referenceType,
+        e.what ?? null,
+      ]),
+      [
+        [10, '1000000.00', '1000000.00', 'PurchaseReceipt', null],
+        [0, '-100000.00', '900000.00', 'PurchaseInvoice', 'discountInStock'],
+      ],
+      "get_stock_ledger: the invoice's row of no quantity, −100,000, named"
+    );
     t.equal(
       await costOf(await ship(item, '2026-04-20', 4)),
       360000,

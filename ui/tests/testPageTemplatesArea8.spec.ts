@@ -205,6 +205,16 @@ const ledgerView = (n: number, q: Record<string, unknown>) => ({
     balanceValue: money(10 * (i + 1)),
     referenceType: 'PurchaseReceipt',
     referenceName: `PR-SYN-${String(i + 1).padStart(4, '0')}`,
+    // Issue 221: one purchase invoice's discount on goods still in stock.
+    ...(i === 101
+      ? {
+          quantity: 0,
+          valueChange: '-1.00',
+          referenceType: 'PurchaseInvoice',
+          referenceName: 'PI-SYN-0001',
+          what: 'discountInStock',
+        }
+      : {}),
   })),
 });
 const tieView = (ties: boolean) => ({
@@ -410,6 +420,11 @@ test('task ga7: Stock ledger: 50 lines a page, the range as the Pager’s count,
       ],
       [20, true, true, true, true],
       'page 3 of 120: lines 101–120; the range sentence in the count'
+    );
+    t.deepEqual(
+      m.byTest('stock-entry-what').map((w) => flat(w).trim()),
+      ["The purchase invoice's discount on goods still in stock"],
+      "issue 221: a purchase invoice's row of no quantity says what it is"
     );
     await submit(m.one('stock-form'));
     await waitFor(() => m.route().query.page === undefined);

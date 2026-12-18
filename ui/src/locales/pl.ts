@@ -6037,6 +6037,8 @@ export default language({
     'stock.col.value': 'Wartość',
     'stock.col.date': 'Data',
     'stock.col.valueChange': 'Zmiana wartości',
+    'stock.entry.discountInStock':
+      'Rabat z faktury zakupu na towar nadal w magazynie',
     'stock.col.balanceQuantity': 'Ilość po',
     'stock.col.balanceValue': 'Wartość po',
     'stock.col.document': 'Dokument',

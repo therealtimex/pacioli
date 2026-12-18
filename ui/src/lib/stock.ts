@@ -21,6 +21,8 @@ export interface StockLedgerEntry {
   balanceValue: string;
   referenceType: string;
   referenceName: string;
+  /** Issue 221: a purchase invoice's discount on goods still in stock. */
+  what?: 'discountInStock';
 }
 
 export interface StockLedgerView {

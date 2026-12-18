@@ -391,6 +391,12 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                   <span class="block text-xs text-text-muted">{{
                     typeName(e.referenceType)
                   }}</span>
+                  <span
+                    v-if="e.what === 'discountInStock'"
+                    class="block text-xs text-text-muted"
+                    data-test="stock-entry-what"
+                    >{{ t('stock.entry.discountInStock') }}</span
+                  >
                 </td>
               </tr>
             </tbody>

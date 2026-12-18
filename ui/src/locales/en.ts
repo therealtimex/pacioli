@@ -5684,6 +5684,8 @@ export default language({
     'stock.col.value': 'Value',
     'stock.col.date': 'Date',
     'stock.col.valueChange': 'Value in or out',
+    'stock.entry.discountInStock':
+      "The purchase invoice's discount on goods still in stock",
     'stock.col.balanceQuantity': 'Quantity after',
     'stock.col.balanceValue': 'Value after',
     'stock.col.document': 'Document',

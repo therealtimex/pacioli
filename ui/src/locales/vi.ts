@@ -5546,6 +5546,8 @@ export default language({
     'stock.col.value': 'Giá trị',
     'stock.col.date': 'Ngày',
     'stock.col.valueChange': 'Giá trị nhập/xuất',
+    'stock.entry.discountInStock':
+      'Chiết khấu của hóa đơn mua hàng trên hàng còn tồn kho',
     'stock.col.balanceQuantity': 'Số lượng sau',
     'stock.col.balanceValue': 'Giá trị sau',
     'stock.col.document': 'Chứng từ',
