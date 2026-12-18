@@ -15,9 +15,10 @@
  *   <folder>/backups/<company file backups>
  *   <folder>/backups/sources/<sha256>            kept with the backups
  *
- * - A file's name is its hash and it never changes, so one kept already
- *   (there, the same size) is not read again: each backup copies only the
- *   files attached since.
+ * - A file's name is its hash and it never changes, so each backup copies
+ *   only the files not kept yet. A kept copy is checked against its name
+ *   at every backup: one damaged (even at its own size) is copied again
+ *   from `sources/` (verifier S4-1 on 231b, lead: by hash, not size).
  * - Only a file whose content matches its name is copied; one changed on
  *   disk is left out and named in the log. So is anything not named by a
  *   hash (a `.tmp` from an attach in progress).
@@ -43,13 +44,17 @@ const path = require('path');
 const HEX64 = /^[0-9a-f]{64}$/;
 
 function sha256File(file) {
-  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  return crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(file))
+    .digest('hex');
 }
 
 /**
  * Copies into `<backups>/sources/` each file of `sourcesFolder` not kept
  * there yet. Returns { kept, already, skipped, failed }: hashes copied now,
- * the count kept before, files left out (not matching their name), and
+ * the count kept before and still matching, files left out (not matching
+ * their name), and
  * { sha256, error } for each that couldn't be copied.
  */
 function keepSources(sourcesFolder, backupsFolder, options = {}) {
@@ -58,7 +63,10 @@ function keepSources(sourcesFolder, backupsFolder, options = {}) {
   let names;
   try {
     if (!fs.existsSync(sourcesFolder)) return out;
-    names = fs.readdirSync(sourcesFolder).filter((n) => HEX64.test(n)).sort();
+    names = fs
+      .readdirSync(sourcesFolder)
+      .filter((n) => HEX64.test(n))
+      .sort();
   } catch (err) {
     out.failed.push({ sha256: null, error: err.message });
     log(`[pacioli] source files not kept with the backups: ${err.message}`);
@@ -85,7 +93,7 @@ function keepSources(sourcesFolder, backupsFolder, options = {}) {
     try {
       const st = fs.statSync(from);
       if (!st.isFile()) continue;
-      if (fs.existsSync(dest) && fs.statSync(dest).size === st.size) {
+      if (fs.existsSync(dest) && sha256File(dest) === sha256) {
         out.already += 1;
         continue;
       }
@@ -96,11 +104,14 @@ function keepSources(sourcesFolder, backupsFolder, options = {}) {
         );
         continue;
       }
-      tmp = `${dest}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+      tmp = `${dest}.${process.pid}.${crypto
+        .randomBytes(4)
+        .toString('hex')}.tmp`;
       fs.copyFileSync(from, tmp, fs.constants.COPYFILE_EXCL);
       fs.chmodSync(tmp, 0o600);
-      if (sha256File(tmp) !== sha256) throw new Error('the copy does not match');
-      // A kept copy of another size is replaced; the same size is kept.
+      if (sha256File(tmp) !== sha256)
+        throw new Error('the copy does not match');
+      // A damaged kept copy is replaced by this one, checked above.
       fs.renameSync(tmp, dest);
       tmp = null;
       out.kept.push(sha256);

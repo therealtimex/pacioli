@@ -492,3 +492,83 @@ test("231b: the launcher's backup keeps each company's files with its own backup
     "acme's keep acme's only"
   );
 });
+
+test("231b S4 (verifier's byte flip): a kept copy damaged even at its own size is repaired at the next backup; until then the period-close check names it; a cancelled document's files aren't listed", async (t) => {
+  const dir = path.join(scratch, 'repair');
+  const { fyo, dbPath, draft } = await companyWithDraft(dir);
+  await attach(fyo, draft, 'supplier-invoice.pdf', pdf, 'application/pdf');
+  await attach(fyo, draft, 'receipt-photo.png', PNG, 'image/png');
+  await fyo.close();
+  await (await openWithBackup(dbPath)).close();
+  const kept = path.join(dir, 'backups', 'sources');
+
+  // The PDF's kept copy: one byte flipped, the same size. The PNG's: another size.
+  const flipped = fs.readFileSync(path.join(kept, sha(pdf)));
+  flipped[flipped.length - 10] ^= 0xff;
+  fs.writeFileSync(path.join(kept, sha(pdf)), flipped);
+  t.equal(
+    fs.statSync(path.join(kept, sha(pdf))).size,
+    pdf.length,
+    'the damaged copy keeps its size'
+  );
+  fs.writeFileSync(path.join(kept, sha(PNG)), 'damaged');
+
+  let opened = await openCompanyFyo(dbPath);
+  try {
+    const before = await closeCheck(opened);
+    t.deepEqual(
+      before.sourceFilesNotKept?.files.map((f: Any) => f.fileName),
+      ['receipt-photo.png', 'supplier-invoice.pdf'],
+      'until the next backup, a damaged kept copy is not kept: both named'
+    );
+    // A cancelled document's files: not listed (marked so directly).
+    await opened.db.update('PurchaseInvoice', { name: draft, cancelled: true });
+    const cancelled = await closeCheck(opened);
+    t.deepEqual(
+      [cancelled.sourceFilesNotKept, cancelled.missingSourceFiles],
+      [undefined, undefined],
+      "a cancelled document's files are not listed"
+    );
+    await opened.db.update('PurchaseInvoice', {
+      name: draft,
+      cancelled: false,
+    });
+  } finally {
+    await opened.close();
+  }
+
+  opened = await openWithBackup(dbPath);
+  try {
+    t.deepEqual(
+      [
+        holds(path.join(kept, sha(pdf)), sha(pdf)),
+        holds(path.join(kept, sha(PNG)), sha(PNG)),
+      ],
+      [true, true],
+      'the next backup repaired both kept copies, the same-size one too'
+    );
+    t.equal(
+      (await closeCheck(opened)).sourceFilesNotKept,
+      undefined,
+      'and the reminder clears'
+    );
+  } finally {
+    await opened.close();
+  }
+
+  // So a loss after it is recovered.
+  fs.renameSync(path.join(dir, 'sources'), path.join(scratch, 'repair-aside'));
+  opened = await openCompanyFyo(dbPath);
+  try {
+    t.deepEqual(
+      [
+        holds(path.join(dir, 'sources', sha(pdf)), sha(pdf)),
+        holds(path.join(dir, 'sources', sha(PNG)), sha(PNG)),
+      ],
+      [true, true],
+      'sources/ lost: both put back from the repaired copies'
+    );
+  } finally {
+    await opened.close();
+  }
+});

@@ -134,7 +134,10 @@ async function backupBeforeOpen({
   writeLastOpened(dataDir, build, now);
   // Issue 231 part 2: the attached source files, kept with this backup.
   // Never stops the start (local-app/backupSources.js).
-  const sources = keepSources(path.join(path.dirname(dbPath), 'sources'), backups);
+  const sources = keepSources(
+    path.join(path.dirname(dbPath), 'sources'),
+    backups
+  );
   return {
     backup: dest,
     sources,
