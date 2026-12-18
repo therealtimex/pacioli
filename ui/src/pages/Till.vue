@@ -67,6 +67,7 @@ import {
   type SaleResult,
   type Till,
   tillLabel,
+  tillToShow,
   type TillItem,
   type TillSale,
   type TillSession,
@@ -139,11 +140,10 @@ async function loadTills() {
   const seq = ++latestLoad;
   try {
     const rows = (await api.view<{ tills: Till[] }>(token(), 'tills')).tills;
-    const picked =
-      typeof route.query.till === 'string' && route.query.till
-        ? route.query.till
-        : rows[0]?.name ?? null;
-    const selected = rows.find((x) => x.name === picked);
+    // Issue 228: which till (named first; the unnamed one by its own value).
+    const picked = tillToShow(rows, askedTill());
+    const selected =
+      picked === undefined ? undefined : rows.find((x) => x.name === picked);
     let nextSession: TillSession | null = null;
     let nextWait: TillWait | null = null;
     let nextError = '';
@@ -182,10 +182,12 @@ async function tryAgain() {
   }
 }
 /** null: the company's one till (no POS profile set up). */
-const tillName = computed(() =>
-  typeof route.query.till === 'string' && route.query.till
-    ? route.query.till
-    : tills.value?.[0]?.name ?? null
+/** The route's `?till`: a name, '' for the unnamed till, or none. */
+function askedTill(): string | undefined {
+  return typeof route.query.till === 'string' ? route.query.till : undefined;
+}
+const tillName = computed(
+  () => tillToShow(tills.value ?? [], askedTill()) ?? null
 );
 const till = computed(
   () => tills.value?.find((x) => x.name === tillName.value) ?? null

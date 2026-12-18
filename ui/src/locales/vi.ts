@@ -9843,6 +9843,8 @@ export default language({
     'fctReturn.link.neither': 'Không phải lần nào, hoặc chưa chắc',
     'fctReturn.link.neitherNow': 'Không phải lần nào: bỏ liên kết',
     'fctReturn.link.refused': 'Chưa lưu cho {entry}: bút toán này hoặc lần thanh toán của nó vừa thay đổi. Hãy tải lại trang để xem những gì có thể liên kết lúc này.',
+    'fctReturn.link.readAgain': 'Tải lại trang',
+    'fctReturn.link.stillOpen': 'Chưa có lần thanh toán nào được chỉ ra cho {names}.',
     'fctReturn.link.refusedAfter': '{error} Đã lưu trước bút toán này: {names}.',
     'fctReturn.link.saveAll': 'Lưu tất cả',
     'fctReturn.link.postsNothing': 'Chỉ chủ sở hữu lưu được việc này. Việc này không ghi sổ và không sửa bút toán nào, nhưng có thể làm thay đổi số liệu của tháng.',

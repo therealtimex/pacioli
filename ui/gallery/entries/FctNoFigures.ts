@@ -56,7 +56,13 @@ export default defineEntry({
       label: 'A saved link no longer holds: said first, with why',
       render: () =>
         h(FctNoFigures, {
-          of: apartTwo,
+          // JV-1019 was cancelled: no longer among the tax entries.
+          of: {
+            ...apartTwo,
+            withholdings: apartTwo.withholdings.filter(
+              (w) => w.name !== 'JV-1019'
+            ),
+          },
           due: 'The form and the tax for this payment are both due by 2026-08-24.',
           owner: true,
           offered: LINK_ENTRIES.slice(1),

@@ -160,10 +160,20 @@ function refusalFor(invoice: Doc): string | null {
     const row = rows[surcharge];
     return `line ${surcharge + 1} of ${name} (item "${String(row.item)}") has a discount amount below zero (${moneyToString(row.itemDiscountAmount)}), a surcharge; a credit note can't return it, since it would credit more than was charged. Cancel ${name} if nothing has been filed on it; otherwise make an adjusting entry with the accountant. get_line_discount_audit lists such invoices`;
   }
+  // Issue 201 (part 2, 679531cc; lead, from the v0.4.31 release check): a
+  // till sale is returned at the till, in an open session, its loyalty
+  // points too. A note made here would name the sale's own session, which
+  // has posted (a till sale is submitted only then), and the core refuses
+  // it ("counted for closing"): these words say where to go instead.
+  if (invoice.tillSession) {
+    return `${name} was sold at a till (session ${String(invoice.tillSession)}); return it at the till, in an open session (Till > Sell, Return)${
+      invoice.redeemLoyaltyPoints ? ', where its loyalty points go back with the money' : ''
+    }`;
+  }
   // Issue 201: its points go back with the money, where what they were worth
-  // is known. Not at a till or in Singapore yet (Invoice.redeemedReturnRefusal).
+  // is known. Not in Singapore yet (Invoice.redeemedReturnRefusal).
   if (invoice.redeemLoyaltyPoints) {
-    if (invoice.tillSession || isSingaporeCompany(invoice.fyo)) return `${name} was partly paid with loyalty points, and returns of such ${invoice.tillSession ? 'till sales' : 'sales in Singapore'} are not supported yet`;
+    if (isSingaporeCompany(invoice.fyo)) return `${name} was partly paid with loyalty points, and returns of such sales in Singapore are not supported yet`;
     if (!(invoice as Invoice).keptLoyaltyValue()) return `it isn't known what the loyalty points on ${name} were worth when it posted, so its return can't be worked out. Ask the accountant how to record what is given back`;
   }
   if (((invoice.pricingRuleDetail as Doc[]) ?? []).length) return `${name} had a pricing rule applied`;

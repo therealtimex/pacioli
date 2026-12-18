@@ -25,7 +25,7 @@ import {
   type FctStaleLink,
   type FctWithholding,
 } from '../lib/fctReturn';
-import { paymentLinks } from '../lib/fctTaxLink';
+import { entryParts, paymentLinks } from '../lib/fctTaxLink';
 
 const props = defineProps<{
   payments: FctPayment[];
@@ -42,10 +42,15 @@ const props = defineProps<{
 }>();
 const links = (p: FctPayment) =>
   paymentLinks(p, props.withholdings ?? [], props.stale ?? []);
-const linkedWords = (w: FctWithholding) =>
-  w.postedIn
-    ? t('fctReturn.link.lineMoved', { entry: w.name, date: day(w.date) })
-    : t('fctReturn.link.line', { entry: w.name });
+/** "Tax in JV-1006, …": the entry's name is a link (S4-3). */
+const linkedParts = (w: FctWithholding) =>
+  entryParts(
+    (entry) =>
+      w.postedIn
+        ? t('fctReturn.link.lineMoved', { entry, date: day(w.date) })
+        : t('fctReturn.link.line', { entry }),
+    w.name
+  );
 const dueWords = (p: FctPayment) =>
   t(p.dueOn < props.today ? 'fctReturn.wasDue' : 'fctReturn.due', {
     date: day(p.dueOn),
@@ -98,9 +103,19 @@ const dueWords = (p: FctPayment) =>
           }}</span>
           <template v-for="w in links(p).linked" :key="w.name"
             >{{ ' '
-            }}<span data-test="fct-return-payment-linked">{{
-              linkedWords(w)
-            }}</span></template
+            }}<span data-test="fct-return-payment-linked"
+              >{{ linkedParts(w).before }}{{ ' '
+              }}<router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: w.schemaName, name: w.name },
+                }"
+                class="link whitespace-nowrap"
+                >{{ linkedParts(w).link }}</router-link
+              ><template v-if="linkedParts(w).after"
+                >{{ ' ' }}{{ linkedParts(w).after }}</template
+              ></span
+            ></template
           >
           <template
             v-for="l in links(p).lost"
