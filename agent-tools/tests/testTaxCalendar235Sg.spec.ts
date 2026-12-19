@@ -129,7 +129,7 @@ test('setup: an SG company, GST-registered, quarterly GST', async (t) => {
   expense = 'Legal and Professional Fees';
   await journal('2026-01-02', [
     [BANK, 300_000, 0],
-    ['Shareholder Funds', 0, 300_000],
+    ['Share Capital', 0, 300_000],
   ]);
   // Q3 2026: GST 900, paid in October.
   await invoice('sales', '2026-08-10', 10_000, 'SR');

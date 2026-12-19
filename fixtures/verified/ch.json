@@ -128,21 +128,6 @@
           "2600-Provisions": {}
         }
       },
-      "28-Equity (Legal Entities)": {
-        "280-Share Capital / Equity Capital": {
-          "2800-Share Capital": {}
-        },
-        "290-Reserves and Retained Earnings / Loss": {
-          "2900-Statutory Capital Reserve": {},
-          "2930-Treasury Shares Reserve": {},
-          "2940-Revaluation Reserve": {},
-          "2950-Statutory Profit Reserve": {},
-          "2960-Voluntary Profit Reserves": {},
-          "2970-Retained Earnings (Profit Carryforward) or Loss Carryforward": {},
-          "2979-Net Profit or Net Loss": {},
-          "2980-Treasury Shares (Negative Item)": {}
-        }
-      },
       "Duties and Taxes": {
         "VAT 8.1%": {
           "accountType": "Tax",
@@ -158,6 +143,22 @@
         }
       },
       "rootType": "Liability"
+    },
+    "28-Equity (Legal Entities)": {
+      "280-Share Capital / Equity Capital": {
+        "2800-Share Capital": {}
+      },
+      "290-Reserves and Retained Earnings / Loss": {
+        "2900-Statutory Capital Reserve": {},
+        "2930-Treasury Shares Reserve": {},
+        "2940-Revaluation Reserve": {},
+        "2950-Statutory Profit Reserve": {},
+        "2960-Voluntary Profit Reserves": {},
+        "2970-Retained Earnings (Profit Carryforward) or Loss Carryforward": {},
+        "2979-Net Profit or Net Loss": {},
+        "2980-Treasury Shares (Negative Item)": {}
+      },
+      "rootType": "Equity"
     },
     "3-Operating Revenue from Sales and Services": {
       "3000-Production Revenue": {},

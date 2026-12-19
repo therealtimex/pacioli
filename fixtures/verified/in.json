@@ -130,11 +130,12 @@
       },
       "rootType": "Income"
     },
+    "Capital Account": {
+      "Reserves and Surplus": {},
+      "Shareholders Funds": {},
+      "rootType": "Equity"
+    },
     "Source of Funds (Liabilities)": {
-      "Capital Account": {
-        "Reserves and Surplus": {},
-        "Shareholders Funds": {}
-      },
       "Current Liabilities": {
         "Accounts Payable": {
           "Creditors": {

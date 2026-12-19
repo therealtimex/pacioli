@@ -145,7 +145,6 @@ test('every balance-sheet account is placed', async (t) => {
     ['Current Year Earnings', ['financing/otherEquity', 'retainedEarnings/other']],
     ['Retained Earnings', ['financing/otherEquity', 'retainedEarnings/other']],
     ['Reserves and Surplus', ['financing/otherEquity', 'retainedEarnings/other']],
-    ['Shareholder Funds', ['financing/ownerContributions', 'capital/contributions']],
     ['Secured Loans', ['financing/borrowings', null]],
     ['Amount Owing to Directors', ['financing/borrowings', null]],
     ['Bank Overdraft Account', ['financing/borrowings', null]],

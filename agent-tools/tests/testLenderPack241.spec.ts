@@ -7,8 +7,9 @@
  * - L2: L plus a dividend of 110,000 on 2026-12-31 (check 7);
  * - L3: one Opening Entry, D/E 500,000.10 ÷ 250,000.00 (check 8), with
  *   Share Capital (Equity) as the lead decided for #241 (Q1); L3b puts
- *   the same 250,000.00 on the chart's own Shareholder Funds (Liabilities
- *   > Capital Account), for the #243 line;
+ *   the same 250,000.00 on Shareholder Funds under Liabilities > Capital
+ *   Account, as a company set up before issue 243 keeps it (the chart
+ *   no longer has it), for the #243 line;
  * - V: Vietnam, Circular 99 (6.4, check 6);
  * - N: a US nonprofit with no current groups (check 8).
  */
@@ -550,6 +551,21 @@ async function companyL3(capital: 'Share Capital' | 'Shareholder Funds') {
     fiscalYearStart: '2026-01-01',
   } as Any);
   await setupInstance(':memory:', options, fyo);
+  // Issue 243: a company set up before the chart was fixed still has
+  // Liabilities > Capital Account > Shareholder Funds.
+  if (capital === 'Shareholder Funds')
+    for (const [name, parentAccount, isGroup] of [
+      ['Capital Account', 'Liabilities', true],
+      ['Shareholder Funds', 'Capital Account', false],
+    ] as const)
+      await fyo.doc
+        .getNewDoc('Account', {
+          name,
+          parentAccount,
+          isGroup,
+          rootType: 'Liability',
+        })
+        .sync();
   await je(
     fyo,
     '2026-10-01',
