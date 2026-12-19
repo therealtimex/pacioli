@@ -10,6 +10,7 @@ import { formatNumber } from '../src/lib/money';
 import { typedRate } from '../src/lib/vndRates';
 import { LANGUAGES } from '../src/locales';
 import {
+  gapOf,
   bodyOf,
   fieldsOf,
   isDoubtful,
@@ -303,5 +304,18 @@ test("Product/UX 19 S3-1: the two-ways question's decimal way out, typed back, r
     );
     t.equal((back as { rate: string }).rate, '25.38');
   }
+  t.end();
+});
+
+test('issue 111 C3 (Product/UX 20 S3-2): the gap to last year’s end, and which way', (t) => {
+  t.deepEqual(gapOf('125400000', '126000000'), { above: true, gap: '600000' });
+  t.deepEqual(gapOf('3054000000', '3000000000'), {
+    above: false,
+    gap: '54000000',
+  });
+  t.deepEqual(gapOf('999999999999999', '1'), {
+    above: false,
+    gap: '999999999999998',
+  });
   t.end();
 });

@@ -98,6 +98,16 @@ export interface StatementRatesView {
  */
 export const openingDay = (yearStart: string) => addDays(yearStart, -1);
 
+/**
+ * Issue 111 C3 (Product/UX 20 S3-2, S3-3): a saved equity figure against
+ * the one last year's statement gives: which way, and by how much (whole
+ * đồng, well inside a double's exact range).
+ */
+export const gapOf = (used: string, worked: string) => {
+  const d = Number(worked) - Number(used);
+  return { above: d > 0, gap: String(Math.abs(d)) };
+};
+
 export const needKey = (n: {
   input: string;
   date?: string;

@@ -16,6 +16,7 @@ import { api, handleError, token } from '../lib/useApi';
 import {
   bodyOf,
   fieldsOf,
+  gapOf,
   openingDay,
   isDoubtful,
   missingAfter,
@@ -70,6 +71,10 @@ const asked = computed(() =>
   props.changing
     ? all.value.filter((f) => !(f.saved?.fromYearBefore && !f.missing))
     : all.value.filter((f) => f.missing)
+);
+/** Product/UX 20 S4: the year short of rates said once, at the first. */
+const firstStop = computed(
+  () => asked.value.find((f) => f.chainStops)?.key ?? null
 );
 const savedList = computed(() =>
   props.changing
@@ -131,9 +136,16 @@ const extraOf = (f: StatementField) => {
       end: day(u.fromStatement.toDate),
       dong: amt(u.value, 'VND'),
     });
-  return u.workedOut
-    ? t('forms.vnd.workedOut', { dong: amt(u.workedOut, 'VND') })
-    : '';
+  return differs(u);
+};
+/** Product/UX 20 S3-2: the gap to last year's end, and which way. */
+const differs = (u: UsedStatementRate) => {
+  if (!u.workedOut) return '';
+  const g = gapOf(u.value, u.workedOut);
+  return t(g.above ? 'forms.vnd.workedOutAbove' : 'forms.vnd.workedOutBelow', {
+    worked: amt(u.workedOut, 'VND'),
+    gap: amt(g.gap, 'VND'),
+  });
 };
 
 /* ---- what is typed ---- */
@@ -396,10 +408,10 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
              last year's end says so; nothing is refused. -->
         <dd
           v-if="f.saved!.workedOut"
-          class="basis-full text-text-muted tnum"
+          class="w-full tnum"
           :data-test="`vnd-worked-${f.key}`"
         >
-          {{ t('forms.vnd.workedOut', { dong: amt(f.saved!.workedOut, 'VND') }) }}
+          {{ differs(f.saved!) }}
         </dd>
       </div>
     </dl>
@@ -449,13 +461,16 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
         </p>
         <!-- Issue 111 C3: where equity at the start comes from, or why not. -->
         <p
-          v-if="f.input === 'equityAtStart' && (f.chainStops || extraOf(f))"
+          v-if="
+            f.input === 'equityAtStart' &&
+            ((f.chainStops && f.key === firstStop) || extraOf(f))
+          "
           class="text-sm text-text-muted tnum"
           :data-test="`vnd-chain-${f.key}`"
         >
           <WholeText
             :text="
-              f.chainStops
+              f.chainStops && f.key === firstStop
                 ? t('forms.vnd.chainStops', {
                     start: day(f.chainStops.fromDate),
                     end: day(f.chainStops.toDate),

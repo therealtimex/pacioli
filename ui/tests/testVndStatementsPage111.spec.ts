@@ -262,7 +262,10 @@ function form(q: Any) {
               saved: {
                 savedOn: '2026-01-10',
                 replacedOn: null,
-                used: [...marks.values()],
+                used: [...marks].map(([k, m]) => ({
+                  ...m,
+                  value: saved.get(k),
+                })),
               },
             },
           }
@@ -801,8 +804,10 @@ test('issue 111 C3 (LEAD-OK-C3): a saved figure that differs from last year’s 
   try {
     t.equal(
       p.text('vnd-worked-equityAtStart|41111'),
-      m['forms.vnd.workedOut'].replace('{dong}', '126.000.000'),
-      'beside it in the list, nothing refused'
+      m['forms.vnd.workedOutAbove']
+        .replace('{worked}', '126.000.000')
+        .replace('{gap}', '600.000'),
+      'beside it in the list, the gap and its way, nothing refused'
     );
     p.unmount();
     saved.set('averageRate|', '25810.5');
@@ -811,28 +816,45 @@ test('issue 111 C3 (LEAD-OK-C3): a saved figure that differs from last year’s 
       p
         .text('vnd-rates-line')
         .includes(
-          m['forms.vnd.line.workedOut']
+          m['forms.vnd.line.workedOutAbove']
             .replace('{account}', '41111')
-            .replace('{dong}', '126.000.000')
+            .replace('{used}', '125.400.000')
+            .replace('{worked}', '126.000.000')
+            .replace('{gap}', '600.000')
         ),
       'and on the rates line'
     );
     await fire(p, 'vnd-change', 'onClick');
     t.equal(
       p.text('vnd-chain-equityAtStart|41111'),
-      m['forms.vnd.workedOut'].replace('{dong}', '126.000.000'),
+      m['forms.vnd.workedOutAbove']
+        .replace('{worked}', '126.000.000')
+        .replace('{gap}', '600.000'),
       'and in Change, under its field'
     );
     p.unmount();
     fresh();
     stops = Y24;
+    NEEDS.push({
+      input: 'equityAtStart',
+      words: 'x',
+      account: '4212',
+      usd: '900.00',
+      forms: ['VN-B01-DN'],
+    });
     as('en');
     p = await open(B01_VND);
     t.equal(
       p.text('vnd-chain-equityAtStart|41111'),
       'Not worked out from last year’s statement: the rates for 2024-01-01 – 2024-12-31 aren’t complete.'
     );
+    t.ok(p.one('vnd-input-equityAtStart|4212'), 'two equity fields');
+    t.notOk(
+      p.one('vnd-chain-equityAtStart|4212'),
+      'Product/UX 20 S4: said once, at the first'
+    );
   } finally {
+    if (NEEDS.at(-1)?.account === '4212') NEEDS.pop();
     p.unmount();
   }
   t.end();

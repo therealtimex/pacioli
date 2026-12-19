@@ -63,7 +63,12 @@ import {
   isIndia,
 } from '../lib/gst';
 import { amt, day, isIsoDate, num, today } from '../lib/format';
-import { openingDay, preselectYear, VND_FORMS } from '../lib/vndStatements';
+import {
+  gapOf,
+  openingDay,
+  preselectYear,
+  VND_FORMS,
+} from '../lib/vndStatements';
 import type { Span, StatementRatesView } from '../lib/vndStatements';
 import { earlierTypeIn, typesFor } from '../lib/typeHistory';
 import { isVietnam } from '../lib/vatReturn';
@@ -550,6 +555,7 @@ interface VndTranslation {
     replacedOn: string | null;
     used: {
       key?: string;
+      value?: string;
       fromYearBefore?: true;
       fromStatement?: Span;
       workedOut?: string;
@@ -616,14 +622,24 @@ const vndLine = computed(() => {
   const saved = tr.saved;
   // Issue 111 C3 (LEAD-OK-C3): a saved figure that differs from last
   // year's end, said beside the rates; nothing is refused.
+  // Product/UX 20 S3-3: the figure in use, last year's, and the gap.
   for (const u of saved?.used ?? [])
-    if (u.workedOut)
+    if (u.workedOut) {
+      const g = gapOf(u.value ?? '0', u.workedOut);
       lines.push(
-        t('forms.vnd.line.workedOut', {
-          account: u.key ?? '',
-          dong: amt(u.workedOut, 'VND'),
-        })
+        t(
+          g.above
+            ? 'forms.vnd.line.workedOutAbove'
+            : 'forms.vnd.line.workedOutBelow',
+          {
+            account: u.key ?? '',
+            used: amt(u.value ?? '0', 'VND'),
+            worked: amt(u.workedOut, 'VND'),
+            gap: amt(g.gap, 'VND'),
+          }
+        )
       );
+    }
   return {
     header: t('forms.vnd.header', { from: tr.from }),
     lines,
