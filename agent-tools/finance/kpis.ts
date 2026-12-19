@@ -63,6 +63,19 @@ import { fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { moneyToString } from '../money';
 import { ToolContext } from '../types';
+import {
+  add,
+  F0,
+  Frac,
+  fracOf,
+  over,
+  positive,
+  roundFrac,
+  roundUnits,
+  sub,
+  times,
+} from './frac';
+import { formatUnits } from '../decimal';
 import { readStatutoryForm } from '../tools/forms';
 
 export const DEFAULT_MONTHS = 3;
@@ -186,9 +199,40 @@ export function ratio(a: Money, b: Money, places: number) {
   };
 }
 
+/**
+ * Invoices of `schema` posted and dated from..to: their count and their
+ * grand total in the company currency, tax included, returns netted (a
+ * return's total is negative). Issue 236's supplier timing reads the
+ * purchases here too, so the two tools count them alike.
+ */
+export async function invoicedIn(
+  fyo: Fyo,
+  schema: string,
+  from: string,
+  to: string
+) {
+  const rows = (await fyo.db.getAllRaw(schema, {
+    fields: ['name', 'date', 'baseGrandTotal'],
+    filters: { submitted: true, cancelled: false },
+  })) as Record<string, unknown>[];
+  const inside = rows.filter((r) => {
+    const d = String(r.date ?? '').slice(0, 10);
+    return d >= from && d <= to;
+  });
+  return {
+    count: inside.length,
+    total: inside.reduce(
+      (a, r) => a.add(fyo.pesa(String(r.baseGrandTotal ?? 0))),
+      fyo.pesa(0)
+    ),
+  };
+}
+
 export interface KpiArgs {
   asOf: string;
   months?: number;
+  /** Issue 236: add "collecting N days faster frees about N × daily sales". */
+  fasterCollectionDays?: number;
 }
 
 export async function financeKpis(ctx: ToolContext, args: KpiArgs) {
@@ -469,23 +513,7 @@ export async function financeKpis(ctx: ToolContext, args: KpiArgs) {
   const payables = ofType('Payable', 'cd');
   const total = (xs: { balance: Money }[]) =>
     xs.reduce((a, x) => a.add(x.balance), zero());
-  const invoiced = async (schema: string) => {
-    const rows = (await fyo.db.getAllRaw(schema, {
-      fields: ['name', 'date', 'baseGrandTotal'],
-      filters: { submitted: true, cancelled: false },
-    })) as Record<string, unknown>[];
-    const inside = rows.filter((r) => {
-      const d = String(r.date ?? '').slice(0, 10);
-      return d >= from && d <= to;
-    });
-    return {
-      count: inside.length,
-      total: inside.reduce(
-        (a, r) => a.add(fyo.pesa(String(r.baseGrandTotal ?? 0))),
-        zero()
-      ),
-    };
-  };
+  const invoiced = (schema: string) => invoicedIn(fyo, schema, from, to);
   const sales = await invoiced(ModelNameEnum.SalesInvoice);
   const purchases = await invoiced(ModelNameEnum.PurchaseInvoice);
   const receivable = total(receivables);
@@ -497,6 +525,22 @@ export async function financeKpis(ctx: ToolContext, args: KpiArgs) {
       (r) => accounts.get(r.account)?.accountType === 'Cost of Goods Sold'
     )
     .reduce((a, r) => a.add(r.debit.sub(r.credit)), zero());
+
+  /* ------------------------------- DIO and the CCC (issue 236, 4.8) */
+  const stockRead = vn
+    ? await vnStock(ctx, pack, from, to)
+    : chartStock(leaves, balanceAt, costOfSales);
+  const cycle = cashCycle({
+    days,
+    receivable,
+    payable,
+    sales: sales.total,
+    purchases: purchases.total,
+    stock: stockRead.stock,
+    costOfSales: stockRead.costOfSales,
+    revenue: fyo.pesa(margin.revenue),
+    fasterCollectionDays: args.fasterCollectionDays,
+  });
 
   return {
     asOf: args.asOf,
@@ -617,6 +661,39 @@ export async function financeKpis(ctx: ToolContext, args: KpiArgs) {
       revenue: margin.revenue,
       costOfSales: money(costOfSales),
     },
+    dio: {
+      formula: `${stockRead.stockFrom} at ${to} ÷ ${stockRead.costFrom} ${from}..${to} × ${days} days`,
+      ...cycle.dio,
+      stock: money(stockRead.stock),
+      costOfSales: money(stockRead.costOfSales),
+      ...(stockRead.accounts ? { accounts: stockRead.accounts } : {}),
+    },
+    ccc: {
+      formula:
+        'DSO + DIO − DPO (the invoiced basis: receivables and payables include tax, as dso and dpo), summed from the unrounded figures',
+      ...cycle.ccc,
+    },
+    textbookRatios: {
+      note: "receivables and payables include VAT/GST while revenue and cost of sales do not, so DSO here runs above the invoiced dso by about the tax rate; a lender's own ratio may differ for that reason",
+      dso: {
+        formula: `trade receivables at ${to} ÷ net revenue ${from}..${to} (textbook.revenue) × ${days} days`,
+        ...cycle.dsoT,
+      },
+      dpo: {
+        formula: `trade payables at ${to} ÷ cost of sales ${from}..${to} (dio.costOfSales) × ${days} days`,
+        ...cycle.dpoT,
+      },
+      ccc: {
+        formula:
+          'textbook DSO + DIO − textbook DPO, summed from the unrounded figures',
+        ...cycle.cccT,
+      },
+    },
+    dailySales: {
+      formula: `sales invoiced ${from}..${to} (tax included, returns netted, as dso.sales) ÷ ${days} days`,
+      amount: cycle.dailySales,
+    },
+    ...(cycle.cashFreed ? { cashFreedIllustration: cycle.cashFreed } : {}),
     basis: {
       cashAccounts: data.cashAccounts,
       chart: vn ? pack : 'chart groups',
@@ -820,5 +897,143 @@ async function vnCapital(
     currentAssets: { total: moneyToString(assets) },
     currentLiabilities: { total: moneyToString(liabilities) },
     note: "Pacioli keeps no term on a balance, so every amount is on its short-term line (the form's own note): a long-term loan counts as current here",
+  };
+}
+
+/* -------------------------------------------------------------------- */
+/* DIO and the cash conversion cycle (issue 236, spec 03 4.8)           */
+/* -------------------------------------------------------------------- */
+
+interface StockRead {
+  stockFrom: string;
+  costFrom: string;
+  stock: Money;
+  costOfSales: Money;
+  accounts?: { account: string; balance: string }[];
+}
+
+/**
+ * Vietnam: B01 line 141, stock before the line 142 write-down provision
+ * (net of 151–157 on TT133, of 15x on TT99: only 156 carries the type
+ * Stock), and B02 line 11 (632).
+ */
+async function vnStock(
+  ctx: ToolContext,
+  pack: 'TT133' | 'TT99',
+  fromDate: string,
+  toDate: string
+): Promise<StockRead> {
+  const { fyo } = ctx;
+  const f = VN_FORMS[pack];
+  const b01 = await formLines(ctx, { form: f.b01, asOf: toDate });
+  const b02 = await formLines(ctx, { form: f.b02, fromDate, toDate });
+  return {
+    stockFrom: `${f.b01} line 141 (hàng tồn kho, before the line 142 provision)`,
+    costFrom: `${f.b02} line 11 (giá vốn hàng bán)`,
+    stock: fyo.pesa(b01('141') ?? '0'),
+    costOfSales: fyo.pesa(b02('11') ?? '0'),
+  };
+}
+
+/** Elsewhere: the leaf accounts of type Stock, and Cost of Goods Sold. */
+function chartStock(
+  leaves: AccountInfo[],
+  balanceAt: (account: string, side: 'dc' | 'cd') => Money,
+  costOfSales: Money
+): StockRead {
+  const list = leaves
+    .filter((a) => a.accountType === 'Stock')
+    .map((a) => ({ account: a.name, balance: balanceAt(a.name, 'dc') }))
+    .filter((a) => !a.balance.isZero())
+    .sort((x, y) => x.account.localeCompare(y.account));
+  return {
+    stockFrom:
+      'the balance of the leaf accounts of type Stock (Stock Received But Not Billed is a liability, never stock)',
+    costFrom: 'the movement on the accounts of type Cost of Goods Sold',
+    stock: list.reduce((a, x) => a.add(x.balance), costOfSales.mul(0)),
+    costOfSales,
+    accounts: list.map((a) => ({
+      account: a.account,
+      balance: moneyToString(a.balance),
+    })),
+  };
+}
+
+type Days = { days: string; exact: string } | { days: null; reason: string };
+
+/** A part × days ÷ a whole, exact; or the reason there is none. */
+function daysFigure(f: Frac | string): Days {
+  return typeof f === 'string'
+    ? { days: null, reason: f }
+    : { days: roundFrac(f, 1), exact: roundFrac(f, 6) };
+}
+
+function cashCycle(a: {
+  days: number;
+  receivable: Money;
+  payable: Money;
+  sales: Money;
+  purchases: Money;
+  stock: Money;
+  costOfSales: Money;
+  revenue: Money;
+  fasterCollectionDays?: number;
+}) {
+  const f = (m: Money) => fracOf(moneyToString(m));
+  const D = BigInt(a.days);
+  const per = (part: Money, whole: Money): Frac =>
+    over(times(f(part), D), f(whole));
+  const cogs = positive(f(a.costOfSales));
+  // A figure, or the reason (as dso and dpo give theirs).
+  const dso: Frac | string = a.sales.isPositive()
+    ? per(a.receivable, a.sales)
+    : 'NO_SALES';
+  const dpo: Frac | string = a.purchases.isPositive()
+    ? per(a.payable, a.purchases)
+    : 'NO_PURCHASES';
+  const dio: Frac | string = a.stock.isZero()
+    ? F0
+    : a.stock.isNegative()
+    ? 'NEGATIVE_STOCK'
+    : cogs
+    ? per(a.stock, a.costOfSales)
+    : 'NO_COST_OF_SALES';
+  const dsoT: Frac | string = a.revenue.isPositive()
+    ? per(a.receivable, a.revenue)
+    : 'NO_REVENUE';
+  const dpoT: Frac | string = cogs
+    ? per(a.payable, a.costOfSales)
+    : 'NO_COST_OF_SALES';
+  const cycle = (x: Frac | string, y: Frac | string, z: Frac | string) =>
+    typeof x === 'string'
+      ? x
+      : typeof y === 'string'
+      ? y
+      : typeof z === 'string'
+      ? z
+      : sub(add(x, y), z);
+  const salesF = f(a.sales);
+  const money = (x: Frac) => formatUnits(roundUnits(x), 2);
+  const N = a.fasterCollectionDays;
+  return {
+    dio: {
+      ...daysFigure(dio),
+      ...(a.stock.isZero() ? { reason: 'NO_STOCK' } : {}),
+    },
+    ccc: daysFigure(cycle(dso, dio, dpo)),
+    dsoT: daysFigure(dsoT),
+    dpoT: daysFigure(dpoT),
+    cccT: daysFigure(cycle(dsoT, dio, dpoT)),
+    dailySales: money(over(salesF, fracOf(D))),
+    cashFreed:
+      N === undefined
+        ? null
+        : {
+            label:
+              'an illustration from the average day of the window, not a forecast',
+            formula: `collecting ${N} days faster frees about ${N} × daily sales`,
+            fasterCollectionDays: N,
+            amount: money(times(over(salesF, fracOf(D)), BigInt(N))),
+          },
   };
 }

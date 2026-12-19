@@ -865,6 +865,23 @@ test('company 3: write-offs, journal entries, a foreign invoice, the apart lists
     120 * M
   );
 
+  // Verifier v42 S4: the walk uses the credit up exactly after a partly
+  // covered invoice (100m against 150m, 60m, 40m): no note.
+  await customer(fyo, 'Khách Dư Vừa Hết');
+  await receive(fyo, 'Khách Dư Vừa Hết', '2026-11-20', [], { amount: 100 * M });
+  for (const [key, amount] of [
+    ['EX1', 150],
+    ['EX2', 60],
+    ['EX3', 40],
+  ] as const)
+    n3[key] = await sale(
+      fyo,
+      'Khách Dư Vừa Hết',
+      '2026-11-04',
+      '2026-12-04',
+      amount * M
+    );
+
   // A Pay payment naming a sales invoice is no evidence (check 8).
   n3.T1 = await sale(fyo, 'Khách Trả Nhầm', '2026-11-01', '2026-11-30', 7 * M);
   try {
@@ -1166,6 +1183,25 @@ test('check 10: the apart lists', async (t) => {
     [[[n3.CR2, '60000000.00']], ['40000000.00', undefined, true]],
     'M3: 100m against 150m, 60m and 120m: 60m apart; the 150m (first partly covered) notes the 40m left, never 100m; the 120m stays with no note'
   );
+  const ex = (credit.items as Any[]).filter(
+    (i) => i.party === 'Khách Dư Vừa Hết'
+  );
+  t.deepEqual(
+    [
+      ex.map((i) => [i.invoice, i.creditUsed]),
+      k(n3.EX1)?.outstanding,
+      k(n3.EX1) && 'creditLeft' in k(n3.EX1),
+    ],
+    [
+      [
+        [n3.EX2, '60000000.00'],
+        [n3.EX3, '40000000.00'],
+      ],
+      '150000000.00',
+      false,
+    ],
+    'M3, credit used up exactly (100m against 150m, 60m, 40m): 60m and 40m apart, and the 150m carries no note, not even 0.00 (verifier v42 S4)'
+  );
   const all = await chase(three, { limit: 20, horizonDays: 90 });
   const custs = (await behaviour(three)).customers as Any[];
   const units = (x: string) => BigInt(x.replace('.', ''));
@@ -1208,7 +1244,7 @@ test('check 10: the apart lists', async (t) => {
   );
   t.deepEqual(
     [credit.count, credit.total, rec.count],
-    [3, '150000000.00', 3],
+    [5, '250000000.00', 3],
     'each apart list has its count and total'
   );
 });

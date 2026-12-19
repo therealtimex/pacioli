@@ -31,6 +31,21 @@ import { companyCurrency } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { partyStatement, Side } from '../tools/partyStatement';
+import { DEFAULT_MONTHS, invoicedIn, windowOf } from './kpis';
+import { statedFiscalYear } from 'models/fiscalYear';
+import {
+  add,
+  F0,
+  frac,
+  Frac,
+  nearestWhole,
+  over,
+  positive,
+  roundFrac,
+  roundUnits,
+  sub,
+  times,
+} from './frac';
 
 type Row = Record<string, unknown>;
 
@@ -68,59 +83,11 @@ export const LOOKBACK_MAX = 1095;
 /* Exact fractions                                                     */
 /* ------------------------------------------------------------------ */
 
-/** n ÷ d, d > 0, in lowest terms. */
-export interface Frac {
-  n: bigint;
-  d: bigint;
-}
-
-const absB = (x: bigint) => (x < 0n ? -x : x);
-function gcd(a: bigint, b: bigint): bigint {
-  a = absB(a);
-  b = absB(b);
-  while (b) [a, b] = [b, a % b];
-  return a || 1n;
-}
-export function frac(n: bigint, d = 1n): Frac {
-  if (d === 0n) throw new Error('a fraction over 0');
-  if (d < 0n) [n, d] = [-n, -d];
-  const g = gcd(n, d);
-  return { n: n / g, d: d / g };
-}
-const F0: Frac = { n: 0n, d: 1n };
-const add = (a: Frac, b: Frac) => frac(a.n * b.d + b.n * a.d, a.d * b.d);
-const sub = (a: Frac, b: Frac) => frac(a.n * b.d - b.n * a.d, a.d * b.d);
-const times = (a: Frac, k: bigint) => frac(a.n * k, a.d);
-const over = (a: Frac, b: Frac) => frac(a.n * b.d, a.d * b.n);
-const positive = (a: Frac) => a.n > 0n;
-
-/** `f` rounded half away from zero to `places`, as a fixed-point string. */
-export function roundFrac(f: Frac, places: number): string {
-  const scaled = f.n * 10n ** BigInt(places);
-  const r = (2n * absB(scaled) + f.d) / (2n * f.d);
-  const digits = r.toString().padStart(places + 1, '0');
-  const out = places
-    ? `${digits.slice(0, -places)}.${digits.slice(-places)}`
-    : digits;
-  return scaled < 0n && r !== 0n ? `-${out}` : out;
-}
-
-/**
- * The whole number nearest `f`, half away from zero (4.4): the k with
- * |2N − 2kW| ≤ W for f = N ÷ W, a tie going away from zero.
- */
-export function nearestWhole(f: Frac): number {
-  const r = (2n * absB(f.n) + f.d) / (2n * f.d);
-  return Number(f.n < 0n ? -r : r);
-}
-
+export type { Frac } from './frac';
+export { frac, nearestWhole, roundFrac } from './frac';
 /** Units as a fraction, and a fraction of units as a money string. */
 const unitsFrac = (u: Units) => frac(u);
 const moneyOf = (f: Frac) => formatUnits(roundUnits(f), 2);
-function roundUnits(f: Frac): Units {
-  const r = (2n * absB(f.n) + f.d) / (2n * f.d);
-  return f.n < 0n ? -r : r;
-}
 const u = (v: unknown): Units =>
   v === undefined || v === null || v === ''
     ? ZERO
@@ -226,14 +193,15 @@ export async function settlementEvents(
   const sales = side === 'receivable';
 
   const invoiceRows = (await fyo.db.getAllRaw(schema, {
+    // Only a sales invoice has isPOS (a till sale, never a subject).
     fields: [
       'name',
       'party',
       'date',
       'dueDate',
       'currency',
-      'isPOS',
       'returnAgainst',
+      ...(sales ? ['isPOS'] : []),
     ],
     filters: { submitted: true, cancelled: false },
   })) as Row[];
@@ -610,12 +578,19 @@ export interface Behaviour {
   read: SettlementEvents;
 }
 
-/** The parties with rows on the receivable control accounts by asOf. */
-async function customersOf(fyo: Fyo, asOf: string): Promise<string[]> {
+/** The parties with rows on the side's control accounts by asOf. */
+async function partiesOf(
+  fyo: Fyo,
+  asOf: string,
+  side: Side = 'receivable'
+): Promise<string[]> {
   const accounts = (
     (await fyo.db.getAllRaw(ModelNameEnum.Account, {
       fields: ['name'],
-      filters: { accountType: 'Receivable', isGroup: false },
+      filters: {
+        accountType: side === 'receivable' ? 'Receivable' : 'Payable',
+        isGroup: false,
+      },
     })) as { name: string }[]
   ).map((r) => r.name);
   if (!accounts.length) return [];
@@ -660,7 +635,7 @@ export async function paymentBehaviour(
     if (role === 'Supplier')
       throw fieldError(
         'party',
-        `Party "${args.party}" is a supplier: how customers pay is read here; a supplier's side is not built yet`
+        `Party "${args.party}" is a supplier: how customers pay is read on side "receivable"; for how we pay a supplier, pass side "payable"`
       );
   }
   const from = addDays(asOf, -lookbackDays);
@@ -685,7 +660,7 @@ export async function paymentBehaviour(
 
   const parties = new Set<string>([
     ...byParty.keys(),
-    ...(await customersOf(fyo, asOf)),
+    ...(await partiesOf(fyo, asOf)),
   ]);
   const wanted = [...parties]
     .filter((p) => !args.party || p === args.party)
@@ -909,6 +884,294 @@ export function behaviourOut(fyo: Fyo, b: Behaviour, party?: string) {
       cashAccounts: b.read.cashAccounts,
       source:
         'posted invoices, payments and journal entries, the live ledger only (a cancelled document is gone); outstanding amounts as get_party_statement gives them as at asOf; nothing is written',
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Our own timing with suppliers (4.9, round 2)                        */
+/* ------------------------------------------------------------------ */
+
+export interface SupplierArgs {
+  asOf: string;
+  party?: string;
+  lookbackDays?: number;
+  horizonDays?: number;
+}
+
+export interface BillDue {
+  party: string;
+  name: string;
+  date: string;
+  dueDate: string;
+  hasDueDate: boolean;
+  outstanding: Units;
+  foreign: { currency: string; amount: string } | null;
+}
+
+export interface SupplierTiming {
+  asOf: string;
+  lookbackDays: number;
+  horizonDays: number;
+  window: { from: string; to: string };
+  company: Pl;
+  suppliers: { party: string; pl: Pl }[];
+  illustration:
+    | {
+        window: { fromDate: string; toDate: string; days: number };
+        purchases: Units;
+        invoices: number;
+        pl: Frac;
+      }
+    | { reason: string }
+    | null;
+  bills: BillDue[];
+  read: SettlementEvents;
+}
+
+/**
+ * How the company pays its suppliers (4.9): the PL of 4.3 over its own
+ * cash events on purchase invoices, the illustration when it pays 5 days or
+ * more early, and the bills due in asOf..asOf + horizonDays − 1. It never
+ * suggests paying late and drafts nothing.
+ */
+export async function supplierTiming(
+  fyo: Fyo,
+  args: SupplierArgs
+): Promise<SupplierTiming> {
+  const { asOf } = args;
+  const lookbackDays = args.lookbackDays ?? BEHAVIOUR_DEFAULTS.lookbackDays;
+  const horizonDays = args.horizonDays ?? BEHAVIOUR_DEFAULTS.horizonDays;
+  if (args.party !== undefined) {
+    const role = await roleOf(fyo, args.party);
+    if (role === null)
+      throw fieldError(
+        'party',
+        `Party "${args.party}" does not exist`,
+        'NOT_FOUND'
+      );
+    if (role === 'Customer')
+      throw fieldError(
+        'party',
+        `Party "${args.party}" is a customer: how we pay suppliers is read on side "payable"; for how a customer pays, pass side "receivable"`
+      );
+  }
+  const from = addDays(asOf, -lookbackDays);
+  const window = { from, to: asOf };
+  const read = await settlementEvents(fyo, { side: 'payable', asOf, from });
+  const company = plOf(read.events, window);
+
+  const byParty = new Map<string, CashEvent[]>();
+  for (const e of read.events)
+    byParty.set(e.party, [...(byParty.get(e.party) ?? []), e]);
+  const parties = [
+    ...new Set([...byParty.keys(), ...(await partiesOf(fyo, asOf, 'payable'))]),
+  ].sort(compareNames);
+  const suppliers: SupplierTiming['suppliers'] = [];
+  const last = addDays(asOf, horizonDays - 1);
+  const bills: BillDue[] = [];
+  for (const party of parties) {
+    const role = await roleOf(fyo, party);
+    if (role === null || role === 'Customer') continue;
+    // With a party, its figures and its bills only (lead, v44 S4-4).
+    if (args.party && party !== args.party) continue;
+    suppliers.push({ party, pl: plOf(byParty.get(party) ?? [], window) });
+    const st = await partyStatement(fyo, {
+      party,
+      fromDate: asOf,
+      toDate: asOf,
+      side: 'payable',
+    });
+    for (const i of st.ageing.items) {
+      if (i.bucket === 'onAccount' || !i.outstanding.isPositive()) continue;
+      const inv = read.invoices.get(i.name);
+      if (i.schemaName !== ModelNameEnum.PurchaseInvoice || !inv) continue;
+      if (inv.dueDate < asOf || inv.dueDate > last) continue;
+      let foreign: BillDue['foreign'] = null;
+      if (inv.currency && inv.currency !== companyCurrency(fyo)) {
+        const pos = await foreignInvoicePosition(
+          fyo,
+          ModelNameEnum.PurchaseInvoice,
+          inv.name,
+          undefined,
+          [],
+          asOf
+        );
+        if (pos)
+          foreign = {
+            currency: pos.currency,
+            amount: moneyToString(pos.foreign),
+          };
+      }
+      bills.push({
+        party,
+        name: inv.name,
+        date: inv.date,
+        dueDate: inv.dueDate,
+        hasDueDate: inv.hasDueDate,
+        outstanding: u(moneyToString(i.outstanding)),
+        foreign,
+      });
+    }
+  }
+  bills.sort(
+    (a, b) =>
+      (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0) ||
+      compareNames(a.party, b.party) ||
+      compareNames(a.name, b.name)
+  );
+
+  // The illustration (4.9), over the KPI window (4.8).
+  let illustration: SupplierTiming['illustration'] = null;
+  if (positive(company.W)) {
+    const pl = over(company.N, company.W);
+    if (!positive(add(pl, frac(-BigInt(BEHAVIOUR_DEFAULTS.payEarlyDays))))) {
+      if (!(await statedFiscalYear(fyo)))
+        illustration = { reason: 'NO_FISCAL_YEAR' };
+      else {
+        const spans = windowOf(asOf, DEFAULT_MONTHS);
+        const fromDate = spans[0].fromDate;
+        const toDate = spans[spans.length - 1].toDate;
+        const p = await invoicedIn(
+          fyo,
+          ModelNameEnum.PurchaseInvoice,
+          fromDate,
+          toDate
+        );
+        illustration = {
+          window: {
+            fromDate,
+            toDate,
+            days: daysBetween(fromDate, toDate) + 1,
+          },
+          purchases: u(moneyToString(p.total)),
+          invoices: p.count,
+          pl,
+        };
+      }
+    }
+  }
+  return {
+    asOf,
+    lookbackDays,
+    horizonDays,
+    window,
+    company,
+    suppliers,
+    illustration,
+    bills,
+    read,
+  };
+}
+
+export const SUPPLIER_FORMULA = {
+  weight:
+    'a Pay payment row: its amount × (the payment amount − its write-off) ÷ the payment amount; a journal entry: each purchase invoice its entry debits (lines netted per invoice), up to the cash the entry paid out (its net credit on the cash accounts), pro rata when it paid less; debit notes, revaluations and Receive payments are no cash',
+  days: "the event date − the due date (the invoice date when it has none), in calendar days; the event date is the later of the paying document's date and the invoice's date",
+  paidLateDays:
+    'Σ (weight × days) ÷ Σ weight over our cash events dated in the lookback window, to one decimal (half away from zero): negative when we pay before the due date; n counts the invoices with at least one',
+  illustration:
+    'when we pay 5 days or more early: the purchases invoiced in the key-figures window (get_finance_kpis: tax included, returns netted) ÷ its days × |paidLateDays| is roughly the cash held by suppliers instead of in our bank on an average day; an illustration from the average day, not a forecast',
+  billsDue:
+    "open purchase invoices as at asOf due in asOf..asOf + horizonDays − 1, by due date; pay by = the due date; with a party, that supplier's only",
+};
+
+export function supplierOut(fyo: Fyo, t: SupplierTiming, party?: string) {
+  const ill = t.illustration;
+  const fig = plFigure(t.company);
+  return {
+    asOf: t.asOf,
+    side: 'payable' as const,
+    currency: companyCurrency(fyo),
+    window: span(t.window),
+    company: {
+      ...plOut(t.company),
+      says: fig
+        ? Number(fig.exact) < 0
+          ? `we pay ${fig.days.replace('-', '')} days before the due date (n ${
+              t.company.n
+            })`
+          : Number(fig.exact) > 0
+          ? `we pay ${fig.days} days after the due date (n ${t.company.n})`
+          : `we pay on the due date (n ${t.company.n})`
+        : 'no payment of ours to a supplier in the lookback window',
+    },
+    suppliers: t.suppliers.map((x) => ({ party: x.party, ...plOut(x.pl) })),
+    illustration:
+      ill === null
+        ? null
+        : 'reason' in ill
+        ? { amount: null, reason: ill.reason }
+        : {
+            label:
+              'an illustration from the average day of the window, not a forecast',
+            window: ill.window,
+            purchases: money(ill.purchases),
+            invoices: ill.invoices,
+            dailyPurchases: moneyOf(
+              over(frac(ill.purchases), frac(BigInt(ill.window.days)))
+            ),
+            paidEarlyDays: roundFrac(frac(-ill.pl.n, ill.pl.d), 1),
+            amount: moneyOf(
+              over(
+                times(frac(-ill.pl.n, ill.pl.d), ill.purchases),
+                frac(BigInt(ill.window.days))
+              )
+            ),
+            says: 'roughly this much sits with suppliers instead of in the bank on an average day',
+          },
+    billsDue: {
+      horizonDays: t.horizonDays,
+      fromDate: t.asOf,
+      toDate: addDays(t.asOf, t.horizonDays - 1),
+      count: t.bills.length,
+      total: money(t.bills.reduce((a, b) => a + b.outstanding, ZERO)),
+      items: t.bills.map((b) => ({
+        party: b.party,
+        invoice: b.name,
+        date: b.date,
+        dueDate: b.dueDate,
+        ...(b.hasDueDate ? {} : { noDueDate: true }),
+        payBy: b.dueDate,
+        outstanding: money(b.outstanding),
+        ...(b.foreign ? { foreign: b.foreign } : {}),
+      })),
+    },
+    ...(party
+      ? {
+          events: t.read.events
+            .filter(
+              (e) =>
+                e.party === party &&
+                e.date > t.window.from &&
+                e.date <= t.window.to
+            )
+            .map((e) => ({
+              date: e.date,
+              invoice: e.invoice,
+              schemaName: e.schemaName,
+              document: e.document,
+              dueDate: e.dueDate,
+              days: e.days,
+              amount: moneyOf(e.amount),
+              weight: moneyOf(e.weight),
+              ...(e.noCash ? { noCash: e.noCash } : {}),
+            })),
+        }
+      : {}),
+    formula: SUPPLIER_FORMULA,
+    defaults: {
+      lookbackDays: t.lookbackDays,
+      horizonDays: t.horizonDays,
+      payEarlyDays: BEHAVIOUR_DEFAULTS.payEarlyDays,
+      kpiMonths: DEFAULT_MONTHS,
+    },
+    basis: {
+      cashAccounts: t.read.cashAccounts,
+      never:
+        'Pacioli never suggests paying a supplier late and drafts no payment here',
+      source:
+        'posted purchase invoices, payments and journal entries, the live ledger only (a cancelled document is gone); outstanding amounts as get_party_statement gives them as at asOf; nothing is written',
     },
   };
 }

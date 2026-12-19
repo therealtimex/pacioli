@@ -10,7 +10,10 @@ import {
   LOOKBACK_MAX,
   LOOKBACK_MIN,
   paymentBehaviour,
+  supplierOut,
+  supplierTiming,
 } from '../finance/behaviour';
+import { fieldError } from '../errors';
 import {
   chaseList,
   chaseOut,
@@ -34,6 +37,14 @@ const kpiInput = s.object({
       min: 1,
       max: MAX_MONTHS,
       description: `How many whole months the window holds (${DEFAULT_MONTHS} unless given).`,
+    })
+  ),
+  fasterCollectionDays: s.optional(
+    s.int({
+      min: 1,
+      max: 365,
+      description:
+        'Issue 236: add cashFreedIllustration, "collecting this many days faster frees about that many × daily sales" (an illustration from the window\'s average, not a forecast).',
     })
   ),
 });
@@ -89,7 +100,21 @@ const behaviourInput = s.object({
     s.string({
       max: 200,
       description:
-        'One customer: its figures, and each of its settlement events (date, settling document, due date, days and weight) to check by hand.',
+        'One customer (one supplier, with side "payable"): its figures, and each of its settlement events (date, settling document, due date, days and weight) to check by hand.',
+    })
+  ),
+  side: s.optional(
+    s.enum(
+      ['receivable', 'payable'] as const,
+      'receivable (default): how customers pay us; payable: how we pay our suppliers, with the bills due.'
+    )
+  ),
+  horizonDays: s.optional(
+    s.int({
+      min: HORIZON_MIN,
+      max: HORIZON_MAX,
+      description:
+        'Side "payable" only: list the bills due in asOf..asOf + horizonDays − 1 (7 unless given).',
     })
   ),
   lookbackDays: s.optional(
@@ -107,6 +132,15 @@ export const getPaymentBehaviourTool: ReadTool = {
     'Issue 236: how each customer actually pays, from the settlements Pacioli holds. Read-only: nothing is written; the same books and asOf give the same answer. A settlement event is a posted document taking something off a posted sales invoice (returns and till sales are never subjects): each Receive payment row naming it, weighted by its amount × (the payment amount − its write-off) ÷ the payment amount; each journal entry crediting it (lines netted per invoice), weighted up to the cash the entry moved on the cash accounts, pro rata when it moved less (an allocation of an advance, an offset or a write-off by journal moves none: `settledWithoutCash`, invoices and amount). Credit notes, loyalty points, revaluations and Pay payments are no cash. Its date is the later of the document\'s date and the invoice\'s; `days` = that date − the due date (the invoice date when it has none). Per customer (`customers`) and for the company (`company`), over the lookback window (asOf − lookbackDays, asOf], 365 days unless given: `paidLateDays` = Σ weight × days ÷ Σ weight, to one decimal half away from zero, with `exact`; `n` = invoices with a cash event; `weight`; `onTimeShare` (the weight paid on or before due, percent); `latestEvent`; `delayUsed` {days, basis, n}: the whole number nearest the unrounded figure, the customer\'s when its n is 3 or more, else the company\'s when its n is 3 or more, else 0 with basis none. `open`: each open invoice as at asOf with its outstanding (company currency; `foreign` too for a foreign invoice), days overdue and `expected` = due date + the delay used, never before asOf, or null with `laterThanUsual` when it is already more days overdue than the delay (or than 0): no date is invented. `stretch`: the last 90 days against the rest of the window, "warn" when the recent n is 2 or more, the prior n 3 or more and the recent figure 15 days or more later, else "noWarning" or "notEnoughHistory". With `party`, `events` lists that customer\'s events (date, invoice, document, due date, days, amount, weight, and `noCash` with its reason when it weighs nothing), so each figure can be checked by hand. `formula`, `defaults` (the named constants) and `basis` are on every answer. Refused: an unknown party NOT_FOUND; a supplier, and lookbackDays outside 30–1095, VALIDATION_ERROR.',
   input: behaviourInput,
   async run(ctx, args: InferShape<typeof behaviourInput.shape>) {
+    if (args.side === 'payable') {
+      const t = await supplierTiming(ctx.fyo, args);
+      return supplierOut(ctx.fyo, t, args.party);
+    }
+    if (args.horizonDays !== undefined)
+      throw fieldError(
+        'horizonDays',
+        'horizonDays lists the bills due on side "payable"; for customers, get_chase_list takes its own horizonDays'
+      );
     const b = await paymentBehaviour(ctx.fyo, args);
     return behaviourOut(ctx.fyo, b, args.party);
   },

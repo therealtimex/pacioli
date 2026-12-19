@@ -1,0 +1,222 @@
+{
+  "99": {
+    "dso": {
+      "formula": "trade receivables at 2026-12-31 ÷ sales invoiced 2026-10-01..2026-12-31 (tax included, returns netted) × 92 days",
+      "days": null,
+      "reason": "NO_SALES",
+      "receivables": "0.00",
+      "sales": "0.00",
+      "invoices": 0,
+      "accounts": []
+    },
+    "dpo": {
+      "formula": "trade payables at 2026-12-31 ÷ purchases invoiced 2026-10-01..2026-12-31 (tax included, returns netted) × 92 days",
+      "days": null,
+      "reason": "NO_PURCHASES",
+      "payables": "3000000.00",
+      "purchases": "0.00",
+      "invoices": 0,
+      "accounts": [
+        {
+          "account": "331 - Phải trả cho người bán",
+          "balance": "3000000.00"
+        }
+      ]
+    },
+    "textbook": {
+      "note": "the figures for DSO on revenue and DPO on cost of sales, without tax: revenue is the operating margin's net revenue",
+      "revenue": "0.00",
+      "costOfSales": "92000000.00"
+    }
+  },
+  "152": {
+    "dso": {
+      "formula": "trade receivables at 2026-12-31 ÷ sales invoiced 2026-10-01..2026-12-31 (tax included, returns netted) × 92 days",
+      "days": null,
+      "reason": "NO_SALES",
+      "receivables": "0.00",
+      "sales": "0.00",
+      "invoices": 0,
+      "accounts": []
+    },
+    "dpo": {
+      "formula": "trade payables at 2026-12-31 ÷ purchases invoiced 2026-10-01..2026-12-31 (tax included, returns netted) × 92 days",
+      "days": null,
+      "reason": "NO_PURCHASES",
+      "payables": "3000000.00",
+      "purchases": "0.00",
+      "invoices": 0,
+      "accounts": [
+        {
+          "account": "331 - Phải trả cho người bán",
+          "balance": "3000000.00"
+        }
+      ]
+    },
+    "textbook": {
+      "note": "the figures for DSO on revenue and DPO on cost of sales, without tax: revenue is the operating margin's net revenue",
+      "revenue": "0.00",
+      "costOfSales": "92000000.00"
+    }
+  },
+  "1b": {
+    "dso": {
+      "formula": "trade receivables at 2026-12-31 ÷ sales invoiced 2026-10-01..2026-12-31 (tax included, returns netted) × 92 days",
+      "days": "36.0",
+      "exact": "36.000000",
+      "receivables": "540000000.00",
+      "sales": "1380000000.00",
+      "invoices": 5,
+      "accounts": [
+        {
+          "account": "131 - Phải thu của khách hàng",
+          "balance": "540000000.00"
+        }
+      ]
+    },
+    "dpo": {
+      "formula": "trade payables at 2026-12-31 ÷ purchases invoiced 2026-10-01..2026-12-31 (tax included, returns netted) × 92 days",
+      "days": "20.0",
+      "exact": "20.000000",
+      "payables": "210000000.00",
+      "purchases": "966000000.00",
+      "invoices": 17,
+      "accounts": [
+        {
+          "account": "331 - Phải trả cho người bán",
+          "balance": "210000000.00"
+        }
+      ]
+    },
+    "textbook": {
+      "note": "the figures for DSO on revenue and DPO on cost of sales, without tax: revenue is the operating margin's net revenue",
+      "revenue": "1242000000.00",
+      "costOfSales": "690000000.00"
+    }
+  },
+  "JP": {
+    "dso": {
+      "formula": "trade receivables at 2026-12-31 ÷ sales invoiced 2026-10-01..2026-12-31 (tax included, returns netted) × 92 days",
+      "days": "92.0",
+      "exact": "92.000000",
+      "receivables": "18400.00",
+      "sales": "18400.00",
+      "invoices": 1,
+      "accounts": [
+        {
+          "account": "Debtors",
+          "balance": "18400.00"
+        }
+      ]
+    },
+    "dpo": {
+      "formula": "trade payables at 2026-12-31 ÷ purchases invoiced 2026-10-01..2026-12-31 (tax included, returns netted) × 92 days",
+      "days": "92.0",
+      "exact": "92.000000",
+      "payables": "9200.00",
+      "purchases": "9200.00",
+      "invoices": 1,
+      "accounts": [
+        {
+          "account": "Creditors",
+          "balance": "9200.00"
+        }
+      ]
+    },
+    "textbook": {
+      "note": "the figures for DSO on revenue and DPO on cost of sales, without tax: revenue is the operating margin's net revenue",
+      "revenue": "18400.00",
+      "costOfSales": "92000.00"
+    }
+  },
+  "edge Q1": {
+    "dso": {
+      "formula": "trade receivables at 2026-03-31 ÷ sales invoiced 2026-01-01..2026-03-31 (tax included, returns netted) × 90 days",
+      "days": "90.0",
+      "exact": "90.000000",
+      "receivables": "90000000.00",
+      "sales": "90000000.00",
+      "invoices": 1,
+      "accounts": [
+        {
+          "account": "131 - Phải thu của khách hàng",
+          "balance": "90000000.00"
+        }
+      ]
+    },
+    "dpo": {
+      "formula": "trade payables at 2026-03-31 ÷ purchases invoiced 2026-01-01..2026-03-31 (tax included, returns netted) × 90 days",
+      "days": null,
+      "reason": "NO_PURCHASES",
+      "payables": "0.00",
+      "purchases": "0.00",
+      "invoices": 0,
+      "accounts": []
+    },
+    "textbook": {
+      "note": "the figures for DSO on revenue and DPO on cost of sales, without tax: revenue is the operating margin's net revenue",
+      "revenue": "90000000.00",
+      "costOfSales": "0.00"
+    }
+  },
+  "edge Q2": {
+    "dso": {
+      "formula": "trade receivables at 2026-06-30 ÷ sales invoiced 2026-04-01..2026-06-30 (tax included, returns netted) × 91 days",
+      "days": null,
+      "reason": "NO_SALES",
+      "receivables": "90000000.00",
+      "sales": "0.00",
+      "invoices": 0,
+      "accounts": [
+        {
+          "account": "131 - Phải thu của khách hàng",
+          "balance": "90000000.00"
+        }
+      ]
+    },
+    "dpo": {
+      "formula": "trade payables at 2026-06-30 ÷ purchases invoiced 2026-04-01..2026-06-30 (tax included, returns netted) × 91 days",
+      "days": null,
+      "reason": "NO_PURCHASES",
+      "payables": "0.00",
+      "purchases": "0.00",
+      "invoices": 0,
+      "accounts": []
+    },
+    "textbook": {
+      "note": "the figures for DSO on revenue and DPO on cost of sales, without tax: revenue is the operating margin's net revenue",
+      "revenue": "0.00",
+      "costOfSales": "5000000.00"
+    }
+  },
+  "edge Q3": {
+    "dso": {
+      "formula": "trade receivables at 2026-09-30 ÷ sales invoiced 2026-07-01..2026-09-30 (tax included, returns netted) × 92 days",
+      "days": null,
+      "reason": "NO_SALES",
+      "receivables": "90000000.00",
+      "sales": "0.00",
+      "invoices": 0,
+      "accounts": [
+        {
+          "account": "131 - Phải thu của khách hàng",
+          "balance": "90000000.00"
+        }
+      ]
+    },
+    "dpo": {
+      "formula": "trade payables at 2026-09-30 ÷ purchases invoiced 2026-07-01..2026-09-30 (tax included, returns netted) × 92 days",
+      "days": null,
+      "reason": "NO_PURCHASES",
+      "payables": "0.00",
+      "purchases": "0.00",
+      "invoices": 0,
+      "accounts": []
+    },
+    "textbook": {
+      "note": "the figures for DSO on revenue and DPO on cost of sales, without tax: revenue is the operating margin's net revenue",
+      "revenue": "0.00",
+      "costOfSales": "0.00"
+    }
+  }
+}
