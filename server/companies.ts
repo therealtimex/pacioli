@@ -40,6 +40,7 @@ import {
   workspaceContest,
   workspaceSlugOf,
 } from './workspaceBinding';
+import { installWhatIfOpener } from './whatif/install';
 
 /**
  * #68 (lead r85): why `company_token_required` was answered, for the
@@ -92,6 +93,8 @@ const registry = new Map<string, CompanyContext>([[MAIN_COMPANY, main]]);
 setCompanyCounter(() => registry.size);
 // #87: the approval core tells another open company's key from an earlier one.
 setCompanyLister(() => [...registry.values()]);
+// Issue 234 round 2: and the opener of a company's what-if copies.
+installWhatIfOpener();
 
 /**
  * PACIOLI_MAX_OPEN_COMPANIES: a whole number of at least 1; anything else

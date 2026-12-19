@@ -224,6 +224,29 @@ function entries(fyo: Fyo, companyId: string): Entry[] {
   return copyIds(root).map((id) => readEntry(root, id, companyId));
 }
 
+/**
+ * Issue 234 round 2: the company's copy `id`, readable and this company's
+ * (marker: company, id and path), or NOT_FOUND / CONFLICT WHATIF_BROKEN.
+ */
+export function copyEntry(
+  fyo: Fyo,
+  companyId: string,
+  id: string
+): { marker: CopyMarker; file: string } {
+  assertCopyId(id, 'copyId');
+  const root = whatIfRootOf(fyo);
+  const e = readEntry(root, id, companyId);
+  if (e.ok) return { marker: e.marker, file: e.file };
+  if (e.reason === 'no_copy_file' && !fs.existsSync(path.join(root, id)))
+    throw notFound(id);
+  throw fieldError(
+    'copyId',
+    `whatif/${id}/ is not a readable copy of this company (${e.reason}): it is not opened. A person checks what it holds and removes it by hand`,
+    'CONFLICT',
+    { reason: 'WHATIF_BROKEN', broken: e.reason }
+  );
+}
+
 /** list_whatif: the company's copies and the folders that aren't one. */
 export function listCopies(fyo: Fyo, companyId: string) {
   const ttlDays = whatIfTtlDays();
