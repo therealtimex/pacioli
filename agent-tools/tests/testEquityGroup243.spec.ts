@@ -18,6 +18,7 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
+import { handleViewRequest } from '../viewHttp';
 import { APPROVER_ACTION } from '../selfApproval';
 import { je, read } from './companyL241';
 
@@ -275,6 +276,97 @@ test('Guatemala set up before: the owner adds Patrimonio Neto and its accounts',
     );
   } finally {
     await fyo.close();
+  }
+});
+
+const bsView = async (fyo: Fyo, date: string) =>
+  (
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'balance-sheet' as Any,
+        query: { date },
+        params: {},
+        headers: { authorization: `Bearer ${TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    )) as Any
+  ).payload.balanceSheet;
+
+test('the Balance Sheet view: equityOutside on its date, the balance as the sheet shows it, moved since on an older sheet', async (t) => {
+  const india = await indiaBefore();
+  const gt = await guatemalaBefore();
+  try {
+    t.notOk(
+      (await bsView(india, '2026-05-31')).equityOutside,
+      'no balance yet: nothing'
+    );
+    await je(india, '2026-05-04', [
+      [BANK, '1000', 0],
+      ['Shareholders Funds', 0, '1000'],
+    ]);
+    const may = await bsView(india, '2026-05-31');
+    t.deepEqual(may.equityOutside, {
+      equityGroup: false,
+      addEquityGroup: { root: 'Equity', accounts: INDIA },
+      accounts: [
+        {
+          account: 'Shareholders Funds',
+          rootType: 'Liability',
+          parentAccount: 'Capital Account',
+          balance: '1000.00',
+          balanceToday: '1000.00',
+          movedSince: false,
+        },
+      ],
+    });
+    await settings(india, { addEquityGroup: true });
+    await je(india, '2026-06-01', [
+      ['Shareholders Funds', '1000', 0],
+      ['Equity Share Capital', 0, '1000'],
+    ]);
+    t.deepEqual(
+      (await bsView(india, '2026-05-31')).equityOutside.accounts.map(
+        (a: Any) => [a.balance, a.balanceToday, a.movedSince]
+      ),
+      [['1000.00', '0.00', true]],
+      'May’s sheet: moved since'
+    );
+    t.notOk(
+      (await bsView(india, '2026-06-30')).equityOutside,
+      'June’s sheet: nothing outside'
+    );
+    t.notOk(
+      (
+        (await handleViewRequest(
+          {
+            method: 'GET',
+            route: 'balance-sheet' as Any,
+            query: { date: '2026-05-31', format: 'csv' },
+            params: {},
+            headers: { authorization: `Bearer ${TOKEN}` },
+          },
+          { getFyo: () => india }
+        )) as Any
+      ).payload.balanceSheet.equityOutside,
+      'not in the CSV'
+    );
+    await je(gt, '2026-02-02', [
+      [BANK, '250000', 0],
+      ['Capital', 0, '250000'],
+    ]);
+    t.deepEqual(
+      (await bsView(gt, '2026-02-28')).equityOutside.accounts.map((a: Any) => [
+        a.account,
+        a.rootType,
+        a.balance,
+      ]),
+      [['Capital', 'Asset', '-250000.00']],
+      'under Assets: a credit shown as the sheet shows it, negative'
+    );
+  } finally {
+    await india.close();
+    await gt.close();
   }
 });
 
