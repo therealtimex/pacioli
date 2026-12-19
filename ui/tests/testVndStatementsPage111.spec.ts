@@ -369,6 +369,11 @@ test('S2-1, Q2: in VND, the ended years; the year’s rates asked in the form’
     );
     t.deepEqual(reads, [], 'the form isn’t read yet');
     t.deepEqual(
+      [p.one('csv'), p.one('form-pdf')],
+      [null, null],
+      'nothing to download yet'
+    );
+    t.deepEqual(
       [
         'closingRate|',
         'averageRate|',

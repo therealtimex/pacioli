@@ -116,17 +116,13 @@ export async function savedYearInput(
 
 /** #111 C2 (S3-7): savedWords in Vietnamese, for the CSV and PDF. */
 export function savedWordsVi(saved: SavedYearInput): string {
-  const day = (iso: string) =>
-    `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
   const before = saved.used.some((u) => u.fromYearBefore)
     ? ' Tỷ giá đầu năm và tỷ giá so sánh là tỷ giá đã lưu cho năm trước.'
     : '';
   return `Tỷ giá do chủ doanh nghiệp lưu${
-    saved.savedOn ? ` ngày ${day(saved.savedOn)}` : ''
+    saved.savedOn ? ` ngày ${saved.savedOn}` : ''
   }${
-    saved.replacedOn
-      ? `, thay cho tỷ giá lưu ngày ${day(saved.replacedOn)}`
-      : ''
+    saved.replacedOn ? `, thay cho tỷ giá lưu ngày ${saved.replacedOn}` : ''
   }.${before}`;
 }
 

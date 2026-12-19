@@ -77,9 +77,6 @@ export function formatRate(rate: string): string {
 export function formatRateVi(rate: string): string {
   return formatRate(rate).replace(/[.,]/g, (m) => (m === ',' ? '.' : ','));
 }
-/** #111 C2: 2026-12-31 → "31/12/2026". */
-export const dayVi = (iso: string) =>
-  `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 /** #111 C2: the header in Vietnamese, beside the English one. */
 const headerVi = (from: string) =>
   `Trình bày bằng VND, chuyển đổi từ sổ sách ghi bằng ${from}.`;
@@ -539,13 +536,13 @@ export async function makeTranslator(
   const ratesWordsVi = position
     ? `Tỷ giá (VND/${from}): tài sản và nợ phải trả ${v(
         input.closingRate!
-      )}, tại ngày ${dayVi(asOf)}; doanh thu và chi phí ${v(
+      )}, tại ngày ${asOf}; doanh thu và chi phí ${v(
         input.averageRate!
       )}, tỷ giá bình quân năm; vốn góp theo tỷ giá ngày góp vốn.${
         prior && input.openingRate
           ? ` Đầu năm: tài sản và nợ phải trả ${v(
               input.openingRate
-            )}, tại ngày ${dayVi(priorTo)}${
+            )}, tại ngày ${priorTo}${
               input.comparativeAverageRate
                 ? `; doanh thu và chi phí chưa kết chuyển ${v(
                     input.comparativeAverageRate
@@ -767,17 +764,17 @@ async function cashFlowTranslator(
           input.openingRate
             ? `tiền đầu năm ${formatRateVi(
                 input.openingRate
-              )}, tại ngày ${dayVi(dayBefore)}; `
+              )}, tại ngày ${dayBefore}; `
             : ''
-        }tiền cuối năm ${formatRateVi(input.closingRate!)}, tại ngày ${dayVi(
-          toDate
-        )}.${
+        }tiền cuối năm ${formatRateVi(
+          input.closingRate!
+        )}, tại ngày ${toDate}.${
           prior && input.comparativeAverageRate && input.comparativeOpeningRate
             ? ` Năm trước: lưu chuyển tiền ${formatRateVi(
                 input.comparativeAverageRate
               )}, tỷ giá bình quân năm đó; tiền đầu năm ${formatRateVi(
                 input.comparativeOpeningRate
-              )}, tại ngày ${dayVi(priorStart)}.`
+              )}, tại ngày ${priorStart}.`
             : ''
         }`,
       },

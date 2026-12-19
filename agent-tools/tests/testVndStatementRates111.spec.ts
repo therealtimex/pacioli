@@ -342,7 +342,7 @@ test('C2 (S3-7): at saved rates, the CSV and PDF say it in Vietnamese too, with 
   const rows = csv.csv.split(/\r?\n/);
   t.ok(rows[2].includes('Trình bày bằng VND'), rows[2]);
   t.ok(
-    /Tỷ giá do chủ doanh nghiệp lưu ngày \d\d\/\d\d\/\d{4}\./.test(rows[3]),
+    /Tỷ giá do chủ doanh nghiệp lưu ngày \d{4}-\d\d-\d\d\./.test(rows[3]),
     rows[3]
   );
   t.ok(/Rates saved by the owner on \d{4}-\d\d-\d\d/.test(rows[5]), rows[5]);
@@ -353,7 +353,7 @@ test('C2 (S3-7): at saved rates, the CSV and PDF say it in Vietnamese too, with 
     translation: { saved: true },
   });
   t.ok(
-    /^Tỷ giá \(VND\/USD\): lưu chuyển tiền .*, tỷ giá bình quân năm; .*tiền cuối năm .*, tại ngày 31\/12\/2026\. Tỷ giá do chủ doanh nghiệp lưu ngày/.test(
+    /^Tỷ giá \(VND\/USD\): lưu chuyển tiền .*, tỷ giá bình quân năm; .*tiền cuối năm .*, tại ngày 2026-12-31\. Tỷ giá do chủ doanh nghiệp lưu ngày/.test(
       pdf.model.notes[1]
     ),
     pdf.model.notes[1]

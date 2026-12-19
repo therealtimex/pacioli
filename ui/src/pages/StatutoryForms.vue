@@ -1180,6 +1180,7 @@ watch(
           !tt132Form &&
           !printWaits &&
           !interimOff &&
+          (!inVnd || vndComplete) &&
           listBlock !== 'error'
         "
         #actions
