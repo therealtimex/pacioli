@@ -93,6 +93,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'delinquent-units': '/api/view/delinquent-units',
   'party-statement': '/api/view/party-statement',
   overdue: '/api/view/overdue',
+  collections: '/api/view/collections',
+  'collections-party': '/api/view/collections-party',
   batch: '/api/view/batch',
   serial: '/api/view/serial',
   'item-batches': '/api/view/item-batches',

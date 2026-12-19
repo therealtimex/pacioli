@@ -162,9 +162,9 @@ test('vn12 piece 7: the sections of each owner’s menu, their own page in it, a
   t.end();
 });
 
-test('vn12 piece 7: Overdue is under Sales for customers and under Purchases for suppliers', async (t) => {
+test('vn12 piece 7, issue 236 round 3: Collections is under Sales (its customer pages too), Overdue’s suppliers under Purchases, its customers on the accountant’s page', async (t) => {
   await as('micro');
-  const bar = await mountPage(navBar, { route: '/overdue' });
+  const bar = await mountPage(navBar, { route: '/collections' });
   const open = () =>
     nodes(bar.root)
       .filter((x) => String(x.props.class ?? '').includes('nav-link-open'))
@@ -174,12 +174,24 @@ test('vn12 piece 7: Overdue is under Sales for customers and under Purchases for
       .filter((x) => x.tag === 'a' && x.props['aria-current'] === 'page')
       .map((x) => String(x.props.href));
   const seen = [[open(), current()]];
-  await bar.push('/overdue?side=payable');
-  seen.push([open(), current()]);
+  for (const to of [
+    '/collections/Kh%C3%A1ch%20A',
+    '/overdue?side=payable',
+    '/overdue',
+    '/dimensions',
+  ]) {
+    await bar.push(to);
+    seen.push([open(), current()]);
+  }
   bar.unmount();
   t.deepEqual(seen, [
-    [['nav.sales'], ['/overdue']],
+    [['nav.sales'], ['/collections']],
+    // A customer's page: Collections stays the current link.
+    [['nav.sales'], ['/collections']],
     [['nav.purchases'], ['/overdue?side=payable']],
+    // The customers' Overdue as any page on the accountant's page.
+    [[], []],
+    [[], []],
   ]);
   t.end();
 });

@@ -252,6 +252,7 @@ export default language({
     'rnb.toStockTie': 'Kho và sổ cái',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Quá hạn',
+    'nav.collections': 'Thu hồi nợ',
     // #91: donors and acknowledgment letters.
     'nav.donors': 'Nhà tài trợ',
     'donors.title': 'Nhà tài trợ',
@@ -547,6 +548,71 @@ export default language({
     'overdue.col.due': 'Hạn thanh toán',
     'overdue.col.days': 'Số ngày quá hạn',
     'overdue.col.outstanding': 'Còn lại',
+    // Issue 236 round 3: the Collections page and a customer's page.
+    'collections.title': 'Thu hồi nợ',
+    'collections.intro':
+      'Gọi ai trong tuần này, và vì sao: các hóa đơn cần đòi trước, theo thứ tự, dựa trên cách mỗi khách hàng thường trả. Việc gửi nhắc nợ nằm ngoài Pacioli.',
+    'collections.everythingOverdue': 'Tất cả khoản quá hạn',
+    'collections.within': 'Đến hạn trong (ngày)',
+    'collections.withinRefused': 'Nhập số ngày nguyên từ 1 đến {max}.',
+    'collections.none': 'Tuần này không có khoản nào cần đòi.',
+    'collections.noHistory':
+      'Chưa đủ 3 hóa đơn được trả trong {days} ngày qua, nên chưa có độ trễ thông thường: mỗi hóa đơn được dự kiến thu vào ngày đến hạn.',
+    'collections.callThisWeek': 'Gọi trong tuần này: {shown} trên {count}',
+    'collections.showAll': 'Xem tất cả',
+    'collections.showFewer': 'Chỉ xem 3 khoản đầu',
+    'collections.totals': 'Toàn bộ danh sách, kể cả khoản chưa hiển thị:',
+    'collections.groupTotal': '{group} {count}, {total}',
+    'collections.group.A': 'Trễ hơn thường lệ',
+    'collections.group.B': 'Quá hạn',
+    'collections.group.C': 'Sắp đến hạn',
+    'collections.creditLeft': 'Số dư có của khách, {amount}, bù được một phần.',
+    'collections.noContact': 'Chưa có số điện thoại hoặc email',
+    'collections.howTheyPay': 'Cách khách trả tiền',
+    'collections.stretch.title': 'Trả chậm hơn trước',
+    'collections.stretch.line':
+      '{party}: trung bình trễ {recent} ngày trong 90 ngày qua, trước đó {prior} ngày (chậm hơn {difference} ngày).',
+    'collections.stretch.open': 'Còn mở {open}, quá hạn {overdue}.',
+    'collections.apart.title': 'Để riêng ({count})',
+    'collections.apart.recorded': 'đang ghi nhận thanh toán:',
+    'collections.apart.credit': 'số dư có của khách bù đủ (dùng {amount}).',
+    'collections.notEnoughHistory.other':
+      '{count} khách hàng chưa đủ lịch sử để biết có trả chậm hơn trước hay không.',
+    'collections.onTime': 'đúng hạn',
+    'collections.daysLate.other': 'trễ {count} ngày',
+    'collections.daysEarly.other': 'sớm {count} ngày',
+    'collections.usual.customer.other': 'Thường trả {delay} ({count} hóa đơn).',
+    'collections.usual.company':
+      'Khách này có ít hóa đơn; khách hàng của công ty thường trả {delay}.',
+    'collections.overdueDays.other': 'Quá hạn {count} ngày.',
+    'collections.dueOn': 'Đến hạn {date}.',
+    'collections.expect': 'Dự kiến thu khoảng {date}.',
+    'collections.party.intro':
+      'Cách khách hàng này trả tiền, từ các khoản thanh toán ghi nhận cho hóa đơn của họ. Chỉ xem.',
+    'collections.party.none': 'Chưa có gì được ghi nhận cho khách hàng này.',
+    'collections.party.noFigure':
+      'Không có khoản thanh toán nào của khách trong {days} ngày qua, nên chưa có số liệu riêng.',
+    'collections.party.figure.other':
+      'Trung bình {days} ngày sau ngày đến hạn ({count} hóa đơn); số âm là trả sớm.',
+    'collections.party.onTime':
+      '{percent}% được trả đúng hạn hoặc sớm, tính theo số tiền.',
+    'collections.party.noDelay':
+      'Chưa có độ trễ thông thường: hóa đơn được dự kiến thu vào ngày đến hạn.',
+    'collections.party.open': 'Còn mở {open}, trong đó quá hạn {overdue}.',
+    'collections.party.statement': 'Bảng kê công nợ',
+    'collections.party.events': 'Các khoản thanh toán từ {from} đến {to}',
+    'collections.party.noEvents': 'Không có khoản thanh toán nào trong kỳ này.',
+    'collections.party.withoutCash.other':
+      '{count} hóa đơn được tất toán không bằng tiền (phân bổ tiền ứng trước, bù trừ hoặc xóa nợ): {amount}, không tính.',
+    'collections.col.date': 'Ngày trả',
+    'collections.col.invoice': 'Hóa đơn',
+    'collections.col.document': 'Chứng từ tất toán',
+    'collections.col.due': 'Đến hạn',
+    'collections.col.days': 'Số ngày trễ',
+    'collections.col.amount': 'Số tiền',
+    'collections.col.weight': 'Được tính',
+    'collections.noCash': 'không bằng tiền',
+    'overdue.toCollections': 'Gọi ai trước',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Phiếu nhập, phiếu xuất và hóa đơn',
     'links.madeFrom': 'Lập từ',
@@ -7643,6 +7709,8 @@ export default language({
       'Thiết lập đang trỏ tới tài khoản tổng hợp thay vì tài khoản chi tiết.',
     'nav.about.dimensions': 'Thẻ để lập báo cáo theo bộ phận hoặc dự án.',
     'nav.about.overdue': 'Hóa đơn quá hạn, theo khách hàng hoặc nhà cung cấp.',
+    'nav.about.collections':
+      'Gọi ai trong tuần này, và vì sao: hóa đơn quá hạn và sắp đến hạn, theo thứ tự.',
     'nav.about.units': 'Các căn của hiệp hội và chủ căn.',
     'nav.about.assessments': 'Cách hiệp hội thu phí các chủ căn.',
     'nav.about.delinquent': 'Các căn có phí quá hạn, nợ lâu nhất trước.',

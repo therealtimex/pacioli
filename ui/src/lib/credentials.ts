@@ -145,6 +145,9 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'stock-tie',
   'received-not-billed',
   'overdue',
+  // Issue 236 round 3 (Product/UX S4): the same sign-ins as Overdue.
+  'collections',
+  'collections-party',
   'dimensions',
   // ui r186 (core r138, issue 104 P6): an association's units and a unit's
   // ledger read as the other lists do; the forms are the owner's.
@@ -380,6 +383,8 @@ const VIEW_WORDS: Record<string, string> = {
   'stock-balance': 'nav.stockBalance',
   'stock-value-tie': 'nav.stockTie',
   overdue: 'nav.overdue',
+  collections: 'nav.collections',
+  'collections-party': 'nav.collections',
   'received-not-billed': 'nav.rnb',
   donors: 'nav.donors',
   accounts: 'credentials.read.accounts',

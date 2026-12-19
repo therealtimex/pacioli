@@ -78,6 +78,12 @@ const forecastInput = s.object({
       'Add, in every row, the average cash a month moved over the last whole months (up to 3) by journal entries between cash and income or expense accounts and payments on account, labelled "run rate (assumed)". Off unless asked.'
     )
   ),
+  timing: s.optional(
+    s.enum(
+      ['dueDate', 'behaviour'] as const,
+      "Issue 236: dueDate (default) dates every open invoice on its due date. behaviour dates each open sales invoice on its expected date (its due date + the customer's usual delay, as get_payment_behaviour gives it, never before asOf), or with the overdue items when it is already later than usual; each such item carries its dueDate and delay. Payables, credit notes and till sales stay on their due dates."
+    )
+  ),
 });
 
 export const getCashForecastTool: ReadTool = {

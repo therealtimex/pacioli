@@ -253,6 +253,7 @@ export default language({
     'rnb.toStockTie': 'Stock and the ledger',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Overdue',
+    'nav.collections': 'Collections',
     // #91: donors and acknowledgment letters.
     'nav.donors': 'Donors',
     'donors.title': 'Donors',
@@ -565,6 +566,84 @@ export default language({
     'overdue.col.due': 'Due',
     'overdue.col.days': 'Days overdue',
     'overdue.col.outstanding': 'Outstanding',
+    // Issue 236 round 3: the Collections page and a customer's page.
+    'collections.title': 'Collections',
+    'collections.intro':
+      'Who to call this week, and why: the invoices to chase first, in order, from how each customer usually pays. Sending a reminder is outside Pacioli.',
+    'collections.everythingOverdue': 'Everything overdue',
+    'collections.within': 'Due within (days)',
+    'collections.withinRefused':
+      'Enter a whole number of days from 1 to {max}.',
+    'collections.none': 'Nothing to chase this week.',
+    'collections.noHistory':
+      'Fewer than 3 invoices paid in the last {days} days, so there is no usual delay yet: each invoice is expected on its due date.',
+    'collections.callThisWeek': 'Call this week: {shown} of {count}',
+    'collections.showAll': 'Show all',
+    'collections.showFewer': 'Show the first 3',
+    'collections.totals': 'The whole list, including any not shown:',
+    'collections.groupTotal': '{group} {count}, {total}',
+    'collections.group.A': 'Later than usual',
+    'collections.group.B': 'Overdue',
+    'collections.group.C': 'Due soon',
+    'collections.creditLeft':
+      'Their credit on account, {amount}, covers part of it.',
+    'collections.noContact': 'No phone or email recorded',
+    'collections.howTheyPay': 'How they pay',
+    'collections.stretch.title': 'Paying later than before',
+    'collections.stretch.line':
+      '{party}: {recent} days late on average in the last 90 days, {prior} before ({difference} more).',
+    'collections.stretch.open': '{open} open, {overdue} overdue.',
+    'collections.apart.title': 'Set apart ({count})',
+    'collections.apart.recorded': 'a payment is being recorded:',
+    'collections.apart.credit':
+      'their credit on account covers it ({amount} of it used).',
+    'collections.notEnoughHistory.one':
+      '{count} customer has too little history to tell whether they pay later than before.',
+    'collections.notEnoughHistory.other':
+      '{count} customers have too little history to tell whether they pay later than before.',
+    'collections.onTime': 'on time',
+    'collections.daysLate.one': '{count} day late',
+    'collections.daysLate.other': '{count} days late',
+    'collections.daysEarly.one': '{count} day early',
+    'collections.daysEarly.other': '{count} days early',
+    'collections.usual.customer.one': 'Usually pays {delay} ({count} invoice).',
+    'collections.usual.customer.other':
+      'Usually pays {delay} ({count} invoices).',
+    'collections.usual.company':
+      'Too few invoices of their own; customers here usually pay {delay}.',
+    'collections.overdueDays.one': '{count} day overdue.',
+    'collections.overdueDays.other': '{count} days overdue.',
+    'collections.dueOn': 'Due {date}.',
+    'collections.expect': 'Expected around {date}.',
+    'collections.party.intro':
+      'How this customer pays, from the payments recorded against their invoices. Read-only.',
+    'collections.party.none': 'Nothing recorded for this customer yet.',
+    'collections.party.noFigure':
+      'No payment from them in the last {days} days, so no figure of their own.',
+    'collections.party.figure.one':
+      'On average {days} days after the due date ({count} invoice); below 0 is early.',
+    'collections.party.figure.other':
+      'On average {days} days after the due date ({count} invoices); below 0 is early.',
+    'collections.party.onTime': '{percent}% paid on time or early, by amount.',
+    'collections.party.noDelay':
+      'No usual delay yet: an invoice is expected on its due date.',
+    'collections.party.open': '{open} open, {overdue} of it overdue.',
+    'collections.party.statement': 'Statement',
+    'collections.party.events': 'Payments from {from} to {to}',
+    'collections.party.noEvents': 'No payments in this period.',
+    'collections.party.withoutCash.one':
+      '{count} invoice settled without cash (an advance allocated, an offset or a write-off): {amount}, not counted.',
+    'collections.party.withoutCash.other':
+      '{count} invoices settled without cash (an advance allocated, an offset or a write-off): {amount}, not counted.',
+    'collections.col.date': 'Paid',
+    'collections.col.invoice': 'Invoice',
+    'collections.col.document': 'Settled by',
+    'collections.col.due': 'Due',
+    'collections.col.days': 'Days late',
+    'collections.col.amount': 'Amount',
+    'collections.col.weight': 'Counted',
+    'collections.noCash': 'no cash',
+    'overdue.toCollections': 'Who to call first',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Receipts, shipments and invoices',
     'links.madeFrom': 'Made from',
@@ -7825,6 +7904,8 @@ export default language({
       'Settings that name a group account instead of one of its accounts.',
     'nav.about.dimensions': 'Tags for reports by department or project.',
     'nav.about.overdue': 'Invoices past due, by customer or supplier.',
+    'nav.about.collections':
+      'Who to call this week, and why: overdue and soon-due invoices, ranked.',
     'nav.about.units': 'The association’s units and their owners.',
     'nav.about.assessments': 'How the association bills its owners.',
     'nav.about.delinquent': 'Units with a fee past due, oldest debt first.',

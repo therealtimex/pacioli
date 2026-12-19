@@ -274,6 +274,7 @@ export default language({
     'rnb.toStockTie': 'Magazyn a księga',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Zaległości',
+    'nav.collections': 'Windykacja',
     // #91: donors and acknowledgment letters.
     'nav.donors': 'Darczyńcy',
     'donors.title': 'Darczyńcy',
@@ -627,6 +628,104 @@ export default language({
     'overdue.col.due': 'Termin',
     'overdue.col.days': 'Dni po terminie',
     'overdue.col.outstanding': 'Do zapłaty',
+    // Issue 236 round 3: the Collections page and a customer's page.
+    'collections.title': 'Windykacja',
+    'collections.intro':
+      'Do kogo zadzwonić w tym tygodniu i dlaczego: faktury do upomnienia w pierwszej kolejności, według tego, jak zwykle płaci każdy klient. Wysyłanie przypomnień odbywa się poza Pacioli.',
+    'collections.everythingOverdue': 'Wszystkie zaległości',
+    'collections.within': 'Termin w ciągu (dni)',
+    'collections.withinRefused': 'Wpisz całkowitą liczbę dni od 1 do {max}.',
+    'collections.none': 'W tym tygodniu nie ma czego upominać.',
+    'collections.noHistory':
+      'Mniej niż 3 faktury zapłacone w ostatnich {days} dniach, więc nie ma jeszcze zwykłego opóźnienia: każda faktura jest oczekiwana w terminie płatności.',
+    'collections.callThisWeek':
+      'Do zadzwonienia w tym tygodniu: {shown} z {count}',
+    'collections.showAll': 'Pokaż wszystkie',
+    'collections.showFewer': 'Pokaż pierwsze 3',
+    'collections.totals': 'Cała lista, łącznie z niepokazanymi:',
+    'collections.groupTotal': '{group} {count}, {total}',
+    'collections.group.A': 'Później niż zwykle',
+    'collections.group.B': 'Po terminie',
+    'collections.group.C': 'Wkrótce termin',
+    'collections.creditLeft': 'Nadpłata klienta, {amount}, pokrywa część.',
+    'collections.noContact': 'Brak telefonu i e-maila',
+    'collections.howTheyPay': 'Jak płaci',
+    'collections.stretch.title': 'Płaci później niż wcześniej',
+    'collections.stretch.line':
+      '{party}: średnio {recent} dni po terminie w ostatnich 90 dniach, wcześniej {prior} (o {difference} więcej).',
+    'collections.stretch.open': 'Otwarte {open}, po terminie {overdue}.',
+    'collections.apart.title': 'Odłożone ({count})',
+    'collections.apart.recorded': 'płatność jest w trakcie księgowania:',
+    'collections.apart.credit':
+      'pokrywa ją nadpłata klienta (wykorzystano {amount}).',
+    'collections.notEnoughHistory.one':
+      '{count} klient ma zbyt krótką historię, by ocenić, czy płaci później niż wcześniej.',
+    'collections.notEnoughHistory.few':
+      '{count} klientów ma zbyt krótką historię, by ocenić, czy płacą później niż wcześniej.',
+    'collections.notEnoughHistory.many':
+      '{count} klientów ma zbyt krótką historię, by ocenić, czy płacą później niż wcześniej.',
+    'collections.notEnoughHistory.other':
+      '{count} klienta ma zbyt krótką historię, by ocenić, czy płacą później niż wcześniej.',
+    'collections.onTime': 'w terminie',
+    'collections.daysLate.one': '{count} dzień po terminie',
+    'collections.daysLate.few': '{count} dni po terminie',
+    'collections.daysLate.many': '{count} dni po terminie',
+    'collections.daysLate.other': '{count} dnia po terminie',
+    'collections.daysEarly.one': '{count} dzień przed terminem',
+    'collections.daysEarly.few': '{count} dni przed terminem',
+    'collections.daysEarly.many': '{count} dni przed terminem',
+    'collections.daysEarly.other': '{count} dnia przed terminem',
+    'collections.usual.customer.one': 'Zwykle płaci {delay} ({count} faktura).',
+    'collections.usual.customer.few': 'Zwykle płaci {delay} ({count} faktury).',
+    'collections.usual.customer.many': 'Zwykle płaci {delay} ({count} faktur).',
+    'collections.usual.customer.other':
+      'Zwykle płaci {delay} ({count} faktury).',
+    'collections.usual.company':
+      'Za mało własnych faktur; klienci firmy zwykle płacą {delay}.',
+    'collections.overdueDays.one': '{count} dzień po terminie.',
+    'collections.overdueDays.few': '{count} dni po terminie.',
+    'collections.overdueDays.many': '{count} dni po terminie.',
+    'collections.overdueDays.other': '{count} dnia po terminie.',
+    'collections.dueOn': 'Termin {date}.',
+    'collections.expect': 'Spodziewana zapłata około {date}.',
+    'collections.party.intro':
+      'Jak płaci ten klient: z płatności zapisanych do jego faktur. Tylko do odczytu.',
+    'collections.party.none': 'Dla tego klienta nic jeszcze nie zapisano.',
+    'collections.party.noFigure':
+      'Brak płatności od klienta w ostatnich {days} dniach, więc nie ma własnej liczby.',
+    'collections.party.figure.one':
+      'Średnio {days} dni po terminie ({count} faktura); liczba ujemna to przed terminem.',
+    'collections.party.figure.few':
+      'Średnio {days} dni po terminie ({count} faktury); liczba ujemna to przed terminem.',
+    'collections.party.figure.many':
+      'Średnio {days} dni po terminie ({count} faktur); liczba ujemna to przed terminem.',
+    'collections.party.figure.other':
+      'Średnio {days} dni po terminie ({count} faktury); liczba ujemna to przed terminem.',
+    'collections.party.onTime':
+      '{percent}% zapłacono w terminie lub wcześniej, według kwoty.',
+    'collections.party.noDelay':
+      'Brak zwykłego opóźnienia: faktura jest oczekiwana w terminie płatności.',
+    'collections.party.open': 'Otwarte {open}, w tym po terminie {overdue}.',
+    'collections.party.statement': 'Wyciąg rozrachunków',
+    'collections.party.events': 'Płatności od {from} do {to}',
+    'collections.party.noEvents': 'Brak płatności w tym okresie.',
+    'collections.party.withoutCash.one':
+      '{count} faktura rozliczona bez gotówki (zaliczka, kompensata lub odpis): {amount}, nieliczona.',
+    'collections.party.withoutCash.few':
+      '{count} faktury rozliczone bez gotówki (zaliczka, kompensata lub odpis): {amount}, nieliczone.',
+    'collections.party.withoutCash.many':
+      '{count} faktur rozliczonych bez gotówki (zaliczka, kompensata lub odpis): {amount}, nieliczonych.',
+    'collections.party.withoutCash.other':
+      '{count} faktury rozliczonej bez gotówki (zaliczka, kompensata lub odpis): {amount}, nieliczonej.',
+    'collections.col.date': 'Zapłacono',
+    'collections.col.invoice': 'Faktura',
+    'collections.col.document': 'Rozliczona przez',
+    'collections.col.due': 'Termin',
+    'collections.col.days': 'Dni po terminie',
+    'collections.col.amount': 'Kwota',
+    'collections.col.weight': 'Liczone',
+    'collections.noCash': 'bez gotówki',
+    'overdue.toCollections': 'Do kogo zadzwonić najpierw',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Przyjęcia, wydania i faktury',
     'links.madeFrom': 'Utworzono z',
@@ -8248,6 +8347,8 @@ export default language({
       'Ustawienia wskazujące konto zbiorcze zamiast konta szczegółowego.',
     'nav.about.dimensions': 'Znaczniki do raportów według działu lub projektu.',
     'nav.about.overdue': 'Faktury po terminie, według klienta lub dostawcy.',
+    'nav.about.collections':
+      'Do kogo zadzwonić w tym tygodniu i dlaczego: faktury po terminie i z bliskim terminem, w kolejności.',
     'nav.about.units': 'Lokale stowarzyszenia i ich właściciele.',
     'nav.about.assessments': 'Jak stowarzyszenie obciąża właścicieli.',
     'nav.about.delinquent':

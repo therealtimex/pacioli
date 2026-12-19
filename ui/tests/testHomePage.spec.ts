@@ -356,6 +356,13 @@ test('task hm6: Needs you in Product/UX’s order; the band, its warnings and li
     '/agent-key',
     'Connect it opens Agent key'
   );
+  // Issue 236 round 3 (Product/UX S4): the owner's Monday start opens
+  // Collections, who to call first; Overdue is one link from there.
+  t.equal(
+    h.hrefIn(h.card('overdue'), 'needs-you-action'),
+    '/collections',
+    'the overdue card opens Collections'
+  );
   t.equal(
     h.card('close')?.props['data-tone'],
     'attention',

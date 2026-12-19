@@ -110,12 +110,19 @@ async function account(fyo: Fyo, key: string): Promise<string> {
   return hit.name;
 }
 
-async function party(fyo: Fyo, name: string, role: string, acc: string) {
+async function party(
+  fyo: Fyo,
+  name: string,
+  role: string,
+  acc: string,
+  extra: Any = {}
+) {
   await fyo.doc
     .getNewDoc('Party', {
       name,
       role,
       defaultAccount: await account(fyo, acc),
+      ...extra,
     })
     .sync();
 }
@@ -150,12 +157,13 @@ const invoice = (
   due: string,
   itemName: string,
   amount: number,
-  tax?: string
+  tax?: string,
+  extra: Any = {}
 ) =>
   submitted(
     fyo,
     schema,
-    { party: p, date: dateFromISO(date), dueDate: dateFromISO(due) },
+    { party: p, date: dateFromISO(date), dueDate: dateFromISO(due), ...extra },
     [
       {
         item: itemName,
@@ -172,10 +180,14 @@ async function pay(
   type: 'Receive' | 'Pay',
   p: string,
   date: string,
-  rows: [string, number][]
+  rows: [string, number][],
+  accounts: { cash: string; control: string } = {
+    cash: '1111',
+    control: type === 'Receive' ? '131' : '331',
+  }
 ) {
-  const bank = await account(fyo, '1111');
-  const control = await account(fyo, type === 'Receive' ? '131' : '331');
+  const bank = await account(fyo, accounts.cash);
+  const control = await account(fyo, accounts.control);
   const total = rows.reduce((a, [, x]) => a + x, 0);
   const doc = fyo.doc.getNewDoc('Payment', {
     party: p,
@@ -368,6 +380,54 @@ async function companyJP() {
     ['Cost of Goods Sold', 92_000, 0],
     ['Stock In Hand', 0, 92_000],
   ]);
+  // After the key-figures window (Oct–Dec), so the golden is untouched
+  // (verifier v44 S4-1..3): a bill paid on its due date (PL 0.0), one due
+  // exactly on asOf, and one in USD.
+  const jpPay = { cash: 'Cash', control: 'Creditors' };
+  const onTime = await invoice(
+    fyo,
+    'PurchaseInvoice',
+    'JP Supplier',
+    '2027-01-01',
+    '2027-01-05',
+    'KPI Goods',
+    500
+  );
+  await pay(fyo, 'Pay', 'JP Supplier', '2027-01-05', [[onTime, 500]], jpPay);
+  jpNames.dueAsOf = await invoice(
+    fyo,
+    'PurchaseInvoice',
+    'JP Supplier',
+    '2027-01-02',
+    '2027-01-11',
+    'KPI Goods',
+    1_100
+  );
+  await party(fyo, 'JP USD Supplier', 'Supplier', 'Creditors', {
+    currency: 'USD',
+  });
+  // Due past the 13 weeks from asOf (REVISE v46 S4-1): a behaviour-timed
+  // receipt beyond the horizon.
+  jpNames.far = await invoice(
+    fyo,
+    'SalesInvoice',
+    'JP Customer',
+    '2027-01-04',
+    '2027-06-30',
+    'KPI Goods',
+    700
+  );
+  jpNames.usd = await invoice(
+    fyo,
+    'PurchaseInvoice',
+    'JP USD Supplier',
+    '2027-01-03',
+    '2027-01-12',
+    'KPI Goods',
+    10,
+    undefined,
+    { currency: 'USD', exchangeRate: 150 }
+  );
   return fyo;
 }
 
@@ -449,6 +509,7 @@ async function companyEdge() {
   return fyo;
 }
 
+const jpNames: Record<string, string> = {};
 let oneB: Fyo;
 let n1b: Record<string, string>;
 let jp: Fyo;
@@ -748,16 +809,43 @@ test('check 6: one supplier, its events; a later payer gets no illustration', as
     [[n1b.B1], 14, [['NCC Khác', 0]]],
     "NCC Khác: its B1 only; the company's figure stays the company's (n 14)"
   );
-  const jpOut = await payable(jp);
+  const none = await payable(edge);
   t.deepEqual(
-    [jpOut.company.paidLateDays, jpOut.company.n, jpOut.illustration],
+    [none.company.paidLateDays, none.company.n, none.illustration],
     [null, 0, null],
     'no payment of ours: no figure, no illustration'
   );
   t.equal(
-    jpOut.company.says,
+    none.company.says,
     'no payment of ours to a supplier in the lookback window',
     'said so'
+  );
+});
+
+test('check 6: paid on the due date; a bill due on asOf; a bill in USD (verifier v44 S4-1..3)', async (t) => {
+  const out = await payable(jp);
+  t.deepEqual(
+    [out.company.paidLateDays, out.company.says, out.illustration],
+    ['0.0', 'we pay on the due date (n 1)', null],
+    'PL 0.0: "we pay on the due date", no illustration'
+  );
+  t.deepEqual(
+    out.billsDue.items.map((b: Any) => [
+      b.invoice,
+      b.dueDate,
+      b.outstanding,
+      b.foreign ?? null,
+    ]),
+    [
+      [jpNames.dueAsOf, '2027-01-11', '1100.00', null],
+      [
+        jpNames.usd,
+        '2027-01-12',
+        '1500.00',
+        { currency: 'USD', amount: '10.00' },
+      ],
+    ],
+    'a bill due exactly on asOf is due (not overdue); the USD bill gives its own amount beside the company-currency one'
   );
 });
 
@@ -790,6 +878,53 @@ test('check 6: paying 4 days early gives no illustration', async (t) => {
     [out.company.paidLateDays, out.company.n, out.illustration],
     ['-4.0', 1, null],
     'PL −4.0 is above −5: no illustration'
+  );
+});
+
+test('check 4: with basis none, behaviour timing places every receipt as due-date timing', async (t) => {
+  const input = { asOf: '2026-11-01', horizon: '13weeks' };
+  const due = await read(jp, 'get_cash_forecast', input);
+  const beh = await read(jp, 'get_cash_forecast', {
+    ...input,
+    timing: 'behaviour',
+  });
+  const item = (beh.rows as Any[])
+    .flatMap((r) => r.receipts.items)
+    .find((i: Any) => i.referenceType === 'SalesInvoice');
+  t.deepEqual(
+    [item?.expected, item?.dueDate, item?.delay],
+    ['2026-11-09', '2026-11-09', { days: 0, basis: 'none', n: 0 }],
+    'no cash events: D 0, basis none, expected on the due date'
+  );
+  const strip = (out: Any) =>
+    JSON.parse(
+      JSON.stringify({ ...out, timing: undefined, assumptions: undefined }),
+      (k, v) => (k === 'dueDate' || k === 'delay' ? undefined : v)
+    );
+  t.deepEqual(
+    strip(beh),
+    strip(due),
+    'apart from timing, the assumption and the item fields, the same answer'
+  );
+  // At asOf, the sale due 2027-06-30 is past the 13 weeks (REVISE v46 S4-1).
+  const at = { asOf: AS_OF, horizon: '13weeks' };
+  const dueNow = await read(jp, 'get_cash_forecast', at);
+  const behNow = await read(jp, 'get_cash_forecast', {
+    ...at,
+    timing: 'behaviour',
+  });
+  const far = (behNow.beyondHorizon.items as Any[]).find(
+    (i) => i.referenceName === jpNames.far
+  );
+  t.deepEqual(
+    [far?.expected, far?.dueDate, far?.delay, far?.amount],
+    ['2027-06-30', '2027-06-30', { days: 0, basis: 'none', n: 0 }, '700.00'],
+    'beyond the horizon: the behaviour-timed receipt is listed there, with its due date and delay'
+  );
+  t.deepEqual(
+    strip(behNow),
+    strip(dueNow),
+    'at asOf too, apart from timing, the assumption and the item fields, the same answer'
   );
 });
 
@@ -838,6 +973,20 @@ test('read-only and deterministic', async (t) => {
   const d = JSON.stringify(await kpis(oneB, { fasterCollectionDays: 10 }));
   t.ok(a === b && c === d, 'the same call twice gives the same bytes');
   t.deepEqual(await counts(), before, 'every table holds the same rows');
+});
+
+test('check 6: with no fiscal year, the illustration says NO_FISCAL_YEAR (verifier v44 S4-3)', async (t) => {
+  const [row] = (await s152.db.getAllRaw('SingleValue', {
+    fields: ['name'],
+    filters: { parent: 'AccountingSettings', fieldname: 'fiscalYearStart' },
+  })) as { name: string }[];
+  await s152.db.delete('SingleValue', row.name);
+  const out = await payable(s152);
+  t.deepEqual(
+    [out.company.paidLateDays, out.illustration],
+    ['-5.0', { amount: null, reason: 'NO_FISCAL_YEAR' }],
+    'we pay 5 days early, but the key-figures window has no year to be read in'
+  );
 });
 
 test('teardown', async (t) => {

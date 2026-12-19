@@ -63,6 +63,8 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/contacts', 'contacts'],
   ['/statement', 'party-statement'],
   ['/overdue', 'overdue'],
+  ['/collections', 'collections'],
+  ['/collections/:party', 'collections-party'],
   ['/donors', 'donors'],
   ['/restrictions', 'restrictions'],
   ['/foundation', 'foundation'],

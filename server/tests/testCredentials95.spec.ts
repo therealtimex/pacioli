@@ -384,6 +384,9 @@ const VIEWER_ALLOWED = new Set([
     'stock-balance',
     'stock-value-tie',
     'overdue',
+    // Issue 236 round 3 (Product/UX S4): read as Overdue.
+    'collections',
+    'collections-party',
     'received-not-billed',
     // lead note 3 (after r54): a nonprofit's board reads Donors.
     'donors',

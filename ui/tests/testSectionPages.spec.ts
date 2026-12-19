@@ -112,7 +112,8 @@ test('G3 S6: the section pages list what the menu listed, under their headings, 
     }
   }
   const lists = [
-    ['people', ['/contacts', '/overdue']],
+    // Issue 236 round 3: Collections beside Overdue.
+    ['people', ['/contacts', '/collections', '/overdue']],
     ['selling', ['/prices', '/pricing', '/loyalty']],
     ['accounts', ['/tax-templates', '/group-accounts', '/dimensions']],
     ['imports', ['/csv-imports']],

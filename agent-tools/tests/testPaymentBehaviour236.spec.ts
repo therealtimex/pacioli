@@ -39,9 +39,11 @@ import {
   settlementEvents,
 } from '../finance/behaviour';
 import { ratio } from '../finance/kpis';
+import { VIEWER_VIEWS } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
+import { handleViewRequest, ViewRoute } from '../viewHttp';
 import { invoiceSettlements } from '../invoiceSettlements';
-import { formatUnits } from '../decimal';
+import { formatUnits, parseUnits } from '../decimal';
 import { dateFromISO } from '../money';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -834,6 +836,9 @@ test('company 3: write-offs, journal entries, a foreign invoice, the apart lists
   const q1 = (await fyo.doc.getDoc('SalesInvoice', n3.Q1)) as Any;
   const note = await q1.getReturnDoc();
   await note.set('returnReason', 'Hàng lỗi');
+  // A fixed date, not today's (REVISE v46 S1-1): the forecast golden lists
+  // this draft, so its date must not move with the clock.
+  await note.set('date', dateFromISO('2026-12-20'));
   await note.sync();
   n3.Q1note = note.name;
   await receive(fyo, 'Khách Có Dư', '2026-11-20', [], { amount: 100 * M });
@@ -1543,6 +1548,331 @@ test('the routes: /finance/payment-behaviour and /finance/chase-list are the too
     sha(),
     before.files,
     'the database and its WAL are byte for byte the same'
+  );
+});
+
+test('round 3 (REVISE v46 S2-1): a real viewer sign-in reads Collections without phone or email; a named approver reads them', async (t) => {
+  const KEY = 'approver-key-236-viewer-0123456789abcdef';
+  const saved = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = KEY;
+  const http = async (
+    method: string,
+    route: string,
+    token: string,
+    body?: unknown
+  ) => {
+    const res = await fetch(`http://127.0.0.1:${server!.port}${route}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: (await res.json()) as Any };
+  };
+  try {
+    const live = getFyo();
+    const a = await live.doc.getDoc('Party', 'Khách A');
+    await a.setAndSync({
+      phone: '0903 111 222',
+      email: 'ketoan@khach-a.example',
+    });
+    const make = async (kind: string, fullName: string) => {
+      const r = await http('POST', '/api/approvals/credentials', KEY, {
+        approverId: 'Chủ Doanh Nghiệp',
+        approverKind: 'human',
+        reason: 'issue 236 round 3 viewer test',
+        kind,
+        fullName,
+      });
+      t.equal(r.status, 201, `${kind} made`);
+      return r.body.token as string;
+    };
+    const viewer = await make('viewer', 'Thành Viên Ban');
+    const approver = await make('approver', 'Kế Toán Trưởng');
+    const contact = { phone: '0903 111 222', email: 'ketoan@khach-a.example' };
+    const listQ = `/api/view/collections?asOf=${AS_OF}`;
+    const partyQ = `/api/view/collections-party?asOf=${AS_OF}&party=${encodeURIComponent(
+      'Khách A'
+    )}`;
+    const seen: unknown[] = [];
+    for (const [who, token] of [
+      ['owner', KEY],
+      ['approver', approver],
+      ['viewer', viewer],
+    ] as const) {
+      const list = await http('GET', listQ, token);
+      const one = await http('GET', partyQ, token);
+      seen.push([
+        who,
+        list.status,
+        list.body.contacts?.['Khách A'] ?? null,
+        Object.keys(list.body.contacts ?? {}).length > 0,
+        one.status,
+        one.body.contact,
+        one.body.behaviour?.customers?.[0]?.party,
+      ]);
+    }
+    t.deepEqual(
+      seen,
+      [
+        ['owner', 200, contact, true, 200, contact, 'Khách A'],
+        ['approver', 200, contact, true, 200, contact, 'Khách A'],
+        ['viewer', 200, null, false, 200, null, 'Khách A'],
+      ],
+      'the owner and a named approver: phone and email; a viewer: the list and the figures, no contact details'
+    );
+    const statement = await http(
+      'GET',
+      `/api/view/party-statement?party=${encodeURIComponent(
+        'Khách A'
+      )}&from=2026-12-01&to=${AS_OF}`,
+      viewer
+    );
+    t.equal(statement.status, 403, 'as a viewer is refused the statement');
+    await a.setAndSync({ phone: null, email: null });
+  } finally {
+    if (saved === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = saved;
+  }
+});
+
+test('round 3: the Collections views are the tools, with each customer’s phone and email', async (t) => {
+  const APPROVER = 'approver-token-236-collections-0123456789';
+  const saved = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER;
+  const view = async (route: string, query: Record<string, string>) =>
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: route as ViewRoute,
+        params: {},
+        query,
+        headers: { authorization: `Bearer ${APPROVER}` },
+      },
+      { getFyo: () => one }
+    )) as { status: number; payload: Any };
+  try {
+    const a = await one.doc.getDoc('Party', 'Khách A');
+    await a.setAndSync({
+      phone: '0903 111 222',
+      email: 'ketoan@khach-a.example',
+    });
+    const list = await view('collections', { asOf: AS_OF, horizonDays: '7' });
+    t.equal(list.status, 200, 'the list answers');
+    t.deepEqual(
+      list.payload.collections,
+      await read(one, 'get_chase_list', { asOf: AS_OF, horizonDays: 7 }),
+      'collections: get_chase_list as it is'
+    );
+    t.deepEqual(
+      [list.payload.contacts['Khách A'], list.payload.contacts['Khách B']],
+      [
+        { phone: '0903 111 222', email: 'ketoan@khach-a.example' },
+        { phone: null, email: null },
+      ],
+      'how to reach each customer on the list, or null'
+    );
+    const party = await view('collections-party', {
+      asOf: AS_OF,
+      party: 'Khách A',
+    });
+    t.deepEqual(
+      [party.status, party.payload.behaviour, party.payload.contact],
+      [
+        200,
+        await read(one, 'get_payment_behaviour', {
+          asOf: AS_OF,
+          party: 'Khách A',
+        }),
+        { phone: '0903 111 222', email: 'ketoan@khach-a.example' },
+      ],
+      'collections-party: get_payment_behaviour with party, and the contact'
+    );
+    const refused = await view('collections', {
+      asOf: AS_OF,
+      horizonDays: '91',
+    });
+    t.deepEqual(
+      [refused.status, refused.payload.code],
+      [400, 'VALIDATION_ERROR'],
+      'Due within past 90: refused by the view'
+    );
+    t.deepEqual(
+      [VIEWER_VIEWS.has('collections'), VIEWER_VIEWS.has('collections-party')],
+      [true, true],
+      'a viewer reads them, as Overdue (Product/UX S4)'
+    );
+    await a.setAndSync({ phone: null, email: null });
+  } finally {
+    if (saved === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = saved;
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Check 4: forecast timing (4.10, round 3)                            */
+/* ------------------------------------------------------------------ */
+
+const FORECAST_GOLDEN = path.join(
+  __dirname,
+  'fixtures',
+  'forecast236-golden.json'
+);
+const forecast = (fyo: Fyo, input: Record<string, unknown> = {}) =>
+  read(fyo, 'get_cash_forecast', {
+    asOf: AS_OF,
+    horizon: '13weeks',
+    ...input,
+  });
+const U = (x: string) => parseUnits(x) ?? 0n;
+
+/** 4.10's invariant: rows' openItems + overdue receipts + beyond's. */
+function invariant(out: Any) {
+  const rows = (out.rows as Any[]).reduce(
+    (a, r) => a + U(r.receipts.bySource.openItems),
+    0n
+  );
+  const beyond = (out.beyondHorizon.items as Any[])
+    .filter(
+      (i) => i.source === 'openItems' && i.referenceType === 'SalesInvoice'
+    )
+    .reduce((a, i) => a + U(i.amount), 0n);
+  const tie = (out.ties as Any[]).find((x) => x.side === 'receivable');
+  return {
+    sum: formatUnits(rows + U(out.overdue.receipts) + beyond, 2),
+    ties: tie.openItems,
+  };
+}
+
+test('check 4: due-date timing is byte for byte as on the merge base', async (t) => {
+  const calls: [string, Fyo, Record<string, unknown>][] = [
+    ['1 weeks separate', one, {}],
+    ['1 weeks firstPeriod', one, { overdue: 'firstPeriod' }],
+    ['1 months separate', one, { horizon: '12months' }],
+    ['3 weeks separate', three, {}],
+  ];
+  const now: Record<string, string> = {};
+  for (const [key, fyo, input] of calls)
+    now[key] = JSON.stringify(await forecast(fyo, input));
+  if (process.env.FORECAST236_GOLDEN === 'write') {
+    fs.writeFileSync(FORECAST_GOLDEN, `${JSON.stringify(now, null, 2)}\n`);
+    t.pass(`golden written: ${FORECAST_GOLDEN}`);
+    return;
+  }
+  if (!fs.existsSync(FORECAST_GOLDEN)) {
+    t.fail(`no golden at ${FORECAST_GOLDEN}: make it on the merge base`);
+    return;
+  }
+  const golden = JSON.parse(fs.readFileSync(FORECAST_GOLDEN, 'utf8'));
+  for (const [key, fyo, input] of calls) {
+    t.equal(now[key], golden[key], `${key}: the same bytes as the merge base`);
+    t.equal(
+      JSON.stringify(await forecast(fyo, { ...input, timing: 'dueDate' })),
+      golden[key],
+      `${key}, timing "dueDate" given: the same bytes`
+    );
+  }
+});
+
+test('check 4: behaviour timing places receipts on the expected dates (6.3)', async (t) => {
+  const out = await forecast(one, { timing: 'behaviour' });
+  t.equal(out.timing, 'behaviour', 'the answer says its timing');
+  const week = (k: number) =>
+    (out.rows[k - 1].receipts.items as Any[])
+      .filter((i) => i.source === 'openItems')
+      .map((i) => [i.referenceName, i.expected, i.amount]);
+  t.deepEqual(
+    [week(1), week(2), week(3), week(6)],
+    [
+      [],
+      [[names.A4, '2027-01-19', '150000000.00']],
+      [[names.C2, '2027-01-30', '45000000.00']],
+      [[names.A5, '2027-02-19', '90000000.00']],
+    ],
+    'week 1 none; week 2 A4 150m; week 3 C2 45m; week 6 A5 90m'
+  );
+  t.deepEqual(
+    [
+      out.overdue.receipts,
+      (out.overdue.items as Any[])
+        .filter((i) => i.referenceType === 'SalesInvoice')
+        .map((i) => i.referenceName)
+        .sort(),
+    ],
+    ['95000000.00', [names.B4, names.D1].sort()],
+    'overdue: B4 + D1 = 95m (later than usual)'
+  );
+  const a4 = (out.rows[1].receipts.items as Any[])[0];
+  t.deepEqual(
+    [a4.dueDate, a4.delay],
+    ['2026-12-31', { days: 19, basis: 'customer', n: 3 }],
+    'each item carries its due date and the delay used (D, basis, n)'
+  );
+  const c2 = (out.rows[2].receipts.items as Any[])[0];
+  t.deepEqual(c2.delay.basis, 'company', "C2 on the company's delay");
+  t.ok(
+    (out.assumptions as string[]).some((a) =>
+      a.startsWith('an open sales invoice is received on its expected date')
+    ) &&
+      !(out.assumptions as string[]).some((a) =>
+        a.startsWith('an open invoice is paid on its due date')
+      ),
+    'the due-date assumption is replaced by the behaviour rule'
+  );
+  const due = await forecast(one);
+  t.deepEqual(
+    [due.overdue.receipts, 'timing' in due],
+    ['245000000.00', false],
+    'due-date timing: overdue A4 + B4 + D1 = 245m, and no timing key'
+  );
+});
+
+test('check 4: the invariant holds in both timings and both overdue modes', async (t) => {
+  for (const timing of ['dueDate', 'behaviour'])
+    for (const overdue of ['separate', 'firstPeriod']) {
+      const out = await forecast(one, { timing, overdue });
+      t.deepEqual(
+        invariant(out),
+        { sum: '380000000.00', ties: '380000000.00' },
+        `${timing}, ${overdue}: 380m = the receivable ties' openItems`
+      );
+    }
+  for (const timing of ['dueDate', 'behaviour']) {
+    const out = await forecast(three, { timing });
+    const inv = invariant(out);
+    t.equal(inv.sum, inv.ties, `company 3, ${timing}: ${inv.sum}`);
+  }
+});
+
+test('check 4: payables, credit notes and till sales keep their due dates', async (t) => {
+  const due = await forecast(three);
+  const beh = await forecast(three, { timing: 'behaviour' });
+  const placed = (out: Any, pred: (i: Any) => boolean) =>
+    [
+      ...(out.rows as Any[]).flatMap((r, k) =>
+        [...r.receipts.items, ...r.payments.items].map((i: Any) => ({
+          ...i,
+          k,
+        }))
+      ),
+      ...(out.overdue.items as Any[]).map((i) => ({ ...i, k: 'overdue' })),
+      ...(out.beyondHorizon.items as Any[]).map((i) => ({ ...i, k: 'beyond' })),
+    ]
+      .filter(pred)
+      .map((i) => [i.referenceName, i.k, i.expected, i.amount])
+      .sort();
+  const kept = (i: Any) =>
+    i.referenceType !== 'SalesInvoice' ||
+    i.referenceName === n3.POS2 ||
+    U(i.amount) < 0n;
+  const keptDue = placed(due, kept);
+  t.ok(keptDue.length > 0, `${keptDue.length} such items`);
+  t.deepEqual(
+    placed(beh, kept),
+    keptDue,
+    'every payable, credit note and till sale is where due-date timing puts it'
   );
 });
 

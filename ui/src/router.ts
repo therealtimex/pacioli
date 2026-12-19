@@ -80,6 +80,8 @@ import GroupAccounts from './pages/GroupAccounts.vue';
 import Dimensions from './pages/Dimensions.vue';
 import PartyStatement from './pages/PartyStatement.vue';
 import Overdue from './pages/Overdue.vue';
+import Collections from './pages/Collections.vue';
+import CollectionsParty from './pages/CollectionsParty.vue';
 import Donors from './pages/Donors.vue';
 import DonorRestrictions from './pages/DonorRestrictions.vue';
 import Foundation from './pages/Foundation.vue';
@@ -283,6 +285,13 @@ export const router = createRouter({
     // r30 (#45): a party's statement; what is overdue.
     { path: '/statement', name: 'party-statement', component: PartyStatement },
     { path: '/overdue', name: 'overdue', component: Overdue },
+    // Issue 236 round 3: who to call this week, and how one customer pays.
+    { path: '/collections', name: 'collections', component: Collections },
+    {
+      path: '/collections/:party',
+      name: 'collections-party',
+      component: CollectionsParty,
+    },
     // #91: donors and their acknowledgment letters.
     { path: '/donors', name: 'donors', component: Donors },
     // #90: donor restrictions, their balances and a release (a draft).

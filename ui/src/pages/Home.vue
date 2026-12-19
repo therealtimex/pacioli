@@ -630,7 +630,9 @@ const cards = computed<HomeCard[]>(() => {
         ? tn('home.overdue.oldest', o.oldest.days, { invoice: o.oldest.name })
         : '',
       action: t('home.overdue.action'),
-      to: { name: 'overdue' },
+      // Issue 236 round 3 (Product/UX S4): the owner's Monday start opens
+      // Collections, who to call first; Overdue is one link from there.
+      to: { name: 'collections' },
     });
   }
   return orderCards(out);

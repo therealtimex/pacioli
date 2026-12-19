@@ -18,6 +18,8 @@
  *   GET /api/view/stock-value-tie?asOf=…                            get_stock_value_tie
  *   GET /api/view/party-statement?party&from&to[&side&format]       get_party_statement (#45)
  *   GET /api/view/overdue?asOf[&minDaysOverdue&side]                list_overdue
+ *   GET /api/view/collections?asOf[&horizonDays&limit]              get_chase_list (#236)
+ *   GET /api/view/collections-party?asOf&party                      get_payment_behaviour (#236)
  *   GET /api/view/batch?batch=…[&asOf]                              where_is_batch (#20)
  *   GET /api/view/serial?serialNumber=…[&asOf]                      where_is_serial
  *   GET /api/view/item-batches?item=…[&asOf]                        batches_of
@@ -578,6 +580,9 @@ export const VIEW_ROUTES = [
   'stock-value-tie',
   'party-statement',
   'overdue',
+  // Issue 236 round 3: whom to call this week, and how one customer pays.
+  'collections',
+  'collections-party',
   'batch',
   'serial',
   'item-batches',
@@ -1154,6 +1159,37 @@ const overdueQuery = s.object({
   ),
   side: s.optional(s.enum(['receivable', 'payable'] as const)),
 });
+// Issue 236 round 3.
+const collectionsQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD.'),
+  horizonDays: s.optional(
+    s.int({ min: 1, max: 90, description: 'Due within this many days (7).' })
+  ),
+  limit: s.optional(
+    s.int({ min: 1, max: 20, description: 'How many to call (3).' })
+  ),
+});
+const collectionsPartyQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD.'),
+  party: s.string({ max: 200, description: 'The customer.' }),
+});
+/** How to reach each party: its phone and email, or null (Product/UX S3-1). */
+async function contactsOf(fyo: Fyo, parties: string[]) {
+  const out: Record<string, { phone: string | null; email: string | null }> =
+    {};
+  const names = [...new Set(parties)];
+  if (!names.length) return out;
+  const rows = (await fyo.db.getAllRaw('Party', {
+    fields: ['name', 'phone', 'email'],
+    filters: { name: ['in', names] },
+  })) as { name: string; phone?: string | null; email?: string | null }[];
+  for (const r of rows)
+    out[r.name] = {
+      phone: r.phone ? String(r.phone) : null,
+      email: r.email ? String(r.email) : null,
+    };
+  return out;
+}
 // #20.
 const batchQuery = s.object({
   batch: s.string({ max: 200 }),
@@ -2831,6 +2867,53 @@ const ROUTES: Record<
           format: q.format,
         })
       ),
+    };
+  },
+
+  // Issue 236 round 3: the Collections page and one customer's page.
+  // A viewer reads neither phone nor email (lead, REVISE v46 S2-1): as the
+  // contacts, statement and print views it may not open.
+  async collections(fyo, query, _params, _cred, _body, who) {
+    const q = parse<InferShape<typeof collectionsQuery.shape>>(
+      collectionsQuery,
+      query,
+      ['horizonDays', 'limit']
+    );
+    const chase = (await read(
+      fyo,
+      'get_chase_list',
+      defined({ asOf: q.asOf, horizonDays: q.horizonDays, limit: q.limit })
+    )) as {
+      list: { party: string }[];
+      apart: Record<string, { items: { party: string }[] }>;
+      stretch: { warnings: { party: string }[] };
+    };
+    const parties = [
+      ...chase.list,
+      ...Object.values(chase.apart).flatMap((a) => a.items),
+      ...chase.stretch.warnings,
+    ].map((x) => x.party);
+    const viewer = who?.kind === 'viewer';
+    return {
+      collections: chase,
+      contacts: viewer ? {} : await contactsOf(fyo, parties),
+    };
+  },
+
+  async 'collections-party'(fyo, query, _params, _cred, _body, who) {
+    const q = parse<InferShape<typeof collectionsPartyQuery.shape>>(
+      collectionsPartyQuery,
+      query
+    );
+    return {
+      behaviour: await read(fyo, 'get_payment_behaviour', {
+        asOf: q.asOf,
+        party: q.party,
+      }),
+      contact:
+        who?.kind === 'viewer'
+          ? null
+          : (await contactsOf(fyo, [q.party]))[q.party] ?? null,
     };
   },
 

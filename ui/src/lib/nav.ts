@@ -446,6 +446,14 @@ const LISTS: Link[] = [
     part: 'accounts',
     about: 'nav.about.dimensions',
   },
+  // Issue 236 round 3: who to call this week, and why (a customer's page
+  // from there).
+  {
+    to: '/collections',
+    key: 'nav.collections',
+    part: 'people',
+    about: 'nav.about.collections',
+  },
   // r30 (#45): what is overdue, by party (a party's statement from there).
   {
     to: '/overdue',
@@ -643,16 +651,24 @@ const OWNER_KEEPS: ReadonlySet<string> = new Set([
 const ACCOUNTANT_PLACE: Record<string, Pick<Link, 'part' | 'about'>> = {
   '/group-accounts': { part: 'ledgers' },
   '/dimensions': { part: 'planning' },
+  // Issue 236 round 3: the customers' Overdue, one link from Collections.
+  '/overdue': { part: 'ledgers' },
   '/schedules': { part: 'planning', about: 'nav.about.schedules' },
   '/stock/tie': { part: 'ledgers', about: 'nav.about.stockTie' },
   '/stock/received-not-billed': { part: 'ledgers', about: 'nav.about.rnb' },
 };
 /** One page for both sides, as orders: customers', then suppliers'. */
 const OVERDUE = LISTS.find((l) => l.to === '/overdue')!;
+/**
+ * Issue 236 round 3 (Product/UX Q1): the owner's one entry for "who owes
+ * me", in the customers' Overdue place under Sales; Overdue stays under
+ * Purchases, on the accountant's page and one link away from it.
+ */
+const COLLECTIONS = LISTS.find((l) => l.to === '/collections')!;
 
 /**
- * The owner's sections. Their own page is in the menu itself, Overdue
- * under Sales and Purchases, and every page not placed here is on the
+ * The owner's sections. Their own page is in the menu itself, Collections
+ * under Sales, Overdue under Purchases, and every page not placed here is on the
  * accountant's page (Reports' address), so a page added to a section
  * later is never left out.
  */
@@ -677,14 +693,22 @@ function ownerGroups(): Group[] {
       ].map(report)
     : [];
   const own = REPORTS.filter((l) => l.household || l.landlord);
-  const placed = new Set([...books, ...underOwn, ...taxes, ...own, OVERDUE]);
+  const placed = new Set([
+    ...books,
+    ...underOwn,
+    ...taxes,
+    ...own,
+    COLLECTIONS,
+  ]);
   const kept = (links: Link[]) => links.filter((l) => OWNER_KEEPS.has(l.to));
   const accountant = [...REPORTS, ...LISTS, ...MONTH_END, ...STOCK]
     .filter((l) => !placed.has(l) && !OWNER_KEEPS.has(l.to))
     .map((l) => ({ ...l, ...ACCOUNTANT_PLACE[l.to] }));
   const out: Group[] = GROUPS.flatMap((g): Group[] => {
     if (g.key === 'nav.sales')
-      return [{ ...g, children: [...SALES, { ...OVERDUE, side: 'sales' }] }];
+      return [
+        { ...g, children: [...SALES, { ...COLLECTIONS, side: 'sales' }] },
+      ];
     if (g.key === 'nav.purchases')
       return [
         {
@@ -1070,6 +1094,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   'tax-templates': 'tax.title',
   contacts: 'contacts.title',
   'party-statement': 'statement.title',
+  collections: 'collections.title',
+  'collections-party': 'collections.title',
   overdue: 'overdue.title',
   donors: 'donors.title',
   restrictions: 'restrictions.title',
@@ -1175,6 +1201,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'trial-balance': '72',
   contacts: '72',
   'party-statement': '72',
+  collections: '72',
+  'collections-party': '72',
   overdue: '72',
   // Task ga4 (Product/UX ask 4 Q1): the quarter's 941 and the year's 940
   // the same width; at full, AppShell's statement rule made the quarter

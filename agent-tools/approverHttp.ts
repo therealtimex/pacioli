@@ -2164,6 +2164,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'stock-balance',
   'stock-value-tie',
   'overdue',
+  // Issue 236 round 3 (Product/UX S4): read by the same sign-ins as Overdue.
+  'collections',
+  'collections-party',
   'received-not-billed',
   // #91 (lead, core-r93-95-calls-answer note 3): a nonprofit's board reads
   // its donors. GET only; #91's approver POSTs stay refused.

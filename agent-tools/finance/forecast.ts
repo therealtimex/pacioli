@@ -54,6 +54,7 @@ import {
 } from '../recurring/recurring';
 import { periodsThrough } from '../recurring/schedule';
 import { partyStatement, Side } from '../tools/partyStatement';
+import { DelayUsed, OpenInvoice, paymentBehaviour } from './behaviour';
 import { ToolContext } from '../types';
 import { windowOf } from './kpis';
 
@@ -65,6 +66,11 @@ export interface ForecastArgs {
   horizon: Horizon;
   overdue?: OverdueMode;
   runRate?: boolean;
+  /**
+   * Issue 236 (4.10): "dueDate" (the default, today's output byte for
+   * byte) or "behaviour": open sales invoices on their expected dates.
+   */
+  timing?: 'dueDate' | 'behaviour';
 }
 
 type Source = 'openItems' | 'recurring' | 'runRate' | 'overdue';
@@ -79,6 +85,8 @@ interface Line {
   expected: string;
   amount: Money;
   note?: string;
+  /** Behaviour timing: the invoice's due date and the delay used. */
+  behaviour?: { dueDate: string; delay: DelayUsed };
 }
 
 interface NonCashLine {
@@ -264,6 +272,14 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
   const overdue: Line[] = [];
   const beyond: Line[] = [];
   const ties = [];
+  // Behaviour timing (4.10): each open sales invoice candidate on its
+  // expected date (4.5), or with the overdue items when it is later than
+  // usual. Credit notes, till sales and payables keep their due dates.
+  const behaviourTiming = args.timing === 'behaviour';
+  const expected = new Map<string, OpenInvoice>();
+  if (behaviourTiming)
+    for (const c of (await paymentBehaviour(fyo, { asOf })).customers)
+      for (const o of c.open) expected.set(o.name, o);
   for (const side of ['receivable', 'payable'] as Side[]) {
     const open = await openItems(fyo, side, asOf, ledgerRows);
     let listed = zero;
@@ -279,6 +295,22 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
         amount: i.outstanding,
       };
       const into = side === 'receivable' ? 'receipts' : 'payments';
+      const o =
+        side === 'receivable' && i.schemaName === ModelNameEnum.SalesInvoice
+          ? expected.get(i.name)
+          : undefined;
+      if (o) {
+        line.behaviour = { dueDate: o.dueDate, delay: o.delay };
+        if (o.laterThanUsual || o.expected === null) {
+          overdue.push({ ...line, source: 'overdue', note: side });
+          continue;
+        }
+        line.expected = o.expected;
+        const row = rowOf(o.expected);
+        if (row) row[into].push(line);
+        else beyond.push({ ...line, note: side });
+        continue;
+      }
       if (i.dueDate < asOf) {
         overdue.push({ ...line, source: 'overdue', note: side });
         continue;
@@ -504,6 +536,9 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     expected: l.expected,
     amount: moneyToString(l.amount),
     ...(l.note && l.source === 'runRate' ? { label: l.note } : {}),
+    ...(l.behaviour
+      ? { dueDate: l.behaviour.dueDate, delay: l.behaviour.delay }
+      : {}),
   });
   const bySource = (ls: Line[]) => {
     const out: Record<Source, string> = {
@@ -552,6 +587,7 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
   return {
     asOf,
     horizon,
+    ...(behaviourTiming ? { timing: 'behaviour' as const } : {}),
     currency,
     window: { fromDate: spans[0].fromDate, toDate: end, booksStart },
     openingCash: moneyToString(openingCash),
@@ -620,7 +656,9 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     ],
     assumptions: [
       "opening cash = the cash accounts' balance at the end of asOf (get_cash_flow_statement's)",
-      'an open invoice is paid on its due date, for what is outstanding as at asOf, in company currency at its booked rate',
+      behaviourTiming
+        ? "an open sales invoice is received on its expected date: its due date + the customer's usual delay (get_payment_behaviour: the customer's own from 3 invoices with cash, else the company's, else none), never before asOf; one already later than usual goes with the overdue items; credit notes, till sales and every payable are on their due dates; for what is outstanding as at asOf, in company currency at its booked rate"
+        : 'an open invoice is paid on its due date, for what is outstanding as at asOf, in company currency at its booked rate',
       'a recurring invoice: the grand total and due date of the draft it would make on its run date (built in memory as the draft tool builds it, pricing rules and tax rounding included, never saved); a run the draft tool would refuse is listed under recurring.wouldNotDraft and counted nowhere; a recurring journal entry: its lines on cash accounts, on its run date',
       'a recurring template behind schedule (a past run not drafted) is listed under recurring.behind and counted nowhere; a disabled one gives none',
       'allocations and depreciation move no cash: shown under nonCash in the row holding each month end',

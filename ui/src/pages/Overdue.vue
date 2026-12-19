@@ -29,7 +29,7 @@ import {
   viewFieldIssues,
   type OwnWords,
 } from '../lib/fieldRefusal';
-import { t, tn } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { amt, day, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -277,6 +277,18 @@ const refresh = () =>
         </FilterBar>
       </form>
       <Notice level="note">{{ t('overdue.dueHelp') }}</Notice>
+      <!-- Issue 236 round 3: who to call first is on Collections. -->
+      <p v-if="side === 'receivable'" data-test="overdue-collections">
+        {{ t('overdue.toCollections') }}:
+        <router-link
+          :to="{
+            name: 'collections',
+            query: q('asOf') ? { asOf: q('asOf') } : {},
+          }"
+          class="link"
+          >{{ t('collections.title') }}</router-link
+        >
+      </p>
 
       <StateBlock
         v-if="!refused"
@@ -317,7 +329,11 @@ const refresh = () =>
           >
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <h2 class="font-semibold break-words">
+                <!-- Issue 236 round 3 (REVISE v46 S4-2): a viewer may not open
+                     a statement; its name only. -->
+                <span v-if="session.role === 'viewer'">{{ p.party }}</span>
                 <router-link
+                  v-else
                   :to="statementTo(p.party)"
                   class="link"
                   data-test="overdue-statement"
