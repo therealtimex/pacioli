@@ -3,10 +3,10 @@
  *
  * Every figure is a line (lines.ts) read from a tool on master at one
  * asOf: the cash forecast (13 weeks, due dates), the key figures
- * (3 months), the chase list (3), the tax calendar (Vietnam: #235 r1),
- * pending approvals and batches. What is not built yet is NOT_BUILT with
- * its issue, and nothing stands in for it: tax outside Vietnam (#235 r2),
- * spendable (#235 r3), covenants (#241 round 2). Control findings are
+ * (3 months), the chase list (3), the tax calendar (Vietnam, the United
+ * States and Singapore: #235 r1, r2; its spendable block: r3), pending
+ * approvals and batches. What is not built yet is NOT_BUILT with its
+ * issue, and nothing stands in for it: covenants (#241 round 2). Control findings are
  * #237's (round 1: duplicate bills and payments), over the 365 days ending
  * asOf.
  *
@@ -137,15 +137,50 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
     'openingCash',
     (v) => w(`Cash now: ${en(v)}`, `Tiền hiện có: ${vi(v)}`)
   );
-  b.unavailable(
-    'cash.spendable',
-    'NOT_BUILT',
-    w(
-      'Spendable after tax set aside',
-      'Số tiền có thể chi sau khi để riêng tiền thuế'
-    ),
-    { issue: '#235 round 3' }
+  // #235 r3: spendable from the tax calendar's block (the same read as
+  // the tax section's).
+  const spendLabel = w(
+    'Spendable after tax set aside',
+    'Số tiền có thể chi sau khi để riêng tiền thuế'
   );
+  if (TAX_CALENDAR_BUILT.has(country)) {
+    const spendIn = { asOf, horizon: '13weeks' };
+    const spendRead = await b.read(getTaxCalendarTool, spendIn);
+    // Lead r3 S4 (b): read without the owner's facts, so it says how many
+    // items can't be sized, and that spendable may be lower by them.
+    const notSized = spendRead.ok
+      ? ((atPath(spendRead.answer, 'spendable.unknown') as unknown[]) ?? [])
+          .length
+      : 0;
+    b.source(
+      'cash.spendable',
+      spendLabel,
+      getTaxCalendarTool,
+      spendIn,
+      spendRead,
+      'spendable.spendable',
+      (v) =>
+        notSized
+          ? w(
+              `Spendable after tax set aside: ${en(v)}; ${notSized} tax ${
+                notSized === 1 ? 'item' : 'items'
+              } can't be sized yet, so it may be lower by ${
+                notSized === 1 ? 'it' : 'them'
+              }`,
+              `Có thể chi sau khi để riêng tiền thuế: ${vi(
+                v
+              )}; ${notSized} khoản thuế chưa xác định được số tiền, nên số này có thể thấp hơn`
+            )
+          : w(
+              `Spendable after tax set aside: ${en(v)}`,
+              `Có thể chi sau khi để riêng tiền thuế: ${vi(v)}`
+            ),
+      { path: 'spendable', fields: ['cash', 'total', 'dueWithin30', 'unknown'] }
+    );
+  } else
+    b.unavailable('cash.spendable', 'NOT_BUILT', spendLabel, {
+      issue: '#235, no tax calendar for this country',
+    });
   const lowestLabel = w('Lowest week ahead', 'Tuần thấp nhất sắp tới');
   if (forecast.ok) {
     const rows = (atPath(forecast.answer, 'rows') as unknown[]) ?? [];

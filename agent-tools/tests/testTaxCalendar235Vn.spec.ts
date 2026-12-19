@@ -14,6 +14,8 @@
  * 52m (18m so far). To the 18th: + sales 310m (31m) and purchases 230m
  * (23m): 26m so far; the December VAT paid (60m) and set off (120m).
  */
+import fs from 'fs';
+import path from 'path';
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import setupInstance from 'setup/setupInstance';
@@ -22,6 +24,7 @@ import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { taxCalendar } from '../finance/taxCalendar';
+import { money, sum, u } from '../finance/tax/common';
 import {
   closeCore,
   NewCompanyOptions,
@@ -177,6 +180,12 @@ test('setup: a Circular 99 company with 2026 and early 2027 posted', async (t) =
       { account: '82111', debit: '90000000' },
       { account: '3334', credit: '90000000' },
     ]),
+    // Round 3: 183m paid ahead for rent (242), no tax: cash 1,250m at
+    // 2027-01-12, as §7.1 has it.
+    await journal('2026-12-20', [
+      { account: '242', debit: '183000000' },
+      { account: 'BANK', credit: '183000000' },
+    ]),
     // The December payroll: gross 200m; employer insurance 43m (BHXH 35,
     // BHYT 6, BHTN 2), employee 21m (16, 3, 2); PIT 43.5m.
     await journal('2026-12-31', [
@@ -292,6 +301,206 @@ test('check 1: the calendar at 2027-01-12 (§7.1)', async (t) => {
   t.end();
 });
 
+test('check 2: spendable cash at 2027-01-12 (§7.1, §4.5)', async (t) => {
+  const sp = at12.spendable;
+  t.deepEqual(
+    [sp.cash, sp.layers.map((l: Any) => l.amount), sp.total, sp.spendable],
+    [M('1250'), [M('78'), M('107.5'), M('190')], M('375.5'), M('874.5')],
+    'cash 1,250m less 78 / 107.5 / 190: 874.5m'
+  );
+  t.deepEqual(
+    sp.layers.map((l: Any) => l.obligations.map((o: Any) => o.id).sort()),
+    [
+      ['vn-vat-2026-12', 'vn-vat-2027-01'],
+      ['vn-insurance-2026-12', 'vn-pit-2026-Q4'],
+      ['vn-cit-2026-Q4', 'vn-cit-final-2026'],
+    ],
+    'each layer by name'
+  );
+  t.deepEqual(
+    [
+      sp.dueWithin30.amount,
+      sp.dueWithin30.until,
+      sp.dueWithin30.obligations.sort(),
+    ],
+    [
+      M('257.5'),
+      '2027-02-11',
+      [
+        'vn-cit-2026-Q4',
+        'vn-insurance-2026-12',
+        'vn-pit-2026-Q4',
+        'vn-vat-2026-12',
+      ],
+    ],
+    'due within 30 days: 60 + 64 + 43.5 + 90'
+  );
+  t.deepEqual(
+    sp.sentence.parts.map((p: Any) => [p.kind, p.amount]),
+    [
+      ['cash', M('1250')],
+      ['tax', M('375.5')],
+      ['spendable', M('874.5')],
+      ['dueWithin30', M('257.5')],
+    ],
+    'the sentence’s parts are the figures'
+  );
+  t.equal(
+    sp.sentence.en,
+    'Of cash of 1,250,000,000, 375,500,000 is tax already owed or building up, leaving 874,500,000 to spend; 257,500,000 of the tax is due within 30 days.',
+    'in words'
+  );
+  t.ok(
+    /^Trong 1\.250\.000\.000 tiền hiện có/.test(sp.sentence.vi),
+    sp.sentence.vi
+  );
+  t.end();
+});
+
+const GOLDEN = path.join(__dirname, 'golden', 'cashForecast235-off.json');
+const forecast = async (extra: Record<string, unknown> = {}) =>
+  (
+    await invokeAgentTool(fyo, 'get_cash_forecast', {
+      asOf: '2027-01-12',
+      horizon: '13weeks',
+      ...extra,
+    })
+  ).result as Any;
+
+test('check 9 setup: a recurring payroll template paying 3383', async (t) => {
+  // Dr 3341 100m (net wages) / Dr 3383 20m (insurance) / Cr bank 120m,
+  // monthly on the 25th from 2027-01-25.
+  await fyo.doc
+    .getNewDoc('RecurringTemplate', {
+      name: 'Lương và bảo hiểm hằng tháng (mẫu)',
+      documentType: 'JournalEntry',
+      body: JSON.stringify({
+        lines: [
+          { account: '3341', debit: '100000000.00' },
+          { account: '3383', debit: '20000000.00' },
+          { account: bank, credit: '120000000.00' },
+        ],
+      }),
+      frequency: 'monthly',
+      interval: 1,
+      startDate: new Date('2027-01-25T00:00:00Z'),
+      dayOfMonth: 25,
+    })
+    .sync();
+  t.end();
+});
+
+test('check 3 (option off): the forecast as before, byte for byte', async (t) => {
+  const off = JSON.stringify(await forecast(), null, 2);
+  if (process.env.GOLDEN_235) {
+    fs.mkdirSync(path.dirname(GOLDEN), { recursive: true });
+    fs.writeFileSync(GOLDEN, off + '\n');
+  }
+  t.equal(
+    off + '\n',
+    fs.readFileSync(GOLDEN, 'utf8'),
+    'option absent: the answer captured on the base commit (57370839)'
+  );
+  t.equal(
+    JSON.stringify(await forecast({ tax: false }), null, 2),
+    off,
+    'tax: false is option absent'
+  );
+  t.end();
+});
+
+test('check 3: the forecast with tax (§7.1: weeks 2, 3, 4, 7, 12)', async (t) => {
+  const r = await forecast({
+    tax: true,
+    taxFacts: { vatFrequency: 'monthly' },
+  });
+  t.deepEqual(
+    r.rows.map((w: Any) => w.payments.bySource.tax),
+    [
+      '0.00',
+      M('60'),
+      M('64'),
+      M('133.5'),
+      '0.00',
+      '0.00',
+      M('18'),
+      '0.00',
+      '0.00',
+      '0.00',
+      '0.00',
+      M('100'),
+      '0.00',
+    ],
+    'VAT Dec in week 2, insurance week 3, PIT + CIT Q4 week 4, VAT Jan week 7, the CIT remainder week 12'
+  );
+  const item = r.rows[1].payments.items.find((i: Any) => i.source === 'tax');
+  t.deepEqual(
+    [
+      item.tax,
+      item.obligation,
+      item.kind,
+      item.basis,
+      item.method,
+      item.expected,
+    ],
+    [true, 'vn-vat-2026-12', 'VAT', 'owed', 'returnTool', '2027-01-20'],
+    'a tax item: its obligation, kind, basis and method'
+  );
+  t.match(String(item.rule), /Art\. 10/, 'and its rule');
+  t.deepEqual(
+    [
+      r.tax.check.total,
+      r.tax.check.datedObligations,
+      r.tax.check.ofWhichInLayers,
+      r.tax.check.ties,
+    ],
+    [M('375.5'), M('375.5'), M('375.5'), true],
+    'the consistency check: 375.5m, the layers’ total'
+  );
+  t.equal(r.tax.spendable.spendable, M('874.5'), 'spendable, as the calendar');
+  t.ok(
+    r.cannotKnow.includes(
+      "net wages and loan repayments with no recurring template; tax obligations the calendar can't size or date (see tax.unknown and tax.undated)"
+    ) &&
+      !r.cannotKnow.includes(
+        'payroll, tax payments and loan repayments with no recurring template'
+      ) &&
+      r.cannotKnow.includes('tax on sales, purchases and payroll after asOf'),
+    'cannotKnow: the line replaced, one added'
+  );
+  // check 9: the template keeps 100m in recurring, 20m is the calendar's.
+  t.deepEqual(
+    r.recurring.replacedByTaxCalendar.map((x: Any) => [
+      x.period,
+      x.removed,
+      x.kept,
+      x.whole,
+    ]),
+    [
+      ['2027-01-25', M('20'), M('100'), false],
+      ['2027-02-25', M('20'), M('100'), false],
+      ['2027-03-25', M('20'), M('100'), false],
+    ],
+    'check 9: 20m of each run is the calendar’s'
+  );
+  t.deepEqual(
+    [r.rows[2].payments.bySource.recurring, r.rows[2].payments.bySource.tax],
+    [M('100'), M('64')],
+    'week 3: the template’s 100m and the insurance 64m, the 3383 cash once'
+  );
+  const off = await forecast();
+  t.equal(
+    off.rows[2].payments.bySource.recurring,
+    M('120'),
+    'without tax: the template’s whole 120m'
+  );
+  t.notOk(
+    'replacedByTaxCalendar' in off.recurring,
+    'and no replacedByTaxCalendar'
+  );
+  t.end();
+});
+
 test('check 13: every rule date has its source; choices say where', async (t) => {
   for (const o of at12.obligations)
     if (o.date.basis === 'rule')
@@ -403,6 +612,39 @@ test('as at: a CIT payment after asOf counts only from its day', async (t) => {
   t.end();
 });
 
+test('spendable: a part-paid obligation counts what is left', async (t) => {
+  t.equal(
+    await post([
+      await journal('2027-01-26', [
+        { account: '3383', debit: '30000000' },
+        { account: 'BANK', credit: '30000000' },
+      ]),
+    ]),
+    1,
+    '30m of insurance paid on 01-26'
+  );
+  const r = await calendar('2027-01-26');
+  const part = r.obligations.filter(
+    (o: Any) => Number(o.paid) > 0 && Number(o.unpaid) > 0
+  );
+  t.ok(part.length > 0, `part-paid: ${part.map((o: Any) => o.id).join(', ')}`);
+  for (const l of r.spendable.layers) {
+    const ids = new Map(l.obligations.map((o: Any) => [o.id, o.unpaid]));
+    t.equal(
+      l.amount,
+      money(sum(l.obligations.map((o: Any) => u(o.unpaid)))),
+      `layer ${l.layer}: the obligations' unpaid amounts`
+    );
+    for (const o of part.filter((x: Any) => x.layer === l.layer))
+      t.equal(
+        ids.get(o.id),
+        o.unpaid,
+        `${o.id}: its unpaid ${o.unpaid}, not ${o.amount}`
+      );
+  }
+  t.end();
+});
+
 test('check 11: read-only: counts unchanged around a call', async (t) => {
   const tables = [
     'AccountingLedgerEntry',
@@ -458,6 +700,53 @@ test('check 12: the same bytes in Ho Chi Minh City and Los Angeles', async (t) =
   const b = JSON.stringify(await calendar('2027-01-12'));
   process.env.TZ = was;
   t.equal(a, b, 'identical');
+  t.end();
+});
+
+test('verifier r3 W3: a template paying less cash than its covered debits: only the cash comes out', async (t) => {
+  // Dr 3383 50m / Cr 3341 30m (not covered) / Cr bank 20m: the cash is
+  // 20m, below the 50m debited to the covered account; 20m comes out,
+  // the template is whole (nothing kept), never 50m.
+  const name = 'Bảo hiểm trừ lương (mẫu)';
+  await fyo.doc
+    .getNewDoc('RecurringTemplate', {
+      name,
+      documentType: 'JournalEntry',
+      body: JSON.stringify({
+        lines: [
+          { account: '3383', debit: '50000000.00' },
+          { account: '3341', credit: '30000000.00' },
+          { account: bank, credit: '20000000.00' },
+        ],
+      }),
+      frequency: 'monthly',
+      interval: 1,
+      startDate: new Date('2027-01-28T00:00:00Z'),
+      dayOfMonth: 28,
+    })
+    .sync();
+  const r = await forecast({
+    tax: true,
+    taxFacts: { vatFrequency: 'monthly' },
+  });
+  t.deepEqual(
+    r.recurring.replacedByTaxCalendar
+      .filter((x: Any) => x.template === name)
+      .map((x: Any) => [x.period, x.removed, x.kept, x.whole]),
+    [
+      ['2027-01-28', M('20'), '0.00', true],
+      ['2027-02-28', M('20'), '0.00', true],
+      ['2027-03-28', M('20'), '0.00', true],
+    ],
+    'the cash paid, 20m, and nothing kept'
+  );
+  t.ok(
+    r.rows.every((w: Any) =>
+      w.payments.items.every((i: Any) => i.template !== name)
+    ),
+    'in no row'
+  );
+  await fyo.db.delete('RecurringTemplate', name);
   t.end();
 });
 

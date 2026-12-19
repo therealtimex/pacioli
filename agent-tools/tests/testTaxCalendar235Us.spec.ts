@@ -338,6 +338,189 @@ test('§7.2 at 2027-01-12: 941, sales tax by account, corporate tax', async (t) 
     [],
     'nothing unknown with the facts stated'
   );
+  const sp = r.spendable;
+  t.deepEqual(
+    [
+      sp.cash,
+      sp.layers.map((l: Any) => l.amount),
+      sp.spendable,
+      sp.dueWithin30.amount,
+    ],
+    ['289160.00', ['7470.00', '9940.00', '5000.00'], '266750.00', '16190.00'],
+    'layers 6,350 + 1,120 / 9,840 + CA 100 / 5,000 (check 7); due within 30: 9,840 + 6,350'
+  );
+  t.deepEqual(
+    sp.notInLayers.map((x: Any) => x.id),
+    [
+      'us-estimated-2027-04-15',
+      'us-estimated-2027-06-15',
+      'us-estimated-2027-09-15',
+      'us-estimated-2027-12-15',
+    ],
+    '2027’s instalments: future periods, not in the layers'
+  );
+  t.equal(
+    sp.notInLayers[0].reason,
+    "this tax year's estimated instalments (due 2027-04-15, 2027-06-15, 2027-09-15, 2027-12-15) are not counted: the year's tax isn't known until it ends",
+    'lead r3 S4 (a): what they are, in words true for any year'
+  );
+  t.deepEqual(
+    sp.undated.sort(),
+    ['us-payroll-SUTA Payable - CA', `us-sales-${Y}`],
+    'undated, in the layers'
+  );
+  t.end();
+});
+
+test('check 7: the forecast with tax, 13 weeks and 12 months (§7.2)', async (t) => {
+  const facts = {
+    depositSchedule: 'monthly',
+    salesTax: [{ account: X, frequency: 'quarterly', dueDay: 'last' }],
+    corporateTax: {
+      annualEstimate: '48000',
+      balanceDue: { amount: '5000', dueDate: '2027-04-15' },
+    },
+  };
+  const f = async (horizon: string) =>
+    (
+      await invokeAgentTool(fyo, 'get_cash_forecast', {
+        asOf: '2027-01-12',
+        horizon,
+        tax: true,
+        taxFacts: facts,
+      })
+    ).result as Any;
+  const w = await f('13weeks');
+  const weeks = w.rows.map((r: Any) => r.payments.bySource.tax);
+  t.deepEqual(
+    [weeks[0], weeks[1], weeks[2]],
+    ['9840.00', '0.00', '6350.00'],
+    '$9,840 in week 1, $6,350 in week 3'
+  );
+  t.deepEqual(
+    weeks.slice(3),
+    Array(10).fill('0.00'),
+    'nothing else in 13 weeks: State Y and CA undated, 15 April after the end'
+  );
+  t.notOk(
+    w.rows.some((r: Any) =>
+      r.payments.items.some((i: Any) => i.kind === 'FUTA')
+    ),
+    'no FUTA row'
+  );
+  t.deepEqual(
+    w.tax.undated.map((x: Any) => x.obligation).sort(),
+    ['us-payroll-SUTA Payable - CA', `us-sales-${Y}`],
+    'the undated ones, listed'
+  );
+  t.deepEqual(
+    [
+      w.tax.check.overdue,
+      w.tax.check.beyondHorizon,
+      w.tax.check.total,
+      w.tax.check.ties,
+    ],
+    ['0.00', '53000.00', '69190.00', true],
+    'the check counts what is beyond 13 weeks: 15 April’s 5,000 + 12,000 and the three later instalments'
+  );
+  const late = (
+    await invokeAgentTool(fyo, 'get_cash_forecast', {
+      asOf: '2027-03-15',
+      horizon: '13weeks',
+      tax: true,
+      taxFacts: facts,
+    })
+  ).result as Any;
+  const q4 = `us-sales-${X}-2026-Q4`;
+  t.deepEqual(
+    late.overdue.items
+      .filter((i: Any) => i.tax)
+      .map((i: Any) => [i.obligation, i.amount, i.source]),
+    [
+      ['us-941-2026-12-15', '9840.00', 'overdue'],
+      [q4, '6350.00', 'overdue'],
+    ],
+    'at 2027-03-15, the December 941 deposit and X’s Q4 return (due 31 January) are overdue'
+  );
+  t.notOk(
+    late.rows.some((r: Any) =>
+      r.payments.items.some((i: Any) => i.obligation === q4)
+    ),
+    'and in no row'
+  );
+  t.equal(late.tax.check.overdue, '16190.00', 'the check counts them');
+  const first = (
+    await invokeAgentTool(fyo, 'get_cash_forecast', {
+      asOf: '2027-03-15',
+      horizon: '13weeks',
+      overdue: 'firstPeriod',
+      tax: true,
+      taxFacts: facts,
+    })
+  ).result as Any;
+  t.deepEqual(
+    [
+      first.tax.check.overdue,
+      first.tax.check.total,
+      late.tax.check.total,
+      first.tax.check.ties,
+    ],
+    ['16190.00', late.tax.check.total, late.tax.check.total, true],
+    'verifier r3 S2-1: overdue in row 1 ("firstPeriod") counts once, as in "separate"'
+  );
+  const onAsOf = (
+    await invokeAgentTool(fyo, 'get_cash_forecast', {
+      asOf: '2027-04-15',
+      horizon: '13weeks',
+      tax: true,
+      taxFacts: facts,
+    })
+  ).result as Any;
+  const dueToday = (ls: Any[]) =>
+    ls
+      .filter((i: Any) => i.tax && i.date === '2027-04-15')
+      .map((i: Any) => i.amount)
+      .sort();
+  t.deepEqual(
+    [dueToday(onAsOf.rows[0].payments.items), dueToday(onAsOf.overdue.items)],
+    [['12000.00', '5000.00'], []],
+    'verifier r3 W4: due on asOf: in week 1, not overdue'
+  );
+  const cal = async (asOf: string) =>
+    (
+      await invokeAgentTool(fyo, 'get_tax_calendar', {
+        asOf,
+        horizon: '13weeks',
+        ...facts,
+      })
+    ).result as Any;
+  const edge = await cal('2027-03-16');
+  const bal = edge.obligations.find(
+    (o: Any) => o.date.used === '2027-04-15' && !o.extra?.notInLayers
+  );
+  t.ok(
+    edge.spendable.dueWithin30.until === '2027-04-15' &&
+      edge.spendable.dueWithin30.obligations.includes(bal?.id),
+    'verifier r3 W5: due on the 30th day (until): within 30 days'
+  );
+  t.notOk(
+    (await cal('2027-03-15')).spendable.dueWithin30.obligations.includes(
+      bal?.id
+    ),
+    'the day before: not yet'
+  );
+  const m = await f('12months');
+  const months = m.rows.map((r: Any) => r.payments.bySource.tax);
+  t.deepEqual(
+    [months[3], months[5], months[8], months[11]],
+    ['17000.00', '12000.00', '12000.00', '12000.00'],
+    'April $5,000 + $12,000; June, September, December $12,000'
+  );
+  t.deepEqual(
+    [m.tax.check.total, m.tax.check.ofWhichNotInLayers, m.tax.check.ties],
+    ['69190.00', '48000.00', true],
+    'the check: every dated obligation; 2027’s instalments are dated but out of the layers'
+  );
   t.end();
 });
 
