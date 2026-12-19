@@ -16,7 +16,8 @@
         { "value": "interestAccounts", "label": "Interest accounts (635)" },
         { "value": "interestIncomeAccounts", "label": "Interest-income accounts (515)" },
         { "value": "rate", "label": "CIT rate" },
-        { "value": "priorYearInQ1", "label": "Prior-year tax in Q1" }
+        { "value": "priorYearInQ1", "label": "Prior-year tax in Q1" },
+        { "value": "yearEndTrueUp", "label": "31 December true-up" }
       ],
       "required": true,
       "readOnly": true

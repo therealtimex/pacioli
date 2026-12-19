@@ -11824,5 +11824,64 @@ export default language({
       'VAT zagranicznych wykonawców nie jest uwzględniony: nie wybrano wykonawców. Poproś właściciela o ich wybranie.',
     'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED':
       'W tym roku na koncie 3334 jest CIT pobrany za zagranicznego wykonawcę, a nie wybrano wpłat, które go płacą: taka wpłata liczy się tu jako twój własny CIT, do progu 80%.',
+    // issue 235 round 4 (task vn12): how often VAT/GST is filed.
+    'citTrueUp.title': '{year}: CIT wyrównany do 31 grudnia',
+    'citTrueUp.what':
+      'CIT za rok zaksięgowany do 31 grudnia ponad cztery kwartały (Wn 821 / Ma 3334). Kalendarz podatkowy przenosi go, najwyżej do kwoty Q4, z Q4 do reszty za rok, płatnej z zeznaniem.',
+    'citTrueUp.none': 'nie podano',
+    'citTrueUp.stated': 'Podane przez właściciela: {amount}.',
+    'citTrueUp.amount': 'Kwota (VND)',
+    'citTrueUp.help':
+      'Zostaw puste, jeśli brak. Zapisać może tylko właściciel.',
+    'citTrueUp.save': 'Zapisz',
+    'citTrueUp.saved': 'Zapisano. Zarejestrowano jako {id}.',
+    'citTrueUp.same': 'Nic się nie zmieniło, więc nic nie zarejestrowano.',
+    'citTrueUp.reason': 'Zapisano na stronie zeznania CIT',
+    'gstF5.halves': 'Okresy sześciomiesięczne',
+    'taxFiling.title': 'Jak często składa się deklarację',
+    'taxFiling.titleVat': 'Jak często składa się deklarację VAT',
+    'taxFiling.titleGst': 'Okres rozliczeniowy GST',
+    'taxFiling.noneVat':
+      'Nie zapisano. Kalendarz podatkowy nie poda terminu VAT, dopóki nie zostanie zapisane.',
+    'taxFiling.noneGst':
+      'Nie zapisano. Kalendarz podatkowy nie poda terminu GST, dopóki nie zostanie zapisane.',
+    'taxFiling.monthly': 'Co miesiąc',
+    'taxFiling.quarterly': 'Co kwartał',
+    'taxFiling.periodOf': 'Okresy {n}-miesięczne',
+    'taxFiling.line': '{often} od {month}',
+    'taxFiling.span': '{from} do {to}',
+    'taxFiling.now': '(obowiązuje teraz)',
+    'taxFiling.ended': '(do {month})',
+    'taxFiling.later': '(zacznie obowiązywać później)',
+    'taxFiling.calendarVat':
+      'Kalendarz podatkowy podaje na tej podstawie terminy VAT. VAT sprzed pierwszego miesiąca jest tam wymieniony bez terminu.',
+    'taxFiling.calendarGst':
+      'Kalendarz podatkowy podaje na tej podstawie terminy GST. GST sprzed pierwszego okresu jest tam wymieniony bez terminu.',
+    'taxFiling.change': 'Zmień',
+    'taxFiling.changeVat': 'Zmień, jak często składa się deklarację VAT',
+    'taxFiling.changeGst': 'Zmień okres rozliczeniowy GST',
+    'taxFiling.help':
+      'Najpierw wybierz, jak często, potem od kiedy. Każdy wiersz obowiązuje do początku następnego.',
+    'taxFiling.cleared':
+      'Brak wierszy: zapisanie to wyczyści, a kalendarz podatkowy nie poda terminów tego podatku.',
+    'taxFiling.row': 'Wiersz {n}',
+    'taxFiling.oftenLabel': 'Jak często',
+    'taxFiling.periodLabel': 'Okres',
+    'taxFiling.pickOften': 'Wybierz',
+    'taxFiling.from': 'Od',
+    'taxFiling.fromThen': 'Zmiana od',
+    'taxFiling.pickStart': 'Wybierz, od kiedy',
+    'taxFiling.remove': 'Usuń',
+    'taxFiling.removeFor': 'Usuń wiersz {n}',
+    'taxFiling.add': 'Dodaj, jak często',
+    'taxFiling.addChange': 'Dodaj zmianę',
+    'taxFiling.r.often': 'Wybierz, jak często, dla tego wiersza.',
+    'taxFiling.r.start':
+      'Wybierz, od kiedy obowiązuje ten wiersz: poprzedni początek nie pasuje do częstotliwości lub do wiersza wyżej.',
+    'taxFiling.reason': 'Zapisano na stronie deklaracji',
+    'taxFiling.saved': 'Zapisano. Zarejestrowano jako {id}.',
+    'taxFiling.same': 'Nic się nie zmieniło, więc nic nie zarejestrowano.',
+    'taxFiling.save': 'Zapisz',
+    'taxFiling.cancel': 'Anuluj',
   },
 });

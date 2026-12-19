@@ -11,6 +11,7 @@ import Party from './Party.json';
 import SalesInvoice from './SalesInvoice.json';
 import VndRate from './VndRate.json';
 import VndStatementRate from './VndStatementRate.json';
+import TaxFilingChoice from './TaxFilingChoice.json';
 
 /**
  * Pacioli (Spike 04): e-invoice references (ký hiệu, số, ngày hóa đơn).
@@ -34,6 +35,8 @@ import VndStatementRate from './VndStatementRate.json';
  * #111 C (task vn11): the rates a fiscal year's statements in VND are
  * presented at, as the owner saved them (VndStatementRate, append-only; the
  * latest per year, rate and day or account).
+ * #235 round 4 (task vn12): the VAT filing frequency the owner saved on the
+ * VAT return page (TaxFilingChoice, append-only; the latest is in force).
  */
 export default [
   Invoice,
@@ -48,4 +51,5 @@ export default [
   FixedAsset,
   VndRate,
   VndStatementRate,
+  TaxFilingChoice,
 ] as SchemaStub[];

@@ -1344,6 +1344,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * terms. Only the keys given change; null: not decided yet.
          */
         foreignContractorTerms?: FctTermsBody;
+        /** issue 235 round 4: how often VAT/GST is filed, every stretch. */
+        taxFilingFrequency?: {
+          stretches: { from: string; months: 1 | 3 | 6 }[];
+        };
         /** issue 109 (task vn11): the months declared by month, all of them. */
         fctDeclareByMonth?: {
           periods: { from: string; stop: string | null }[];
@@ -1610,6 +1614,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         fctDeclareByMonthRequest?: {
           changed: boolean;
           actionId: string | null;
+        };
+        /** issue 235 round 4: what saving how often VAT/GST is filed did. */
+        taxFilingFrequencyRequest?: {
+          changed: boolean;
+          actionId: string | null;
+          words: string;
         };
         /** issue 109 (task vn11): what saving a tax entry's payment did. */
         fctTaxForPaymentRequest?: {
@@ -2263,7 +2273,12 @@ export interface ApprovalSettings {
     interestIncomeAccounts: string[];
     years: Record<
       string,
-      { rate: string | null; priorYearInQ1: string | null }
+      {
+        rate: string | null;
+        priorYearInQ1: string | null;
+        /** issue 235 round 4: the 31 December true-up the owner states. */
+        yearEndTrueUp?: string | null;
+      }
     >;
   };
   /**

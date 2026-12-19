@@ -32,15 +32,24 @@ import {
   watch,
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, t, tn } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { dateRange, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { steady } from '../lib/period';
 import { usePageTitle } from '../lib/usePageTitle';
 import { pack } from '../locales';
+import TaxFilingCard from '../components/TaxFilingCard.vue';
 import {
+  inForceAt,
+  lastEndedPeriod,
+  periodDays,
+  type TaxFiling,
+} from '../lib/taxFiling';
+import {
+  addMonths,
   boxLabel,
+  dayBefore,
   financialYearOf,
   financialYears,
   fiscalMonths,
@@ -75,10 +84,37 @@ const router = useRouter();
 const monthDay = computed(() =>
   fiscalStartOf(session.companyView?.fiscalYearStart)
 );
-/** The address's period, else the last quarter that has ended. */
+/**
+ * issue 235 round 4 (task vn12): the GST accounting period, as the owner
+ * saved it (the card under the return). Read before the return, so the
+ * page opens on the saved period's last ended one (Product/UX r4 S3-1).
+ */
+const filing = useLoad<TaxFiling>(async () => {
+  const out = await api.view<{ taxFiling: TaxFiling }>(
+    token(),
+    'tax-filing',
+    {}
+  );
+  return out.taxFiling;
+});
+const savedPeriod = computed<GstF5Period | null>(() => {
+  const f = filing.data.value;
+  const p = f ? lastEndedPeriod(f.stretches, today()) : null;
+  return p ? periodDays(p) : null;
+});
+/** The saved stretch in force now is of six months: its periods offered. */
+const savedHalves = computed(() => {
+  const f = filing.data.value;
+  if (!f) return false;
+  const i = inForceAt(f.stretches, today().slice(0, 7));
+  return i >= 0 && f.stretches[i].months === 6;
+});
+/** The address's period, else the saved period's, else the last quarter ended. */
 const period = steady<GstF5Period>(
   () =>
-    gstF5PeriodOf(route.query) ?? lastEndedQuarter(today(), monthDay.value)
+    gstF5PeriodOf(route.query) ??
+    savedPeriod.value ??
+    lastEndedQuarter(today(), monthDay.value)
 );
 const shownDates = computed(() => dateRange(period.value.from, period.value.to));
 usePageTitle(() =>
@@ -90,6 +126,15 @@ const years = computed(() =>
   financialYears(today(), monthDay.value, period.value)
 );
 const quarters = computed(() => fiscalQuarters(year.value));
+/** The year's two six-month periods, when that is what is saved. */
+const halves = computed<GstF5Period[]>(() =>
+  savedHalves.value
+    ? [0, 1].map((k) => ({
+        from: addMonths(year.value.from, 6 * k),
+        to: k ? year.value.to : dayBefore(addMonths(year.value.from, 6)),
+      }))
+    : []
+);
 const months = computed(() => fiscalMonths(year.value));
 const locale = computed(() => pack(session.lang).locale);
 
@@ -98,7 +143,9 @@ const OTHER = 'other';
 const otherChosen = ref(false);
 const presetKey = computed(() => {
   const key = periodKey(period.value);
-  return [...quarters.value, ...months.value].some((p) => periodKey(p) === key)
+  return [...halves.value, ...quarters.value, ...months.value].some(
+    (p) => periodKey(p) === key
+  )
     ? key
     : null;
 });
@@ -239,7 +286,14 @@ onMounted(async () => {
   if (!same) closeGroups();
   kept.key = shownKey;
   kept.y = 0;
-  await view.load();
+  // The saved period first, when the address names none: it says which
+  // period to open on (a failed read opens on the last quarter ended).
+  const before = periodKey(period.value);
+  if (!gstF5PeriodOf(route.query)) await filing.load().catch(() => undefined);
+  else void filing.load();
+  if (gone) return;
+  // A saved period that moved the period: the period's watch loads it.
+  if (periodKey(period.value) === before) await view.load();
   if (gone) return;
   if (y) {
     await nextTick();
@@ -298,6 +352,15 @@ watch(period, () => void view.load());
           data-test="gst-f5-period"
           @update:model-value="setChoice"
         >
+          <optgroup v-if="halves.length" :label="t('gstF5.halves')">
+            <option
+              v-for="h in halves"
+              :key="periodKey(h)"
+              :value="periodKey(h)"
+            >
+              {{ dateRange(h.from, h.to) }}
+            </option>
+          </optgroup>
           <optgroup :label="t('gstF5.quarters')">
             <option
               v-for="q in quarters"
@@ -343,5 +406,14 @@ watch(period, () => void view.load());
     }}</Alert>
 
     <GstF5Sheet v-if="ret" :ret="ret" :invoice-now="invoiceNow" />
+
+    <!-- issue 235 round 4: the GST accounting period, under the return
+         (Product/UX r4 A). -->
+    <TaxFilingCard
+      v-if="filing.data.value?.choice === 'gstPeriod'"
+      :value="filing.data.value"
+      :owner="isOwnerSignIn()"
+      @saved="filing.load({ keep: true })"
+    />
   </main>
 </template>
