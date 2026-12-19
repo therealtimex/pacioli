@@ -24,6 +24,7 @@
 import { statedFiscalYear } from 'models/fiscalYear';
 import { liveRowsUpTo } from 'reports/statements/ledger';
 import { getCurrencyMinorUnit } from 'utils/currency';
+import { equityByName } from '../equityOutsideEquity';
 import { fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { getCovenantsTool } from '../tools/covenants';
@@ -1268,10 +1269,73 @@ export async function lenderEngine(
           ', '
         )} under Liabilities, so debt to equity counts ${
           names.length === 1 ? 'it' : 'them'
-        } as debt, not equity (#243).`,
+        } as debt, not equity. A journal entry to an equity account moves ${
+          names.length === 1 ? 'it' : 'them'
+        }.`,
         `Hệ thống tài khoản của bạn để ${names.join(
           ', '
-        )} trong Nợ phải trả, nên hệ số nợ/vốn chủ sở hữu tính chúng là nợ, không phải vốn (#243).`
+        )} trong Nợ phải trả, nên hệ số nợ/vốn chủ sở hữu tính chúng là nợ, không phải vốn. Một bút toán chuyển sang tài khoản vốn chủ sở hữu sẽ chuyển chúng.`
+      ),
+    });
+  }
+
+  // Issue 243 piece 2: equity kept under Assets (Guatemala's Patrimonio,
+  // typed Asset in companies set up before): debt to equity leaves it out
+  // of equity. The narrow rule (agent-tools/equityOutsideEquity.ts), not
+  // the one above: "Reserve bank accounts" and "Capital Equipments" are
+  // assets.
+  const assetChain = new Map(
+    (bs.ok
+      ? (atPath(bs.answer, 'asset.accounts') as {
+          account: string;
+          parentAccount: string | null;
+        }[]) ?? []
+      : []
+    ).map((r) => [
+      r.account,
+      { name: r.account, parentAccount: r.parentAccount },
+    ])
+  );
+  const assetRowsDe = bs.ok
+    ? (atPath(bs.answer, 'asset.accounts') as {
+        account: string;
+        isGroup: boolean;
+        balance: string;
+      }[]) ?? []
+    : [];
+  const assetIds: string[] = [];
+  assetRowsDe.forEach((r, k) => {
+    if (r.isGroup || !equityByName(r.account, assetChain)) return;
+    if (compareExact(r.balance, '0') === 0) return;
+    const id = `${p}de.equityAsAsset[${assetIds.length}]`;
+    if (has(id)) return;
+    assetIds.push(id);
+    b.source(
+      id,
+      w(r.account, r.account),
+      getBalanceSheetTool,
+      bsIn,
+      bs,
+      `asset.accounts[${k}].balance`,
+      (v) => w(`${r.account}: ${en(v)}`, `${r.account}: ${vi(v)}`),
+      { path: `asset.accounts[${k}]`, fields: ['account'] }
+    );
+  });
+  if (assetIds.length) {
+    const names = assetIds.map((id) =>
+      String((b.get(id) as SourceLine).detail?.account)
+    );
+    const them = names.length === 1 ? 'it' : 'them';
+    limits.push({
+      from: 'pack',
+      lines: assetIds,
+      sentence: w(
+        `Your chart keeps ${names.join(
+          ', '
+        )} under Assets, so debt to equity leaves ${them} out of equity. A journal entry to an equity account moves ${them}.`,
+        `Hệ thống tài khoản của bạn để ${names.join(
+          ', '
+        )} trong Tài sản, nên hệ số nợ/vốn chủ sở hữu không tính chúng vào vốn. Một bút toán chuyển sang tài khoản vốn chủ sở hữu sẽ chuyển chúng.`
       ),
     });
   }

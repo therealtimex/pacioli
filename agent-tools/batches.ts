@@ -1935,8 +1935,9 @@ function withFindingCount(
 }
 
 /**
- * Issue 237: the open control findings of a batch's purchase invoices and
- * payments, by item id; items without any are left out.
+ * Issue 237: the open control findings of a batch's purchase invoices,
+ * payments and journal entries, and their dismissed ones (round 3), by item
+ * id; items without any are left out.
  */
 async function controlFindingsIn(
   fyo: Fyo,
@@ -1953,8 +1954,9 @@ async function controlFindingsIn(
   for (const i of items) {
     if (!CHECKED_TYPES.has(i.schemaName)) continue;
     const extra = await withControlFindings(fyo, i, undefined, scope);
-    if (extra.controlFindings || extra.controlFindingsUnavailable)
-      out.set(i.id, extra);
+    // Any key (open, dismissed, unavailable): the wrapper gives none
+    // without something to say.
+    if (Object.keys(extra).length) out.set(i.id, extra);
   }
   return out;
 }

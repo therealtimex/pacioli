@@ -480,6 +480,10 @@ export const VIEW_ROUTES = [
   // and its size against Decree 80's limits.
   'micro-untaken',
   'micro-size',
+  // Issue 237 round 3: the period's control findings, their answers and
+  // sign-offs, for the findings page (Product/UX 237 r3 S3-4: a viewer reads
+  // it too, with no forms).
+  'control-findings',
   // #111 C2 (task vn11): a fiscal year's rates for its statements in VND.
   'vnd-statement-rates',
   // #116 (task vn12): its VAT and CIT as a % of revenue.
@@ -2893,6 +2897,18 @@ const ROUTES: Record<
         // Issue 138 (task vn9): the owner's money, over the returns' year.
         ownerMoney: await householdOwnerCard(fyo, now, returns.year),
       },
+    };
+  },
+
+  async 'control-findings'(fyo, query) {
+    const q = parse<InferShape<typeof closeQuery.shape>>(closeQuery, query);
+    period(q.from, q.to);
+    return {
+      controlFindings: await read(fyo, 'get_control_findings', {
+        fromDate: q.from,
+        toDate: q.to,
+        status: 'all',
+      }),
     };
   },
 

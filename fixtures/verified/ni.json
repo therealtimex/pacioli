@@ -287,9 +287,7 @@
       "Otros Gastos": {
         "Certificacion de Cheques y Chequeras": {},
         "Perdida Cambiario": {},
-        "P\u00e9rdida en Venta de Activo Fijo": {
-          "accountType": "Cost of Goods Sold"
-        },
+        "P\u00e9rdida en Venta de Activo Fijo": {},
         "Siniestros": {}
       },
       "rootType": "Expense"

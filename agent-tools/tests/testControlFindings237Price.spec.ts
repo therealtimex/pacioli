@@ -317,7 +317,7 @@ test('a cancel resolves it', async (t) => {
   );
   t.deepEqual(
     after.counts.PRICE_CREEP,
-    { open: 0, resolved: 1 },
+    { open: 0, dismissed: 0, resolved: 1 },
     'counted resolved'
   );
   t.end();

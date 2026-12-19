@@ -189,6 +189,11 @@ export async function companyL(
     fiscalYearStart: '2026-01-01',
   } as Parameters<typeof resolveSetupWizardOptions>[1]);
   await setupInstance(':memory:', options, fyo);
+  // Issue 243 piece 2: L was set up before Singapore's Cost of Sales had
+  // the type Cost of Goods Sold, as the pack tests' figures (DIO and the
+  // cycle refused, NO_COST_OF_SALES) were recorded with; a company set up
+  // now has it typed (testCostOfSales243).
+  await fyo.db.update('Account', { name: 'Cost of Sales', accountType: null });
   await fyo.doc
     .getNewDoc('Account', {
       name: 'Income Tax',

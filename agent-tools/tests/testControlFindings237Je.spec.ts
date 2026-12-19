@@ -426,12 +426,63 @@ test('check 4: December’s findings, markers, order and population (6.2)', asyn
   t.deepEqual(
     [dec.counts.UNSUPPORTED_MANUAL_JE, dec.counts.UNUSUAL_PAIR],
     [
-      { open: 2, resolved: 0 },
-      { open: 1, resolved: 0 },
+      { open: 2, dismissed: 0, resolved: 0 },
+      { open: 1, dismissed: 0, resolved: 0 },
     ],
     '3 open'
   );
   t.deepEqual(dec.cannotCheck, {}, 'nothing December can’t check');
+  t.end();
+});
+
+test('check 7 (round 3): JV-0312 dismissed by the owner who drafted and approved it: samePersonAs [approver, drafter]', async (t) => {
+  at('2027-01-12');
+  const dec = await log(S, '2026-12-01', '2026-12-31', {
+    rules: ['UNSUPPORTED_MANUAL_JE'],
+  });
+  const f = dec.findings.find((x: Any) => x.subject[0].name === doc.jv0312);
+  const r = (await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: 'control-finding-answer',
+      body: {
+        fromDate: '2026-12-01',
+        toDate: '2026-12-31',
+        fingerprint: f.fingerprint,
+        answer: 'dismissed',
+        category: 'correctAsBooked',
+        note: 'the director lent the sales cash back, as agreed',
+        approverId: OWNER,
+        approverKind: 'human',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    } as Any,
+    { getFyo: () => S }
+  )) as Any;
+  t.deepEqual(
+    [r.status, r.payload.answer?.samePerson, r.payload.answer?.samePersonAs],
+    [200, true, ['approver', 'drafter']],
+    'the owner drafted it on the page and approved it'
+  );
+  // Taken back, so the checks below read December as before.
+  const back = (await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: 'control-finding-answer',
+      body: {
+        fromDate: '2026-12-01',
+        toDate: '2026-12-31',
+        fingerprint: f.fingerprint,
+        answer: 'undone',
+        note: 'reopened for the year-end review',
+        approverId: OWNER,
+        approverKind: 'human',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    } as Any,
+    { getFyo: () => S }
+  )) as Any;
+  t.equal(back.status, 200, 'and taken back');
   t.end();
 });
 
@@ -705,6 +756,64 @@ test('read-only and repeatable: the same books give the same log', async (t) => 
   const a = await log(S, '2026-12-01', '2026-12-31', { status: 'all' });
   const b = await log(S, '2026-12-01', '2026-12-31', { status: 'all' });
   t.deepEqual(a, b, 'byte for byte');
+  t.end();
+});
+
+test('spec 04 check 13: POSTED_LATE by the company’s day, whatever the process time zone (Singapore midnight)', async (t) => {
+  // Both entries dated 20 November; their approvals are consumed ten
+  // minutes apart around midnight in Singapore (UTC+8): 30 November 23:50
+  // (10 days on, not late) and 1 December 00:10 (11 days, late). In Ho Chi
+  // Minh City (UTC+7) and Los Angeles both are 30 November, so only the
+  // company's day tells them apart.
+  const names: string[] = [];
+  for (const [remark, postedAt] of [
+    ['accrued fees for November', '2026-11-30T23:50:00+08:00'],
+    ['accrued rent for November', '2026-12-01T00:10:00+08:00'],
+  ]) {
+    at('2026-11-20');
+    const je = await draftJe(
+      H,
+      '2026-11-20',
+      [
+        ['General Expenses', '777.70', ''],
+        ['Accrued Liabilities', '', '777.70'],
+      ],
+      remark
+    );
+    const req = await write(H, 'request_approval', {
+      schemaName: JE,
+      name: je.name,
+    });
+    await decideApproval(
+      H,
+      req.approval.id,
+      {
+        decision: 'approve',
+        approverId: OWNER,
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      APPROVER_TOKEN
+    );
+    pinClock(postedAt);
+    await write(H, 'submit_document', { schemaName: JE, name: je.name });
+    names.push(je.name as string);
+  }
+  at('2026-12-02');
+  const nov = await log(H, '2026-11-01', '2026-11-30', {
+    rules: ['UNSUPPORTED_MANUAL_JE'],
+  });
+  t.deepEqual(
+    names.map((name) =>
+      nov.findings
+        .find((f: Any) => f.subject[0].name === name)
+        ?.markers.includes('POSTED_LATE')
+    ),
+    [false, true],
+    `${
+      process.env.TZ ?? 'local'
+    }: 23:50 on the 30th is on time, 00:10 on the 1st late`
+  );
   t.end();
 });
 

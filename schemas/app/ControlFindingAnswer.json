@@ -1,0 +1,153 @@
+{
+  "name": "ControlFindingAnswer",
+  "label": "Control Finding Answer",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Answer Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "fingerprint",
+      "label": "Fingerprint",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "rule",
+      "label": "Rule",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "subject",
+      "label": "Documents",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "answer",
+      "label": "Answer",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "options": [
+        {
+          "value": "dismissed",
+          "label": "Dismissed"
+        },
+        {
+          "value": "undone",
+          "label": "Taken back"
+        }
+      ]
+    },
+    {
+      "fieldname": "category",
+      "label": "Category",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "options": [
+        {
+          "value": "notDuplicate",
+          "label": "Not a duplicate"
+        },
+        {
+          "value": "expectedPrice",
+          "label": "Expected price"
+        },
+        {
+          "value": "supportElsewhere",
+          "label": "Support kept elsewhere"
+        },
+        {
+          "value": "correctAsBooked",
+          "label": "Correct as booked"
+        },
+        {
+          "value": "other",
+          "label": "Other"
+        }
+      ]
+    },
+    {
+      "fieldname": "note",
+      "label": "Note",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "fromDate",
+      "label": "From Date",
+      "fieldtype": "Date",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "toDate",
+      "label": "To Date",
+      "fieldtype": "Date",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "answeredBy",
+      "label": "Answered By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "approverKind",
+      "label": "Approver Kind",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "credential",
+      "label": "Credential",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "ruleVersion",
+      "label": "Rule Set Version",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "samePerson",
+      "label": "Same Person",
+      "fieldtype": "Check",
+      "readOnly": true
+    },
+    {
+      "fieldname": "samePersonAs",
+      "label": "Same Person As",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    }
+  ],
+  "quickEditFields": ["fingerprint", "answer"],
+  "keywordFields": ["fingerprint", "rule"]
+}

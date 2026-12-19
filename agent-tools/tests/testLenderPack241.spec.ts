@@ -634,14 +634,16 @@ test('check 8: L3 just over: 2.000000 shown to 6 places, breached, equity short 
 test("#243: capital kept under Liabilities is named in what we don't know (L3b)", async (t) => {
   const l3b = await companyL3('Shareholder Funds');
   const r = await pack(l3b, { testDate: AS_OF });
-  const u = r.unknowns.find((x: Any) => x.sentence.en.includes('#243'));
+  const u = r.unknowns.find((x: Any) =>
+    x.sentence.en.includes('under Liabilities')
+  );
   t.deepEqual(
     u && [u.lines, u.sentence],
     [
       ['de.capitalAsLiability[0]'],
       {
-        en: 'Your chart keeps Shareholder Funds under Liabilities, so debt to equity counts it as debt, not equity (#243).',
-        vi: 'Hệ thống tài khoản của bạn để Shareholder Funds trong Nợ phải trả, nên hệ số nợ/vốn chủ sở hữu tính chúng là nợ, không phải vốn (#243).',
+        en: 'Your chart keeps Shareholder Funds under Liabilities, so debt to equity counts it as debt, not equity. A journal entry to an equity account moves it.',
+        vi: 'Hệ thống tài khoản của bạn để Shareholder Funds trong Nợ phải trả, nên hệ số nợ/vốn chủ sở hữu tính chúng là nợ, không phải vốn. Một bút toán chuyển sang tài khoản vốn chủ sở hữu sẽ chuyển chúng.',
       },
     ],
     'named, by root and name, with its balance as a line'
@@ -680,10 +682,81 @@ test('#243: a loan, lease or provision named with capital or reserve is a real l
   t.deepEqual(
     [
       r.lines.filter((l: Any) => l.id.includes('capitalAsLiability')).length,
-      r.unknowns.some((x: Any) => x.sentence.en.includes('#243')),
+      r.unknowns.some((x: Any) => x.sentence.en.includes('under Liabilities')),
     ],
     [0, false],
     'none of the three is named as capital'
+  );
+  t.end();
+});
+
+test('issue 243 piece 2: equity kept under Assets (Guatemala set up before) is named too', async (t) => {
+  const g = getTestFyo();
+  opened.push(g);
+  const options = await resolveSetupWizardOptions(g, {
+    companyName: 'Sample Lantern Guatemala S.A.',
+    bankName: BANK,
+    country: 'Guatemala',
+    fiscalYearStart: '2026-01-01',
+  } as Any);
+  await setupInstance(':memory:', options, g);
+  // A company set up before keeps Patrimonio typed Asset.
+  for (const name of [
+    'Patrimonio - 3',
+    'Capital',
+    'Resultados del Ejercicio',
+    'Utilidades Retenidas',
+  ])
+    await g.db.update('Account', { name, rootType: 'Asset' });
+  const loan = (
+    (await g.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { rootType: 'Liability', isGroup: false, accountType: '' },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  )[0].name;
+  await je(g, '2026-10-01', [
+    [BANK, '750000', 0],
+    [loan, 0, '500000'],
+    ['Capital', 0, '250000'],
+  ]);
+  // Verifier S4 (v44): an equity account under Assets with entries that
+  // net to 0 is not named.
+  await je(g, '2026-10-02', [
+    [BANK, '1000', 0],
+    ['Utilidades Retenidas', 0, '1000'],
+  ]);
+  await je(g, '2026-10-03', [
+    ['Utilidades Retenidas', '1000', 0],
+    [BANK, 0, '1000'],
+  ]);
+  await setCovenants(g, {
+    lender: 'Bank D',
+    covenants: [
+      {
+        measure: 'debtToEquity',
+        comparator: '<=',
+        threshold: '2.00',
+        testFrequency: 'quarterly',
+      },
+    ],
+    ...owner,
+  } as Any);
+  const r = await pack(g, { testDate: AS_OF });
+  const u = r.unknowns.find((x: Any) => x.sentence.en.includes('under Assets'));
+  t.deepEqual(
+    u && [u.lines, u.sentence.en],
+    [
+      ['de.equityAsAsset[0]'],
+      'Your chart keeps Capital under Assets, so debt to equity leaves it out of equity. A journal entry to an equity account moves it.',
+    ],
+    'named, with its balance as a line'
+  );
+  t.equal(line(r, 'de.equityAsAsset[0]').value, '-250000.00');
+  t.notOk(
+    r.lines.some((l: Any) => l.id.includes('equityAsAsset[1]')),
+    'only the account with a balance'
   );
   t.end();
 });
