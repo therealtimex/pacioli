@@ -733,7 +733,7 @@ test('the log: rule set, population, cannotCheck, filters; refusals', async (t) 
           { class: 'manual', by: 'person', count: 0 },
           { class: 'unknown', count: 0 },
         ],
-        manualOrUnknown: { examined: 0, supported: 0 },
+        manualOrUnknown: { examined: 0, supported: 0, openingEntries: 0 },
       },
       purchaseInvoiceLines: { examined: 1 },
     },

@@ -411,7 +411,7 @@ test('check 4: December’s findings, markers, order and population (6.2)', asyn
         { class: 'manual', by: 'person', count: 1 },
         { class: 'unknown', count: 0 },
       ],
-      manualOrUnknown: { examined: 3, supported: 1 },
+      manualOrUnknown: { examined: 3, supported: 1, openingEntries: 0 },
     },
     'the population of 6.2: 3 entries, 2 by the agent, 1 by a person, 1 supported'
   );
@@ -475,7 +475,7 @@ test('check 4: JV-0310 cancelled, JV-0315 replaces it: resolved, naming JV-0315;
       dec.population.journalEntries.total,
       dec.population.journalEntries.manualOrUnknown,
     ],
-    [3, { examined: 3, supported: 2 }],
+    [3, { examined: 3, supported: 2, openingEntries: 0 }],
     'December now: JV-0311, JV-0312, JV-0315; JV-0310 cancelled, so not counted'
   );
   t.end();
@@ -622,6 +622,81 @@ test('the edges, in H: the last 3 days, 10 days late, 10 characters, a round 1,0
     [of(kept)?.facts.sourceFilesMissing, of(kept)?.rule],
     [1, 'UNSUPPORTED_MANUAL_JE'],
     'a source file listed but not kept supports nothing, and is counted'
+  );
+  t.end();
+});
+
+test('spec 04 check 4 (H) and 7.16: opening entries are left out; an entry written outside the tools with nothing attached is a finding', async (t) => {
+  at('2027-01-02');
+  const openings: string[] = [];
+  for (const [account, amount] of [
+    ['Bank', '50000.00'],
+    ['Equipment-Office', '12000.00'],
+  ]) {
+    const opening = await write(H, 'create_draft_journal_entry', {
+      date: '2026-12-01',
+      entryType: 'Opening Entry',
+      lines: lines([
+        [account, amount, ''],
+        ['Share Capital', '', amount],
+      ]),
+      // The second brings in other balances beside the first.
+      ...(openings.length ? { besideOpening: [...openings] } : {}),
+    });
+    t.notOk(
+      (opening.controlFindings ?? []).some(
+        (f: Any) => f.rule === 'UNSUPPORTED_MANUAL_JE'
+      ),
+      `${account}: its draft answer has no manual-entry finding`
+    );
+    await post(H, JE, opening.name, '2027-01-02');
+    openings.push(opening.name);
+  }
+  // Written outside the tools: no tool call names it, so origin unknown.
+  const outside = H.doc.getNewDoc(JE, {
+    entryType: 'Journal Entry',
+    date: '2026-12-10',
+    userRemark: 'office costs moved between accounts',
+    accounts: [
+      {
+        account: 'General Expenses',
+        debit: H.pesa('75.00'),
+        credit: H.pesa(0),
+      },
+      {
+        account: 'Accrued Liabilities',
+        debit: H.pesa(0),
+        credit: H.pesa('75.00'),
+      },
+    ],
+  });
+  await outside.sync();
+  await post(H, JE, outside.name as string, '2027-01-02');
+  const dec = await log(H, '2026-12-01', '2026-12-31', {
+    rules: ['UNSUPPORTED_MANUAL_JE'],
+  });
+  const of = (name: string) =>
+    dec.findings.filter((f: Any) => f.subject[0].name === name);
+  t.deepEqual(
+    openings.map((n) => of(n)),
+    [[], []],
+    'neither opening entry is a finding'
+  );
+  t.deepEqual(
+    of(outside.name as string).map((f: Any) => [f.rule, f.facts.origin]),
+    [['UNSUPPORTED_MANUAL_JE', 'unknown']],
+    'the entry written outside the tools: a finding, origin unknown'
+  );
+  t.equal(
+    dec.population.journalEntries.manualOrUnknown.openingEntries,
+    2,
+    'the population says two opening entries were left out'
+  );
+  t.ok(
+    dec.population.journalEntries.classes.find(
+      (c: Any) => c.class === 'manual' && c.by === 'agent'
+    ).count >= 2,
+    'and still counts them, as manual by the agent'
   );
   t.end();
 });

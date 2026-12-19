@@ -150,7 +150,7 @@ test('check 10: an invoice, a recurring accrual posted alone, the TT133 close in
   );
   t.deepEqual(
     pop.manualOrUnknown,
-    { examined: 0, supported: 0 },
+    { examined: 0, supported: 0, openingEntries: 0 },
     'nothing for the manual rules'
   );
   t.deepEqual(

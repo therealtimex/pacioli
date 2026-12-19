@@ -82,6 +82,13 @@ const NEVER_DECIDE = new Set([
   'request_batch_approval',
 ]);
 const MANUAL_TOOL = 'create_draft_journal_entry';
+/**
+ * The lead (237 R2, LEAD-OK-237-r3.md): opening balances are the owner's,
+ * checked by the opening-balance checks, so an Opening Entry is left out of
+ * UNSUPPORTED_MANUAL_JE's population (counted in `openingEntries`). It is
+ * still read for UNUSUAL_PAIR.
+ */
+const OPENING_ENTRY = 'Opening Entry';
 const JE = ModelNameEnum.JournalEntry;
 
 export type OriginClass =
@@ -577,7 +584,12 @@ export interface JournalRead {
   population: {
     total: number;
     classes: { class: OriginClass; by?: string; count: number }[];
-    manualOrUnknown: { examined: number; supported: number };
+    manualOrUnknown: {
+      examined: number;
+      supported: number;
+      /** Opening entries, left out of UNSUPPORTED_MANUAL_JE. */
+      openingEntries: number;
+    };
   };
   cannotCheck: Partial<Record<JournalRule, CannotCheck[]>>;
 }
@@ -821,7 +833,7 @@ function findingsOf(
     ...(j.origin.approver ? { approver: j.origin.approver } : {}),
     ...(j.origin.postedOn ? { postedOn: j.origin.postedOn } : {}),
   };
-  if (!j.supported)
+  if (!j.supported && j.entry.entryType !== OPENING_ENTRY)
     out.push({
       rule: UNSUPPORTED_MANUAL_JE,
       fingerprint: fingerprintOf(UNSUPPORTED_MANUAL_JE, [j.entry.name], []),
@@ -908,6 +920,7 @@ export async function journalForPeriod(
   let tooLittle = 0;
   let noPostingTime = 0;
   let supported = 0;
+  let opening = 0;
   for (const e of subjects) {
     const j = judge(
       fyo,
@@ -919,9 +932,12 @@ export async function journalForPeriod(
       false
     );
     if (!e.cancelled) {
-      if (j.supported) supported++;
       if (j.newPairs === null) tooLittle++;
-      if (j.postedLateUnknown && !j.supported) noPostingTime++;
+      if (e.entryType === OPENING_ENTRY) opening++;
+      else {
+        if (j.supported) supported++;
+        if (j.postedLateUnknown && !j.supported) noPostingTime++;
+      }
     }
     const resolvedBy = e.cancelled
       ? replacements.get(e.name) ?? [{ schemaName: JE, name: e.name }]
@@ -945,8 +961,9 @@ export async function journalForPeriod(
         (c) => c.count > 0 || c.class === 'manual' || c.class === 'unknown'
       ),
       manualOrUnknown: {
-        examined: subjects.filter((e) => !e.cancelled).length,
+        examined: subjects.filter((e) => !e.cancelled).length - opening,
         supported,
+        openingEntries: opening,
       },
     },
     cannotCheck,
