@@ -327,6 +327,86 @@ test('S3-1: an older sheet, the balance moved since: a note, no way out; and in 
   }
 });
 
+test('Month end: a reminder apart from ready, linking to the Balance Sheet’s notice at the period’s end', async (t) => {
+  const check = (equityOutsideEquity?: Any) => ({
+    fromDate: '2027-01-01',
+    toDate: '2027-01-31',
+    currency: 'INR',
+    ready: true,
+    drafts: { count: 0, documents: [] },
+    openApprovals: { count: 0, approvals: [], batches: [] },
+    unreconciledBankLines: { count: 0, lines: [] },
+    trialBalance: { balanced: true, totals: {} },
+    lock: { lockDate: '2026-12-31', lastChange: null, periodLocked: false },
+    yearEnd: null,
+    ...(equityOutsideEquity ? { equityOutsideEquity } : {}),
+  });
+  for (const outside of [
+    {
+      count: 2,
+      equityGroup: false,
+      accounts: [
+        {
+          account: 'Reserves and Surplus',
+          rootType: 'Liability',
+          balance: '200.00',
+        },
+        {
+          account: 'Shareholders Funds',
+          rootType: 'Liability',
+          balance: '1000.00',
+        },
+      ],
+    },
+    undefined,
+  ]) {
+    const base = mocks('en', 'approver', 'owner');
+    const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+      route: '/month-end?from=2027-01-01&to=2027-01-31',
+      mocks: {
+        ...base,
+        'lib/useApi': {
+          ...base['lib/useApi'],
+          api: {
+            periodLock: async () => ({
+              periodLock: {
+                lockDate: '2026-12-31',
+                lastChange: null,
+                history: [],
+              },
+            }),
+            view: async () => ({ periodClose: check(outside) }),
+          },
+        },
+      },
+    });
+    try {
+      await settle(8);
+      t.ok(page.one('check-ready'), 'ready as before');
+      if (!outside) {
+        t.notOk(page.one('check-equity-outside'), 'none: silent');
+        continue;
+      }
+      t.ok(
+        flat(page.one('check-equity-outside')).startsWith(
+          w('en', 'close.equityOut', { count: '2' })
+        ),
+        'the count'
+      );
+      const href = decodeURIComponent(
+        String(page.one('check-equity-outside-link')?.props.href ?? '')
+      );
+      t.equal(
+        href,
+        '/bs?date=2027-01-31#equity-outside',
+        'to the notice at the end'
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+});
+
 test('teardown: the session as it was', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);
   t.end();
