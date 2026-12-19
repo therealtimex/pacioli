@@ -10,7 +10,9 @@
  * no posted entry is rewritten. The way out is a journal entry, which the
  * accountant makes, from the account to an equity account; then the old one
  * can be disabled. A chart with no Equity group (India and Guatemala set up
- * before) has nowhere to move it to yet: the words say so.
+ * before) has nowhere to move it to yet: the words say so, and name the
+ * owner's step that adds one (piece 3, agent-tools/equityGroup.ts) with
+ * what it would add (`addEquityGroup`).
  *
  * One rule for list_account_type_mismatches, get_period_close_check and the
  * lender pack's asset side: the account's own name, or a group's above it,
@@ -20,6 +22,7 @@
  * and stops the walk up the chain.
  */
 import type { Fyo } from 'fyo';
+import { equityGroupPlan } from './equityGroup';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { ledgerDateToISO } from './money';
 import { companyDecimals } from './tools/imports';
@@ -75,6 +78,11 @@ export interface EquityOutside {
 export interface EquityOutsideAnswer {
   /** Whether the chart has an Equity group to move the balance to. */
   equityGroup: boolean;
+  /**
+   * Issue 243 piece 3: with no Equity group, what the owner's step
+   * (settings `addEquityGroup`) would add, for a chart it knows.
+   */
+  addEquityGroup?: { root: string; accounts: string[] };
   accounts: EquityOutside[];
 }
 
@@ -115,6 +123,7 @@ export async function equityOutsideEquity(
     ])
   );
   const equityGroup = rows.some((r) => r.rootType === 'Equity' && !!r.isGroup);
+  const plan = equityGroup ? null : await equityGroupPlan(fyo);
   const found = rows.filter(
     (r) =>
       !r.isGroup &&
@@ -142,6 +151,10 @@ export async function equityOutsideEquity(
     const rootType = String(r.rootType);
     const move = equityGroup
       ? 'A journal entry from it to an equity account moves it; then it can be disabled.'
+      : plan
+      ? `The chart has no Equity group to move it to yet: the owner can add one in Settings (${
+          plan.root
+        }, with ${plan.accounts.join(', ')}), which moves nothing.`
       : 'The chart has no Equity group to move it to yet.';
     accounts.push({
       account,
@@ -165,5 +178,11 @@ export async function equityOutsideEquity(
             )}, not equity. ${move}`,
     });
   }
-  return { equityGroup, accounts };
+  return {
+    equityGroup,
+    ...(plan
+      ? { addEquityGroup: { root: plan.root, accounts: plan.accounts } }
+      : {}),
+    accounts,
+  };
 }

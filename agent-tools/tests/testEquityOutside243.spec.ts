@@ -189,7 +189,7 @@ test('a numbered account keeps its number in its name; the rule reads the chart 
   }
 });
 
-test('India set up before: no Equity group to move to, and the words say so', async (t) => {
+test('India set up before: no Equity group to move to, and the words say so and name the owner’s step (piece 3)', async (t) => {
   const fyo = await company('India');
   try {
     await fyo.db.update('Account', {
@@ -216,11 +216,11 @@ test('India set up before: no Equity group to move to, and the words say so', as
     );
     t.equal(
       m.accounts[1].sentence,
-      'Shareholders Funds is equity by its name but kept under Liabilities, so its balance counts as debt, not equity. The chart has no Equity group to move it to yet.'
+      'Shareholders Funds is equity by its name but kept under Liabilities, so its balance counts as debt, not equity. The chart has no Equity group to move it to yet: the owner can add one in Settings (Equity, with Equity Share Capital, Other Equity), which moves nothing.'
     );
     t.ok(
       m.accounts[0].sentence.endsWith(
-        'The chart has no Equity group to move it to yet.'
+        'The chart has no Equity group to move it to yet: the owner can add one in Settings (Equity, with Equity Share Capital, Other Equity), which moves nothing.'
       ),
       'and at 0'
     );
