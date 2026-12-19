@@ -38,14 +38,15 @@ import {
 } from '../tools/statements';
 import type { ReadTool, ToolContext } from '../types';
 import {
-  Answer,
   amountWords,
+  Answer,
   atPath,
   compareExact,
   dateWords,
   exactQuotient,
   Line,
   PackBuilder,
+  quotedNote,
   SourceLine,
   Words,
 } from './lines';
@@ -172,6 +173,8 @@ export interface Unknown {
   lines?: string[];
   source?: { tool: string; input: Record<string, unknown>; path: string };
   code?: string;
+  /** The source's own text at `path`, when the sentence says it in the owner's words. */
+  quote?: string;
   sentence: Words;
 }
 
@@ -521,7 +524,7 @@ export async function lenderEngine(
           input: fcIn,
           path: `cannotKnow[${i}]`,
         },
-        sentence: w(String(text), String(text)),
+        ...quotedNote(String(text)),
       })
     );
   }
@@ -1689,14 +1692,35 @@ function testOne(
     shown: c.measure === 'minimumCash' ? val(value) : shownOf(),
     headroom: { percent, amounts },
     sentence: w(
-      `${describe('en', met ? 'met' : 'not met')} (${en(val(num))} ${
-        c.comparator === '>=' ? (met ? '≥' : '<') : met ? '≤' : '>'
-      } ${en(val(REQ))}); ${head('en')}`,
-      `${describe('vi', met ? 'đạt' : 'không đạt')} (${vi(val(num))} ${
-        c.comparator === '>=' ? (met ? '≥' : '<') : met ? '≤' : '>'
-      } ${vi(val(REQ))}); ${head('vi')}`
+      `${describe('en', met ? 'met' : 'not met')} (${en(
+        val(num)
+      )} ${compareWords(c.comparator, met, 'en')} ${en(val(REQ))}); ${head(
+        'en'
+      )}`,
+      `${describe('vi', met ? 'đạt' : 'không đạt')} (${vi(
+        val(num)
+      )} ${compareWords(c.comparator, met, 'vi')} ${vi(val(REQ))}); ${head(
+        'vi'
+      )}`
     ),
   };
+}
+
+/**
+ * The comparison in words, not ≥ or ≤ (round 3: the printed pack's Noto
+ * Sans has no such glyphs, and the page says what the answer says).
+ */
+function compareWords(
+  comparator: '>=' | '<=',
+  met: boolean,
+  lang: 'en' | 'vi'
+): string {
+  const at = comparator === '>=' ? (met ? 0 : 1) : met ? 2 : 3;
+  return (
+    lang === 'en'
+      ? ['is at least', 'is below', 'is at most', 'is above']
+      : ['không thấp hơn', 'thấp hơn', 'không cao hơn', 'cao hơn']
+  )[at];
 }
 
 export type LenderEngine = Awaited<ReturnType<typeof lenderEngine>>;

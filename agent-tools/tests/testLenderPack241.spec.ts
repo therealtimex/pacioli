@@ -230,14 +230,14 @@ test('check 4: the lender pack for L at 2026-12-31 (6.3)', async (t) => {
   t.deepEqual(
     sentence(r, 'currentRatio'),
     {
-      en: 'Current ratio: 2.00, required at least 1.50: met (600,000 ≥ 450,000); headroom 25.0%; current liabilities could rise by 100,000; current assets could fall by 150,000',
-      vi: 'Hệ số thanh toán ngắn hạn: 2,00, yêu cầu ít nhất 1,50: đạt (600.000 ≥ 450.000); khoảng an toàn 25,0%; nợ ngắn hạn có thể tăng thêm 100.000; tài sản ngắn hạn có thể giảm 150.000',
+      en: 'Current ratio: 2.00, required at least 1.50: met (600,000 is at least 450,000); headroom 25.0%; current liabilities could rise by 100,000; current assets could fall by 150,000',
+      vi: 'Hệ số thanh toán ngắn hạn: 2,00, yêu cầu ít nhất 1,50: đạt (600.000 không thấp hơn 450.000); khoảng an toàn 25,0%; nợ ngắn hạn có thể tăng thêm 100.000; tài sản ngắn hạn có thể giảm 150.000',
     },
     'the owner words, en and vi'
   );
   t.deepEqual(
     sentence(r, 'debtToEquity').en,
-    'Debt to equity: 1.50, required at most 2.00: met (660,000 ≤ 880,000); headroom 25.0%; equity could fall by 110,000'
+    'Debt to equity: 1.50, required at most 2.00: met (660,000 is at most 880,000); headroom 25.0%; equity could fall by 110,000'
   );
   // The DSCR's derived lines.
   t.deepEqual(
@@ -610,7 +610,7 @@ test('check 8: L3 just over: 2.000000 shown to 6 places, breached, equity short 
   );
   t.equal(
     c.sentence.en,
-    'Debt to equity: 2.000000, required at most 2.00: not met (500,000.10 > 500,000); equity short by 0.05'
+    'Debt to equity: 2.000000, required at most 2.00: not met (500,000.10 is above 500,000); equity short by 0.05'
   );
   t.deepEqual(
     [line(r, 'current.assets').status, line(r, 'current.assets').code],
@@ -993,6 +993,14 @@ test('check 8: N (US nonprofit): no current groups, the covenant unknown; D/E st
       ['unavailable', 'UNKNOWN', 'input quick.assets is unavailable'],
     ],
     'current and quick: REFUSED NO_CURRENT_GROUPS, never 0'
+  );
+  t.deepEqual(
+    line(r, 'current.ratio').sentence,
+    {
+      en: 'Current ratio: not known (Current assets: not available, the source refused (NO_CURRENT_GROUPS))',
+      vi: 'Hệ số thanh toán ngắn hạn: chưa biết (Tài sản ngắn hạn: không có số liệu, nguồn từ chối (NO_CURRENT_GROUPS))',
+    },
+    'round 3: the missing input in its own words, no English in the vi'
   );
   const c = r.lenders[0].covenants[0];
   t.deepEqual(
