@@ -392,4 +392,16 @@ test('#120 print sweep 1: a registered Singapore company’s Receipt copies "UEN
   t.end();
 });
 
+// Sweep 12-19 (sg sweep 2 (3)): the approver token the setup set goes,
+// so a spec after this one in the same process doesn't inherit it.
+test('cleanup: the approver token taken back', (t) => {
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  t.equal(
+    process.env.PACIOLI_APPROVER_TOKEN,
+    undefined,
+    'no approver token left'
+  );
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);

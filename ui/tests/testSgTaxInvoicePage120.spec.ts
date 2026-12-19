@@ -517,7 +517,7 @@ test('issue 120 SG6 4: an unknown code skipped; no warnings, or none, no list; a
         page.one('print-lacks'),
         page.text('print-error'),
       ],
-      [null, null, 'Not printed: INTERNAL: synthetic failure'],
+      [null, null, 'Not printed: synthetic failure'],
       'a print that fails after one with a list: the error only, no list'
     );
     t.deepEqual(englishShown(page), [], 'none of the agent’s English shown');

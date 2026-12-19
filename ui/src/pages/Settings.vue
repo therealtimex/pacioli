@@ -104,6 +104,7 @@ import {
 } from '../lib/settingsSummary';
 import SettingsRow from '../components/ui/SettingsRow.vue';
 import { provideSettingsRows } from '../lib/settingsRows';
+import { approverActionWords } from '../lib/approverLog';
 import { companyLogWords } from '../lib/companyProfile';
 import type { CompanyProfile } from '../lib/companyProfile';
 import { sgLogWords } from '../lib/sgIdentifiers';
@@ -1577,29 +1578,8 @@ function keyChange(a: ApproverAction): string {
  * cashier made or revoked, an owner's action on a company, a cancellation
  * decided. One the page doesn't know keeps its name.
  */
-const ACTION_WORDS = new Set([
-  'cashier_create',
-  'cashier_revoke',
-  'agent_refusals_dismissed',
-  'agent_token_shown',
-  'agent_token_replaced',
-  'company_create',
-  'company_archive',
-  'company_unarchive',
-  'company_rename',
-  'company_token_shown',
-  'workspace_bound',
-  'workspace_unbound',
-  'decide_cancel',
-]);
 function actionWords(a: ApproverAction): string {
-  if (!ACTION_WORDS.has(a.action)) return a.action;
-  const d = a.detail ?? {};
-  const str = (v: unknown) => (typeof v === 'string' ? v : '');
-  return t(`settings.log.action.${a.action}`, {
-    name: str(d.fullName) || str(d.name) || str(d.cashier),
-    id: str(d.id) || str(d.company) || str(d.cashier),
-  });
+  return approverActionWords(a.action, a.detail, t);
 }
 /** #84: a change of the time zone, each side with where it came from. */
 function zoneChange(a: ApproverAction): string {
