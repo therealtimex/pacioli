@@ -168,6 +168,24 @@ const CHART_DEFAULTS: ChartDefaults[] = [
     setupOnly: true,
     costOfGoodsSold: 'Costo de Bienes',
   },
+  // Singapore (issue 243): Cost of Goods Sold as before Cost of Sales was
+  // typed cost of goods sold too.
+  {
+    marker: ['Cost of Goods Sold', 'Cost of Sales', 'Expenses-Direct'],
+    setupOnly: true,
+    costOfGoodsSold: 'Cost of Goods Sold',
+  },
+  // Hungary (issue 243): 811 as before 814 and 832 were typed cost of
+  // goods sold too. An accountant may prefer 814, the purchase value of
+  // goods sold, for a trading company.
+  {
+    marker: [
+      '811. Belföldi értékesítés elszámolt közvetlen önköltsége',
+      '814. Eladott áruk beszerzési értéke',
+    ],
+    setupOnly: true,
+    costOfGoodsSold: '811. Belföldi értékesítés elszámolt közvetlen önköltsége',
+  },
   // U.A.E.: the cost of goods sold in trading (not inter-company sales).
   {
     marker: ['Cost of Goods Sold in Trading', 'Cost Of Goods Sold I/C Sales'],
