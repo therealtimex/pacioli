@@ -43,7 +43,8 @@ function logged(): Set<string> {
   const out = new Set<string>();
   for (const src of files) {
     for (const m of src.matchAll(/recordApproverAction\(fyo,\s*\{/g)) {
-      const seg = src.slice(m.index, m.index + 1500);
+      const at = m.index ?? 0;
+      const seg = src.slice(at, at + 1500);
       const a = /\baction:\s*([\s\S]*?),\n/.exec(seg);
       if (!a) continue;
       for (const lit of a[1].matchAll(
