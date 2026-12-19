@@ -25,6 +25,29 @@ export function shownFindings(
 }
 
 /**
+ * The documents the shown rules read (bills and payments). "Couldn't be
+ * checked" names duplicates only, so it is said only for these: a journal
+ * entry's page promises no check it doesn't show (verifier 237 r2 S3-3;
+ * the lead's R2 (1)).
+ */
+const SHOWN_TYPES: ReadonlySet<string> = new Set([
+  'PurchaseInvoice',
+  'Payment',
+]);
+
+/** Whether the page's rules read this type. */
+export const isShownType = (schemaName: string | undefined) =>
+  !!schemaName && SHOWN_TYPES.has(schemaName);
+
+/** `unavailable` when the page's rules read this type, else undefined. */
+export function shownUnavailable(
+  schemaName: string | undefined,
+  unavailable: string | undefined
+): string | undefined {
+  return isShownType(schemaName) ? unavailable : undefined;
+}
+
+/**
  * Product/UX 237 r2 S4-3: the supplier's statement for the weeks around a
  * document's date, to check by hand when the checks could not run.
  */

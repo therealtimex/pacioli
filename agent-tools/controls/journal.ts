@@ -296,11 +296,15 @@ export async function originsOf(
       : []
   );
   // The creating call: the earliest completed call naming the entry, by
-  // referenceName or in its response's drafts or documents.
+  // referenceName (its referenceType JournalEntry: a call attached to
+  // another record that shares the name, as set_vnd_rates' VndRate, is no
+  // creating call; verifier 237 r2 S3-1) or in its response's drafts or
+  // documents.
   const callFields = [
     'name',
     'tool',
     'agentId',
+    'referenceType',
     'referenceName',
     'response',
     'completedAt',
@@ -308,6 +312,7 @@ export async function originsOf(
   const calls = [
     ...(await rowsIn(fyo, 'AgentToolCall', callFields, 'referenceName', names, {
       status: 'completed',
+      referenceType: JE,
     })),
     // Calls that list what they drafted (a batch drafter's `drafts` or
     // `documents`): only those, not every call.
@@ -321,7 +326,10 @@ export async function originsOf(
     if (seen.has(str(c.name))) continue;
     seen.add(str(c.name));
     const named = new Set(
-      [str(c.referenceName), ...listed(c.response)].filter((n) => wanted.has(n))
+      [
+        ...(str(c.referenceType) === JE ? [str(c.referenceName)] : []),
+        ...listed(c.response),
+      ].filter((n) => wanted.has(n))
     );
     const at = str(
       c.completedAt instanceof Date
@@ -1001,6 +1009,33 @@ async function replacementsOf(
  * read gives them; a draft read as if posted on its date (§4.12's warning
  * on create_draft_journal_entry), so its source can be attached first.
  */
+/**
+ * One batch's journal entries, read once (verifier 237 r2 S3-2): their date
+ * range, the period read over it and its context are each computed on
+ * first use and shared by every item. Every rule windows its history by
+ * the entry's own date, so a wider read gives each entry the same answer.
+ */
+export interface JournalScope {
+  names: string[];
+  range?: Promise<{ from: string; to: string } | null>;
+  period?: Promise<JournalRead>;
+  context?: ReturnType<typeof contextFor>;
+}
+
+export const journalScope = (names: string[]): JournalScope => ({ names });
+
+function rangeOf(fyo: Fyo, scope: JournalScope) {
+  scope.range ??= loadEntries(fyo, { name: ['in', scope.names] }).then(
+    (entries) => {
+      const dates = entries.map((e) => e.date).sort();
+      return dates.length
+        ? { from: dates[0], to: dates[dates.length - 1] }
+        : null;
+    }
+  );
+  return scope.range;
+}
+
 export async function openJournalFindingsFor(
   fyo: Fyo,
   name: string,
@@ -1008,18 +1043,31 @@ export async function openJournalFindingsFor(
    * The drafting call's own answer: its call is not completed yet, so the
    * action log can't name the origin; the tool says it (manual, its agent).
    */
-  drafting?: { agentId: string }
+  drafting?: { agentId: string },
+  scope?: JournalScope
 ): Promise<Finding[]> {
   const [entry] = await loadEntries(fyo, { name });
   if (!entry || entry.cancelled) return [];
+  const range = scope ? await rangeOf(fyo, scope) : null;
+  const shared =
+    scope && range && entry.date >= range.from && entry.date <= range.to
+      ? { scope, ...range }
+      : null;
   if (entry.submitted)
     return (
-      await journalForPeriod(fyo, entry.date, entry.date)
+      await (shared
+        ? (shared.scope.period ??= journalForPeriod(
+            fyo,
+            shared.from,
+            shared.to
+          ))
+        : journalForPeriod(fyo, entry.date, entry.date))
     ).findings.filter(
       (f) => f.status === 'open' && f.subject.some((s) => s.name === name)
     );
-  const { ctx, origins } = await contextFor(fyo, entry.date, entry.date);
-  void origins;
+  const { ctx } = await (shared
+    ? (shared.scope.context ??= contextFor(fyo, shared.from, shared.to))
+    : contextFor(fyo, entry.date, entry.date));
   const origin: Origin = drafting
     ? {
         class: 'manual',

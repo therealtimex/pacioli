@@ -57,7 +57,7 @@ const gcd = (a: bigint, b: bigint): bigint => {
   while (b) [a, b] = [b, a % b];
   return a || 1n;
 };
-const F = (n: bigint, d: bigint = 1n): Frac => {
+const F = (n: bigint, d = 1n): Frac => {
   if (d < 0n) [n, d] = [-n, -d];
   const g = gcd(n, d);
   return { n: n / g, d: d / g };

@@ -20,7 +20,9 @@ import { renderToString } from '@vue/server-renderer';
 import {
   controlFindingLine,
   controlFindingParts,
+  isShownType,
   shownFindings,
+  shownUnavailable,
 } from '../src/lib/controlFindings';
 import { translate, translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
@@ -156,7 +158,7 @@ test('the note: attention, its title, a line per finding, a warning only', async
   );
   t.ok(
     off.includes(
-      'This document couldn’t be checked (for duplicates, unusual entries or price rises), so no warning here doesn’t mean all is well.'
+      'This document couldn’t be checked for duplicates, so no warning here doesn’t mean all is well.'
     ) && !off.includes('TEST_FAULT'),
     'it says the checks did not run, without the code (Product/UX r2 Q3)'
   );
@@ -213,26 +215,29 @@ test('the pages show it only when there is one; the batch counts them', (t) => {
     fs.readFileSync(path.resolve(__dirname, '../src/pages', f), 'utf8');
   const single = page('ApprovalDetail.vue');
   t.ok(
-    /<ControlFindingsNote\s+v-if="\s*shownFindings\(approval\.controlFindings\)\.length \|\|\s+approval\.controlFindingsUnavailable\s*"\s+:findings="shownFindings\(approval\.controlFindings\)"\s+:unavailable="approval\.controlFindingsUnavailable"\s+:statement="statementLink"/.test(
+    /<ControlFindingsNote\s+v-if="\s*shownFindings\(approval\.controlFindings\)\.length \|\|\s+unavailableHere\s*"\s+:findings="shownFindings\(approval\.controlFindings\)"\s+:unavailable="unavailableHere"\s+:statement="statementLink"/.test(
       single
-    ),
+    ) &&
+      /const unavailableHere = computed\(\(\) =>\s+shownUnavailable\(\s*approval\.value\?\.schemaName,\s*approval\.value\?\.controlFindingsUnavailable\s*\)/.test(
+        single
+      ),
     'the approval page: beside the document, when it has findings or the check could not run'
   );
   t.ok(
-    /const statementLink = computed\(\(\) =>\s+approval\.value\?\.controlFindingsUnavailable &&\s+facts\.value\?\.party &&\s+facts\.value\.date &&\s+!redirectFor\(session\.role, isNamedApprover\(\), 'party-statement'\)/.test(
+    /const statementLink = computed\(\(\) =>\s+unavailableHere\.value &&\s+facts\.value\?\.party &&\s+facts\.value\.date &&\s+!redirectFor\(session\.role, isNamedApprover\(\), 'party-statement'\)/.test(
       single
     ),
     'S4-3: the statement link only when the checks could not run and this sign-in may open it'
   );
   const batch = page('BatchDetail.vue');
   t.ok(
-    /<ControlFindingsNote\s+v-if="\s*shownFindings\(item\.controlFindings\)\.length \|\|\s+item\.controlFindingsUnavailable\s*"\s+:findings="shownFindings\(item\.controlFindings\)"\s+:unavailable="\s*batch\.controlFindingsNotChecked\?\.all\s+\? undefined\s+: item\.controlFindingsUnavailable\s*"\s+in-batch/.test(
+    /<ControlFindingsNote\s+v-if="\s*shownFindings\(item\.controlFindings\)\.length \|\|\s+shownUnavailable\(\s*item\.schemaName,\s*item\.controlFindingsUnavailable\s*\)\s*"\s+:findings="shownFindings\(item\.controlFindings\)"\s+:unavailable="\s*allUnchecked\s+\? undefined\s+: shownUnavailable\(\s*item\.schemaName,\s*item\.controlFindingsUnavailable\s*\)\s*"\s+in-batch/.test(
       batch
     ),
     'the batch page: beside each item with findings (or not checked), with the batch’s Reject words'
   );
   t.ok(
-    /v-if="batch\.controlFindingsNotChecked"\s+level="note"\s+data-test="batch-control-findings-unavailable"\s*>\s*<template v-if="batch\.controlFindingsNotChecked\.all">\{\{\s*t\('controlFindings\.unavailableBatchAll'\)[\s\S]{0,120}t\('controlFindings\.unavailableBatchSome'\)[\s\S]{0,120}v-for="\(name, i\) in uncheckedItems"[\s\S]{0,200}data-test="batch-control-findings-unchecked-jump"\s+@click="jumpToItem\(name\)"/.test(
+    /v-if="uncheckedItems\.length"\s+level="note"\s+data-test="batch-control-findings-unavailable"\s*>\s*<template v-if="allUnchecked">\{\{\s*t\('controlFindings\.unavailableBatchAll'\)[\s\S]{0,120}t\('controlFindings\.unavailableBatchSome'\)[\s\S]{0,120}v-for="\(name, i\) in uncheckedItems"[\s\S]{0,200}data-test="batch-control-findings-unchecked-jump"\s+@click="jumpToItem\(name\)"/.test(
       batch
     ),
     'on the batch, a quiet note: every checked document (the line alone, per-item lines hidden) or some, named as jumps (Product/UX r2 Q2, S4-2)'
@@ -281,6 +286,56 @@ test('the pages show it only when there is one; the batch counts them', (t) => {
       '5 dokumentów może być duplikatami (zobacz dokumenty poniżej).',
     ],
     'and in Polish'
+  );
+  t.end();
+});
+
+test('verifier 237 r2 S3-3: "couldn’t be checked" names duplicates only, and only where the page reads duplicates', (t) => {
+  t.deepEqual(
+    [
+      'PurchaseInvoice',
+      'Payment',
+      'JournalEntry',
+      'SalesInvoice',
+      undefined,
+    ].map((s) => [
+      s,
+      isShownType(s),
+      shownUnavailable(s, 'control findings unavailable: X'),
+    ]),
+    [
+      ['PurchaseInvoice', true, 'control findings unavailable: X'],
+      ['Payment', true, 'control findings unavailable: X'],
+      ['JournalEntry', false, undefined],
+      ['SalesInvoice', false, undefined],
+      [undefined, false, undefined],
+    ],
+    'bills and payments only: a journal entry’s page promises no check'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    for (const key of [
+      'controlFindings.unavailable',
+      'controlFindings.unavailableBatchAll',
+      'controlFindings.unavailableBatchSome',
+    ]) {
+      const words = translate(lang, key, {});
+      t.notOk(
+        /unusual|price|bất thường|giá|nietypow|cen\b/i.test(words),
+        `${lang} ${key}: no rule the page doesn’t show (${words})`
+      );
+    }
+  const batch = fs.readFileSync(
+    path.resolve(__dirname, '../src/pages/BatchDetail.vue'),
+    'utf8'
+  );
+  t.ok(
+    /const uncheckedItems = computed\(\(\) =>\s+\(batch\.value\?\.items \?\? \[\]\)\s+\.filter\(\(i\) =>\s*shownUnavailable\(i\.schemaName, i\.controlFindingsUnavailable\)\s*\)/.test(
+      batch
+    ) &&
+      /const allUnchecked = computed\(\(\) => \{\s+const read = \(batch\.value\?\.items \?\? \[\]\)\.filter\(\(i\) =>\s+isShownType\(i\.schemaName\)\s+\);\s+return read\.length > 0 && uncheckedItems\.value\.length === read\.length;/.test(
+        batch
+      ),
+    'the batch: unchecked bills and payments named; "all" when every one of them is'
   );
   t.end();
 });

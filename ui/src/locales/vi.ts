@@ -6007,11 +6007,11 @@ export default language({
       '{count} chứng từ có thể bị trùng (xem các chứng từ bên dưới).',
     'controlFindings.andSeparator': ' và ',
     'controlFindings.unavailable':
-      'Chưa kiểm tra được chứng từ này (trùng lặp, bút toán bất thường hay giá tăng), nên không có cảnh báo không có nghĩa là mọi thứ đều ổn.',
+      'Chưa kiểm tra được chứng từ này xem có trùng lặp không, nên không có cảnh báo không có nghĩa là mọi thứ đều ổn.',
     'controlFindings.unavailableBatchAll':
-      'Chưa kiểm tra được các chứng từ trong lô này (trùng lặp, bút toán bất thường hay giá tăng), nên không có cảnh báo không có nghĩa là mọi thứ đều ổn.',
+      'Chưa kiểm tra được các chứng từ trong lô này xem có trùng lặp không, nên không có cảnh báo không có nghĩa là mọi thứ đều ổn.',
     'controlFindings.unavailableBatchSome':
-      'Chưa kiểm tra được các chứng từ sau (trùng lặp, bút toán bất thường hay giá tăng), nên không có cảnh báo không có nghĩa là mọi thứ đều ổn:',
+      'Chưa kiểm tra được các chứng từ sau xem có trùng lặp không, nên không có cảnh báo không có nghĩa là mọi thứ đều ổn:',
     'controlFindings.checkByHand':
       'Xem sổ chi tiết công nợ của {party} quanh ngày này',
     'controlFindings.after': 'Đây chỉ là cảnh báo: không thay đổi nội dung bạn phê duyệt. Nếu bị trùng, đừng ghi sổ hai lần: từ chối bản nháp, hoặc hủy hay trả lại chứng từ đã ghi sổ.',

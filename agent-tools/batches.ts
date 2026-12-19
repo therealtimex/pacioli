@@ -131,6 +131,7 @@ import {
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { CHECKED_TYPES, withControlFindings } from './controls/findings';
+import { journalScope } from './controls/journal';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
@@ -1945,9 +1946,13 @@ async function controlFindingsIn(
     string,
     Awaited<ReturnType<typeof withControlFindings>>
   >();
+  // One journal read for all the batch's entries (verifier 237 r2 S3-2).
+  const scope = journalScope(
+    items.filter((i) => i.schemaName === 'JournalEntry').map((i) => i.name)
+  );
   for (const i of items) {
     if (!CHECKED_TYPES.has(i.schemaName)) continue;
-    const extra = await withControlFindings(fyo, i);
+    const extra = await withControlFindings(fyo, i, undefined, scope);
     if (extra.controlFindings || extra.controlFindingsUnavailable)
       out.set(i.id, extra);
   }

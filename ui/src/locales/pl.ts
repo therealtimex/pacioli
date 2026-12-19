@@ -6553,11 +6553,11 @@ export default language({
       '{count} dokumentu może być duplikatem (zobacz dokumenty poniżej).',
     'controlFindings.andSeparator': ' i ',
     'controlFindings.unavailable':
-      'Nie udało się sprawdzić tego dokumentu (duplikaty, nietypowe zapisy, wzrost cen), więc brak ostrzeżenia nie oznacza, że wszystko jest w porządku.',
+      'Nie udało się sprawdzić tego dokumentu pod kątem duplikatów, więc brak ostrzeżenia nie oznacza, że wszystko jest w porządku.',
     'controlFindings.unavailableBatchAll':
-      'Nie udało się sprawdzić dokumentów w tej partii (duplikaty, nietypowe zapisy, wzrost cen), więc brak ostrzeżeń nie oznacza, że wszystko jest w porządku.',
+      'Nie udało się sprawdzić dokumentów w tej partii pod kątem duplikatów, więc brak ostrzeżeń nie oznacza, że wszystko jest w porządku.',
     'controlFindings.unavailableBatchSome':
-      'Nie udało się sprawdzić tych dokumentów (duplikaty, nietypowe zapisy, wzrost cen), więc brak ostrzeżeń przy nich nie oznacza, że wszystko jest w porządku:',
+      'Nie udało się sprawdzić tych dokumentów pod kątem duplikatów, więc brak ostrzeżeń przy nich nie oznacza, że wszystko jest w porządku:',
     'controlFindings.checkByHand':
       'Zobacz rozrachunki z {party} z okresu wokół tej daty',
     'controlFindings.after': 'To tylko ostrzeżenie: nie zmienia tego, co zatwierdzasz. Jeśli to duplikat, nie księguj go dwa razy: odrzuć wersję roboczą albo anuluj lub zwróć dokument już zaksięgowany.',

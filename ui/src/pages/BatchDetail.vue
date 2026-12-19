@@ -30,7 +30,11 @@ import {
   disabledWarning,
 } from '../lib/view';
 import { session, t, tn } from '../lib/session';
-import { shownFindings } from '../lib/controlFindings';
+import {
+  isShownType,
+  shownFindings,
+  shownUnavailable,
+} from '../lib/controlFindings';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, day, when } from '../lib/format';
 import { batchStaleClause } from '../lib/incomeDistribution';
@@ -269,9 +273,19 @@ const duplicateItems = computed(() =>
 /** Product/UX 237 r2 S4-2: the documents the checks could not read. */
 const uncheckedItems = computed(() =>
   (batch.value?.items ?? [])
-    .filter((i) => i.controlFindingsUnavailable)
+    .filter((i) => shownUnavailable(i.schemaName, i.controlFindingsUnavailable))
     .map((i) => i.name)
 );
+/**
+ * Every bill and payment of the batch unchecked: the batch line alone. Only
+ * the types the shown rules read count (verifier 237 r2 S3-3).
+ */
+const allUnchecked = computed(() => {
+  const read = (batch.value?.items ?? []).filter((i) =>
+    isShownType(i.schemaName)
+  );
+  return read.length > 0 && uncheckedItems.value.length === read.length;
+});
 /** Scroll to a document's line in the batch. */
 function jumpToItem(name: string) {
   document
@@ -1046,11 +1060,11 @@ const typeName = (
              this line only (Product/UX r2 Q2); some: named, each a jump to
              its item, and its own line stays (S4-2). -->
           <Notice
-            v-if="batch.controlFindingsNotChecked"
+            v-if="uncheckedItems.length"
             level="note"
             data-test="batch-control-findings-unavailable"
           >
-            <template v-if="batch.controlFindingsNotChecked.all">{{
+            <template v-if="allUnchecked">{{
               t('controlFindings.unavailableBatchAll')
             }}</template>
             <template v-else
@@ -1195,13 +1209,19 @@ const typeName = (
                 <ControlFindingsNote
                   v-if="
                     shownFindings(item.controlFindings).length ||
-                    item.controlFindingsUnavailable
+                    shownUnavailable(
+                      item.schemaName,
+                      item.controlFindingsUnavailable
+                    )
                   "
                   :findings="shownFindings(item.controlFindings)"
                   :unavailable="
-                    batch.controlFindingsNotChecked?.all
+                    allUnchecked
                       ? undefined
-                      : item.controlFindingsUnavailable
+                      : shownUnavailable(
+                          item.schemaName,
+                          item.controlFindingsUnavailable
+                        )
                   "
                   in-batch
                   class="mt-2 ml-0 sm:ml-11"

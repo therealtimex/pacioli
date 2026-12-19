@@ -25,7 +25,7 @@ import {
   PurchaseVatInvoiceInput,
   draftPurchaseVatInvoice,
 } from '../tools/vatInvoiceImports';
-import { setupVnTestFyo } from './vnFixture';
+import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -264,6 +264,28 @@ test('cannotCheck: a bill with no number, a supplier with no tax code', async (t
     out.population.purchaseInvoices,
     { examined: 5, drafts: 4 },
     'five bills in July, one posted'
+  );
+  t.end();
+});
+
+test('ROUND_AMOUNT in VND: a multiple of 1,000,000, not of 1,000 (verifier 237 r2 J17)', async (t) => {
+  const round = async (amount: string) => {
+    const je = await write('create_draft_journal_entry', {
+      date: '2026-07-14',
+      userRemark: 'phí dịch vụ tháng 7 chưa có hóa đơn',
+      lines: [
+        { account: accountName('642290'), debit: amount },
+        { account: accountName('3388-05'), credit: amount },
+      ],
+    });
+    return (je.controlFindings ?? [])
+      .filter((f: Any) => f.rule === 'UNSUPPORTED_MANUAL_JE')
+      .some((f: Any) => f.markers.includes('ROUND_AMOUNT'));
+  };
+  t.deepEqual(
+    [await round('1500000'), await round('2000000')],
+    [false, true],
+    '1,500,000 is not round in VND; 2,000,000 is'
   );
   t.end();
 });

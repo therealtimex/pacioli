@@ -6165,11 +6165,11 @@ export default language({
       '{count} documents may be duplicates (see the documents below).',
     'controlFindings.andSeparator': ' and ',
     'controlFindings.unavailable':
-      'This document couldn’t be checked (for duplicates, unusual entries or price rises), so no warning here doesn’t mean all is well.',
+      'This document couldn’t be checked for duplicates, so no warning here doesn’t mean all is well.',
     'controlFindings.unavailableBatchAll':
-      'The documents in this batch couldn’t be checked (for duplicates, unusual entries or price rises), so no warning on them doesn’t mean all is well.',
+      'The documents in this batch couldn’t be checked for duplicates, so no warning on them doesn’t mean all is well.',
     'controlFindings.unavailableBatchSome':
-      'These documents couldn’t be checked (for duplicates, unusual entries or price rises), so no warning on them doesn’t mean all is well:',
+      'These documents couldn’t be checked for duplicates, so no warning on them doesn’t mean all is well:',
     'controlFindings.checkByHand':
       'See {party}’s statement around this date',
     'controlFindings.after': 'A warning only: it changes nothing you approve. If it is a duplicate, don’t post it twice: reject the draft, or cancel or return the one already posted.',

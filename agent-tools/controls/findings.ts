@@ -26,6 +26,7 @@ import {
 import {
   JE_SETTINGS,
   JournalRead,
+  JournalScope,
   MARKERS,
   NewPair,
   PAIR_SETTINGS,
@@ -420,13 +421,15 @@ export async function findingsForDocument(
   fyo: Fyo,
   schemaName: string,
   name: string,
-  drafting?: { agentId: string }
+  drafting?: { agentId: string },
+  /** A batch's shared journal read (journalScope). */
+  scope?: JournalScope
 ): Promise<DocumentFinding[]> {
   // A payment's money on account is read as at the company's today (#84).
   if (fault) throw fault;
   const found =
     schemaName === 'JournalEntry'
-      ? await openJournalFindingsFor(fyo, name, drafting)
+      ? await openJournalFindingsFor(fyo, name, drafting, scope)
       : [
           ...(await openDuplicatesFor(
             fyo,
@@ -503,7 +506,9 @@ export async function withControlFindings(
   fyo: Fyo,
   doc: { schemaName: string; name: string },
   /** A journal-entry draft tool's own call (see openJournalFindingsFor). */
-  drafting?: { agentId: string }
+  drafting?: { agentId: string },
+  /** A batch's shared journal read (journalScope). */
+  scope?: JournalScope
 ): Promise<{ controlFindings?: DocumentFinding[] } & Unavailable> {
   if (!CHECKED_TYPES.has(doc.schemaName)) return {};
   try {
@@ -511,7 +516,8 @@ export async function withControlFindings(
       fyo,
       doc.schemaName,
       doc.name,
-      drafting
+      drafting,
+      scope
     );
     return found.length ? { controlFindings: found } : {};
   } catch (err) {
