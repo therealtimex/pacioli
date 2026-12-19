@@ -99,7 +99,12 @@ import {
   getTaxCalendarTool,
 } from './tools/finance';
 import { getControlFindingsTool } from './tools/controls';
-import { getLenderPackTool, getOwnerBriefTool } from './tools/packs';
+import {
+  getBoardSummaryTool,
+  getLenderPackTool,
+  getOwnerBriefTool,
+  printPackTool,
+} from './tools/packs';
 import { getCovenantsTool } from './tools/covenants';
 import { getTrialBalance } from './tools/trialBalance';
 import {
@@ -659,6 +664,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // Issue 241 round 2: the owner's covenant sets, and the lender pack.
     getCovenantsTool,
     getLenderPackTool,
+    getBoardSummaryTool,
+    printPackTool,
     setStatementClassificationTool,
     // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws.
     setUpOwnerAccountsTool,

@@ -38,6 +38,7 @@ export interface PackShape {
     line?: string;
     source?: { tool: string; input: Record<string, unknown>; path: string };
     code?: string;
+    quote?: string;
     sentence: Words;
   }[];
 }
@@ -259,7 +260,15 @@ export async function checkEquality(
     const r = await answer(u.source.tool, u.source.input);
     const text = r.ok ? at(r.result, u.source.path) : undefined;
     // A code said in words is given beside them, equal to the source's.
-    if (u.code !== undefined) {
+    if (u.quote !== undefined) {
+      // Said in the owner's words, the source's text beside them.
+      if (text !== u.quote)
+        problems.push(
+          `unknown ${u.source.tool} ${u.source.path}: quote ${JSON.stringify(
+            u.quote
+          )} is not ${JSON.stringify(text)}`
+        );
+    } else if (u.code !== undefined) {
       if (text !== u.code)
         problems.push(
           `unknown ${u.source.tool} ${u.source.path}: code ${JSON.stringify(

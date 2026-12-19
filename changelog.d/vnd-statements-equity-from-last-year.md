@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam: in the statements in VND, equity at the start of a year comes from last year's statement** (Refs #111). For books kept in another currency, when last year's rates are complete, each equity account's VND at the start of the year is worked out from last year's B01-DN in VND (its end) instead of being asked. Nothing is stored, so a later change to last year's rates or books follows through, and the rates line says where the figure came from. A figure the owner saves still wins; when it differs from last year's end, the forms page and the agent show last year's figure beside it. If last year's rates aren't complete, the page names that year and asks for the figure, as before.

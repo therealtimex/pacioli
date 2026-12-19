@@ -130,7 +130,9 @@
         "Cost of Goods Sold": {
           "accountType": "Cost of Goods Sold"
         },
-        "Cost of Sales": {},
+        "Cost of Sales": {
+          "accountType": "Cost of Goods Sold"
+        },
         "Expenses Included in Valuation": {
           "accountType": "Expenses Included In Valuation"
         },

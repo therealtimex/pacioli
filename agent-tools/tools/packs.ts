@@ -1,12 +1,20 @@
 /**
  * Issue 241: the owner's packs, read-only. The engine is agent-tools/packs/;
  * these are the tools. Round 1: the weekly owner brief; round 2: the
- * lender and covenant pack.
+ * lender and covenant pack; round 3: the month-end board summary.
  */
+import { createHash } from 'crypto';
+import { companyTodaySync } from 'models/companyTimeZone';
+import { PERIOD } from '../budgets/budgets';
+import { fieldError } from '../errors';
+import { taxIdLabel } from '../print/language';
+import { packPrintModel, renderPack } from '../print/packPdf';
+import { boardSummary } from '../packs/boardSummary';
 import { lenderPack } from '../packs/lenderPack';
 import { ownerBrief } from '../packs/ownerBrief';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
+import { dataFontDirs } from './print';
 
 const briefInput = s.object({
   asOf: s.optional(
@@ -46,5 +54,91 @@ export const getLenderPackTool: ReadTool = {
   input: lenderInput,
   async run(ctx, args: InferShape<typeof lenderInput.shape>) {
     return lenderPack(ctx, args);
+  },
+};
+
+const boardInput = s.object({
+  month: s.string({
+    min: 7,
+    max: 7,
+    pattern: PERIOD,
+    patternHint: 'must be a month, YYYY-MM',
+    description: 'The month, YYYY-MM.',
+  }),
+});
+
+export const getBoardSummaryTool: ReadTool = {
+  name: 'get_board_summary',
+  kind: 'read',
+  description:
+    "Issue 241 round 3: the month-end board summary for `month` (YYYY-MM), read-only: nothing is written. `headline`: at most 5 sentences, each {rule, lines, sentence}, chosen by rule: 1 the month's and the year to date's net profit, 2 the cash bridge's own sentence, 3 the largest change worth explaining, 4 a covenant not met at the month end (else minimum cash breached ahead), 5 the month not closed (with its drafts). `sections` (line ids): results (get_profit_and_loss for the month and the fiscal year to date, periodicity none: income, expense, net profit); budget (get_budget_variance with ytd, the budget in force: `budget.version` and, for the Income and Expense roots, the month's and the year to date's budget, actual, variance and percent with favourable; refused, one REFUSED line); bridge (get_cash_bridge for the month: `bridge.netChange` says the bridge's sentence, then its start and steps); changes (explain_change against the month before for every P&L group below the roots: those worthExplaining, largest first, at one level of the account tree (a group inside one already shown, or holding one, is explained there and left out), each `changes[j].change` saying explain_change's sentence and its top 3 drivers); figures (get_finance_kpis, 3 months to the month end: operating margin, runway, DSO, DPO, DIO, CCC; a figure the source leaves null is REFUSED with its reason as the code, `source.path` naming it); balance (get_balance_sheet at the month end: totals and balanced); covenants (every saved set by the lender engine of get_lender_pack at the month end: thresholds, compares, values, headroom and minimum cash breached ahead; `covenants` holds the lenders); close (get_period_close_check for the month: ready, drafts, lock date, open control findings; the controls review sign-off NOT_BUILT until #237); ahead (tax due within 30 days of the month end, as get_owner_brief; the 13-week forecast's lowest week). `basis` (the dates, closed or not, unaudited), `lines` and `unknowns` as get_owner_brief's. Refused: NO_FISCAL_YEAR; a month that is not YYYY-MM.",
+  input: boardInput,
+  async run(ctx, args: InferShape<typeof boardInput.shape>) {
+    return boardSummary(ctx, args);
+  },
+};
+
+const printInput = s.object({
+  pack: s.enum(
+    ['brief', 'board', 'lender'] as const,
+    'brief (get_owner_brief), board (get_board_summary) or lender (get_lender_pack).'
+  ),
+  asOf: briefInput.shape.asOf,
+  month: s.optional(boardInput.shape.month),
+  testDate: s.optional(lenderInput.shape.testDate),
+  lender: lenderInput.shape.lender,
+  language: s.optional(
+    s.enum(
+      ['en', 'vi'] as const,
+      "The page's language: vi for a Vietnamese company, else en, unless given. A Vietnamese lender pack in vi has en beneath."
+    )
+  ),
+});
+
+export const printPackTool: ReadTool = {
+  name: 'print_pack',
+  kind: 'read',
+  description:
+    "Issue 241 round 3: an owner's pack as a PDF on A4, read-only: nothing is written or stored. `pack`: brief (asOf, as get_owner_brief: one page), board (month, as get_board_summary: the summary, then an appendix with what we don't know and where each figure comes from) or lender (testDate and lender, as get_lender_pack: the ratios and each lender's covenants, then the statements). The page says what the answer says: each line's sentence, or, in a table, its `label` and value (results, budget, the cash bridge, covenants, ratios to 2 places, the chase list); a covenant not met in bold with NOT MET in its own column; a line not available says so in words, without codes or issue numbers; a heading keeps its section on one page. The board's appendix says where each section's figures come from in words (the report paths stay in the answer). On every page a header (the company, its tax id under its country's label, the currency, the period or test date, prepared on the company's today, unaudited) and a footer (the page number). `language`: en or vi (packs speak these two; default vi for a Vietnamese company, else en); a Vietnamese lender pack in vi has en beneath. CreationDate and ModDate are the pack's own date, so the same pack on the same day gives the same bytes (the header's \"prepared on\" is the company's today). Returns pdfBase64 with fileName, contentType, bytes, pages, sha256 and fonts, and the language. Refused: the pack's own refusals; month missing for board, testDate missing for lender (VALIDATION_ERROR); FONT_MISSING for text the fonts cannot draw.",
+  input: printInput,
+  async run(ctx, args: InferShape<typeof printInput.shape>) {
+    const { fyo } = ctx;
+    let answer: Awaited<ReturnType<typeof ownerBrief>> &
+      Record<string, unknown>;
+    if (args.pack === 'board') {
+      if (!args.month)
+        throw fieldError('month', 'is required to print the board summary');
+      answer = (await boardSummary(ctx, { month: args.month })) as never;
+    } else if (args.pack === 'lender') {
+      if (!args.testDate)
+        throw fieldError('testDate', 'is required to print the lender pack');
+      answer = (await lenderPack(ctx, {
+        testDate: args.testDate,
+        lender: args.lender,
+      })) as never;
+    } else answer = await ownerBrief(ctx, { asOf: args.asOf });
+    const language = args.language ?? (answer.country === 'vn' ? 'vi' : 'en');
+    const taxId =
+      (fyo.singles.AccountingSettings?.gstin as string | undefined) ||
+      (fyo.singles.AccountingSettings?.taxId as string | undefined) ||
+      null;
+    const model = packPrintModel(args.pack, answer as never, {
+      language,
+      taxIdLabel: taxIdLabel(answer.country, language),
+      taxId,
+      today: companyTodaySync(fyo),
+    });
+    const rendered = await renderPack(model, { fontDirs: dataFontDirs(fyo) });
+    const buffer = Buffer.from(rendered.bytes);
+    return {
+      fileName: model.fileName,
+      contentType: 'application/pdf',
+      bytes: buffer.length,
+      pages: rendered.pages,
+      sha256: createHash('sha256').update(buffer).digest('hex'),
+      fonts: rendered.fonts,
+      language,
+      pdfBase64: buffer.toString('base64'),
+    };
   },
 };

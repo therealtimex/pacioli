@@ -61,6 +61,8 @@ export type Op =
 
 interface Base {
   id: string;
+  /** What the line is, without its figure (en, vi): a table's row label. */
+  label: Words;
   /** The owner's sentence (en, vi): words may group figures, data never. */
   sentence: Words;
 }
@@ -276,6 +278,7 @@ export class PackBuilder {
     }
     return this.add<SourceLine>({
       id,
+      label,
       kind: 'source',
       status: 'available',
       value,
@@ -363,6 +366,7 @@ export class PackBuilder {
     const detail = (chosen as SourceLine | undefined)?.detail;
     return this.add<DerivedLine>({
       id,
+      label,
       kind: 'derived',
       status: 'available',
       value,
@@ -392,13 +396,24 @@ export class PackBuilder {
     } = {}
   ): UnavailableLine {
     const { kind, ...rest } = extra;
+    // "input X is unavailable" is for machines (`fact`); the sentence says
+    // why X is missing in X's own words, in each language.
+    const input = /^input (\S+) is unavailable/.exec(extra.fact ?? '')?.[1];
+    const missing = input ? this.lines.find((l) => l.id === input) : undefined;
     return this.add<UnavailableLine>({
       id,
+      label,
       kind: kind ?? 'source',
       status: 'unavailable',
       reason,
       ...rest,
-      sentence: unavailableWords(label, reason, extra),
+      sentence:
+        reason === 'UNKNOWN' && missing
+          ? {
+              en: `${label.en}: not known (${missing.sentence.en})`,
+              vi: `${label.vi}: chưa biết (${missing.sentence.vi})`,
+            }
+          : unavailableWords(label, reason, extra),
     });
   }
 }
@@ -504,4 +519,59 @@ export function daysBetween(a: string, b: string): number {
 export function addDays(iso: string, days: number): string {
   const t = Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000;
   return new Date(t).toISOString().slice(0, 10);
+}
+
+/* ------------------------------------------------------------------ */
+/* Quoted notes, in the owner's words                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * get_cash_forecast's `cannotKnow` notes are written for the agent, in
+ * English, with its own names (asOf, onAccount, rows, ties). A pack says
+ * each in the owner's words, in both languages, and keeps the forecast's
+ * text beside it as `quote` (equal to the source's, check 1). A note not
+ * here is quoted as it is, in both languages.
+ */
+const QUOTED_WORDS: Record<string, Words> = {
+  'sales and purchases not yet invoiced or set up as a recurring template': {
+    en: 'Sales and purchases not yet invoiced or set up to repeat',
+    vi: 'Doanh thu và mua hàng chưa lập hóa đơn hoặc chưa đặt lặp lại',
+  },
+  'payroll, tax payments and loan repayments with no recurring template': {
+    en: 'Payroll, tax payments and loan repayments not set up to repeat',
+    vi: 'Lương, nộp thuế và trả nợ vay chưa đặt lặp lại',
+  },
+  'when an overdue customer actually pays, or an overdue supplier is paid': {
+    en: 'When an overdue customer will actually pay, or an overdue supplier will be paid',
+    vi: 'Khi nào khách hàng quá hạn thực sự trả, hoặc nhà cung cấp quá hạn được trả',
+  },
+  'exchange rates after asOf: foreign items are at their booked rate': {
+    en: 'Exchange rates after the forecast date: foreign-currency items stay at their booked rate',
+    vi: 'Tỷ giá sau ngày dự báo: các khoản ngoại tệ giữ tỷ giá đã ghi sổ',
+  },
+  'capital spending not yet invoiced': {
+    en: 'Capital spending not yet invoiced',
+    vi: 'Chi đầu tư chưa có hóa đơn',
+  },
+  'documents drafted but not posted (listed under drafts, in no row)': {
+    en: 'Documents drafted but not posted: not in the weeks',
+    vi: 'Chứng từ nháp chưa ghi sổ: không tính vào các tuần',
+  },
+  'payments on account and advances: in the ties, in no row (no due date)': {
+    en: 'Payments on account and advances: no due date, so not in the weeks',
+    vi: 'Khoản trả trước và tạm ứng: không có hạn, nên không tính vào các tuần',
+  },
+  'the rest of a credit or debit note with no open invoice to net it against: in the ties (onAccount), in no row (no due date)':
+    {
+      en: 'What is left of a credit or debit note with no open invoice to set it against: no due date, so not in the weeks',
+      vi: 'Phần còn lại của giấy báo có hoặc nợ chưa có hóa đơn để cấn trừ: không có hạn, nên không tính vào các tuần',
+    },
+};
+
+/** A quoted note: its sentence, and the source's text when they differ. */
+export function quotedNote(text: string): { sentence: Words; quote?: string } {
+  const words = QUOTED_WORDS[text];
+  return words
+    ? { sentence: words, quote: text }
+    : { sentence: { en: text, vi: text } };
 }

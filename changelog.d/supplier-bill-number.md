@@ -1,3 +1,0 @@
-### Added
-
-- **Purchase invoices: the supplier's own bill number** (Refs #238). A purchase invoice can now record the number printed on the supplier's bill, in every country: on the New purchase invoice form (outside Vietnam, where the e-invoice's series and number already name the bill), through the agent's tools and in CSV imports. It is kept as typed. It is shown on the approval page and is part of what is approved, so changing it after approval means approving again; bills without it, and every approval made before, are unchanged. Bills from the same supplier with the same number, written differently ("INV-00457" and "inv 457"), are flagged as possible duplicates by the duplicate-bill check (below), never refused.

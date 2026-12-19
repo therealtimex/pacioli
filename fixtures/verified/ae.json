@@ -182,7 +182,9 @@
       },
       "Cost of Sale": {
         "Cost Of Goods Sold": {
-          "Cost Of Goods Sold I/C Sales": {},
+          "Cost Of Goods Sold I/C Sales": {
+            "accountType": "Cost of Goods Sold"
+          },
           "Cost of Goods Sold in Trading": {
             "accountType": "Cost of Goods Sold"
           },
