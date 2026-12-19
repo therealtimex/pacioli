@@ -28,6 +28,7 @@ import type {
   EInvoiceSettingsRequest,
 } from './einvoiceSettings';
 import type { SgIdentifiers, SgIdentifiersRequest } from './sgIdentifiers';
+import type { CovenantSet, CovenantSetRequest } from './covenants';
 import type {
   CompanyAddressInput,
   CompanyChangeRequest,
@@ -1401,6 +1402,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           nonTaxableAccounts?: string[] | null;
           separateSourceAccounts?: string[] | null;
         };
+        /** Issue 241: one lender's covenant set, whole (the owner only). */
+        covenants?: CovenantSetRequest;
         /**
          * issue 120 (task inf0, lic): the owner confirms the UEN (or an
          * individual) on a party's older invoices, up to 200 at once.
@@ -1565,6 +1568,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         sgCitChoicesRequest?: {
           changed: boolean;
           actionId: string | null;
+          words: string;
+        };
+        /** Issue 241: what saving a lender's covenants did. */
+        covenantsRequest?: {
+          changed: boolean;
+          actionId: string | null;
+          lender: string;
           words: string;
         };
         /** issue 172 (task us2): what saving the header answers did. */
@@ -2237,6 +2247,8 @@ export interface ApprovalSettings {
     nonTaxableAccounts: string | null;
     separateSourceAccounts: string | null;
   };
+  /** Issue 241: every lender's covenant set in force. */
+  covenants?: CovenantSet[];
 }
 
 /** One of Circular 58/2026's four tax groups (Art. 4(1)). */
