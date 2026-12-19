@@ -5915,6 +5915,10 @@ export default language({
     'currencyWithdrawn.dismiss': 'Bỏ qua',
     'setup.issue.currencyWithdrawn':
       '{code} đã bị thu hồi từ {since}, và {country} hiện dùng {replacement}. Hãy chọn {replacement}.',
+    'setup.issue.currencyUnknown':
+      '{code} không phải là loại tiền mà phần thiết lập biết. Hãy nhập mã ba chữ cái của một quốc gia trong danh sách, ví dụ VND hoặc USD.',
+    'setup.issue.currencyRequired':
+      '{country} không có đồng tiền riêng. Hãy nhập mã ba chữ cái.',
     'setup.issue.start': 'Nhập ngày đầu năm tài chính.',
     'setup.issue.chart': 'Chọn một hệ thống tài khoản của quốc gia.',
     'setup.issue.token': 'Nhập mã người duyệt.',

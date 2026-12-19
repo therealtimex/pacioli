@@ -601,7 +601,13 @@ export function assertSetupCurrency(
   throw new SetupInputError(
     `currency: ${refusal.message}`,
     'currency',
-    refusal.withdrawn ? { withdrawn: refusal.withdrawn } : undefined
+    refusal.withdrawn
+      ? { withdrawn: refusal.withdrawn }
+      : refusal.unknown
+      ? { unknown: refusal.unknown }
+      : refusal.required
+      ? { required: refusal.required }
+      : undefined
   );
 }
 

@@ -6445,6 +6445,10 @@ export default language({
     'currencyWithdrawn.dismiss': 'Ukryj',
     'setup.issue.currencyWithdrawn':
       'Walutę {code} wycofano z obiegu ({since}), a {country} używa teraz {replacement}. Wybierz {replacement}.',
+    'setup.issue.currencyUnknown':
+      '{code} to waluta, której ta konfiguracja nie zna. Podaj trzyliterowy kod jednego z oferowanych krajów, np. VND lub USD.',
+    'setup.issue.currencyRequired':
+      '{country} nie ma własnej waluty. Podaj trzyliterowy kod.',
     'setup.issue.start': 'Podaj pierwszy dzień roku obrotowego.',
     'setup.issue.chart': 'Wybierz jeden z planów kont kraju.',
     'setup.issue.token': 'Podaj klucz zatwierdzającego.',

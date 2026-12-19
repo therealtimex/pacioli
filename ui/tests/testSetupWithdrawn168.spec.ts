@@ -89,6 +89,36 @@ test('issue 168: a withdrawn currency in the page’s words, en, vi and pl', (t)
   t.end();
 });
 
+test('sweep 12-19 (cur2 FU 2): an unknown code and a missing one in the page’s words', (t) => {
+  const say = (lang: string, details: unknown) =>
+    setupFieldRefusal(
+      'currency',
+      'currency: server words',
+      details,
+      lang,
+      tr(lang)
+    );
+  t.deepEqual(
+    ['en', 'vi', 'pl'].map((l) => say(l, { unknown: { code: 'XYZ' } })),
+    [
+      'XYZ isn’t a currency this setup knows. Give the three-letter code of one of the countries offered, such as VND or USD.',
+      'XYZ không phải là loại tiền mà phần thiết lập biết. Hãy nhập mã ba chữ cái của một quốc gia trong danh sách, ví dụ VND hoặc USD.',
+      'XYZ to waluta, której ta konfiguracja nie zna. Podaj trzyliterowy kod jednego z oferowanych krajów, np. VND lub USD.',
+    ]
+  );
+  t.deepEqual(
+    ['en', 'vi', 'pl'].map((l) =>
+      say(l, { required: { country: 'Antarctica' } })
+    ),
+    [
+      'Antarctica has no currency of its own. Give a three-letter code.',
+      'Antarctica không có đồng tiền riêng. Hãy nhập mã ba chữ cái.',
+      'Antarctica nie ma własnej waluty. Podaj trzyliterowy kod.',
+    ]
+  );
+  t.end();
+});
+
 test('issue 168: any other field refusal keeps the server’s words, without the field', (t) => {
   const en = tr('en');
   t.equal(

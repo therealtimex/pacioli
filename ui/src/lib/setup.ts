@@ -423,6 +423,19 @@ export function setupFieldRefusal(
       since: withdrawnSince(withdrawn.since, lang),
     });
   }
+  // Sweep 12-19 (cur2 FU 2): the other two currency refusals in words.
+  if (field === 'currency') {
+    const d = (details ?? {}) as {
+      unknown?: { code?: unknown };
+      required?: { country?: unknown };
+    };
+    if (typeof d.unknown?.code === 'string')
+      return t('setup.issue.currencyUnknown', { code: d.unknown.code });
+    if (typeof d.required?.country === 'string')
+      return t('setup.issue.currencyRequired', {
+        country: d.required.country,
+      });
+  }
   return message.startsWith(`${field}: `)
     ? message.slice(field.length + 2)
     : message;

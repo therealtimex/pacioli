@@ -6068,6 +6068,10 @@ export default language({
     'currencyWithdrawn.dismiss': 'Dismiss',
     'setup.issue.currencyWithdrawn':
       '{code} was withdrawn in {since}, and {country} now uses {replacement}. Choose {replacement}.',
+    'setup.issue.currencyUnknown':
+      '{code} isn’t a currency this setup knows. Give the three-letter code of one of the countries offered, such as VND or USD.',
+    'setup.issue.currencyRequired':
+      '{country} has no currency of its own. Give a three-letter code.',
     'setup.issue.start': "Give the fiscal year's first day.",
     'setup.issue.chart': "Choose one of the country's charts.",
     'setup.issue.token': 'Give the approver key.',
