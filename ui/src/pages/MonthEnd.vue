@@ -470,6 +470,7 @@ const owner = computed(hasOwnerMenu);
                 }}
                 <template #action>
                   <router-link
+                    class="link"
                     :to="{
                       path: '/bs',
                       query: { date: check.data.value.toDate },

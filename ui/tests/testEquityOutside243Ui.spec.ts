@@ -187,9 +187,15 @@ test('case B, the owner: one notice first in the sheet, the account with its led
       ).includes('account=Shareholders Funds'),
       'the account links to its ledger'
     );
+    t.ok(
+      String(a?.props.class ?? '').includes('link'),
+      'the ledger link looks clickable'
+    );
     t.equal(
       flat(m.one('bs-equity-way')),
-      w('en', 'bs.equityOut.wayNoGroupOwner')
+      w('en', 'bs.equityOut.wayNoGroupOwner', {
+        counting: w('en', 'bs.equityOut.countDebt'),
+      })
     );
     t.equal(flat(m.one('bs-equity-add')), w('en', 'bs.equityOut.addButton'));
   } finally {
@@ -203,7 +209,9 @@ test('case B: an approver is told the owner adds it, no button; a viewer gets th
   try {
     t.equal(
       flat(ap.one('bs-equity-way')),
-      w('en', 'bs.equityOut.wayNoGroupApprover')
+      w('en', 'bs.equityOut.wayNoGroupApprover', {
+        counting: w('en', 'bs.equityOut.countDebt'),
+      })
     );
     t.notOk(ap.one('bs-equity-add'), 'no button');
   } finally {
@@ -230,9 +238,10 @@ test('the dialog: what it adds; adding sends the owner’s request, reads the sh
       allNodes(m.one('bs-equity-plan')!)
         .filter((n) => n.tag === 'li')
         .map(flat),
-      ['Equity', 'Equity Share Capital', 'Other Equity'],
-      'the group and its accounts'
+      ['Equity Share Capital', 'Other Equity'],
+      'the accounts beneath the group'
     );
+    t.ok(flat(m.one('bs-equity-plan')).startsWith('Equity'), 'the group');
     (m.one('bs-equity-send')!.props.onClick as () => void)();
     await settle();
     const sent = calls.find((c) => c.what === 'settings')!.args;
@@ -247,7 +256,9 @@ test('the dialog: what it adds; adding sends the owner’s request, reads the sh
     );
     t.equal(
       flat(m.one('bs-equity-way')),
-      w('en', 'bs.equityOut.way'),
+      w('en', 'bs.equityOut.way', {
+        counting: w('en', 'bs.equityOut.countDebt'),
+      }),
       'case A'
     );
     t.notOk(m.one('bs-equity-add'), 'no button now');
@@ -327,6 +338,44 @@ test('S3-1: an older sheet, the balance moved since: a note, no way out; and in 
   }
 });
 
+test('the way out names only the kind of balance shown; moved accounts share one note', async (t) => {
+  answerNow = {
+    equityGroup: true,
+    accounts: [{ ...INDIA.accounts[0], rootType: 'Asset' }],
+  };
+  const assets = await mount('en', 'owner');
+  try {
+    t.equal(
+      flat(assets.one('bs-equity-way')),
+      w('en', 'bs.equityOut.way', {
+        counting: w('en', 'bs.equityOut.countAssets'),
+      })
+    );
+  } finally {
+    assets.unmount();
+  }
+  answerNow = {
+    equityGroup: true,
+    accounts: [
+      ...MOVED.accounts,
+      {
+        ...INDIA.accounts[0],
+        account: 'Reserves and Surplus',
+        balanceToday: '0.00',
+        movedSince: true,
+      },
+    ],
+  };
+  const moved = await mount('en', 'owner');
+  try {
+    t.equal(moved.byTest('bs-equity-moved').length, 1, 'one note');
+    t.ok(flat(moved.one('bs-equity-moved')).includes('Shareholders Funds'));
+    t.ok(flat(moved.one('bs-equity-moved')).includes('Reserves and Surplus'));
+  } finally {
+    moved.unmount();
+  }
+});
+
 test('Month end: a reminder apart from ready, linking to the Balance Sheet’s notice at the period’s end', async (t) => {
   const check = (equityOutsideEquity?: Any) => ({
     fromDate: '2027-01-01',
@@ -400,6 +449,12 @@ test('Month end: a reminder apart from ready, linking to the Balance Sheet’s n
         href,
         '/bs?date=2027-01-31#equity-outside',
         'to the notice at the end'
+      );
+      t.ok(
+        String(
+          page.one('check-equity-outside-link')?.props.class ?? ''
+        ).includes('link'),
+        'the reminder link looks clickable'
       );
     } finally {
       page.unmount();

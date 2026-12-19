@@ -45,6 +45,17 @@ const open = computed(() =>
 const moved = computed(() =>
   props.outside.accounts.filter((a) => a.movedSince)
 );
+const counting = computed(() => {
+  const assets = open.value.some((a) => a.rootType === 'Asset');
+  const liabilities = open.value.some((a) => a.rootType !== 'Asset');
+  return t(
+    assets && liabilities
+      ? 'bs.equityOut.countBoth'
+      : assets
+      ? 'bs.equityOut.countAssets'
+      : 'bs.equityOut.countDebt'
+  );
+});
 const plan = computed(() =>
   props.outside.equityGroup ? null : props.outside.addEquityGroup ?? null
 );
@@ -126,27 +137,29 @@ watch(
       :title="t('bs.equityOut.title', { count: String(open.length) })"
       data-test="bs-equity-open"
     >
-      <ul class="list-disc ps-5">
+      <ul class="list-disc pl-5">
         <li
           v-for="a in open"
           :key="a.account"
           data-test="bs-equity-account"
           :data-account="a.account"
         >
-          <router-link v-if="link(a.account)" :to="link(a.account)!">{{
-            a.account
-          }}</router-link
+          <router-link
+            v-if="link(a.account)"
+            :to="link(a.account)!"
+            class="link"
+            >{{ a.account }}</router-link
           ><template v-else>{{ a.account }}</template> {{ under(a.rootType) }}:
           {{ amt(a.balance) }}
         </li>
       </ul>
-      <p v-if="!viewer" data-test="bs-equity-way">
+      <p v-if="!viewer" class="mt-2" data-test="bs-equity-way">
         {{
           plan
             ? owner
-              ? t('bs.equityOut.wayNoGroupOwner')
-              : t('bs.equityOut.wayNoGroupApprover')
-            : t('bs.equityOut.way')
+              ? t('bs.equityOut.wayNoGroupOwner', { counting })
+              : t('bs.equityOut.wayNoGroupApprover', { counting })
+            : t('bs.equityOut.way', { counting })
         }}
       </p>
       <template v-if="plan && owner" #action>
@@ -158,18 +171,18 @@ watch(
         >
       </template>
     </Notice>
-    <Notice
-      v-for="a in moved"
-      :key="`moved-${a.account}`"
-      level="note"
-      data-test="bs-equity-moved"
-      >{{
-        t('bs.equityOut.movedSince', {
-          account: a.account,
-          balance: amt(a.balance),
-        })
-      }}</Notice
-    >
+    <Notice v-if="moved.length" level="note" data-test="bs-equity-moved">
+      <ul class="list-disc pl-5">
+        <li v-for="a in moved" :key="a.account">
+          {{
+            t('bs.equityOut.movedSince', {
+              account: a.account,
+              balance: amt(a.balance),
+            })
+          }}
+        </li>
+      </ul>
+    </Notice>
 
     <Dialog
       id="equity-group-confirm"
@@ -183,10 +196,12 @@ watch(
         <p>{{ t('bs.equityOut.dialogWhat') }}</p>
       </template>
       <div v-if="plan" class="space-y-2">
-        <ul class="list-disc ps-5" data-test="bs-equity-plan">
-          <li class="font-semibold">{{ plan.root }}</li>
-          <li v-for="a in plan.accounts" :key="a" class="ms-4">{{ a }}</li>
-        </ul>
+        <div data-test="bs-equity-plan">
+          <p class="font-semibold">{{ plan.root }}</p>
+          <ul class="pl-4">
+            <li v-for="a in plan.accounts" :key="a">{{ a }}</li>
+          </ul>
+        </div>
         <p>{{ t('bs.equityOut.dialogNothingMoves') }}</p>
         <p>{{ t('bs.equityOut.dialogNext') }}</p>
         <Alert
