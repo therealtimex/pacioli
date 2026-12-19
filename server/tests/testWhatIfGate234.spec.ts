@@ -35,6 +35,16 @@ import { fileAppVersion, openWhatIfFyo } from 'server/whatif/open';
 import test from 'tape';
 import { COPY_FILE } from '../../agent-tools/whatif/builder';
 import { createCopy } from '../../agent-tools/whatif/registry';
+import { setWhatIfOpener } from '../../agent-tools/whatif/session';
+import { invokeAgentTool, invokeWhatIfForTest } from '../../agent-tools/invoke';
+import { refreshWhatIfTool } from '../../agent-tools/tools/whatif';
+import { AGENT_TOOLS } from '../../agent-tools/registry';
+import { WHATIF_READ_NAMES } from '../../agent-tools/tools/whatifSession';
+import {
+  postWhatIfEntryTool,
+  cancelWhatIfEntryTool,
+  readWhatIfTool,
+} from '../../agent-tools/tools/whatifSession';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -58,6 +68,27 @@ function query(file: string, sql: string): Any[] {
   const db = new BetterSqlite3(file, { readonly: true, fileMustExist: true });
   try {
     return db.prepare(sql).all();
+  } finally {
+    db.close();
+  }
+}
+function tableFingerprint(file: string): string {
+  const db = new BetterSqlite3(file, { readonly: true, fileMustExist: true });
+  try {
+    const tables = (
+      db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        )
+        .all() as { name: string }[]
+    ).map((row) => row.name);
+    const content = tables.map((table) => {
+      const rows = db
+        .prepare(`SELECT * FROM "${table.replace(/"/g, '""')}"`)
+        .all();
+      return [table, rows.map((row) => JSON.stringify(row)).sort()];
+    });
+    return createHash('sha256').update(JSON.stringify(content)).digest('hex');
   } finally {
     db.close();
   }
@@ -236,7 +267,14 @@ test('lead (1) / I4 test 2: no AuditRecord of kind WhatIfPosted is written outsi
       'the gate’s own trace, with the posting'
     );
     const [trace] = (await copy.db.getAllRaw(ModelNameEnum.AuditRecord, {
-      fields: ['name', 'run', 'referenceType', 'referenceName', 'after', 'note'],
+      fields: [
+        'name',
+        'run',
+        'referenceType',
+        'referenceName',
+        'after',
+        'note',
+      ],
       filters: { kind: WHATIF_TRACE_KIND },
     })) as Any[];
     t.deepEqual(
@@ -282,11 +320,19 @@ test('lead (2): a posting in a copy outside a transaction, or outside a copy cal
     const bare = await withWhatIfCall(copy, CALL, () =>
       whatIfGate.check(request, copy)
     );
-    t.deepEqual([bare.allow, (bare as Any).code], [false, 'WHATIF_NO_TRANSACTION'], 'no transaction: refused');
+    t.deepEqual(
+      [bare.allow, (bare as Any).code],
+      [false, 'WHATIF_NO_TRANSACTION'],
+      'no transaction: refused'
+    );
     const noCall = await withDbTransaction(copy, () =>
       whatIfGate.check(request, copy)
     );
-    t.deepEqual([noCall.allow, (noCall as Any).code], [false, 'WHATIF_NO_CALL'], 'no copy call: refused');
+    t.deepEqual(
+      [noCall.allow, (noCall as Any).code],
+      [false, 'WHATIF_NO_CALL'],
+      'no copy call: refused'
+    );
     t.deepEqual(
       [await ledgerRows(copy, je.name!), await traces(copy)],
       [0, 1],
@@ -368,10 +414,7 @@ test('I2: the books, a moved copy, a books file’s name, another document', asy
       'a moved copy: refused'
     );
     t.equal(await ledgerRows(moved, je.name!), 0, 'nothing posted');
-    t.ok(
-      (await moved.db.count(ModelNameEnum.Account)) > 0,
-      'it still reads'
-    );
+    t.ok((await moved.db.count(ModelNameEnum.Account)) > 0, 'it still reads');
   } finally {
     await moved.close();
   }
@@ -477,6 +520,340 @@ test('lead (3): a copy made by another app version is refused untouched, with th
   t.end();
 });
 
+test('R2: one copy-scoped call drafts, posts and traces; then cancels it', async (t) => {
+  await makeCopy('plan-tools');
+  const copy = await openWhatIfFyo(path.join(root, 'plan-tools', COPY_FILE));
+  const attached: string[] = [];
+  const call = {
+    key: 'plan-tools-post-1',
+    reference: null,
+    checkpointed: null,
+    attach: async (_schema: string, name: string) => {
+      attached.push(name);
+    },
+    detach: async () => undefined,
+    checkpoint: async () => undefined,
+    clearCheckpoint: async () => undefined,
+  };
+  try {
+    const posted = await postWhatIfEntryTool.run(
+      { fyo: copy, store: {} as never },
+      {
+        copyId: 'plan-tools',
+        idempotencyKey: call.key,
+        agentId: 'gate-234-agent',
+        reason: 'Try a 120 expense',
+        date: '2026-03-10',
+        userRemark: 'Synthetic plan',
+        lines: [
+          { account: acc.expense, debit: '120' },
+          { account: acc.cash, credit: '120' },
+        ],
+      },
+      call
+    );
+    const name = posted.reference?.name ?? '';
+    t.ok(name.startsWith('WHATIF-plan-tools-'), 'named by the copy series');
+    t.deepEqual(attached, [name], 'the draft attached to the call');
+    t.equal(await traces(copy), 1, 'one posting trace');
+    t.ok((await ledgerRows(copy, name)) > 0, 'posted to the copy ledger');
+    t.equal(await ledgerRows(books, name), 0, 'not posted in the books');
+    const cancelled = await cancelWhatIfEntryTool.run(
+      { fyo: copy, store: {} as never },
+      {
+        copyId: 'plan-tools',
+        idempotencyKey: 'plan-tools-cancel-1',
+        agentId: 'gate-234-agent',
+        reason: 'Undo the plan',
+        name,
+      },
+      { ...call, key: 'plan-tools-cancel-1' }
+    );
+    t.equal(cancelled.reference?.name, name, 'cancel names that entry');
+    t.equal(await traces(copy), 2, 'the cancellation has its own trace');
+  } finally {
+    await copy.close();
+  }
+  t.end();
+});
+
+test('R2: reports carry the copy envelope, and ledger lines use traces to mark simulations', async (t) => {
+  const copy = await openWhatIfFyo(path.join(root, 'plan-a', COPY_FILE));
+  try {
+    const answer = (await readWhatIfTool.run(
+      { fyo: copy, store: {} as never },
+      {
+        copyId: 'plan-a',
+        tool: 'get_general_ledger',
+        input: { fromDate: '2026-03-01', toDate: '2026-03-31' },
+      }
+    )) as Any;
+    t.deepEqual(
+      [answer.whatIf.copyId, answer.whatIf.simulated],
+      ['plan-a', true],
+      'the copy is named and marked'
+    );
+    const own = answer.result.lines.filter(
+      (line: Any) => line.referenceName === 'JV-0001'
+    );
+    t.ok(
+      answer.result.lines.some((line: Any) => line.simulated),
+      'a traced posting is marked'
+    );
+    t.ok(
+      own.every((line: Any) => !line.simulated),
+      'untraced lines are not marked by name'
+    );
+    const refused = await refusal(
+      readWhatIfTool.run(
+        { fyo: copy, store: {} as never },
+        { copyId: 'plan-a', tool: 'submit_document', input: {} }
+      )
+    );
+    t.equal(refused?.code, 'VALIDATION_ERROR', 'a write tool is refused');
+  } finally {
+    await copy.close();
+  }
+  t.end();
+});
+
+test('R2: the fixed read list refuses every registered write tool', async (t) => {
+  const copy = await openWhatIfFyo(path.join(root, 'plan-a', COPY_FILE));
+  try {
+    const writes = Object.values(AGENT_TOOLS).filter(
+      (tool) => tool.kind === 'write'
+    );
+    let refused = 0;
+    for (const tool of writes) {
+      const e = await refusal(
+        readWhatIfTool.run(
+          { fyo: copy, store: {} as never },
+          { copyId: 'plan-a', tool: tool.name, input: {} }
+        )
+      );
+      if (e?.code === 'VALIDATION_ERROR') refused++;
+    }
+    t.equal(refused, writes.length, `${writes.length} write tools refused`);
+    t.equal(WHATIF_READ_NAMES.length, 10, 'the allow-list is ten reads');
+  } finally {
+    await copy.close();
+  }
+  t.end();
+});
+
+test('R2: the call log and replay stay in the copy; the public route offers no R2 tool', async (t) => {
+  await makeCopy('plan-invoke');
+  setWhatIfOpener(openWhatIfFyo);
+  const input = {
+    copyId: 'plan-invoke',
+    idempotencyKey: 'plan-invoke-post-1',
+    agentId: 'gate-234-agent',
+    reason: 'Try a 175 expense',
+    date: '2026-03-10',
+    userRemark: 'Synthetic plan',
+    lines: [
+      { account: acc.expense, debit: '175' },
+      { account: acc.cash, credit: '175' },
+    ],
+  };
+  const before = await books.db.count('AgentToolCall');
+  const booksFingerprint = tableFingerprint(dbPath);
+  const absent = await refusal(
+    invokeAgentTool(books, 'post_whatif_entry', input)
+  );
+  t.equal(absent?.code, 'TOOL_NOT_FOUND', 'not in the agent registry');
+  const one = await invokeWhatIfForTest(books, 'post_whatif_entry', input);
+  t.equal(one.idempotency?.replayed, false, 'first call ran');
+  const again = await invokeWhatIfForTest(books, 'post_whatif_entry', input);
+  t.equal(again.idempotency?.replayed, true, 'same key replays');
+  t.equal(
+    await books.db.count('AgentToolCall'),
+    before,
+    'the books have no new call row'
+  );
+  t.equal(
+    tableFingerprint(dbPath),
+    booksFingerprint,
+    'every books table is unchanged'
+  );
+  const copy = await openWhatIfFyo(path.join(root, 'plan-invoke', COPY_FILE));
+  try {
+    t.equal(
+      await copy.db.count('AgentToolCall'),
+      1,
+      'the copy owns the call row'
+    );
+    t.equal(await traces(copy), 1, 'one trace despite the replay');
+  } finally {
+    await copy.close();
+  }
+  t.end();
+});
+
+test('R2: refresh replays a posting before the copy swap', async (t) => {
+  setWhatIfOpener(openWhatIfFyo);
+  const before = await books.db.count('AgentToolCall');
+  const outcome = await refreshWhatIfTool.run(
+    { fyo: books, store: {} as never },
+    {
+      copyId: 'plan-invoke',
+      idempotencyKey: 'plan-invoke-refresh-1',
+      agentId: 'gate-234-agent',
+      reason: 'Read current books',
+    },
+    {
+      key: 'plan-invoke-refresh-1',
+      reference: null,
+      checkpointed: null,
+      attach: async () => undefined,
+      detach: async () => undefined,
+      checkpoint: async () => undefined,
+      clearCheckpoint: async () => undefined,
+    }
+  );
+  const result = outcome.result as Any;
+  t.deepEqual(
+    [result.replayed.length, result.skipped.length],
+    [1, 0],
+    'one assumption replayed, none skipped'
+  );
+  t.equal(
+    await books.db.count('AgentToolCall'),
+    before,
+    'the replay wrote no books call'
+  );
+  const copy = await openWhatIfFyo(path.join(root, 'plan-invoke', COPY_FILE));
+  try {
+    t.equal(await traces(copy), 1, 'the new copy holds the replay trace');
+    t.ok(
+      (await copy.db.count(ModelNameEnum.AccountingLedgerEntry)) > 0,
+      'its entry posted'
+    );
+  } finally {
+    await copy.close();
+  }
+  t.end();
+});
+
+test('R2: refresh replays postings in order and maps a cancellation to the new name', async (t) => {
+  await makeCopy('plan-replay');
+  setWhatIfOpener(openWhatIfFyo);
+  const post = async (key: string, amount: string) => {
+    const answer = await invokeWhatIfForTest(books, 'post_whatif_entry', {
+      copyId: 'plan-replay',
+      idempotencyKey: key,
+      agentId: 'gate-234-agent',
+      reason: 'Try an expense',
+      date: '2026-03-10',
+      lines: [
+        { account: acc.expense, debit: amount },
+        { account: acc.cash, credit: amount },
+      ],
+    });
+    return ((answer.result as Any).entry as { name: string }).name;
+  };
+  const first = await post('plan-replay-post-1', '200');
+  const second = await post('plan-replay-post-2', '300');
+  await invokeWhatIfForTest(books, 'cancel_whatif_entry', {
+    copyId: 'plan-replay',
+    idempotencyKey: 'plan-replay-cancel-1',
+    agentId: 'gate-234-agent',
+    reason: 'Undo the first plan',
+    name: first,
+  });
+  const result = (
+    await refreshWhatIfTool.run(
+      { fyo: books, store: {} as never },
+      {
+        copyId: 'plan-replay',
+        idempotencyKey: 'plan-replay-refresh-1',
+        agentId: 'gate-234-agent',
+        reason: 'Read current books',
+      },
+      {
+        key: 'plan-replay-refresh-1',
+        reference: null,
+        checkpointed: null,
+        attach: async () => undefined,
+        detach: async () => undefined,
+        checkpoint: async () => undefined,
+        clearCheckpoint: async () => undefined,
+      }
+    )
+  ).result as Any;
+  t.deepEqual(
+    [result.replayed.length, result.skipped.length],
+    [3, 0],
+    'both posts and the cancellation replay'
+  );
+  const map = new Map(result.replayed.map((row: Any) => [row.from, row.to]));
+  t.equal(
+    result.replayed[2].to,
+    result.replayed[0].to,
+    'the cancel points at the replayed first entry'
+  );
+  t.ok(map.has(second), 'second entry replayed');
+  const copy = await openWhatIfFyo(path.join(root, 'plan-replay', COPY_FILE));
+  try {
+    t.equal(await traces(copy), 3, 'the new copy has all three traces');
+    const [entry] = (await copy.db.getAllRaw('JournalEntry', {
+      fields: ['cancelled'],
+      filters: { name: map.get(first) as string },
+    })) as { cancelled: number }[];
+    t.ok(entry?.cancelled, 'the mapped first entry is cancelled');
+  } finally {
+    await copy.close();
+  }
+  t.end();
+});
+
+test('R2: refresh reports a posting that no longer passes, and skips its cancel', async (t) => {
+  // plan-tools already holds one posting and its cancellation.
+  setWhatIfOpener(openWhatIfFyo);
+  const expense = await books.doc.getDoc('Account', acc.expense);
+  await expense.setAndSync('disabled', true);
+  try {
+    const refreshed = await refreshWhatIfTool.run(
+      { fyo: books, store: {} as never },
+      {
+        copyId: 'plan-tools',
+        idempotencyKey: 'plan-tools-refresh-1',
+        agentId: 'gate-234-agent',
+        reason: 'Read current books',
+      },
+      {
+        key: 'plan-tools-refresh-1',
+        reference: null,
+        checkpointed: null,
+        attach: async () => undefined,
+        detach: async () => undefined,
+        checkpoint: async () => undefined,
+        clearCheckpoint: async () => undefined,
+      }
+    );
+    const result = refreshed.result as Any;
+    t.deepEqual(
+      [result.replayed.length, result.skipped.length],
+      [0, 2],
+      'post and dependent cancel skipped'
+    );
+    t.equal(
+      result.skipped[1].code,
+      'WHATIF_POST_SKIPPED',
+      'cancel names the missed post'
+    );
+    const copy = await openWhatIfFyo(path.join(root, 'plan-tools', COPY_FILE));
+    try {
+      t.equal(await traces(copy), 0, 'the new copy has no simulated posting');
+    } finally {
+      await copy.close();
+    }
+  } finally {
+    await expense.setAndSync('disabled', false);
+  }
+  t.end();
+});
+
 test('I1: only server/whatif/open.ts imports the gate; agent-tools never imports server/', (t) => {
   const repo = path.resolve(__dirname, '..', '..');
   const gateImporters: string[] = [];
@@ -527,7 +904,11 @@ test('I1: only server/whatif/open.ts imports the gate; agent-tools never imports
     [path.join('server', 'whatif', 'open.ts')],
     'only the open registers it'
   );
-  t.deepEqual(serverFromAgentTools, [], 'agent-tools imports nothing in server/');
+  t.deepEqual(
+    serverFromAgentTools,
+    [],
+    'agent-tools imports nothing in server/'
+  );
   t.end();
 });
 

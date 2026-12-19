@@ -22,6 +22,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import path from 'path';
 import { AgentToolError, fieldError } from '../errors';
+import { sqlite, WHATIF_MARKER_TABLE } from './check';
 import {
   buildCopyFile,
   COPY_FILE,
@@ -407,17 +408,30 @@ export async function createCopy(
   }
 }
 
-/** Reads the books again into a copy (no replay in round 1). */
-export async function refreshCopy(
+function setCopyMarkerPath(file: string, markerPath: string): void {
+  const db = new (sqlite())(file, { fileMustExist: true });
+  try {
+    db.prepare(`UPDATE "${WHATIF_MARKER_TABLE}" SET "path" = ?`).run(
+      markerPath
+    );
+  } finally {
+    db.close();
+  }
+}
+
+/** Reads the books again; R2 may replay in the whole new copy before swap. */
+export async function refreshCopy<T = undefined>(
   fyo: Fyo,
   companyId: string,
   id: string,
-  callKey: string
+  callKey: string,
+  replay?: (file: string) => Promise<T>
 ): Promise<{
   copy: WhatIfCopy;
   before: WhatIfCopy;
   scrubbed: Scrubbed | null;
   resumed: boolean;
+  replay?: T;
 }> {
   assertCopyId(id, 'copyId');
   const books = booksFileOf(fyo);
@@ -443,6 +457,7 @@ export async function refreshCopy(
   fs.rmSync(old, { recursive: true, force: true });
   makeFolder(fresh);
   let built;
+  let replayResult: T | undefined;
   try {
     const at = now().toISOString();
     built = await buildCopyFile({
@@ -456,6 +471,16 @@ export async function refreshCopy(
       },
       now: now(),
     });
+    if (replay) {
+      // The gate checks the path of the connection it writes. During replay
+      // it is .new; after replay it must name the final path for the swap.
+      setCopyMarkerPath(built.file, fs.realpathSync(built.file));
+      replayResult = await replay(built.file);
+      setCopyMarkerPath(
+        built.file,
+        path.join(fs.realpathSync(root), id, COPY_FILE)
+      );
+    }
     // The swap: the old copy stays in place until the new one is whole.
     fs.renameSync(path.join(root, id), old);
     try {
@@ -469,11 +494,15 @@ export async function refreshCopy(
     throw err;
   }
   fs.rmSync(old, { recursive: true, force: true });
+  const finalFile = path.join(root, id, COPY_FILE);
+  const finalMarker = readMarker(finalFile);
+  if (!finalMarker) throw new Error('refreshed copy lost its marker');
   return {
-    copy: copyView(built.marker, path.join(root, id, COPY_FILE)),
+    copy: copyView(finalMarker, finalFile),
     before,
     scrubbed: built.scrubbed,
     resumed: false,
+    ...(replayResult === undefined ? {} : { replay: replayResult }),
   };
 }
 

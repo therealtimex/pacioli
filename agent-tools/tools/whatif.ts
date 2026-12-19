@@ -11,13 +11,16 @@
  * WhatIfRefreshed, WhatIfRemoved).
  */
 import { createHash } from 'crypto';
+import { sqlite } from '../whatif/check';
+import { whatIfOpener } from '../whatif/session';
+import { replayWhatIfCall } from './whatifSession';
 import {
   configAuditName,
   ConfigAuditKind,
   recordConfigAudit,
 } from '../auditLog';
 import { currentCompanyId } from '../companyContext';
-import { AgentToolError } from '../errors';
+import { AgentToolError, toAgentToolError } from '../errors';
 import { ModelNameEnum } from 'models/types';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
@@ -26,6 +29,7 @@ import type { CallHandle } from '../store';
 import {
   assertCopyId,
   copyBefore,
+  copyEntry,
   createCopy,
   expireCopies,
   listCopies,
@@ -38,7 +42,90 @@ import {
 type Who = { agentId: string; reason: string };
 
 const ROUND_NOTE =
-  'A what-if copy is simulated, never the books: it opens as no company and is never backed up. In this round nothing reads or posts in it yet.';
+  'A what-if copy is simulated, never the books: it opens as no company and is never backed up. Posting and reports from a copy are still being checked before they are offered to agents.';
+
+type SavedAssumption = {
+  referenceName: string;
+  after: {
+    action: 'post' | 'cancel';
+    input: Record<string, unknown>;
+    callKey: string;
+    seq: number;
+  };
+};
+
+/** The copy's ordered traces, read without opening it as books. */
+function savedAssumptions(file: string): SavedAssumption[] {
+  const db = new (sqlite())(file, { readonly: true, fileMustExist: true });
+  try {
+    const rows = db
+      .prepare(
+        "SELECT referenceName, after FROM AuditRecord WHERE kind = 'WhatIfPosted'"
+      )
+      .all() as { referenceName: string; after: string }[];
+    return rows
+      .map((row) => ({
+        referenceName: row.referenceName,
+        after: JSON.parse(row.after) as SavedAssumption['after'],
+      }))
+      .sort((a, b) => a.after.seq - b.after.seq);
+  } finally {
+    db.close();
+  }
+}
+
+async function replayAssumptions(file: string, assumptions: SavedAssumption[]) {
+  const copy = await whatIfOpener()(file);
+  const names = new Map<string, string>();
+  const replayed: { seq: number; from: string; to: string }[] = [];
+  const skipped: {
+    seq: number;
+    name: string;
+    code: string;
+    message: string;
+  }[] = [];
+  try {
+    for (const saved of assumptions) {
+      const { action, input, seq } = saved.after;
+      if (action !== 'post' && action !== 'cancel')
+        throw new Error(`unknown what-if trace action at seq ${seq}`);
+      if (action === 'cancel' && !names.has(saved.referenceName)) {
+        skipped.push({
+          seq,
+          name: saved.referenceName,
+          code: 'WHATIF_POST_SKIPPED',
+          message: 'The entry this cancelled was not replayed.',
+        });
+        continue;
+      }
+      try {
+        const result = (await replayWhatIfCall(
+          copy,
+          action === 'post' ? 'post_whatif_entry' : 'cancel_whatif_entry',
+          action === 'post'
+            ? input
+            : { ...input, name: names.get(saved.referenceName) }
+        )) as { entry: { name: string } };
+        const next = result.entry.name;
+        if (action === 'post') names.set(saved.referenceName, next);
+        replayed.push({ seq, from: saved.referenceName, to: next });
+      } catch (error) {
+        const e = toAgentToolError(error);
+        if (e.code === 'EXECUTION_ERROR' || e.code === 'SERVICE_UNAVAILABLE')
+          throw error;
+        skipped.push({
+          seq,
+          name: saved.referenceName,
+          code: e.code,
+          message: e.message,
+        });
+      }
+    }
+  } finally {
+    await copy.close();
+  }
+  return { replayed, skipped };
+}
 
 const copyIdInput = s.string({
   min: 1,
@@ -155,7 +242,7 @@ export const createWhatIfTool: WriteTool = {
   name: 'create_whatif',
   kind: 'write',
   description:
-    'Issue 234: make a what-if copy of the company\'s books, to try a plan on (round 1: a copy is made, listed, refreshed and deleted; reading and posting in it come later). The copy lives in the company\'s own folder (whatif/<id>/whatif.db), is marked as a copy, and never opens as the books or as a company; it is never backed up. Made from the books as they are now, then cleared of what could act for the company: sign-ins revoked, e-invoicing off, open approvals lapsed (WHATIF_COPY), and its company name starts with "What-if: ". At most PACIOLI_WHATIF_MAX copies (5) per company (WHATIF_LIMIT); free disk space of twice the books plus 100 MB is needed (WHATIF_DISK); a copy not made or refreshed for 30 days is removed (round 1: listing a copy does not keep it). Recorded as AuditRecord WhatIfCreated.',
+    'Issue 234: make a what-if copy of the company\'s books, to try a plan on. The copy lives in the company\'s own folder (whatif/<id>/whatif.db), is marked as a copy, and never opens as the books or as a company; it is never backed up. Made from the books as they are now, then cleared of what could act for the company: sign-ins revoked, e-invoicing off, open approvals lapsed (WHATIF_COPY), and its company name starts with "What-if: ". At most PACIOLI_WHATIF_MAX copies (5) per company (WHATIF_LIMIT); free disk space of twice the books plus 100 MB is needed (WHATIF_DISK); a copy not used for 30 days is removed. Posting and reports are not yet offered to agents. Recorded as AuditRecord WhatIfCreated.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -215,16 +302,22 @@ export const refreshWhatIfTool: WriteTool = {
   name: 'refresh_whatif',
   kind: 'write',
   description:
-    'Issue 234: make a what-if copy again from the books as they are now, under the same id and name; the old copy is replaced only once the new one is whole. Nothing flows back to the books. Round 1 has nothing to replay (no entries are made in a copy yet). Recorded as AuditRecord WhatIfRefreshed. NOT_FOUND when there is no such copy; CONFLICT (WHATIF_BROKEN) for a folder that is not a readable copy.',
+    'Issue 234: make a what-if copy again from the books as they are now, then replay its simulated entries in order before replacing the old copy. A posting that no longer passes the books’ rules is listed as skipped; nothing is posted back to the books. Recorded as AuditRecord WhatIfRefreshed. NOT_FOUND when there is no such copy; CONFLICT (WHATIF_BROKEN) for a folder that is not a readable copy.',
   input: refreshInput,
   async run(ctx, input: InferShape<typeof refreshInput.shape> & Who, call) {
     const { fyo } = ctx;
+    const beforeFile = copyEntry(fyo, currentCompanyId(), input.copyId).file;
+    const assumptions = savedAssumptions(beforeFile);
     const done = await refreshCopy(
       fyo,
       currentCompanyId(),
       input.copyId,
-      call.key
+      call.key,
+      assumptions.length
+        ? (fresh) => replayAssumptions(fresh, assumptions)
+        : undefined
     );
+    const replay = done.replay ?? { replayed: [], skipped: [] };
     const auditRecord = await audit(
       fyo,
       'refresh_whatif',
@@ -233,7 +326,11 @@ export const refreshWhatIfTool: WriteTool = {
       input,
       input.copyId,
       done.before,
-      done.copy
+      {
+        ...done.copy,
+        replayed: replay.replayed.length,
+        skipped: replay.skipped.length,
+      }
     );
     return {
       result: {
@@ -243,7 +340,8 @@ export const refreshWhatIfTool: WriteTool = {
           sourceSha256: done.before.basedOn.sourceSha256,
         },
         scrubbed: done.scrubbed,
-        replayed: [],
+        replayed: replay.replayed,
+        skipped: replay.skipped,
         auditRecord,
         note: ROUND_NOTE,
       },

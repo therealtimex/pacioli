@@ -546,6 +546,10 @@ A person makes a draft budget official. The second approval that isn't for a pos
 
 **Budgets set before this round** have no status (`setBefore`): in force, never changed, never superseded except by an approved revision of them.
 
+## What-if copy posting (issue 234)
+
+A marked what-if copy opens as its own Fyo with the `whatif` posting gate. Only a journal entry made in that copy by a copy-scoped call can post or cancel there. The gate reads the marker on the connection being written, checks the file's real path, and writes a `WhatIfPosted` trace in the same transaction. The copy needs no human approval because it is a simulation; the company's Fyo retains the approval gate and cannot register a second gate. Refresh rebuilds from the books and replays the traced assumptions in the new copy before swapping it in. The copy post, cancel and read tools are not in the agent registry or HTTP route while VN-Q15 is pending.
+
 ## Credentials
 
 | Surface | Path | Credential |
