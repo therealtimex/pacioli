@@ -1,0 +1,3 @@
+### Added
+
+- **A company set up before the Singapore, India and Guatemala charts were fixed is told when its capital isn't equity** (Refs #243). `list_account_type_mismatches` lists accounts that are equity by name but kept under Liabilities or Assets, each with its balance and the way out: a journal entry from it to an equity account, made by the accountant, then disabling it. `get_period_close_check` gives the same as a reminder when one has a balance at the period end; `ready` doesn't change. The lender pack's "what we don't know" says the way out too, and now also names equity kept under Assets. Nothing changes an account or a posted entry.
