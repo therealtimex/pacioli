@@ -30,6 +30,7 @@ import { ModelNameEnum } from 'models/types';
 import {
   isSingaporeCompany,
   SG_CHARGING_CODES,
+  SG_TWO_SIDED_CODES,
   sgGstCodesFor,
   sgGstCodeSide,
   SgGstCode,
@@ -96,12 +97,27 @@ export async function sgGstRefusal(doc: Invoice): Promise<SgGstError | null> {
       'SG_GST_NOT_REGISTERED',
       `items[${i}].tax`,
       tax as SgGstCode,
-      `${tax} charges GST, and this company has no GST registration number ` +
-        `in Settings. Leave the line without a GST code, or add the number ` +
-        `in Settings if the company is registered. Nothing was saved.`
+      notRegisteredWords(tax as SgGstCode)
     );
   }
   return null;
+}
+
+/**
+ * SG_GST_NOT_REGISTERED's words. Sweep 12-19 (sg SG9b S4-a): TXCA and
+ * TXRC-TS don't charge GST, the company accounts for it (customer
+ * accounting, reverse charge), as the page says (sgGst.refuse.
+ * notRegisteredTwoSided).
+ */
+export function notRegisteredWords(tax: SgGstCode): string {
+  return SG_TWO_SIDED_CODES.includes(tax)
+    ? `${tax} is for a GST-registered business: you account for the GST ` +
+        `and claim it back. This company has no GST registration number in ` +
+        `Settings: add it first if the company is registered, or leave the ` +
+        `line without a GST code. Nothing was saved.`
+    : `${tax} charges GST, and this company has no GST registration number ` +
+        `in Settings. Leave the line without a GST code, or add the number ` +
+        `in Settings if the company is registered. Nothing was saved.`;
 }
 
 /**
