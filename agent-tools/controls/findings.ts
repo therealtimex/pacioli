@@ -1,11 +1,13 @@
 /**
- * Issue 237 round 1: the control log for a period (spec §4.10, round 1's
- * part) and the findings shown beside a document (§4.12). Read-only:
- * findings are computed on each read and never stored; nothing here is
- * read by the posting gate, approvals, batches or core validations.
+ * Issue 237: the control log for a period (spec §4.10) and the findings
+ * shown beside a document (§4.12). Read-only: findings are computed on each
+ * read and never stored; nothing here is read by the posting gate,
+ * approvals, batches or core validations.
  *
- * Round 1 has the duplicate rules only (duplicates.ts). A finding is open
- * or resolved; a person's answers (dismissed) come in round 3.
+ * Round 1: the duplicate rules (duplicates.ts). Round 2: journal entries
+ * (journal.ts: origin classes, UNSUPPORTED_MANUAL_JE, UNUSUAL_PAIR) and
+ * PRICE_CREEP (prices.ts). A finding is open or resolved; a person's
+ * answers (dismissed) come in round 3.
  */
 import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
@@ -21,9 +23,37 @@ import {
   duplicatesForPeriod,
   openDuplicatesFor,
 } from './duplicates';
+import {
+  JE_SETTINGS,
+  JournalRead,
+  MARKERS,
+  NewPair,
+  PAIR_SETTINGS,
+  UNSUPPORTED_MANUAL_JE,
+  UNUSUAL_PAIR,
+  journalForPeriod,
+  openJournalFindingsFor,
+} from './journal';
+import {
+  PRICE_CREEP,
+  PRICE_SETTINGS,
+  openPriceFindingsFor,
+  pricesForPeriod,
+} from './prices';
 
-export const RULES = [DUPLICATE_BILL, DUPLICATE_PAYMENT] as const;
-export type Rule = DuplicateRule;
+export const RULES = [
+  DUPLICATE_BILL,
+  DUPLICATE_PAYMENT,
+  UNSUPPORTED_MANUAL_JE,
+  UNUSUAL_PAIR,
+  PRICE_CREEP,
+] as const;
+export type Rule = typeof RULES[number];
+/** The rules the pages show beside a document (round 1's screens). */
+export const DUPLICATE_RULES: ReadonlySet<string> = new Set<DuplicateRule>([
+  DUPLICATE_BILL,
+  DUPLICATE_PAYMENT,
+]);
 
 /** Each rule's code, version, settings and what it does (§4.10). */
 export const RULE_SET = [
@@ -40,6 +70,29 @@ export const RULE_SET = [
     settings: { ...PAYMENT_SETTINGS },
     description:
       'Posted payments to a supplier with the same party and amount, at most `days` apart, at least one leaving part of its amount unallocated (money on account).',
+  },
+  {
+    rule: UNSUPPORTED_MANUAL_JE,
+    version: RULE_VERSION,
+    settings: { ...JE_SETTINGS, roundUnit: { ...JE_SETTINGS.roundUnit } },
+    description:
+      'Posted journal entries of origin manual (create_draft_journal_entry) or unknown with no outgoing support: no link to a record that is not a journal entry, no line naming a document, no discountCorrectionOf, no bank line naming it, no stored source file. Markers: ' +
+      MARKERS.join(', ') +
+      '.',
+  },
+  {
+    rule: UNUSUAL_PAIR,
+    version: RULE_VERSION,
+    settings: { ...PAIR_SETTINGS },
+    description:
+      'Posted manual or unknown journal entries using a (debit, credit) account pair, neither a cash account, that no posted document used in the lookbackDays before; not judged with fewer than minHistoryDays of ledger (cannotCheck).',
+  },
+  {
+    rule: PRICE_CREEP,
+    version: RULE_VERSION,
+    settings: { ...PRICE_SETTINGS },
+    description:
+      "Posted purchase invoice lines whose net unit price (discounted amount before tax ÷ quantity, in the bill's currency) rose: JUMP, above the median of the supplier's previous up to jumpOf prices for the item and currency by more than jumpPercent; DRIFT, above the oldest price of the lookbackDays history, at least driftMinDays earlier, by more than driftPercent.",
   },
 ];
 
@@ -61,7 +114,13 @@ export function reasonOf(f: Finding): Reason {
   const en = list(names, 'and');
   const vi = list(names, 'và');
   let r: Reason;
-  if (f.rule === DUPLICATE_PAYMENT) {
+  if (
+    f.rule === UNSUPPORTED_MANUAL_JE ||
+    f.rule === UNUSUAL_PAIR ||
+    f.rule === PRICE_CREEP
+  )
+    r = roundTwoReason(f);
+  else if (f.rule === DUPLICATE_PAYMENT) {
     const onAccount = f.subject
       .map((s) => s.unallocated)
       .filter((u) => u && u !== '0.00');
@@ -139,16 +198,131 @@ export function reasonOf(f: Finding): Reason {
   return r;
 }
 
+const MARKER_WORDS: Record<string, Reason> = {
+  PERIOD_END: {
+    en: 'dated at a month or year end',
+    vi: 'ghi vào cuối tháng hoặc cuối năm',
+  },
+  POSTED_LATE: {
+    en: 'posted after its month ended',
+    vi: 'ghi sổ sau khi tháng đã kết thúc',
+  },
+  ROUND_AMOUNT: { en: 'a round amount', vi: 'số tiền tròn' },
+  LITTLE_DESCRIPTION: {
+    en: 'little or no description',
+    vi: 'gần như không có diễn giải',
+  },
+  SELDOM_USED_ACCOUNT: {
+    en: 'a seldom used account',
+    vi: 'tài khoản hiếm khi dùng',
+  },
+  UNUSUAL_PREPARER: {
+    en: 'a drafter who rarely makes entries',
+    vi: 'người lập hiếm khi lập bút toán',
+  },
+  SELF_APPROVED: {
+    en: 'approved by the person who drafted it',
+    vi: 'do chính người lập phê duyệt',
+  },
+  UNUSUAL_PAIR: {
+    en: 'an account pair not used in the past year',
+    vi: 'cặp tài khoản chưa dùng trong một năm qua',
+  },
+};
+
+/** The owner's sentence for a round 2 finding, in English and Vietnamese. */
+function roundTwoReason(f: Finding): Reason {
+  const name = f.subject[0].name;
+  if (f.rule === UNSUPPORTED_MANUAL_JE) {
+    const m = (f.markers ?? []).map((k) => MARKER_WORDS[k]);
+    const seldom = (f.facts.seldomUsedAccounts as string[] | undefined) ?? [];
+    const missing = Number(f.facts.sourceFilesMissing ?? 0);
+    return {
+      en:
+        `${name} is a manual entry with nothing to back it: no source file, no link to the record it comes from, and no document it settles.` +
+        (m.length
+          ? ` Also: ${list(
+              m.map((x) => x.en),
+              'and'
+            )}.`
+          : '') +
+        (seldom.length ? ` Seldom used: ${seldom.join(', ')}.` : '') +
+        (missing ? ` Its source file is listed but missing.` : ''),
+      vi:
+        `${name} là bút toán thủ công không có chứng từ kèm theo: không có tệp chứng từ, không liên kết với chứng từ gốc và không thanh toán chứng từ nào.` +
+        (m.length
+          ? ` Ngoài ra: ${list(
+              m.map((x) => x.vi),
+              'và'
+            )}.`
+          : '') +
+        (seldom.length
+          ? ` Tài khoản hiếm khi dùng: ${seldom.join(', ')}.`
+          : '') +
+        (missing ? ` Tệp chứng từ có trong danh sách nhưng bị thiếu.` : ''),
+    };
+  }
+  if (f.rule === UNUSUAL_PAIR) {
+    const pairs = (f.facts.pairs as NewPair[]).map(
+      (p) => `${p.debit} / ${p.credit}`
+    );
+    return {
+      en: `${name} debits and credits an account pair no document used in the past year (debit / credit): ${pairs.join(
+        '; '
+      )}.`,
+      vi: `${name} ghi Nợ và ghi Có một cặp tài khoản chưa chứng từ nào dùng trong một năm qua (Nợ / Có): ${pairs.join(
+        '; '
+      )}.`,
+    };
+  }
+  const reasons = f.facts.reasons as {
+    reason: string;
+    baseline: string;
+    risePercent: string;
+    impact: string;
+  }[];
+  const cur = String(f.facts.currency);
+  const en = reasons.map((x) =>
+    x.reason === 'JUMP'
+      ? `${x.risePercent}% above the usual ${x.baseline} (recent bills; ${x.impact} ${cur} more on this line)`
+      : `${x.risePercent}% above ${x.baseline} at the start of the year's history (${x.impact} ${cur} more on this line)`
+  );
+  const vi = reasons.map((x) =>
+    x.reason === 'JUMP'
+      ? `cao hơn ${x.risePercent}% so với giá thường lệ ${x.baseline} (các hóa đơn gần đây; dòng này tốn thêm ${x.impact} ${cur})`
+      : `cao hơn ${x.risePercent}% so với giá ${x.baseline} đầu kỳ một năm (dòng này tốn thêm ${x.impact} ${cur})`
+  );
+  const disc = f.facts.invoiceDiscountNotSpread;
+  return {
+    en:
+      `On ${name}, ${String(f.facts.item)} from ${String(
+        f.facts.party
+      )} costs ${String(f.facts.price)} ${cur} a unit: ${en.join('; ')}.` +
+      (disc
+        ? ' The bill also has a discount on its total, not spread over its lines here.'
+        : ''),
+    vi:
+      `Trên ${name}, ${String(f.facts.item)} của ${String(
+        f.facts.party
+      )} có đơn giá ${String(f.facts.price)} ${cur}: ${vi.join('; ')}.` +
+      (disc
+        ? ' Hóa đơn còn có chiết khấu trên tổng tiền, chưa phân bổ vào các dòng ở đây.'
+        : ''),
+  };
+}
+
 const withReason = (f: Finding): FindingOut => ({ ...f, reason: reasonOf(f) });
 
 export interface ControlLog {
   fromDate: string;
   toDate: string;
-  round: 1;
+  round: 2;
   ruleSet: typeof RULE_SET;
   population: {
     purchaseInvoices: { examined: number; drafts: number };
     payments: { examined: number };
+    journalEntries: JournalRead['population'];
+    purchaseInvoiceLines: { examined: number };
   };
   cannotCheck: Partial<Record<Rule, { reason: string; count: number }[]>>;
   counts: Record<Rule, { open: number; resolved: number }>;
@@ -156,7 +330,7 @@ export interface ControlLog {
 }
 
 /**
- * The period's log (round 1). `status` open (the default) lists open
+ * The period's log (rounds 1 and 2). `status` open (the default) lists open
  * findings only, all lists resolved ones too; `rules` keeps those rules;
  * `document` keeps findings whose subject includes it. `counts`,
  * `population` and `cannotCheck` are always the whole period's.
@@ -173,7 +347,14 @@ export async function controlLog(
 ): Promise<ControlLog> {
   if (fault) throw fault;
   const d = await duplicatesForPeriod(fyo, input.fromDate, input.toDate);
-  const all = [...d.bills.findings, ...d.payments.findings];
+  const j = await journalForPeriod(fyo, input.fromDate, input.toDate);
+  const p = await pricesForPeriod(fyo, input.fromDate, input.toDate);
+  const all = [
+    ...d.bills.findings,
+    ...d.payments.findings,
+    ...j.findings,
+    ...p.findings,
+  ];
   const counts = Object.fromEntries(
     RULES.map((rule) => [
       rule,
@@ -184,7 +365,7 @@ export async function controlLog(
       },
     ])
   ) as ControlLog['counts'];
-  const rules = new Set(input.rules?.length ? input.rules : RULES);
+  const rules = new Set<string>(input.rules?.length ? input.rules : RULES);
   const findings = all
     .filter((f) => rules.has(f.rule))
     .filter((f) => (input.status ?? 'open') === 'all' || f.status === 'open')
@@ -195,15 +376,21 @@ export async function controlLog(
   return {
     fromDate: input.fromDate,
     toDate: input.toDate,
-    round: 1,
+    round: 2,
     ruleSet: RULE_SET,
     population: {
       purchaseInvoices: { examined: d.bills.examined, drafts: d.bills.drafts },
       payments: { examined: d.payments.examined },
+      journalEntries: j.population,
+      purchaseInvoiceLines: { examined: p.examined },
     },
-    cannotCheck: d.bills.cannotCheck.length
-      ? { [DUPLICATE_BILL]: d.bills.cannotCheck }
-      : {},
+    cannotCheck: {
+      ...(d.bills.cannotCheck.length
+        ? { [DUPLICATE_BILL]: d.bills.cannotCheck }
+        : {}),
+      ...j.cannotCheck,
+      ...(p.cannotCheck.length ? { [PRICE_CREEP]: p.cannotCheck } : {}),
+    },
     counts,
     findings,
   };
@@ -213,6 +400,8 @@ export async function controlLog(
 export interface DocumentFinding {
   rule: Rule;
   strength?: Strength;
+  /** For a journal entry: its markers (§4.6). */
+  markers?: string[];
   fingerprint: string;
   /** The other documents of the finding. */
   others: string[];
@@ -230,18 +419,28 @@ export interface DocumentFinding {
 export async function findingsForDocument(
   fyo: Fyo,
   schemaName: string,
-  name: string
+  name: string,
+  drafting?: { agentId: string }
 ): Promise<DocumentFinding[]> {
   // A payment's money on account is read as at the company's today (#84).
   if (fault) throw fault;
-  const found = await openDuplicatesFor(
-    fyo,
-    schemaName,
-    name,
-    await companyToday(fyo)
-  );
+  const found =
+    schemaName === 'JournalEntry'
+      ? await openJournalFindingsFor(fyo, name, drafting)
+      : [
+          ...(await openDuplicatesFor(
+            fyo,
+            schemaName,
+            name,
+            await companyToday(fyo)
+          )),
+          ...(schemaName === 'PurchaseInvoice'
+            ? await openPriceFindingsFor(fyo, name)
+            : []),
+        ];
   return found.map((f) => ({
-    rule: f.rule,
+    rule: f.rule as Rule,
+    ...(f.markers ? { markers: f.markers } : {}),
     ...(f.strength ? { strength: f.strength } : {}),
     fingerprint: f.fingerprint,
     others: f.subject.map((s) => s.name).filter((n) => n !== name),
@@ -284,6 +483,17 @@ export function unavailableLine(err: unknown): string {
 }
 
 /**
+ * The document types the checks read (Product/UX 237 r2 S4-1): any other
+ * gets no key at all, so no page says "the check didn't run" for a type it
+ * never covers.
+ */
+export const CHECKED_TYPES: ReadonlySet<string> = new Set([
+  'PurchaseInvoice',
+  'Payment',
+  'JournalEntry',
+]);
+
+/**
  * `{ controlFindings }` for a document with open findings; `{}` without, so
  * an answer with none is byte-identical to one before issue 237. Beside a
  * draft tool's answer or an approval view only: never in what is signed.
@@ -291,10 +501,18 @@ export function unavailableLine(err: unknown): string {
  */
 export async function withControlFindings(
   fyo: Fyo,
-  doc: { schemaName: string; name: string }
+  doc: { schemaName: string; name: string },
+  /** A journal-entry draft tool's own call (see openJournalFindingsFor). */
+  drafting?: { agentId: string }
 ): Promise<{ controlFindings?: DocumentFinding[] } & Unavailable> {
+  if (!CHECKED_TYPES.has(doc.schemaName)) return {};
   try {
-    const found = await findingsForDocument(fyo, doc.schemaName, doc.name);
+    const found = await findingsForDocument(
+      fyo,
+      doc.schemaName,
+      doc.name,
+      drafting
+    );
     return found.length ? { controlFindings: found } : {};
   } catch (err) {
     return { controlFindingsUnavailable: unavailableLine(err) };

@@ -130,7 +130,7 @@ import {
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
-import { withControlFindings } from './controls/findings';
+import { CHECKED_TYPES, withControlFindings } from './controls/findings';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
@@ -1838,7 +1838,10 @@ export async function describeBatch(
     ...(openingsBeside.length ? { openingsBeside } : {}),
     // Issue 237: how many documents have open control findings; absent
     // with none.
-    ...withFindingCount(findings),
+    ...withFindingCount(
+      findings,
+      items.filter((i) => CHECKED_TYPES.has(i.schemaName)).length
+    ),
     // agent-dev N5: why it's stale, in words: "posts differently" (what it
     // posts moved; the draft as approved), "changed" (the draft was
     // edited), "missing", "submitted", "cancelled".
@@ -1901,22 +1904,32 @@ export async function describeBatch(
 
 /**
  * Issue 237: the batch's count of documents with open findings, and the
- * unavailable line when any item's findings could not be read.
+ * unavailable line when any item's findings could not be read, with how
+ * many of the checked documents (purchase invoices, payments, journal
+ * entries) it covers: `all` when every one (Product/UX 237 r2 Q2).
  */
 function withFindingCount(
-  findings: Map<string, Awaited<ReturnType<typeof withControlFindings>>>
+  findings: Map<string, Awaited<ReturnType<typeof withControlFindings>>>,
+  checked: number
 ): {
   controlFindings?: { documents: number };
   controlFindingsUnavailable?: string;
+  controlFindingsNotChecked?: { documents: number; all: boolean };
 } {
   const all = [...findings.values()];
   const documents = all.filter((f) => f.controlFindings).length;
-  const unavailable = all.find(
-    (f) => f.controlFindingsUnavailable
-  )?.controlFindingsUnavailable;
+  const failed = all.filter((f) => f.controlFindingsUnavailable);
   return {
     ...(documents ? { controlFindings: { documents } } : {}),
-    ...(unavailable ? { controlFindingsUnavailable: unavailable } : {}),
+    ...(failed.length
+      ? {
+          controlFindingsUnavailable: failed[0].controlFindingsUnavailable,
+          controlFindingsNotChecked: {
+            documents: failed.length,
+            all: failed.length === checked,
+          },
+        }
+      : {}),
   };
 }
 
@@ -1933,11 +1946,7 @@ async function controlFindingsIn(
     Awaited<ReturnType<typeof withControlFindings>>
   >();
   for (const i of items) {
-    if (
-      i.schemaName !== ModelNameEnum.PurchaseInvoice &&
-      i.schemaName !== ModelNameEnum.Payment
-    )
-      continue;
+    if (!CHECKED_TYPES.has(i.schemaName)) continue;
     const extra = await withControlFindings(fyo, i);
     if (extra.controlFindings || extra.controlFindingsUnavailable)
       out.set(i.id, extra);

@@ -229,6 +229,21 @@ test('cannotCheck: a bill with no number, a supplier with no tax code', async (t
   const party = (await fyo.db.get(PI, noTax, ['party'])) as Any;
   await fyo.db.update('Party', { name: party.party, taxId: '' });
   const out = await log();
+  // The oracle: posted, live lines on the item the VN imports book.
+  const posted = (await fyo.db.getAllRaw(PI, {
+    fields: ['name'],
+    filters: { submitted: true, cancelled: false },
+  })) as Any[];
+  const generic = (
+    (await fyo.db.getAllRaw('PurchaseInvoiceItem', {
+      fields: ['name'],
+      filters: {
+        item: 'Hàng hóa, dịch vụ mua vào',
+        parent: ['in', posted.map((p) => p.name)],
+      },
+    })) as Any[]
+  ).length;
+  t.ok(generic > 0, `${generic} posted line(s) on the generic item`);
   t.deepEqual(
     out.cannotCheck,
     {
@@ -236,8 +251,14 @@ test('cannotCheck: a bill with no number, a supplier with no tax code', async (t
         { reason: 'noSeriesOrNumber', count: 1 },
         { reason: 'noSupplierTaxCode', count: 1 },
       ],
+      PRICE_CREEP: [{ reason: 'genericItem', count: generic }],
     },
-    'counted by reason'
+    'counted by reason; the posted bill’s lines on the generic item can’t be priced'
+  );
+  t.deepEqual(
+    [out.population.purchaseInvoiceLines, out.counts.PRICE_CREEP],
+    [{ examined: 0 }, { open: 0, resolved: 0 }],
+    'check 6: no line examined for prices, no price finding'
   );
   t.deepEqual(
     out.population.purchaseInvoices,

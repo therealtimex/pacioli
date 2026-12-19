@@ -30,6 +30,7 @@ import {
   disabledWarning,
 } from '../lib/view';
 import { session, t, tn } from '../lib/session';
+import { shownFindings } from '../lib/controlFindings';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, day, when } from '../lib/format';
 import { batchStaleClause } from '../lib/incomeDistribution';
@@ -262,7 +263,13 @@ const quickReasons = computed(() =>
 /** Issue 237 (Product/UX S4): the items with open control findings. */
 const duplicateItems = computed(() =>
   (batch.value?.items ?? [])
-    .filter((i) => i.controlFindings?.length)
+    .filter((i) => shownFindings(i.controlFindings).length)
+    .map((i) => i.name)
+);
+/** Product/UX 237 r2 S4-2: the documents the checks could not read. */
+const uncheckedItems = computed(() =>
+  (batch.value?.items ?? [])
+    .filter((i) => i.controlFindingsUnavailable)
     .map((i) => i.name)
 );
 /** Scroll to a document's line in the batch. */
@@ -938,14 +945,11 @@ const typeName = (
                   >
                   <!-- Issue 237 (Product/UX S3-2): above the decision too. -->
                   <span
-                    v-if="batch.controlFindings"
+                    v-if="duplicateItems.length"
                     class="block text-status-warn-fg"
                     data-test="batch-control-findings-summary"
                     >{{
-                      tn(
-                        'controlFindings.batchSummary',
-                        batch.controlFindings.documents
-                      )
+                      tn('controlFindings.batchSummary', duplicateItems.length)
                     }}</span
                   >
                 </dd>
@@ -1016,13 +1020,13 @@ const typeName = (
           />
           <!-- Issue 237: how many items may be duplicates; each is marked. -->
           <Notice
-            v-if="batch.controlFindings"
+            v-if="duplicateItems.length"
             level="attention"
             data-test="batch-control-findings"
           >
             {{
               t('controlFindings.batch', {
-                count: batch.controlFindings.documents,
+                count: duplicateItems.length,
               })
             }}
             <!-- Product/UX 237 S4: each one, a jump to its item. -->
@@ -1036,6 +1040,32 @@ const typeName = (
               >
                 {{ name }}
               </button></template
+            >
+          </Notice>
+          <!-- 237 r1 S4-2: the checks could not run. Every checked document:
+             this line only (Product/UX r2 Q2); some: named, each a jump to
+             its item, and its own line stays (S4-2). -->
+          <Notice
+            v-if="batch.controlFindingsNotChecked"
+            level="note"
+            data-test="batch-control-findings-unavailable"
+          >
+            <template v-if="batch.controlFindingsNotChecked.all">{{
+              t('controlFindings.unavailableBatchAll')
+            }}</template>
+            <template v-else
+              >{{ t('controlFindings.unavailableBatchSome') }}
+              <template v-for="(name, i) in uncheckedItems" :key="name"
+                >{{ i ? ', ' : ''
+                }}<button
+                  type="button"
+                  class="link id wrap-anywhere"
+                  data-test="batch-control-findings-unchecked-jump"
+                  @click="jumpToItem(name)"
+                >
+                  {{ name }}
+                </button></template
+              ></template
             >
           </Notice>
 
@@ -1163,8 +1193,16 @@ const typeName = (
                 />
                 <!-- Issue 237: a possible duplicate; a warning only. -->
                 <ControlFindingsNote
-                  v-if="item.controlFindings?.length"
-                  :findings="item.controlFindings"
+                  v-if="
+                    shownFindings(item.controlFindings).length ||
+                    item.controlFindingsUnavailable
+                  "
+                  :findings="shownFindings(item.controlFindings)"
+                  :unavailable="
+                    batch.controlFindingsNotChecked?.all
+                      ? undefined
+                      : item.controlFindingsUnavailable
+                  "
                   in-batch
                   class="mt-2 ml-0 sm:ml-11"
                 />
