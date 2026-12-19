@@ -732,6 +732,13 @@ test('R2: refresh replays a posting before the copy swap', async (t) => {
   } finally {
     await copy.close();
   }
+  const retried = await invokeWhatIfForTest(books, 'post_whatif_entry', {
+    copyId: 'plan-invoke', idempotencyKey: 'plan-invoke-post-1',
+    agentId: 'gate-234-agent', reason: 'Try a 175 expense',
+    date: '2026-03-10', userRemark: 'Synthetic plan',
+    lines: [{ account: acc.expense, debit: '175' }, { account: acc.cash, credit: '175' }],
+  });
+  t.equal(retried.idempotency?.replayed, true, 'the first call key still replays after refresh');
   t.end();
 });
 
