@@ -1009,6 +1009,10 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/:id/post',
       '/api/approvals/card-clearing',
       '/api/approvals/contribution-value',
+      // Issue 237 round 3: a person's answer on a control finding and a
+      // period's sign-off (testControlFindingRoutes237).
+      '/api/approvals/control-finding-answer',
+      '/api/approvals/control-signoff',
       '/api/approvals/credentials',
       '/api/approvals/credentials/:id/revoke',
       '/api/approvals/donor-letter',

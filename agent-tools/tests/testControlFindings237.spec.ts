@@ -492,7 +492,7 @@ test('resolved by a cancel: listed with status all, its documents named, fingerp
   t.deepEqual(out.findings, [], 'open (the default): none');
   t.deepEqual(
     out.counts.DUPLICATE_BILL,
-    { open: 0, resolved: 1 },
+    { open: 0, dismissed: 0, resolved: 1 },
     'counted resolved'
   );
   const all = await log('2026-04-01', '2026-04-30', { status: 'all' });
@@ -761,7 +761,7 @@ test('the log: rule set, population, cannotCheck, filters; refusals', async (t) 
   );
   t.deepEqual(
     rules.counts.DUPLICATE_BILL,
-    { open: 1, resolved: 1 },
+    { open: 1, dismissed: 0, resolved: 1 },
     'counts stay whole'
   );
   const bad = await fails('get_control_findings', {

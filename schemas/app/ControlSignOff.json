@@ -1,0 +1,82 @@
+{
+  "name": "ControlSignOff",
+  "label": "Control Sign-off",
+  "naming": "autoincrement",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "fromDate",
+      "label": "From Date",
+      "fieldtype": "Date",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "toDate",
+      "label": "To Date",
+      "fieldtype": "Date",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "note",
+      "label": "Note",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "digest",
+      "label": "Digest",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "list",
+      "label": "Reviewed List",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "signedBy",
+      "label": "Signed By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "approverKind",
+      "label": "Approver Kind",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "credential",
+      "label": "Credential",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "ruleVersion",
+      "label": "Rule Set Version",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    }
+  ],
+  "quickEditFields": ["fromDate", "toDate"],
+  "keywordFields": ["fromDate"]
+}

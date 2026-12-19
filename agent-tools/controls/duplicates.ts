@@ -48,7 +48,8 @@ export const RULE_VERSION = 1;
 
 export type KeyKind = 'einvoice' | 'peppol' | 'billNumber';
 export type Strength = 'exact' | 'likely';
-export type FindingStatus = 'open' | 'resolved';
+/** dismissed: the latest answer on its fingerprint is a dismissal (round 3). */
+export type FindingStatus = 'open' | 'dismissed' | 'resolved';
 
 export interface SubjectDoc {
   schemaName: string;

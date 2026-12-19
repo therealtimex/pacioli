@@ -694,6 +694,11 @@ Balances, totals and differences are shown as the API returns them. The only ari
 
 - `POST /api/approvals/household-owner-answer` `{ schemaName, name, answer, approverId, approverKind, reason }` (#138): whether an entry of a household is the owner's own money (`owner`), the business's (`business`), or the answer taken back (`undone`). The owner's or a named approver's; no agent tool sets one. `approverKind` is recorded as given (`human`, or `delegate` for a Delegate with the owner's key); a named approver's is always `human`. Recorded as `answer_household_owner_money`. Posts, approves and cancels nothing. Refused for an entry Pacioli doesn't ask about (`NOT_ASKED`), and for one whose cancel is waiting or approved (`CORRECTION_WAITING`). Answers `{ ownerAnswer: { schemaName, name, answer, changed, actionId } }`.
 
+## Control finding answers and sign-offs (issue 237 round 3)
+
+- `POST /api/approvals/control-finding-answer` `{ fromDate, toDate, fingerprint, answer: dismissed | undone, category?, note, approverId, approverKind }`: a person dismisses a control finding of that period, or takes the dismissal back. The owner's key or a named approver (in their sign-in's name); never the agent's key, never a Delegate (`NEEDS_PERSON`). One ApproverAction plus one ControlFindingAnswer row. See README, Control findings.
+- `POST /api/approvals/control-signoff` `{ fromDate, toDate, note, digest, approverId, approverKind }`: a person signs off the period's review. The list is computed again in the write's transaction; another digest is `CONFLICT`. One ApproverAction plus one ControlSignOff row holding the list. Both tables are insert-only.
+
 ## Donor values and letters (#91)
 
 Two approver-token POSTs for the Donors page. Neither posts nor changes an approval; both leave an `AuditRecord`.

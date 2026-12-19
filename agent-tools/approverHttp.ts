@@ -276,7 +276,7 @@ import { withLoyaltyPoints, withPointsBack } from './approvalPointsBack';
 import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
-import { withControlFindings } from './controls/findings';
+import { findingRead, withControlFindings } from './controls/findings';
 import { withTaxRates } from './approvalTaxRates';
 import { bearerOf } from './http';
 import {
@@ -315,6 +315,12 @@ import {
   setContributionValue,
 } from './tools/donors';
 import { OWNER_ANSWERS } from './householdOwnerAnswers';
+import {
+  ANSWERS,
+  CATEGORIES,
+  answerFinding,
+  signOffPeriod,
+} from './controls/answers';
 import {
   answerHouseholdOwnerMoney,
   OWNER_ANSWER_SCHEMAS,
@@ -421,6 +427,81 @@ async function handleHouseholdOwnerAnswer(
     answerHouseholdOwnerMoney(fyo, input)
   );
   return { status: 200, payload: { success: true, ownerAnswer } };
+}
+
+/**
+ * Issue 237 round 3 (spec 04 §4.9, §4.11): a person's answer on a control
+ * finding, and a period's sign-off. The owner's key or a named approver;
+ * the agent's key is refused (FORBIDDEN, as everywhere here) and so is a
+ * Delegate. Each is one ApproverAction plus one row, in one transaction.
+ */
+export const CONTROL_FINDING_ANSWER_ID = 'control-finding-answer';
+export const CONTROL_SIGNOFF_ID = 'control-signoff';
+const periodShape = {
+  fromDate: s.date(),
+  toDate: s.date(),
+};
+const controlFindingAnswerSpec = s.object({
+  ...periodShape,
+  fingerprint: s.string({ max: 64 }),
+  answer: s.enum(
+    ANSWERS,
+    'dismissed: the finding was checked; undone: take the dismissal back.'
+  ),
+  category: s.optional(s.nullable(s.enum(CATEGORIES))),
+  note: s.string({ max: 2000, description: 'Why; at least 10 characters.' }),
+  approverId: s.string({ max: 200, description: 'Who answers.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+const controlSignOffSpec = s.object({
+  ...periodShape,
+  note: s.string({ max: 2000, description: 'What was reviewed.' }),
+  digest: s.string({
+    max: 64,
+    description: "The period's digest, as get_control_findings gave it.",
+  }),
+  approverId: s.string({ max: 200, description: 'Who signs off.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+
+async function handleControlFindingWrite(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  credential: string
+): Promise<{ status: number; payload: unknown }> {
+  const id = String(request.id);
+  if (request.action)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${id}/${request.action} does not exist; POST /api/approvals/${id}`
+    );
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${id}`
+    );
+  if (request.id === CONTROL_FINDING_ANSWER_ID) {
+    const input = parse<InferShape<typeof controlFindingAnswerSpec.shape>>(
+      controlFindingAnswerSpec,
+      request.body
+    );
+    const answer = await serialized(() =>
+      answerFinding(fyo, { ...input, credential }, () =>
+        findingRead(fyo, input.fromDate, input.toDate)
+      )
+    );
+    return { status: 200, payload: { success: true, ...answer } };
+  }
+  const input = parse<InferShape<typeof controlSignOffSpec.shape>>(
+    controlSignOffSpec,
+    request.body
+  );
+  const signed = await serialized(() =>
+    signOffPeriod(fyo, { ...input, credential }, () =>
+      findingRead(fyo, input.fromDate, input.toDate)
+    )
+  );
+  return { status: 200, payload: { success: true, ...signed } };
 }
 
 /* #91: the Donors page's two writes. Neither posts nor touches an
@@ -2169,6 +2250,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // #139 (task hh5): a landlord's page, read-only, no owner's form.
   'landlord',
   'period-close',
+  // Issue 237 round 3 (Product/UX 237 r3 S3-4): the findings page, read only;
+  // dismissing and signing off stay the owner's and named approvers'.
+  'control-findings',
   // Supporting
   'accounts',
   'dimensions',
@@ -2519,7 +2603,10 @@ function withOwnName(
       );
     }
   }
-  const ownerAnswer = request.id === HOUSEHOLD_OWNER_ANSWER_ID;
+  const ownerAnswer =
+    request.id === HOUSEHOLD_OWNER_ANSWER_ID ||
+    request.id === CONTROL_FINDING_ANSWER_ID ||
+    request.id === CONTROL_SIGNOFF_ID;
   if (request.action === 'decide' || ownerAnswer) {
     if (body.approverKind !== undefined && body.approverKind !== 'human') {
       throw new AgentToolError(
@@ -2617,6 +2704,13 @@ export async function handleApprovalsRequest(
 
     if (request.id === HOUSEHOLD_OWNER_ANSWER_ID) {
       return await handleHouseholdOwnerAnswer(fyo, request);
+    }
+
+    if (
+      request.id === CONTROL_FINDING_ANSWER_ID ||
+      request.id === CONTROL_SIGNOFF_ID
+    ) {
+      return await handleControlFindingWrite(fyo, request, credentialOf(who));
     }
 
     if (
