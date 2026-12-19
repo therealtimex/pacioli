@@ -160,7 +160,7 @@ export default language({
     'lapsed.next':
       'Decyzja i jej podpis pozostają bez zmian. Aby zaksięgować, potrzebne jest nowe zatwierdzenie.',
     'lapsed.refusals': 'Odmowy zaksięgowania:',
-    'lapsed.refused': '{at}, {document}: {code}: {message}',
+    'lapsed.refusedOther': '{at}, {document}: serwer odmówił.',
     'lapsed.short':
       'Szkic usunięty po odmowie zaksięgowania: nie zaksięguje się',
     // r28: refusal codes in words; accounts on groups; received, not invoiced.

@@ -150,7 +150,7 @@ export default language({
     'lapsed.next':
       'The decision and its signature stay as they were. To post, a new approval is needed.',
     'lapsed.refusals': 'The refused submits:',
-    'lapsed.refused': '{at}, {document}: {code}: {message}',
+    'lapsed.refusedOther': '{at}, {document}: the server refused it.',
     'lapsed.short': 'Draft discarded after a refused submit: cannot post',
     // r28: refusal codes in words; accounts on groups; received, not invoiced.
     'refusal.BUSINESS_RULE_VIOLATION':

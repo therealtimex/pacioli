@@ -151,7 +151,7 @@ export default language({
     'lapsed.next':
       'Quyết định và chữ ký vẫn giữ nguyên. Muốn ghi sổ cần một phê duyệt mới.',
     'lapsed.refusals': 'Các lần ghi sổ bị từ chối:',
-    'lapsed.refused': '{at}, {document}: {code}: {message}',
+    'lapsed.refusedOther': '{at}, {document}: máy chủ đã từ chối.',
     'lapsed.short':
       'Bản nháp đã hủy sau khi ghi sổ bị từ chối: không thể ghi sổ',
     // r28: refusal codes in words; accounts on groups; received, not invoiced.
