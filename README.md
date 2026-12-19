@@ -26,10 +26,10 @@ Pacioli keeps the books of a business. That business can be a company or another
 
 ### Pacioli dừng ở đâu
 
-Pacioli giữ sổ sách cho hoạt động kinh doanh. Đó có thể là một công ty hay tổ chức, hoặc một cá nhân hay hộ gia đình có kinh doanh: chủ doanh nghiệp tư nhân một người, người làm tự do, hộ kinh doanh, hoặc người cho thuê nhà có ghi sổ cho việc cho thuê.
+Pacioli giữ sổ sách cho hoạt động kinh doanh. Đó có thể là một công ty hay tổ chức, hoặc một cá nhân hay hộ gia đình có kinh doanh: cá nhân kinh doanh, người làm tự do, hộ kinh doanh, hoặc người cho thuê nhà có ghi sổ cho việc cho thuê.
 
 - **Pacioli chuẩn bị:** số liệu kinh doanh để bạn kê khai thuế. Ví dụ: lãi hoặc lỗ cho Schedule C ở Hoa Kỳ, sổ sách và doanh thu của hộ kinh doanh ở Việt Nam, và số liệu kinh doanh cho tờ khai quyết toán thuế TNCN của hộ kinh doanh (02/CNKD-TNCN-QTT, bản xem trước).
-- **Pacioli không chuẩn bị:** tờ khai thuế cá nhân của bạn. Gồm tiền lương, tiền công từ nơi làm việc, người phụ thuộc, các khoản giảm trừ cá nhân, đầu tư, và quyết toán thuế thu nhập cá nhân hằng năm từ tiền lương, tiền công. Kế toán hoặc người làm thuế của bạn làm những việc này, dựa trên số liệu kinh doanh từ Pacioli.
+- **Pacioli không chuẩn bị:** tờ khai thuế cá nhân của bạn. Gồm tiền lương, tiền công từ nơi làm việc, người phụ thuộc, các khoản giảm trừ cá nhân, thu nhập từ đầu tư, và quyết toán thuế thu nhập cá nhân hằng năm từ tiền lương, tiền công. Kế toán hoặc người làm thuế của bạn làm những việc này, dựa trên số liệu kinh doanh từ Pacioli.
 - **Pacioli không bao giờ nộp tờ khai.** Pacioli không gửi gì đến cơ quan thuế hay cổng thông tin của nhà nước. Mọi số liệu thuế Pacioli đưa ra chỉ là bản xem trước, cho đến khi kế toán hoặc người làm thuế của bạn kiểm tra.
 
 ## Status
