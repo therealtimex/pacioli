@@ -148,7 +148,13 @@ export async function addEquityGroup(
       approverId: who.approverId,
       approverKind: who.approverKind,
       reason: who.reason,
-      detail: { chart: plan.chart, root: plan.root, accounts: plan.accounts },
+      // `name`: the action log's words name the group (Settings).
+      detail: {
+        chart: plan.chart,
+        name: plan.root,
+        root: plan.root,
+        accounts: plan.accounts,
+      },
     });
   });
   return {

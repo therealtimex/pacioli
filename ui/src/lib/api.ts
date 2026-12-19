@@ -1174,6 +1174,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     setApprovalSettings: (
       token: string,
       body: {
+        /** Issue 243 piece 3: add an Equity group (the owner, adds only). */
+        addEquityGroup?: boolean;
         requireSecondApprover?: boolean;
         /** #53: the sign-off threshold; null clears it. */
         purchaseOrderApprovalAbove?: string | null;
@@ -1643,6 +1645,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           entries: string[];
           actionId: string | null;
+          words: string;
+        };
+        /** Issue 243 piece 3: what adding the Equity group did. */
+        addEquityGroupRequest?: {
+          changed: boolean;
+          actionId: string;
+          root: string;
+          accounts: string[];
           words: string;
         };
         /** issue 143 (task set4): what saving the tax depreciation did. */

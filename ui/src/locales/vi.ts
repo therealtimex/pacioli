@@ -1126,6 +1126,22 @@ export default language({
     'bs.compare.sameDateLastYear': 'Cùng ngày năm trước',
     'bs.compare.date': 'Một ngày…',
     'bs.compareDate': 'Ngày so sánh',
+    'bs.equityOut.title': 'Vốn bị tính ngoài vốn chủ sở hữu tại ngày này: {count}',
+    'bs.equityOut.underLiabilities': 'trong Nợ phải trả',
+    'bs.equityOut.underAssets': 'trong Tài sản',
+    'bs.equityOut.way': 'Theo tên gọi, đây là vốn chủ sở hữu, nhưng bảng này tính chúng là nợ (hoặc, trong Tài sản, trừ vào tài sản). Không có bút toán nào sai. Kế toán chuyển từng số dư bằng một bút toán sang tài khoản vốn chủ sở hữu; trợ lý có thể soạn sẵn để duyệt. Sau đó có thể ngừng dùng tài khoản cũ.',
+    'bs.equityOut.wayNoGroupOwner': 'Theo tên gọi, đây là vốn chủ sở hữu, nhưng bảng này tính chúng là nợ (hoặc trừ vào tài sản). Hệ thống tài khoản chưa có nhóm Vốn chủ sở hữu để chuyển sang: hãy thêm nhóm này trước, sau đó kế toán chuyển từng số dư bằng một bút toán.',
+    'bs.equityOut.wayNoGroupApprover': 'Theo tên gọi, đây là vốn chủ sở hữu, nhưng bảng này tính chúng là nợ (hoặc trừ vào tài sản). Hệ thống tài khoản chưa có nhóm Vốn chủ sở hữu để chuyển sang: chủ sở hữu thêm nhóm này trước, sau đó kế toán chuyển từng số dư bằng một bút toán.',
+    'bs.equityOut.addButton': 'Thêm nhóm Vốn chủ sở hữu…',
+    'bs.equityOut.reason': 'Thêm nhóm Vốn chủ sở hữu từ Bảng cân đối kế toán',
+    'bs.equityOut.added': 'Đã thêm nhóm Vốn chủ sở hữu {group}. Không có gì được chuyển.',
+    'bs.equityOut.alreadyThere': 'Nhóm Vốn chủ sở hữu đã có sẵn.',
+    'bs.equityOut.movedSince': '{account} bị tính ngoài vốn chủ sở hữu tại ngày này ({balance}); số dư đã được chuyển sau đó.',
+    'bs.equityOut.dialogTitle': 'Thêm nhóm Vốn chủ sở hữu',
+    'bs.equityOut.dialogWhat': 'Thao tác này thêm vào hệ thống tài khoản, không hoàn tác được:',
+    'bs.equityOut.dialogNothingMoves': 'Không có gì được chuyển hay ghi sổ. Các tài khoản hiện có vẫn giữ nguyên chỗ.',
+    'bs.equityOut.dialogNext': 'Tiếp theo, kế toán chuyển từng số dư bằng một bút toán sang một trong các tài khoản này.',
+    'bs.equityOut.addSend': 'Thêm nhóm Vốn chủ sở hữu',
     'bs.balanced':
       'Cân đối: tài sản {assets} = nợ phải trả và vốn chủ sở hữu {both}.',
     'bs.unbalanced':
@@ -5099,6 +5115,8 @@ export default language({
     'close.tbSplit': 'Số dư Nợ đầu kỳ {opening}, phát sinh Nợ trong kỳ {period}, số dư Nợ cuối kỳ {closing}.',
     'close.tbOpeningIncludes': 'Như trên bảng cân đối số phát sinh, số dư đầu kỳ gồm bút toán số dư đầu kỳ mở sổ:',
     // Issue 186: balances in another currency at no revaluation's rate.
+    'close.equityOut': 'Vốn bị tính ngoài vốn chủ sở hữu vào cuối kỳ: {count}',
+    'close.equityOutLink': 'Xem trên Bảng cân đối kế toán',
     'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',
     'close.rates.see': 'Xem danh sách',
     'close.rates.help': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy nhờ agent của bạn đánh giá lại.',
@@ -8386,6 +8404,7 @@ export default language({
     'home.zone.fallbackNone':
       'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty: {country} không có một múi giờ duy nhất.',
     // ui r135 (S4 7): the log's other actions, in words.
+    'settings.log.action.add_equity_group': 'Đã thêm nhóm Vốn chủ sở hữu: {name}',
     'settings.log.action.cashier_create': 'Thêm thu ngân: {name}',
     'settings.log.action.cashier_revoke': 'Thu hồi thu ngân: {name}',
     'settings.log.action.agent_refusals_dismissed':

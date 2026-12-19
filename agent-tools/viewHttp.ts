@@ -339,6 +339,7 @@ import type * as Mt from 'models/cooperative/memberTransaction';
 import type * as Ha from './tools/hoaAssessments';
 import type * as Hd from './tools/hoaDelinquency';
 import type { ClosingEntry } from 'models/statements/closingEntries';
+import { equityOutsideEquity } from './equityOutsideEquity';
 
 /**
  * #77 (lead r141): viewTypes declares the statement answers again, import
@@ -827,6 +828,41 @@ function plDrillDown(
  * instead (`equity.profitAndLoss`: closing entries counted, as the balance
  * sheet counts them). `totalAccount` on assets and liabilities.
  */
+/**
+ * Issue 243 piece 3 (Product/UX PRODUCTUX-243): equity kept under
+ * Liabilities or Assets with a balance on the sheet's date, for the
+ * Balance Sheet's notice. Each with its balance as the sheet shows it
+ * (under Assets, a debit is positive) and today's, so an older sheet can
+ * say the balance was moved since (S3-1); `equityGroup` and, without one,
+ * what the owner's step adds. Absent when there is nothing to say.
+ */
+async function equityOutsideOn(fyo: Fyo, date: string) {
+  const on = await equityOutsideEquity(fyo, { asOf: date, withBalance: true });
+  if (!on.accounts.length) return null;
+  const now = new Map(
+    (await equityOutsideEquity(fyo)).accounts.map((a) => [a.account, a])
+  );
+  const flip = (v: string) =>
+    v.startsWith('-') ? v.slice(1) : /^[0.]+$/.test(v) ? v : `-${v}`;
+  return {
+    equityGroup: on.equityGroup,
+    ...(on.addEquityGroup ? { addEquityGroup: on.addEquityGroup } : {}),
+    accounts: on.accounts.map((a) => {
+      const today = now.get(a.account);
+      const side = (v: string) => (a.rootType === 'Asset' ? flip(v) : v);
+      return {
+        account: a.account,
+        rootType: a.rootType,
+        parentAccount: a.parentAccount,
+        balance: side(a.balance),
+        balanceToday: today ? side(today.balance) : side('0.00'),
+        movedSince:
+          !today || today.disabled || /^-?[0.]+$/.test(today.balance),
+      };
+    }),
+  };
+}
+
 function bsDrillDown(bs: Payload): Payload {
   const ledger = (c: Payload): StatementLedgerQuery => ({
     from: c.periodStart as string,
@@ -2606,7 +2642,14 @@ const ROUTES: Record<
     // core r138 (#104 P6): by fund, the tool's answer as it is
     // (V.FundBalanceSheetViewAnswer).
     if (q.groupBy === 'fund') return { balanceSheet: bs };
-    return { balanceSheet: q.format === 'csv' ? bs : bsDrillDown(bs) };
+    if (q.format === 'csv') return { balanceSheet: bs };
+    const outside = await equityOutsideOn(fyo, date);
+    return {
+      balanceSheet: {
+        ...bsDrillDown(bs),
+        ...(outside ? { equityOutside: outside } : {}),
+      },
+    };
   },
 
   async 'general-ledger'(fyo, query) {
