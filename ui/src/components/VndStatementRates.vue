@@ -16,6 +16,7 @@ import { api, handleError, token } from '../lib/useApi';
 import {
   bodyOf,
   fieldsOf,
+  gapOf,
   openingDay,
   isDoubtful,
   missingAfter,
@@ -27,6 +28,7 @@ import type {
   FieldRead,
   StatementField,
   StatementRatesView,
+  UsedStatementRate,
   VndStatementRatesBody,
 } from '../lib/vndStatements';
 import Alert from './ui/Alert.vue';
@@ -55,15 +57,35 @@ const all = computed(() => fieldsOf(props.view));
 const fromBefore = computed(() =>
   all.value.filter((f) => f.saved?.fromYearBefore && !f.missing)
 );
+/**
+ * Issue 111 C3: equity worked out from the year before's statement, listed
+ * and marked; in Change a field like any other, empty: what is typed there
+ * is saved and used instead.
+ */
+const fromStatement = computed(() =>
+  props.changing
+    ? []
+    : all.value.filter((f) => f.saved?.fromStatement && !f.missing)
+);
 const asked = computed(() =>
   props.changing
     ? all.value.filter((f) => !(f.saved?.fromYearBefore && !f.missing))
     : all.value.filter((f) => f.missing)
 );
+/** Product/UX 20 S4: the year short of rates said once, at the first. */
+const firstStop = computed(
+  () => asked.value.find((f) => f.chainStops)?.key ?? null
+);
 const savedList = computed(() =>
   props.changing
     ? []
-    : all.value.filter((f) => f.saved && !f.missing && !f.saved.fromYearBefore)
+    : all.value.filter(
+        (f) =>
+          f.saved &&
+          !f.missing &&
+          !f.saved.fromYearBefore &&
+          !f.saved.fromStatement
+      )
 );
 
 const id = (f: StatementField, part = '') =>
@@ -91,6 +113,40 @@ function labelOf(f: StatementField): string {
 /** A saved value as the page writes it: a rate, or đồng. */
 const valueOf = (f: StatementField, v: string) =>
   f.kind === 'dong' ? amt(v, 'VND') : num(v);
+/** Where a value in force comes from, beside it. */
+const markOf = (u: UsedStatementRate) =>
+  u.fromYearBefore
+    ? t('forms.vnd.fromYearBefore')
+    : u.fromStatement
+    ? t('forms.vnd.fromStatement', {
+        start: day(u.fromStatement.fromDate),
+        end: day(u.fromStatement.toDate),
+      })
+    : t('forms.vnd.savedOn', { date: day(u.savedOn) });
+/**
+ * Issue 111 C3, in Change: equity's field says what last year's statement
+ * gives, worked out (typing saves another) or beside a saved figure.
+ */
+const extraOf = (f: StatementField) => {
+  const u = f.saved;
+  if (!props.changing || !u) return '';
+  if (u.fromStatement)
+    return t('forms.vnd.workedOutField', {
+      start: day(u.fromStatement.fromDate),
+      end: day(u.fromStatement.toDate),
+      dong: amt(u.value, 'VND'),
+    });
+  return differs(u);
+};
+/** Product/UX 20 S3-2: the gap to last year's end, and which way. */
+const differs = (u: UsedStatementRate) => {
+  if (!u.workedOut) return '';
+  const g = gapOf(u.value, u.workedOut);
+  return t(g.above ? 'forms.vnd.workedOutAbove' : 'forms.vnd.workedOutBelow', {
+    worked: amt(u.workedOut, 'VND'),
+    gap: amt(g.gap, 'VND'),
+  });
+};
 
 /* ---- what is typed ---- */
 
@@ -100,7 +156,10 @@ const valueOf = (f: StatementField, v: string) =>
  */
 const textOf = (f: StatementField) =>
   props.typed[f.key] ??
-  (props.changing && f.saved && !f.saved.fromYearBefore
+  (props.changing &&
+  f.saved &&
+  !f.saved.fromYearBefore &&
+  !f.saved.fromStatement
     ? num(f.saved.value)
     : '');
 
@@ -225,6 +284,7 @@ const cleared = computed(
             .filter(
               (f) =>
                 f.saved &&
+                !f.saved.fromStatement &&
                 props.typed[f.key] !== undefined &&
                 !props.typed[f.key].trim()
             )
@@ -327,12 +387,12 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
 
     <!-- What is saved, read-only; the year before's marked (S3-1). -->
     <dl
-      v-if="savedList.length || fromBefore.length"
+      v-if="savedList.length || fromBefore.length || fromStatement.length"
       class="text-sm space-y-1"
       data-test="vnd-rates-saved"
     >
       <div
-        v-for="f in [...savedList, ...fromBefore]"
+        v-for="f in [...savedList, ...fromBefore, ...fromStatement]"
         :key="f.key"
         class="flex flex-wrap gap-x-2"
         :data-test="`vnd-saved-${f.key}`"
@@ -340,11 +400,18 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
         <dt><WholeText :text="labelOf(f)" />:</dt>
         <dd class="tnum">
           {{ valueOf(f, f.saved!.value) }}
-          <span class="text-text-muted">{{
-            f.saved!.fromYearBefore
-              ? t('forms.vnd.fromYearBefore')
-              : t('forms.vnd.savedOn', { date: day(f.saved!.savedOn) })
-          }}</span>
+          <span class="text-text-muted"
+            ><WholeText :text="markOf(f.saved!)"
+          /></span>
+        </dd>
+        <!-- Issue 111 C3 (LEAD-OK-C3): a saved figure that differs from
+             last year's end says so; nothing is refused. -->
+        <dd
+          v-if="f.saved!.workedOut"
+          class="w-full tnum"
+          :data-test="`vnd-worked-${f.key}`"
+        >
+          {{ differs(f.saved!) }}
         </dd>
       </div>
     </dl>
@@ -391,6 +458,26 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
               })
             }}
           </template>
+        </p>
+        <!-- Issue 111 C3: where equity at the start comes from, or why not. -->
+        <p
+          v-if="
+            f.input === 'equityAtStart' &&
+            ((f.chainStops && f.key === firstStop) || extraOf(f))
+          "
+          class="text-sm text-text-muted tnum"
+          :data-test="`vnd-chain-${f.key}`"
+        >
+          <WholeText
+            :text="
+              f.chainStops && f.key === firstStop
+                ? t('forms.vnd.chainStops', {
+                    start: day(f.chainStops.fromDate),
+                    end: day(f.chainStops.toDate),
+                  })
+                : extraOf(f)
+            "
+          />
         </p>
         <p
           v-if="f.input === 'spotRates' && f.usd"

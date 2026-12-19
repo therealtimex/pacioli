@@ -22,6 +22,15 @@ import { listBatchApprovalsTool } from '../tools/batches';
 import { getControlFindingsTool } from '../tools/controls';
 import { getCovenantsTool } from '../tools/covenants';
 import {
+  aheadLines,
+  CovenantTest,
+  lastTestDate,
+  lenderEngine,
+  MEASURE_WORDS,
+  SetRead,
+  setsOf,
+} from './lenderPack';
+import {
   getCashForecastTool,
   getChaseListTool,
   getFinanceKpisTool,
@@ -602,12 +611,87 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
         source: { tool: getCovenantsTool.name, input: {} },
       }
     );
-  b.unavailable(
-    'covenants.status',
-    'NOT_BUILT',
-    w('Covenants at their last test', 'Cam kết tại lần kiểm tra gần nhất'),
-    { issue: '#241 round 2' }
+  // Round 2b: each covenant at its last test (the latest month end on or
+  // before asOf that is one of its test dates), by the lender engine; and
+  // minimum cash breached ahead, from this brief's own forecast.
+  const fy = await statedFiscalYear(fyo);
+  const fyStartMonth = Number(fy?.start.slice(5, 7) ?? 1);
+  const sets = setsOf(covenantSets);
+  const byDate = new Map<
+    string,
+    { index: number; set: SetRead; only: number[] }[]
+  >();
+  sets.forEach((set, index) =>
+    set.covenants.forEach((c, j) => {
+      const at = lastTestDate(c.testFrequency, asOf, fyStartMonth);
+      const list = byDate.get(at) ?? [];
+      const entry = list.find((x) => x.index === index);
+      if (entry) entry.only.push(j);
+      else list.push({ index, set, only: [j] });
+      byDate.set(at, list);
+    })
   );
+  const tested: (CovenantTest & { lender: string; lastTest: string })[] = [];
+  for (const [at, chosen] of [...byDate].sort(([x], [y]) => (x < y ? -1 : 1))) {
+    const e = await lenderEngine(
+      ctx,
+      b,
+      `covenants.at[${at}].`,
+      at,
+      chosen,
+      covenantSets,
+      { ahead: false }
+    );
+    for (const l of e.lenders)
+      for (const c of l.covenants)
+        tested.push({ ...c, lender: l.lender, lastTest: at });
+  }
+  const breached = tested.filter((c) => c.status === 'breached');
+  const notKnown = tested.filter((c) => c.status === 'unknown');
+  if (tested.length) {
+    b.derived(
+      'covenants.breached',
+      w(
+        'Covenants breached at their last test',
+        'Cam kết không đạt ở lần kiểm tra gần nhất'
+      ),
+      'count',
+      breached.map((c) => c.threshold),
+      w(
+        'the covenants breached at their last test',
+        'các cam kết không đạt ở lần kiểm tra gần nhất'
+      ),
+      (v) =>
+        v === '0'
+          ? w(
+              `No covenant is breached at its last test${
+                notKnown.length ? ` (${notKnown.length} not known)` : ''
+              }.`,
+              `Không cam kết nào bị vi phạm ở lần kiểm tra gần nhất${
+                notKnown.length ? ` (${notKnown.length} chưa biết)` : ''
+              }.`
+            )
+          : w(
+              `${v} covenant${v === '1' ? '' : 's'} breached at the last test.`,
+              `${v} cam kết không đạt ở lần kiểm tra gần nhất.`
+            )
+    );
+  }
+  const aheadIds: string[] = [];
+  minimumIds.forEach((id, k) => {
+    const l = b.get(id);
+    if (l.status !== 'available') return;
+    aheadIds.push(
+      ...aheadLines(
+        b,
+        `covenants.ahead[${k}]`,
+        id,
+        String(l.value),
+        forecast,
+        forecastIn
+      )
+    );
+  });
 
   /* Decisions --------------------------------------------------------- */
   const decisions: Decision[] = [];
@@ -624,9 +708,12 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
     );
   if (lowest.status === 'available') {
     const value = String(lowest.value);
+    // Below 0 is said first (check 7: L2 at −14,000 against a 100,000
+    // minimum is "below 0"); else below the highest saved minimum.
+    const belowZero = compareExact(value, '0') < 0;
     const belowMinimum =
-      minimum && compareExact(value, String(minimum.value)) < 0;
-    if (belowMinimum || compareExact(value, '0') < 0) {
+      !belowZero && minimum && compareExact(value, String(minimum.value)) < 0;
+    if (belowMinimum || belowZero) {
       const from = String(lowest.detail?.fromDate);
       const week = (lang: 'en' | 'vi') =>
         dateWords(from, lang, { year: false });
@@ -721,6 +808,46 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
       ),
     });
 
+  for (const c of breached) {
+    const name = MEASURE_WORDS[c.measure];
+    const cash = c.measure === 'minimumCash';
+    const limit = String((b.get(c.threshold) as SourceLine).value);
+    const said = (v: string, lang: 'en' | 'vi') =>
+      cash ? amountWords(v, lang) : lang === 'vi' ? v.replace('.', ',') : v;
+    const side = (lang: 'en' | 'vi') =>
+      c.comparator === '>='
+        ? lang === 'en'
+          ? 'at least'
+          : 'ít nhất'
+        : lang === 'en'
+        ? 'at most'
+        : 'tối đa';
+    decisions.push({
+      rule: 'D6',
+      lines: [
+        ...new Set([
+          c.threshold,
+          ...(c.compares ?? []),
+          ...(c.value ? [c.value] : []),
+        ]),
+      ],
+      sentence: w(
+        `${c.lender}: ${name.en} is not met at ${dateWords(
+          c.lastTest,
+          'en'
+        )} (actual ${said(String(c.shown), 'en')}, required ${side(
+          'en'
+        )} ${said(limit, 'en')}).`,
+        `${c.lender}: ${name.vi} không đạt tại ngày ${dateWords(
+          c.lastTest,
+          'vi'
+        )} (thực tế ${said(String(c.shown), 'vi')}, yêu cầu ${side(
+          'vi'
+        )} ${said(limit, 'vi')}).`
+      ),
+    });
+  }
+
   /* What we don't know (4.7) ------------------------------------------ */
   const unknowns: Unknown[] = [
     ...b.lines
@@ -792,7 +919,9 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
       lines: [
         ...(has('covenants.minimumCash') ? ['covenants.minimumCash'] : []),
         ...minimumIds,
-        'covenants.status',
+        ...(has('covenants.breached') ? ['covenants.breached'] : []),
+        ...breached.flatMap((c) => [c.threshold, ...(c.compares ?? [])]),
+        ...aheadIds,
       ],
     },
   ];
@@ -813,6 +942,7 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
           ),
         }),
     sections,
+    covenants: tested,
     lines: b.lines,
     unknowns,
     readOnly:

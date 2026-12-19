@@ -63,7 +63,12 @@ import {
   isIndia,
 } from '../lib/gst';
 import { amt, day, isIsoDate, num, today } from '../lib/format';
-import { openingDay, preselectYear, VND_FORMS } from '../lib/vndStatements';
+import {
+  gapOf,
+  openingDay,
+  preselectYear,
+  VND_FORMS,
+} from '../lib/vndStatements';
 import type { Span, StatementRatesView } from '../lib/vndStatements';
 import { earlierTypeIn, typesFor } from '../lib/typeHistory';
 import { isVietnam } from '../lib/vatReturn';
@@ -548,9 +553,25 @@ interface VndTranslation {
   saved?: {
     savedOn: string | null;
     replacedOn: string | null;
-    used: { fromYearBefore?: true }[];
+    used: {
+      key?: string;
+      value?: string;
+      fromYearBefore?: true;
+      fromStatement?: Span;
+      workedOut?: string;
+    }[];
   };
 }
+/** Issue 111 C3: equity at the start worked out from a statement, said so. */
+const lineFromStatement = (used: { fromStatement?: Span }[]) => {
+  const st = used.find((u) => u.fromStatement)?.fromStatement;
+  return st
+    ? ` ${t('forms.vnd.line.fromStatement', {
+        start: day(st.fromDate),
+        end: day(st.toDate),
+      })}`
+    : '';
+};
 /** S3-6: the header and the rates line in the page's words, from the rates. */
 const vndLine = computed(() => {
   const tr = (form.data.value as { translation?: VndTranslation } | null)
@@ -599,6 +620,26 @@ const vndLine = computed(() => {
       })
     );
   const saved = tr.saved;
+  // Issue 111 C3 (LEAD-OK-C3): a saved figure that differs from last
+  // year's end, said beside the rates; nothing is refused.
+  // Product/UX 20 S3-3: the figure in use, last year's, and the gap.
+  for (const u of saved?.used ?? [])
+    if (u.workedOut) {
+      const g = gapOf(u.value ?? '0', u.workedOut);
+      lines.push(
+        t(
+          g.above
+            ? 'forms.vnd.line.workedOutAbove'
+            : 'forms.vnd.line.workedOutBelow',
+          {
+            account: u.key ?? '',
+            used: amt(u.value ?? '0', 'VND'),
+            worked: amt(u.workedOut, 'VND'),
+            gap: amt(g.gap, 'VND'),
+          }
+        )
+      );
+    }
   return {
     header: t('forms.vnd.header', { from: tr.from }),
     lines,
@@ -611,7 +652,8 @@ const vndLine = computed(() => {
         ) +
         (saved.used.some((u) => u.fromYearBefore)
           ? ` ${t('forms.vnd.line.yearBefore')}`
-          : '')
+          : '') +
+        lineFromStatement(saved.used)
       : '',
   };
 });

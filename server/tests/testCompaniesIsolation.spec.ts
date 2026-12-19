@@ -418,6 +418,8 @@ function valueFor(
     date: '2026-12-31',
     asOf: '2026-12-31',
     asOfDate: '2026-12-31',
+    // Issue 241 round 2: get_lender_pack (a month end).
+    testDate: '2026-12-31',
     year: 2026,
     // #94: get_form_990_summary (these companies have no nonprofit pack,
     // so it answers with its refusal, swept like any answer).
