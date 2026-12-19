@@ -238,7 +238,8 @@ async function digest(
   fyo: Fyo,
   without: string[] = [],
   withoutColumns: string[] = [],
-  actualCurrencies = false
+  actualCurrencies = false,
+  actual243 = false
 ): Promise<string> {
   const tables = Object.values(fyo.schemaMap)
     .filter((s) => s && !s.isSingle && !s.isAbstract)
@@ -255,10 +256,11 @@ async function digest(
     // setup wrote then; GATE_CUR1 reads today's.
     // Issue 243: every gate here was recorded before India's chart moved
     // Capital Account under Equity; they read the rows setup wrote then.
+    // GATE_243 reads today's.
     const all =
       table === 'Currency' && !actualCurrencies
         ? currenciesBeforeCur1(rows)
-        : table === 'Account'
+        : table === 'Account' && !actual243
         ? accountsBefore243(rows)
         : rows;
     // in2a (#120) adds exactly one named patch record and UOM.uneceCode.
@@ -778,6 +780,16 @@ const GATE_L241: Record<string, string> = {
   india: 'b58ab4f198735c3e',
 };
 
+/**
+ * Issue 243 (#243 piece 1, verifier v42 S4): today's India rows, Capital
+ * Account its own Equity root (the gates above put them back). The other
+ * four companies have no such rows: their digests are GATE_L241's.
+ */
+const GATE_243: Record<string, string> = {
+  ...GATE_L241,
+  india: '399d3ccf7eef22ad',
+};
+
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
   const before: Record<string, string> = {};
@@ -808,6 +820,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   const rL231: Record<string, string> = {};
   const rVn11c: Record<string, string> = {};
   const rL241: Record<string, string> = {};
+  const r243: Record<string, string> = {};
   const currencyCodes: string[] = [];
   const funded: string[] = [];
   for (const [id, extra] of CASES) {
@@ -856,6 +869,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     rL231[id] = await digest(fyo, [...VN11C_TABLES, ...L241_TABLES], [], true);
     rVn11c[id] = await digest(fyo, L241_TABLES, [], true);
     rL241[id] = await digest(fyo, [], [], true);
+    r243[id] = await digest(fyo, [], [], true, true);
     const codes = (
       (await fyo.db.getAllRaw('Currency', { fields: ['name'] })) as {
         name: string;
@@ -1336,7 +1350,8 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   t.deepEqual(rVn12, GATE_VN12, `as recorded at vn12, issue 231's table left out (${JSON.stringify(rVn12)})`);
   t.deepEqual(rL231, GATE_L231, `as recorded at issue 231, vn11 C1's table left out (${JSON.stringify(rL231)})`);
   t.deepEqual(rVn11c, GATE_VN11C, `as recorded at vn11 C1, issue 241's table left out (${JSON.stringify(rVn11c)})`);
-  t.deepEqual(rL241, GATE_L241, `as recorded (${JSON.stringify(rL241)})`);
+  t.deepEqual(rL241, GATE_L241, `as recorded at issue 241, India's capital rows as before issue 243 (${JSON.stringify(rL241)})`);
+  t.deepEqual(r243, GATE_243, `as recorded (${JSON.stringify(r243)})`);
   t.end();
 });
 
