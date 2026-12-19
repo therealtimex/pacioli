@@ -735,6 +735,18 @@ test('check 6: revenue by item, price and volume; cost of sales and stock by ite
     ],
     "net profit by item: each item's sales less its cost; no price and volume (not income alone)"
   );
+  // v52 S4-2: a quantity takes its side's sign too: sold and shipped
+  // cancel; the running costs bill (3 on an expense account) counts −3.
+  t.deepEqual(
+    net.drivers.map((d: Any) => [d.key, d.quantity]),
+    [
+      ['Beans bag', { current: '0', base: '0' }],
+      ['Gift box', { current: '0', base: '0' }],
+      ['Cold brew case', { current: '0', base: '0' }],
+      ['Running costs', { current: '-3', base: '-3' }],
+    ],
+    'net profit by item: quantities signed by side (an expense line negative)'
+  );
   t.deepEqual(
     [net.change, net.items.priceVolume, net.ties.drivers],
     ['2650.00', null, true],
