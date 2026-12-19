@@ -137,6 +137,59 @@ const COMPLETE: StatementRatesView = {
   },
 };
 
+/** Issue 111 C3: equity at the start from last year's statement. */
+const Y25 = { fromDate: '2025-01-01', toDate: '2025-12-31' };
+const EQUITY = NEEDS.filter((n) => n.input === 'equityAtStart');
+const WORKED_OUT: StatementRatesView = {
+  ...PART_SAVED,
+  missing: PART_SAVED.missing.filter((n) => n.input !== 'equityAtStart'),
+  saved: {
+    ...PART_SAVED.saved,
+    used: [
+      ...PART_SAVED.saved.used.filter((u) => u.input !== 'equityAtStart'),
+      ...EQUITY.map((n, i) => ({
+        input: 'equityAtStart' as const,
+        key: n.account!,
+        value: ['3054000000', '462480000'][i] ?? '0',
+        savedOn: null,
+        fromStatement: Y25,
+      })),
+    ],
+  },
+};
+const DIFFERS: StatementRatesView = {
+  ...PART_SAVED,
+  missing: PART_SAVED.missing.filter((n) => n.input !== 'equityAtStart'),
+  saved: {
+    ...PART_SAVED.saved,
+    used: [
+      ...PART_SAVED.saved.used.filter((u) => u.input !== 'equityAtStart'),
+      {
+        input: 'equityAtStart',
+        key: EQUITY[0].account!,
+        value: '3000000000',
+        savedOn: '2026-12-10',
+        workedOut: '3054000000',
+      },
+      {
+        input: 'equityAtStart',
+        key: EQUITY[1].account!,
+        value: '462480000',
+        savedOn: '2026-12-10',
+      },
+    ],
+  },
+};
+const CHAIN_STOPS: StatementRatesView = {
+  ...NOTHING_SAVED,
+  missing: NOTHING_SAVED.missing.map((n) =>
+    n.input === 'equityAtStart'
+      ? { ...n, chainStops: { fromDate: '2025-01-01', toDate: '2025-12-31' } }
+      : n
+  ),
+  chainStops: { fromDate: '2025-01-01', toDate: '2025-12-31' },
+};
+
 const section =
   (
     view: StatementRatesView,
@@ -230,6 +283,24 @@ export default defineEntry({
       kind: 'other',
       label: 'Change: every rate, the earlier ones, the note',
       render: section(COMPLETE, { changing: true }, SIGNED_IN.vnOwner, 'en'),
+    },
+    {
+      id: 'worked-out',
+      kind: 'other',
+      label: 'Equity at the start worked out from last year’s statement',
+      render: section(WORKED_OUT, {}, SIGNED_IN.vnOwner, 'en'),
+    },
+    {
+      id: 'differs-vi',
+      kind: 'other',
+      label: 'A saved figure that differs from last year’s end (Vietnamese)',
+      render: section(DIFFERS, {}, SIGNED_IN.vnOwner, 'vi'),
+    },
+    {
+      id: 'chain-stops',
+      kind: 'other',
+      label: 'Not worked out: last year’s rates aren’t complete',
+      render: section(CHAIN_STOPS, {}, SIGNED_IN.vnOwner, 'en'),
     },
     {
       id: 'viewer',

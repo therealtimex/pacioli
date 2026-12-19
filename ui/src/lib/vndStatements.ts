@@ -48,6 +48,8 @@ export interface StatementNeed {
   account?: string;
   /** The books' figure the rate applies to, credit positive. */
   usd?: string;
+  /** Issue 111 C3: equity not worked out, this year's rates incomplete. */
+  chainStops?: Span;
   forms: string[];
 }
 export interface UsedStatementRate {
@@ -56,6 +58,10 @@ export interface UsedStatementRate {
   value: string;
   savedOn: string | null;
   fromYearBefore?: true;
+  /** Issue 111 C3: equity at the start worked out from that year's statement. */
+  fromStatement?: Span;
+  /** Issue 111 C3: saved, and the year before's statement gives this. */
+  workedOut?: string;
 }
 export interface StatementRatesView {
   fiscalYear: Span;
@@ -68,6 +74,8 @@ export interface StatementRatesView {
   needs: StatementNeed[];
   missing: StatementNeed[];
   complete: boolean;
+  /** Issue 111 C3: the year short of rates that stops equity being worked out. */
+  chainStops?: Span | null;
   forms: { form: string; refused?: { code: string; message: string } }[];
   saved: {
     used: UsedStatementRate[];
@@ -89,6 +97,16 @@ export interface StatementRatesView {
  * (and the year before's closing rate fills it).
  */
 export const openingDay = (yearStart: string) => addDays(yearStart, -1);
+
+/**
+ * Issue 111 C3 (Product/UX 20 S3-2, S3-3): a saved equity figure against
+ * the one last year's statement gives: which way, and by how much (whole
+ * đồng, well inside a double's exact range).
+ */
+export const gapOf = (used: string, worked: string) => {
+  const d = Number(worked) - Number(used);
+  return { above: d > 0, gap: String(Math.abs(d)) };
+};
 
 export const needKey = (n: {
   input: string;
@@ -123,6 +141,8 @@ export interface StatementField {
   saved?: UsedStatementRate;
   /** Missing now (never saved, cleared, or stale). */
   missing: boolean;
+  /** Issue 111 C3: not worked out from a statement: that year is short. */
+  chainStops?: Span;
 }
 
 const ORDER: Record<StatementInput, number> = {
@@ -163,6 +183,9 @@ export function fieldsOf(view: StatementRatesView): StatementField[] {
           : {}),
         ...(used.get(key) ? { saved: used.get(key) } : {}),
         missing: missing.has(key),
+        ...(stillMissing?.chainStops
+          ? { chainStops: stillMissing.chainStops }
+          : {}),
       };
     });
 }
