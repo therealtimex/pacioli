@@ -66,10 +66,6 @@ export abstract class StockTransfer extends Transfer {
     return !!this.returnAgainst;
   }
 
-  get enableDiscounting() {
-    return !!this.fyo.singles?.AccountingSettings?.enableDiscounting;
-  }
-
   get invoiceSchemaName() {
     if (this.isSales) {
       return ModelNameEnum.SalesInvoice;
