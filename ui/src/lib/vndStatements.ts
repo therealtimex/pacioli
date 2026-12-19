@@ -48,6 +48,8 @@ export interface StatementNeed {
   account?: string;
   /** The books' figure the rate applies to, credit positive. */
   usd?: string;
+  /** Issue 111 C3: equity not worked out, this year's rates incomplete. */
+  chainStops?: Span;
   forms: string[];
 }
 export interface UsedStatementRate {
@@ -56,6 +58,10 @@ export interface UsedStatementRate {
   value: string;
   savedOn: string | null;
   fromYearBefore?: true;
+  /** Issue 111 C3: equity at the start worked out from that year's statement. */
+  fromStatement?: Span;
+  /** Issue 111 C3: saved, and the year before's statement gives this. */
+  workedOut?: string;
 }
 export interface StatementRatesView {
   fiscalYear: Span;
@@ -68,6 +74,8 @@ export interface StatementRatesView {
   needs: StatementNeed[];
   missing: StatementNeed[];
   complete: boolean;
+  /** Issue 111 C3: the year short of rates that stops equity being worked out. */
+  chainStops?: Span | null;
   forms: { form: string; refused?: { code: string; message: string } }[];
   saved: {
     used: UsedStatementRate[];
@@ -123,6 +131,8 @@ export interface StatementField {
   saved?: UsedStatementRate;
   /** Missing now (never saved, cleared, or stale). */
   missing: boolean;
+  /** Issue 111 C3: not worked out from a statement: that year is short. */
+  chainStops?: Span;
 }
 
 const ORDER: Record<StatementInput, number> = {
@@ -163,6 +173,9 @@ export function fieldsOf(view: StatementRatesView): StatementField[] {
           : {}),
         ...(used.get(key) ? { saved: used.get(key) } : {}),
         missing: missing.has(key),
+        ...(stillMissing?.chainStops
+          ? { chainStops: stillMissing.chainStops }
+          : {}),
       };
     });
 }

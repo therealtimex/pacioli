@@ -123,11 +123,17 @@ let posts: Any[];
 let views: Any[];
 let reads: Any[];
 let refuse: Error | null;
+/** Issue 111 C3: marks on a value in force (fromStatement, workedOut). */
+let marks: Map<string, Any>;
+/** Issue 111 C3: the year short of rates that stops the chain. */
+let stops: Any = null;
 function rates(q: Any) {
   views.push(q);
   const fy = String(q.fiscalYear).slice(0, 4);
   const year = { fromDate: `${fy}-01-01`, toDate: `${fy}-12-31` };
-  const missing = NEEDS.filter((n) => !saved.has(keyOf(n)));
+  const missing = NEEDS.filter((n) => !saved.has(keyOf(n))).map((n) =>
+    stops && n.input === 'equityAtStart' ? { ...n, chainStops: stops } : n
+  );
   return {
     vndStatementRates: {
       fiscalYear: year,
@@ -142,7 +148,14 @@ function rates(q: Any) {
       saved: {
         used: [...saved].map(([k, value]) => {
           const [input, key] = k.split('|');
-          return { input, key, value, savedOn: '2026-01-10' };
+          const m = marks.get(k) ?? {};
+          return {
+            input,
+            key,
+            value,
+            savedOn: m.fromStatement ? null : '2026-01-10',
+            ...m,
+          };
         }),
         savedOn: saved.size ? '2026-01-10' : null,
         replacedOn: null,
@@ -246,7 +259,11 @@ function form(q: Any) {
                   },
                 ],
               },
-              saved: { savedOn: '2026-01-10', replacedOn: null, used: [] },
+              saved: {
+                savedOn: '2026-01-10',
+                replacedOn: null,
+                used: [...marks.values()],
+              },
             },
           }
         : {}),
@@ -313,6 +330,8 @@ const type = (p: Page, key: string, value: string) =>
 const B01_VND = '/forms?form=VN-B01-DN&to=2026-06-30&currency=VND';
 const fresh = () => {
   saved = new Map();
+  marks = new Map();
+  stops = null;
   refuse = null;
 };
 
@@ -700,6 +719,119 @@ test('S4: anyone but the owner sees what is missing, by name, and no fields', as
     t.ok(p.one('vnd-rates-missing'), 'the list');
     t.notOk(p.one('vnd-input-closingRate|'), 'no field');
     t.notOk(p.one('vnd-rates-save'), 'no Save');
+  } finally {
+    p.unmount();
+  }
+  t.end();
+});
+
+const ALL_SAVED = (): void => {
+  for (const [k, v] of [
+    ['closingRate|', '26200'],
+    ['averageRate|', '25810.5'],
+    ['spotRates|2025-03-01', '25080'],
+    ['equityAtStart|41111', '125400000'],
+  ])
+    saved.set(k, v);
+};
+const Y24 = { fromDate: '2024-01-01', toDate: '2024-12-31' };
+
+test('issue 111 C3: equity worked out from last year’s statement: listed and marked, said on the rates line; in Change an empty field, untouched sends nothing', async (t) => {
+  fresh();
+  ALL_SAVED();
+  saved.delete('averageRate|');
+  marks.set('equityAtStart|41111', { fromStatement: Y24 });
+  as('en');
+  let p = await open(B01_VND);
+  try {
+    t.ok(
+      p
+        .text('vnd-saved-equityAtStart|41111')
+        .includes('(from the statement for 2024-01-01 – 2024-12-31)'),
+      `part saved: listed, marked: ${p.text('vnd-saved-equityAtStart|41111')}`
+    );
+    t.notOk(p.one('vnd-input-equityAtStart|41111'), 'not asked');
+    p.unmount();
+    saved.set('averageRate|', '25810.5');
+    p = await open(B01_VND);
+    t.ok(
+      p
+        .text('vnd-rates-saved-on')
+        .includes(
+          'Equity at the start is worked out from the statement for 2024-01-01 – 2024-12-31.'
+        ),
+      p.text('vnd-rates-saved-on')
+    );
+    await fire(p, 'vnd-change', 'onClick');
+    t.equal(p.one('vnd-input-equityAtStart|41111')?.props.value, '', 'empty');
+    t.ok(
+      p
+        .text('vnd-chain-equityAtStart|41111')
+        .includes('Worked out from the statement for 2024-01-01 – 2024-12-31'),
+      p.text('vnd-chain-equityAtStart|41111')
+    );
+    await fire(p, 'vnd-rates-save', 'onClick');
+    t.deepEqual(posts, [], 'untouched: nothing sent, nothing cleared');
+    await type(p, 'equityAtStart|41111', '130,000,000');
+    await fire(p, 'vnd-rates-save', 'onClick');
+    t.deepEqual(
+      posts,
+      [
+        {
+          fiscalYear: '2025-01-01',
+          equityAtStart: [{ account: '41111', amount: '130000000' }],
+        },
+      ],
+      'typed: the owner’s own figure'
+    );
+  } finally {
+    p.unmount();
+  }
+  t.end();
+});
+
+test('issue 111 C3 (LEAD-OK-C3): a saved figure that differs from last year’s end says so, listed and on the rates line; one not worked out names the year short of rates', async (t) => {
+  fresh();
+  ALL_SAVED();
+  saved.delete('averageRate|');
+  marks.set('equityAtStart|41111', { key: '41111', workedOut: '126000000' });
+  as('vi');
+  const m = words('vi');
+  let p = await open(B01_VND);
+  try {
+    t.equal(
+      p.text('vnd-worked-equityAtStart|41111'),
+      m['forms.vnd.workedOut'].replace('{dong}', '126.000.000'),
+      'beside it in the list, nothing refused'
+    );
+    p.unmount();
+    saved.set('averageRate|', '25810.5');
+    p = await open(B01_VND);
+    t.ok(
+      p
+        .text('vnd-rates-line')
+        .includes(
+          m['forms.vnd.line.workedOut']
+            .replace('{account}', '41111')
+            .replace('{dong}', '126.000.000')
+        ),
+      'and on the rates line'
+    );
+    await fire(p, 'vnd-change', 'onClick');
+    t.equal(
+      p.text('vnd-chain-equityAtStart|41111'),
+      m['forms.vnd.workedOut'].replace('{dong}', '126.000.000'),
+      'and in Change, under its field'
+    );
+    p.unmount();
+    fresh();
+    stops = Y24;
+    as('en');
+    p = await open(B01_VND);
+    t.equal(
+      p.text('vnd-chain-equityAtStart|41111'),
+      'Not worked out from last year’s statement: the rates for 2024-01-01 – 2024-12-31 aren’t complete.'
+    );
   } finally {
     p.unmount();
   }

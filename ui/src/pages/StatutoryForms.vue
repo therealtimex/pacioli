@@ -548,9 +548,24 @@ interface VndTranslation {
   saved?: {
     savedOn: string | null;
     replacedOn: string | null;
-    used: { fromYearBefore?: true }[];
+    used: {
+      key?: string;
+      fromYearBefore?: true;
+      fromStatement?: Span;
+      workedOut?: string;
+    }[];
   };
 }
+/** Issue 111 C3: equity at the start worked out from a statement, said so. */
+const lineFromStatement = (used: { fromStatement?: Span }[]) => {
+  const st = used.find((u) => u.fromStatement)?.fromStatement;
+  return st
+    ? ` ${t('forms.vnd.line.fromStatement', {
+        start: day(st.fromDate),
+        end: day(st.toDate),
+      })}`
+    : '';
+};
 /** S3-6: the header and the rates line in the page's words, from the rates. */
 const vndLine = computed(() => {
   const tr = (form.data.value as { translation?: VndTranslation } | null)
@@ -599,6 +614,16 @@ const vndLine = computed(() => {
       })
     );
   const saved = tr.saved;
+  // Issue 111 C3 (LEAD-OK-C3): a saved figure that differs from last
+  // year's end, said beside the rates; nothing is refused.
+  for (const u of saved?.used ?? [])
+    if (u.workedOut)
+      lines.push(
+        t('forms.vnd.line.workedOut', {
+          account: u.key ?? '',
+          dong: amt(u.workedOut, 'VND'),
+        })
+      );
   return {
     header: t('forms.vnd.header', { from: tr.from }),
     lines,
@@ -611,7 +636,8 @@ const vndLine = computed(() => {
         ) +
         (saved.used.some((u) => u.fromYearBefore)
           ? ` ${t('forms.vnd.line.yearBefore')}`
-          : '')
+          : '') +
+        lineFromStatement(saved.used)
       : '',
   };
 });
