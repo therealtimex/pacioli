@@ -10919,5 +10919,63 @@ export default language({
       'Foreign contractor VAT is not included: no foreign contractors are chosen. Ask the owner to choose them.',
     'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED':
       'CIT withheld for a foreign contractor is on 3334 this year, and no payments are chosen as paying it: any such payment counts here as your own CIT, toward the 80%.',
+    // issue 235 round 4 (task vn12): how often VAT/GST is filed.
+    'citTrueUp.title': '{year}: CIT trued up by 31 December',
+    'citTrueUp.what':
+      'CIT for the year booked by 31 December above the four quarters (Dr 821 / Cr 3334). The tax calendar moves it, up to Q4’s amount, from Q4 to what is left for the year, due with the return.',
+    'citTrueUp.none': 'none stated',
+    'citTrueUp.stated': 'Stated by the owner: {amount}.',
+    'citTrueUp.amount': 'Amount (VND)',
+    'citTrueUp.help': 'Leave it empty for none. Only the owner saves it.',
+    'citTrueUp.save': 'Save',
+    'citTrueUp.saved': 'Saved. Recorded as {id}.',
+    'citTrueUp.same': 'Nothing changed, so nothing was recorded.',
+    'citTrueUp.reason': 'Saved on the CIT return page',
+    'gstF5.halves': 'Six-month periods',
+    'taxFiling.title': 'How often tax is filed',
+    'taxFiling.titleVat': 'How often VAT is filed',
+    'taxFiling.titleGst': 'GST accounting period',
+    'taxFiling.noneVat':
+      'Not saved. The tax calendar can’t date VAT until it is.',
+    'taxFiling.noneGst':
+      'Not saved. The tax calendar can’t date GST until it is.',
+    'taxFiling.monthly': 'Monthly',
+    'taxFiling.quarterly': 'Quarterly',
+    'taxFiling.periodOf': '{n}-month periods',
+    'taxFiling.line': '{often} from {month}',
+    'taxFiling.span': '{from} to {to}',
+    'taxFiling.now': '(in force now)',
+    'taxFiling.ended': '(until {month})',
+    'taxFiling.later': '(starts later)',
+    'taxFiling.calendarVat':
+      'The tax calendar dates VAT from this. VAT before the first month is listed there without a date.',
+    'taxFiling.calendarGst':
+      'The tax calendar dates GST from this. GST before the first period is listed there without a date.',
+    'taxFiling.change': 'Change',
+    'taxFiling.changeVat': 'Change how often VAT is filed',
+    'taxFiling.changeGst': 'Change the GST accounting period',
+    'taxFiling.help':
+      'Choose how often first, then when it starts. Each line runs until the next one starts.',
+    'taxFiling.cleared':
+      'No lines: saving clears it, and the tax calendar won’t date this tax.',
+    'taxFiling.row': 'Line {n}',
+    'taxFiling.oftenLabel': 'How often',
+    'taxFiling.periodLabel': 'Period',
+    'taxFiling.pickOften': 'Choose',
+    'taxFiling.from': 'Starting',
+    'taxFiling.fromThen': 'Changed from',
+    'taxFiling.pickStart': 'Choose when it starts',
+    'taxFiling.remove': 'Remove',
+    'taxFiling.removeFor': 'Remove line {n}',
+    'taxFiling.add': 'Add how often',
+    'taxFiling.addChange': 'Add a change',
+    'taxFiling.r.often': 'Choose how often for this line.',
+    'taxFiling.r.start':
+      'Choose when this line starts: the start it had doesn’t fit how often, or the line before it.',
+    'taxFiling.reason': 'Saved on the return page',
+    'taxFiling.saved': 'Saved. Recorded as {id}.',
+    'taxFiling.same': 'Nothing changed, so nothing was recorded.',
+    'taxFiling.save': 'Save',
+    'taxFiling.cancel': 'Cancel',
   },
 });

@@ -22,6 +22,7 @@ import setupInstance from 'setup/setupInstance';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { invokeAgentTool } from '../invoke';
+import { setTaxFilingFrequency } from '../taxFilingFrequency';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -397,6 +398,66 @@ test('CPF due on a Saturday moves to Monday (verifier r2 V4)', async (t) => {
     [oct?.date.used, oct?.date.lawDay, oct?.date.onWeekend, oct?.status],
     ['2026-11-16', '2026-10-31', false, 'paid'],
     'pay-by Monday 16 November (moved past Saturday and Sunday: the day used is no weekend), paid on it'
+  );
+  t.end();
+});
+
+test('round 4: the owner’s saved GST period, lined up with the year end', async (t) => {
+  const who = {
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human' as const,
+    reason: 'synthetic: the GST accounting period',
+  };
+  const gst = (r: Any) =>
+    r.obligations
+      .filter((o: Any) => o.kind === 'GST')
+      .map((o: Any) => [o.id, o.amount, o.date.used, o.status]);
+  let refused: Any = null;
+  try {
+    await setTaxFilingFrequency(
+      fyo,
+      { stretches: [{ from: '2026-02', months: 3 }] },
+      who
+    );
+  } catch (e) {
+    refused = e;
+  }
+  t.deepEqual(
+    [
+      refused?.details?.field,
+      /ending in December: they start in 2026-01 or 2026-04/.test(
+        String(refused?.message)
+      ),
+    ],
+    ['taxFilingFrequency.stretches[0].from', true],
+    'a quarter not lined up with the December year end: refused, naming it'
+  );
+  const saved = await setTaxFilingFrequency(
+    fyo,
+    { stretches: [{ from: '2026-01', months: 3 }] },
+    who
+  );
+  t.match(saved.words, /GST is filed 3-month periods from 2026-01/);
+  const r = await cal('2027-01-12', { gstPeriodMonths: undefined });
+  t.deepEqual(
+    [r.choices.gstPeriodMonths.from, r.choices.gstPeriodMonths.words],
+    ['saved', '3-month periods from 2026-01'],
+    'saved, from the GST F5 page'
+  );
+  t.deepEqual(gst(r), gst(await cal('2027-01-12')), 'as 3 passed in the call');
+  t.equal(
+    (await cal('2027-01-12', { gstPeriodMonths: 1 })).choices.gstPeriodMonths
+      .from,
+    'argument',
+    'a period passed in the call wins'
+  );
+  await setTaxFilingFrequency(fyo, { stretches: [] }, who);
+  t.deepEqual(
+    (await cal('2027-01-12', { gstPeriodMonths: undefined })).unknown.map(
+      (o: Any) => o.id
+    ),
+    ['sg-gst'],
+    'cleared: unknown again'
   );
   t.end();
 });

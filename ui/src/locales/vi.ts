@@ -10662,5 +10662,63 @@ export default language({
       'Chưa bao gồm thuế GTGT nhà thầu nước ngoài: chưa chọn nhà thầu nào. Nhờ chủ doanh nghiệp chọn.',
     'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED':
       'Năm nay có thuế TNDN khấu trừ thay nhà thầu nước ngoài trên 3334, nhưng chưa chọn khoản nộp nào cho khoản này: khoản nộp như vậy đang được tính là thuế TNDN của công ty, vào mức 80%.',
+    // issue 235 round 4 (task vn12): how often VAT/GST is filed.
+    'citTrueUp.title': '{year}: thuế TNDN điều chỉnh đến 31/12',
+    'citTrueUp.what':
+      'Thuế TNDN của năm ghi nhận đến 31/12 vượt bốn quý (Nợ 821 / Có 3334). Lịch thuế chuyển khoản này, tối đa bằng số của quý 4, từ quý 4 sang phần còn lại của năm, nộp cùng tờ khai quyết toán.',
+    'citTrueUp.none': 'chưa nêu',
+    'citTrueUp.stated': 'Chủ doanh nghiệp đã nêu: {amount}.',
+    'citTrueUp.amount': 'Số tiền (VND)',
+    'citTrueUp.help': 'Để trống nếu không có. Chỉ chủ doanh nghiệp lưu được.',
+    'citTrueUp.save': 'Lưu',
+    'citTrueUp.saved': 'Đã lưu. Ghi nhận là {id}.',
+    'citTrueUp.same': 'Không có gì thay đổi, nên không ghi nhận gì.',
+    'citTrueUp.reason': 'Lưu trên trang quyết toán thuế TNDN',
+    'gstF5.halves': 'Kỳ sáu tháng',
+    'taxFiling.title': 'Kỳ khai thuế',
+    'taxFiling.titleVat': 'Kỳ khai thuế GTGT',
+    'taxFiling.titleGst': 'Kỳ kế toán GST',
+    'taxFiling.noneVat':
+      'Chưa lưu. Lịch thuế chưa thể ghi hạn nộp thuế GTGT cho đến khi lưu.',
+    'taxFiling.noneGst':
+      'Chưa lưu. Lịch thuế chưa thể ghi hạn nộp GST cho đến khi lưu.',
+    'taxFiling.monthly': 'Theo tháng',
+    'taxFiling.quarterly': 'Theo quý',
+    'taxFiling.periodOf': 'Kỳ {n} tháng',
+    'taxFiling.line': '{often} từ {month}',
+    'taxFiling.span': '{from} đến {to}',
+    'taxFiling.now': '(đang áp dụng)',
+    'taxFiling.ended': '(đến {month})',
+    'taxFiling.later': '(áp dụng sau)',
+    'taxFiling.calendarVat':
+      'Lịch thuế ghi hạn nộp thuế GTGT theo kỳ này. Thuế GTGT trước tháng đầu tiên được liệt kê ở đó, không có hạn.',
+    'taxFiling.calendarGst':
+      'Lịch thuế ghi hạn nộp GST theo kỳ này. GST trước kỳ đầu tiên được liệt kê ở đó, không có hạn.',
+    'taxFiling.change': 'Thay đổi',
+    'taxFiling.changeVat': 'Thay đổi kỳ khai thuế GTGT',
+    'taxFiling.changeGst': 'Thay đổi kỳ kế toán GST',
+    'taxFiling.help':
+      'Chọn kỳ khai trước, rồi chọn thời điểm bắt đầu. Mỗi dòng áp dụng đến khi dòng sau bắt đầu.',
+    'taxFiling.cleared':
+      'Không còn dòng nào: lưu sẽ xóa kỳ khai, và lịch thuế sẽ không ghi hạn cho thuế này.',
+    'taxFiling.row': 'Dòng {n}',
+    'taxFiling.oftenLabel': 'Kỳ khai',
+    'taxFiling.periodLabel': 'Kỳ',
+    'taxFiling.pickOften': 'Chọn',
+    'taxFiling.from': 'Bắt đầu',
+    'taxFiling.fromThen': 'Đổi từ',
+    'taxFiling.pickStart': 'Chọn thời điểm bắt đầu',
+    'taxFiling.remove': 'Xóa',
+    'taxFiling.removeFor': 'Xóa dòng {n}',
+    'taxFiling.add': 'Thêm kỳ khai',
+    'taxFiling.addChange': 'Thêm một lần thay đổi',
+    'taxFiling.r.often': 'Chọn kỳ khai cho dòng này.',
+    'taxFiling.r.start':
+      'Chọn thời điểm bắt đầu cho dòng này: thời điểm cũ không khớp với kỳ khai, hoặc với dòng trước.',
+    'taxFiling.reason': 'Lưu trên trang tờ khai',
+    'taxFiling.saved': 'Đã lưu. Ghi nhận là {id}.',
+    'taxFiling.same': 'Không có gì thay đổi, nên không ghi nhận gì.',
+    'taxFiling.save': 'Lưu',
+    'taxFiling.cancel': 'Hủy',
   },
 });

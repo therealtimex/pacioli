@@ -358,6 +358,8 @@ const VIEW_WORDS: Record<string, string> = {
   'vat-invoices': 'nav.vat',
   'vat-return': 'nav.vatReturn',
   'gst-f5': 'nav.gstF5',
+  // issue 235 round 4: read with the VAT return or GST F5 page.
+  'tax-filing': 'taxFiling.title',
   'foreign-contractors': 'nav.contractorTax',
   'fct-return': 'nav.contractorReturn',
   'related-parties': 'nav.relatedParties',

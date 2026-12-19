@@ -129,6 +129,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'gstr-1': '/api/view/gstr-1',
   // #120 SG7: Singapore's GST F5 return (preview).
   'gst-f5': '/api/view/gst-f5',
+  // #235 round 4: how often VAT or GST is filed.
+  'tax-filing': '/api/view/tax-filing',
   'invoicenow-older-identity': '/api/view/invoicenow-older-identity',
   // task gn1 (#120): the owner's correction of a party's GST number.
   'party-gst-correction': '/api/view/party-gst-correction',

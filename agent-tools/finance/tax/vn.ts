@@ -30,6 +30,12 @@ import {
   savedDeclareByMonth,
   savedFctChoices,
 } from 'models/regionalModels/vn/fctReturnChoices';
+import { savedCitReturnChoices } from 'models/regionalModels/vn/citReturnChoices';
+import {
+  FilingStretch,
+  filingPeriods,
+  savedFiling,
+} from 'models/taxFilingChoices';
 import { hasFctFields } from 'models/regionalModels/vn/fctParty';
 import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import { vnPayrollAccountsFor } from 'regional/payroll/vnRules';
@@ -52,6 +58,7 @@ import {
   ledgerTie,
   VAT_RETURN_FORM_FROM,
 } from '../../tools/vatReturn';
+import { filingWords } from '../../taxFilingFrequency';
 import { ToolContext } from '../../types';
 import {
   addMonths,
@@ -299,9 +306,23 @@ export async function vietnam(
   const payPart = payPartWith(cash, ans.issues);
 
   // ---------------------------------------------------------------- VAT
+  // #235 round 4: a frequency passed in the call wins; else the owner's
+  // saved stretches (the VAT return page); else none.
   const vatFreq = facts.vatFrequency ?? null;
+  const savedVat = vatFreq ? null : await savedFiling(fyo);
+  const vatStretches: FilingStretch[] = vatFreq
+    ? [{ from: '0000-01', months: vatFreq === 'monthly' ? 1 : 3 }]
+    : savedVat?.stretches ?? [];
   ans.choices.vatFrequency = vatFreq
     ? { value: vatFreq, from: 'argument' }
+    : vatStretches.length
+    ? {
+        value: vatStretches,
+        from: 'saved',
+        words: filingWords('vatFrequency', vatStretches),
+        savedOn: savedVat?.savedOn ?? null,
+        actionId: savedVat?.actionId ?? null,
+      }
     : { value: null, from: 'none' };
   const fctItems: Obligation[] = [];
   const fctPayments: Payment[] = [];
@@ -431,7 +452,7 @@ export async function vietnam(
         a.id.localeCompare(b.id)
     );
 
-    if (!vatFreq) {
+    if (!vatStretches.length) {
       ans.obligations.push(
         obligation({
           id: 'vn-vat',
@@ -460,24 +481,29 @@ export async function vietnam(
         to: string;
         kind: 'month' | 'quarter';
       }[] = [];
-      if (vatFreq === 'monthly')
-        for (let m = monthOf(win); m <= monthOf(asOf); m = addMonths(m, 1))
+      // Months, or calendar quarters (a saved quarterly stretch starts on
+      // one), from the stretch in force in each month of the window.
+      for (const p of filingPeriods(
+        vatStretches,
+        monthOf(win),
+        monthOf(asOf)
+      )) {
+        if (p.months === 1)
           periods.push({
-            key: m,
-            from: `${m}-01`,
-            to: monthEnd(m),
+            key: p.from,
+            from: `${p.from}-01`,
+            to: monthEnd(p.from),
             kind: 'month',
           });
-      else {
-        const seen = new Set<string>();
-        for (let m = monthOf(win); m <= monthOf(asOf); m = addMonths(m, 1)) {
-          const q = quarterOf(m);
-          if (seen.has(q)) continue;
-          seen.add(q);
-          const s = quarterSpan(q);
-          periods.push({ key: q, ...s, kind: 'quarter' });
+        else {
+          const q = quarterOf(p.from);
+          periods.push({ key: q, ...quarterSpan(q), kind: 'quarter' });
         }
       }
+      if (!vatFreq && vatStretches[0].from > monthOf(win))
+        ans.assumptions.push(
+          `The VAT filing frequency is saved from ${vatStretches[0].from}: VAT before it is in the opening item, undated.`
+        );
       for (const p of periods) {
         const ended = p.to <= asOf;
         const base = {
@@ -592,7 +618,13 @@ export async function vietnam(
       }
       // The opening: the own part of 33311 less 1331 before the first
       // listed period, when owed (a credit is already [22] there).
-      const start = periods[0]?.from ?? win;
+      // None listed: a saved stretch starts after asOf, so everything to
+      // asOf is before it.
+      const start =
+        periods[0]?.from ??
+        new Date(Date.parse(`${asOf}T00:00:00Z`) + 86_400_000)
+          .toISOString()
+          .slice(0, 10);
       const openingNet =
         -(await balanceBefore(fyo, out, start)) -
         (await balanceBefore(fyo, inp, start)) -
@@ -981,6 +1013,23 @@ export async function vietnam(
         }[];
         let setAsideYear = ZERO;
         const yearEnd = `${y}-12-31`;
+        // #235 round 4 (K3): the owner's stated 31 December true-up moves
+        // that much of Q4's set-aside to the final remainder, due with the
+        // return; it moves only when the remainder is read (else the 3334
+        // tie would lose it).
+        const savedTrueUp = (await savedCitReturnChoices(fyo, y)).yearEndTrueUp;
+        if (savedTrueUp)
+          ans.choices.yearEndTrueUp = {
+            ...((ans.choices.yearEndTrueUp as Record<string, unknown>) ?? {}),
+            [y]: {
+              value: savedTrueUp.value,
+              from: 'saved',
+              savedOn: savedTrueUp.savedOn,
+              actionId: savedTrueUp.actionId,
+            },
+          };
+        let q4: CitItem | null = null;
+        let q4YearEnd: Row[] = [];
         for (const [qi, r] of quarters.entries()) {
           const amount = u(r.setAside) - (qi === 0 ? prior : ZERO);
           setAsideYear += amount;
@@ -1008,9 +1057,10 @@ export async function vietnam(
             layer: 3,
             queue: 'vn-cit',
           });
-          // K3, not yet decided: a 31 December true-up is Q4's set-aside.
+          // K3: a 31 December entry may be the year's true-up; unstated,
+          // it is Q4's set-aside.
           const trueUp = own.filter((e) => e.date === yearEnd);
-          if (qi === 3 && trueUp.length)
+          if (qi === 3 && trueUp.length && !savedTrueUp)
             o.extra = {
               caveat: `${trueUp
                 .map((e) => `${e.name} (${money(u(e.amount))})`)
@@ -1018,15 +1068,63 @@ export async function vietnam(
                   ', '
                 )} on 31 December may be the year's true-up, due with the return on ${
                 taxDeadline('finalisation', yearEnd)?.dueOn ?? 'the return'
-              }, not Q4's provisional tax; it is counted in Q4 until the owner states it (a later round adds that on the CIT return page).`,
+              }, not Q4's provisional tax; it is counted in Q4 until the owner states it as ${y}'s 31 December true-up on the CIT return page.`,
             };
           ans.obligations.push(o);
-          items.push({
+          const item: CitItem = {
             o,
             year: y,
             bookedBy: new Set(own.map((e) => e.name)),
-          });
+          };
+          items.push(item);
+          if (qi === 3) {
+            q4 = item;
+            q4YearEnd = trueUp;
+          }
         }
+        const q4Amount: Units = q4?.o.amount ?? ZERO;
+        const stated = savedTrueUp ? u(savedTrueUp.value) : ZERO;
+        const moved = stated < q4Amount ? stated : q4Amount;
+        const trueUpSource = () =>
+          `${y}'s 31 December true-up as the owner saved it on the CIT return page (${money(
+            stated
+          )}${
+            moved < stated ? `, up to Q4's set-aside ${money(q4Amount)}` : ''
+          })`;
+        /** Moves the true-up from Q4 to the remainder `it`: booked in y. */
+        const takeTrueUp = (it: CitItem) => {
+          if (!q4 || moved <= ZERO) return;
+          q4.o.amount = q4Amount - moved;
+          q4.o.source = `${q4.o.source}, less ${money(
+            moved
+          )}: ${trueUpSource()}`;
+          q4.o.extra = { ...(q4.o.extra ?? {}), trueUpMoved: money(moved) };
+          const amount = it.o.amount ?? ZERO;
+          const booked = (it.booked ?? ZERO) + moved;
+          it.booked = booked < amount ? booked : amount;
+          for (const e of q4YearEnd) it.bookedBy.add(e.name);
+          it.o.extra = {
+            ...(it.o.extra ?? {}),
+            trueUp: money(moved),
+            bookedIn: `${y}-Q4`,
+            booked: money(it.booked),
+          };
+          ans.assumptions.push(
+            `${money(
+              moved
+            )} of ${y}-Q4's set-aside is ${trueUpSource()}: it is due with the return, in the final remainder, not with Q4.`
+          );
+        };
+        const trueUpNotMoved = (why: string) => {
+          if (moved <= ZERO) return;
+          ans.assumptions.push(
+            `${trueUpSource()} is not moved out of Q4: ${why}.`
+          );
+        };
+        const notBookedOf = (it: CitItem) => {
+          const v = (it.o.amount ?? ZERO) - (it.booked ?? ZERO);
+          return v > ZERO ? v : ZERO;
+        };
         // The final remainder (§5.1.2): what year y's tax leaves beyond its
         // own set-asides. Paid down by the queue.
         const finalDate = ruleDate(taxDeadline('finalisation', yearEnd));
@@ -1087,19 +1185,20 @@ export async function vietnam(
               e1,
               e5: u(ind.E5),
               g1: u(ind.G1),
-              g2: setAsideYear,
+              g2: setAsideYear - moved,
             });
             const it = remainder(
               due,
               'returnTool',
               `get_cit_return ${y}: E1 + E5 − G1 (the form's I1 before G2) less the year's provisional set-asides (${money(
-                setAsideYear
+                setAsideYear - moved
               )}), paid or not; payments after 31 December pay the oldest first (K3)`,
               { e1: ind.E1 ?? null }
             );
+            takeTrueUp(it);
             prev = {
               y,
-              notBooked: due > ZERO ? due : ZERO,
+              notBooked: notBookedOf(it),
               item: it,
               entries: yearEntries,
             };
@@ -1115,13 +1214,17 @@ export async function vietnam(
             continue;
           }
           if (facts.annualEstimate === undefined || y !== citYear) {
+            trueUpNotMoved(`${y}'s final remainder is not read`);
             ans.obligations.push(
               unknownFinal(y, code ?? 'CIT_RETURN', finalDate)
             );
             continue;
           }
         }
-        if (y !== citYear) continue;
+        if (y !== citYear) {
+          trueUpNotMoved(`${y}'s final remainder is not read`);
+          continue;
+        }
         const base = facts.annualFinalised ?? facts.annualEstimate;
         const from =
           facts.annualFinalised !== undefined
@@ -1129,23 +1232,27 @@ export async function vietnam(
             : 'annualEstimate';
         if (base !== undefined) {
           const it = remainder(
-            base - setAsideYear,
+            base - (setAsideYear - moved),
             'stated',
             `the stated ${from} (${money(
               base
             )}) less the year's provisional set-asides (${money(
-              setAsideYear
+              setAsideYear - moved
             )}), paid or not`,
             {}
           );
+          takeTrueUp(it);
           prev = {
             y,
-            notBooked: it.o.amount ?? ZERO,
+            notBooked: notBookedOf(it),
             item: it,
             entries: yearEntries,
           };
           lines.push({ y, base, from });
         } else {
+          trueUpNotMoved(
+            `${y}'s final remainder needs an annual CIT estimate (annualEstimate)`
+          );
           ans.obligations.push(unknownFinal(y, null, finalDate));
           ans.citLine = {
             year: y,

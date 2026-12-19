@@ -27,6 +27,7 @@ import { closeCore, resolveSetupWizardOptions } from 'server/core';
 import { dateFromISO } from '../money';
 import { taxCalendar } from '../finance/taxCalendar';
 import { readCitQuarters } from '../tools/citQuarters';
+import { setCitReturnChoices } from '../citReturnChoices';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -336,6 +337,82 @@ test('(g) a 31 December set-aside: a caveat on Q4', async (t) => {
       `^${q.Q4} \\(20000000\\.00\\) on 31 December may be the year's true-up`
     ),
     'names the entry'
+  );
+  t.end();
+});
+
+const trueUp = (fyo: Fyo, yearEndTrueUp: string | null) =>
+  setCitReturnChoices(fyo, {
+    year: '2026',
+    yearEndTrueUp,
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'the 31 December true-up (synthetic)',
+  });
+
+test('(h) round 4: the owner states the 31 December true-up', async (t) => {
+  const { fyo } = await year2026('2026-12-31');
+  const saved = await trueUp(fyo, '15000000');
+  t.ok(saved.changed && /31 December/.test(saved.words), saved.words);
+  const r = await cal(fyo, '2027-01-05');
+  const o = byId(r);
+  t.deepEqual(
+    [
+      o['vn-cit-2026-Q4'].amount,
+      o['vn-cit-2026-Q4'].caveat,
+      o['vn-cit-2026-Q4'].trueUpMoved,
+    ],
+    [M(5), undefined, M(15)],
+    'Q4 keeps 5m; no caveat once stated'
+  );
+  const rem = o['vn-cit-final-2026'];
+  t.deepEqual(
+    [rem.amount, rem.trueUp, rem.booked, rem.bookedIn, rem.date.used],
+    [M(REM + 15), M(15), M(15), '2026-Q4', '2027-03-31'],
+    'the remainder takes the 15m, booked in 2026 by the 31 December entry, due with the return'
+  );
+  t.deepEqual(
+    [cit(r).notBooked, cit(r).difference],
+    [M(REM), '0.00'],
+    'the 3334 tie holds; what is not booked is unchanged'
+  );
+  t.equal(r.choices.yearEndTrueUp['2026'].value, '15000000', 'in choices');
+  t.ok(
+    r.assumptions.some((a: string) =>
+      /15000000\.00 of 2026-Q4's set-aside is 2026's 31 December true-up/.test(
+        a
+      )
+    ),
+    'said'
+  );
+  t.end();
+});
+
+test('(h) round 4: a true-up above Q4 moves only Q4; not read: not moved', async (t) => {
+  const { fyo } = await year2026('2026-12-31');
+  await trueUp(fyo, '30000000');
+  const o = byId(await cal(fyo, '2027-01-05'));
+  t.deepEqual(
+    [o['vn-cit-2026-Q4']?.amount, o['vn-cit-final-2026'].amount],
+    [M(0), M(REM + 20)],
+    'up to Q4’s 20m'
+  );
+  const before = await cal(fyo, '2026-12-31');
+  t.equal(
+    byId(before)['vn-cit-2026-Q4'].amount,
+    M(20),
+    'at 31 December the remainder is not read: Q4 keeps it'
+  );
+  t.ok(
+    before.assumptions.some((a: string) => /is not moved out of Q4/.test(a)),
+    'and says so'
+  );
+  t.equal(cit(before).difference, '0.00', 'the tie holds');
+  await trueUp(fyo, null);
+  t.match(
+    String(byId(await cal(fyo, '2027-01-05'))['vn-cit-2026-Q4'].caveat),
+    /31 December true-up on the CIT return page/,
+    'cleared: the caveat again, naming where to state it'
   );
   t.end();
 });
