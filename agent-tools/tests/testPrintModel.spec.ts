@@ -959,4 +959,18 @@ test('refusals', async (t) => {
   t.end();
 });
 
+test('sweep 12-19 (pw1 FU 4): the header’s exchange rate in the company’s number style', async (t) => {
+  const model = await printModel(fyo, 'SalesInvoice' as Any, invoice);
+  const out = await getPdfEngine().render(
+    { ...model, currency: 'USD', exchangeRate: 25410.5 },
+    { fontDirs: [] }
+  );
+  t.ok(
+    out.texts.includes('Currency: USD (rate 25,410.5)'),
+    `en-IN groups it: ${out.texts.filter((x) => /410|USD|rate/.test(x)).join(' | ')}`
+  );
+  t.notOk(out.texts.some((x) => x.includes('25410.5')), 'never ungrouped');
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);

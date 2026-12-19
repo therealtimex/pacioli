@@ -1180,7 +1180,8 @@ function draw(
       m.exchangeRate
         ? fillIn(t.withRate, {
             currency: m.currency,
-            rate: String(m.exchangeRate),
+            // Sweep 12-19 (pw1 FU 4): in the company's number style.
+            rate: rateText(m.exchangeRate, m.numberStyle),
           })
         : m.currency,
     ],
