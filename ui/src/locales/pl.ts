@@ -9259,6 +9259,29 @@ export default language({
       'Saldo w walucie = to, co otwarte faktury jeszcze winne + wiersze bez faktury',
     'books.check.foreign-zero-dong-left':
       'Salda w walucie i w đồng dochodzą do 0 razem',
+    'books.check.toLookAtCount': '({count} do sprawdzenia)',
+    'books.foreign.missing.noForeignLine':
+      'dokument nie ma linii kasowej ani bankowej w walucie obcej',
+    'books.foreign.missing.twoForeignLines':
+      'dokument ma więcej niż jedną linię w walucie obcej',
+    'books.foreign.missing.otherLines':
+      'dokument ma inną linię na tym koncie albo innego kontrahenta',
+    'books.foreign.missing.extraLines':
+      'dokument ma inną linię (opłatę, różnicę kursową zapisaną ręcznie)',
+    'books.foreign.missing.amountsDiffer':
+      'kwota w đồng linii pieniężnej jest inna (opłata albo podział)',
+    'books.foreign.missing.invoiceRows':
+      'linie faktury na koncie nie dają jej całej kwoty',
+    'books.foreign.missing.adjustment':
+      'korekta tylko w đồng na koncie w walucie obcej',
+    'books.foreign.missing.notKept':
+      'dokument nie zapisuje kwoty w walucie obcej',
+    'books.foreign.inOpening': 'w saldzie otwarcia, bez własnego wiersza',
+    'books.foreign.zeroForeign.debit': '{zero}, zostaje {amount} po stronie Wn',
+    'books.foreign.zeroForeign.credit':
+      '{zero}, zostaje {amount} po stronie Ma',
+    'books.foreign.zeroDong.debit': 'zostaje {amount} po stronie Wn, {zero}',
+    'books.foreign.zeroDong.credit': 'zostaje {amount} po stronie Ma, {zero}',
     'books.about.VN-S03a-DNN':
       'Każdy zapis w kolejności dat, każdy wiersz z kontem i kwotą Winien lub Ma: księga, z której księguje się do księgi głównej.',
     'books.about.VN-S03b-DNN':

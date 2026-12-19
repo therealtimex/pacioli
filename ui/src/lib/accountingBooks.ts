@@ -119,6 +119,8 @@ export interface BookRow {
     | 'revaluation'
     | 'none';
   foreignMissing?: string;
+  /** Issue 204 follow-up: on an opening row, the named rows it folds in. */
+  inside?: { referenceType: string; referenceName: string }[];
 }
 
 export interface BookSection {
@@ -150,6 +152,27 @@ export interface BookCheck {
    * ledger (a warning, not the error).
    */
   notice?: boolean;
+  /**
+   * Issue 204 follow-up (Product/UX S3-1, S3-2): what the check names, as
+   * data, written by the page in its reader's words; `differences` says the
+   * same in English.
+   */
+  items?: BookCheckItem[];
+}
+
+/** One row or section a check names (the server's BookCheckItem). */
+export interface BookCheckItem {
+  /** A row's ForeignMissing key; a section's `zeroForeign` or `zeroDong`. */
+  reason: string;
+  section: string;
+  heading: string;
+  reference?: { referenceType: string; referenceName: string };
+  date?: string;
+  inOpening?: boolean;
+  /** What is left: zeroForeign in đồng, zeroDong in the section's currency. */
+  amount?: string;
+  currency?: string;
+  side?: 'debit' | 'credit';
 }
 
 /** `get_accounting_book` (json). */

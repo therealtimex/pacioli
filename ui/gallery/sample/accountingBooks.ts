@@ -837,10 +837,20 @@ export const S13_FOREIGN: AccountingBook = {
       heading:
         'Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Harbor Imports LLC; Loại ngoại tệ: USD',
       rows: [
-        row13('opening', {
-          description: '- Số dư đầu kỳ',
-          balanceDebit: '5000000.00',
-        }),
+        // Issue 204 follow-up (S3-1 b, c): the row it folds in, named.
+        row13(
+          'opening',
+          {
+            description:
+              '- Số dư đầu kỳ (gồm JV-1001: không ghi nhận nguyên tệ)',
+            balanceDebit: '5000000.00',
+          },
+          {
+            inside: [
+              { referenceType: 'JournalEntry', referenceName: 'JV-1001' },
+            ],
+          }
+        ),
         row13('movements', { description: '- Số phát sinh' }),
         row13(
           'entry',
@@ -948,6 +958,7 @@ export const S13_FOREIGN: AccountingBook = {
               'Nhận tiền, trừ phí ngân hàng (không ghi nhận nguyên tệ)',
             contraAccount: '1122, 6422',
             credit: '2560000.00',
+            foreignBalanceCredit: '0.00',
             balanceCredit: '2560000.00',
           },
           {
@@ -965,6 +976,7 @@ export const S13_FOREIGN: AccountingBook = {
         }),
         row13('closing', {
           description: '- Số dư cuối kỳ',
+          foreignBalanceCredit: '0.00',
           balanceCredit: '2560000.00',
         }),
       ],
@@ -991,8 +1003,33 @@ export const S13_FOREIGN: AccountingBook = {
       label: L('Mọi dòng có số nguyên tệ', 'Every row has its foreign amount'),
       ties: false,
       differences: [
-        'JV-1001 2026-01-01 (Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Harbor Imports LLC; Loại ngoại tệ: USD): the voucher has another line (a fee, an exchange line made by hand)',
+        'JV-1001 2026-01-01 (Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Harbor Imports LLC; Loại ngoại tệ: USD): the voucher has another line (a fee, an exchange line made by hand); in the opening balance',
         'JV-1007 2026-05-10 (Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Delta Trading LLC; Loại ngoại tệ: USD): the voucher has another line (a fee, an exchange line made by hand)',
+      ],
+      items: [
+        {
+          reason: 'extraLines',
+          section: '131|Harbor Imports LLC|USD',
+          heading:
+            'Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Harbor Imports LLC; Loại ngoại tệ: USD',
+          reference: {
+            referenceType: 'JournalEntry',
+            referenceName: 'JV-1001',
+          },
+          date: '2026-01-01',
+          inOpening: true,
+        },
+        {
+          reason: 'extraLines',
+          section: '131|Delta Trading LLC|USD',
+          heading:
+            'Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Delta Trading LLC; Loại ngoại tệ: USD',
+          reference: {
+            referenceType: 'JournalEntry',
+            referenceName: 'JV-1007',
+          },
+          date: '2026-05-10',
+        },
       ],
     },
     {
@@ -1014,6 +1051,17 @@ export const S13_FOREIGN: AccountingBook = {
       ties: false,
       differences: [
         'Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Delta Trading LLC; Loại ngoại tệ: USD: 0 USD, 2560000.00 VND left on the credit side',
+      ],
+      items: [
+        {
+          reason: 'zeroForeign',
+          section: '131|Delta Trading LLC|USD',
+          heading:
+            'Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Delta Trading LLC; Loại ngoại tệ: USD',
+          amount: '2560000.00',
+          currency: 'VND',
+          side: 'credit',
+        },
       ],
     },
   ],

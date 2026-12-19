@@ -160,6 +160,11 @@ export interface BookRow {
     | 'revaluation'
     | 'none';
   foreignMissing?: ForeignMissing;
+  /**
+   * Issue 204 follow-up (Product/UX S3-1 b): on an opening row, the rows a
+   * check names that it folds in (they have no row of their own).
+   */
+  inside?: { referenceType: string; referenceName: string }[];
 }
 
 /** Issue 204: why a row of a foreign-currency debt has no foreign amount. */
@@ -210,6 +215,33 @@ export interface BookCheck {
    * left at 0 in the currency); the book still ties to the ledger.
    */
   notice?: boolean;
+  /**
+   * Issue 204 follow-up (Product/UX S3-1, S3-2): what the check names, as
+   * data, for a page to write in its reader's language and number format;
+   * `differences` says the same in English.
+   */
+  items?: BookCheckItem[];
+}
+
+/** One row or section a check names (Issue 204 follow-up). */
+export interface BookCheckItem {
+  /**
+   * Why: a ForeignMissing key for a row; for a section, `zeroForeign` (0 in
+   * the currency, đồng left) or `zeroDong` (a foreign balance, 0 đồng).
+   */
+  reason: ForeignMissing | 'zeroForeign' | 'zeroDong';
+  /** The section's key and heading. */
+  section: string;
+  heading: string;
+  /** A row: its document and day. */
+  reference?: { referenceType: string; referenceName: string };
+  date?: string;
+  /** A row in the section's opening balance, with no row of its own. */
+  inOpening?: boolean;
+  /** A section: what is left (zeroForeign: đồng; zeroDong: the currency). */
+  amount?: string;
+  currency?: string;
+  side?: 'debit' | 'credit';
 }
 
 export interface BookArgs {

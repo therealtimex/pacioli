@@ -8757,6 +8757,29 @@ export default language({
       'The foreign balance = what the open invoices still owe + the rows that name no invoice',
     'books.check.foreign-zero-dong-left':
       'The foreign balance and the đồng reach 0 together',
+    'books.check.toLookAtCount': '({count} to look at)',
+    'books.foreign.missing.noForeignLine':
+      'the voucher has no cash or bank line in a foreign currency',
+    'books.foreign.missing.twoForeignLines':
+      'the voucher has more than one line in a foreign currency',
+    'books.foreign.missing.otherLines':
+      'the voucher has another line on the account, or another party',
+    'books.foreign.missing.extraLines':
+      'the voucher has another line (a fee, an exchange line made by hand)',
+    'books.foreign.missing.amountsDiffer':
+      'the money line’s đồng differ (a fee or a split)',
+    'books.foreign.missing.invoiceRows':
+      'the invoice’s rows on the account are not its whole total',
+    'books.foreign.missing.adjustment':
+      'an adjustment in đồng only on a foreign-currency account',
+    'books.foreign.missing.notKept': 'the document keeps no foreign amount',
+    'books.foreign.inOpening': 'in the opening balance, with no row of its own',
+    'books.foreign.zeroForeign.debit':
+      '{zero}, {amount} left on the debit side',
+    'books.foreign.zeroForeign.credit':
+      '{zero}, {amount} left on the credit side',
+    'books.foreign.zeroDong.debit': '{amount} left on the debit side, {zero}',
+    'books.foreign.zeroDong.credit': '{amount} left on the credit side, {zero}',
     'books.about.VN-S03a-DNN':
       'Every entry in date order, each line with its account and its debit or credit: the book the ledger is posted from.',
     'books.about.VN-S03b-DNN':

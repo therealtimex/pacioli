@@ -8541,6 +8541,27 @@ export default language({
       'Số dư nguyên tệ = số hóa đơn còn phải thu, phải trả + các dòng không gắn hóa đơn',
     'books.check.foreign-zero-dong-left':
       'Số nguyên tệ và số đồng cùng về 0',
+    'books.check.toLookAtCount': '({count} mục cần xem)',
+    'books.foreign.missing.noForeignLine':
+      'chứng từ không có dòng tiền bằng ngoại tệ',
+    'books.foreign.missing.twoForeignLines':
+      'chứng từ có hơn một dòng bằng ngoại tệ',
+    'books.foreign.missing.otherLines':
+      'chứng từ có dòng khác trên tài khoản hoặc đối tượng khác',
+    'books.foreign.missing.extraLines':
+      'chứng từ có dòng khác (phí, chênh lệch tỷ giá ghi tay)',
+    'books.foreign.missing.amountsDiffer':
+      'số đồng của dòng tiền khác (phí hoặc tách dòng)',
+    'books.foreign.missing.invoiceRows':
+      'các dòng của hóa đơn trên tài khoản không bằng tổng hóa đơn',
+    'books.foreign.missing.adjustment':
+      'điều chỉnh chỉ có số đồng trên tài khoản ngoại tệ',
+    'books.foreign.missing.notKept': 'chứng từ không giữ số nguyên tệ',
+    'books.foreign.inOpening': 'nằm trong số dư đầu kỳ, không có dòng riêng',
+    'books.foreign.zeroForeign.debit': '{zero}, còn {amount} bên Nợ',
+    'books.foreign.zeroForeign.credit': '{zero}, còn {amount} bên Có',
+    'books.foreign.zeroDong.debit': 'còn {amount} bên Nợ, {zero}',
+    'books.foreign.zeroDong.credit': 'còn {amount} bên Có, {zero}',
     'books.about.VN-S03a-DNN':
       'Mọi nghiệp vụ theo thứ tự thời gian, mỗi dòng với tài khoản và số Nợ, Có: sổ để ghi vào Sổ Cái.',
     'books.about.VN-S03b-DNN':

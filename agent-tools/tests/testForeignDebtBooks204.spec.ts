@@ -31,6 +31,7 @@ import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { FOREIGN_MISSING_WORDS } from '../books/foreignDebts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -528,12 +529,13 @@ test('S13-DNN, Harbor: invoice, credit note, payments, the advance from the bank
     fixedRow(s, 'opening'),
     {
       ...fixedRow(s, 'opening'),
+      description: '- Số dư đầu kỳ (gồm JV-1001: không ghi nhận nguyên tệ)',
       foreignBalanceDebit: '',
       balanceDebit: '5000000.00',
       foreignBalanceCredit: '',
       balanceCredit: '',
     },
-    'the opening: 5,000,000 đồng, no USD recorded'
+    'the opening: 5,000,000 đồng, no USD recorded, marked with the row it folds in that has none (follow-up S3-1 b)'
   );
   t.deepEqual(
     entries(s),
@@ -726,6 +728,48 @@ test('S13-DNN, the bank-line rule: each refusal, named', async (t) => {
     left.differences.map((l: string) => /Đối tượng: ([^;]+);/.exec(l)![1]),
     ['Delta Trading LLC', 'Echo Supplies LLC'],
     '0 USD with đồng left: named'
+  );
+  // Follow-up (Product/UX S3-1, S3-2): the same, as data for the page.
+  t.deepEqual(
+    named.items.map((i: Any) => [
+      i.reference.referenceName,
+      i.reason,
+      !!i.inOpening,
+      i.date,
+      typeof i.section === 'string' && typeof i.heading === 'string',
+    ]),
+    named.differences.map((l: string) => {
+      const [, name, date] = /^(\S+) (\d{4}-\d{2}-\d{2})/.exec(l)!;
+      const reason = Object.entries(FOREIGN_MISSING_WORDS).find(([, w]) =>
+        l.includes(w.en)
+      )![0];
+      return [name, reason, l.endsWith('; in the opening balance'), date, true];
+    }),
+    'each named row as data: its voucher, why, its day, and whether the opening balance holds it'
+  );
+  t.deepEqual(
+    named.items
+      .filter((i: Any) => i.inOpening)
+      .map((i: Any) => i.reference.referenceName),
+    [v.opening],
+    'only the opening entry is in an opening balance'
+  );
+  t.deepEqual(
+    left.items.map((i: Any) => [i.reason, i.amount, i.currency, i.side]),
+    [
+      ['zeroForeign', '11910000.00', 'VND', 'credit'],
+      ['zeroForeign', left.items[1].amount, 'VND', left.items[1].side],
+    ],
+    'what is left, as data: the đồng, its side'
+  );
+  const delta = sectionOf(b, '131', 'Delta Trading LLC', 'USD');
+  t.deepEqual(
+    [
+      fixedRow(delta, 'closing').foreignBalanceCredit,
+      fixedRow(delta, 'closing').balanceCredit,
+    ],
+    ['0.00', '11910000.00'],
+    'the closing row: 0.00 USD beside the đồng left, on its side (S3-1 c)'
   );
 });
 

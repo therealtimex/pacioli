@@ -23,7 +23,8 @@ import {
   watch,
 } from 'vue';
 import { session, t } from '../lib/session';
-import { amt } from '../lib/format';
+import WholeText from './WholeText.vue';
+import { amt, day } from '../lib/format';
 import {
   bookAmount,
   checkKey,
@@ -36,6 +37,7 @@ import {
   wordKey,
   type AccountingBook,
   type BookCheck,
+  type BookCheckItem,
   type BookColumn,
   type BookLabel,
   type BookRow,
@@ -92,12 +94,13 @@ function cellLabel(c: ScreenColumn) {
     c.pair && words(c.label) && words(c.pair.label)
       ? `${words(c.label)} / ${words(c.pair.label)}`
       : words(c.label);
+  // Issue 204 follow-up (Product/UX S4): the group and the column apart.
   const local = [c.group ? localWords(c.group) : '', both(localWords)]
     .filter(Boolean)
-    .join(' ');
+    .join(' – ');
   const reader = [c.group ? readerWords(c.group) : '', both(readerWords)]
     .filter(Boolean)
-    .join(' ');
+    .join(' – ');
   return reader ? `${local} (${reader})` : local;
 }
 
@@ -192,6 +195,39 @@ function rowWords(r: BookRow) {
   const w = t(key);
   return w !== key ? w : '';
 }
+/**
+ * Issue 204 follow-up (Product/UX S3-2): what a check names, in the
+ * reader's words and number format; the server's English only for a
+ * reason this page doesn't know.
+ */
+function itemWords(i: BookCheckItem) {
+  const sectionCurrency =
+    props.book.sections.find((s) => s.key === i.section)?.currency ??
+    i.section.split('|').pop() ??
+    '';
+  if (i.reason === 'zeroForeign' || i.reason === 'zeroDong') {
+    const foreign = i.reason === 'zeroDong';
+    return t(`books.foreign.${i.reason}.${i.side ?? 'debit'}`, {
+      amount: `${amt(i.amount ?? '0', i.currency)}\u00a0${i.currency ?? ''}`,
+      zero: foreign
+        ? `${amt('0', props.book.currency)}\u00a0${props.book.currency}`
+        : `${amt('0', sectionCurrency)}\u00a0${sectionCurrency}`,
+    });
+  }
+  const key = `books.foreign.missing.${i.reason}`;
+  const w = t(key);
+  const why = w === key ? i.reason : w;
+  return i.inOpening ? `${why}; ${t('books.foreign.inOpening')}` : why;
+}
+/** The rows or sections a check names. */
+const countOf = (c: BookCheck) => c.items?.length ?? c.differences.length;
+/** Issue 204 follow-up (Product/UX S3-1 d): from the warning to its check. */
+function goToCheck(id: string) {
+  const el = document.getElementById(`book-check-${id}`);
+  el?.scrollIntoView({ block: 'start' });
+  el?.focus({ preventScroll: true });
+}
+
 function checkWords(c: BookCheck) {
   const key = checkKey(c.id);
   const w = t(key);
@@ -218,8 +254,27 @@ function checkWords(c: BookCheck) {
     >
       <p class="font-semibold">{{ t('books.check.noticeTitle') }}</p>
       <p class="mt-1">{{ t('books.check.noticeWhy') }}</p>
+      <!-- Issue 204 follow-up (Product/UX S3-1 d): each check with its
+           count, and a way to it: the checks card is below the book. -->
       <ul class="mt-1 list-disc pl-5">
-        <li v-for="c in notices" :key="c.id">{{ checkWords(c) }}</li>
+        <li v-for="c in notices" :key="c.id" data-test="book-notice-item">
+          <!-- A block: a button is drawn inline-block, and the bullet would
+               sit by its last line when it wraps (390 px). -->
+          <button
+            type="button"
+            class="link block text-left"
+            :data-check="c.id"
+            data-test="book-notice-go"
+            @click="goToCheck(c.id)"
+          >
+            {{ checkWords(c) }}{{ ' '
+            }}<span
+              class="tnum whitespace-nowrap"
+              data-test="book-notice-count"
+              >{{ t('books.check.toLookAtCount', { count: countOf(c) }) }}</span
+            >
+          </button>
+        </li>
       </ul>
     </Alert>
 
@@ -402,6 +457,13 @@ function checkWords(c: BookCheck) {
                   >{{ cell(c.pair, r.cells[c.pair.key], s) || '\u00a0' }}</span
                 ></template
               >
+              <!-- Issue 204 follow-up (Product/UX S4): "SINV-1001" whole. -->
+              <!-- Product/UX 204fu S4: dates too, on cards (white-space:
+                   normal there): "2026-02-" over "01" would read as two. -->
+              <WholeText
+                v-else-if="c.key === 'description' || c.key.endsWith('Date')"
+                :text="cell(c, r.cells[c.key], s)"
+              />
               <template v-else>{{ cell(c, r.cells[c.key], s) }}</template>
               <!-- A fixed row's words in the reader's language, under the
                    form's (verifier 108b v2 S4: pl read English there). -->
@@ -430,9 +492,11 @@ function checkWords(c: BookCheck) {
         <li
           v-for="c in book.checks"
           :key="c.id"
+          :id="`book-check-${c.id}`"
+          tabindex="-1"
           data-test="book-check"
           :data-ties="c.ties ? 'yes' : 'no'"
-          class="text-sm"
+          class="text-sm scroll-mt-4"
         >
           <p>
             <span class="font-semibold">{{ checkWords(c) }}:</span>{{ ' '
@@ -453,7 +517,40 @@ function checkWords(c: BookCheck) {
               }}</span
             >
           </p>
-          <ul v-if="c.differences.length" class="list-disc pl-5">
+          <!-- Issue 204 follow-up (Product/UX S3-1 a, b; S3-2): the rows
+               named, each opening its entry, in the reader's words. -->
+          <ul v-if="c.items?.length" class="list-disc pl-5">
+            <li
+              v-for="(i, k) in c.items"
+              :key="k"
+              class="break-words tnum"
+              data-test="book-item"
+              :data-reason="i.reason"
+              :data-opening="i.inOpening ? 'yes' : undefined"
+            >
+              <template v-if="i.reference"
+                ><router-link
+                  class="link id"
+                  :to="{
+                    name: 'document',
+                    params: {
+                      schemaName: i.reference.referenceType,
+                      name: i.reference.referenceName,
+                    },
+                  }"
+                  data-test="book-item-doc"
+                  >{{ i.reference.referenceName }}</router-link
+                >{{ ' '
+                }}<span class="whitespace-nowrap">{{ day(i.date) }}</span
+                >{{ ' ' }}</template
+              ><span lang="vi" data-test="book-item-heading">{{
+                i.reference ? `(${i.heading}):` : `${i.heading}:`
+              }}</span
+              >{{ ' '
+              }}<span data-test="book-item-words">{{ itemWords(i) }}</span>
+            </li>
+          </ul>
+          <ul v-else-if="c.differences.length" class="list-disc pl-5">
             <li
               v-for="(d, k) in c.differences"
               :key="k"

@@ -53,6 +53,7 @@ import {
   accountWords,
   BookArgs,
   BookCheck,
+  BookCheckItem,
   BookRow,
   BookRowKind,
   BookSection,
@@ -614,7 +615,9 @@ export async function foreignDebtsBook(
     Object.fromEntries(def.columns.map((c) => [c.key, '']));
   const sections: BookSection[] = [];
   const missingLines: string[] = [];
+  const missingItems: BookCheckItem[] = [];
   const zeroLeft: string[] = [];
+  const zeroItems: BookCheckItem[] = [];
   const invoiceDiffs: string[] = [];
   let bookDebit = zero();
   let bookCredit = zero();
@@ -664,13 +667,24 @@ export async function foreignDebtsBook(
       .filter(Boolean)
       .join('; ');
     const out: BookRow[] = [];
-    const balance = (c: Record<string, string>, v: Money, f: Money) => {
+    const balance = (
+      c: Record<string, string>,
+      v: Money,
+      f: Money,
+      opening = false
+    ) => {
       if (v.isNegative()) c.balanceCredit = money(v.neg());
       else if (!v.isZero() || f.isZero()) c.balanceDebit = money(v);
       if (f.isNegative())
         c.foreignBalanceCredit = inCurrency(f.neg(), currency);
-      else if (!f.isZero() || v.isZero())
-        c.foreignBalanceDebit = inCurrency(f, currency);
+      // Follow-up S3-1 (c): after the opening, 0 in the currency beside the
+      // đồng left, on its side, so the row says what the zero-left check
+      // says. An opening in đồng only stays blank: its rows recorded none.
+      else if (f.isZero() && !v.isZero()) {
+        if (opening) return;
+        if (v.isNegative()) c.foreignBalanceCredit = inCurrency(f, currency);
+        else c.foreignBalanceDebit = inCurrency(f, currency);
+      } else c.foreignBalanceDebit = inCurrency(f, currency);
     };
     const fixed = (
       kind: BookRowKind,
@@ -684,8 +698,22 @@ export async function foreignDebtsBook(
       out.push({ kind, cells: pick(def, c) });
     };
     fixed('opening', def.rows.opening, (c) =>
-      balance(c, opening, openingForeign)
+      balance(c, opening, openingForeign, true)
     );
+    // Follow-up S3-1 (b): named rows the opening balance folds in, marked
+    // there as a row of their own is.
+    const inside = before.filter((r) => r.missing);
+    const openingRow = out.find((r) => r.kind === 'opening');
+    if (openingRow && inside.length) {
+      openingRow.inside = inside.map((r) => ({
+        referenceType: r.e.referenceType,
+        referenceName: r.e.referenceName,
+      }));
+      if ('description' in openingRow.cells)
+        openingRow.cells.description += ` (gồm ${inside
+          .map((r) => r.e.referenceName)
+          .join(', ')}: ${MARK.none ?? ''})`;
+    }
     fixed('movements', def.rows.movements);
     let running = opening;
     let runningForeign = openingForeign;
@@ -744,27 +772,59 @@ export async function foreignDebtsBook(
     bookDebit = bookDebit.add(debit);
     bookCredit = bookCredit.add(credit);
 
-    for (const r of rs.filter((x) => x.missing))
+    const sectionKey = key.split('\u0000').join('|');
+    for (const r of rs.filter((x) => x.missing)) {
+      const inOpening = isBefore(r.e);
       missingLines.push(
         `${r.e.referenceName} ${day(r.e)} (${heading}): ${
           FOREIGN_MISSING_WORDS[r.missing!].en
-        }`
+        }${inOpening ? '; in the opening balance' : ''}`
       );
+      missingItems.push({
+        reason: r.missing!,
+        section: sectionKey,
+        heading,
+        reference: {
+          referenceType: r.e.referenceType,
+          referenceName: r.e.referenceName,
+        },
+        date: day(r.e),
+        ...(inOpening ? { inOpening: true } : {}),
+      });
+    }
     // Addendum 2: both ways, a foreign balance with no đồng too.
     const side = (m: Money) => (m.isNegative() ? 'credit' : 'debit');
-    if (runningForeign.isZero() && !running.isZero())
+    if (runningForeign.isZero() && !running.isZero()) {
       zeroLeft.push(
         `${heading}: 0 ${currency}, ${money(
           running.abs()
         )} ${base} left on the ${side(running)} side`
       );
-    if (!runningForeign.isZero() && running.isZero())
+      zeroItems.push({
+        reason: 'zeroForeign',
+        section: sectionKey,
+        heading,
+        amount: money(running.abs()),
+        currency: base,
+        side: side(running),
+      });
+    }
+    if (!runningForeign.isZero() && running.isZero()) {
       zeroLeft.push(
         `${heading}: ${inCurrency(
           runningForeign.abs(),
           currency
         )} ${currency} left on the ${side(runningForeign)} side, 0 ${base}`
       );
+      zeroItems.push({
+        reason: 'zeroDong',
+        section: sectionKey,
+        heading,
+        amount: inCurrency(runningForeign.abs(), currency),
+        currency,
+        side: side(runningForeign),
+      });
+    }
     // What the open invoices still owe, against the rows that belong to them.
     const invoices = new Map<string, { schemaName: string; name: string }>();
     for (const r of rs)
@@ -802,7 +862,7 @@ export async function foreignDebtsBook(
       );
 
     sections.push({
-      key: key.split('\u0000').join('|'),
+      key: sectionKey,
       account: { name: account, code: chart.code(account) },
       party: party || null,
       currency,
@@ -854,13 +914,15 @@ export async function foreignDebtsBook(
     id: string,
     label: Label,
     differences: string[],
-    notice = false
+    notice = false,
+    items?: BookCheckItem[]
   ): BookCheck => ({
     id,
     label,
     ties: !differences.length,
     differences,
     ...(notice ? { notice: true } : {}),
+    ...(items ? { items } : {}),
   });
   return {
     sections,
@@ -882,7 +944,8 @@ export async function foreignDebtsBook(
           en: 'Every row has its foreign amount',
         },
         missingLines,
-        true
+        true,
+        missingItems
       ),
       check(
         'foreign-balance-equals-open-invoices',
@@ -900,7 +963,8 @@ export async function foreignDebtsBook(
           en: 'The foreign balance and the đồng reach 0 together',
         },
         zeroLeft,
-        true
+        true,
+        zeroItems
       ),
     ],
   };
