@@ -67,6 +67,10 @@ import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
  *                                         sgCitChoices? (#120 CIT 2b:
  *                                         Singapore's Form C-S account
  *                                         lists; GET gives them),
+ *                                         covenants? (issue 241: one
+ *                                         lender's covenant set, whole;
+ *                                         the owner as a Human only; GET
+ *                                         gives every set in force),
  *                                         approverId, approverKind, reason }
  *                                         (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
@@ -157,6 +161,15 @@ import {
 import { setPayee1099ByOwner } from './payee1099Owner';
 import { saveReceived1099 } from './received1099';
 import { setSgCitChoices, sgCitChoiceSettings } from './sgCitChoices';
+import {
+  BASES,
+  COMPARATORS,
+  covenantSettings,
+  delegateRefused,
+  FREQUENCIES,
+  MEASURES,
+  setCovenants,
+} from './covenants';
 import { setFctChoices } from './fctChoices';
 import { setFctDeclareByMonth } from './fctDeclareByMonth';
 import { setFctTaxForPayment } from './fctTaxForPayment';
@@ -1291,6 +1304,45 @@ const settingsSpec = s.object({
       separateSourceAccounts: s.optional(
         s.nullable(s.array(s.string({ max: 200 }), { max: 50 }))
       ),
+    })
+  ),
+  // Issue 241 round 2: one lender's covenant set, whole
+  // (agent-tools/covenants.ts); the owner's only, never a Delegate's.
+  covenants: s.optional(
+    s.object({
+      lender: s.string({ min: 1, max: 140 }),
+      covenants: s.array(
+        s.object({
+          measure: s.enum(MEASURES),
+          comparator: s.enum(COMPARATORS),
+          threshold: s.money({ positive: true }),
+          testFrequency: s.enum(FREQUENCIES),
+          basis: s.optional(s.enum(BASES)),
+        }),
+        { max: MEASURES.length }
+      ),
+      loanAccounts: s.optional(s.array(s.string({ max: 200 }), { max: 50 })),
+      interestAccounts: s.optional(
+        s.array(s.string({ max: 200 }), { max: 50 })
+      ),
+      incomeTaxAccounts: s.optional(
+        s.nullable(s.array(s.string({ max: 200 }), { max: 50 }))
+      ),
+      depreciationAccounts: s.optional(
+        s.nullable(s.array(s.string({ max: 200 }), { max: 50 }))
+      ),
+      amortisationAccounts: s.optional(
+        s.nullable(s.array(s.string({ max: 200 }), { max: 50 }))
+      ),
+      nextTwelveMonthsDebtService: s.optional(
+        s.nullable(
+          s.object({
+            amount: s.money({ positive: true }),
+            statedOn: s.date(),
+          })
+        )
+      ),
+      note: s.optional(s.nullable(s.string({ min: 0, max: 600 }))),
     })
   ),
   // #105-3a (tools): a private foundation's investment value at a month
@@ -2839,6 +2891,8 @@ async function handleDrafting(
           ...(await scheduleCChoiceSettings(fyo)),
           // #120 CIT 2b (task c2b): Form C-S account lists (Singapore only).
           ...(await sgCitChoiceSettings(fyo)),
+          // Issue 241 round 2: every covenant set in force.
+          ...(await covenantSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -2909,11 +2963,12 @@ async function handleDrafting(
     input.scheduleCChoices === undefined &&
     input.payee1099 === undefined &&
     input.received1099 === undefined &&
-    input.sgCitChoices === undefined
+    input.sgCitChoices === undefined &&
+    input.covenants === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2930,6 +2985,10 @@ async function handleDrafting(
       { field: 'timeZone' }
     );
   }
+  // Issue 241: a lender's covenants are the owner's agreement; the body
+  // accepts a Delegate, so this key refuses one before anything is written.
+  if (input.covenants !== undefined && input.approverKind === 'delegate')
+    throw delegateRefused();
   const who = {
     approverId: input.approverId,
     approverKind: input.approverKind,
@@ -3188,6 +3247,11 @@ async function handleDrafting(
       input.sgCitChoices === undefined
         ? null
         : await setSgCitChoices(fyo, { ...input.sgCitChoices, ...who });
+    // Issue 241 round 2: one lender's covenant set.
+    const covenantSet =
+      input.covenants === undefined
+        ? null
+        : await setCovenants(fyo, { ...input.covenants, ...who });
     // core r138 (#104 P6): the owner's association kind.
     const kind =
       input.associationKind === undefined
@@ -3282,6 +3346,8 @@ async function handleDrafting(
         ...(await scheduleCChoiceSettings(fyo)),
         // #120 CIT 2b (task c2b): Singapore only.
         ...(await sgCitChoiceSettings(fyo)),
+        // Issue 241 round 2.
+        ...(await covenantSettings(fyo)),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -3348,6 +3414,7 @@ async function handleDrafting(
       ...(payee1099 ? { payee1099Request: payee1099 } : {}),
       ...(received ? { received1099Request: received } : {}),
       ...(sgCit ? { sgCitChoicesRequest: sgCit } : {}),
+      ...(covenantSet ? { covenantsRequest: covenantSet } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -3396,7 +3463,8 @@ async function handleDrafting(
           scheduleC?.changed ||
           payee1099?.changed ||
           received?.changed ||
-          sgCit?.changed
+          sgCit?.changed ||
+          covenantSet?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -3446,6 +3514,7 @@ async function handleDrafting(
         payee1099?.actionId ??
         received?.actionId ??
         sgCit?.actionId ??
+        covenantSet?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -3493,6 +3562,7 @@ async function handleDrafting(
         payee1099?.actionId,
         received?.actionId,
         sgCit?.actionId,
+        covenantSet?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

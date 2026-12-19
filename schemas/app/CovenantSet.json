@@ -1,0 +1,44 @@
+{
+  "name": "CovenantSet",
+  "label": "Covenant Set",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": false,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "lender",
+      "label": "Lender",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "value",
+      "label": "Covenants",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Recorded By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["lender", "approverId", "actionId"]
+}

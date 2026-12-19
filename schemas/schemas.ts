@@ -119,6 +119,7 @@ import PartnershipAllocation from './app/PartnershipAllocation.json';
 import InvestmentValuation from './app/InvestmentValuation.json';
 import Form1120HCount from './app/Form1120HCount.json';
 import Form990PFFigure from './app/Form990PFFigure.json';
+import CovenantSet from './app/CovenantSet.json';
 import SCorpStatedFigure from './app/SCorpStatedFigure.json';
 import TaxDepreciationFigure from './app/TaxDepreciationFigure.json';
 import ApproverKey from './app/ApproverKey.json';
@@ -330,6 +331,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // #105-5 (tools): the preparer's Form 990-PF figures a foundation's
   // owner records (agent-tools/form990pfFigures.ts); the approver's only.
   Form990PFFigure as Schema,
+  // Issue 241 round 2: the owner's covenant sets, one row per save
+  // (agent-tools/covenants.ts); append-only.
+  CovenantSet as Schema,
   // #101 part 2 (tools r153): the owner's stated opening AAA and
   // shareholder payroll codes.
   SCorpStatedFigure as Schema,

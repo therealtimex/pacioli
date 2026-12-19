@@ -68,6 +68,7 @@ import { Fund } from './fund/Fund';
 import { PropertyUnit } from './hoa/PropertyUnit';
 import { Grant } from './foundation/Grant';
 import { DonorRestriction } from './baseModels/DonorRestriction/DonorRestriction';
+import { CovenantSet } from './baseModels/CovenantSet/CovenantSet';
 import { Project } from './baseModels/Project/Project';
 import { POSClosingShift } from './inventory/Point of Sale/POSClosingShift';
 import { ERPNextSyncSettings } from './baseModels/ERPNextSyncSettings/ERPNextSyncSettings';
@@ -149,6 +150,7 @@ export const models = {
   PropertyUnit,
   Grant,
   DonorRestriction,
+  CovenantSet,
   Project,
   POSClosingShift,
   // ERPNext Sync

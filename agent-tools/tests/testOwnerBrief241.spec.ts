@@ -56,6 +56,7 @@ import { getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
+import { setCovenants } from '../covenants';
 import { checkEquality } from './packEquality';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -798,8 +799,8 @@ test("check 9: on master, Singapore's tax, spendable and covenants are NOT_BUILT
         vi: 'Thuế đến hạn trong 30 ngày tới: chưa xây dựng (#235 round 2, Singapore)',
       },
       {
-        en: 'Covenants: not built yet (#241 round 2)',
-        vi: 'Cam kết với ngân hàng: chưa xây dựng (#241 round 2)',
+        en: 'Covenants at their last test: not built yet (#241 round 2)',
+        vi: 'Cam kết tại lần kiểm tra gần nhất: chưa xây dựng (#241 round 2)',
       },
     ],
     'each says what it is and which issue builds it'
@@ -1011,6 +1012,105 @@ test('T (Vietnam): the tax lines come from #235 r1, D3 within 7 days; a refused 
     'D3 on an overdue obligation says since when, as its line does'
   );
   await checkEquality(t, tv, late, 'T late');
+});
+
+test("6.2 D1: below Bank D's saved minimum cash of 100,000 (round 2a)", async (t) => {
+  const saved = await setCovenants(l, {
+    lender: 'Bank D',
+    covenants: [
+      {
+        measure: 'currentRatio',
+        comparator: '>=',
+        threshold: '1.50',
+        testFrequency: 'quarterly',
+      },
+      {
+        measure: 'debtToEquity',
+        comparator: '<=',
+        threshold: '2.00',
+        testFrequency: 'quarterly',
+      },
+      {
+        measure: 'dscr',
+        comparator: '>=',
+        threshold: '1.25',
+        testFrequency: 'quarterly',
+      },
+      {
+        measure: 'minimumCash',
+        comparator: '>=',
+        threshold: '100000',
+        testFrequency: 'monthly',
+      },
+    ],
+    loanAccounts: ['Secured Loans', 'Loans-Non Current'],
+    interestAccounts: ['Interest on Loan'],
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human',
+    reason: "Bank D's facility letter (synthetic)",
+  });
+  t.ok(
+    saved.changed && /^APA-\d+$/.test(String(saved.actionId)),
+    'saved by the owner'
+  );
+  const r = await brief(l);
+  const min = line(r, 'covenants.minimumCash[0]');
+  t.deepEqual(
+    [min.value, min.source.path, min.detail.lender, min.detail.actionId],
+    ['100000', 'sets[0].covenants[3].threshold', 'Bank D', saved.actionId],
+    "the minimum, from the owner's saved set, with its version"
+  );
+  t.deepEqual(min.sentence, {
+    en: "Bank D's minimum cash: 100,000",
+    vi: 'Mức tiền tối thiểu của Bank D: 100.000',
+  });
+  const d1 = r.decisions.find((d: Any) => d.rule === 'D1');
+  t.deepEqual(
+    d1?.lines,
+    ['cash.lowestWeek', 'covenants.minimumCash[0]'],
+    'D1 rests on both'
+  );
+  t.deepEqual(
+    d1?.sentence,
+    {
+      en: "Cash falls to 96,000 in the week of 15 Feb, below your bank's minimum of 100,000: plan now.",
+      vi: 'Tiền giảm còn 96.000 trong tuần từ 15/02, dưới mức tối thiểu ngân hàng yêu cầu là 100.000: cần lên kế hoạch ngay.',
+    },
+    "6.2's D1"
+  );
+  t.deepEqual(
+    r.decisions.map((d: Any) => d.rule),
+    ['D1', 'D2', 'D4', 'D5'],
+    'D1 first'
+  );
+  t.ok(
+    r.sections
+      .find((x: Any) => x.id === 'covenants')
+      .lines.includes('covenants.minimumCash[0]'),
+    'in the covenants section'
+  );
+  await checkEquality(t, l, r, 'L with Bank D');
+  // A lower minimum than the lowest week: no D1 (cash stays at or above it).
+  await setCovenants(l, {
+    lender: 'Bank D',
+    covenants: [
+      {
+        measure: 'minimumCash',
+        comparator: '>=',
+        threshold: '96000',
+        testFrequency: 'monthly',
+      },
+    ],
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human',
+    reason: 'the minimum, lowered (synthetic)',
+  });
+  const r2 = await brief(l);
+  t.notOk(
+    r2.decisions.some((d: Any) => d.rule === 'D1'),
+    'equal to the minimum is not below it'
+  );
+  t.end();
 });
 
 test('no fiscal year: the whole brief is refused NO_FISCAL_YEAR', async (t) => {
