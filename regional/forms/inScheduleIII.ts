@@ -150,7 +150,14 @@ export const IN_SCHEDULE_III_BS: FormDefinition = {
           excludeAccounts: ['Shareholders Funds'],
           sign: -1,
         }),
-        balance({ rootTypes: ['Equity'], sign: -1 }),
+        // Issue 243: a company set up since has Capital Account as its own
+        // Equity root, one set up before under Liabilities; either way it
+        // counts once, by the group above.
+        balance({
+          rootTypes: ['Equity'],
+          excludeAccounts: ['Capital Account'],
+          sign: -1,
+        }),
         // The profit not yet closed (until the year's closing entries).
         balance({ rootTypes: ['Income', 'Expense'], sign: -1 }),
       ],

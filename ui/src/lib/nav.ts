@@ -1088,6 +1088,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   activity: 'activity.title',
   'agent-key': 'agentKey.title',
   'cash-flow': 'cf.title',
+  why: 'nav.why',
   'changes-in-equity': 'ce.title',
   'statutory-forms': 'forms.title',
   'accounting-books': 'books.title',
@@ -1160,6 +1161,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'profit-and-loss': 'full',
   'balance-sheet': 'full',
   'cash-flow': 'full',
+  // Issue 239 round 4: the drivers table, with Volume and Price.
+  why: 'full',
   'changes-in-equity': 'full',
   'general-ledger': 'full',
   ledger: 'full',

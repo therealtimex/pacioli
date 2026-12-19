@@ -1,0 +1,103 @@
+{
+  "success": true,
+  "change": {
+    "subject": {
+      "kind": "account",
+      "key": "Operating Expenses (synthetic)",
+      "label": "Operating Expenses (synthetic)",
+      "accountNumber": null,
+      "rootType": "Expense",
+      "isGroup": false
+    },
+    "fromDate": "2026-11-01",
+    "toDate": "2026-11-30",
+    "currency": "USD",
+    "against": {
+      "base": "budget",
+      "fromDate": "2026-11-01",
+      "toDate": "2026-11-30",
+      "budget": "B 2026",
+      "note": null
+    },
+    "dimension": "account",
+    "top": 20,
+    "filters": {
+      "party": null
+    },
+    "current": "8450.00",
+    "base": "8500.00",
+    "change": "-50.00",
+    "percent": "-0.6",
+    "favourable": true,
+    "worthExplaining": {
+      "value": false,
+      "percentTest": false,
+      "amountTest": false,
+      "thresholds": {
+        "percent": "10",
+        "share": "1",
+        "amount": "355.00",
+        "from": "income",
+        "income": "35500.00",
+        "expense": "28850.00",
+        "floor": "100.00"
+      },
+      "sentence": {
+        "en": "We explain a change when it is at least 10% and at least USD 355 (1% of this period's income).",
+        "vi": "Chúng tôi giải thích một thay đổi khi nó từ 10% trở lên và từ 355 USD trở lên (1% thu nhập kỳ này).",
+        "parts": [
+          {
+            "part": "threshold",
+            "amount": "355.00",
+            "percent": "10"
+          }
+        ]
+      }
+    },
+    "drivers": [
+      {
+        "key": "Operating Expenses (synthetic)",
+        "label": "Operating Expenses (synthetic)",
+        "current": "8450.00",
+        "base": "8500.00",
+        "change": "-50.00",
+        "percent": "-0.6",
+        "favourable": true,
+        "flag": null
+      }
+    ],
+    "rest": {
+      "amount": "0.00",
+      "count": 0,
+      "ups": "0.00",
+      "downs": "0.00"
+    },
+    "ups": "0.00",
+    "downs": "-50.00",
+    "ties": {
+      "drivers": true,
+      "upsAndDowns": true
+    },
+    "sentence": {
+      "en": "Operating Expenses (synthetic) moved 50 (−0.6%), under both the 10% test and the 355 amount test, so it is not explained.",
+      "vi": "Operating Expenses (synthetic) thay đổi 50 (−0,6%), dưới cả ngưỡng 10% và ngưỡng số tiền 355, nên không cần giải thích.",
+      "parts": [
+        {
+          "part": "subject",
+          "label": "Operating Expenses (synthetic)",
+          "amount": "-50.00",
+          "percent": "-0.6"
+        },
+        {
+          "part": "threshold",
+          "amount": "355.00"
+        }
+      ]
+    }
+  },
+  "dimensions": [
+    "account",
+    "costCenter"
+  ],
+  "groups": []
+}

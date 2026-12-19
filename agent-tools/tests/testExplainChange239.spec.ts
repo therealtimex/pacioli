@@ -24,18 +24,22 @@
  *
  * All names and figures are made up (shared rule 9).
  */
+import fs from 'fs';
 import type { Fyo } from 'fyo';
 import { DateTime } from 'luxon';
+import path from 'path';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
+import { VIEWER_VIEWS } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { formatUnits, parseUnits } from '../decimal';
 import { openingExplains } from '../finance/bridge';
 import {
   flagOf,
+  groupAccounts,
   Key,
   pvWords,
   rankKeys,
@@ -45,6 +49,7 @@ import {
 import { priceVolume, PV_CONVENTION, quantityUnits } from '../finance/items';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { handleViewRequest, ViewRoute } from '../viewHttp';
 
 const APPROVER_TOKEN = 'test-approver-token-explain-change-239-0123456789';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1692,6 +1697,215 @@ test('4.6 on its own: the four cases, exact quantities, one rounding', (t) => {
     'the words: case 1, case 4 both ways, nothing for new'
   );
   t.end();
+});
+
+/**
+ * Round 4: the views the pages read (viewHttp.ts `why` and `cash-bridge`).
+ * Their answers are the UI's fixtures (ui/tests/fixtures/view/why239-*):
+ * RECORD_239=1 writes them; otherwise each must still be what the view
+ * gives, so the page's tests read real answers.
+ */
+const FIXTURES = path.resolve(__dirname, '../../ui/tests/fixtures/view');
+function pinned(t: test.Test, file: string, payload: unknown) {
+  const now = JSON.parse(JSON.stringify(payload));
+  const at = path.join(FIXTURES, file);
+  if (process.env.RECORD_239 === '1')
+    fs.writeFileSync(at, `${JSON.stringify(now, null, 2)}\n`);
+  t.deepEqual(
+    now,
+    JSON.parse(fs.readFileSync(at, 'utf8')),
+    `${file}: the view's answer as the UI's fixture has it`
+  );
+}
+
+test('round 4: the views why and cash-bridge (B, November)', async (t) => {
+  const view = async (route: string, query: Record<string, string>) =>
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: route as ViewRoute,
+        params: {},
+        query,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+  const NOV_Q = { from: NOV.fromDate, to: NOV.toDate };
+  const counts = await rowCounts();
+
+  const party = await view('why', {
+    ...NOV_Q,
+    subject: 'totalIncome',
+    dimension: 'party',
+    top: '20',
+  });
+  t.equal(party.status, 200, 'why answers');
+  t.deepEqual(
+    party.payload.change,
+    JSON.parse(
+      JSON.stringify(
+        await explain({ subject: 'totalIncome', dimension: 'party', top: 20 })
+      )
+    ),
+    'its change is explain_change, as asked'
+  );
+  t.deepEqual(
+    [party.payload.dimensions, party.payload.groups],
+    [['account', 'party', 'document', 'item'], []],
+    'revenue splits by account, party, document and item (no centre or project here); groups only by account'
+  );
+  pinned(t, 'why239-revenue-party.json', party.payload);
+
+  const item = await view('why', {
+    ...NOV_Q,
+    subject: 'totalIncome',
+    dimension: 'item',
+    top: '20',
+  });
+  t.equal(item.status, 200, 'by item');
+  t.ok(item.payload.change.items.priceVolume, 'with its price and volume');
+  pinned(t, 'why239-revenue-item.json', item.payload);
+
+  const opex = await view('why', { ...NOV_Q, subject: OPEX, top: '20' });
+  t.deepEqual(
+    [opex.payload.change.worthExplaining.value, opex.payload.dimensions],
+    [false, ['account', 'party', 'costCenter', 'document', 'item']],
+    'operating expenses: not worth explaining (check 7); its rows have cost centres, its bill lines items'
+  );
+  pinned(t, 'why239-opex.json', opex.payload);
+  const budget = await view('why', {
+    ...NOV_Q,
+    subject: OPEX,
+    base: 'budget',
+    budget: 'B 2026',
+    dimension: 'costCenter',
+  });
+  t.deepEqual(
+    [budget.status, budget.payload.dimensions],
+    [200, ['account', 'costCenter']],
+    'against the budget: account and cost centre only (a budget has no party, document or item)'
+  );
+  // Verifier v54 S3-2: a budget answer by account, so the page's ▸ against
+  // the budget (to cost centre, keeping the budget) is read on a real one.
+  const byBudget = await view('why', {
+    ...NOV_Q,
+    subject: OPEX,
+    base: 'budget',
+    budget: 'B 2026',
+    top: '20',
+  });
+  t.deepEqual(
+    [
+      byBudget.status,
+      byBudget.payload.change.dimension,
+      byBudget.payload.change.against.base,
+      byBudget.payload.change.drivers.length > 0,
+    ],
+    [200, 'account', 'budget', true],
+    'operating expenses against B 2026, by account: drivers to narrow'
+  );
+  pinned(t, 'why239-opex-budget.json', byBudget.payload);
+
+  const byAccount = await view('why', {
+    ...NOV_Q,
+    subject: 'netProfit',
+    dimension: 'account',
+    top: '20',
+  });
+  t.deepEqual(
+    byAccount.payload.groups,
+    await groupAccounts(
+      fyo,
+      byAccount.payload.change.drivers.map((d: Any) => d.key)
+    ),
+    'by account: the drivers that are groups'
+  );
+  const tree = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'isGroup'],
+  })) as { name: string; isGroup: number | boolean }[];
+  const aGroup = tree.find((a) => a.isGroup)!.name;
+  const aLeaf = tree.find((a) => !a.isGroup)!.name;
+  t.deepEqual(
+    await groupAccounts(fyo, [aLeaf, null, aGroup, 'No such account']),
+    [aGroup],
+    'groupAccounts: a group only; a leaf, null and an unknown name are not'
+  );
+
+  const csv = await view('why', {
+    ...NOV_Q,
+    subject: 'totalIncome',
+    dimension: 'party',
+    top: '3',
+    format: 'csv',
+  });
+  const lines = csv.payload.change.csv.trim().split('\n');
+  t.deepEqual(
+    [lines[0], lines.length - 1, lines[5]],
+    [
+      'key,label,referenceType,referenceName,flag,current,base,change,percent,quantityCurrent,quantityBase,volume,price',
+      6,
+      ',no party,,,new,400.00,0.00,400.00,,,,,',
+    ],
+    "CSV: every driver, not the top 3: five customers and check 10's journal entry (no party), one header"
+  );
+  t.equal(
+    lines[1],
+    'T,T,,,new,4500.00,0.00,4500.00,,,,,',
+    'a driver as its figures, as explain_change gives them'
+  );
+
+  const refused = await view('why', { ...NOV_Q, subject: 'No such thing' });
+  t.deepEqual(
+    [refused.status, refused.payload.code, refused.payload.details?.field],
+    [404, 'NOT_FOUND', 'subject'],
+    "a subject explain_change doesn't know: refused on subject"
+  );
+  const noDates = await view('why', { subject: 'totalIncome' });
+  t.equal(noDates.status, 400, 'why needs its dates');
+
+  const bridge = await view('cash-bridge', NOV_Q);
+  t.equal(bridge.status, 200, 'cash-bridge answers');
+  t.deepEqual(
+    bridge.payload.cashBridge,
+    JSON.parse(JSON.stringify(await read('get_cash_bridge', NOV))),
+    'its bridge is get_cash_bridge'
+  );
+  t.equal(bridge.payload.b03Form, null, 'a US company has no B03');
+  pinned(t, 'why239-bridge.json', bridge.payload);
+  const bridgeCsv = await view('cash-bridge', { ...NOV_Q, format: 'csv' });
+  const rows = bridgeCsv.payload.cashBridge.csv.trim().split('\n');
+  t.deepEqual(
+    [rows[0], rows.length - 1],
+    [
+      'kind,section,line,label,amount',
+      bridge.payload.cashBridge.steps.length + 2,
+    ],
+    'its CSV: the start, each step, the end'
+  );
+
+  const pl = await view('profit-and-loss', {
+    ...NOV_Q,
+    compare: 'previousPeriod',
+  });
+  pinned(t, 'why239-pl-compare.json', pl.payload);
+  // Verifier v54 S3-1: monthly columns with Compare, October to November,
+  // so the page's Change is read as the period's total less the
+  // comparison's total, never a month's.
+  const monthly = await view('profit-and-loss', {
+    from: '2026-10-01',
+    to: NOV.toDate,
+    periodicity: 'monthly',
+    compare: 'previousPeriod',
+  });
+  t.equal(monthly.status, 200, 'the P&L by month with Compare');
+  pinned(t, 'why239-pl-compare-monthly.json', monthly.payload);
+
+  t.deepEqual(
+    [VIEWER_VIEWS.has('why'), VIEWER_VIEWS.has('cash-bridge')],
+    [true, true],
+    'a viewer reads both, as the statements'
+  );
+  t.deepEqual(await rowCounts(), counts, 'the views wrote nothing');
 });
 
 test('cleanup', async () => {

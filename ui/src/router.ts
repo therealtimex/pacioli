@@ -96,6 +96,7 @@ import OrderDetail from './pages/OrderDetail.vue';
 import PricesUnits from './pages/PricesUnits.vue';
 import PriceListDetail from './pages/PriceListDetail.vue';
 import CashFlow from './pages/CashFlow.vue';
+import Why from './pages/Why.vue';
 import ChangesInEquity from './pages/ChangesInEquity.vue';
 import StatutoryForms from './pages/StatutoryForms.vue';
 import AccountingBooks from './pages/AccountingBooks.vue';
@@ -276,6 +277,8 @@ export const router = createRouter({
     { path: '/agent-key', name: 'agent-key', component: AgentKey },
     // r15, read-only: #28, #29, #32/#27, #8, #10/#13.
     { path: '/cf', name: 'cash-flow', component: CashFlow },
+    // Issue 239 round 4: why a figure changed (from a statement's figure).
+    { path: '/why', name: 'why', component: Why },
     { path: '/equity', name: 'changes-in-equity', component: ChangesInEquity },
     { path: '/forms', name: 'statutory-forms', component: StatutoryForms },
     // task 108b (issue 108): TT133's accounting books (Vietnam).

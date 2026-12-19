@@ -57,7 +57,7 @@ import {
 import type { FundProfitAndLossAnswer } from '../lib/association';
 import { amt, day, isIsoDate, periodText, today } from '../lib/format';
 import { defaultPeriod } from '../lib/views';
-import { session } from '../lib/session';
+import { isNamedApprover, session } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { errorWords } from '../lib/pageState';
@@ -73,6 +73,8 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
 import FirstYearCompareNote from '../components/FirstYearCompareNote.vue';
 import CsvButton from '../components/CsvButton.vue';
+import { redirectFor } from '../lib/credentials';
+import { changeOf, plSubject, saySigned, whyLink } from '../lib/why';
 import DimensionFilter from '../components/DimensionFilter.vue';
 import FundStatement from '../components/FundStatement.vue';
 
@@ -296,6 +298,64 @@ function setBar(key: string, value: string) {
     });
 }
 /** #72 R2: a figure's ledger (its account, its column's query), or null. */
+/**
+ * Issue 239 round 4 (Product/UX Q3): with Compare on, a Change column
+ * (the total less the comparison's total), each figure opening why it
+ * changed. Only where explain_change reads the same figures: not grouped,
+ * no cost centre or project filter, no closing entries kept in.
+ */
+const changeOn = computed(
+  () =>
+    !!periodic.value?.comparative &&
+    !withClosing.value &&
+    Object.keys(dims.value).length === 0 &&
+    !redirectFor(session.role, isNamedApprover(), 'why')
+);
+/**
+ * Product/UX S4-7: Compare on, but no Change column (a cost centre or
+ * project filter, or the closing entries kept in): a quiet line says why,
+ * as the Compare-off hint says where it would be.
+ */
+const changeHidden = computed(
+  () =>
+    !!periodic.value?.comparative &&
+    !changeOn.value &&
+    (withClosing.value || Object.keys(dims.value).length > 0) &&
+    !redirectFor(session.role, isNamedApprover(), 'why')
+);
+/** The Compare-off hint: where the Change column would be. */
+const compareHint = computed(
+  () =>
+    !!periodic.value &&
+    !periodic.value.comparative &&
+    compare.value === 'none' &&
+    !redirectFor(session.role, isNamedApprover(), 'why')
+);
+/** The current total's column and the comparison's (always the last). */
+const totals = computed(() => ({
+  current: columns.value.reduce((k, c, i) => (c.comparative ? k : i), -1),
+  comparative: columns.value.length - 1,
+}));
+const changeFor = (values: string[]) =>
+  changeOf(
+    values[totals.value.current] ?? '',
+    values[totals.value.comparative] ?? ''
+  );
+const whyFor = (r: (typeof rows.value)[number]) => {
+  const subject = plSubject(r);
+  const d = plData.value;
+  return subject && d
+    ? whyLink(
+        {
+          subject,
+          from: d.fromDate,
+          to: d.toDate,
+          base: compare.value as 'previousPeriod' | 'previousYear',
+        },
+        { via: 'pl', back: route.query }
+      )
+    : null;
+};
 const link = (account: string | undefined, j: number) =>
   ledgerLink(account, columns.value[j]?.ledger, {
     via: 'pl',
@@ -353,6 +413,20 @@ watch(
         @change="setDims"
       />
     </StatementBar>
+    <p
+      v-if="compareHint"
+      class="text-sm text-text-muted"
+      data-test="pl-compare-hint"
+    >
+      {{ t('why.compareHint') }}
+    </p>
+    <p
+      v-if="changeHidden"
+      class="text-sm text-text-muted"
+      data-test="pl-change-hidden"
+    >
+      {{ t('why.changeHidden') }}
+    </p>
     <Notice v-if="withClosing" level="note" data-test="pl-with-closing">{{
       t('pl.withClosingEntries')
     }}</Notice>
@@ -417,7 +491,10 @@ watch(
              from five, one card per row up to 639 px, each figure labelled
              with its period. -->
         <table
-          :class="statementTableClass(columns.length)"
+          :class="[
+            statementTableClass(columns.length + (changeOn ? 1 : 0)),
+            { 'pl-with-change': changeOn },
+          ]"
           role="table"
           data-test="pl-table"
         >
@@ -456,6 +533,15 @@ watch(
                   })
                 }}
               </th>
+              <th
+                v-if="changeOn"
+                role="columnheader"
+                rowspan="2"
+                class="num"
+                data-test="pl-change-head"
+              >
+                {{ t('why.col.change') }}
+              </th>
             </tr>
             <tr role="row">
               <th v-if="!sideRow" role="columnheader" class="cell-account">
@@ -484,6 +570,14 @@ watch(
                     }}</span></template
                   ></span
                 >
+              </th>
+              <th
+                v-if="changeOn && !sideRow"
+                role="columnheader"
+                class="num"
+                data-test="pl-change-head"
+              >
+                {{ t('why.col.change') }}
               </th>
             </tr>
           </thead>
@@ -531,6 +625,31 @@ watch(
                 >
                 <template v-else>{{
                   r.values[j] === '' ? '' : amt(r.values[j])
+                }}</template>
+              </td>
+              <td
+                v-if="changeOn"
+                class="num"
+                :class="{ 'cell-none': changeFor(r.values) === null }"
+                role="cell"
+                :data-label="t('why.col.change')"
+                data-test="pl-change"
+              >
+                <router-link
+                  v-if="changeFor(r.values) !== null && whyFor(r)"
+                  :to="whyFor(r)!"
+                  class="fig-link"
+                  :aria-label="
+                    t('why.changeLink', {
+                      subject: r.labelKey ? t(r.label) : r.label,
+                      amount: saySigned(changeFor(r.values)!, session.lang),
+                    })
+                  "
+                  data-test="pl-why"
+                  >{{ amt(changeFor(r.values)) }}</router-link
+                >
+                <template v-else>{{
+                  changeFor(r.values) === null ? '' : amt(changeFor(r.values))
                 }}</template>
               </td>
             </tr>

@@ -107,6 +107,7 @@
     "Equity": {
       "Current Year Earnings": {},
       "Proposed Dividends": {},
+      "Reserves and Surplus": {},
       "Retained Earnings": {},
       "Share Capital": {},
       "rootType": "Equity"
@@ -255,10 +256,6 @@
       "rootType": "Income"
     },
     "Liabilities": {
-      "Capital Account": {
-        "Reserves and Surplus": {},
-        "Shareholder Funds": {}
-      },
       "Current liabilities": {
         "Accounts Payable": {
           "Creditors": {

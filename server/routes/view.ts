@@ -70,6 +70,9 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   // #139 (task hh5): a Vietnamese landlord's page.
   landlord: '/api/view/landlord',
   'cash-flow': '/api/view/cash-flow',
+  // Issue 239 round 4: the cash bridge and the drivers page.
+  'cash-bridge': '/api/view/cash-bridge',
+  why: '/api/view/why',
   'changes-in-equity': '/api/view/changes-in-equity',
   'fixed-assets': '/api/view/fixed-assets',
   allocations: '/api/view/allocations',
