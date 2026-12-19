@@ -1,0 +1,210 @@
+import { h } from 'vue';
+import type { VNodeChild } from 'vue';
+import VndStatementRates from '../../src/components/VndStatementRates.vue';
+import type { StatementRatesView } from '../../src/lib/vndStatements';
+import { as, SIGNED_IN } from '../as';
+import { defineEntry } from '../types';
+
+const NEEDS: StatementRatesView['needs'] = [
+  { input: 'closingRate', words: '', forms: ['VN-B01-DN'] },
+  {
+    input: 'averageRate',
+    words: '',
+    forms: ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'],
+  },
+  { input: 'openingRate', words: '', forms: ['VN-B03-DN'] },
+  { input: 'comparativeAverageRate', words: '', forms: ['VN-B01-DN'] },
+  {
+    input: 'spotRates',
+    words: '',
+    date: '2026-01-05',
+    usd: '10000.00',
+    forms: ['VN-B01-DN'],
+  },
+  {
+    input: 'spotRates',
+    words: '',
+    date: '2026-08-10',
+    usd: '2500.00',
+    forms: ['VN-B01-DN'],
+  },
+  {
+    input: 'equityAtStart',
+    words: '',
+    account: '41111',
+    usd: '120000.00',
+    forms: ['VN-B01-DN'],
+  },
+  {
+    input: 'equityAtStart',
+    words: '',
+    account: '4212',
+    usd: '18450.75',
+    forms: ['VN-B01-DN'],
+  },
+];
+const NOTHING_SAVED: StatementRatesView = {
+  fiscalYear: { fromDate: '2026-01-01', toDate: '2026-12-31' },
+  ended: true,
+  years: [{ fromDate: '2026-01-01', toDate: '2026-12-31' }],
+  firstEnds: null,
+  booksCurrency: 'USD',
+  needs: NEEDS,
+  missing: NEEDS,
+  complete: false,
+  forms: [],
+  saved: { used: [], savedOn: null, replacedOn: null, earlier: [] },
+};
+/** Part saved, the opening and comparative rates the year before's. */
+const PART_SAVED: StatementRatesView = {
+  ...NOTHING_SAVED,
+  missing: NEEDS.filter(
+    (n) => n.input === 'equityAtStart' || n.date === '2026-08-10'
+  ),
+  saved: {
+    used: [
+      { input: 'closingRate', key: '', value: '26200', savedOn: '2027-01-12' },
+      {
+        input: 'averageRate',
+        key: '',
+        value: '25810.5',
+        savedOn: '2027-01-12',
+      },
+      {
+        input: 'openingRate',
+        key: '',
+        value: '25450',
+        savedOn: '2026-01-20',
+        fromYearBefore: true,
+      },
+      {
+        input: 'comparativeAverageRate',
+        key: '',
+        value: '24900',
+        savedOn: '2026-01-20',
+        fromYearBefore: true,
+      },
+      {
+        input: 'spotRates',
+        key: '2026-01-05',
+        value: '25080',
+        savedOn: '2027-01-12',
+      },
+    ],
+    savedOn: '2027-01-12',
+    replacedOn: null,
+    earlier: [],
+  },
+};
+const COMPLETE: StatementRatesView = {
+  ...PART_SAVED,
+  missing: [],
+  complete: true,
+  saved: {
+    ...PART_SAVED.saved,
+    used: [
+      ...PART_SAVED.saved.used,
+      {
+        input: 'spotRates',
+        key: '2026-08-10',
+        value: '25990',
+        savedOn: '2027-01-14',
+      },
+      {
+        input: 'equityAtStart',
+        key: '41111',
+        value: '3054000000',
+        savedOn: '2027-01-14',
+      },
+      {
+        input: 'equityAtStart',
+        key: '4212',
+        value: '469575000',
+        savedOn: '2027-01-14',
+      },
+    ],
+    savedOn: '2027-01-14',
+    replacedOn: '2027-01-12',
+    earlier: [
+      { input: 'closingRate', key: '', value: '2620', savedOn: '2027-01-10' },
+    ],
+  },
+};
+
+const section =
+  (
+    view: StatementRatesView,
+    o: { typed?: Record<string, string>; changing?: boolean } = {},
+    who = SIGNED_IN.vnOwner,
+    lang?: 'en' | 'vi' | 'pl'
+  ) =>
+  (): VNodeChild =>
+    as({ ...who, lang }, () =>
+      h(VndStatementRates, {
+        view,
+        typed: o.typed ?? {},
+        changing: !!o.changing,
+      })
+    );
+
+export default defineEntry({
+  id: 'vnd-statement-rates',
+  title: 'Statements in VND: the year’s rates',
+  group: 'Statements',
+  source: 'VndStatementRates.vue',
+  about:
+    'Issue 111 C2: on the forms page in VND, a fiscal year’s rates asked once for B01-DN, B02-DN and B03-DN, in the form’s place. Fields only for what’s missing, what’s saved listed above them (the year before’s marked), the figure read back under each field, a doubt when a rate is far from the year’s others, and how many are still missing. Change opens them all, with the earlier rates and a note for statements already printed. Anyone but the owner sees what’s missing, by name.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'Nothing saved yet (English)',
+      render: section(NOTHING_SAVED, {}, SIGNED_IN.vnOwner, 'en'),
+    },
+    {
+      id: 'part-vi',
+      kind: 'other',
+      label: 'Part saved, the rest typed and read back (Vietnamese)',
+      render: section(
+        PART_SAVED,
+        {
+          typed: {
+            'spotRates|2026-08-10': '25.990',
+            'equityAtStart|41111': '3.054.000.000',
+            'equityAtStart|4212': '46.957.500',
+          },
+        },
+        SIGNED_IN.vnOwner,
+        'vi'
+      ),
+    },
+    {
+      id: 'typed-wrong-pl',
+      kind: 'error',
+      label: 'Typed two ways and not whole đồng (Polish)',
+      render: section(
+        PART_SAVED,
+        {
+          typed: {
+            'spotRates|2026-08-10': '25,990',
+            'equityAtStart|41111': '3 054 000 000,5',
+          },
+        },
+        SIGNED_IN.vnOwner,
+        'pl'
+      ),
+    },
+    {
+      id: 'change',
+      kind: 'other',
+      label: 'Change: every rate, the earlier ones, the note',
+      render: section(COMPLETE, { changing: true }, SIGNED_IN.vnOwner, 'en'),
+    },
+    {
+      id: 'viewer',
+      kind: 'other',
+      label: 'A viewer: what’s missing, by name',
+      render: section(PART_SAVED, {}, SIGNED_IN.viewer, 'en'),
+    },
+  ],
+});
