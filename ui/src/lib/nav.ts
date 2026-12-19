@@ -540,6 +540,9 @@ const LISTS: Link[] = [
 // the fixed assets (#37) and the prepaid and deferred schedules (#38).
 const MONTH_END: Link[] = [
   { to: '/month-end', key: 'nav.closing' },
+  // Issue 237 round 3 (Product/UX 237 r3 Q2): reviewing a period's control
+  // findings is part of closing it.
+  { to: '/control-findings', key: 'nav.controlFindings' },
   { to: '/assets', key: 'nav.assets' },
   { to: '/schedules', key: 'nav.schedules' },
 ];
@@ -642,6 +645,7 @@ const OWNER_KEEPS: ReadonlySet<string> = new Set([
   '/contacts',
   '/csv-imports',
   '/month-end',
+  '/control-findings',
   '/assets',
   '/stock/balance',
   '/stock/ledger',
@@ -1109,6 +1113,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   shareholders: 'sCorp.shareholders.title',
   partners: 'partners.title',
   'month-end': 'close.title',
+  'control-findings': 'controlFindings.page.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
   loyalty: 'loyalty.title',
@@ -1283,6 +1288,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'party-gst': '48',
   settings: '48',
   'month-end': '48',
+  // Issue 237 round 3: a list of findings with their forms, as Month end.
+  'control-findings': '48',
   // Task ga7 (Product/UX ga7 Q4): the stock tie is a statement, 48 rem.
   'stock-tie': '48',
   'till-cashiers': '48',

@@ -887,7 +887,7 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
     "answer_household_owner_money is not an agent tool: only the owner or a named approver answers whether an entry is the owner's own money, on the Household page (POST /api/approvals/household-owner-answer). Agents read the answers with get_household_owner_money (toCheck).",
   // Issue 237 round 3: a person dismisses a control finding and signs off.
   answer_control_finding:
-    'answer_control_finding is not an agent tool: only the owner or a named approver dismisses a control finding (or takes a dismissal back), on the approver surface (POST /api/approvals/control-finding-answer). Agents read the answers with get_control_findings and ask the person.',
+    'answer_control_finding is not an agent tool: only the owner or a named approver dismisses a control finding (or takes a dismissal back), on the Control findings page (POST /api/approvals/control-finding-answer). Agents read the answers with get_control_findings and ask the person.',
   sign_off_control_findings:
     "sign_off_control_findings is not an agent tool: only the owner or a named approver signs off a period's review of control findings (POST /api/approvals/control-signoff). Agents read the sign-offs with get_control_findings.",
   // #139 (task hh5): a landlord's filing choice and allowance spread.

@@ -1740,6 +1740,52 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       ),
 
     /**
+     * Issue 237 round 3: dismiss a control finding of a period, or take the
+     * dismissal back; the owner or a named approver (in their sign-in's
+     * name). Recorded once, never changed; posts nothing.
+     */
+    controlFindingAnswer: (
+      token: string,
+      body: {
+        fromDate: string;
+        toDate: string;
+        fingerprint: string;
+        answer: 'dismissed' | 'undone';
+        category?: string | null;
+        note: string;
+        approverId: string;
+        approverKind: 'human';
+      }
+    ) =>
+      call<{
+        fingerprint: string;
+        status: string;
+        answer: { id: string; samePerson: boolean };
+      }>(token, 'POST', 'api/approvals/control-finding-answer', body),
+
+    /**
+     * Issue 237 round 3: sign off a period's findings as read (`digest`);
+     * CONFLICT (FINDINGS_CHANGED, details.digest) when they changed since.
+     */
+    controlSignOff: (
+      token: string,
+      body: {
+        fromDate: string;
+        toDate: string;
+        note: string;
+        digest: string;
+        approverId: string;
+        approverKind: 'human';
+      }
+    ) =>
+      call<{ signOff: { id: string } }>(
+        token,
+        'POST',
+        'api/approvals/control-signoff',
+        body
+      ),
+
+    /**
      * ui r172 (core2 r169, #90): add a donor restriction or change one
      * (retire it, bring it back); owner only; recorded, posts nothing.
      */
