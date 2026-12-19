@@ -1,0 +1,255 @@
+/**
+ * Issue 237 round 1: open control findings on the approval pages.
+ *
+ * - controlFindingLine: one sentence per finding, naming the other
+ *   documents: an exact bill (by what matched), a likely bill, a payment.
+ * - The note (ControlFindingsNote.vue) is an attention notice: its title,
+ *   a line per finding, and that it is a warning only.
+ * - The approval page shows it beside the document, the batch page beside
+ *   each item, with the batch's count above; only when there is one.
+ * - Its words exist in en, vi and pl, with the same placeholders.
+ *
+ * Synthetic values only (rule 9).
+ */
+import fs from 'fs';
+import path from 'path';
+import test from 'tape';
+import { createSSRApp, h } from 'vue';
+import type { DefineComponent } from 'vue';
+import { renderToString } from '@vue/server-renderer';
+import {
+  controlFindingLine,
+  controlFindingParts,
+} from '../src/lib/controlFindings';
+import { translate, translateCount } from '../src/lib/i18n';
+import type { Lang } from '../src/lib/i18n';
+import type { ControlFinding } from '../src/lib/view';
+import { loadSfc } from './sfc';
+
+const reason = { en: '', vi: '' };
+const exact: ControlFinding = {
+  rule: 'DUPLICATE_BILL',
+  strength: 'exact',
+  fingerprint: 'f1',
+  others: ['PINV-1001'],
+  matchedBy: ['billNumber'],
+  reason,
+};
+const likely: ControlFinding = {
+  rule: 'DUPLICATE_BILL',
+  strength: 'likely',
+  fingerprint: 'f2',
+  others: ['PINV-1007', 'PINV-1009'],
+  reason,
+};
+const payment: ControlFinding = {
+  rule: 'DUPLICATE_PAYMENT',
+  fingerprint: 'f3',
+  others: ['PAY-1001'],
+  reason,
+};
+const words =
+  (lang: Lang) => (key: string, params?: Record<string, string | number>) =>
+    translate(lang, key, params);
+
+test('one sentence per finding, naming the others', (t) => {
+  const en = words('en');
+  t.equal(
+    controlFindingLine(exact, en),
+    'It looks like the same bill as PINV-1001: the same supplier’s bill number.',
+    'exact, by the bill number'
+  );
+  t.equal(
+    controlFindingLine({ ...exact, matchedBy: ['einvoice', 'peppol'] }, en),
+    'It looks like the same bill as PINV-1001: the same e-invoice (the seller’s tax code, series and number) and the same Peppol document.',
+    'exact by two keys: both said'
+  );
+  t.equal(
+    controlFindingLine(likely, en),
+    'It may be the same bill as PINV-1007, PINV-1009: the same supplier and total, dated no more than a week apart.',
+    'likely, two others'
+  );
+  t.equal(
+    controlFindingLine(payment, en),
+    'It may be the same payment as PAY-1001: the same supplier and amount, paid no more than 3 days apart, with money left on account.',
+    'a payment'
+  );
+  t.equal(
+    controlFindingLine({ ...exact, matchedBy: ['einvoice'] }, words('vi')),
+    'Có vẻ là cùng một hóa đơn với PINV-1001: cùng hóa đơn điện tử (mã số thuế người bán, ký hiệu và số hóa đơn).',
+    'in Vietnamese'
+  );
+  t.equal(
+    controlFindingLine(payment, words('pl')),
+    'Może to być ta sama płatność co PAY-1001: ten sam dostawca i ta sama kwota, zapłacone najwyżej 3 dni od siebie, a część pieniędzy nie jest przypisana do faktury.',
+    'in Polish'
+  );
+  t.equal(
+    controlFindingLine(
+      { ...exact, suppliers: ['Oak Flour Co', 'Oak Flour Company'] },
+      en
+    ),
+    'It looks like the same bill as PINV-1001: the same supplier’s bill number. They are under different supplier records with the same tax ID (Oak Flour Co, Oak Flour Company): the supplier may have been entered twice.',
+    'two supplier records: said'
+  );
+  t.end();
+});
+
+test('the note: attention, its title, a line per finding, a warning only', async (t) => {
+  const Note = loadSfc(
+    path.resolve(__dirname, '../src/components/ControlFindingsNote.vue')
+  ) as DefineComponent;
+  const render = async (props: Record<string, unknown>) => {
+    const { createMemoryHistory, createRouter } = await import('vue-router');
+    const { APP_ROUTES } = await import('../gallery/routes');
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: APP_ROUTES.map(([p, name]) => ({
+        path: p,
+        name,
+        component: { template: '<i />' },
+      })),
+    });
+    const app = createSSRApp({ render: () => h(Note, props) });
+    app.use(router);
+    return renderToString(app);
+  };
+  const out = await render({ findings: [exact, payment] });
+  const text = out.replace(/<[^>]+>/g, '');
+  t.ok(/data-level="attention"/.test(out), 'an attention notice');
+  t.ok(out.includes('This may be a duplicate'), 'its title');
+  t.equal(
+    (out.match(/data-test="control-finding"/g) ?? []).length,
+    2,
+    'a line per finding'
+  );
+  t.ok(
+    text.includes('It looks like the same bill as PINV-1001:') &&
+      text.includes('It may be the same payment as PAY-1001:'),
+    'each sentence'
+  );
+  t.ok(
+    out.includes('A warning only: it changes nothing you approve.'),
+    'it says it is a warning only'
+  );
+  t.ok(
+    out.includes('href="/doc/PurchaseInvoice/PINV-1001"') &&
+      out.includes('href="/doc/Payment/PAY-1001"'),
+    'S3-1: each other document is a link to its page'
+  );
+  const inBatch = await render({ findings: [exact], inBatch: true });
+  t.ok(
+    inBatch.includes('Reject sends the whole batch back') &&
+      !inBatch.includes('reject the draft'),
+    'S3-3: in a batch it says Reject sends the whole batch back'
+  );
+  t.end();
+});
+
+test('S3-1: the sentence in pieces, punctuation kept with its link', (t) => {
+  t.deepEqual(
+    controlFindingParts(likely, (k, p) => translate('en', k, p)),
+    [
+      { text: 'It may be the same bill as ' },
+      { doc: 'PINV-1007', schemaName: 'PurchaseInvoice', glued: ',' },
+      { text: ' ' },
+      { doc: 'PINV-1009', schemaName: 'PurchaseInvoice', glued: ':' },
+      {
+        text: ' the same supplier and total, dated no more than a week apart.',
+      },
+    ],
+    'two links, each with its comma or colon'
+  );
+  t.end();
+});
+
+test('the pages show it only when there is one; the batch counts them', (t) => {
+  const page = (f: string) =>
+    fs.readFileSync(path.resolve(__dirname, '../src/pages', f), 'utf8');
+  const single = page('ApprovalDetail.vue');
+  t.ok(
+    /<ControlFindingsNote\s+v-if="approval\.controlFindings\?\.length"\s+:findings="approval\.controlFindings"/.test(
+      single
+    ),
+    'the approval page: beside the document, when it has findings'
+  );
+  const batch = page('BatchDetail.vue');
+  t.ok(
+    /<ControlFindingsNote\s+v-if="item\.controlFindings\?\.length"\s+:findings="item\.controlFindings"\s+in-batch/.test(
+      batch
+    ),
+    'the batch page: beside each item with findings, with the batch’s Reject words'
+  );
+  t.ok(
+    /v-if="batch\.controlFindings"[\s\S]{0,120}data-test="batch-control-findings"[\s\S]{0,200}t\('controlFindings\.batch', \{\s*count: batch\.controlFindings\.documents/.test(
+      batch
+    ),
+    'and the count above, when there is one'
+  );
+  t.ok(
+    /v-for="\(name, i\) in duplicateItems"[\s\S]{0,200}data-test="batch-control-findings-jump"\s+@click="jumpToItem\(name\)"/.test(
+      batch
+    ),
+    'S4: each document named, a jump to its item'
+  );
+  t.ok(
+    /v-if="batch\.controlFindings"\s+class="block text-status-warn-fg"\s+data-test="batch-control-findings-summary"[\s\S]{0,120}tn\(\s*'controlFindings\.batchSummary',\s*batch\.controlFindings\.documents/.test(
+      batch
+    ),
+    'S3-2: the count in the summary above the decision'
+  );
+  t.equal(
+    translate('en', 'controlFindings.batch', { count: 2 }),
+    'Documents in this batch that may be duplicates (2), each marked below:',
+    'the count in words'
+  );
+  t.deepEqual(
+    [1, 2].map((n) => translateCount('en', 'controlFindings.batchSummary', n)),
+    [
+      '1 document may be a duplicate (see the documents below).',
+      '2 documents may be duplicates (see the documents below).',
+    ],
+    'the summary, one and more'
+  );
+  t.deepEqual(
+    [1, 3, 5].map((n) =>
+      translateCount('pl', 'controlFindings.batchSummary', n)
+    ),
+    [
+      '1 dokument może być duplikatem (zobacz dokumenty poniżej).',
+      '3 dokumenty mogą być duplikatami (zobacz dokumenty poniżej).',
+      '5 dokumentów może być duplikatami (zobacz dokumenty poniżej).',
+    ],
+    'and in Polish'
+  );
+  t.end();
+});
+
+test('its words exist in en, vi and pl, with the same placeholders', (t) => {
+  const keys = [
+    'title',
+    'billExact',
+    'billLikely',
+    'payment',
+    'by.einvoice',
+    'by.peppol',
+    'by.billNumber',
+    'andSeparator',
+    'afterBatch',
+    'suppliers',
+    'after',
+    'batch',
+  ].map((k) => `controlFindings.${k}`);
+  const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  for (const key of keys)
+    for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+      const raw = translate(lang, key);
+      t.notEqual(raw, key, `${lang} ${key}`);
+      t.equal(
+        holes(raw),
+        holes(translate('en', key)),
+        `${lang} ${key}: placeholders`
+      );
+    }
+  t.end();
+});

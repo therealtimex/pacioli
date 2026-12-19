@@ -71,6 +71,18 @@ export interface Imbalance {
   cause?: string | null;
 }
 
+/** Issue 237: one open control finding beside a document. */
+export interface ControlFinding {
+  rule: 'DUPLICATE_BILL' | 'DUPLICATE_PAYMENT';
+  strength?: 'exact' | 'likely';
+  fingerprint: string;
+  others: string[];
+  matchedBy?: string[];
+  /** The supplier records it spans, when more than one (one tax id). */
+  suppliers?: string[];
+  reason: { en: string; vi: string };
+}
+
 export interface BatchSummary {
   documents: number;
   bySchema: Record<string, number>;
@@ -219,6 +231,10 @@ export interface BatchItem {
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
   receiptDiscount?: ReceiptDiscount;
+  /** Issue 237: open control findings naming it, read live; information. */
+  controlFindings?: ControlFinding[];
+  /** Issue 237: "control findings unavailable: <code>", when unread. */
+  controlFindingsUnavailable?: string;
   /**
    * #70 B (agent r128): date, party, total and currency from the signed
    * snapshot (the server's documentFacts); absent from an older server.
@@ -366,6 +382,9 @@ export interface Batch {
   cantPost?: CantPost[];
   /** Task vn12: its opening entries, as a single approval's openingBeside. */
   openingsBeside?: ({ name: string } & OpeningBeside)[];
+  /** Issue 237: how many items have open control findings. */
+  controlFindings?: { documents: number };
+  controlFindingsUnavailable?: string;
   /**
    * r29 (master 87daa889): a later batch replaced this one (a till session
    * asked for again); this one can no longer be decided.
@@ -567,6 +586,10 @@ export interface Approval {
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
   receiptDiscount?: ReceiptDiscount;
+  /** Issue 237: open control findings naming it, read live; information. */
+  controlFindings?: ControlFinding[];
+  /** Issue 237: "control findings unavailable: <code>", when unread. */
+  controlFindingsUnavailable?: string;
   /** #70 (agent r128): kind, total, parties, dates, from what is signed. */
   overview?: Overview;
   /** #70 B: a cancel's document as signed. */

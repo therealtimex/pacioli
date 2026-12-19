@@ -257,6 +257,7 @@ import { withLoyaltyPoints, withPointsBack } from './approvalPointsBack';
 import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withControlFindings } from './controls/findings';
 import { withTaxRates } from './approvalTaxRates';
 import { bearerOf } from './http';
 import {
@@ -2647,6 +2648,8 @@ export async function handleApprovalsRequest(
               ...(await withCostsNothing(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),
+              // Issue 237: open control findings; information only.
+              ...(await withControlFindings(fyo, out.record)),
             })),
           }),
         },
@@ -2679,6 +2682,9 @@ export async function handleApprovalsRequest(
               ...(await withCostsNothing(fyo, record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, record)),
+              // Issue 237: open control findings, outside what is signed:
+              // one appearing after the request never makes it stale.
+              ...(await withControlFindings(fyo, record)),
             })),
           }),
         },

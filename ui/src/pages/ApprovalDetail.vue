@@ -84,6 +84,7 @@ import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
+import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
@@ -922,6 +923,11 @@ usePageTitle(() =>
               v-if="approval.receiptDiscount"
               :discount="approval.receiptDiscount"
               :currency="companyCurrency"
+            />
+            <!-- Issue 237: a possible duplicate; a warning, approve stays. -->
+            <ControlFindingsNote
+              v-if="approval.controlFindings?.length"
+              :findings="approval.controlFindings"
             />
             <!-- Task vn12 (issue 116): another opening entry exists, or its
                stock was received by item too. Approve stays. -->

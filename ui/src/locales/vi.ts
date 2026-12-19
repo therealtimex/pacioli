@@ -4590,7 +4590,7 @@ export default language({
     'draft.terms': 'Điều khoản (không bắt buộc)',
     'draft.supplierReference': 'Số hóa đơn của nhà cung cấp (không bắt buộc)',
     'draft.supplierReferenceHelp':
-      'Số in trên hóa đơn của nhà cung cấp; bước kiểm tra hóa đơn trùng sắp có sẽ đánh dấu số bị lặp lại.',
+      'Số in trên hóa đơn của nhà cung cấp. Số bị lặp lại được đánh dấu là có thể trùng, không bị từ chối.',
     'draft.issue.party': 'Hãy nhập tên.',
     'draft.issue.oneItem': 'Hóa đơn cần ít nhất một mặt hàng.',
     'draft.issue.item': 'Hãy nhập mặt hàng.',
@@ -5868,6 +5868,23 @@ export default language({
     'stock.col.valueChange': 'Giá trị nhập/xuất',
     'stock.entry.discountInStock':
       'Chiết khấu của hóa đơn mua hàng trên hàng còn tồn kho',
+    'controlFindings.title': 'Có thể bị trùng',
+    'controlFindings.billExact': 'Có vẻ là cùng một hóa đơn với {others}: {what}.',
+    'controlFindings.billLikely': 'Có thể là cùng một hóa đơn với {others}: cùng nhà cung cấp và tổng tiền, ngày cách nhau không quá một tuần.',
+    'controlFindings.payment': 'Có thể là cùng một khoản thanh toán với {others}: cùng nhà cung cấp và số tiền, chi cách nhau không quá 3 ngày, và còn tiền chưa phân bổ cho hóa đơn.',
+    'controlFindings.by.einvoice': 'cùng hóa đơn điện tử (mã số thuế người bán, ký hiệu và số hóa đơn)',
+    'controlFindings.by.peppol': 'cùng chứng từ Peppol',
+    'controlFindings.by.billNumber': 'cùng số hóa đơn của nhà cung cấp',
+    'controlFindings.suppliers':
+      'Chúng thuộc các hồ sơ nhà cung cấp khác nhau có cùng mã số thuế ({suppliers}): nhà cung cấp có thể đã bị nhập hai lần.',
+    'controlFindings.afterBatch':
+      'Đây chỉ là cảnh báo: không thay đổi nội dung bạn phê duyệt. Nếu bị trùng, đừng ghi sổ hai lần: Từ chối sẽ trả lại cả lô, và agent có thể yêu cầu lại mà không có chứng từ này; hoặc hủy hay trả lại chứng từ đã ghi sổ.',
+    'controlFindings.batch':
+      'Chứng từ trong lô có thể bị trùng ({count}), mỗi chứng từ được đánh dấu bên dưới:',
+    'controlFindings.batchSummary.other':
+      '{count} chứng từ có thể bị trùng (xem các chứng từ bên dưới).',
+    'controlFindings.andSeparator': ' và ',
+    'controlFindings.after': 'Đây chỉ là cảnh báo: không thay đổi nội dung bạn phê duyệt. Nếu bị trùng, đừng ghi sổ hai lần: từ chối bản nháp, hoặc hủy hay trả lại chứng từ đã ghi sổ.',
     'receiptDiscount.stock':
       "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn tất toán số hàng đó theo giá của phiếu nhập và trừ chiết khấu vào giá trị hàng: {inStock} vào hàng còn tồn kho.",
     'receiptDiscount.sold':

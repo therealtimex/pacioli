@@ -97,6 +97,7 @@ import {
   getPaymentBehaviourTool,
   getTaxCalendarTool,
 } from './tools/finance';
+import { getControlFindingsTool } from './tools/controls';
 import { getTrialBalance } from './tools/trialBalance';
 import {
   createDraftAssetDisposalTool,
@@ -646,6 +647,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getTaxCalendarTool,
     // Issue 239: from profit to the change in cash, read-only.
     getCashBridgeTool,
+    // Issue 237: the controls' findings (duplicates, round 1), read-only.
+    getControlFindingsTool,
     setStatementClassificationTool,
     // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws.
     setUpOwnerAccountsTool,

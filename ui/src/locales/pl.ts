@@ -4993,7 +4993,7 @@ export default language({
     'draft.terms': 'Warunki (opcjonalnie)',
     'draft.supplierReference': 'Numer faktury dostawcy (opcjonalnie)',
     'draft.supplierReferenceHelp':
-      'Numer w brzmieniu z faktury dostawcy; planowane sprawdzanie duplikatów oznaczy powtórzony numer.',
+      'Numer w brzmieniu z faktury dostawcy. Powtórzony numer zostanie oznaczony jako możliwy duplikat, nigdy odrzucony.',
     'draft.issue.party': 'Podaj nazwę.',
     'draft.issue.oneItem': 'Faktura wymaga co najmniej jednej pozycji.',
     'draft.issue.item': 'Podaj towar lub usługę.',
@@ -6405,6 +6405,29 @@ export default language({
     'stock.col.valueChange': 'Zmiana wartości',
     'stock.entry.discountInStock':
       'Rabat z faktury zakupu na towar nadal w magazynie',
+    'controlFindings.title': 'Możliwy duplikat',
+    'controlFindings.billExact': 'Wygląda na tę samą fakturę co {others}: {what}.',
+    'controlFindings.billLikely': 'Może to być ta sama faktura co {others}: ten sam dostawca i ta sama kwota, daty najwyżej tydzień od siebie.',
+    'controlFindings.payment': 'Może to być ta sama płatność co {others}: ten sam dostawca i ta sama kwota, zapłacone najwyżej 3 dni od siebie, a część pieniędzy nie jest przypisana do faktury.',
+    'controlFindings.by.einvoice': 'ta sama e-faktura (NIP sprzedawcy, seria i numer)',
+    'controlFindings.by.peppol': 'ten sam dokument Peppol',
+    'controlFindings.by.billNumber': 'ten sam numer faktury dostawcy',
+    'controlFindings.suppliers':
+      'Należą do różnych kontrahentów z tym samym NIP ({suppliers}): dostawca mógł zostać wprowadzony dwa razy.',
+    'controlFindings.afterBatch':
+      'To tylko ostrzeżenie: nie zmienia tego, co zatwierdzasz. Jeśli to duplikat, nie księguj go dwa razy: Odrzuć zwraca całą partię, a agent może poprosić ponownie bez tego dokumentu; albo anuluj lub zwróć dokument już zaksięgowany.',
+    'controlFindings.batch':
+      'Dokumenty w tej partii, które mogą być duplikatami ({count}), każdy oznaczony poniżej:',
+    'controlFindings.batchSummary.one':
+      '{count} dokument może być duplikatem (zobacz dokumenty poniżej).',
+    'controlFindings.batchSummary.few':
+      '{count} dokumenty mogą być duplikatami (zobacz dokumenty poniżej).',
+    'controlFindings.batchSummary.many':
+      '{count} dokumentów może być duplikatami (zobacz dokumenty poniżej).',
+    'controlFindings.batchSummary.other':
+      '{count} dokumentu może być duplikatem (zobacz dokumenty poniżej).',
+    'controlFindings.andSeparator': ' i ',
+    'controlFindings.after': 'To tylko ostrzeżenie: nie zmienia tego, co zatwierdzasz. Jeśli to duplikat, nie księguj go dwa razy: odrzuć wersję roboczą albo anuluj lub zwróć dokument już zaksięgowany.',
     'receiptDiscount.stock':
       "Rabat z tej faktury dotyczy towaru przyjętego dokumentem {receipt}. Faktura rozlicza go po cenie z przyjęcia i odejmuje rabat od jego kosztu: {inStock} od towaru nadal w magazynie.",
     'receiptDiscount.sold':

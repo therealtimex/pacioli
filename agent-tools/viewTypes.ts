@@ -629,6 +629,14 @@ export interface ApprovalView {
    */
   receiptDiscount?: ReceiptDiscount;
   /**
+   * Issue 237: the open control findings naming the document (a possible
+   * duplicate bill or payment), read live. Information only: not in
+   * contentHash, the snapshot or the signature, never a reason to refuse.
+   */
+  controlFindings?: ControlFindingView[];
+  /** Issue 237: "control findings unavailable: <code>", when unread. */
+  controlFindingsUnavailable?: string;
+  /**
    * #120 SG9a part 2: a Singapore sale under review (an open submit) whose
    * SRCA-S lines come to S$10,000 or less excluding GST, in SGD
    * (tools/sgGstF5.ts customerAccountingNotOverThreshold), for the page's
@@ -840,6 +848,28 @@ export interface BatchItemView extends DocumentFacts {
    * posting, which holds those rows.
    */
   receiptDiscount?: ReceiptDiscount;
+  /**
+   * Issue 237: the open control findings naming the document (a possible
+   * duplicate bill or payment), read live. Information only: not in
+   * contentHash, the snapshot or the signature, never a reason to refuse.
+   */
+  controlFindings?: ControlFindingView[];
+  /** Issue 237: "control findings unavailable: <code>", when unread. */
+  controlFindingsUnavailable?: string;
+}
+
+/** Issue 237: one open control finding beside a document. */
+export interface ControlFindingView {
+  rule: 'DUPLICATE_BILL' | 'DUPLICATE_PAYMENT';
+  strength?: 'exact' | 'likely';
+  fingerprint: string;
+  /** The finding's other documents. */
+  others: string[];
+  /** An exact bill finding's keys: einvoice, peppol, billNumber. */
+  matchedBy?: string[];
+  /** The supplier records it spans, when more than one (one tax id). */
+  suppliers?: string[];
+  reason: { en: string; vi: string };
 }
 
 /** Issue 215: a draft under review that posting would refuse now. */
@@ -941,6 +971,9 @@ export interface BatchView {
   cantPost?: CantPostView[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];
+  /** Issue 237: how many items have open control findings. Display only. */
+  controlFindings?: { documents: number };
+  controlFindingsUnavailable?: string;
   staleBecause?: string;
   /** With `?items=1` (or `?snapshots=1`). */
   items?: BatchItemView[];

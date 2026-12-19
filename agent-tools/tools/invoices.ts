@@ -16,6 +16,7 @@
  * tool sets them, then checks the stored document carries exactly what was
  * asked.
  */
+import { withControlFindings } from '../controls/findings';
 import {
   assertStoredLinesUnique,
   checkRowDimensions,
@@ -289,7 +290,7 @@ const peppolFields = {
 };
 // Issue 238: the supplier's own bill number, every country.
 const SUPPLIER_REFERENCE_HELP =
-  "Purchase invoices: the number printed on the supplier's own bill (e.g. \"INV-00457\"), stored as typed; null or \"\" clears it. Signed with the approval only when set, so changing it after the request makes the approval stale. Never refused for repeating: the same supplier with the same number (compared as letter and digit runs, leading zeros dropped, so \"INV-00457\", \"inv 457\" and \"A01\"/\"A-1\" meet) is what the coming duplicate-bill check (issue 237) will report as a finding, never an error; nothing flags a repeat yet. Not for sales invoices (VALIDATION_ERROR).";
+  "Purchase invoices: the number printed on the supplier's own bill (e.g. \"INV-00457\"), stored as typed; null or \"\" clears it. Signed with the approval only when set, so changing it after the request makes the approval stale. Never refused for repeating: the same supplier with the same number (compared as letter and digit runs, leading zeros dropped, so \"INV-00457\", \"inv 457\" and \"A01\"/\"A-1\" meet) is what the duplicate-bill check (issue 237) reports as a finding, never an error (`controlFindings` in this tool's answer, get_control_findings). Not for sales invoices (VALIDATION_ERROR).";
 const billFields = {
   supplierReference: s.optional(
     s.nullable(s.string({ min: 0, max: 140, description: SUPPLIER_REFERENCE_HELP }))
@@ -1353,7 +1354,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
     kind: 'write',
     description: isSales
       ? 'Create a DRAFT sales invoice (posts nothing). Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document.'
-      : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. To post it: request_approval, wait for the approver, then submit_document.',
+      : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run.',
     input: isSales ? salesInput : purchaseInput,
     async run(ctx, input: Record<string, unknown>, call) {
       const { fyo } = ctx;
@@ -1413,6 +1414,8 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
         result: {
           ...(await serializeInvoice(fyo, saved)),
           rates: withRuleEffects(rates, content),
+          // Issue 237: a warning, never a refusal; absent with none.
+          ...(await withControlFindings(fyo, { schemaName, name })),
         },
         reference: { schemaName, name },
       };
@@ -1512,7 +1515,7 @@ export const updateDraftInvoice: WriteTool = {
   name: 'update_draft_invoice',
   kind: 'write',
   description:
-    'Replace the content of a DRAFT sales or purchase invoice (party, date, all lines). Posts nothing. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting.',
+    'Replace the content of a DRAFT sales or purchase invoice (party, date, all lines). Posts nothing. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does.',
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -1748,6 +1751,11 @@ export const updateDraftInvoice: WriteTool = {
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
         rates: withRuleEffects(rates, content),
+        // Issue 237: a warning, never a refusal; absent with none.
+        ...(await withControlFindings(fyo, {
+          schemaName: saved.schemaName,
+          name: input.name,
+        })),
       },
       reference: { schemaName, name: input.name },
     };

@@ -4707,7 +4707,7 @@ export default language({
     'draft.terms': 'Terms (optional)',
     'draft.supplierReference': 'Supplier’s bill number (optional)',
     'draft.supplierReferenceHelp':
-      'The number as printed on the supplier’s bill; the coming duplicate-bill check will flag a repeat.',
+      'The number as printed on the supplier’s bill. A repeat is flagged as a possible duplicate, never refused.',
     'draft.issue.party': 'Give the name.',
     'draft.issue.oneItem': 'An invoice needs at least one item.',
     'draft.issue.item': 'Give the item.',
@@ -6023,6 +6023,25 @@ export default language({
     'stock.col.valueChange': 'Value in or out',
     'stock.entry.discountInStock':
       "The purchase invoice's discount on goods still in stock",
+    'controlFindings.title': 'This may be a duplicate',
+    'controlFindings.billExact': 'It looks like the same bill as {others}: {what}.',
+    'controlFindings.billLikely': 'It may be the same bill as {others}: the same supplier and total, dated no more than a week apart.',
+    'controlFindings.payment': 'It may be the same payment as {others}: the same supplier and amount, paid no more than 3 days apart, with money left on account.',
+    'controlFindings.by.einvoice': 'the same e-invoice (the seller’s tax code, series and number)',
+    'controlFindings.by.peppol': 'the same Peppol document',
+    'controlFindings.by.billNumber': 'the same supplier’s bill number',
+    'controlFindings.suppliers':
+      'They are under different supplier records with the same tax ID ({suppliers}): the supplier may have been entered twice.',
+    'controlFindings.afterBatch':
+      'A warning only: it changes nothing you approve. If it is a duplicate, don’t post it twice: Reject sends the whole batch back, and the agent can ask again without this document; or cancel or return the one already posted.',
+    'controlFindings.batch':
+      'Documents in this batch that may be duplicates ({count}), each marked below:',
+    'controlFindings.batchSummary.one':
+      '{count} document may be a duplicate (see the documents below).',
+    'controlFindings.batchSummary.other':
+      '{count} documents may be duplicates (see the documents below).',
+    'controlFindings.andSeparator': ' and ',
+    'controlFindings.after': 'A warning only: it changes nothing you approve. If it is a duplicate, don’t post it twice: reject the draft, or cancel or return the one already posted.',
     'receiptDiscount.stock':
       "This invoice's discount is on goods received with {receipt}. It clears them at the receipt's price and takes the discount off what they cost: {inStock} off the goods still in stock.",
     'receiptDiscount.sold':

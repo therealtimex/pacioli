@@ -130,6 +130,7 @@ import {
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withControlFindings } from './controls/findings';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
@@ -1764,6 +1765,11 @@ export async function describeBatch(
     options.items && options.costsNothing
       ? await receiptDiscountsIn(fyo, items)
       : new Map<string, Awaited<ReturnType<typeof withReceiptDiscount>>>();
+  // Issue 237: open control findings per item, read live; information only
+  // (not in batchHash, never a condition of posting).
+  const findings = options.items
+    ? await controlFindingsIn(fyo, items)
+    : new Map<string, Awaited<ReturnType<typeof withControlFindings>>>();
   return {
     id: batch.id,
     kind: 'batch',
@@ -1830,6 +1836,9 @@ export async function describeBatch(
       ? { cantPost: cantPostOf(items, refused) }
       : {}),
     ...(openingsBeside.length ? { openingsBeside } : {}),
+    // Issue 237: how many documents have open control findings; absent
+    // with none.
+    ...withFindingCount(findings),
     // agent-dev N5: why it's stale, in words: "posts differently" (what it
     // posts moved; the draft as approved), "changed" (the draft was
     // edited), "missing", "submitted", "cancelled".
@@ -1881,11 +1890,59 @@ export async function describeBatch(
               // Issue 221 (Product/UX S2-1): a purchase discount's split,
               // costed after the batch's earlier drafts as its rows are.
               ...(discounts.get(i.id) ?? {}),
+              // Issue 237: its open control findings, when it has any.
+              ...(findings.get(i.id) ?? {}),
             }))
           ),
         }
       : {}),
   };
+}
+
+/**
+ * Issue 237: the batch's count of documents with open findings, and the
+ * unavailable line when any item's findings could not be read.
+ */
+function withFindingCount(
+  findings: Map<string, Awaited<ReturnType<typeof withControlFindings>>>
+): {
+  controlFindings?: { documents: number };
+  controlFindingsUnavailable?: string;
+} {
+  const all = [...findings.values()];
+  const documents = all.filter((f) => f.controlFindings).length;
+  const unavailable = all.find(
+    (f) => f.controlFindingsUnavailable
+  )?.controlFindingsUnavailable;
+  return {
+    ...(documents ? { controlFindings: { documents } } : {}),
+    ...(unavailable ? { controlFindingsUnavailable: unavailable } : {}),
+  };
+}
+
+/**
+ * Issue 237: the open control findings of a batch's purchase invoices and
+ * payments, by item id; items without any are left out.
+ */
+async function controlFindingsIn(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<Map<string, Awaited<ReturnType<typeof withControlFindings>>>> {
+  const out = new Map<
+    string,
+    Awaited<ReturnType<typeof withControlFindings>>
+  >();
+  for (const i of items) {
+    if (
+      i.schemaName !== ModelNameEnum.PurchaseInvoice &&
+      i.schemaName !== ModelNameEnum.Payment
+    )
+      continue;
+    const extra = await withControlFindings(fyo, i);
+    if (extra.controlFindings || extra.controlFindingsUnavailable)
+      out.set(i.id, extra);
+  }
+  return out;
 }
 
 /**

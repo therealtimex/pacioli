@@ -91,6 +91,8 @@ import { quickApproveFor } from '../lib/review';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
+import ControlFindingsNote from '../components/ControlFindingsNote.vue';
+import Notice from '../components/ui/Notice.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 
@@ -257,6 +259,18 @@ const quickReasons = computed(() =>
  * without a receipt, said in the summary above the decision (the lines
  * themselves are in the documents below it).
  */
+/** Issue 237 (Product/UX S4): the items with open control findings. */
+const duplicateItems = computed(() =>
+  (batch.value?.items ?? [])
+    .filter((i) => i.controlFindings?.length)
+    .map((i) => i.name)
+);
+/** Scroll to a document's line in the batch. */
+function jumpToItem(name: string) {
+  document
+    .querySelector(`[data-test="review-doc"][data-name="${CSS.escape(name)}"]`)
+    ?.scrollIntoView({ block: 'start' });
+}
 const claimsWithout = computed(
   () =>
     (batch.value?.items ?? []).filter(
@@ -922,6 +936,18 @@ const typeName = (
                     data-test="batch-claims-without-receipt"
                     >{{ tn('claimReceipts.batch', claimsWithout) }}</span
                   >
+                  <!-- Issue 237 (Product/UX S3-2): above the decision too. -->
+                  <span
+                    v-if="batch.controlFindings"
+                    class="block text-status-warn-fg"
+                    data-test="batch-control-findings-summary"
+                    >{{
+                      tn(
+                        'controlFindings.batchSummary',
+                        batch.controlFindings.documents
+                      )
+                    }}</span
+                  >
                 </dd>
               </div>
               <div class="flex gap-2">
@@ -988,6 +1014,30 @@ const typeName = (
             :currency="companyCurrency"
             :reader="reader"
           />
+          <!-- Issue 237: how many items may be duplicates; each is marked. -->
+          <Notice
+            v-if="batch.controlFindings"
+            level="attention"
+            data-test="batch-control-findings"
+          >
+            {{
+              t('controlFindings.batch', {
+                count: batch.controlFindings.documents,
+              })
+            }}
+            <!-- Product/UX 237 S4: each one, a jump to its item. -->
+            <template v-for="(name, i) in duplicateItems" :key="name"
+              >{{ i ? ', ' : ' '
+              }}<button
+                type="button"
+                class="link id wrap-anywhere"
+                data-test="batch-control-findings-jump"
+                @click="jumpToItem(name)"
+              >
+                {{ name }}
+              </button></template
+            >
+          </Notice>
 
           <!-- #21: a till session's batch: its till section, as stored. -->
           <TillSectionCard
@@ -1109,6 +1159,13 @@ const typeName = (
                   v-if="item.receiptDiscount"
                   :discount="item.receiptDiscount"
                   :currency="companyCurrency"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 237: a possible duplicate; a warning only. -->
+                <ControlFindingsNote
+                  v-if="item.controlFindings?.length"
+                  :findings="item.controlFindings"
+                  in-batch
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 231 (Product/UX S3-5): a journal entry's related
