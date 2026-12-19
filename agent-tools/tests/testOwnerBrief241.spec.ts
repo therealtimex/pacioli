@@ -205,11 +205,24 @@ test("check 2: L's brief at 2026-12-31, the lines of 6.2 built on master", async
     ['D2', 'D4', 'D5'],
     "D2, D4 and D5, in that order (D1 waits for round 2's minimum cash; D3 does not fire)"
   );
+  // Issue 237 round 2: the journal entries this company's books were written
+  // with outside the tools (origin unknown, nothing attached) are read by
+  // the manual-entry rules, so the count is the log's, added.
+  const fLog = await read(l, 'get_control_findings', {
+    fromDate: '2026-01-01',
+    toDate: AS_OF,
+    status: 'open',
+  });
+  const openTotal = Object.values(fLog.counts as Record<string, Any>).reduce(
+    (n: number, c: Any) => n + c.open,
+    0
+  );
+  t.ok(openTotal > 1, `${openTotal} open findings in the log`);
   t.deepEqual(
     lBrief.decisions.map((d: Any) => d.sentence.en),
     [
       'Chase Customer C1, Customer C2 and Customer C3 (total 83,000).',
-      'Review 1 control finding.',
+      `Review ${openTotal} control findings.`,
       '3 items wait for your approval.',
     ]
   );
@@ -217,13 +230,13 @@ test("check 2: L's brief at 2026-12-31, the lines of 6.2 built on master", async
     lBrief.decisions.map((d: Any) => d.sentence.vi),
     [
       'Đòi nợ Customer C1, Customer C2 và Customer C3 (tổng 83.000).',
-      'Xem lại 1 phát hiện kiểm soát.',
+      `Xem lại ${openTotal} phát hiện kiểm soát.`,
       '3 mục đang chờ bạn duyệt.',
     ]
   );
   t.notOk(lBrief.nothingToDecide);
-  // Findings (#237 round 1, on master): S9's two bills of 3,270, three days
-  // apart, are one likely duplicate; JV-0590's rule comes in a later round.
+  // Findings: S9's two bills of 3,270, three days apart, are one likely
+  // duplicate (#237 round 1); round 2's rules add the journal entries.
   const findingsIn = { fromDate: '2026-01-01', toDate: AS_OF, status: 'open' };
   t.deepEqual(
     line(lBrief, 'findings.open.DUPLICATE_BILL').source,
@@ -240,8 +253,8 @@ test("check 2: L's brief at 2026-12-31, the lines of 6.2 built on master", async
       'findings.open.DUPLICATE_PAYMENT',
       'findings.total',
     ].map((id) => line(lBrief, id).value),
-    [1, 0, '1'],
-    '1 duplicate bill, 0 duplicate payments'
+    [1, 0, String(openTotal)],
+    '1 duplicate bill, 0 duplicate payments; the total is every rule’s'
   );
   const dup = line(lBrief, 'findings.item[0]');
   const s9 = dup.detail.subject.map((x: Any) => x.name);
@@ -275,9 +288,17 @@ test("check 2: L's brief at 2026-12-31, the lines of 6.2 built on master", async
     cannot.some((u: Any) => /\bno[A-Z]/.test(u.sentence.en + u.sentence.vi)),
     'no code in the words'
   );
+  t.deepEqual(
+    ['findings.item[2]', 'findings.item[3]'].map((id) =>
+      lBrief.lines.some((x: Any) => x.id === id)
+    ),
+    [true, false],
+    'the first three findings named'
+  );
+  const third = line(lBrief, 'findings.item[2]');
   t.notOk(
-    lBrief.lines.some((x: Any) => x.id === 'findings.item[1]'),
-    'one finding named'
+    /[A-Z]{3,}_/.test(third.sentence.en + third.sentence.vi),
+    `a round 2 finding in words, no rule code: ${third.sentence.en}`
   );
   const f = await read(l, 'get_cash_forecast', {
     asOf: AS_OF,

@@ -31,7 +31,9 @@ import {
   type RelatedRecord,
 } from '../lib/related';
 import { documentState } from '../lib/views';
-import { session, t, tn } from '../lib/session';
+import { isNamedApprover, session, t, tn } from '../lib/session';
+import { shownFindings, shownUnavailable } from '../lib/controlFindings';
+import { redirectFor } from '../lib/credentials';
 import { documentTypeName } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
 import { when } from '../lib/format';
@@ -238,6 +240,24 @@ watch(
     nextAsked = true;
     void fetchNextRequest(props.id).then((n) => (next.value = n));
   }
+);
+/**
+ * Product/UX 237 r2 S4-3: when the checks could not run, the supplier's
+ * statement to check by hand, if this sign-in may open it.
+ */
+const unavailableHere = computed(() =>
+  shownUnavailable(
+    approval.value?.schemaName,
+    approval.value?.controlFindingsUnavailable
+  )
+);
+const statementLink = computed(() =>
+  unavailableHere.value &&
+  facts.value?.party &&
+  facts.value.date &&
+  !redirectFor(session.role, isNamedApprover(), 'party-statement')
+    ? { party: facts.value.party, date: facts.value.date }
+    : null
 );
 /** Task 70b: the document's lines (open at first: one document). */
 const linesOpen = ref(true);
@@ -926,8 +946,13 @@ usePageTitle(() =>
             />
             <!-- Issue 237: a possible duplicate; a warning, approve stays. -->
             <ControlFindingsNote
-              v-if="approval.controlFindings?.length"
-              :findings="approval.controlFindings"
+              v-if="
+                shownFindings(approval.controlFindings).length ||
+                unavailableHere
+              "
+              :findings="shownFindings(approval.controlFindings)"
+              :unavailable="unavailableHere"
+              :statement="statementLink"
             />
             <!-- Task vn12 (issue 116): another opening entry exists, or its
                stock was received by item too. Approve stays. -->

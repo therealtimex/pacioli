@@ -28,6 +28,7 @@ const payment: ControlFinding = {
 };
 const note = (findings: ControlFinding[], inBatch = false) =>
   h(ControlFindingsNote, { findings, inBatch });
+const UNAVAILABLE = 'control findings unavailable: VALIDATION_ERROR';
 
 export default defineEntry({
   id: 'control-findings-note',
@@ -67,6 +68,16 @@ export default defineEntry({
       kind: 'other',
       label: 'In a batch (Reject sends it all back)',
       render: () => note([likely], true),
+    },
+    {
+      id: 'unavailable',
+      kind: 'other',
+      label: 'The check didn’t run',
+      render: () =>
+        h(ControlFindingsNote, {
+          unavailable: UNAVAILABLE,
+          statement: { party: 'Oak Flour Company', date: '2026-03-20' },
+        }),
     },
     {
       id: 'suppliers',

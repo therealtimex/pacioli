@@ -1594,8 +1594,18 @@ test('r134 item 0: a US company whose books start with an Opening Entry: get_per
   // core2 r164 added yearEnd.fiscalYearStart; the rest as recorded.
   t.equal(check.yearEnd.fiscalYearStart, '2026-01-01', 'r164: fiscalYearStart');
   const { fiscalYearStart: _added, ...yearEndBefore } = check.yearEnd;
+  // Issue 237 round 2 added the reminder: both entries were written outside
+  // the tools (origin unknown) with nothing attached, so the manual-entry
+  // rule reads them; `ready` is unchanged. The rest as recorded.
+  t.deepEqual(
+    check.openControlFindings,
+    // One of the two is an Opening Entry, left out (the lead, 237 R2).
+    { count: 1, rules: { UNSUPPORTED_MANUAL_JE: 1 } },
+    'issue 237 r2: openControlFindings'
+  );
+  const { openControlFindings: _reminder, ...before } = check;
   t.equal(
-    JSON.stringify({ ...check, yearEnd: yearEndBefore }),
+    JSON.stringify({ ...before, yearEnd: yearEndBefore }),
     JSON.stringify(US_CLOSE_CHECK),
     'the whole answer, as recorded at a5689b8b'
   );

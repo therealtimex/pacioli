@@ -25,7 +25,7 @@ import {
   PurchaseVatInvoiceInput,
   draftPurchaseVatInvoice,
 } from '../tools/vatInvoiceImports';
-import { setupVnTestFyo } from './vnFixture';
+import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -229,6 +229,21 @@ test('cannotCheck: a bill with no number, a supplier with no tax code', async (t
   const party = (await fyo.db.get(PI, noTax, ['party'])) as Any;
   await fyo.db.update('Party', { name: party.party, taxId: '' });
   const out = await log();
+  // The oracle: posted, live lines on the item the VN imports book.
+  const posted = (await fyo.db.getAllRaw(PI, {
+    fields: ['name'],
+    filters: { submitted: true, cancelled: false },
+  })) as Any[];
+  const generic = (
+    (await fyo.db.getAllRaw('PurchaseInvoiceItem', {
+      fields: ['name'],
+      filters: {
+        item: 'Hàng hóa, dịch vụ mua vào',
+        parent: ['in', posted.map((p) => p.name)],
+      },
+    })) as Any[]
+  ).length;
+  t.ok(generic > 0, `${generic} posted line(s) on the generic item`);
   t.deepEqual(
     out.cannotCheck,
     {
@@ -236,13 +251,41 @@ test('cannotCheck: a bill with no number, a supplier with no tax code', async (t
         { reason: 'noSeriesOrNumber', count: 1 },
         { reason: 'noSupplierTaxCode', count: 1 },
       ],
+      PRICE_CREEP: [{ reason: 'genericItem', count: generic }],
     },
-    'counted by reason'
+    'counted by reason; the posted bill’s lines on the generic item can’t be priced'
+  );
+  t.deepEqual(
+    [out.population.purchaseInvoiceLines, out.counts.PRICE_CREEP],
+    [{ examined: 0 }, { open: 0, resolved: 0 }],
+    'check 6: no line examined for prices, no price finding'
   );
   t.deepEqual(
     out.population.purchaseInvoices,
     { examined: 5, drafts: 4 },
     'five bills in July, one posted'
+  );
+  t.end();
+});
+
+test('ROUND_AMOUNT in VND: a multiple of 1,000,000, not of 1,000 (verifier 237 r2 J17)', async (t) => {
+  const round = async (amount: string) => {
+    const je = await write('create_draft_journal_entry', {
+      date: '2026-07-14',
+      userRemark: 'phí dịch vụ tháng 7 chưa có hóa đơn',
+      lines: [
+        { account: accountName('642290'), debit: amount },
+        { account: accountName('3388-05'), credit: amount },
+      ],
+    });
+    return (je.controlFindings ?? [])
+      .filter((f: Any) => f.rule === 'UNSUPPORTED_MANUAL_JE')
+      .some((f: Any) => f.markers.includes('ROUND_AMOUNT'));
+  };
+  t.deepEqual(
+    [await round('1500000'), await round('2000000')],
+    [false, true],
+    '1,500,000 is not round in VND; 2,000,000 is'
   );
   t.end();
 });
