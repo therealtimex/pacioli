@@ -14,6 +14,8 @@
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { statedFiscalYear } from 'models/fiscalYear';
 import { cashFlowData } from 'reports/statements/cashFlow';
+import { moneyToString } from '../money';
+import { sayAmount } from './bridge';
 import { ZERO, Units } from '../decimal';
 import { fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
@@ -22,6 +24,7 @@ import {
   creditBalance,
   money,
   Obligation,
+  sum,
   obligation,
   obligationOut,
   statusOf,
@@ -197,6 +200,8 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       a.id.localeCompare(b.id)
   );
   const sized = all.filter((o) => o.basis !== 'unknown');
+  const cashNow = u(moneyToString(cash.closingCash[0]));
+  const spendable = spendableOf(all, cashNow, asOf, ans.held.length > 0);
   return {
     preview:
       'A preview from the books: a person checks each amount and date before paying. Nothing is filed or paid here.',
@@ -260,6 +265,10 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
           .reduce((a, o) => a + unpaidOf(o), ZERO)
       ),
     },
+    spendable,
+    // Round 3: the accounts the calendar reads (the forecast's recurring
+    // journal templates are matched against them, §4.6).
+    coveredAccounts: [...new Set(ans.coveredAccounts)].sort(),
     lateCharges: ans.lateCharges,
     choices: ans.choices,
     issues: ans.issues,
@@ -371,6 +380,140 @@ function sgFacts(args: TaxCalendarArgs): SgFacts {
       : undefined,
   };
 }
+
+const LAYER_WORDS: Record<1 | 2 | 3, string> = {
+  1: 'collected or withheld on trade (VAT, GST, sales tax, FCT withheld)',
+  2: 'payroll taxes and contributions',
+  3: 'tax on profit',
+};
+
+/**
+ * §4.5: spendable cash. Cash (the forecast's opening cash at the end of
+ * asOf) less three layers, each the unpaid amounts of its obligations with
+ * an amount (owed, accruing, estimated, stated). Credits never reduce a
+ * layer, unknown items are listed apart, and a future period's tax (marked
+ * notInLayers) stays in the calendar only.
+ */
+function spendableOf(
+  all: Obligation[],
+  cashNow: Units,
+  asOf: string,
+  held: boolean
+) {
+  const in30 = addDaysIso(asOf, 30);
+  const layered = all.filter(
+    (o) =>
+      // unpaidOf is zero for a credit or an amount not known.
+      o.layer !== null &&
+      o.basis !== 'unknown' &&
+      !o.extra?.notInLayers &&
+      unpaidOf(o) > ZERO
+  );
+  const layers = ([1, 2, 3] as const).map((layer) => {
+    const of = layered.filter((o) => o.layer === layer);
+    return {
+      layer,
+      label: LAYER_WORDS[layer],
+      amount: sum(of.map(unpaidOf)),
+      obligations: of.map((o) => ({
+        id: o.id,
+        label: o.label,
+        unpaid: money(unpaidOf(o)),
+      })),
+    };
+  });
+  const total = sum(layers.map((l) => l.amount));
+  const due = layered.filter((o) => !!o.date.used && o.date.used <= in30);
+  const dueWithin30 = sum(due.map(unpaidOf));
+  const left = cashNow - total;
+  const unknown = all.filter((o) => o.basis === 'unknown');
+  const undated = layered.filter((o) => !o.date.used);
+  return {
+    cash: money(cashNow),
+    layers: layers.map((l) => ({ ...l, amount: money(l.amount) })),
+    total: money(total),
+    spendable: money(left),
+    dueWithin30: {
+      amount: money(dueWithin30),
+      until: in30,
+      obligations: due.map((o) => o.id),
+    },
+    undated: undated.map((o) => o.id),
+    credits: all
+      .filter((o) => o.amount !== null && o.amount < ZERO)
+      .map((o) => ({ id: o.id, amount: money(o.amount as Units) })),
+    unknown: unknown.map((o) => ({ id: o.id, fact: o.fact ?? null })),
+    notInLayers: all
+      .filter((o) => !!o.extra?.notInLayers && unpaidOf(o) > ZERO)
+      .map((o) => ({ id: o.id, reason: String(o.extra?.notInLayers) })),
+    ...(held
+      ? {
+          held: 'tax held until customers pay is not in the layers: in Vietnam it is already in the VAT return; in the United States and Singapore it becomes payable as customers pay (see held)',
+        }
+      : {}),
+    sentence: spendableSentence(
+      cashNow,
+      total,
+      left,
+      dueWithin30,
+      unknown.length
+    ),
+  };
+}
+
+/** The owner's sentence: {en, vi, parts}, the only place figures are grouped. */
+function spendableSentence(
+  cashNow: Units,
+  total: Units,
+  left: Units,
+  dueWithin30: Units,
+  unknown: number
+) {
+  const parts = [
+    { kind: 'cash', amount: money(cashNow) },
+    { kind: 'tax', amount: money(total) },
+    { kind: 'spendable', amount: money(left) },
+    { kind: 'dueWithin30', amount: money(dueWithin30), days: '30' },
+    ...(unknown ? [{ kind: 'unknown', count: String(unknown) }] : []),
+  ];
+  const say = (lang: 'en' | 'vi') => {
+    const x = (v: Units) => sayAmount(v, lang);
+    const en = lang === 'en';
+    const head =
+      left < ZERO
+        ? en
+          ? `Cash of ${x(cashNow)} does not cover the ${x(
+              total
+            )} of tax already owed or building up: ${x(left)} short`
+          : `Tiền hiện có ${x(cashNow)} không đủ cho ${x(
+              total
+            )} thuế đã phải nộp hoặc đang phát sinh: thiếu ${x(left)}`
+        : en
+        ? `Of cash of ${x(cashNow)}, ${x(
+            total
+          )} is tax already owed or building up, leaving ${x(left)} to spend`
+        : `Trong ${x(cashNow)} tiền hiện có, ${x(
+            total
+          )} là thuế đã phải nộp hoặc đang phát sinh, còn ${x(
+            left
+          )} có thể chi`;
+    const soon = en
+      ? `${x(dueWithin30)} of the tax is due within 30 days`
+      : `${x(dueWithin30)} trong số thuế đó đến hạn trong 30 ngày tới`;
+    const tail = unknown
+      ? en
+        ? ` ${unknown} tax item${unknown === 1 ? '' : 's'} can't be sized yet.`
+        : ` ${unknown} khoản thuế chưa xác định được số tiền.`
+      : '';
+    return `${head}; ${soon}.${tail}`;
+  };
+  return { parts, en: say('en'), vi: say('vi') };
+}
+
+const addDaysIso = (d: string, n: number) =>
+  new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
 async function resolveAccount(ctx: ToolContext, ref: string) {
   const byCode = await getAccountByCode(ctx.fyo, ref);

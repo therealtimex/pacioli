@@ -1,0 +1,543 @@
+{
+  "asOf": "2027-01-12",
+  "horizon": "13weeks",
+  "currency": "VND",
+  "window": {
+    "fromDate": "2027-01-11",
+    "toDate": "2027-04-11",
+    "booksStart": "2026-03-10"
+  },
+  "openingCash": "1250000000.00",
+  "cashAccounts": [
+    "1111 - Tiền Việt Nam",
+    "1112 - Ngoại tệ",
+    "1113 - Vàng tiền tệ",
+    "1121 - Tiền Việt Nam",
+    "1122 - Ngoại tệ",
+    "1123 - Vàng tiền tệ",
+    "113 - Tiền đang chuyển"
+  ],
+  "rows": [
+    {
+      "fromDate": "2027-01-11",
+      "toDate": "2027-01-17",
+      "openingCash": "1250000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "1250000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-01-18",
+      "toDate": "2027-01-24",
+      "openingCash": "1250000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "1250000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-01-25",
+      "toDate": "2027-01-31",
+      "openingCash": "1250000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "120000000.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "120000000.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": [
+          {
+            "source": "recurring",
+            "referenceType": "RecurringTemplate",
+            "referenceName": "Lương và bảo hiểm hằng tháng (mẫu)",
+            "party": null,
+            "date": "2027-01-25",
+            "expected": "2027-01-25",
+            "amount": "120000000.00"
+          }
+        ]
+      },
+      "closingCash": "1130000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-02-01",
+      "toDate": "2027-02-07",
+      "openingCash": "1130000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "1130000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-02-08",
+      "toDate": "2027-02-14",
+      "openingCash": "1130000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "1130000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-02-15",
+      "toDate": "2027-02-21",
+      "openingCash": "1130000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "1130000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-02-22",
+      "toDate": "2027-02-28",
+      "openingCash": "1130000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "120000000.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "120000000.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": [
+          {
+            "source": "recurring",
+            "referenceType": "RecurringTemplate",
+            "referenceName": "Lương và bảo hiểm hằng tháng (mẫu)",
+            "party": null,
+            "date": "2027-02-25",
+            "expected": "2027-02-25",
+            "amount": "120000000.00"
+          }
+        ]
+      },
+      "closingCash": "1010000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-03-01",
+      "toDate": "2027-03-07",
+      "openingCash": "1010000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "1010000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-03-08",
+      "toDate": "2027-03-14",
+      "openingCash": "1010000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "1010000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-03-15",
+      "toDate": "2027-03-21",
+      "openingCash": "1010000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "1010000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-03-22",
+      "toDate": "2027-03-28",
+      "openingCash": "1010000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "120000000.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "120000000.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": [
+          {
+            "source": "recurring",
+            "referenceType": "RecurringTemplate",
+            "referenceName": "Lương và bảo hiểm hằng tháng (mẫu)",
+            "party": null,
+            "date": "2027-03-25",
+            "expected": "2027-03-25",
+            "amount": "120000000.00"
+          }
+        ]
+      },
+      "closingCash": "890000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-03-29",
+      "toDate": "2027-04-04",
+      "openingCash": "890000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "890000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    },
+    {
+      "fromDate": "2027-04-05",
+      "toDate": "2027-04-11",
+      "openingCash": "890000000.00",
+      "receipts": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "payments": {
+        "total": "0.00",
+        "bySource": {
+          "openItems": "0.00",
+          "recurring": "0.00",
+          "runRate": "0.00",
+          "overdue": "0.00"
+        },
+        "items": []
+      },
+      "closingCash": "890000000.00",
+      "nonCash": {
+        "total": "0.00",
+        "items": []
+      }
+    }
+  ],
+  "closingCash": "890000000.00",
+  "overdue": {
+    "mode": "separate",
+    "inRunningBalance": false,
+    "label": "overdue: date not known (not in the running balance)",
+    "receipts": "2750000000.00",
+    "payments": "1892000000.00",
+    "items": [
+      {
+        "source": "overdue",
+        "referenceType": "SalesInvoice",
+        "referenceName": "SINV-1001",
+        "party": "Công ty Khách Mẫu A",
+        "date": "2026-12-10",
+        "expected": "2026-12-10",
+        "amount": "1980000000.00"
+      },
+      {
+        "source": "overdue",
+        "referenceType": "SalesInvoice",
+        "referenceName": "SINV-1002",
+        "party": "Công ty Khách Mẫu A",
+        "date": "2027-01-08",
+        "expected": "2027-01-08",
+        "amount": "770000000.00"
+      },
+      {
+        "source": "overdue",
+        "referenceType": "PurchaseInvoice",
+        "referenceName": "PINV-1001",
+        "party": "Công ty Cung cấp Mẫu",
+        "date": "2026-12-12",
+        "expected": "2026-12-12",
+        "amount": "1320000000.00"
+      },
+      {
+        "source": "overdue",
+        "referenceType": "PurchaseInvoice",
+        "referenceName": "PINV-1002",
+        "party": "Công ty Cung cấp Mẫu",
+        "date": "2027-01-09",
+        "expected": "2027-01-09",
+        "amount": "572000000.00"
+      }
+    ]
+  },
+  "closingCashIfOverdueSettledNow": "1748000000.00",
+  "beyondHorizon": {
+    "receipts": "0.00",
+    "payments": "0.00",
+    "items": []
+  },
+  "tiesToOpenItems": true,
+  "ties": [
+    {
+      "side": "receivable",
+      "openItems": "2750000000.00",
+      "onAccount": "0.00",
+      "withoutParty": "0.00",
+      "controlAccountsBalance": "2750000000.00",
+      "difference": "0.00",
+      "ties": true
+    },
+    {
+      "side": "payable",
+      "openItems": "1892000000.00",
+      "onAccount": "0.00",
+      "withoutParty": "0.00",
+      "controlAccountsBalance": "1892000000.00",
+      "difference": "0.00",
+      "ties": true
+    }
+  ],
+  "recurring": {
+    "counted": 3,
+    "behind": [],
+    "disabled": [],
+    "wouldNotDraft": [],
+    "noCash": []
+  },
+  "runRate": null,
+  "drafts": [],
+  "cannotKnow": [
+    "sales and purchases not yet invoiced or set up as a recurring template",
+    "payroll, tax payments and loan repayments with no recurring template",
+    "when an overdue customer actually pays, or an overdue supplier is paid",
+    "exchange rates after asOf: foreign items are at their booked rate",
+    "capital spending not yet invoiced",
+    "documents drafted but not posted (listed under drafts, in no row)",
+    "payments on account and advances: in the ties, in no row (no due date)",
+    "the rest of a credit or debit note with no open invoice to net it against: in the ties (onAccount), in no row (no due date)"
+  ],
+  "assumptions": [
+    "opening cash = the cash accounts' balance at the end of asOf (get_cash_flow_statement's)",
+    "an open invoice is paid on its due date, for what is outstanding as at asOf, in company currency at its booked rate",
+    "a recurring invoice: the grand total and due date of the draft it would make on its run date (built in memory as the draft tool builds it, pricing rules and tax rounding included, never saved); a run the draft tool would refuse is listed under recurring.wouldNotDraft and counted nowhere; a recurring journal entry: its lines on cash accounts, on its run date",
+    "a recurring template behind schedule (a past run not drafted) is listed under recurring.behind and counted nowhere; a disabled one gives none",
+    "allocations and depreciation move no cash: shown under nonCash in the row holding each month end",
+    "overdue items (due before asOf) are a row of their own, out of the running balance; closingCashIfOverdueSettledNow counts them",
+    "no run rate: only what Pacioli holds (ask with runRate: true for the labelled average)"
+  ]
+}

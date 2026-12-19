@@ -221,6 +221,17 @@ test('§7.3 at 2027-01-12: GST, CPF, CIT and the ECI date', async (t) => {
     [],
     'nothing unknown'
   );
+  const sp = r.spendable;
+  t.deepEqual(
+    [
+      sp.cash,
+      sp.layers.map((l: Any) => l.amount),
+      sp.spendable,
+      sp.dueWithin30.amount,
+    ],
+    ['291700.00', ['19350.00', '7400.00', '22000.00'], '242950.00', '24900.00'],
+    'layers 19,350 / 7,400 / 22,000 (check 8); due within 30: GST Q4 + CPF'
+  );
   t.end();
 });
 

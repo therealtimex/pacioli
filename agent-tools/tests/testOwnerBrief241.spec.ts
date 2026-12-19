@@ -766,17 +766,35 @@ test("check 2: L's brief at 2026-12-31, the lines of 6.2 built on master", async
   );
 });
 
-test("check 9: spendable and covenants are NOT_BUILT; nothing stands in (Singapore's tax: #235 round 2)", async (t) => {
+test("check 9: covenants are NOT_BUILT; nothing stands in (Singapore's tax: #235 round 2; spendable: round 3)", async (t) => {
   const nb = (id: string) => {
     const x = line(lBrief, id);
     return [x.status, x.reason, x.issue, 'value' in x];
   };
-  t.deepEqual(nb('cash.spendable'), [
-    'unavailable',
-    'NOT_BUILT',
-    '#235 round 3',
-    false,
-  ]);
+  const sp = line(lBrief, 'cash.spendable');
+  t.deepEqual(
+    [sp.status, sp.source.tool, sp.source.path, Object.keys(sp.detail)],
+    [
+      'available',
+      'get_tax_calendar',
+      'spendable.spendable',
+      ['cash', 'total', 'dueWithin30', 'unknown'],
+    ],
+    'spendable: the calendar’s block (#235 round 3)'
+  );
+  const n = sp.detail.unknown.length;
+  t.ok(
+    n === 0
+      ? !/can't be sized/.test(sp.sentence.en)
+      : sp.sentence.en.includes(
+          `; ${n} tax ${
+            n === 1 ? 'item' : 'items'
+          } can't be sized yet, so it may be lower by ${
+            n === 1 ? 'it' : 'them'
+          }`
+        ) && sp.sentence.vi.includes(`; ${n} khoản thuế chưa xác định`),
+    `lead r3 S4 (b): read without facts, it says how many items can't be sized (${n})`
+  );
   t.deepEqual(nb('covenants.status'), [
     'unavailable',
     'NOT_BUILT',
@@ -807,7 +825,7 @@ test("check 9: spendable and covenants are NOT_BUILT; nothing stands in (Singapo
     lBrief.unknowns
       .filter((u: Any) => u.from === 'line')
       .map((u: Any) => u.line),
-    ['cash.spendable', 'covenants.status'],
+    ['covenants.status'],
     "each unavailable line is in what we don't know"
   );
   t.deepEqual(

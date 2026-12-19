@@ -664,6 +664,13 @@ export async function unitedStates(
       let yStart = `${asOf.slice(0, 4)}-${startMonth}`;
       if (`${yStart}-01` > asOf) yStart = addMonths(yStart, -12);
       const quarter = ct.annualEstimate / 4n;
+      // Lead r3 S4 (a): what they are, true for any tax year and any asOf.
+      const listed = [3, 5, 8, 11]
+        .map((n) => `${addMonths(yStart, n)}-15`)
+        .filter((d) => d >= asOf);
+      const notCounted = `this tax year's estimated instalments (due ${listed.join(
+        ', '
+      )}) are not counted: the year's tax isn't known until it ends`;
       for (const [i, n] of [3, 5, 8, 11].entries()) {
         const due = `${addMonths(yStart, n)}-15`;
         if (due < asOf) continue;
@@ -691,6 +698,11 @@ export async function unitedStates(
             },
             layer: 3,
             queue: null,
+            // §4.5: a future period's tax: in the calendar and the
+            // forecast, not in the spendable layers.
+            extra: {
+              notInLayers: notCounted,
+            },
           })
         );
       }

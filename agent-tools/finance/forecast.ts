@@ -46,6 +46,9 @@ import { roundHalfAwayFromZero } from 'utils/currency';
 import { fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
+import { resolveAccountRef } from '../imports/accounts';
+import { taxCalendar } from './taxCalendar';
+import type { TaxCalendarArgs } from './taxCalendar';
 import {
   invoiceRunPreview,
   lastRuns,
@@ -71,9 +74,38 @@ export interface ForecastArgs {
    * byte) or "behaviour": open sales invoices on their expected dates.
    */
   timing?: 'dueDate' | 'behaviour';
+  /**
+   * Issue 235 (4.6): tax payments from get_tax_calendar's engine at the
+   * same asOf; off (the default) is today's output byte for byte.
+   */
+  tax?: boolean;
+  /** The calendar's per-call facts, for that answer only (with tax). */
+  taxFacts?: Omit<TaxCalendarArgs, 'asOf' | 'horizon'>;
 }
 
-type Source = 'openItems' | 'recurring' | 'runRate' | 'overdue';
+type Source = 'openItems' | 'recurring' | 'runRate' | 'overdue' | 'tax';
+
+/**
+ * The fields of get_tax_calendar's answer the forecast reads (typed here:
+ * taxCalendar's own answer type is inferred through this file's import
+ * cycle).
+ */
+interface CalendarView {
+  coveredAccounts: string[];
+  obligations: Record<string, unknown>[];
+  unknown: Record<string, unknown>[];
+  spendable: { notInLayers: { id: string }[] } & Record<string, unknown>;
+  choices: unknown;
+}
+/** A tax line's obligation, as the calendar gives it (4.6). */
+interface TaxRef {
+  obligation: string;
+  kind: string;
+  period: unknown;
+  basis: string;
+  method: string | null;
+  rule: string | null;
+}
 
 interface Line {
   source: Source;
@@ -87,6 +119,8 @@ interface Line {
   note?: string;
   /** Behaviour timing: the invoice's due date and the delay used. */
   behaviour?: { dueDate: string; delay: DelayUsed };
+  /** Issue 235: a tax payment's obligation. */
+  tax?: TaxRef;
 }
 
 interface NonCashLine {
@@ -331,6 +365,25 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     });
   }
 
+  // Issue 235 (4.6): the tax calendar, read once at the same asOf.
+  let cal: CalendarView | null = null;
+  const covered = new Set<string>();
+  if (args.tax) {
+    cal = (await taxCalendar(ctx, {
+      ...(args.taxFacts ?? {}),
+      asOf,
+      horizon,
+    })) as unknown as CalendarView;
+    for (const a of cal.coveredAccounts) covered.add(a);
+  }
+  const replacedByTaxCalendar: {
+    template: string;
+    period: string;
+    removed: string;
+    kept: string;
+    whole: boolean;
+  }[] = [];
+
   // Recurring templates.
   const recurring = {
     counted: 0,
@@ -372,6 +425,34 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
         if (!touches || net.isZero()) {
           if (!recurring.noCash.includes(name)) recurring.noCash.push(name);
           continue;
+        }
+        // 4.6: the cash a template pays to accounts the calendar covers
+        // is the calendar's: only that cash comes out of recurring.
+        if (cal && net.isNegative()) {
+          const { coveredDebit, allCovered } = await coveredPart(
+            fyo,
+            lines,
+            cashAccounts,
+            covered
+          );
+          if (coveredDebit.isPositive()) {
+            const paid = net.abs();
+            const removed = allCovered
+              ? paid
+              : paid.lt(coveredDebit)
+              ? paid
+              : coveredDebit;
+            const kept = paid.sub(removed);
+            replacedByTaxCalendar.push({
+              template: name,
+              period,
+              removed: moneyToString(removed),
+              kept: moneyToString(kept),
+              whole: kept.isZero(),
+            });
+            if (kept.isZero()) continue;
+            net = kept.neg();
+          }
         }
         const row = rowOf(period);
         if (!row) continue;
@@ -491,6 +572,50 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
       add(row.payments, runRate.perRow.payments);
     }
 
+  // Issue 235 (4.6): each dated, unpaid tax obligation is a payment in
+  // the row holding its date; overdue ones go with the overdue payments,
+  // later ones beyond the horizon.
+  const undatedTax: { obligation: string; label: string; unpaid: string }[] =
+    [];
+  if (cal)
+    for (const o of cal.obligations) {
+      const unpaid = fyo.pesa(String(o.unpaid));
+      if (!unpaid.isPositive()) continue;
+      const date = o.date as { used: string | null; source?: string };
+      if (!date.used) {
+        undatedTax.push({
+          obligation: String(o.id),
+          label: String(o.label),
+          unpaid: String(o.unpaid),
+        });
+        continue;
+      }
+      const line: Line = {
+        source: 'tax',
+        referenceType: 'TaxObligation',
+        referenceName: String(o.id),
+        party: null,
+        date: date.used,
+        expected: date.used,
+        amount: unpaid,
+        tax: {
+          obligation: String(o.id),
+          kind: String(o.kind),
+          period: o.period ?? null,
+          basis: String(o.basis),
+          method: (o.method as string | null) ?? null,
+          rule: date.source ?? null,
+        },
+      };
+      if (date.used < asOf) {
+        overdue.push({ ...line, source: 'overdue', note: 'payable' });
+        continue;
+      }
+      const row = rowOf(date.used);
+      if (row) row.payments.push(line);
+      else beyond.push({ ...line, note: 'payable' });
+    }
+
   // Overdue: own row, or in the first.
   const overdueReceipts = overdue.filter((l) => l.note === 'receivable');
   const overduePayments = overdue.filter((l) => l.note === 'payable');
@@ -539,13 +664,16 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     ...(l.behaviour
       ? { dueDate: l.behaviour.dueDate, delay: l.behaviour.delay }
       : {}),
+    ...(l.tax ? { tax: true, ...l.tax } : {}),
   });
   const bySource = (ls: Line[]) => {
-    const out: Record<Source, string> = {
+    const out: Partial<Record<Source, string>> = {
       openItems: '0',
       recurring: '0',
       runRate: '0',
       overdue: '0',
+      // Issue 235: a fifth key only with the tax option.
+      ...(cal ? { tax: '0' } : {}),
     };
     for (const s of Object.keys(out) as Source[])
       out[s] = moneyToString(sum(ls.filter((l) => l.source === s)));
@@ -583,6 +711,59 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
   const overdueNet = sum(overdueReceipts).sub(sum(overduePayments));
   const closingCash = running;
 
+  // 4.6's consistency check: the tax in the rows, the overdue and beyond
+  // the horizon is every dated obligation's unpaid amount.
+  const taxBlock = (cal: CalendarView) => {
+    const of = (ls: Line[]) =>
+      sum(
+        ls.filter(
+          (l) => !!l.tax && (l.source === 'tax' || l.source === 'overdue')
+        )
+      );
+    // Verifier r3 S2-1: with overdue "firstPeriod" the overdue lines are
+    // also in row 1's payments; they count once, as overdue.
+    const inRows = rows.reduce(
+      (a, r) => a.add(of(r.payments.filter((l) => l.source === 'tax'))),
+      zero
+    );
+    const inOverdue = of(overdue);
+    const inBeyond = of(beyond);
+    const dated = cal.obligations
+      .filter((o) => (o.date as { used: string | null }).used)
+      .reduce((a, o) => a.add(fyo.pesa(String(o.unpaid))), zero);
+    const notInLayers = new Set(cal.spendable.notInLayers.map((x) => x.id));
+    const datedOutOfLayers = cal.obligations
+      .filter(
+        (o) =>
+          (o.date as { used: string | null }).used &&
+          notInLayers.has(String(o.id))
+      )
+      .reduce((a, o) => a.add(fyo.pesa(String(o.unpaid))), zero);
+    const total = inRows.add(inOverdue).add(inBeyond);
+    return {
+      source: 'get_tax_calendar, the same asOf',
+      check: {
+        rows: moneyToString(inRows),
+        overdue: moneyToString(inOverdue),
+        beyondHorizon: moneyToString(inBeyond),
+        total: moneyToString(total),
+        datedObligations: moneyToString(dated),
+        ofWhichInLayers: moneyToString(dated.sub(datedOutOfLayers)),
+        ofWhichNotInLayers: moneyToString(datedOutOfLayers),
+        ties: total.eq(dated),
+      },
+      undated: undatedTax,
+      unknown: cal.unknown.map((o) => ({
+        obligation: o.id,
+        label: o.label,
+        fact: o.fact ?? null,
+        reason: o.reason ?? null,
+      })),
+      spendable: cal.spendable,
+      choices: cal.choices,
+    };
+  };
+
   const booksStart = await booksStartDate(fyo);
   return {
     asOf,
@@ -617,7 +798,8 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     },
     tiesToOpenItems: ties.every((t) => t.ties),
     ties,
-    recurring,
+    recurring: cal ? { ...recurring, replacedByTaxCalendar } : recurring,
+    ...(cal ? { tax: taxBlock(cal) } : {}),
     runRate: runRate && {
       months: runRate.months,
       receiptsPerMonth: moneyToString(runRate.receiptsPerMonth),
@@ -646,7 +828,10 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     drafts,
     cannotKnow: [
       'sales and purchases not yet invoiced or set up as a recurring template',
-      'payroll, tax payments and loan repayments with no recurring template',
+      cal
+        ? "net wages and loan repayments with no recurring template; tax obligations the calendar can't size or date (see tax.unknown and tax.undated)"
+        : 'payroll, tax payments and loan repayments with no recurring template',
+      ...(cal ? ['tax on sales, purchases and payroll after asOf'] : []),
       'when an overdue customer actually pays, or an overdue supplier is paid',
       'exchange rates after asOf: foreign items are at their booked rate',
       'capital spending not yet invoiced',
@@ -828,4 +1013,34 @@ async function runRateOf(
           payments: roundHalfAwayFromZero(payments.div(n).mul(12).div(52), 2),
         };
   return result;
+}
+
+/**
+ * Issue 235 (4.6): a recurring journal template's debits to accounts the
+ * tax calendar covers (resolved as the draft tool resolves them), and
+ * whether every line besides cash is one.
+ */
+async function coveredPart(
+  fyo: Fyo,
+  lines: Record<string, unknown>[],
+  cashAccounts: Set<string>,
+  covered: Set<string>
+): Promise<{ coveredDebit: Money; allCovered: boolean }> {
+  let coveredDebit = fyo.pesa(0);
+  let allCovered = true;
+  for (const l of lines) {
+    if (cashAccounts.has(String(l.account))) continue;
+    const r = await resolveAccountRef(fyo, String(l.account ?? ''), undefined, {
+      allowDisabled: true,
+    });
+    const name = r.ok ? r.name : String(l.account);
+    if (!covered.has(name)) {
+      allCovered = false;
+      continue;
+    }
+    coveredDebit = coveredDebit
+      .add(fyo.pesa(String(l.debit || 0)))
+      .sub(fyo.pesa(String(l.credit || 0)));
+  }
+  return { coveredDebit, allCovered };
 }

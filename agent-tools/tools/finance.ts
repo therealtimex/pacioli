@@ -68,124 +68,8 @@ export const getFinanceKpisTool: ReadTool = {
   },
 };
 
-const forecastInput = s.object({
-  asOf: s.date(
-    'The day the forecast starts from: cash and open items as at its end.'
-  ),
-  horizon: s.enum(
-    ['13weeks', '12months'] as const,
-    "13 weeks (Monday to Sunday, the first holding asOf) or 12 calendar months (the first being asOf's month)."
-  ),
-  overdue: s.optional(
-    s.enum(
-      ['separate', 'firstPeriod'] as const,
-      'Items due before asOf: their own row, out of the running balance (separate, default), or assumed settled in the first row (firstPeriod).'
-    )
-  ),
-  runRate: s.optional(
-    s.boolean(
-      'Add, in every row, the average cash a month moved over the last whole months (up to 3) by journal entries between cash and income or expense accounts and payments on account, labelled "run rate (assumed)". Off unless asked.'
-    )
-  ),
-  timing: s.optional(
-    s.enum(
-      ['dueDate', 'behaviour'] as const,
-      "Issue 236: dueDate (default) dates every open invoice on its due date. behaviour dates each open sales invoice on its expected date (its due date + the customer's usual delay, as get_payment_behaviour gives it, never before asOf), or with the overdue items when it is already later than usual; each such item carries its dueDate and delay. Payables, credit notes and till sales stay on their due dates."
-    )
-  ),
-});
-
-export const getCashForecastTool: ReadTool = {
-  name: 'get_cash_forecast',
-  kind: 'read',
-  description: `Issue 232: a rolling cash forecast of what Pacioli already knows, in 13 weeks or 12 months from asOf. Read-only: nothing is written. Amounts are exact decimal strings in the company currency. \`openingCash\` is the cash accounts' balance at the end of asOf (get_cash_flow_statement's). Each row gives \`openingCash\`, \`receipts\` and \`payments\` (\`total\`, \`bySource\`, \`items\` with the document, party, date and \`expected\` date), \`closingCash\`, and \`nonCash\` (shown, never in cash). Sources: open receivables and payables as at asOf (get_party_statement's ageing: posted invoices and notes, outstanding after the allocations dated on or before asOf, company currency at the booked rate), each in the row holding its due date; each future run of an enabled recurring template not run yet (an invoice: the grand total and due date of the draft it would make, built in memory as create_draft_sales_invoice / create_draft_purchase_invoice builds it, pricing rules and tax rounding included, never saved; a journal entry: its lines on cash accounts, on its run date); with \`runRate\`, the average cash a month over the last whole months (up to 3) moved by journal entries between cash and income or expense accounts and by the unallocated part of payments, in every row (weeks: × 12 ÷ 52), its \`label\` saying what it holds, with \`parts\` (journalEntries, advances: payments' unallocated part) and every entry counted in \`entries\`; never capital, loans, transfers or revaluations. \`nonCash\`: prepaid and deferred allocations and depreciation, in the row holding each month end. Overdue items (due before asOf): \`overdue\` with \`mode\` "separate" (default: not in the running balance; \`closingCashIfOverdueSettledNow\` counts them) or "firstPeriod". \`beyondHorizon\` holds items due after the last row. \`ties\` per side: open items + payments on account + rows with no party = the control accounts' balance at asOf, with the \`difference\`; \`tiesToOpenItems\` when both tie. \`recurring\`: \`counted\` runs in the rows (a run due after the last row is in \`beyondHorizon\`), and the templates \`behind\` (a past run not drafted: counted nowhere), \`disabled\`, \`wouldNotDraft\` (a run the draft tool would refuse, with its code and message: counted nowhere) and \`noCash\`. \`drafts\`: documents not posted, listed and counted nowhere. \`cannotKnow\` and \`assumptions\` are on every answer: say them when you give the forecast. Refused (BUSINESS_RULE_VIOLATION): NO_FISCAL_YEAR.`,
-  input: forecastInput,
-  async run(ctx, args: InferShape<typeof forecastInput.shape>) {
-    return cashForecast(ctx, args);
-  },
-};
-
-/* Issue 236 round 1: how customers pay, and whom to chase this week. */
-
-const behaviourInput = s.object({
-  asOf: s.date(
-    'The day to read at: settlements dated on or before it, outstanding as at its end.'
-  ),
-  party: s.optional(
-    s.string({
-      max: 200,
-      description:
-        'One customer (one supplier, with side "payable"): its figures, and each of its settlement events (date, settling document, due date, days and weight) to check by hand.',
-    })
-  ),
-  side: s.optional(
-    s.enum(
-      ['receivable', 'payable'] as const,
-      'receivable (default): how customers pay us; payable: how we pay our suppliers, with the bills due.'
-    )
-  ),
-  horizonDays: s.optional(
-    s.int({
-      min: HORIZON_MIN,
-      max: HORIZON_MAX,
-      description:
-        'Side "payable" only: list the bills due in asOf..asOf + horizonDays − 1 (7 unless given).',
-    })
-  ),
-  lookbackDays: s.optional(
-    s.int({
-      min: LOOKBACK_MIN,
-      max: LOOKBACK_MAX,
-    })
-  ),
-});
-
-export const getPaymentBehaviourTool: ReadTool = {
-  name: 'get_payment_behaviour',
-  kind: 'read',
-  description:
-    'Issue 236: how each customer actually pays, from the settlements Pacioli holds. Read-only: nothing is written; the same books and asOf give the same answer. A settlement event is a posted document taking something off a posted sales invoice (returns and till sales are never subjects): each Receive payment row naming it, weighted by its amount × (the payment amount − its write-off) ÷ the payment amount; each journal entry crediting it (lines netted per invoice), weighted up to the cash the entry moved on the cash accounts, pro rata when it moved less (an allocation of an advance, an offset or a write-off by journal moves none: `settledWithoutCash`, invoices and amount). Credit notes, loyalty points, revaluations and Pay payments are no cash. Its date is the later of the document\'s date and the invoice\'s; `days` = that date − the due date (the invoice date when it has none). Per customer (`customers`) and for the company (`company`), over the lookback window (asOf − lookbackDays, asOf], 365 days unless given: `paidLateDays` = Σ weight × days ÷ Σ weight, to one decimal half away from zero, with `exact`; `n` = invoices with a cash event; `weight`; `onTimeShare` (the weight paid on or before due, percent); `latestEvent`; `delayUsed` {days, basis, n}: the whole number nearest the unrounded figure, the customer\'s when its n is 3 or more, else the company\'s when its n is 3 or more, else 0 with basis none. `open`: each open invoice as at asOf with its outstanding (company currency; `foreign` too for a foreign invoice), days overdue and `expected` = due date + the delay used, never before asOf, or null with `laterThanUsual` when it is already more days overdue than the delay (or than 0): no date is invented. `stretch`: the last 90 days against the rest of the window, "warn" when the recent n is 2 or more, the prior n 3 or more and the recent figure 15 days or more later, else "noWarning" or "notEnoughHistory". With `party`, `events` lists that customer\'s events (date, invoice, document, due date, days, amount, weight, and `noCash` with its reason when it weighs nothing), so each figure can be checked by hand. `formula`, `defaults` (the named constants) and `basis` are on every answer. Refused: an unknown party NOT_FOUND; a supplier, and lookbackDays outside 30–1095, VALIDATION_ERROR.',
-  input: behaviourInput,
-  async run(ctx, args: InferShape<typeof behaviourInput.shape>) {
-    if (args.side === 'payable') {
-      const t = await supplierTiming(ctx.fyo, args);
-      return supplierOut(ctx.fyo, t, args.party);
-    }
-    if (args.horizonDays !== undefined)
-      throw fieldError(
-        'horizonDays',
-        'horizonDays lists the bills due on side "payable"; for customers, get_chase_list takes its own horizonDays'
-      );
-    const b = await paymentBehaviour(ctx.fyo, args);
-    return behaviourOut(ctx.fyo, b, args.party);
-  },
-};
-
-const chaseInput = s.object({
-  asOf: s.date('The day to read at: open invoices as at its end.'),
-  limit: s.optional(s.int({ min: LIMIT_MIN, max: LIMIT_MAX })),
-  horizonDays: s.optional(s.int({ min: HORIZON_MIN, max: HORIZON_MAX })),
-});
-
-export const getChaseListTool: ReadTool = {
-  name: 'get_chase_list',
-  kind: 'read',
-  description:
-    "Issue 236: the invoices most worth a call this week, each with its reason as data, in a fixed order you can check by hand (no score). Read-only: it lists only; sending a reminder is outside Pacioli. Built on get_payment_behaviour's figures as at asOf. Groups, in this order: A, later than usual (more days overdue than the customer's delay used, or than 0); B, overdue within the customer's usual delay; C, due in asOf..asOf + horizonDays − 1 (7 days unless given) from a customer whose delay used is 7 days or more. Within a group: outstanding, largest first; then days overdue, most first; then the invoice name. Set apart first, under `apart`: `beingRecorded`, an invoice a draft payment, journal entry or credit note names (the drafts as they stand now, not as at asOf, with `by`); then `useCreditFirst`, per customer in chase order, an invoice its credit on account (get_party_statement's onAccount) covers, company-currency invoices only; one only partly covered stays in the list with `creditLeft`. `list` holds the first `limit` (3 unless given, 1–20), `more` how many were cut off, `groups` the count and outstanding of each group. Each item: party, invoice, date, due date, days overdue, outstanding (company currency, `foreign` too), `delay` {days, basis, n}, `group`, `expected` or `laterThanUsual`. `stretch.warnings`: customers paying 15 days or more later in the last 90 days than before, with their open and overdue totals; `stretch.notEnoughHistory` the customers without the sample. Write the owner's sentence from these fields, e.g. A: \"usually pays on time; this one is 22 days late\". `formula` and `defaults` are on every answer.",
-  input: chaseInput,
-  async run(ctx, args: InferShape<typeof chaseInput.shape>) {
-    return chaseOut(ctx.fyo, await chaseList(ctx.fyo, args));
-  },
-};
-
-const taxCalendarInput = s.object({
-  asOf: s.date(
-    'The day to read at: everything as at its end (payments dated on or before it).'
-  ),
-  horizon: s.enum(
-    ['13weeks', '12months'] as const,
-    'As get_cash_forecast: 13 weeks (Monday to Sunday, the first holding asOf) or 12 calendar months. Obligations dated in it are marked inHorizon.'
-  ),
+/** Issue 235: the tax calendar's per-call facts (get_tax_calendar, and get_cash_forecast's taxFacts). */
+const taxFactFields = {
   vatFrequency: s.optional(
     s.enum(
       ['monthly', 'quarterly'] as const,
@@ -327,12 +211,144 @@ const taxCalendarInput = s.object({
       ),
     })
   ),
+};
+
+const forecastInput = s.object({
+  asOf: s.date(
+    'The day the forecast starts from: cash and open items as at its end.'
+  ),
+  horizon: s.enum(
+    ['13weeks', '12months'] as const,
+    "13 weeks (Monday to Sunday, the first holding asOf) or 12 calendar months (the first being asOf's month)."
+  ),
+  overdue: s.optional(
+    s.enum(
+      ['separate', 'firstPeriod'] as const,
+      'Items due before asOf: their own row, out of the running balance (separate, default), or assumed settled in the first row (firstPeriod).'
+    )
+  ),
+  runRate: s.optional(
+    s.boolean(
+      'Add, in every row, the average cash a month moved over the last whole months (up to 3) by journal entries between cash and income or expense accounts and payments on account, labelled "run rate (assumed)". Off unless asked.'
+    )
+  ),
+  timing: s.optional(
+    s.enum(
+      ['dueDate', 'behaviour'] as const,
+      "Issue 236: dueDate (default) dates every open invoice on its due date. behaviour dates each open sales invoice on its expected date (its due date + the customer's usual delay, as get_payment_behaviour gives it, never before asOf), or with the overdue items when it is already later than usual; each such item carries its dueDate and delay. Payables, credit notes and till sales stay on their due dates."
+    )
+  ),
+  tax: s.optional(
+    s.boolean(
+      'Issue 235 (preview): add the tax payments get_tax_calendar finds at the same asOf. Off (the default): the answer is as without it, byte for byte.'
+    )
+  ),
+  taxFacts: s.optional(
+    s.object(
+      taxFactFields,
+      "With tax: the tax calendar's per-call facts (as get_tax_calendar takes them), for this answer only."
+    )
+  ),
+});
+
+export const getCashForecastTool: ReadTool = {
+  name: 'get_cash_forecast',
+  kind: 'read',
+  description: `Issue 232: a rolling cash forecast of what Pacioli already knows, in 13 weeks or 12 months from asOf. Read-only: nothing is written. Amounts are exact decimal strings in the company currency. \`openingCash\` is the cash accounts' balance at the end of asOf (get_cash_flow_statement's). Each row gives \`openingCash\`, \`receipts\` and \`payments\` (\`total\`, \`bySource\`, \`items\` with the document, party, date and \`expected\` date), \`closingCash\`, and \`nonCash\` (shown, never in cash). Sources: open receivables and payables as at asOf (get_party_statement's ageing: posted invoices and notes, outstanding after the allocations dated on or before asOf, company currency at the booked rate), each in the row holding its due date; each future run of an enabled recurring template not run yet (an invoice: the grand total and due date of the draft it would make, built in memory as create_draft_sales_invoice / create_draft_purchase_invoice builds it, pricing rules and tax rounding included, never saved; a journal entry: its lines on cash accounts, on its run date); with \`runRate\`, the average cash a month over the last whole months (up to 3) moved by journal entries between cash and income or expense accounts and by the unallocated part of payments, in every row (weeks: × 12 ÷ 52), its \`label\` saying what it holds, with \`parts\` (journalEntries, advances: payments' unallocated part) and every entry counted in \`entries\`; never capital, loans, transfers or revaluations. \`nonCash\`: prepaid and deferred allocations and depreciation, in the row holding each month end. Overdue items (due before asOf): \`overdue\` with \`mode\` "separate" (default: not in the running balance; \`closingCashIfOverdueSettledNow\` counts them) or "firstPeriod". \`beyondHorizon\` holds items due after the last row. \`ties\` per side: open items + payments on account + rows with no party = the control accounts' balance at asOf, with the \`difference\`; \`tiesToOpenItems\` when both tie. \`recurring\`: \`counted\` runs in the rows (a run due after the last row is in \`beyondHorizon\`), and the templates \`behind\` (a past run not drafted: counted nowhere), \`disabled\`, \`wouldNotDraft\` (a run the draft tool would refuse, with its code and message: counted nowhere) and \`noCash\`. \`drafts\`: documents not posted, listed and counted nowhere. \`cannotKnow\` and \`assumptions\` are on every answer: say them when you give the forecast. With \`tax: true\` (issue 235, preview), the tax payments get_tax_calendar finds at the same asOf (its per-call facts in \`taxFacts\`): each dated, unpaid obligation is a payment item (\`source\` tax: \`tax: true\`, \`obligation\`, \`kind\`, \`period\`, \`basis\`, \`method\`, \`rule\`) in the row holding its date, with the overdue payments when its date is past, or beyond the horizon; \`bySource\` gains \`tax\`; a recurring journal template's cash to accounts the calendar reads is taken out (only that cash; the whole template when every other line is one), listed in \`recurring.replacedByTaxCalendar\`; \`tax\` gives the \`check\` (rows + overdue + beyond the horizon = every dated obligation's unpaid amount, \`ofWhichInLayers\` and \`ofWhichNotInLayers\`), the \`undated\` and \`unknown\` items, \`spendable\` and \`choices\`; \`cannotKnow\` says so. Without it the answer is as before, byte for byte. Refused (BUSINESS_RULE_VIOLATION): NO_FISCAL_YEAR.`,
+  input: forecastInput,
+  async run(ctx, args: InferShape<typeof forecastInput.shape>) {
+    return cashForecast(ctx, args);
+  },
+};
+
+/* Issue 236 round 1: how customers pay, and whom to chase this week. */
+
+const behaviourInput = s.object({
+  asOf: s.date(
+    'The day to read at: settlements dated on or before it, outstanding as at its end.'
+  ),
+  party: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'One customer (one supplier, with side "payable"): its figures, and each of its settlement events (date, settling document, due date, days and weight) to check by hand.',
+    })
+  ),
+  side: s.optional(
+    s.enum(
+      ['receivable', 'payable'] as const,
+      'receivable (default): how customers pay us; payable: how we pay our suppliers, with the bills due.'
+    )
+  ),
+  horizonDays: s.optional(
+    s.int({
+      min: HORIZON_MIN,
+      max: HORIZON_MAX,
+      description:
+        'Side "payable" only: list the bills due in asOf..asOf + horizonDays − 1 (7 unless given).',
+    })
+  ),
+  lookbackDays: s.optional(
+    s.int({
+      min: LOOKBACK_MIN,
+      max: LOOKBACK_MAX,
+    })
+  ),
+});
+
+export const getPaymentBehaviourTool: ReadTool = {
+  name: 'get_payment_behaviour',
+  kind: 'read',
+  description:
+    'Issue 236: how each customer actually pays, from the settlements Pacioli holds. Read-only: nothing is written; the same books and asOf give the same answer. A settlement event is a posted document taking something off a posted sales invoice (returns and till sales are never subjects): each Receive payment row naming it, weighted by its amount × (the payment amount − its write-off) ÷ the payment amount; each journal entry crediting it (lines netted per invoice), weighted up to the cash the entry moved on the cash accounts, pro rata when it moved less (an allocation of an advance, an offset or a write-off by journal moves none: `settledWithoutCash`, invoices and amount). Credit notes, loyalty points, revaluations and Pay payments are no cash. Its date is the later of the document\'s date and the invoice\'s; `days` = that date − the due date (the invoice date when it has none). Per customer (`customers`) and for the company (`company`), over the lookback window (asOf − lookbackDays, asOf], 365 days unless given: `paidLateDays` = Σ weight × days ÷ Σ weight, to one decimal half away from zero, with `exact`; `n` = invoices with a cash event; `weight`; `onTimeShare` (the weight paid on or before due, percent); `latestEvent`; `delayUsed` {days, basis, n}: the whole number nearest the unrounded figure, the customer\'s when its n is 3 or more, else the company\'s when its n is 3 or more, else 0 with basis none. `open`: each open invoice as at asOf with its outstanding (company currency; `foreign` too for a foreign invoice), days overdue and `expected` = due date + the delay used, never before asOf, or null with `laterThanUsual` when it is already more days overdue than the delay (or than 0): no date is invented. `stretch`: the last 90 days against the rest of the window, "warn" when the recent n is 2 or more, the prior n 3 or more and the recent figure 15 days or more later, else "noWarning" or "notEnoughHistory". With `party`, `events` lists that customer\'s events (date, invoice, document, due date, days, amount, weight, and `noCash` with its reason when it weighs nothing), so each figure can be checked by hand. `formula`, `defaults` (the named constants) and `basis` are on every answer. Refused: an unknown party NOT_FOUND; a supplier, and lookbackDays outside 30–1095, VALIDATION_ERROR.',
+  input: behaviourInput,
+  async run(ctx, args: InferShape<typeof behaviourInput.shape>) {
+    if (args.side === 'payable') {
+      const t = await supplierTiming(ctx.fyo, args);
+      return supplierOut(ctx.fyo, t, args.party);
+    }
+    if (args.horizonDays !== undefined)
+      throw fieldError(
+        'horizonDays',
+        'horizonDays lists the bills due on side "payable"; for customers, get_chase_list takes its own horizonDays'
+      );
+    const b = await paymentBehaviour(ctx.fyo, args);
+    return behaviourOut(ctx.fyo, b, args.party);
+  },
+};
+
+const chaseInput = s.object({
+  asOf: s.date('The day to read at: open invoices as at its end.'),
+  limit: s.optional(s.int({ min: LIMIT_MIN, max: LIMIT_MAX })),
+  horizonDays: s.optional(s.int({ min: HORIZON_MIN, max: HORIZON_MAX })),
+});
+
+export const getChaseListTool: ReadTool = {
+  name: 'get_chase_list',
+  kind: 'read',
+  description:
+    "Issue 236: the invoices most worth a call this week, each with its reason as data, in a fixed order you can check by hand (no score). Read-only: it lists only; sending a reminder is outside Pacioli. Built on get_payment_behaviour's figures as at asOf. Groups, in this order: A, later than usual (more days overdue than the customer's delay used, or than 0); B, overdue within the customer's usual delay; C, due in asOf..asOf + horizonDays − 1 (7 days unless given) from a customer whose delay used is 7 days or more. Within a group: outstanding, largest first; then days overdue, most first; then the invoice name. Set apart first, under `apart`: `beingRecorded`, an invoice a draft payment, journal entry or credit note names (the drafts as they stand now, not as at asOf, with `by`); then `useCreditFirst`, per customer in chase order, an invoice its credit on account (get_party_statement's onAccount) covers, company-currency invoices only; one only partly covered stays in the list with `creditLeft`. `list` holds the first `limit` (3 unless given, 1–20), `more` how many were cut off, `groups` the count and outstanding of each group. Each item: party, invoice, date, due date, days overdue, outstanding (company currency, `foreign` too), `delay` {days, basis, n}, `group`, `expected` or `laterThanUsual`. `stretch.warnings`: customers paying 15 days or more later in the last 90 days than before, with their open and overdue totals; `stretch.notEnoughHistory` the customers without the sample. Write the owner's sentence from these fields, e.g. A: \"usually pays on time; this one is 22 days late\". `formula` and `defaults` are on every answer.",
+  input: chaseInput,
+  async run(ctx, args: InferShape<typeof chaseInput.shape>) {
+    return chaseOut(ctx.fyo, await chaseList(ctx.fyo, args));
+  },
+};
+
+const taxCalendarInput = s.object({
+  asOf: s.date(
+    'The day to read at: everything as at its end (payments dated on or before it).'
+  ),
+  horizon: s.enum(
+    ['13weeks', '12months'] as const,
+    'As get_cash_forecast: 13 weeks (Monday to Sunday, the first holding asOf) or 12 calendar months. Obligations dated in it are marked inHorizon.'
+  ),
+  ...taxFactFields,
 });
 
 export const getTaxCalendarTool: ReadTool = {
   name: 'get_tax_calendar',
   kind: 'read',
-  description: `Issue 235 (preview): the company's tax and contribution payments as at asOf, read-only (nothing is posted, drafted, saved, filed or paid). Each obligation: \`kind\`, \`period\`, \`accounts\`, \`amount\` (company currency) with \`basis\` (owed: the period has ended; accruing: still running, "so far"; estimated; stated) and \`method\` (returnTool, ledgerMovement or stated), \`source\`, \`date\` {used: the last day it can be paid without a charge, basis rule/stated/none, source, lawDay, onWeekend, note, reason}, \`paid\` and \`payments\` (oldest amount first; VAT may show an \`offset\` of 1331 set off in the same entry), \`corrections\`, \`unpaid\`, \`status\` (paid, partlyPaid, unpaid, overdue with overdueSince) and \`inHorizon\`. \`credits\` (a VAT carried forward), \`unknown\` (with \`reason\` and the \`fact\` that would size or date it: ask the owner for it, never guess), \`ties\` per queue (the accounts' balance against Σ unpaid, \`difference\`), \`lateCharges\` (rates and sources; amounts are never computed), \`choices\` (where each fact came from), \`issues\`, \`assumptions\` and \`cannotKnow\`: say them. Each queue lists the periods ending in the 12 months before asOf's month and the running one (\`listedFrom\`); older balances are an "owed before" item. Vietnam: VAT (get_vat_return [40]; running period from the ledger; needs vatFrequency until the owner saves it), FCT withheld (due as get_fct_return dates it; a 33311 payment counts as the contractor's VAT when its entry is on the contractor's payable or links the voucher that withheld it, else the company's own: FCT_VAT_PAYMENT_UNNAMED), CIT provisional (get_cit_quarters as at asOf), the CIT final remainder (get_cit_return's I1 with the provisional tax paid by asOf, less the unpaid quarters) and \`citEightyPercent\` (target 80% of annualFinalised, else E1 after the year, else annualEstimate; \`toReach\` is advice), PIT withheld (3335 by quarter, as get_pit_return's tie), insurance (BHXH, BHYT, BHTN by payroll month, due the last day of the next month; a weekend move is not confirmed) and the trade-union fee (3382, undated). A sub-tool's refusal is an unknown item naming its code, never a refusal of the answer. United States: Form 941 deposits (get_deposit_schedule's dues, each with its own status; \`depositSchedule\` per call where the books lack the lookback; a year Pacioli has no payroll rates for: accruing, undated), FUTA (get_form_940's quarters; a carried quarter is the issue FUTA_CARRIED), sales tax per liability account (get_sales_tax_liability, with \`byJurisdiction\`; dated by \`salesTax\` [{account, frequency, dueDay}] per call, else owed and undated), state and local payroll (undated), and for a C corporation \`corporateTax\` {annualEstimate: a quarter on the 15th of the 4th, 6th, 9th and 12th months; balanceDue}. Singapore (the SG chart's accounts by name; a missing one is unknown, ACCOUNT_NOT_IN_CHART): GST by \`gstPeriodMonths\` (1, 3 or 6, aligned to the year end; get_gst_f5_return's Box 8, due a month after the period), CPF (the month's Accr-CPF credits, pay-by the 14th of the next month moved past a weekend; the legal day in the note), CIT (Income Tax Payable's balance, all YAs, estimated; dated by \`sgCit\` {noticeDate} or its GIRO plan) and \`filingDates\` (ECI, Form C-S/C). \`held\`: tax a template holds until payment, per holding account with its documents: Vietnam's is already in the VAT return ([40]/[24], \`inReturn\`); the United States' and Singapore's become payable when the customer pays and are then that period's sales tax or GST (\`heldReleased\`); a release is never a tax payment. Another country: its liability tax accounts' balances, undated. Refused: NO_FISCAL_YEAR; an asOf that isn't a date; a stated obligation on an account the calendar reads (STATED_ACCOUNT_COVERED).`,
+  description: `Issue 235 (preview): the company's tax and contribution payments as at asOf, read-only (nothing is posted, drafted, saved, filed or paid). Each obligation: \`kind\`, \`period\`, \`accounts\`, \`amount\` (company currency) with \`basis\` (owed: the period has ended; accruing: still running, "so far"; estimated; stated) and \`method\` (returnTool, ledgerMovement or stated), \`source\`, \`date\` {used: the last day it can be paid without a charge, basis rule/stated/none, source, lawDay, onWeekend, note, reason}, \`paid\` and \`payments\` (oldest amount first; VAT may show an \`offset\` of 1331 set off in the same entry), \`corrections\`, \`unpaid\`, \`status\` (paid, partlyPaid, unpaid, overdue with overdueSince) and \`inHorizon\`. \`credits\` (a VAT carried forward), \`unknown\` (with \`reason\` and the \`fact\` that would size or date it: ask the owner for it, never guess), \`ties\` per queue (the accounts' balance against Σ unpaid, \`difference\`), \`lateCharges\` (rates and sources; amounts are never computed), \`choices\` (where each fact came from), \`issues\`, \`assumptions\` and \`cannotKnow\`: say them. Each queue lists the periods ending in the 12 months before asOf's month and the running one (\`listedFrom\`); older balances are an "owed before" item. Vietnam: VAT (get_vat_return [40]; running period from the ledger; needs vatFrequency until the owner saves it), FCT withheld (due as get_fct_return dates it; a 33311 payment counts as the contractor's VAT when its entry is on the contractor's payable or links the voucher that withheld it, else the company's own: FCT_VAT_PAYMENT_UNNAMED), CIT provisional (get_cit_quarters as at asOf), the CIT final remainder (get_cit_return's I1 with the provisional tax paid by asOf, less the unpaid quarters) and \`citEightyPercent\` (target 80% of annualFinalised, else E1 after the year, else annualEstimate; \`toReach\` is advice), PIT withheld (3335 by quarter, as get_pit_return's tie), insurance (BHXH, BHYT, BHTN by payroll month, due the last day of the next month; a weekend move is not confirmed) and the trade-union fee (3382, undated). A sub-tool's refusal is an unknown item naming its code, never a refusal of the answer. United States: Form 941 deposits (get_deposit_schedule's dues, each with its own status; \`depositSchedule\` per call where the books lack the lookback; a year Pacioli has no payroll rates for: accruing, undated), FUTA (get_form_940's quarters; a carried quarter is the issue FUTA_CARRIED), sales tax per liability account (get_sales_tax_liability, with \`byJurisdiction\`; dated by \`salesTax\` [{account, frequency, dueDay}] per call, else owed and undated), state and local payroll (undated), and for a C corporation \`corporateTax\` {annualEstimate: a quarter on the 15th of the 4th, 6th, 9th and 12th months; balanceDue}. Singapore (the SG chart's accounts by name; a missing one is unknown, ACCOUNT_NOT_IN_CHART): GST by \`gstPeriodMonths\` (1, 3 or 6, aligned to the year end; get_gst_f5_return's Box 8, due a month after the period), CPF (the month's Accr-CPF credits, pay-by the 14th of the next month moved past a weekend; the legal day in the note), CIT (Income Tax Payable's balance, all YAs, estimated; dated by \`sgCit\` {noticeDate} or its GIRO plan) and \`filingDates\` (ECI, Form C-S/C). \`held\`: tax a template holds until payment, per holding account with its documents: Vietnam's is already in the VAT return ([40]/[24], \`inReturn\`); the United States' and Singapore's become payable when the customer pays and are then that period's sales tax or GST (\`heldReleased\`); a release is never a tax payment. \`spendable\` (§4.5): \`cash\` (the forecast's opening cash at asOf) less three \`layers\` (1 collected or withheld on trade, 2 payroll, 3 tax on profit; each its obligations' unpaid amounts with an amount, by name), \`total\`, \`spendable\` (may be negative), \`dueWithin30\` (amount, until, obligations), \`undated\`, \`credits\` and \`unknown\` (never in a layer), \`notInLayers\` (a future period's tax, e.g. US estimated instalments for the year running) and the owner's \`sentence\` {en, vi, parts}: say it. \`coveredAccounts\`: the accounts the calendar reads. Another country: its liability tax accounts' balances, undated. Refused: NO_FISCAL_YEAR; an asOf that isn't a date; a stated obligation on an account the calendar reads (STATED_ACCOUNT_COVERED).`,
   input: taxCalendarInput,
   async run(ctx, args: InferShape<typeof taxCalendarInput.shape>) {
     return taxCalendar(ctx, args as never);
