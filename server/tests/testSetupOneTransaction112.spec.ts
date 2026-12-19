@@ -253,8 +253,14 @@ async function digest(
     if (!rows) continue;
     // cur1 (#168): the gates recorded before it read the Currency rows
     // setup wrote then; GATE_CUR1 reads today's.
+    // Issue 243: every gate here was recorded before India's chart moved
+    // Capital Account under Equity; they read the rows setup wrote then.
     const all =
-      table === 'Currency' && !actualCurrencies ? currenciesBeforeCur1(rows) : rows;
+      table === 'Currency' && !actualCurrencies
+        ? currenciesBeforeCur1(rows)
+        : table === 'Account'
+        ? accountsBefore243(rows)
+        : rows;
     // in2a (#120) adds exactly one named patch record and UOM.uneceCode.
     // Project only those additions for the historical fingerprints below;
     // their actual presence/defaults are asserted separately for every case.
@@ -325,6 +331,32 @@ function currenciesBeforeCur1(
     symbol: old.currency_symbol ?? '',
   }));
   return [...kept, ...back];
+}
+
+/**
+ * Issue 243 (#243 piece 1): India's chart has Capital Account (Shareholders
+ * Funds, Reserves and Surplus) as its own Equity root; before, it was under
+ * "Source of Funds (Liabilities)", rootType Liability. No other record
+ * changed. The gates, all recorded before, read the three rows as setup
+ * wrote them then. The new placement is tested in
+ * agent-tools/tests/testEquityCharts243.spec.ts.
+ */
+const INDIA_CAPITAL = ['Capital Account', 'Shareholders Funds', 'Reserves and Surplus'];
+function accountsBefore243(
+  rows: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  if (!rows.some((r) => r.name === 'Shareholders Funds')) return rows;
+  return rows.map((r) =>
+    !INDIA_CAPITAL.includes(String(r.name))
+      ? r
+      : {
+          ...r,
+          rootType: 'Liability',
+          ...(r.name === 'Capital Account'
+            ? { parentAccount: 'Source of Funds (Liabilities)' }
+            : {}),
+        }
+  );
 }
 
 /** Recorded at e55daf07 (before the change), in both zones. */
