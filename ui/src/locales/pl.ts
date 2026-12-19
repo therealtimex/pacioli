@@ -5778,7 +5778,7 @@ export default language({
     'forms.vnd.askOwner': 'Księgi są prowadzone w {from}. Właściciel podaje te kursy raz na rok; do tego czasu sprawozdań w VND nie da się pokazać. Brakuje jeszcze:',
     'forms.vnd.f.closingRate': 'Kurs na koniec roku, {end} (VND za {from})',
     'forms.vnd.f.averageRate': 'Średni kurs roku (VND za {from})',
-    'forms.vnd.f.openingRate': 'Kurs na początek roku, {start} (VND za {from})',
+    'forms.vnd.f.openingRate': 'Kurs na początek roku, z {start}, ostatniego dnia poprzedniego roku (VND za {from})',
     'forms.vnd.f.comparativeAverageRate': 'Średni kurs poprzedniego roku (VND za {from})',
     'forms.vnd.f.comparativeOpeningRate': 'Kurs na początek poprzedniego roku (VND za {from})',
     'forms.vnd.f.spotRates': 'Kurs z {date}, dnia zmiany kapitału (VND za {from})',

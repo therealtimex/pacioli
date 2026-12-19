@@ -63,7 +63,7 @@ import {
   isIndia,
 } from '../lib/gst';
 import { amt, day, isIsoDate, num, today } from '../lib/format';
-import { preselectYear, VND_FORMS } from '../lib/vndStatements';
+import { openingDay, preselectYear, VND_FORMS } from '../lib/vndStatements';
 import type { Span, StatementRatesView } from '../lib/vndStatements';
 import { earlierTypeIn, typesFor } from '../lib/typeHistory';
 import { isVietnam } from '../lib/vatReturn';
@@ -572,7 +572,7 @@ const vndLine = computed(() => {
     lines.push(
       t('forms.vnd.line.openingRate', {
         rate: num(i.openingRate),
-        date: day(y.fromDate),
+        date: day(openingDay(y.fromDate)),
       })
     );
   if (i.comparativeAverageRate)

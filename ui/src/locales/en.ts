@@ -5419,7 +5419,7 @@ export default language({
     'forms.vnd.askOwner': 'The books are kept in {from}. The owner gives these rates once for the year; until then the statements in VND can’t be shown. Still missing:',
     'forms.vnd.f.closingRate': 'Rate at the year’s end, {end} (VND per {from})',
     'forms.vnd.f.averageRate': 'The year’s average rate (VND per {from})',
-    'forms.vnd.f.openingRate': 'Rate at the year’s start, {start} (VND per {from})',
+    'forms.vnd.f.openingRate': 'The year’s opening rate, at {start}, the year before’s last day (VND per {from})',
     'forms.vnd.f.comparativeAverageRate': 'The year before’s average rate (VND per {from})',
     'forms.vnd.f.comparativeOpeningRate': 'The year before’s opening rate (VND per {from})',
     'forms.vnd.f.spotRates': 'Rate on {date}, a day equity moved (VND per {from})',

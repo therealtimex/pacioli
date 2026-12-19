@@ -5279,7 +5279,7 @@ export default language({
     'forms.vnd.askOwner': 'Sổ sách ghi bằng {from}. Chủ doanh nghiệp nhập các tỷ giá này một lần cho cả năm; trước đó chưa xem được báo cáo bằng VND. Còn thiếu:',
     'forms.vnd.f.closingRate': 'Tỷ giá cuối năm, ngày {end} (VND/{from})',
     'forms.vnd.f.averageRate': 'Tỷ giá bình quân của năm (VND/{from})',
-    'forms.vnd.f.openingRate': 'Tỷ giá đầu năm, ngày {start} (VND/{from})',
+    'forms.vnd.f.openingRate': 'Tỷ giá đầu năm, ngày {start}, ngày cuối của năm trước (VND/{from})',
     'forms.vnd.f.comparativeAverageRate': 'Tỷ giá bình quân của năm trước (VND/{from})',
     'forms.vnd.f.comparativeOpeningRate': 'Tỷ giá đầu năm của năm trước (VND/{from})',
     'forms.vnd.f.spotRates': 'Tỷ giá ngày {date}, ngày vốn chủ sở hữu thay đổi (VND/{from})',

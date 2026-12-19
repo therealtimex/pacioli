@@ -6,6 +6,7 @@
  * page's language (Product/UX 18 S2-3); and the body of the owner's save
  * (POST /api/approvals/settings vndStatementRates).
  */
+import { addDays } from './periodClose';
 import type { Lang } from '../locales';
 import { pack } from '../locales';
 import { inDong, isFar, typedRate } from './vndRates';
@@ -82,6 +83,13 @@ export interface StatementRatesView {
 }
 
 /** One field's key: its input and its day or account. */
+/**
+ * Issue 111 C2 (verifier v37 S3-1): the day the opening rate is for, the year
+ * before's last day, as the server's rates line and the CSV and PDF say it
+ * (and the year before's closing rate fills it).
+ */
+export const openingDay = (yearStart: string) => addDays(yearStart, -1);
+
 export const needKey = (n: {
   input: string;
   date?: string;

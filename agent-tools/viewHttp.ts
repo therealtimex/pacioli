@@ -2650,7 +2650,6 @@ const ROUTES: Record<
     };
   },
 
-  // #116 (task vn12): null when micro and within the limits, or not micro.
   // #111 C2 (task vn11): get_vnd_statement_rates for the forms page's In
   // VND: what the year's three statements need, what's missing, what's saved.
   async 'vnd-statement-rates'(fyo, query) {
@@ -2665,6 +2664,7 @@ const ROUTES: Record<
     };
   },
 
+  // #116 (task vn12): null when micro and within the limits, or not micro.
   async 'micro-size'(fyo, query) {
     parse(noQuery, query);
     return { microSize: await microSize(fyo) };

@@ -231,6 +231,7 @@ function form(q: Any) {
               rates: 'English only',
               input: {
                 closingRate: saved.get('closingRate|'),
+                openingRate: saved.get('openingRate|'),
                 averageRate: saved.get('averageRate|'),
                 spotRates: [
                   {
@@ -651,6 +652,41 @@ test('S3-4: what is typed stays with its year across the forms; leaving with it 
     t.ok(p.one('vnd-leave'), 'asked before leaving');
     t.ok(p.route().path.startsWith('/forms'), 'still here');
   } finally {
+    p.unmount();
+  }
+  t.end();
+});
+
+test('verifier v37 S3-1: the opening rate is for the year before’s last day, on screen as on the CSV and PDF', async (t) => {
+  fresh();
+  NEEDS.push({ input: 'openingRate', words: 'x', forms: ['VN-B01-DN'] });
+  as('en');
+  let p = await open(B01_VND);
+  try {
+    const label = p.text('vnd-field-openingRate|');
+    t.ok(label.includes('2024-12-31'), label);
+    t.notOk(label.includes('2025-01-01'), 'not the year’s first day');
+    p.unmount();
+    for (const k of [
+      'closingRate|',
+      'averageRate|',
+      'spotRates|2025-03-01',
+      'equityAtStart|41111',
+    ])
+      saved.set(k, '25000');
+    saved.set('openingRate|', '24500');
+    p = await open(B01_VND);
+    const line = p.text('vnd-rates-line');
+    t.ok(
+      line.includes(
+        words('en')
+          ['forms.vnd.line.openingRate'].replace('{rate}', '24,500')
+          .replace('{date}', '2024-12-31')
+      ),
+      line
+    );
+  } finally {
+    NEEDS.pop();
     p.unmount();
   }
   t.end();

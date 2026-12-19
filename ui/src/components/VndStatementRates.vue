@@ -16,6 +16,7 @@ import { api, handleError, token } from '../lib/useApi';
 import {
   bodyOf,
   fieldsOf,
+  openingDay,
   isDoubtful,
   missingAfter,
   readBack,
@@ -82,7 +83,8 @@ function labelOf(f: StatementField): string {
     });
   return t(`forms.vnd.f.${f.input}`, {
     end: day(yearEnd.value),
-    start: day(yearStart.value),
+    // Only the opening rate takes a start: the year before's last day.
+    start: day(openingDay(yearStart.value)),
     from: from.value,
   });
 }

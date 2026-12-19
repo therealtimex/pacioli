@@ -542,6 +542,20 @@ test('2. deny by default: a viewer gets 403 on every route but its allow-list', 
   );
 });
 
+test('2a. issue 111 C2: a viewer reads the VND statement rates as the owner does', async (t) => {
+  // The forms page's In VND, for anyone signed in: the year's rates and
+  // what is missing, read-only (verifier v37 S4: the allow-list served).
+  const q = '/api/view/vnd-statement-rates?fiscalYear=2026-06-30';
+  const owner = await call('GET', q, KEY_A);
+  const viewer = await call('GET', q, viewerA.token);
+  t.notEqual(viewer.json.code, 'VIEWER_NOT_ALLOWED', 'not refused');
+  t.deepEqual(
+    [viewer.status, viewer.json],
+    [owner.status, owner.json],
+    `the owner's answer (${owner.status})`
+  );
+});
+
 /** The owner's routes alone (plan-95 §4). */
 const OWNER_ONLY_PREFIXES = [
   '/api/approvals/credentials',
