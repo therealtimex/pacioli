@@ -1492,10 +1492,12 @@ watch(
             >
               <p class="font-medium">{{ vndLine.header }}</p>
               <ul class="list-disc pl-6 tnum">
-                <li v-for="(l, i) in vndLine.lines" :key="i">{{ l }}</li>
+                <li v-for="(l, i) in vndLine.lines" :key="i">
+                  <WholeText :text="l" />
+                </li>
               </ul>
               <p v-if="vndLine.saved" data-test="vnd-rates-saved-on">
-                {{ vndLine.saved }}
+                <WholeText :text="vndLine.saved" />
               </p>
               <Button
                 v-if="isOwnerSignIn() && !vndChanging"

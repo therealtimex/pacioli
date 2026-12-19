@@ -6,6 +6,9 @@
  */
 import test from 'tape';
 import type { Lang } from '../src/locales';
+import { formatNumber } from '../src/lib/money';
+import { typedRate } from '../src/lib/vndRates';
+import { LANGUAGES } from '../src/locales';
 import {
   bodyOf,
   fieldsOf,
@@ -267,5 +270,38 @@ test('S2-3, S3-2: the read-back and the doubt', (t) => {
   t.ok(isDoubtful('262000', ['26200']), 'one too many');
   t.notOk(isDoubtful('26900', ['26200', '25800']), 'near the others');
   t.notOk(isDoubtful('2620', []), 'nothing to compare with');
+  t.end();
+});
+
+test("Product/UX 19 S3-1: the two-ways question's decimal way out, typed back, reads one way, on both pages, in every language", (t) => {
+  for (const [lang, typed] of [
+    ['en', '25.380'],
+    ['vi', '25,380'],
+    ['pl', '25,380'],
+  ] as const) {
+    const r = typedRate(typed, lang);
+    if (!('problem' in r) || r.problem !== 'twoWays') {
+      t.fail(`${lang}: ${typed} should read two ways`);
+      continue;
+    }
+    const words = (
+      LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>
+    )['rates.r.twoWays'];
+    const shown = formatNumber(r.decimal, lang);
+    const suggested = words
+      .replace(/\{decimal\}/g, shown)
+      .split(shown)
+      .at(-1)!;
+    t.notOk(
+      /^\S*0/.test(suggested),
+      `${lang}: nothing added after the decimal: "${suggested}"`
+    );
+    const back = typedRate(shown, lang);
+    t.ok(
+      'rate' in back,
+      `${lang}: "${shown}" reads as a rate: ${JSON.stringify(back)}`
+    );
+    t.equal((back as { rate: string }).rate, '25.38');
+  }
   t.end();
 });

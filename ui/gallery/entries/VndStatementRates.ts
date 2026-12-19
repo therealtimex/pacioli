@@ -55,6 +55,12 @@ const NOTHING_SAVED: StatementRatesView = {
   forms: [],
   saved: { used: [], savedOn: null, replacedOn: null, earlier: [] },
 };
+/** The largest figures the books can bring. */
+const LARGE: StatementRatesView = {
+  ...NOTHING_SAVED,
+  needs: NEEDS.map((n) => (n.usd ? { ...n, usd: '987654321098.76' } : n)),
+  missing: NEEDS.map((n) => (n.usd ? { ...n, usd: '987654321098.76' } : n)),
+};
 /** Part saved, the opening and comparative rates the year before's. */
 const PART_SAVED: StatementRatesView = {
   ...NOTHING_SAVED,
@@ -162,6 +168,31 @@ export default defineEntry({
       render: section(NOTHING_SAVED, {}, SIGNED_IN.vnOwner, 'en'),
     },
     {
+      id: 'focus',
+      kind: 'focus',
+      label: 'Keyboard focus on the first rate',
+      focus: '[data-test="vnd-input-closingRate|"]',
+      render: section(NOTHING_SAVED, {}, SIGNED_IN.vnOwner, 'en'),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label:
+        'The largest figures: 15-digit đồng, books in the hundreds of millions (Vietnamese)',
+      render: section(
+        LARGE,
+        {
+          typed: {
+            'equityAtStart|41111': '999.999.999.999.999',
+            'equityAtStart|4212': '123.456.789.012.345',
+            'spotRates|2026-08-10': '25.990',
+          },
+        },
+        SIGNED_IN.vnOwner,
+        'vi'
+      ),
+    },
+    {
       id: 'part-vi',
       kind: 'other',
       label: 'Part saved, the rest typed and read back (Vietnamese)',
@@ -207,4 +238,10 @@ export default defineEntry({
       render: section(PART_SAVED, {}, SIGNED_IN.viewer, 'en'),
     },
   ],
+  notApplicable: {
+    disabled:
+      'Nothing is disabled: Save reads what is typed and says, at the field, what stops it.',
+    loading:
+      'The page reads the year’s rates before it draws this; while saving, Save shows it is busy (Button loading, in Base components).',
+  },
 });

@@ -10272,7 +10272,7 @@ export default language({
     'rates.r.long':
       'This number is too long for a rate. Type the đồng for one {currency}, like {example}.',
     'rates.r.twoWays':
-      'This can be read two ways. For {grouped}, type {plain}. For {decimal}, type {decimal}0.',
+      'This can be read two ways. For {grouped}, type {plain}. For {decimal}, type {decimal}.',
     'rates.r.source': 'Say where the rate comes from.',
     'rates.r.sourceLong': 'A source can have at most {max} characters.',
     'rates.r.none': 'No rate typed yet.',

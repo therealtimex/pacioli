@@ -310,12 +310,14 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
     data-test="vnd-rates"
   >
     <h2 id="vnd-rates-title" class="text-base font-semibold">
-      {{
-        t(changing ? 'forms.vnd.changeTitle' : 'forms.vnd.askTitle', {
-          start: day(yearStart),
-          end: day(yearEnd),
-        })
-      }}
+      <WholeText
+        :text="
+          t(changing ? 'forms.vnd.changeTitle' : 'forms.vnd.askTitle', {
+            start: day(yearStart),
+            end: day(yearEnd),
+          })
+        "
+      />
     </h2>
     <p class="text-sm">
       {{ t(owner ? 'forms.vnd.askIntro' : 'forms.vnd.askOwner', { from }) }}
@@ -333,7 +335,7 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
         class="flex flex-wrap gap-x-2"
         :data-test="`vnd-saved-${f.key}`"
       >
-        <dt>{{ labelOf(f) }}:</dt>
+        <dt><WholeText :text="labelOf(f)" />:</dt>
         <dd class="tnum">
           {{ valueOf(f, f.saved!.value) }}
           <span class="text-text-muted">{{
@@ -352,7 +354,7 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
       data-test="vnd-rates-missing"
     >
       <li v-for="f in all.filter((x) => x.missing)" :key="f.key">
-        {{ labelOf(f) }}
+        <WholeText :text="labelOf(f)" />
       </li>
     </ul>
 
@@ -363,20 +365,22 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
         class="space-y-1"
         :data-test="`vnd-field-${f.key}`"
       >
-        <label :for="id(f)" class="block text-sm font-medium">{{
-          labelOf(f)
-        }}</label>
+        <label :for="id(f)" class="block text-sm font-medium"
+          ><WholeText :text="labelOf(f)"
+        /></label>
         <p
           v-if="f.input === 'equityAtStart' && f.usd"
           class="text-sm text-text-muted tnum"
         >
-          {{
-            t('forms.vnd.equityBooks', {
-              usd: amt(f.usd, from),
-              from,
-              date: day(yearStart),
-            })
-          }}
+          <WholeText
+            :text="
+              t('forms.vnd.equityBooks', {
+                usd: amt(f.usd, from),
+                from,
+                date: day(yearStart),
+              })
+            "
+          />
           <template v-if="f.saved && f.missing">
             {{ ' '
             }}{{
@@ -390,9 +394,11 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
           v-if="f.input === 'spotRates' && f.usd"
           class="text-sm text-text-muted tnum"
         >
-          {{
-            t('forms.vnd.moved', { usd: amt(f.usd, from), date: day(f.date) })
-          }}
+          <WholeText
+            :text="
+              t('forms.vnd.moved', { usd: amt(f.usd, from), date: day(f.date) })
+            "
+          />
         </p>
         <Input
           :id="id(f)"

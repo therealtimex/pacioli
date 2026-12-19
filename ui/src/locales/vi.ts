@@ -10025,7 +10025,7 @@ export default language({
     'rates.r.long':
       'Số này quá dài so với một tỷ giá. Hãy nhập số đồng cho một {currency}, ví dụ {example}.',
     'rates.r.twoWays':
-      'Số này có thể đọc theo hai cách. Nếu là {grouped}, hãy nhập {plain}. Nếu là {decimal}, hãy nhập {decimal}0.',
+      'Số này có thể đọc theo hai cách. Nếu là {grouped}, hãy nhập {plain}. Nếu là {decimal}, hãy nhập {decimal}.',
     'rates.r.source': 'Hãy ghi nguồn tỷ giá.',
     'rates.r.sourceLong': 'Nguồn tối đa {max} ký tự.',
     'rates.r.none': 'Chưa nhập tỷ giá nào.',

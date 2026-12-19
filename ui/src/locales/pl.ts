@@ -10841,7 +10841,7 @@ export default language({
     'rates.r.long':
       'Ta liczba jest za długa jak na kurs. Wpisz đongi za jeden {currency}, na przykład {example}.',
     'rates.r.twoWays':
-      'Tę liczbę można odczytać na dwa sposoby. Dla {grouped} wpisz {plain}. Dla {decimal} wpisz {decimal}0.',
+      'Tę liczbę można odczytać na dwa sposoby. Dla {grouped} wpisz {plain}. Dla {decimal} wpisz {decimal}.',
     'rates.r.source': 'Podaj, skąd pochodzi kurs.',
     'rates.r.sourceLong': 'Źródło może mieć najwyżej {max} znaków.',
     'rates.r.none': 'Nie wpisano jeszcze żadnego kursu.',
