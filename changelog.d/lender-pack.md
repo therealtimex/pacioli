@@ -1,3 +1,0 @@
-### Added
-
-- **The lender pack, and your covenants in the weekly brief** (Refs #241, round 2). At any month end the agent gives each lender's covenants tested on your books (`get_lender_pack`): current ratio, quick ratio, debt to equity, debt service cover over the last 12 months (and projected from your stated repayments) and minimum cash, each met or not on the amounts themselves, with how much room is left or how far short it is, and when cash is forecast to fall below a lender's minimum. Every figure shows where it comes from. The weekly brief now says when a covenant was not met at its last test.

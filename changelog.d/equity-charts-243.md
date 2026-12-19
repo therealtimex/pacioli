@@ -1,3 +1,0 @@
-### Fixed
-
-- **Capital and reserves are equity in new Singapore, India and Guatemala companies** (Refs #243). Singapore's chart kept a second set of capital accounts under Liabilities (Shareholder Funds, Reserves and Surplus), India's had no Equity root at all, and Guatemala's typed its equity as an asset, so the balance sheet, debt to equity and the lender pack counted capital as debt or as a negative asset. A company set up now gets them under Equity: Singapore's capital goes to Share Capital, with Reserves and Surplus under Equity; India's Capital Account is its own Equity root, and its Schedule III counts it once either way. The Swiss chart, which setup doesn't offer yet, is fixed the same way. Companies set up before keep their chart: nothing posted is changed.
