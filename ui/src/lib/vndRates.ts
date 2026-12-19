@@ -26,14 +26,28 @@ const MAX_DIGITS = 9;
 
 const GROUPS = /^[1-9]\d{0,2}(?:([.,\s])\d{3})(?:\1\d{3})*$/;
 
-function finish(int: string, frac = ''): TypedRate {
-  if (frac.length > MAX_DIGITS) return { problem: 'decimals' };
-  const rate = frac ? `${int}.${frac}` : int;
-  if (!/[1-9]/.test(rate)) return { problem: 'zero' };
-  return int.length > MAX_DIGITS ? { problem: 'long' } : { rate };
+/** How many digits each side of the mark may hold. */
+export interface DigitLimits {
+  int: number;
+  frac: number;
 }
 
-export function typedRate(text: string, lang: Lang): TypedRate {
+function finish(limits: DigitLimits, int: string, frac = ''): TypedRate {
+  if (frac.length > limits.frac) return { problem: 'decimals' };
+  const rate = frac ? `${int}.${frac}` : int;
+  if (!/[1-9]/.test(rate)) return { problem: 'zero' };
+  return int.length > limits.int ? { problem: 'long' } : { rate };
+}
+
+/**
+ * Issue 241: other figures typed on a page (a covenant's limit, an amount)
+ * are read the same way, with their own limits.
+ */
+export function typedRate(
+  text: string,
+  lang: Lang,
+  limits: DigitLimits = { int: MAX_DIGITS, frac: MAX_DIGITS }
+): TypedRate {
   // Any space groups thousands (Polish uses a no-break one).
   const s = text.trim().replace(/\s/g, ' ');
   if (!s) return { problem: 'empty' };
@@ -53,7 +67,8 @@ export function typedRate(text: string, lang: Lang): TypedRate {
     const grouped = GROUPS.test(s) ? s.replace(/\D/g, '') : null;
     if (grouped !== null) {
       const once = s.split(mark).length === 2;
-      if (!once || pack(lang).numbers.group === mark) return finish(grouped);
+      if (!once || pack(lang).numbers.group === mark)
+        return finish(limits, grouped);
       return {
         problem: 'twoWays',
         grouped,
@@ -63,14 +78,14 @@ export function typedRate(text: string, lang: Lang): TypedRate {
   }
   if (last < 0) {
     const int = plain(s);
-    return int === null ? { problem: 'format' } : finish(int);
+    return int === null ? { problem: 'format' } : finish(limits, int);
   }
   const int = plain(s.slice(0, last));
   const frac = s.slice(last + 1);
   // The decimal mark can't also group the digits before it.
   if (int === null || !/^\d+$/.test(frac) || s.indexOf(s[last]) !== last)
     return { problem: 'format' };
-  return finish(int, frac);
+  return finish(limits, int, frac);
 }
 
 /* ------------------------------------------------------------------ */

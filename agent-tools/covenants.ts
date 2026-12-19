@@ -137,12 +137,16 @@ export async function chartLeaves(fyo: Fyo) {
   return { accounts, leaves };
 }
 
+/**
+ * Names trimmed, blanks and repeats dropped, each with its index in the
+ * list as given (a refusal names the owner's own row, verifier r2a S4-1).
+ */
 const trimmed = (names: readonly unknown[] | null | undefined) => {
-  const out: string[] = [];
-  for (const raw of names ?? []) {
+  const out: [name: string, at: number][] = [];
+  (names ?? []).forEach((raw, at) => {
     const n = String(raw ?? '').trim();
-    if (n && !out.includes(n)) out.push(n);
-  }
+    if (n && !out.some(([x]) => x === n)) out.push([n, at]);
+  });
   return out;
 };
 
@@ -177,14 +181,15 @@ export async function checkedCovenantSet(
         list === 'loanAccounts' || list === 'interestAccounts' ? [] : null;
       continue;
     }
-    const names = trimmed(given);
-    for (const [i, name] of names.entries()) {
+    const named = trimmed(given);
+    const names = named.map(([n]) => n);
+    for (const [name, i] of named) {
       const acc = accounts.get(name);
       if (!acc)
         throw fail(
           `${list}[${i}]`,
           `"${name}" isn't in this company's chart of accounts. Check the name in the chart (it must match exactly).`,
-          { account: name }
+          { refusal: 'notInChart', account: name }
         );
       const want = ACCOUNT_LISTS[list];
       if (acc.rootType !== want)
@@ -195,7 +200,7 @@ export async function checkedCovenantSet(
           } ${acc.rootType.toLowerCase()} account, and ${
             LIST_WORDS[list]
           } are ${want.toLowerCase()} accounts.`,
-          { account: name, rootType: acc.rootType }
+          { refusal: 'rootType', account: name, rootType: acc.rootType }
         );
     }
     lists[list] = names;
@@ -208,7 +213,8 @@ export async function checkedCovenantSet(
         `covenants[${i}].measure`,
         `${
           MEASURE_WORDS[c.measure]
-        } is already in this set: each measure appears once.`
+        } is already in this set: each measure appears once.`,
+        { refusal: 'measureTwice' }
       );
     seen.add(c.measure);
     if (
@@ -219,10 +225,18 @@ export async function checkedCovenantSet(
         `covenants[${i}].threshold`,
         'must be a positive decimal string with at most 6 decimals, such as "1.25".'
       );
+    // Minimum cash is a floor: the brief's D1 and the pack test it as one.
+    if (c.measure === 'minimumCash' && c.comparator !== '>=')
+      throw fail(
+        `covenants[${i}].comparator`,
+        'minimum cash is a floor: its comparator is ">=" (at least).',
+        { refusal: 'minimumAtLeast' }
+      );
     if (c.basis !== undefined && c.measure !== 'debtToEquity')
       throw fail(
         `covenants[${i}].basis`,
-        'a basis is for debt to equity only.'
+        'a basis is for debt to equity only.',
+        { refusal: 'basisOnlyDebt' }
       );
     const basis =
       c.measure === 'debtToEquity' ? c.basis ?? 'totalLiabilities' : undefined;
@@ -240,7 +254,8 @@ export async function checkedCovenantSet(
             c.measure === 'dscr'
               ? 'debt service cover reads the principal repaid on the loan accounts and the interest on the interest accounts'
               : 'debt to equity on borrowings reads the loan accounts'
-          }: name the ${LIST_WORDS[list]}.`
+          }: name the ${LIST_WORDS[list]}.`,
+          { refusal: 'needsAccounts' }
         );
     covenants.push({
       measure: c.measure,
@@ -282,6 +297,12 @@ export interface SavedCovenantSet extends CovenantSetValue {
   savedOn: string | null;
   /** The CovenantSet row. */
   row: string;
+  /**
+   * The latest row's value can't be read: the lender stays in force with
+   * nothing tested (an older set never comes back), until the owner saves
+   * again (verifier r2a S4-4).
+   */
+  unreadable?: true;
 }
 
 const dayOf = (v: unknown, timeZone: string): string | null => {
@@ -319,10 +340,19 @@ export async function savedCovenantSets(fyo: Fyo): Promise<SavedCovenantSet[]> {
   const byLender = new Map<string, SavedCovenantSet>();
   for (const r of rows) {
     const v = valueOf(r.value);
-    if (!v) continue;
     const lender = String(r.lender);
     byLender.set(lender, {
-      ...v,
+      ...(v ?? {
+        covenants: [],
+        loanAccounts: [],
+        interestAccounts: [],
+        incomeTaxAccounts: null,
+        depreciationAccounts: null,
+        amortisationAccounts: null,
+        nextTwelveMonthsDebtService: null,
+        note: null,
+      }),
+      ...(v ? {} : { unreadable: true as const }),
       lender,
       actionId: r.actionId ? String(r.actionId) : null,
       savedOn: dayOf(r.created, zone),
@@ -369,7 +399,7 @@ export async function setCovenants(
   const before = (await savedCovenantSets(fyo)).find(
     (s) => s.lender === set.lender
   );
-  if (before && stored(before) === stored(set))
+  if (before && !before.unreadable && stored(before) === stored(set))
     return {
       changed: false,
       actionId: null,
@@ -452,7 +482,6 @@ export async function covenantSetsRead(fyo: Fyo): Promise<CovenantSetRead[]> {
   }));
 }
 
-/** Settings: every set in force, with its version and the day it was saved. */
 /** A set without its row name, which is the table's, not the owner's. */
 export function withoutRow<T extends { row: string }>(set: T): Omit<T, 'row'> {
   const { row, ...rest } = set;
@@ -460,6 +489,7 @@ export function withoutRow<T extends { row: string }>(set: T): Omit<T, 'row'> {
   return rest;
 }
 
+/** Settings: every set in force, with its version and the day it was saved. */
 export async function covenantSettings(
   fyo: Fyo
 ): Promise<{ covenants: Omit<SavedCovenantSet, 'row'>[] }> {

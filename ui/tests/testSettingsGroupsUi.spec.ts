@@ -301,13 +301,15 @@ test('set3 1: the nine groups in order; Tax only for Vietnam; the log last', asy
         'company',
         'tax',
         'approvals',
+        // Issue 241: Lenders, for the owner even before a lender is saved.
+        'lenders',
         'selling',
         'stock',
         'accounts',
         'people',
         'log',
       ],
-      'Vietnam: Company, Tax, Approvals, Selling, Stock, Accounts, people, the log (no owners’ register: no Owners group)'
+      'Vietnam: Company, Tax, Approvals, Lenders, Selling, Stock, Accounts, people, the log (no owners’ register: no Owners group)'
     );
     t.deepEqual(
       rowsOf(vn, 'approvals'),
