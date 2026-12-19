@@ -99,6 +99,7 @@ import {
 } from './tools/finance';
 import { getControlFindingsTool } from './tools/controls';
 import { getOwnerBriefTool } from './tools/packs';
+import { getCovenantsTool } from './tools/covenants';
 import { getTrialBalance } from './tools/trialBalance';
 import {
   createDraftAssetDisposalTool,
@@ -652,6 +653,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getControlFindingsTool,
     // Issue 241: the owner's packs, read-only.
     getOwnerBriefTool,
+    // Issue 241 round 2: the owner's covenant sets, read-only.
+    getCovenantsTool,
     setStatementClassificationTool,
     // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws.
     setUpOwnerAccountsTool,
@@ -874,6 +877,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // #139 (task hh5): a landlord's filing choice and allowance spread.
   set_landlord_year:
     'set_landlord_year is not an agent tool: only the owner chooses whether a landlord files once or twice a year and how the 1-billion allowance is spread over the leases, on the approver surface (POST /api/approvals/settings landlordYear). Agents read them with get_landlord_tax.',
+  // Issue 241 round 2: a lender's covenants are the owner's agreement.
+  set_covenants:
+    "set_covenants is not an agent tool: only the owner saves a lender's covenants, as a Human on the approver surface (POST /api/approvals/settings covenants). Agents read them with get_covenants.",
 };
 
 export const CONVENTIONS = {

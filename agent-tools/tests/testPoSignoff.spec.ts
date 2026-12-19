@@ -343,6 +343,8 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
           interestIncomeAccounts: [],
           years: {},
         },
+        // Issue 241 round 2: the lenders' covenant sets; none saved here.
+        covenants: [],
       },
     ],
     'GET: both settings and the time zone (#84)'

@@ -452,6 +452,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `form990pfFigure` | US, a private foundation: a figure from its preparer (#105) | `set_form_990pf_figure` |
 | `sgIdentifiers` | Singapore: the company's UEN and GST registration number (#120) | `set_sg_identifiers` |
 | `sgCitChoices` | Singapore: Form C-S's account lists (#120) | `set_sg_cit_choices` |
+| `covenants` | One lender's covenant set, whole; the owner as a Human only, a Delegate gets `OWNER_ONLY` (#241) | `set_covenants` |
 | `partyGstRegistrationCorrection` | Singapore: a party's GST number corrected after posting (#120) | `correct_party_gst_registration_number` |
 | `invoiceNowLegacyIdentity` | Singapore: the company's identity on older sales, confirmed (#120) | `confirm_invoicenow_legacy_identity` |
 

@@ -20,6 +20,7 @@ import { companyCurrency } from '../helpers';
 import { listApprovals } from '../tools/approvals';
 import { listBatchApprovalsTool } from '../tools/batches';
 import { getControlFindingsTool } from '../tools/controls';
+import { getCovenantsTool } from '../tools/covenants';
 import {
   getCashForecastTool,
   getChaseListTool,
@@ -556,37 +557,105 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
   );
 
   /* 6. Covenants ------------------------------------------------------ */
+  // Round 2a: the owner's saved minimum cash, one line per lender that has
+  // one, for D1. The tests at the last test date come with the lender
+  // engine (round 2b).
+  const covenantSets = await b.read(getCovenantsTool, {});
+  const minimumIds: string[] = [];
+  if (covenantSets.ok) {
+    const sets =
+      (atPath(covenantSets.answer, 'sets') as {
+        lender: string;
+        covenants: { measure: string; comparator: string }[];
+      }[]) ?? [];
+    sets.forEach((set, i) =>
+      set.covenants.forEach((c, j) => {
+        if (c.measure !== 'minimumCash' || c.comparator !== '>=') return;
+        const id = `covenants.minimumCash[${minimumIds.length}]`;
+        minimumIds.push(id);
+        b.source(
+          id,
+          w(
+            `${set.lender}'s minimum cash`,
+            `Mức tiền tối thiểu của ${set.lender}`
+          ),
+          getCovenantsTool,
+          {},
+          covenantSets,
+          `sets[${i}].covenants[${j}].threshold`,
+          (v) =>
+            w(
+              `${set.lender}'s minimum cash: ${en(v)}`,
+              `Mức tiền tối thiểu của ${set.lender}: ${vi(v)}`
+            ),
+          { path: `sets[${i}]`, fields: ['lender', 'actionId', 'savedOn'] }
+        );
+      })
+    );
+  } else
+    b.unavailable(
+      'covenants.minimumCash',
+      'REFUSED',
+      w('Minimum cash with your bank', 'Mức tiền tối thiểu với ngân hàng'),
+      {
+        code: covenantSets.code,
+        source: { tool: getCovenantsTool.name, input: {} },
+      }
+    );
   b.unavailable(
     'covenants.status',
     'NOT_BUILT',
-    w('Covenants', 'Cam kết với ngân hàng'),
+    w('Covenants at their last test', 'Cam kết tại lần kiểm tra gần nhất'),
     { issue: '#241 round 2' }
   );
 
   /* Decisions --------------------------------------------------------- */
   const decisions: Decision[] = [];
   const lowest = b.get('cash.lowestWeek');
-  if (
-    lowest.status === 'available' &&
-    compareExact(String(lowest.value), '0') < 0
-  ) {
-    const from = String(lowest.detail?.fromDate);
-    decisions.push({
-      rule: 'D1',
-      lines: ['cash.lowestWeek'],
-      sentence: w(
-        `Cash falls to ${en(lowest.value)} in the week of ${dateWords(
-          from,
-          'en',
-          { year: false }
-        )}, below 0: plan now.`,
-        `Tiền giảm còn ${vi(lowest.value)} trong tuần từ ${dateWords(
-          from,
-          'vi',
-          { year: false }
-        )}, dưới 0: cần lên kế hoạch ngay.`
-      ),
-    });
+  // The highest saved minimum (the earliest saved, on a tie) is the one
+  // to stay above; below it, the decision names it rather than 0.
+  const minimum = minimumIds
+    .map((id) => b.get(id))
+    .filter((l): l is SourceLine => l.status === 'available')
+    .reduce<SourceLine | null>(
+      (m, l) =>
+        !m || compareExact(String(l.value), String(m.value)) > 0 ? l : m,
+      null
+    );
+  if (lowest.status === 'available') {
+    const value = String(lowest.value);
+    const belowMinimum =
+      minimum && compareExact(value, String(minimum.value)) < 0;
+    if (belowMinimum || compareExact(value, '0') < 0) {
+      const from = String(lowest.detail?.fromDate);
+      const week = (lang: 'en' | 'vi') =>
+        dateWords(from, lang, { year: false });
+      decisions.push({
+        rule: 'D1',
+        lines: belowMinimum
+          ? ['cash.lowestWeek', minimum.id]
+          : ['cash.lowestWeek'],
+        sentence: belowMinimum
+          ? w(
+              `Cash falls to ${en(value)} in the week of ${week(
+                'en'
+              )}, below your bank's minimum of ${en(minimum.value)}: plan now.`,
+              `Tiền giảm còn ${vi(value)} trong tuần từ ${week(
+                'vi'
+              )}, dưới mức tối thiểu ngân hàng yêu cầu là ${vi(
+                minimum.value
+              )}: cần lên kế hoạch ngay.`
+            )
+          : w(
+              `Cash falls to ${en(value)} in the week of ${week(
+                'en'
+              )}, below 0: plan now.`,
+              `Tiền giảm còn ${vi(value)} trong tuần từ ${week(
+                'vi'
+              )}, dưới 0: cần lên kế hoạch ngay.`
+            ),
+      });
+    }
   }
   const chaseTotal = chaseIds.length ? b.get('chase.total') : null;
   if (chaseTotal?.status === 'available') {
@@ -720,7 +789,11 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
     {
       id: 'covenants',
       title: w('Covenants', 'Cam kết với ngân hàng'),
-      lines: ['covenants.status'],
+      lines: [
+        ...(has('covenants.minimumCash') ? ['covenants.minimumCash'] : []),
+        ...minimumIds,
+        'covenants.status',
+      ],
     },
   ];
 
