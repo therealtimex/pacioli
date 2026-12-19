@@ -444,11 +444,36 @@ test('S3-1, S3-5: the next year takes the year before’s rates for its comparat
     'this year’s opening = last year’s closing'
   );
   t.deepEqual(used.comparativeAverageRate, ['25500', true]);
-  t.ok(
-    r.missing.some(
-      (m: Any) => m.input === 'equityAtStart' && m.account === '41111'
-    ),
+  // C3 (LEAD-OK-C3): 2026's rates complete, so 41111's VND at the start of
+  // 2027 is 2026's B01-DN equity at its end: not asked, never stored.
+  t.notOk(
+    r.missing.some((m: Any) => m.input === 'equityAtStart'),
     JSON.stringify(needs(r))
+  );
+  const worked = r.saved.used.find(
+    (u: Any) => u.input === 'equityAtStart' && u.key === '41111'
+  );
+  t.deepEqual(worked?.fromStatement, Y26_SPAN, 'from 2026’s statement');
+  t.equal(worked?.savedOn, null, 'not saved');
+  const b01 = await read('get_statutory_form', {
+    form: 'VN-B01-DN',
+    asOf: '2026-12-31',
+    translation: { saved: true },
+  });
+  t.equal(
+    `${worked?.value}.00`,
+    b01.lines.find((l: Any) => l.code === '411a')?.amounts.current,
+    '2026’s B01-DN 411a at its end'
+  );
+  t.equal(
+    (
+      await fyo.db.getAllRaw('VndStatementRate', {
+        fields: ['name'],
+        filters: { input: 'equityAtStart', fiscalYear: '2027-01-01' } as Any,
+      })
+    ).length,
+    0,
+    'nothing stored'
   );
   t.notOk(
     r.missing.some((m: Any) => m.input === 'openingRate'),
@@ -465,6 +490,30 @@ test('S3-1, S3-5: the next year takes the year before’s rates for its comparat
     now.missing.some((m: Any) => m.input === 'equityAtStart'),
     'saved against the books at the start'
   );
+  // C3 Q2: the owner's figure wins; one that differs from 2026's end has
+  // the worked-out one beside it, and nothing is refused.
+  const same = now.saved.used.find((u: Any) => u.input === 'equityAtStart');
+  t.deepEqual(
+    [same?.value, same?.workedOut, same?.fromStatement],
+    ['301600000', undefined, undefined],
+    'saved, equal to it: nothing beside'
+  );
+  await save({
+    fiscalYear: '2027-01-01',
+    equityAtStart: [{ account: '41111', amount: '300000000' }],
+  });
+  const differs = (
+    await read('get_vnd_statement_rates', { fiscalYear: '2027-01-01' })
+  ).saved.used.find((u: Any) => u.input === 'equityAtStart');
+  t.deepEqual(
+    [differs?.value, differs?.workedOut],
+    ['300000000', '301600000'],
+    'the saved figure used, 2026’s end beside it'
+  );
+  await save({
+    fiscalYear: '2027-01-01',
+    equityAtStart: [{ account: '41111', amount: '301600000' }],
+  });
   // A late 2026 contribution changes 41111 at the start of 2027.
   await post([
     await je('2026-12-30', 'VON-3', [
@@ -587,7 +636,14 @@ test('verifier v35 S3-2: a rate cleared (null) is missing again; so is equity at
     fiscalYear: '2027-01-01',
   });
   const m = y27.missing.find((x: Any) => x.input === 'equityAtStart');
-  t.equal(m?.words, "41111's VND at 2027-01-01", 'asked as never saved');
+  // C3 (LEAD-OK-C3): not worked out, and the year that stops it named.
+  t.equal(
+    m?.words,
+    "41111's VND at 2027-01-01 (not worked out from a statement: the rates for 2026-01-01 – 2026-12-31 aren't complete)",
+    'asked as never saved; 2026 named'
+  );
+  t.deepEqual(m?.chainStops, Y26_SPAN);
+  t.deepEqual(y27.chainStops, Y26_SPAN);
   t.end();
 });
 

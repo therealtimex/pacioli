@@ -128,6 +128,12 @@ export interface Translator {
    * core2 r177 (B03-DN): the form reads the cash flow statement, not the
    * trial balance, so each line's figure is translated, not the rows.
    */
+  /**
+   * #111 C3 (LEAD-OK-C3): B01-DN's equity in VND at its date, per account
+   * by number, as a credit in whole đồng: its VND at the year's start plus
+   * each movement at its rate. The next year's equity at the start.
+   */
+  equityAtEnd?(): { account: string; amount: string }[];
   values?: {
     line(
       code: string,
@@ -560,8 +566,27 @@ export async function makeTranslator(
             )}, tỷ giá bình quân năm đó.`
           : ''
       }`;
+  const equityAtEnd = () => {
+    const end: ColumnSpan = { key: 'current', fromDate: asOf, toDate: asOf };
+    const accounts = new Set([
+      ...usdAtStart.keys(),
+      ...moves.map((m) => m.account),
+    ]);
+    return [...accounts]
+      .map((account) => ({
+        account: codeOf.get(account) || account,
+        amount: moneyToString(
+          roundHalfAwayFromZero(
+            equityVnd(end, account, '', p(0), p(0)).neg(),
+            0
+          )
+        ).replace(/\.0+$/, ''),
+      }))
+      .sort((a, b) => a.account.localeCompare(b.account));
+  };
   return {
     differences,
+    ...(position ? { equityAtEnd } : {}),
     summary: () => ({
       from,
       to: 'VND',

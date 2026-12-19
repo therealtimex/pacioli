@@ -102,7 +102,7 @@ export const getVndStatementRates: ReadTool = {
   name: 'get_vnd_statement_rates',
   kind: 'read',
   description:
-    "Vietnam, Circular 99 (#111 C, preview): a fiscal year's statements in VND for a company keeping its books in another currency. Read once for the year's three statements (B01-DN at the year's end, B02-DN and B03-DN over the year): `needs`, everything they need (each with `input` as get_statutory_form's translation names it, `words`, a movement's `date` or an equity account's `account`, and the `forms` needing it); `missing`, the needs the owner hasn't saved; `saved`, the rates in use (`used`: each with savedOn, and fromYearBefore when this year's opening or comparative rate is the year before's), the day of the latest save (`savedOn`), when replaced rates were saved (`replacedOn`) and the `earlier` values. A movement needs a rate saved for its own day. Equity at the start saved against other books than now is missing again. The owner saves them (POST /api/approvals/settings vndStatementRates); an agent never does: tell the owner what's missing. With nothing missing, get_statutory_form or print_statutory_form with translation {saved: true} gives each statement in VND. `complete`: nothing missing and no form refused (a form's `refused` says why). `ended`: whether the year has ended; `years`: the fiscal years that have ended, newest first, from the one holding the books' first entry (at most 20); `firstEnds`: while none has, the day the first one ends. Refused on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION).",
+    "Vietnam, Circular 99 (#111 C, preview): a fiscal year's statements in VND for a company keeping its books in another currency. Read once for the year's three statements (B01-DN at the year's end, B02-DN and B03-DN over the year): `needs`, everything they need (each with `input` as get_statutory_form's translation names it, `words`, a movement's `date` or an equity account's `account`, and the `forms` needing it); `missing`, the needs the owner hasn't saved; `saved`, the rates in use (`used`: each with savedOn, and fromYearBefore when this year's opening or comparative rate is the year before's), the day of the latest save (`savedOn`), when replaced rates were saved (`replacedOn`) and the `earlier` values. A movement needs a rate saved for its own day. Equity at the start saved against other books than now is missing again. C3: equity at the start the owner hasn't saved is worked out from the year before's B01-DN in VND (its equity at the year's end, account by account) when that year's rates are complete; it is never stored, and shows in `used` with `fromStatement` (that year). A saved figure that differs from it carries `workedOut` (the figure the year before's statement gives): mention it to the owner; nothing is refused. When a year's rates aren't complete the chain stops there: `chainStops` names it, and so does each equity item still missing. The owner saves them (POST /api/approvals/settings vndStatementRates); an agent never does: tell the owner what's missing. With nothing missing, get_statutory_form or print_statutory_form with translation {saved: true} gives each statement in VND. `complete`: nothing missing and no form refused (a form's `refused` says why). `ended`: whether the year has ended; `years`: the fiscal years that have ended, newest first, from the one holding the books' first entry (at most 20); `firstEnds`: while none has, the day the first one ends. Refused on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION).",
   input,
   async run(ctx, args: Args) {
     const { fyo } = ctx;
@@ -175,7 +175,18 @@ export const getVndStatementRates: ReadTool = {
       }
     }
     const today = await companyToday(fyo);
-    const left = [...missing.values()];
+    // C3 (LEAD-OK-C3): equity at the start not worked out names the year
+    // whose rates stop it.
+    const stops = saved.chainStops;
+    const left = [...missing.values()].map((m) =>
+      m.input === 'equityAtStart' && stops
+        ? {
+            ...m,
+            words: `${m.words} (not worked out from a statement: the rates for ${stops.start} – ${stops.end} aren't complete)`,
+            chainStops: { fromDate: stops.start, toDate: stops.end },
+          }
+        : m
+    );
     // Verifier v35 S4: a form refused for another reason isn't complete.
     const refused = forms.some((f) => f.refused);
     const years = await endedYears(fyo, today);
@@ -188,6 +199,7 @@ export const getVndStatementRates: ReadTool = {
       needs: [...needs.values()],
       missing: left,
       complete: left.length === 0 && !refused,
+      chainStops: stops ? { fromDate: stops.start, toDate: stops.end } : null,
       forms,
       saved: {
         used: saved.used,
