@@ -235,7 +235,17 @@ import type {
   DocumentBatchRow,
   HistoryEventView,
 } from './viewTypes';
-import { invokeAgentTool, serialized } from './invoke';
+import { invokeAgentTool, runRead, serialized } from './invoke';
+import {
+  BASES,
+  DIMENSIONS,
+  dimensionsFor,
+  explainChange,
+  groupAccounts,
+  MAX_TOP,
+} from './finance/drivers';
+import type { ChangeArgs, ExplainedChange } from './finance/drivers';
+import { csvLine } from './tools/vnReports';
 import {
   accountRows,
   remarksOf,
@@ -475,6 +485,9 @@ export const VIEW_ROUTES = [
   // #139 (task hh5): a Vietnamese landlord's page.
   'landlord',
   'cash-flow',
+  // Issue 239 round 4: the cash bridge and the drivers page.
+  'cash-bridge',
+  'why',
   'changes-in-equity',
   'fixed-assets',
   'allocations',
@@ -1296,6 +1309,82 @@ const cfQuery = s.object({
   compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
 });
+// Issue 239 round 4: the cash bridge, and the drivers page.
+const bridgeQuery = s.object({
+  ...statementPeriodQuery,
+  format: viewFormat,
+});
+const whyQuery = s.object({
+  subject: s.string({
+    max: 200,
+    description:
+      'What changed: an account, totalIncome, totalExpense, netProfit or step:<line> (explain_change).',
+  }),
+  from: s.date('First day (inclusive).'),
+  to: s.date('Last day (inclusive).'),
+  base: s.optional(s.enum(BASES)),
+  budget: s.optional(s.string({ max: 60 })),
+  dimension: s.optional(s.enum(DIMENSIONS)),
+  top: s.optional(s.int({ min: 1, max: MAX_TOP })),
+  party: s.optional(s.string({ max: 140 })),
+  format: viewFormat,
+});
+/** Issue 239 round 4: every driver of a change, one line each (Product/UX S4). */
+function changeCsv(c: ExplainedChange): string {
+  const lines = [
+    csvLine([
+      'key',
+      'label',
+      'referenceType',
+      'referenceName',
+      'flag',
+      'current',
+      'base',
+      'change',
+      'percent',
+      'quantityCurrent',
+      'quantityBase',
+      'volume',
+      'price',
+    ]),
+  ];
+  for (const d of c.drivers as Array<Record<string, unknown>>) {
+    const q = d.quantity as { current: string; base: string } | undefined;
+    const pv = d.priceVolume as { volume: string; price: string } | undefined;
+    lines.push(
+      csvLine([
+        d.key as string | null,
+        d.label as string,
+        d.referenceType as string | undefined,
+        d.referenceName as string | undefined,
+        d.flag as string | null,
+        d.current as string | null,
+        d.base as string | null,
+        d.change as string,
+        d.percent as string | null,
+        q?.current,
+        q?.base,
+        pv?.volume,
+        pv?.price,
+      ])
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+/** Issue 239 round 4: the bridge's steps, as the page shows them. */
+function bridgeCsv(b: {
+  start: { line: string; label: string; amount: string };
+  steps: { kind: string; section: string; line: string; label: string; amount: string }[];
+  end: { line: string; label: string; amount: string };
+}): string {
+  const lines = [csvLine(['kind', 'section', 'line', 'label', 'amount'])];
+  lines.push(csvLine(['start', '', b.start.line, b.start.label, b.start.amount]));
+  for (const x of b.steps)
+    lines.push(csvLine([x.kind, x.section, x.line, x.label, x.amount]));
+  lines.push(csvLine(['end', '', b.end.line, b.end.label, b.end.amount]));
+  return `${lines.join('\n')}\n`;
+}
+
 const loyaltyQuery = s.object({
   asOf: s.optional(
     s.date(
@@ -2827,6 +2916,71 @@ const ROUTES: Record<
       }),
     });
     return { cashFlow: q.format === 'csv' ? cf : await cfDrillDown(fyo, cf) };
+  },
+
+  // Issue 239 round 4: from profit to the change in cash (get_cash_bridge),
+  // for the cash flow page's second tab; a Vietnamese company's B03 form,
+  // when one applies, named for its link (Product/UX S3-1).
+  async 'cash-bridge'(fyo, query) {
+    const q = parse<InferShape<typeof bridgeQuery.shape>>(bridgeQuery, query);
+    const { from, to } = await statementPeriod(fyo, q.from, q.to);
+    const bridge = (await read(fyo, 'get_cash_bridge', {
+      fromDate: from,
+      toDate: to,
+    })) as Parameters<typeof bridgeCsv>[0];
+    if (q.format === 'csv') return { cashBridge: { csv: bridgeCsv(bridge) } };
+    let b03Form: string | null = null;
+    if ((await fyo.getValue('AccountingSettings', 'country')) === 'Vietnam') {
+      const list = (await read(fyo, 'list_statutory_forms', {
+        fromDate: from,
+        toDate: to,
+      })) as { forms: { id: string; applies?: boolean }[] };
+      b03Form =
+        list.forms.find((f) => f.applies && /^VN-B03-DNN?$/.test(f.id))?.id ??
+        null;
+    }
+    return { cashBridge: bridge, b03Form };
+  },
+
+  // Issue 239 round 4: why a figure changed (explain_change), what it can
+  // be split by, and which account drivers are groups; as CSV, every driver.
+  async why(fyo, query) {
+    const q = parse<InferShape<typeof whyQuery.shape>>(whyQuery, query, [
+      'top',
+    ]);
+    period(q.from, q.to);
+    const args = defined({
+      subject: q.subject,
+      fromDate: q.from,
+      toDate: q.to,
+      base: q.base,
+      budget: q.budget,
+      dimension: q.dimension,
+      top: q.top,
+      party: q.party,
+    }) as unknown as ChangeArgs;
+    if (q.format === 'csv') {
+      const all = await runRead(fyo, (ctx) =>
+        explainChange(ctx, args, { all: true })
+      );
+      return { change: { csv: changeCsv(all) } };
+    }
+    const change = (await read(
+      fyo,
+      'explain_change',
+      args as unknown as Record<string, unknown>
+    )) as unknown as ExplainedChange;
+    const dimensions = await runRead(fyo, (ctx) => dimensionsFor(ctx, args));
+    const groups =
+      change.dimension === 'account'
+        ? await runRead(fyo, (ctx) =>
+            groupAccounts(
+              ctx.fyo,
+              change.drivers.map((d) => d.key)
+            )
+          )
+        : [];
+    return { change, dimensions, groups };
   },
 
   async 'changes-in-equity'(fyo, query) {

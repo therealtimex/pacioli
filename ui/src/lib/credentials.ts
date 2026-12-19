@@ -95,6 +95,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'profit-and-loss',
   'balance-sheet',
   'cash-flow',
+  // Issue 239 round 4 (Product/UX S3-4): read like the statements.
+  'why',
   'changes-in-equity',
   'general-ledger',
   'ledger',
@@ -348,6 +350,8 @@ const VIEW_WORDS: Record<string, string> = {
   'profit-and-loss': 'nav.profitAndLoss',
   'balance-sheet': 'nav.balanceSheet',
   'cash-flow': 'nav.cashFlow',
+  'cash-bridge': 'nav.cashFlow',
+  why: 'nav.why',
   'changes-in-equity': 'nav.changesInEquity',
   'statutory-forms': 'nav.statutoryForms',
   'accounting-books': 'nav.accountingBooks',

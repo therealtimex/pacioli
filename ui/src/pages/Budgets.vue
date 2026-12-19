@@ -72,7 +72,7 @@ import {
   type BudgetsConflict,
 } from '../lib/projectComparison';
 import { ApiError } from '../lib/api';
-import { session, t, tn } from '../lib/session';
+import { isNamedApprover, session, t, tn } from '../lib/session';
 import {
   amt,
   dateRange,
@@ -98,6 +98,8 @@ import Tabs from '../components/ui/Tabs.vue';
 import CsvButton from '../components/CsvButton.vue';
 import DimensionFilter from '../components/DimensionFilter.vue';
 import BudgetRequestLine from '../components/BudgetRequestLine.vue';
+import { redirectFor } from '../lib/credentials';
+import { saySigned, whyLink } from '../lib/why';
 
 usePageTitle(() => t('budgets.title'));
 const route = useRoute();
@@ -226,6 +228,37 @@ const variance = useLoad(async () =>
     ? api.view<BudgetVariance>(token(), 'budget-variance', params())
     : null
 );
+/**
+ * Issue 239 round 4 (Product/UX): an income or expense row's variance
+ * opens why it differs from the budget (explain_change, base budget), for
+ * the months read. Not under a cost centre or project filter (explain_change
+ * reads the whole account), nor on a row posted on a group itself.
+ */
+function varianceWhy(r: {
+  account: string;
+  rootType: string;
+  postedOnGroup?: boolean;
+}) {
+  const x = v.value;
+  if (
+    !x ||
+    r.postedOnGroup ||
+    (r.rootType !== 'Income' && r.rootType !== 'Expense') ||
+    Object.keys(dims.value).length > 0 ||
+    redirectFor(session.role, isNamedApprover(), 'why')
+  )
+    return null;
+  return whyLink(
+    {
+      subject: r.account,
+      from: `${x.fromPeriod}-01`,
+      to: monthEnd(x.toPeriod),
+      base: 'budget',
+      budget: x.budget,
+    },
+    { via: 'budgets', back: route.query }
+  );
+}
 async function csv() {
   return (await api.view<BudgetVariance>(token(), 'budget-variance', params('csv')))
     .csv;
@@ -826,7 +859,20 @@ watch([chosen, fromPeriod, toPeriod, account, ytd, dimsKey], () => {
                     :data-label="t('budgets.figure.variance')"
                     data-test="budget-total-variance"
                   >
-                    {{ amt(r.total.variance) }}
+                    <router-link
+                      v-if="varianceWhy(r)"
+                      :to="varianceWhy(r)!"
+                      class="fig-link"
+                      :aria-label="
+                        t('why.budgetLinkLabel', {
+                          account: r.account,
+                          amount: saySigned(r.total.variance, session.lang),
+                        })
+                      "
+                      data-test="budget-why"
+                      >{{ amt(r.total.variance) }}</router-link
+                    >
+                    <template v-else>{{ amt(r.total.variance) }}</template>
                     <span
                       class="block text-xs font-normal text-text-muted"
                       data-test="budget-variance-words"

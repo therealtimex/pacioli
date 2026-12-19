@@ -1,0 +1,125 @@
+{
+  "success": true,
+  "cashBridge": {
+    "fromDate": "2026-11-01",
+    "toDate": "2026-11-30",
+    "currency": "USD",
+    "view": "statement",
+    "source": "get_cash_flow_statement for the same dates, periodicity \"none\": every figure is the statement's, never recomputed. Amounts are cash effects (credit − debit): positive adds cash.",
+    "start": {
+      "line": "netProfit",
+      "label": "Net profit",
+      "amount": "6650.00"
+    },
+    "steps": [
+      {
+        "kind": "step",
+        "section": "workingCapital",
+        "line": "receivables",
+        "label": "Trade receivables",
+        "amount": "-35500.00",
+        "accounts": [
+          {
+            "account": "Debtors",
+            "label": "Debtors",
+            "amount": "-35500.00"
+          }
+        ]
+      },
+      {
+        "kind": "step",
+        "section": "workingCapital",
+        "line": "inventories",
+        "label": "Inventories",
+        "amount": "20400.00",
+        "accounts": [
+          {
+            "account": "Stock In Hand",
+            "label": "Stock In Hand",
+            "amount": "20400.00"
+          }
+        ]
+      },
+      {
+        "kind": "step",
+        "section": "workingCapital",
+        "line": "payables",
+        "label": "Trade payables",
+        "amount": "8450.00",
+        "accounts": [
+          {
+            "account": "Creditors",
+            "label": "Creditors",
+            "amount": "8450.00"
+          }
+        ]
+      },
+      {
+        "kind": "subtotal",
+        "section": "operating",
+        "line": "operating",
+        "label": "Net cash from operating activities",
+        "amount": "0.00",
+        "accounts": []
+      }
+    ],
+    "end": {
+      "line": "netChange",
+      "label": "Net change in cash",
+      "amount": "0.00"
+    },
+    "cash": {
+      "opening": "0.00",
+      "openingBalances": null,
+      "closing": "0.00"
+    },
+    "ties": {
+      "steps": true,
+      "stepsWords": "start + every step but the subtotal = end",
+      "cash": true,
+      "cashWords": "opening + openingBalances + end = closing",
+      "difference": "0.00"
+    },
+    "reconciles": true,
+    "tiesOut": {
+      "amounts": [
+        true
+      ],
+      "total": true
+    },
+    "startDiffers": null,
+    "sentence": {
+      "parts": [
+        {
+          "kind": "start",
+          "amount": "6650.00"
+        },
+        {
+          "kind": "end",
+          "amount": "0.00"
+        },
+        {
+          "kind": "step",
+          "line": "receivables",
+          "amount": "-35500.00",
+          "wordKey": "receivables:-"
+        },
+        {
+          "kind": "step",
+          "line": "inventories",
+          "amount": "20400.00",
+          "wordKey": "inventories:+"
+        },
+        {
+          "kind": "step",
+          "line": "payables",
+          "amount": "8450.00",
+          "wordKey": "payables:+"
+        }
+      ],
+      "en": "Profit was 6,650, and cash did not change: customers owe 35,500 more; stock fell 20,400; suppliers waited for 8,450 more.",
+      "vi": "Lợi nhuận 6.650, và tiền không đổi: khách hàng nợ thêm 35.500; hàng tồn kho giảm 20.400; nhà cung cấp chờ thêm 8.450."
+    }
+  },
+  "b03Form": null
+}

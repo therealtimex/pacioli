@@ -379,8 +379,9 @@ test('task ga3 (Product/UX ga3 ask 2 S2-1): a one-column P&L with a comparison h
         tds.length,
         classesOf(ths[2]).includes('text-text-muted'),
       ],
-      [1, 3, 3, true],
-      'one row: the account, this period, the comparison (muted), over the 3 cells of each row'
+      // Issue 239 round 4: and the Change (current less comparison).
+      [1, 4, 4, true],
+      'one row: the account, this period, the comparison (muted), the change, over the 4 cells of each row'
     );
   } finally {
     c.m.unmount();

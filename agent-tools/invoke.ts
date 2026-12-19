@@ -53,6 +53,25 @@ function contextFor(fyo: Fyo): ToolContext {
   return { fyo, store };
 }
 
+/**
+ * Issue 239 round 4: an engine call a view makes past a tool's own caps
+ * (explain_change's every driver, for the drivers page's CSV), run as a
+ * read tool runs: in the company's queue, its errors the tools' own.
+ */
+export function runRead<T>(
+  fyo: Fyo,
+  f: (ctx: ToolContext) => Promise<T>
+): Promise<T> {
+  const ctx = contextFor(fyo);
+  return serialized(async () => {
+    try {
+      return await f(ctx);
+    } catch (err) {
+      throw toAgentToolError(err);
+    }
+  });
+}
+
 export async function invokeAgentTool(
   fyo: Fyo,
   toolName: string,

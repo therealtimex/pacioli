@@ -1,0 +1,173 @@
+{
+  "success": true,
+  "change": {
+    "subject": {
+      "kind": "subtotal",
+      "key": "totalIncome",
+      "label": "Revenue",
+      "accountNumber": null,
+      "rootType": "Income",
+      "isGroup": true
+    },
+    "fromDate": "2026-11-01",
+    "toDate": "2026-11-30",
+    "currency": "USD",
+    "against": {
+      "base": "previousPeriod",
+      "fromDate": "2026-10-01",
+      "toDate": "2026-10-31",
+      "budget": null,
+      "note": null
+    },
+    "dimension": "party",
+    "top": 20,
+    "filters": {
+      "party": null
+    },
+    "current": "35500.00",
+    "base": "29000.00",
+    "change": "6500.00",
+    "percent": "22.4",
+    "favourable": true,
+    "worthExplaining": {
+      "value": true,
+      "percentTest": true,
+      "amountTest": true,
+      "thresholds": {
+        "percent": "10",
+        "share": "1",
+        "amount": "355.00",
+        "from": "income",
+        "income": "35500.00",
+        "expense": "28850.00",
+        "floor": "100.00"
+      },
+      "sentence": {
+        "en": "We explain a change when it is at least 10% and at least USD 355 (1% of this period's income).",
+        "vi": "Chúng tôi giải thích một thay đổi khi nó từ 10% trở lên và từ 355 USD trở lên (1% thu nhập kỳ này).",
+        "parts": [
+          {
+            "part": "threshold",
+            "amount": "355.00",
+            "percent": "10"
+          }
+        ]
+      }
+    },
+    "drivers": [
+      {
+        "key": "T",
+        "label": "T",
+        "current": "4500.00",
+        "base": "0.00",
+        "change": "4500.00",
+        "percent": null,
+        "favourable": true,
+        "flag": "new"
+      },
+      {
+        "key": "Q",
+        "label": "Q",
+        "current": "5700.00",
+        "base": "9000.00",
+        "change": "-3300.00",
+        "percent": "-36.7",
+        "favourable": false,
+        "flag": null
+      },
+      {
+        "key": "P",
+        "label": "P",
+        "current": "12600.00",
+        "base": "10000.00",
+        "change": "2600.00",
+        "percent": "26.0",
+        "favourable": true,
+        "flag": null
+      },
+      {
+        "key": "S",
+        "label": "S",
+        "current": "6300.00",
+        "base": "4000.00",
+        "change": "2300.00",
+        "percent": "57.5",
+        "favourable": true,
+        "flag": null
+      },
+      {
+        "key": null,
+        "label": "no party",
+        "current": "400.00",
+        "base": "0.00",
+        "change": "400.00",
+        "percent": null,
+        "favourable": true,
+        "flag": "new"
+      },
+      {
+        "key": "R",
+        "label": "R",
+        "current": "6000.00",
+        "base": "6000.00",
+        "change": "0.00",
+        "percent": "0.0",
+        "favourable": null,
+        "flag": null
+      }
+    ],
+    "rest": {
+      "amount": "0.00",
+      "count": 0,
+      "ups": "0.00",
+      "downs": "0.00"
+    },
+    "ups": "9800.00",
+    "downs": "-3300.00",
+    "ties": {
+      "drivers": true,
+      "upsAndDowns": true
+    },
+    "sentence": {
+      "en": "Revenue rose 6,500 (22.4%, favourable) on October: T (new) 4,500; Q −3,300; P +2,600; the rest +2,700.",
+      "vi": "Doanh thu tăng 6.500 (22,4%, thuận lợi) so với tháng trước: T (mới) 4.500; Q −3.300; P +2.600; phần còn lại +2.700.",
+      "parts": [
+        {
+          "part": "subject",
+          "label": "Revenue",
+          "amount": "6500.00",
+          "percent": "22.4"
+        },
+        {
+          "part": "driver",
+          "label": "T",
+          "amount": "4500.00",
+          "flag": "new"
+        },
+        {
+          "part": "driver",
+          "label": "Q",
+          "amount": "-3300.00",
+          "flag": null
+        },
+        {
+          "part": "driver",
+          "label": "P",
+          "amount": "2600.00",
+          "flag": null
+        },
+        {
+          "part": "rest",
+          "amount": "2700.00"
+        }
+      ]
+    }
+  },
+  "dimensions": [
+    "account",
+    "party",
+    "document",
+    "item"
+  ],
+  "groups": []
+}

@@ -18,6 +18,7 @@
  * X: volume (11 − 14) × 1,260,000 ÷ 14 = −270,000, price 2,272,896.
  * Y: volume (1 − 5) × 1,000,000 ÷ 5 = −800,000, price 54,569.
  */
+import { DatabaseManager } from 'backend/database/manager';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -42,6 +43,23 @@ const NOV = { fromDate: '2026-11-01', toDate: '2026-11-30' };
 
 const fyo: Fyo = getTestFyo();
 let receivable = '';
+
+/** The knex instance under fyo.db (as testOwnGoods218 does). */
+async function knexOf(): Promise<Any> {
+  const proto = DatabaseManager.prototype as Any;
+  const call = proto.call;
+  let manager: Any;
+  proto.call = function (this: Any, ...args: Any[]) {
+    manager = this;
+    return (call as Any).apply(this, args);
+  };
+  try {
+    await fyo.db.exists('Party', 'none');
+  } finally {
+    proto.call = call;
+  }
+  return manager.db.knex;
+}
 
 async function sale(
   party: string,
@@ -195,6 +213,57 @@ test('by item, each line as posted: the items add up to the ledger (C)', async (
     [b.items.notFromItemLines, b.ties.drivers],
     ['0.00', true],
     'nothing left over: each line read at the amount it posted'
+  );
+  t.end();
+});
+
+test('v52 S4-1: a line cannot lose its item, so every line counts as an item (C)', async (t) => {
+  // Round 3's DONE said a line with no item falls in notFromItemLines; the
+  // database never holds one: the column is NOT NULL and a foreign key to
+  // Item, so '' is refused as NULL is. items.ts still skips one.
+  const doc = await sale(BUYER, '2026-11-25', [['X', 2, 50_000, 0]]);
+  const row = (doc.items ?? [])[0];
+  const knex = await knexOf();
+  const refused = async (item: string | null) => {
+    try {
+      await knex(`${SI}Item`).where({ name: row.name }).update({ item });
+      return 'stored';
+    } catch (e) {
+      return String((e as Error).message).replace(/^.* - /, '');
+    }
+  };
+  t.deepEqual(
+    [await refused(null), await refused('')],
+    [
+      'NOT NULL constraint failed: SalesInvoiceItem.item',
+      'FOREIGN KEY constraint failed',
+    ],
+    'no line without an item: NULL and an empty name are both refused'
+  );
+  const b = (
+    await invokeAgentTool(fyo, 'explain_change', {
+      subject: 'totalIncome',
+      ...NOV,
+      dimension: 'item',
+    })
+  ).result as Any;
+  t.deepEqual(
+    [
+      b.change,
+      b.drivers.map((d: Any) => [d.key, d.current]),
+      b.items.notFromItemLines,
+      b.ties.drivers,
+    ],
+    [
+      '1357465.00',
+      [
+        ['X', '3362896.00'],
+        ['Y', '254569.00'],
+      ],
+      '0.00',
+      true,
+    ],
+    "the line stays X's 100,000; nothing is left over; the keys tie"
   );
   t.end();
 });

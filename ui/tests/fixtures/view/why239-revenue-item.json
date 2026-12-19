@@ -1,0 +1,224 @@
+{
+  "success": true,
+  "change": {
+    "subject": {
+      "kind": "subtotal",
+      "key": "totalIncome",
+      "label": "Revenue",
+      "accountNumber": null,
+      "rootType": "Income",
+      "isGroup": true
+    },
+    "fromDate": "2026-11-01",
+    "toDate": "2026-11-30",
+    "currency": "USD",
+    "against": {
+      "base": "previousPeriod",
+      "fromDate": "2026-10-01",
+      "toDate": "2026-10-31",
+      "budget": null,
+      "note": null
+    },
+    "dimension": "item",
+    "top": 20,
+    "filters": {
+      "party": null
+    },
+    "current": "35500.00",
+    "base": "29000.00",
+    "change": "6500.00",
+    "percent": "22.4",
+    "favourable": true,
+    "worthExplaining": {
+      "value": true,
+      "percentTest": true,
+      "amountTest": true,
+      "thresholds": {
+        "percent": "10",
+        "share": "1",
+        "amount": "355.00",
+        "from": "income",
+        "income": "35500.00",
+        "expense": "28850.00",
+        "floor": "100.00"
+      },
+      "sentence": {
+        "en": "We explain a change when it is at least 10% and at least USD 355 (1% of this period's income).",
+        "vi": "Chúng tôi giải thích một thay đổi khi nó từ 10% trở lên và từ 355 USD trở lên (1% thu nhập kỳ này).",
+        "parts": [
+          {
+            "part": "threshold",
+            "amount": "355.00",
+            "percent": "10"
+          }
+        ]
+      }
+    },
+    "drivers": [
+      {
+        "key": "Gift box",
+        "label": "Gift box",
+        "current": "4500.00",
+        "base": "0.00",
+        "change": "4500.00",
+        "percent": null,
+        "favourable": true,
+        "flag": "new",
+        "quantity": {
+          "current": "100",
+          "base": "0"
+        },
+        "priceVolume": {
+          "case": 2,
+          "volume": "0.00",
+          "price": "0.00",
+          "new": "4500.00",
+          "gone": "0.00",
+          "reason": null
+        }
+      },
+      {
+        "key": "Beans bag",
+        "label": "Beans bag",
+        "current": "23100.00",
+        "base": "20000.00",
+        "change": "3100.00",
+        "percent": "15.5",
+        "favourable": true,
+        "flag": null,
+        "quantity": {
+          "current": "1100",
+          "base": "1000"
+        },
+        "priceVolume": {
+          "case": 4,
+          "volume": "2000.00",
+          "price": "1100.00",
+          "new": "0.00",
+          "gone": "0.00",
+          "reason": null
+        }
+      },
+      {
+        "key": "Cold brew case",
+        "label": "Cold brew case",
+        "current": "7500.00",
+        "base": "9000.00",
+        "change": "-1500.00",
+        "percent": "-16.7",
+        "favourable": false,
+        "flag": null,
+        "quantity": {
+          "current": "250",
+          "base": "300"
+        },
+        "priceVolume": {
+          "case": 4,
+          "volume": "-1500.00",
+          "price": "0.00",
+          "new": "0.00",
+          "gone": "0.00",
+          "reason": null
+        }
+      },
+      {
+        "key": "notFromItemLines",
+        "label": "not from item lines",
+        "current": "400.00",
+        "base": "0.00",
+        "change": "400.00",
+        "percent": null,
+        "favourable": true,
+        "flag": null
+      }
+    ],
+    "rest": {
+      "amount": "0.00",
+      "count": 0,
+      "ups": "0.00",
+      "downs": "0.00"
+    },
+    "ups": "8000.00",
+    "downs": "-1500.00",
+    "items": {
+      "sources": {
+        "invoiceLines": true,
+        "stockMoves": false,
+        "shipments": false
+      },
+      "notFromItemLines": "400.00",
+      "notFromStockMoves": null,
+      "priceVolume": {
+        "volume": "500.00",
+        "price": "1100.00",
+        "new": "4500.00",
+        "gone": "0.00",
+        "notFromItemLines": "400.00",
+        "convention": {
+          "en": "Volume is valued at the base price, and price on the current volume; the joint term sits in price, with no separate mix effect.",
+          "vi": "Sản lượng tính theo giá kỳ gốc, giá tính trên sản lượng kỳ này; phần chung nằm trong giá, không tách riêng ảnh hưởng cơ cấu."
+        }
+      }
+    },
+    "ties": {
+      "drivers": true,
+      "upsAndDowns": true
+    },
+    "sentence": {
+      "en": "Revenue rose 6,500 (22.4%, favourable) on October: Gift box (new) 4,500; Beans bag +3,100 (2,000 from more sold, 1,100 from a higher price); Cold brew case −1,500 (1,500 from fewer sold); the rest +400.",
+      "vi": "Doanh thu tăng 6.500 (22,4%, thuận lợi) so với tháng trước: Gift box (mới) 4.500; Beans bag +3.100 (2.000 do bán nhiều hơn, 1.100 do giá cao hơn); Cold brew case −1.500 (1.500 do bán ít hơn); phần còn lại +400.",
+      "parts": [
+        {
+          "part": "subject",
+          "label": "Revenue",
+          "amount": "6500.00",
+          "percent": "22.4"
+        },
+        {
+          "part": "driver",
+          "label": "Gift box",
+          "amount": "4500.00",
+          "flag": "new"
+        },
+        {
+          "part": "driver",
+          "label": "Beans bag",
+          "amount": "3100.00",
+          "flag": null
+        },
+        {
+          "part": "volume",
+          "label": "Beans bag",
+          "amount": "2000.00"
+        },
+        {
+          "part": "price",
+          "label": "Beans bag",
+          "amount": "1100.00"
+        },
+        {
+          "part": "driver",
+          "label": "Cold brew case",
+          "amount": "-1500.00",
+          "flag": null
+        },
+        {
+          "part": "volume",
+          "label": "Cold brew case",
+          "amount": "-1500.00"
+        },
+        {
+          "part": "rest",
+          "amount": "400.00"
+        }
+      ]
+    }
+  },
+  "dimensions": [
+    "account",
+    "party",
+    "document",
+    "item"
+  ],
+  "groups": []
+}

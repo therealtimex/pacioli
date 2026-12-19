@@ -347,6 +347,9 @@ const VIEWER_ALLOWED = new Set([
     'profit-and-loss',
     'balance-sheet',
     'cash-flow',
+    // Issue 239 round 4 (Product/UX S3-4): read like the statements.
+    'cash-bridge',
+    'why',
     'changes-in-equity',
     'statutory-forms',
     'statutory-form',

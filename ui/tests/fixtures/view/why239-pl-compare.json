@@ -1,0 +1,260 @@
+{
+  "success": true,
+  "profitAndLoss": {
+    "fromDate": "2026-11-01",
+    "toDate": "2026-11-30",
+    "periodicity": "monthly",
+    "closingEntries": "excluded",
+    "currency": "USD",
+    "source": "reports/ProfitAndLoss (entry selection, periods, account tree); exact pesa sums",
+    "periods": [
+      {
+        "label": "2026-11",
+        "fromDate": "2026-11-01",
+        "toDate": "2026-11-30",
+        "ledger": {
+          "from": "2026-11-01",
+          "to": "2026-11-30",
+          "closingEntries": "excluded",
+          "since": "fiscalYear"
+        }
+      }
+    ],
+    "comparative": {
+      "compare": "previousPeriod",
+      "fromDate": "2026-10-01",
+      "toDate": "2026-10-31",
+      "periods": [
+        {
+          "label": "2026-10",
+          "fromDate": "2026-10-01",
+          "toDate": "2026-10-31",
+          "ledger": {
+            "from": "2026-10-01",
+            "to": "2026-10-31",
+            "closingEntries": "excluded",
+            "since": "fiscalYear"
+          }
+        }
+      ],
+      "ledger": {
+        "from": "2026-10-01",
+        "to": "2026-10-31",
+        "closingEntries": "excluded",
+        "since": "fiscalYear"
+      }
+    },
+    "income": {
+      "accounts": [
+        {
+          "account": "Income",
+          "label": "Income",
+          "parentAccount": null,
+          "rootType": "Income",
+          "accountType": null,
+          "accountNumber": null,
+          "level": 0,
+          "isGroup": true,
+          "amounts": [
+            "35500.00"
+          ],
+          "total": "35500.00",
+          "comparative": {
+            "amounts": [
+              "29000.00"
+            ],
+            "total": "29000.00"
+          }
+        },
+        {
+          "account": "Direct Income",
+          "label": "Direct Income",
+          "parentAccount": "Income",
+          "rootType": "Income",
+          "accountType": null,
+          "accountNumber": null,
+          "level": 1,
+          "isGroup": true,
+          "amounts": [
+            "35500.00"
+          ],
+          "total": "35500.00",
+          "comparative": {
+            "amounts": [
+              "29000.00"
+            ],
+            "total": "29000.00"
+          }
+        },
+        {
+          "account": "Sales",
+          "label": "Sales",
+          "parentAccount": "Direct Income",
+          "rootType": "Income",
+          "accountType": null,
+          "accountNumber": null,
+          "level": 2,
+          "isGroup": false,
+          "amounts": [
+            "35500.00"
+          ],
+          "total": "35500.00",
+          "comparative": {
+            "amounts": [
+              "29000.00"
+            ],
+            "total": "29000.00"
+          }
+        }
+      ],
+      "total": {
+        "amounts": [
+          "35500.00"
+        ],
+        "total": "35500.00",
+        "comparative": {
+          "amounts": [
+            "29000.00"
+          ],
+          "total": "29000.00"
+        }
+      },
+      "totalAccount": "Income"
+    },
+    "expense": {
+      "accounts": [
+        {
+          "account": "Expenses",
+          "label": "Expenses",
+          "parentAccount": null,
+          "rootType": "Expense",
+          "accountType": null,
+          "accountNumber": null,
+          "level": 0,
+          "isGroup": true,
+          "amounts": [
+            "28850.00"
+          ],
+          "total": "28850.00",
+          "comparative": {
+            "amounts": [
+              "25400.00"
+            ],
+            "total": "25400.00"
+          }
+        },
+        {
+          "account": "Direct Expenses",
+          "label": "Direct Expenses",
+          "parentAccount": "Expenses",
+          "rootType": "Expense",
+          "accountType": null,
+          "accountNumber": null,
+          "level": 1,
+          "isGroup": true,
+          "amounts": [
+            "28850.00"
+          ],
+          "total": "28850.00",
+          "comparative": {
+            "amounts": [
+              "25400.00"
+            ],
+            "total": "25400.00"
+          }
+        },
+        {
+          "account": "Stock Expenses",
+          "label": "Stock Expenses",
+          "parentAccount": "Direct Expenses",
+          "rootType": "Expense",
+          "accountType": null,
+          "accountNumber": null,
+          "level": 2,
+          "isGroup": true,
+          "amounts": [
+            "20400.00"
+          ],
+          "total": "20400.00",
+          "comparative": {
+            "amounts": [
+              "17400.00"
+            ],
+            "total": "17400.00"
+          }
+        },
+        {
+          "account": "Cost of Goods Sold",
+          "label": "Cost of Goods Sold",
+          "parentAccount": "Stock Expenses",
+          "rootType": "Expense",
+          "accountType": "Cost of Goods Sold",
+          "accountNumber": null,
+          "level": 3,
+          "isGroup": false,
+          "amounts": [
+            "20400.00"
+          ],
+          "total": "20400.00",
+          "comparative": {
+            "amounts": [
+              "17400.00"
+            ],
+            "total": "17400.00"
+          }
+        },
+        {
+          "account": "Operating Expenses (synthetic)",
+          "label": "Operating Expenses (synthetic)",
+          "parentAccount": "Direct Expenses",
+          "rootType": "Expense",
+          "accountType": null,
+          "accountNumber": null,
+          "level": 2,
+          "isGroup": false,
+          "amounts": [
+            "8450.00"
+          ],
+          "total": "8450.00",
+          "comparative": {
+            "amounts": [
+              "8000.00"
+            ],
+            "total": "8000.00"
+          }
+        }
+      ],
+      "total": {
+        "amounts": [
+          "28850.00"
+        ],
+        "total": "28850.00",
+        "comparative": {
+          "amounts": [
+            "25400.00"
+          ],
+          "total": "25400.00"
+        }
+      },
+      "totalAccount": "Expenses"
+    },
+    "netProfit": {
+      "amounts": [
+        "6650.00"
+      ],
+      "total": "6650.00",
+      "comparative": {
+        "amounts": [
+          "3600.00"
+        ],
+        "total": "3600.00"
+      }
+    },
+    "ledger": {
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "closingEntries": "excluded",
+      "since": "fiscalYear"
+    }
+  }
+}

@@ -601,13 +601,19 @@ export function worthTests(b: {
   };
 }
 
-export async function explainChange(ctx: ToolContext, args: ChangeArgs) {
+export async function explainChange(
+  ctx: ToolContext,
+  args: ChangeArgs,
+  /** Round 4: every key in `drivers` (the drivers page's CSV), past `top`. */
+  opts: { all?: boolean } = {}
+) {
   const { fyo } = ctx;
   const base: ChangeBase = args.base ?? 'previousPeriod';
   const dimension: ChangeDimension = args.dimension ?? 'account';
-  const top = args.top ?? DEFAULT_TOP;
-  if (!Number.isInteger(top) || top < 1 || top > MAX_TOP)
+  const asked = args.top ?? DEFAULT_TOP;
+  if (!Number.isInteger(asked) || asked < 1 || asked > MAX_TOP)
     throw fieldError('top', `must be a whole number from 1 to ${MAX_TOP}`);
+  const top = opts.all ? Number.MAX_SAFE_INTEGER : asked;
   const { fromDate, toDate } = args;
   checkPeriod('fromDate', fromDate, 'toDate', toDate);
 
@@ -1143,7 +1149,7 @@ export async function explainChange(ctx: ToolContext, args: ChangeArgs) {
     against,
     ...(noComparison ? { noComparison } : {}),
     dimension,
-    top,
+    top: asked,
     filters: { party: args.party ?? null },
     current: current === null ? null : s(current),
     base: baseAmount === null ? null : s(baseAmount),
@@ -1505,3 +1511,70 @@ function changeSentence(b: {
 }
 
 export type ExplainedChange = Awaited<ReturnType<typeof explainChange>>;
+
+/**
+ * Round 4 (Product/UX S4): what a subject can be split by, for the drivers
+ * page's "Split by": leaving out what can't apply (4.5's refusals) and a
+ * cost centre or project with nothing in either range. Nothing is written.
+ */
+export async function dimensionsFor(
+  ctx: ToolContext,
+  args: {
+    subject: string;
+    fromDate: string;
+    toDate: string;
+    base?: ChangeBase;
+    party?: string;
+  }
+): Promise<ChangeDimension[]> {
+  const { fyo } = ctx;
+  const accounts = await loadAccounts(fyo);
+  const labels = await accountLabels(fyo);
+  const subject = await subjectOf(ctx, args.subject, accounts, labels);
+  const base = args.base ?? 'previousPeriod';
+  const out = new Set<ChangeDimension>(['account']);
+  if (subject.kind === 'step')
+    return DIMENSIONS.filter((d) =>
+      ['account', 'party', 'document'].includes(d)
+    );
+  if (base !== 'budget') out.add('party').add('document');
+  if (subject.area === 'pl') {
+    const plan =
+      base === 'budget'
+        ? null
+        : await comparisonFor(fyo, args.fromDate, args.toDate, base);
+    const ranges = [
+      { from: args.fromDate, to: args.toDate },
+      ...(plan?.cmp ? [{ from: plan.cmp.fromDate, to: plan.cmp.toDate }] : []),
+    ];
+    const closing = await closingEntryNamesForStatements(fyo);
+    for (const r of ranges)
+      for (const row of await rowsOf(
+        fyo,
+        subject.accounts,
+        r,
+        closing,
+        args.party
+      )) {
+        if (row.costCenter) out.add('costCenter');
+        if (row.project) out.add('project');
+      }
+  }
+  if (base !== 'budget') {
+    const sources = await itemSourcesOf(fyo, subject.accounts, subject.area);
+    if (sources && !(sources.stock && args.party !== undefined))
+      out.add('item');
+  }
+  return DIMENSIONS.filter((d) => out.has(d));
+}
+
+/** Round 4: which of these keys are group accounts (a row that narrows to its subtree). */
+export async function groupAccounts(
+  fyo: Fyo,
+  keys: (string | null)[]
+): Promise<string[]> {
+  const accounts = await loadAccounts(fyo);
+  return keys.filter(
+    (k): k is string => !!k && !!accounts.get(k)?.isGroup
+  );
+}

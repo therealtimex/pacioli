@@ -224,6 +224,15 @@ body,
     width: auto;
   }
 }
+/* Issue 239 round 4 (Product/UX, verifier v54 S4-4): a box around a table
+   that is cards only below 480 px (the cash bridge's two columns) hugs it
+   from 480, not 640: at 560 its box was 536 px around a 383 px table. */
+@media (min-width: 480px) and (max-width: 639px) {
+  .box-hug.box-hug-sm {
+    width: fit-content;
+    max-width: 100%;
+  }
+}
 /* A statement's account column: wide enough that a name wraps in a few
    lines, not a word per line, before the figures take the width. Cards
    (below 640 px) give it the whole card instead (min-width: 0 there). */
@@ -502,6 +511,18 @@ body,
     :is(th, td) {
     padding-left: 0.25rem;
     padding-right: 0.25rem;
+  }
+}
+/* Issue 239 round 4 (Product/UX S4-6, verifier v54 S4-3): with Compare
+   on, the profit and loss's Change column is a third figure column; below
+   480 px its account column gives up half a rem so a 390 px page fits the
+   three (7 px short before). The rule above's selector and the page's
+   class, so it wins. */
+@media (max-width: 479px) {
+  .tbl-statement.tbl-sticky.pl-with-change:not(.tbl-cards):not(.tbl-cards-wide):has(tr
+      > :nth-child(3))
+    .cell-account {
+    min-width: 7.5rem;
   }
 }
 
