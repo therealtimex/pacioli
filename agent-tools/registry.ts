@@ -90,6 +90,7 @@ import {
   setStatementClassificationTool,
 } from './tools/cashFlowEquity';
 import {
+  explainChangeTool,
   getCashBridgeTool,
   getCashForecastTool,
   getChaseListTool,
@@ -649,6 +650,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getTaxCalendarTool,
     // Issue 239: from profit to the change in cash, read-only.
     getCashBridgeTool,
+    // Issue 239 round 2: why a figure changed, and its drivers, read-only.
+    explainChangeTool,
     // Issue 237: the controls' findings (duplicates, round 1), read-only.
     getControlFindingsTool,
     // Issue 241: the owner's packs, read-only.

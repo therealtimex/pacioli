@@ -223,6 +223,9 @@ const withoutSentences = (text: string): string => {
  * never its words (null: no sentence). A sentence with `parts` (issue 239)
  * answers for every run of digits it says; one without (issue 241's pack
  * lines) for every figure it formats: grouped, or with a decimal mark.
+ * A label a sentence's parts give (issue 239 round 2: an account such as
+ * "131 - Receivables", a party, a document) is a name, not a figure, and
+ * is read past.
  */
 function sentenceFigures(
   text: string
@@ -255,8 +258,26 @@ function sentenceFigures(
   walk('', json);
   if (!sentences.length) return null;
   const out: { figure: string; typed: boolean }[] = [];
-  for (const { en, vi, parts } of sentences) {
+  for (const sentence of sentences) {
+    const { parts } = sentence;
     const every = parts !== undefined;
+    // Issue 239 round 2: the labels its parts give (an account, a party, a
+    // document) are names, not figures: taken out of the words first.
+    const names: string[] = [];
+    // v49 S4-2: only the names its parts give (label, party), never any
+    // other text a part might hold.
+    const collect = (v: unknown, key = '') => {
+      if (typeof v === 'string') {
+        if (key === 'label' || key === 'party') names.push(v);
+      } else if (v && typeof v === 'object')
+        for (const [k, x] of Object.entries(v)) collect(x, k);
+    };
+    collect(parts);
+    names.sort((a, b) => b.length - a.length);
+    const strip = (words: string) =>
+      names.reduce((w, n) => w.split(n).join(' '), words);
+    const en = strip(sentence.en);
+    const vi = strip(sentence.vi);
     const enFigures = every
       ? /\d{1,3}(,\d{3})*(\.\d+)?/g
       : /\d{1,3}(,\d{3})+(\.\d+)?|\d+\.\d+/g;
@@ -387,6 +408,8 @@ function valueFor(
     item: c.item,
     id: c.apr,
     account: '4111',
+    // Issue 239 round 2: explain_change (an income account).
+    subject: '4111',
     prefix: 'SINV-',
     from: '2026-01-01',
     to: '2026-12-31',
@@ -540,6 +563,10 @@ test('isolation: every read tool, with each company agent token', async (t) => {
   t.ok(
     said.includes('get_cash_bridge'),
     'an owner sentence was read (get_cash_bridge)'
+  );
+  t.ok(
+    said.includes('explain_change'),
+    'a driver sentence was read (explain_change)'
   );
   t.ok(
     said.includes('get_owner_brief'),

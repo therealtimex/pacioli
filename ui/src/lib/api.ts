@@ -20,6 +20,7 @@ import type { PeriodLock } from './periodClose';
 import type { FctTerms, FctTermsBody } from './fctTerms';
 import type { RelatedBody, RelatedTerms } from './relatedParties';
 import type { VndRatesBody } from './vndRates';
+import type { VndStatementRatesBody } from './vndStatements';
 import type { CardClearingOn, PayoutAnswer } from './cardClearing';
 import type {
   EInvoicePreview,
@@ -1356,6 +1357,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         relatedParty?: RelatedBody;
         /** issue 111 (task vn11): the owner records documents' VND rates. */
         vndRates?: VndRatesBody;
+        /** issue 111 C2 (task vn11): a fiscal year's rates for its statements in VND. */
+        vndStatementRates?: VndStatementRatesBody;
         /**
          * Task n99: the owner marks a supplier as needing a 1099, or not.
          * The TIN is write-only: absent keeps it, null removes it.
@@ -1578,6 +1581,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
           after: RelatedTerms;
+        };
+        /** issue 111 C2 (task vn11): what saving a year's statement rates did. */
+        vndStatementRatesRequest?: {
+          fiscalYear: { fromDate: string; toDate: string };
+          changed: boolean;
+          actionId: string | null;
+          words: string;
         };
         /** issue 111 (task vn11): what saving VND rates did. */
         vndRatesRequest?: {

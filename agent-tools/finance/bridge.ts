@@ -81,7 +81,7 @@ interface StatementLine extends Figures {
   label: string;
   accounts: { account: string; label: string; total: string }[];
 }
-interface CashFlowOut {
+export interface CashFlowOut {
   currency: string;
   operating: {
     netProfit: Figures;
@@ -104,6 +104,9 @@ interface CashFlowOut {
   reconciles: boolean;
   tiesOut: { amounts: boolean[]; total: boolean };
   basis: {
+    closingEntries?: { name: string }[];
+    revaluationEntries?: string[];
+    openingEntries?: string[];
     openingEntryDetails?: {
       entry: string;
       date: string;
@@ -226,8 +229,8 @@ const STEP_WORDS: Record<string, { en: Pair; vi: Pair }> = {
     vi: ['tài khoản số dư đầu kỳ tạm cộng', 'tài khoản số dư đầu kỳ tạm trừ'],
   },
   fixedAssets: {
-    en: ['fixed assets brought in', 'equipment bought'],
-    vi: ['thu về từ tài sản cố định', 'mua tài sản cố định'],
+    en: ['cash back from fixed assets', 'equipment bought'],
+    vi: ['tiền thu lại từ tài sản cố định', 'mua tài sản cố định'],
   },
   fixedAssetDisposals: {
     en: ['assets sold for', 'asset sales cost'],
@@ -287,7 +290,7 @@ const STANDARD_LABELS = new Map<string, string>(
 );
 
 const LOCALES = { en: 'en-US', vi: 'vi-VN' } as const;
-type Lang = keyof typeof LOCALES;
+export type Lang = keyof typeof LOCALES;
 
 /** An amount as said: grouped, without trailing zero decimals. */
 export function sayAmount(value: Units, lang: Lang): string {
@@ -296,7 +299,7 @@ export function sayAmount(value: Units, lang: Lang): string {
     decimals: 0,
   });
 }
-const signed = (value: Units, lang: Lang) =>
+export const signed = (value: Units, lang: Lang) =>
   value === 0n
     ? sayAmount(0n, lang)
     : `${value < 0n ? '−' : '+'}${sayAmount(value, lang)}`;
@@ -580,6 +583,7 @@ async function b03View(ctx: ToolContext, args: BridgeArgs, cf: CashFlowOut) {
           return rest;
         }),
     }));
+  const broughtIn = u(cf.openingBalances.total);
   const code = (c: string) => u(lines.find((l) => l.code === c)?.amount ?? '0');
   const [l50, l60, l61, l70] = ['50', '60', '61', '70'].map(code);
   const ties = {
@@ -617,9 +621,48 @@ async function b03View(ctx: ToolContext, args: BridgeArgs, cf: CashFlowOut) {
       id: c.id,
       ties: c.ties,
       difference: c.difference,
+      // v48 S4-2 (lead 12-19): 60 holds the cash an opening entry inside
+      // the range brought in; B01's opening balance, read at the range's
+      // start, doesn't yet, so the form's own check is off by exactly it.
+      explained: openingExplains(c, broughtIn),
     })),
     ties,
     differences: B03_DIFFERENCES,
+  };
+}
+
+/**
+ * v48 S4-2: why B03's own opening-cash check is false, when it is so only
+ * because an opening entry inside the range brought cash in (line 60
+ * counts it; B01's opening balance at the range's start does not). Else
+ * null: a difference with any other cause is left unexplained.
+ */
+export function openingExplains(
+  check: { id: string; ties: boolean; difference: string },
+  broughtIn: Units
+) {
+  if (check.ties || !check.id.startsWith('opening-cash-equals-b01'))
+    return null;
+  const difference = u(check.difference);
+  if (
+    broughtIn === 0n ||
+    (difference !== broughtIn && difference !== -broughtIn)
+  )
+    return null;
+  return {
+    reason: 'OPENING_INSIDE_RANGE',
+    amount: s(broughtIn),
+    sentence: {
+      en: `Opening cash (60) includes ${sayAmount(
+        broughtIn,
+        'en'
+      )} brought in by an opening entry inside the range; the opening balance sheet at the range's start does not hold it yet, so this check is off by that amount. That is expected, not an error.`,
+      vi: `Tiền đầu kỳ (60) gồm ${sayAmount(
+        broughtIn,
+        'vi'
+      )} do bút toán số dư đầu kỳ nằm trong kỳ báo cáo đưa vào; bảng cân đối kế toán đầu kỳ chưa có khoản này, nên kiểm tra lệch đúng số đó. Đây là điều bình thường, không phải lỗi.`,
+      parts: [{ part: 'openingBalances', amount: s(broughtIn), code: '60' }],
+    },
   };
 }
 

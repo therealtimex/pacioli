@@ -24,6 +24,13 @@ import {
   LIMIT_MIN,
 } from '../finance/chase';
 import { cashBridge } from '../finance/bridge';
+import {
+  BASES,
+  DEFAULT_TOP,
+  DIMENSIONS,
+  explainChange,
+  MAX_TOP,
+} from '../finance/drivers';
 import { cashForecast } from '../finance/forecast';
 import { taxCalendar } from '../finance/taxCalendar';
 import { DEFAULT_MONTHS, financeKpis, MAX_MONTHS } from '../finance/kpis';
@@ -353,5 +360,59 @@ export const getCashBridgeTool: ReadTool = {
   input: bridgeInput,
   async run(ctx, args: InferShape<typeof bridgeInput.shape>) {
     return cashBridge(ctx, args);
+  },
+};
+
+const changeInput = s.object({
+  subject: s.string({
+    max: 200,
+    description:
+      'An account (name or code; a group takes its subtree), "totalIncome", "totalExpense", "netProfit", or a cash bridge step as "step:<line>" (e.g. "step:receivables").',
+  }),
+  fromDate: s.date('First day of the range (inclusive).'),
+  toDate: s.date('Last day of the range (inclusive).'),
+  base: s.optional(
+    s.enum(
+      BASES,
+      'previousPeriod (default), previousYear, or budget (whole months only).'
+    )
+  ),
+  budget: s.optional(
+    s.string({
+      max: 60,
+      description:
+        'With base "budget": the budget by name; leave it out for the budget in force covering fromDate\'s month.',
+    })
+  ),
+  dimension: s.optional(
+    s.enum(
+      DIMENSIONS,
+      'account (default), party, costCenter, project or document. item is not built yet (NO_ITEM_SOURCE).'
+    )
+  ),
+  top: s.optional(
+    s.int({
+      min: 1,
+      max: MAX_TOP,
+      description: `How many drivers to list before the rest. Default ${DEFAULT_TOP}.`,
+    })
+  ),
+  party: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "Only this party's rows (e.g. a customer's documents behind its driver). Not with a step or base budget.",
+    })
+  ),
+});
+
+export const explainChangeTool: ReadTool = {
+  name: 'explain_change',
+  kind: 'read',
+  description:
+    'Issue 239: why a figure changed, and what drove it. Read-only: nothing is written. `subject`: an account (name or code; a group takes its subtree), "totalIncome", "totalExpense" or "netProfit", or a cash bridge step as "step:<line>" (get_cash_bridge\'s step line keys, e.g. "step:receivables"; not the operating subtotal or the exchange effect). `base`: previousPeriod (default) or previousYear, the ranges get_profit_and_loss compares with (comparisonFor: a whole fiscal year against the one before; `noComparison` passed through, with no drivers; overlapping ranges refused), or budget (the budget in force for those months, as get_budget_variance chooses it, or `budget` by name). Amounts: an income or expense subject is get_profit_and_loss\'s for the same dates (closing entries left out, each in its own direction; netProfit = income − expense); a balance-sheet account is its balance at toDate against its balance at the base\'s end (so against previousPeriod the change is the period\'s movement); against the budget, get_budget_variance\'s actual, budget and variance for the same budget, account, months and cost centre or project. A step is its own amount in get_cash_bridge (a cash effect), compared with nothing: its keys are the period\'s rows on its accounts (closing, book-start opening and revaluation entries left out), plus the key `statementMoves`: what the statement moved between lines, so the keys sum to the step. `dimension`: account (default), party (key null "no party"), costCenter or project (key null "unassigned"; income and expense only), or document (referenceType and referenceName; an income or expense subject reads both ranges: flag new, gone or both, base-range documents counting negative; a balance-sheet account the documents posting after the base\'s end). Every key is in `drivers` (the top `top`, default 5, at most 20, ranked by the size of its change, then label and key by code point) or in `rest` (amount, count, ups, downs); `ups` and `downs` over all keys; `ties` says top + rest = change and ups + downs = change, exactly. Each driver: current, base, change, percent (one decimal, null on a base of 0), favourable (income up, expense down; null for balance-sheet and step subjects), flag new or gone. `worthExplaining`: value, percentTest (|percent| at least 10, or a base of 0; null for a step), amountTest (|change| at least `thresholds.amount`: the larger of 1% of this period\'s income or expense and a floor, VND 1,000,000 or 100 in any other currency), the thresholds and the rule in words (`sentence`). It flags only; drivers are never filtered. `sentence`: en and vi, for the owner: the change, its percent and whether favourable, against what, the 3 largest drivers with their flags and the rest; a change not worth explaining gets the rule instead ("moved 450 (5.6%), under the 10% test, so it is not explained"). `parts` gives each figure. `party` (optional): only that party\'s rows, said with the subject in the sentence ("Revenue from Q fell …"; not with a step or the budget). Refused, first match: dates and the overlap; base other than previousPeriod for a step, reason STEP_NEEDS_PREVIOUS_PERIOD; base budget over part of a month, BUDGET_NEEDS_WHOLE_MONTHS with `accepts` (the nearest whole months), then get_budget_variance\'s own (SEVERAL_BUDGETS_IN_FORCE, NOT_FOUND); party, document or item with the budget, BUDGET_HAS_NO_DIMENSION; costCenter or project on a balance-sheet account or step, DIMENSION_NOT_ON_BALANCE_SHEET; item, NO_ITEM_SOURCE (drivers by item, with price and volume, are not built yet).',
+  input: changeInput,
+  async run(ctx, args: InferShape<typeof changeInput.shape>) {
+    return explainChange(ctx, args);
   },
 };
