@@ -63,13 +63,7 @@ import {
 } from '../src/lib/householdReturns';
 import type { HouseholdView } from '../src/lib/household';
 import { wordsIn } from '../src/lib/household';
-import {
-  allNodes,
-  forgetCompiled,
-  mountPage,
-  settle,
-  textOf,
-} from './sfc';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -142,8 +136,9 @@ const wholeIn = (n: TestNode | null | undefined, value: string) =>
   !/\u2060/.test(textOf(n)) &&
   allNodes(n).some(
     (x) =>
-      String(x.props.class ?? '').split(/\s+/).includes('whitespace-nowrap') &&
-      textOf(x) === value
+      String(x.props.class ?? '')
+        .split(/\s+/)
+        .includes('whitespace-nowrap') && textOf(x) === value
   );
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
@@ -588,6 +583,33 @@ test('issue 135 7: the page: the return in the address, read once more, the card
   });
   t.equal(reads[0]?.query.return, '2026-Q3', 'the address’s return read (F5)');
   again.unmount();
+  // Sweep 12-19 (hh3 FU 15): a return longer than the server takes (40)
+  // and a quarter longer than 7 are left out of the read: the defaults
+  // open, no "must be at most 40 characters".
+  reads = [];
+  const long = await mountPage(PAGE, {
+    route: `/household?from=2026-10-01&to=2026-12-31&return=${'2026-Q3'.repeat(
+      9
+    )}&quarter=2026-Q3x`,
+    mocks: mocks(view),
+  });
+  t.deepEqual(
+    reads.map((r) => r.query),
+    [{ from: '2026-10-01', to: '2026-12-31' }],
+    'a 63-character return and an 8-character quarter: not sent'
+  );
+  t.ok(
+    long.one('household-returns-card'),
+    'the card is there, its default open'
+  );
+  long.unmount();
+  reads = [];
+  const forty = await mountPage(PAGE, {
+    route: `/household?from=2026-10-01&to=2026-12-31&return=${'x'.repeat(40)}`,
+    mocks: mocks(view),
+  });
+  t.equal(reads[0]?.query.return, 'x'.repeat(40), 'one of 40 is still sent');
+  forty.unmount();
   t.end();
 });
 
