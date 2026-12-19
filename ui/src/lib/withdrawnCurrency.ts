@@ -7,7 +7,7 @@
  * `currencyWithdrawn` on the company read and the company profile.
  */
 import type { LocationQueryRaw, RouteLocationRaw } from 'vue-router';
-import { withdrawnOf, withdrawnSince } from './setup';
+import { withdrawnCountry, withdrawnOf, withdrawnSince } from './setup';
 import type { SetupForm, WithdrawnCurrency } from './setup';
 
 export type { WithdrawnCurrency };
@@ -38,19 +38,19 @@ export function withdrawnCurrencyWords(
   if (offersNewCompany(w))
     return t('currencyWithdrawn.euroNow', {
       code: w.code,
-      country: w.country,
+      country: withdrawnCountry(w, lang),
       year,
     });
   // Every euro changeover was on 1 January: the year says it.
   if (w.euro)
     return t('currencyWithdrawn.euro', {
       code: w.code,
-      country: w.country,
+      country: withdrawnCountry(w, lang),
       year,
     });
   return t('currencyWithdrawn.replaced', {
     code: w.code,
-    country: w.country,
+    country: withdrawnCountry(w, lang),
     replacement: w.replacedBy,
     since: withdrawnSince(w.since, lang),
   });

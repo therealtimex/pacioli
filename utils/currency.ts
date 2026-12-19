@@ -135,6 +135,11 @@ export interface WithdrawnCurrency {
   code: string;
   /** The country that used it, as countryInfo names it. */
   country: string;
+  /**
+   * Sweep 12-19 (cur2 FU 5): its ISO code (countryInfo's, lower case), so a
+   * page names the country in its own language.
+   */
+  countryCode?: string;
   replacedBy: string;
   /** YYYY-MM, from ISO 4217 List Three. */
   since: string;
@@ -151,9 +156,13 @@ export function withdrawnCurrency(code: string): WithdrawnCurrency | null {
     >
   )[key];
   if (!old) return null;
+  const countryCode = (
+    countryInfo as Record<string, { code?: unknown } | undefined>
+  )[old.country]?.code;
   return {
     code: key,
     country: old.country,
+    ...(typeof countryCode === 'string' ? { countryCode } : {}),
     replacedBy: old.replacedBy,
     since: old.withdrawn,
     euro: old.replacedBy === 'EUR',

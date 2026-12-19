@@ -5,6 +5,7 @@
  * sends; the server checks again and decides. No Vue, no DOM (tested in
  * ui/tests/testApprovalUi.spec.ts).
  */
+import { countryName } from './countryName';
 
 /**
  * #89 v2 (Product/UX S3 2): the US nonprofit chart, as the server lists it
@@ -357,6 +358,8 @@ export function setupField(field: string | undefined): keyof SetupForm | null {
 export interface WithdrawnCurrency {
   code: string;
   country: string;
+  /** Sweep 12-19 (cur2 FU 5): its ISO code, for its name in the page's language. */
+  countryCode?: string;
   replacedBy: string;
   /** YYYY-MM */
   since: string;
@@ -376,8 +379,17 @@ export function withdrawnOf(details: unknown): WithdrawnCurrency | null {
     !/^\d{4}-\d{2}$/.test(w.since)
   )
     return null;
-  return { ...(w as WithdrawnCurrency), euro: w.euro === true };
+  const { countryCode, ...rest } = w as WithdrawnCurrency;
+  return {
+    ...rest,
+    ...(typeof countryCode === 'string' ? { countryCode } : {}),
+    euro: w.euro === true,
+  };
 }
+
+/** The country of a withdrawn code in the page's language (else as sent). */
+export const withdrawnCountry = (w: WithdrawnCurrency, lang: string) =>
+  countryName(w.country, lang, w.countryCode);
 
 /**
  * The month a code was withdrawn, in the page's language: "December 2017",
@@ -413,12 +425,12 @@ export function setupFieldRefusal(
     if (withdrawn.euro)
       return t('setup.issue.currencyWithdrawnEuro', {
         code: withdrawn.code,
-        country: withdrawn.country,
+        country: withdrawnCountry(withdrawn, lang),
         year: withdrawn.since.slice(0, 4),
       });
     return t('setup.issue.currencyWithdrawn', {
       code: withdrawn.code,
-      country: withdrawn.country,
+      country: withdrawnCountry(withdrawn, lang),
       replacement: withdrawn.replacedBy,
       since: withdrawnSince(withdrawn.since, lang),
     });
