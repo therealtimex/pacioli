@@ -15,7 +15,7 @@
  * - On success (or NOTHING_TO_ADD from another window) the parent reloads
  *   the sheet: the notice is case A in place, focused, with a polite line.
  */
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import type { EquityOutside, LedgerQuery } from '../lib/statements';
 import { ledgerLink } from '../lib/statements';
 import { amt } from '../lib/format';
@@ -81,12 +81,27 @@ async function add() {
     sending.value = false;
   }
 }
+/**
+ * Focus goes to the notice once the sheet read again arrives: the dialog
+ * gives focus back to its opener on closing, and the reread takes that
+ * button away (case A has none).
+ */
+const focusAfterReload = ref(false);
 function finish(line: string) {
   confirming.value = false;
   done.value = line;
+  focusAfterReload.value = true;
   emit('added');
-  void nextTick(() => box.value?.focus());
 }
+watch(
+  () => props.outside,
+  () => {
+    if (!focusAfterReload.value) return;
+    focusAfterReload.value = false;
+    void nextTick(() => box.value?.focus());
+  },
+  { flush: 'post' }
+);
 </script>
 
 <template>
