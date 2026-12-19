@@ -696,3 +696,145 @@ for (const type of ['tt133', 'tt99'] as const)
     }
     await fyo.close();
   });
+
+for (const type of ['tt133', 'tt99'] as const)
+  test(`${type}: interest taken back, and interest paid with another cost (verifier S4)`, async (t) => {
+    const t99 = type === 'tt99';
+    const form = t99 ? 'VN-B03-DN' : 'VN-B03-DNN';
+    const [payables, paid] = t99 ? ['11', '14'] : ['12', '15'];
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+    let seq = 0;
+    const read = async (tool: string, input: Record<string, unknown>) =>
+      (await invokeAgentTool(fyo, tool, input)).result as Any;
+    const write = (tool: string, input: Record<string, unknown>) =>
+      read(tool, {
+        idempotencyKey: `vn-205-s4-${++seq}`,
+        agentId: 'interest-agent',
+        reason: 'interest taken back',
+        ...input,
+      });
+    await setupInstance(
+      ':memory:',
+      await resolveSetupWizardOptions(fyo, {
+        country: 'Vietnam',
+        companyName: 'Công ty Lãi Mẫu',
+        currency: 'VND',
+        organizationType: type,
+        fiscalYearStart: '2026-01-01',
+      }),
+      fyo
+    );
+    await createSubAccount(fyo, {
+      parent: '635',
+      code: '6351',
+      name: 'Chi phí lãi vay',
+    });
+    await setCitReturnChoices(fyo, {
+      year: '2026',
+      interestAccounts: ['6351'],
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the interest account',
+    });
+    const je = async (date: string, lines: [string, number][]) => {
+      const { name } = await write('create_draft_journal_entry', {
+        date,
+        lines: lines.map(([account, m]) => ({
+          account,
+          [m > 0 ? 'debit' : 'credit']: String(Math.abs(m) * 1e6),
+        })),
+      });
+      const req = await write('request_batch_approval', {
+        documents: [{ schemaName: 'JournalEntry', name }],
+      });
+      await decideBatch(
+        fyo,
+        req.batch.id,
+        {
+          decision: 'approve',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'ok',
+        },
+        APPROVER_TOKEN
+      );
+      const out = await write('submit_batch', { batchId: req.batch.id });
+      if (out.posted !== 1) throw new Error(JSON.stringify(out.stoppedAt));
+      return name as string;
+    };
+    const month = async (m: string) => {
+      const out = await read('get_statutory_form', {
+        form,
+        fromDate: `2026-${m}-01`,
+        toDate: `2026-${m}-28`,
+      });
+      const at = (code: string) =>
+        Number(out.lines.find((l: Any) => l.code === code).amounts.current) /
+        1e6;
+      return {
+        lines: [at(payables), at(paid), at('20')],
+        named: (out.warnings as Any[])
+          .filter((w) => w.column === 'current')
+          .map((w) => w.code),
+      };
+    };
+    await je('2026-01-05', [
+      ['1111', 1000],
+      [t99 ? '41111' : '4111', -1000],
+    ]);
+    // 10 of interest and 5 of fees accrued on 335, the interest taken back:
+    // what is paid of 335 then is the fees.
+    await je('2026-02-05', [
+      ['6351', 10],
+      ['335', -10],
+    ]);
+    await je('2026-02-06', [
+      ['6422', 5],
+      ['335', -5],
+    ]);
+    await je('2026-03-05', [
+      ['335', 10],
+      ['6351', -10],
+    ]);
+    await je('2026-04-05', [
+      ['335', 5],
+      ['1111', -5],
+    ]);
+    t.deepEqual(
+      await month('04'),
+      { lines: [-5, 0, -5], named: [] },
+      'the 5 paid of 335 after the interest was taken back: fees, not named'
+    );
+    // 4 of fees and 8 of interest, 6 paid and 6 accrued, in either order:
+    // of the 6 paid, 2 can only be interest.
+    for (const [m, rows] of [
+      [
+        '05',
+        [
+          ['6422', 4],
+          ['6351', 8],
+          ['1111', -6],
+          ['335', -6],
+        ],
+      ],
+      [
+        '06',
+        [
+          ['6351', 8],
+          ['6422', 4],
+          ['1111', -6],
+          ['335', -6],
+        ],
+      ],
+    ] as [string, [string, number][]][]) {
+      await je(`2026-${m}-05`, rows);
+      t.deepEqual(
+        (await month(m)).lines.slice(1),
+        [-2, -6],
+        `${rows[0][0]} first: interest paid 2, whatever the order`
+      );
+    }
+    await fyo.close();
+  });

@@ -16,6 +16,7 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { handleStatutoryFormPdfRequest, handleViewRequest } from '../viewHttp';
 import { Fyo } from 'fyo';
+import { INTEREST_TICK, INTEREST_TICK_VND } from 'regional/forms/types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -250,6 +251,44 @@ test('B02-DN in VND: income and expenses at the period average; its comparative 
     '0.00',
     "no entry before 2026: the year before's average isn't asked, its column is 0"
   );
+});
+
+test("issue 205 (verifier S4): in VND, the interest line doesn't offer the ticked accounts", async (t) => {
+  const why = (out: Any) =>
+    (line(out, '24').trace as Any[]).map((x) => x.none as string);
+  const inVnd = why(
+    await read(usd, 'get_statutory_form', {
+      form: 'VN-B02-DN',
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      translation: { averageRate: '25500', comparativeAverageRate: '24000' },
+    })
+  );
+  t.ok(
+    inVnd.length &&
+      inVnd.every(
+        (w) =>
+          w.endsWith(INTEREST_TICK_VND) &&
+          !/tick/.test(w.replace(INTEREST_TICK_VND, ''))
+      ),
+    `presented in VND from USD books: give the figure: ${inVnd[0]}`
+  );
+  for (const [fyo, how] of [
+    [usd, 'in USD'],
+    [vnd, 'books in VND'],
+  ] as const) {
+    const own = why(
+      await read(fyo, 'get_statutory_form', {
+        form: 'VN-B02-DN',
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+      })
+    );
+    t.ok(
+      own.length && own.every((w) => w.endsWith(INTEREST_TICK)),
+      `${how}: an account the owner ticks, as before`
+    );
+  }
 });
 
 test('B01-DN as CSV: the header and the rates under the date, and the "of which" row', async (t) => {

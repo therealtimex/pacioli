@@ -461,8 +461,16 @@ export async function cashLines(
     // In a sale, the tax collected with the price is no part of what the
     // property brought in, whichever row comes first.
     const selling = side === sources && sources.some(isSold);
+    // Issue 205 (verifier S4): loan interest takes the cash last, whichever
+    // row comes first, so it is paid only of what can't be anything else's.
     const rank = (n: Node) =>
-      n.asset ? 0 : n.item ? 1 : selling && n.code.startsWith('3331') ? 2 : 3;
+      (n.asset
+        ? 0
+        : n.item
+        ? 1
+        : selling && n.code.startsWith('3331')
+        ? 2
+        : 3) + (ticked.has(n.account) ? 0.5 : 0);
     for (const n of [...side].sort((a, b) => rank(a) - rank(b))) {
       const take = min(n.rest, left);
       n.rest = n.rest.sub(take);
@@ -893,9 +901,17 @@ export async function cashLines(
         owedInterest.owe(key, o.cd, own);
         continue;
       }
+      // Taken back in the same entry, it was no payment: the interest taken
+      // back is no longer owed, and only the rest pays what is (verifier S4).
+      if (own.isNegative()) {
+        const back = min(own.abs(), o.cd.abs());
+        owedInterest.takeBack(key, back);
+        const rest = o.cd.abs().sub(back);
+        if (rest.isPositive()) owedInterest.pay(key, rest);
+        continue;
+      }
       const paid = owedInterest.pay(key, o.cd.abs());
-      // Taken back in the same entry, it was no payment.
-      if (own.isNegative() || o.shown.isZero()) continue;
+      if (o.shown.isZero()) continue;
       if (!paid) leave('interestUnclear');
       else {
         const v = min(paid, o.shown);

@@ -1791,6 +1791,10 @@ for (const lang of ['en', 'vi', 'pl'] as const)
       unread?: boolean;
       lines?: boolean;
       refuse?: boolean;
+      /** Product/UX S4: a chart without 635. */
+      no635?: boolean;
+      /** Product/UX S4: the save answers when this settles. */
+      hold?: Promise<void>;
     }) => {
       const s = signedIn(lang, o.who ?? 'owner');
       s.companyView = COMPANY_VIEW as Any;
@@ -1833,8 +1837,12 @@ for (const lang of ['en', 'vi', 'pl'] as const)
               return {
                 chart: {
                   accounts: [
-                    ['635', 'Chi phí tài chính', 1],
-                    ['6351', '6351 - Lãi vay (mẫu)', 2],
+                    ...(o.no635
+                      ? []
+                      : [
+                          ['635', 'Chi phí tài chính', 1],
+                          ['6351', '6351 - Lãi vay (mẫu)', 2],
+                        ]),
                     ['642', 'Chi phí quản lý', 1],
                   ].map(([accountNumber, n, level]) => ({
                     accountNumber,
@@ -1847,6 +1855,7 @@ for (const lang of ['en', 'vi', 'pl'] as const)
           },
           setApprovalSettings: async (_tk: string, body: Any) => {
             sent.push(body);
+            if (o.hold) await o.hold;
             if (o.refuse) throw new ApiError(403, 'NOT_OWNER', 'not yours');
             return {};
           },
@@ -1858,7 +1867,14 @@ for (const lang of ['en', 'vi', 'pl'] as const)
           .byTest(id)
           .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim())
           .join(' | ');
-      return { page, sent, text, reads: () => reads };
+      return {
+        page,
+        sent,
+        text,
+        reads: () => reads,
+        /** The chart reads from now on. */
+        again: () => (o.unread = false),
+      };
     };
 
     const none = await mount({});
@@ -1980,8 +1996,109 @@ for (const lang of ['en', 'vi', 'pl'] as const)
         [1, 0, 1],
         'the chart not read: no Save, as there is nothing to choose'
       );
+      // Product/UX S4-3: try again there, without closing.
+      unread.again();
+      (unread.page.byTest('form-interest-retry')[0] as Any).props.onClick();
+      await settle(10);
+      t.deepEqual(
+        unread.page
+          .byTest('form-interest-account')
+          .map((n: Any) => n.props['data-code']),
+        ['635', '6351'],
+        'Try again reads the chart, and the accounts are there to tick'
+      );
     } finally {
       unread.page.unmount();
+    }
+
+    // Product/UX S4-1: a ticked account shows the ones it takes, by number.
+    const taken = await mount({
+      ticked: [{ code: '635', account: 'Chi phí tài chính' }],
+    });
+    try {
+      (taken.page.byTest('form-interest-open')[0] as Any).props.onClick();
+      await settle(10);
+      const boxes = (taken.page.byTest('form-interest-account') as Any[]).map(
+        (r) => allNodes(r).find((n: Any) => n.tag === 'input') as Any
+      );
+      t.deepEqual(
+        boxes.map((b) => [
+          !!b.props.checked,
+          !!b.props.disabled,
+          b.props['data-taken-by'] ?? null,
+        ]),
+        [
+          [true, false, null],
+          [true, true, '635'],
+        ],
+        '635 ticked: 6351 shows ticked and can’t be changed'
+      );
+      boxes[0].props.onChange({ target: { checked: false } });
+      await settle(10);
+      const again = (taken.page.byTest('form-interest-account') as Any[]).map(
+        (r) => allNodes(r).find((n: Any) => n.tag === 'input') as Any
+      );
+      t.deepEqual(
+        again.map((b) => [!!b.props.checked, !!b.props.disabled]),
+        [
+          [false, false],
+          [false, false],
+        ],
+        '635 unticked: 6351 is free again'
+      );
+    } finally {
+      taken.page.unmount();
+    }
+
+    // Product/UX S4-2: no 635 in the chart: said in the note, no button.
+    const no635 = await mount({ no635: true });
+    try {
+      t.deepEqual(
+        [
+          no635.text('form-interest').startsWith(m['forms.interest.noAccount']),
+          no635.page.byTest('form-interest-open').length,
+        ],
+        [true, 0],
+        'no 635 account: the note says so, with no button'
+      );
+    } finally {
+      no635.page.unmount();
+    }
+
+    // Product/UX S4-4: no Cancel while saving.
+    let answer = () => {};
+    const slow = await mount({
+      hold: new Promise<void>((r) => (answer = r)),
+    });
+    try {
+      (slow.page.byTest('form-interest-open')[0] as Any).props.onClick();
+      await settle(10);
+      (slow.page.byTest('form-interest-edit')[0] as Any).props.onSubmit({
+        preventDefault() {},
+      });
+      await settle(10);
+      const cancel = slow.page.byTest('form-interest-cancel')[0] as Any;
+      t.equal(
+        String(cancel.props['aria-disabled']),
+        'true',
+        'saving: Cancel is off'
+      );
+      cancel.props.onClick();
+      await settle(10);
+      t.equal(
+        slow.page.byTest('form-interest-edit').length,
+        1,
+        'and pressing it leaves the list open'
+      );
+      answer();
+      await settle(10);
+      t.equal(
+        slow.page.byTest('form-interest-edit').length,
+        0,
+        'the answer back: closed'
+      );
+    } finally {
+      slow.page.unmount();
     }
 
     const other = await mount({ who: 'approver' });

@@ -27,7 +27,7 @@
  * leaves closing entries out of the movements, so a closed year still shows
  * its revenue and costs.
  */
-import { LOANS_MADE_CODE, LOANS_MADE_HOW } from './types';
+import { INTEREST_TICK, LOANS_MADE_CODE, LOANS_MADE_HOW } from './types';
 import type { AccountTerm, FormDefinition, FormLine } from './types';
 import { fillFor } from './fill';
 
@@ -446,8 +446,7 @@ export const VN_B02_DNN: FormDefinition = {
       interest: 'expense',
       source: {
         kind: 'none',
-        reason:
-          'TT133 keeps interest inside 635; the chart has no interest sub-account to read it from. Give the figure from the loan records, or open an account for interest numbered under 635 (such as 6351), and the owner ticks it on this form.',
+        reason: `TT133 keeps interest inside 635; the chart has no interest sub-account to read it from. ${INTEREST_TICK}`,
       },
     },
     acc(
@@ -561,8 +560,7 @@ const OTHER_WC = [
   ...SCIENCE_FUND,
   ...TRADING_SECURITIES,
 ];
-const INTEREST =
-  'TT133 keeps interest inside 635 and 335, and the chart has no interest sub-account to read it from (as B02-DNN line 23): interest is in 01 and in 12, not on its own line. Give the figure from the loan records, or open an account for interest numbered under 635 (such as 6351), and the owner ticks it on this form.';
+const INTEREST = `TT133 keeps interest inside 635 and 335, and the chart has no interest sub-account to read it from (as B02-DNN line 23): interest is in 01 and in 12, not on its own line. ${INTEREST_TICK}`;
 
 /**
  * B03-DNN, Báo cáo lưu chuyển tiền tệ (theo phương pháp gián tiếp): #28's

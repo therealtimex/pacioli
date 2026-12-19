@@ -293,6 +293,16 @@ export interface FormCheck {
 /** A TT133 company's own account for loans made (issue 198). */
 export const LOANS_MADE_NUMBER = '12883';
 /**
+ * Issue 205: how a loan interest line gets its figure, at the end of its
+ * reason. A form presented in VND from books in another currency doesn't read
+ * the accounts ticked (engine.ts), and says so in its place.
+ */
+export const INTEREST_TICK =
+  'Give the figure from the loan records, or open an account for interest numbered under 635 (such as 6351), and the owner ticks it on this form.';
+export const INTEREST_TICK_VND =
+  "Give the figure from the loan records: a form presented in VND from books in another currency doesn't read the accounts ticked for interest.";
+
+/**
  * What its balance is read as, shown in a line's source: still under 128 and
  * 1288 for other forms.
  */

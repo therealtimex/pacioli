@@ -67,6 +67,7 @@ import {
   NO_INTEREST,
   ownDifferences,
   withInterest,
+  withoutTick,
 } from './interest';
 import { cashLines, INSIDE_A_TOTAL, UNPLACED_WORDS } from './cashLines';
 import type { CashLineMove, CashPart } from './cashLines';
@@ -475,7 +476,9 @@ export async function evaluateForm(
   const interest = translator
     ? NO_INTEREST
     : await interestCodes(ctx.fyo, asDefined);
-  const def = withInterest(asDefined, interest.expense);
+  const def = translator
+    ? withoutTick(asDefined)
+    : withInterest(asDefined, interest.expense);
   const problems = validateDefinition(def);
   if (problems.length) {
     throw new AgentToolError(

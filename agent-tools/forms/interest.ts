@@ -14,6 +14,7 @@ import type { Fyo } from 'fyo';
 import { savedCitReturnChoices } from 'models/regionalModels/vn/citReturnChoices';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { INTEREST_TICK, INTEREST_TICK_VND } from 'regional/forms/types';
 import type {
   CashFlowTerm,
   FormDefinition,
@@ -52,6 +53,26 @@ export async function interestCodes(
     expense: (lines && saved.interestAccounts?.value) || [],
     income: saved.interestIncomeAccounts?.value ?? [],
   };
+}
+
+/**
+ * Issue 205 (verifier S4): a form presented in VND from books in another
+ * currency reads no ticked account, so its empty interest lines don't offer
+ * one.
+ */
+export function withoutTick(def: FormDefinition): FormDefinition {
+  const lines = def.lines.map((l): FormLine => {
+    const s = l.source;
+    if (s.kind !== 'none' || !s.reason.includes(INTEREST_TICK)) return l;
+    return {
+      ...l,
+      source: {
+        ...s,
+        reason: s.reason.replace(INTEREST_TICK, INTEREST_TICK_VND),
+      },
+    };
+  });
+  return { ...def, lines };
 }
 
 /** The form with its interest lines read from the accounts ticked. */
@@ -167,6 +188,19 @@ export class InterestOwed {
     o.balance = o.balance.add(amount);
     o.least = o.least.add(interest ?? this.zero);
     o.most = o.most.add(interest ?? amount);
+  }
+
+  /**
+   * Issue 205 (verifier S4): interest owed taken back (Dr 335 / Cr 6351): it
+   * was interest, so no later payment of what is left can be that interest.
+   */
+  takeBack(key: string, amount: Money): void {
+    const o = this.of(key);
+    const less = (v: Money) => (v.gt(amount) ? v.sub(amount) : this.zero);
+    o.balance = o.balance.sub(amount);
+    const left = o.balance.isPositive() ? o.balance : this.zero;
+    o.most = less(o.most).lte(left) ? less(o.most) : left;
+    o.least = less(o.least).lte(o.most) ? less(o.least) : o.most;
   }
 
   /** The interest in paying `amount`; null when it could be either. */

@@ -5,7 +5,7 @@
  * the same call, the owner only: it also feeds the interest cap, and the
  * control says so before anything is saved.
  */
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { ownerAct } from '../lib/companies';
 import { CIT_RETURN_FIRST_YEAR } from '../lib/citReturn';
 import { today } from '../lib/format';
@@ -54,10 +54,22 @@ const rows = computed<ChartAccount[]>(() => {
   ];
 });
 const top = computed(() => Math.min(...rows.value.map((a) => a.level)));
+/**
+ * Product/UX S4 (205): the chart was read and has no 635 account, so there
+ * is nothing to tick: the note says so, with no button.
+ */
+const noAccount = computed(
+  () => !!chart.data.value && !chart.error.value && !rows.value.length
+);
 const words = (code: string, name: string) =>
   name.startsWith(code) ? name : `${code} ${name}`;
 
 const owner = computed(() => isOwnerSignIn());
+// The owner's chart is read with the page, so the note can say beforehand
+// when there is nothing to choose.
+onMounted(() => {
+  if (owner.value) void chart.load();
+});
 const open = ref(false);
 const picked = ref<string[]>([]);
 const saving = ref(false);
@@ -73,11 +85,21 @@ async function start() {
   await nextTick();
   focusOn('[data-test=form-interest-edit] input');
 }
+/** Product/UX S4 (205): no Cancel while the save is on its way. */
+function cancel() {
+  if (!saving.value) void close();
+}
 async function close() {
   open.value = false;
   await nextTick();
   focusOn('[data-test=form-interest-open]');
 }
+/**
+ * Product/UX S4 (205): an account a ticked one takes (6351 under 635), by
+ * number: 6351 and 6352 sit beside 635 in the chart, not under it.
+ */
+const takenBy = (code: string) =>
+  picked.value.find((p) => p !== code && !!code && code.startsWith(p));
 function toggle(code: string, on: boolean) {
   picked.value = on
     ? [...picked.value, code]
@@ -116,11 +138,13 @@ async function save() {
           ? t('forms.interest.counted', {
               list: accounts.map((a) => words(a.code, a.account)).join('; '),
             })
+          : owner && noAccount
+          ? t('forms.interest.noAccount')
           : t('forms.interest.none')
       }}
       <template v-if="!owner">{{ t('forms.interest.ownerOnly') }}</template>
     </p>
-    <p v-if="owner && !open" class="mt-2">
+    <p v-if="owner && !open && !(noAccount && !accounts.length)" class="mt-2">
       <Button
         type="button"
         variant="outline"
@@ -154,13 +178,22 @@ async function save() {
         <p v-if="chart.loading.value" class="text-sm text-text-muted">
           {{ t('app.loading') }}
         </p>
-        <p
+        <div
           v-else-if="chart.error.value || !chart.data.value"
-          class="text-sm text-text-muted"
-          data-test="form-interest-unread"
+          class="flex flex-wrap items-center gap-2"
         >
-          {{ t('citReturn.accountsUnread') }}
-        </p>
+          <p class="text-sm text-text-muted" data-test="form-interest-unread">
+            {{ t('citReturn.accountsUnread') }}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-test="form-interest-retry"
+            @click="void chart.load()"
+            >{{ t('app.retry') }}</Button
+          >
+        </div>
         <p v-else-if="!rows.length" class="text-sm text-text-muted">
           {{ t('forms.interest.noAccount') }}
         </p>
@@ -186,7 +219,12 @@ async function save() {
             <input
               type="checkbox"
               class="mt-1"
-              :checked="picked.includes(a.accountNumber ?? '')"
+              :checked="
+                picked.includes(a.accountNumber ?? '') ||
+                !!takenBy(a.accountNumber ?? '')
+              "
+              :disabled="!!takenBy(a.accountNumber ?? '')"
+              :data-taken-by="takenBy(a.accountNumber ?? '') || undefined"
               @change="
                 toggle(
                   a.accountNumber ?? '',
@@ -228,8 +266,9 @@ async function save() {
           type="button"
           variant="outline"
           size="sm"
+          :aria-disabled="saving"
           data-test="form-interest-cancel"
-          @click="void close()"
+          @click="cancel()"
           >{{ t('forms.interest.cancel') }}</Button
         >
       </p>
