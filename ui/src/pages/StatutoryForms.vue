@@ -473,13 +473,17 @@ async function vndSaved(actionId: string | null) {
   if (y) delete vndTyped[y.fromDate];
   vndChanging.value = false;
   vndNotice.value = t('forms.vnd.saved', { id: actionId ?? '' });
+  const wasComplete = vndComplete.value;
   await vndRates.load({ keep: true });
-  // S3-3: the rates line above the form, or what is still asked.
+  // S3-3: the rates line above the form, once it is read again, or what is
+  // still asked. Completing the year reads the form (the watch below);
+  // a change to a complete year reads it here.
   if (vndComplete.value) {
-    await form.load({ keep: true });
-    await vndFocus('vnd-rates-line');
+    vndFocusLine = true;
+    if (wasComplete) await form.load({ keep: true });
   } else await vndFocus('vnd-saved-notice');
 }
+let vndFocusLine = false;
 async function vndChange() {
   vndNotice.value = '';
   vndChanging.value = true;
@@ -1140,6 +1144,16 @@ watch(
   () => {
     open.value = new Set();
     void form.load();
+  }
+);
+// Issue 111 C2 (S3-3): the year completed, its form read again: the rates
+// line takes the focus.
+watch(
+  () => form.data.value,
+  () => {
+    if (!vndFocusLine || !vndLine.value) return;
+    vndFocusLine = false;
+    void vndFocus('vnd-rates-line');
   }
 );
 </script>

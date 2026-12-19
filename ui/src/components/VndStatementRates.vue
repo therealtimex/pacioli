@@ -92,6 +92,16 @@ const valueOf = (f: StatementField, v: string) =>
 
 /* ---- what is typed ---- */
 
+/**
+ * The field's text: what is typed, else (changing) the value saved, as the
+ * page writes it; untouched, it changes nothing, and emptied, it clears.
+ */
+const textOf = (f: StatementField) =>
+  props.typed[f.key] ??
+  (props.changing && f.saved && !f.saved.fromYearBefore
+    ? num(f.saved.value)
+    : '');
+
 const reads = computed(
   () =>
     new Map<string, FieldRead | null>(
@@ -210,7 +220,12 @@ const cleared = computed(
     new Set(
       props.changing
         ? asked.value
-            .filter((f) => f.saved && !props.typed[f.key]?.trim())
+            .filter(
+              (f) =>
+                f.saved &&
+                props.typed[f.key] !== undefined &&
+                !props.typed[f.key].trim()
+            )
             .map((f) => f.key)
         : []
     )
@@ -381,7 +396,7 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
         </p>
         <Input
           :id="id(f)"
-          :model-value="typed[f.key] ?? ''"
+          :model-value="textOf(f)"
           size="sm"
           class="tnum max-w-xs"
           :inputmode="f.kind === 'dong' ? 'numeric' : 'decimal'"
