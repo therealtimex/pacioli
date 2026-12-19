@@ -324,6 +324,12 @@ export interface InvoiceForm {
    */
   supplierReference?: string;
   items: InvoiceLineForm[];
+  /**
+   * Issue 242: a Vietnamese bill's VAT invoice, its series and number;
+   * both or neither, sent on the purchase side only when given.
+   */
+  invoiceSeries?: string;
+  invoiceNumber?: string;
 }
 
 /** The tool's own name for the invoice's account field. */
@@ -365,6 +371,8 @@ export function newInvoiceForm(today: string): InvoiceForm {
     terms: '',
     supplierReference: '',
     items: [emptyInvoiceLine()],
+    invoiceSeries: '',
+    invoiceNumber: '',
   };
 }
 
@@ -387,6 +395,13 @@ export function invoiceIssues(form: InvoiceForm): FormIssue[] {
     out.push({ field: 'date', key: 'draft.issue.date' });
   if (!form.items.some(used))
     out.push({ field: 'items', key: 'draft.issue.oneItem' });
+  // Issue 242: the series and the number name the VAT invoice together.
+  const series = form.invoiceSeries?.trim() ?? '';
+  const number = form.invoiceNumber?.trim() ?? '';
+  if (series && !number)
+    out.push({ field: 'invoiceNumber', key: 'draft.issue.vatInvoicePair' });
+  if (number && !series)
+    out.push({ field: 'invoiceSeries', key: 'draft.issue.vatInvoicePair' });
   // #42 (lead r84; agent-dev's repeatedLineIssues): lines of one item may
   // differ by cost centre or project, not repeat both; said at the later
   // line, before saving. A centre left blank counts as none here: one that
@@ -472,6 +487,13 @@ export function invoiceBody(
     // Issue 238: a bill's supplier's bill number, only when given.
     ...(side === 'purchase' && form.supplierReference?.trim()
       ? { supplierReference: form.supplierReference.trim() }
+      : {}),
+    // Issue 242: only when given (the core normalizes and checks them).
+    ...(side === 'purchase' && form.invoiceSeries?.trim()
+      ? { invoiceSeries: form.invoiceSeries.trim() }
+      : {}),
+    ...(side === 'purchase' && form.invoiceNumber?.trim()
+      ? { invoiceNumber: form.invoiceNumber.trim() }
       : {}),
   };
 }

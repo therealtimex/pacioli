@@ -4501,6 +4501,16 @@ export default language({
     'draft.purchase.account': 'Tài khoản phải trả (không bắt buộc)',
     'draft.purchase.accountHelp':
       'Để trống để dùng tài khoản mặc định của nhà cung cấp. Nhà cung cấp chưa có tài khoản phải trả mặc định thì cần chọn ở đây.',
+    'draft.purchase.invoiceSeries':
+      'Ký hiệu hóa đơn GTGT (không bắt buộc)',
+    'draft.purchase.invoiceNumber':
+      'Số hóa đơn GTGT (không bắt buộc)',
+    'draft.purchase.vatInvoiceHelp':
+      'Theo hóa đơn GTGT của người bán, nếu có: ký hiệu, có hoặc không có số mẫu ở đầu (1C26TAA hoặc C26TAA), và số hóa đơn. Pacioli ghi mỗi hóa đơn GTGT một lần.',
+    'draft.issue.vatInvoicePair':
+      'Hãy nhập cả ký hiệu và số hóa đơn.',
+    'draft.issue.vatInvoiceInBooks':
+      'Hóa đơn GTGT này đã có trong sổ: {document}.',
     'draft.purchase.another': 'Hóa đơn mua hàng mới',
     'draft.items': 'Hàng hóa, dịch vụ',
     'draft.col.item': 'Mặt hàng',

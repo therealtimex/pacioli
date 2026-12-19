@@ -74,6 +74,8 @@ import {
 import { recordSubmitRefusal } from '../lapse';
 import { assertNotTillDocument } from '../till/tillWall';
 import { disabledAccountMessage } from '../imports/accounts';
+import { normalizeNumber, normalizeSeries } from '../imports/vatInvoices';
+import { vatInvoiceInBooks } from './vatInvoiceImports';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
   codesByRule,
@@ -333,6 +335,21 @@ const purchaseFields = {
       MEMBER_TRANSACTION_HELP
     )
   ),
+  // Issue 242: the seller's VAT invoice, as the imports store it (#240).
+  invoiceSeries: s.optional(
+    s.string({
+      max: 40,
+      description:
+        "Issue 242, a company in Vietnam: the series (ký hiệu) of the seller's VAT invoice, with or without the template digit (1C26TAA or C26TAA). Stored without spaces, in capitals. Give it with invoiceNumber. A bill already in the books for the same seller's tax code, series (either way) and number, from a list, e-invoice XML, a receipt or typed, is refused as CONFLICT with details.document; a cancelled one doesn't count. Leave both out when the bill has no VAT invoice.",
+    })
+  ),
+  invoiceNumber: s.optional(
+    s.string({
+      max: 40,
+      description:
+        'Issue 242: the number (số hóa đơn) of that VAT invoice, with invoiceSeries. Leading zeros are dropped (0000100 is 100).',
+    })
+  ),
 };
 
 const salesInput = s.object({ ...writeFields, ...salesFields });
@@ -378,6 +395,9 @@ export interface InvoiceContent {
   coupons?: string[];
   /** #104 P3a: the unit a sales invoice bills (an association's). */
   propertyUnit?: string;
+  /** Issue 242: the seller's VAT invoice, normalized by validateContent. */
+  invoiceSeries?: string;
+  invoiceNumber?: string;
   /** #113 C5: a cooperative's mark, when given (else the core's). */
   memberTransaction?: MemberTransaction;
   /** #15: what the core's pricing rules did, read by checkInvoice. */
@@ -428,7 +448,82 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     memberTransaction: input.memberTransaction as
       | MemberTransaction
       | undefined,
+    invoiceSeries: input.invoiceSeries as string | undefined,
+    invoiceNumber: input.invoiceNumber as string | undefined,
   };
+}
+
+/**
+ * Issue 242: refused when the books already hold the party's VAT invoice
+ * (as the imports, #240); `except`, a draft moving to the party.
+ */
+async function assertVatInvoiceOnce(
+  fyo: Fyo,
+  schemaName: InvoiceSchema,
+  party: string,
+  invoiceSeries: string,
+  invoiceNumber: string,
+  except?: string
+) {
+  const found = await vatInvoiceInBooks(
+    fyo,
+    schemaName,
+    party,
+    invoiceSeries,
+    invoiceNumber,
+    except
+  );
+  if (found)
+    throw new AgentToolError(
+      'CONFLICT',
+      `the books already hold ${found} for ${party}'s VAT invoice ${invoiceSeries} ${invoiceNumber}; nothing was saved`,
+      { field: 'invoiceNumber', document: found, invoiceSeries, invoiceNumber }
+    );
+}
+
+/**
+ * Issue 242: the seller's VAT invoice on a typed bill: a Vietnamese
+ * company's, both or neither. Normalizes them in `input` (as #240 stores
+ * them); the once-only check is vatInvoiceInBooks, before saving.
+ */
+function vatInvoiceIssues(
+  fyo: Fyo,
+  schemaName: InvoiceSchema,
+  input: InvoiceContent
+): FieldIssue[] {
+  const given = {
+    invoiceSeries:
+      input.invoiceSeries === undefined
+        ? undefined
+        : normalizeSeries(input.invoiceSeries),
+    invoiceNumber:
+      input.invoiceNumber === undefined
+        ? undefined
+        : normalizeNumber(input.invoiceNumber),
+  };
+  if (given.invoiceSeries === undefined && given.invoiceNumber === undefined)
+    return [];
+  if (!fyo.getField(schemaName, 'invoiceSeries'))
+    return (['invoiceSeries', 'invoiceNumber'] as const)
+      .filter((f) => given[f] !== undefined)
+      .map((field) => ({
+        field,
+        message:
+          "is a Vietnamese VAT invoice's, and this company isn't in Vietnam. Leave it out",
+      }));
+  const issues: FieldIssue[] = [];
+  for (const [field, other] of [
+    ['invoiceSeries', 'invoiceNumber'],
+    ['invoiceNumber', 'invoiceSeries'],
+  ] as const)
+    if (!given[field])
+      issues.push({
+        field,
+        message: `is required with ${other}: the series and the number name the VAT invoice together`,
+      });
+  input.invoiceSeries = given.invoiceSeries;
+  input.invoiceNumber = given.invoiceNumber;
+  return issues;
 }
 
 async function itemDefaultTax(fyo: Fyo, item: Record<string, unknown>) {
@@ -766,6 +861,8 @@ export async function validateContent(
   // #113 C5 (task m113): the mark is a Vietnamese cooperative's.
   const markIssue = await memberTransactionIssue(fyo, schemaName, input);
   if (markIssue) issues.push(markIssue);
+  // Issue 242: the seller's VAT invoice.
+  issues.push(...vatInvoiceIssues(fyo, schemaName, input));
 
   if (issues.length) {
     throw validationError(issues);
@@ -1050,6 +1147,11 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   if (doc.fieldMap.memberTransaction && input.memberTransaction !== undefined) {
     await doc.set('memberTransaction', input.memberTransaction);
   }
+  // Issue 242: the seller's VAT invoice, as validateContent normalized it.
+  if (doc.fieldMap.invoiceSeries && input.invoiceSeries && input.invoiceNumber) {
+    await doc.set('invoiceSeries', input.invoiceSeries);
+    await doc.set('invoiceNumber', input.invoiceNumber);
+  }
   // #52: as resolved by validateContent (null: not an export).
   if (doc.fieldMap.gstExport && input.gstExport !== undefined) {
     await doc.set('gstExport', input.gstExport === 'none' ? null : input.gstExport);
@@ -1271,6 +1373,16 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
         content,
         accountField
       );
+
+      // Issue 242: each VAT invoice once (as the imports, #240).
+      if (content.invoiceSeries && content.invoiceNumber)
+        await assertVatInvoiceOnce(
+          fyo,
+          schemaName,
+          content.party,
+          content.invoiceSeries,
+          content.invoiceNumber
+        );
 
       const doc = fyo.doc.getNewDoc(schemaName, {}, false);
       await applyContent(fyo, doc, content);
@@ -1572,6 +1684,26 @@ export const updateDraftInvoice: WriteTool = {
         return o.orderItem;
       });
     }
+
+    // Issue 242 (verifier S3): a bill with its seller's VAT invoice moved
+    // to another seller who already has that invoice is refused.
+    const series = doc.fieldMap.invoiceSeries ? doc.invoiceSeries : null;
+    const number = doc.fieldMap.invoiceNumber ? doc.invoiceNumber : null;
+    if (
+      typeof series === 'string' &&
+      series &&
+      typeof number === 'string' &&
+      number &&
+      content.party !== doc.party
+    )
+      await assertVatInvoiceOnce(
+        fyo,
+        schemaName,
+        content.party,
+        series,
+        number,
+        input.name
+      );
 
     await applyContent(fyo, doc, content);
     if (fromOrder)

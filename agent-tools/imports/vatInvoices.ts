@@ -152,6 +152,22 @@ export function normalizeNumber(text: string): string {
   return /^\d+$/.test(t) ? String(BigInt(t)) : t;
 }
 
+/**
+ * Issue 242 (and the vatcase follow-up): the once-only key of an invoice in
+ * the books: the other side's tax code, the series without its template
+ * digit, the number without leading zeros. Stored values are compared
+ * through it, so a bill typed as 0000100 is the list's 100.
+ */
+export function vatInvoiceKey(
+  taxId: string,
+  series: string,
+  number: string
+): string {
+  return `${taxId.replace(/\s/g, '')}|${seriesKey(series)}|${normalizeNumber(
+    number
+  )}`;
+}
+
 /* ------------------------------------------------------------------ */
 /* VAT invoice list                                                    */
 /* ------------------------------------------------------------------ */

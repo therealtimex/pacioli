@@ -4605,6 +4605,16 @@ export default language({
     'draft.purchase.account': 'Payable account (optional)',
     'draft.purchase.accountHelp':
       'Leave it empty for the supplier’s default. A supplier with no default payable account needs one here.',
+    'draft.purchase.invoiceSeries':
+      'VAT invoice series (ký hiệu, optional)',
+    'draft.purchase.invoiceNumber':
+      'VAT invoice number (số hóa đơn, optional)',
+    'draft.purchase.vatInvoiceHelp':
+      'From the seller’s VAT invoice, if there is one: the series with or without the template digit (1C26TAA or C26TAA), and the number. Pacioli records each VAT invoice once.',
+    'draft.issue.vatInvoicePair':
+      'Give the series and the number together.',
+    'draft.issue.vatInvoiceInBooks':
+      'This VAT invoice is already in the books as {document}.',
     'draft.purchase.another': 'New purchase invoice',
     'draft.items': 'Items',
     'draft.col.item': 'Item',

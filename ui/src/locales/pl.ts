@@ -4871,6 +4871,16 @@ export default language({
     'draft.purchase.account': 'Konto zobowiązań (opcjonalnie)',
     'draft.purchase.accountHelp':
       'Pozostaw puste, aby użyć domyślnego konta dostawcy. Dostawca bez domyślnego konta zobowiązań potrzebuje go tutaj.',
+    'draft.purchase.invoiceSeries':
+      'Seria faktury VAT (ký hiệu, opcjonalnie)',
+    'draft.purchase.invoiceNumber':
+      'Numer faktury VAT (số hóa đơn, opcjonalnie)',
+    'draft.purchase.vatInvoiceHelp':
+      'Z faktury VAT sprzedawcy, jeśli jest: seria z cyfrą wzoru na początku lub bez niej (1C26TAA albo C26TAA) i numer. Pacioli zapisuje każdą fakturę VAT raz.',
+    'draft.issue.vatInvoicePair':
+      'Podaj serię i numer razem.',
+    'draft.issue.vatInvoiceInBooks':
+      'Ta faktura VAT jest już w księgach jako {document}.',
     'draft.purchase.another': 'Nowa faktura zakupu',
     'draft.items': 'Pozycje',
     'draft.col.item': 'Towar lub usługa',

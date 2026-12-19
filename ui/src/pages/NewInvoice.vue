@@ -62,7 +62,7 @@ import {
   readRestrictions,
   restrictionOptions,
 } from '../lib/restrictions';
-import { taxesForSide } from '../lib/vatReturn';
+import { isVietnam, taxesForSide } from '../lib/vatReturn';
 import { isSingapore, sgGstLabel } from '../lib/sgGst';
 
 const props = defineProps<{ side: InvoiceSide }>();
@@ -143,8 +143,17 @@ const issueText = (i: FormIssue | undefined) =>
   i ? (i.key ? t(i.key, i.params) : i.message ?? '') : '';
 const formIssues = computed(() =>
   issues.value.filter(
-    (i) => !/^(party|date|receivableAccount|payableAccount|items\[)/.test(i.field)
+    (i) =>
+      !/^(party|date|receivableAccount|payableAccount|items\[)/.test(i.field) &&
+      !(vatInvoice.value && /^invoice(Series|Number)$/.test(i.field))
   )
+);
+/**
+ * Issue 242: a Vietnamese company's bill may carry the seller's VAT
+ * invoice, so Pacioli drafts each one once (as the imports, issue 240).
+ */
+const vatInvoice = computed(
+  () => props.side === 'purchase' && isVietnam(session.companyView?.country)
 );
 
 /**
@@ -265,6 +274,26 @@ async function save() {
     if (typeof document !== 'undefined')
       document.getElementById('inv-saved')?.focus();
   } catch (err) {
+    // Issue 242: that VAT invoice is in the books already: said at the number.
+    const held = (err as ApiError).details as
+      | { document?: unknown; field?: unknown }
+      | undefined;
+    if (
+      err instanceof ApiError &&
+      err.status === 409 &&
+      vatInvoice.value &&
+      held?.field === 'invoiceNumber' &&
+      typeof held.document === 'string'
+    ) {
+      issues.value = [
+        {
+          field: 'invoiceNumber',
+          key: 'draft.issue.vatInvoiceInBooks',
+          params: { document: held.document },
+        },
+      ];
+      return focusFirstIssue();
+    }
     if (err instanceof ApiError && err.status === 400) {
       issues.value = serverIssues(
         err.details,
@@ -422,6 +451,68 @@ const { back } = useBackLink(() => ({
               t('draft.supplierReferenceHelp')
             }}</HelpText>
           </div>
+        </div>
+
+        <div v-if="vatInvoice" class="space-y-2" data-test="inv-vat-invoice">
+          <!-- Issue 242 (Product/UX S4): from 640 px, the labels, inputs and
+               errors share rows, so the inputs stay level when one label
+               wraps or one field has an error. The fields' wrappers are
+               display: contents, kept for data-field (focus, errors). -->
+          <div class="grid gap-y-2 sm:grid-cols-2 sm:gap-x-4">
+            <div class="contents" data-field="invoiceSeries">
+              <Label
+                for="inv-series"
+                class="sm:col-start-1 sm:row-start-1 sm:self-end"
+                >{{ t(p('invoiceSeries')) }}</Label
+              >
+              <Input
+                id="inv-series"
+                :model-value="form.invoiceSeries ?? ''"
+                class="sm:col-start-1 sm:row-start-2"
+                maxlength="40"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="inv-vat-invoice-help"
+                :aria-invalid="Boolean(issueAt('invoiceSeries'))"
+                data-test="inv-series"
+                @update:model-value="form.invoiceSeries = $event"
+              />
+              <FieldError
+                v-if="issueAt('invoiceSeries')"
+                field="invoiceSeries"
+                class="sm:col-start-1 sm:row-start-3"
+                >{{ issueText(issueAt('invoiceSeries')) }}</FieldError
+              >
+            </div>
+            <div class="contents" data-field="invoiceNumber">
+              <Label
+                for="inv-number"
+                class="mt-2 sm:mt-0 sm:col-start-2 sm:row-start-1 sm:self-end"
+                >{{ t(p('invoiceNumber')) }}</Label
+              >
+              <Input
+                id="inv-number"
+                :model-value="form.invoiceNumber ?? ''"
+                class="tnum sm:col-start-2 sm:row-start-2"
+                maxlength="40"
+                autocomplete="off"
+                inputmode="numeric"
+                aria-describedby="inv-vat-invoice-help"
+                :aria-invalid="Boolean(issueAt('invoiceNumber'))"
+                data-test="inv-number"
+                @update:model-value="form.invoiceNumber = $event"
+              />
+              <FieldError
+                v-if="issueAt('invoiceNumber')"
+                field="invoiceNumber"
+                class="sm:col-start-2 sm:row-start-3"
+                >{{ issueText(issueAt('invoiceNumber')) }}</FieldError
+              >
+            </div>
+          </div>
+          <HelpText id="inv-vat-invoice-help">{{
+            t(p('vatInvoiceHelp'))
+          }}</HelpText>
         </div>
 
         <div class="space-y-2" :data-field="acctField">

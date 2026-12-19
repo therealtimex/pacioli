@@ -332,6 +332,15 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(await stockLinksOf(fyo, doc)),
     // #14: the price list the draft was made with.
     ...(doc.priceList ? { priceList: doc.priceList as string } : {}),
+    // Issue 242: a bill's VAT invoice, when it has one.
+    ...(doc.schemaName === PURCHASE_INVOICE &&
+    doc.invoiceSeries &&
+    doc.invoiceNumber
+      ? {
+          invoiceSeries: doc.invoiceSeries as string,
+          invoiceNumber: doc.invoiceNumber as string,
+        }
+      : {}),
     // #52 (India sales invoices): the export type (null: not an export)
     // and, for an export, its shipping bill if recorded.
     ...(doc.fieldMap?.gstExport ? await exportFields(fyo, doc) : {}),

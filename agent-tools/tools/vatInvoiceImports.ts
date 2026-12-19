@@ -58,6 +58,7 @@ import {
   normalizeNumber,
   normalizeSeries,
   seriesKey,
+  vatInvoiceKey,
   parseEInvoiceXml,
   parseVatList,
   rateKey,
@@ -429,12 +430,57 @@ async function existingInvoices(
     if (!r.invoiceSeries || !r.invoiceNumber) continue;
     const taxId = parties.byName.get(r.party)?.taxId ?? '';
     // Stored rows as they are, compared normalized: an older row in another
-    // case still blocks a new draft of it (vatcase brief).
-    const key = `${taxId}|${seriesKey(r.invoiceSeries)}|${r.invoiceNumber}`;
+    // case still blocks a new draft of it (vatcase brief), and one typed
+    // with leading zeros (issue 242).
+    const key = vatInvoiceKey(taxId, r.invoiceSeries, r.invoiceNumber);
     if (Number(r.cancelled)) cancelled.set(key, r.name);
     else out.set(key, r.name);
   }
   return { live: out, cancelled };
+}
+
+/**
+ * Issue 242: the bill in the books with this party's VAT invoice, by the
+ * once-only key (a cancelled one doesn't count, as for an import); null when
+ * there is none. Without a tax code, the party's own bills only. `except`:
+ * a draft moved to this party is not its own duplicate (verifier S3).
+ */
+export async function vatInvoiceInBooks(
+  fyo: Fyo,
+  schemaName: string,
+  party: string,
+  series: string,
+  number: string,
+  except?: string
+): Promise<string | null> {
+  const parties = await loadParties(fyo);
+  const taxIdOf = (p: string) => parties.byName.get(p)?.taxId ?? '';
+  const taxId = taxIdOf(party).replace(/\s/g, '');
+  const rows = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', 'party', 'invoiceSeries', 'invoiceNumber', 'cancelled'],
+    ...(taxId ? {} : { filters: { party } }),
+  })) as {
+    name: string;
+    party: string;
+    invoiceSeries: string | null;
+    invoiceNumber: string | null;
+    cancelled: unknown;
+  }[];
+  const key = vatInvoiceKey(taxId, series, number);
+  return (
+    rows.find(
+      (r) =>
+        r.name !== except &&
+        r.invoiceSeries &&
+        r.invoiceNumber &&
+        !Number(r.cancelled) &&
+        vatInvoiceKey(
+          taxId ? taxIdOf(r.party) : '',
+          r.invoiceSeries,
+          r.invoiceNumber
+        ) === key
+    )?.name ?? null
+  );
 }
 
 /** What differs between an existing invoice and the source. */
@@ -728,7 +774,7 @@ async function importVatInvoices(
       Number(await fyo.getValue(record!.schemaName, recorded, 'cancelled'))
         ? recorded
         : null;
-    const indexKey = `${inv.taxId}|${seriesKey(inv.series)}|${inv.number}`;
+    const indexKey = vatInvoiceKey(inv.taxId, inv.series, inv.number);
     const found =
       (recorded && !recordCancelled ? recorded : null) ??
       existing.get(indexKey) ??
