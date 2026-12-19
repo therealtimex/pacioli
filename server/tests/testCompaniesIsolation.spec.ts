@@ -189,6 +189,9 @@ const grouped = (amount: string, sep: string) =>
  * Issue 239 (lead: words for people may group figures; data fields never
  * do): an owner sentence is a `sentence` object holding the words `en` and
  * `vi` (strings) and their `parts`. Only those words may group a figure.
+ * Issue 241: a pack line's `sentence` has no `parts`: the line itself is the
+ * typed data (its value, its detail), and its words also say dates, day
+ * counts and document names, which are no amounts.
  */
 const isSentence = (key: string, value: unknown): boolean => {
   if (key !== 'sentence' || !value || typeof value !== 'object') return false;
@@ -196,7 +199,7 @@ const isSentence = (key: string, value: unknown): boolean => {
   return (
     typeof v.en === 'string' &&
     typeof v.vi === 'string' &&
-    Array.isArray(v.parts)
+    (v.parts === undefined || Array.isArray(v.parts))
   );
 };
 
@@ -217,7 +220,9 @@ const withoutSentences = (text: string): string => {
  * Each figure an owner sentence says (en grouped with commas, vi with
  * dots and a decimal comma) and whether the same answer gives it, without
  * its sign, as a typed amount: in a data field or the sentence's `parts`,
- * never its words (null: no sentence).
+ * never its words (null: no sentence). A sentence with `parts` (issue 239)
+ * answers for every run of digits it says; one without (issue 241's pack
+ * lines) for every figure it formats: grouped, or with a decimal mark.
  */
 function sentenceFigures(
   text: string
@@ -228,7 +233,7 @@ function sentenceFigures(
   } catch {
     return null;
   }
-  const sentences: { en: string; vi: string }[] = [];
+  const sentences: { en: string; vi: string; parts?: unknown }[] = [];
   const typed = new Set<string>();
   const norm = (v: string) => {
     const [int, frac = ''] = v.replace(/^[-+−]/, '').split('.');
@@ -238,8 +243,8 @@ function sentenceFigures(
   const walk = (key: string, value: unknown) => {
     if (isSentence(key, value)) {
       // Its words are said; its parts are typed data like any other.
-      sentences.push(value as { en: string; vi: string });
-      walk('parts', (value as { parts: unknown }).parts);
+      sentences.push(value as { en: string; vi: string; parts?: unknown });
+      walk('parts', (value as { parts?: unknown }).parts);
       return;
     }
     if (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value))
@@ -250,10 +255,17 @@ function sentenceFigures(
   walk('', json);
   if (!sentences.length) return null;
   const out: { figure: string; typed: boolean }[] = [];
-  for (const { en, vi } of sentences) {
-    for (const m of en.match(/\d{1,3}(,\d{3})*(\.\d+)?/g) ?? [])
+  for (const { en, vi, parts } of sentences) {
+    const every = parts !== undefined;
+    const enFigures = every
+      ? /\d{1,3}(,\d{3})*(\.\d+)?/g
+      : /\d{1,3}(,\d{3})+(\.\d+)?|\d+\.\d+/g;
+    const viFigures = every
+      ? /\d{1,3}(\.\d{3})*(,\d+)?/g
+      : /\d{1,3}(\.\d{3})+(,\d+)?|\d+,\d+/g;
+    for (const m of en.match(enFigures) ?? [])
       out.push({ figure: m, typed: typed.has(norm(m.replace(/,/g, ''))) });
-    for (const m of vi.match(/\d{1,3}(\.\d{3})*(,\d+)?/g) ?? [])
+    for (const m of vi.match(viFigures) ?? [])
       out.push({
         figure: m,
         typed: typed.has(norm(m.replace(/\./g, '').replace(',', '.'))),
@@ -528,6 +540,10 @@ test('isolation: every read tool, with each company agent token', async (t) => {
   t.ok(
     said.includes('get_cash_bridge'),
     'an owner sentence was read (get_cash_bridge)'
+  );
+  t.ok(
+    said.includes('get_owner_brief'),
+    "a pack line's sentence was read (get_owner_brief)"
   );
   for (const key of ['main', 'acme'] as const) {
     const leaked = results[key].filter((r) => r.leaked.length);

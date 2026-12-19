@@ -1,0 +1,429 @@
+/**
+ * Issue 241 (spec 06, 4.1): a pack's lines and where each comes from.
+ *
+ * A source line holds a figure exactly as a read tool gives it, with the
+ * tool, the input that gives the same answer and the path of the field. A
+ * derived line holds a figure the pack computes, with its formula (an `op`
+ * a verifier can recompute, and words) and its inputs, each a line of its
+ * own. An unavailable line says why it has no figure (NOT_BUILT, REFUSED,
+ * UNKNOWN, NOT_IN_COPY), and nothing stands in for it.
+ *
+ * Every source is read through its tool's own input spec and `run`, in
+ * process, on one context (the pack's tool already holds the agent lock, so
+ * invokeAgentTool, which takes it again, is not used). A call is made once
+ * per input; lines reading the same answer share it, so one pack reads one
+ * moment.
+ */
+import { AgentToolError, toAgentToolError, validationError } from '../errors';
+import type { FieldIssue } from '../errors';
+import type { ReadTool, ToolContext } from '../types';
+
+export interface Words {
+  en: string;
+  vi: string;
+}
+
+export interface SourceRef {
+  tool: string;
+  input: Record<string, unknown>;
+  /** The field's path in the tool's answer, e.g. `rows[7].closingCash`. */
+  path: string;
+  /** Where the line's `detail` fields sit in the answer, e.g. `rows[7]`. */
+  detailPath?: string;
+}
+
+export type Unavailable = 'NOT_BUILT' | 'REFUSED' | 'UNKNOWN' | 'NOT_IN_COPY';
+
+/** The ops a derived line may use; a verifier recomputes each (4.1). */
+export type Op =
+  /** Σ inputs, exact. */
+  | 'sum'
+  /** inputs[0] − Σ the rest, exact. */
+  | 'difference'
+  /** The smallest input, the earliest (first) on a tie. */
+  | 'minEarliest'
+  /** How many inputs. */
+  | 'count';
+
+interface Base {
+  id: string;
+  /** The owner's sentence (en, vi): words may group figures, data never. */
+  sentence: Words;
+}
+
+export interface SourceLine extends Base {
+  kind: 'source';
+  status: 'available';
+  value: unknown;
+  source: SourceRef;
+  /** Fields of the answer at `source.detailPath` the words use, as given. */
+  detail?: Record<string, unknown>;
+}
+
+export interface DerivedLine extends Base {
+  kind: 'derived';
+  status: 'available';
+  /** An exact amount, or a count, as a string. */
+  value: string;
+  formula: { op: Op; sentence: Words };
+  inputs: string[];
+  /** minEarliest: the input line chosen. */
+  chosen?: string;
+  /** Fields of the chosen input's detail, for the words. */
+  detail?: Record<string, unknown>;
+}
+
+export interface UnavailableLine extends Base {
+  kind: 'source' | 'derived';
+  status: 'unavailable';
+  reason: Unavailable;
+  /** NOT_BUILT: the issue and round that builds it. */
+  issue?: string;
+  /** REFUSED: the source's code. */
+  code?: string;
+  /** UNKNOWN: the fact that is missing. */
+  fact?: string;
+  source?: { tool: string; input?: Record<string, unknown> };
+}
+
+export type Line = SourceLine | DerivedLine | UnavailableLine;
+
+export type Answer =
+  | { ok: true; answer: unknown }
+  | { ok: false; code: string; message: string };
+
+/** `a.b[2].c` → the value there; undefined when absent. */
+export function atPath(root: unknown, path: string): unknown {
+  let at: unknown = root;
+  for (const part of path.split('.')) {
+    const m = /^([^[\]]*)((?:\[\d+\])*)$/.exec(part);
+    if (!m) return undefined;
+    if (m[1]) {
+      if (at === null || typeof at !== 'object') return undefined;
+      at = (at as Record<string, unknown>)[m[1]];
+    }
+    for (const idx of m[2].match(/\d+/g) ?? []) {
+      if (!Array.isArray(at)) return undefined;
+      at = at[Number(idx)];
+    }
+  }
+  return at;
+}
+
+/** The source's own code for a refusal: its sourceCode, reason, else code. */
+export function refusalCode(err: AgentToolError): string {
+  const d = err.details ?? {};
+  for (const k of ['sourceCode', 'reason']) {
+    if (typeof d[k] === 'string' && d[k]) return d[k] as string;
+  }
+  return err.code;
+}
+
+/** Pesa-free exact sums of decimal strings (amounts as tools give them). */
+function scaled(v: string): { units: bigint; places: number } {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(v.trim());
+  if (!m) throw new Error(`not an amount: ${v}`);
+  const frac = m[3] ?? '';
+  const units = BigInt(`${m[2]}${frac}` || '0');
+  return { units: m[1] ? -units : units, places: frac.length };
+}
+
+function toString(units: bigint, places: number): string {
+  const neg = units < 0n;
+  const s = (neg ? -units : units).toString().padStart(places + 1, '0');
+  const whole = places ? s.slice(0, -places) : s;
+  const frac = places ? `.${s.slice(-places)}` : '';
+  return `${neg ? '-' : ''}${whole}${frac}`;
+}
+
+/** Exact a + b − …, at the most places among the inputs. */
+export function exactSum(values: string[], signs?: number[]): string {
+  const xs = values.map(scaled);
+  const places = Math.max(0, ...xs.map((x) => x.places));
+  let total = 0n;
+  xs.forEach((x, i) => {
+    const v = x.units * 10n ** BigInt(places - x.places);
+    total += (signs?.[i] ?? 1) < 0 ? -v : v;
+  });
+  return toString(total, places);
+}
+
+/** -1, 0, 1 for exact decimal strings. */
+export function compareExact(a: string, b: string): number {
+  const d = scaled(exactSum([a, b], [1, -1])).units;
+  return d < 0n ? -1 : d > 0n ? 1 : 0;
+}
+
+export class PackBuilder {
+  readonly lines: Line[] = [];
+  private readonly answers = new Map<string, Promise<Answer>>();
+
+  constructor(readonly ctx: ToolContext) {}
+
+  /** The tool's answer for `input`, read once per input (one moment). */
+  read(tool: ReadTool, input: Record<string, unknown>): Promise<Answer> {
+    const key = `${tool.name}\u0000${JSON.stringify(input)}`;
+    let p = this.answers.get(key);
+    if (!p) {
+      p = (async (): Promise<Answer> => {
+        try {
+          const issues: FieldIssue[] = [];
+          const parsed = tool.input.parse(input, '', issues) as
+            | Record<string, unknown>
+            | undefined;
+          if (!parsed || issues.length) throw validationError(issues);
+          return { ok: true, answer: await tool.run(this.ctx, parsed) };
+        } catch (e) {
+          const err = toAgentToolError(e);
+          return { ok: false, code: refusalCode(err), message: err.message };
+        }
+      })();
+      this.answers.set(key, p);
+    }
+    return p;
+  }
+
+  private add<L extends Line>(line: L): L {
+    if (this.lines.some((l) => l.id === line.id))
+      throw new Error(`pack line ${line.id} twice`);
+    this.lines.push(line);
+    return line;
+  }
+
+  get(id: string): Line {
+    const l = this.lines.find((x) => x.id === id);
+    if (!l) throw new Error(`no pack line ${id}`);
+    return l;
+  }
+
+  /**
+   * A line from an answer already read. A refused read gives a REFUSED
+   * line; a field the answer lacks is a programming error, not a line.
+   */
+  source(
+    id: string,
+    label: Words,
+    tool: ReadTool,
+    input: Record<string, unknown>,
+    answer: Answer,
+    path: string,
+    words: (value: unknown, detail?: Record<string, unknown>) => Words,
+    detail?: { path: string; fields: string[] }
+  ): SourceLine | UnavailableLine {
+    if (!answer.ok)
+      return this.unavailable(id, 'REFUSED', label, {
+        code: answer.code,
+        source: { tool: tool.name, input },
+      });
+    const value = atPath(answer.answer, path);
+    if (value === undefined)
+      throw new Error(`${tool.name} has no ${path} for pack line ${id}`);
+    let d: Record<string, unknown> | undefined;
+    if (detail) {
+      const at = atPath(answer.answer, detail.path) as Record<string, unknown>;
+      d = Object.fromEntries(detail.fields.map((f) => [f, at[f]]));
+    }
+    return this.add<SourceLine>({
+      id,
+      kind: 'source',
+      status: 'available',
+      value,
+      source: {
+        tool: tool.name,
+        input,
+        path,
+        ...(detail ? { detailPath: detail.path } : {}),
+      },
+      ...(d ? { detail: d } : {}),
+      sentence: words(value, d),
+    });
+  }
+
+  /**
+   * A derived line. An unavailable input makes it unavailable (4.1),
+   * naming the first such input as its fact.
+   */
+  derived(
+    id: string,
+    label: Words,
+    op: Op,
+    inputs: string[],
+    formula: Words,
+    words: (value: string, detail?: Record<string, unknown>) => Words
+  ): DerivedLine | UnavailableLine {
+    const lines = inputs.map((i) => this.get(i));
+    const missing = lines.find((l) => l.status !== 'available');
+    if (missing)
+      return this.unavailable(id, 'UNKNOWN', label, {
+        fact: `input ${missing.id} is unavailable (${
+          (missing as UnavailableLine).reason
+        })`,
+        kind: 'derived',
+      });
+    const values = lines.map((l) => String((l as SourceLine).value));
+    let value: string;
+    let chosen: Line | undefined;
+    switch (op) {
+      case 'sum':
+        value = exactSum(values);
+        break;
+      case 'difference':
+        value = exactSum(
+          values,
+          values.map((_, i) => (i ? -1 : 1))
+        );
+        break;
+      case 'minEarliest': {
+        let best = 0;
+        values.forEach((v, i) => {
+          if (compareExact(v, values[best]) < 0) best = i;
+        });
+        value = values[best];
+        chosen = lines[best];
+        break;
+      }
+      case 'count':
+        value = String(lines.length);
+        break;
+    }
+    const detail = (chosen as SourceLine | undefined)?.detail;
+    return this.add<DerivedLine>({
+      id,
+      kind: 'derived',
+      status: 'available',
+      value,
+      formula: { op, sentence: formula },
+      inputs,
+      ...(chosen ? { chosen: chosen.id } : {}),
+      ...(detail ? { detail } : {}),
+      sentence: words(value, detail),
+    });
+  }
+
+  /** `label` is what the line is ("Runway"); the words add why it is missing. */
+  unavailable(
+    id: string,
+    reason: Unavailable,
+    label: Words,
+    extra: {
+      issue?: string;
+      code?: string;
+      fact?: string;
+      source?: { tool: string; input?: Record<string, unknown> };
+      kind?: 'source' | 'derived';
+    } = {}
+  ): UnavailableLine {
+    const { kind, ...rest } = extra;
+    return this.add<UnavailableLine>({
+      id,
+      kind: kind ?? 'source',
+      status: 'unavailable',
+      reason,
+      ...rest,
+      sentence: unavailableWords(label, reason, extra),
+    });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Words                                                               */
+/* ------------------------------------------------------------------ */
+
+function unavailableWords(
+  label: Words,
+  reason: Unavailable,
+  x: { issue?: string; code?: string; fact?: string }
+): Words {
+  switch (reason) {
+    case 'NOT_BUILT':
+      return {
+        en: `${label.en}: not built yet (${String(x.issue)})`,
+        vi: `${label.vi}: chưa xây dựng (${String(x.issue)})`,
+      };
+    case 'REFUSED':
+      return {
+        en: `${label.en}: not available, the source refused (${String(
+          x.code
+        )})`,
+        vi: `${label.vi}: không có số liệu, nguồn từ chối (${String(x.code)})`,
+      };
+    case 'UNKNOWN':
+      return {
+        en: `${label.en}: not known (${String(x.fact)})`,
+        vi: `${label.vi}: chưa biết (${String(x.fact)})`,
+      };
+    case 'NOT_IN_COPY':
+      return {
+        en: `${label.en}: not read in a what-if copy`,
+        vi: `${label.vi}: không đọc trong bản mô phỏng`,
+      };
+  }
+}
+
+/**
+ * An amount for a sentence: grouped (en 180,000.50; vi 180.000,50), a zero
+ * fraction left off. Display only: the line's value stays exact.
+ */
+export function amountWords(v: string, lang: 'en' | 'vi'): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v).trim());
+  if (!m) return String(v);
+  const group = lang === 'vi' ? '.' : ',';
+  const point = lang === 'vi' ? ',' : '.';
+  const whole = m[2].replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  const frac = m[3] && /[1-9]/.test(m[3]) ? `${point}${m[3]}` : '';
+  return `${m[1] ? '−' : ''}${whole}${frac}`;
+}
+
+const MONTHS_EN = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+const DAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS_VI = [
+  'Chủ nhật',
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+];
+
+/** A company date (YYYY-MM-DD) in words; read as a calendar day (UTC). */
+export function dateWords(
+  iso: string,
+  lang: 'en' | 'vi',
+  opts: { weekday?: boolean; year?: boolean } = {}
+): string {
+  const [y, mo, d] = iso.split('-').map(Number);
+  const dow = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+  if (lang === 'vi') {
+    const day = `${String(d).padStart(2, '0')}/${String(mo).padStart(2, '0')}${
+      opts.year === false ? '' : `/${y}`
+    }`;
+    return opts.weekday ? `${DAYS_VI[dow]} ${day}` : day;
+  }
+  const day = `${d} ${MONTHS_EN[mo - 1]}${opts.year === false ? '' : ` ${y}`}`;
+  return opts.weekday ? `${DAYS_EN[dow]} ${day}` : day;
+}
+
+/** Days from a to b (company dates). */
+export function daysBetween(a: string, b: string): number {
+  const t = (s: string) => Date.parse(`${s}T00:00:00Z`);
+  return Math.round((t(b) - t(a)) / 86_400_000);
+}
+
+export function addDays(iso: string, days: number): string {
+  const t = Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000;
+  return new Date(t).toISOString().slice(0, 10);
+}

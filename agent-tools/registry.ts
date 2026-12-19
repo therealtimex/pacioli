@@ -98,6 +98,7 @@ import {
   getTaxCalendarTool,
 } from './tools/finance';
 import { getControlFindingsTool } from './tools/controls';
+import { getOwnerBriefTool } from './tools/packs';
 import { getTrialBalance } from './tools/trialBalance';
 import {
   createDraftAssetDisposalTool,
@@ -649,6 +650,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCashBridgeTool,
     // Issue 237: the controls' findings (duplicates, round 1), read-only.
     getControlFindingsTool,
+    // Issue 241: the owner's packs, read-only.
+    getOwnerBriefTool,
     setStatementClassificationTool,
     // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws.
     setUpOwnerAccountsTool,
