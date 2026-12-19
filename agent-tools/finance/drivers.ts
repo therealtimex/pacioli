@@ -58,6 +58,15 @@ import { companyDecimals } from '../tools/imports';
 import { checkPeriod, comparisonFor } from '../tools/statements';
 import { ToolContext } from '../types';
 import { bridgeSteps, CashFlowOut, Lang, sayAmount, signed } from './bridge';
+import {
+  ItemRange,
+  itemSourcesOf,
+  ItemSources,
+  priceVolume,
+  PriceVolume,
+  PV_CONVENTION,
+  readItems,
+} from './items';
 
 export const BASES = ['previousPeriod', 'previousYear', 'budget'] as const;
 export type ChangeBase = typeof BASES[number];
@@ -144,6 +153,9 @@ export interface Key {
   inBase: boolean;
   referenceType?: string;
   referenceName?: string;
+  /** Round 3, dimension item: its quantities, and price and volume (4.6). */
+  quantity?: { current: Units; base: Units };
+  pv?: PriceVolume;
 }
 
 const refuse = (
@@ -341,6 +353,11 @@ const NO_KEY: Record<string, [string, string]> = {
   costCenter: ['unassigned', 'chưa gán'],
   project: ['unassigned', 'chưa gán'],
 };
+/** Round 3: what no item line or stock move explains (4.5 "The remainder"). */
+const REMAINDERS: Record<string, [string, string]> = {
+  notFromItemLines: ['not from item lines', 'không từ dòng hàng hóa'],
+  notFromStockMoves: ['not from stock moves', 'không từ biến động kho'],
+};
 const STATEMENT_MOVES: [string, string] = [
   'moved by the statement',
   'báo cáo chuyển dòng',
@@ -414,6 +431,76 @@ function collect(
     }
     keys.set(k.id, was);
   }
+}
+
+/**
+ * Round 3, dimension item: the items of both ranges as keys, and each
+ * source's remainder (the subject's rows on its accounts less what its
+ * items add up to) as its own key, so the keys always sum to the change.
+ */
+async function itemKeys(
+  fyo: Fyo,
+  keys: Map<string, Key>,
+  sources: ItemSources,
+  side: Side,
+  party: string | undefined,
+  ranges: { current: ItemRange; base: ItemRange },
+  ledger: { current: Row[]; base: Row[] }
+) {
+  const read = {
+    current: await readItems(fyo, sources, ranges.current, side, party),
+    base: await readItems(fyo, sources, ranges.base, side, party),
+  };
+  for (const into of ['current', 'base'] as const)
+    for (const f of read[into].items.values()) {
+      const id = `\u0002${f.item}`;
+      const was = keys.get(id) ?? {
+        id,
+        key: f.item,
+        label: f.item,
+        current: ZERO,
+        base: ZERO,
+        change: ZERO,
+        inCurrent: false,
+        inBase: false,
+        quantity: { current: ZERO, base: ZERO },
+      };
+      was[into] = (was[into] ?? ZERO) + f.amount;
+      was.quantity![into] += f.quantity;
+      was.change += into === 'current' ? f.amount : -f.amount;
+      if (into === 'current') was.inCurrent = true;
+      else was.inBase = true;
+      keys.set(id, was);
+    }
+  const stockAccounts = new Set(
+    [sources.stock, sources.shipments].filter((a): a is string => !!a)
+  );
+  const onLines = new Set(sources.invoice);
+  const remainder = (
+    key: 'notFromItemLines' | 'notFromStockMoves',
+    on: Set<string>,
+    from: 'fromLines' | 'fromStock'
+  ) => {
+    const of = (rows: Row[]) =>
+      rows
+        .filter((r) => on.has(r.account))
+        .reduce((a, r) => a + amountOf(r, side), ZERO);
+    const current = of(ledger.current) - read.current[from];
+    const base = of(ledger.base) - read.base[from];
+    keys.set(`\u0001${key}`, {
+      id: `\u0001${key}`,
+      key,
+      label: REMAINDERS[key][0],
+      current,
+      base,
+      change: current - base,
+      inCurrent: current !== ZERO,
+      inBase: base !== ZERO,
+    });
+  };
+  if (onLines.size) remainder('notFromItemLines', onLines, 'fromLines');
+  if (stockAccounts.size)
+    remainder('notFromStockMoves', stockAccounts, 'fromStock');
 }
 
 /** 4.5's ranking: |Δ| descending, then the label, then the key, by code point. */
@@ -591,16 +678,23 @@ export async function explainChange(ctx: ToolContext, args: ChangeArgs) {
         subject.area === 'step' ? 'bridge step' : 'balance-sheet account'
       } has none. Use account, party or document. Nothing was read.`
     );
-  // 6: items (round 3 builds income, expense, stock and cost of sales).
-  if (dimension === 'item')
-    throw refuse(
-      'dimension',
-      'NO_ITEM_SOURCE',
-      subject.area === 'pl'
-        ? `dimension "item": drivers by item (with price and volume) are not built yet; use account, party, costCenter, project or document. Nothing was read.`
-        : `dimension "item": "${subject.label}" has no invoice lines or stock moves to read items from. Use account, party or document. Nothing was read.`,
-      { built: false }
-    );
+  // 6: items: invoice lines on income and expense accounts, every stock
+  // move on the stock account, shipments on cost of sales; else refused.
+  let itemSources: ItemSources | null = null;
+  if (dimension === 'item') {
+    itemSources = await itemSourcesOf(fyo, subject.accounts, subject.area);
+    if (!itemSources)
+      throw refuse(
+        'dimension',
+        'NO_ITEM_SOURCE',
+        `dimension "item": "${subject.label}" has nothing to read items from. Items come from invoice lines on income and expense accounts, every stock move on the stock account, and shipments on cost of sales. Use account, party or document. Nothing was read.`
+      );
+    if (itemSources.stock && args.party !== undefined)
+      throw fieldError(
+        'party',
+        'the stock account by item is read from every stock move, and a stock move carries no party; leave party out'
+      );
+  }
 
   const currency = companyCurrency(fyo);
   const closing = await closingEntryNamesForStatements(fyo);
@@ -785,7 +879,49 @@ export async function explainChange(ctx: ToolContext, args: ChangeArgs) {
       budget: null,
       note: cmp.note ?? null,
     };
-    if (subject.area === 'pl') {
+    if (itemSources) {
+      // Round 3: P&L rows over each range, a balance at each end.
+      const pl = subject.area === 'pl';
+      const ranges = pl
+        ? {
+            current: { from: fromDate, to: toDate },
+            base: { from: cmp.fromDate, to: cmp.toDate },
+          }
+        : { current: { to: toDate }, base: { to: cmp.toDate } };
+      const ledger = {
+        current: await rowsOf(
+          fyo,
+          subject.accounts,
+          ranges.current,
+          pl ? closing : null,
+          args.party
+        ),
+        base: await rowsOf(
+          fyo,
+          subject.accounts,
+          ranges.base,
+          pl ? closing : null,
+          args.party
+        ),
+      };
+      await itemKeys(
+        fyo,
+        keys,
+        itemSources,
+        subject.side,
+        args.party,
+        ranges,
+        ledger
+      );
+      current = ledger.current.reduce(
+        (a, r) => a + amountOf(r, subject.side),
+        ZERO
+      );
+      baseAmount = ledger.base.reduce(
+        (a, r) => a + amountOf(r, subject.side),
+        ZERO
+      );
+    } else if (subject.area === 'pl') {
       const cur = await rowsOf(
         fyo,
         subject.accounts,
@@ -854,6 +990,21 @@ export async function explainChange(ctx: ToolContext, args: ChangeArgs) {
     )
       keys.delete(id);
 
+  // Round 3, 4.6: an income subject's items split into price and volume.
+  const pvOn =
+    dimension === 'item' &&
+    subject.area === 'pl' &&
+    subject.rootType === 'Income' &&
+    subject.key !== 'netProfit';
+  const decimals = companyDecimals(fyo);
+  if (pvOn)
+    for (const k of keys.values())
+      if (k.quantity)
+        k.pv = priceVolume(
+          { quantity: k.quantity.current, amount: k.current ?? ZERO },
+          { quantity: k.quantity.base, amount: k.base ?? ZERO },
+          decimals
+        );
   const ranked = rankKeys([...keys.values()]);
   const shown = noComparison ? [] : ranked.slice(0, top);
   const restKeys = noComparison ? [] : ranked.slice(top);
@@ -887,7 +1038,64 @@ export async function explainChange(ctx: ToolContext, args: ChangeArgs) {
       k.change
     ),
     flag: flagOf(k, dimension, isMovement, subject.area),
+    ...(k.quantity
+      ? {
+          quantity: {
+            current: formatUnits(k.quantity.current, 0),
+            base: formatUnits(k.quantity.base, 0),
+          },
+        }
+      : {}),
+    ...(k.pv
+      ? {
+          priceVolume: {
+            case: k.pv.case,
+            volume: s(k.pv.volume),
+            price: s(k.pv.price),
+            new: s(k.pv.new),
+            gone: s(k.pv.gone),
+            reason: k.pv.reason,
+          },
+        }
+      : {}),
   }));
+  // Round 3: the remainders, and 4.6's totals over every item (shown or not).
+  const remainderOf = (key: string) => {
+    const k = keys.get(`\u0001${key}`);
+    return k ? s(k.change) : s(ZERO);
+  };
+  const items =
+    dimension === 'item' && itemSources && !noComparison
+      ? {
+          sources: {
+            invoiceLines: itemSources.invoice.length > 0,
+            stockMoves: itemSources.stock !== null,
+            shipments: itemSources.shipments !== null,
+          },
+          notFromItemLines: itemSources.invoice.length
+            ? remainderOf('notFromItemLines')
+            : null,
+          notFromStockMoves:
+            itemSources.stock || itemSources.shipments
+              ? remainderOf('notFromStockMoves')
+              : null,
+          priceVolume: pvOn
+            ? (() => {
+                const all = [...keys.values()].filter((k) => k.pv);
+                const total = (f: (p: PriceVolume) => Units) =>
+                  s(all.reduce((a, k) => a + f(k.pv!), ZERO));
+                return {
+                  volume: total((p) => p.volume),
+                  price: total((p) => p.price),
+                  new: total((p) => p.new),
+                  gone: total((p) => p.gone),
+                  notFromItemLines: remainderOf('notFromItemLines'),
+                  convention: PV_CONVENTION,
+                };
+              })()
+            : null,
+        }
+      : undefined;
 
   const percent = noComparison
     ? null
@@ -956,6 +1164,7 @@ export async function explainChange(ctx: ToolContext, args: ChangeArgs) {
     ...(subject.kind === 'step'
       ? { statementMoves: s(statementMoves ?? ZERO) }
       : {}),
+    ...(items ? { items } : {}),
     ties: {
       drivers: noComparison ? null : sum(shown) + sum(restKeys) === change,
       upsAndDowns: noComparison ? null : ups + downs === change,
@@ -988,7 +1197,9 @@ export function flagOf(
   movement: boolean,
   area: Subject['area']
 ): 'new' | 'gone' | 'both' | null {
+  // Statement moves and round 3's remainders are no document or item.
   if (movement || k.current === null || k.base === null) return null;
+  if (k.id.startsWith('\u0001')) return null;
   if (dimension === 'document' && area === 'pl')
     return k.inCurrent && k.inBase ? 'both' : k.inCurrent ? 'new' : 'gone';
   if (k.base === ZERO && k.current !== ZERO) return 'new';
@@ -998,7 +1209,7 @@ export function flagOf(
 
 /** The figures a sentence says, each typed (4.7: built only from the output). */
 export interface ChangePart {
-  part: 'subject' | 'driver' | 'rest' | 'threshold';
+  part: 'subject' | 'driver' | 'volume' | 'price' | 'rest' | 'threshold';
   label?: string;
   /** The party filter, when given (v49 S3-1). */
   party?: string;
@@ -1067,6 +1278,40 @@ function againstWords(against: {
       vi: 'so với tháng trước',
     };
   return { en: 'on the previous period', vi: 'so với kỳ trước' };
+}
+
+/**
+ * Round 3, 4.7: an income item's price and volume in words ("2,000 from
+ * more sold, 1,100 from a higher price"); amounts unsigned, the words give
+ * the direction. New and gone say so in their flag; case 1 is all price.
+ */
+export function pvWords(pv: PriceVolume | undefined, lang: Lang): string {
+  if (!pv) return '';
+  const words: string[] = [];
+  const say = (v: Units) => sayAmount(abs(v), lang);
+  if (pv.case === 1)
+    words.push(
+      lang === 'en'
+        ? `${say(pv.price)} from price, with no quantity before`
+        : `${say(pv.price)} do giá, kỳ gốc không có số lượng`
+    );
+  if (pv.case === 4) {
+    if (pv.volume !== ZERO)
+      words.push(
+        lang === 'en'
+          ? `${say(pv.volume)} from ${pv.volume > ZERO ? 'more' : 'fewer'} sold`
+          : `${say(pv.volume)} do bán ${pv.volume > ZERO ? 'nhiều' : 'ít'} hơn`
+      );
+    if (pv.price !== ZERO)
+      words.push(
+        lang === 'en'
+          ? `${say(pv.price)} from a ${
+              pv.price > ZERO ? 'higher' : 'lower'
+            } price`
+          : `${say(pv.price)} do giá ${pv.price > ZERO ? 'cao' : 'thấp'} hơn`
+      );
+  }
+  return words.length ? ` (${words.join(', ')})` : '';
 }
 
 function changeSentence(b: {
@@ -1185,6 +1430,8 @@ function changeSentence(b: {
             ? NO_KEY[b.dimension]?.[1] ?? k.label
             : k.key === 'statementMoves' && b.isMovement
             ? STATEMENT_MOVES[1]
+            : k.id.startsWith('\u0001') && REMAINDERS[k.key]
+            ? REMAINDERS[k.key][1]
             : k.label
           : k.label;
       const flag = b.isMovement
@@ -1204,7 +1451,7 @@ function changeSentence(b: {
         flag === 'new' && k.change > ZERO
           ? sayAmount(k.change, lang)
           : signed(k.change, lang);
-      return `${label}${flagWord} ${amount}`;
+      return `${label}${flagWord} ${amount}${pvWords(k.pv, lang)}`;
     });
     const restShown = b.drivers.length > SENTENCE_DRIVERS || b.rest !== null;
     const restAmount =
@@ -1220,7 +1467,7 @@ function changeSentence(b: {
     return said.length ? `${head}: ${said.join('; ')}.` : `${head}.`;
   };
   if (b.worth) {
-    for (const k of b.drivers.slice(0, SENTENCE_DRIVERS))
+    for (const k of b.drivers.slice(0, SENTENCE_DRIVERS)) {
       parts.push({
         part: 'driver',
         label: k.label,
@@ -1229,6 +1476,19 @@ function changeSentence(b: {
           ? null
           : flagOf(k, b.dimension, b.isMovement, subject.area),
       });
+      // Round 3: the price and volume an item's words give, each typed.
+      if (k.pv && k.pv.case === 4) {
+        if (k.pv.volume !== ZERO)
+          parts.push({
+            part: 'volume',
+            label: k.label,
+            amount: s(k.pv.volume),
+          });
+        if (k.pv.price !== ZERO)
+          parts.push({ part: 'price', label: k.label, amount: s(k.pv.price) });
+      } else if (k.pv && k.pv.case === 1)
+        parts.push({ part: 'price', label: k.label, amount: s(k.pv.price) });
+    }
     if (b.drivers.length > SENTENCE_DRIVERS || b.rest !== null)
       parts.push({
         part: 'rest',
