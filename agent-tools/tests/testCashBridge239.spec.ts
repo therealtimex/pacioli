@@ -364,31 +364,62 @@ const shape = (b: Any) => ({
 });
 
 /**
- * Lead (12-19): each figure the sentence says, grouped as its language
- * groups it, is an amount the same answer gives as typed (sign aside).
+ * Lead (12-19): each figure an owner sentence says, grouped as its
+ * language groups it, is an amount the same answer gives as typed (sign
+ * aside). Every `sentence` in the answer ({ en, vi, parts }) is read; the
+ * labels its parts give (an account, a party, a document) are names, not
+ * figures, so they are taken out of its words first.
  */
 function untypedFigures(b: Any): { said: number; untyped: string[] } {
   const typed = new Set<string>();
+  const sentences: Any[] = [];
   const norm = (v: string) => {
     const [int, frac = ''] = v.replace(/^[-+−]/, '').split('.');
     const f = frac.replace(/0+$/, '');
     return `${int}${f ? `.${f}` : ''}`;
   };
   const walk = (key: string, value: unknown) => {
-    if (key === 'en' || key === 'vi') return;
+    if (
+      key === 'sentence' &&
+      value &&
+      typeof (value as Any).en === 'string' &&
+      typeof (value as Any).vi === 'string'
+    ) {
+      sentences.push(value);
+      walk('parts', (value as Any).parts);
+      return;
+    }
     if (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value))
       typed.add(norm(value));
     else if (value && typeof value === 'object')
       for (const [k, v] of Object.entries(value)) walk(k, v);
   };
   walk('', b);
-  const en = (b.sentence.en.match(/\d{1,3}(,\d{3})*(\.\d+)?/g) ?? []).map(
-    (x: string) => [x, x.replace(/,/g, '')]
-  );
-  const vi = (b.sentence.vi.match(/\d{1,3}(\.\d{3})*(,\d+)?/g) ?? []).map(
-    (x: string) => [x, x.replace(/\./g, '').replace(',', '.')]
-  );
-  const all = [...en, ...vi];
+  const all: string[][] = [];
+  for (const x of sentences) {
+    const names: string[] = [];
+    // v49 S4-2: only the names its parts give (label, party), never any
+    // other text a part might hold.
+    const collect = (v: unknown, key = '') => {
+      if (typeof v === 'string') {
+        if (key === 'label' || key === 'party') names.push(v);
+      } else if (v && typeof v === 'object')
+        for (const [k, x] of Object.entries(v)) collect(x, k);
+    };
+    collect(x.parts);
+    const strip = (words: string) =>
+      names
+        .sort((p, q) => q.length - p.length)
+        .reduce((w, n) => w.split(n).join(' '), words);
+    all.push(
+      ...(strip(x.en).match(/\d{1,3}(,\d{3})*(\.\d+)?/g) ?? []).map(
+        (y: string) => [y, y.replace(/,/g, '')]
+      ),
+      ...(strip(x.vi).match(/\d{1,3}(\.\d{3})*(,\d+)?/g) ?? []).map(
+        (y: string) => [y, y.replace(/\./g, '').replace(',', '.')]
+      )
+    );
+  }
   return {
     said: all.length,
     untyped: all
@@ -734,6 +765,272 @@ test('check 3: the refusals (AH, a household; NOT_VN in B3 below)', async (t) =>
   );
 });
 
+/* ---------------------------------------------- round 2 on A (6.1) */
+
+test('round 2, check 4: receivables by customer, by document and as a step (A)', async (t) => {
+  const byParty = await A.read('explain_change', {
+    subject: '131',
+    ...NOV,
+    dimension: 'party',
+    top: 3,
+  });
+  t.deepEqual(
+    [
+      byParty.current,
+      byParty.base,
+      byParty.change,
+      byParty.percent,
+      byParty.favourable,
+    ],
+    [m(510), m(400), m(110), '27.5', null],
+    'balance 400 on 31 October (the Opening Entry) to 510: +110, 27.5%, favourable null'
+  );
+  t.deepEqual(
+    byParty.against,
+    {
+      base: 'previousPeriod',
+      fromDate: '2026-10-01',
+      toDate: '2026-10-31',
+      budget: null,
+      note: null,
+    },
+    'against October, as get_profit_and_loss compares'
+  );
+  t.deepEqual(
+    byParty.drivers.map((d: Any) => [
+      d.key,
+      d.current,
+      d.base,
+      d.change,
+      d.percent,
+      d.flag,
+    ]),
+    [
+      ['Khách K', m(220), m(150), m(70), '46.7', null],
+      ['Khách L', m(165), m(120), m(45), '37.5', null],
+      ['Khách M', m(65), m(80), m(-15), '-18.8', null],
+    ],
+    'K +70 (46.7%), L +45 (37.5%), M −15 (−18.8%)'
+  );
+  t.deepEqual(
+    byParty.rest,
+    { amount: m(10), count: 1, ups: m(10), downs: '0.00' },
+    'the rest: N +10 (count 1, ups 10, downs 0)'
+  );
+  t.deepEqual(
+    [byParty.ups, byParty.downs, byParty.ties],
+    [m(125), m(-15), { drivers: true, upsAndDowns: true }],
+    'ups 125, downs −15; top + rest = ups + downs = 110'
+  );
+  t.deepEqual(
+    [
+      byParty.worthExplaining.value,
+      byParty.worthExplaining.percentTest,
+      byParty.worthExplaining.amountTest,
+      byParty.worthExplaining.thresholds,
+    ],
+    [
+      true,
+      true,
+      true,
+      {
+        percent: '10',
+        share: '1',
+        amount: m(6),
+        from: 'income',
+        income: m(600),
+        expense: m(505),
+        floor: m(1),
+      },
+    ],
+    'worth explaining: the threshold is 1% of 600 (income, against 505 of expense): 6,000,000'
+  );
+  t.equal(
+    byParty.worthExplaining.sentence.en,
+    "We explain a change when it is at least 10% and at least VND 6,000,000 (1% of this period's income).",
+    'the rule in words, with its figures'
+  );
+  t.equal(
+    byParty.sentence.en,
+    '131 - Phải thu của khách hàng rose 110,000,000 (27.5%) on October: Khách K +70,000,000; Khách L +45,000,000; Khách M −15,000,000; the rest +10,000,000.',
+    'the sentence: the change, its percent, the top 3 and the rest'
+  );
+  t.equal(
+    byParty.sentence.vi,
+    '131 - Phải thu của khách hàng tăng 110.000.000 (27,5%) so với tháng trước: Khách K +70.000.000; Khách L +45.000.000; Khách M −15.000.000; phần còn lại +10.000.000.',
+    'and in Vietnamese'
+  );
+  t.deepEqual(
+    untypedFigures(byParty).untyped,
+    [],
+    'each figure said is typed in the answer'
+  );
+
+  const forK = await A.read('explain_change', {
+    subject: '131',
+    ...NOV,
+    dimension: 'document',
+    party: 'Khách K',
+  });
+  t.deepEqual(
+    forK.drivers.map((d: Any) => [
+      d.referenceType,
+      d.change,
+      d.current,
+      d.base,
+      d.flag,
+    ]),
+    [
+      ['SalesInvoice', m(330), null, null, null],
+      ['Payment', m(-260), null, null, null],
+    ],
+    "K's +70 opens to its November invoice (330) less its receipt (260)"
+  );
+  t.deepEqual(
+    [forK.change, forK.current, forK.base, forK.filters],
+    [m(70), m(220), m(150), { party: 'Khách K' }],
+    "summing to +70, with no Opening Entry among them (it posts on the base's last day)"
+  );
+
+  const [inv, pay] = forK.drivers;
+  t.equal(
+    forK.sentence.en,
+    `131 - Phải thu của khách hàng for Khách K rose 70,000,000 (46.7%) on October: ${inv.label} +330,000,000; ${pay.label} −260,000,000.`,
+    "v49 S3-1: the sentence names the filter, so K's +70 is never read as the account's +110"
+  );
+  t.equal(
+    forK.sentence.vi,
+    `131 - Phải thu của khách hàng của Khách K tăng 70.000.000 (46,7%) so với tháng trước: ${inv.label} +330.000.000; ${pay.label} −260.000.000.`,
+    'and in Vietnamese'
+  );
+  const step = await A.read('explain_change', {
+    subject: 'step:receivables',
+    ...NOV,
+    dimension: 'party',
+  });
+  t.deepEqual(
+    step.drivers.map((d: Any) => [d.key, d.change]),
+    [
+      ['Khách K', m(-70)],
+      ['Khách L', m(-45)],
+      ['Khách M', m(15)],
+      ['Khách N', m(-10)],
+      ['statementMoves', '0.00'],
+    ],
+    'the receivables step by customer, in cash-effect sign: K −70, L −45, M +15, N −10, statementMoves 0'
+  );
+  t.deepEqual(
+    [
+      step.change,
+      step.current,
+      step.base,
+      step.percent,
+      step.statementMoves,
+      step.subject.accounts,
+    ],
+    [m(-110), m(-110), null, null, '0.00', [await A.named('131')]],
+    'total −110: the step itself, on its accounts'
+  );
+  t.deepEqual(
+    [step.worthExplaining.value, step.worthExplaining.percentTest],
+    [true, null],
+    'a step has no base: only the amount test applies'
+  );
+  t.deepEqual(
+    untypedFigures(step).untyped,
+    [],
+    'each figure said is typed in the answer'
+  );
+
+  const span = await A.read('explain_change', {
+    subject: 'step:receivables',
+    fromDate: '2026-10-01',
+    toDate: '2026-11-30',
+    dimension: 'document',
+    top: 20,
+  });
+  t.deepEqual(
+    [
+      span.change,
+      span.statementMoves,
+      span.drivers.some(
+        (d: Any) => d.referenceType === 'JournalEntry' && d.change === m(-400)
+      ),
+    ],
+    [m(-110), '0.00', false],
+    'October–November: the Opening Entry inside the range is no key (it is no movement), so nothing is left to statementMoves'
+  );
+  const year = await A.refusal('explain_change', {
+    subject: 'step:receivables',
+    ...NOV,
+    base: 'previousYear',
+  });
+  t.equal(
+    year?.details?.reason,
+    'STEP_NEEDS_PREVIOUS_PERIOD',
+    'a step against last year is refused'
+  );
+  const centre = await A.refusal('explain_change', {
+    subject: 'step:receivables',
+    ...NOV,
+    dimension: 'costCenter',
+  });
+  t.equal(
+    centre?.details?.reason,
+    'DIMENSION_NOT_ON_BALANCE_SHEET',
+    'and by cost centre'
+  );
+});
+
+test('v48 S4-1 and S4-2: b03 with the opening inside the range, both circulars (A, A99, October and November)', async (t) => {
+  for (const [h, form, check] of [
+    [A, 'VN-B03-DNN', 'opening-cash-equals-b01a'],
+    [A99, 'VN-B03-DN', 'opening-cash-equals-b01'],
+  ] as const) {
+    const b = await h.read('get_cash_bridge', {
+      fromDate: '2026-10-01',
+      toDate: '2026-11-30',
+      view: 'b03',
+    });
+    const amount = (c: string) =>
+      b.b03.lines.find((l: Any) => l.code === c).amount;
+    t.equal(b.b03.form.id, form, form);
+    t.deepEqual(
+      [amount('60'), b.cash.opening, b.cash.openingBalances],
+      [m(300), '0.00', m(300)],
+      `${form}: 60 = openingCash 0 + openingBalances 300`
+    );
+    t.deepEqual(
+      Object.values(b.b03.ties).map((x: Any) => x.ties),
+      [true, true, true, true],
+      `${form}: every tie holds`
+    );
+    const own = b.b03.checks.find((c: Any) => c.id === check);
+    t.deepEqual(
+      [own.ties, own.explained?.reason, own.explained?.amount],
+      [false, 'OPENING_INSIDE_RANGE', m(300)],
+      `${form}: the form's own ${check} is off by the 300 brought in, and says why`
+    );
+    t.equal(
+      own.explained.sentence.en,
+      "Opening cash (60) includes 300,000,000 brought in by an opening entry inside the range; the opening balance sheet at the range's start does not hold it yet, so this check is off by that amount. That is expected, not an error.",
+      `${form}: in words for the owner`
+    );
+    t.deepEqual(
+      untypedFigures(b).untyped,
+      [],
+      `${form}: each figure said is typed`
+    );
+    const nov = await h.read('get_cash_bridge', { ...NOV, view: 'b03' });
+    const same = nov.b03.checks.find((c: Any) => c.id === check);
+    t.deepEqual(
+      [same.ties, same.explained],
+      [true, null],
+      `${form}: November alone: the check holds and needs no words`
+    );
+  }
+});
+
 test('check 14: the same bytes in Ho Chi Minh City and Los Angeles (A)', async (t) => {
   const tz = process.env.TZ;
   const out: string[] = [];
@@ -747,6 +1044,16 @@ test('check 14: the same bytes in Ho Chi Minh City and Los Angeles (A)', async (
           await A.read('get_cash_bridge', {
             fromDate: '2026-10-01',
             toDate: '2026-11-30',
+          }),
+          await A.read('explain_change', {
+            subject: '131',
+            ...NOV,
+            dimension: 'party',
+          }),
+          await A.read('explain_change', {
+            subject: 'step:receivables',
+            ...NOV,
+            dimension: 'document',
           }),
         ])
       );

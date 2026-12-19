@@ -152,6 +152,12 @@ export function register(router: Router) {
     (ctx) => respond(ctx, 'get_cash_bridge'),
     { agentSurface: true }
   );
+  // Issue 239 round 2: explain a change under the same path.
+  router.post(
+    '/api/agent-tools/finance/explain-change',
+    (ctx) => respond(ctx, 'explain_change'),
+    { agentSurface: true }
+  );
   // Issue 233: budget against actual under the same path.
   router.post(
     '/api/agent-tools/finance/budget-variance',
