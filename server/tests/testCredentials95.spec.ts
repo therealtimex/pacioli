@@ -355,6 +355,7 @@ const VIEWER_ALLOWED = new Set([
     'statutory-form',
     'vnd-statement-rates', // #111 C2: what the statements in VND need
     'period-close',
+    'control-findings', // issue 237 r3: the findings page, read only
     'accounts',
     'dimensions',
     'budgets',

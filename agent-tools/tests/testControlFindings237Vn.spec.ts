@@ -257,7 +257,7 @@ test('cannotCheck: a bill with no number, a supplier with no tax code', async (t
   );
   t.deepEqual(
     [out.population.purchaseInvoiceLines, out.counts.PRICE_CREEP],
-    [{ examined: 0 }, { open: 0, resolved: 0 }],
+    [{ examined: 0 }, { open: 0, dismissed: 0, resolved: 0 }],
     'check 6: no line examined for prices, no price finding'
   );
   t.deepEqual(

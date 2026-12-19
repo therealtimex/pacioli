@@ -10,6 +10,14 @@
  * answers (dismissed) come in round 3.
  */
 import type { Fyo } from 'fyo';
+import {
+  answersByFingerprint,
+  canonicalList,
+  digestOf,
+  signOffsFor,
+  withAnswers,
+} from './answers';
+import type { AnswerRow, CanonicalList, FindingRead, SignOff } from './answers';
 import { companyToday } from 'models/companyTimeZone';
 import {
   BILL_SETTINGS,
@@ -312,12 +320,15 @@ function roundTwoReason(f: Finding): Reason {
   };
 }
 
-const withReason = (f: Finding): FindingOut => ({ ...f, reason: reasonOf(f) });
+const withReason = <F extends Finding>(f: F): F & { reason: Reason } => ({
+  ...f,
+  reason: reasonOf(f),
+});
 
 export interface ControlLog {
   fromDate: string;
   toDate: string;
-  round: 2;
+  round: 3;
   ruleSet: typeof RULE_SET;
   population: {
     purchaseInvoices: { examined: number; drafts: number };
@@ -326,13 +337,51 @@ export interface ControlLog {
     purchaseInvoiceLines: { examined: number };
   };
   cannotCheck: Partial<Record<Rule, { reason: string; count: number }[]>>;
-  counts: Record<Rule, { open: number; resolved: number }>;
-  findings: FindingOut[];
+  counts: Record<Rule, { open: number; dismissed: number; resolved: number }>;
+  /** sha256 of the period's canonical list (§4.11): what a sign-off sends. */
+  digest: string;
+  /** The period's sign-offs (this from and to), newest first. */
+  signOffs: SignOff[];
+  findings: (FindingOut & { answers: AnswerRow[] })[];
+}
+
+/** Every finding of the period, with its answers; the counts; the list. */
+async function readPeriod(fyo: Fyo, fromDate: string, toDate: string) {
+  const d = await duplicatesForPeriod(fyo, fromDate, toDate);
+  const j = await journalForPeriod(fyo, fromDate, toDate);
+  const p = await pricesForPeriod(fyo, fromDate, toDate);
+  const all = withAnswers(
+    [...d.bills.findings, ...d.payments.findings, ...j.findings, ...p.findings],
+    await answersByFingerprint(fyo)
+  );
+  const counts = Object.fromEntries(
+    RULES.map((rule) => [
+      rule,
+      Object.fromEntries(
+        (['open', 'dismissed', 'resolved'] as const).map((status) => [
+          status,
+          all.filter((f) => f.rule === rule && f.status === status).length,
+        ])
+      ),
+    ])
+  ) as ControlLog['counts'];
+  const list: CanonicalList = canonicalList(all, counts, String(RULE_VERSION));
+  return { d, j, p, all, counts, list, digest: digestOf(list) };
+}
+
+/** The read an answer or a sign-off checks itself against (answers.ts). */
+export async function findingRead(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string
+): Promise<FindingRead> {
+  const { all, list, digest } = await readPeriod(fyo, fromDate, toDate);
+  return { findings: all, list, digest, ruleVersion: String(RULE_VERSION) };
 }
 
 /**
- * The period's log (rounds 1 and 2). `status` open (the default) lists open
- * findings only, all lists resolved ones too; `rules` keeps those rules;
+ * The period's log (rounds 1 to 3). `status` open (the default) lists open
+ * findings only, all lists dismissed and resolved ones too; `rules` keeps those rules;
  * `document` keeps findings whose subject includes it. `counts`,
  * `population` and `cannotCheck` are always the whole period's.
  */
@@ -347,25 +396,11 @@ export async function controlLog(
   }
 ): Promise<ControlLog> {
   if (fault) throw fault;
-  const d = await duplicatesForPeriod(fyo, input.fromDate, input.toDate);
-  const j = await journalForPeriod(fyo, input.fromDate, input.toDate);
-  const p = await pricesForPeriod(fyo, input.fromDate, input.toDate);
-  const all = [
-    ...d.bills.findings,
-    ...d.payments.findings,
-    ...j.findings,
-    ...p.findings,
-  ];
-  const counts = Object.fromEntries(
-    RULES.map((rule) => [
-      rule,
-      {
-        open: all.filter((f) => f.rule === rule && f.status === 'open').length,
-        resolved: all.filter((f) => f.rule === rule && f.status === 'resolved')
-          .length,
-      },
-    ])
-  ) as ControlLog['counts'];
+  const { d, j, p, all, counts, list, digest } = await readPeriod(
+    fyo,
+    input.fromDate,
+    input.toDate
+  );
   const rules = new Set<string>(input.rules?.length ? input.rules : RULES);
   const findings = all
     .filter((f) => rules.has(f.rule))
@@ -377,7 +412,7 @@ export async function controlLog(
   return {
     fromDate: input.fromDate,
     toDate: input.toDate,
-    round: 2,
+    round: 3,
     ruleSet: RULE_SET,
     population: {
       purchaseInvoices: { examined: d.bills.examined, drafts: d.bills.drafts },
@@ -393,6 +428,14 @@ export async function controlLog(
       ...(p.cannotCheck.length ? { [PRICE_CREEP]: p.cannotCheck } : {}),
     },
     counts,
+    digest,
+    signOffs: await signOffsFor(
+      fyo,
+      input.fromDate,
+      input.toDate,
+      list,
+      digest
+    ),
     findings,
   };
 }
@@ -413,6 +456,20 @@ export interface DocumentFinding {
 }
 
 /**
+ * A dismissed finding naming the document, with the dismissal (its latest
+ * answer): the page's quiet line beside it (Product/UX 237 r3 S3-3).
+ */
+export interface DismissedFinding extends DocumentFinding {
+  dismissal: {
+    answer: string;
+    category: string | null;
+    note: string;
+    by: string;
+    at: string | null;
+  };
+}
+
+/**
  * The open findings naming one document, for a draft tool's answer or an
  * approval view: information only, never a refusal, and outside everything
  * an approval signs. Empty when there are none (callers then add no key).
@@ -425,6 +482,17 @@ export async function findingsForDocument(
   /** A batch's shared journal read (journalScope). */
   scope?: JournalScope
 ): Promise<DocumentFinding[]> {
+  return (await documentFindings(fyo, schemaName, name, drafting, scope)).open;
+}
+
+/** The document's open findings, and its dismissed ones with their answer. */
+async function documentFindings(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  drafting?: { agentId: string },
+  scope?: JournalScope
+): Promise<{ open: DocumentFinding[]; dismissed: DismissedFinding[] }> {
   // A payment's money on account is read as at the company's today (#84).
   if (fault) throw fault;
   const found =
@@ -441,7 +509,10 @@ export async function findingsForDocument(
             ? await openPriceFindingsFor(fyo, name)
             : []),
         ];
-  return found.map((f) => ({
+  // A dismissed finding isn't open: it leaves the document's line for a
+  // quiet one of its own (round 3).
+  const answered = withAnswers(found, await answersByFingerprint(fyo));
+  const line = (f: typeof answered[number]): DocumentFinding => ({
     rule: f.rule as Rule,
     ...(f.markers ? { markers: f.markers } : {}),
     ...(f.strength ? { strength: f.strength } : {}),
@@ -450,7 +521,25 @@ export async function findingsForDocument(
     ...(f.facts.matchedBy ? { matchedBy: f.facts.matchedBy as string[] } : {}),
     ...(f.suppliers ? { suppliers: f.suppliers } : {}),
     reason: reasonOf(f),
-  }));
+  });
+  return {
+    open: answered.filter((f) => f.status === 'open').map(line),
+    dismissed: answered
+      .filter((f) => f.status === 'dismissed')
+      .map((f) => {
+        const last = f.answers[f.answers.length - 1];
+        return {
+          ...line(f),
+          dismissal: {
+            answer: last.id,
+            category: last.category,
+            note: last.note,
+            by: last.answeredBy,
+            at: last.answeredAt,
+          },
+        };
+      }),
+  };
 }
 
 // ------------------------------------------------------------- hosts
@@ -497,8 +586,9 @@ export const CHECKED_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * `{ controlFindings }` for a document with open findings; `{}` without, so
- * an answer with none is byte-identical to one before issue 237. Beside a
+ * `{ controlFindings }` for a document with open findings, and
+ * `{ controlFindingsDismissed }` with dismissed ones (round 3); `{}` with
+ * neither, so an answer with none is byte-identical to one before issue 237. Beside a
  * draft tool's answer or an approval view only: never in what is signed.
  * Never throws (see above).
  */
@@ -509,17 +599,25 @@ export async function withControlFindings(
   drafting?: { agentId: string },
   /** A batch's shared journal read (journalScope). */
   scope?: JournalScope
-): Promise<{ controlFindings?: DocumentFinding[] } & Unavailable> {
+): Promise<
+  {
+    controlFindings?: DocumentFinding[];
+    controlFindingsDismissed?: DismissedFinding[];
+  } & Unavailable
+> {
   if (!CHECKED_TYPES.has(doc.schemaName)) return {};
   try {
-    const found = await findingsForDocument(
+    const { open, dismissed } = await documentFindings(
       fyo,
       doc.schemaName,
       doc.name,
       drafting,
       scope
     );
-    return found.length ? { controlFindings: found } : {};
+    return {
+      ...(open.length ? { controlFindings: open } : {}),
+      ...(dismissed.length ? { controlFindingsDismissed: dismissed } : {}),
+    };
   } catch (err) {
     return { controlFindingsUnavailable: unavailableLine(err) };
   }
