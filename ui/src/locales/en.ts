@@ -1212,6 +1212,8 @@ export default language({
     'gl.documentType': 'Document type',
     'gl.anyType': 'Any',
     'gl.document': 'Document',
+    'gl.emptyFiltered': 'Nothing from {from} to {to} matches the filters',
+    'gl.emptyFilteredHelp': 'Clear the filters, or pick another period.',
     'gl.clear': 'Clear filters',
     'gl.opening': 'Opening balance',
     'gl.closing': 'Closing balance',

@@ -1298,6 +1298,8 @@ export default language({
     'gl.documentType': 'Rodzaj dokumentu',
     'gl.anyType': 'Dowolny',
     'gl.document': 'Dokument',
+    'gl.emptyFiltered': 'Nic od {from} do {to} nie pasuje do filtrów',
+    'gl.emptyFilteredHelp': 'Wyczyść filtry albo wybierz inny okres.',
     'gl.clear': 'Wyczyść filtry',
     'gl.opening': 'Saldo początkowe',
     'gl.closing': 'Saldo końcowe',

@@ -143,6 +143,13 @@ const active = computed(
       : 0)
 );
 
+/** A filter that leaves rows out (not the period, nor Group by). */
+const rowFiltered = computed(
+  () =>
+    ['account', 'party', 'referenceType', 'referenceName'].some((k) => q(k)) ||
+    !!(dims.value.costCenter || dims.value.project || dims.value.unassigned)
+);
+
 const dimOptions = ref<ReturnType<typeof filterOptions>>({
   costCenters: [],
   projects: [],
@@ -456,14 +463,18 @@ const typeName = (
       @retry="gl.load"
     >
       <template #empty>
+        <!-- Sweep 12-19 (ga3 FU 8): with a row filter set, nothing
+             matching it is not "nothing posted". -->
         <span data-test="report-empty">{{
-          t('report.emptyPeriod', {
+          t(rowFiltered ? 'gl.emptyFiltered' : 'report.emptyPeriod', {
             from: day(period.from),
             to: day(period.to),
           })
         }}</span>
       </template>
-      <template #empty-description>{{ t('report.emptyPeriodHelp') }}</template>
+      <template #empty-description>{{
+        t(rowFiltered ? 'gl.emptyFilteredHelp' : 'report.emptyPeriodHelp')
+      }}</template>
       <template v-if="active" #empty-action>
         <Button variant="outline" data-test="gl-empty-clear" @click="clear">{{
           t('gl.clear')

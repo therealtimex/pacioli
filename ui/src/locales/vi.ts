@@ -1173,6 +1173,8 @@ export default language({
     'gl.documentType': 'Loại chứng từ',
     'gl.anyType': 'Tất cả',
     'gl.document': 'Chứng từ',
+    'gl.emptyFiltered': 'Không có bút toán nào từ {from} đến {to} khớp với bộ lọc',
+    'gl.emptyFilteredHelp': 'Hãy xóa bộ lọc, hoặc chọn kỳ khác.',
     'gl.clear': 'Xóa bộ lọc',
     'gl.opening': 'Số dư đầu kỳ',
     'gl.closing': 'Số dư cuối kỳ',
