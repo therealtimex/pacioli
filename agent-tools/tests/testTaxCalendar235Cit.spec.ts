@@ -417,6 +417,127 @@ test('(h) round 4: a true-up above Q4 moves only Q4; not read: not moved', async
   t.end();
 });
 
+test('(h) round 4 (verifier r4 X1): the true-up on the estimate path, before the return', async (t) => {
+  // At 31 December the year's return is not read: the remainder is the
+  // stated estimate, 60m, less the set-asides left after the move,
+  // 55 − 15 = 40m.
+  const { fyo } = await year2026('2026-12-31');
+  await trueUp(fyo, '15000000');
+  const r = await cal(fyo, '2026-12-31', { annualEstimate: '60000000' });
+  const o = byId(r);
+  t.deepEqual(
+    [
+      o['vn-cit-2026-Q4'].amount,
+      o['vn-cit-final-2026'].amount,
+      o['vn-cit-final-2026'].method,
+      o['vn-cit-final-2026'].booked,
+    ],
+    [M(5), M(20), 'stated', M(15)],
+    'Q4 keeps 5m; the remainder is 60 − 40 = 20m, 15m of it booked in 2026'
+  );
+  t.deepEqual(
+    [cit(r).notBooked, cit(r).difference],
+    [M(5), '0.00'],
+    'the tie holds; 5m not booked'
+  );
+  t.end();
+});
+
+test('(h) round 4 (verifier r4 X2): the true-up is booked: 2027-Q1 is read against the rest only', async (t) => {
+  // 2026's remainder is 345 + 15 = 360m, of which the true-up's 15m is
+  // booked in 2026: 345m is not. A 400m set-aside in 2027-Q1 is read as
+  // 2026's tax up to 345m; 55m stays 2027's.
+  const { fyo } = await year2026('2026-12-31');
+  await trueUp(fyo, '15000000');
+  await je(fyo, '2027-03-31', [
+    ['821', 400e6, 0],
+    ['3334', 0, 400e6],
+  ]);
+  const r = await cal(fyo, '2027-04-02');
+  const o = byId(r);
+  t.deepEqual(
+    [o['vn-cit-final-2026'].amount, o['vn-cit-2027-Q1']?.amount],
+    [M(REM + 15), M(55)],
+    'the remainder 360m; 2027-Q1 keeps 400 − 345 = 55m'
+  );
+  t.ok(
+    r.assumptions.some((a: string) =>
+      /^345000000\.00 of the 3334 credit on 2027-03-31 .* is read as 2026's remainder/.test(
+        a
+      )
+    ),
+    'and says 345m of it is 2026’s'
+  );
+  t.deepEqual(
+    [o['vn-cit-final-2026'].booked, o['vn-cit-final-2026'].bookedIn],
+    [M(REM + 15), '2026-Q4, 2027-Q1'],
+    'booked: the true-up in 2026-Q4 and the rest in 2027-Q1'
+  );
+  t.equal(cit(r).difference, '0.00', 'the tie holds');
+  t.end();
+});
+
+test('correction (round 1 code, verifier r4): VAT paid beyond what was owed is not also [22]', async (t) => {
+  // Both quarters before the 2026-07 form: the ledger. Q1 nets to nothing
+  // (output 50m, input 50m), yet 20m is paid on 03-18; Q2, still running:
+  // output 60m, input 13m, 5m paid on 05-10. [22] is Q1's credit, none:
+  // Q2 is 47m, and the 03-18 payment pays it as a payment, once.
+  const fyo = await newCompany({ chartOfAccounts: VN_CHART, currency: 'VND' });
+  const bank = await bankOf(fyo);
+  const sale = (d: string, m: number) =>
+    je(fyo, d, [
+      [bank, m * 11e6, 0],
+      ['5113', 0, m * 10e6],
+      ['33311', 0, m * 1e6],
+    ]);
+  const buy = (d: string, m: number) =>
+    je(fyo, d, [
+      ['6422', m * 10e6, 0],
+      ['1331', m * 1e6, 0],
+      [bank, 0, m * 11e6],
+    ]);
+  await sale('2026-02-10', 30);
+  await sale('2026-03-10', 20);
+  await buy('2026-02-12', 10);
+  await buy('2026-03-12', 40);
+  await je(fyo, '2026-03-18', [
+    ['33311', 20e6, 0],
+    [bank, 0, 20e6],
+  ]);
+  await sale('2026-04-10', 50);
+  await sale('2026-05-05', 10);
+  await buy('2026-04-12', 10);
+  await buy('2026-05-06', 3);
+  await je(fyo, '2026-05-10', [
+    ['33311', 5e6, 0],
+    [bank, 0, 5e6],
+  ]);
+  const r = await cal(fyo, '2026-05-17', { vatFrequency: 'quarterly' });
+  const o = byId(r);
+  t.deepEqual(
+    [
+      o['vn-vat-2026-Q1'],
+      o['vn-vat-2026-Q2']?.amount,
+      o['vn-vat-2026-Q2']?.paid,
+      o['vn-vat-2026-Q2']?.source,
+    ],
+    [
+      undefined,
+      M(47),
+      M(25),
+      '33311 less 1331, 2026-04-01 to 2026-05-17, by get_vat_return’s ledger classification (offsets, payments and FCT withholdings out), less [22] (0)',
+    ],
+    'Q1 owes nothing; Q2 is 47m, no [22], paid 20m + 5m'
+  );
+  const vat = r.ties.find((x: Any) => x.queue === 'vn-vat');
+  t.deepEqual(
+    [vat.balance, vat.unpaid, vat.difference],
+    [M(22), M(22), '0.00'],
+    'the VAT tie holds: 22m in the ledger, 22m unpaid'
+  );
+  t.end();
+});
+
 test('S3-1: insurance posted in three entries; a reimbursement', async (t) => {
   const fyo = await newCompany({ chartOfAccounts: VN_CHART, currency: 'VND' });
   const bank = await bankOf(fyo);

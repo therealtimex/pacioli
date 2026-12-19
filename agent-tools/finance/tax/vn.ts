@@ -504,6 +504,9 @@ export async function vietnam(
         ans.assumptions.push(
           `The VAT filing frequency is saved from ${vatStretches[0].from}: VAT before it is in the opening item, undated.`
         );
+      // [22] is the previous period's [43]: its own net, credit negative.
+      // undefined: no listed period before; null: its figure is unknown.
+      let prevNet: Units | null | undefined;
       for (const p of periods) {
         const ended = p.to <= asOf;
         const base = {
@@ -528,13 +531,19 @@ export async function vietnam(
             { output: ZERO, input: ZERO },
             contractors
           );
+          // After a listed period, [22] is that period's credit: a balance
+          // read would also take in a payment beyond what was owed, which
+          // is allocated to this period as a payment as well (correction,
+          // #235 round 4). The first period reads the balance before it.
           const carried =
-            (await balanceBefore(fyo, inp, p.from)) +
-            (await balanceBefore(fyo, out, p.from)) +
-            (await heldSum(
-              (a) => balanceBefore(fyo, a, p.from),
-              [...holdOut, ...holdIn]
-            ));
+            prevNet !== undefined && prevNet !== null
+              ? -prevNet
+              : (await balanceBefore(fyo, inp, p.from)) +
+                (await balanceBefore(fyo, out, p.from)) +
+                (await heldSum(
+                  (a) => balanceBefore(fyo, a, p.from),
+                  [...holdOut, ...holdIn]
+                ));
           const v22 = carried > ZERO ? carried : ZERO;
           // Held VAT: the holding accounts' movement (an invoice's VAT on
           // its date; a release moves it to 33311, netting to nothing).
@@ -546,6 +555,7 @@ export async function vietnam(
             (await heldSum((a) => creditMovement(fyo, a, p.from, to), holdIn));
           const amount =
             u(tie.outputVat.ledger) - u(tie.inputVat.ledger) + heldNet - v22;
+          prevNet = amount;
           if (amount === ZERO) continue;
           items.push(
             obligation({
@@ -574,6 +584,7 @@ export async function vietnam(
         } catch (e) {
           const code = refusalCode(e);
           if (!code) throw e;
+          prevNet = null;
           items.push(
             obligation({
               ...base,
@@ -602,6 +613,7 @@ export async function vietnam(
         const v40 = u(ind['40']);
         const v43 = u(ind['43']);
         const amount = v40 > ZERO ? v40 : v43 > ZERO ? -v43 : ZERO;
+        prevNet = amount;
         if (amount === ZERO) continue;
         items.push(
           obligation({
@@ -951,12 +963,22 @@ export async function vietnam(
             }
           }
           if (prior > ZERO) {
-            remItem.booked = prior;
+            // Added to what N booked itself (its 31 December true-up,
+            // round 4), up to the remainder.
+            const before = remItem.booked ?? ZERO;
+            const amount = remItem.o.amount ?? ZERO;
+            const total = before + prior < amount ? before + prior : amount;
+            remItem.booked = total;
             for (const b of booked) remItem.bookedBy.add(b.row.name);
             remItem.o.extra = {
               ...(remItem.o.extra ?? {}),
-              bookedIn: `${y}-Q1`,
-              booked: money(prior),
+              bookedIn:
+                before > ZERO
+                  ? `${String(
+                      remItem.o.extra?.bookedIn ?? `${y - 1}-Q4`
+                    )}, ${y}-Q1`
+                  : `${y}-Q1`,
+              booked: money(total),
             };
           }
         }
@@ -1221,10 +1243,9 @@ export async function vietnam(
             continue;
           }
         }
-        if (y !== citYear) {
-          trueUpNotMoved(`${y}'s final remainder is not read`);
-          continue;
-        }
+        // A year after citYear, read in its January: its Q4 is not in the
+        // books yet, so there is no true-up to move (verifier r4 X4).
+        if (y !== citYear) continue;
         const base = facts.annualFinalised ?? facts.annualEstimate;
         const from =
           facts.annualFinalised !== undefined

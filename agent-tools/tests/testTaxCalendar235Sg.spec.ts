@@ -22,6 +22,7 @@ import setupInstance from 'setup/setupInstance';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { invokeAgentTool } from '../invoke';
+import { handleViewRequest } from '../viewHttp';
 import { setTaxFilingFrequency } from '../taxFilingFrequency';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -459,6 +460,85 @@ test('round 4: the owner’s saved GST period, lined up with the year end', asyn
     ['sg-gst'],
     'cleared: unknown again'
   );
+  t.end();
+});
+
+test('round 4 (verifier r4 X12, X13, X8): saved later than the window; the view’s year end; a March year end', async (t) => {
+  const who = {
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human' as const,
+    reason: 'synthetic: the GST accounting period',
+  };
+  const TOKEN = 'test-approver-token-235-r4-sg-view-0123456';
+  const was = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  const view = async () =>
+    (
+      (await handleViewRequest(
+        {
+          method: 'GET',
+          route: 'tax-filing' as Any,
+          query: {},
+          headers: { authorization: `Bearer ${TOKEN}` },
+        },
+        { getFyo: () => fyo }
+      )) as { status: number; payload: Any }
+    ).payload.taxFiling;
+  const refusal = async (from: string, months: number) => {
+    try {
+      await setTaxFilingFrequency(fyo, { stretches: [{ from, months }] }, who);
+      return null;
+    } catch (e) {
+      return String((e as Any).message);
+    }
+  };
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  const fy = [s.fiscalYearStart, s.fiscalYearEnd];
+  try {
+    // X12: saved from a month after the window's start.
+    await setTaxFilingFrequency(
+      fyo,
+      { stretches: [{ from: '2026-07', months: 3 }] },
+      who
+    );
+    const r = await cal('2027-01-12', { gstPeriodMonths: undefined });
+    t.ok(
+      r.assumptions.includes(
+        'The GST accounting period is saved from 2026-07: GST before it is in the opening item, undated.'
+      ),
+      'GST before the saved period is in the opening item, and the answer says so'
+    );
+    // X13: the card lines periods up with the view's year end.
+    t.deepEqual(
+      [(await view()).choice, (await view()).fyEndMonth],
+      ['gstPeriod', 12],
+      'the view: GST, a December year end'
+    );
+    // X8: a year ending 31 March; six-month periods are April–September
+    // and October–March.
+    await s.setAndSync({
+      fiscalYearStart: '2026-04-01',
+      fiscalYearEnd: '2027-03-31',
+    } as DocValueMap);
+    t.equal((await view()).fyEndMonth, 3, 'the view: a March year end');
+    t.match(
+      String(await refusal('2026-07', 6)),
+      /ending in March: they start in 2026-04 or 2026-10/,
+      'six months from July: refused, naming April and October'
+    );
+    t.equal(
+      await refusal('2026-10', 6),
+      null,
+      'six months from October: saved'
+    );
+  } finally {
+    await s.setAndSync({
+      fiscalYearStart: fy[0],
+      fiscalYearEnd: fy[1],
+    } as DocValueMap);
+    await setTaxFilingFrequency(fyo, { stretches: [] }, who);
+    process.env.PACIOLI_APPROVER_TOKEN = was;
+  }
   t.end();
 });
 
