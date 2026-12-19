@@ -369,8 +369,6 @@ export async function periodCloseCheck(
   );
   const stock = await openingStockTwice(fyo, args.toDate);
   const sources = await sourceFilesIn(fyo, args.fromDate, args.toDate);
-  // Issue 237: open control findings in the period, a reminder only; read
-  // through the wrapper that can't throw.
   const equity = await equityOutsideEquity(fyo, {
     asOf: args.toDate,
     withBalance: true,
@@ -380,6 +378,8 @@ export async function periodCloseCheck(
     toDate: args.toDate,
     withAmount: true,
   });
+  // Issue 237: open control findings in the period, a reminder only; read
+  // through the wrapper that can't throw.
   const controls = await withOpenControlFindings(
     fyo,
     args.fromDate,

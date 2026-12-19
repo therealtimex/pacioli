@@ -164,6 +164,31 @@ test('Singapore set up before: listed with balances and the way out; the close c
   }
 });
 
+test('a numbered account keeps its number in its name; the rule reads the chart name without it', async (t) => {
+  // Verifier S4 (v44): "Capital - 3101" is "Capital" with its number.
+  const fyo = await company('Singapore');
+  try {
+    await fyo.doc
+      .getNewDoc('Account', {
+        name: 'Capital - 3101',
+        accountNumber: '3101',
+        parentAccount: 'Liabilities',
+        isGroup: false,
+        rootType: 'Liability',
+      })
+      .sync();
+    t.deepEqual(
+      (await mismatches(fyo)).accounts.map((a: Any) => [
+        a.account,
+        a.accountNumber,
+      ]),
+      [['Capital - 3101', '3101']]
+    );
+  } finally {
+    await fyo.close();
+  }
+});
+
 test('India set up before: no Equity group to move to, and the words say so', async (t) => {
   const fyo = await company('India');
   try {

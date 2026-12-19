@@ -721,6 +721,16 @@ test('issue 243 piece 2: equity kept under Assets (Guatemala set up before) is n
     [loan, 0, '500000'],
     ['Capital', 0, '250000'],
   ]);
+  // Verifier S4 (v44): an equity account under Assets with entries that
+  // net to 0 is not named.
+  await je(g, '2026-10-02', [
+    [BANK, '1000', 0],
+    ['Utilidades Retenidas', 0, '1000'],
+  ]);
+  await je(g, '2026-10-03', [
+    ['Utilidades Retenidas', '1000', 0],
+    [BANK, 0, '1000'],
+  ]);
   await setCovenants(g, {
     lender: 'Bank D',
     covenants: [
