@@ -2306,7 +2306,7 @@ export default language({
     'settings.taxDep.open': 'Form {form}',
     // issue 120 (task cs1): Singapore's Form C-S account lists row.
     'settings.group.lenders': 'Lenders',
-    'settings.covenants.intro': 'What each lender requires of your books (its covenants). Only you change them; the weekly brief warns when cash is forecast below a lender’s minimum.',
+    'settings.covenants.intro': 'What each lender requires of your books (its covenants). Only you change them. The lender pack tests them at any month end you ask for, and the weekly brief says when one was not met or cash is forecast below a lender’s minimum.',
     'settings.covenants.title': 'Covenants with {lender}',
     'settings.covenants.add': 'Add a lender’s covenants',
     'settings.covenants.what': 'Minimum cash, current ratio, quick ratio, debt to equity and debt service cover: what the lender requires and how often it tests it.',

@@ -43,7 +43,21 @@ export type Op =
   /** The smallest input, the earliest (first) on a tie. */
   | 'minEarliest'
   /** How many inputs. */
-  | 'count';
+  | 'count'
+  /** inputs[0] ÷ inputs[1], to 6 places, half away from zero (kpis ratio). */
+  | 'ratio'
+  /** inputs[0] × inputs[1], exact (a threshold times an amount). */
+  | 'product'
+  /** inputs[0] ÷ inputs[1], to `places`, half away from zero (money). */
+  | 'quotient'
+  /** inputs[0] ÷ inputs[1] × 100, to one place, half away from zero. */
+  | 'percent'
+  /**
+   * max(0, min(inputs[0], −inputs[1])): what one document moved between
+   * two sides, e.g. a loan's debit paid from cash (inputs[1] is the cash
+   * side's debit − credit, so −inputs[1] is the cash paid out).
+   */
+  | 'pairedMin';
 
 interface Base {
   id: string;
@@ -65,7 +79,8 @@ export interface DerivedLine extends Base {
   status: 'available';
   /** An exact amount, or a count, as a string. */
   value: string;
-  formula: { op: Op; sentence: Words };
+  /** `places`: the quotient op's (the currency's decimals). */
+  formula: { op: Op; sentence: Words; places?: number };
   inputs: string[];
   /** minEarliest: the input line chosen. */
   chosen?: string;
@@ -83,7 +98,12 @@ export interface UnavailableLine extends Base {
   code?: string;
   /** UNKNOWN: the fact that is missing. */
   fact?: string;
-  source?: { tool: string; input?: Record<string, unknown> };
+  /**
+   * `path`: a REFUSED line whose source answers with the refusal inside
+   * its answer, not by refusing the call (get_finance_kpis'
+   * workingCapital.reason NO_CURRENT_GROUPS): the code is there.
+   */
+  source?: { tool: string; input?: Record<string, unknown>; path?: string };
 }
 
 export type Line = SourceLine | DerivedLine | UnavailableLine;
@@ -146,6 +166,37 @@ export function exactSum(values: string[], signs?: number[]): string {
     total += (signs?.[i] ?? 1) < 0 ? -v : v;
   });
   return toString(total, places);
+}
+
+/** a × b, exact. */
+export function exactProduct(a: string, b: string): string {
+  const x = scaled(a);
+  const y = scaled(b);
+  return toString(x.units * y.units, x.places + y.places);
+}
+
+/** a ÷ b to `places`, half away from zero; null when b is 0. */
+export function exactQuotient(
+  a: string,
+  b: string,
+  places: number
+): string | null {
+  const x = scaled(a);
+  const y = scaled(b);
+  if (y.units === 0n) return null;
+  // (X / 10^px) / (Y / 10^py) × 10^places = X × 10^(py + places) / (Y × 10^px)
+  let n = x.units * 10n ** BigInt(y.places + places);
+  let d = y.units * 10n ** BigInt(x.places);
+  if (d < 0n) {
+    n = -n;
+    d = -d;
+  }
+  const neg = n < 0n;
+  const a2 = neg ? -n : n;
+  const q = a2 / d;
+  const r = a2 % d;
+  const rounded = r * 2n >= d ? q + 1n : q;
+  return toString(neg ? -rounded : rounded, places);
 }
 
 /** -1, 0, 1 for exact decimal strings. */
@@ -249,7 +300,8 @@ export class PackBuilder {
     op: Op,
     inputs: string[],
     formula: Words,
-    words: (value: string, detail?: Record<string, unknown>) => Words
+    words: (value: string, detail?: Record<string, unknown>) => Words,
+    places?: number
   ): DerivedLine | UnavailableLine {
     const lines = inputs.map((i) => this.get(i));
     const missing = lines.find((l) => l.status !== 'available');
@@ -285,6 +337,28 @@ export class PackBuilder {
       case 'count':
         value = String(lines.length);
         break;
+      case 'product':
+        value = exactProduct(values[0], values[1]);
+        break;
+      case 'ratio':
+      case 'quotient':
+      case 'percent': {
+        const q = exactQuotient(
+          op === 'percent' ? exactProduct(values[0], '100') : values[0],
+          values[1],
+          op === 'ratio' ? 6 : op === 'percent' ? 1 : places ?? 2
+        );
+        // A zero divisor is the engine's to catch first (an UNKNOWN line).
+        if (q === null) throw new Error(`pack line ${id}: ÷ 0`);
+        value = q;
+        break;
+      }
+      case 'pairedMin': {
+        const paid = exactSum([values[1]], [-1]);
+        const m = compareExact(values[0], paid) < 0 ? values[0] : paid;
+        value = compareExact(m, '0') > 0 ? m : '0';
+        break;
+      }
     }
     const detail = (chosen as SourceLine | undefined)?.detail;
     return this.add<DerivedLine>({
@@ -292,7 +366,11 @@ export class PackBuilder {
       kind: 'derived',
       status: 'available',
       value,
-      formula: { op, sentence: formula },
+      formula: {
+        op,
+        sentence: formula,
+        ...(op === 'quotient' ? { places: places ?? 2 } : {}),
+      },
       inputs,
       ...(chosen ? { chosen: chosen.id } : {}),
       ...(detail ? { detail } : {}),
@@ -309,7 +387,7 @@ export class PackBuilder {
       issue?: string;
       code?: string;
       fact?: string;
-      source?: { tool: string; input?: Record<string, unknown> };
+      source?: { tool: string; input?: Record<string, unknown>; path?: string };
       kind?: 'source' | 'derived';
     } = {}
   ): UnavailableLine {

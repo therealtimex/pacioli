@@ -3134,7 +3134,7 @@ export default language({
     'settings.taxDep.open': 'Formularz {form}',
     // issue 120 (task cs1): Singapore's Form C-S account lists row.
     'settings.group.lenders': 'Kredytodawcy',
-    'settings.covenants.intro': 'Czego każdy kredytodawca wymaga od Twoich ksiąg (kowenanty). Zmieniasz je tylko Ty; tygodniowy raport ostrzega, gdy prognozowana gotówka spada poniżej minimum kredytodawcy.',
+    'settings.covenants.intro': 'Czego każdy kredytodawca wymaga od Twoich ksiąg (kowenanty). Zmieniasz je tylko Ty. Raport dla kredytodawcy sprawdza je na koniec wybranego przez Ciebie miesiąca, a tygodniowy raport mówi, gdy któryś nie został spełniony lub prognozowana gotówka spada poniżej minimum kredytodawcy.',
     'settings.covenants.title': 'Kowenanty z {lender}',
     'settings.covenants.add': 'Dodaj kowenanty kredytodawcy',
     'settings.covenants.what': 'Minimalna gotówka, płynność bieżąca, płynność szybka, zadłużenie do kapitału własnego i pokrycie obsługi długu: czego wymaga kredytodawca i jak często to sprawdza.',

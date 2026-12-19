@@ -6,7 +6,8 @@
  * - every derived line: its op recomputed from its input lines (in pesa,
  *   not the pack's own arithmetic) gives its value;
  * - every unavailable line has its reason's field (issue, code or fact),
- *   and a REFUSED line with a source refuses with that code again;
+ *   and a REFUSED line with a source refuses with that code again (or,
+ *   with a path, answers with that code there);
  * - no line lacks a source, a formula or a reason; every id the sections,
  *   decisions and unknowns name exists; every unavailable line is in the
  *   unknowns, and every quoted unknown is its source's text.
@@ -16,6 +17,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
+import { roundHalfAwayFromZero } from 'utils/currency';
 import type { Test } from 'tape';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -108,6 +110,30 @@ function recompute(
       });
       return { value: String(ins[i].value), chosen: ins[i].id };
     }
+    case 'product':
+      return { value: p[0].mul(p[1]).toString() };
+    case 'ratio':
+    case 'quotient':
+    case 'percent': {
+      const places =
+        l.formula.op === 'ratio'
+          ? 6
+          : l.formula.op === 'percent'
+          ? 1
+          : l.formula.places ?? 2;
+      if (p[1].isZero()) return 'a zero divisor';
+      const top = l.formula.op === 'percent' ? p[0].mul(100) : p[0];
+      return {
+        value: roundHalfAwayFromZero(top.div(p[1]), places)
+          .round(places)
+          .toString(),
+      };
+    }
+    case 'pairedMin': {
+      const paid = p[1].neg();
+      const m = p[0].lt(paid) ? p[0] : paid;
+      return { value: (m.isPositive() ? m : fyo.pesa(0)).toString() };
+    }
     default:
       return `op ${String(l.formula.op)}`;
   }
@@ -138,7 +164,17 @@ export async function checkEquality(
     if (l.status === 'unavailable') {
       const p = unavailableProblem(l);
       if (p) problems.push(p);
-      if (l.reason === 'REFUSED' && l.source) {
+      if (l.reason === 'REFUSED' && l.source?.path) {
+        // The source answers, with the refusal's code inside its answer.
+        const r = await answer(l.source.tool, l.source.input);
+        const code = r.ok ? at(r.result, l.source.path) : r.code;
+        if (!r.ok || code !== l.code)
+          problems.push(
+            `${l.id}: ${l.source.tool} now gives ${
+              r.ok ? String(code) : r.code
+            } at ${l.source.path}, not ${String(l.code)}`
+          );
+      } else if (l.reason === 'REFUSED' && l.source) {
         const r = await answer(l.source.tool, l.source.input);
         if (r.ok || r.code !== l.code)
           problems.push(

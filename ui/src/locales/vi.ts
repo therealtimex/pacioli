@@ -2765,7 +2765,7 @@ export default language({
     'settings.taxDep.open': 'Mẫu {form}',
     // issue 120 (task cs1): Singapore's Form C-S account lists row.
     'settings.group.lenders': 'Bên cho vay',
-    'settings.covenants.intro': 'Những gì mỗi bên cho vay yêu cầu với sổ sách của bạn (các cam kết). Chỉ bạn thay đổi chúng; báo cáo tuần cảnh báo khi tiền dự báo xuống dưới mức tối thiểu của bên cho vay.',
+    'settings.covenants.intro': 'Những gì mỗi bên cho vay yêu cầu với sổ sách của bạn (các cam kết). Chỉ bạn thay đổi chúng. Báo cáo cho bên cho vay kiểm tra chúng tại cuối tháng bạn chọn, và báo cáo tuần cho biết khi một cam kết không đạt hoặc tiền dự báo xuống dưới mức tối thiểu của bên cho vay.',
     'settings.covenants.title': 'Cam kết với {lender}',
     'settings.covenants.add': 'Thêm cam kết của một bên cho vay',
     'settings.covenants.what': 'Tiền tối thiểu, hệ số thanh toán hiện hành, hệ số thanh toán nhanh, nợ trên vốn chủ sở hữu và hệ số khả năng trả nợ: bên cho vay yêu cầu gì và kiểm tra bao lâu một lần.',
