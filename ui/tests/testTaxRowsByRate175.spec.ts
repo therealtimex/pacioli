@@ -157,6 +157,8 @@ test('an order’s confirm card: a row per rate, and no empty "(%)"', async (t) 
   const changed = await card(null);
   t.equal(changed.length, 2, changed.join(' | '));
   t.notOk(changed[0].includes('%'), `no rate and no "%": ${changed[0]}`);
+  // Sweep 12-19 (pr1 FU 3): it says "Tax" as the rows beside it do.
+  t.ok(changed[0].startsWith('Tax '), `"Tax" first: ${changed[0]}`);
   t.ok(/12%/.test(changed[1]), 'the one-rate row keeps its own');
   t.end();
 });

@@ -7931,6 +7931,7 @@ export default language({
     'confirm.rate': '{currency} at {rate} (the order’s own rate)',
     'confirm.col.unit': 'Unit',
     'confirm.taxRow': 'Tax {account} ({rate}%)',
+    'confirm.taxRowNoRate': 'Tax {account}',
     'confirm.total': 'Total {currency}',
     'confirm.company.above':
       'In {currency}: {total}, above the sign-off threshold of {threshold}.',

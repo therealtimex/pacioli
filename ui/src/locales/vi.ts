@@ -7739,6 +7739,7 @@ export default language({
     'confirm.rate': '{currency} theo tỷ giá {rate} (tỷ giá của đơn)',
     'confirm.col.unit': 'Đơn vị',
     'confirm.taxRow': 'Thuế {account} ({rate}%)',
+    'confirm.taxRowNoRate': 'Thuế {account}',
     'confirm.total': 'Tổng {currency}',
     'confirm.company.above':
       'Quy ra {currency}: {total}, vượt ngưỡng phê duyệt {threshold}.',

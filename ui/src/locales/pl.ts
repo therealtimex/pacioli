@@ -8377,6 +8377,7 @@ export default language({
     'confirm.rate': '{currency} po kursie {rate} (kurs zamówienia)',
     'confirm.col.unit': 'Jednostka',
     'confirm.taxRow': 'Podatek {account} ({rate}%)',
+    'confirm.taxRowNoRate': 'Podatek {account}',
     'confirm.total': 'Razem {currency}',
     'confirm.company.above':
       'W {currency}: {total}, powyżej progu zatwierdzenia {threshold}.',
