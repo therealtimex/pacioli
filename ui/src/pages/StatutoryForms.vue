@@ -22,8 +22,17 @@
  * to 767 px (`tbl-cards-md`), so it doesn't scroll inside its box at
  * 640 px in Vietnamese (Product/UX vp1 S4-3); its box hugs from 768.
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import type { RouteLocationRaw } from 'vue-router';
 import {
   coverageCount,
   formDates,
@@ -46,14 +55,16 @@ import {
   type StatutoryForm,
 } from '../lib/reports';
 import { csvFileName } from '../lib/statements';
-import { isOwnerSignIn, session, t } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import {
   GSTR1_ID,
   gstIssueKey,
   isGstForm,
   isIndia,
 } from '../lib/gst';
-import { amt, day, today } from '../lib/format';
+import { amt, day, isIsoDate, num, today } from '../lib/format';
+import { openingDay, preselectYear, VND_FORMS } from '../lib/vndStatements';
+import type { Span, StatementRatesView } from '../lib/vndStatements';
 import { earlierTypeIn, typesFor } from '../lib/typeHistory';
 import { isVietnam } from '../lib/vatReturn';
 import { ApiError } from '../lib/api';
@@ -78,6 +89,7 @@ import { focusAfterIfStill } from '../lib/focusHeading';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
+import Dialog from '../components/ui/Dialog.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -89,6 +101,7 @@ import FormTieAlert from '../components/FormTieAlert.vue';
 import LoanInterestAccounts from '../components/LoanInterestAccounts.vue';
 import Gstr1Tables from '../components/Gstr1Tables.vue';
 import WholeText from '../components/WholeText.vue';
+import VndStatementRates from '../components/VndStatementRates.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -340,12 +353,285 @@ const chosen = computed<FormSummary | null>(() => {
   return all.find((f) => f.id === id) ?? all.find((f) => f.applies) ?? null;
 });
 
+/* ---- issue 111 C2 (task vn11; Product/UX 18): statements in VND ---- */
+
+/**
+ * Offered to a Vietnamese company on Circular 99 keeping its books in
+ * another currency, on B01-DN, B02-DN and B03-DN.
+ */
+const vndOffered = computed(
+  () =>
+    vietnam.value &&
+    dayType.value === 'tt99' &&
+    !!session.company?.currency &&
+    session.company.currency !== 'VND'
+);
+const vndForm = computed(
+  () =>
+    !!chosen.value &&
+    (VND_FORMS as readonly string[]).includes(chosen.value.id)
+);
+/** Q1: in the address; kept across the three, hidden (not cleared) on others. */
+const inVnd = computed(
+  () => vndOffered.value && vndForm.value && route.query.currency === 'VND'
+);
+const yearAsked = computed(() =>
+  typeof route.query.year === 'string' && isIsoDate(route.query.year)
+    ? route.query.year
+    : null
+);
+const vndRates = useLoad(async () => {
+  if (!inVnd.value) return null;
+  return (
+    await api.view<{ vndStatementRates: StatementRatesView }>(
+      token(),
+      'vnd-statement-rates',
+      { fiscalYear: yearAsked.value ?? period.value.to }
+    )
+  ).vndStatementRates;
+});
+/**
+ * S2-1: whole fiscal years that have ended: the one asked for, else the
+ * one holding the bar's end, else the latest.
+ */
+const vndYear = computed<Span | null>(() => {
+  const v = vndRates.data.value;
+  if (!v) return null;
+  return (
+    v.years.find((y) => y.fromDate === yearAsked.value) ??
+    preselectYear(v.years, yearAsked.value ?? period.value.to)
+  );
+});
+/** What was read is the year shown's. */
+const vndReady = computed(
+  () =>
+    !!vndYear.value &&
+    vndRates.data.value?.fiscalYear.fromDate === vndYear.value.fromDate
+);
+const vndComplete = computed(
+  () => vndReady.value && !!vndRates.data.value?.complete
+);
+const vndChanging = ref(false);
+const vndAsking = computed(
+  () => inVnd.value && vndReady.value && (!vndComplete.value || vndChanging.value)
+);
+function setCurrency(vnd: boolean) {
+  if (vnd === inVnd.value) return;
+  const q = { ...route.query };
+  if (vnd) q.currency = 'VND';
+  else {
+    delete q.currency;
+    delete q.year;
+    // S2-1: back in the books' currency, the bar shows the year's dates.
+    const y = vndReady.value ? vndYear.value : null;
+    if (y) {
+      q.to = y.toDate;
+      if (chosen.value && formDates(chosen.value) === 'period')
+        q.from = y.fromDate;
+    }
+  }
+  vndChanging.value = false;
+  void router.replace({ query: q });
+}
+function setYear(fromDate: string) {
+  vndChanging.value = false;
+  void router.replace({ query: { ...route.query, year: fromDate } });
+}
+// The year shown isn't the one read (none asked, or not ended): ask for it.
+watch(
+  () => vndRates.data.value,
+  (v) => {
+    const y = vndYear.value;
+    if (v && y && v.fiscalYear.fromDate !== y.fromDate)
+      void router.replace({ query: { ...route.query, year: y.fromDate } });
+  }
+);
+watch(
+  () => `${inVnd.value ? 1 : 0} ${yearAsked.value ?? ''} ${period.value.to}`,
+  () => {
+    if (inVnd.value) void vndRates.load({ keep: true });
+  }
+);
+
+/** S3-4: what is typed, per year, kept while the page is open. */
+const vndTyped = reactive<Record<string, Record<string, string>>>({});
+function vndType(key: string, text: string) {
+  const y = vndYear.value;
+  if (y) (vndTyped[y.fromDate] ??= {})[key] = text;
+}
+const vndUnsaved = computed(
+  () => Object.values(vndTyped).flatMap((o) => Object.keys(o)).length
+);
+const vndNotice = ref('');
+const vndSection = ref<{ focusFirst: () => void } | null>(null);
+async function vndFocus(id: string) {
+  await nextTick();
+  if (typeof document !== 'undefined') document.getElementById(id)?.focus();
+}
+async function vndSaved(actionId: string | null) {
+  const y = vndYear.value;
+  if (y) delete vndTyped[y.fromDate];
+  vndChanging.value = false;
+  vndNotice.value = t('forms.vnd.saved', { id: actionId ?? '' });
+  const wasComplete = vndComplete.value;
+  await vndRates.load({ keep: true });
+  // S3-3: the rates line above the form, once it is read again, or what is
+  // still asked. Completing the year reads the form (the watch below);
+  // a change to a complete year reads it here.
+  if (vndComplete.value) {
+    vndFocusLine = true;
+    if (wasComplete) await form.load({ keep: true });
+  } else await vndFocus('vnd-saved-notice');
+}
+let vndFocusLine = false;
+async function vndChange() {
+  vndNotice.value = '';
+  vndChanging.value = true;
+  await nextTick();
+  vndSection.value?.focusFirst();
+}
+async function vndCancel() {
+  const y = vndYear.value;
+  if (y) delete vndTyped[y.fromDate];
+  vndChanging.value = false;
+  await vndFocus('vnd-change');
+}
+
+/* Leaving with rates typed and not saved: the rates page's guard. */
+const vndLeaving = ref<RouteLocationRaw | null>(null);
+let vndLeaveAnyway = false;
+const stopVndGuard = router.beforeEach((to, from) => {
+  if (!session.token) return true;
+  if (to.path === from.path || !vndUnsaved.value || vndLeaveAnyway)
+    return true;
+  vndLeaving.value = to.fullPath;
+  return false;
+});
+function vndLeave() {
+  const to = vndLeaving.value;
+  vndLeaveAnyway = true;
+  vndLeaving.value = null;
+  if (to) void router.push(to);
+}
+function vndBeforeUnload(e: BeforeUnloadEvent) {
+  if (vndUnsaved.value) e.preventDefault();
+}
+// Signed out, or the sign-in expired: nothing typed stays.
+watch(
+  () => session.token,
+  (signedIn) => {
+    if (signedIn) return;
+    for (const k of Object.keys(vndTyped)) delete vndTyped[k];
+    vndLeaving.value = null;
+  }
+);
+onMounted(() => {
+  if (typeof window !== 'undefined' && window.addEventListener)
+    window.addEventListener('beforeunload', vndBeforeUnload);
+});
+onBeforeUnmount(() => {
+  stopVndGuard();
+  if (typeof window !== 'undefined' && window.removeEventListener)
+    window.removeEventListener('beforeunload', vndBeforeUnload);
+});
+
+interface VndTranslation {
+  from: string;
+  input: {
+    closingRate?: string;
+    openingRate?: string;
+    averageRate?: string;
+    comparativeAverageRate?: string;
+    spotRates?: { date: string; rate: string }[];
+    equityAtStart?: { account: string; amount: string }[];
+  };
+  saved?: {
+    savedOn: string | null;
+    replacedOn: string | null;
+    used: { fromYearBefore?: true }[];
+  };
+}
+/** S3-6: the header and the rates line in the page's words, from the rates. */
+const vndLine = computed(() => {
+  const tr = (form.data.value as { translation?: VndTranslation } | null)
+    ?.translation;
+  const y = vndYear.value;
+  if (!inVnd.value || !tr || !y) return null;
+  const i = tr.input;
+  const lines: string[] = [];
+  if (i.closingRate)
+    lines.push(
+      t('forms.vnd.line.closingRate', {
+        rate: num(i.closingRate),
+        date: day(y.toDate),
+      })
+    );
+  if (i.averageRate)
+    lines.push(t('forms.vnd.line.averageRate', { rate: num(i.averageRate) }));
+  if (i.openingRate)
+    lines.push(
+      t('forms.vnd.line.openingRate', {
+        rate: num(i.openingRate),
+        date: day(openingDay(y.fromDate)),
+      })
+    );
+  if (i.comparativeAverageRate)
+    lines.push(
+      t('forms.vnd.line.comparativeAverageRate', {
+        rate: num(i.comparativeAverageRate),
+      })
+    );
+  if (i.spotRates?.length)
+    lines.push(
+      t('forms.vnd.line.spotRates', {
+        list: i.spotRates
+          .map((x) => `${day(x.date)}: ${num(x.rate)}`)
+          .join('; '),
+      })
+    );
+  if (i.equityAtStart?.length)
+    lines.push(
+      t('forms.vnd.line.equityAtStart', {
+        date: day(y.fromDate),
+        list: i.equityAtStart
+          .map((x) => `${x.account}: ${amt(x.amount, 'VND')}`)
+          .join('; '),
+      })
+    );
+  const saved = tr.saved;
+  return {
+    header: t('forms.vnd.header', { from: tr.from }),
+    lines,
+    saved: saved?.savedOn
+      ? t(
+          saved.replacedOn
+            ? 'forms.vnd.line.savedReplacing'
+            : 'forms.vnd.line.saved',
+          { date: day(saved.savedOn), earlier: day(saved.replacedOn) }
+        ) +
+        (saved.used.some((u) => u.fromYearBefore)
+          ? ` ${t('forms.vnd.line.yearBefore')}`
+          : '')
+      : '',
+  };
+});
+
+const SAVED_RATES = JSON.stringify({ saved: true });
+/** The dates read: the year shown in VND, else the bar's. */
+const readDates = () => {
+  const y = inVnd.value && vndReady.value ? vndYear.value : null;
+  return y
+    ? { from: y.fromDate, to: y.toDate, translation: SAVED_RATES }
+    : { from: period.value.from, to: period.value.to };
+};
 const params = (format?: string) => {
   const f = chosen.value!;
+  const d = readDates();
   return {
     form: f.id,
-    ...formParams(formDates(f), period.value.from, period.value.to),
+    ...formParams(formDates(f), d.from, d.to),
     format,
+    ...(d.translation ? { translation: d.translation } : {}),
   };
 };
 /**
@@ -419,6 +705,7 @@ const form = useLoad(async () => {
   const f = chosen.value;
   if (!f || f.id === GSTR1_ID) return null;
   if (interimOff.value) return null;
+  if (inVnd.value && !vndComplete.value) return null;
   try {
     return (
       await api.view<{ statutoryForm: StatutoryForm }>(
@@ -466,11 +753,13 @@ const pdfError = ref('');
 function formFileName(ext: 'csv' | 'pdf'): string {
   const f = chosen.value;
   if (!f) return `form.${ext}`;
+  const d = readDates();
+  // S3-8: VND in the name, so a download in each currency keeps its own.
   return csvFileName(
     f.id,
-    formDates(f) === 'period' ? period.value.from : null,
-    period.value.to
-  ).replace(/\.csv$/, `.${ext}`);
+    formDates(f) === 'period' ? d.from : null,
+    d.to
+  ).replace(/\.csv$/, `${d.translation ? '_VND' : ''}.${ext}`);
 }
 /** ui r153 (Product/UX r152 S4-1): one refusal shown, the latest try's. */
 const csvButton = ref<{ clearError: () => void } | null>(null);
@@ -481,9 +770,11 @@ async function savePdf() {
   csvButton.value?.clearError();
   try {
     const f = chosen.value;
+    const d = readDates();
     const p = await api.formPdf(token(), {
       form: f.id,
-      ...formParams(formDates(f), period.value.from, period.value.to),
+      ...formParams(formDates(f), d.from, d.to),
+      ...(d.translation ? { translation: d.translation } : {}),
     });
     downloadBytes(p.bytes, formFileName('pdf'));
   } catch (err) {
@@ -519,7 +810,11 @@ const listBlock = computed(() =>
 );
 /** The form's block: only for a form read here (not GSTR-1, not a period to choose). */
 const formAsked = computed(
-  () => !!chosen.value && !isGstr1.value && !interimOff.value
+  () =>
+    !!chosen.value &&
+    !isGstr1.value &&
+    !interimOff.value &&
+    (!inVnd.value || vndComplete.value)
 );
 const formBlock = computed(() =>
   reportState({ data: form.data.value, error: form.error.value })
@@ -766,7 +1061,10 @@ const amountOf = (l: FormLine, key: string) => {
   // v121 (issue 121): a figure that can't be told is a dash, said why below.
   if (l.indeterminate?.includes(key)) return '—';
   const v = l.amounts[key];
-  return v === null || v === undefined ? '' : amt(v);
+  // S3-6: in VND, whole đồng.
+  return v === null || v === undefined
+    ? ''
+    : amt(v, inVnd.value ? 'VND' : undefined);
 };
 
 /**
@@ -840,10 +1138,22 @@ watch(
 );
 watch(
   () =>
-    `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to} ${interimOff.value ? 1 : 0}`,
+    `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to} ${
+      interimOff.value ? 1 : 0
+    } ${inVnd.value ? `${vndYear.value?.fromDate ?? ''} ${vndComplete.value ? 1 : 0}` : ''}`,
   () => {
     open.value = new Set();
     void form.load();
+  }
+);
+// Issue 111 C2 (S3-3): the year completed, its form read again: the rates
+// line takes the focus.
+watch(
+  () => form.data.value,
+  () => {
+    if (!vndFocusLine || !vndLine.value) return;
+    vndFocusLine = false;
+    void vndFocus('vnd-rates-line');
   }
 );
 </script>
@@ -870,6 +1180,7 @@ watch(
           !tt132Form &&
           !printWaits &&
           !interimOff &&
+          (!inVnd || vndComplete) &&
           listBlock !== 'error'
         "
         #actions
@@ -1026,8 +1337,72 @@ watch(
             </template>
           </Select>
         </div>
+        <!-- Issue 111 C2 (Product/UX 18 Q1): the currency, its own row, as
+             the interim periods' buttons; in the address. -->
+        <div
+          v-if="vndOffered && vndForm"
+          class="flex flex-wrap items-center gap-2"
+          role="group"
+          :aria-label="t('forms.vnd.currency')"
+          data-test="form-currency"
+        >
+          <span class="text-sm">{{ t('forms.vnd.currency') }}</span>
+          <Button
+            size="sm"
+            :variant="inVnd ? 'outline' : 'primary'"
+            :aria-pressed="inVnd ? 'false' : 'true'"
+            data-test="form-currency-books"
+            @click="setCurrency(false)"
+            >{{ session.company?.currency }}</Button
+          >
+          <Button
+            size="sm"
+            :variant="inVnd ? 'primary' : 'outline'"
+            :aria-pressed="inVnd ? 'true' : 'false'"
+            data-test="form-currency-vnd"
+            @click="setCurrency(true)"
+            >VND</Button
+          >
+        </div>
+        <!-- S2-1: in VND, whole fiscal years that have ended. -->
+        <template v-if="inVnd">
+          <Alert
+            v-if="vndRates.error.value"
+            tone="error"
+            data-test="form-vnd-error"
+            >{{ errorWords(vndRates.error.value) }}</Alert
+          >
+          <p
+            v-else-if="vndRates.data.value && !vndRates.data.value.years.length"
+            class="text-sm"
+            data-test="form-vnd-no-year"
+          >
+            {{
+              t('forms.vnd.noYear', {
+                date: day(vndRates.data.value.firstEnds),
+              })
+            }}
+          </p>
+          <div v-else-if="vndYear" class="space-y-1">
+            <Label for="form-vnd-year">{{ t('forms.vnd.year') }}</Label>
+            <Select
+              id="form-vnd-year"
+              :model-value="vndYear.fromDate"
+              data-test="form-vnd-year"
+              @update:model-value="setYear"
+            >
+              <option
+                v-for="y in vndRates.data.value?.years ?? []"
+                :key="y.fromDate"
+                :value="y.fromDate"
+              >
+                {{ day(y.fromDate) }} – {{ day(y.toDate) }}
+              </option>
+            </Select>
+          </div>
+        </template>
         <StatementBar
-          v-if="chosen"
+          v-if="chosen && !inVnd"
           id-base="form"
           :from="formDates(chosen) === 'period' ? period.from : undefined"
           :to="formDates(chosen) === 'period' ? period.to : undefined"
@@ -1075,6 +1450,28 @@ watch(
           ><WholeText :text="otherTypeText(otherType)"
         /></Notice>
         <Gstr1Tables v-if="isGstr1" :from="period.from" :to="period.to" />
+        <!-- Issue 111 C2 (Product/UX 18 Q2, Q4): the year's rates, asked in
+             the form's place; Change opens them above the form. -->
+        <p
+          v-if="inVnd && vndNotice"
+          id="vnd-saved-notice"
+          tabindex="-1"
+          class="text-sm"
+          role="status"
+          data-test="vnd-saved-notice"
+        >
+          {{ vndNotice }}
+        </p>
+        <VndStatementRates
+          v-if="vndAsking && vndRates.data.value && vndYear"
+          ref="vndSection"
+          :view="vndRates.data.value"
+          :typed="vndTyped[vndYear.fromDate] ?? {}"
+          :changing="vndChanging"
+          @type="vndType"
+          @saved="vndSaved"
+          @cancel="vndCancel"
+        />
         <StateBlock
           v-if="formAsked"
           :state="formBlock"
@@ -1084,6 +1481,34 @@ watch(
           @retry="form.load"
         >
           <div v-if="form.data.value" class="space-y-4">
+            <!-- Issue 111 C2 (S3-6): in VND, the header and the rates line
+                 in the page's words, from the rates used. -->
+            <div
+              v-if="vndLine"
+              id="vnd-rates-line"
+              tabindex="-1"
+              class="space-y-1 text-sm"
+              data-test="vnd-rates-line"
+            >
+              <p class="font-medium">{{ vndLine.header }}</p>
+              <ul class="list-disc pl-6 tnum">
+                <li v-for="(l, i) in vndLine.lines" :key="i">
+                  <WholeText :text="l" />
+                </li>
+              </ul>
+              <p v-if="vndLine.saved" data-test="vnd-rates-saved-on">
+                <WholeText :text="vndLine.saved" />
+              </p>
+              <Button
+                v-if="isOwnerSignIn() && !vndChanging"
+                id="vnd-change"
+                variant="outline"
+                size="sm"
+                data-test="vnd-change"
+                @click="vndChange"
+                >{{ t('forms.vnd.change') }}</Button
+              >
+            </div>
             <!-- The mapping is not reviewed yet: said first, in both languages. -->
             <Notice
               v-if="form.data.value.form.status === 'preview'"
@@ -1676,6 +2101,29 @@ watch(
         </StateBlock>
       </div>
     </StateBlock>
+    <Dialog
+      id="vnd-leave"
+      :open="vndLeaving !== null"
+      dismissal="explicit"
+      role="alertdialog"
+      data-test="vnd-leave"
+    >
+      <template #title>{{ t('rates.leave.title') }}</template>
+      <template #description
+        ><p>{{ tn('rates.leave.what', vndUnsaved) }}</p></template
+      >
+      <template #footer>
+        <Button variant="outline" data-test="vnd-leave-yes" @click="vndLeave">{{
+          t('rates.leave.yes')
+        }}</Button>
+        <Button
+          autofocus
+          data-test="vnd-leave-stay"
+          @click="vndLeaving = null"
+          >{{ t('rates.leave.stay') }}</Button
+        >
+      </template>
+    </Dialog>
   </main>
 </template>
 

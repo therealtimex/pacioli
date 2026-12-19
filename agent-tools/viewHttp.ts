@@ -468,6 +468,8 @@ export const VIEW_ROUTES = [
   // and its size against Decree 80's limits.
   'micro-untaken',
   'micro-size',
+  // #111 C2 (task vn11): a fiscal year's rates for its statements in VND.
+  'vnd-statement-rates',
   // #116 (task vn12): its VAT and CIT as a % of revenue.
   'micro-revenue-tax',
   // #139 (task hh5): a Vietnamese landlord's page.
@@ -1305,6 +1307,8 @@ const faQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD.'),
 });
 const memberBusinessQuery = s.object({ from: s.date(), to: s.date() });
+// #111 C2: any day of the fiscal year.
+const vndStatementRatesQuery = s.object({ fiscalYear: s.date() });
 const incomeDistributionQuery = s.object({
   year: s.optional(
     s.string({
@@ -2643,6 +2647,20 @@ const ROUTES: Record<
           offset: q.offset ? Number(q.offset) : undefined,
         })
       ),
+    };
+  },
+
+  // #111 C2 (task vn11): get_vnd_statement_rates for the forms page's In
+  // VND: what the year's three statements need, what's missing, what's saved.
+  async 'vnd-statement-rates'(fyo, query) {
+    const q = parse<InferShape<typeof vndStatementRatesQuery.shape>>(
+      vndStatementRatesQuery,
+      query
+    );
+    return {
+      vndStatementRates: await read(fyo, 'get_vnd_statement_rates', {
+        fiscalYear: q.fiscalYear,
+      }),
     };
   },
 

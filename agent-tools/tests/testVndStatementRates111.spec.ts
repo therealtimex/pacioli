@@ -12,12 +12,14 @@
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
+import { companyToday } from 'models/companyTimeZone';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { runInCompany } from '../companyContext';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { handleViewRequest } from '../viewHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -109,6 +111,7 @@ const needs = (r: Any) =>
 const line = (out: Any, code: string) =>
   out.lines.find((l: Any) => l.code === code);
 const Y26 = '2026-01-01';
+const Y26_SPAN = { fromDate: '2026-01-01', toDate: '2026-12-31' };
 
 test('setup: a TT99 company in Vietnam keeping its books in USD', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -142,11 +145,28 @@ test('setup: a TT99 company in Vietnam keeping its books in USD', async (t) => {
 test('nothing saved: the year’s needs for the three forms, all missing', async (t) => {
   const r = await read('get_vnd_statement_rates', { fiscalYear: Y26 });
   t.deepEqual(r.fiscalYear, { fromDate: '2026-01-01', toDate: '2026-12-31' });
+  // C2 (S2-1): the years that have ended since the books' first entry
+  // (2026-01-05): none until 2026 ends, and the day it does.
+  if ((await companyToday(fyo)) <= '2026-12-31') {
+    t.deepEqual([r.years, r.firstEnds], [[], '2026-12-31'], 'none ended yet');
+  } else {
+    t.deepEqual(r.years.at(-1), Y26_SPAN, 'the first is 2026');
+    t.equal(r.firstEnds, null);
+  }
   t.deepEqual(needs(r), [
     ['averageRate', null],
     ['closingRate', null],
     ['spotRates', '2026-01-05'],
   ]);
+  t.equal(
+    r.missing.find((m: Any) => m.input === 'spotRates').usd,
+    '10000.00',
+    "C2: the day's movement in the books, for the page's read-back"
+  );
+  t.notOk(
+    'usd' in r.missing.find((m: Any) => m.input === 'averageRate'),
+    'a year rate has no one figure'
+  );
   t.deepEqual(
     r.missing.find((m: Any) => m.input === 'averageRate').forms,
     ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'],
@@ -312,6 +332,35 @@ test('complete: the statements in VND at the saved rates, the same figures as gi
   t.end();
 });
 
+test('C2 (S3-7): at saved rates, the CSV and PDF say it in Vietnamese too, with the day they were saved', async (t) => {
+  const csv = await read('get_statutory_form', {
+    form: 'VN-B01-DN',
+    asOf: '2026-12-31',
+    format: 'csv',
+    translation: { saved: true },
+  });
+  const rows = csv.csv.split(/\r?\n/);
+  t.ok(rows[2].includes('Trình bày bằng VND'), rows[2]);
+  t.ok(
+    /Tỷ giá do chủ doanh nghiệp lưu ngày \d{4}-\d\d-\d\d\./.test(rows[3]),
+    rows[3]
+  );
+  t.ok(/Rates saved by the owner on \d{4}-\d\d-\d\d/.test(rows[5]), rows[5]);
+  const pdf = await read('print_statutory_form', {
+    form: 'VN-B03-DN',
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+    translation: { saved: true },
+  });
+  t.ok(
+    /^Tỷ giá \(VND\/USD\): lưu chuyển tiền .*, tỷ giá bình quân năm; .*tiền cuối năm .*, tại ngày 2026-12-31\. Tỷ giá do chủ doanh nghiệp lưu ngày/.test(
+      pdf.model.notes[1]
+    ),
+    pdf.model.notes[1]
+  );
+  t.end();
+});
+
 test('S2-2: a later movement needs a rate saved for its own day, not an earlier day’s', async (t) => {
   await post([
     await je('2026-08-10', 'VON-2', [
@@ -456,6 +505,22 @@ test('verifier v35 S4: an equity entry on the year’s first day is a movement o
     /they now say 12,500 USD/.test(m?.words ?? ''),
     'its start leaves the first day out'
   );
+  t.equal(m?.usd, '12500.00', "C2: the books' figure at the start");
+  // Verifier v36 S4: the save cuts the books at the same day: what it
+  // records for the start leaves the first day's entry out, so the read
+  // asks nothing more of 41111.
+  const saved = await save({
+    fiscalYear: '2027-01-01',
+    equityAtStart: [{ account: '41111', amount: '325000000' }],
+  });
+  t.equal(saved.status, 200);
+  const after = await read('get_vnd_statement_rates', {
+    fiscalYear: '2027-01-01',
+  });
+  t.notOk(
+    after.missing.some((x: Any) => x.input === 'equityAtStart'),
+    JSON.stringify(needs(after))
+  );
   t.end();
 });
 
@@ -577,6 +642,60 @@ test('verifier v35 S4: refused by name, nothing saved: not whole đồng, a day 
     (await fyo.db.getAllRaw('VndStatementRate', { fields: ['name'] })).length,
     rowsBefore,
     'no row written'
+  );
+  t.end();
+});
+
+test('C2: the forms page reads the same through GET /api/view/vnd-statement-rates; the agent key is refused there', async (t) => {
+  const view = async (token: string, query: Record<string, string>) =>
+    (await runInCompany(company, () =>
+      handleViewRequest(
+        {
+          route: 'vnd-statement-rates',
+          method: 'GET',
+          query,
+          headers: { authorization: `Bearer ${token}` },
+        } as Any,
+        { getFyo: () => fyo }
+      )
+    )) as { status: number; payload: Any };
+  const page = await view(APPROVER_TOKEN, { fiscalYear: '2026-06-30' });
+  t.equal(page.status, 200);
+  t.deepEqual(
+    page.payload.vndStatementRates,
+    await read('get_vnd_statement_rates', { fiscalYear: Y26 }),
+    'as the tool returns it'
+  );
+  const bad = await view(APPROVER_TOKEN, { fiscalYear: '30/06/2026' });
+  t.equal(bad.status, 400, 'a date the page did not write: 400');
+  const agent = await view(AGENT_TOKEN, { fiscalYear: Y26 });
+  t.equal(agent.status, 403, 'the agent reads the tool, not the page');
+  t.end();
+});
+
+test('C2 (S2-1): the ended years go back to the one holding the books’ first entry, newest first', async (t) => {
+  await post([
+    await je('2023-05-02', 'CU-2023', [
+      { account: '1111', debit: '10' },
+      { account: '5111', credit: '10' },
+    ]),
+  ]);
+  const r = await read('get_vnd_statement_rates', { fiscalYear: Y26 });
+  const starts = r.years.map((y: Any) => y.fromDate);
+  t.deepEqual(
+    starts.slice(-3),
+    ['2025-01-01', '2024-01-01', '2023-01-01'],
+    'down to 2023'
+  );
+  t.ok(
+    starts.every((x: string, i: number) => i === 0 || x < starts[i - 1]),
+    'newest first'
+  );
+  t.equal(r.firstEnds, null, 'a year has ended');
+  const today = await companyToday(fyo);
+  t.ok(
+    r.years.every((y: Any) => y.toDate < today),
+    'every one ended before today'
   );
   t.end();
 });

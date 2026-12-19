@@ -350,6 +350,7 @@ const VIEWER_ALLOWED = new Set([
     'changes-in-equity',
     'statutory-forms',
     'statutory-form',
+    'vnd-statement-rates', // #111 C2: what the statements in VND need
     'period-close',
     'accounts',
     'dimensions',
@@ -538,6 +539,20 @@ test('2. deny by default: a viewer gets 403 on every route but its allow-list', 
       denied.some((r) => r.pattern === '/api/view/contacts') &&
       denied.some((r) => r.pattern === '/api/approvals/settings'),
     'among them: the agent tools, print, contacts and the settings'
+  );
+});
+
+test('2a. issue 111 C2: a viewer reads the VND statement rates as the owner does', async (t) => {
+  // The forms page's In VND, for anyone signed in: the year's rates and
+  // what is missing, read-only (verifier v37 S4: the allow-list served).
+  const q = '/api/view/vnd-statement-rates?fiscalYear=2026-06-30';
+  const owner = await call('GET', q, KEY_A);
+  const viewer = await call('GET', q, viewerA.token);
+  t.notEqual(viewer.json.code, 'VIEWER_NOT_ALLOWED', 'not refused');
+  t.deepEqual(
+    [viewer.status, viewer.json],
+    [owner.status, owner.json],
+    `the owner's answer (${owner.status})`
   );
 });
 

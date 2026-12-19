@@ -2136,6 +2136,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'changes-in-equity',
   'statutory-forms',
   'statutory-form',
+  // #111 C2 (task vn11): what the year's statements in VND need, as names
+  // and saved rates (Product/UX 18 S4: a viewer tells the owner).
+  'vnd-statement-rates',
   // #108 part 3 (lead core2-task r123): the accounting books repeat the
   // ledgers and F01 a viewer reads already. Their PDF stays the approver's.
   'accounting-books',

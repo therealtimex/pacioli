@@ -64,6 +64,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'household-methods': '/api/view/household-methods',
   'micro-untaken': '/api/view/micro-untaken',
   'micro-size': '/api/view/micro-size',
+  // #111 C2 (task vn11): a fiscal year's rates for its statements in VND.
+  'vnd-statement-rates': '/api/view/vnd-statement-rates',
   'micro-revenue-tax': '/api/view/micro-revenue-tax',
   // #139 (task hh5): a Vietnamese landlord's page.
   landlord: '/api/view/landlord',
