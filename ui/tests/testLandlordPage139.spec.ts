@@ -222,6 +222,20 @@ test('issue 139 2: the page: one read, the Select, the cards in order, the addre
   t.end();
 });
 
+test('sweep 12-19 (Q439 FU 6): the notice’s due day as the page writes days, not dd/mm/yyyy', async (t) => {
+  for (const lang of ['en', 'pl'] as Lang[]) {
+    signedIn(lang);
+    const p = await page(LANDLORD_UNDER, '/landlord?period=year');
+    const summary = p.text('landlord-summary');
+    t.ok(
+      summary.includes(day('2027-01-31')) && !summary.includes('31/01/2027'),
+      `${lang}: "${summary}"`
+    );
+    p.unmount();
+  }
+  t.end();
+});
+
 test('issue 139 3: card 1: meter, summary, the defaults notice, A lines box by box, B by location, reading last', async (t) => {
   signedIn('en');
   const p = await page(LANDLORD_DEFAULT, '/landlord?period=H2');
