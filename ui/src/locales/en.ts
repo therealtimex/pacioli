@@ -8995,6 +8995,8 @@ export default language({
     'restrictions.invoice.notIncome': 'This line’s item doesn’t post to an income account, so it can’t name a donor restriction. Enter the gift on an item that posts to income; if this line isn’t a restricted gift, choose Without donor restrictions.',
     'restrictions.invoice.notIncomeAt': 'This line’s item posts to {account}, not to an income account, so it can’t name a donor restriction. Enter the gift on an item that posts to income; if this line isn’t a restricted gift, choose Without donor restrictions.',
     'restrictions.invoice.discounted': 'A pricing rule gives this line’s item a discount, so the line can’t name a donor restriction: the restriction would record more than was given. Enter the gift on an item without a discount, at the amount actually given.',
+    'draft.lineRefusal.itemDefaultTax':
+      'Item {item} has the tax template {tax} by default, and the books put it on every line of this item. Choose {tax}, or another tax template, for this line.',
     'draft.lineRefusal.discountsOff': 'Pricing rule {rule} gives this item a discount, but discounts are off in this company’s accounting settings, so this line can’t be saved. Ask your agent to turn discounts on, with a discount account, or to disable the rule.',
     'draft.lineRefusal.couponOnly': 'Pricing rule {rule} gives this item a discount only with a coupon code, and this invoice has none of its codes. Pacioli would still give the discount, so this line can’t be saved. Ask your agent to save the invoice with the rule’s coupon code, or to disable the rule.',
     'draft.lineRefusal.freeItems': 'Pricing rule {rule} adds free items, which Pacioli doesn’t take on invoices, so this line can’t be saved. Ask your agent to disable the rule.',
