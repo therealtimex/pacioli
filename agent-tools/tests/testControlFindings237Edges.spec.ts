@@ -30,6 +30,7 @@ import { pinClock } from 'tests/pinClock';
 import { decideApproval } from '../approvals';
 import { describeBatch, getBatch } from '../batches';
 import { withControlFindings } from '../controls/findings';
+import { journalScope } from '../controls/journal';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -450,7 +451,15 @@ test('origins: a call that lists the entry in its drafts made it', async (t) => 
   t.end();
 });
 
-test('a batch’s shared journal read gives each item what its own read gives', async (t) => {
+test('a batch’s shared journal read gives each item what its own read gives (verifier 237 r2 v2 S3-1)', async (t) => {
+  // Drafts on 3 and 25 August; between them a posted entry on 10 August
+  // with the same pair, so the 25 August pair is seen before and the 3
+  // August one is new. A shared read narrower than the items' range (the
+  // first item's day only) misses 10 August and calls the later pair new.
+  const pair = (amount: string) => [
+    { account: 'Office Rent', debit: amount },
+    { account: 'Travel Expenses', credit: amount },
+  ];
   const drafts = [];
   for (const [date, amount] of [
     ['2026-08-03', '1000.00'],
@@ -461,13 +470,16 @@ test('a batch’s shared journal read gives each item what its own read gives', 
         await write('create_draft_journal_entry', {
           date,
           userRemark: 'x',
-          lines: [
-            { account: 'Office Rent', debit: amount },
-            { account: 'Travel Expenses', credit: amount },
-          ],
+          lines: pair(amount),
         })
       ).name as string
     );
+  const between = await write('create_draft_journal_entry', {
+    date: '2026-08-10',
+    userRemark: 'rent recharged to travel, August',
+    lines: pair('44.00'),
+  });
+  await post(JE, between.name);
   const req = await write('request_batch_approval', {
     documents: drafts.map((name) => ({ schemaName: JE, name })),
   });
@@ -484,11 +496,63 @@ test('a batch’s shared journal read gives each item what its own read gives', 
   t.deepEqual(
     view.items.map((i: Any) => i.controlFindings ?? null),
     alone,
-    'the same findings, item by item'
+    'drafts: the same findings, item by item'
   );
-  t.ok(
-    alone.every((f) => f?.length),
-    'and each has one (so the comparison says something)'
+  t.deepEqual(
+    alone.map((f) => f?.map((x: Any) => x.rule)),
+    [['UNSUPPORTED_MANUAL_JE', 'UNUSUAL_PAIR'], ['UNSUPPORTED_MANUAL_JE']],
+    'and the comparison says something: 3 August’s pair is new, 25 August’s was seen on 10 August'
+  );
+  t.end();
+});
+
+test('posted entries read through one shared scope give what each own read gives (verifier 237 r2 v2 S3-1)', async (t) => {
+  // The batch's path for posted entries (journalForPeriod over the
+  // scope's range): 3 and 25 September in the scope, 10 September not.
+  const credit = (amount: string, date: string, remark: string) =>
+    write('create_draft_journal_entry', {
+      date,
+      userRemark: remark,
+      lines: [
+        { account: 'Office Rent', debit: amount },
+        { account: 'Creditors', credit: amount },
+      ],
+    });
+  const posted = [];
+  for (const [date, amount, remark] of [
+    ['2026-09-03', '210.00', 'rent owed, first week of September'],
+    ['2026-09-10', '220.00', 'rent owed, second week of September'],
+    ['2026-09-25', '230.00', 'rent owed, last week of September'],
+  ]) {
+    const je = await credit(amount, date, remark);
+    await post(JE, je.name);
+    posted.push(je.name as string);
+  }
+  const inScope = [posted[0], posted[2]];
+  const scope = journalScope(inScope);
+  const shared = [];
+  const alone = [];
+  for (const name of inScope) {
+    shared.push(
+      (
+        await withControlFindings(
+          fyo,
+          { schemaName: JE, name },
+          undefined,
+          scope
+        )
+      ).controlFindings ?? null
+    );
+    alone.push(
+      (await withControlFindings(fyo, { schemaName: JE, name }))
+        .controlFindings ?? null
+    );
+  }
+  t.deepEqual(shared, alone, 'posted: the same findings, entry by entry');
+  t.deepEqual(
+    alone.map((f) => f?.map((x: Any) => x.rule)),
+    [['UNSUPPORTED_MANUAL_JE', 'UNUSUAL_PAIR'], ['UNSUPPORTED_MANUAL_JE']],
+    'and it says something: 3 September’s pair is new, 25 September’s was seen on the 10th'
   );
   t.end();
 });
