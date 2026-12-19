@@ -321,6 +321,25 @@ test('C3: at most CHAIN_YEARS back', async (t) => {
   t.end();
 });
 
+test('verifier v39 S4: the worked-out figure is whole đồng, rounded half away from zero', async (t) => {
+  await post([
+    await je('2025-09-01', 'VON-25B', [
+      { account: '1111', debit: '1.50' },
+      { account: '41111', credit: '1.50' },
+    ]),
+  ]);
+  await ok({
+    fiscalYear: '2025-01-01',
+    spotRates: [{ date: '2025-09-01', rate: '24901' }],
+  });
+  t.equal(
+    equityOf(await rates('2026-01-01'))?.value,
+    '285837352',
+    '236,000,000 + 2,000 × 24,900 + 1.50 × 24,901 = 285,837,351.5 → 285,837,352'
+  );
+  t.end();
+});
+
 test('teardown: the approver token', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();

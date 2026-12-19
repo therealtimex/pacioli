@@ -176,8 +176,11 @@ export const getVndStatementRates: ReadTool = {
     }
     const today = await companyToday(fyo);
     // C3 (LEAD-OK-C3): equity at the start not worked out names the year
-    // whose rates stop it.
-    const stops = saved.chainStops;
+    // whose rates stop it; only when an equity figure is missing (verifier
+    // v39 S3-1: books starting this year have nothing to work out).
+    const stops = [...missing.values()].some((m) => m.input === 'equityAtStart')
+      ? saved.chainStops
+      : null;
     const left = [...missing.values()].map((m) =>
       m.input === 'equityAtStart' && stops
         ? {

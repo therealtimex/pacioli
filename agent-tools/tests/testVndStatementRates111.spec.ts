@@ -182,6 +182,9 @@ test('nothing saved: the year’s needs for the three forms, all missing', async
   t.equal(e.details.reason, 'TRANSLATION_RATES_MISSING');
   t.equal(e.details.saved, true);
   t.ok(/Ask the owner to save them/.test(e.message), e.message);
+  // Verifier v39 S3-1: the books start in 2026, so nothing is worked out
+  // and no year is named.
+  t.equal(r.chainStops, null, 'no year named before the books');
   t.end();
 });
 
